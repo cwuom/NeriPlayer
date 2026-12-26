@@ -31,12 +31,14 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.core.player.karaoke.Karaoke
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeController
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeDownloadStage
+import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelInfo
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeUiState
@@ -46,6 +48,7 @@ import moe.ouom.neriplayer.ui.component.control.RadioButton
 import moe.ouom.neriplayer.ui.component.control.TextButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
+import moe.ouom.neriplayer.ui.screen.tab.settings.update.GitHubProxyOffer
 
 internal class KaraokeModelActions(
     val onDownload: () -> Unit,
@@ -290,34 +293,52 @@ private fun KaraokeModelFootprint(model: KaraokeModelInfo) {
 private fun KaraokeInstallControls(state: KaraokeUiState, actions: KaraokeModelActions) {
     val install = state.install
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (install is KaraokeInstallState.Downloading) {
-            KaraokeDownloadProgress(install, actions.onCancel)
-            return@Column
+        when (install) {
+            is KaraokeInstallState.Downloading -> KaraokeDownloadProgress(install, actions.onCancel)
+            KaraokeInstallState.Importing -> KaraokeImportProgress()
+            else -> KaraokeInstallChoices(state, actions)
         }
-        if (install == KaraokeInstallState.Importing) {
-            KaraokeImportProgress()
-            return@Column
-        }
-        if (install is KaraokeInstallState.Failed) {
+        KaraokeProxyOffer(offered = install.cannotReachGitHub, onEnabled = actions.onDownload)
+    }
+}
+
+@Composable
+private fun KaraokeInstallChoices(state: KaraokeUiState, actions: KaraokeModelActions) {
+    val install = state.install
+    if (install is KaraokeInstallState.Failed) {
+        Text(
+            text = stringResource(karaokeInstallFailureText(install.reason)),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.error
+        )
+    }
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        MiuixSettingsButton(onClick = actions.onDownload, modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(karaokeInstallFailureText(install.reason)),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.error
+                when {
+                    karaokeCanRetryDownload(install) -> stringResource(CoreCommonR.string.karaoke_download_retry)
+                    state.pendingDownloadBytes > 0L -> stringResource(
+                        CoreCommonR.string.karaoke_download_size, formatFileSize(state.pendingDownloadBytes)
+                    )
+                    else -> stringResource(CoreCommonR.string.karaoke_download)
+                }
             )
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            MiuixSettingsButton(onClick = actions.onDownload, modifier = Modifier.weight(1f)) {
-                Text(
-                    when {
-                        karaokeCanRetryDownload(install) -> stringResource(CoreCommonR.string.karaoke_download_retry)
-                        state.pendingDownloadBytes > 0L -> stringResource(
-                            CoreCommonR.string.karaoke_download_size, formatFileSize(state.pendingDownloadBytes)
-                        )
-                        else -> stringResource(CoreCommonR.string.karaoke_download)
-                    }
-                )
+        TextButton(onClick = actions.onImport) { Text(stringResource(CoreCommonR.string.karaoke_import)) }
+    }
+}
+
+internal val KaraokeInstallState.cannotReachGitHub: Boolean
+    get() = this == KaraokeInstallState.Failed(KaraokeInstallFailure.NETWORK)
+
+/** 连不上 GitHub 时可以改用第三方代理，开启以后接着下载 */
+@Composable
+internal fun KaraokeProxyOffer(offered: Boolean, onEnabled: () -> Unit) {
+    GitHubProxyOffer(onEnabled) { ask ->
+        if (ask != null && offered) {
+            TextButton(onClick = ask, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(AppR.string.app_update_action_use_proxy))
             }
-            TextButton(onClick = actions.onImport) { Text(stringResource(CoreCommonR.string.karaoke_import)) }
         }
     }
 }

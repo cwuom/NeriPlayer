@@ -1,6 +1,7 @@
 import importlib.util
 import io
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -17,15 +18,24 @@ STARTED = "Starting: Intent { cmp=moe.ouom.neriplayer/.activity.MainActivity }\n
 CRASH = "FATAL EXCEPTION: main\nProcess: moe.ouom.neriplayer, PID: 1\njava.lang.ClassNotFoundException\n"
 
 
+class RunTest(unittest.TestCase):
+    def test_a_command_that_hangs_is_stopped_and_counts_as_a_failure(self):
+        hanging = [sys.executable, "-c", "import time; print('half', flush=True); time.sleep(60)"]
+        with self.assertRaisesRegex(RuntimeError, "(?s)did not finish within 2 s.*half"):
+            check.run(hanging, timeout=2)
+        self.assertIn("launcher", check.start_problem(check.run(hanging, False, 2), "4242\n", IN_FRONT, ""))
+
+
 class StartProblemTest(unittest.TestCase):
     def test_a_running_app_in_front_is_fine(self):
         self.assertIsNone(check.start_problem(STARTED, "4242\n", IN_FRONT, ""))
-        self.assertIsNone(check.start_problem(STARTED, "4242\n", IN_FRONT, "Process: com.android.other, PID: 7\n"))
+        self.assertIsNone(check.start_problem(STARTED, "4242 4250\n", IN_FRONT, "Process: com.android.other, PID: 7\n"))
 
     def test_every_sign_of_a_failed_start_counts(self):
         self.assertIn("launcher", check.start_problem("Error type 3\n", "4242", IN_FRONT, ""))
         self.assertIn("crashed", check.start_problem(STARTED, "4243\n", IN_FRONT, CRASH))
         self.assertIn("gone", check.start_problem(STARTED, "\n", IN_FRONT, ""))
+        self.assertIn("device offline", check.start_problem(STARTED, "error: device offline\n", IN_FRONT, ""))
         launcher = "  mResumedActivity: ActivityRecord{2b u0 com.android.launcher3/.Launcher t1}\n"
         self.assertIn("in front", check.start_problem(STARTED, "4242\n", launcher, ""))
 
@@ -62,6 +72,54 @@ class StartOnceTest(unittest.TestCase):
         problem, output = self.start(CRASH)
         self.assertEqual("the app crashed", problem)
         self.assertIn("ClassNotFoundException", output)
+
+    def test_a_start_that_could_not_be_observed_fails_and_still_keeps_the_evidence(self):
+        for unreadable in ("force-stop", "crash", "activities"):
+            commands = []
+
+            def adb(command, check=True):
+                commands.append(command[1])
+                if unreadable in command and check:
+                    raise RuntimeError("adb failed with 1")
+                return CRASH if "crash" in command else "the log\n"
+
+            with tempfile.TemporaryDirectory() as directory, patch("sys.stdout", io.StringIO()) as out:
+                problem = check.start_once("first-start", Path(directory), 0, adb=adb, sleep=lambda _: None)
+                self.assertIn("could not be checked: adb failed with 1", problem)
+                self.assertIn(problem, out.getvalue())
+                self.assertEqual("the log\n", (Path(directory) / "first-start-log.txt").read_text())
+                report = (Path(directory) / "first-start-problem.txt").read_text()
+            self.assertEqual("pull", commands[-1])
+            # 界面状态读不到时，已经读到的崩溃记录也要留下
+            self.assertEqual(unreadable == "activities", "ClassNotFoundException" in report)
+
+    def test_a_failed_install_keeps_the_evidence_and_its_own_error(self):
+        def run(command, check=True, timeout=120):
+            if "install" in command:
+                raise RuntimeError("INSTALL_FAILED_NO_MATCHING_ABIS")
+            return "x86_64\n"
+
+        with tempfile.TemporaryDirectory() as directory, patch("sys.stdout", io.StringIO()), \
+                patch.dict("os.environ", {"ANDROID_HOME": directory}), patch.object(check, "run", run), \
+                patch.object(check, "choose_apk", lambda apks, supported: Path("app.apk")), \
+                patch.object(check, "sign", lambda *_: Path("signed.apk")), \
+                patch.object(check, "save_evidence") as saved:
+            with self.assertRaisesRegex(RuntimeError, "NO_MATCHING_ABIS"):
+                check.main(["--apk-dir", directory, "--output", directory])
+        saved.assert_called_once_with("install", Path(directory))
+
+    def test_each_start_has_its_own_screenshot_on_the_device(self):
+        commands = []
+
+        def adb(command, check=True):
+            commands.append([str(part) for part in command])
+            return ""
+
+        with tempfile.TemporaryDirectory() as directory, patch("sys.stdout", io.StringIO()):
+            for name in ("first-start", "second-start"):
+                check.start_once(name, Path(directory), 0, adb=adb, sleep=lambda _: None)
+        pulled = [command[2] for command in commands if command[1] == "pull"]
+        self.assertEqual(["/data/local/tmp/first-start.png", "/data/local/tmp/second-start.png"], pulled)
 
 
 if __name__ == "__main__":

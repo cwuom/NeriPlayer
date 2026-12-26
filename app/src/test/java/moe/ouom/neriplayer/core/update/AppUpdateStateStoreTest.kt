@@ -4,7 +4,9 @@ import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
@@ -28,5 +30,9 @@ class AppUpdateStateStoreTest {
 
         store.setSkippedBuildUuid(null)
         assertNull(store.skippedBuildUuid())
+
+        assertFalse(store.isGitHubProxyOffered())
+        store.setGitHubProxyOffered()
+        assertTrue(store.isGitHubProxyOffered())
     }
 }

@@ -39,6 +39,25 @@ abstract class AppUpdateSettingsSection protected constructor() {
         icon = AutoSettingIcon.Download
     )
 
+    /** 第三方代理默认关闭：只有用户在这台设备上同意后，更新和模型下载的请求才会发给它们，所以不随配置导入 */
+    @AutoSetting(order = 40, ui = SettingUiType.Custom, exportable = false)
+    val gitHubProxyEnabled = autoSwitchSetting(
+        key = "app_update_github_proxy_enabled",
+        defaultValue = false,
+        titleRes = CoreCommonR.string.settings_app_update_github_proxy,
+        descriptionRes = CoreCommonR.string.settings_app_update_github_proxy_desc,
+        icon = AutoSettingIcon.Router
+    )
+
+    /** 留空时使用内置的公开代理 */
+    @AutoSetting(order = 50, ui = SettingUiType.Custom, exportable = false)
+    val gitHubProxyAddress = autoStringSetting(
+        key = "app_update_github_proxy_address",
+        defaultValue = "",
+        titleRes = CoreCommonR.string.settings_app_update_github_proxy_address,
+        icon = AutoSettingIcon.Router
+    )
+
     protected fun appUpdateSectionMetadata() = autoSettingsSection(
         titleRes = CoreCommonR.string.settings_app_update,
         descriptionRes = CoreCommonR.string.settings_app_update_desc,

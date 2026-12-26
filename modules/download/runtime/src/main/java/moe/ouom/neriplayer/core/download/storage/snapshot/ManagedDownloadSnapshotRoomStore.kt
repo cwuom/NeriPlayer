@@ -20,7 +20,14 @@ internal class ManagedDownloadSnapshotRoomStore(
             context.applicationContext,
             expectedKey
         ) ?: return null
-        markDiskPrimary(restored.first)
+        try {
+            markDiskPrimary(restored.first)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            // 存储空间不足时标记写不进去，已经读出来的索引照样能用
+            NPLogger.w(TAG, "更新下载索引标记失败: ${error.message}", error)
+        }
         return restored
     }
 
@@ -56,9 +63,7 @@ internal class ManagedDownloadSnapshotRoomStore(
         }
     }
 
-    override suspend fun clear() {
-        ManagedDownloadSnapshotDiskCache.delete(context.applicationContext)
-    }
+    override suspend fun clear(): Boolean = ManagedDownloadSnapshotDiskCache.delete(context.applicationContext)
 
     private suspend fun markDiskPrimary(rootKey: String) {
         val nowMs = System.currentTimeMillis()

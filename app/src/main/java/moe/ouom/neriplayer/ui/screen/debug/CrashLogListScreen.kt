@@ -67,6 +67,9 @@ fun CrashLogListScreen(
     val records = remember(context) { SystemRecordFiles.directory(context) }
     val snackbarHostState = remember { SnackbarHostState() }
     val exportRecord = rememberRecordExport(snackbarHostState)
+    val listFiles = {
+        (listTextLogFiles(crashLogDirectory(context)) + SystemRecordFiles.list(records)).sortedByDescending(File::lastModified)
+    }
     TextLogFileListScreen(
         titleRes = AppR.string.crash_log_title,
         clearConfirmRes = AppR.string.crash_log_clear_confirm,
@@ -80,10 +83,10 @@ fun CrashLogListScreen(
         fileIcon = Icons.Rounded.BugReport,
         fileHue = Color(0xFFFF453A),
         snackbarHostState = snackbarHostState,
-        listFiles = {
-            (listTextLogFiles(crashLogDirectory(context)) + SystemRecordFiles.list(records)).sortedByDescending(File::lastModified)
-        },
-        clearFiles = { deleteTextLogFiles(crashLogDirectory(context)) + SystemRecordFiles.clear(records) }
+        listFiles = listFiles,
+        clearFiles = { deleteTextLogFiles(crashLogDirectory(context)) + SystemRecordFiles.clear(records) },
+        // 内存快照里可能有登录信息，没删掉的要继续列出来
+        remainingFiles = listFiles
     )
 }
 
