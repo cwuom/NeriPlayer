@@ -187,12 +187,27 @@ internal class LanMedia3AudioEngine(
                     if (starved && onRefilled != null && id != null) onRefilled(id) else reportError()
                 }
                 if (player.isPlaying) {
-                    if (nudgeJob?.isActive != true) timing.observe(generation, now())
+                    if (nudgeJob?.isActive != true) observeOutput()
                     publish()
                 }
                 delay(if (player.playWhenReady) 200 else 500)
             }
         }
+    }
+
+    private var loggedGeneration: Long? = null
+    private var nextObservationLogMs = 0L
+
+    private fun observeOutput() {
+        val elapsed = now()
+        timing.observe(generation, elapsed)
+        if (committedOutputGeneration != generation) return
+        if (loggedGeneration == generation && elapsed < nextObservationLogMs) return
+        val error = timing.errorMs
+        NPLogger.i(LOG_TAG, "stage=output-phase generation=$generation positionMs=${player.currentPosition} " +
+            "phaseErrorMs=$error output=${timing.hardware.status} nudgeMs=$currentNudgeMs")
+        loggedGeneration = generation
+        nextObservationLogMs = elapsed + if (error == null) 2_000L else 10_000L
     }
 
     fun updateRoomClock(offsetMs: Double, elapsedMs: Long) = timing.updateClock(offsetMs, elapsedMs)

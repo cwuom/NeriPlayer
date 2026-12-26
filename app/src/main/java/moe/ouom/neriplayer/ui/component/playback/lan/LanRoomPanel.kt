@@ -123,7 +123,17 @@ private fun JoinControls(manager: LanSessionManager) {
         }
     }
     LanPanelCard {
-        Text(stringResource(CoreR.string.lan_nearby), style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(CoreR.string.lan_nearby), style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f))
+            IconButton(onClick = {
+                manager.discovery.stop()
+                manager.discovery.discover { manager.reportError("DISCOVERY") }
+            }, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Outlined.Refresh, contentDescription = stringResource(CoreR.string.action_refresh),
+                    modifier = Modifier.size(20.dp))
+            }
+        }
         if (nearby.isEmpty()) Text(stringResource(CoreR.string.lan_empty),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         nearby.forEach { room ->
