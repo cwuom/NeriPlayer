@@ -14,6 +14,8 @@
     <string name="crash_log_no_file">尚無當機日誌</string>
     <string name="crash_log_hint">應用程式當機時會自動記下日誌</string>
     <string name="crash_log_clear_confirm">要清空所有當機日誌嗎？</string>
+    <string name="memory_snapshot_export_title">要匯出記憶體快照嗎？</string>
+    <string name="memory_snapshot_export_message">這個檔案是應用程式記憶體的完整副本，裡面可能有登入資訊，只交給信得過的人。</string>
     <string name="startup_crash_report_title">偵測到上次異常結束</string>
     <string name="startup_crash_report_title_jvm">偵測到上次 JVM 當機</string>
     <string name="startup_crash_report_title_native">偵測到上次 Native 當機</string>

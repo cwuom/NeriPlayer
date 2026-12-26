@@ -14,6 +14,8 @@
     <string name="crash_log_no_file">ไม่มีบันทึกแอปขัดข้อง</string>
     <string name="crash_log_hint">บันทึกจะถูกเก็บเมื่อแอปขัดข้อง</string>
     <string name="crash_log_clear_confirm">ล้างบันทึกขัดข้องทั้งหมดไหม</string>
+    <string name="memory_snapshot_export_title">ส่งออกสำเนาหน่วยความจำไหม</string>
+    <string name="memory_snapshot_export_message">ไฟล์นี้เป็นสำเนาหน่วยความจำของแอป และอาจมีข้อมูลการเข้าสู่ระบบ โปรดส่งให้เฉพาะคนที่คุณไว้ใจ</string>
     <string name="startup_crash_report_title">ตรวจพบการปิดผิดปกติครั้งก่อน</string>
     <string name="startup_crash_report_title_jvm">ตรวจพบ JVM ขัดข้องครั้งก่อน</string>
     <string name="startup_crash_report_title_native">ตรวจพบ Native ขัดข้องครั้งก่อน</string>

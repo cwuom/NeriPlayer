@@ -14,6 +14,8 @@
     <string name="crash_log_no_file">クラッシュログはありません</string>
     <string name="crash_log_hint">クラッシュログはアプリの異常終了時に保存されます</string>
     <string name="crash_log_clear_confirm">クラッシュログをすべて消去しますか？</string>
+    <string name="memory_snapshot_export_title">メモリの記録を書き出しますか？</string>
+    <string name="memory_snapshot_export_message">このファイルはアプリのメモリをそのまま写したもので、ログイン情報が含まれることがあります。信頼できる相手にだけ渡してください。</string>
     <string name="startup_crash_report_title">前回の異常終了を検出しました</string>
     <string name="startup_crash_report_title_jvm">前回のJVMクラッシュを検出しました</string>
     <string name="startup_crash_report_title_native">前回のネイティブクラッシュを検出しました</string>

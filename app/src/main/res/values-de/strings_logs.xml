@@ -14,6 +14,8 @@
     <string name="crash_log_no_file">Keine Absturzprotokolle</string>
     <string name="crash_log_hint">Absturzprotokolle werden beim Absturz gespeichert</string>
     <string name="crash_log_clear_confirm">Alle Absturzprotokolle löschen?</string>
+    <string name="memory_snapshot_export_title">Speicherabbild exportieren?</string>
+    <string name="memory_snapshot_export_message">Diese Datei ist eine Kopie des App-Speichers und kann Anmeldedaten enthalten. Gib sie nur an Personen weiter, denen du vertraust.</string>
     <string name="startup_crash_report_title">Letztes Mal unerwartet beendet</string>
     <string name="startup_crash_report_title_jvm">Letzter JVM-Absturz erkannt</string>
     <string name="startup_crash_report_title_native">Letzter nativer Absturz erkannt</string>

@@ -268,6 +268,8 @@ class StorageUsageAndroidTest {
 
         assertEquals(File(external, "logs"), locations.logDir)
         assertEquals(File(external, "crashes"), locations.crashDir)
+        assertEquals(listOf(locations.crashDir, File(context.filesDir, "system_records")), locations.cacheFiles[StorageCacheKind.CrashLogs])
+        assertTrue(locations.appDataExclusions(emptyList()).contains(File(context.filesDir, "system_records")))
         val database = context.getDatabasePath(NeriUserDataDatabase.DATABASE_NAME)
         assertEquals(listOf(database, File(database.path + "-wal"), File(database.path + "-shm")), locations.databaseFiles)
         assertEquals(
