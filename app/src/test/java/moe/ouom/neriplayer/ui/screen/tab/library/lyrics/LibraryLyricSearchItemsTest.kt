@@ -63,11 +63,15 @@ class LibraryLyricSearchItemsTest {
 
     private var processName: String? = null
 
+    /** 容器可能是别的测试先建好的，用的还是当时那个应用对象 */
+    private val containerInfo get() = AppContainer.applicationContext.applicationInfo
+
     @Before
     fun initializeContainer() {
-        processName = application.applicationInfo.processName
         application.applicationInfo.processName = Application.getProcessName()
         if (!AppContainer.isInitialized()) AppContainer.initialize(application)
+        processName = containerInfo.processName
+        containerInfo.processName = Application.getProcessName()
         LocalMediaHostAccess.bind(
             downloads = AndroidLocalMediaDownloads, covers = AndroidLocalMediaCovers, crashLogs = CrashLogCleanup(ExceptionHandler::clearCrashLogs)
         )
@@ -75,7 +79,7 @@ class LibraryLyricSearchItemsTest {
 
     @After
     fun restoreProcessName() {
-        application.applicationInfo.processName = processName
+        containerInfo.processName = processName
     }
 
     @Test

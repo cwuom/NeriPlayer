@@ -87,9 +87,7 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
         answered = null
         if (lyricSearchWeight(words) < MIN_WEIGHT) return clear()
         startReading(words)
-        delay(TYPING_PAUSE_MS)
-        // 第一次归一要读简繁对照表，不能占着界面线程
-        val key = withContext(background) { lyricSearchKey(words) }
+        val key = keyAfterPause(words)
         if (lyricSearchWeight(key) < MIN_WEIGHT) return clear()
         val complete = searchSaved(sources, key)
         val online = sources.online.takeIf { lyricSearchWeight(key) >= MIN_ONLINE_WEIGHT }
@@ -107,6 +105,12 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
         val typingOn = words.startsWith(shownWords) || shownWords.startsWith(words)
         view = LyricSearchView(LyricSearchStep.READING, if (typingOn) view.hits else emptyList())
         shownWords = words
+    }
+
+    private suspend fun keyAfterPause(words: String): String {
+        delay(TYPING_PAUSE_MS)
+        // 第一次归一要读简繁对照表，不能占着界面线程
+        return withContext(background) { lyricSearchKey(words) }
     }
 
     /** 返回本机的歌词是不是都看过了 */

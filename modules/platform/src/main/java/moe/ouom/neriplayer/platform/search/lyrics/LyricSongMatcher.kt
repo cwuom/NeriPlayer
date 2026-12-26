@@ -29,8 +29,8 @@ class LyricSongMatcher(candidates: List<LyricSongCandidate>, key: String, earlie
     val proven: LyricSongCandidate? = targets.firstOrNull { it.excerpt != null }?.candidate ?: earlier?.proven
     val isEmpty: Boolean get() = targets.isEmpty()
 
-    private val targetsById = targets.filter { it.candidate.neteaseId != null }.associateBy { it.candidate.neteaseId }
-    val neteaseIds: Set<Long> = targetsById.keys.filterNotNull().toSet()
+    private val targetsById: Map<Long, Target> = targets.mapNotNull { target -> target.candidate.neteaseId?.let { it to target } }.toMap()
+    val neteaseIds: Set<Long> = targetsById.keys
     val titles: Set<String> = targets.mapTo(LinkedHashSet()) { it.candidate.title }
 
     fun match(song: SongItem, neteaseId: Long? = NeteaseTrackInsightSource.subjectOf(song)): LyricSongMatch? {

@@ -30,12 +30,15 @@ class LibraryLyricSearchTest {
     private var complete = true
 
     @Test
-    fun `short words are not searched`() = runTest {
-        start("船")
-        advanceUntilIdle()
+    fun `short words and punctuation are not searched`() = runTest {
+        cached = listOf(hit(1L, "纸船"))
+        listOf("船", "……？！").forEach { words ->
+            start(words)
+            advanceUntilIdle()
 
-        assertEquals(LyricSearchView(), search.view)
-        assertTrue(search.view.foundNothing)
+            assertEquals(LyricSearchView(), search.view)
+            assertTrue(search.view.foundNothing)
+        }
     }
 
     @Test
