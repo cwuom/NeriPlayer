@@ -95,7 +95,7 @@ class NeteaseCommentRepository(
                 throw CommentApiException(code, neteaseCommentError(code), "NetEase comment like failed: $code")
             }
         } finally {
-            cache.invalidate(source.cacheScope, source.resourceId)
+            forget(source)
         }
     }
 
@@ -127,8 +127,15 @@ class NeteaseCommentRepository(
                 throw CommentApiException(code, neteaseCommentError(code), "NetEase comment send failed: $code")
             }
         } finally {
-            cache.invalidate(source.cacheScope, source.resourceId)
+            forget(source)
         }
+    }
+
+    /** 同一首歌可能这次当成单集、下次当成歌曲打开，写过以后两份缓存都旧了 */
+    private fun forget(source: CommentSource) {
+        val kinds = if (source.neteaseThread == NeteaseCommentThread.PODCAST) listOf(NeteaseCommentThread.PODCAST)
+        else listOf(NeteaseCommentThread.SONG, NeteaseCommentThread.PODCAST_EPISODE)
+        kinds.forEach { cache.invalidate(source.copy(neteaseThread = it).cacheScope, source.resourceId) }
     }
 
     private class ThreadRef(val kind: NeteaseCommentThread, val id: Long)

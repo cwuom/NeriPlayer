@@ -63,12 +63,18 @@ class CommentRepositoryPagingTest {
         assertEquals(1, repository.loadReplies(source, "42", 1, 20).comments.size)
         `when`(client.setSongCommentLiked(501L, "1", true, thread)).thenReturn("""{"code":200}""")
         repository.setLiked(source, "1", true)
+        assertNull("the like is old", repository.cachedComments(source, 20, CommentSort.HOT))
+        repository.loadComments(source, 1, 20)
         `when`(client.sendSongComment(501L, "text", null, thread)).thenReturn("""{"code":200}""")
         repository.sendComment(source, "text")
-        assertNull(repository.cachedComments(source, 20, CommentSort.HOT))
+        assertNull("the new comment is missing", repository.cachedComments(source, 20, CommentSort.HOT))
 
         `when`(client.getSongCommentsCancellable(AID, 1, 20, 2, null)).thenReturn(neteasePage(1..2, false))
-        assertEquals("it only looked like an episode", 2, repository.loadComments(source.copy(podcastName = "Album"), 1, 20).comments.size)
+        val lookalike = source.copy(podcastName = "Album")
+        assertEquals("it only looked like an episode", 2, repository.loadComments(lookalike, 1, 20).comments.size)
+        `when`(client.sendSongComment(AID, "text", null)).thenReturn("""{"code":200}""")
+        repository.sendComment(CommentSource(CommentPlatform.NETEASE, AID), "text")
+        assertNull("the same song under the other name", repository.cachedComments(lookalike, 20, CommentSort.HOT))
     }
 
     @Test

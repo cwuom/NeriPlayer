@@ -15,6 +15,7 @@ fun SongItem.neteasePodcastNameOrNull(): String? {
     val tagged = album.startsWith(SongSourceTags.NETEASE)
     val fromNetease = if (channelId.isNullOrBlank()) tagged else channelId == ListenTogetherChannels.NETEASE
     if (!fromNetease || albumId != 0L || !neteaseArtists.isNullOrEmpty()) return null
-    val name = album.removePrefix(SongSourceTags.NETEASE)
-    return name.takeIf { it.isNotBlank() && it == (originalArtist ?: artist) }
+    // 先比完整的，播客自己的名字也可能以来源标记开头
+    val podcast = (originalArtist ?: artist).ifBlank { return null }
+    return podcast.takeIf { album == it || album.removePrefix(SongSourceTags.NETEASE) == it }
 }

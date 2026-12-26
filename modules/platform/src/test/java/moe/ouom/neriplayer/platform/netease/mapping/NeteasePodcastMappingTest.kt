@@ -204,6 +204,9 @@ class NeteasePodcastMappingTest {
         assertNull(
             "a self titled album", episode.copy(neteaseArtists = listOf(NeteaseArtistSummary(6452L, "Night Harbour"))).neteasePodcastNameOrNull()
         )
+        val sameAsTag = "${SongSourceTags.NETEASE} FM"
+        assertEquals(sameAsTag, episode.copy(artist = sameAsTag, album = sameAsTag).neteasePodcastNameOrNull())
+        assertEquals(sameAsTag, episode.copy(artist = sameAsTag, album = SongSourceTags.NETEASE + sameAsTag).neteasePodcastNameOrNull())
         assertNull("nothing says where it is from", episode.copy(channelId = null, album = "Night Harbour").neteasePodcastNameOrNull())
         assertNull("another platform", episode.copy(channelId = "bilibili").neteasePodcastNameOrNull())
     }
