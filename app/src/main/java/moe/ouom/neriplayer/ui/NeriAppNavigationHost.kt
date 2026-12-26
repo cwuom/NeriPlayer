@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import android.content.Context
@@ -46,14 +48,14 @@ import moe.ouom.neriplayer.R as AppR
 
 private const val LAUNCHER_SHORTCUT_PLAYLIST_READY_TIMEOUT_MS = 5000L
 
-/** 主题、取色与玻璃效果在场景里的呈现参数 */
+/** 主题与玻璃效果在场景里的呈现参数；不含随歌曲变化的取色，否则换歌会带着所有标签页一起重组 */
+@Stable
 internal data class AppSceneTheme(
     val isDark: Boolean,
     val themeMode: ThemeMode,
     val themeModeRequester: AppThemeModeRequester,
     val themeReveal: AppThemeRevealState,
     val effectiveBackgroundImageAlpha: Float,
-    val activeCoverSeedHex: String?,
     val palette: AppThemePalette,
     val glass: AppGlassEffects,
     val sharedCoverFlight: SharedCoverFlightState
@@ -68,6 +70,7 @@ internal data class AppGlobalDialogs(
 )
 
 /** 启动时同步读到的快照，只用作首帧和设置页的初值 */
+@Immutable
 internal data class AppStartupSnapshots(
     val theme: ThemePreferenceSnapshot,
     val startDestination: StartDestinationSnapshot?,
@@ -85,7 +88,7 @@ internal fun NeriAppNavigationHost(
     home: AppHomeAvailability,
     nowPlaying: AppNowPlayingState,
     playback: AppPlaybackActions,
-    visual: AppPlaybackVisual,
+    visuals: AppPlaybackVisuals,
     sceneTheme: AppSceneTheme,
     startup: AppStartupSnapshots,
     globalDialogs: AppGlobalDialogs,
@@ -204,7 +207,7 @@ internal fun NeriAppNavigationHost(
         prefs = prefs,
         style = style,
         nowPlaying = nowPlaying,
-        visual = visual,
+        visuals = visuals,
         sceneTheme = sceneTheme,
         globalDialogs = globalDialogs,
         playback = playback,

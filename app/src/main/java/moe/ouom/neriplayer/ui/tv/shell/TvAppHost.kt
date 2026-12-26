@@ -15,7 +15,7 @@ import moe.ouom.neriplayer.ui.AppHomeAvailability
 import moe.ouom.neriplayer.ui.AppLauncherShortcutEffect
 import moe.ouom.neriplayer.ui.AppNowPlayingState
 import moe.ouom.neriplayer.ui.AppPlaybackActions
-import moe.ouom.neriplayer.ui.AppPlaybackVisual
+import moe.ouom.neriplayer.ui.AppPlaybackVisuals
 import moe.ouom.neriplayer.ui.NeriAppGlobalDialogs
 import moe.ouom.neriplayer.ui.NeriAppPreferences
 import moe.ouom.neriplayer.ui.car.CarApp
@@ -30,7 +30,7 @@ internal fun TvAppHost(
     home: AppHomeAvailability,
     nowPlaying: AppNowPlayingState,
     playback: AppPlaybackActions,
-    visual: AppPlaybackVisual,
+    visuals: AppPlaybackVisuals,
     globalDialogs: AppGlobalDialogs,
     repo: SettingsRepository,
     scope: CoroutineScope,
@@ -48,7 +48,7 @@ internal fun TvAppHost(
         modules = prefs.tvHomeModules(),
         nowPlaying = nowPlaying,
         playback = playback,
-        visual = visual,
+        visual = visuals.visual,
         offlineMode = offlineMode,
         lifecycleResumed = lifecycleResumed,
         keepScreenOn = prefs.nowPlayingKeepScreenOn

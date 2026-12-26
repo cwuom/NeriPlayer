@@ -42,7 +42,7 @@ class BaselineProfileGenerator {
         }
     }
 
-    /** 首屏之后的切页与滚动只进 baseline profile，避免撑大启动 dex。 */
+    /** 首屏之后的切页、滚动和设置页只进 baseline profile，避免撑大启动 dex。 */
     @Test
     fun mainTabs() {
         // 测试方法按名字哈希排序，mainTabs 在 openSong 之后跑，先清掉点歌留下的歌单和队列
@@ -55,10 +55,11 @@ class BaselineProfileGenerator {
             startActivityAndWait()
             waitForMainScreen()
             browseMainTabs()
+            browseSettingsPages()
         }
     }
 
-    /** 点歌、展开播放页（封面、取色、歌词、控件）再返回，首次点歌不再走解释执行。 */
+    /** 点歌、展开播放页（封面、取色、歌词、控件）再返回，然后在歌单里滑动和切歌，首次走这些路径不再解释执行。 */
     @Test
     fun openSong() = rule.collect(packageName = targetPackage) {
         killProcess()
@@ -70,6 +71,7 @@ class BaselineProfileGenerator {
         waitForMainScreen()
         openBenchmarkPlaylist()
         repeat(OPEN_SONG_ROUNDS) { round -> playSongAndOpenNowPlaying(index = round) }
+        scrollAndSkipInPlaylist()
     }
 
     private companion object {

@@ -99,6 +99,16 @@ internal fun localPlaylistArtworkIdentityKey(songKey: String, coverUrl: String?)
     "$songKey|root=${LocalAssetInvalidationBus.rootGenerationFlow.value}" +
         "|revision=${LocalAssetInvalidationBus.currentSongRevision(songKey)}|cover=${coverUrl.orEmpty()}"
 
+/**
+ * 解码后的封面按图片共用，同一张专辑的歌不用各解码一遍、各占一份内存
+ * 单独改过本地文件的歌才用自己的键，免得读到别的歌留下的旧图；地址必须放在最后一段，离线回退靠它找原图
+ */
+internal fun localPlaylistArtworkImageKey(songKey: String, coverUrl: String): String {
+    val revision = LocalAssetInvalidationBus.currentSongRevision(songKey)
+    val owner = if (revision == 0L) "shared" else "$songKey|revision=$revision"
+    return "playlist-row-cover|$owner|root=${LocalAssetInvalidationBus.rootGenerationFlow.value}|$coverUrl"
+}
+
 @Composable
 internal fun PlaylistSongRowThumbnail(coverUrl: String?, contentDescription: String, offlineMode: Boolean) {
     if (coverUrl.isNullOrBlank()) return
@@ -146,8 +156,9 @@ internal fun LocalPlaylistSongArtwork(
         allowEmbeddedCoverFallback = allowEmbeddedCoverFallback
     )
     val context = LocalContext.current
-    val artworkIdentityKey = remember(song, downloadPresenceVersion, requestedCoverUrl) {
-        localPlaylistArtworkIdentityKey(song.stableKey(), requestedCoverUrl)
+    val songKey = remember(song) { song.stableKey() }
+    val artworkIdentityKey = remember(songKey, downloadPresenceVersion, requestedCoverUrl) {
+        localPlaylistArtworkIdentityKey(songKey, requestedCoverUrl)
     }
     var displayedCoverUrl by remember(artworkIdentityKey) {
         mutableStateOf(
@@ -171,11 +182,7 @@ internal fun LocalPlaylistSongArtwork(
                 sizePx = 128,
                 crossfade = false,
                 offlineMode = offlineMode,
-                cacheKey = listOf(
-                    "playlist-row-cover",
-                    artworkIdentityKey,
-                    coverUrl
-                ).joinToString("|")
+                cacheKey = localPlaylistArtworkImageKey(songKey, coverUrl)
             )
         }
     }
@@ -189,11 +196,7 @@ internal fun LocalPlaylistSongArtwork(
                 sizePx = 128,
                 crossfade = false,
                 offlineMode = offlineMode,
-                cacheKey = listOf(
-                    "playlist-row-cover",
-                    artworkIdentityKey,
-                    coverUrl
-                ).joinToString("|")
+                cacheKey = localPlaylistArtworkImageKey(songKey, coverUrl)
             )
         }
     }

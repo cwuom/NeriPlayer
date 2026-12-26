@@ -48,6 +48,7 @@ import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.produceState
@@ -62,7 +63,6 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.core.graphics.toColorInt
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
-import com.materialkolor.rememberDynamicColorScheme
 import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 
 // Material 标题层级用 Medium 字重, 大标题栏与歌名更有分量, 正文保持默认
@@ -118,10 +118,7 @@ fun NeriTheme(
     }
 
     val useSystemDynamicColor = dynamicColor && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
-    // 兜底非法 hex: 解析前归一, 避免坏值使 toColorInt 在主题组合期抛异常崩溃
-    val seed = remember(seedColorHex) {
-        Color(("#${ThemeDefaults.sanitizeSeedColorHex(seedColorHex)}").toColorInt())
-    }
+    val seed = remember(seedColorHex) { seedColorOf(seedColorHex) }
     // 黑白灰封面的色相不可信, 按调色风格硬补色度会染成紫色
     val effectivePaletteStyle = resolveSeedPaletteStyle(seed, paletteStyle)
     val accentColorScheme: ColorScheme = if (useSystemDynamicColor) {
@@ -129,12 +126,9 @@ fun NeriTheme(
             if (isDark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
         }
     } else {
-        rememberDynamicColorScheme(
-            seedColor = seed,
-            isDark = isDark,
-            style = effectivePaletteStyle,
-            specVersion = colorSpec
-        )
+        remember(seed, isDark, paletteStyle, colorSpec) {
+            AppSeedPalettes.scheme(seed, SeedPaletteVariant(isDark, paletteStyle, colorSpec))
+        }
     }
     val monochromePalette = !useSystemDynamicColor && effectivePaletteStyle == PaletteStyle.Monochrome
     val targetColorScheme = remember(accentColorScheme, uiStyle, isDark, neutralSurfaces) {
@@ -145,7 +139,7 @@ fun NeriTheme(
         }
     }
     val colorScheme = if (animateColors) {
-        animateColorScheme(targetColorScheme, colorsHidden)
+        animateColorScheme(targetColorScheme, isDark, colorsHidden)
     } else {
         targetColorScheme
     }
@@ -181,6 +175,10 @@ fun NeriTheme(
         }
     }
 }
+
+/** 兜底非法 hex: 解析前归一, 避免坏值使 toColorInt 在主题组合期抛异常崩溃 */
+internal fun seedColorOf(hex: String): Color =
+    Color("#${ThemeDefaults.sanitizeSeedColorHex(hex)}".toColorInt())
 
 private const val AchromaticSeedChromaThreshold = 0.06f
 
@@ -233,15 +231,26 @@ internal fun biasCoverSeedTowardBlue(hex: String): String {
     return String.format(java.util.Locale.ROOT, "%06X", biased.toArgb() and 0xFFFFFF)
 }
 
-/** [hidden] is asked once per new palette: nobody sees the transition then, so it is skipped. */
+/**
+ * [hidden] is asked once per new palette: nobody sees the transition then, so it is skipped.
+ * It is skipped as well where [PaletteFadeBudget] finds a step longer than a frame, unless the
+ * palette goes from light to dark or back.
+ */
 @Composable
-private fun animateColorScheme(target: ColorScheme, hidden: () -> Boolean): ColorScheme {
-    val skip = remember(target) { Snapshot.withoutReadObservation(hidden) }
+private fun animateColorScheme(target: ColorScheme, isDark: Boolean, hidden: () -> Boolean): ColorScheme {
+    val clock = LocalPaletteClock.current
+    val budget = remember(clock) { PaletteFadeBudget(clock) }
+    val skip = remember(target, budget) {
+        budget.newPalette(isDark)
+        !budget.fades || Snapshot.withoutReadObservation(hidden)
+    }
+    SideEffect { budget.recomposed() }
     // 所有色值共用同一条时间曲线，快速切歌时从上一次显示的颜色接着过渡
     var previousFrame by remember { mutableLongStateOf(AnimationConstants.UnspecifiedTime) }
     val shown = produceState(initialValue = target, target, skip) {
         val start = value
         if (skip || start === target) {
+            budget.arrived()
             value = target
             previousFrame = AnimationConstants.UnspecifiedTime
             return@produceState
@@ -255,12 +264,16 @@ private fun animateColorScheme(target: ColorScheme, hidden: () -> Boolean): Colo
         ) {
             previousFrame = lastFrameTimeNanos
             val fraction = value
-            if (fraction >= 1f) {
+            if (fraction >= 1f || !budget.fades) {
+                budget.arrived()
+                budget.paletteChanges()
                 this@produceState.value = target
+                cancelAnimation()
             } else if (lastStep == AnimationConstants.UnspecifiedTime) {
                 lastStep = lastFrameTimeNanos
             } else if (lastFrameTimeNanos - lastStep >= ThemeColorStepNanos) {
                 lastStep = lastFrameTimeNanos
+                budget.paletteChanges()
                 this@produceState.value = interpolateScheme(start, target, fraction)
             }
         }

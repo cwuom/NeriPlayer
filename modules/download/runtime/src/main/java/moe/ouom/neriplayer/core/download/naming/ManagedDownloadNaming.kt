@@ -66,9 +66,13 @@ private val managedDownloadTemplatePlaceholderRegex = Regex(
     ) { Regex.escape(it) }
 )
 
+// 换一首歌就要拼出几十个候选文件名，现编译正则在低端机上能占掉后台一成多的时间
+private val managedDownloadIllegalCharacterRegex = Regex("[\\\\/:*?\"<>|]")
+private val managedDownloadDuplicateSuffixRegex = Regex(" \\(\\d+\\)$")
+
 internal fun sanitizeManagedDownloadFileName(name: String): String {
     val normalized = Normalizer.normalize(name, Normalizer.Form.NFKD)
-    return normalized.replace(Regex("[\\\\/:*?\"<>|]"), "_").trim().ifBlank { "audio" }
+    return normalized.replace(managedDownloadIllegalCharacterRegex, "_").trim().ifBlank { "audio" }
 }
 
 internal fun normalizeManagedDownloadAlbumName(album: String): String? {
@@ -458,7 +462,7 @@ private fun managedDownloadAlbumNameCandidates(album: String): List<String> {
 
 internal fun candidateManagedDownloadBaseNames(fileNameWithoutExtension: String): List<String> {
     val names = linkedSetOf(fileNameWithoutExtension)
-    val base = fileNameWithoutExtension.replace(Regex(" \\(\\d+\\)$"), "")
+    val base = fileNameWithoutExtension.replace(managedDownloadDuplicateSuffixRegex, "")
     if (base != fileNameWithoutExtension) {
         names += base
     }

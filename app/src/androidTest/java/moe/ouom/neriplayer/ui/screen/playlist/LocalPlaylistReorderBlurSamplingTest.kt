@@ -269,10 +269,10 @@ class LocalPlaylistReorderBlurSamplingTest {
                                 alwaysUseNewTabStyle = false,
                                 backgroundImageUri = null
                             ),
-                            miniPlayer = AppMiniPlayerPresentation(
+                            miniPlayer = { AppMiniPlayerPresentation(
                                 song = songs.first().takeIf { withMiniPlayer },
                                 coverUrl = null, visualCoverUrl = null, songVisualKey = null, visualCoverSongKey = null, enableBlur = true
-                            ),
+                            ) },
                             baseBlurRequested = true,
                             snackbarHostState = remember { SnackbarHostState() },
                             onMainTabSelected = { navigationActions++ },

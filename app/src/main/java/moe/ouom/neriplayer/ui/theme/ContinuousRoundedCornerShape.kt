@@ -30,8 +30,12 @@ private const val CIRCULAR_CORNER_CONTROL = 0.55228475f
 
 private const val MAX_GENERIC_CLIP_AXIS_PX = 8192f
 
+/**
+ * Android 13 以前系统只能按矩形、圆和圆角矩形裁剪图层，别的路径要每帧在画布上抗锯齿裁一遍，
+ * 中低端机的 GPU 吃不消；两种圆角几乎看不出差别，这些系统直接用普通圆角
+ */
 internal fun supportsContinuousCornerOutline(width: Float, height: Float): Boolean =
-    Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
         width < MAX_GENERIC_CLIP_AXIS_PX && height < MAX_GENERIC_CLIP_AXIS_PX
 
 class ContinuousRoundedCornerShape(

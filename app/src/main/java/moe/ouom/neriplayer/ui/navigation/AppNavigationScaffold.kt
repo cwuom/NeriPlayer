@@ -153,10 +153,11 @@ internal fun appSnackbarStartInset(useNavigationRail: Boolean, playbackOverlayVi
 private fun positiveBottomBarHeight(nextHeight: Int, previousHeight: Int): Int =
     if (nextHeight > 0) nextHeight else previousHeight
 
+/** [miniPlayer] 每换一首歌要变几次，只在迷你播放器里读，页面内容不跟着重组 */
 @Composable
 internal fun AppNavigationScaffold(
     bottomBar: AppBottomBarPresentation,
-    miniPlayer: AppMiniPlayerPresentation,
+    miniPlayer: () -> AppMiniPlayerPresentation,
     baseBlurRequested: Boolean,
     snackbarHostState: SnackbarHostState,
     onMainTabSelected: (String) -> Unit,
@@ -168,7 +169,9 @@ internal fun AppNavigationScaffold(
     val uiMode = rememberLayoutUiMode()
     val dragBoundsOwner = remember { AppDragBoundsOwner() }
     val yieldsToIme = cleanFloatingChromeYieldsToIme()
-    val miniPlayerReservesSpace = miniPlayer.hasSong && !yieldsToIme
+    val latestMiniPlayer by rememberUpdatedState(miniPlayer)
+    val hasSong by remember { derivedStateOf { latestMiniPlayer().hasSong } }
+    val miniPlayerReservesSpace = hasSong && !yieldsToIme
     AppFeedbackHostEffect(snackbarHostState)
     BoxWithConstraints(Modifier.fillMaxSize().carNavigationInsets(uiMode, WindowInsets.safeDrawing)) {
         val useNavigationRail = shouldUseAppNavigationRail(
@@ -224,7 +227,6 @@ internal fun AppNavigationScaffold(
                 covered = bottomBar.showNowPlaying
             )
             // 让拖拽手势按需读取坐标，避免底栏进出场时逐帧重组歌单
-            val hasSong by rememberUpdatedState(miniPlayer.hasSong)
             val imeHidesControls by rememberUpdatedState(yieldsToIme)
             val showNowPlaying by rememberUpdatedState(bottomBar.showNowPlaying)
             val dragBounds = remember(dragBoundsOwner, useNavigationRail) {
@@ -396,7 +398,7 @@ private fun rememberManagedProcessingBannerSession(): Pair<
 @Composable
 private fun AppManagedProcessingLayer(
     layoutInsets: BottomBarLayoutInsets,
-    miniPlayer: AppMiniPlayerPresentation,
+    miniPlayer: () -> AppMiniPlayerPresentation,
     showNowPlaying: () -> Boolean,
     offlineMode: Boolean,
     onExpandNowPlaying: () -> Unit,
@@ -532,7 +534,7 @@ private fun rememberAdaptiveMiniPlayerActions(
 
 @Composable
 private fun AppMiniPlayerOverlay(
-    miniPlayer: AppMiniPlayerPresentation,
+    miniPlayer: () -> AppMiniPlayerPresentation,
     showNowPlaying: () -> Boolean,
     offlineMode: Boolean,
     bottomPadding: Dp,
@@ -541,11 +543,12 @@ private fun AppMiniPlayerOverlay(
     onBoundsChanged: (Rect) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    val presentation = miniPlayer()
     val controls = rememberMiniPlayerPlaybackControls()
     val lanControls = moe.ouom.neriplayer.ui.component.playback.lan.rememberLanPlaybackControls()
     val resources = LocalResources.current
     val miniPlayerVisible = floatingPlaybackChromeVisible(
-        requested = shouldShowMiniPlayer(miniPlayer.hasSong, showNowPlaying())
+        requested = shouldShowMiniPlayer(presentation.hasSong, showNowPlaying())
     )
     val tabletControls = rememberAdaptiveMiniPlayerActions(
         visible = miniPlayerVisible,
@@ -569,14 +572,14 @@ private fun AppMiniPlayerOverlay(
             ) + fadeOut(animationSpec = tween(durationMillis = 120))
         ) {
             NeriMiniPlayer(
-                title = miniPlayer.title(resources),
-                artist = miniPlayer.artist(),
-                coverUrl = miniPlayer.coverUrl,
-                visualCoverUrl = miniPlayer.visualCoverUrl,
-                coverIdentityKey = miniPlayer.songVisualKey,
-                visualCoverIdentityKey = miniPlayer.visualCoverSongKey,
-                hasCurrentSong = miniPlayer.hasSong,
-                clearCover = miniPlayer.song.hasKnownEmptyLocalCover(),
+                title = presentation.title(resources),
+                artist = presentation.artist(),
+                coverUrl = presentation.coverUrl,
+                visualCoverUrl = presentation.visualCoverUrl,
+                coverIdentityKey = presentation.songVisualKey,
+                visualCoverIdentityKey = presentation.visualCoverSongKey,
+                hasCurrentSong = presentation.hasSong,
+                clearCover = presentation.song.hasKnownEmptyLocalCover(),
                 isPlaying = controls.playbackRequested,
                 playPauseEnabled = !controls.usbPreparing && lanControls.permissions.playPause,
                 skipEnabled = lanControls.permissions.seek,
@@ -588,7 +591,7 @@ private fun AppMiniPlayerOverlay(
                 onPrevious = { PlayerManager.previous() },
                 onNext = { PlayerManager.next() },
                 onExpand = onExpandNowPlaying,
-                enableBlur = miniPlayer.enableBlur,
+                enableBlur = presentation.enableBlur,
                 offlineMode = offlineMode,
                 isPlaybackWaiting = resolvePlaybackWaiting(
                     playbackRequested = controls.playbackRequested,

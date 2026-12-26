@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -84,7 +85,7 @@ internal fun NeriAppScene(
     prefs: NeriAppPreferences,
     style: AppStylePreferences,
     nowPlaying: AppNowPlayingState,
-    visual: AppPlaybackVisual,
+    visuals: AppPlaybackVisuals,
     sceneTheme: AppSceneTheme,
     globalDialogs: AppGlobalDialogs,
     playback: AppPlaybackActions,
@@ -155,7 +156,7 @@ internal fun NeriAppScene(
                     navigationVisibility = navigationVisibility,
                     offlineMode = offlineMode,
                     backgroundImageUri = prefs.backgroundImageUri,
-                    visual = visual,
+                    visuals = visuals,
                     enableMiniPlayerBlur = prefs.effectiveAdvancedBlurEnabled,
                     baseBlurRequested = sceneTheme.glass.controller.isBaseBlurRequested,
                     snackbarHostState = snackbarHostState,
@@ -175,13 +176,13 @@ internal fun NeriAppScene(
 
             AppNowPlayingLayer(
                 nowPlaying = nowPlaying,
-                visual = visual,
+                visuals = visuals,
                 prefs = prefs,
                 style = style,
                 sceneTheme = sceneTheme,
                 backgroundMode = backgroundMode,
                 offlineMode = offlineMode,
-                preparation = rememberNowPlayingPreparation(visual.song != null, interactionQuiet),
+                preparation = rememberNowPlayingPreparation(visuals, interactionQuiet),
                 onVisibilityChanged = { mounted ->
                     nowPlaying.overlayMounted = mounted
                     latestOnNowPlayingVisibilityChanged(mounted)
@@ -261,7 +262,7 @@ internal fun AppMainNavigationLayer(
     navigationVisibility: State<AppNavigationVisibility>,
     offlineMode: Boolean,
     backgroundImageUri: String?,
-    visual: AppPlaybackVisual,
+    visuals: AppPlaybackVisuals,
     enableMiniPlayerBlur: Boolean,
     baseBlurRequested: Boolean,
     snackbarHostState: SnackbarHostState,
@@ -301,14 +302,7 @@ internal fun AppMainNavigationLayer(
             alwaysUseNewTabStyle = true,
             backgroundImageUri = backgroundImageUri
         ),
-        miniPlayer = AppMiniPlayerPresentation(
-            song = visual.song,
-            coverUrl = visual.displayCoverUrl,
-            visualCoverUrl = visual.coverUrl,
-            songVisualKey = visual.songVisualKey,
-            visualCoverSongKey = visual.coverState.ownerSongKey,
-            enableBlur = enableMiniPlayerBlur
-        ),
+        miniPlayer = { visuals.visual.miniPlayerPresentation(enableMiniPlayerBlur) },
         baseBlurRequested = baseBlurRequested,
         snackbarHostState = snackbarHostState,
         onMainTabSelected = onMainTabSelected,
@@ -426,13 +420,23 @@ private fun AppMainTabLayer(
     )
 }
 
+private fun AppPlaybackVisual.miniPlayerPresentation(enableBlur: Boolean) = AppMiniPlayerPresentation(
+    song = song,
+    coverUrl = displayCoverUrl,
+    visualCoverUrl = coverUrl,
+    songVisualKey = songVisualKey,
+    visualCoverSongKey = coverState.ownerSongKey,
+    enableBlur = enableBlur
+)
+
 /** 有歌可放时才提前搭播放页；内存紧张的设备不搭 */
 @Composable
 private fun rememberNowPlayingPreparation(
-    hasSong: Boolean,
+    visuals: AppPlaybackVisuals,
     interactionQuiet: AppInteractionQuiet
 ): NowPlayingPreparation {
     val retention = rememberAppMainTabRetention()
+    val hasSong by remember(visuals) { derivedStateOf { visuals.visual.song != null } }
     return remember(hasSong, retention, interactionQuiet) {
         NowPlayingPreparation(
             enabled = hasSong && retention.keepsHiddenPages,
@@ -445,7 +449,7 @@ private fun rememberNowPlayingPreparation(
 @Composable
 internal fun AppNowPlayingLayer(
     nowPlaying: AppNowPlayingState,
-    visual: AppPlaybackVisual,
+    visuals: AppPlaybackVisuals,
     prefs: NeriAppPreferences,
     style: AppStylePreferences,
     sceneTheme: AppSceneTheme,
@@ -462,6 +466,7 @@ internal fun AppNowPlayingLayer(
     onEnterPlaylist: (PlaylistSummary) -> Unit,
     onLyricFontScaleChange: (LyricFontScaleTarget, Float) -> Unit
 ) {
+    val visual = visuals.visual
     AppNowPlayingOverlay(
         shown = { nowPlaying.show },
         cover = NowPlayingOverlayCover(
@@ -474,7 +479,7 @@ internal fun AppNowPlayingLayer(
         queueFlow = PlayerManager.currentQueueFlow,
         theme = NowPlayingOverlayTheme(
             dynamicColorEnabled = prefs.dynamicColorEnabled,
-            activeCoverSeedHex = sceneTheme.activeCoverSeedHex,
+            activeCoverSeedHex = visuals.themeSeed.activeCoverSeedHex,
             seedColorHex = prefs.themeSeedColor,
             paletteStyle = sceneTheme.palette.paletteStyle,
             colorSpec = sceneTheme.palette.colorSpec,
