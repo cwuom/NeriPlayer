@@ -411,7 +411,7 @@ struct AddToPlaylistSheet: View {
                 switch place {
                 case .local: local
                 case .netease:
-                    NeteaseTargets(playlists: remote, retry: { attempt += 1 }) { target in
+                    NeteaseTargets(songs: songs, playlists: remote, retry: { attempt += 1 }) { target in
                         app.copyToNetease(songs, target: target)
                         dismiss()
                     }

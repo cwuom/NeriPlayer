@@ -215,7 +215,7 @@ class MusicCore internal constructor(
     val servers: ServerLibrary = ServerLibrary(scope, subsonic, serverHttp)
     private val lyricsRepository = LyricsRepository(database, netease, bili, edits).also { it.serverLyrics = servers::lyrics }
     private val accounts = MutableStateFlow(AccountsState())
-    private val hearts = HeartKeeper(library, likes = { likes }, isSignedIn = { neteaseTransport.isLoggedIn() }, hasAccount = { accounts.value.netease != null })
+    private val hearts = HeartKeeper(library, edits, likes = { likes }, isSignedIn = { neteaseTransport.isLoggedIn() }, hasAccount = { accounts.value.netease != null })
 
     /** 平台内容的偏好，界面改了设置就换一份 */
     @Volatile

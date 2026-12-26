@@ -10,15 +10,11 @@ struct NeteaseCopySheet: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let supported = songs.count(where: \.fitsNeteasePlaylist)
         NavigationStack {
             List {
-                NeteaseTargets(playlists: playlists, retry: { attempt += 1 }) { target in
+                NeteaseTargets(songs: songs, playlists: playlists, retry: { attempt += 1 }) { target in
                     app.copyToNetease(songs, target: target)
                     dismiss()
-                }
-                if supported < songs.count {
-                    Section {} footer: { Text("只有网易云曲库里的歌能加进去，其余 \(songs.count - supported) 首会跳过") }
                 }
             }
             .navigationTitle("同步到网易云")
@@ -35,11 +31,13 @@ struct NeteaseCopySheet: View {
 
 /// 可以往里加歌的网易云歌单，传 nil 表示“我喜欢的音乐”
 struct NeteaseTargets: View {
+    let songs: [Song]
     let playlists: Loadable<[CollectionRef]>
     let retry: () -> Void
     let choose: (CollectionRef?) -> Void
 
     var body: some View {
+        let skipped = songs.count { !$0.fitsNeteasePlaylist }
         Section {
             Button { choose(nil) } label: { ShelfLabel(cover: nil, symbol: "heart.fill", title: String(localized: "我喜欢的音乐"), count: nil) }
             switch playlists {
@@ -47,6 +45,8 @@ struct NeteaseTargets: View {
             case .failed(let kind): FailureView(kind: kind, retry: retry)
             case .ready(let list): ForEach(list, id: \.key) { item in Button { choose(item) } label: { ShelfLabel(cover: item.coverUrl, symbol: "music.note.list", title: item.title, count: item.trackCount) } }
             }
+        } footer: {
+            if skipped > 0 { Text("只有网易云曲库里的歌能加进去，其余 \(skipped) 首会跳过") }
         }
         .buttonStyle(.plain)
     }

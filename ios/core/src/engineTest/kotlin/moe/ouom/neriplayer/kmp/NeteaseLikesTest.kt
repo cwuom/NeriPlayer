@@ -275,6 +275,63 @@ class NeteaseLikesTest {
         likes.withdraw(4)
     }
 
+    /** 从没发到网易云的单集，点亮又取消多少次都不能挡住别的歌同步 */
+    @Test
+    fun withdrawalsDoNotBlockAnEmptyAccount() = runTest {
+        store.ensureFavorites()
+        for (id in 11..40) likes.withdraw(id.toLong())
+        like(1)
+        afterUpload = listOf(1)
+        assertEquals(1, likes.sync(retrySkipped = false).added)
+        assertEquals(0, sent("/radio/like"))
+        // 上次的空表要是读错了，单集其实还在，也不能拉回来
+        liked = listOf(1, 11)
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals(setOf(1), local())
+        // 确认网易云没有的不再记着，以后在网页上收藏的照常拉回来
+        known = 12..12
+        liked = listOf(1, 12)
+        likes.sync(retrySkipped = false)
+        assertEquals(setOf(1, 12), local())
+    }
+
+    /** 只收藏到网易云时没有两边的同步，没取消成的在重新读账号时补上 */
+    @Test
+    fun cloudOnlyFinishesTheWithdrawalsToo() = runTest {
+        store.ensureFavorites()
+        liked = listOf(1, 2, 3, 4)
+        likes.withdraw(2)
+        likes.withdraw(3)
+        likes.withdraw(9)
+        store.setFavorite(episode(3), true)
+        likeCode = 500
+        likes.loadCloud()
+        assertEquals((1..4).map { "netease:$it" }.toSet(), likes.cloudKeys(), "没取消成，红心照样要读出来")
+        likeCode = 200
+        likes.loadCloud()
+        assertEquals(setOf("netease:1", "netease:3", "netease:4"), likes.cloudKeys(), "又点亮了的不取消")
+        val requests = sent("/radio/like")
+        likes.loadCloud()
+        assertEquals(requests, sent("/radio/like"), "做完就不再记着")
+    }
+
+    /** 同步要传一批歌，传的时候用户又点亮了刚取消的那首 */
+    @Test
+    fun aHeartLitAgainDuringTheSyncIsKept() = runTest {
+        store.ensureFavorites()
+        like(1, 2)
+        liked = listOf(1, 2)
+        likes.sync(retrySkipped = false)
+        store.setFavorite(song("2"), false)
+        like(5)
+        afterUpload = listOf(1, 2, 5)
+        onRequest = { url -> if ("/manipulate/tracks" in url) runBlocking { store.setFavorite(song("2"), true) } }
+        val report = likes.sync(retrySkipped = false)
+        assertEquals(listOf(1, 0, 0, 0), listOf(report.added, report.removed, report.skipped, report.pending))
+        assertEquals(0, sent("/radio/like"))
+        assertEquals(setOf(1, 2, 5), local())
+    }
+
     /** 只收藏到网易云时，红心看账号里的，本机的收藏不动 */
     @Test
     fun cloudOnlyHeartsLeaveTheDeviceAlone() = runTest {

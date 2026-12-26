@@ -29,6 +29,7 @@ class HeartKeeperTest {
     private var clock = 1_790_000_000_000L
     private val context = LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher())) { clock++ }
     private val store = LibraryStore(context)
+    private val edits = SongEditStore(context)
     private var liked = emptyList<Int>()
     private var likeCode = 200
     private val http = FakeHttp { request ->
@@ -41,7 +42,7 @@ class HeartKeeperTest {
     }
     private val likes: NeteaseLikes =
         NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }) { hearts.refresh() }
-    private val hearts: HeartKeeper = HeartKeeper(store, { likes }, isSignedIn = { true }, hasAccount = { true })
+    private val hearts: HeartKeeper = HeartKeeper(store, edits, { likes }, isSignedIn = { true }, hasAccount = { true })
 
     private fun isLit(song: Song) = hearts.shown.value.contains(song)
     private fun likeRequests() = http.requests.count { "/radio/like" in it.url }
@@ -54,7 +55,7 @@ class HeartKeeperTest {
 
     @Test
     fun episodeHeartsNeverLeaveTheDevice() = runTest {
-        val renamed = SongEditStore(context).save(episode(4), SongEdit(artist = "我起的名字"))
+        val renamed = edits.save(episode(4), SongEdit(artist = "我起的名字"))
         for (target in FavoriteTarget.entries) {
             choose(target)
             // 每首点两遍：第一遍取消时留下的记号，不能让第二遍以为网易云有它
@@ -91,6 +92,32 @@ class HeartKeeperTest {
         hearts.set(episode(2), true)
         hearts.set(episode(2), false)
         assertEquals(1, likeRequests(), "已经取消过了")
+    }
+
+    /** 改过播客名字以后样子像普通歌曲，规则还是单集的：第一下点的是点亮，不能去动账号里那份 */
+    @Test
+    fun aRenamedEpisodeInTheAccountIsStillAnEpisode() = runTest {
+        liked = listOf(1, 2)
+        choose(FavoriteTarget.NETEASE)
+        val renamed = edits.save(episode(2), SongEdit(artist = "我起的名字"))
+        assertFalse(renamed.isEpisode)
+        assertFalse(isLit(renamed), "红心读过以后才改的名")
+
+        hearts.set(renamed, true)
+        assertEquals(setOf(episode(2).key) to 0, store.favoriteKeys() to likeRequests())
+        val restored = edits.save(renamed, SongEdit())
+        assertTrue(isLit(renamed) && isLit(restored), "名字改回去，红心还亮着")
+        hearts.set(restored, false)
+        assertFalse(isLit(renamed) || isLit(restored))
+        assertEquals(emptySet<String>() to 1, store.favoriteKeys() to likeRequests())
+
+        // 重新打开应用，改过的名字从数据库里读
+        val reopened = SongEditStore(context)
+        val saved = edits.save(episode(3), SongEdit(title = "新标题", artist = "我起的名字"))
+        assertFalse(reopened.isEpisode(saved))
+        reopened.loadRenamed()
+        assertTrue(reopened.isEpisode(saved))
+        assertEquals(saved, reopened.decorate(episode(3)))
     }
 
     /** 两边同步过的旧单集。从别的页面点进来时，歌的样子可能认不出是单集 */
