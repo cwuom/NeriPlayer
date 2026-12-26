@@ -148,7 +148,7 @@ You need Android 9 or newer. Phones, tablets, foldables, [TVs, and Android head 
 | Very old 32-bit phones, many TVs and TV boxes | `armeabi-v7a` |
 | Android emulators on a PC, Chromebooks with an Intel processor | `x86_64`, or `x86` if that fails |
 
-You do not have to come back here for updates: open Settings → About → App updates in the app. To try new features early, see [other builds](./docs/user-guide_EN.md#installing-and-other-builds).
+You do not have to come back here for updates: open Settings → About → App updates in the app. If GitHub can't be reached, you can turn on a third-party proxy on the same page. To try new features early, see [other builds](./docs/user-guide_EN.md#installing-and-other-builds).
 
 **It runs on computers too.** Get the Windows, macOS, or Linux version from [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop).
 

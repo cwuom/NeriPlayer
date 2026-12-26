@@ -16,6 +16,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -70,6 +71,47 @@ class PlaybackQueueRoomStoreRobolectricTest {
 
         assertEquals(state, snapshot?.state)
         assertEquals(20L, snapshot?.updatedAt)
+    }
+
+    @Test
+    fun `queues longer than one read page keep every song in order`() = runBlocking {
+        val playlist = (1L..200L).map { song(it, null) }
+        val state = PersistedState(
+            playlist = playlist, index = 150,
+            shuffleEnabled = true, shuffleRestorePlaylist = playlist.reversed() + song(201L, null), shuffleRestoreIndex = 49
+        )
+
+        store.replaceSnapshot(state, now = 20L)
+
+        assertEquals(state, store.readIfRoomPrimary())
+    }
+
+    @Test
+    fun `main and shuffle queues share lyric text after a restore`() = runBlocking {
+        val lyric = "[00:01.00]队列里的同一段歌词\n".repeat(20)
+        val edited = song(1L, MusicPlatform.QQ_MUSIC).copy(
+            matchedLyric = lyric, matchedTranslatedLyric = lyric, matchedRomanizedLyric = lyric,
+            originalLyric = lyric, originalTranslatedLyric = lyric, originalRomanizedLyric = lyric
+        )
+        store.replaceSnapshot(
+            PersistedState(
+                playlist = listOf(edited), index = 0,
+                shuffleEnabled = true, shuffleRestorePlaylist = listOf(edited), shuffleRestoreIndex = 0
+            ),
+            now = 20L
+        )
+
+        val state = requireNotNull(store.readSnapshotIfRoomPrimary()).state
+        val restored = state.playlist + requireNotNull(state.shuffleRestorePlaylist)
+
+        val expected = restored.first().matchedLyric
+        assertEquals(lyric, expected)
+        restored.forEach { song ->
+            listOf(
+                song.matchedLyric, song.matchedTranslatedLyric, song.matchedRomanizedLyric,
+                song.originalLyric, song.originalTranslatedLyric, song.originalRomanizedLyric
+            ).forEach { assertSame(expected, it) }
+        }
     }
 
     @Test

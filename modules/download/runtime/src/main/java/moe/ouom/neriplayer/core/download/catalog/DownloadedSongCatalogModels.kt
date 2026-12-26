@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.download.policy.withRecoveredRemoteSourceStableK
 import moe.ouom.neriplayer.data.identity.remoteDownloadIdentityOrNull
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.sync.SyncLyricTexts
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import org.json.JSONObject
 import kotlin.math.abs
@@ -663,9 +664,9 @@ private fun JSONObject.toCatalogSong(includeOriginalLyrics: Boolean): Downloaded
         downloadTime = optLong("downloadTime"),
         coverPath = optString("coverPath").takeIf(String::isNotBlank),
         coverUrl = optString("coverUrl").takeIf(String::isNotBlank),
-        matchedLyric = optPresentCatalogString("matchedLyric"),
-        matchedTranslatedLyric = optPresentCatalogString("matchedTranslatedLyric"),
-        matchedRomanizedLyric = optPresentCatalogString("matchedRomanizedLyric"),
+        matchedLyric = optCatalogLyric("matchedLyric"),
+        matchedTranslatedLyric = optCatalogLyric("matchedTranslatedLyric"),
+        matchedRomanizedLyric = optCatalogLyric("matchedRomanizedLyric"),
         matchedLyricSource = optString("matchedLyricSource").takeIf(String::isNotBlank),
         matchedSongId = optString("matchedSongId").takeIf(String::isNotBlank),
         userLyricOffsetMs = optLong("userLyricOffsetMs"),
@@ -677,17 +678,17 @@ private fun JSONObject.toCatalogSong(includeOriginalLyrics: Boolean): Downloaded
         originalCoverUrl = optPresentCatalogString("originalCoverUrl")
             ?.takeIf { it.isEmpty() || it.isNotBlank() },
         originalLyric = if (includeOriginalLyrics) {
-            optPresentCatalogString("originalLyric")
+            optCatalogLyric("originalLyric")
         } else {
             null
         },
         originalTranslatedLyric = if (includeOriginalLyrics) {
-            optPresentCatalogString("originalTranslatedLyric")
+            optCatalogLyric("originalTranslatedLyric")
         } else {
             null
         },
         originalRomanizedLyric = if (includeOriginalLyrics) {
-            optPresentCatalogString("originalRomanizedLyric")
+            optCatalogLyric("originalRomanizedLyric")
         } else {
             null
         },
@@ -717,6 +718,9 @@ private fun JSONObject.optPresentCatalogString(fieldName: String): String? {
     if (!has(fieldName) || isNull(fieldName)) return null
     return optString(fieldName)
 }
+
+private fun JSONObject.optCatalogLyric(fieldName: String): String? =
+    SyncLyricTexts.share(optPresentCatalogString(fieldName))
 
 private fun downloadedSongCatalogIdentityKey(
     id: Long,

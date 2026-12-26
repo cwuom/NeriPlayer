@@ -148,7 +148,7 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 | 很老的 32 位手机、不少电视和电视盒子 | `armeabi-v7a` |
 | 电脑上的安卓模拟器、Intel 处理器的 Chromebook | `x86_64`，还不行就换 `x86` |
 
-以后更新不用再来这里，在应用里打开「设置 → 关于 → 软件更新」就行。想抢先试新功能，可以看[其他版本](./docs/user-guide.md#安装与其他版本)。
+以后更新不用再来这里，在应用里打开「设置 → 关于 → 软件更新」就行；连不上 GitHub 时，可以在同一页开启第三方代理。想抢先试新功能，可以看[其他版本](./docs/user-guide.md#安装与其他版本)。
 
 **电脑上也能用。** Windows、macOS 和 Linux 请到 [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) 下载。
 

@@ -40,6 +40,7 @@ internal fun BigAboutRows() {
     BigSpecSwitch(AutoSettingsSchema.appUpdate.updateCheckEnabled)
     BigUpdateChannelRow()
     BigSpecSwitch(AutoSettingsSchema.appUpdate.deltaUpdateEnabled)
+    BigGitHubProxyRows()
     BigSpecSwitch(AutoSettingsSchema.general.alwaysRecordLogsEnabled) { AppContainer.settingsRepo.setAlwaysRecordLogsEnabled(it) }
     BigLine("NeriPlayer ${BuildConfig.VERSION_NAME}", BigText.label, Modifier.padding(start = 18.dp, top = 14.dp), alpha = 0.6f)
 }
@@ -84,9 +85,11 @@ private fun BigUpdateRow() {
     val manager = remember(screen.context) { AppUpdateManager.get(screen.context.applicationContext) }
     val state by manager.state.collectAsStateWithLifecycle()
     val status = appUpdateStatusPresentation(state)
+    // 失败时把原因也说出来：没联网、时间不对、空间不足各有各的办法
+    val reason = status.detailRes?.takeIf { state is AppUpdateState.Failed }?.let { stringResource(it) }
     BigOptionRow(
         title = stringResource(state.actionLabel),
-        summary = listOfNotNull(stringResource(status.titleRes), state.offeredVersion).joinToString(" · "),
+        summary = listOfNotNull(stringResource(status.titleRes), state.offeredVersion, reason).joinToString(" · "),
         focusKey = "update",
         onClick = {
             when (val now = state) {
@@ -96,7 +99,7 @@ private fun BigUpdateRow() {
                 is AppUpdateState.AvailableExternally -> screen.openPage(now.build.pageUrl)
                 is AppUpdateState.Downloading -> manager.cancelDownload()
                 // 安装包还在就直接再装一次，有的系统要换一个入口才装得上，这些由它来判断
-                is AppUpdateState.Failed -> if (now.candidate != null) manager.retryInstall() else manager.check()
+                is AppUpdateState.Failed -> manager.retryFailed()
                 else -> manager.check()
             }
         }
