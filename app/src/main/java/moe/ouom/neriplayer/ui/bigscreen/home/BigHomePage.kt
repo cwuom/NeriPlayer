@@ -48,6 +48,7 @@ import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.collection.toBigSong
 import moe.ouom.neriplayer.ui.bigscreen.collection.uniqueSongKeys
@@ -68,14 +69,21 @@ import moe.ouom.neriplayer.ui.bigscreen.library.BigLibraryItem
 import moe.ouom.neriplayer.ui.bigscreen.library.BigLibrarySection
 import moe.ouom.neriplayer.ui.bigscreen.library.BigLibraryTab
 import moe.ouom.neriplayer.ui.bigscreen.library.rememberBigLibraryContent
+import moe.ouom.neriplayer.ui.bigscreen.mod.BigModButtons
+import moe.ouom.neriplayer.ui.bigscreen.mod.rememberBigModButtons
+import moe.ouom.neriplayer.ui.bigscreen.search.BigSearchResult
+import moe.ouom.neriplayer.ui.bigscreen.search.bigModResults
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigAppState
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.bigscreen.shell.bigCollectionOf
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
+import moe.ouom.neriplayer.ui.screen.tab.home.HomeModSection
 import moe.ouom.neriplayer.ui.screen.tab.home.InternationalHomeEntry
 import moe.ouom.neriplayer.ui.screen.tab.home.InternationalHomeShelf
 import moe.ouom.neriplayer.ui.screen.tab.home.buildInternationalHomeShelves
+import moe.ouom.neriplayer.ui.screen.tab.home.rememberShownHomeMods
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSectionState
@@ -125,13 +133,15 @@ internal fun BigHomePage(state: BigAppState, header: (@Composable () -> Unit)?) 
     val recents = remember(usage, modules, screen.context) { if (modules.showContinue) bigRecentShelf(usage.entries, screen.context) else null }
     val online = remember(ui, modules, offline) { if (offline) emptyList() else bigOnlineShelves(ui, modules) }
     val library = rememberBigHomeLibrary(offline)
+    val mods = rememberBigModShelves(offline)
+    val buttons = rememberBigModButtons(ModBars.HOME)
     val loading = !offline && online.isEmpty() && ui.isLoadingFeed()
     var failedBefore by remember { mutableStateOf(false) }
     // 重试期间还显示这块，按钮不消失，焦点就不会跑掉
     val failed = online.isEmpty() && (!loading || failedBefore)
     LaunchedEffect(failed) { failedBefore = failed }
     val retry = { if (!loading) ui.refresh(vm) }
-    if (header == null && failed && recents == null && library.isEmpty()) return BigHomeEmpty(offline, loading, ui, onRetry = retry)
+    if (header == null && failed && recents == null && library.isEmpty() && mods.isEmpty() && buttons.isEmpty()) return BigHomeEmpty(offline, loading, ui, onRetry = retry)
     val listState = rememberLazyListState()
     val more = ui.continuation(vm, shown = online.isNotEmpty())
     val paging = rememberBigPaging("home", online.size, more, listState::nearEnd)
@@ -145,9 +155,13 @@ internal fun BigHomePage(state: BigAppState, header: (@Composable () -> Unit)?) 
             verticalArrangement = Arrangement.spacedBy(maxOf(6.dp, BigMetrics.top))
         ) {
             if (header != null) item(key = "header") { header() }
+            if (buttons.isNotEmpty()) item(key = "mod_buttons") {
+                BigModButtons(buttons, Modifier.bigScrollSection().padding(horizontal = BigMetrics.edge, vertical = 6.dp))
+            }
             if (recents != null) item(key = recents.key) { BigHomeShelfRow(recents) }
             // 自己的歌单和专辑排在在线推荐前面：推荐后到时接在下面，不会把正在看的一排顶走
             if (library.isNotEmpty()) item(key = "library") { BigLibraryShelf(library) }
+            items(mods, key = { it.key }) { BigHomeShelfRow(it) }
             itemsIndexed(online, key = { _, shelf -> shelf.key }) { index, shelf -> BigHomeShelfRow(shelf, with(paging) { Modifier.landing(index) }) }
             if (paging.stalled && more.available) item(key = "retry_more") {
                 BigRetryMore(paging, online.size, more, Modifier.bigScrollSection().padding(start = BigMetrics.edge - 10.dp, bottom = 16.dp))
@@ -178,6 +192,22 @@ private fun rememberBigHomeLibrary(offline: Boolean): List<BigLibraryItem> {
     val playlists = rememberBigLibraryContent(BigLibrarySection("home:playlists", BigLibraryTab.Playlists), offline).items
     val albums = rememberBigLibraryContent(BigLibrarySection("home:albums", BigLibraryTab.Albums), offline).items
     return (playlists.filter { it.subtitle != null } + albums).take(LibraryLimit)
+}
+
+/** 模组放在首页的推荐，用户自己装的，所以排在平台的推荐前面 */
+@Composable
+private fun rememberBigModShelves(offline: Boolean): List<BigHomeShelf> {
+    val sections = LocalSongMenuMods.current?.let { rememberShownHomeMods(offline, it) } ?: return emptyList()
+    return remember(sections) { sections.mapNotNull(::bigModShelf) }
+}
+
+internal fun bigModShelf(section: HomeModSection): BigHomeShelf? {
+    val title = BigShelfTitle(text = section.title)
+    val songs = section.content.songs.take(ShelfLimit)
+    if (songs.isNotEmpty()) return BigHomeShelf.SongRow(section.key, title, songs)
+    // 歌手在大屏幕上没有自己的卡片，和搜索结果里一样不列
+    val lists = bigModResults(section.content.items).filterIsInstance<BigSearchResult.Collection>().distinctBy { it.collection.key }.take(ShelfLimit)
+    return if (lists.isEmpty()) null else BigHomeShelf.Collections(section.key, title, lists.map { it.collection }, lists.map { it.subtitle })
 }
 
 @Composable

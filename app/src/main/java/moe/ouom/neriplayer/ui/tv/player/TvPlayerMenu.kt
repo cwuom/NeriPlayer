@@ -59,6 +59,7 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelState
 import moe.ouom.neriplayer.ui.bigscreen.component.BigStepRow
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
 import moe.ouom.neriplayer.ui.bigscreen.mod.BigModMenuRows
+import moe.ouom.neriplayer.ui.bigscreen.mod.BigModPlayerRows
 import moe.ouom.neriplayer.ui.bigscreen.settings.BigLyricSizeRow
 import moe.ouom.neriplayer.ui.bigscreen.settings.BigPresetRow
 import moe.ouom.neriplayer.ui.bigscreen.settings.BigSpecSwitch
@@ -116,6 +117,7 @@ internal fun ColumnScope.TvPlayerMenu(panels: BigPanelState) {
             })
         }
         song?.let { BigModMenuRows(it, onPicked = panels::close) }
+        BigModPlayerRows(onPicked = panels::close)
         TvNoSoundRow(panels)
     }
 }

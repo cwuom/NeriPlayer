@@ -49,7 +49,9 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
@@ -72,6 +74,9 @@ import moe.ouom.neriplayer.ui.bigscreen.component.nearEnd
 import moe.ouom.neriplayer.ui.bigscreen.component.rememberBigPaging
 import moe.ouom.neriplayer.ui.bigscreen.library.loadNext
 import moe.ouom.neriplayer.ui.bigscreen.library.more
+import moe.ouom.neriplayer.ui.bigscreen.mod.BigModButtons
+import moe.ouom.neriplayer.ui.bigscreen.mod.BigModPane
+import moe.ouom.neriplayer.ui.bigscreen.mod.rememberBigModButtons
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
@@ -121,7 +126,12 @@ internal fun BigSearchPage() {
     Column(Modifier.fillMaxSize().padding(top = BigMetrics.top).bigKeyboardPadding()) {
         BigSearchField(text, onChange = { text = it }, onSubmit = { submit(text) }, onSpoken = ::submit, modifier = Modifier.padding(horizontal = BigMetrics.edge))
         BigSearchTabs(sources, source, onSelect = { sourceKey = it.storageKey }, kinds = bigSearchKinds(source, ui, vm, hideVideos))
-        if (query.isEmpty()) {
+        val modPage = (source as? SearchSource.Mod)?.let { rememberBigModSearchPage(it.tab, searching = query.isNotEmpty()) }
+        if (modPage != null) {
+            key(source.storageKey) { BigModPane(modPage, BigMetrics.edge, Modifier.padding(top = 14.dp)) }
+        } else if (query.isEmpty()) {
+            val buttons = rememberBigModButtons(ModBars.EXPLORE)
+            if (buttons.isNotEmpty()) BigModButtons(buttons, Modifier.padding(start = BigMetrics.edge, end = BigMetrics.edge, top = 20.dp))
             BigSearchHistory(history.words, onPick = ::submit, onClear = history.clear)
         } else {
             val results = when (source) {
@@ -196,6 +206,13 @@ private fun rememberBigPlatformSearch(source: SearchSource, query: String, attem
         more = BigMore(ui.searchHasMore && !offlineMode, ui.searching || ui.searchLoadingMore, vm::loadMoreSearchResults, ui.searchLoadMoreError, ui.searchPage),
         offline = offlineMode
     )
+}
+
+/** 模组放在探索页的页面。输入了词就看音源搜到的，自己不会搜的还是那一页 */
+@Composable
+private fun rememberBigModSearchPage(tab: String, searching: Boolean): ModPageLink? {
+    val sources = rememberModTab(tab, *ModExploreMethods).orEmpty()
+    return if (searching && sources.any { it.answers("search") }) null else sources.firstNotNullOfOrNull { it.pageAt(ModBars.EXPLORE_TAB) }
 }
 
 @Composable

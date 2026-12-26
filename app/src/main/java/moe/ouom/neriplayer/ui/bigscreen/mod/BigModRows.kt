@@ -79,8 +79,8 @@ private fun BigModGroup(title: Int, mods: List<InstalledMod>, vm: ModsViewModel)
 private fun BigModScripts(groups: BigModGroups, vm: ModsViewModel) {
     val host = groups.host ?: return
     BigModHeading(stringResource(CoreCommonR.string.mod_scripts_title))
-    // 总开关和总权限关着时，下面的脚本打开了也不会运行
-    BigModRow(host, vm)
+    // 总开关和总权限关着时，下面的脚本打开了也不会运行。还没有脚本时下面那句话已经说清楚了
+    if (groups.scripts.isNotEmpty() || !host.running) BigModRow(host, vm)
     if (groups.scripts.isEmpty()) return BigModNote(stringResource(CoreCommonR.string.mod_scripts_empty))
     groups.scripts.forEach { BigModRow(it, vm) }
     val always = host.lxMode == LxMode.Always

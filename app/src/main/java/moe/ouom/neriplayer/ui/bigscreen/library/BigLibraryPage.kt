@@ -2,9 +2,11 @@ package moe.ouom.neriplayer.ui.bigscreen.library
 
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -42,6 +44,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.mod.ModPageLink
+import moe.ouom.neriplayer.mod.manifest.ModIcon
+import moe.ouom.neriplayer.mod.page.ModBars
+import moe.ouom.neriplayer.mod.page.PlacedButton
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
@@ -55,10 +61,15 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigRetryMore
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSplitPage
 import moe.ouom.neriplayer.ui.bigscreen.component.nearEnd
 import moe.ouom.neriplayer.ui.bigscreen.component.rememberBigPaging
+import moe.ouom.neriplayer.ui.bigscreen.mod.BigModButtonRows
+import moe.ouom.neriplayer.ui.bigscreen.mod.BigModPane
+import moe.ouom.neriplayer.ui.bigscreen.mod.rememberBigModButtons
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.region.rememberIsInternational
+import moe.ouom.neriplayer.ui.screen.mod.rememberModIcon
+import moe.ouom.neriplayer.ui.screen.mod.source.ModLibraryMethods
 import moe.ouom.neriplayer.ui.screen.mod.source.ModSourceEntry
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModSources
 import moe.ouom.neriplayer.ui.screen.tab.explore.rememberMusicServerSearchEnabled
@@ -81,15 +92,31 @@ internal fun bigLibraryTabs(youtubeEnabled: Boolean, serverEnabled: Boolean, int
         platforms.filter { it != BigLibraryTab.YouTube || youtubeEnabled } + listOfNotNull(BigLibraryTab.Server.takeIf { serverEnabled })
 }
 
-/** 这里不画模组自己的页面，音源自己列得出歌单的才占一个分类 */
-internal fun bigModSections(mods: List<ModSourceEntry>): List<BigLibrarySection> =
-    mods.filter { it.answers("playlists") }.map { BigLibrarySection("mod:${it.id}", mod = it) }
+/**
+ * 模组占着的分类：音源的歌单，模组放进媒体库的页面，还有放在媒体库顶栏上的按钮
+ *
+ * 按钮能打开自己页面的各占一个分类，停上去就看得到；要交给脚本处理的放在最后一个分类里
+ */
+internal fun bigModSections(sources: List<ModSourceEntry>, buttons: List<PlacedButton>): List<BigLibrarySection> {
+    val own = sources.mapNotNull { source ->
+        val page = source.pageAt(ModBars.LIBRARY_TAB)
+        BigLibrarySection("mod:${source.id}", mod = source, page = page, title = source.name, modIcon = source.icon).takeIf { page != null || source.answers("playlists") }
+    }
+    val shown = own.mapNotNullTo(HashSet()) { it.page?.encode() }
+    val (pages, actions) = buttons.partition { it.button.page?.isNative == false }
+    val placed = pages.map { ModPageLink(it.modId, requireNotNull(it.button.page)) to it.button }.filter { (link) -> shown.add(link.encode()) }
+        .map { (link, button) -> BigLibrarySection("mod_page:${link.encode()}", page = link, title = button.title, modIcon = button.icon) }
+    return own + placed + listOfNotNull(BigLibrarySection("mod_buttons", buttons = actions).takeIf { actions.isNotEmpty() })
+}
 
-/** 分类里的一项：内置的，或者某个模组音源 */
+/** 分类里的一项：内置的，或者模组的。[page] 不为空时内容由那个页面来画 */
 @Immutable
-internal data class BigLibrarySection(val key: String, val tab: BigLibraryTab? = null, val mod: ModSourceEntry? = null) {
-    val label: String @Composable get() = if (tab != null) stringResource(tab.labelRes) else mod?.name.orEmpty()
-    val icon: ImageVector get() = tab?.icon ?: Icons.Rounded.Extension
+internal data class BigLibrarySection(
+    val key: String, val tab: BigLibraryTab? = null, val mod: ModSourceEntry? = null, val page: ModPageLink? = null,
+    private val title: String = "", private val modIcon: ModIcon? = null, val buttons: List<PlacedButton> = emptyList()
+) {
+    val label: String @Composable get() = if (tab != null) stringResource(tab.labelRes) else title.ifEmpty { stringResource(CoreCommonR.string.mod_page_title) }
+    val icon: ImageVector @Composable get() = tab?.icon ?: rememberModIcon(modIcon) ?: Icons.Rounded.Extension
 }
 
 /** 媒体库里的一格 */
@@ -113,17 +140,24 @@ internal fun BigLibraryPage() {
     val youtubeEnabled by AppContainer.settingsRepo.youtubeEnabledFlow
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
     val serverEnabled = rememberMusicServerSearchEnabled()
-    val mods = rememberModSources("playlists").orEmpty()
-    val tabs = remember(youtubeEnabled, serverEnabled, international, mods) {
+    val mods = rememberModSources(*ModLibraryMethods).orEmpty()
+    val buttons = rememberBigModButtons(ModBars.LIBRARY)
+    val tabs = remember(youtubeEnabled, serverEnabled, international, mods, buttons) {
         bigLibraryTabs(youtubeEnabled, serverEnabled, international).map { BigLibrarySection(it.name, tab = it) } +
-            bigModSections(mods)
+            bigModSections(mods, buttons)
     }
     var wanted by rememberSaveable { mutableStateOf(BigLibraryTab.Playlists.name) }
     val selected = tabs.firstOrNull { it.key == wanted } ?: tabs.first()
     val panes = tabs.map { BigPane(it.key, it.label, it.icon) }
     BigSplitPage(panes, selected.key, onSelect = { wanted = it }) { start ->
         // 每个分类各记各的滚动位置
-        key(selected.key) { BigLibraryGrid(selected.key, rememberBigLibraryContent(selected, screen.offlineMode), start) }
+        key(selected.key) {
+            when {
+                selected.page != null -> BigModPane(selected.page, start, Modifier.padding(top = BigMetrics.top))
+                selected.buttons.isNotEmpty() -> Column(Modifier.padding(start = start - 14.dp, end = BigMetrics.edge, top = BigMetrics.top)) { BigModButtonRows(selected.buttons) }
+                else -> BigLibraryGrid(selected.key, rememberBigLibraryContent(selected, screen.offlineMode), start)
+            }
+        }
     }
 }
 
