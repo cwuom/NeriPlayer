@@ -38,9 +38,7 @@ internal class DownloadOptimisticCatalogEntry(
         val sourceSubAudioId = song.subAudioId
             ?.trim()
             ?.takeIf { rawSourceChannel != null && it.isNotBlank() }
-        val previousSong = downloadedSongCatalog.songs.value.firstOrNull { downloadedSong ->
-            downloadedSong.filePath == storedAudio.reference || matchesDownloadedSong(song, downloadedSong)
-        }
+        val previousSong = findCatalogEntry(song, storedAudio)
         val resolvedDownloadTime = previousSong?.downloadTime
             ?: storedAudio.lastModifiedMs.takeIf { it > 0L }
             ?: System.currentTimeMillis()
@@ -83,5 +81,12 @@ internal class DownloadOptimisticCatalogEntry(
             sourcePlaylistContextId = song.playlistContextId?.takeIf { remoteSource != null },
             localFileName = storedAudio.logicalName
         )
+    }
+
+    // 启动时会对整个曲库逐首调用，每次都遍历目录的话，几千首歌就是上千万次比对
+    private fun findCatalogEntry(song: SongItem, storedAudio: StoredEntry): DownloadedSong? {
+        val index = downloadedSongCatalog.index
+        return index.songsByLocalReference[storedAudio.reference]
+            ?: index.find(song)?.takeIf { downloadedSong -> matchesDownloadedSong(song, downloadedSong) }
     }
 }
