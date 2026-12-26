@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.platform.netease.api.request
 
 import okhttp3.Request
+import okio.Buffer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -10,7 +11,7 @@ class NeteasePlaylistSubscriptionRequestTest {
     private val sessionCookies = mapOf(
         "MUSIC_U" to "account", "__csrf" to "csrf", "NMTID" to "device",
         "os" to "pc", "appver" to "8.10.35", "osver" to "10", "channel" to "netease", "clientSign" to "sign",
-        "OS" to "android", "mobilename" to "phone"
+        "OS" to "android", "mobilename" to "phone", "deviceId" to "computer", "requestId" to "1"
     )
 
     @Test
@@ -43,14 +44,22 @@ class NeteasePlaylistSubscriptionRequestTest {
 
     @Test
     fun `the sealed body names the playlist and repeats the token`() {
-        assertEquals(
-            mapOf("id" to "91", "csrf_token" to "csrf", "checkToken" to "token"),
-            buildNeteasePlaylistSubscriptionParams(91L, "csrf", "token")
+        val withoutToken = mapOf<String, Any>("id" to "91", "csrf_token" to "csrf")
+        val cases = listOf(
+            Triple(true, "token", withoutToken + ("checkToken" to "token")),
+            Triple(true, "", withoutToken),
+            Triple(false, "token", withoutToken)
         )
-        assertEquals(
-            mapOf("id" to "91", "csrf_token" to "csrf"),
-            buildNeteasePlaylistSubscriptionParams(91L, "csrf", null)
-        )
+        for ((subscribed, checkToken, expected) in cases) {
+            var sealed: Map<String, Any>? = null
+            val request = buildNeteasePlaylistSubscriptionRequest(91L, subscribed, sessionCookies, checkToken) {
+                sealed = it
+                mapOf("params" to "sealed")
+            }
+
+            assertEquals(expected, sealed)
+            assertEquals("params=sealed", Buffer().also { request.body!!.writeTo(it) }.readUtf8())
+        }
     }
 
     @Test

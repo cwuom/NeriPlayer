@@ -84,8 +84,8 @@ class NeteasePlaylistFavoriteSync(
             !enabled.first() -> Result.Saved
             session == null || !session.isCurrent -> Result.RemoteFailed
             else -> {
-                session.setPlaylistSubscribed(id, favorite)
-                changes.emit(Unit)
+                // 等令牌的时候可能关掉了同步，那样排在后面的取消不会再发，这次收藏也不能发
+                if (session.setPlaylistSubscribed(id, favorite) { enabled.first() }) changes.emit(Unit)
                 Result.Saved
             }
         }

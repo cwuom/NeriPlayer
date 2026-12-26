@@ -34,7 +34,9 @@ import org.junit.rules.TemporaryFolder
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyLong
+import org.mockito.ArgumentMatchers.eq
 import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
@@ -142,8 +144,7 @@ class FavoritePlaylistRepositoryEditingTest {
     @Test
     fun `only changed hearts are sent and successful subscriptions refresh the library`() = runTest {
         val repository = repository(backgroundScope)
-        val session = mock(NeteaseClient.FavoriteSession::class.java)
-        `when`(session.isCurrent).thenReturn(true)
+        val session = acceptingSession()
         val sync = NeteasePlaylistFavoriteSync(backgroundScope, repository, flowOf(true)) { session }
         var refreshes = 0
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
@@ -159,8 +160,8 @@ class FavoritePlaylistRepositoryEditingTest {
             assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, sync.setFavorite(playlist, false, false))
         }
         assertTrue(stored().single().isDeleted)
-        verify(session).setPlaylistSubscribed(42, true)
-        verify(session).setPlaylistSubscribed(42, false)
+        verify(session).change(42, true)
+        verify(session).change(42, false)
         assertEquals(2, refreshes)
     }
 
@@ -168,14 +169,13 @@ class FavoritePlaylistRepositoryEditingTest {
     fun `a stalled subscription preserves remote order without delaying local edits`() = runBlocking {
         val scope = CoroutineScope(coroutineContext + Dispatchers.IO)
         val repository = repository(scope)
-        val session = mock(NeteaseClient.FavoriteSession::class.java)
-        `when`(session.isCurrent).thenReturn(true)
+        val session = acceptingSession()
         val started = CompletableDeferred<Unit>()
         val release = CountDownLatch(1)
         doAnswer {
             started.complete(Unit)
-            check(release.await(15, TimeUnit.SECONDS))
-        }.`when`(session).setPlaylistSubscribed(42, true)
+            release.await(15, TimeUnit.SECONDS)
+        }.`when`(session).change(42, true)
         val sync = NeteasePlaylistFavoriteSync(scope, repository, flowOf(true)) { session }
         val playlist = favorite(42, "Gym", 20)
 
@@ -189,11 +189,11 @@ class FavoritePlaylistRepositoryEditingTest {
                 assertEquals(NeteasePlaylistFavoriteSync.Result.RemoteFailed, offline)
             }
             assertTrue(repository.isFavorite(43, "netease"))
-            verify(session, never()).setPlaylistSubscribed(42, false)
+            verify(session, never()).change(42, false)
             release.countDown()
             assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, add.await())
             assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, remove.await())
-            verify(session).setPlaylistSubscribed(42, false)
+            verify(session).change(42, false)
         } finally {
             release.countDown()
         }
@@ -238,11 +238,33 @@ class FavoritePlaylistRepositoryEditingTest {
     }
 
     @Test
+    fun `turning sync off while the token is fetched drops the save and the removal behind it`() = runTest {
+        val repository = repository(backgroundScope)
+        val session = acceptingSession()
+        val enabled = MutableStateFlow(true)
+        val sync = NeteasePlaylistFavoriteSync(backgroundScope, repository, enabled) { session }
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+            sync.subscriptionChanges.collect { error("Nothing was sent, so nothing may refresh") }
+        }
+        val playlist = favorite(42, "Gym", 20)
+        var sent: Boolean? = null
+        doAnswer { invocation ->
+            enabled.value = false
+            runBlocking { invocation.getArgument<suspend () -> Boolean>(2)() }.also { sent = it }
+        }.`when`(session).change(42, true)
+
+        assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, sync.setFavorite(playlist, true, false))
+        assertEquals(false, sent)
+        assertEquals(NeteasePlaylistFavoriteSync.Result.Saved, sync.setFavorite(playlist, false, false))
+        verify(session, never()).change(42, false)
+    }
+
+    @Test
     fun `missing or switched accounts and rejected subscriptions keep the local edit`() = runTest {
         val repository = repository(backgroundScope)
         val session = mock(NeteaseClient.FavoriteSession::class.java)
         `when`(session.isCurrent).thenReturn(false, true)
-        doAnswer { throw IOException("rejected") }.`when`(session).setPlaylistSubscribed(42, true)
+        doAnswer { throw IOException("rejected") }.`when`(session).change(42, true)
         var loggedIn = false
         val sync = NeteasePlaylistFavoriteSync(backgroundScope, repository, flowOf(true)) {
             session.takeIf { loggedIn }
@@ -257,8 +279,8 @@ class FavoritePlaylistRepositoryEditingTest {
         assertEquals(failed, sync.setFavorite(playlist, false, false))
         assertEquals(failed, sync.setFavorite(playlist, true, false))
         assertFalse(stored().single().isDeleted)
-        verify(session, never()).setPlaylistSubscribed(42, false)
-        verify(session).setPlaylistSubscribed(42, true)
+        verify(session, never()).change(42, false)
+        verify(session).change(42, true)
     }
 
     @Test
@@ -392,4 +414,16 @@ class FavoritePlaylistRepositoryEditingTest {
         sortOrder = sortOrder,
         modifiedAt = 10L
     )
+
+    /** 每次都接受的网易云账号 */
+    private suspend fun acceptingSession(): NeteaseClient.FavoriteSession =
+        mock(NeteaseClient.FavoriteSession::class.java).also { session ->
+            `when`(session.isCurrent).thenReturn(true)
+            for (subscribed in listOf(true, false)) doReturn(true).`when`(session).change(42, subscribed)
+        }
+
+    /** 打桩和核对时只看改了哪张歌单，不管传进来的“还要不要发”是哪一个 */
+    private suspend fun NeteaseClient.FavoriteSession.change(playlistId: Long, subscribed: Boolean) {
+        setPlaylistSubscribed(eq(playlistId), eq(subscribed), any() ?: { true })
+    }
 }

@@ -48,6 +48,7 @@ import moe.ouom.neriplayer.common.io.readBytesLimited
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.network.http.nonReplayable
 import okio.ByteString.Companion.encodeUtf8
 import okhttp3.CookieJar
@@ -63,6 +64,7 @@ import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.zip.GZIPInputStream
+import kotlin.time.Duration.Companion.milliseconds
 
 internal fun buildNeteaseRadarPlaylistMetadataParams(playlistId: Long): Map<String, Any> {
     require(playlistId > 0L) { "playlistId must be positive" }
@@ -105,6 +107,7 @@ class NeteaseClient internal constructor(
 
     private companion object {
         const val MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
+        const val PLAYLIST_TOKEN_TIMEOUT_MS = 40_000L
     }
 
     private val neteaseMainUrl = "https://$NETEASE_MAIN_HOST/".toHttpUrl()
@@ -790,8 +793,8 @@ class NeteaseClient internal constructor(
 
     private suspend fun playlistVerificationToken(): String {
         return try {
-            // 歌单写入与评论沿用同一个网页业务校验令牌
-            commentCheckToken()
+            // 歌单写入与评论沿用同一个网页业务校验令牌。网页卡住时脚本可能一直没有回音，不能让后面的同步跟着等
+            withTimeoutOrNull(PLAYLIST_TOKEN_TIMEOUT_MS.milliseconds) { commentCheckToken() }.orEmpty()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -989,16 +992,34 @@ class NeteaseClient internal constructor(
             }
         }
 
-        /** 收藏要带现取的校验令牌，拿不到时照常发送，由网易云决定接不接受 */
-        suspend fun setPlaylistSubscribed(playlistId: Long, subscribed: Boolean) {
+        /**
+         * 收藏要带现取的校验令牌，拿不到时照常发送，由网易云决定接不接受。
+         *
+         * 取令牌要好几秒，[stillWanted] 在真正发送前再问一次；返回 false 表示没有发送。
+         */
+        suspend fun setPlaylistSubscribed(
+            playlistId: Long,
+            subscribed: Boolean,
+            stillWanted: suspend () -> Boolean = { true }
+        ): Boolean {
             require(playlistId > 0L)
-            val checkToken = validate { if (subscribed) playlistVerificationToken() else "" }
+            // 每一步都可能等很久，分开核对账号，换过账号就不再往下走
             validate {
-                val response = JSONObject(requestPlaylistSubscription(session, playlistId, subscribed, checkToken, once))
+                withContext(Dispatchers.IO) {
+                    ensureWeapiSessionIfNeeded(session, CryptoMode.WEAPI, usePersistedCookies = true)
+                }
+            }
+            val checkToken = validate { if (subscribed) playlistVerificationToken() else "" }
+            if (!stillWanted()) return false
+            validate {
+                val cookies = session.requestCookiesForUrl(neteaseMainUrl)
+                val request = buildNeteasePlaylistSubscriptionRequest(playlistId, subscribed, cookies, checkToken)
+                val response = JSONObject(executeRequestCancellable(ownCookieClient(session, once), request))
                 val alreadySubscribed =
                     subscribed && response.optInt("code") == NETEASE_PLAYLIST_ALREADY_SUBSCRIBED_CODE
                 if (!alreadySubscribed) requireFavoriteSaved(response)
             }
+            return true
         }
 
         /** 新歌单只有自己看得到，返回编号 */
@@ -1045,21 +1066,6 @@ class NeteaseClient internal constructor(
         session, "https://music.163.com/weapi$path", params, CryptoMode.WEAPI, "POST",
         usePersistedCookies = true, once = once
     )
-
-    private suspend fun requestPlaylistSubscription(
-        session: NeteaseRequestSession,
-        playlistId: Long,
-        subscribed: Boolean,
-        checkToken: String,
-        once: Boolean
-    ): String {
-        withContext(Dispatchers.IO) {
-            ensureWeapiSessionIfNeeded(session, CryptoMode.WEAPI, usePersistedCookies = true)
-        }
-        val cookies = session.requestCookiesForUrl(neteaseMainUrl)
-        val request = buildNeteasePlaylistSubscriptionRequest(playlistId, subscribed, cookies, checkToken)
-        return executeRequestCancellable(ownCookieClient(session, once), request)
-    }
 
     /**
      * 给自己写好 Cookie 的请求用。会话的 CookieJar 会混进默认的 os=pc / appver，和请求自称的身份对不上；
