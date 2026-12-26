@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.catalog.metadata
 
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
@@ -51,6 +52,38 @@ class FolderSwitchDuringScanTest {
         harness.scan()
 
         assertCardIsShown("new")
+    }
+
+    @Test
+    fun `a switch while the old result is being recorded shows nothing of the old folder`() {
+        harness.storeSong(harness.defaultFolder, "old")
+        harness.storeSong(harness.card.file(""), "new")
+        var shownBeforeCard: List<String>? = null
+
+        // 占住列表的锁：旧目录的结果已经写进下载记录，正等着发布
+        synchronized(harness.catalog.mutationLock) {
+            harness.requestScan()
+            runBlocking {
+                withTimeout(WAIT_LIMIT_MS) {
+                    while (harness.recordedArtifacts(harness.rootKey()).isEmpty()) delay(10L)
+                }
+            }
+            harness.onceListed { shownBeforeCard = harness.songNames }
+            switchToCard()
+        }
+
+        runBlocking { assertCardIsShown("new") }
+        assertEquals(emptyList<String>(), shownBeforeCard)
+    }
+
+    @Test
+    fun `switching between two empty folders moves the list to the new one`() = runBlocking {
+        assertPublished(harness.scan())
+        harness.useCard()
+
+        assertPublished(harness.scan())
+
+        assertEquals(harness.rootKey(), harness.catalog.rootKey)
     }
 
     @Test

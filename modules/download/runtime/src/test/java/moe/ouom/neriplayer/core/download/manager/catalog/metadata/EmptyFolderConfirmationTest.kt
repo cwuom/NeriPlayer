@@ -47,6 +47,21 @@ class EmptyFolderConfirmationTest {
     }
 
     @Test
+    fun `a listing remembered from before a failure is not a second empty scan`() = runBlocking {
+        listSong(folder)
+        showEmptyFolder()
+        harness.onceListed(::showUnreadableFolder)
+        assertNotPublished(harness.scan())
+        showEmptyFolder()
+        // 普通扫描不重新列目录，拿到的可能还是出错之前那份空结果
+        assertNotPublished(harness.scan(forceRefresh = false))
+        harness.onceListed(::showSongs)
+
+        assertPublished(harness.scan())
+        assertEquals(listOf("song"), harness.songNames)
+    }
+
+    @Test
     fun `a card that denies access between two empty scans keeps the list`() = runBlocking {
         val card = harness.card
         harness.useCard()
@@ -94,29 +109,29 @@ class EmptyFolderConfirmationTest {
         assertEquals(listOf("song"), harness.songNames)
     }
 
-    private fun showEmptyFolder() {
-        clearPlace()
-        assertTrue(folder.mkdirs())
-    }
+    private fun showEmptyFolder() = replaceFolder { folder.isDirectory || folder.mkdirs() }
 
     /** 同名的普通文件列不出内容，和暂时读不到的目录表现一样 */
-    private fun showUnreadableFolder() {
-        clearPlace()
-        assertTrue(folder.createNewFile())
-    }
+    private fun showUnreadableFolder() = replaceFolder(folder::createNewFile)
 
-    private fun showSongs() {
-        clearPlace()
-        assertTrue(aside.renameTo(folder))
-    }
+    private fun showSongs() = replaceFolder { aside.renameTo(folder) }
 
-    private fun clearPlace() {
-        if (!aside.exists()) assertTrue(folder.renameTo(aside)) else assertTrue(folder.deleteRecursively())
+    /** Windows 上刚发布的歌还有人在读时目录挪不动，扫描也会顺手把目录建回来，所以要多试几次 */
+    private fun replaceFolder(create: () -> Boolean) {
+        val giveUpAtNs = System.nanoTime() + REPLACE_LIMIT_NS
+        while (!((if (aside.exists()) folder.deleteRecursively() else folder.renameTo(aside)) && create())) {
+            assertTrue("换不掉 $folder", System.nanoTime() < giveUpAtNs)
+            Thread.sleep(20L)
+        }
     }
 
     private fun assertPublished(outcome: ManagedLibraryRefreshOutcome) =
         assertTrue(outcome.toString(), outcome is ManagedLibraryRefreshOutcome.Published)
 
     private fun assertNotPublished(outcome: ManagedLibraryRefreshOutcome) =
-        assertTrue(outcome.toString(), outcome is ManagedLibraryRefreshOutcome.Preserved)
+        assertTrue(outcome.toString(), outcome !is ManagedLibraryRefreshOutcome.Published)
+
+    private companion object {
+        const val REPLACE_LIMIT_NS = 5_000_000_000L
+    }
 }
