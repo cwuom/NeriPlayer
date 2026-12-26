@@ -19,7 +19,11 @@ private const val READ_WRITE = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.F
  * 所以只交回这里记着的，没记的一律留着，多留一份没有坏处
  */
 object DownloadDirectoryGrants {
-    /** 选作下载目录。之前已经有权限的文件夹不记，那份不是这次加的 */
+    /**
+     * 选作下载目录。之前已经有权限的文件夹不记，那份不是这次加的
+     *
+     * 没能记下来也照样能用：以后只是不交回，多留一份。为此拒绝的话，存储写满的人就换不了目录
+     */
     @Synchronized
     fun take(context: Context, folder: Uri) {
         val alreadyHeld = context.contentResolver.persistedUriPermissions.any { it.uri == folder }
