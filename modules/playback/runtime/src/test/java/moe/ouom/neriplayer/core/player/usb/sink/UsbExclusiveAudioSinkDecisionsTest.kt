@@ -213,6 +213,14 @@ class UsbExclusiveAudioSinkDecisionsTest {
             CoreCommonR.string.settings_usb_exclusive_issue_device,
             nativeFormatWarningMessageResId("channel_count_unsupported:8")
         )
+        assertEquals(
+            CoreCommonR.string.settings_usb_exclusive_issue_device,
+            nativeFormatWarningMessageResId("no_compatible_usb_audio_format:uac1={} uac2={}")
+        )
+        assertEquals(
+            CoreCommonR.string.settings_usb_exclusive_issue_sample_rate,
+            nativeFormatWarningMessageResId("sample_rate_negotiation_failed:uac2_sample_rate_unsupported_by_range")
+        )
         assertNull(nativeFormatWarningMessageResId("native_open_failed"))
     }
 
@@ -221,12 +229,24 @@ class UsbExclusiveAudioSinkDecisionsTest {
         listOf(
             "sample_rate_unsupported:requested=44100",
             "bit_depth_unsupported:requested=8 native=16,24,32",
-            "channel_count_unsupported:input=6 supported=[2]"
+            "channel_count_unsupported:input=6 supported=[2]",
+            "no_compatible_usb_audio_format:uac1={} uac2={}",
+            "sample_rate_negotiation_failed:uac2_sample_rate_unsupported_by_range"
         ).forEach { reason ->
             assertTrue(reason, nativeFormatWarningMessageResId(reason) != null)
             assertFalse(reason, shouldSuppressSystemFallbackForUsbExclusiveFailure(true, reason))
             assertFalse(reason, shouldRetryNativeFailure(reason))
         }
+    }
+
+    @Test
+    fun `a dac the system cannot reach is held instead of playing from the phone speaker`() {
+        val mismatch = "no_compatible_usb_audio_format:uac1={} uac2={}"
+        assertEquals(mismatch, mismatch.heldWithoutSystemUsbOutput { true })
+        val held = mismatch.heldWithoutSystemUsbOutput { false }
+        assertTrue(shouldSuppressSystemFallbackForUsbExclusiveFailure(true, held))
+        assertNull(nativeFormatWarningMessageResId(held))
+        assertEquals("native_open_failed", "native_open_failed".heldWithoutSystemUsbOutput { false })
     }
 
     private fun legacyFullQueueReport(): String =

@@ -43,17 +43,38 @@ internal fun hasPermittedUsbAudioOutput(
     context: Context,
     selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
 ): Boolean {
+    var systemListsNone = false
+    val output = selectedUsbOutput(context, selectedDeviceKey) { audioManager, usbManager ->
+        systemListsNone = isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)
+    }
+    return output != null || systemListsNone
+}
+
+/** 系统为选中的 DAC 公布的输出，系统播放可以指定从它出声；没有或者查不到时返回 null */
+internal fun systemUsbAudioOutput(
+    context: Context,
+    selectedDeviceKey: String = DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+): AudioDeviceInfo? = selectedUsbOutput(context, selectedDeviceKey) { _, _ -> }
+
+private inline fun selectedUsbOutput(
+    context: Context,
+    selectedDeviceKey: String,
+    whenSystemListsNone: (AudioManager, UsbManager) -> Unit
+): AudioDeviceInfo? {
     val appContext = context.applicationContext ?: context
     val usbManager = appContext.usbServiceOrNull()
-        ?: return false
-    val devices = readUsbDeviceInfo { usbManager.deviceList.values.toList() } ?: return false
-    val target = selectPermittedUsbAudioDevice(usbManager, selectedDeviceKey, devices).device ?: return false
+        ?: return null
+    val devices = readUsbDeviceInfo { usbManager.deviceList.values.toList() } ?: return null
+    val target = selectPermittedUsbAudioDevice(usbManager, selectedDeviceKey, devices).device ?: return null
     val audioManager = appContext.audioServiceOrNull()
-        ?: return false
-    val outputs = audioManager.systemUsbOutputs() ?: return false
-    if (outputs.isEmpty()) return isSystemUsbAudioRoutingAbsent(audioManager, usbManager, selectedDeviceKey)
-    val host = readUsbDeviceInfo { devices.outputHost(target.usbExclusiveDeviceKey()) } ?: return false
-    return selectSystemUsbOutput(outputs, selectedDeviceKey, host).device != null
+        ?: return null
+    val outputs = audioManager.systemUsbOutputs() ?: return null
+    if (outputs.isEmpty()) {
+        whenSystemListsNone(audioManager, usbManager)
+        return null
+    }
+    val host = readUsbDeviceInfo { devices.outputHost(target.usbExclusiveDeviceKey()) } ?: return null
+    return selectSystemUsbOutput(outputs, selectedDeviceKey, host).device
 }
 
 /**
