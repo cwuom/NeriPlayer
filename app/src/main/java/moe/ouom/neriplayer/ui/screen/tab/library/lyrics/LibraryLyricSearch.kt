@@ -90,7 +90,7 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
         val key = keyAfterPause(words)
         if (lyricSearchWeight(key) < MIN_WEIGHT) return clear()
         val complete = searchSaved(sources, key)
-        val online = sources.online.takeIf { lyricSearchWeight(key) >= MIN_ONLINE_WEIGHT }
+        val online = sources.onlineFor(key)
         if (online == null) {
             view = view.copy(step = LyricSearchStep.DONE)
         } else {
@@ -99,6 +99,9 @@ internal class LibraryLyricSearch(private val background: CoroutineDispatcher = 
         }
         answered = question
     }
+
+    /** 不能联网，或者词太短不值得问时为空 */
+    private fun LyricSearchSources.onlineFor(key: String) = online.takeIf { lyricSearchWeight(key) >= MIN_ONLINE_WEIGHT }
 
     /** 接着输入时留着上一批结果，列表不会每敲一个字就闪一下；整句换掉了就不留 */
     private fun startReading(words: String) {

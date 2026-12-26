@@ -109,15 +109,15 @@ internal class NeteaseLyricCache(private val directory: File) {
         val reply = JSONObject(file.readText())
         // 逐字歌词解析起来慢得多，文字和普通歌词是一样的
         lyricSearchTracks(
-            if (lyric) reply.lyricOf("lrc", "yrc") else null,
-            if (translation) reply.lyricOf("tlyric", "ytlrc") else null
+            if (lyric) reply.lyricOf("lrc") ?: reply.lyricOf("yrc") else null,
+            if (translation) reply.lyricOf("tlyric") ?: reply.lyricOf("ytlrc") else null
         )
     } catch (_: JSONException) {
         emptyList()
     }
 
-    private fun JSONObject.lyricOf(vararg names: String): String? =
-        names.firstNotNullOfOrNull { name -> (optJSONObject(name)?.opt("lyric") as? String)?.takeIf { it.isNotBlank() } }
+    private fun JSONObject.lyricOf(name: String): String? =
+        (optJSONObject(name)?.opt("lyric") as? String)?.takeIf { it.isNotBlank() }
 
     private companion object {
         const val FILE_PREFIX = "netease_"
