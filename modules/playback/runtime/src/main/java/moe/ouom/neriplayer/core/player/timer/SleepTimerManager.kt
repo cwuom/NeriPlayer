@@ -63,8 +63,8 @@ class SleepTimerManager(
 
     private var timerJob: Job? = null
 
-    private val _timerState = MutableStateFlow(SleepTimerState())
-    val timerState: StateFlow<SleepTimerState> = _timerState
+    val timerState: StateFlow<SleepTimerState>
+        field = MutableStateFlow(SleepTimerState())
 
     /**
      * 启动倒计时定时器
@@ -97,7 +97,7 @@ class SleepTimerManager(
             while (isActive && remaining > 0L) {
                 delay(min(1.second, remaining).milliseconds)
                 remaining = (deadlineMs - nowMsProvider()).coerceAtLeast(0L)
-                _timerState.value = _timerState.value.copy(remainingMillis = remaining)
+                timerState.value = timerState.value.copy(remainingMillis = remaining)
             }
             if (!isActive) {
                 return@launch
@@ -160,7 +160,7 @@ class SleepTimerManager(
      * @return true 表示应该停止播放
      */
     fun shouldStopOnTrackEnd(isLastInPlaylist: Boolean): Boolean {
-        val state = _timerState.value
+        val state = timerState.value
         return when {
             !state.isActive -> false
             state.mode == SleepTimerMode.FINISH_CURRENT -> true
@@ -172,18 +172,18 @@ class SleepTimerManager(
     /**
      * 格式化剩余时间为可读字符串
      */
-    fun formatRemainingTime(): String = formatSleepTimerRemaining(_timerState.value)
+    fun formatRemainingTime(): String = formatSleepTimerRemaining(timerState.value)
 
     // 通知专用: > 60s 时只显示分钟, 减少通知重建频率
     fun formatRemainingTimeForNotification(): String =
-        formatSleepTimerNotificationRemaining(_timerState.value)
+        formatSleepTimerNotificationRemaining(timerState.value)
 
     private fun updateTimerState(
         state: SleepTimerState,
         notifyStateChanged: Boolean = true
     ) {
-        val previous = _timerState.value
-        _timerState.value = state
+        val previous = timerState.value
+        timerState.value = state
         // 启动新定时器前会先取消，没有定时器时的取消不记
         if (state.isActive || previous.isActive) {
             NPLogger.i(TAG, "sleep timer: active=${previous.isActive}/${previous.mode} -> ${state.isActive}/${state.mode}, totalMs=${state.totalMillis}")

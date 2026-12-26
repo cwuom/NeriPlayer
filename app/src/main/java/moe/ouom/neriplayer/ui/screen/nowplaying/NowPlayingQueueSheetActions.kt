@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.compose.animation.AnimatedVisibility
@@ -323,7 +324,7 @@ internal fun NowPlayingQueueRemoveConfirmDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CoreCommonR.string.nowplaying_queue_remove_confirm_title)) },
         text = {
-            Text(
+            DialogMessage(
                 pluralStringResource(
                     CoreCommonR.plurals.nowplaying_queue_remove_confirm_message,
                     selectedCount,

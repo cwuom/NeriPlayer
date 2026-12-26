@@ -11,6 +11,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
@@ -47,7 +48,7 @@ internal fun ServerPlaylistDeleteDialog(name: String, onConfirm: () -> Unit, onD
     MiuixSettingsDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(CoreCommonR.string.local_playlist_delete)) },
-        text = { Text(stringResource(CoreCommonR.string.server_playlist_delete_message, name)) },
+        text = { DialogMessage(stringResource(CoreCommonR.string.server_playlist_delete_message, name)) },
         confirmButton = {
             MiuixSettingsTextButton(onClick = onConfirm, destructive = true) {
                 Text(stringResource(CoreCommonR.string.action_delete))

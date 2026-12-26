@@ -31,7 +31,6 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
@@ -54,11 +53,11 @@ class SearchApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     private val qqMusicApi = AppContainer.qqMusicSearchApi
     private val json = Json { prettyPrint = true }
 
-    private val _ui = MutableStateFlow(SearchProbeUiState())
-    val ui: StateFlow<SearchProbeUiState> = _ui.asStateFlow()
+    val ui: StateFlow<SearchProbeUiState>
+        field = MutableStateFlow(SearchProbeUiState())
 
     fun onKeywordChange(newKeyword: String) {
-        _ui.value = _ui.value.copy(keyword = newKeyword)
+        ui.value = ui.value.copy(keyword = newKeyword)
     }
 
     /** 在调用 API 前确保 Cookie 已经注入 NeteaseClient */
@@ -67,14 +66,14 @@ class SearchApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun callSearchAndCopy(platform: MusicPlatform) {
-        val keyword = _ui.value.keyword
+        val keyword = ui.value.keyword
         if (keyword.isBlank()) {
-            _ui.value = _ui.value.copy(lastMessage = getApplication<Application>().getString(AppR.string.debug_error_keyword_empty))
+            ui.value = ui.value.copy(lastMessage = getApplication<Application>().getString(AppR.string.debug_error_keyword_empty))
             return
         }
 
         viewModelScope.launch {
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 running = true,
                 lastMessage = getApplication<Application>().getString(AppR.string.debug_searching, platform.name, keyword),
                 lastJsonPreview = ""
@@ -93,13 +92,13 @@ class SearchApiProbeViewModel(app: Application) : AndroidViewModel(app) {
                 val resultJson = json.encodeToString(resultList)
 
                 copyToClipboard("search_api_${platform.name}", resultJson)
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     lastMessage = getApplication<Application>().getString(AppR.string.debug_search_ok, platform.name),
                     lastJsonPreview = resultJson
                 )
             } catch (e: Exception) {
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     lastMessage = getApplication<Application>().getString(AppR.string.debug_call_failed, e.message ?: e.javaClass.simpleName)
                 )

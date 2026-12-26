@@ -92,7 +92,11 @@ fun deriveCodecLabel(mimeType: String?): String? {
         "audio/e-ac-3" -> "E-AC-3"
         "audio/mp4",
         "audio/m4a",
+        "audio/mp4a-latm",
         "audio/aac" -> "AAC"
+        "audio/wav",
+        "audio/x-wav",
+        "audio/vnd.wave" -> "WAV"
         "audio/mpeg",
         "audio/mp3" -> "MP3"
         "audio/webm" -> "OPUS"

@@ -11,10 +11,10 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
     private val lock = Any()
     @Volatile
     private var current = PlayerQueueSessionSnapshot()
-    private val _playlistFlow = MutableStateFlow<List<SongItem>>(emptyList())
-    val playlistFlow: StateFlow<List<SongItem>> = _playlistFlow
-    private val _shuffleModeFlow = MutableStateFlow(false)
-    val shuffleModeFlow: StateFlow<Boolean> = _shuffleModeFlow
+    val playlistFlow: StateFlow<List<SongItem>>
+        field = MutableStateFlow<List<SongItem>>(emptyList())
+    val shuffleModeFlow: StateFlow<Boolean>
+        field = MutableStateFlow(false)
 
     fun snapshot(): PlayerQueueSnapshot = current.queue
 
@@ -147,7 +147,7 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
 
     private fun publishLocked(next: PlayerQueueSessionSnapshot) {
         current = next
-        _playlistFlow.value = next.queue.playlist
-        _shuffleModeFlow.value = next.shuffleEnabled
+        playlistFlow.value = next.queue.playlist
+        shuffleModeFlow.value = next.shuffleEnabled
     }
 }

@@ -25,11 +25,11 @@ internal fun resolveUnavailableSettingKeys(statusBarLyricsSupported: Boolean): S
     }
 }
 
-/** 已下线入口的设置项：保留存储值兼容旧配置，但界面与搜索都不再展示。 */
-internal val retiredSettingKeys: Set<String> = setOf("always_use_new_tab_style")
+/** 手机界面和搜索都不展示的设置项：已下线的保留存储值兼容旧配置，按键音只在电视和车机界面里有。 */
+internal val hiddenSettingKeys: Set<String> = setOf("always_use_new_tab_style", AutoSettingsSchema.general.tvKeySoundEnabled.key)
 
 private val staticUnavailableSettingKeys: Set<String> =
-    resolveUnavailableSettingKeys(FlymeStatusBarLyricSupport.isSupported) + retiredSettingKeys
+    resolveUnavailableSettingKeys(FlymeStatusBarLyricSupport.isSupported) + hiddenSettingKeys
 
 internal fun unavailableSettingKeysForDevice(
     tabletNavigationBarHidingSupported: Boolean,

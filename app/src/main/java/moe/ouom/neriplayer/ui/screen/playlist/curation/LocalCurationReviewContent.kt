@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricTimelineFit
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsInlineMessage
@@ -195,7 +196,7 @@ internal fun LocalCurationReviewContent(
                 )
             },
             text = {
-                Text(
+                DialogMessage(
                     stringResource(
                         AppR.string.local_curation_confirm_message,
                         localCurationSizeDeltaText(sizeDelta)

@@ -59,18 +59,18 @@ data class BiliProbeUiState(
 class BiliApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     private val client = AppContainer.biliClient
 
-    private val _ui = MutableStateFlow(BiliProbeUiState())
-    val ui: StateFlow<BiliProbeUiState> = _ui
+    val ui: StateFlow<BiliProbeUiState>
+        field = MutableStateFlow(BiliProbeUiState())
 
     // 输入变更
-    fun onKeywordChange(s: String) { _ui.value = _ui.value.copy(keyword = s) }
-    fun onBvidChange(s: String) { _ui.value = _ui.value.copy(bvid = s) }
-    fun onCidChange(s: String) { _ui.value = _ui.value.copy(cid = s.filter { it.isDigit() }) }
-    fun onPageChange(s: String) { _ui.value = _ui.value.copy(page = s.filter { it.isDigit() }) } // 新增 page 变更
-    fun onUpMidChange(s: String) { _ui.value = _ui.value.copy(upMid = s.filter { it.isDigit() }) }
-    fun onMediaIdChange(s: String) { _ui.value = _ui.value.copy(mediaId = s.filter { it.isDigit() }) }
+    fun onKeywordChange(s: String) { ui.value = ui.value.copy(keyword = s) }
+    fun onBvidChange(s: String) { ui.value = ui.value.copy(bvid = s) }
+    fun onCidChange(s: String) { ui.value = ui.value.copy(cid = s.filter { it.isDigit() }) }
+    fun onPageChange(s: String) { ui.value = ui.value.copy(page = s.filter { it.isDigit() }) } // 新增 page 变更
+    fun onUpMidChange(s: String) { ui.value = ui.value.copy(upMid = s.filter { it.isDigit() }) }
+    fun onMediaIdChange(s: String) { ui.value = ui.value.copy(mediaId = s.filter { it.isDigit() }) }
 
-    fun clearPreview() { _ui.value = _ui.value.copy(lastJsonPreview = "", lastMessage = "") }
+    fun clearPreview() { ui.value = ui.value.copy(lastJsonPreview = "", lastMessage = "") }
 
     // 工具
     private fun copyToClipboard(label: String, text: String) {
@@ -80,7 +80,7 @@ class BiliApiProbeViewModel(app: Application) : AndroidViewModel(app) {
 
     private inline fun launchAndCopy(label: String, crossinline block: suspend () -> String) {
         viewModelScope.launch {
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 running = true,
                 lastMessage = getApplication<Application>().getString(AppR.string.debug_calling, label),
                 lastJsonPreview = ""
@@ -88,18 +88,18 @@ class BiliApiProbeViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 val raw = withContext(Dispatchers.IO) { block() }
                 copyToClipboard("bili_api_$label", raw)
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     lastMessage = getApplication<Application>().getString(AppR.string.debug_copied_label, label),
                     lastJsonPreview = raw
                 )
             } catch (e: IOException) {
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     lastMessage = getApplication<Application>().getString(AppR.string.debug_network_error, e.message ?: e.javaClass.simpleName)
                 )
             } catch (e: Exception) {
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     lastMessage = getApplication<Application>().getString(AppR.string.debug_call_failed, e.message ?: e.javaClass.simpleName)
                 )

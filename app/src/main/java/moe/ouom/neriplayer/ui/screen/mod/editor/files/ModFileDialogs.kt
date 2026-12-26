@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.screen.mod.editor.ModEditorPageState
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
@@ -178,7 +179,7 @@ internal fun shortList(names: List<String>): String =
 private fun ModConvertDialog(onConvert: () -> Unit, onDismiss: () -> Unit) = MiuixSettingsDialog(
     onDismissRequest = onDismiss,
     title = { Text(stringResource(CoreCommonR.string.mod_pack_convert)) },
-    text = { Text(stringResource(CoreCommonR.string.mod_pack_convert_desc)) },
+    text = { DialogMessage(stringResource(CoreCommonR.string.mod_pack_convert_desc)) },
     confirmButton = { MiuixSettingsButton(onConvert) { Text(stringResource(CoreCommonR.string.mod_pack_convert)) } },
     dismissButton = { MiuixSettingsTextButton(onDismiss) { Text(stringResource(CoreCommonR.string.action_cancel)) } }
 )

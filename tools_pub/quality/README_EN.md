@@ -33,6 +33,7 @@ Run from the repository root:
 | Task | Scope and behavior |
 | --- | --- |
 | `verifyModularization` | Aggregates all checks; see the list below |
+| `verifyLint` | Runs only lint for `app` and every owned library; CI runs it as a separate job |
 | `:app:check` | Includes CRAP and domain dependency checks |
 | `:app:crapReport` | Validates inputs and generates the report; over-threshold scores do not fail |
 | `:sync:verifyCrap` | Combines coverage of `:sync` and the sync models in `:model` |
@@ -183,6 +184,7 @@ Entry point: `module_boundaries.py`, which runs without the Android SDK.
 - `:model` cannot depend on project implementations
 - Libraries cannot depend on `app`, and protected production packages cannot move back into `app`
 - Library production files stay under 2000 lines
+- TV (`ui/tv`) and car (`ui/car`) never refer to each other. What they share lives in `ui/bigscreen`, and only `ui/AppBigScreenHost.kt` knows both
 - Library production directories and `APP_FAMILIES` directories allow at most 16 direct Kotlin/Java files
 
 ### Bytecode domain dependencies
