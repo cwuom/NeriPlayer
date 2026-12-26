@@ -1,0 +1,133 @@
+package moe.ouom.neriplayer.data.local.lyrics
+
+import android.database.sqlite.SQLiteException
+import java.io.File
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.lyrics.search.findLyricExcerpt
+import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
+
+/** [finished] 之前还在整理歌词，后面可能补上更多结果 */
+data class CachedLyricResult(val hits: List<LyricHit>, val finished: Boolean)
+
+/**
+ * 在本机已有的歌词里搜，不联网
+ *
+ * 平时什么都不做：第一次搜索时才整理索引，之后只整理有变化的那几首。整理到一半被打断也不白做，
+ * 下次接着来；内存里不留歌词
+ */
+class CachedLyricSearch(
+    private val lyricsDirectory: File,
+    private val cachedPlaylistSongs: suspend (List<Long>) -> List<LyricLibrarySong>,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.IO
+) {
+    private val cache = NeteaseLyricCache(lyricsDirectory)
+    private val turn = Mutex()
+    private var indexed: Pair<LyricLibrary, Long>? = null
+
+    /** [key] 是 [lyricSearchKey] 归一过的搜索词 */
+    fun search(library: LyricLibrary, key: String): Flow<CachedLyricResult> = flow {
+        turn.withLock {
+            val hits = Hits(library, key)
+            try {
+                LyricSearchIndex.open(File(lyricsDirectory, INDEX_DIRECTORY)).use { index -> search(index, library, key, hits) }
+            } catch (error: SQLiteException) {
+                NPLogger.w(TAG, "Lyric search stopped before every lyric was read", error)
+            }
+            emit(CachedLyricResult(hits.shown(), finished = true))
+        }
+    }.conflate().flowOn(dispatcher)
+
+    private suspend fun FlowCollector<CachedLyricResult>.search(
+        index: LyricSearchIndex,
+        library: LyricLibrary,
+        key: String,
+        hits: Hits
+    ) {
+        hits.add(index.find(key))
+        // 先取时间再读文件：整理期间写入的歌词，下次还会再看一遍
+        val state = library to cache.revision()
+        if (indexed?.first === library && indexed?.second == state.second) return
+        emit(CachedLyricResult(hits.shown(), finished = false))
+        refresh(index, library) { rows ->
+            if (hits.add(rows.filter { key in it.body }.map { it.key })) emit(CachedLyricResult(hits.shown(), finished = false))
+        }
+        indexed = state
+    }
+
+    private suspend fun refresh(index: LyricSearchIndex, library: LyricLibrary, onRows: suspend (List<LyricIndexRow>) -> Unit) {
+        val stored = index.stamps()
+        val sources = library.storedLyrics() + cachedFiles()
+        sources.filter { stored[it.key] != it.stamp }.sortedByDescending { it.stamp }.chunked(BATCH_SIZE).forEach { batch ->
+            val rows = batch.map { source ->
+                currentCoroutineContext().ensureActive()
+                LyricIndexRow(source.key, source.stamp, source.read().joinToString("\n") { lyricSearchKey(it.joinToString("\n")) })
+            }
+            index.put(rows)
+            onRows(rows)
+        }
+        val live = sources.mapTo(HashSet()) { it.key }
+        val gone = stored.keys.filterNot(live::contains)
+        // 临时看不见的歌单会让一些歌词暂时没有主人，删了又要重算；多到占地方时才清
+        if (gone.size > maxOf(MIN_ROWS_TO_PRUNE, live.size)) index.remove(gone)
+    }
+
+    private class Source(val key: String, val stamp: Long, val read: () -> List<List<String>>)
+
+    private fun LyricLibrary.storedLyrics(): List<Source> = entries
+        .filter { it.lyricKey != null && neteaseIdOfKey(it.lyricKey) == null }
+        .distinctBy { it.lyricKey }
+        .map { Source(it.lyricKey.orEmpty(), Long.MAX_VALUE, it.item.song::storedLyricTracks) }
+
+    private fun cachedFiles(): List<Source> =
+        cache.files().map { file -> Source(cache.keyOf(file), file.lastModified()) { cache.tracks(file) } }
+
+    /** 已经找到的歌。要显示的那句现读原来的歌词，读不到或对不上的就不要 */
+    private inner class Hits(private val library: LyricLibrary, private val key: String) {
+        private val hits = LinkedHashMap<Any, LyricHit>()
+        private val owned = library.entries.mapTo(HashSet()) { it.lyricKey }
+
+        fun shown(): List<LyricHit> = hits.values.toList()
+
+        suspend fun add(lyricKeys: Collection<String>): Boolean {
+            val before = hits.size
+            val wanted = lyricKeys.toHashSet()
+            library.entries.forEach { if (it.lyricKey in wanted) add(it) }
+            val elsewhere = wanted.filterNot(owned::contains).mapNotNull(::neteaseIdOfKey)
+            if (elsewhere.isNotEmpty() && hits.size < MAX_HITS) {
+                LyricLibrary(cachedPlaylistSongs(elsewhere).asSequence()).entries.forEach { add(it) }
+            }
+            return hits.size > before
+        }
+
+        private suspend fun add(entry: LyricLibraryEntry) {
+            if (hits.size >= MAX_HITS || entry.displayKey() in hits) return
+            currentCoroutineContext().ensureActive()
+            val excerpt = tracksOf(entry).firstNotNullOfOrNull { findLyricExcerpt(it, key) } ?: return
+            hits[entry.displayKey()] = entry.toHit(excerpt)
+        }
+
+        private fun tracksOf(entry: LyricLibraryEntry): List<List<String>> {
+            val songId = entry.lyricKey?.let(::neteaseIdOfKey) ?: return entry.item.song.storedLyricTracks()
+            return cache.tracks(songId)
+        }
+    }
+
+    private companion object {
+        const val TAG = "CachedLyricSearch"
+        const val INDEX_DIRECTORY = "search"
+        const val BATCH_SIZE = 64
+        const val MIN_ROWS_TO_PRUNE = 200
+        const val MAX_HITS = 50
+    }
+}

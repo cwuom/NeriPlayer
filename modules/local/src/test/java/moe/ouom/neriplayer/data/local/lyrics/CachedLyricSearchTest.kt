@@ -1,0 +1,208 @@
+package moe.ouom.neriplayer.data.local.lyrics
+
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
+import kotlinx.coroutines.flow.last
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class CachedLyricSearchTest {
+    @get:Rule
+    val folder = TemporaryFolder()
+
+    private lateinit var directory: File
+    private val askedIds = mutableListOf<List<Long>>()
+    private var cachedPlaylistSongs = emptyList<LyricLibrarySong>()
+
+    @Before
+    fun createDirectory() {
+        directory = File(folder.root, "lyrics_cache")
+    }
+
+    @Test
+    fun `songs are found by their cached lyrics and by lyrics saved with them`() {
+        writeLyrics(1L, "纸船漂过清晨的河", translation = "Paper boats on the morning river")
+        val library = library(
+            netease(1L, "纸船") to "常听",
+            song(2L, "Paper", matchedLyric = "[00:01.00]Fold a paper boat\n[00:04.00]let it go") to "英文"
+        )
+        val search = search()
+
+        assertEquals(listOf("纸船" to "常听"), search.find(library, "漂過清晨"))
+        assertEquals(listOf("纸船" to "常听"), search.find(library, "PAPER BOATS"))
+        assertEquals(listOf("Paper" to "英文"), search.find(library, "boat let it"))
+        assertEquals(emptyList<Any>(), search.find(library, "没有这一句"))
+    }
+
+    @Test
+    fun `the matching line is shown as it was written`() {
+        writeLyrics(1L, "纸船，漂过清晨的河")
+        val library = library(netease(1L, "纸船") to null)
+
+        val excerpt = runBlocking { search().search(library, lyricSearchKey("船漂过")).last() }.hits.single().excerpt!!
+
+        assertEquals("纸船，漂过清晨的河", excerpt.text)
+        assertEquals("船，漂过", excerpt.text.substring(excerpt.start, excerpt.end))
+    }
+
+    @Test
+    fun `only changed lyrics are read again`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        writeLyrics(2L, "灯塔照着夜里的海")
+        val library = library(netease(1L, "纸船") to null, netease(2L, "灯塔") to null)
+        val search = search()
+        search.find(library, "清晨")
+        val untouched = lyricsFile(2L)
+        val time = untouched.lastModified()
+        untouched.writeText("not json")
+        untouched.setLastModified(time)
+
+        writeLyrics(1L, "风筝越过屋顶", modified = time + 5_000L)
+
+        assertEquals(listOf("纸船" to null), search.find(library, "风筝越过"))
+        assertEquals(emptyList<Any>(), search.find(library, "清晨"))
+        assertEquals("the unchanged row stays in the index", setOf("n:2"), indexedKeys("夜里的海"))
+    }
+
+    @Test
+    fun `a search without changes answers in one step`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        val library = library(netease(1L, "纸船") to null)
+        val search = search()
+        search.find(library, "清晨")
+
+        val steps = runBlocking { search.search(library, lyricSearchKey("清晨")).toList() }
+
+        assertEquals(listOf(true), steps.map { it.finished })
+    }
+
+    @Test
+    fun `lyrics that are gone or unreadable give no result`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        writeLyrics(2L, "清晨的灯塔")
+        lyricsFile(3L).writeText("{")
+        val library = library(netease(1L, "纸船") to null, netease(2L, "灯塔") to null, netease(3L, "坏的") to null)
+        val search = search()
+        assertEquals(2, search.find(library, "清晨").size)
+
+        assertTrue(lyricsFile(1L).delete())
+
+        assertEquals(listOf("灯塔" to null), search.find(library, "清晨"))
+    }
+
+    @Test
+    fun `a song outside the library is looked up in the cached account playlists`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        writeLyrics(9L, "清晨没人认识的歌")
+        cachedPlaylistSongs = listOf(LyricLibrarySong(netease(1L, "纸船"), "云端歌单"))
+
+        assertEquals(listOf("纸船" to "云端歌单"), search().find(library(), "清晨"))
+        assertEquals(setOf(1L, 9L), askedIds.flatten().toSet())
+    }
+
+    @Test
+    fun `a download and its online version are shown once, other songs with the same lyrics are kept`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        val lyric = "[00:01.00]清晨的第一班车"
+        val library = library(
+            netease(1L, "纸船") to "常听",
+            netease(1L, "纸船").copy(localFilePath = "/music/a.flac", mediaUri = "/music/a.flac") to "已下载",
+            song(5L, "首班车", matchedLyric = lyric) to null,
+            song(6L, "首班车 (Live)", matchedLyric = lyric) to null
+        )
+
+        val found = search().find(library, "清晨")
+
+        assertEquals(setOf("纸船" to "常听", "首班车" to null, "首班车 (Live)" to null), found.toSet())
+        assertEquals(3, found.size)
+    }
+
+    @Test
+    fun `a damaged index is built again`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        val library = library(netease(1L, "纸船") to null)
+        search().find(library, "清晨")
+        indexFile().writeBytes(ByteArray(8_192) { 7 })
+
+        assertEquals(listOf("纸船" to null), search().find(library, "清晨"))
+    }
+
+    @Test
+    fun `clearing the lyrics cache also removes the index`() {
+        writeLyrics(1L, "纸船漂过清晨的河")
+        val library = library(netease(1L, "纸船") to null)
+        val search = search()
+        search.find(library, "清晨")
+        assertTrue(indexFile().isFile)
+
+        assertTrue(directory.deleteRecursively())
+
+        assertFalse(indexFile().exists())
+        assertEquals(emptyList<Any>(), search.find(library, "清晨"))
+    }
+
+    @Test
+    fun `rows without an owner are dropped once they are the majority`() {
+        repeat(420) { writeLyrics(it + 1L, "清晨的第 $it 首") }
+        val search = search()
+        search.find(library(), "清晨")
+        assertEquals(420, indexedKeys("清晨").size)
+
+        repeat(100) { assertTrue(lyricsFile(it + 1L).delete()) }
+        search.find(library(), "清晨")
+        assertEquals("a few leftovers are not worth a rewrite", 420, indexedKeys("清晨").size)
+
+        repeat(300) { assertTrue(lyricsFile(it + 101L).delete()) }
+        search.find(library(), "清晨")
+        assertEquals(20, indexedKeys("清晨").size)
+    }
+
+    @Test
+    fun `a common phrase shows a limited number of songs`() {
+        val songs = List(80) { song(it + 1L, "歌 $it", matchedLyric = "[00:01.00]清晨的第 $it 班车") to null }
+
+        assertEquals(50, search().find(library(*songs.toTypedArray()), "清晨的第").size)
+    }
+
+    private fun search() = CachedLyricSearch(directory, { ids -> askedIds += ids; cachedPlaylistSongs })
+
+    private fun CachedLyricSearch.find(library: LyricLibrary, words: String): List<Pair<String, String?>> = runBlocking {
+        search(library, lyricSearchKey(words)).last().hits.map { it.song.name to it.playlist }
+    }
+
+    private fun library(vararg songs: Pair<SongItem, String?>) =
+        LyricLibrary(songs.asSequence().map { (song, playlist) -> LyricLibrarySong(song, playlist) })
+
+    private fun indexFile() = File(directory, "search/index.db")
+
+    private fun indexedKeys(words: String): Set<String> =
+        LyricSearchIndex.open(File(directory, "search")).use { it.find(lyricSearchKey(words)) }
+
+    private fun lyricsFile(id: Long) = File(directory, "netease_$id.json")
+
+    private fun writeLyrics(id: Long, line: String, translation: String? = null, modified: Long? = null) {
+        directory.mkdirs()
+        val reply = JSONObject().put("code", 200).put("lrc", JSONObject().put("lyric", "[00:01.00]$line"))
+        translation?.let { reply.put("tlyric", JSONObject().put("lyric", "[00:01.00]$it")) }
+        lyricsFile(id).writeText(reply.toString())
+        modified?.let { lyricsFile(id).setLastModified(it) }
+    }
+
+    private fun netease(id: Long, name: String) = song(id, name).copy(channelId = "netease", audioId = id.toString())
+
+    private fun song(id: Long, name: String, matchedLyric: String? = null) = SongItem(
+        id = id, name = name, artist = "某人", album = "", albumId = 0L, durationMs = 0L, coverUrl = null, matchedLyric = matchedLyric
+    )
+}

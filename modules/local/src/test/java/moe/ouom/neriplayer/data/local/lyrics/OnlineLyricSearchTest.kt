@@ -1,0 +1,121 @@
+package moe.ouom.neriplayer.data.local.lyrics
+
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
+import moe.ouom.neriplayer.platform.search.lyrics.LyricSongCandidate
+import moe.ouom.neriplayer.platform.search.lyrics.LyricSongSource
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OnlineLyricSearchTest {
+    private val asked = mutableListOf<String>()
+    private val lookups = mutableListOf<Pair<Collection<Long>, Collection<String>>>()
+
+    @Test
+    fun `the song named by the platform is found in the playlists`() {
+        val library = library(song("灯塔", "别人") to "海", song("纸船", "某人") to "常听")
+        val search = search(source("netease", candidate("纸船", "某人", id = 7L, "纸船漂过清晨的河")), source("qq"))
+
+        val result = search.find(library, "漂过清晨")
+
+        assertEquals(listOf("纸船" to "常听"), result.hits.map { it.song.name to it.playlist })
+        assertEquals("纸船漂过清晨的河", result.hits.single().excerpt?.text)
+        assertTrue(result.hits.single().sameSong)
+        assertEquals("the second platform is not needed", listOf("netease"), asked)
+    }
+
+    @Test
+    fun `the next platform is asked when the first one fails or names other songs`() {
+        val library = library(song("纸船", "某人") to "常听")
+        val qq = source("qq", candidate("纸船", "某人"))
+
+        val afterFailure = search(LyricSongSource { throw IOException("offline") }, qq).find(library, "漂过清晨")
+        val afterOthers = search(source("netease", candidate("灯塔", "别人", 3L, "漂过清晨")), qq).find(library, "漂过清晨")
+
+        assertEquals(listOf("纸船"), afterFailure.hits.map { it.song.name })
+        assertEquals(listOf("纸船"), afterOthers.hits.map { it.song.name })
+    }
+
+    @Test
+    fun `a song that is in no playlist is only named`() {
+        val result = search(source("netease", candidate("灯塔", "别人", 3L, "漂过清晨"))).find(library(), "漂过清晨")
+
+        assertEquals(emptyList<LyricHit>(), result.hits)
+        assertEquals("灯塔", result.elsewhere?.title)
+        assertFalse(result.failed)
+    }
+
+    @Test
+    fun `no answer from any platform is a failure, an empty answer is not`() {
+        val offline = LyricSongSource { throw IOException("offline") }
+
+        assertTrue(search(offline, offline).find(library(), "漂过清晨").failed)
+        val empty = search(offline, source("qq")).find(library(), "漂过清晨")
+        assertFalse(empty.failed)
+        assertNull(empty.elsewhere)
+    }
+
+    @Test
+    fun `account playlists are searched by id and title`() {
+        val search = OnlineLyricSearch(
+            listOf(source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))),
+            { ids, titles ->
+                lookups += ids to titles
+                listOf(LyricLibrarySong(song("纸船", "某人"), "云端歌单"))
+            }
+        )
+
+        val result = search.find(library(), "漂过清晨")
+
+        assertEquals("云端歌单", result.hits.single().playlist)
+        assertEquals(setOf(7L) to setOf("纸船"), lookups.single().let { it.first.toSet() to it.second.toSet() })
+    }
+
+    @Test
+    fun `songs that only share the title are shown when nothing better is there`() {
+        val source = source("netease", candidate("纸船", "某人", 7L, "漂过清晨"))
+        val cover = song("纸船", "翻唱的人") to "翻唱"
+
+        val alone = search(source).find(library(cover), "漂过清晨")
+        val together = search(source).find(library(cover, song("纸船", "某人") to "常听"), "漂过清晨")
+
+        assertEquals(listOf(false), alone.hits.map { it.sameSong })
+        assertEquals(listOf("常听"), together.hits.map { it.playlist })
+    }
+
+    @Test
+    fun `the same words are not sent twice`() {
+        val search = search(source("netease"))
+
+        repeat(3) { search.find(library(), "漂过清晨") }
+        repeat(9) { search.find(library(), "第 $it 句歌词") }
+        search.find(library(), "漂过清晨")
+
+        assertEquals("three repeats ask once, and old answers are forgotten", 11, asked.size)
+    }
+
+    private fun search(vararg sources: LyricSongSource) = OnlineLyricSearch(sources.toList(), { _, _ -> emptyList() })
+
+    private fun OnlineLyricSearch.find(library: LyricLibrary, words: String): OnlineLyricResult =
+        runBlocking { search(library, words, lyricSearchKey(words)) }
+
+    private fun source(name: String, vararg songs: LyricSongCandidate) = LyricSongSource {
+        asked += name
+        songs.toList()
+    }
+
+    private fun candidate(title: String, artist: String, id: Long? = null, vararg lines: String) =
+        LyricSongCandidate(title, artist, id, lines.toList())
+
+    private fun library(vararg songs: Pair<SongItem, String?>) =
+        LyricLibrary(songs.asSequence().map { (song, playlist) -> LyricLibrarySong(song, playlist) })
+
+    private fun song(name: String, artist: String) = SongItem(
+        id = name.hashCode().toLong(), name = name, artist = artist, album = "", albumId = 0L, durationMs = 0L, coverUrl = null
+    )
+}

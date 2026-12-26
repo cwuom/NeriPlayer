@@ -52,6 +52,9 @@ data class PlatformPlaylistCacheStorageStats(
     val allocatedPageBytes: Long
 )
 
+/** 旧系统的 SQLite 一条语句最多带 999 个参数 */
+private const val MAX_QUERY_VALUES = 500
+
 class PlatformPlaylistCacheRoomStore(
     private val database: NeriUserDataDatabase
 ) {
@@ -99,6 +102,20 @@ class PlatformPlaylistCacheRoomStore(
                 }
             )
         }
+    }
+
+    /** 按编号或歌名找缓存歌单里的歌，返回歌和歌单名 */
+    suspend fun findTracks(
+        platform: String,
+        itemIds: Collection<Long>,
+        names: Collection<String>
+    ): List<Pair<PlatformPlaylistCacheTrackRecord, String?>> {
+        val dao = database.platformPlaylistCacheDao()
+        val idParts = itemIds.distinct().chunked(MAX_QUERY_VALUES)
+        val nameParts = names.distinct().chunked(MAX_QUERY_VALUES)
+        val found = idParts.flatMap { dao.findTracks(platform, it, emptyList()) } +
+            nameParts.flatMap { dao.findTracks(platform, emptyList(), it) }
+        return found.map { it.track.toRecord(artists = emptyList()) to it.playlistTitle }
     }
 
     suspend fun replace(record: PlatformPlaylistCacheRecord) {
