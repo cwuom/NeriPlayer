@@ -413,7 +413,8 @@ abstract class PlaybackSettingsSection protected constructor() {
         defaultString = DEFAULT_YOUTUBE_PLAYBACK_SOURCE,
         order = 137,
         ui = SettingUiType.Custom,
-        normalizer = YouTubePlaybackSourcePreferencePolicy::class
+        normalizer = YouTubePlaybackSourcePreferencePolicy::class,
+        access = SettingAccessMode.Wrapped
     )
     val youtubePlaybackSource = autoStringSetting(
         key = "youtube_playback_source",

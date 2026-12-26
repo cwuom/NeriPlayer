@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import moe.ouom.neriplayer.ksp.annotations.AutoSetting
 import moe.ouom.neriplayer.ksp.annotations.AutoSettingIcon
+import moe.ouom.neriplayer.ksp.annotations.SettingAccessMode
 import moe.ouom.neriplayer.ksp.annotations.SettingUiType
 import moe.ouom.neriplayer.ksp.annotations.autoSettingsSection
 import moe.ouom.neriplayer.ksp.annotations.autoStringSetting
@@ -20,7 +21,7 @@ abstract class AppUpdateSettingsSection protected constructor() {
         icon = AutoSettingIcon.SystemUpdate
     )
 
-    @AutoSetting(order = 20, ui = SettingUiType.Custom)
+    @AutoSetting(order = 20, ui = SettingUiType.Custom, access = SettingAccessMode.Wrapped)
     val updateChannel = autoStringSetting(
         key = "app_update_channel",
         defaultValue = AppUpdateChannel.DEFAULT_STORAGE_VALUE,
