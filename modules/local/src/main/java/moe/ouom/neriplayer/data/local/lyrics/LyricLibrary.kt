@@ -16,7 +16,7 @@ import org.json.JSONObject
 /** 曲库里的一首歌，[playlist] 是它所在的歌单名 */
 data class LyricLibrarySong(val song: SongItem, val playlist: String?)
 
-/** 按歌词搜到的一首歌。[excerpt] 是对上的那句，平台没给歌词时为空；[sameSong] 为 false 时只有歌名一样 */
+/** 按歌词搜到的一首歌。[excerpt] 是对上的那句，这首歌的歌词没核对过时为空；[sameSong] 为 false 时只有歌名一样 */
 data class LyricHit(
     val song: SongItem,
     val playlist: String?,

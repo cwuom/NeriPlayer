@@ -59,7 +59,7 @@ internal class LyricSearchIndex private constructor(
         private const val TAG = "LyricSearchIndex"
 
         /** 归一的规则或表结构变了就加一，旧索引整个重建 */
-        private const val VERSION = 1
+        private const val VERSION = 2
 
         fun open(directory: File): LyricSearchIndex {
             directory.mkdirs()

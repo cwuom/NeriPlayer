@@ -81,10 +81,10 @@ class CachedLyricSearch(
         library: LyricLibrary,
         onRows: suspend (List<LyricIndexRow>) -> Unit
     ): Boolean {
-        val files = cache.files() ?: return false
-        var everyLyric = true
+        val files = cache.files()
+        var everyLyric = files != null
         val stored = index.stamps()
-        val sources = library.storedLyrics() + files.map(::cachedFile)
+        val sources = library.storedLyrics() + files.orEmpty().map(::cachedFile)
         sources.filter { stored[it.key] != it.stamp }.sortedByDescending { it.stamp }.chunked(BATCH_SIZE).forEach { batch ->
             val rows = batch.mapNotNull { source ->
                 currentCoroutineContext().ensureActive()
@@ -98,7 +98,7 @@ class CachedLyricSearch(
         val live = sources.mapTo(HashSet()) { it.key }
         val gone = stored.keys.filterNot(live::contains)
         // 临时看不见的歌单会让一些歌词暂时没有主人，删了又要重算；多到占地方时才清
-        if (gone.size > maxOf(MIN_ROWS_TO_PRUNE, live.size)) index.remove(gone)
+        if (files != null && gone.size > maxOf(MIN_ROWS_TO_PRUNE, live.size)) index.remove(gone)
         return everyLyric
     }
 

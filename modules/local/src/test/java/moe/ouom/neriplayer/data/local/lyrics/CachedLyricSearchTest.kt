@@ -212,7 +212,9 @@ class CachedLyricSearchTest {
         try {
             // Windows 和 root 用户不受这个权限限制，没法造出这种情况
             assumeTrue(directory.setReadable(false) && directory.listFiles() == null)
-            assertFalse(search().search(songs, lyricSearchKey("没有这一句")).last().complete)
+            val result = search().search(library(song(5L, "首班车", matchedLyric = "[00:01.00]第一班车") to "常听"), lyricSearchKey("第一班")).last()
+            assertFalse(result.complete)
+            assertEquals("lyrics saved with the song need no directory", listOf("首班车"), result.hits.map { it.song.name })
         } finally {
             directory.setReadable(true)
         }
