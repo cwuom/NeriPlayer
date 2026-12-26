@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.kmp.netease
 
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.kmp.model.CollectionDetail
@@ -9,30 +10,32 @@ import moe.ouom.neriplayer.kmp.model.EpisodeFacts
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.SearchPage
 import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.bool
 import moe.ouom.neriplayer.kmp.net.get
 import moe.ouom.neriplayer.kmp.net.httpsUrl
 import moe.ouom.neriplayer.kmp.net.int
-import moe.ouom.neriplayer.kmp.net.list
 import moe.ouom.neriplayer.kmp.net.long
 import moe.ouom.neriplayer.kmp.net.string
 
 /** 网易云的播客。一档播客当成一张歌单，每一期当成一首歌，字段的取法和安卓的 NeteasePodcastMapping 一致 */
 internal class NeteasePodcasts(private val transport: NeteaseTransport) {
     suspend fun recommended(): List<CollectionRef> =
-        transport.api("/djradio/recommend/v1").requireNeteaseOk("recommended podcasts").list("djRadios").mapNotNull { it.toPodcast() }
+        transport.api("/djradio/recommend/v1").requireNeteaseOk("recommended podcasts").required("djRadios").mapNotNull { it.toPodcast() }
 
     // 不分类的 `/djradio/hot` 会回参数错误，只有带 v1 的还能用
     suspend fun hot(): List<CollectionRef> =
         transport.api("/djradio/hot/v1", mapOf("limit" to RADIO_PAGE.toString(), "offset" to "0"))
-            .requireNeteaseOk("popular podcasts").list("djRadios").mapNotNull { it.toPodcast() }
+            .requireNeteaseOk("popular podcasts").required("djRadios").mapNotNull { it.toPodcast() }
 
     /** 播客自己的介绍和第一页节目 */
     suspend fun detail(ref: CollectionRef): CollectionDetail {
         val radio = transport.api("/djradio/get", mapOf("id" to ref.id)).requireNeteaseOk("podcast")["djRadio"]
+        val shown = radio.toPodcast() ?: throw NeriException(ErrorKind.BAD_RESPONSE, "netease sent no podcast")
         val programs = programs(ref.id, 0)
         return CollectionDetail(
-            ref = radio.toPodcast() ?: ref,
+            ref = shown,
             description = radio.string("desc").orEmpty().trim(),
             songs = programs.songs,
             next = programs.cursor,
@@ -47,7 +50,7 @@ internal class NeteasePodcasts(private val transport: NeteaseTransport) {
         val root = transport.api(
             "/dj/program/byradio", mapOf("radioId" to podcastId, "limit" to PROGRAM_PAGE.toString(), "offset" to offset.toString(), "asc" to "false")
         ).requireNeteaseOk("episodes")
-        val rows = root.list("programs")
+        val rows = root.required("programs")
         val episodes = rows.mapNotNull { row -> row.toEpisode()?.let { it to row } }
         val end = offset + rows.size
         val hasMore = rows.isNotEmpty() && (root.bool("more") || end < (root.int("count") ?: 0))
@@ -69,7 +72,7 @@ internal class NeteasePodcasts(private val transport: NeteaseTransport) {
                 put("offset", offset.toString())
                 put("total", "true")
             }.requireNeteaseOk("subscribed podcasts")
-            val rows = root.list("djRadios")
+            val rows = root.required("djRadios")
             rows.mapNotNull { it.toPodcast() }.forEach { found.getOrPut(it.key) { it } }
             offset += rows.size
             if (rows.isEmpty() || !root.bool("hasMore")) return found.values.toList()
@@ -79,7 +82,9 @@ internal class NeteasePodcasts(private val transport: NeteaseTransport) {
 
     /** [pinned] 之后换过账号时直接失败，免得改到另一个账号的订阅 */
     suspend fun setSubscribed(podcastId: String, isOn: Boolean, pinned: Any?) {
-        transport.weapi(if (isOn) "/djradio/sub" else "/djradio/unsub", pinned) { put("id", podcastId) }.requireNeteaseOk("podcast subscription")
+        val answer = transport.weapi(if (isOn) "/djradio/sub" else "/djradio/unsub", pinned) { put("id", podcastId) }.requireNeteaseOk("podcast subscription")
+        // 没说成功就不能当成改好了
+        if (answer.int("code") != 200) throw NeriException(ErrorKind.BAD_RESPONSE, "netease did not confirm the podcast subscription")
     }
 
     private fun JsonElement?.toEpisode(): Song? {
@@ -92,6 +97,10 @@ internal class NeteasePodcasts(private val transport: NeteaseTransport) {
             durationMs = long("duration")?.takeIf { it > 0 } ?: song.long("duration") ?: 0L, coverUrl = httpsUrl(string("coverUrl"))
         )
     }
+
+    /** 该有的列表没了，是平台的回答变了样，不能当成没有内容 */
+    private fun JsonElement?.required(key: String): List<JsonElement> =
+        this[key] as? JsonArray ?: throw NeriException(ErrorKind.BAD_RESPONSE, "netease podcast answer has no $key")
 
     private companion object {
         const val RADIO_PAGE = 30

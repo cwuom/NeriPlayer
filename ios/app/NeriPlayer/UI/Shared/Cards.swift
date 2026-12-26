@@ -205,6 +205,22 @@ struct SongPages: View {
     }
 }
 
+/// 一张 `CollectionCard` 最高能有多高：方的封面，两行名字，一行说明
+struct CardRoom: View {
+    let size: CGFloat
+
+    var body: some View {
+        VStack(spacing: 8) {
+            Color.clear.frame(width: size, height: size)
+            VStack(spacing: 2) {
+                Text(verbatim: "\n").font(.footnote.weight(.medium))
+                Text(verbatim: " ").font(.caption)
+            }
+        }
+        .hidden()
+    }
+}
+
 struct ShelfPlaceholder: View {
     let look: ShelfId.Look
     @Environment(\.pageInset) private var inset
@@ -212,21 +228,39 @@ struct ShelfPlaceholder: View {
     var body: some View {
         Group {
             switch look {
-            case .songs: VStack(spacing: 12) { SkeletonRows(count: 4) }
-            case .charts: row(spacing: 12) { block(18).frame(width: 296, height: 118) }
-            case .playlists: row(spacing: 12) { block(16).frame(width: 150, height: 204) }
-            case .featured: row(spacing: 12) { VStack(spacing: 12) { ForEach(0..<2, id: \.self) { _ in block(16).frame(width: 150, height: 204) } } }
-            case .artists: row(spacing: 16) { VStack(spacing: 9) { Circle().fill(.fill.tertiary).frame(width: 88, height: 88); line(56) } }
-            case .cards: row(spacing: 14) { VStack(alignment: .leading, spacing: 9) { block(12).frame(width: 148, height: 148); line(110) } }
+            // 列宽要按屏幕算，和真的那一排用同一套，不然载入以后会把下面顶开
+            case .featured: ColumnPager(count: 6, least: 150, spacing: 12, keepsHeight: true) { _ in VStack(spacing: 12) { tile; tile } }.allowsHitTesting(false).modifier(Breathing())
+            default: single.padding(.horizontal, inset).clipped()
             }
         }
-        .padding(.horizontal, inset)
-        .clipped()
         .accessibilityHidden(true)
+    }
+
+    @ViewBuilder
+    private var single: some View {
+        switch look {
+        // 下面空出页码点的位置
+        case .songs: VStack(spacing: 12) { SkeletonRows(count: 4) }.padding(.bottom, 18)
+        case .charts: row(spacing: 12) { block(18).frame(width: 296, height: 118) }
+        case .playlists, .featured: row(spacing: 12) { tile.frame(width: 150) }
+        case .artists: row(spacing: 16) { CardRoom(size: 88).overlay(alignment: .top) { VStack(spacing: 12) { Circle().fill(.fill.tertiary).frame(width: 88, height: 88); line(56) } } }
+        case .cards: row(spacing: 14) { CardRoom(size: 148).overlay(alignment: .topLeading) { VStack(alignment: .leading, spacing: 12) { block(12).frame(width: 148, height: 148); line(110) } } }
+        }
+    }
+
+    /// 和推荐歌单的卡片一样高：方的封面，下面两行字
+    private var tile: some View {
+        VStack(spacing: 0) {
+            Color.clear.aspectRatio(1, contentMode: .fit)
+            room { VStack(spacing: 2) { Text(verbatim: " ").font(.footnote); Text(verbatim: " ").font(.caption) } }.frame(minHeight: 54)
+        }
+        .background { block(16) }
     }
 
     private func block(_ radius: CGFloat) -> some View { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.fill.tertiary) }
     private func line(_ width: CGFloat) -> some View { Capsule().fill(.fill.quaternary).frame(width: width, height: 10) }
+    /// 按真的字号留出高度，系统字体调大了也一样高
+    private func room(@ViewBuilder _ words: () -> some View) -> some View { words().hidden().frame(maxWidth: .infinity) }
 
     private func row(spacing: CGFloat, @ViewBuilder _ item: () -> some View) -> some View {
         let item = item()

@@ -60,6 +60,9 @@ class ContentChoicesTest {
         assertEquals(ErrorKind.UNAVAILABLE, assertFailsWith<NeriException> { shown() }.kind)
         assertEquals(ErrorKind.UNAVAILABLE, assertFailsWith<NeriException> { api.resolve(song("abc", platform = Platform.YOUTUBE), AudioQuality.HIGH) }.kind)
         assertTrue(http.requests.isEmpty())
+        val covers = listOf("https://i.ytimg.com/vi/abc/hqdefault.jpg", "https://lh3.googleusercontent.com/abc=w544", "https://yt3.ggpht.com/abc")
+        assertTrue(covers.none(choices::allowsCover) && covers.all(ContentChoices()::allowsCover))
+        assertTrue(choices.allowsCover("https://p1.music.126.net/abc.jpg"))
     }
 
     @Test

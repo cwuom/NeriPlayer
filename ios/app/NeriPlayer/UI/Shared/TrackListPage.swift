@@ -50,6 +50,10 @@ enum SongOrder: String, CaseIterable, Identifiable {
 /// 后面还有没载入的歌，滑到底时接着取
 struct MoreSongs {
     var hasFailed = false
+    /// 取到第几页了。有的页一首新的都没有，光看歌数不知道又取了一页
+    var page: Int32 = 0
+    /// 连着好几页都是空的，要人点了才接着取
+    var isBarren = false
     let load: () -> Void
 }
 
@@ -142,6 +146,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @State private var showsTitle = false
     @State private var showsDescription = false
     @State private var filter = ""
+    /// 筛选时从第几页开始往后找的
+    @State private var searchedFrom: Int32 = 0
     @State private var order = SongOrder.original
     /// 排好序的歌。几千首时每次重画都排一遍会卡
     @State private var songs: [Song] = []
@@ -168,7 +174,10 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .animation(Motion.gentle, value: isPlayingHidden)
         .onChange(of: app.player.song?.key) { checkPlaying() }
         .onChange(of: songs.count) { checkPlaying() }
-        .onChange(of: filter) { checkPlaying() }
+        .onChange(of: filter) { old, _ in
+            if old.isEmpty { searchedFrom = more?.page ?? 0 }
+            checkPlaying()
+        }
     }
 
     private func locate(_ scroller: ScrollViewProxy) {
@@ -206,11 +215,11 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 SkeletonRows().listRowBackground(Color.clear)
             case .failed(let kind):
                 FailureView(kind: kind, source: source?.modSource, retry: retry).listRowSeparator(.hidden).listRowBackground(Color.clear)
-            case .ready(let list) where list.isEmpty:
+            case .ready(let list) where list.isEmpty && more == nil:
                 if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) }
             case .ready:
                 rows
-                if let more, filter.isEmpty { footer(more).listRowBackground(Color.clear) }
+                if let more { footer(more).listRowBackground(Color.clear) }
             }
             if !isSelecting, extraFollowsSongs { extra.listRowBackground(Color.clear) }
         }
@@ -344,8 +353,11 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         HStack(spacing: 8) {
             if !songs.isEmpty {
                 if more == nil { chip("clock", Text(listeningTime(songs.reduce(0) { $0 + $1.durationMs }))) }
-                let count = more == nil ? songs.count : header.songCount
+                // 播客有几期没有音频，列不出来，总数照平台说的写
+                let count = more == nil && (!header.listsEpisodes || header.songCount == 0) ? songs.count : header.songCount
                 if count > 0 { chip(header.listsEpisodes ? "mic" : "music.note", header.listsEpisodes ? Text("共 \(count) 期") : Text("\(count) 首")) }
+                // 播放和多选只算已经载入的，更新了很多年的播客差得多
+                if more != nil, header.listsEpisodes, count > songs.count { chip("arrow.down.to.line", Text("已载入 \(songs.count) 期")) }
             }
             if let count = header.playCount, count > 0 { chip("play.fill", Text(count == 1 ? "播放 1 次" : "播放 \(compactCount(count)) 次")) }
             if let sorting, let label = sorting.label { Button(action: sorting.open) { chip(sorting.isDescending ? "arrow.down" : "arrow.up", Text(label), isOn: true) }.buttonStyle(.plain) }
@@ -403,7 +415,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private var playButtons: some View {
         HStack(spacing: 10) {
             CircleButton("随机播放", symbol: "shuffle") { app.player.shuffle(songs, playlist: playlist, from: source) }
-            PillButton("全部播放", symbol: "play.fill", isProminent: true) { app.player.play(songs, playlist: playlist, from: source) }.frame(maxWidth: .infinity)
+            PillButton(more == nil ? "全部播放" : "播放", symbol: "play.fill", isProminent: true) { app.player.play(songs, playlist: playlist, from: source) }.frame(maxWidth: .infinity)
             if let sorting {
                 Button(action: sorting.open) { CircleGlyph(symbol: "arrow.up.arrow.down", isOn: sorting.label != nil) }
                     .buttonStyle(.pressable)
@@ -463,7 +475,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         } else {
             ForEach(shown, id: \.element.key) { index, song in row(song, at: index) }.onMove(perform: move)
         }
-        if shown.isEmpty, !words.isEmpty { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden) }
+        if shown.isEmpty, !words.isEmpty, more == nil { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden) }
     }
 
     private func row(_ song: Song, at index: Int) -> some View {
@@ -492,13 +504,27 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             .deleteDisabled(true)
     }
 
-    /// 露出来就取下一页；取完还露着，说明一屏没填满，接着取
+    /// 露出来就取下一页；取完还露着，说明一屏没填满，接着取。筛选时也往后找，找过十页先停下来，免得一口气把平台问烦了
     private func footer(_ more: MoreSongs) -> some View {
         Group {
             if more.hasFailed {
                 Button("后面的没有载入，点这里重试", action: more.load).font(.subheadline)
+            } else if more.isBarren || !words.isEmpty && more.page >= searchedFrom + 10 {
+                Button("已找过 \(songs.count) 条，继续往后找") {
+                    searchedFrom = more.page
+                    if more.isBarren { more.load() }
+                }
+                .font(.subheadline)
             } else {
-                ProgressView().task(id: content.value?.count) { more.load() }
+                HStack(spacing: 10) {
+                    ProgressView()
+                    if !words.isEmpty { Text("正在往后找，已找过 \(songs.count) 条").font(.footnote.monospacedDigit()).foregroundStyle(.secondary) }
+                }
+                .task(id: more.page) {
+                    // 有的模组当场就给下一页。同一帧里页码连变两次，系统会漏掉一次，就再也不往后取了
+                    guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return }
+                    more.load()
+                }
             }
         }
         .buttonStyle(.borderless)

@@ -3,6 +3,8 @@ import SwiftUI
 
 /// 一页一页取回来的歌和歌单，去掉重复的接在一起
 struct PagedResults {
+    /// 每次从头载入都是新的一张。等下一页的时候换过了，取回来的就不能再接上去
+    let list = UUID()
     var songs: [Song] = []
     var collections: [CollectionRef] = []
     /// 播客每一期的发布时间和收听次数
@@ -12,12 +14,16 @@ struct PagedResults {
     var cursor: String?
     var hasMore = false
     var isLoadingMore = false
-    var hasFailed = false
+    /// 下一页没取到的原因
+    private(set) var failure: ErrorKind?
+    var hasFailed: Bool { failure != nil }
 
     /// 连着几页都没有新内容。模组可能把一整页都过滤掉了
     private var barrenPages = 0
 
     var isEmpty: Bool { songs.isEmpty && collections.isEmpty }
+    /// 连着好几页都是空的，别再自己往下取
+    var isBarren: Bool { barrenPages > 4 }
     /// 屏幕上没有新的行出现，就不会有人滑到底，要自己接着取。几页都这样就算了
     var goesOn: Bool { hasMore && !hasFailed && (1...4).contains(barrenPages) }
 
@@ -45,16 +51,19 @@ struct PagedResults {
         barrenPages = songs.count + collections.count > count ? 0 : barrenPages + 1
     }
 
-    mutating func fail() {
+    /// 取到一半离开了，不算失败，回来接着取
+    mutating func pause() { isLoadingMore = false }
+
+    mutating func fail(_ reason: ErrorKind) {
         isLoadingMore = false
-        hasFailed = true
+        failure = reason
     }
 
     /// 轮到取下一页时返回要取的页码和游标
     mutating func startNext() -> (page: Int32, cursor: String?)? {
         guard hasMore, !isLoadingMore else { return nil }
         isLoadingMore = true
-        hasFailed = false
+        failure = nil
         return (page + 1, cursor)
     }
 }
@@ -150,10 +159,14 @@ struct PagedContent: View {
         results = .ready(value)
         let asked = id
         Task {
-            let page = try? await load(next.page, next.cursor)
+            let answer: Result<SearchPage, any Error>
+            do { answer = .success(try await load(next.page, next.cursor)) } catch { answer = .failure(error) }
             // 等的时候可能已经换了排法
             guard asked == loaded, asked == id, case .ready(var value) = results else { return }
-            if let page { value.append(page) } else { value.fail() }
+            switch answer {
+            case .success(let page): value.append(page)
+            case .failure(let error): value.fail(error.kind)
+            }
             results = .ready(value)
         }
     }

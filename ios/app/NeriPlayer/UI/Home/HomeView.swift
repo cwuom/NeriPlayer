@@ -13,7 +13,8 @@ struct HomeView: View {
             } else if let owner = app.mods.homeTurn?.owner, let page = owner.page {
                 ModHomePage(owner: owner, link: page).id(page.id)
             } else {
-                OwnHome(zoom: zoom)
+                // 换了账号就从头来，上一个人的推荐不能留在页面上，更不能点了就放
+                OwnHome(zoom: zoom).id("\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")")
             }
         }
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
@@ -25,9 +26,12 @@ struct OwnHome: View {
     let zoom: Namespace.ID
     @Environment(AppModel.self) private var app
     @State private var model = HomeModel()
-    @State private var mine = Mine()
+    @State private var kept = Mine()
     @State private var refreshes = 0
     @State private var width: CGFloat = 0
+    /// 推荐到了第几批，早上六点以后要重新取
+    @State private var batch = Date.now.recommendationBatch
+    @Environment(\.scenePhase) private var scenePhase
 
     /// 从本机读出来的那部分
     struct Mine {
@@ -35,6 +39,16 @@ struct OwnHome: View {
         var opened: [RecentCollection] = []
         var favorites: LocalPlaylist?
         var artists: [ListenedGroup] = []
+    }
+
+    /// 关掉 YouTube 以后不列它的内容，点了也打不开，封面更不用去取
+    private var mine: Mine {
+        var shown = kept
+        if !app.settings.content.usesYouTube {
+            shown.recent.removeAll { $0.platform == .youtube }
+            shown.opened.removeAll { $0.ref?.platform == .youtube }
+        }
+        return shown
     }
 
     var body: some View {
@@ -77,12 +91,20 @@ struct OwnHome: View {
         .task(id: shelvesToken) { try? await app.mods.core.sources.refreshHome(isForced: refreshes > 0) }
         .onChange(of: app.mods.homeTurn?.owner, initial: true) { _, owner in check(owner) }
         .onChange(of: app.mods.arranging.shelves, initial: true) { _, revision in model.arrange(revision, by: app.mods.core.lists) }
-        // 顶上的卡片要用到，不等滚动到才加载
-        .task(id: token) {
-            // 上次没取到的几排合成了一条，自己不在屏幕上，由这里一起重来
-            model.retry(token: token, from: app.core)
-            await model.load(app.accounts.netease == nil ? .recommendedPlaylists : .dailySongs, token: token, from: app.core)
+        // 上次没取到的几排合成了一条，自己不在屏幕上，由这里一起重来
+        .task(id: token) { retry() }
+        .task(id: scenePhase) {
+            // 断网时没换成的，回到应用时再试一次
+            if scenePhase == .active { retry() }
+            while scenePhase == .active, !Task.isCancelled {
+                batch = Date.now.recommendationBatch
+                try? await Task.sleep(for: .seconds(Date.now.untilNextRecommendations))
+            }
         }
+    }
+
+    private func retry() {
+        model.retry(blocks.compactMap { if case .shelf(let id) = $0, isOpen(id) { id } else { nil } }, token: token, from: app.core)
     }
 
     @ViewBuilder
@@ -97,11 +119,13 @@ struct OwnHome: View {
                 if app.accounts.netease == nil {
                     SignInCard(covers: model.state(.recommendedPlaylists).value?.collections.prefix(3).compactMap(\.coverUrl) ?? [])
                 } else {
-                    DailyCard(state: model.state(.dailySongs)) { model.retry(token: token, from: app.core) }
+                    DailyCard(state: model.state(.dailySongs), retry: retry)
                 }
             }
             .modifier(InsetCard())
-        case .shelf(let id): ShelfSection(id: id, model: model, token: token, zoom: zoom)
+            // 没登录时借推荐歌单的封面
+            .task(id: token) { await model.load(app.accounts.netease == nil ? .recommendedPlaylists : .dailySongs, token: token, from: app.core) }
+        case .shelf(let id): ShelfSection(id: id, model: model, token: token, zoom: zoom, retry: retry)
         case .added(let id, _):
             if let shelf = app.mods.homeShelves.first(where: { $0.key == id }) { DetailShelf(section: shelf.section, fillsPage: false, zoom: zoom).padding(.vertical, -10) }
         }
@@ -125,8 +149,8 @@ struct OwnHome: View {
         return owner.arrange(visible: own.map(\.id)).compactMap { id in own.first { $0.id == id } }
     }
 
-    /// 下拉刷新、登录和增减服务器都要重新取
-    private var token: String { "\(refreshes)-\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")-\(app.accounts.servers.count)-\(app.settings.content.feedKey)" }
+    /// 下拉刷新、登录、增减服务器和换了一批推荐都要重新取
+    private var token: String { "\(refreshes)-\(batch)-\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")-\(app.accounts.servers.count)-\(app.settings.content.feedKey)" }
 
     /// 没有内容或者没登录的不占地方
     private func isAvailable(_ block: HomeBlock) -> Bool {
@@ -165,7 +189,7 @@ struct OwnHome: View {
             artists: heard?.artists ?? []
         )
         guard !Task.isCancelled else { return }
-        withAnimation(Motion.gentle) { mine = next }
+        withAnimation(Motion.gentle) { kept = next }
     }
 }
 

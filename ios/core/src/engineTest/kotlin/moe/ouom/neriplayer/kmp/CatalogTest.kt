@@ -39,7 +39,7 @@ class CatalogTest {
     private val netease = NeteaseTransport(http)
     private val catalog = Catalog(
         http, NeteaseApi(netease), NeteaseLibrary(netease), NeteasePodcasts(netease), BiliApi(http), YouTubeCatalog(YouTubeApi(http)), SubsonicApi(http),
-        LibraryStore(context), firstServer = { null }
+        LibraryStore(context), neteaseLogin = { null }, firstServer = { null }
     )
 
     private suspend fun target(text: String) = catalog.openLink(text)?.collection?.key

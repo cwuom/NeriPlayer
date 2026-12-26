@@ -11,6 +11,8 @@ final class HomeModel {
     private var arranging: Int32 = 0
     @ObservationIgnored private var tokens: [ShelfId: String] = [:]
     @ObservationIgnored private var running: [ShelfId: Task<Void, Never>] = [:]
+    /// 该换新的却没取到，页面上还是旧的那几排
+    @ObservationIgnored private var stale: Set<ShelfId> = []
 
     func state(_ id: ShelfId) -> Loadable<Shelf> {
         let own = shelves[id] ?? .loading
@@ -20,10 +22,10 @@ final class HomeModel {
 
     func failure(_ id: ShelfId) -> ErrorKind? { if case .failed(let kind) = shelves[id] { kind } else { nil } }
 
-    /// 没取到的几排一起重试
-    func retry(token: String, from core: MusicCore) {
-        for (id, state) in shelves {
-            guard case .failed = state else { continue }
+    /// 没取到的几排一起重试。`shown` 是现在用得上的，关掉了的、退出登录以后没有的都不再去要
+    func retry(_ shown: [ShelfId], token: String, from core: MusicCore) {
+        for id in shown {
+            guard failure(id) != nil || stale.contains(id) else { continue }
             tokens[id] = nil
             Task { await load(id, token: token, from: core) }
         }
@@ -62,21 +64,33 @@ final class HomeModel {
     private func fetch(_ id: ShelfId, from core: MusicCore) async {
         if shelves[id]?.value == nil {
             withAnimation(Motion.gentle) { shelves[id] = .loading }
-            if let saved = try? await core.cachedShelf(id: id) {
+            if let saved = try? await core.cachedShelf(id: id, sinceMs: 0) {
                 shelves[id] = .ready(saved)
                 ask(id, core.mods.lists)
             }
         }
         do {
             let fresh = try await core.shelf(id: id)
+            stale.remove(id)
             guard fresh != shelves[id]?.value else { return }
             withAnimation(Motion.gentle) { shelves[id] = .ready(fresh) }
             ask(id, core.mods.lists)
         } catch {
             guard !error.isCancellation else { return tokens[id] = nil }
-            if shelves[id]?.value == nil { withAnimation(Motion.gentle) { shelves[id] = .failed(error.kind) } }
+            if shelves[id]?.value == nil { withAnimation(Motion.gentle) { shelves[id] = .failed(error.kind) } } else { stale.insert(id) }
         }
     }
+}
+
+extension Date {
+    /// 网易云每天早上六点（北京时间）换一批推荐，这是第几批
+    var recommendationBatch: Int { Int(((timeIntervalSince1970 + 7_200) / 86_400).rounded(.down)) }
+
+    /// 这一批是从什么时候开始的
+    var recommendationsSince: Int64 { (Int64(recommendationBatch) * 86_400 - 7_200) * 1_000 }
+
+    /// 离下一批还有多久。刚到点时平台可能还没换好，晚一分钟再去
+    var untilNextRecommendations: TimeInterval { Double(recommendationBatch + 1) * 86_400 - 7_200 - timeIntervalSince1970 + 60 }
 }
 
 extension ShelfId {

@@ -267,7 +267,7 @@ private struct NeteaseShelf: View {
                     )
                 }
                 let section = section
-                RemoteRows(key: "netease-\(account.userId)-\(section.rawValue)-\(section == .podcasts ? app.podcastEdits : 0)", zoom: zoom) { core in
+                RemoteRows(key: "netease-\(account.userId)-\(section.rawValue)-\(section == .podcasts ? app.podcasts.edits : 0)", zoom: zoom) { core in
                     switch section {
                     case .playlists: try await core.remotePlaylists(platform: .netease, serverId: nil)
                     case .albums: try await core.remoteAlbums(platform: .netease)
@@ -275,7 +275,7 @@ private struct NeteaseShelf: View {
                     case .podcasts: try await core.subscribedPodcasts()
                     }
                 }
-                .id(section)
+                .id("\(account.userId)-\(section.rawValue)")
             }
         } else {
             SignInPrompt(site: .netease, title: "登录网易云音乐", detail: "登录后这里会有你的歌单、收藏的专辑、关注的歌手和云盘")
@@ -309,7 +309,7 @@ private struct BilibiliShelf: View {
                 RemoteRows(key: "bilibili-\(account.userId)-\(section.rawValue)", zoom: zoom) { core in
                     section == .folders ? try await core.remotePlaylists(platform: .bilibili, serverId: nil) : try await core.remoteAlbums(platform: .bilibili)
                 }
-                .id(section)
+                .id("\(account.userId)-\(section.rawValue)")
             }
         } else {
             SignInPrompt(site: .bilibili, title: "登录哔哩哔哩", detail: "登录后这里会有你的收藏夹、收藏的合集和稍后再看")
@@ -341,7 +341,7 @@ private struct YouTubeShelf: View {
                 RemoteRows(key: "youtube-\(account.userId)-\(section.rawValue)", zoom: zoom) { core in
                     section == .playlists ? try await core.remotePlaylists(platform: .youtube, serverId: nil) : try await core.followedArtists(platform: .youtube)
                 }
-                .id(section)
+                .id("\(account.userId)-\(section.rawValue)")
             } else {
                 SignInPrompt(site: .youtube, title: "登录 YouTube Music", detail: "登录后这里会有你的歌单和关注的歌手")
             }
@@ -494,7 +494,8 @@ struct RemoteRows: View {
             case .failed(let kind): if !isQuiet { FailureView(kind: kind, source: source) { attempt += 1 }.padding(.top, 30) }
             case .ready(let groups) where groups.allSatisfy(\.items.isEmpty): if !isQuiet { ContentUnavailableView("这里还是空的", systemImage: "music.note.list").padding(.top, 30) }
             case .ready(let groups):
-                if groups.reduce(0, { $0 + $1.items.count }) > 8 { FilterField(text: $filter).padding(.horizontal, 20) }
+                // 筛着的时候退订到只剩几个，框没了就清不掉
+                if !filter.isEmpty || groups.reduce(0, { $0 + $1.items.count }) > 8 { FilterField(text: $filter).padding(.horizontal, 20) }
                 let shown = filtered(groups)
                 if shown.isEmpty { ContentUnavailableView.search(text: filter).padding(.top, 30) }
                 ForEach(shown, id: \.title) { group in

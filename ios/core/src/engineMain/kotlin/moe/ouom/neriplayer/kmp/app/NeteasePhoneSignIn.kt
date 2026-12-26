@@ -37,7 +37,8 @@ data class PhoneSignInAnswer(val step: PhoneSignInStep, val message: String? = n
 /** 用手机号登录网易云：短信验证码或密码。密码只以摘要发出去，这里不保存 */
 class NeteasePhoneSignIn internal constructor(
     private val http: HttpTransport,
-    private val signIn: suspend (Map<String, String>) -> AccountInfo
+    /** 每次登录一开始就要一个，拿到凭据再交给它。中途取消了的不会再登录进去 */
+    private val begin: () -> suspend (Map<String, String>) -> AccountInfo
 ) {
     private val lock = Mutex()
 
@@ -59,6 +60,7 @@ class NeteasePhoneSignIn internal constructor(
     private suspend fun login(countryCode: String, number: String, request: (NeteasePhoneForm) -> Pair<String, String>): PhoneSignInAnswer = guarded {
         val form = NeteasePhoneForm.of(countryCode, number) ?: return@guarded PhoneSignInAnswer(PhoneSignInStep.BAD_NUMBER)
         val cookies = LinkedHashMap<String, String>()
+        val signIn = begin()
         lock.withLock {
             post(request(form), cookies) { response ->
                 // 有时凭据只写在响应头里

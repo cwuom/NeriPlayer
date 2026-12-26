@@ -70,7 +70,11 @@ class SignInTest {
             if ("captcha/sent" in request.url) reply("""{"code":200}""")
             else reply("""{"code":200,"account":{"id":1}}""", mapOf("MUSIC_U" to "secret", "__csrf" to "c"))
         }
-        val phone = NeteasePhoneSignIn(http) { signedIn = it; AccountInfo("1", "小音") }
+        var before = -1
+        val phone = NeteasePhoneSignIn(http) {
+            before = http.requests.size
+            { signedIn = it; AccountInfo("1", "小音") }
+        }
         assertEquals(PhoneSignInStep.BAD_NUMBER, phone.sendCode("86", "1380013800").step)
         assertEquals(0, http.requests.size)
         assertEquals(PhoneSignInStep.CODE_SENT, phone.sendCode("", "138 0013 8000").step)
@@ -78,6 +82,8 @@ class SignInTest {
         assertEquals(PhoneSignInStep.DONE, answer.step)
         assertEquals("小音", answer.account?.name)
         assertEquals(mapOf("MUSIC_U" to "secret", "__csrf" to "c"), signedIn)
+        // 验证码还没发给平台就排好了先后，等的时候取消才来得及
+        assertEquals(1 to 2, before to http.requests.size)
         // 号码、验证码和密码都在加密后的表单里，不会原样出现
         assertTrue(http.requests.none { "13800138000" in it.url || "13800138000" in it.body!!.decodeToString() })
     }
@@ -85,7 +91,7 @@ class SignInTest {
     @Test
     fun refusedPhoneSignInsSayWhy() = runTest {
         var answer = """{"code":503,"message":"验证码错误"}"""
-        val phone = NeteasePhoneSignIn(ScriptedHttp { reply(answer, mapOf("MUSIC_U" to "left-over")) }) { signedIn = it; AccountInfo("1", "小音") }
+        val phone = NeteasePhoneSignIn(ScriptedHttp { reply(answer, mapOf("MUSIC_U" to "left-over")) }) { { signedIn = it; AccountInfo("1", "小音") } }
         val wrong = phone.signInWithPassword("86", "13800138000", "secret")
         assertEquals(PhoneSignInStep.REJECTED to "验证码错误", wrong.step to wrong.message)
         answer = """{"code":-462,"data":{"blockText":"请验证"}}"""

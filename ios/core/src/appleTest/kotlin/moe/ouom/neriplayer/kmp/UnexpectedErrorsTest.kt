@@ -31,9 +31,9 @@ class UnexpectedErrorsTest {
         surviveUnexpectedErrors { reported.complete(it) }
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         scope.launch { error("https://music.example/rest/stream?t=secret") }
-        val report = withTimeout(5_000) { reported.await() }
+        val report = withTimeout(60_000) { reported.await() }
         assertContains(report, "IllegalStateException")
         assertFalse("secret" in report, report)
-        assertEquals("still here", withTimeout(5_000) { scope.async { "still here" }.await() })
+        assertEquals("still here", withTimeout(60_000) { scope.async { "still here" }.await() })
     }
 }

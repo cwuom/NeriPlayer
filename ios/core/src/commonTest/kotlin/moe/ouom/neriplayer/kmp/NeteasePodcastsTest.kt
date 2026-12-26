@@ -92,6 +92,26 @@ class NeteasePodcastsTest {
         assertFailsWith<NeriException> { podcasts.hot() }
     }
 
+    /** 业务码是 200 却没有该有的内容，和安卓一样算出错，不能悄悄当成最后一页 */
+    @Test
+    fun answersWithoutTheirListsAreFailures() = runTest {
+        val radio = """{"code":200,"djRadio":{"id":7,"name":"夜航电台"}}"""
+        listOf<Pair<List<String>, suspend () -> Any>>(
+            listOf("""{"code":200}""") to { podcasts.hot() },
+            listOf("""{"code":200,"djRadios":null}""") to { podcasts.recommended() },
+            listOf("""{"code":200,"count":300}""") to { podcasts.programs("7", 100) },
+            listOf("""{"code":200,"hasMore":true}""") to { podcasts.subscriptions() },
+            listOf("""{"code":200}""") to { podcasts.detail(ref) },
+            listOf(radio, """{"code":200,"programs":{}}""") to { podcasts.detail(ref) }
+        ).forEach { (replies, ask) ->
+            answers.clear()
+            answers += replies
+            assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { ask() }.kind, replies.last())
+        }
+        answers += """{"code":200,"programs":[]}"""
+        assertEquals(emptyList(), podcasts.programs("7", 0).songs)
+    }
+
     @Test
     fun subscribingStopsWhenTheAccountChanged() = runTest {
         transport.setCookies(mapOf("MUSIC_U" to "a", "__csrf" to "x"))
@@ -100,5 +120,11 @@ class NeteasePodcastsTest {
         val error = assertFailsWith<NeriException> { podcasts.setSubscribed("7", isOn = true, before) }
         assertEquals(ErrorKind.LOGIN_REQUIRED, error.kind)
         assertEquals(emptyList(), asked)
+    }
+
+    @Test
+    fun aSubscriptionCountsOnlyWhenNeteaseSaysSo() = runTest {
+        val podcasts = NeteasePodcasts(NeteaseTransport(FakeHttp { "{}" }))
+        assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { podcasts.setSubscribed("7", isOn = true, null) }.kind)
     }
 }

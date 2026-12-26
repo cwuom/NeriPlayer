@@ -20,9 +20,6 @@ struct CollectionPage: View {
     @State private var asks: ServerListQuestion?
     /// 取到的内容是在服务器上改过几次以后的
     @State private var loadedEdits = 0
-    /// 播客按下订阅以后的样子，没按过时看取到的
-    @State private var subscribed: Bool?
-    @State private var isSubscribing = false
 
     var body: some View {
         let shown = detail.value?.ref ?? ref
@@ -37,11 +34,11 @@ struct CollectionPage: View {
             emptyText: sections.isEmpty ? "这里还没有歌" : nil, details: isPodcast ? results.episodes.mapValues(\.line) : [:], songsTitle: songsTitle,
             // 只列了几首热门歌的歌手页，专辑等内容排在歌曲后面
             extraFollowsSongs: ref.platform == .youtube,
-            more: results.hasMore ? .init(hasFailed: results.hasFailed) { Task { await loadMore() } } : nil,
+            more: results.hasMore ? .init(hasFailed: results.hasFailed, page: results.page, isBarren: results.isBarren) { Task { await loadMore() } } : nil,
             retry: { attempt += 1 }, editing: canRemove ? .init(remove: { (removing, confirmsRemoval) = ($0, true) }) : nil
         ) {
             if !results.songs.isEmpty {
-                Button("存为本地歌单", systemImage: "square.and.arrow.down.on.square") { app.saveAsPlaylist(results.songs, name: shown.title) }
+                Button(results.hasMore ? "把已载入的 \(results.songs.count) 首存为本地歌单" : "存为本地歌单", systemImage: "square.and.arrow.down.on.square") { app.saveAsPlaylist(results.songs, name: shown.title) }
             }
             if app.mods.core.deeds.canLink(collection: shown) { Button("分享", systemImage: "square.and.arrow.up") { app.mods.share(shown) } }
             if ref.platform == .subsonic { ServerListActions(ref: shown, asks: $asks) }
@@ -55,11 +52,12 @@ struct CollectionPage: View {
                     .contentTransition(.symbolEffect(.replace))
                     .haptic(.selection, trigger: isSaved)
             }
-            if isPodcast, let value = detail.value, app.accounts.netease != nil {
-                let isOn = subscribed ?? value.isSubscribed
-                Button(isOn ? "取消订阅" : "订阅", systemImage: isOn ? "checkmark.circle.fill" : "plus.circle") { subscribe(shown, !isOn) }
+            // 刚换账号的那一下，页面上还是前一个人的订阅，不能拿来给后一个人做决定
+            if isPodcast, let value = detail.value, let account = app.accounts.netease?.userId, account == loadedOwner {
+                let isOn = app.podcasts.isOn(ref.id, for: account) ?? value.isSubscribed
+                Button(isOn ? "取消订阅" : "订阅", systemImage: isOn ? "checkmark.circle.fill" : "plus.circle") { subscribe(shown, !isOn, as: account) }
                     .contentTransition(.symbolEffect(.replace))
-                    .disabled(isSubscribing)
+                    .disabled(app.podcasts.isWaiting(ref.id, for: account))
                     .haptic(.selection, trigger: isOn)
             }
             if ref.platform == .subsonic, ref.kind == .album || ref.kind == .artist { ServerHeart(ref: shown) }
@@ -89,8 +87,8 @@ struct CollectionPage: View {
         let own = (detail.value?.ref.coverUrl ?? ref.coverUrl).flatMap { URL(string: $0)?.lastPathComponent }
         return results.songs.count { $0.coverUrl.flatMap { URL(string: $0)?.lastPathComponent } != own } * 2 > results.songs.count
     }
-    /// 播客有没有订阅也跟着账号走
-    private var owner: String? { isPodcast ? app.accounts.netease?.userId ?? "" : ref.modSource.flatMap(app.mods.source)?.owner }
+    /// 播客有没有订阅、云盘里有什么都跟着账号走
+    private var owner: String? { isPodcast || ref.kind == .cloudDrive ? app.accounts.netease?.userId ?? "" : ref.modSource.flatMap(app.mods.source)?.owner }
     private var canRemove: Bool {
         guard (detail.value?.ref ?? ref).isEditable else { return false }
         return ref.platform == .subsonic || ref.modSource.flatMap(app.mods.source)?.canRemove == true
@@ -125,21 +123,9 @@ struct CollectionPage: View {
         app.setSaved(shown, wanted)
     }
 
-    /// 先按下去再等网易云点头，没成就退回来
-    private func subscribe(_ shown: CollectionRef, _ isOn: Bool) {
-        guard let account = app.accounts.netease?.userId else { return }
-        subscribed = isOn
-        isSubscribing = true
+    private func subscribe(_ shown: CollectionRef, _ isOn: Bool, as account: String) {
         app.perform {
-            defer { isSubscribing = false }
-            do {
-                try await app.core.setPodcastSubscribed(ref: shown, isOn: isOn, userId: account)
-                app.podcastEdits += 1
-            } catch {
-                // 等的时候换了账号，这一页已经是另一个人的了
-                if loadedOwner == account { subscribed = !isOn }
-                throw error
-            }
+            try await app.podcasts.change(ref.id, for: account, to: isOn) { try await app.core.setPodcastSubscribed(ref: shown, isOn: isOn, userId: account) }
         }
     }
 
@@ -156,15 +142,17 @@ struct CollectionPage: View {
     private func load() async {
         // 换了账号，编号一样也可能是另一个歌单。来源还没读出来时不算
         if let owner {
-            if let loadedOwner, loadedOwner != owner { (detail, results, subscribed) = (.loading, PagedResults(), nil) }
+            if let loadedOwner, loadedOwner != owner { (detail, results) = (.loading, PagedResults()) }
             loadedOwner = owner
         }
         if detail.value == nil {
             detail = .loading
+            let turn = app.podcasts.turn(ref.id, for: owner ?? "")
             do {
                 let value = try await app.core.catalog.detail(ref: ref)
                 guard !Task.isCancelled else { return }
                 results = PagedResults(SearchPage(songs: value.songs, collections: [], hasMore: value.next != nil, cursor: value.next, episodes: value.episodes))
+                if isPodcast, let owner, !owner.isEmpty { app.podcasts.learn(value.isSubscribed, ref.id, for: owner, asked: turn) }
                 withAnimation(Motion.gentle) { detail = .ready(value) }
                 try? await app.core.recordOpen(ref: value.ref)
             } catch {
@@ -173,14 +161,21 @@ struct CollectionPage: View {
             }
         }
         // 歌单要整张载入，播放全部和下载全部才完整；歌手的投稿可能有几千条，播客可能更新了很多年，模组的歌单可能没有尽头，滑到再取
-        while !isArtist, results.songs.count < (isPodcast ? 500 : ref.modSource == nil ? .max : 2_000), results.hasMore, !results.hasFailed, !Task.isCancelled { await loadMore() }
+        while !isArtist, results.songs.count < (isPodcast ? 500 : ref.modSource == nil ? .max : 2_000), results.hasMore, !results.hasFailed, !results.isBarren, !Task.isCancelled { await loadMore() }
     }
 
     private func loadMore() async {
         // 正在取的那一页还没回来，等一下再看
         guard let next = results.startNext() else { return (try? await Task.sleep(for: .milliseconds(200))) ?? () }
-        let page = try? await app.core.catalog.more(ref: detail.value?.ref ?? ref, cursor: next.cursor)
-        if let page { results.append(page) } else { results.fail() }
+        let list = results.list
+        do {
+            let page = try await app.core.catalog.more(ref: detail.value?.ref ?? ref, cursor: next.cursor)
+            // 等的时候换了账号，这一页是给前一张列表取的
+            if results.list == list { results.append(page) }
+        } catch {
+            guard results.list == list else { return }
+            if Task.isCancelled || error.isCancellation { results.pause() } else { results.fail(error.kind) }
+        }
     }
 }
 
@@ -273,6 +268,18 @@ struct ShelfPage: View {
     /// 历史日推的日期，会员才有
     @State private var dates: [String] = []
     @State private var date: String?
+    /// 推荐是给这个人的，换了账号要重新取
+    private var account: String { app.accounts.netease?.userId ?? "" }
+    @Environment(\.scenePhase) private var scenePhase
+    /// 没取到今天的，现在列着的是之前那批
+    @State private var isStale = false
+    /// 日推早上换一批，停在这一页过了夜，回到应用时要换成新的
+    private var batch: Int {
+        guard id == .dailySongs, date == nil else { return 0 }
+        // 读一下它，切回应用时才会重新算
+        _ = scenePhase
+        return Date.now.recommendationBatch
+    }
 
     var body: some View {
         let songs = shelf.value?.songs ?? []
@@ -294,12 +301,21 @@ struct ShelfPage: View {
                 }
             }
         }
-        .task(id: "\(date ?? "")-\(attempt)-\(app.mods.arranging.shelves)") { await load() }
-        .task { if id == .dailySongs { dates = (try? await app.core.catalog.dailyDates()) ?? [] } }
+        .task(id: "\(date ?? "")-\(attempt)-\(app.mods.arranging.shelves)-\(account)-\(batch)") { await load() }
+        // 前一个账号能看的日子，后一个不一定能看
+        .onChange(of: account) { (date, dates, isStale) = (nil, [], false) }
+        .onChange(of: date) { isStale = false }
+        .onChange(of: scenePhase) { if scenePhase == .active, isStale { attempt += 1 } }
+        .task(id: account) {
+            guard id == .dailySongs, let found = try? await app.core.catalog.dailyDates(), !Task.isCancelled else { return }
+            dates = found
+        }
     }
 
     private func load() async {
-        shelf = .loading
+        // 只是再试一次的话，旧的先留着，正在多选的歌不能被清掉
+        if !isStale { shelf = .loading }
+        isStale = false
         do {
             var value = if let date { try await app.core.catalog.dailySongs(date: date) } else { try await today() }
             if app.mods.arranging.shelves != 0 { value = (try? await app.mods.core.lists.shelf(shelf: value)) ?? value }
@@ -308,10 +324,24 @@ struct ShelfPage: View {
         } catch { if !Task.isCancelled, !error.isCancellation { shelf = .failed(error.kind) } }
     }
 
-    /// 主页刚载入过，直接用那一份，免得点进来又变了顺序
+    /// 主页刚载入过，直接用那一份，免得点进来又变了顺序。昨天的日推只在连不上网时顶一下
     private func today() async throws -> Shelf {
-        if let saved = try? await app.core.cachedShelf(id: id), !saved.songs.isEmpty { return saved }
-        return try await app.core.shelf(id: id)
+        func saved(since: Int64) async -> Shelf? {
+            guard let shelf = try? await app.core.cachedShelf(id: id, sinceMs: since), !shelf.songs.isEmpty else { return nil }
+            return shelf
+        }
+        if let fresh = await saved(since: id == .dailySongs ? Date.now.recommendationsSince : 0) { return fresh }
+        do {
+            let answer = try await app.core.shelf(id: id)
+            // 平台偶尔回一份空的
+            guard answer.songs.isEmpty, let old = await saved(since: 0) else { return answer }
+            isStale = true
+            return old
+        } catch {
+            guard !error.isCancellation, let old = await saved(since: 0) else { throw error }
+            isStale = true
+            return old
+        }
     }
 
     private func dayTitle(_ date: String) -> String {

@@ -59,7 +59,8 @@ struct RecordShelf: View {
                 Button("随机播放", systemImage: "shuffle") { play(list, isShuffled: true) }
             }
             if let ref { CollectionMenu(collection: ref) }
-            if let item { Button("从这里移除", systemImage: "minus.circle") { app.perform { try await app.core.forgetRecent(item: item) } } }
+            // 打开过的还很少时会拿它补上，移走了也还在，就不给这一项
+            if let item, items.count > 4 || list == nil || list?.id != favorites?.id { Button("从这里移除", systemImage: "minus.circle") { app.perform { try await app.core.forgetRecent(item: item) } } }
         }
     }
 

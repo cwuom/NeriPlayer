@@ -75,6 +75,7 @@ struct ShelfSection: View {
     let model: HomeModel
     let token: String
     let zoom: Namespace.ID
+    let retry: () -> Void
     @Environment(AppModel.self) private var app
 
     var body: some View {
@@ -92,7 +93,7 @@ struct ShelfSection: View {
                     content(shelf)
                 }
                 .transition(.opacity)
-            case .failed(let kind): ShelfFailure(kind: kind) { model.retry(token: token, from: app.core) }
+            case .failed(let kind): ShelfFailure(kind: kind, retry: retry)
             }
         }
         .task(id: token) { await model.load(id, token: token, from: app.core) }
@@ -116,10 +117,25 @@ struct ShelfSection: View {
         switch id.look {
         case .songs: SongPages(songs: shelf.songs, most: 28, isNumbered: true)
         case .charts: Rail(shelf.collections, id: \.key, spacing: 12) { ChartCard(chart: $0, zoom: zoom) }
-        case .artists: Rail(shelf.collections, id: \.key, spacing: 16, words: \.words) { CollectionCard(collection: $0, size: 88, zoom: zoom) }
+        case .artists: CardRail(collections: shelf.collections, size: 88, spacing: 16, zoom: zoom)
         case .featured: FeaturedPages(collections: shelf.collections, zoom: zoom)
         case .playlists: Rail(shelf.collections, id: \.key, spacing: 12) { FeaturedCard(collection: $0, zoom: zoom).frame(width: 150) }
-        case .cards: Rail(shelf.collections, id: \.key, words: \.words) { CollectionCard(collection: $0, size: 148, zoom: zoom) }
+        case .cards: CardRail(collections: shelf.collections, size: 148, spacing: 14, zoom: zoom)
+        }
+    }
+}
+
+/// 封面下面接名字的一排。名字有的一行有的两行，高度总按最多的算，和载入时的占位一样
+struct CardRail: View {
+    let collections: [CollectionRef]
+    let size: CGFloat
+    let spacing: CGFloat
+    let zoom: Namespace.ID
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            CardRoom(size: size)
+            Rail(collections, id: \.key, spacing: spacing, words: \.words) { CollectionCard(collection: $0, size: size, zoom: zoom) }
         }
     }
 }
@@ -143,13 +159,13 @@ private struct ShelfFailure: View {
 }
 
 /// 推荐歌单：上下两张一列，横着翻
-private struct FeaturedPages: View {
+struct FeaturedPages: View {
     let collections: [CollectionRef]
     let zoom: Namespace.ID
 
     var body: some View {
         let rows = collections.count > 3 ? 2 : 1
-        ColumnPager(count: (collections.count + rows - 1) / rows, least: 150, spacing: 12) { column in
+        ColumnPager(count: (collections.count + rows - 1) / rows, least: 150, spacing: 12, keepsHeight: true) { column in
             VStack(spacing: 12) {
                 ForEach(collections[(column * rows)..<min(collections.count, (column + 1) * rows)], id: \.key) { FeaturedCard(collection: $0, zoom: zoom) }
             }
@@ -159,13 +175,14 @@ private struct FeaturedPages: View {
 }
 
 /// 封面下面接一条毛玻璃似的底，颜色是封面自己的，上面放名字
-private struct FeaturedCard: View {
+struct FeaturedCard: View {
     let collection: CollectionRef
     let zoom: Namespace.ID
+    @Environment(\.isMeasuring) private var isMeasuring
     @State private var tone = Fetched<CoverTone>()
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous), base = tone.tone(of: collection.coverUrl)?.base
+        let shape = RoundedRectangle(cornerRadius: 16, style: .continuous), base = tone.tone(of: isMeasuring ? nil : collection.coverUrl)?.base
         NavigationLink(value: Route.collection(collection)) {
             VStack(spacing: 0) {
                 Color.clear.aspectRatio(1, contentMode: .fit).overlay {
@@ -198,55 +215,55 @@ private struct FeaturedCard: View {
 
     /// 播放量和歌曲数，都没有时写平台给的说明
     private var detail: Text {
-        if collection.kind == .podcast { return Text(verbatim: collection.subtitle) }
+        // 没有说明的也空出一行，一排里才一样高
+        let words = Text(verbatim: collection.subtitle.isEmpty ? " " : collection.subtitle)
+        if collection.kind == .podcast { return words }
         let plays = Text("\(Image(systemName: "play.fill")) \(compactCount(collection.playCount))"), tracks = Text("\(Int(collection.trackCount)) 首")
         return switch (collection.playCount > 0, collection.trackCount > 0) {
         case (true, true): Text("\(plays) · \(tracks)")
         case (true, false): plays
         case (false, true): tracks
-        default: Text(verbatim: collection.subtitle)
+        default: words
         }
     }
 }
 
-/// 榜单卡片：左边封面，右边前三名，底色从封面里来
-private struct ChartCard: View {
+/// 榜单卡片：左边封面，右边前三名，底色从封面里来。平台没给前三名的写多久更新一次，大小不变
+struct ChartCard: View {
     let chart: CollectionRef
     let zoom: Namespace.ID
+    @Environment(\.isMeasuring) private var isMeasuring
     @State private var tone = Fetched<CoverTone>()
 
     var body: some View {
-        if chart.highlights.isEmpty {
-            CollectionCard(collection: chart, size: 118, zoom: zoom)
-        } else {
-            let tint = tone.tone(of: chart.coverUrl)?.palette.accent ?? Palette.neutral.accent, shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
-            NavigationLink(value: Route.collection(chart)) {
-                HStack(spacing: 14) {
-                    CoverImage(reference: chart.coverUrl, size: 94, cornerRadius: 11, symbol: "chart.bar.fill")
-                        .zoomSource(chart.key, in: zoom, cornerRadius: 11)
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text(chart.title).font(.subheadline.weight(.bold))
-                        ForEach(Array(chart.highlights.prefix(3).enumerated()), id: \.offset) { index, line in
-                            HStack(alignment: .firstTextBaseline, spacing: 7) {
-                                Text(index + 1, format: .number).font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(tint.mix(with: .primary, by: 0.35))
-                                Text(line).font(.caption).foregroundStyle(.secondary)
-                            }
+        let tint = tone.tone(of: isMeasuring ? nil : chart.coverUrl)?.palette.accent ?? Palette.neutral.accent, shape = RoundedRectangle(cornerRadius: 18, style: .continuous)
+        NavigationLink(value: Route.collection(chart)) {
+            HStack(spacing: 14) {
+                CoverImage(reference: chart.coverUrl, size: 94, cornerRadius: 11, symbol: "chart.bar.fill")
+                    .zoomSource(chart.key, in: zoom, cornerRadius: 11)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(chart.title).font(.subheadline.weight(.bold)).lineLimit(chart.highlights.isEmpty ? 2 : 1)
+                    if chart.highlights.isEmpty, !chart.caption.isEmpty { Text(verbatim: chart.caption).font(.caption).foregroundStyle(.secondary).lineLimit(2) }
+                    ForEach(Array(chart.highlights.prefix(3).enumerated()), id: \.offset) { index, line in
+                        HStack(alignment: .firstTextBaseline, spacing: 7) {
+                            Text(index + 1, format: .number).font(.caption.weight(.bold).monospacedDigit()).foregroundStyle(tint.mix(with: .primary, by: 0.35))
+                            Text(line).font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    .lineLimit(1)
-                    // 卡片高度固定，字再大就叠到外面去了
-                    .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-                    Spacer(minLength: 0)
                 }
-                .padding(12)
-                .frame(width: 296, height: 118)
-                .background { CoverWash(tint: tint, shape: shape) }
-                .contentShape(shape)
+                .lineLimit(1)
+                // 卡片高度固定，字再大就叠到外面去了
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
+                Spacer(minLength: 0)
             }
-            .buttonStyle(.pressable(0.97))
-            .heldMenu(covers: [chart.coverUrl].compactMap { $0 }, symbol: chart.symbol, title: Text(verbatim: chart.title), detail: Text(verbatim: chart.caption)) {
-                CollectionMenu(collection: chart)
-            }
+            .padding(12)
+            .frame(width: 296, height: 118)
+            .background { CoverWash(tint: tint, shape: shape) }
+            .contentShape(shape)
+        }
+        .buttonStyle(.pressable(0.97))
+        .heldMenu(covers: [chart.coverUrl].compactMap { $0 }, symbol: chart.symbol, title: Text(verbatim: chart.title), detail: Text(verbatim: chart.caption)) {
+            CollectionMenu(collection: chart)
         }
     }
 }

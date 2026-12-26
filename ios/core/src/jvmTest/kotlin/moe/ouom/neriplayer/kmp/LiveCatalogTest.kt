@@ -38,7 +38,7 @@ class LiveCatalogTest {
     private val netease = NeteaseTransport(http)
     private val catalog = Catalog(
         http, NeteaseApi(netease), NeteaseLibrary(netease), NeteasePodcasts(netease), BiliApi(http), YouTubeCatalog(YouTubeApi(http)), SubsonicApi(http),
-        LibraryStore(LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher()))), firstServer = { null }
+        LibraryStore(LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher()))), neteaseLogin = { null }, firstServer = { null }
     )
 
     private fun live(name: String, block: suspend () -> Unit) {

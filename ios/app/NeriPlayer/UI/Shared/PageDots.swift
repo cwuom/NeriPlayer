@@ -27,9 +27,10 @@ nonisolated struct ColumnLayout: Equatable {
     var visible = 1
 
     /// `room` 是去掉两边留白以后的宽度，`least` 是一列至少要多宽
-    init(room: CGFloat, least: CGFloat, spacing: CGFloat, count: Int) {
+    /// `keepsWidth` 时列数再少也不把每列放大
+    init(room: CGFloat, least: CGFloat, spacing: CGFloat, count: Int, keepsWidth: Bool = false) {
         self.spacing = spacing
-        visible = min(max(1, Int((room + spacing) / (least + spacing))), max(1, count))
+        visible = min(max(1, Int((room + spacing) / (least + spacing))), keepsWidth ? .max : max(1, count))
         width = max(0, (room - spacing * CGFloat(visible - 1)) / CGFloat(visible))
     }
 
@@ -47,20 +48,23 @@ struct ColumnPager<Column: View>: View {
     let count: Int
     let least: CGFloat
     var spacing: CGFloat = 10
+    /// 不管有几列都一样高：列宽不变，只有一页时也留着页码点的位置
+    var keepsHeight = false
     @ViewBuilder let column: (Int) -> Column
     @Environment(\.pageInset) private var inset
     @State private var room: CGFloat = 0
     @State private var page = 0
 
     var body: some View {
-        let layout = ColumnLayout(room: room, least: least, spacing: spacing, count: count)
+        let layout = ColumnLayout(room: room, least: least, spacing: spacing, count: count, keepsWidth: keepsHeight)
         VStack(spacing: 12) {
             // 和 Rail 一样先占好地方
             column(0).measuring().frame(width: room > 0 ? layout.width : nil).frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
                 .padding(.horizontal, inset)
                 .overlay { if room > 0 { strip(layout) } }
-            if layout.pages(count) > 1 { PageDots(count: layout.pages(count), current: min(page, layout.pages(count) - 1)) }
+            let pages = layout.pages(count)
+            if pages > 1 || keepsHeight { PageDots(count: pages, current: min(page, pages - 1)).opacity(pages > 1 ? 1 : 0) }
         }
     }
 
