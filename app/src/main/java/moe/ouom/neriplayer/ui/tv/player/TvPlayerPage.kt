@@ -150,7 +150,8 @@ private fun TvPlayerStage(now: TvPlayerNow, shown: Boolean, panels: BigPanelStat
         val alone = animateFloatAsState(if (rememberNoLyrics(lyrics, now.song)) 1f else 0f, NeriMotion.smooth(), label = "tv_player_alone")
         val toMiddle = maxWidth / 2 - frame.center
         BigPlayerLyrics(
-            lyrics, frame.lyricSize, Modifier.fillMaxSize().padding(start = frame.lyricsStart, end = edge).fadesUnderSideButtons { 1f - quiet.value },
+            lyrics, frame.lyricSize,
+            Modifier.fillMaxSize().padding(start = frame.lyricsStart, end = edge).graphicsLayer { alpha = 1f - alone.value }.fadesUnderSideButtons { 1f - quiet.value },
             bottomFade = SideFade, emptyHint = false
         )
         TvPlayerBlock(

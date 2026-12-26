@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -31,6 +32,7 @@ import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.lyrics.parser.isLyricCreditOrNoticeLine
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigSpace
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
@@ -128,8 +130,11 @@ internal fun bigPlainLyricIndex(position: Long, duration: Long, lines: Int): Int
     if (duration <= 0L || lines == 0) 0 else (position.toFloat() / duration * lines).toInt().minus(1).coerceIn(0, lines - 1)
 
 internal class BigLyrics(val state: LoadedLyricsState, val offsetMs: Long) {
-    val isEmpty: Boolean get() = state.lyrics.isEmpty() && state.plainLyrics.isEmpty()
+    /** 一句能跟着唱的都没有：没有歌词，或者只写着“纯音乐，请欣赏”和制作人员 */
+    val isEmpty: Boolean by lazy(LazyThreadSafetyMode.NONE) { nothingToSing(state.lyrics) && nothingToSing(state.plainLyrics) }
 }
+
+internal fun nothingToSing(lines: List<LyricEntry>): Boolean = lines.all { it.text.isBlank() || isLyricCreditOrNoticeLine(it.text) }
 
 /** 和手机播放页走同一套取词、逐词对齐和简繁转换 */
 @Composable
@@ -153,5 +158,6 @@ internal fun rememberBigLyrics(song: SongItem?): BigLyrics {
         repo, song, loaded.preferredSource, isBiliCcSubtitleLyrics = source.isBiliCcSubtitleLyricsActive(song)
     )
     val alignment = rememberNowPlayingWordAlignment(song, loaded.lyrics, offset, RunningLyricAligner)
-    return BigLyrics(rememberReaderScriptLyrics(rememberWordTimedLyrics(loaded, alignment)), offset)
+    val shown = rememberReaderScriptLyrics(rememberWordTimedLyrics(loaded, alignment))
+    return remember(shown, offset) { BigLyrics(shown, offset) }
 }
