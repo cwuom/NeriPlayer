@@ -128,7 +128,7 @@ internal fun ModLoginDialog(
  * 系统转交的结果可能来得很晚，只收最后打开的那一次的；期间账号变了，那一次也不算了
  */
 @Composable
-private fun rememberWebLogin(mod: InstalledMod, web: ModWebLogin?, vm: ModLoginViewModel): () -> Unit {
+internal fun rememberWebLogin(mod: InstalledMod, web: ModWebLogin?, vm: ModLoginViewModel): () -> Unit {
     var attempt by rememberSaveable(mod.id, mod.accountName) { mutableStateOf<String?>(null) }
     val launcher = rememberLauncherForActivityResult(ModWebLoginContract()) { answer ->
         if (answer != null && answer.attempt == attempt) {

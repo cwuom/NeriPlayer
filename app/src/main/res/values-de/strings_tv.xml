@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">Klangqualität</string>
     <string name="tv_settings_interface">Oberfläche</string>
     <string name="tv_interface">Oberfläche</string>
-    <string name="tv_interface_desc">Automatisch wählt die passende für dieses Gerät. Mods, Sicherungsdateien und andere selten genutzte Optionen findest du in der Oberfläche für Smartphone und Tablet</string>
+    <string name="tv_interface_desc">Automatisch wählt die passende für dieses Gerät. Mods schreiben, Sicherungsdateien und andere selten genutzte Optionen findest du in der Oberfläche für Smartphone und Tablet</string>
     <string name="tv_signed_in">Angemeldet</string>
     <string name="tv_sign_in_scan">Anmelden</string>
     <string name="tv_open_player">Player öffnen</string>
@@ -45,6 +45,12 @@
     <string name="tv_phone_entry_scan">Handy mit demselben WLAN verbinden und den Code mit der Kamera scannen</string>
     <string name="tv_phone_entry_sent">Gesendet. Du kannst diese Seite jetzt schließen</string>
     <string name="tv_phone_entry_failed">Senden fehlgeschlagen. Geh zurück zum Fernseher und scanne den Code erneut</string>
+    <string name="tv_on">Ein</string>
+    <string name="tv_mod_use">Diese Mod verwenden</string>
+    <string name="tv_mod_install">Mod installieren</string>
+    <string name="tv_mod_install_desc">Skripte für Musikquellen und Mods, vom Handy gesendet oder über einen Link geladen</string>
+    <string name="tv_phone_file">Vom Handy senden</string>
+    <string name="tv_phone_file_desc">Code scannen und am Handy eine Datei auswählen oder einen Link einfügen</string>
     <plurals name="tv_scan_added">
         <item quantity="one">%1$d Song zur Mediathek hinzugefügt</item>
         <item quantity="other">%1$d Songs zur Mediathek hinzugefügt</item>

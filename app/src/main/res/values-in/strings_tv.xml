@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">Kualitas suara</string>
     <string name="tv_settings_interface">Tampilan</string>
     <string name="tv_interface">Antarmuka</string>
-    <string name="tv_interface_desc">Otomatis memilih yang cocok untuk perangkat ini. Mod, file cadangan, dan opsi yang jarang dipakai ada di antarmuka ponsel dan tablet</string>
+    <string name="tv_interface_desc">Otomatis memilih yang cocok untuk perangkat ini. Menulis mod, file cadangan, dan opsi yang jarang dipakai ada di antarmuka ponsel dan tablet</string>
     <string name="tv_signed_in">Sudah masuk</string>
     <string name="tv_sign_in_scan">Masuk</string>
     <string name="tv_open_player">Buka pemutar</string>
@@ -45,6 +45,12 @@
     <string name="tv_phone_entry_scan">Hubungkan ponsel ke Wi-Fi yang sama, lalu pindai kode ini dengan kamera</string>
     <string name="tv_phone_entry_sent">Terkirim. Halaman ini boleh ditutup</string>
     <string name="tv_phone_entry_failed">Gagal mengirim. Kembali ke TV dan pindai lagi kodenya</string>
+    <string name="tv_on">Aktif</string>
+    <string name="tv_mod_use">Gunakan mod ini</string>
+    <string name="tv_mod_install">Pasang mod</string>
+    <string name="tv_mod_install_desc">Skrip sumber audio dan mod, dikirim dari ponsel atau dimuat dari tautan</string>
+    <string name="tv_phone_file">Kirim dari ponsel</string>
+    <string name="tv_phone_file_desc">Pindai kode, lalu pilih file atau tempel tautan di ponsel</string>
     <plurals name="tv_scan_added">
         <item quantity="other">%1$d lagu ditambahkan ke koleksi</item>
     </plurals>

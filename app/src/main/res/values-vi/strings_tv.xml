@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">Chất lượng âm thanh</string>
     <string name="tv_settings_interface">Giao diện</string>
     <string name="tv_interface">Giao diện</string>
-    <string name="tv_interface_desc">Tự động sẽ chọn giao diện hợp với thiết bị này. Mod, tệp sao lưu và các tùy chọn ít dùng nằm trong giao diện điện thoại và máy tính bảng</string>
+    <string name="tv_interface_desc">Tự động sẽ chọn giao diện hợp với thiết bị này. Viết mod, tệp sao lưu và các tùy chọn ít dùng nằm trong giao diện điện thoại và máy tính bảng</string>
     <string name="tv_signed_in">Đã đăng nhập</string>
     <string name="tv_sign_in_scan">Đăng nhập</string>
     <string name="tv_open_player">Mở trình phát</string>
@@ -45,6 +45,12 @@
     <string name="tv_phone_entry_scan">Kết nối điện thoại với cùng mạng Wi-Fi rồi quét mã này bằng camera</string>
     <string name="tv_phone_entry_sent">Đã gửi. Bạn có thể đóng trang này</string>
     <string name="tv_phone_entry_failed">Không gửi được. Hãy quay lại TV và quét mã lần nữa</string>
+    <string name="tv_on">Bật</string>
+    <string name="tv_mod_use">Dùng mod này</string>
+    <string name="tv_mod_install">Cài đặt mod</string>
+    <string name="tv_mod_install_desc">Tập lệnh nguồn nhạc và mod, gửi từ điện thoại hoặc tải từ liên kết</string>
+    <string name="tv_phone_file">Gửi từ điện thoại</string>
+    <string name="tv_phone_file_desc">Quét mã rồi chọn tệp hoặc dán liên kết trên điện thoại</string>
     <plurals name="tv_scan_added">
         <item quantity="other">Đã thêm %1$d bài hát vào thư viện</item>
     </plurals>

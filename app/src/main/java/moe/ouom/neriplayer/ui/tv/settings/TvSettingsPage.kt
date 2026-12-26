@@ -9,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccountCircle
+import androidx.compose.material.icons.rounded.Extension
 import androidx.compose.material.icons.rounded.HighQuality
 import androidx.compose.material.icons.rounded.Home
 import androidx.compose.material.icons.rounded.Info
@@ -34,9 +35,11 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.tv.component.TvMetrics
 import moe.ouom.neriplayer.ui.tv.component.TvPane
 import moe.ouom.neriplayer.ui.tv.component.TvSplitPage
+import moe.ouom.neriplayer.ui.tv.mod.TvModRows
 
 private enum class TvSettingsSection(@param:StringRes val labelRes: Int, val icon: ImageVector) {
     Accounts(CoreCommonR.string.settings_page_accounts, Icons.Rounded.AccountCircle),
+    Mods(CoreCommonR.string.mod_page_title, Icons.Rounded.Extension),
     Playback(CoreCommonR.string.settings_playback, Icons.Rounded.PlayCircle),
     Quality(AppR.string.tv_settings_quality, Icons.Rounded.HighQuality),
     Lyrics(CoreCommonR.string.settings_page_lyrics, Icons.Rounded.Lyrics),
@@ -71,6 +74,7 @@ private fun TvSettingsList(start: Dp, rows: @Composable () -> Unit) = Column(
 @Composable
 private fun TvSettingsRows(section: TvSettingsSection) = when (section) {
     TvSettingsSection.Accounts -> TvAccountRows()
+    TvSettingsSection.Mods -> TvModRows()
     TvSettingsSection.Playback -> TvPlaybackRows()
     TvSettingsSection.Quality -> TvQualityRows()
     TvSettingsSection.Lyrics -> TvLyricRows()

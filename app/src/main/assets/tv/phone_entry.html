@@ -69,7 +69,15 @@ function sha256(bytes) {
   return new Uint8Array(out.buffer)
 }
 
-const join = (...parts) => Uint8Array.from(parts.flatMap(part => Array.from(part)))
+function join(...parts) {
+  const all = new Uint8Array(parts.reduce((size, part) => size + part.length, 0))
+  let at = 0
+  for (const part of parts) {
+    all.set(part, at)
+    at += part.length
+  }
+  return all
+}
 const text = value => new TextEncoder().encode(value)
 
 function hmac(secret, message) {
@@ -88,34 +96,51 @@ function seal(message, secret, nonce) {
   return join(nonce, body, hmac(hmac(secret, text('check')), join(nonce, body)))
 }
 
-const hex = bytes => Array.from(bytes, x => x.toString(16).padStart(2, '0')).join('')
+// 文字在前，文件在后，最前面 4 个字节是文字有多长
+function pack(values, file) {
+  const words = text(JSON.stringify(values)), size = new Uint8Array(4)
+  new DataView(size.buffer).setUint32(0, words.length)
+  return join(size, words, file)
+}
+
+const read = file => new Promise((done, failed) => {
+  const reader = new FileReader()
+  reader.onload = () => done(new Uint8Array(reader.result))
+  reader.onerror = () => failed(reader.error)
+  reader.readAsArrayBuffer(file)
+})
 
 function show() {
   const form = document.getElementById('form'), note = document.getElementById('note')
   document.documentElement.lang = page.language
   document.documentElement.dir = 'auto'
   document.getElementById('title').textContent = page.title
-  const inputs = page.fields.map(field => {
-    const label = document.createElement('label'), input = document.createElement('input')
-    label.textContent = field.label
-    Object.assign(input, { name: field.key, type: field.secret ? 'password' : 'text', placeholder: field.hint, required: field.required })
+  const add = (title, looks) => {
+    const label = document.createElement('label'), input = Object.assign(document.createElement('input'), looks)
+    label.textContent = title
     input.autocapitalize = 'off'
     input.spellcheck = false
     label.append(input)
     form.append(label)
     return input
-  })
+  }
+  const picker = page.file ? add(page.file, { type: 'file' }) : null
+  const inputs = page.fields.map(field => add(field.label, {
+    name: field.key, type: field.secret ? 'password' : 'text', placeholder: field.hint, required: field.required
+  }))
   const button = document.createElement('button')
   button.textContent = page.send
   form.append(button)
   form.onsubmit = async event => {
     event.preventDefault()
+    const file = picker && picker.files[0]
+    if (picker && !file && inputs.every(input => !input.value.trim())) return picker.click()
     button.disabled = true
     note.textContent = ''
     const values = Object.fromEntries(inputs.map(input => [input.name, input.value.trim()]))
     const nonce = crypto.getRandomValues(new Uint8Array(16))
     try {
-      const answer = await fetch('/', { method: 'POST', body: hex(seal(text(JSON.stringify(values)), key, nonce)) })
+      const answer = await fetch('/', { method: 'POST', body: seal(pack(values, file ? await read(file) : []), key, nonce) })
       if (!answer.ok) throw new Error(String(answer.status))
       form.remove()
       note.textContent = page.sent

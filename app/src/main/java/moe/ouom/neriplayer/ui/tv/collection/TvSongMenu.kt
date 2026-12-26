@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.ui.tv.component.TvOptionRow
+import moe.ouom.neriplayer.ui.tv.mod.TvModMenuRows
 import moe.ouom.neriplayer.ui.tv.shell.TvEnvironment
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.format.formatDurationSec
@@ -84,6 +85,7 @@ internal fun ColumnScope.TvSongMenu(song: SongItem, tv: TvEnvironment) {
             tv.panels.close()
             tv.tell(tv.context.getString(CoreCommonR.string.download_starting, song.displayName()))
         })
+        TvModMenuRows(song, onPicked = tv.panels::close)
     }
 }
 

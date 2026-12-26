@@ -58,23 +58,23 @@ private val CodeSize = 224.dp
 private class PhoneEntryLink(val address: String? = null, val failed: Boolean = false)
 
 /**
- * 显示一个二维码，手机扫了以后在网页上填 [fields]，发过来的内容交给 [onEntered]
+ * 显示一个二维码，手机扫了以后在网页上填 [form]，发过来的内容交给 [onEntered]
  *
  * 手机和电视要在同一个网络里。这一块不显示了，网页也就关了
  */
 @Composable
-internal fun TvPhoneEntry(fields: List<PhoneEntryField>, onBack: () -> Unit, onEntered: (Map<String, String>) -> Unit) {
+internal fun TvPhoneEntry(form: PhoneEntryForm, onBack: () -> Unit, onEntered: (PhoneEntry) -> Unit) {
     val context = LocalContext.current
     val text = PhoneEntryText(
         language = context.resources.configuration.locales[0].toLanguageTag(),
-        title = stringResource(AppR.string.tv_phone_entry),
+        title = stringResource(if (form.fileLabel == null) AppR.string.tv_phone_entry else AppR.string.tv_phone_file),
         send = stringResource(CoreCommonR.string.action_send),
         sent = stringResource(AppR.string.tv_phone_entry_sent),
         failed = stringResource(AppR.string.tv_phone_entry_failed)
     )
     val entered by rememberUpdatedState(onEntered)
     var link by remember { mutableStateOf(PhoneEntryLink()) }
-    LaunchedEffect(Unit) { entered(servePhoneEntry(context.applicationContext, text, fields) { link = it } ?: return@LaunchedEffect) }
+    LaunchedEffect(Unit) { entered(servePhoneEntry(context.applicationContext, text, form) { link = it } ?: return@LaunchedEffect) }
     TvBackHandler(onBack = onBack)
     val back = remember { FocusRequester() }
     LaunchedEffect(Unit) { back.requestWhenLaidOut() }
@@ -105,16 +105,16 @@ private fun PhoneEntryCode(address: String?) = Box(
 
 /** 开着网页等一份内容。开不起来时返回空，原因已经通过 [onLink] 告诉界面 */
 private suspend fun servePhoneEntry(
-    context: Context, text: PhoneEntryText, fields: List<PhoneEntryField>, onLink: (PhoneEntryLink) -> Unit
-): Map<String, String>? {
+    context: Context, text: PhoneEntryText, form: PhoneEntryForm, onLink: (PhoneEntryLink) -> Unit
+): PhoneEntry? {
     val ports = AppModPorts(context)
-    val result = CompletableDeferred<Map<String, String>>()
+    val result = CompletableDeferred<PhoneEntry>()
     var server: PhoneEntryServer? = null
     try {
         val address = withContext(Dispatchers.IO) {
             val host = ports.lanAddress() ?: return@withContext null
             val template = context.assets.open(PageAsset).bufferedReader().use { it.readText() }
-            val opened = PhoneEntryServer(template, text, fields, ports::isLan, result::complete).also { server = it }
+            val opened = PhoneEntryServer(template, text, form, ports::isLan, result::complete).also { server = it }
             opened.start()
             opened.address(host)
         }

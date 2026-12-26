@@ -18,7 +18,10 @@ private const val PortraitCoverHeightShare = 0.28f
 
 private val MaxCover = 296.dp
 private val MinCover = 132.dp
-private val MinBlock = 268.dp
+private val MinBlock = 240.dp
+
+/** 这一排按钮要这么宽才不挤，再窄就一起缩小 */
+private val FullButtons = 280.dp
 
 /** 封面以外要占的高度：歌名、歌手、进度、按钮，再加上下两边的空 */
 private val BlockRest = 246.dp
@@ -36,7 +39,9 @@ internal class TvPlayerFrame(
     val center: Dp,
     val lyricsStart: Dp,
     val lyricSize: Float
-)
+) {
+    val buttonScale: Float get() = if (wide) (block / FullButtons).coerceAtMost(1f) else 1f
+}
 
 internal fun tvPlayerFrame(width: Dp, height: Dp, edge: Dp): TvPlayerFrame {
     if (width < height * WideRatio) {

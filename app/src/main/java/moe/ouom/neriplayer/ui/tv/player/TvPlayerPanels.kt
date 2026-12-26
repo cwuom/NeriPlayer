@@ -72,6 +72,7 @@ import moe.ouom.neriplayer.ui.tv.component.TvPanelState
 import moe.ouom.neriplayer.ui.tv.component.TvSongRow
 import moe.ouom.neriplayer.ui.tv.component.TvStepRow
 import moe.ouom.neriplayer.ui.tv.component.TvText
+import moe.ouom.neriplayer.ui.tv.mod.TvModMenuRows
 import moe.ouom.neriplayer.ui.tv.settings.TvLyricSizeRow
 import moe.ouom.neriplayer.ui.tv.settings.TvPresetRow
 import moe.ouom.neriplayer.ui.tv.settings.TvSpecSwitch
@@ -163,6 +164,7 @@ internal fun ColumnScope.TvPlayerMenu(panels: TvPanelState) {
                 tv.tell(tv.context.getString(CoreCommonR.string.download_starting, playing.displayName()))
             })
         }
+        song?.let { TvModMenuRows(it, onPicked = panels::close) }
         TvNoSoundRow(panels)
     }
 }

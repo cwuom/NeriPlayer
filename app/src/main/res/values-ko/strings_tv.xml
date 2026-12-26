@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">음질</string>
     <string name="tv_settings_interface">화면</string>
     <string name="tv_interface">인터페이스</string>
-    <string name="tv_interface_desc">자동은 이 기기에 맞는 것을 선택합니다. 모드, 백업 파일 등 자주 쓰지 않는 기능은 휴대전화 및 태블릿 인터페이스에 있습니다</string>
+    <string name="tv_interface_desc">자동은 이 기기에 맞는 것을 선택합니다. 모드 작성, 백업 파일 등 자주 쓰지 않는 기능은 휴대전화 및 태블릿 인터페이스에 있습니다</string>
     <string name="tv_signed_in">로그인됨</string>
     <string name="tv_sign_in_scan">로그인</string>
     <string name="tv_open_player">플레이어 열기</string>
@@ -45,6 +45,12 @@
     <string name="tv_phone_entry_scan">휴대전화를 같은 Wi-Fi에 연결하고 카메라로 이 코드를 스캔하세요</string>
     <string name="tv_phone_entry_sent">보냈습니다. 이제 이 페이지를 닫아도 됩니다</string>
     <string name="tv_phone_entry_failed">보내지 못했습니다. TV로 돌아가 코드를 다시 스캔하세요</string>
+    <string name="tv_on">켜짐</string>
+    <string name="tv_mod_use">이 모드 사용</string>
+    <string name="tv_mod_install">모드 설치</string>
+    <string name="tv_mod_install_desc">음원 스크립트와 모드를 휴대전화에서 보내거나 링크로 불러옵니다</string>
+    <string name="tv_phone_file">휴대전화에서 보내기</string>
+    <string name="tv_phone_file_desc">코드를 스캔한 뒤 휴대전화에서 파일을 고르거나 링크를 붙여넣으세요</string>
     <plurals name="tv_scan_added">
         <item quantity="other">보관함에 %1$d곡을 추가했습니다</item>
     </plurals>

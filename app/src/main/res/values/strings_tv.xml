@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">Sound quality</string>
     <string name="tv_settings_interface">Interface</string>
     <string name="tv_interface">Interface</string>
-    <string name="tv_interface_desc">Auto picks the one that fits this device. Mods, file backups and other rarely used options are in the phone and tablet interface</string>
+    <string name="tv_interface_desc">Auto picks the one that fits this device. Writing mods, file backups and other rarely used options are in the phone and tablet interface</string>
     <string name="tv_signed_in">Signed in</string>
     <string name="tv_sign_in_scan">Sign in</string>
     <string name="tv_open_player">Open player</string>
@@ -45,6 +45,12 @@
     <string name="tv_phone_entry_scan">Connect your phone to the same Wi-Fi and scan this code with its camera</string>
     <string name="tv_phone_entry_sent">Sent. You can close this page now</string>
     <string name="tv_phone_entry_failed">Could not send. Go back to the TV and scan the code again</string>
+    <string name="tv_on">On</string>
+    <string name="tv_mod_use">Use this mod</string>
+    <string name="tv_mod_install">Install a mod</string>
+    <string name="tv_mod_install_desc">Audio source scripts and mods, sent from your phone or loaded from a link</string>
+    <string name="tv_phone_file">Send from your phone</string>
+    <string name="tv_phone_file_desc">Scan a code, then pick a file or paste a link on your phone</string>
     <plurals name="tv_scan_added">
         <item quantity="one">Added %1$d song to your library</item>
         <item quantity="other">Added %1$d songs to your library</item>

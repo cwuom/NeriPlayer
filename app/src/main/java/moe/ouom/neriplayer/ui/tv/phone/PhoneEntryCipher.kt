@@ -18,22 +18,25 @@ internal object PhoneEntryCipher {
 
     /** 格式：16 字节随机数、密文、32 字节校验。对不上返回空 */
     fun open(message: ByteArray, key: ByteArray): ByteArray? {
-        if (message.size < NonceBytes + CheckBytes) return null
-        val sealed = message.copyOfRange(0, message.size - CheckBytes)
-        val check = message.copyOfRange(sealed.size, message.size)
-        if (!MessageDigest.isEqual(check, hmac(hmac(key, "check".toByteArray()), sealed))) return null
-        val cipherKey = hmac(key, "cipher".toByteArray())
-        val nonce = sealed.copyOfRange(0, NonceBytes)
-        val body = sealed.copyOfRange(NonceBytes, sealed.size)
+        val end = message.size - CheckBytes
+        if (end < NonceBytes) return null
+        val check = mac(mac(key).doFinal("check".toByteArray())).run {
+            update(message, 0, end)
+            doFinal()
+        }
+        if (!MessageDigest.isEqual(check, message.copyOfRange(end, message.size))) return null
+        // 发来的可能是几兆的文件，一直用同一个，不为每 32 个字节新建一次
+        val stream = mac(mac(key).doFinal("cipher".toByteArray()))
+        val counter = ByteBuffer.allocate(NonceBytes + Int.SIZE_BYTES).put(message, 0, NonceBytes)
+        val body = message.copyOfRange(NonceBytes, end)
         for (start in body.indices step CheckBytes) {
-            val stream = hmac(cipherKey, nonce + ByteBuffer.allocate(Int.SIZE_BYTES).putInt(start / CheckBytes).array())
-            for (index in start until minOf(start + CheckBytes, body.size)) body[index] = body[index] xor stream[index - start]
+            val pad = stream.doFinal(counter.putInt(NonceBytes, start / CheckBytes).array())
+            for (index in start until minOf(start + CheckBytes, body.size)) body[index] = body[index] xor pad[index - start]
         }
         return body
     }
 
-    private fun hmac(key: ByteArray, message: ByteArray): ByteArray =
-        Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, algorithm)) }.doFinal(message)
+    private fun mac(key: ByteArray): Mac = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, algorithm)) }
 }
 
 internal fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }

@@ -5,6 +5,7 @@ import java.io.DataInputStream
 import java.io.OutputStream
 import java.net.InetAddress
 import java.net.Socket
+import java.nio.ByteBuffer
 import java.security.SecureRandom
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -21,6 +22,12 @@ import moe.ouom.neriplayer.network.server.BoundedHttpServer
 /** 网页上的一个输入框 */
 internal class PhoneEntryField(val key: String, val label: String, val hint: String, val secret: Boolean, val required: Boolean)
 
+/** 网页要收些什么；[fileLabel] 不为空时还能选一个文件 */
+internal class PhoneEntryForm(val fields: List<PhoneEntryField>, val fileLabel: String? = null)
+
+/** 手机发来的内容。没选文件时 [file] 为空 */
+internal class PhoneEntry(val values: Map<String, String>, val file: ByteArray?)
+
 /** 网页上的字，跟着电视的语言走 */
 internal class PhoneEntryText(val language: String, val title: String, val send: String, val sent: String, val failed: String)
 
@@ -33,12 +40,12 @@ internal class PhoneEntryText(val language: String, val title: String, val send:
 internal class PhoneEntryServer(
     template: String,
     text: PhoneEntryText,
-    private val fields: List<PhoneEntryField>,
+    private val form: PhoneEntryForm,
     private val isLan: (InetAddress) -> Boolean,
-    private val onEntered: (Map<String, String>) -> Unit
-) : BoundedHttpServer(ANY, FREE_PORT, MAX_CONNECTIONS, DEADLINE_MILLIS, "tv-phone-entry") {
+    private val onEntered: (PhoneEntry) -> Unit
+) : BoundedHttpServer(ANY, FREE_PORT, MAX_CONNECTIONS, if (form.fileLabel == null) DEADLINE_MILLIS else FILE_DEADLINE_MILLIS, "tv-phone-entry") {
     private val key = ByteArray(KEY_BYTES).also(SecureRandom()::nextBytes)
-    private val page = template.replace(PLACE, pageData(text, fields)).toByteArray()
+    private val page = template.replace(PLACE, pageData(text, form)).toByteArray()
 
     fun address(host: String): String = "http://$host:$listeningPort/#${key.toHex()}"
 
@@ -62,16 +69,23 @@ internal class PhoneEntryServer(
 
     private fun enter(session: IHTTPSession): Response {
         val size = session.headers["content-length"]?.toIntOrNull() ?: return answer(Response.Status.LENGTH_REQUIRED)
-        if (size !in 1..MAX_BODY_BYTES) return answer(Response.Status.PAYLOAD_TOO_LARGE)
+        if (size !in 1..(if (form.fileLabel == null) MAX_BODY_BYTES else MAX_FILE_BYTES)) return answer(Response.Status.PAYLOAD_TOO_LARGE)
         val body = ByteArray(size).also { DataInputStream(session.inputStream).readFully(it) }
-        val values = body.decodeToString().hexToBytes()?.let { PhoneEntryCipher.open(it, key) }?.let(::read)
-            ?: return answer(Response.Status.FORBIDDEN)
-        return Entered { onEntered(values) }
+        val entry = PhoneEntryCipher.open(body, key)?.let(::read) ?: return answer(Response.Status.FORBIDDEN)
+        return Entered { onEntered(entry) }
     }
 
-    private fun read(json: ByteArray): Map<String, String>? = try {
-        val sent = Json.parseToJsonElement(json.decodeToString()).jsonObject
-        fields.associate { it.key to sent[it.key]?.jsonPrimitive?.contentOrNull.orEmpty() }
+    /** 前 4 个字节是文字部分有多长，后面剩下的是文件 */
+    private fun read(message: ByteArray): PhoneEntry? = try {
+        val length = if (message.size < Int.SIZE_BYTES) -1 else ByteBuffer.wrap(message).int
+        if (length !in 0..message.size - Int.SIZE_BYTES) null else {
+            val end = Int.SIZE_BYTES + length
+            val sent = Json.parseToJsonElement(message.decodeToString(Int.SIZE_BYTES, end)).jsonObject
+            PhoneEntry(
+                values = form.fields.associate { it.key to sent[it.key]?.jsonPrimitive?.contentOrNull.orEmpty() },
+                file = if (form.fileLabel == null || end == message.size) null else message.copyOfRange(end, message.size)
+            )
+        }
     } catch (_: SerializationException) {
         null
     } catch (_: IllegalArgumentException) {
@@ -96,20 +110,25 @@ internal class PhoneEntryServer(
         const val MAX_CONNECTIONS = 4
         const val DEADLINE_MILLIS = 15_000L
         const val MAX_BODY_BYTES = 64 * 1024
+
+        /** 手机慢慢传一个几兆的文件要久一点 */
+        const val FILE_DEADLINE_MILLIS = 90_000L
+        const val MAX_FILE_BYTES = 8 * 1024 * 1024
         const val PLACE = "/*PAGE*/null"
     }
 }
 
 /** 写进脚本里的数据，尖括号要转义，不能提前结束脚本标签 */
-internal fun pageData(text: PhoneEntryText, fields: List<PhoneEntryField>): String {
+internal fun pageData(text: PhoneEntryText, form: PhoneEntryForm): String {
     val data: JsonObject = buildJsonObject {
         put("language", text.language)
         put("title", text.title)
         put("send", text.send)
         put("sent", text.sent)
         put("failed", text.failed)
+        form.fileLabel?.let { put("file", it) }
         putJsonArray("fields") {
-            fields.forEach { field ->
+            form.fields.forEach { field ->
                 addJsonObject {
                     put("key", field.key)
                     put("label", field.label)

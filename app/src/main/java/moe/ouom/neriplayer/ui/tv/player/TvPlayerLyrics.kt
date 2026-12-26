@@ -48,7 +48,7 @@ import moe.ouom.neriplayer.ui.tv.component.LocalTvSpace
 import moe.ouom.neriplayer.ui.tv.component.TvText
 
 /** 隔着客厅看，没唱到的行也要认得出字，所以比手机上亮 */
-private val TvLyricBrightness = LyricBrightness(inactiveLine = 0.46f, unsungWord = 0.42f, inactiveUnsungWord = 1f)
+private val TvLyricBrightness = LyricBrightness(inactiveLine = 0.42f, unsungWord = 0.42f, inactiveUnsungWord = 1f)
 
 /** 播放页的歌词：方向键不会停在上面；触摸屏上可以自己滑，点一句跳到那里 */
 @Composable

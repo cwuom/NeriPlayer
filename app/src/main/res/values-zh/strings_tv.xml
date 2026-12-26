@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">音质</string>
     <string name="tv_settings_interface">界面</string>
     <string name="tv_interface">界面</string>
-    <string name="tv_interface_desc">自动时按这台设备来选。模组、备份文件等不常用的功能在手机和平板界面里</string>
+    <string name="tv_interface_desc">自动时按这台设备来选。写模组、备份文件等不常用的功能在手机和平板界面里</string>
     <string name="tv_signed_in">已登录</string>
     <string name="tv_sign_in_scan">登录</string>
     <string name="tv_open_player">打开播放页</string>
@@ -45,6 +45,12 @@
     <string name="tv_phone_entry_scan">手机连上同一个 Wi-Fi，用相机扫码</string>
     <string name="tv_phone_entry_sent">已发送，可以关掉这个网页了</string>
     <string name="tv_phone_entry_failed">没有发送成功，请回到电视上重新扫码</string>
+    <string name="tv_on">开</string>
+    <string name="tv_mod_use">使用这个模组</string>
+    <string name="tv_mod_install">安装模组</string>
+    <string name="tv_mod_install_desc">音源脚本和模组，用手机发过来，或者填写链接</string>
+    <string name="tv_phone_file">用手机发送</string>
+    <string name="tv_phone_file_desc">扫码后在手机上选文件，或者粘贴链接</string>
     <plurals name="tv_scan_added">
         <item quantity="other">已把 %1$d 首歌加入媒体库</item>
     </plurals>

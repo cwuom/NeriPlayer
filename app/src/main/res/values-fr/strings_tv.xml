@@ -27,7 +27,7 @@
     <string name="tv_settings_quality">Qualité audio</string>
     <string name="tv_settings_interface">Interface</string>
     <string name="tv_interface">Interface</string>
-    <string name="tv_interface_desc">Automatique choisit celle qui convient à cet appareil. Les mods, les fichiers de sauvegarde et les autres options peu utilisées se trouvent dans l’interface téléphone et tablette</string>
+    <string name="tv_interface_desc">Automatique choisit celle qui convient à cet appareil. L’écriture de mods, les fichiers de sauvegarde et les autres options peu utilisées se trouvent dans l’interface téléphone et tablette</string>
     <string name="tv_signed_in">Connecté</string>
     <string name="tv_sign_in_scan">Se connecter</string>
     <string name="tv_open_player">Ouvrir le lecteur</string>
@@ -45,6 +45,12 @@
     <string name="tv_phone_entry_scan">Connectez votre téléphone au même Wi-Fi et scannez ce code avec l’appareil photo</string>
     <string name="tv_phone_entry_sent">Envoyé. Vous pouvez fermer cette page</string>
     <string name="tv_phone_entry_failed">Échec de l’envoi. Retournez au téléviseur et scannez à nouveau le code</string>
+    <string name="tv_on">Activé</string>
+    <string name="tv_mod_use">Utiliser ce mod</string>
+    <string name="tv_mod_install">Installer un mod</string>
+    <string name="tv_mod_install_desc">Scripts de sources audio et mods, envoyés depuis votre téléphone ou chargés depuis un lien</string>
+    <string name="tv_phone_file">Envoyer depuis le téléphone</string>
+    <string name="tv_phone_file_desc">Scannez un code, puis choisissez un fichier ou collez un lien sur votre téléphone</string>
     <plurals name="tv_scan_added">
         <item quantity="one">%1$d titre ajouté à votre bibliothèque</item>
         <item quantity="many">%1$d de titres ajoutés à votre bibliothèque</item>

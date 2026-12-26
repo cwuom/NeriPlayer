@@ -11,20 +11,22 @@ import javax.crypto.Mac
 import javax.crypto.spec.SecretKeySpec
 import kotlin.experimental.xor
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
 class PhoneEntryServerTest {
-    private val entered = CompletableFuture<Map<String, String>>()
+    private val entered = CompletableFuture<PhoneEntry>()
     private val fields = listOf(
         PhoneEntryField("token", "Token </script>", "ghp_…", secret = true, required = true),
         PhoneEntryField("name", "Name", "", secret = false, required = false)
     )
     private val server = PhoneEntryServer(
-        "<html><script>const page = /*PAGE*/null</script></html>", PhoneEntryText("en", "Fill in", "Send", "Sent", "Failed"), fields, isLan = { false }
+        "<html><script>const page = /*PAGE*/null</script></html>", PhoneEntryText("en", "Fill in", "Send", "Sent", "Failed"), PhoneEntryForm(fields), isLan = { false }
     ) { entered.complete(it) }
     private lateinit var address: URI
 
@@ -42,26 +44,29 @@ class PhoneEntryServerTest {
         readTimeout = 5_000
     }
 
-    private fun post(body: String): Int = connect().run {
+    private fun post(body: ByteArray, to: URI = address): Int = (to.toURL().openConnection() as HttpURLConnection).run {
+        connectTimeout = 5_000
+        readTimeout = 5_000
         requestMethod = "POST"
         doOutput = true
-        outputStream.use { it.write(body.toByteArray()) }
+        outputStream.use { it.write(body) }
         responseCode
     }
 
     // 和网页里的脚本做同样的事
-    private fun seal(json: String, key: ByteArray = address.fragment.hexToBytes()!!): String {
+    private fun seal(json: String, file: ByteArray = ByteArray(0), key: ByteArray = address.fragment.hexToBytes()!!, claimed: Int? = null): ByteArray {
         fun hmac(key: ByteArray, message: ByteArray) = Mac.getInstance("HmacSHA256").apply { init(SecretKeySpec(key, algorithm)) }.doFinal(message)
         val nonce = ByteArray(16) { (it * 7).toByte() }
         val cipher = hmac(key, "cipher".toByteArray())
-        val plain = json.toByteArray()
+        val words = json.toByteArray()
+        val plain = ByteBuffer.allocate(4).putInt(claimed ?: words.size).array() + words + file
         val out = ByteArrayOutputStream().apply { write(nonce) }
         plain.indices.chunked(32).forEachIndexed { block, part ->
             val stream = hmac(cipher, nonce + ByteBuffer.allocate(4).putInt(block).array())
             part.forEachIndexed { index, at -> out.write((plain[at] xor stream[index]).toInt()) }
         }
         val sealed = out.toByteArray()
-        return (sealed + hmac(hmac(key, "check".toByteArray()), sealed)).toHex()
+        return sealed + hmac(hmac(key, "check".toByteArray()), sealed)
     }
 
     @Test
@@ -75,13 +80,48 @@ class PhoneEntryServerTest {
     @Test
     fun handsOverWhatThePhoneSent() {
         assertEquals(200, post(seal("""{"token":" ghp_音乐 ","other":"x"}""")))
-        assertEquals(mapOf("token" to " ghp_音乐 ", "name" to ""), entered.get(5, TimeUnit.SECONDS))
+        entered.get(5, TimeUnit.SECONDS).run {
+            assertEquals(mapOf("token" to " ghp_音乐 ", "name" to ""), values)
+            assertNull(file)
+        }
+    }
+
+    @Test
+    fun aFileComesAlongOnlyWhenTheFormAsksForOne() {
+        val script = ByteArray(300_000) { (it % 251).toByte() }
+        assertEquals("a form without a file has a small limit", 413, refusedOr { post(seal("{}", script)) })
+        val received = CompletableFuture<PhoneEntry>()
+        val withFile = PhoneEntryServer(
+            "/*PAGE*/null", PhoneEntryText("en", "Fill in", "Send", "Sent", "Failed"), PhoneEntryForm(fields, fileLabel = "Mod file"), isLan = { false }
+        ) { received.complete(it) }
+        withFile.start()
+        try {
+            val target = URI(withFile.address("127.0.0.1"))
+            assertTrue(target.toURL().readText().contains("\"file\":\"Mod file\""))
+            assertEquals(200, post(seal("{}", script, target.fragment.hexToBytes()!!), target))
+            assertArrayEquals(script, received.get(5, TimeUnit.SECONDS).file)
+        } finally {
+            withFile.stop()
+        }
+    }
+
+    @Test
+    fun aMessageThatClaimsMoreTextThanItHasIsRefused() {
+        for (claimed in listOf(14, Int.MAX_VALUE, -1)) assertEquals("claimed $claimed", 403, post(seal("""{"token":"x"}""", claimed = claimed)))
+        assertFalse(entered.isDone)
+    }
+
+    /** 没读完就断开，有的系统上来不及看到 413，只看到连接断了 */
+    private fun refusedOr(send: () -> Int): Int = try {
+        send()
+    } catch (_: IOException) {
+        413
     }
 
     @Test
     fun ignoresMessagesWithoutTheRightKey() {
         assertEquals(403, post(seal("""{"token":"x"}""", key = ByteArray(16))))
-        assertEquals(403, post("""{"token":"x"}"""))
+        assertEquals(403, post("""{"token":"x"}""".toByteArray()))
         assertEquals(403, post(seal("[1,2]")))
         assertEquals(404, connect("/other").responseCode)
         assertFalse(entered.isDone)
@@ -89,16 +129,10 @@ class PhoneEntryServerTest {
 
     @Test
     fun whatIsLeftOfARefusedMessageIsNotReadAsTheNextRequest() {
-        // 没读完就断开，有的系统上来不及看到 413，只看到连接断了
-        val refused = try {
-            post("0".repeat(70_000))
-        } catch (_: IOException) {
-            413
-        }
-        assertEquals(413, refused)
+        assertEquals(413, refusedOr { post(ByteArray(70_000)) })
         assertEquals(404, connect("/other").responseCode)
         assertEquals(200, post(seal("""{"token":"x"}""")))
-        assertEquals("x", entered.get(5, TimeUnit.SECONDS)["token"])
+        assertEquals("x", entered.get(5, TimeUnit.SECONDS).values["token"])
     }
 
     @Test

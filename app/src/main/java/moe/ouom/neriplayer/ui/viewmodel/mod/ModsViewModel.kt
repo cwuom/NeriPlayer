@@ -4,6 +4,7 @@ import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import java.io.IOException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -12,6 +13,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -66,6 +68,9 @@ internal class ModsViewModel(
     }
 
     fun openFile(uri: Uri) = load { manager.inspect(loader.fromFile(uri)) }
+
+    /** 手机发到电视上的内容，已经整个在内存里 */
+    fun openBytes(content: ByteArray) = load { manager.inspect(withContext(Dispatchers.Default) { ModScriptLoader.read(content.inputStream()) }) }
 
     fun openUrl(address: String) = load { manager.inspect(loader.fromUrl(address)) }
 

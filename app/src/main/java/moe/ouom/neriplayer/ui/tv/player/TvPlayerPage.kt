@@ -40,7 +40,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -52,7 +52,11 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.mod.manifest.ModEffect
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
+import moe.ouom.neriplayer.ui.playback.visual.mod.ModPlayerLayers
+import moe.ouom.neriplayer.ui.playback.visual.mod.modCoverEffect
+import moe.ouom.neriplayer.ui.playback.visual.mod.modShaderBackdrop
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.ui.tv.component.TvBackHandler
 import moe.ouom.neriplayer.ui.tv.component.TvCover
@@ -99,8 +103,11 @@ internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onC
         state = panels,
         modifier = Modifier.fillMaxSize().wakesOnTouch(controls).onPreviewKeyEvent { event -> controls.onKey(event) || event.opensTvMenu(showMenu) }
     ) {
-        TvPlayerBackdrop(coverUrl, playing)
+        // 模组可以换掉整块背景，也可以在歌词和封面的上面、下面加动效
+        if (!modShaderBackdrop()) TvPlayerBackdrop(coverUrl, playing)
+        ModPlayerLayers(ModEffect.SLOT_BACKDROP)
         TvPlayerStage(TvPlayerNow(song, coverUrl, playing, open), controls.shown, panels, showMenu)
+        ModPlayerLayers(ModEffect.SLOT_OVERLAY)
     }
 }
 
@@ -142,7 +149,7 @@ private fun TvPortraitPlayer(
     now: TvPlayerNow, frame: TvPlayerFrame, lyrics: TvLyrics, focus: TvPlayerFocus, quiet: State<Float>, side: @Composable (Modifier) -> Unit
 ) = Column(Modifier.fillMaxSize().padding(vertical = TvMetrics.edge), horizontalAlignment = Alignment.CenterHorizontally) {
     TvPlayerCover(now, frame.cover)
-    TvPlayerTitle(now.song, Modifier.width(frame.block).padding(top = 20.dp), TextAlign.Center)
+    TvPlayerTitle(now.song, Modifier.width(frame.block).padding(top = 22.dp), portrait = true)
     TvPlayerLyrics(lyrics, frame.lyricSize, Modifier.weight(1f).fillMaxWidth().padding(horizontal = frame.lyricsStart), bottomFade = 70.dp)
     TvPlayerProgress(now.song, quiet, Modifier.width(frame.block))
     Row(Modifier.width(frame.block).padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
@@ -158,7 +165,7 @@ private fun TvPlayerBlock(now: TvPlayerNow, frame: TvPlayerFrame, focus: TvPlaye
         TvPlayerCover(now, frame.cover)
         TvPlayerTitle(now.song, Modifier.fillMaxWidth().padding(top = 16.dp))
         TvPlayerProgress(now.song, quiet, Modifier.fillMaxWidth().padding(top = 4.dp))
-        TvTransportButtons(now.playing, focus, Modifier.fillMaxWidth().padding(top = 6.dp).graphicsLayer { alpha = 1f - quiet.value })
+        TvTransportButtons(now.playing, focus, Modifier.fillMaxWidth().padding(top = 6.dp).graphicsLayer { alpha = 1f - quiet.value }, frame.buttonScale)
     }
 
 @Composable
@@ -166,18 +173,19 @@ private fun TvPlayerCover(now: TvPlayerNow, size: Dp) {
     // 暂停时封面退后一点，隔着客厅也看得出停了
     val scale = animateFloatAsState(if (now.playing) 1f else 0.9f, NeriMotion.smooth(), label = "tv_player_cover")
     val shape = RoundedCornerShape(16.dp)
+    val effect = modCoverEffect()
     TvCoverSwap(now.coverUrl, Modifier.graphicsLayer {
         scaleX = scale.value
         scaleY = scale.value
-    }) { url -> TvCover(url, size, Modifier.size(size).shadow(26.dp, shape), shape = shape) }
+    }) { url -> TvCover(url, size, Modifier.size(size).shadow(26.dp, shape).then(effect), shape = shape) }
 }
 
 @Composable
-private fun TvPlayerTitle(song: SongItem?, modifier: Modifier, align: TextAlign = TextAlign.Start) =
+private fun TvPlayerTitle(song: SongItem?, modifier: Modifier, portrait: Boolean = false) =
     TvSwap(song, key = { it?.stableKey() }, modifier) { shown ->
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start) {
-            TvLine(shown?.displayName().orEmpty(), TvText.section.copy(fontSize = 23.sp, lineHeight = 30.sp), scrolling = true)
-            TvLine(shown?.displayArtist().orEmpty(), TvText.body.copy(fontSize = 17.sp, lineHeight = 23.sp), scrolling = true, alpha = 0.66f)
+        Column(Modifier.fillMaxWidth(), horizontalAlignment = if (portrait) Alignment.CenterHorizontally else Alignment.Start) {
+            TvLine(shown?.displayName().orEmpty(), if (portrait) TvText.page else TvText.section.copy(fontSize = 23.sp, lineHeight = 30.sp), scrolling = true)
+            TvLine(shown?.displayArtist().orEmpty(), if (portrait) TvText.section.copy(fontWeight = FontWeight.Normal) else TvText.body.copy(fontSize = 17.sp, lineHeight = 23.sp), scrolling = true, alpha = 0.66f)
         }
     }
 
