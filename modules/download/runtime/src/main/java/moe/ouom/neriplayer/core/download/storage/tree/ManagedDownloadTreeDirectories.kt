@@ -6,6 +6,7 @@ import androidx.documentfile.provider.DocumentFile
 import java.io.File
 import java.io.IOException
 import java.util.concurrent.ConcurrentHashMap
+import moe.ouom.neriplayer.core.download.storage.backend.SafDocumentRename
 import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.NO_MEDIA_FILE_NAME
@@ -813,7 +814,7 @@ internal class ManagedDownloadTreeDirectories(
                 requestedName = temporaryName
             )?.let { marker ->
                 val renamedUri = try {
-                    DocumentsContract.renameDocument(
+                    SafDocumentRename.rename(
                         context.contentResolver,
                         marker.uri,
                         NO_MEDIA_FILE_NAME

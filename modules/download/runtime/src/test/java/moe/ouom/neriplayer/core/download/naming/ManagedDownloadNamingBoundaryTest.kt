@@ -29,6 +29,12 @@ class ManagedDownloadNamingBoundaryTest {
     }
 
     @Test
+    fun `control characters are replaced like the system file provider does`() {
+        assertEquals("Line one_Line two_.mp3", boundManagedDownloadFileName("Line one\nLine two\u007f.mp3"))
+        assertEquals("Song_Live.flac", boundManagedDownloadFileName("\tSong\tLive.flac\r\n"))
+    }
+
+    @Test
     fun `song base names prefer custom display fields and expose sub audio ids`() {
         val song = song(
             customName = "Custom Title",
