@@ -86,6 +86,10 @@ android {
         value.toLongOrNull()?.takeIf { it > 0L }
             ?: throw GradleException("buildTimestamp must be positive epoch milliseconds")
     } ?: System.currentTimeMillis()
+    // CI 和发布会指定编号，这里只管自己在电脑上编译的调试包
+    val localIdentity = Common.localIdentity().takeIf {
+        suppliedBuildUuid == null && suppliedBuildTimestamp == null && !project.hasProperty("buildVersionTimestamp")
+    }
     val buildAllReleaseAbis = (project.findProperty("buildAllReleaseAbis") as String?)?.toBoolean() == true
     val defaultReleaseAbiFilters = listOf("arm64-v8a")
     val allReleaseAbiFilters = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
@@ -110,7 +114,7 @@ android {
             "    \\/_/\\/_/\\/____/ \\/_/   \\/_/\\/_/   \\/____/\\/__/\\/_/ `/___/> \\/____/ \\/_/ \n" +
             "                                                          /\\___/            \n" +
             "                                                          \\/__/             ")
-    println("buildUUID: $buildUUID")
+    println("buildUUID: $buildUUID" + localIdentity?.let { ", debug: ${it.uuid}" }.orEmpty())
 
     defaultConfig {
         applicationId = "moe.ouom.neriplayer"
@@ -135,6 +139,13 @@ android {
             manifestPlaceholders["listenTogetherInviteScheme"] = inviteScheme
             buildConfigField("String", "LISTEN_TOGETHER_INVITE_SCHEME", "\"$inviteScheme\"")
             enableUnitTestCoverage = true
+            localIdentity?.let { identity ->
+                buildConfigField("String", "BUILD_UUID", "\"${identity.uuid}\"")
+                buildConfigField("long", "BUILD_TIMESTAMP", "${identity.timestamp}L")
+                androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+                    variant.outputs.forEach { it.versionName.set(identity.versionName) }
+                }
+            }
         }
 
         release {
