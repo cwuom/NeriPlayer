@@ -96,6 +96,10 @@ jobs:
     name: Gradle tests
     needs: ci-tooling
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # 下载主线上一次的页面图片
+      actions: read
     timeout-minutes: 90
     if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
     env:
@@ -159,6 +163,38 @@ jobs:
             **/build/reports/crap/**
             **/build/reports/domain-dependencies/**
             **/build/reports/problems/**
+          if-no-files-found: ignore
+
+      # 测试全部通过时图片才完整；只有默认分支的图片会被拿来比较
+      - name: Upload page pictures
+        if: ${{ github.event_name != 'pull_request' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: page-pictures
+          path: app/build/outputs/page-pictures/*.png
+          if-no-files-found: ignore
+
+      # 只把有变化的页面列给审查的人看，不拦截合并
+      - name: Compare page pictures with the default branch
+        if: ${{ github.event_name == 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: >-
+          python3 -B .github/scripts/page_pictures.py
+          --after app/build/outputs/page-pictures --output build/reports/page-pictures
+
+      - name: Upload changed page pictures
+        if: ${{ github.event_name == 'pull_request' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: page-pictures-changes
+          path: build/reports/page-pictures
           if-no-files-found: ignore
 
   # 和单元测试分开跑：两边的失败都能看到，也缩短最慢的一项
