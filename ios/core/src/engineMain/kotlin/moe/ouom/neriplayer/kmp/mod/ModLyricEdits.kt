@@ -53,10 +53,10 @@ internal class ModLyricEdits(private val manager: ModManager, private val audio:
 /** 模组没有增减行，也没有改时间。它拿到的时间只写到 10 毫秒 */
 private fun List<LyricEntry>.keepsTimesOf(given: List<LyricEntry>): Boolean = map { it.startTimeMs / 10 } == given.map { it.startTimeMs / 10 }
 
-/** 模组给出了原来没有的时间。没有时间的歌词拿到的是均分出来的，留着那些时间不算有了时间 */
+/** 模组给没有时间的歌词配了时间：写了逐字时间、用了原来没有的时间，或者把一行挪到了别的行的时间。只改文字和删行都不算 */
 private fun List<LyricEntry>.hasNewTimes(given: List<LyricEntry>): Boolean {
-    val times = given.mapTo(HashSet()) { it.startTimeMs / 10 }
-    return any { it.startTimeMs / 10 !in times }
+    val left = given.mapTo(mutableListOf()) { it.startTimeMs / 10 }
+    return any { it.words != null || !left.remove(it.startTimeMs / 10) }
 }
 
 /** 有 [part] 的那几行依次换成 [changed] 里的，键是行号 */

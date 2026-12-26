@@ -203,7 +203,7 @@ internal class ModHooksTest : ModPlayerCase() {
         install(
             script(
                 "rewrite", listOf("lyrics.modify"),
-                "neri.hook('lyrics.load', ({ lyric, kind }) => kind === 'romanization' ? lyric.replace('kimi', 'Kimi').replace('sora wo mite', '／／').replace(/sora$/, 'SORA') : kind === 'original' ? lyric.replace('きみ', 'キミ').replace(/.*削除.*\\n/, '').replace(/.*時間をつける/, '[00:07.00]時間あり') : undefined)"
+                "neri.hook('lyrics.load', ({ lyric, kind }) => kind === 'romanization' ? lyric.replace('kimi', 'Kimi').replace('sora wo mite', '／／').replace(/sora$/, 'SORA') : kind === 'original' ? lyric.replace('きみ', 'キミ').replace(/.*削除.*\\n/, '').replace(/.*時間をつける/, '[00:07.00]時間あり').replace(/.*字をつける/, '[0,2000](0,1000,0)逐(1000,1000,0)字').replace(/(\\[.*\\])に\\n.*さん/, '$1に\\n$1さん') : undefined)"
             ), "lyrics.modify"
         )
         suspend fun shown(song: Song, lyric: String, romanized: String, translation: String = ""): List<Pair<String, String?>> {
@@ -225,6 +225,10 @@ internal class ModHooksTest : ModPlayerCase() {
         assertFalse(core.lyrics.load(file("戊"), null).isSynced, "删掉一行也不会有时间")
         assertEquals(listOf("時間あり" to null), shown(file("己"), "時間をつける", ""))
         assertTrue(core.lyrics.load(file("己"), null).isSynced, "模组自己给了时间")
+        assertEquals(listOf("逐字" to null), shown(file("庚"), "字をつける", ""))
+        assertTrue(core.lyrics.load(file("庚"), null).isSynced, "行的时间没变，但给了逐字时间")
+        assertEquals(listOf("いち" to null, "に" to null, "さん" to null), shown(file("辛"), "いち\nに\nさん", ""))
+        assertTrue(core.lyrics.load(file("辛"), null).isSynced, "把一行挪到了另一行的时间")
         assertEquals(
             listOf("青い空を見上げて" to null, "君の声が聞こえる" to "Kimi no koe ga kikoeru"),
             shown(file("丁"), "[500,300](500,300,0)削除\n[1000,8000](1000,8000,0)青い空を見上げて\n[5000,2000](5000,2000,0)君の声が聞こえる", "kimi no koe ga kikoeru")
