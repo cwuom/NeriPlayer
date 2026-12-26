@@ -16,7 +16,8 @@ val appleSharedTests = registerSharedSources("AppleSharedTest", "shared-tests.tx
 kotlin {
     compilerOptions {
         optIn.addAll("kotlin.time.ExperimentalTime", "kotlinx.serialization.ExperimentalSerializationApi")
-        freeCompilerArgs.addAll("-Xexpect-actual-classes")
+        // 共用的安卓源码里有 val _ = 和 @IgnorableReturnValue，打开检查后才认识这些写法
+        freeCompilerArgs.addAll("-Xexpect-actual-classes", "-Xreturn-value-checker=check")
     }
 
     jvm {

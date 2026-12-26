@@ -113,7 +113,7 @@ internal object SyncCompactWire {
     }
 
     private fun originalLength(input: ByteArrayInputStream, wire: Int, maximum: Int): Int = when (wire) {
-        0 -> input.available().let { available -> readNumber(input, false); available - input.available() }
+        0 -> input.available().let { available -> val _ = readNumber(input, false); available - input.available() }
         1 -> 8
         2 -> size(input, maximum, false)
         5 -> 4

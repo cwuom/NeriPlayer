@@ -491,7 +491,7 @@ private class SyncArchiveTreeReader(
             readChildren(ref, readObject(ref), depth)
         } else {
             validateLeaf(ref)
-            readObject(ref)
+            val _ = readObject(ref)
             data.add(ref)
         }
     }

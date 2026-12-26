@@ -22,6 +22,7 @@ internal class SyncMutationVersionStore(private val encryptedPrefs: SharedPrefer
         }
     }
 
+    @IgnorableReturnValue
     fun bump(editor: SharedPreferences.Editor): Long {
         val nextVersion = encryptedPrefs.getLong(KEY_SYNC_MUTATION_VERSION, 0L) + 1L
         editor.putLong(KEY_SYNC_MUTATION_VERSION, nextVersion)
