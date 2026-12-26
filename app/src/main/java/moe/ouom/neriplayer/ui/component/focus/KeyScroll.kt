@@ -121,26 +121,6 @@ internal fun Modifier.keyScrollBelow(state: ScrollableState, page: FocusRequeste
     val scope = rememberCoroutineScope()
     val window = LocalWindowInfo.current
     val steps = remember(state, scope) { KeyScrollSteps(state, scope) { window.containerSize.height } }
-    return onKeyEvent { event ->
-        when {
-            event.type != KeyEventType.KeyDown -> false
-            event.key == Key.DirectionDown && !page.requestFocus() && state.canScrollForward -> true.also { steps.scroll(KeyScrollStep) }
-            event.key == Key.DirectionUp && state.canScrollBackward -> true.also { steps.scroll(-KeyScrollStep) }
-            else -> false
-        }
-    }
-}
-
-/**
- * 挂在页面上方那排按钮上，[page] 是下面的页面
- *
- * 页面里全是文字时没有能停的地方，焦点一直留在这排按钮上，也要能从这里把整页看完；往上先滚回开头，再离开
- */
-@Composable
-internal fun Modifier.keyScrollBelow(state: ScrollableState, page: FocusRequester): Modifier {
-    val scope = rememberCoroutineScope()
-    val window = LocalWindowInfo.current
-    val steps = remember(state, scope) { KeyScrollSteps(state, scope) { window.containerSize.height } }
     fun step(can: Boolean, screens: Float): Boolean = can.also { if (it) steps.scroll(screens) }
     return onKeyEvent { event ->
         when {
