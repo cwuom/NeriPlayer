@@ -23,10 +23,12 @@ import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownlo
 import moe.ouom.neriplayer.core.download.storage.operation.rootKeyForResolvedRoot
 import moe.ouom.neriplayer.core.download.storage.recovery.*
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotCacheStore
-import moe.ouom.neriplayer.core.download.storage.snapshot.isNameOnlyPreview
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+
+/** 扫描时又有更新抢先，最多再扫这么多遍 */
+private const val SUPERSEDED_SCAN_RETRIES = 2
 
 internal class ManagedDownloadStorageSnapshotBuilder(
     private val snapshotBuildLock: Any,
@@ -37,8 +39,8 @@ internal class ManagedDownloadStorageSnapshotBuilder(
     private val temporaryRoot: ManagedDownloadStorageTemporaryRoot,
     private val snapshotIndex: ManagedDownloadSnapshotIndex
 ) {
-    /** 当前索引还是预览时用来比对的信息，受 [snapshotBuildLock] 保护，发布完整索引后就丢掉 */
-    private var carriedMetadata = SoftReference<Pair<String, SnapshotMetadata>>(null)
+    /** 上次扫完却没发布的信息，给下一次扫描比对用，受 [snapshotBuildLock] 保护 */
+    private var carriedMetadata = SoftReference<CarriedMetadata>(null)
 
     internal suspend fun buildDownloadLibrarySnapshot(
         context: Context,
@@ -133,16 +135,24 @@ internal class ManagedDownloadStorageSnapshotBuilder(
             directoryAccess.resolveRootBlocking(context)
             snapshotCacheStore.cachedSnapshot(context, restorePersisted = false)?.let { return it }
         }
-        return rebuildDownloadLibrarySnapshotBlocking(
+        var scan = rebuildDownloadLibrarySnapshotBlocking(
             context, forceRefresh, includeMetadataLessAudioForLegacyUpgrade
         )
+        // 启动时放歌也会更新索引，整库扫描就作废了，只剩预览；信息文件已经读过，马上重扫一遍很快
+        var retries = SUPERSEDED_SCAN_RETRIES
+        while (scan.superseded && retries-- > 0) {
+            scan = rebuildDownloadLibrarySnapshotBlocking(
+                context, forceRefresh, includeMetadataLessAudioForLegacyUpgrade
+            )
+        }
+        return scan.snapshot
     }
 
     private fun rebuildDownloadLibrarySnapshotBlocking(
         context: Context,
         forceRefresh: Boolean,
         includeMetadataLessAudioForLegacyUpgrade: Boolean
-    ): DownloadLibrarySnapshot = synchronized(snapshotBuildLock) {
+    ): LibraryScan = synchronized(snapshotBuildLock) {
         val startedAtMs = System.currentTimeMillis()
         // 先确认配置目录仍可写, 避免权限失效时恢复旧索引并误认为目录正常
         val root = directoryAccess.resolveRootBlocking(context)
@@ -152,8 +162,9 @@ internal class ManagedDownloadStorageSnapshotBuilder(
             restorePersisted = true
         )
         val cachedSnapshot = captured.snapshot
+        val removalRevision = snapshotCacheStore.removalRevision
         if (!forceRefresh && !includeMetadataLessAudioForLegacyUpgrade) {
-            cachedSnapshot?.let { return@synchronized it }
+            cachedSnapshot?.let { return@synchronized LibraryScan(it) }
         }
 
         val libraryRefresh = treeDirectories.refreshDownloadLibraryEntries(context, root)
@@ -248,13 +259,18 @@ internal class ManagedDownloadStorageSnapshotBuilder(
             val publication = snapshotCacheStore.publishSnapshotIfUnchanged(
                 context, cacheKey, snapshot, expectedRevision = captured.revision
             )
-            carryMetadata(cacheKey, snapshotMetadata.takeUnless { publication.published })
+            carryMetadata(cacheKey, removalRevision, snapshotMetadata.takeUnless { publication.published })
             // 并发提交或删除优先于本轮扫描，不能把未发布的旧目录视图交给调用方
-            return@synchronized publication.snapshot
+            return@synchronized LibraryScan(
+                snapshot = publication.snapshot,
+                superseded = snapshot.rootEntriesComplete && !publication.snapshot.rootEntriesComplete &&
+                    removalRevision == snapshotCacheStore.removalRevision &&
+                    cacheKey == snapshotCacheStore.currentKey(context)
+            )
         }
-        // 这次的结果不发布，留给紧接着的预热扫描，免得同一批文件又读一遍
-        carryMetadata(cacheKey, snapshotMetadata.takeIf { cachedSnapshot.lacksMetadataFiles() })
-        return@synchronized snapshot
+        // 这次的结果不发布，留给紧接着的扫描，免得同一批文件又读一遍
+        carryMetadata(cacheKey, removalRevision, snapshotMetadata)
+        return@synchronized LibraryScan(snapshot)
     }
 
     private fun logRebuiltSnapshot(
@@ -279,40 +295,47 @@ internal class ManagedDownloadStorageSnapshotBuilder(
         val pendingMetadataByAudioName: Map<String, DownloadedAudioMetadata>
     )
 
-    /** [current] 是当前索引，[earlier] 是上次运行存下的或刚扫过还没发布的 */
-    private class ReusableMetadata(
-        private val current: SnapshotMetadata?,
-        private val earlier: SnapshotMetadata?
-    ) {
+    /** [superseded] 表示扫全了却被并发更新抢先，当前索引仍不完整 */
+    private class LibraryScan(val snapshot: DownloadLibrarySnapshot, val superseded: Boolean = false)
+
+    private class CarriedMetadata(
+        val cacheKey: String,
+        val removalRevision: Long,
+        val metadata: SnapshotMetadata
+    )
+
+    /** 一首歌的信息文件先看当前索引里有没有，再看刚扫过没发布的，最后才看上次运行存下的 */
+    private class ReusableMetadata(private val sources: Sequence<SnapshotMetadata>) {
         fun unchanged(audioName: String, entry: StoredEntry): DownloadedAudioMetadata? {
-            // 这次运行里写过的信息文件以当前索引为准，不能拿更早的内容盖回去
-            val source = current?.takeIf { audioName in it.entriesByAudioName } ?: earlier
-            val metadata = source?.metadataByAudioName?.get(audioName)
-            val cachedEntry = source?.entriesByAudioName?.get(audioName)
-            return metadata?.takeIf { canReuseCachedDownloadedMetadata(cachedEntry, entry, it) }
+            // 排在前面的更新，有记录就以它为准，对不上只能重读，不能拿更早的内容盖回去
+            val source = sources.firstOrNull { audioName in it.entriesByAudioName } ?: return null
+            val metadata = source.metadataByAudioName[audioName]
+            return metadata?.takeIf {
+                canReuseCachedDownloadedMetadata(source.entriesByAudioName[audioName], entry, it)
+            }
         }
     }
 
-    // 冷启动时当前索引只是预览，看不出信息文件变没变；拿上次存下的来比对，才不会每次启动都重读整库
     private fun reusableMetadata(
         context: Context,
         cacheKey: String,
         cachedSnapshot: DownloadLibrarySnapshot?
     ): ReusableMetadata {
-        val earlier = if (cachedSnapshot.lacksMetadataFiles()) {
-            carriedMetadata.get()?.takeIf { it.first == cacheKey }?.second
-                ?: snapshotCacheStore.readSavedSnapshot(context, cacheKey)?.toSnapshotMetadata()
-        } else {
-            null
+        val removalRevision = snapshotCacheStore.removalRevision
+        val current = cachedSnapshot?.toSnapshotMetadata()
+        val carried = carriedMetadata.get()
+            ?.takeIf { it.cacheKey == cacheKey && it.removalRevision == removalRevision }?.metadata
+        // 冷启动时当前索引只是预览，看不出信息文件变没变；和上次存下的比对，才不会每次启动都重读整库
+        val saved by lazy(LazyThreadSafetyMode.NONE) {
+            snapshotCacheStore.takeUnless { cachedSnapshot?.rootEntriesComplete == true }
+                ?.readSavedSnapshot(context, cacheKey)?.toSnapshotMetadata()
         }
-        return ReusableMetadata(cachedSnapshot?.toSnapshotMetadata(), earlier)
+        return ReusableMetadata(sequenceOf({ current }, { carried }, { saved }).mapNotNull { source -> source() })
     }
 
-    private fun carryMetadata(cacheKey: String, metadata: SnapshotMetadata?) {
-        carriedMetadata = SoftReference(metadata?.let { cacheKey to it })
+    private fun carryMetadata(cacheKey: String, removalRevision: Long, metadata: SnapshotMetadata?) {
+        carriedMetadata = SoftReference(metadata?.let { CarriedMetadata(cacheKey, removalRevision, it) })
     }
-
-    private fun DownloadLibrarySnapshot?.lacksMetadataFiles(): Boolean = this == null || isNameOnlyPreview()
 
     private fun DownloadLibrarySnapshot.toSnapshotMetadata() =
         SnapshotMetadata(metadataEntriesByAudioName, metadataByAudioName, pendingMetadataByAudioName)
@@ -442,7 +465,8 @@ internal fun canReuseCachedDownloadedMetadataImpl(
     return cachedMetadata != null &&
         cachedEntry != null &&
         cachedEntry.reference == currentEntry.reference &&
-        cachedEntry.sizeKnown && currentEntry.sizeKnown &&
+        // 有内容的信息文件不会是零字节，零和负数都是目录提供方不知道大小
+        currentEntry.sizeBytes > 0L &&
         cachedEntry.sizeBytes == currentEntry.sizeBytes &&
         cachedEntry.lastModifiedMs > 0L &&
         cachedEntry.lastModifiedMs == currentEntry.lastModifiedMs

@@ -14,6 +14,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.core.download.cleanup.ManagedDownloadArtifactPlanner
+import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
+import moe.ouom.neriplayer.core.download.storage.PENDING_METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.SNAPSHOT_CACHE_PERSIST_DEBOUNCE_MS
 import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.time.Duration.Companion.milliseconds
@@ -35,9 +37,9 @@ internal interface ManagedDownloadSnapshotPersistenceStore {
     suspend fun clear()
 }
 
-/** 启动时用文件名索引拼出的预览：有歌曲信息，但没有信息文件的大小和修改时间 */
-internal fun DownloadLibrarySnapshot.isNameOnlyPreview(): Boolean =
-    !rootEntriesComplete && metadataEntriesByAudioName.size < metadataByAudioName.size
+/** 下载还没收尾时的临时文件，删掉它们不影响已下载的歌 */
+private fun isTemporaryReference(reference: String): Boolean =
+    PENDING_METADATA_SUFFIX in reference || PENDING_AUDIO_WRITE_MARKER in reference
 
 internal class ManagedDownloadSnapshotCacheStore(
     private val scope: CoroutineScope,
@@ -103,6 +105,11 @@ internal class ManagedDownloadSnapshotCacheStore(
     }
 
     fun snapshotRevision(): Long = snapshotRevision
+
+    /** 删过歌或整份作废过就会变，在这之前扫到的内容不能再沿用 */
+    @Volatile
+    var removalRevision: Long = 0L
+        private set
 
     fun captureSnapshot(
         context: Context,
@@ -470,8 +477,11 @@ internal class ManagedDownloadSnapshotCacheStore(
                 references = deletedReferences
             )
             putSnapshotLocked(appContext, cacheKey, updatedSnapshot)
-            // 预览不会写进文件，文件里的索引还留着已删条目，只能整份清掉，等扫描完再存
-            if (updatedSnapshot.isNameOnlyPreview()) clearJobToStart = discardPersistedLocked(appContext)
+            if (!deletedReferences.all(::isTemporaryReference)) {
+                removalRevision += 1L
+                // 没列全的索引不会写进文件，文件里还留着已删条目，只能整份清掉，等扫描完再存
+                if (!updatedSnapshot.rootEntriesComplete) clearJobToStart = discardPersistedLocked(appContext)
+            }
             true
         }
         startSnapshotClear(clearJobToStart, appContext)
@@ -488,6 +498,7 @@ internal class ManagedDownloadSnapshotCacheStore(
 
     private fun invalidateLocked(appContext: Context?): Job? {
         replaceSnapshotLocked(null)
+        removalRevision += 1L
         return discardPersistedLocked(appContext)
     }
 
@@ -551,10 +562,10 @@ internal class ManagedDownloadSnapshotCacheStore(
                 snapshotPersistenceIoMutex.withLock {
                     val currentCache = synchronized(snapshotMutationLock) {
                         synchronized(snapshotPersistenceLock) {
-                            // 预览索引随时能重新生成，写进文件会盖掉存下的完整索引
+                            // 启动预览和没列全的扫描随时能重来，写进文件会盖掉存下的完整索引
                             snapshotCache
                                 ?.takeIf { it.key == expectedKey }
-                                ?.takeUnless { snapshotClearInFlight || it.snapshot.isNameOnlyPreview() }
+                                ?.takeIf { it.snapshot.rootEntriesComplete && !snapshotClearInFlight }
                         }
                     } ?: return@withLock
                     persistenceStoreProvider(appContext).persist(

@@ -55,6 +55,19 @@ class SharedSnapshotPersistenceTest {
     }
 
     @Test
+    fun `entries in another order are written again`() = runTest {
+        fun covers(vararg names: String) = snapshot("a").copy(
+            coverEntriesByName = names.associateWith { name -> StoredEntry(name, "/$name", "", null, 1L, 1L) }
+        )
+        store.persist("root-a", covers("x", "y"))
+
+        assertTrue(store.persist("root-a", covers("y", "x")))
+
+        assertEquals(2, file.writes)
+        assertEquals(listOf("y", "x"), store.restore("root-a")?.second?.coverEntriesByName?.keys?.toList())
+    }
+
+    @Test
     fun `a failed write is tried again`() = runTest {
         file.writable = false
         assertFalse(store.persist("root-a", snapshot("a")))

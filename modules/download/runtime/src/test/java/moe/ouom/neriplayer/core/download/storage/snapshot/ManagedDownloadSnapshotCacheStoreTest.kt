@@ -195,6 +195,38 @@ class ManagedDownloadSnapshotCacheStoreTest {
     }
 
     @Test
+    fun `a listing that failed or was cut short does not replace the saved index`() {
+        persisted = "root-a" to snapshot(audio())
+
+        cache.putSnapshot(context, "root-a", snapshot().copy(rootEntriesComplete = false))
+        cache.updateAfterStoredEntryWrite(context, audio(), SnapshotEntryBucket.AUDIO)
+        scope.testScheduler.advanceUntilIdle()
+        assertTrue(persistedKeys.isEmpty())
+
+        cache.putSnapshot(context, "root-a", snapshot())
+        scope.testScheduler.advanceUntilIdle()
+        assertEquals(listOf("root-a"), persistedKeys)
+    }
+
+    @Test
+    fun `removing leftovers of an unfinished download keeps the saved index`() {
+        persisted = "root-a" to snapshot(audio())
+        cache.putSnapshot(context, "root-a", snapshot(audio()).copy(rootEntriesComplete = false))
+        val removals = cache.removalRevision
+
+        cache.updateAfterDelete(
+            context,
+            setOf("/music/.tmp/new.flac.npmeta.pending.json", "content://library/document/new.npdl_pending.flac")
+        )
+
+        assertSame(persisted?.second, cache.readSavedSnapshot(context, "root-a"))
+        assertEquals(removals, cache.removalRevision)
+        cache.updateAfterDelete(context, setOf("/music/song.flac"))
+        assertNull(cache.readSavedSnapshot(context, "root-a"))
+        assertTrue(cache.removalRevision > removals)
+    }
+
+    @Test
     fun `a song deleted during the startup preview does not stay in the saved index`() {
         val preview = snapshot(audio(), metadata = DownloadedAudioMetadata(stableKey = "stable"))
             .copy(rootEntriesComplete = false)

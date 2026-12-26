@@ -5,6 +5,7 @@ import java.io.File
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.SnapshotEntryBucket.LYRIC
 import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
@@ -24,6 +25,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.spy
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -104,13 +107,71 @@ class StartupMetadataReuseTest {
     @Test
     fun `files of unknown size are always read again`() {
         val metadata = DownloadedAudioMetadata(stableKey = "a|netease|")
-        val known = StoredEntry("a.json", "content://a", "content://a", null, 0L, SAVED_AT_MS)
-        val unknown = known.copy(sizeKnown = false)
+        val known = StoredEntry("a.json", "content://a", "content://a", null, 42L, SAVED_AT_MS)
 
         assertTrue(canReuseCachedDownloadedMetadata(known, known, metadata))
-        assertFalse(canReuseCachedDownloadedMetadata(unknown, known, metadata))
-        assertFalse(canReuseCachedDownloadedMetadata(known, unknown, metadata))
-        assertFalse(canReuseCachedDownloadedMetadata(unknown, unknown, metadata))
+        listOf(known.copy(sizeBytes = 0L, sizeKnown = false), known.copy(sizeBytes = 0L), known.copy(sizeBytes = -1L))
+            .forEach { unknown -> assertFalse(canReuseCachedDownloadedMetadata(unknown, unknown, metadata)) }
+    }
+
+    @Test
+    fun `a scan overtaken by another update runs again instead of leaving the preview`() = runBlocking {
+        storeSong("a", artist = "Old A")
+        restartWithPreview()
+        storeSong("new", artist = "New B")
+        val cache = ManagedDownloadStorage.snapshotCacheStoreForTest()
+        val lyric = StoredEntry("a.lrc", "/lyrics/a.lrc", "/lyrics/a.lrc", null, 1L, 1L)
+
+        val snapshot = scanWhile(updates = 2) { cache.updateAfterStoredEntryWrite(context, lyric, LYRIC) }
+
+        assertTrue(snapshot.rootEntriesComplete)
+        assertEquals(setOf("a.mp3", "new.mp3"), snapshot.metadataByAudioName.keys)
+        assertEquals(snapshot, cache.peekSnapshot())
+    }
+
+    @Test
+    fun `a scan overtaken again and again gives up`() = runBlocking {
+        storeSong("a", artist = "Old A")
+        restartWithPreview()
+        val cache = ManagedDownloadStorage.snapshotCacheStoreForTest()
+        val lyric = StoredEntry("a.lrc", "/lyrics/a.lrc", "/lyrics/a.lrc", null, 1L, 1L)
+        var updates = 0
+
+        val snapshot = scanWhile(updates = Int.MAX_VALUE) {
+            updates++
+            cache.updateAfterStoredEntryWrite(context, lyric, LYRIC)
+        }
+
+        assertFalse(snapshot.rootEntriesComplete)
+        assertEquals(3, updates)
+    }
+
+    @Test
+    fun `what was scanned before a deletion is not used after it`() = runBlocking {
+        storeSong("a", artist = "Old A")
+        restartWithPreview()
+        val cache = ManagedDownloadStorage.snapshotCacheStoreForTest()
+
+        val snapshot = scanWhile(updates = 1) { cache.updateAfterDelete(context, setOf("/other/b.mp3")) }
+        rewriteUnnoticed("a", artist = "New A")
+
+        assertFalse(snapshot.rootEntriesComplete)
+        assertEquals("New A", scan().artistOf("a"))
+    }
+
+    @Test
+    fun `songs missing from a listing that was cut short still match the saved index`() = runBlocking {
+        storeSong("a", artist = "Old A")
+        storeSong("b", artist = "Old B")
+        val saved = scan()
+        assertTrue(ManagedDownloadSnapshotRoomStore(context).persist(rootKey(), saved))
+        val onlyA = saved.metadataByAudioName.filterKeys { it == "a.mp3" }
+        ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
+            context, rootKey(), preview(saved, listOf(saved.metadataEntriesByAudioName.getValue("a.mp3")), onlyA)
+        )
+        rewriteUnnoticed("b", artist = "New B")
+
+        assertEquals("Old B", scan().artistOf("b"))
     }
 
     @Test
@@ -221,6 +282,26 @@ class StartupMetadataReuseTest {
             forceRefresh = true,
             includeMetadataLessAudioForLegacyUpgrade = includeMetadataLess
         )
+
+    /** 每次刚列完目录就先执行 [update]，前 [updates] 次扫描都会被它抢先 */
+    private fun scanWhile(updates: Int, update: () -> Unit): DownloadLibrarySnapshot {
+        val root = ManagedDownloadStorage.rootResolverForTest().createDefaultRoot(context)
+        val directories = spy(ManagedDownloadStorage.treeDirectoriesForTest())
+        var left = updates
+        doAnswer { listing -> listing.callRealMethod().also { if (left-- > 0) update() } }
+            .`when`(directories).refreshDownloadLibraryEntries(context, root)
+        return ManagedDownloadStorageSnapshotBuilder(
+            snapshotBuildLock = Any(),
+            snapshotCacheStore = ManagedDownloadStorage.snapshotCacheStoreForTest(),
+            treeDirectories = directories,
+            directoryAccess = ManagedDownloadStorage.directoryAccessForTest(),
+            metadata = ManagedDownloadStorage.metadataForTest(),
+            temporaryRoot = ManagedDownloadStorageTemporaryRoot(
+                ManagedDownloadStorage.treeChildRegistryForTest(), directories
+            ),
+            snapshotIndex = ManagedDownloadSnapshotIndex
+        ).buildDownloadLibrarySnapshotBlocking(context, forceRefresh = true)
+    }
 
     private suspend fun rootKey(): String = ManagedDownloadStorage.currentSnapshotRootKey(context)
 

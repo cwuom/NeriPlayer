@@ -41,7 +41,8 @@ internal class SharedSnapshotPersistence(
 
         override suspend fun persist(cacheKey: String, snapshot: DownloadLibrarySnapshot): Boolean {
             val content = cacheKey to snapshot
-            if (synchronized(lock) { stored.get() } == content) return true
+            val known = synchronized(lock) { stored.get() }
+            if (known == content && known?.second?.entryOrder() == snapshot.entryOrder()) return true
             remember(null)
             return store.persist(cacheKey, snapshot).also { persisted -> if (persisted) remember(content) }
         }
@@ -56,3 +57,8 @@ internal class SharedSnapshotPersistence(
         }
     }
 }
+
+/** 好几份信息文件对得上同一首歌时取排在前面的，所以顺序变了也算内容变了 */
+private fun DownloadLibrarySnapshot.entryOrder(): List<List<String>> = listOf(
+    metadataEntriesByAudioName, metadataByAudioName, pendingMetadataByAudioName, coverEntriesByName, lyricEntriesByName
+).map { entries -> entries.keys.toList() }
