@@ -145,14 +145,14 @@ class LyricShareSheetComposeTest {
 
     @Test
     fun `export uses full original timeline instead of selected or converted sharing text`() {
-        var requestCode: Int? = null
+        var launchedCode: Int? = null
         var suggestedName: String? = null
         val registry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
-                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
             ) {
                 check(contract is ActivityResultContracts.CreateDocument)
-                requestCode = code
+                launchedCode = requestCode
                 suggestedName = input as String
             }
         }
@@ -175,14 +175,18 @@ class LyricShareSheetComposeTest {
         }
         val export = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
         export.assertIsDisplayed().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { launchedCode != null }
         composeRule.runOnIdle {
             assertTrue(suggestedName!!.endsWith(".lrc"))
-            registry.dispatchResult(requireNotNull(requestCode), null as Uri?)
+            val code = requireNotNull(launchedCode)
+            launchedCode = null
+            registry.dispatchResult(code, null as Uri?)
         }
         export.assertIsEnabled().performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { launchedCode != null }
         val output = File.createTempFile("synthetic-lyrics", ".lrc", context.cacheDir)
         try {
-            composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.fromFile(output)) }
+            composeRule.runOnIdle { registry.dispatchResult(requireNotNull(launchedCode), Uri.fromFile(output)) }
             composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
             assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
             assertEquals("[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
@@ -193,13 +197,13 @@ class LyricShareSheetComposeTest {
 
     @Test
     fun `hoisted export completes after activity recreation closes the conditional sheet`() {
-        var requestCode: Int? = null
+        var launchedCode: Int? = null
         val registry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
-                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
             ) {
                 check(contract is ActivityResultContracts.CreateDocument)
-                requestCode = code
+                launchedCode = requestCode
             }
         }
         val owner = object : ActivityResultRegistryOwner {
@@ -230,14 +234,14 @@ class LyricShareSheetComposeTest {
         composeRule.runOnIdle { requireNotNull(openSheet).invoke() }
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
             .assertIsDisplayed().performClick()
-        composeRule.runOnIdle { assertNotNull(requestCode) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { launchedCode != null }
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.waitForIdle()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
             .assertDoesNotExist()
         val output = File.createTempFile("restored-lyrics", ".lrc", context.cacheDir)
         try {
-            composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.fromFile(output)) }
+            composeRule.runOnIdle { registry.dispatchResult(requireNotNull(launchedCode), Uri.fromFile(output)) }
             composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
             assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
             assertEquals("[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
@@ -248,13 +252,13 @@ class LyricShareSheetComposeTest {
 
     @Test
     fun `failed export reports error without dismissing the sheet and allows retry`() {
-        var requestCode: Int? = null
+        var launchedCode: Int? = null
         val registry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
-                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
             ) {
                 check(contract is ActivityResultContracts.CreateDocument)
-                requestCode = code
+                launchedCode = requestCode
             }
         }
         val owner = object : ActivityResultRegistryOwner {
@@ -272,8 +276,9 @@ class LyricShareSheetComposeTest {
         }
         val export = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
         export.performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) { launchedCode != null }
         // Directory URI fails openOutputStream with IOException.
-        composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.fromFile(context.cacheDir)) }
+        composeRule.runOnIdle { registry.dispatchResult(requireNotNull(launchedCode), Uri.fromFile(context.cacheDir)) }
         composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
         assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_failed)), messages)
         assertEquals(0, dismissCount)
@@ -282,13 +287,13 @@ class LyricShareSheetComposeTest {
 
     @Test
     fun `recreation during an in-flight write still unlocks export and delivers the result`() {
-        var requestCode: Int? = null
+        var launchedCode: Int? = null
         val registry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
-                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
             ) {
                 check(contract is ActivityResultContracts.CreateDocument)
-                requestCode = code
+                launchedCode = requestCode
             }
         }
         val owner = object : ActivityResultRegistryOwner {
@@ -323,7 +328,8 @@ class LyricShareSheetComposeTest {
         composeRule.runOnIdle { requireNotNull(openSheet).invoke() }
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
             .assertIsDisplayed().performClick()
-        composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.parse("content://test/lrc")) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { launchedCode != null }
+        composeRule.runOnIdle { registry.dispatchResult(requireNotNull(launchedCode), Uri.parse("content://test/lrc")) }
         composeRule.waitUntil(timeoutMillis = 5_000) { writtenContent != null }
 
         // Recreate host while the slow write is still in progress.
@@ -341,13 +347,13 @@ class LyricShareSheetComposeTest {
 
     @Test
     fun `closing and reopening the share sheet during a write does not dismiss the new sheet`() {
-        var requestCode: Int? = null
+        var launchedCode: Int? = null
         val registry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
-                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
             ) {
                 check(contract is ActivityResultContracts.CreateDocument)
-                requestCode = code
+                launchedCode = requestCode
             }
         }
         val owner = object : ActivityResultRegistryOwner {
@@ -376,7 +382,8 @@ class LyricShareSheetComposeTest {
         }
         val export = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
         export.performClick()
-        composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.parse("content://test/lrc")) }
+        composeRule.waitUntil(timeoutMillis = 5_000) { launchedCode != null }
+        composeRule.runOnIdle { registry.dispatchResult(requireNotNull(launchedCode), Uri.parse("content://test/lrc")) }
         // Close the original share sheet and open a new session on the same song while writing.
         composeRule.runOnIdle { requireNotNull(setSheetOpen).invoke(false) }
         composeRule.waitForIdle()
@@ -392,13 +399,13 @@ class LyricShareSheetComposeTest {
 
     @Test
     fun `process death restoration reads large staged payload from cache and cleans up temp file`() {
-        var requestCode: Int? = null
+        var launchedCode: Int? = null
         val registry = object : ActivityResultRegistry() {
             override fun <I, O> onLaunch(
-                code: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
+                requestCode: Int, contract: ActivityResultContract<I, O>, input: I, options: ActivityOptionsCompat?
             ) {
                 check(contract is ActivityResultContracts.CreateDocument)
-                requestCode = code
+                launchedCode = requestCode
             }
         }
         val owner = object : ActivityResultRegistryOwner {
@@ -434,17 +441,17 @@ class LyricShareSheetComposeTest {
         composeRule.runOnIdle { requireNotNull(openSheet).invoke() }
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
             .assertIsDisplayed().performClick()
+        // Wait only for the picker launch; cache staging must already be complete by then.
+        composeRule.waitUntil(timeoutMillis = 10_000) { launchedCode != null }
         val stagedDir = File(context.cacheDir, "lyric_lrc_export")
-        composeRule.waitUntil(timeoutMillis = 10_000) {
-            stagedDir.listFiles()?.any { it.name.endsWith(".lrc") } == true
-        }
-        // Replace coordinator with a fresh instance before restore to simulate full process death.
+        assertTrue(stagedDir.listFiles()?.any { it.name.endsWith(".lrc") } == true)
+        // Replace coordinator with a fresh instance immediately to simulate process death.
         composeRule.runOnIdle { activeCoordinator = LyricLrcExportWriteCoordinator() }
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.waitForIdle()
         val output = File.createTempFile("large-restored-lyrics", ".lrc", context.cacheDir)
         try {
-            composeRule.runOnIdle { registry.dispatchResult(requireNotNull(requestCode), Uri.fromFile(output)) }
+            composeRule.runOnIdle { registry.dispatchResult(requireNotNull(launchedCode), Uri.fromFile(output)) }
             composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
             assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
             val saved = output.readText()
