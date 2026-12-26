@@ -81,9 +81,10 @@ class CachedLyricSearch(
         library: LyricLibrary,
         onRows: suspend (List<LyricIndexRow>) -> Unit
     ): Boolean {
+        val files = cache.files() ?: return false
         var everyLyric = true
         val stored = index.stamps()
-        val sources = library.storedLyrics() + cachedFiles()
+        val sources = library.storedLyrics() + files.map(::cachedFile)
         sources.filter { stored[it.key] != it.stamp }.sortedByDescending { it.stamp }.chunked(BATCH_SIZE).forEach { batch ->
             val rows = batch.mapNotNull { source ->
                 currentCoroutineContext().ensureActive()
@@ -115,8 +116,7 @@ class CachedLyricSearch(
         .distinctBy { it.key }
         .map { (key, song) -> Source(key, Long.MAX_VALUE, song::storedLyricTracks) }
 
-    private fun cachedFiles(): List<Source> =
-        cache.files().map { file -> Source(cache.keyOf(file), file.lastModified()) { cache.tracks(file) } }
+    private fun cachedFile(file: File): Source = Source(cache.keyOf(file), file.lastModified()) { cache.tracks(file) }
 
     /** 已经找到的歌。要显示的那句现读原来的歌词，读不到或对不上的就不要 */
     private inner class Hits(private val library: LyricLibrary, private val key: String) {

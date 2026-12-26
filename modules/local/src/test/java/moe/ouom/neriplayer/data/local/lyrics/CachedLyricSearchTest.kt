@@ -11,6 +11,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -201,6 +202,21 @@ class CachedLyricSearchTest {
         lyricsFile(7L).writeText(reply)
         assertEquals(listOf("纸船" to "常听"), search.find(songs, "漂过清晨"))
         assertTrue(search.search(songs, lyricSearchKey("漂过清晨")).last().complete)
+    }
+
+    @Test
+    fun `a directory that cannot be listed makes the search incomplete and keeps the index`() = runBlocking {
+        writeLyrics(7L, "纸船漂过清晨的河")
+        val songs = library(netease(7L, "纸船") to "常听")
+        search().find(songs, "漂过清晨")
+        try {
+            // Windows 和 root 用户不受这个权限限制，没法造出这种情况
+            assumeTrue(directory.setReadable(false) && directory.listFiles() == null)
+            assertFalse(search().search(songs, lyricSearchKey("没有这一句")).last().complete)
+        } finally {
+            directory.setReadable(true)
+        }
+        assertEquals(setOf("n:7"), indexedKeys("漂过清晨"))
     }
 
     @Test

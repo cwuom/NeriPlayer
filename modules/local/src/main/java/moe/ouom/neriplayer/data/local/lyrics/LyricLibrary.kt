@@ -92,7 +92,8 @@ internal class NeteaseLyricCache(private val directory: File) {
     /** 新写入或删除文件都会改变目录的修改时间 */
     fun revision(): Long = directory.lastModified()
 
-    fun files(): List<File> = directory.listFiles { file -> FILE_NAME.matches(file.name) }.orEmpty().asList()
+    /** 目录列不出来时为空，这和一首都没缓存过不是一回事 */
+    fun files(): List<File>? = directory.listFiles { file -> FILE_NAME.matches(file.name) }?.asList()
 
     fun keyOf(file: File): String = NETEASE_KEY_PREFIX + file.name.substring(FILE_PREFIX.length, file.name.length - FILE_SUFFIX.length)
 
