@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.bigscreen.component
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.ui.component.focus.keyScrollPastEnds
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 
 /** 面板里再往里走一步，返回时回到刚才按的那一行 */
@@ -55,10 +57,14 @@ internal fun BigStepped(steps: BigSteps, content: @Composable ColumnScope.() -> 
     if (step != null) return Box(Modifier.bigAppear(fromX = StepShift)) { step() }
     LaunchedEffect(steps) { steps.returnFocus() }
     Column(
-        modifier = (if (steps.returning) Modifier.bigAppear(fromX = -StepShift) else Modifier).verticalScroll(scroll),
+        modifier = (if (steps.returning) Modifier.bigAppear(fromX = -StepShift) else Modifier).keyScroll(scroll),
         verticalArrangement = Arrangement.spacedBy(4.dp),
         content = content
     )
 }
 
 private val StepShift = 28.dp
+
+/** 说明文字上停不了焦点，走到头了再按方向键就翻页面，后面的字才看得到 */
+@Composable
+internal fun Modifier.keyScroll(state: ScrollState): Modifier = keyScrollPastEnds(state).verticalScroll(state)

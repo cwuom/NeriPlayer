@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.bigscreen.settings
 
-import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember

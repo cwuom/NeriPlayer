@@ -45,6 +45,7 @@
     <string name="tv_phone_entry_scan">Conecta el móvil a la misma red Wi-Fi y escanea este código con la cámara</string>
     <string name="tv_phone_entry_sent">Enviado. Ya puedes cerrar esta página</string>
     <string name="tv_phone_entry_failed">No se pudo enviar. Vuelve al televisor y escanea el código otra vez</string>
+    <string name="tv_phone_entry_too_large">Este archivo es demasiado grande. El teléfono puede enviar hasta %1$d MB. Usa un enlace para archivos mayores</string>
     <string name="tv_on">Activado</string>
     <string name="tv_mod_use">Usar este mod</string>
     <string name="tv_mod_install">Instalar un mod</string>

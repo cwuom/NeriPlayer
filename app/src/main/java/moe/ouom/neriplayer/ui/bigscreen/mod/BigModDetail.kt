@@ -7,6 +7,7 @@ import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Update
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ internal fun BigModDetail(vm: ModsViewModel, modId: String) = OriginalAppText {
     LaunchedEffect(mod == null) { if (mod == null) panels.close() }
     if (mod == null) return@OriginalAppText
     LaunchedEffect(modId) { vm.loadSettings(modId) }
+    DisposableEffect(vm) { onDispose(vm::cancelLoading) }
     val steps = remember { BigSteps() }
     BigStepped(steps) {
         if (mod.manifest.description.isNotBlank()) BigModNote(mod.manifest.description)

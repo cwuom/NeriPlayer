@@ -124,7 +124,7 @@ function show() {
     form.append(label)
     return input
   }
-  const picker = page.file ? add(page.file, { type: 'file' }) : null
+  const picker = page.file ? add(page.file.label, { type: 'file' }) : null
   const inputs = page.fields.map(field => add(field.label, {
     name: field.key, type: field.secret ? 'password' : 'text', placeholder: field.hint, required: field.required
   }))
@@ -135,9 +135,13 @@ function show() {
     event.preventDefault()
     const file = picker && picker.files[0]
     if (picker && !file && inputs.every(input => !input.value.trim())) return picker.click()
+    if (file && (!file.size || file.size > page.file.max)) {
+      note.textContent = file.size ? page.file.tooLarge : page.file.empty
+      return
+    }
     button.disabled = true
     note.textContent = ''
-    const values = Object.fromEntries(inputs.map(input => [input.name, input.value.trim()]))
+    const values = Object.fromEntries(inputs.map(input => [input.name, input.type === 'password' ? input.value : input.value.trim()]))
     const nonce = crypto.getRandomValues(new Uint8Array(16))
     try {
       const answer = await fetch('/', { method: 'POST', body: seal(pack(values, file ? await read(file) : []), key, nonce) })

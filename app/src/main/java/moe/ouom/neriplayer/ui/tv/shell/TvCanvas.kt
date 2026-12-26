@@ -26,6 +26,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import moe.ouom.neriplayer.ui.bigscreen.component.BigKeySoundHost
 import moe.ouom.neriplayer.ui.bigscreen.component.BigKeyboardHost
 import moe.ouom.neriplayer.ui.bigscreen.component.BigPivotSpec
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSpace
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigSpace
 
 /** 电视界面统一按 540dp 高来画，不管电视上报的是什么密度，看到的大小都一样 */

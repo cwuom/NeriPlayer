@@ -92,12 +92,13 @@ class PhoneEntryServerTest {
         assertEquals("a form without a file has a small limit", 413, refusedOr { post(seal("{}", script)) })
         val received = CompletableFuture<PhoneEntry>()
         val withFile = PhoneEntryServer(
-            "/*PAGE*/null", PhoneEntryText("en", "Fill in", "Send", "Sent", "Failed"), PhoneEntryForm(fields, fileLabel = "Mod file"), isLan = { false }
+            "/*PAGE*/null", PhoneEntryText("en", "Fill in", "Send", "Sent", "Failed"), PhoneEntryForm(fields, PhoneEntryFile("Mod file", "Too large", "Empty")), isLan = { false }
         ) { received.complete(it) }
         withFile.start()
         try {
             val target = URI(withFile.address("127.0.0.1"))
-            assertTrue(target.toURL().readText().contains("\"file\":\"Mod file\""))
+            val page = target.toURL().readText()
+            assertTrue(page, page.contains("\"file\":{\"label\":\"Mod file\",\"max\":$MAX_FILE_BYTES,"))
             assertEquals(200, post(seal("{}", script, target.fragment.hexToBytes()!!), target))
             assertArrayEquals(script, received.get(5, TimeUnit.SECONDS).file)
         } finally {

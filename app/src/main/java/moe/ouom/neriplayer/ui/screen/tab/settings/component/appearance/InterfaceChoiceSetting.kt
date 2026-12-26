@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance
 
 import android.content.Context
+import androidx.annotation.StringRes
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Tv
 import androidx.compose.material3.ListItem

@@ -17,13 +17,17 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
 import moe.ouom.neriplayer.network.server.BoundedHttpServer
 
 /** 网页上的一个输入框 */
 internal class PhoneEntryField(val key: String, val label: String, val hint: String, val secret: Boolean, val required: Boolean)
 
-/** 网页要收些什么；[fileLabel] 不为空时还能选一个文件 */
-internal class PhoneEntryForm(val fields: List<PhoneEntryField>, val fileLabel: String? = null)
+/** 能选的文件。太大或是空的，网页当场就说，不用传完才知道 */
+internal class PhoneEntryFile(val label: String, val tooLarge: String, val empty: String)
+
+/** 网页要收些什么；[file] 不为空时还能选一个文件 */
+internal class PhoneEntryForm(val fields: List<PhoneEntryField>, val file: PhoneEntryFile? = null)
 
 /** 手机发来的内容。没选文件时 [file] 为空 */
 internal class PhoneEntry(val values: Map<String, String>, val file: ByteArray?)
@@ -43,7 +47,7 @@ internal class PhoneEntryServer(
     private val form: PhoneEntryForm,
     private val isLan: (InetAddress) -> Boolean,
     private val onEntered: (PhoneEntry) -> Unit
-) : BoundedHttpServer(ANY, FREE_PORT, MAX_CONNECTIONS, if (form.fileLabel == null) DEADLINE_MILLIS else FILE_DEADLINE_MILLIS, "tv-phone-entry") {
+) : BoundedHttpServer(ANY, FREE_PORT, MAX_CONNECTIONS, if (form.file == null) DEADLINE_MILLIS else FILE_DEADLINE_MILLIS, "tv-phone-entry") {
     private val key = ByteArray(KEY_BYTES).also(SecureRandom()::nextBytes)
     private val page = template.replace(PLACE, pageData(text, form)).toByteArray()
 
@@ -69,7 +73,7 @@ internal class PhoneEntryServer(
 
     private fun enter(session: IHTTPSession): Response {
         val size = session.headers["content-length"]?.toIntOrNull() ?: return answer(Response.Status.LENGTH_REQUIRED)
-        if (size !in 1..(if (form.fileLabel == null) MAX_BODY_BYTES else MAX_FILE_BYTES)) return answer(Response.Status.PAYLOAD_TOO_LARGE)
+        if (size !in 1..(if (form.file == null) MAX_BODY_BYTES else MAX_BODY_BYTES + MAX_FILE_BYTES)) return answer(Response.Status.PAYLOAD_TOO_LARGE)
         val body = ByteArray(size).also { DataInputStream(session.inputStream).readFully(it) }
         val entry = PhoneEntryCipher.open(body, key)?.let(::read) ?: return answer(Response.Status.FORBIDDEN)
         return Entered { onEntered(entry) }
@@ -83,7 +87,7 @@ internal class PhoneEntryServer(
             val sent = Json.parseToJsonElement(message.decodeToString(Int.SIZE_BYTES, end)).jsonObject
             PhoneEntry(
                 values = form.fields.associate { it.key to sent[it.key]?.jsonPrimitive?.contentOrNull.orEmpty() },
-                file = if (form.fileLabel == null || end == message.size) null else message.copyOfRange(end, message.size)
+                file = if (form.file == null || end == message.size) null else message.copyOfRange(end, message.size)
             )
         }
     } catch (_: SerializationException) {
@@ -113,10 +117,12 @@ internal class PhoneEntryServer(
 
         /** 手机慢慢传一个几兆的文件要久一点 */
         const val FILE_DEADLINE_MILLIS = 90_000L
-        const val MAX_FILE_BYTES = 8 * 1024 * 1024
         const val PLACE = "/*PAGE*/null"
     }
 }
+
+/** 从手机发的文件最大多少，文字另算。网页要自己加密，再大手机就慢得像卡住了 */
+internal const val MAX_FILE_BYTES = 8 * 1024 * 1024
 
 /** 写进脚本里的数据，尖括号要转义，不能提前结束脚本标签 */
 internal fun pageData(text: PhoneEntryText, form: PhoneEntryForm): String {
@@ -126,7 +132,14 @@ internal fun pageData(text: PhoneEntryText, form: PhoneEntryForm): String {
         put("send", text.send)
         put("sent", text.sent)
         put("failed", text.failed)
-        form.fileLabel?.let { put("file", it) }
+        form.file?.let {
+            putJsonObject("file") {
+                put("label", it.label)
+                put("max", MAX_FILE_BYTES)
+                put("tooLarge", it.tooLarge)
+                put("empty", it.empty)
+            }
+        }
         putJsonArray("fields") {
             form.fields.forEach { field ->
                 addJsonObject {

@@ -55,6 +55,7 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelState
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSteadyFrame
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigSpace
 import moe.ouom.neriplayer.ui.bigscreen.component.bigAppear
+import moe.ouom.neriplayer.ui.bigscreen.mod.BigModPages
 import moe.ouom.neriplayer.ui.bigscreen.player.BigPlayerLyrics
 import moe.ouom.neriplayer.ui.bigscreen.player.BigQueuePanel
 import moe.ouom.neriplayer.ui.bigscreen.player.rememberBigLyrics
@@ -108,6 +109,7 @@ internal fun CarApp(
         view = CarView.Lyrics
         state.nowPlaying.show = false
     }
+    BigModPages(environment) { view = CarView.Pages }
     NowPlayingPresentationEffects(
         nowPlayingShown = { view == CarView.Lyrics },
         lifecycleResumed = state.lifecycleResumed,

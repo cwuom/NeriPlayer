@@ -45,6 +45,7 @@
     <string name="tv_phone_entry_scan">휴대전화를 같은 Wi-Fi에 연결하고 카메라로 이 코드를 스캔하세요</string>
     <string name="tv_phone_entry_sent">보냈습니다. 이제 이 페이지를 닫아도 됩니다</string>
     <string name="tv_phone_entry_failed">보내지 못했습니다. TV로 돌아가 코드를 다시 스캔하세요</string>
+    <string name="tv_phone_entry_too_large">파일이 너무 큽니다. 휴대폰에서는 최대 %1$d MB까지 보낼 수 있습니다. 더 큰 파일은 링크를 사용하세요</string>
     <string name="tv_on">켜짐</string>
     <string name="tv_mod_use">이 모드 사용</string>
     <string name="tv_mod_install">모드 설치</string>

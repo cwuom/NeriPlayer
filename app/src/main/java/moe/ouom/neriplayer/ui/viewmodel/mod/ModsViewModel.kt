@@ -6,6 +6,7 @@ import androidx.lifecycle.viewModelScope
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -29,6 +30,7 @@ import moe.ouom.neriplayer.mod.pack.ModPackage
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.LxMode
 import moe.ouom.neriplayer.ui.i18n.UiText
+import moe.ouom.neriplayer.ui.screen.mod.defaultModGrants
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 
 /** 模组管理页的全部操作 */
@@ -48,6 +50,7 @@ internal class ModsViewModel(
 
     private val mutableSettings = MutableStateFlow<Map<String, JsonPrimitive>>(emptyMap())
     private var settingsOwner: String? = null
+    private var loading: Job? = null
     private var settingsJob: Job? = null
 
     /** 当前打开的模组的设置值 */
@@ -67,16 +70,19 @@ internal class ModsViewModel(
         }
     }
 
-    fun openFile(uri: Uri) = load { manager.inspect(loader.fromFile(uri)) }
+    fun openFile(uri: Uri) = load { inspect { loader.fromFile(uri) } }
 
     /** 手机发到电视上的内容，已经整个在内存里 */
-    fun openBytes(content: ByteArray) = load { manager.inspect(withContext(Dispatchers.Default) { ModScriptLoader.read(content.inputStream()) }) }
+    fun openBytes(content: ByteArray) = load { inspect { ModScriptLoader.read(content.inputStream()) } }
 
-    fun openUrl(address: String) = load { manager.inspect(loader.fromUrl(address)) }
+    fun openUrl(address: String) = load { inspect { loader.fromUrl(address) } }
+
+    /** 模组包里的说明和各种语言的文字都要读一遍，包大时会卡住界面，放到后台 */
+    private suspend fun inspect(read: suspend () -> ModPackage): ModInstallPreview = withContext(Dispatchers.Default) { manager.inspect(read()) }
 
     /** 更新走和安装一样的确认页，新增的权限和主机在那里标出来 */
     fun checkUpdate(mod: InstalledMod) = load {
-        val found = manager.inspect(loader.fromUrl(mod.manifest.updateUrl))
+        val found = inspect { loader.fromUrl(mod.manifest.updateUrl) }
         when {
             found.manifest.id != mod.id -> throw IOException("the update belongs to ${found.manifest.id}")
             found.isUnchanged -> null.also { messageQueue.send(feedbackText(CoreCommonR.string.mod_update_none)) }
@@ -92,6 +98,8 @@ internal class ModsViewModel(
         mutablePreview.value = null
         busy {
             val mod = manager.install(preview, grants)
+            // 没有新权限的更新沿用原来的授权，用户这次自己勾上的要另外记下
+            (grants - defaultModGrants(preview)).filterNot(mod::isGranted).forEach { manager.setGranted(mod.id, it, true) }
             val outcome = if (mod.halt == null) CoreCommonR.string.mod_installed else CoreCommonR.string.mod_installed_with_error
             messageQueue.send(feedbackText(outcome, mod.manifest.name))
         }
@@ -112,12 +120,20 @@ internal class ModsViewModel(
 
     fun setAssisted(modId: String, assisted: Boolean) = manager.setAssisted(modId, assisted)
 
-    fun uninstall(modId: String) = busy { manager.uninstall(modId) }
+    /** 正在下载更新时也要能卸载，先停下那边 */
+    fun uninstall(modId: String) {
+        viewModelScope.launch {
+            loading?.cancelAndJoin()
+            busy { manager.uninstall(modId) }
+        }
+    }
 
     /** 放弃对自带模组源码的修改 */
-    fun restore(mod: InstalledMod) = busy {
-        manager.restore(mod.id)
-        messageQueue.send(feedbackText(CoreCommonR.string.mod_restored, manager.find(mod.id)?.manifest?.name ?: mod.manifest.name))
+    fun restore(mod: InstalledMod) {
+        busy {
+            manager.restore(mod.id)
+            messageQueue.send(feedbackText(CoreCommonR.string.mod_restored, manager.find(mod.id)?.manifest?.name ?: mod.manifest.name))
+        }
     }
 
     /** 很快换到另一个模组时，前一个的设置不能晚到后盖住后一个的 */
@@ -144,13 +160,19 @@ internal class ModsViewModel(
         }
     }
 
-    private fun load(read: suspend () -> ModInstallPreview?) = busy {
-        read()?.let { mutablePreview.value = it }
+    /** 不想等了。已经读好、等着确认的不受影响 */
+    fun cancelLoading() {
+        loading?.cancel()
     }
 
-    private fun busy(action: suspend () -> Unit) {
-        if (!mutableBusy.compareAndSet(expect = false, update = true)) return
-        viewModelScope.launch {
+    private fun load(read: suspend () -> ModInstallPreview?) {
+        loading = busy { read()?.let { mutablePreview.value = it } } ?: return
+    }
+
+    /** 上一件事还没做完时不做，返回空 */
+    private fun busy(action: suspend () -> Unit): Job? {
+        if (!mutableBusy.compareAndSet(expect = false, update = true)) return null
+        return viewModelScope.launch {
             try {
                 action()
             } catch (error: IOException) {

@@ -67,7 +67,7 @@ internal fun BigPhoneEntry(form: PhoneEntryForm, onBack: () -> Unit, onEntered: 
     val context = LocalContext.current
     val text = PhoneEntryText(
         language = context.resources.configuration.locales[0].toLanguageTag(),
-        title = stringResource(if (form.fileLabel == null) AppR.string.tv_phone_entry else AppR.string.tv_phone_file),
+        title = stringResource(if (form.file == null) AppR.string.tv_phone_entry else AppR.string.tv_phone_file),
         send = stringResource(CoreCommonR.string.action_send),
         sent = stringResource(AppR.string.tv_phone_entry_sent),
         failed = stringResource(AppR.string.tv_phone_entry_failed)

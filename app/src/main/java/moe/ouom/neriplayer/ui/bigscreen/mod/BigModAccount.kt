@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.mod.manifest.ModLoginField
 import moe.ouom.neriplayer.mod.manifest.ModLoginSpec
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.ui.bigscreen.component.BigBackHandler
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
 import moe.ouom.neriplayer.ui.bigscreen.component.BigForm
 import moe.ouom.neriplayer.ui.bigscreen.component.BigFormField
@@ -55,7 +56,20 @@ import moe.ouom.neriplayer.ui.viewmodel.mod.ModLoginViewModel
 /** 模组音源的账号：登录、退出，和要不要把收藏、听过的歌告诉平台 */
 @Composable
 internal fun BigModAccount(mod: InstalledMod, steps: BigSteps) {
-    if (mod.contributions.source?.login == null) return
+    if (mod.contributions.source?.login != null) BigModSignIn(mod, steps)
+    // 不用登录的音源也可以收下喜欢的歌和听过的歌
+    modSyncs(mod).forEach { sync ->
+        val look = ModSyncLook.of(sync)
+        val on = sync.chosenIn(mod)
+        BigOptionRow(
+            stringResource(look.title), summary = stringResource(look.about), icon = look.icon, switched = on,
+            onClick = { AppContainer.mods.manager.setSynced(mod.id, sync, !on) }
+        )
+    }
+}
+
+@Composable
+private fun BigModSignIn(mod: InstalledMod, steps: BigSteps) {
     val vm: ModLoginViewModel = viewModel { ModLoginViewModel() }
     val logout = rememberLogout(mod, vm)
     val allowed = mod.isGranted(ModPermission.Account)
@@ -65,14 +79,6 @@ internal fun BigModAccount(mod: InstalledMod, steps: BigSteps) {
         modifier = steps.mark("login"), onClick = { steps.open("login") { BigModLogin(mod, vm, steps::back) } }
     )
     if (mod.accountName != null) BigOptionRow(stringResource(CoreCommonR.string.mod_logout), icon = Icons.AutoMirrored.Rounded.Logout, onClick = logout)
-    modSyncs(mod).forEach { sync ->
-        val look = ModSyncLook.of(sync)
-        val on = sync.chosenIn(mod)
-        BigOptionRow(
-            stringResource(look.title), summary = stringResource(look.about), icon = look.icon, switched = on,
-            onClick = { AppContainer.mods.manager.setSynced(mod.id, sync, !on) }
-        )
-    }
 }
 
 /** 电视旁边就有手机，扫码最方便，排在第一个 */
@@ -89,7 +95,14 @@ private val ModLoginWay.icon: ImageVector
 private fun BigModLogin(mod: InstalledMod, vm: ModLoginViewModel, onDone: () -> Unit) {
     val login = mod.contributions.source?.login ?: return
     val ways = remember(login) { bigModLoginWays(login) }
-    var chosen by remember { mutableStateOf(ways.singleOrNull { it != ModLoginWay.Web }) }
+    // 只有一种办法时直接进去；网页要先看说明再打开
+    val only = ways.singleOrNull()?.takeIf { it != ModLoginWay.Web }
+    var chosen by remember { mutableStateOf(only) }
+    val leaveWay = {
+        vm.reset()
+        chosen = null
+    }
+    BigBackHandler(enabled = chosen != null && only == null, onBack = leaveWay)
     val latest by vm.state.collectAsStateWithLifecycle()
     val state = latest.takeIf { it.modId == mod.id } ?: ModLoginViewModel.State()
     DisposableEffect(vm) { onDispose { vm.reset() } }
@@ -97,7 +110,7 @@ private fun BigModLogin(mod: InstalledMod, vm: ModLoginViewModel, onDone: () -> 
     val openWeb = rememberWebLogin(mod, login.web, vm)
     when (chosen) {
         ModLoginWay.Form -> BigModLoginForm(mod, login, state, vm)
-        ModLoginWay.Code -> BigModLoginCode(mod, state, vm, onDone)
+        ModLoginWay.Code -> BigModLoginCode(mod, state, vm, onBack = if (only == null) leaveWay else onDone)
         else -> BigStepColumn {
             BigModNote(stringResource(CoreCommonR.string.mod_login_notice_session, mod.manifest.name), warning = true)
             if (login.hint.isNotBlank()) BigModNote(login.hint)

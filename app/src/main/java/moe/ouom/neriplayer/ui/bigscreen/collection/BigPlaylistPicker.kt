@@ -32,13 +32,13 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 菜单里的一行，点开后选要加进哪个歌单 */
 @Composable
-internal fun BigAddToPlaylistRow(song: SongItem, tv: BigEnvironment, panels: BigPanelState) {
+internal fun BigAddToPlaylistRow(song: SongItem, screen: BigEnvironment, panels: BigPanelState) {
     val title = stringResource(CoreCommonR.string.playlist_add_to)
     BigOptionRow(title, icon = Icons.AutoMirrored.Rounded.PlaylistAdd, onClick = { panels.show(title) { BigPlaylistPicker(song, screen, panels) } })
 }
 
 @Composable
-private fun ColumnScope.BigPlaylistPicker(song: SongItem, tv: BigEnvironment, panels: BigPanelState) {
+private fun ColumnScope.BigPlaylistPicker(song: SongItem, screen: BigEnvironment, panels: BigPanelState) {
     val scope = rememberStorageSafeScope()
     val repo = remember(screen.context) { LocalPlaylistRepository.getInstance(screen.context) }
     val saved by repo.playlists.collectAsStateWithLifecycle()

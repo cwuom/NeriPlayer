@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelState
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigAmbience
 import moe.ouom.neriplayer.ui.bigscreen.component.inertWhile
 import moe.ouom.neriplayer.ui.bigscreen.component.opensItemMenu
+import moe.ouom.neriplayer.ui.bigscreen.mod.BigModPages
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigAppState
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigMessages
@@ -86,6 +87,7 @@ internal fun TvApp(
         panels.close()
         navigator.select(bigSectionOf(route))
     }
+    BigModPages(environment) { state.nowPlaying.show = false }
     NowPlayingPresentationEffects(
         nowPlayingShown = { state.nowPlaying.show },
         lifecycleResumed = state.lifecycleResumed,

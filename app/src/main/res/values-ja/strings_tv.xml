@@ -45,6 +45,7 @@
     <string name="tv_phone_entry_scan">スマートフォンを同じ Wi-Fi につなぎ、カメラでこのコードを読み取ってください</string>
     <string name="tv_phone_entry_sent">送信しました。このページは閉じてかまいません</string>
     <string name="tv_phone_entry_failed">送信できませんでした。テレビに戻ってもう一度コードを読み取ってください</string>
+    <string name="tv_phone_entry_too_large">ファイルが大きすぎます。スマートフォンから送れるのは %1$d MB までです。それより大きい場合はリンクを使ってください</string>
     <string name="tv_on">オン</string>
     <string name="tv_mod_use">このモジュールを使う</string>
     <string name="tv_mod_install">モジュールをインストール</string>

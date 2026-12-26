@@ -45,6 +45,7 @@
     <string name="tv_phone_entry_scan">Telefonunuzu aynı Wi-Fi ağına bağlayın ve bu kodu kamerayla tarayın</string>
     <string name="tv_phone_entry_sent">Gönderildi. Bu sayfayı kapatabilirsiniz</string>
     <string name="tv_phone_entry_failed">Gönderilemedi. TV’ye dönüp kodu yeniden tarayın</string>
+    <string name="tv_phone_entry_too_large">Bu dosya çok büyük. Telefon en fazla %1$d MB gönderebilir. Daha büyük dosyalar için bağlantı kullanın</string>
     <string name="tv_on">Açık</string>
     <string name="tv_mod_use">Bu modu kullan</string>
     <string name="tv_mod_install">Mod yükle</string>

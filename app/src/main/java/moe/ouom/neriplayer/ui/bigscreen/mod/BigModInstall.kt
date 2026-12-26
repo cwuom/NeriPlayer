@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.FolderOpen
@@ -43,6 +42,7 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigFormField
 import moe.ouom.neriplayer.ui.bigscreen.component.BigFormFile
 import moe.ouom.neriplayer.ui.bigscreen.component.BigOptionRow
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSurfaceDefaults
+import moe.ouom.neriplayer.ui.bigscreen.component.keyScroll
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
 import moe.ouom.neriplayer.ui.screen.mod.ModPermissionGroups
@@ -62,6 +62,8 @@ private const val ConfirmGuardMillis = 1_000L
 internal fun BigModInstall(vm: ModsViewModel, address: String = "") = OriginalAppText {
     val busy by vm.busy.collectAsStateWithLifecycle()
     val pick = rememberBigModPicker(vm)
+    // 退出去就是不装了，读好的不能再跳出来盖住别的面板
+    DisposableEffect(vm) { onDispose(vm::cancelLoading) }
     BigForm(
         fields = remember(address) {
             listOf(BigFormField(Address, CoreCommonR.string.mod_install_url, address, KeyboardType.Uri, hint = "https://"))
@@ -74,7 +76,7 @@ internal fun BigModInstall(vm: ModsViewModel, address: String = "") = OriginalAp
             if (pick != null) BigOptionRow(
                 stringResource(CoreCommonR.string.mod_install_file), icon = Icons.Rounded.FolderOpen, enabled = !busy, onClick = pick
             )
-        }, onPicked = vm::openBytes)
+        }, empty = stringResource(CoreCommonR.string.mod_problem_header), onPicked = vm::openBytes)
     ) { vm.openUrl(it.getValue(Address).trim()) }
 }
 
@@ -130,7 +132,7 @@ internal fun BigModConfirm(vm: ModsViewModel, preview: ModInstallPreview) = Orig
             )
             BigButton(stringResource(CoreCommonR.string.action_cancel), onClick = panels::close, modifier = Modifier.weight(1f))
         }
-        Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Column(Modifier.keyScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             BigModWarnings(preview)
             BigModPermissions(
                 preview.manifest, preview.manifest.networkHosts, granted = { it in grants }, isNew = { preview.isUpdate && it in preview.newPermissions }

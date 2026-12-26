@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionPage
 import moe.ouom.neriplayer.ui.bigscreen.home.BigHomePage
 import moe.ouom.neriplayer.ui.bigscreen.library.BigLibraryPage
+import moe.ouom.neriplayer.ui.bigscreen.mod.BigModPage
 import moe.ouom.neriplayer.ui.bigscreen.search.BigSearchPage
 import moe.ouom.neriplayer.ui.bigscreen.settings.BigSettingsPage
 
@@ -20,6 +21,7 @@ internal fun bigSectionOf(route: String): BigSection = when (route) {
 internal fun BigPageContent(page: BigPage, state: BigAppState, homeHeader: (@Composable () -> Unit)? = null) = when (page) {
     is BigPage.Root -> BigRootPage(page.section, state, homeHeader)
     is BigPage.Songs -> BigCollectionPage(page.collection)
+    is BigPage.Mod -> BigModPage(page.link)
 }
 
 @Composable

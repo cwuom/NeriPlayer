@@ -34,6 +34,8 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.bigscreen.phone.BigPhoneEntry
 import moe.ouom.neriplayer.ui.bigscreen.phone.PhoneEntryField
+import moe.ouom.neriplayer.ui.bigscreen.phone.MAX_FILE_BYTES
+import moe.ouom.neriplayer.ui.bigscreen.phone.PhoneEntryFile
 import moe.ouom.neriplayer.ui.bigscreen.phone.PhoneEntryForm
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 
@@ -51,8 +53,10 @@ internal class BigFormField(
 @Composable
 private fun BigFormField.text(): String = if (labelRes == 0) label else stringResource(labelRes)
 
-/** 这张表也可以换成从手机发一个文件来，收到后交给 [onPicked]。[others] 是排在前面的别的办法 */
-internal class BigFormFile(@param:StringRes val labelRes: Int, val others: @Composable () -> Unit = {}, val onPicked: (ByteArray) -> Unit)
+/** 这张表也可以换成从手机发一个文件来，收到后交给 [onPicked]。[others] 是排在前面的别的办法。选了个空文件时，手机上的网页会说 [empty] */
+internal class BigFormFile(
+    @param:StringRes val labelRes: Int, val empty: String, val others: @Composable () -> Unit = {}, val onPicked: (ByteArray) -> Unit
+)
 
 @Composable
 internal fun rememberBigFormValues(fields: List<BigFormField>): SnapshotStateMap<String, String> =
@@ -82,10 +86,11 @@ internal fun BigForm(
     val filled = { fields.all { !it.required || !values[it.key].isNullOrBlank() } }
     if (onPhone) return BigPhoneEntry(bigPhoneForm(fields, file), onBack = { onPhone = false }) { entered ->
         onPhone = false
-        // 手机上留空的不动，电视上原来填好的还在
-        entered.values.forEach { (key, value) -> if (value.isNotBlank()) values[key] = value }
+        // 手机上留空的不动，电视上原来填好的还在。这时不替用户提交，留空也可能是想清掉它
+        val kept = entered.values.any { (key, value) -> value.isEmpty() && !values[key].isNullOrEmpty() }
+        entered.values.forEach { (key, value) -> if (value.isNotEmpty()) values[key] = value }
         if (file != null && entered.file != null) return@BigPhoneEntry file.onPicked(entered.file)
-        if (filled()) onSubmit(values.toMap())
+        if (filled() && !kept) onSubmit(values.toMap())
     }
     val ready = !busy && filled()
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -117,12 +122,13 @@ internal fun BigForm(
 }
 
 private val FloatingKeyboardRoom = 300.dp
+private const val BytesPerMegabyte = 1024 * 1024
 
 /** 能选文件时，字可以不填 */
 @Composable
 private fun bigPhoneForm(fields: List<BigFormField>, file: BigFormFile?) = PhoneEntryForm(
     fields.map { PhoneEntryField(it.key, it.text(), it.hint, secret = it.type == KeyboardType.Password, required = it.required && file == null) },
-    fileLabel = file?.let { stringResource(it.labelRes) }
+    file = file?.let { PhoneEntryFile(stringResource(it.labelRes), stringResource(AppR.string.tv_phone_entry_too_large, MAX_FILE_BYTES / BytesPerMegabyte), it.empty) }
 )
 
 @Composable

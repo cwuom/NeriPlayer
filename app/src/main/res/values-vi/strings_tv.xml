@@ -45,6 +45,7 @@
     <string name="tv_phone_entry_scan">Kết nối điện thoại với cùng mạng Wi-Fi rồi quét mã này bằng camera</string>
     <string name="tv_phone_entry_sent">Đã gửi. Bạn có thể đóng trang này</string>
     <string name="tv_phone_entry_failed">Không gửi được. Hãy quay lại TV và quét mã lần nữa</string>
+    <string name="tv_phone_entry_too_large">Tệp này quá lớn. Điện thoại có thể gửi tối đa %1$d MB. Hãy dùng liên kết cho tệp lớn hơn</string>
     <string name="tv_on">Bật</string>
     <string name="tv_mod_use">Dùng mod này</string>
     <string name="tv_mod_install">Cài đặt mod</string>

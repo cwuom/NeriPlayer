@@ -45,6 +45,7 @@
     <string name="tv_phone_entry_scan">Hubungkan ponsel ke Wi-Fi yang sama, lalu pindai kode ini dengan kamera</string>
     <string name="tv_phone_entry_sent">Terkirim. Halaman ini boleh ditutup</string>
     <string name="tv_phone_entry_failed">Gagal mengirim. Kembali ke TV dan pindai lagi kodenya</string>
+    <string name="tv_phone_entry_too_large">File ini terlalu besar. Ponsel dapat mengirim hingga %1$d MB. Gunakan tautan untuk file yang lebih besar</string>
     <string name="tv_on">Aktif</string>
     <string name="tv_mod_use">Gunakan mod ini</string>
     <string name="tv_mod_install">Pasang mod</string>

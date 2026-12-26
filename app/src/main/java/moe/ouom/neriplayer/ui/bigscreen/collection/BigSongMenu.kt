@@ -44,7 +44,7 @@ import moe.ouom.neriplayer.util.format.formatDurationSec
 
 /** 长按一首歌弹出的操作 */
 @Composable
-internal fun ColumnScope.BigSongMenu(song: SongItem, tv: BigEnvironment) {
+internal fun ColumnScope.BigSongMenu(song: SongItem, screen: BigEnvironment) {
     val scope = rememberStorageSafeScope()
     val repo = remember(screen.context) { LocalPlaylistRepository.getInstance(screen.context) }
     val playlists by repo.playlists.collectAsStateWithLifecycle()

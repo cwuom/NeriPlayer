@@ -19,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.mod.ModPageLink
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 
 internal enum class BigSection(@StringRes val labelRes: Int, val icon: ImageVector) {
@@ -37,6 +38,11 @@ internal sealed interface BigPage {
 
     data class Songs(val collection: BigCollection) : BigPage {
         override val key get() = "songs:${collection.key}"
+    }
+
+    /** 模组自己画的一页 */
+    data class Mod(val link: ModPageLink) : BigPage {
+        override val key = "mod:${link.encode()}"
     }
 }
 

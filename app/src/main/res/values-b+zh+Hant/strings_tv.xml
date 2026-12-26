@@ -45,6 +45,7 @@
     <string name="tv_phone_entry_scan">手機連上同一個 Wi-Fi，用相機掃碼</string>
     <string name="tv_phone_entry_sent">已傳送，可以關掉這個網頁了</string>
     <string name="tv_phone_entry_failed">沒有傳送成功，請回到電視上重新掃碼</string>
+    <string name="tv_phone_entry_too_large">檔案太大了，從手機最多能傳 %1$d MB，更大的請填連結</string>
     <string name="tv_on">開</string>
     <string name="tv_mod_use">使用這個模組</string>
     <string name="tv_mod_install">安裝模組</string>

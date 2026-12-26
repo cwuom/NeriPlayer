@@ -16,7 +16,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -39,13 +41,13 @@ class CompactAlertContentTest {
 
     private var room by mutableStateOf(360.dp)
 
-    private fun show(width: Dp = 560.dp, body: @Composable () -> Unit) = rule.setContent {
+    private fun show(width: Dp = 560.dp, icon: (@Composable () -> Unit)? = null, buttons: Dp = 40.dp, body: @Composable () -> Unit) = rule.setContent {
         MaterialTheme {
             Box(Modifier.width(width).heightIn(max = room).testTag("dialog")) {
                 CompactAlertContent(
-                    icon = null, title = { Text("Loud", Modifier.testTag("title")) }, text = { Box(Modifier.testTag("body")) { body() } },
+                    icon = icon, title = { Text("Loud", Modifier.testTag("title")) }, text = { Box(Modifier.testTag("body")) { body() } },
                     iconColor = Color.Black, titleColor = Color.Black, textColor = Color.Black,
-                    actions = { Box(Modifier.size(120.dp, 40.dp).testTag("actions")) }
+                    actions = { Box(Modifier.size(120.dp, buttons).testTag("actions")) }
                 )
             }
         }
@@ -84,6 +86,20 @@ class CompactAlertContentTest {
         assertTrue(bounds("title").right <= bounds("body").left)
         rule.onNodeWithTag("field").assertIsFocused()
         assertEquals(before.value, bounds("field").width.value, 0.5f)
+    }
+
+    /** 键盘弹出来只剩一点高度时，宁可不画图标，按钮也要按得到 */
+    @Test
+    fun `an icon gives way to the buttons`() {
+        room = 130.dp
+        show(icon = { Box(Modifier.size(36.dp).testTag("icon")) }, buttons = 106.dp) { Text("line\n".repeat(60)) }
+        val dialog = bounds("dialog")
+        assertTrue(bounds("actions").run { top >= dialog.top && bottom <= dialog.bottom })
+        rule.onNodeWithTag("icon").assertIsNotDisplayed()
+        room = 360.dp
+        rule.waitForIdle()
+        rule.onNodeWithTag("icon").assertIsDisplayed()
+        assertTrue(bounds("icon").right <= bounds("title").left)
     }
 
     /** 再窄也要排得下，不能出现负的宽度 */
