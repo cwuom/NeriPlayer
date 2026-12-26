@@ -655,6 +655,23 @@ class AppUpdateManagerTest {
     }
 
     @Test
+    fun `a download that fails after a channel switch is not offered again`() = runTest {
+        val manager = availableManager()
+        val gate = CompletableDeferred<Unit>()
+        packages.gate = gate
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+
+        preferences.value = preferences.value.copy(channel = AppUpdateChannel.Nightly)
+        gate.completeExceptionally(AppUpdateException(AppUpdateError.Network))
+        testScheduler.advanceUntilIdle()
+
+        val failed = manager.state.value as AppUpdateState.Failed
+        assertEquals(AppUpdateError.Network, failed.error)
+        assertNull(failed.candidate)
+    }
+
+    @Test
     fun `turning the proxy off also stops the check made at startup`() = runTest {
         preferences.value = preferences.value.copy(proxy = GitHubProxyPreference(enabled = true))
         var stopped = false

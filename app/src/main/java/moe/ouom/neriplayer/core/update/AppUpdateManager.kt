@@ -245,19 +245,21 @@ internal class AppUpdateManager(
                 installer.install(apk)
             } catch (error: CancellationException) {
                 NPLogger.i(TAG, "下载更新已取消: version=${candidate.version}")
-                // 下载期间可能换过通道，旧通道的安装包不能再留给用户安装
-                val channel = withContext(NonCancellable) { preferences.first().channel }
-                mutableState.value = if (channel == candidate.channel) AppUpdateState.Available(candidate) else AppUpdateState.Idle
+                mutableState.value = if (isOnChannelOf(candidate)) AppUpdateState.Available(candidate) else AppUpdateState.Idle
                 throw error
             } catch (error: Exception) {
                 ensureActive()
                 // 安装会话提交失败时保留已校验的安装包，重试不必重新下载；
-                // 资源已下架时丢弃候选版本，让界面引导重新检查
-                val stale = error is AppUpdateException && error.error == AppUpdateError.NoRelease
+                // 资源已下架或换过通道时丢弃候选版本，让界面引导重新检查
+                val stale = error is AppUpdateException && error.error == AppUpdateError.NoRelease || !isOnChannelOf(candidate)
                 mutableState.value = failure(error, candidate.takeUnless { stale }, apk)
             }
         }
     }
+
+    /** 下载期间可能换过通道，旧通道的安装包不能再留给用户安装 */
+    private suspend fun isOnChannelOf(candidate: AppUpdateCandidate): Boolean =
+        withContext(NonCancellable) { preferences.first().channel == candidate.channel }
 
     fun cancelDownload() {
         downloadJob?.cancel()
