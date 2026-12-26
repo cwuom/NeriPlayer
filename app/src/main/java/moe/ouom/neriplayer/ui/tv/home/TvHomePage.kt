@@ -356,10 +356,11 @@ private fun biliShelf(key: String, title: Int, videos: List<BiliVideoItem>): TvH
 internal fun HomeUiState.isLoadingFeed(): Boolean = !homeSourceReady ||
     if (internationalizationEnabled) ytMusicHomeShelves.loading || loadingMoreYouTubeHome
     else playlistSections.any { it.section.loading } || trendingSongSections.any { it.section.loading } ||
-        radarSongSections.any { it.section.loading } || radarPlaylists.loading ||
+        radarSongSections.any { it.section.loading } || radarPlaylists.loading || podcastSections.any { it.section.loading } ||
         biliMusicHomeEnabled && (biliMusicRank.loading || biliMusicHot.loading)
 
-private fun HomeUiState.firstFeedError(): UiText? = if (internationalizationEnabled) youTubeHomeLoadMoreError ?: ytMusicHomeShelves.error else
+internal fun HomeUiState.firstFeedError(): UiText? = if (internationalizationEnabled) youTubeHomeLoadMoreError ?: ytMusicHomeShelves.error else
     playlistSections.firstNotNullOfOrNull { it.section.error }
         ?: trendingSongSections.firstNotNullOfOrNull { it.section.error }
+        ?: podcastSections.firstNotNullOfOrNull { it.section.error }
         ?: biliMusicRank.error

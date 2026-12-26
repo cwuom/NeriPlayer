@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.ui.AppPlaybackVisuals
 import moe.ouom.neriplayer.ui.NeriAppGlobalDialogs
 import moe.ouom.neriplayer.ui.NeriAppPreferences
 import moe.ouom.neriplayer.ui.car.CarApp
+import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
 import moe.ouom.neriplayer.ui.tv.home.TvHomeModules
 import moe.ouom.neriplayer.ui.tv.settings.LocalTvLanguageChange
 
@@ -53,10 +54,13 @@ internal fun TvAppHost(
         lifecycleResumed = lifecycleResumed,
         keepScreenOn = prefs.nowPlayingKeepScreenOn
     )
-    CompositionLocalProvider(LocalTvLanguageChange provides { language ->
-        LanguageManager.setLanguage(context, language)
-        onLanguageChanged(language)
-    }) {
+    CompositionLocalProvider(
+        LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale,
+        LocalTvLanguageChange provides { language ->
+            LanguageManager.setLanguage(context, language)
+            onLanguageChanged(language)
+        }
+    ) {
         val shortcuts: @Composable ((String) -> Unit) -> Unit = { navigate ->
             AppLauncherShortcutEffect(
                 launcherShortcutRequest = launcherShortcutRequest,

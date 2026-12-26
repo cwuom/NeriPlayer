@@ -42,7 +42,7 @@
     <string name="tv_interface_car">車機</string>
     <string name="tv_phone_entry">用手機填寫</string>
     <string name="tv_phone_entry_desc">掃碼後在手機上輸入，不用遙控器打字</string>
-    <string name="tv_phone_entry_scan">手機連上同一個 Wi-Fi，用相機掃碼</string>
+    <string name="tv_phone_entry_scan">手機連上同一個 Wi-Fi，用相機掃碼。只在信得過的網路裡用</string>
     <string name="tv_phone_entry_sent">已傳送，可以關掉這個網頁了</string>
     <string name="tv_phone_entry_failed">沒有傳送成功，請回到電視上重新掃碼</string>
     <plurals name="tv_scan_added">

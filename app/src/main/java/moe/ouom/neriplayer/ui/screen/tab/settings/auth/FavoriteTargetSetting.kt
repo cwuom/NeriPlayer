@@ -1,12 +1,13 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.auth
 
+import android.content.res.Resources
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -69,7 +70,7 @@ internal fun FavoriteTargetSetting(hideUnusedNetease: Boolean = false) {
                         )
                     }
                     if (busy) Text(stringResource(CoreCommonR.string.favorite_netease_sync_in_progress))
-                    else feedback?.let { Text(it.message()) }
+                    else feedback?.let { Text(it.message(LocalResources.current)) }
                 }
             },
             dismissButton = {
@@ -91,14 +92,13 @@ internal fun FavoriteTargetSetting(hideUnusedNetease: Boolean = false) {
     }
 }
 
-@Composable
-private fun NeteaseFavoriteSyncResult.message(): String = when (this) {
-    NeteaseFavoriteSyncResult.Failed -> stringResource(CoreCommonR.string.favorite_netease_sync_failed)
+internal fun NeteaseFavoriteSyncResult.message(resources: Resources): String = when (this) {
+    NeteaseFavoriteSyncResult.Failed -> resources.getString(CoreCommonR.string.favorite_netease_sync_failed)
     is NeteaseFavoriteSyncResult.Synced -> listOfNotNull(
-        stringResource(CoreCommonR.string.favorite_netease_sync_complete).takeIf { pending == 0 },
-        if (skipped > 0) pluralStringResource(CoreCommonR.plurals.favorite_netease_sync_skipped, skipped, skipped) else null,
-        reason?.let { stringResource(CoreCommonR.string.favorite_netease_sync_reason, it) },
-        if (pending > 0) pluralStringResource(CoreCommonR.plurals.favorite_netease_sync_pending, pending, pending) else null
+        resources.getString(CoreCommonR.string.favorite_netease_sync_complete).takeIf { pending == 0 },
+        if (skipped > 0) resources.getQuantityString(CoreCommonR.plurals.favorite_netease_sync_skipped, skipped, skipped) else null,
+        reason?.let { resources.getString(CoreCommonR.string.favorite_netease_sync_reason, it) },
+        if (pending > 0) resources.getQuantityString(CoreCommonR.plurals.favorite_netease_sync_pending, pending, pending) else null
     ).joinToString("\n")
 }
 

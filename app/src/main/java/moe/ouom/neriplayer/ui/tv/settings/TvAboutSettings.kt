@@ -52,7 +52,11 @@ private fun TvUpdateChannelRow() {
     val repository = rememberAutoSettingSpecRepository()
     val stored by remember(repository) { repository.flow(setting) }.collectAsStateWithLifecycle(initialValue = setting.defaultValue)
     val current = AppUpdateChannel.fromStorage(stored)
-    fun save(channel: AppUpdateChannel) = tv.scope.launch { repository.set(setting, channel.storageValue) }
+    fun save(channel: AppUpdateChannel) = tv.scope.launch {
+        repository.set(setting, channel.storageValue)
+        // 原来那个通道查到的新版本不能再装
+        AppUpdateManager.get(tv.context.applicationContext).discardResult()
+    }
     TvChoiceRow(
         title = stringResource(setting.titleRes),
         options = AppUpdateChannel.entries.map { TvChoice(it, stringResource(it.labelRes()), stringResource(it.descriptionRes())) },

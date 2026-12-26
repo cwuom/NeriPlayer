@@ -52,6 +52,7 @@ import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCollectionDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.YouTubeMusicPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDetailViewModel
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListState
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerAlbumDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
@@ -199,9 +200,17 @@ private fun rememberTvPodcast(opened: NeteasePodcastRadio, offlineMode: Boolean)
             total = maxOf(state.radio.programCount, songs.size)
         ),
         retry = vm::retry,
-        more = TvMore(programs.hasMore && !offlineMode, programs.loading, vm::loadMore, programs.error)
+        more = tvPodcastMore(programs, offlineMode, vm::loadMore, vm::retry)
     )
 }
+
+/** 没取到时播客那边会说没有下一页了，这里接着留住最后一行，按了从没取到的那一页重试 */
+internal fun tvPodcastMore(programs: PodcastListState<*>, offline: Boolean, loadMore: () -> Unit, retry: () -> Unit): TvMore = TvMore(
+    available = !offline && (programs.hasMore || programs.loading || programs.error != null),
+    loading = programs.loading,
+    load = if (programs.error != null) retry else loadMore,
+    error = programs.error
+)
 
 /** 补全过的视频带着换上的歌名、歌手和封面 */
 internal fun BiliVideoItem.toTvSong(): SongItem = AppContainer.onlineSongInfo.applyTo(

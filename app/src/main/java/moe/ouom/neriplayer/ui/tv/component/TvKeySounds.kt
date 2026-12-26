@@ -56,6 +56,11 @@ internal class TvKeySounds(private val now: () -> Long = SystemClock::uptimeMill
         play(TvKeySound.Move)
     }
 
+    /** 界面要自己挪焦点了，刚按过的方向键不算数 */
+    fun onJump() {
+        arrowAt = NEVER
+    }
+
     fun onSelect() {
         // 点下去以后焦点会自己换地方，不能再跟着响一声移动
         arrowAt = NEVER

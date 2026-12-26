@@ -11,6 +11,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -38,5 +39,14 @@ class TvFormDraftTest {
         rule.onNodeWithText("http://typed.example").assertDoesNotExist()
         rule.runOnIdle { asking = false }
         rule.onNodeWithText("http://typed.example").assertExists()
+    }
+
+    @Test
+    fun whatTheTvAlreadyKnowsMayStayEmptyOnThePhone() {
+        val server = TvFormField("server", CoreCommonR.string.webdav_server_url_label)
+        val folder = TvFormField("folder", CoreCommonR.string.webdav_base_path_label, required = false)
+        var required = emptyList<Boolean>()
+        rule.setContent { required = listOf(server.onPhone("https://old.example"), server.onPhone(" "), folder.onPhone("")).map { it.required } }
+        rule.runOnIdle { assertEquals(listOf(false, true, false), required) }
     }
 }

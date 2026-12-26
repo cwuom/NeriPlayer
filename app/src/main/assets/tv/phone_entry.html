@@ -112,7 +112,7 @@ function show() {
     event.preventDefault()
     button.disabled = true
     note.textContent = ''
-    const values = Object.fromEntries(inputs.map(input => [input.name, input.value.trim()]))
+    const values = Object.fromEntries(inputs.map(input => [input.name, input.type === 'password' ? input.value : input.value.trim()]))
     const nonce = crypto.getRandomValues(new Uint8Array(16))
     try {
       const answer = await fetch('/', { method: 'POST', body: hex(seal(text(JSON.stringify(values)), key, nonce)) })

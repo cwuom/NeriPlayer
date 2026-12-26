@@ -9,8 +9,8 @@ import org.junit.Test
 class TvAddedMessageTest {
     @Test
     fun saysWhetherTheSongWasReallyAdded() {
-        assertEquals(AppR.string.playlist_import_done_appended, tvAddedMessage(Result.success(1)))
-        assertEquals(CoreCommonR.string.server_playlist_already_added, tvAddedMessage(Result.success(0)))
+        assertEquals(AppR.string.playlist_import_done_appended, tvAddedMessage(Result.success(TvAdded("Songs", 1))))
+        assertEquals(CoreCommonR.string.server_playlist_already_added, tvAddedMessage(Result.success(TvAdded("Songs", 0))))
         assertEquals(CoreCommonR.string.server_action_failed, tvAddedMessage(Result.failure(IOException())))
     }
 }

@@ -62,9 +62,8 @@ import moe.ouom.neriplayer.data.model.playback.SleepTimerState
 import moe.ouom.neriplayer.data.model.playback.forSource
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.lyrics.offset.LYRIC_DEFAULT_OFFSET_STEP_MS
-import moe.ouom.neriplayer.lyrics.offset.MAX_LYRIC_DEFAULT_OFFSET_MS
-import moe.ouom.neriplayer.lyrics.offset.MIN_LYRIC_DEFAULT_OFFSET_MS
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.formatLyricOffset
+import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.resolveLyricOffsetSliderRange
 import moe.ouom.neriplayer.ui.tv.collection.TvAddToPlaylistRow
 import moe.ouom.neriplayer.ui.tv.collection.uniqueSongKeys
 import moe.ouom.neriplayer.ui.tv.component.TvOptionRow
@@ -171,10 +170,13 @@ internal fun ColumnScope.TvPlayerMenu(panels: TvPanelState) {
 private class LyricOffsetEdit(private val song: SongItem) {
     var millis by mutableLongStateOf(song.userLyricOffsetMs)
         private set
+
+    /** 手机上可以校准到常用范围以外，这里接着原来的数调 */
+    private val range = resolveLyricOffsetSliderRange(song.userLyricOffsetMs)
     private var saving: Job? = null
 
     fun move(by: Long) {
-        millis = (millis + by).coerceIn(MIN_LYRIC_DEFAULT_OFFSET_MS, MAX_LYRIC_DEFAULT_OFFSET_MS)
+        millis = (millis + by).coerceIn(range.min, range.max)
         val target = millis
         saving?.cancel()
         saving = AppContainer.launchBackgroundIo {

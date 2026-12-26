@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.tv.settings
 
-import android.content.res.Resources
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -11,11 +10,11 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSyncResult
 import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.screen.tab.settings.auth.labelRes
+import moe.ouom.neriplayer.ui.screen.tab.settings.auth.message
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
 import moe.ouom.neriplayer.ui.viewmodel.auth.BiliAuthViewModel
 import moe.ouom.neriplayer.ui.viewmodel.debug.NeteaseAuthViewModel
@@ -60,15 +59,8 @@ private fun TvFavoriteTargetRow() {
         onSelect = { selected ->
             tv.scope.launch {
                 sync.setTarget(selected)
-                if (selected != FavoriteTarget.LOCAL) tv.tell(favoriteSyncMessage(tv.context.resources, sync.refresh(retrySkipped = true)))
+                if (selected != FavoriteTarget.LOCAL) tv.tell(sync.refresh(retrySkipped = true).message(tv.context.resources))
             }
         }
     )
-}
-
-internal fun favoriteSyncMessage(resources: Resources, result: NeteaseFavoriteSyncResult): String = when (result) {
-    NeteaseFavoriteSyncResult.Failed -> resources.getString(CoreCommonR.string.favorite_netease_sync_failed)
-    is NeteaseFavoriteSyncResult.Synced ->
-        if (result.pending == 0) resources.getString(CoreCommonR.string.favorite_netease_sync_complete)
-        else resources.getQuantityString(CoreCommonR.plurals.favorite_netease_sync_pending, result.pending, result.pending)
 }

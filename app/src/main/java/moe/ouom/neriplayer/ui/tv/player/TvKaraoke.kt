@@ -63,23 +63,27 @@ private fun tvKaraokeMix(state: KaraokeUiState): String {
 }
 
 @Composable
-private fun TvKaraokePanel(controller: KaraokeController) {
+internal fun TvKaraokePanel(controller: KaraokeController) {
     val state by controller.state.collectAsStateWithLifecycle()
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        if (state.ready) TvKaraokeMixer(state, controller) else TvKaraokeSetup(state, controller)
+        // 开着的时候模型出了问题，也要能关掉
+        if (state.ready || state.enabled) TvKaraokeSwitch(state, controller)
+        if (state.ready) TvKaraokeMixes(state, controller) else TvKaraokeSetup(state, controller)
     }
 }
 
 @Composable
-private fun TvKaraokeMixer(state: KaraokeUiState, controller: KaraokeController) {
-    TvOptionRow(
-        title = stringResource(CoreCommonR.string.karaoke_title),
-        summary = stringResource(
-            karaokeStatusText(state), formatKaraokeLevel(state.settings.vocalLevel), formatKaraokeLevel(state.settings.accompanimentLevel)
-        ),
-        switched = state.enabled,
-        onClick = { controller.setEnabled(!state.enabled) }
-    )
+private fun TvKaraokeSwitch(state: KaraokeUiState, controller: KaraokeController) = TvOptionRow(
+    title = stringResource(CoreCommonR.string.karaoke_title),
+    summary = stringResource(
+        karaokeStatusText(state), formatKaraokeLevel(state.settings.vocalLevel), formatKaraokeLevel(state.settings.accompanimentLevel)
+    ),
+    switched = state.enabled,
+    onClick = { controller.setEnabled(!state.enabled) }
+)
+
+@Composable
+private fun TvKaraokeMixes(state: KaraokeUiState, controller: KaraokeController) {
     KaraokeMixPreset.entries.forEach { preset ->
         TvOptionRow(
             title = stringResource(karaokePresetLabel(preset)),

@@ -26,6 +26,15 @@ class TvKeySoundsTest {
     }
 
     @Test
+    fun aJumpRightAfterAnArrowKeyIsSilent() {
+        sounds.onArrow()
+        time += 50
+        sounds.onJump()
+        sounds.onFocusMoved()
+        assertEquals(emptyList<TvKeySound>(), played)
+    }
+
+    @Test
     fun theEndOfAListIsSilent() {
         repeat(5) {
             sounds.onArrow()

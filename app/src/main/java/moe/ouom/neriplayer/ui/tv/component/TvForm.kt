@@ -69,7 +69,7 @@ internal fun TvForm(
     var editing by remember { mutableStateOf<String?>(null) }
     var onPhone by remember { mutableStateOf(false) }
     val filled = { fields.all { !it.required || !values[it.key].isNullOrBlank() } }
-    if (onPhone) return TvPhoneEntry(fields.map { it.onPhone() }, onBack = { onPhone = false }) { entered ->
+    if (onPhone) return TvPhoneEntry(fields.map { it.onPhone(values[it.key].orEmpty()) }, onBack = { onPhone = false }) { entered ->
         onPhone = false
         // 手机上留空的不动，电视上原来填好的还在
         entered.forEach { (key, value) -> if (value.isNotBlank()) values[key] = value }
@@ -104,8 +104,10 @@ internal fun TvForm(
 
 private val FloatingKeyboardRoom = 300.dp
 
+/** 电视上已经填好的，手机上可以留空 */
 @Composable
-private fun TvFormField.onPhone() = PhoneEntryField(key, stringResource(labelRes), hint, secret = type == KeyboardType.Password, required = required)
+internal fun TvFormField.onPhone(filled: String) =
+    PhoneEntryField(key, stringResource(labelRes), hint, secret = type == KeyboardType.Password, required = required && filled.isBlank())
 
 @Composable
 private fun TvFormRow(field: TvFormField, value: String, editing: Boolean, onEdit: () -> Unit, onDone: (String) -> Unit) {

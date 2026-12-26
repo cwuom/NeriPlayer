@@ -42,7 +42,7 @@
     <string name="tv_interface_car">Ô tô</string>
     <string name="tv_phone_entry">Điền trên điện thoại</string>
     <string name="tv_phone_entry_desc">Quét mã rồi nhập trên điện thoại, không cần gõ bằng điều khiển</string>
-    <string name="tv_phone_entry_scan">Kết nối điện thoại với cùng mạng Wi-Fi rồi quét mã này bằng camera</string>
+    <string name="tv_phone_entry_scan">Kết nối điện thoại với cùng mạng Wi-Fi rồi quét mã này bằng camera. Chỉ dùng trong mạng bạn tin cậy</string>
     <string name="tv_phone_entry_sent">Đã gửi. Bạn có thể đóng trang này</string>
     <string name="tv_phone_entry_failed">Không gửi được. Hãy quay lại TV và quét mã lần nữa</string>
     <plurals name="tv_scan_added">

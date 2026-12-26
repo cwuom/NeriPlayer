@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.tv.phone
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.HttpURLConnection
+import java.net.SocketTimeoutException
 import java.net.URI
 import java.nio.ByteBuffer
 import java.util.concurrent.CompletableFuture
@@ -92,7 +93,8 @@ class PhoneEntryServerTest {
         // 没读完就断开，有的系统上来不及看到 413，只看到连接断了
         val refused = try {
             post("0".repeat(70_000))
-        } catch (_: IOException) {
+        } catch (error: IOException) {
+            if (error is SocketTimeoutException) throw error
             413
         }
         assertEquals(413, refused)

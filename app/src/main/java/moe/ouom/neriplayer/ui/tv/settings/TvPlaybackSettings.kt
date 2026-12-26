@@ -66,7 +66,8 @@ internal fun TvPlaybackRows() {
     })
 }
 
-private val FadeMillis = listOf(200L, 500L, 1_000L, 2_000L, 3_000L, 5_000L, 8_000L)
+/** 手机上和备份里最长都是 3 秒 */
+private val FadeMillis = listOf(200L, 500L, 1_000L, 2_000L, 3_000L)
 
 /** 淡入淡出打开以后才列出要多久 */
 @Composable
