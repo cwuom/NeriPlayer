@@ -109,7 +109,7 @@ struct ServerPage: View {
                     .contentShape(.rect)
                 }
                 Spacer()
-                if order == .random { Button("换一批", systemImage: "arrow.clockwise") { shuffles += 1 }.font(.subheadline.weight(.medium)).labelStyle(.titleAndIcon) }
+                if order == .random { Button("换一批", systemImage: "arrow.clockwise") { shuffles += 1 }.font(.subheadline.weight(.medium)).labelStyle(.titleAndIcon).oneLine() }
             }
             .frame(minHeight: 34)
             .padding(.horizontal, 20)
@@ -166,8 +166,8 @@ struct ServerPage: View {
         }
     }
 
-    private func whole(_ list: [CollectionRef]) -> SearchPage { SearchPage(songs: [], collections: list, hasMore: false, cursor: nil) }
-    private func whole(_ list: [Song]) -> SearchPage { SearchPage(songs: list, collections: [], hasMore: false, cursor: nil) }
+    private func whole(_ list: [CollectionRef]) -> SearchPage { SearchPage(songs: [], collections: list, hasMore: false, cursor: nil, episodes: [:]) }
+    private func whole(_ list: [Song]) -> SearchPage { SearchPage(songs: list, collections: [], hasMore: false, cursor: nil, episodes: [:]) }
 }
 
 private extension ServerAlbumOrder {

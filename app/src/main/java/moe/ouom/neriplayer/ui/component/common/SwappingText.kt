@@ -14,6 +14,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.LastBaseline
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextAlign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
@@ -43,3 +47,23 @@ internal fun <S> AnimatedContentTransitionScope<S>.swapText(): ContentTransform 
     (fadeIn(tween(220, delayMillis = 60)) + slideInVertically(NeriMotion.smooth()) { it / 3 })
         .togetherWith(fadeOut(tween(110)))
         .using(SizeTransform(clip = false) { _, _ -> NeriMotion.smooth() })
+
+/**
+ * [swapText] 的新文字滑上来时带着自己的基线一起动，外面的列表项会把它当成多行文字，整行忽高忽低。
+ * 切换的每一份文字用 [record] 记下停稳时的基线，外面的 AnimatedContent 用 [report] 一直报这一份
+ */
+internal class RestingBaselines {
+    private var lines = emptyMap<AlignmentLine, Int>()
+
+    /** [staying] 为假的是正在退场的旧文字，不记 */
+    fun Modifier.record(staying: Boolean): Modifier = layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        if (staying) lines = mapOf(FirstBaseline to placeable[FirstBaseline], LastBaseline to placeable[LastBaseline])
+        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+    }
+
+    fun Modifier.report(): Modifier = layout { measurable, constraints ->
+        val placeable = measurable.measure(constraints)
+        layout(placeable.width, placeable.height, lines) { placeable.place(0, 0) }
+    }
+}

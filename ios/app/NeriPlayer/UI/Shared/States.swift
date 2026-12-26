@@ -69,7 +69,7 @@ struct ToastView: View {
             }
             if let action = toast.action {
                 Button(action: action.run) {
-                    Text(action.title).fontWeight(.semibold).foregroundStyle(.tint).padding(.horizontal, 12).padding(.vertical, 6).background(.tint.opacity(0.16), in: .capsule).padding(8).contentShape(.rect)
+                    Text(action.title).fontWeight(.semibold).lineLimit(1).foregroundStyle(.tint).padding(.horizontal, 12).padding(.vertical, 6).background(.tint.opacity(0.16), in: .capsule).padding(8).contentShape(.rect)
                 }
                 .buttonStyle(.pressable)
                 .padding(.vertical, -12)

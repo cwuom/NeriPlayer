@@ -107,6 +107,9 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
 }
 
 extension UIApplication {
+    /// 收起键盘。输入法里没选完的字会先落进输入框，要改输入框的话放在这之后
+    func hideKeyboard() { sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+
     var windowScenes: [UIWindowScene] { connectedScenes.compactMap { $0 as? UIWindowScene } }
 }
 

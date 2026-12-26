@@ -11,11 +11,24 @@ final class HomeModel {
     private var arranging: Int32 = 0
     @ObservationIgnored private var tokens: [ShelfId: String] = [:]
     @ObservationIgnored private var running: [ShelfId: Task<Void, Never>] = [:]
+    /// 该换新的却没取到，页面上还是旧的那几排
+    @ObservationIgnored private var stale: Set<ShelfId> = []
 
     func state(_ id: ShelfId) -> Loadable<Shelf> {
         let own = shelves[id] ?? .loading
         guard own.value != nil, let shelf = arranged[id] else { return own }
         return .ready(shelf)
+    }
+
+    func failure(_ id: ShelfId) -> ErrorKind? { if case .failed(let kind) = shelves[id] { kind } else { nil } }
+
+    /// 没取到的几排一起重试。`shown` 是现在用得上的，关掉了的、退出登录以后没有的都不再去要
+    func retry(_ shown: [ShelfId], token: String, from core: MusicCore) {
+        for id in shown {
+            guard failure(id) != nil || stale.contains(id) else { continue }
+            tokens[id] = nil
+            Task { await load(id, token: token, from: core) }
+        }
     }
 
     /// 要整理首页的模组换了，之前的答案都不算了
@@ -50,32 +63,50 @@ final class HomeModel {
 
     private func fetch(_ id: ShelfId, from core: MusicCore) async {
         if shelves[id]?.value == nil {
-            shelves[id] = .loading
-            if let saved = try? await core.cachedShelf(id: id) {
+            withAnimation(Motion.gentle) { shelves[id] = .loading }
+            if let saved = try? await core.cachedShelf(id: id, sinceMs: 0) {
                 shelves[id] = .ready(saved)
                 ask(id, core.mods.lists)
             }
         }
         do {
             let fresh = try await core.shelf(id: id)
+            stale.remove(id)
             guard fresh != shelves[id]?.value else { return }
             withAnimation(Motion.gentle) { shelves[id] = .ready(fresh) }
             ask(id, core.mods.lists)
         } catch {
             guard !error.isCancellation else { return tokens[id] = nil }
-            if shelves[id]?.value == nil { withAnimation(Motion.gentle) { shelves[id] = .failed(error.kind) } }
+            if shelves[id]?.value == nil { withAnimation(Motion.gentle) { shelves[id] = .failed(error.kind) } } else { stale.insert(id) }
         }
     }
 }
 
+extension Date {
+    /// 网易云每天早上六点（北京时间）换一批推荐，这是第几批
+    var recommendationBatch: Int { Int(((timeIntervalSince1970 + 7_200) / 86_400).rounded(.down)) }
+
+    /// 这一批是从什么时候开始的
+    var recommendationsSince: Int64 { (Int64(recommendationBatch) * 86_400 - 7_200) * 1_000 }
+
+    /// 离下一批还有多久。刚到点时平台可能还没换好，晚一分钟再去
+    var untilNextRecommendations: TimeInterval { Double(recommendationBatch + 1) * 86_400 - 7_200 - timeIntervalSince1970 + 60 }
+}
+
 extension ShelfId {
-    enum Look { case songs, cards, artists, charts }
+    enum Look {
+        case songs, cards, artists, charts
+        /// 歌单带一条封面颜色的底，`featured` 上下两排
+        case playlists, featured
+    }
 
     var look: Look {
         switch self {
         case .dailySongs, .latestSongs, .soaringSongs, .hotSongs, .theNewSongs, .privateRadar, .biliHot, .serverRandom: .songs
         case .hotArtists: .artists
         case .charts, .biliCharts: .charts
+        case .recommendedPlaylists: .featured
+        case .radarPlaylists, .dailyPlaylists, .selectedPlaylists, .podcasts, .hotPodcasts: .playlists
         default: .cards
         }
     }
@@ -96,6 +127,8 @@ extension ShelfId {
         case .privateRadar: "私人雷达"
         case .radarPlaylists: "雷达歌单"
         case .selectedPlaylists: "精品歌单"
+        case .podcasts: "推荐播客"
+        case .hotPodcasts: "热门播客"
         case .serverRecent: "服务器最近添加"
         case .serverRandom: "服务器随机听"
         case .youtubePicks: "YouTube Music 推荐"

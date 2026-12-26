@@ -23,14 +23,14 @@
 - `audio`：把模组的歌曲、播放地址和歌词转换成应用的模型，兼容洛雪音源
 - `ui`：把各个模组的背景、动效、图标、主题色和文字合成一份
 - `authoring`：写模组时用到的补全、检查、起点、图标和给 AI 的提示词。只处理文字，不运行脚本
-- `src/main/assets/mod`：脚本里的 `neri` 和 `lx` 对象，以及自带模组
+- 脚本里的 `neri` 和 `lx` 对象、自带模组、起点、类型声明和示例与 iOS、桌面端共用，在子模块 [`np-submodule/NeriPlayer-Core/mod`](https://github.com/cwuom/NeriPlayer-Core/tree/main/mod)
 
 ### 改动须知
 
 - 第 1 级接口只增不改，公开的名字登记在 `src/test/resources/api-level-1.txt`，删掉任何一行测试都会失败
-- 新增能力时要同时改：`neri.js` 的 `FEATURES`、`neri-mod.d.ts`、补全用的 `api.json`、`docs/mod/guide.md`，并加一个示例
+- 新增能力要先在 NeriPlayer-Core 改 `neri.js` 的 `FEATURES`、`neri-mod.d.ts`、补全用的 `api.json` 并加一个示例，合并后在这里移动子模块，再改 `docs/mod/guide.md`
 - 新增权限时要在 `ModPermission` 里登记，并在 `:app` 的 `ModPermissionText` 写一句用户看得懂的说明
-- 新建模组的起点在 `src/main/assets/mod/starters`，每个一个文件夹。由几个文件组成的要在 `files.json` 里列出来，漏了测试会失败。`//zh `、`//en ` 开头的行和 `{{中文|English}}` 按界面语言留下一种
+- 新建模组的起点在 Core 的 `mod/assets/mod/starters`，每个一个文件夹。由几个文件组成的要在 `files.json` 里列出来，漏了测试会失败。`//zh `、`//en ` 开头的行和 `{{中文|English}}` 按界面语言留下一种
 - 自带模组以 `neri.` 开头，在 `BundledMods.IDS` 登记顺序
 
 ### 测试
@@ -62,14 +62,14 @@
 - `audio`: converts songs, stream addresses and lyrics from mods into the app's models, including LX Music sources
 - `ui`: merges backgrounds, effects, icons, theme colors and texts from all mods
 - `authoring`: completion, checks, starting points, icons and the prompt for an AI. It works on text only and runs no script
-- `src/main/assets/mod`: the `neri` and `lx` objects seen by scripts, and the bundled mods
+- The `neri` and `lx` objects seen by scripts, the bundled mods, starting points, type declarations and examples are shared with iOS and the desktop app, in the submodule [`np-submodule/NeriPlayer-Core/mod`](https://github.com/cwuom/NeriPlayer-Core/tree/main/mod)
 
 ### Before you change something
 
 - API level 1 only grows. Public names are recorded in `src/test/resources/api-level-1.txt`, and removing a line fails the tests
-- A new capability needs `FEATURES` in `neri.js`, `neri-mod.d.ts`, `api.json` for completion, `docs/mod/guide.md` and an example
+- A new capability starts in NeriPlayer-Core with `FEATURES` in `neri.js`, `neri-mod.d.ts`, `api.json` for completion and an example. After the merge, move the submodule here and update `docs/mod/guide.md`
 - A new permission goes into `ModPermission`, with a sentence users can understand in `ModPermissionText` in `:app`
-- Starting points of the New mod page are folders in `src/main/assets/mod/starters`. Those with several files are listed in `files.json`, and a test fails when one is missing there. Of lines that begin with `//zh ` or `//en ` and of `{{中文|English}}` only one language is kept
+- Starting points of the New mod page are folders in `mod/assets/mod/starters` of Core. Those with several files are listed in `files.json`, and a test fails when one is missing there. Of lines that begin with `//zh ` or `//en ` and of `{{中文|English}}` only one language is kept
 - Bundled mods start with `neri.` and are listed in `BundledMods.IDS`
 
 ### Tests

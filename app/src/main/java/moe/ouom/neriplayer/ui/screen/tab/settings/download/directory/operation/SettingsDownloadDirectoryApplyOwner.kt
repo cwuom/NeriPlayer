@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.clear.endDownloadDirectoryChange
+import moe.ouom.neriplayer.core.download.execution.clear.switchDownloadDirectory
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingBusyException
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
@@ -28,7 +29,8 @@ private const val DOWNLOAD_DIRECTORY_REFRESH_TIMEOUT_MS = 30_000L
 internal interface DownloadDirectoryApplyGateway {
     suspend fun tryBeginExclusive(): String?
     fun currentBusyReason(): ManagedLibraryProcessingReason?
-    fun configure(uri: String?, label: String?)
+    /** 旧目录上还有收尾没做完时返回 false，目录保持不变 */
+    suspend fun configure(uri: String?, label: String?): Boolean
     fun refresh(
         operationId: String,
         onResult: suspend (ManagedLibraryRefreshOutcome) -> Unit
@@ -51,10 +53,7 @@ internal class AndroidDownloadDirectoryApplyGateway(context: Context) : Download
     override fun currentBusyReason(): ManagedLibraryProcessingReason? =
         ManagedLibraryProcessingCoordinator.state.value.reason
 
-    override fun configure(uri: String?, label: String?) {
-        ManagedDownloadStorage.updateConfiguredTreeUri(uri)
-        ManagedDownloadStorage.updateCustomDirectoryLabel(label)
-    }
+    override suspend fun configure(uri: String?, label: String?): Boolean = switchDownloadDirectory(uri, label)
 
     override fun refresh(
         operationId: String,
@@ -105,9 +104,9 @@ internal class DownloadDirectoryApplyOwner(
             gateway, resources, onInlineMessageChange, operationId,
             targetUri, previousUri, shouldReleasePreviousPermission
         )
+        val targetLabel = targetSummary.takeIf { !targetUri.isNullOrBlank() }
+        configureOrRelease(operationId, targetUri, targetLabel)
         try {
-            val targetLabel = targetSummary.takeIf { !targetUri.isNullOrBlank() }
-            gateway.configure(targetUri, targetLabel)
             saveOrGoBack(operationId, targetUri, targetLabel, previousUri)
             NPLogger.i("DownloadDirectory", "Download directory applied: operation=$operationId, custom=${targetLabel != null}")
             permissionLostState.value = false
@@ -119,6 +118,17 @@ internal class DownloadDirectoryApplyOwner(
             runCatching { session.markWaiting(showMessage = false) }
             throw error
         }
+    }
+
+    /** 目录没换成就把“正在换目录”的记录收掉，否则下载会一直被拦住 */
+    private suspend fun configureOrRelease(operationId: String, targetUri: String?, targetLabel: String?) {
+        var configured = false
+        try {
+            configured = gateway.configure(targetUri, targetLabel)
+        } finally {
+            if (!configured) withContext(NonCancellable) { gateway.complete(operationId) }
+        }
+        if (!configured) throw ManagedLibraryProcessingBusyException(ManagedLibraryProcessingReason.DIRECTORY_CHANGE)
     }
 
     /** 新目录没存下来就用回旧目录，否则重启后会找不到这期间下载的歌。存到一半离开设置页也要存完 */

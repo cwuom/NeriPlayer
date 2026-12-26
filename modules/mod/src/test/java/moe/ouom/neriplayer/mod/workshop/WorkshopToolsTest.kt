@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.mod.workshop
 
-import java.io.File
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
@@ -61,8 +60,7 @@ class WorkshopToolsTest {
     }
 
     private fun workshop(waitMillis: Long): ModWorkshop {
-        val declarations = File(System.getProperty("neri.mod.docs"), "neri-mod.d.ts")
-        val authoring = ModAuthoring({ if (it == declarations.name) declarations.readText() else HostEngine.runtimeScript(it) }, { "en" })
+        val authoring = ModAuthoring(HostEngine::runtimeScript, { "en" })
         return ModWorkshop(harness.manager, authoring, ModTrials(harness.manager, stage), waitMillis)
     }
 

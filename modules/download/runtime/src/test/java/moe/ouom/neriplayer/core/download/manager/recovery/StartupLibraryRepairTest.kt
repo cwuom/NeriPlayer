@@ -6,12 +6,21 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import java.io.File
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactState
+import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
@@ -118,6 +127,27 @@ class StartupLibraryRepairTest {
     }
 
     @Test
+    fun `cover repair makes way for a folder change`() = runBlocking {
+        val songIds = 1L..METADATA_POST_PROCESSING_PARALLELISM + 1L
+        songIds.forEach { id -> storeSong(withCover = false, id = id, audioName = "$id.mp3") }
+        val lined = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
+            .audioEntries.map { audio -> "${audio.nameWithoutExtension}|netease|" }
+        val busy = lined.associateWith { stableKey -> holdSong(stableKey) }
+        ManagedDownloadStorage.invalidateSnapshotForTest()
+
+        recovery.repairFinalizedDownloadedCoversFromRoot(context)
+        // 修封面的一方先占住目录再读索引，读到了就说明已经占住
+        awaitUntil { ManagedDownloadStorage.snapshotCacheStoreForTest().peekSnapshot() != null }
+        val change = async(Dispatchers.Default) { ManagedDownloadDirectoryMutationFence.closeAndDrain() }
+        awaitUntil { ManagedDownloadDirectoryMutationFence.isChangeRequested() }
+        lined.dropLast(1).forEach { stableKey -> busy.getValue(stableKey).cancelAndJoin() }
+
+        // 排在最后的那首歌一直占着，还去修它就等不到头
+        withTimeout(REPAIR_LIMIT_MS) { change.await() }.close()
+        busy.getValue(lined.last()).cancelAndJoin()
+    }
+
+    @Test
     fun `settled songs need finished metadata and a finished record`() = runBlocking {
         val finished = DownloadedAudioMetadata(
             stableKey = STABLE_KEY, downloadFinalized = true, metadataEmbeddingState = EMBEDDED, operationId = "op-1"
@@ -162,34 +192,47 @@ class StartupLibraryRepairTest {
 
     private suspend fun repairCovers() {
         recovery.repairFinalizedDownloadedCoversFromRoot(context)
-        withTimeout(REPAIR_LIMIT_MS) {
-            while (manager.startupRecoveryState.finalizedCoverRepair.isActive) delay(10L)
-        }
+        awaitUntil { !manager.startupRecoveryState.finalizedCoverRepair.isActive }
+    }
+
+    private suspend fun awaitUntil(condition: () -> Boolean) = withTimeout(REPAIR_LIMIT_MS) {
+        while (!condition()) delay(10L)
+    }
+
+    /** 占住这首歌的处理锁，直到返回的任务被取消 */
+    private suspend fun CoroutineScope.holdSong(stableKey: String): Job {
+        val held = CompletableDeferred<Unit>()
+        return launch {
+            manager.withSongExecutionLock(stableKey) {
+                held.complete(Unit)
+                awaitCancellation()
+            }
+        }.also { held.await() }
     }
 
     private fun libraryRoot(): File = ManagedDownloadStorage.rootResolverForTest().createDefaultRoot(context).dir
 
     private fun coverFile(): File = File(libraryRoot(), "Covers/Song.jpg")
 
-    private fun storeSong(withCover: Boolean = true) {
+    private fun storeSong(withCover: Boolean = true, id: Long = SONG_ID, audioName: String = AUDIO_NAME) {
         val root = libraryRoot()
         val cover = coverFile()
         if (withCover) {
             cover.parentFile?.mkdirs()
             cover.writeBytes(ByteArray(8))
         }
-        File(root, AUDIO_NAME).writeBytes(ByteArray(64))
-        File(root, "$AUDIO_NAME$METADATA_SUFFIX").writeText(
+        File(root, audioName).writeBytes(ByteArray(64))
+        File(root, "$audioName$METADATA_SUFFIX").writeText(
             JSONObject()
-                .put("stableKey", STABLE_KEY)
-                .put("songId", SONG_ID)
+                .put("stableKey", "$id|netease|")
+                .put("songId", id)
                 .put("identityAlbum", "netease")
                 .put("name", "Song")
                 .put("artist", "Artist")
                 .put("coverUrl", "http://127.0.0.1:1/cover.jpg")
                 .put("coverPath", cover.absolutePath)
                 .put("channelId", "netease")
-                .put("audioId", SONG_ID.toString())
+                .put("audioId", id.toString())
                 .put("downloadFinalized", true)
                 .put("metadataEmbeddingState", EMBEDDED.name)
                 .toString()

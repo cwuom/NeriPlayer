@@ -24,6 +24,7 @@ pack.CHINESE = False
 HEADER = '/**\n * @neri 1\n * @id com.example.test\n * @name %name%\n * @version 1.0.0\n */\n'
 ROOT = HERE.parents[2]
 KOTLIN = ROOT / 'modules/mod/src/main/java/moe/ouom/neriplayer/mod'
+EXAMPLES = ROOT / 'np-submodule/NeriPlayer-Core/mod/examples'
 
 
 def mod(**changes):
@@ -148,9 +149,9 @@ other.neri.t('gone'); neri.t('gone.' + more); neri.tt('gone')
         types = re.search(r'enum class ModSettingType[^{]*\{(.*?)\}', (KOTLIN / 'manifest/ModManifest.kt').read_text(encoding='utf-8'), re.S)[1]
         self.assertEqual(pack.SETTING_TYPES, {name.lower() for name in re.findall(r'\b([A-Z][a-z]+)\b(?=\s*[,;\n]|$)', types)})
 
-    @unittest.skipUnless((HERE.parent / 'examples').is_dir(), 'only in the repository')
+    @unittest.skipUnless(KOTLIN.is_dir(), 'only in the repository')
     def test_the_examples_are_clean(self):
-        folders = [path for path in (HERE.parent / 'examples').iterdir() if path.is_dir()]
+        folders = [path for path in EXAMPLES.iterdir() if path.is_dir()]
         self.assertGreaterEqual(len(folders), 4)
         for folder in folders:
             files, skipped = pack.read_mod(folder)

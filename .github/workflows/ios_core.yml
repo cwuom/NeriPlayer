@@ -8,12 +8,14 @@ on:
       - 'ios/**'
       - 'modules/**/*.kt'
       - 'app/src/main/java/**/*.kt'
+      - 'np-submodule/NeriPlayer-Core'
       - '.github/workflows/ios_core.yml'
   pull_request:
     paths:
       - 'ios/**'
       - 'modules/**/*.kt'
       - 'app/src/main/java/**/*.kt'
+      - 'np-submodule/NeriPlayer-Core'
       - '.github/workflows/ios_core.yml'
   workflow_dispatch:
 

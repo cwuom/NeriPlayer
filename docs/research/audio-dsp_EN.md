@@ -9,7 +9,7 @@
 | Document version | 1.0, 2026-12-21 |
 | First implemented | System equalizer and loudness enhancer: 2026-03-24, commit `26d3aca9d`. Per-track loudness normalisation: 2026-07-14, commit `4f423ee2d`. High-resolution output: 2026-07-15, commit `34f58c622`. Native engine: 2026-10-07, `b6c9d940a`, the first commit on the branch of [PR #502](https://github.com/cwuom/NeriPlayer/pull/502); the PR was squash-merged as `285beb6b2` at 2026-10-08T14:33:07Z, so its branch commits are not part of the master history. Dates of direct commits are given in the committer's time zone (UTC+8) |
 | Public release | The native engine first appeared in [NeriPlayer-285beb6b.10082255](https://github.com/cwuom/NeriPlayer/releases/tag/NeriPlayer-285beb6b.10082255) (2026-10-08). All behaviour described here is contained in [NeriPlayer-29bc2168b.12181817](https://github.com/cwuom/NeriPlayer/releases/tag/NeriPlayer-29bc2168b.12181817) (2026-12-18). The code covered by this document is identical in [NeriPlayer-3a1efb048.12210310](https://github.com/cwuom/NeriPlayer/releases/tag/NeriPlayer-3a1efb048.12210310) (2026-12-20), the latest stable release as of 2026-12-21 |
-| Main code | [`cpp/dsp`](../../modules/native/src/main/cpp/dsp), [`audio/effects`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/effects), [`audio/processing`](../../modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/processing), [`audio/loudness`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/loudness) |
+| Main code | [`cpp/dsp`](https://github.com/cwuom/NeriPlayer/tree/24621b0b3/modules/native/src/main/cpp/dsp), [`audio/effects`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/effects), [`audio/processing`](../../modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/processing), [`audio/loudness`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/loudness) |
 | Authors | `cwuom`. Per-device effect profiles were contributed by `WhiteZeek` ([PR #860](https://github.com/cwuom/NeriPlayer/pull/860)). An early fix for pops when toggling the equalizer was committed by `TheSmallHanCat` (`872fc1536`) |
 | Version described | Parameter layout version 1; code at master `24621b0b3`. The audio code covered here has not changed since `c20c97121`, on which the reruns of sections 6 and 7 were made |
 
@@ -90,7 +90,7 @@ flowchart TD
 
 When bass is cut, the bass shelf moves in front of the enhancement limiter and is processed separately, and a treble cut is placed after the enhancement limiter, so that the limiter cannot undo a cut. When nothing is boosted, the enhancement limiter is reset and starts from a gain of 1 the next time it is used.
 
-The engine divides time into logical blocks of fixed length: 64 frames in Eco and Balanced mode, and 32 frames in High mode. A frame is the set of samples of all channels at one instant. The number of frames per system callback is not fixed, so one logical block may span several callbacks, and `blockOffset` records how many frames of the current block have been processed. The main loop corresponds to `process` in [`neri_dsp_engine.cpp`](../../modules/native/src/main/cpp/dsp/neri_dsp_engine.cpp) and proceeds as follows.
+The engine divides time into logical blocks of fixed length: 64 frames in Eco and Balanced mode, and 32 frames in High mode. A frame is the set of samples of all channels at one instant. The number of frames per system callback is not fixed, so one logical block may span several callbacks, and `blockOffset` records how many frames of the current block have been processed. The main loop corresponds to `process` in [`neri_dsp_engine.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_engine.cpp) and proceeds as follows.
 
 ```text
 process(input, output, bytes):
@@ -162,7 +162,7 @@ where $N$ is the block length in frames, $f_s$ the sample rate in Hz, $k$ the bl
 |---|---|---|
 | Time constant | 25 ms | `neri_dsp_engine.cpp` |
 | Block length | 64 frames, 32 in High mode; 1.33 ms and 0.67 ms at 48 kHz | Same file |
-| Snap threshold | $10^{-4}$, relative | [`neri_dsp_primitives.h`](../../modules/native/src/main/cpp/dsp/neri_dsp_primitives.h) |
+| Snap threshold | $10^{-4}$, relative | [`neri_dsp_primitives.h`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_primitives.h) |
 
 Worked example: at 48 kHz with 64-frame blocks, the preamp changes from 0 dB to −12 dB, a linear gain change from 1 to 0.25119. The smoothing coefficient is $1-e^{-64/1200}=0.05194$.
 
@@ -280,7 +280,7 @@ As $G$ rises from 0 to 4 dB, $f_c$ moves smoothly from 5 Hz to its target, so th
 | 25 Hz high-pass | −27.97 | −12.98 | −5.37 | −1.71 | −0.26 | −0.18 | −0.02 | 0 | 0 |
 | Combined (dB) | −21.97 | −6.98 | +0.62 | +4.24 | +5.36 | +5.28 | +2.98 | +0.38 | +0.01 |
 
-The native tests measure −6.98 dB at 12 Hz and 5.28 dB near 55 Hz, in agreement with the calculated values. The stage runs two stereo biquads per frame with 8 state values in total and is implemented in [`neri_dsp_filter_stages.cpp`](../../modules/native/src/main/cpp/dsp/neri_dsp_filter_stages.cpp).
+The native tests measure −6.98 dB at 12 Hz and 5.28 dB near 55 Hz, in agreement with the calculated values. The stage runs two stereo biquads per frame with 8 state values in total and is implemented in [`neri_dsp_filter_stages.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_filter_stages.cpp).
 
 #### 4.6.5 Treble and virtual bass
 
@@ -435,7 +435,7 @@ A source comment states that centred vocals and overall loudness remain unchange
 | $a=0.35$ | −0.05 dB | −0.41 dB | −0.89 dB | −1.39 dB | −0.28 dB | +0.21 dB |
 | $a=1$ | −0.13 dB | −1.10 dB | −2.65 dB | −4.73 dB | −0.50 dB | +0.61 dB |
 
-The minimum of the response lies near 920 Hz, −4.8 dB at $a=1$, where vocals become audibly thinner. The existing tests do not check this. The state is two delay rings of 16 frames and 4 low-pass state values, with about 6 multiplications per frame. The stage is implemented in [`neri_dsp_space_stages.cpp`](../../modules/native/src/main/cpp/dsp/neri_dsp_space_stages.cpp).
+The minimum of the response lies near 920 Hz, −4.8 dB at $a=1$, where vocals become audibly thinner. The existing tests do not check this. The state is two delay rings of 16 frames and 4 low-pass state values, with about 6 multiplications per frame. The stage is implemented in [`neri_dsp_space_stages.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_space_stages.cpp).
 
 #### 4.6.12 Surround
 
@@ -534,7 +534,7 @@ For $L=-18$, $L-T=0$ and $\Delta=-0.5\times3^2/12=-0.375$ dB. The attack time is
 
 The engine allows a threshold of −60 to 0 dB, a ratio of 1 to 20, an attack of 0.1 to 200 ms, a release of 5 to 2,000 ms, a knee of 0 to 24 dB and a make-up of 0 to 24 dB. The interface additionally provides a single "amount" $s$, which maps to $T=-10-26s$, $R=1.5+4.5s$, an attack of $12-6s$ ms, a release of 180 ms, a knee of 8 dB and a make-up of $-0.5\thinspace T(1-1/R)$. At $s=0.5$ these are −23 dB, 3.75, 9 ms and 8.4 dB.
 
-The detector uses the instantaneous absolute value without a preceding RMS stage. With a very short attack, low-frequency signals are compressed and released repeatedly within one period, which causes distortion. Each frame needs one logarithm and one power, which makes this one of the more expensive stages of the engine. Eco mode evaluates the detector every 4 frames, converts the time constants to that rate and holds the gain constant in between. Switching on, switching off and changes of make-up gain are not smoothed. The stage is implemented in [`neri_dsp_dynamics_stages.cpp`](../../modules/native/src/main/cpp/dsp/neri_dsp_dynamics_stages.cpp).
+The detector uses the instantaneous absolute value without a preceding RMS stage. With a very short attack, low-frequency signals are compressed and released repeatedly within one period, which causes distortion. Each frame needs one logarithm and one power, which makes this one of the more expensive stages of the engine. Eco mode evaluates the detector every 4 frames, converts the time constants to that rate and holds the gain constant in between. Switching on, switching off and changes of make-up gain are not smoothed. The stage is implemented in [`neri_dsp_dynamics_stages.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_dynamics_stages.cpp).
 
 #### 4.6.16 Output gain, limiter and soft clip
 
@@ -578,7 +578,7 @@ Across the language boundary the parameters are 104 32-bit floats, 416 bytes, wi
 | 91 to 97 | Compressor switch, threshold, ratio, attack, release, knee, make-up |
 | 98 to 103 | Speaker optimiser switch, high-pass frequency, harmonics, loudness, clarity, widening |
 
-C++ fixes the total count and several key indices with compile-time assertions, and Kotlin checks the count at run time. The definitions are in [`neri_dsp_params.h`](../../modules/native/src/main/cpp/dsp/neri_dsp_params.h) and [`NeriDspParams.kt`](../../modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/effects/NeriDspParams.kt). A parameter set containing a non-finite value or the wrong number of values is rejected as a whole. When the master switch is turned off, neutral parameters are sent, and the stages glide to neutral while the master mix fades out.
+C++ fixes the total count and several key indices with compile-time assertions, and Kotlin checks the count at run time. The definitions are in [`neri_dsp_params.h`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_params.h) and [`NeriDspParams.kt`](../../modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/effects/NeriDspParams.kt). A parameter set containing a non-finite value or the wrong number of values is rejected as a whole. When the master switch is turned off, neutral parameters are sent, and the stages glide to neutral while the master mix fades out.
 
 The engine object itself has no lock and is by convention used only by the playback thread. The risk lies in its release. If Kotlin held a raw pointer, a mistaken use after release would access memory that had already been freed. In the current implementation Kotlin holds an increasing 64-bit token, and C++ maps tokens to a `shared_ptr` in a locked table (PR #985), with the operations shown below.
 
@@ -827,8 +827,8 @@ Both groups of values follow from equation (1). After the fix, section 4.4 gives
 
 | Test | What it checks |
 |---|---|
-| [Engine tests](../../modules/native/src/main/cpp/tests/dsp/neri_dsp_engine_test.cpp), 29 cases | Bit-exact pass-through when off; error of a neutral chain below $10^{-6}$; EQ gain error within 0.6 dB; in all three quality modes, input cut into callbacks of 1 to 97 frames differs from processing in one piece by at most $2\times10^{-6}$; limiter ceiling respected; speaker high-pass, zero width and mono input; round trip of integer formats; finite output of at most 1 after 5 s with extreme parameters; return to idle after switching off; the items of section 7.1; rejection of released handles |
-| [Allocation-failure test](../../modules/native/src/main/cpp/tests/dsp/neri_dsp_allocation_test.cpp) | Injects a failure at each of the 42 allocations of the first configuration and the 29 of a sample-rate change, and checks recovery; rejects incomplete frames. The allocation counts depend on the build environment |
+| [Engine tests](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/tests/dsp/neri_dsp_engine_test.cpp), 29 cases | Bit-exact pass-through when off; error of a neutral chain below $10^{-6}$; EQ gain error within 0.6 dB; in all three quality modes, input cut into callbacks of 1 to 97 frames differs from processing in one piece by at most $2\times10^{-6}$; limiter ceiling respected; speaker high-pass, zero width and mono input; round trip of integer formats; finite output of at most 1 after 5 s with extreme parameters; return to idle after switching off; the items of section 7.1; rejection of released handles |
+| [Allocation-failure test](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/tests/dsp/neri_dsp_allocation_test.cpp) | Injects a failure at each of the 42 allocations of the first configuration and the 29 of a sample-rate change, and checks recovery; rejects incomplete frames. The allocation counts depend on the build environment |
 | [Sink tests](../../modules/playback/runtime/src/test/java/moe/ouom/neriplayer/core/player/audio/effects/AudioEffectsAudioSinkTest.kt), 15 cases | With a mock engine and a mock downstream sink: pass-through, partial consumption, USB bit-perfect output, fade-out to idle, failures and retries |
 | [Normaliser tests](../../modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/processing) | Gain limits, peak guard, priority of memory and tags, late priors, format changes, bit-exact output when off |
 | [Buffer size tests](../../modules/playback/runtime/src/test/java/moe/ouom/neriplayer/core/player/audio/SystemAudioTrackBufferSizeProviderTest.kt), 6 cases | The limits, whole-frame rounding, device minimum and encoded output of section 4.10.2 |
@@ -907,6 +907,7 @@ Dates of PRs are merge times in UTC; dates of direct commits are commit times in
 | 2026-12-18 | Smoothing independent of callback size; recovery after failures | #983, #985 |
 | 2026-12-18 | Stable release NeriPlayer-29bc2168b.12181817 | Release page |
 | 2026-12-20 | Stable release NeriPlayer-3a1efb048.12210310, no change to the code covered here | Release page |
+| 2026-12-27 | The engine moved to [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core), shared with the desktop app, with parameter layout version 3: two loudness compensation parameters and a soft start of speaker loudness at the end, all kept at 0 on phones; the speaker high-pass frequency and the compressor make-up gain change smoothly. The steady-state sound is the same, and the text above still describes version 1 | NeriPlayer-Core `761c1d9` |
 
 ## 12. References
 

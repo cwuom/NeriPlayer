@@ -92,7 +92,7 @@ class ModFilePanelTest {
         shadowOf(context).declareComponentUnbindable(ComponentName(context, ModSandboxService::class.java))
         val host = ModHost("test", { "en" }, mock(ModHostServices::class.java, RETURNS_MOCKS), mock(ModSessionVault::class.java), OkHttpClient())
         manager = createModManager(context, scope, host).apply { load() }
-        val authoring = ModAuthoring({ File("../modules/mod/src/main/assets/mod", it).readText() }, { "en" })
+        val authoring = ModAuthoring({ File("../np-submodule/NeriPlayer-Core/mod/assets/mod", it).readText() }, { "en" })
         editor = ModEditorViewModel(manager, authoring, ModDrafts(folder.root), ModTrials(manager))
         page = ModEditorPageState(editor)
     }

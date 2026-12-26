@@ -10,3 +10,6 @@
 [submodule "np-submodule/miuix"]
 	path = np-submodule/miuix
 	url = https://github.com/cwuom/miuix
+[submodule "np-submodule/NeriPlayer-Core"]
+	path = np-submodule/NeriPlayer-Core
+	url = https://github.com/cwuom/NeriPlayer-Core

@@ -175,7 +175,7 @@ struct ModPage: View {
                         if right == nil { Text("模组的选项").font(.footnote).foregroundStyle(.secondary) }
                     }
                     Spacer(minLength: 0)
-                    Button("恢复询问") { app.mods.core.askAgain(id: mod.id, wish: wish) }.buttonStyle(.borderless)
+                    Button("恢复询问") { app.mods.core.askAgain(id: mod.id, wish: wish) }.buttonStyle(.borderless).oneLine()
                 }
             }
         } header: { Text("不再提示") } footer: { Text("这些都关着，模组用到时也不会再弹窗问你") }
