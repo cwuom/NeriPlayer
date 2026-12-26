@@ -1,10 +1,14 @@
 package moe.ouom.neriplayer.core.download.storage.backend
 
 import android.Manifest
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.Context
 import android.content.pm.ProviderInfo
 import android.database.Cursor
 import android.database.MatrixCursor
 import android.net.Uri
+import android.os.Bundle
 import android.os.CancellationSignal
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
@@ -20,6 +24,41 @@ import org.robolectric.Robolectric
  * 改名照抄系统的顺序：先改文件名，再用旧编号查文件，所以每次成功的改名都会抛错
  */
 class PieDocumentsProvider : DocumentsProvider() {
+    /**
+     * 真机上 ContentResolver 总是用 Bundle 查询 DocumentsProvider，Robolectric 却按老格式查询并被拒绝，
+     * 这一层只把查询换成真机的格式，其余原样转交
+     */
+    class ResolverBridge : ContentProvider() {
+        val provider = PieDocumentsProvider()
+
+        override fun attachInfo(context: Context, info: ProviderInfo) {
+            super.attachInfo(context, info)
+            provider.attachInfo(context, info)
+        }
+
+        override fun onCreate() = true
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?
+        ): Cursor? = provider.query(uri, projection, null, null)
+
+        override fun call(method: String, arg: String?, extras: Bundle?): Bundle? = provider.call(method, arg, extras)
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor? = provider.openFile(uri, mode)
+
+        override fun getType(uri: Uri): String? = provider.getType(uri)
+
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
+    }
+
     lateinit var card: File
     var renameFails = false
 
@@ -76,7 +115,7 @@ class PieDocumentsProvider : DocumentsProvider() {
     override fun renameDocument(documentId: String, displayName: String): String {
         beforeRename()
         val before = fileOf(documentId)
-        val after = uniqueFile(before.parentFile!!, displayName)
+        val after = uniqueFile(before.parentFile!!, validName(displayName))
         if (renameFails) throw FileNotFoundException("Missing file for $documentId at $before")
         check(before.renameTo(after)) { "Failed to rename to $after" }
         if (!visible) throw NullPointerException("file")
@@ -91,6 +130,14 @@ class PieDocumentsProvider : DocumentsProvider() {
     }
 
     private fun idOf(file: File) = "$VOLUME:${file.relativeTo(card).invariantSeparatorsPath}"
+
+    /** 系统把 FAT 不允许的字符换成下划线，超过 255 字节的名字从中间截短 */
+    private fun validName(displayName: String): String {
+        val name = displayName.map { if (it < ' ' || it in "\"*/:<>?\\|\u007f") '_' else it }.joinToString("")
+        if (name.toByteArray().size <= 255) return name
+        val kept = (1..name.length / 2).last { (name.take(it) + "..." + name.takeLast(it)).toByteArray().size <= 255 }
+        return name.take(kept) + "..." + name.takeLast(kept)
+    }
 
     private fun uniqueFile(parent: File, displayName: String): File {
         val extension = displayName.substringAfterLast('.', "").let { if (it.isEmpty()) "" else ".$it" }
@@ -143,8 +190,8 @@ class PieDocumentsProvider : DocumentsProvider() {
                 readPermission = Manifest.permission.MANAGE_DOCUMENTS
                 writePermission = Manifest.permission.MANAGE_DOCUMENTS
             }
-            return Robolectric.buildContentProvider(PieDocumentsProvider::class.java).create(info).get()
-                .also { it.card = card }
+            return Robolectric.buildContentProvider(ResolverBridge::class.java).create(info).get()
+                .provider.also { it.card = card }
         }
     }
 }

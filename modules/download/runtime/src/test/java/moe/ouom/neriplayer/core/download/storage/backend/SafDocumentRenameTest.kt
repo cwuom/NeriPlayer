@@ -4,7 +4,6 @@ import android.app.Application
 import android.provider.DocumentsContract
 import java.io.File
 import java.io.FileNotFoundException
-import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.download.storage.StorageReference
@@ -118,10 +117,12 @@ class SafDocumentRenameTest {
     @Test
     fun `a name the system would rewrite is not guessed`() {
         card.file("song.tmp").writeText("music")
+        card.file("long.tmp").writeText("music")
 
         assertThrows(FileNotFoundException::class.java) { rename("song.tmp", "a\tb.flac") }
-        card.file("long.tmp").writeText("music")
-        assertThrows(IOException::class.java) { rename("long.tmp", "长".repeat(100) + ".flac") }
+        assertThrows(FileNotFoundException::class.java) { rename("long.tmp", "长".repeat(100) + ".flac") }
+
+        assertTrue(card.file("a_b.flac").exists())
     }
 
     @Test
