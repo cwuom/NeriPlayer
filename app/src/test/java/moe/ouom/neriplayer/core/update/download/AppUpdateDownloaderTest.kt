@@ -124,6 +124,44 @@ class AppUpdateDownloaderTest {
     }
 
     @Test
+    fun `a package that could fill the storage is refused before anything is requested`() = runTest {
+        val apk = candidate().apk
+        suspend fun refusal(size: Long, free: Long): AppUpdateError? = runCatching {
+            downloader(freeSpace = free).obtain(candidate().copy(apk = apk.copy(size = size)), null, true) {}
+        }.exceptionOrNull().let { (it as? AppUpdateException)?.error }
+
+        listOf(300 * MEBIBYTE, Long.MAX_VALUE, 0L, -1L).forEach { size ->
+            assertEquals("size=$size", AppUpdateError.InvalidMetadata, refusal(size, free = Long.MAX_VALUE))
+        }
+        assertEquals(AppUpdateError.Storage, refusal(200 * MEBIBYTE, free = 210 * MEBIBYTE))
+        assertTrue(requested.isEmpty())
+    }
+
+    @Test
+    fun `without room for both files only the full APK is downloaded`() = runTest {
+        val apk = files.getValue("target.apk").size
+        val patch = download("patch.npdelta")
+
+        downloader(freeSpace = 64 * MEBIBYTE + apk + 1).obtain(candidate(patch), base(), true) {}
+        downloader().clearDirectory()
+        downloader().obtain(candidate(patch.copy(size = Long.MAX_VALUE)), base(), true) {}
+
+        assertEquals(listOf("target.apk", "target.apk"), requested)
+    }
+
+    @Test
+    fun `a patch for another APK is not applied`() = runTest {
+        files["other.apk"] = files.getValue("target.apk") + 1
+        val other = candidate(download("patch.npdelta")).copy(apk = download("other.apk"))
+        val stages = mutableSetOf<AppUpdateProgress.Stage>()
+
+        val apk = downloader().obtain(other, base(), true) { stages += it.stage }
+
+        assertArrayEquals(files.getValue("other.apk"), apk.readBytes())
+        assertEquals(setOf(AppUpdateProgress.Stage.Download), stages)
+    }
+
+    @Test
     fun `verified APK from an earlier attempt is reused without network`() = runTest {
         val first = downloader().obtain(candidate(), null, true) {}
         requested.clear()
@@ -287,8 +325,8 @@ class AppUpdateDownloaderTest {
         return downloader().also { it.clearDirectory() }.obtain(target, null, true) { onBytes(it.completedBytes) }
     }
 
-    private fun downloader(vararg proxies: GitHubProxy) =
-        AppUpdateDownloader(client, directory, "NeriPlayer/test", access = GitHubAccess { proxies.toList() })
+    private fun downloader(vararg proxies: GitHubProxy, freeSpace: Long = Long.MAX_VALUE) =
+        AppUpdateDownloader(client, directory, "NeriPlayer/test", access = GitHubAccess { proxies.toList() }, freeSpace = { freeSpace })
 
     private fun base(): File = temporary.newFile().apply { writeBytes(fixture("base.zip")) }
 
@@ -306,4 +344,8 @@ class AppUpdateDownloaderTest {
 
     private fun sha256(bytes: ByteArray) =
         MessageDigest.getInstance("SHA-256").digest(bytes).joinToString("") { "%02x".format(it) }
+
+    private companion object {
+        const val MEBIBYTE = 1L shl 20
+    }
 }

@@ -17,7 +17,9 @@ import moe.ouom.neriplayer.core.update.AppUpdateCandidate
 import moe.ouom.neriplayer.core.update.AppUpdateDownload
 import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
+import moe.ouom.neriplayer.core.update.delta.ApkDeltaPatchFile
 import moe.ouom.neriplayer.core.update.delta.ApkDeltaPatcher
+import moe.ouom.neriplayer.core.update.delta.ApkDeltaTarget
 import moe.ouom.neriplayer.core.update.route.GitHubAccess
 import moe.ouom.neriplayer.core.update.route.GitHubEndpoint
 import moe.ouom.neriplayer.core.update.route.isRateLimited
@@ -63,7 +65,8 @@ internal class AppUpdateDownloader(
     private val directory: File,
     private val userAgent: String,
     private val patcher: ApkDeltaPatcher = ApkDeltaPatcher(),
-    private val access: GitHubAccess = GitHubAccess()
+    private val access: GitHubAccess = GitHubAccess(),
+    private val freeSpace: (File) -> Long = File::getUsableSpace
 ) : AppUpdatePackageSource {
 
     override suspend fun obtain(
@@ -79,7 +82,8 @@ internal class AppUpdateDownloader(
             return@withContext target
         }
         clearDirectory()
-        val delta = candidate.delta
+        requireRoomFor(candidate.apk)
+        val delta = candidate.delta?.takeIf { hasRoomFor(it.size + candidate.apk.size) }
         if (preferDelta && delta != null && base != null) {
             try {
                 return@withContext patch(candidate, delta, base, target, onProgress)
@@ -113,6 +117,15 @@ internal class AppUpdateDownloader(
         directory.listFiles()?.forEach(File::deleteRecursively)
     }
 
+    /** 大小也来自发布信息，经代理取得时可能被改过；下载前就拦住，不能把手机存储写满 */
+    private fun requireRoomFor(apk: AppUpdateDownload) {
+        if (apk.size !in 1..MAX_PACKAGE_BYTES) throw AppUpdateException(AppUpdateError.InvalidMetadata, "Impossible size: ${apk.size}")
+        if (!hasRoomFor(apk.size)) throw AppUpdateException(AppUpdateError.Storage, "Not enough space for ${apk.size} bytes")
+    }
+
+    private fun hasRoomFor(bytes: Long): Boolean =
+        bytes in 1..2 * MAX_PACKAGE_BYTES && freeSpace(directory) >= bytes + SPARE_BYTES
+
     /** 文件名来自发布信息，经代理取得时可能被改过；只接受普通文件名，不能指到更新缓存外面 */
     private fun cacheFile(download: AppUpdateDownload): File {
         if (!PLAIN_FILE_NAME.matches(download.name)) throw AppUpdateException(AppUpdateError.InvalidMetadata, "Unsafe file name")
@@ -130,6 +143,10 @@ internal class AppUpdateDownloader(
         val partial = File(directory, target.name + PARTIAL_SUFFIX)
         try {
             download(delta, patchFile) { done -> onProgress(AppUpdateProgress(AppUpdateProgress.Stage.Download, done, delta.size, true)) }
+            // 合成的大小由补丁自己写明，要先和发布信息对上
+            if (ApkDeltaPatchFile.read(patchFile).target != ApkDeltaTarget(candidate.apk.size, candidate.apk.sha256)) {
+                throw AppUpdateException(AppUpdateError.Verification, "Patch is for another APK")
+            }
             val context = currentCoroutineContext()
             patcher.apply(base, patchFile, partial, File(directory, WORK_DIRECTORY)) { fraction ->
                 context.ensureActive()
@@ -307,6 +324,10 @@ internal class AppUpdateDownloader(
         private const val PROGRESS_STEP_BYTES = 128 * 1024L
         private const val HTTP_PARTIAL = 206
         private const val HTTP_RANGE_NOT_SATISFIABLE = 416
+        // 现在的安装包约 24 MB，留出十倍余量
+        private const val MAX_PACKAGE_BYTES = 256L shl 20
+        // 留给应用自己的设置、曲库和系统安装时用
+        private const val SPARE_BYTES = 64L shl 20
         private const val STALE_AFTER_MS = 24 * 60 * 60 * 1000L
     }
 }

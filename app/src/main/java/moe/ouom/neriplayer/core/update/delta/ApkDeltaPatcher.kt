@@ -42,7 +42,7 @@ internal class ApkDeltaPatcher(private val bufferSize: Int = 64 * 1024) {
             onProgress(BASE_EXPANDED)
             val digest = MessageDigest.getInstance("SHA-256")
             RecompressingOutputStream(
-                DigestOutputStream(BufferedOutputStream(output.outputStream(), bufferSize), digest),
+                CappedOutputStream(DigestOutputStream(BufferedOutputStream(output.outputStream(), bufferSize), digest), plan.target.size),
                 plan.newDeflate,
                 bufferSize
             ).use { sink ->
@@ -269,4 +269,19 @@ internal class ApkDeltaPatcher(private val bufferSize: Int = 64 * 1024) {
 
         private fun ByteArray.toHex(): String = joinToString("") { "%02x".format(it) }
     }
+}
+
+/** 补丁可能经过代理，写出的内容一超过目标大小就停，不能等写满磁盘才发现不对 */
+private class CappedOutputStream(private val sink: OutputStream, private var left: Long) : OutputStream() {
+    override fun write(value: Int) = write(byteArrayOf(value.toByte()), 0, 1)
+
+    override fun write(bytes: ByteArray, offset: Int, length: Int) {
+        if (length > left) throw ApkDeltaException("Patched APK is larger than the target")
+        sink.write(bytes, offset, length)
+        left -= length
+    }
+
+    override fun flush() = sink.flush()
+
+    override fun close() = sink.close()
 }
