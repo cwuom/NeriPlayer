@@ -38,8 +38,8 @@ abstract class AppUpdateSettingsSection protected constructor() {
         icon = AutoSettingIcon.Download
     )
 
-    /** 第三方代理默认关闭：只有用户同意后，更新请求才会发给它们 */
-    @AutoSetting(order = 40, ui = SettingUiType.Custom)
+    /** 第三方代理默认关闭：只有用户在这台设备上同意后，更新请求才会发给它们，所以不随配置导入 */
+    @AutoSetting(order = 40, ui = SettingUiType.Custom, exportable = false)
     val gitHubProxyEnabled = autoSwitchSetting(
         key = "app_update_github_proxy_enabled",
         defaultValue = false,
@@ -49,7 +49,7 @@ abstract class AppUpdateSettingsSection protected constructor() {
     )
 
     /** 留空时使用内置的公开代理 */
-    @AutoSetting(order = 50, ui = SettingUiType.Custom)
+    @AutoSetting(order = 50, ui = SettingUiType.Custom, exportable = false)
     val gitHubProxyAddress = autoStringSetting(
         key = "app_update_github_proxy_address",
         defaultValue = "",

@@ -58,5 +58,9 @@ internal val AppUpdateState.offeredVersion: String?
 internal val AppUpdateState.isBlockedFromGitHub: Boolean
     get() = this is AppUpdateState.Failed && error.isSolvedByProxy
 
+/** 重新检查后发现已经没有可装的新版本 */
+internal val AppUpdateState.endsOffer: Boolean
+    get() = this is AppUpdateState.UpToDate || this is AppUpdateState.NoCompatibleBuild || this is AppUpdateState.AvailableExternally
+
 internal val AppUpdateState.isBusy: Boolean
     get() = this is AppUpdateState.Checking || this is AppUpdateState.Downloading || this is AppUpdateState.Installing

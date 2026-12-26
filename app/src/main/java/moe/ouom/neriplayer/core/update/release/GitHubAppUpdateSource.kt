@@ -2,6 +2,10 @@ package moe.ouom.neriplayer.core.update.release
 
 import java.io.IOException
 import java.util.concurrent.TimeUnit
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.DeserializationStrategy
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.builtins.ListSerializer
@@ -10,6 +14,7 @@ import moe.ouom.neriplayer.core.update.AppUpdateError
 import moe.ouom.neriplayer.core.update.AppUpdateException
 import moe.ouom.neriplayer.core.update.route.GitHubAccess
 import moe.ouom.neriplayer.core.update.route.GitHubEndpoint
+import moe.ouom.neriplayer.core.update.route.isRateLimited
 import moe.ouom.neriplayer.data.model.settings.update.AppUpdateChannel
 import moe.ouom.neriplayer.network.http.awaitResponse
 import okhttp3.HttpUrl
@@ -103,11 +108,13 @@ internal class GitHubAppUpdateSource(
     private fun releasePageUrl(tag: String): String =
         "$webBase/releases/tag/".toHttpUrl().newBuilder().addPathSegment(tag).build().toString()
 
-    /** 增量清单只是下载优化：读不到时照常提供完整安装包 */
+    /** 增量清单只是下载优化：读不到或者等太久，就照常提供完整安装包 */
     private suspend fun deltaManifest(release: GitHubRelease): DeltaManifest? {
         val asset = release.asset(AppUpdateFeed.DELTA_MANIFEST_ASSET) ?: return null
         return try {
-            assetJson(asset, DeltaManifest.serializer())
+            withContext(Dispatchers.Default) {
+                withTimeoutOrNull(PATIENT_TIMEOUT_SECONDS.seconds) { assetJson(asset, DeltaManifest.serializer()) }
+            }
         } catch (error: AppUpdateException) {
             NPLogger.w(TAG, "增量清单不可用，回退完整安装包: ${release.tagName}", error)
             null
@@ -160,7 +167,7 @@ internal class GitHubAppUpdateSource(
     }
 
     private fun readBody(response: Response): String {
-        if (isRateLimited(response)) throw AppUpdateException(AppUpdateError.RateLimited)
+        if (response.isRateLimited) throw AppUpdateException(AppUpdateError.RateLimited)
         if (!response.isSuccessful) {
             throw AppUpdateException(AppUpdateError.Network, "HTTP ${response.code} for ${response.request.url.encodedPath}")
         }
@@ -173,10 +180,6 @@ internal class GitHubAppUpdateSource(
         }
         return source.readUtf8()
     }
-
-    /** 短时间请求过多时 GitHub 只给 Retry-After，剩余次数不一定是 0 */
-    private fun isRateLimited(response: Response): Boolean = response.code == 429 || response.code == 403 &&
-        (response.header("x-ratelimit-remaining") == "0" || response.header("Retry-After") != null)
 
     private fun <T> decode(body: String, strategy: DeserializationStrategy<T>): T = try {
         AppUpdateFeed.json.decodeFromString(strategy, body)

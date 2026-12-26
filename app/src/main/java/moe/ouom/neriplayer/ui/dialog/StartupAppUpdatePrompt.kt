@@ -32,6 +32,8 @@ import moe.ouom.neriplayer.core.update.AppUpdateCandidate
 import moe.ouom.neriplayer.core.update.AppUpdateConfirmation
 import moe.ouom.neriplayer.core.update.AppUpdateManager
 import moe.ouom.neriplayer.core.update.AppUpdateState
+import moe.ouom.neriplayer.core.update.candidate
+import moe.ouom.neriplayer.core.update.endsOffer
 import moe.ouom.neriplayer.core.update.isBlockedFromGitHub
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
@@ -70,8 +72,9 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
 
     LaunchedEffect(manager) {
         AppStartupWorkGate.awaitInteractiveContentOrTimeout()
-        offer = manager.checkForStartupPrompt()
-        if (offer == null && manager.takeStartupProxyOffer()) offeringProxy = true
+        val check = manager.checkForStartupPrompt()
+        offer = check.candidate
+        if (check.offersProxy) offeringProxy = true
     }
 
     AppUpdateConfirmationEffect(
@@ -84,6 +87,7 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
 
     if (offeringProxy) {
         if (!canShowDialog || !isResumed) return
+        LaunchedEffect(manager) { manager.onProxyOfferShown() }
         GitHubProxyConsentDialog(
             address = proxyAddress,
             onEnable = {
@@ -102,15 +106,16 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
         return
     }
 
-    val candidate = offer ?: return
+    // 安装包下架后重试会重新检查，之后以新找到的版本为准
+    val candidate = offer?.let { state.candidate ?: it } ?: return
     // 安装交给系统确认页后弹窗功成身退
-    if (dismissed || !canShowDialog || !isResumed || state is AppUpdateState.Installing) return
+    if (state.endsOffer || dismissed || !canShowDialog || !isResumed || state is AppUpdateState.Installing) return
     AppUpdatePromptDialog(
         candidate = candidate,
         state = state,
         onUpdate = manager::downloadAndInstall,
         onCancel = manager::cancelDownload,
-        onRetry = manager::retryInstall,
+        onRetry = manager::retryFailed,
         onSkip = {
             dismissed = true
             scope.launch { manager.skip(candidate) }

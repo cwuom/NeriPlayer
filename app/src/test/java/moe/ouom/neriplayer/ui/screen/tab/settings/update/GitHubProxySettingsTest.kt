@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.update
 
 import android.content.Context
+import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -133,7 +134,7 @@ class GitHubProxySettingsTest {
     }
 
     private fun setContent(content: @Composable () -> Unit) {
-        composeRule.setContent { MaterialTheme { content() } }
+        composeRule.setContent { MaterialTheme { Column { content() } } }
     }
 
     private fun text(id: Int, vararg args: Any): String = context.getString(id, *args)

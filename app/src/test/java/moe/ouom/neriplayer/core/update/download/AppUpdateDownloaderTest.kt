@@ -192,6 +192,32 @@ class AppUpdateDownloaderTest {
     }
 
     @Test
+    fun `an increment that does not fit is not followed by the larger full package`() = runTest {
+        // 同名目录占住位置，写入必然失败
+        answers = { name -> File(directory, "$name.part").mkdirs(); null }
+
+        try {
+            downloader().obtain(candidate(delta = download("patch.npdelta")), base(), true) {}
+            fail("Increment was stored over a folder")
+        } catch (error: AppUpdateException) {
+            assertEquals(AppUpdateError.Storage, error.error)
+        }
+        assertEquals(listOf("patch.npdelta"), requested)
+    }
+
+    @Test
+    fun `too many requests while downloading is not a network problem`() = runTest {
+        answers = { MockResponse(code = 429) }
+
+        try {
+            downloader().obtain(candidate(), null, true) {}
+            fail("A refused request was accepted")
+        } catch (error: AppUpdateException) {
+            assertEquals(AppUpdateError.RateLimited, error.error)
+        }
+    }
+
+    @Test
     fun `cancelling interrupts a stalled download right away`() = runBlocking {
         slowBody = true
         // 2 MiB 以 160 KiB/s 下发要十几秒，第一份进度在 128 KiB 时就会到

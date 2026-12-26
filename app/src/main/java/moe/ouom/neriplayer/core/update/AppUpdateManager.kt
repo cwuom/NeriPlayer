@@ -54,6 +54,9 @@ internal data class AppUpdatePreferences(
     val proxy: GitHubProxyPreference = GitHubProxyPreference()
 )
 
+/** 启动检查的结果。[offersProxy] 表示这次检查到不了 GitHub，可以向用户提议开启代理 */
+internal data class StartupUpdateCheck(val candidate: AppUpdateCandidate? = null, val offersProxy: Boolean = false)
+
 /**
  * Owns the whole update flow — check, download or patch, install — so that leaving the
  * settings page or closing the prompt never interrupts a download in progress.
@@ -107,7 +110,7 @@ internal class AppUpdateManager(
     }
 
     /** 启动时调用：只在正式版通道、开启检测且距上次自动检查足够久时联网 */
-    suspend fun checkForStartupPrompt(): AppUpdateCandidate? {
+    suspend fun checkForStartupPrompt(): StartupUpdateCheck {
         // Activity 重建时会再次调用；下载或安装进行中不能清掉它正在用的临时文件
         if (!state.value.isBusy && fileLock.tryLock()) {
             try {
@@ -121,24 +124,23 @@ internal class AppUpdateManager(
         val previous = memory.lastAutomaticCheckAt()
         if (!AppUpdatePolicy.shouldCheckAutomatically(settings.enabled, settings.channel, previous, now)) {
             NPLogger.d(TAG, "启动时不检查更新: enabled=${settings.enabled}, channel=${settings.channel}")
-            return null
+            return StartupUpdateCheck()
         }
-        if (state.value.isBusy) return null
+        if (state.value.isBusy) return StartupUpdateCheck()
         memory.setLastAutomaticCheckAt(now)
         val candidate = runCheck()
-        // 没有联网时什么也没检查，下次启动再试，不必等满间隔
-        if ((state.value as? AppUpdateState.Failed)?.error == AppUpdateError.Offline) memory.setLastAutomaticCheckAt(previous)
-        return candidate.takeUnlessSkipped()
+        val failed = state.value as? AppUpdateState.Failed ?: return StartupUpdateCheck(candidate.takeUnlessSkipped())
+        if (!network.isConfirmed()) {
+            // 没有联网、或 Wi-Fi 上不了外网时等于没检查，下次启动再试，不必等满间隔
+            if (failed.error in CONNECTION_ERRORS) memory.setLastAutomaticCheckAt(previous)
+            return StartupUpdateCheck()
+        }
+        val offersProxy = failed.isBlockedFromGitHub && !settings.proxy.enabled && !memory.isGitHubProxyOffered()
+        return StartupUpdateCheck(offersProxy = offersProxy)
     }
 
-    /** 启动检查到不了 GitHub 时提议一次代理；只提一次，而且要先确认手机本身能上网 */
-    suspend fun takeStartupProxyOffer(): Boolean {
-        val failed = state.value as? AppUpdateState.Failed ?: return false
-        if (failed.candidate != null || !failed.isBlockedFromGitHub || preferences.first().proxy.enabled) return false
-        if (!network.isConfirmed() || memory.isGitHubProxyOffered()) return false
-        memory.setGitHubProxyOffered()
-        return true
-    }
+    /** 启动时只主动提议一次代理。真正显示出来才算，之前应用就退到后台的话下次再提 */
+    suspend fun onProxyOfferShown() = memory.setGitHubProxyOffered()
 
     /** 启动时答应开启代理后马上重查一次，有新版本照常提醒 */
     suspend fun recheckForStartupPrompt(): AppUpdateCandidate? =
@@ -149,7 +151,7 @@ internal class AppUpdateManager(
         return this?.takeIf { AppUpdatePolicy.shouldPrompt(it, skipped) }
     }
 
-    /** 开启代理后继续刚才失败的那一步：检查失败就重查，下载失败就重下 */
+    /** 重做刚才失败的那一步：检查失败或安装包已下架就重查，下载失败就重下 */
     fun retryFailed() {
         val failed = state.value as? AppUpdateState.Failed ?: return
         if (failed.candidate == null) check() else retryInstall()
@@ -360,6 +362,7 @@ internal class AppUpdateManager(
 
     companion object {
         private const val TAG = "AppUpdate"
+        private val CONNECTION_ERRORS = setOf(AppUpdateError.Offline, AppUpdateError.Network, AppUpdateError.ProxyUnreachable)
 
         @Volatile
         private var instance: AppUpdateManager? = null

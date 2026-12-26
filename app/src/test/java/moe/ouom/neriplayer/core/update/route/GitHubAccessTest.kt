@@ -38,9 +38,21 @@ class GitHubAccessTest {
 
         tried.clear()
         assertError(AppUpdateError.ProxyUnreachable) {
-            access.api(API.toHttpUrl()) { tried += it; throw AppUpdateException(AppUpdateError.RateLimited) }
+            access.api(API.toHttpUrl()) { tried += it; throw IOException("reset") }
         }
         assertEquals(listOf("api.github.com", "first.example"), hosts())
+    }
+
+    @Test
+    fun `too many requests to GitHub is not reported as an unreachable proxy`() = runTest {
+        proxies = listOf(first)
+        assertError(AppUpdateError.RateLimited) {
+            file { if (it.throughApi) throw AppUpdateException(AppUpdateError.RateLimited) else throw IOException("reset") }
+        }
+        // 限流的是代理自己：GitHub 仍然是不通
+        assertError(AppUpdateError.ProxyUnreachable) {
+            file { if (it.isProxied) throw AppUpdateException(AppUpdateError.RateLimited) else throw IOException("reset") }
+        }
     }
 
     @Test
@@ -53,13 +65,27 @@ class GitHubAccessTest {
     }
 
     @Test
-    fun `an answer from GitHub itself is final`() = runTest {
-        listOf(AppUpdateError.NoRelease, AppUpdateError.Verification, AppUpdateError.InvalidMetadata, AppUpdateError.Storage)
-            .forEach { expected ->
-                tried.clear()
-                assertError(expected) { file { throw AppUpdateException(expected) } }
-                assertEquals(listOf("github.com"), hosts())
+    fun `a missing file on GitHub and a full disk are final`() = runTest {
+        listOf(AppUpdateError.NoRelease, AppUpdateError.Storage).forEach { expected ->
+            tried.clear()
+            assertError(expected) { file { throw AppUpdateException(expected) } }
+            assertEquals(listOf("github.com"), hosts())
+        }
+    }
+
+    @Test
+    fun `wrong content from github com is fetched again through the api`() = runTest {
+        listOf(AppUpdateError.Verification, AppUpdateError.InvalidMetadata).forEach { wrong ->
+            tried.clear()
+            val result = GitHubAccess().file(FILE, ASSET) { endpoint ->
+                tried += endpoint
+                if (endpoint.throughApi) "ok" else throw AppUpdateException(wrong)
             }
+            assertEquals("ok", result)
+            assertEquals(listOf("github.com", "api.github.com"), hosts())
+
+            assertError(wrong) { file { if (it.throughApi) throw IOException("reset") else throw AppUpdateException(wrong) } }
+        }
     }
 
     @Test
@@ -88,6 +114,14 @@ class GitHubAccessTest {
             assertError(reported) {
                 file { if (it.isProxied) throw AppUpdateException(reported) else throw IOException("blocked") }
             }
+        }
+    }
+
+    @Test
+    fun `one proxy not finding a file does not mean it was removed`() = runTest {
+        proxies = listOf(first, filesOnly)
+        assertError(AppUpdateError.ProxyUnreachable) {
+            file { if (it.proxy == first) throw AppUpdateException(AppUpdateError.NoRelease) else throw IOException("reset") }
         }
     }
 

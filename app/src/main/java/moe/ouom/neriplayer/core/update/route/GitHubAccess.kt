@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.core.update.AppUpdateException
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.Request
+import okhttp3.Response
 
 /**
  * 同一份 GitHub 内容的一个可用地址。[throughApi] 是接口提供的文件地址，会直接跳到下载服务器，
@@ -27,6 +28,10 @@ internal data class GitHubEndpoint(
         return if (throughApi) builder.header("Accept", "application/octet-stream") else builder
     }
 }
+
+/** 短时间请求过多时 GitHub 只给 Retry-After，剩余次数不一定是 0 */
+internal val Response.isRateLimited: Boolean
+    get() = code == 429 || code == 403 && (header("x-ratelimit-remaining") == "0" || header("Retry-After") != null)
 
 /** 逐条尝试能到达 GitHub 的线路。没有开启代理时只会访问 GitHub 自己的地址 */
 internal class GitHubAccess(
@@ -55,7 +60,7 @@ internal class GitHubAccess(
     }
 
     private suspend fun <T> firstWorking(endpoints: List<GitHubEndpoint>, request: suspend (GitHubEndpoint) -> T): T {
-        val failures = mutableListOf<AppUpdateException>()
+        val failures = mutableListOf<Failure>()
         endpoints.forEachIndexed { index, endpoint ->
             val error = try {
                 return request(endpoint.copy(isLast = index == endpoints.lastIndex))
@@ -68,27 +73,31 @@ internal class GitHubAccess(
             currentCoroutineContext().ensureActive()
             if (error.settles(endpoint)) throw error
             NPLogger.w(TAG, "GitHub 线路不可用: host=${endpoint.url.host}, proxied=${endpoint.isProxied}, reason=${error.error}, ${error.message}")
-            failures += error
+            failures += Failure(endpoint, error)
         }
-        throw summarize(failures, usedProxy = endpoints.any { it.isProxied })
+        throw summarize(failures)
     }
 
-    /** 换线路也不会改变的结果：本机写不进文件，或 GitHub 自己给出的答复 */
-    private fun AppUpdateException.settles(endpoint: GitHubEndpoint): Boolean = when (error) {
-        AppUpdateError.Storage -> true
-        AppUpdateError.NoRelease, AppUpdateError.Verification, AppUpdateError.InvalidMetadata -> !endpoint.isProxied
-        else -> false
+    /** 换线路也不会改变的结果：本机写不进文件，或 GitHub 自己说没有这个文件 */
+    private fun AppUpdateException.settles(endpoint: GitHubEndpoint): Boolean =
+        error == AppUpdateError.Storage || error == AppUpdateError.NoRelease && !endpoint.isProxied
+
+    /** 先看 GitHub 自己的答复。代理不支持某个地址时也会回 404，所有代理都这么说才当成文件已下架 */
+    private fun summarize(failures: List<Failure>): AppUpdateException {
+        val (relayed, direct) = failures.partition { it.endpoint.isProxied }
+        direct.firstOrNull { it.error.error in GITHUB_ANSWERS }?.let { return it.error }
+        val first = failures.first().error
+        return when {
+            relayed.isEmpty() || relayed.all { it.error.error == AppUpdateError.NoRelease } -> first
+            else -> relayed.firstOrNull { it.error.error == AppUpdateError.Verification }?.error
+                ?: AppUpdateException(AppUpdateError.ProxyUnreachable, first.message, first)
+        }
     }
 
-    private fun summarize(failures: List<AppUpdateException>, usedProxy: Boolean): AppUpdateException {
-        val first = failures.first()
-        if (!usedProxy) return first
-        return failures.firstOrNull { it.error == AppUpdateError.NoRelease }
-            ?: failures.firstOrNull { it.error == AppUpdateError.Verification }
-            ?: AppUpdateException(AppUpdateError.ProxyUnreachable, first.message, first)
-    }
+    private class Failure(val endpoint: GitHubEndpoint, val error: AppUpdateException)
 
     private companion object {
         const val TAG = "AppUpdate"
+        val GITHUB_ANSWERS = setOf(AppUpdateError.RateLimited, AppUpdateError.InvalidMetadata, AppUpdateError.Verification)
     }
 }

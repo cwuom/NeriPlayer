@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.update.AppUpdateException
 import moe.ouom.neriplayer.core.update.delta.ApkDeltaPatcher
 import moe.ouom.neriplayer.core.update.route.GitHubAccess
 import moe.ouom.neriplayer.core.update.route.GitHubEndpoint
+import moe.ouom.neriplayer.core.update.route.isRateLimited
 import okhttp3.Call
 import okhttp3.Callback
 import okhttp3.OkHttpClient
@@ -90,6 +91,8 @@ internal class AppUpdateDownloader(
                 NPLogger.w(TAG, "增量更新失败，改为下载完整安装包: delta=${delta.name}", error)
             } catch (error: AppUpdateException) {
                 ensureActive()
+                // 连增量包都写不下，再下更大的完整安装包只会白费流量
+                if (error.error == AppUpdateError.Storage) throw error
                 NPLogger.w(TAG, "增量更新失败，改为下载完整安装包: delta=${delta.name}", error)
             }
         }
@@ -235,11 +238,18 @@ internal class AppUpdateDownloader(
         if (response.code == HTTP_RANGE_NOT_SATISFIABLE) {
             throw AppUpdateException(AppUpdateError.Verification, "Cannot resume ${download.name}")
         }
+        if (response.isRateLimited) throw AppUpdateException(AppUpdateError.RateLimited)
         if (!response.isSuccessful) throw AppUpdateException(AppUpdateError.Network, "HTTP ${response.code}")
         // 服务器不支持续传时会从头返回整个文件
         val offset = if (response.code == HTTP_PARTIAL && received > 0) received else 0L
         val digest = MessageDigest.getInstance("SHA-256")
-        if (offset > 0) partial.forEachBlock { bytes, count -> digest.update(bytes, 0, count) }
+        val ensureWanted = { if (cancelled()) throw IOException("Download cancelled") }
+        if (offset > 0) {
+            partial.forEachBlock { bytes, count ->
+                ensureWanted()
+                digest.update(bytes, 0, count)
+            }
+        }
         var done = offset
         var reported = offset
         val output = storing { FileOutputStream(partial, offset > 0).buffered() }
@@ -249,7 +259,7 @@ internal class AppUpdateDownloader(
                 while (true) {
                     val count = input.read(buffer)
                     if (count < 0) break
-                    if (cancelled()) throw IOException("Download cancelled")
+                    ensureWanted()
                     done += count
                     if (done > download.size) throw AppUpdateException(AppUpdateError.Verification, "Download is larger than expected")
                     digest.update(buffer, 0, count)

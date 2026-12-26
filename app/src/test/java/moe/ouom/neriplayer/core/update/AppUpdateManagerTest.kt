@@ -61,7 +61,7 @@ class AppUpdateManagerTest {
         preferences.value = preferences.value.copy(enabled = false)
         val manager = manager()
 
-        assertNull(manager.checkForStartupPrompt())
+        assertNull(manager.checkForStartupPrompt().candidate)
         assertTrue(fetched.isEmpty())
 
         manager.check()
@@ -94,16 +94,16 @@ class AppUpdateManagerTest {
     fun `startup prompt checks the release channel once per interval and honours skipped builds`() = runTest {
         val manager = manager()
 
-        val first = manager.checkForStartupPrompt()
+        val first = manager.checkForStartupPrompt().candidate
         assertEquals(AppUpdateTestFixtures.REMOTE_UUID, first?.buildUuid)
         assertEquals(now, memory.lastCheck)
 
-        assertNull(manager.checkForStartupPrompt())
+        assertNull(manager.checkForStartupPrompt().candidate)
         assertEquals(1, fetched.size)
 
         memory.lastCheck = 0L
         manager.skip(checkNotNull(first))
-        assertNull(manager.checkForStartupPrompt())
+        assertNull(manager.checkForStartupPrompt().candidate)
         assertTrue(manager.state.value is AppUpdateState.Available)
     }
 
@@ -111,7 +111,7 @@ class AppUpdateManagerTest {
     fun `preview channels never prompt at startup`() = runTest {
         preferences.value = preferences.value.copy(channel = AppUpdateChannel.Nightly)
 
-        assertNull(manager().checkForStartupPrompt())
+        assertNull(manager().checkForStartupPrompt().candidate)
         assertTrue(fetched.isEmpty())
     }
 
@@ -286,6 +286,26 @@ class AppUpdateManagerTest {
         val failed = manager.state.value as AppUpdateState.Failed
         assertEquals(AppUpdateError.NoRelease, failed.error)
         assertNull(failed.candidate)
+
+        manager.retryFailed()
+        testScheduler.advanceUntilIdle()
+        assertTrue(manager.state.value is AppUpdateState.Available)
+        assertEquals(2, fetched.size)
+    }
+
+    @Test
+    fun `an offer ends when a new check finds nothing to install`() {
+        val candidate = AppUpdateTestFixtures.candidate()
+        val ending = listOf(
+            AppUpdateState.UpToDate("v", currentIsNewer = false, checkedAt = 0),
+            AppUpdateState.NoCompatibleBuild("v"),
+            AppUpdateState.AvailableExternally(AppUpdateExternalBuild("v", "c", null, "u", 1))
+        )
+        val ongoing = listOf(
+            AppUpdateState.Idle, AppUpdateState.Checking, AppUpdateState.Available(candidate), AppUpdateState.Failed(AppUpdateError.Network)
+        )
+        assertTrue(ending.all { it.endsOffer })
+        assertTrue(ongoing.none { it.endsOffer })
     }
 
     @Test
@@ -458,47 +478,66 @@ class AppUpdateManagerTest {
     fun `an automatic check without a connection is repeated at the next launch`() = runTest {
         feed = { throw IOException("no route") }
         network.connected = false
+        network.confirmed = false
         memory.lastCheck = 5L
         val manager = manager()
 
-        assertNull(manager.checkForStartupPrompt())
+        assertEquals(StartupUpdateCheck(), manager.checkForStartupPrompt())
         assertEquals(AppUpdateError.Offline, (manager.state.value as AppUpdateState.Failed).error)
         assertEquals(5L, memory.lastCheck)
-        assertFalse(manager.takeStartupProxyOffer())
+
+        // 连着 Wi-Fi 但上不了外网，同样等于没检查；GitHub 明确答复过的不算
+        network.connected = true
+        assertEquals(StartupUpdateCheck(), manager.checkForStartupPrompt())
+        assertEquals(5L, memory.lastCheck)
+        feed = { throw AppUpdateException(AppUpdateError.RateLimited) }
+        manager.checkForStartupPrompt()
+        assertEquals(now, memory.lastCheck)
     }
 
     @Test
-    fun `startup offers the proxy once when GitHub is blocked`() = runTest {
+    fun `startup offers the proxy until it has been shown once`() = runTest {
         feed = { throw IOException("reset") }
         val manager = manager()
-        assertFalse(manager.takeStartupProxyOffer())
 
-        assertNull(manager.checkForStartupPrompt())
+        assertEquals(StartupUpdateCheck(offersProxy = true), manager.checkForStartupPrompt())
         assertEquals(now, memory.lastCheck)
-        network.confirmed = false
-        assertFalse(manager.takeStartupProxyOffer())
-        assertFalse(memory.proxyOffered)
 
-        network.confirmed = true
-        assertTrue(manager.takeStartupProxyOffer())
-        assertFalse(manager.takeStartupProxyOffer())
+        // 还没显示应用就退到后台：下次启动继续提议
+        memory.lastCheck = 0L
+        assertTrue(manager.checkForStartupPrompt().offersProxy)
+
+        manager.onProxyOfferShown()
+        memory.lastCheck = 0L
+        assertFalse(manager.checkForStartupPrompt().offersProxy)
+    }
+
+    @Test
+    fun `an earlier failure is not offered as if it came from startup`() = runTest {
+        feed = { throw IOException("reset") }
+        val manager = manager()
+        manager.check()
+        testScheduler.advanceUntilIdle()
+        assertTrue(manager.state.value.isBlockedFromGitHub)
+
+        preferences.value = preferences.value.copy(enabled = false)
+        assertEquals(StartupUpdateCheck(), manager.checkForStartupPrompt())
     }
 
     @Test
     fun `startup does not offer the proxy when it is on or would not help`() = runTest {
         val manager = manager()
         feed = { throw AppUpdateException(AppUpdateError.InvalidMetadata) }
-        manager.checkForStartupPrompt()
-        assertFalse(manager.takeStartupProxyOffer())
+        assertFalse(manager.checkForStartupPrompt().offersProxy)
 
         memory.lastCheck = 0L
         feed = { throw AppUpdateException(AppUpdateError.RateLimited) }
         preferences.value = preferences.value.copy(proxy = GitHubProxyPreference(enabled = true))
-        manager.checkForStartupPrompt()
-        assertFalse(manager.takeStartupProxyOffer())
+        assertFalse(manager.checkForStartupPrompt().offersProxy)
 
+        memory.lastCheck = 0L
         preferences.value = preferences.value.copy(proxy = GitHubProxyPreference())
-        assertTrue(manager.takeStartupProxyOffer())
+        assertTrue(manager.checkForStartupPrompt().offersProxy)
     }
 
     @Test
