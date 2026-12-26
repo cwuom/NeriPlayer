@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.model.download.storage.StorageReference
 import moe.ouom.neriplayer.data.model.download.storage.StorageTarget
 import moe.ouom.neriplayer.data.model.download.storage.StorageWriteResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -150,10 +151,13 @@ class SafDocumentRenameTest {
     @Test
     fun `a file is left alone when the system would store another name`() {
         card.file("song.tmp").writeText("music")
+        var asked = false
+        card.beforeRename = { asked = true }
 
         assertThrows(IllegalStateException::class.java) { rename("song.tmp", "a\tb.flac") }
         assertThrows(IllegalStateException::class.java) { rename("song.tmp", "长".repeat(100) + ".flac") }
 
+        assertFalse("系统不该收到这次改名", asked)
         assertEquals(listOf("song.tmp"), card.file("").list().orEmpty().toList())
     }
 
