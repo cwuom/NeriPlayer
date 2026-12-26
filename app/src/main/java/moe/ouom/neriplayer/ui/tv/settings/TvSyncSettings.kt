@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.tv.settings
 
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Delete
@@ -19,15 +18,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.screen.tab.settings.dialog.isWebDavCleartextUrl
 import moe.ouom.neriplayer.ui.screen.tab.settings.state.formatSyncTime
+import moe.ouom.neriplayer.ui.sync.upgrade.SyncProtocolUpgradeViewModel
 import moe.ouom.neriplayer.ui.sync.upgrade.rememberSyncProtocolUpgradeViewModel
+import moe.ouom.neriplayer.ui.tv.component.TvButton
 import moe.ouom.neriplayer.ui.tv.component.TvForm
 import moe.ouom.neriplayer.ui.tv.component.TvFormField
+import moe.ouom.neriplayer.ui.tv.component.TvNotice
 import moe.ouom.neriplayer.ui.tv.component.TvOptionRow
 import moe.ouom.neriplayer.ui.tv.component.rememberTvFormValues
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
-import moe.ouom.neriplayer.ui.viewmodel.WebDavSyncUiState
 import moe.ouom.neriplayer.ui.viewmodel.WebDavSyncViewModel
 
 private const val Server = "server"
@@ -35,65 +37,111 @@ private const val User = "user"
 private const val Password = "password"
 private const val Folder = "folder"
 
-/** 电视和车机只做 WebDAV 同步，填一次地址就行；GitHub 和文件备份在手机界面里 */
+/** GitHub 和 WebDAV 两种同步，可以只用一种；文件备份在手机界面里 */
 @Composable
 internal fun TvSyncRows() {
+    val upgrade = rememberSyncProtocolUpgradeViewModel()
+    TvGitHubSyncRows(upgrade)
+    TvWebDavSyncRows(upgrade)
+    TvPlatformSyncRows()
+}
+
+@Composable
+private fun TvWebDavSyncRows(upgrade: SyncProtocolUpgradeViewModel) {
     val tv = LocalTv.current
     val vm: WebDavSyncViewModel = viewModel()
-    val upgrade = rememberSyncProtocolUpgradeViewModel()
     val ui by vm.uiState.collectAsStateWithLifecycle()
-    val resources = LocalResources.current
     LaunchedEffect(vm) { withContext(Dispatchers.IO) { vm.initialize(tv.context.applicationContext) } }
-    LaunchedEffect(ui.successMessage, ui.errorMessage) {
-        val message = ui.successMessage ?: ui.errorMessage ?: return@LaunchedEffect
-        // 填表时的错误留在表格里显示
-        if (tv.panels.content != null && ui.errorMessage != null) return@LaunchedEffect
-        tv.tell(message.resolve(resources))
-        vm.clearMessages()
-    }
+    TvSyncMessages(ui.successMessage, ui.errorMessage, vm::clearMessages)
     val title = stringResource(CoreCommonR.string.webdav_sync_title)
     TvOptionRow(
         title = title,
         summary = if (ui.isConfigured) ui.serverUrl else stringResource(CoreCommonR.string.webdav_sync_desc),
-        value = stringResource(if (ui.isConfigured) CoreCommonR.string.settings_configured else CoreCommonR.string.settings_not_configured),
+        value = configuredLabel(ui.isConfigured),
         focusKey = "webdav",
         onClick = {
             vm.clearMessages()
-            tv.panels.show(title) { TvWebDavForm(vm) }
+            tv.panels.show(title) { TvSyncReady(upgrade) { TvWebDavForm(vm) } }
         }
     )
     if (!ui.isConfigured) return
     fun sync() {
         vm.performSync(tv.context) { challenge -> upgrade.requestUpgrade(challenge) { sync() } }
     }
+    TvSyncActions(
+        key = "webdav", syncing = ui.isSyncing, lastSync = ui.lastSyncTime, onSync = ::sync,
+        auto = ui.autoSyncEnabled, autoSummary = stringResource(CoreCommonR.string.webdav_auto_sync_desc),
+        onAuto = { vm.toggleAutoSync(tv.context, it) },
+        clearMessage = stringResource(CoreCommonR.string.webdav_clear_config_desc),
+        onClear = { vm.clearConfiguration(tv.context) }
+    )
+}
+
+/** 应用刚打开时要先核对已有备份的版本，核对完才能改同步配置，和手机上一样 */
+@Composable
+internal fun TvSyncReady(upgrade: SyncProtocolUpgradeViewModel, form: @Composable () -> Unit) {
+    val state by upgrade.uiState.collectAsStateWithLifecycle()
+    when {
+        state.startupRegistrationComplete -> form()
+        state.hasError -> TvNotice(
+            title = stringResource(state.errorDetail?.messageRes ?: CoreCommonR.string.sync_upgrade_failed),
+            action = { TvButton(stringResource(CoreCommonR.string.action_retry), upgrade::refreshTargets) }
+        )
+        else -> TvNotice(stringResource(CoreCommonR.string.sync_upgrade_status_loading), busy = true)
+    }
+}
+
+@Composable
+internal fun configuredLabel(configured: Boolean): String =
+    stringResource(if (configured) CoreCommonR.string.settings_configured else CoreCommonR.string.settings_not_configured)
+
+/** 同步结果用提示说一声；正在填表时的错误留在表格里显示 */
+@Composable
+internal fun TvSyncMessages(success: UiText?, error: UiText?, clear: () -> Unit) {
+    val tv = LocalTv.current
+    val resources = LocalResources.current
+    LaunchedEffect(success, error) {
+        val message = success ?: error ?: return@LaunchedEffect
+        if (tv.panels.content != null && error != null) return@LaunchedEffect
+        tv.tell(message.resolve(resources))
+        clear()
+    }
+}
+
+/** 配置好以后的几行：立即同步、自动同步和清除，两种同步都一样 */
+@Composable
+internal fun TvSyncActions(
+    key: String,
+    syncing: Boolean,
+    lastSync: Long,
+    onSync: () -> Unit,
+    auto: Boolean,
+    autoSummary: String,
+    onAuto: (Boolean) -> Unit,
+    clearMessage: String,
+    onClear: () -> Unit
+) {
+    val tv = LocalTv.current
     TvOptionRow(
         title = stringResource(CoreCommonR.string.sync_now),
-        summary = lastSyncLabel(ui),
-        enabled = !ui.isSyncing,
-        focusKey = "sync_now",
-        onClick = ::sync
+        summary = lastSyncLabel(lastSync),
+        enabled = !syncing,
+        focusKey = "$key/now",
+        onClick = onSync
     )
-    TvSwitchRow(
-        stringResource(CoreCommonR.string.sync_auto), ui.autoSyncEnabled, focusKey = "sync_auto",
-        summary = stringResource(CoreCommonR.string.webdav_auto_sync_desc)
-    ) { vm.toggleAutoSync(tv.context, it) }
+    TvSwitchRow(stringResource(CoreCommonR.string.sync_auto), auto, focusKey = "$key/auto", summary = autoSummary, onChange = onAuto)
     val clear = stringResource(CoreCommonR.string.settings_clear_config)
-    TvOptionRow(title = clear, focusKey = "sync_clear", onClick = {
-        tv.panels.show(clear) {
-            TvConfirm(stringResource(CoreCommonR.string.webdav_clear_config_desc), clear, tv.panels, Icons.Rounded.Delete) {
-                vm.clearConfiguration(tv.context)
-            }
-        }
+    TvOptionRow(title = clear, focusKey = "$key/clear", onClick = {
+        tv.panels.show(clear) { TvConfirm(clearMessage, clear, tv.panels, Icons.Rounded.Delete, onClear) }
     })
 }
 
 @Composable
-private fun lastSyncLabel(ui: WebDavSyncUiState): String =
-    if (ui.lastSyncTime <= 0L) stringResource(CoreCommonR.string.sync_not_synced)
-    else stringResource(CoreCommonR.string.sync_last_time, formatSyncTime(ui.lastSyncTime))
+private fun lastSyncLabel(time: Long): String =
+    if (time <= 0L) stringResource(CoreCommonR.string.sync_not_synced) else stringResource(CoreCommonR.string.sync_last_time, formatSyncTime(time))
 
 @Composable
-private fun ColumnScope.TvWebDavForm(vm: WebDavSyncViewModel) {
+private fun TvWebDavForm(vm: WebDavSyncViewModel) {
     val tv = LocalTv.current
     val ui by vm.uiState.collectAsStateWithLifecycle()
     val resources = LocalResources.current

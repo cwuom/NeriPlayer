@@ -78,6 +78,7 @@ internal fun ColumnScope.TvSongMenu(song: SongItem, tv: TvEnvironment) {
                 }
             }
         )
+        TvAddToPlaylistRow(song, tv, tv.panels)
         if (!local) TvOptionRow(stringResource(CoreCommonR.string.download_to_local), icon = Icons.Rounded.Download, onClick = {
             GlobalDownloadManager.startDownload(tv.context, song)
             tv.panels.close()

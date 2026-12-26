@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.tv.settings
 
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
@@ -12,6 +13,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -22,6 +24,7 @@ import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.rememberAutoSettingSpecRepository
 import moe.ouom.neriplayer.ui.tv.component.TvOptionRow
+import moe.ouom.neriplayer.ui.tv.component.TvPanelState
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
@@ -32,16 +35,33 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
  * [save] 为空时直接写设置，要通知播放器的由调用方自己处理
  */
 @Composable
-internal fun TvSpecSwitch(setting: AutoSettingSpec<Boolean>, save: (suspend (Boolean) -> Unit)? = null) {
+internal fun TvSpecSwitch(
+    setting: AutoSettingSpec<Boolean>, enabled: Boolean = true, @StringRes summaryRes: Int = setting.descriptionRes, save: (suspend (Boolean) -> Unit)? = null
+) {
     val repository = rememberAutoSettingSpecRepository()
     val scope = rememberStorageSafeScope()
     val checked by remember(repository, setting) { repository.flow(setting) }.collectAsStateWithLifecycle(initialValue = setting.defaultValue)
     TvOptionRow(
         title = stringResource(setting.titleRes),
-        summary = if (setting.descriptionRes == 0) null else stringResource(setting.descriptionRes),
+        summary = if (summaryRes == 0) null else stringResource(summaryRes),
         switched = checked,
+        enabled = enabled,
         focusKey = setting.key,
         onClick = { scope.launch { if (save != null) save(!checked) else repository.set(setting, !checked) } }
+    )
+}
+
+/** 设置登记表里的一个多选一，标题、说明和默认值取自登记表 */
+@Composable
+internal fun <T> TvSpecChoice(setting: AutoSettingSpec<T>, options: List<TvChoice<T>>, enabled: Boolean = true) {
+    val repository = rememberAutoSettingSpecRepository()
+    val scope = rememberStorageSafeScope()
+    val current by remember(repository, setting) { repository.flow(setting) }.collectAsStateWithLifecycle(initialValue = setting.defaultValue)
+    TvChoiceRow(
+        title = stringResource(setting.titleRes),
+        summary = if (setting.descriptionRes == 0) null else stringResource(setting.descriptionRes),
+        options = options, current = current, focusKey = setting.key, enabled = enabled,
+        onSelect = { scope.launch { repository.set(setting, it) } }
     )
 }
 
@@ -75,10 +95,12 @@ internal fun <T> TvChoiceRow(
     focusKey: String,
     summary: String? = null,
     value: String? = options.firstOrNull { it.value == current }?.label,
+    enabled: Boolean = true,
+    icon: ImageVector? = null,
+    panels: TvPanelState = LocalTv.current.panels,
     onSelect: (T) -> Unit
 ) {
-    val panels = LocalTv.current.panels
-    TvOptionRow(title = title, summary = summary, value = value, focusKey = focusKey, onClick = {
+    TvOptionRow(title = title, summary = summary, value = value, icon = icon, enabled = enabled, focusKey = focusKey, onClick = {
         panels.show(title) {
             TvChoiceList(options, current) {
                 panels.close()

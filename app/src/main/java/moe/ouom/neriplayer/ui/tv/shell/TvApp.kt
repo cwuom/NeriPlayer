@@ -63,6 +63,7 @@ import moe.ouom.neriplayer.ui.tv.component.LocalTvSpace
 import moe.ouom.neriplayer.ui.tv.component.TvAmbience
 import moe.ouom.neriplayer.ui.tv.component.TvBackdrop
 import moe.ouom.neriplayer.ui.tv.component.TvFocusLayer
+import moe.ouom.neriplayer.ui.tv.component.TvKeySoundHost
 import moe.ouom.neriplayer.ui.tv.component.TvKeyboardHost
 import moe.ouom.neriplayer.ui.tv.component.TvPanelHost
 import moe.ouom.neriplayer.ui.tv.component.TvPanelState
@@ -162,7 +163,9 @@ internal fun TvCanvas(content: @Composable BoxScope.() -> Unit) {
     ) {
         val scheme = MaterialTheme.colorScheme
         val glow = Brush.radialGradient(listOf(scheme.primary.copy(alpha = 0.13f), Color.Transparent), center = Offset.Zero, radius = maxOf(window.height * 1.2f, 1f))
-        TvKeyboardHost { Box(Modifier.fillMaxSize().background(scheme.background).background(glow), content = content) }
+        TvKeyboardHost {
+            TvKeySoundHost { Box(Modifier.fillMaxSize().background(scheme.background).background(glow), content = content) }
+        }
     }
 }
 
@@ -223,9 +226,12 @@ internal fun TvPages(
             song = song,
             coverUrl = coverUrl,
             requester = bar,
-            onFocusSelect = {
-                entry.stayInBar()
-                navigator.select(it)
+            onFocusSelect = { section ->
+                if (entry.barByUser) {
+                    entry.stayInBar()
+                    navigator.select(section)
+                }
+                entry.barByUser
             },
             onEnter = {
                 entry.intoPage()
@@ -235,7 +241,7 @@ internal fun TvPages(
             onOpenPlayer = onOpenPlayer,
             modifier = Modifier.onFocusChanged {
                 barFocused = it.hasFocus
-                entry.barFocused = it.hasFocus
+                entry.onBarFocus(it.hasFocus)
             }
         )
         TvPageHost(navigator, bar, entry, entries, covered, Modifier.weight(1f), content = content)

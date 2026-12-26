@@ -338,7 +338,7 @@ It is the same file to install. When the app finds itself on a TV or an Android 
 <img src="docs/images/readme/tv-en.webp" width="100%" alt="The TV interface. Left: the player with a large cover, lyrics lighting up word by word with the translation below, and the pause button selected. Right: the home page with the playing song at the top and albums from the library below" />
 
 - **On the TV, the remote is all you need**: the app opens with the play button selected, so one press starts the music. Whatever you select lights up, easy to see from the sofa
-- **Sign in without typing**: for NetEase Cloud Music and Bilibili, scan the code on the TV with your phone
+- **Sign in without typing**: for NetEase Cloud Music and Bilibili, scan the code on the TV with your phone. Tokens and server addresses for sync can be typed on the phone the same way
 
 <img src="docs/images/readme/car-en.webp" width="100%" alt="Car screens in three shapes. The wide one has the player on the left and lyrics lighting up word by word on the right, the ultra-wide one below shows the library on the right, and the upright one shows albums with the player along the bottom" />
 

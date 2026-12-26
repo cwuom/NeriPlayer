@@ -4,6 +4,7 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.abs
@@ -17,11 +18,15 @@ import moe.ouom.neriplayer.data.model.settings.appearance.ThemeMode
 import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeSectionIds
-import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
+import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.ui.region.contentRegionLabel
 import moe.ouom.neriplayer.ui.region.rememberIsInternational
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics.lyricSourcePreferenceDescription
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics.lyricSourcePreferenceLabel
 import moe.ouom.neriplayer.ui.tv.component.TvOptionRow
+import moe.ouom.neriplayer.ui.tv.component.TvPanelState
 import moe.ouom.neriplayer.ui.tv.library.rememberTvDeviceScan
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
 import moe.ouom.neriplayer.util.platform.AppInterface
@@ -35,6 +40,22 @@ private val LyricScales = listOf(0.8f, 0.9f, 1f, 1.1f, 1.2f, 1.35f, 1.5f)
 internal fun TvLyricRows() {
     val tv = LocalTv.current
     val repo = AppContainer.settingsRepo
+    TvLyricSizeRow()
+    TvLineSpacingRow()
+    TvSpecSwitch(AutoSettingsSchema.lyricSource.preferWordTimedLyrics)
+    TvLyricSourceRows()
+    TvEntrySwitch(AutoSettingsSchema.display.showLyricTranslation, repo.showLyricTranslationFlow, repo::setShowLyricTranslation)
+    TvEntrySwitch(AutoSettingsSchema.display.lyricTranslationUsePhonetic, repo.lyricTranslationUsePhoneticFlow, repo::setLyricTranslationUsePhonetic)
+    TvSpecSwitch(AutoSettingsSchema.display.lyricChineseConversionEnabled)
+    val automatic = remember(tv.context) { AutoSettingsRepository(tv.context.applicationContext) }
+    TvEntrySwitch(AutoSettingsSchema.lyrics.amllLyricsEnabled, repo.amllLyricsEnabledFlow, automatic::setAmllLyricsEnabled)
+    TvEntrySwitch(AutoSettingsSchema.display.nowPlayingKeepScreenOn, repo.nowPlayingKeepScreenOnFlow, repo::setNowPlayingKeepScreenOn)
+}
+
+@Composable
+internal fun TvLyricSizeRow(panels: TvPanelState = LocalTv.current.panels, icon: ImageVector? = null) {
+    val tv = LocalTv.current
+    val repo = AppContainer.settingsRepo
     val scale by repo.lyricFontScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
     TvChoiceRow(
         title = stringResource(CoreCommonR.string.lyrics_font_size),
@@ -42,15 +63,47 @@ internal fun TvLyricRows() {
         current = LyricScales.minBy { abs(it - scale) },
         focusKey = "lyric_size",
         value = percent(scale),
+        panels = panels,
+        icon = icon,
         onSelect = { tv.scope.launch { repo.setLyricFontScale(it) } }
     )
-    TvSpecSwitch(AutoSettingsSchema.lyricSource.preferWordTimedLyrics)
-    TvEntrySwitch(AutoSettingsSchema.display.showLyricTranslation, repo.showLyricTranslationFlow, repo::setShowLyricTranslation)
-    TvEntrySwitch(AutoSettingsSchema.display.lyricTranslationUsePhonetic, repo.lyricTranslationUsePhoneticFlow, repo::setLyricTranslationUsePhonetic)
-    TvSpecSwitch(AutoSettingsSchema.display.lyricChineseConversionEnabled)
-    val automatic = remember(tv.context) { AutoSettingsRepository(tv.context.applicationContext) }
-    TvEntrySwitch(AutoSettingsSchema.lyrics.amllLyricsEnabled, repo.amllLyricsEnabledFlow, automatic::setAmllLyricsEnabled)
-    TvEntrySwitch(AutoSettingsSchema.display.nowPlayingKeepScreenOn, repo.nowPlayingKeepScreenOnFlow, repo::setNowPlayingKeepScreenOn)
+}
+
+private val LineSpacings = listOf(0.6f, 0.8f, 1f, 1.2f, 1.4f, 1.7f, 2f)
+
+@Composable
+private fun TvLineSpacingRow() {
+    val tv = LocalTv.current
+    val repo = AppContainer.settingsRepo
+    val spacing by repo.lyricLineSpacingScaleFlow.collectAsStateWithLifecycle(initialValue = 1f)
+    TvChoiceRow(
+        title = stringResource(CoreCommonR.string.settings_lyrics_line_spacing),
+        options = LineSpacings.map { TvChoice(it, percent(it)) },
+        current = LineSpacings.minBy { abs(it - spacing) },
+        focusKey = "lyric_spacing",
+        value = percent(spacing),
+        onSelect = { tv.scope.launch { repo.setLyricLineSpacingScale(it) } }
+    )
+}
+
+@Composable
+private fun TvLyricSourceRows() {
+    val tv = LocalTv.current
+    val repo = AppContainer.settingsRepo
+    val source by repo.defaultLyricSourceFlow.collectAsStateWithLifecycle(initialValue = LyricSourcePreference.Automatic)
+    val schema = AutoSettingsSchema.lyricSource
+    val subtitles by remember(repo) { repo.settingFlow(schema.biliCcSubtitleLyricsEnabled) }.collectAsStateWithLifecycle(initialValue = true)
+    TvChoiceRow(
+        title = stringResource(CoreCommonR.string.settings_default_lyric_source),
+        options = LyricSourcePreference.entries.map {
+            TvChoice(it, stringResource(lyricSourcePreferenceLabel(it)), stringResource(lyricSourcePreferenceDescription(it)))
+        },
+        current = source,
+        focusKey = "lyric_source",
+        onSelect = { tv.scope.launch { repo.setDefaultLyricSource(it) } }
+    )
+    TvSpecSwitch(schema.biliCcSubtitleLyricsEnabled)
+    if (subtitles) TvSpecSwitch(schema.biliCcSubtitleAiOnlyEnabled)
 }
 
 private fun percent(scale: Float): String = "${(scale * 100).roundToInt()}%"
@@ -73,6 +126,7 @@ internal fun TvHomeRows() {
         TvEntrySwitch(homeCardRadar, repo.homeCardRadarFlow, repo::setHomeCardRadar)
         TvEntrySwitch(homeCardRecommended, repo.homeCardRecommendedFlow, repo::setHomeCardRecommended)
         TvEntrySwitch(homeCardBilibili, repo.homeCardBilibiliFlow, repo::setHomeCardBilibili)
+        TvEntrySwitch(homeCardPodcast, repo.homeCardPodcastFlow, repo::setHomeCardPodcast)
     }
 }
 
@@ -101,6 +155,7 @@ internal fun TvInterfaceRows() {
     TvInterfaceChoiceRow()
     // 电视固定深色，只有车机跟着明暗走
     if (rememberAppInterface() == AppInterface.Car) TvThemeRow()
+    TvSpecSwitch(AutoSettingsSchema.general.tvKeySoundEnabled)
     val language = LanguageManager.getCurrentLanguage(tv.context)
     TvChoiceRow(
         title = stringResource(AppR.string.onboarding_finish_language),
@@ -111,6 +166,7 @@ internal fun TvInterfaceRows() {
     )
     TvRegionRow()
     TvSpecSwitch(AutoSettingsSchema.general.youtubeEnabled)
+    TvSpecSwitch(AutoSettingsSchema.general.exploreSearchHistoryEnabled)
 }
 
 /** 认错设备时在这里换成别的界面 */

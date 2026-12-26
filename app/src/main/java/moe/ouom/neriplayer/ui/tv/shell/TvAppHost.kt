@@ -89,6 +89,7 @@ internal fun NeriAppPreferences.tvHomeModules(): TvHomeModules {
             if (showHomeTrendingCard) add(HomeMajorSectionIds.TRENDING)
             if (showHomeRadarCard) add(HomeMajorSectionIds.RADAR)
             if (showHomeRecommendedCard) add(HomeMajorSectionIds.RECOMMENDED)
+            if (showHomePodcastCard) add(HomeMajorSectionIds.PODCAST)
             if (showHomeBilibiliCard) add(HomeMajorSectionIds.BILIBILI)
         }
     )

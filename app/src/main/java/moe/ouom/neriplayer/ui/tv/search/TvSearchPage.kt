@@ -302,7 +302,7 @@ private fun TvCollectionRow(result: TvSearchResult.Collection, modifier: Modifie
         )
         Column(Modifier.weight(1f)) {
             TvLine(result.collection.title, TvText.title, scrolling = focused)
-            if (result.subtitle != null) TvLine(result.subtitle, TvText.label, alpha = 0.7f)
+            if (result.subtitle != null) TvLine(result.subtitle, TvText.label, scrolling = focused, alpha = 0.7f)
         }
         Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, modifier = Modifier.size(24.dp))
     }

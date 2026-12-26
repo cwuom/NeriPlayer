@@ -1,10 +1,11 @@
 package moe.ouom.neriplayer.ui.tv.shell
 
-import androidx.activity.compose.BackHandler
+import android.os.SystemClock
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
@@ -35,19 +36,21 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.tv.component.LocalTvFocusMemory
+import moe.ouom.neriplayer.ui.tv.component.TvBackHandler
+import moe.ouom.neriplayer.ui.tv.component.movesFocus
 
 /** 返回键：先退回上一级，再回到导航栏，再回首页，最后才离开应用 */
 @Composable
 internal fun TvShellBackHandlers(navigator: TvNavigator, entry: TvPageEntry, barFocused: Boolean, toBar: () -> Boolean) {
-    BackHandler(enabled = !navigator.canGoBack && barFocused && navigator.section != TvSection.Home) {
+    TvBackHandler(enabled = !navigator.canGoBack && barFocused && navigator.section != TvSection.Home) {
         entry.stayInBar()
         navigator.select(TvSection.Home)
     }
-    BackHandler(enabled = !navigator.canGoBack && !barFocused) {
+    TvBackHandler(enabled = !navigator.canGoBack && !barFocused) {
         entry.stayInBar()
         toBar()
     }
-    BackHandler(enabled = navigator.canGoBack) {
+    TvBackHandler(enabled = navigator.canGoBack) {
         entry.intoPage()
         navigator.back()
     }
@@ -72,28 +75,72 @@ internal fun TvPageHost(
     key(page.key) {
         val memory = remember { navigator.memoryOf(page) }
         val requester = remember { FocusRequester() }
+        val hold = remember { TvFocusHold() }
+        // 点进来的页面空着时留在原地等，栏目的首页空着时才退到导航栏
+        val enter = suspend { entry.run(memory, requester, bar, hold::take.takeIf { navigator.canGoBack }) }
         val alpha = remember { Animatable(0f) }
         var focused by remember { mutableStateOf(false) }
         LaunchedEffect(Unit) { alpha.animateTo(1f, tween(PageFadeMillis)) }
-        LaunchedEffect(entries) { if (keys() && !entry.inBar) entry.run(memory, requester, bar) }
+        LaunchedEffect(entries) { if (keys() && !entry.inBar) enter() }
         var seated by remember { mutableStateOf(false) }
         LaunchedEffect(focused) {
             if (focused) seated = true
-            else if (seated && keys() && entry.lostByItself(covered)) entry.run(memory, requester, bar)
+            else if (seated && keys() && entry.lostByItself(covered)) enter()
         }
         CompositionLocalProvider(LocalTvFocusMemory provides memory) {
-            Box(
-                modifier
-                    .fillMaxSize()
-                    .graphicsLayer { this.alpha = alpha.value }
-                    .onFocusChanged { focused = it.hasFocus }
-                    .focusRequester(requester)
-                    .focusGroup()
-            ) {
-                states.holder.SaveableStateProvider(page.key) { content(page) }
+            Box(modifier.fillMaxSize()) {
+                TvFocusHolder(hold, requester)
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer { this.alpha = alpha.value }
+                        .onFocusChanged { focused = it.hasFocus }
+                        .focusRequester(requester)
+                        .focusGroup()
+                ) {
+                    states.holder.SaveableStateProvider(page.key) { content(page) }
+                }
             }
         }
     }
+}
+
+/**
+ * 点进来的页面还没有东西能选时，由它占着焦点，内容一到就交出去
+ *
+ * 不占住的话系统会把焦点丢给导航栏的第一项，看着就像自己跳回了首页；
+ * 等得不耐烦按了左右键，也会真的走到别的栏目去
+ */
+@Stable
+private class TvFocusHold {
+    val requester = FocusRequester()
+
+    /** 只在用得着的时候放进页面，平时用方向键不会走到它上面 */
+    var wanted by mutableStateOf(false)
+
+    suspend fun take() {
+        wanted = true
+        requester.requestWhenLaidOut()
+    }
+}
+
+@Composable
+private fun TvFocusHolder(hold: TvFocusHold, content: FocusRequester) {
+    if (!hold.wanted) return
+    var holding by remember { mutableStateOf(false) }
+    LaunchedEffect(holding) {
+        while (holding && !content.requestWhenLaidOut(frames = 1)) delay(EntryRetryMillis)
+    }
+    Box(
+        Modifier
+            .fillMaxSize()
+            .focusRequester(hold.requester)
+            .onFocusChanged {
+                if (holding && !it.isFocused) hold.wanted = false
+                holding = it.isFocused
+            }
+            .focusable()
+    )
 }
 
 /** 各页的滚动位置和填过的内容。离开了的详情页不再保留，下次打开从头看起 */
@@ -126,16 +173,26 @@ private const val LostFocusFrames = 3
  * 内容还没到时先停在导航栏，用户自己动了方向键就不再抢
  */
 @Stable
-internal class TvPageEntry {
+internal class TvPageEntry(private val now: () -> Long = SystemClock::uptimeMillis) {
     private var active = false
 
     /** 用户自己走到导航栏的，不要再把焦点拉回内容 */
     var inBar = false
         private set
-    var barFocused = false
+    private var barFocused = false
+    private var movedAt = NEVER
+
+    /** 导航栏上的焦点是用户移过去的。页面里的控件消失时，系统会把焦点丢到导航栏第一项，那不算 */
+    var barByUser = false
+        private set
 
     /** 焦点在页面和导航栏之外，比如车机一直显示着的播放器 */
     var outside = false
+
+    fun onBarFocus(focused: Boolean) {
+        if (focused && !barFocused) barByUser = now() - movedAt < MoveWindowMillis
+        barFocused = focused
+    }
 
     fun stayInBar() {
         active = false
@@ -152,7 +209,8 @@ internal class TvPageEntry {
         return !inBar && !outside && !covered()
     }
 
-    suspend fun run(memory: TvFocusMemory, content: FocusRequester, bar: FocusRequester) {
+    /** [hold] 不为空时，内容没到就由它占着焦点，等多久都行 */
+    suspend fun run(memory: TvFocusMemory, content: FocusRequester, bar: FocusRequester, hold: (suspend () -> Unit)?) {
         active = true
         if (memory.hasTarget) {
             repeat(RestoreWaitFrames) {
@@ -161,6 +219,7 @@ internal class TvPageEntry {
             }
             memory.forget()
         }
+        if (hold != null) return hold()
         if (content.requestWhenLaidOut()) return
         bar.requestWhenLaidOut()
         withTimeoutOrNull(EntryWaitMillis) {
@@ -174,11 +233,21 @@ internal class TvPageEntry {
     fun onKey(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
         active = false
+        if (event.key.movesFocus) {
+            movedAt = now()
+            if (barFocused) barByUser = true
+        }
         inBar = when (event.key) {
             Key.DirectionUp -> true
             Key.DirectionDown, Key.DirectionCenter, Key.Enter -> false
             else -> barFocused
         }
         return false
+    }
+
+    private companion object {
+        /** 按下方向键后，焦点最晚这么久以内会动 */
+        const val MoveWindowMillis = 300L
+        const val NEVER = Long.MIN_VALUE / 2
     }
 }

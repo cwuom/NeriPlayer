@@ -28,6 +28,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.key.Key
@@ -50,6 +51,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.tv.component.LocalTvKeySounds
 import moe.ouom.neriplayer.ui.tv.component.LocalTvSpace
 import moe.ouom.neriplayer.ui.tv.component.TvLine
 import moe.ouom.neriplayer.ui.tv.component.TvText
@@ -135,6 +137,7 @@ private fun TvSeekTrack(position: Long, duration: Long, state: TvSeekState, modi
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val latest = rememberUpdatedState(position)
+    val sounds = LocalTvKeySounds.current
     val scheme = MaterialTheme.colorScheme
     val touch = LocalTvSpace.current.touch
     val height by animateDpAsState(if (focused) 14.dp else if (touch) 8.dp else 5.dp, label = "tv_seek_height")
@@ -160,6 +163,7 @@ private fun TvSeekTrack(position: Long, duration: Long, state: TvSeekState, modi
                 if (event.type == KeyEventType.KeyDown) state.move(direction * tvSeekStep(event.nativeKeyEvent.repeatCount), latest.value, duration)
                 true
             }
+            .onFocusChanged { if (it.isFocused) sounds?.onFocusMoved() }
             .focusable(interactionSource = interactions)
             .pointerInput(state, duration) {
                 detectTapGestures { state.moveTo((it.x / size.width * duration).toLong(), duration) }

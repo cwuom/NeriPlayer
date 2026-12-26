@@ -79,6 +79,7 @@ import moe.ouom.neriplayer.ui.tv.shell.TvAppState
 import moe.ouom.neriplayer.ui.tv.shell.tvCollectionOf
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeNeteasePlaylistSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeNeteaseSongSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeSectionIdMapping
@@ -298,6 +299,7 @@ internal fun tvOnlineShelves(ui: HomeUiState, modules: TvHomeModules): List<TvHo
             HomeMajorSectionIds.TRENDING -> tvTrendingShelves(ui)
             HomeMajorSectionIds.RADAR -> tvRadarShelves(ui)
             HomeMajorSectionIds.RECOMMENDED -> tvRecommendedShelves(ui)
+            HomeMajorSectionIds.PODCAST -> ui.podcastSections.mapNotNull(::tvPodcastShelf)
             HomeMajorSectionIds.BILIBILI -> if (ui.biliMusicHomeEnabled) tvBiliShelves(ui) else emptyList()
             else -> emptyList()
         }
@@ -333,6 +335,12 @@ private fun tvRadarPlaylists(section: HomeSectionState<PlaylistSummary>): TvHome
 private fun neteaseShelf(key: String, title: Int, playlists: List<PlaylistSummary>): TvHomeShelf {
     val items = playlists.distinctBy { it.id }.take(ShelfLimit).map(TvCollection::Netease)
     return TvHomeShelf.Collections(key, TvShelfTitle(title), items, items.map { null })
+}
+
+private fun tvPodcastShelf(state: HomePodcastSectionState): TvHomeShelf? {
+    val items = state.section.items.take(ShelfLimit).map(TvCollection::Podcast)
+    if (items.isEmpty()) return null
+    return TvHomeShelf.Collections("podcast:${state.source.name}", TvShelfTitle(state.source.titleRes), items, items.map { null })
 }
 
 private fun tvBiliShelves(ui: HomeUiState): List<TvHomeShelf> = buildList {

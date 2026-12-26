@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.tv.component
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateTo
 import androidx.compose.animation.core.tween
@@ -25,17 +24,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import moe.ouom.neriplayer.ui.component.focus.focusTrap
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 
@@ -98,6 +102,24 @@ internal fun TvPanelHost(state: TvPanelState, modifier: Modifier = Modifier, con
     }
 }
 
+/** 打开时停在第一项。面板里换了一步，拿着焦点的那项没了，就从新内容的第一项接着来 */
+@Composable
+private fun TvPanelFocus(panel: TvPanelContent, requester: FocusRequester, focused: () -> Boolean) = LaunchedEffect(panel) {
+    requester.requestWhenLaidOut()
+    snapshotFlow(focused).collectLatest { inside ->
+        if (inside) return@collectLatest
+        // 输入框会自己去拿焦点，等它几帧
+        repeat(PanelLostFrames) { withFrameNanos { } }
+        repeat(PanelFocusTries) {
+            if (focused() || requester.requestWhenLaidOut(frames = 1)) return@collectLatest
+            delay(PanelFocusRetryMillis)
+        }
+    }
+}
+
+private const val PanelLostFrames = 4
+private const val PanelFocusTries = 80
+private const val PanelFocusRetryMillis = 90L
 private const val PanelEnterMillis = 200
 private val PanelWidth = 360.dp
 
@@ -111,8 +133,9 @@ private fun BoxScope.TvSidePanel(panel: TvPanelContent, onClose: () -> Unit) {
     val shown = remember { Animatable(0f) }
     val requester = remember { FocusRequester() }
     LaunchedEffect(Unit) { shown.animateTo(1f, tween(PanelEnterMillis)) }
-    LaunchedEffect(panel) { requester.requestWhenLaidOut() }
-    BackHandler(onBack = onClose)
+    var focused by remember { mutableStateOf(false) }
+    TvPanelFocus(panel, requester) { focused }
+    TvBackHandler(onBack = onClose)
     Box(
         Modifier
             .matchParentSize()
@@ -132,6 +155,7 @@ private fun BoxScope.TvSidePanel(panel: TvPanelContent, onClose: () -> Unit) {
                 .graphicsLayer { translationX = (1f - shown.value) * size.width }
                 .background(MaterialTheme.colorScheme.surfaceContainerHigh, TvPanelShape)
                 .pointerInput(Unit) { detectTapGestures { } }
+                .onFocusChanged { focused = it.hasFocus }
                 .focusRequester(requester)
                 .focusTrap()
                 .tvKeyboardPadding()
@@ -139,7 +163,7 @@ private fun BoxScope.TvSidePanel(panel: TvPanelContent, onClose: () -> Unit) {
         ) {
             TvSectionTitle(panel.title, Modifier.padding(horizontal = 12.dp))
             if (!panel.subtitle.isNullOrBlank()) {
-                TvLine(panel.subtitle, TvText.label, Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp), alpha = 0.7f)
+                TvLine(panel.subtitle, TvText.label, Modifier.padding(start = 12.dp, end = 12.dp, top = 2.dp), scrolling = true, alpha = 0.7f)
             }
             Column(Modifier.padding(top = 14.dp).weight(1f), content = panel.body)
         }

@@ -60,7 +60,8 @@ private class ReachedSection {
  * 顶部导航
  *
  * 左右键停到哪一栏就换到哪一栏，按下键或确定键进内容。
- * 从内容按上键回来时先停在当前这一栏
+ * 从内容按上键回来时先停在当前这一栏。
+ * [onFocusSelect] 返回假表示焦点不是用户移过来的，这时回到当前这一栏
  */
 @Composable
 internal fun TvTopBar(
@@ -68,7 +69,7 @@ internal fun TvTopBar(
     song: SongItem?,
     coverUrl: String?,
     requester: FocusRequester,
-    onFocusSelect: (TvSection) -> Unit,
+    onFocusSelect: (TvSection) -> Boolean,
     onEnter: (TvSection) -> Unit,
     onOpenPlayer: () -> Unit,
     modifier: Modifier = Modifier
@@ -95,8 +96,7 @@ internal fun TvTopBar(
             TvBarItem(
                 section, current, if (current) Modifier.focusRequester(selected) else Modifier,
                 onFocusSelect = {
-                    reached.section = section
-                    onFocusSelect(section)
+                    if (onFocusSelect(section)) reached.section = section else selected.requestFocus()
                 },
                 onClick = { onEnter(section) }
             )

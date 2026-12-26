@@ -11,6 +11,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,7 +31,10 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
+import moe.ouom.neriplayer.ui.tv.phone.PhoneEntryField
+import moe.ouom.neriplayer.ui.tv.phone.TvPhoneEntry
 
 internal class TvFormField(
     val key: String,
@@ -48,6 +53,7 @@ internal fun rememberTvFormValues(fields: List<TvFormField>): SnapshotStateMap<S
  * 面板里填的一张表
  *
  * 每一项平时是一行普通选项，按确定键才变成输入框，方向键不会困在输入框里。
+ * 嫌遥控器打字慢，可以扫码在手机上填。
  * [message] 放在按钮上面，用来说明哪里没填对；表单会暂时换成别的内容时，[values] 要放在外面记着
  */
 @Composable
@@ -57,11 +63,27 @@ internal fun TvForm(
     message: String?,
     busy: Boolean = false,
     values: SnapshotStateMap<String, String> = rememberTvFormValues(fields),
+    intro: String? = null,
     onSubmit: (Map<String, String>) -> Unit
 ) {
     var editing by remember { mutableStateOf<String?>(null) }
-    val ready = !busy && fields.all { !it.required || !values[it.key].isNullOrBlank() }
+    var onPhone by remember { mutableStateOf(false) }
+    val filled = { fields.all { !it.required || !values[it.key].isNullOrBlank() } }
+    if (onPhone) return TvPhoneEntry(fields.map { it.onPhone() }, onBack = { onPhone = false }) { entered ->
+        onPhone = false
+        // 手机上留空的不动，电视上原来填好的还在
+        entered.forEach { (key, value) -> if (value.isNotBlank()) values[key] = value }
+        if (filled()) onSubmit(values.toMap())
+    }
+    val ready = !busy && filled()
     Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        if (intro != null) Text(
+            intro, style = TvText.body, color = LocalContentColor.current.copy(alpha = 0.8f), modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 6.dp)
+        )
+        TvOptionRow(
+            title = stringResource(AppR.string.tv_phone_entry), summary = stringResource(AppR.string.tv_phone_entry_desc),
+            icon = Icons.Rounded.QrCode2, enabled = !busy, onClick = { onPhone = true }
+        )
         fields.forEach { field ->
             TvFormRow(field, values[field.key].orEmpty(), editing == field.key, onEdit = { editing = field.key }, onDone = {
                 values[field.key] = it
@@ -81,6 +103,9 @@ internal fun TvForm(
 }
 
 private val FloatingKeyboardRoom = 300.dp
+
+@Composable
+private fun TvFormField.onPhone() = PhoneEntryField(key, stringResource(labelRes), hint, secret = type == KeyboardType.Password, required = required)
 
 @Composable
 private fun TvFormRow(field: TvFormField, value: String, editing: Boolean, onEdit: () -> Unit, onDone: (String) -> Unit) {

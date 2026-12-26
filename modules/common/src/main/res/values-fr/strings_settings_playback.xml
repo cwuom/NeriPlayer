@@ -4,6 +4,8 @@
     <string name="notification_channel_live_lyrics_description">Titre, paroles et commandes</string>
     <string name="settings_haptic">Retour haptique</string>
     <string name="settings_haptic_desc">Vibrer à l’appui sur les boutons</string>
+    <string name="settings_tv_key_sound">Sons des touches</string>
+    <string name="settings_tv_key_sound_desc">Un son bref quand vous vous déplacez, validez ou revenez avec la télécommande ou la molette</string>
     <string name="settings_audio_quality">Qualité et sources</string>
     <string name="settings_audio_quality_expand">Qualité par plateforme, données mobiles et sources de secours</string>
     <string name="settings_show_lyric_translation">Afficher la traduction</string>

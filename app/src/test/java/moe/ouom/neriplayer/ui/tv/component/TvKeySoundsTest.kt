@@ -1,0 +1,60 @@
+package moe.ouom.neriplayer.ui.tv.component
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class TvKeySoundsTest {
+    private var time = 10_000L
+    private val played = mutableListOf<TvKeySound>()
+    private val sounds = TvKeySounds({ time }) { played += it }
+
+    @Test
+    fun movingWithTheArrowKeysMakesASound() {
+        sounds.onArrow()
+        time += 20
+        sounds.onFocusMoved()
+        assertEquals(listOf(TvKeySound.Move), played)
+    }
+
+    @Test
+    fun focusThatMovesByItselfIsSilent() {
+        sounds.onFocusMoved()
+        sounds.onArrow()
+        time += 1_000
+        sounds.onFocusMoved()
+        assertEquals(emptyList<TvKeySound>(), played)
+    }
+
+    @Test
+    fun theEndOfAListIsSilent() {
+        repeat(5) {
+            sounds.onArrow()
+            time += 200
+        }
+        assertEquals(emptyList<TvKeySound>(), played)
+    }
+
+    @Test
+    fun selectingDoesNotAlsoSoundLikeMoving() {
+        sounds.onArrow()
+        time += 100
+        sounds.onSelect()
+        time += 50
+        sounds.onFocusMoved()
+        sounds.onArrow()
+        sounds.onBack()
+        sounds.onFocusMoved()
+        assertEquals(listOf(TvKeySound.Select, TvKeySound.Back), played)
+    }
+
+    @Test
+    fun holdingAKeyDownDoesNotBlurIntoNoise() {
+        repeat(20) {
+            sounds.onArrow()
+            sounds.onFocusMoved()
+            time += 25
+        }
+        // 500 毫秒里最多每 70 毫秒一声
+        assertEquals(7, played.size)
+    }
+}

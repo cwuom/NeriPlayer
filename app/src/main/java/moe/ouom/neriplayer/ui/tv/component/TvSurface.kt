@@ -124,10 +124,17 @@ internal fun TvSurface(
     val pressed by interactions.collectIsPressedAsState()
     val input = LocalInputModeManager.current
     val focus = LocalFocusManager.current
+    val sounds = LocalTvKeySounds.current
     val click = {
         // 手指操作时只有输入框占着焦点，点别的东西就当作输完了
-        if (input.inputMode == InputMode.Touch) focus.clearFocus()
+        if (input.inputMode == InputMode.Touch) focus.clearFocus() else sounds?.onSelect()
         onClick()
+    }
+    val longClick = onLongClick?.let { action ->
+        {
+            if (input.inputMode != InputMode.Touch) sounds?.onSelect()
+            action()
+        }
     }
     val scale = animateFloatAsState(tvScale(focused, pressed, focusedScale), TvScaleSpring, label = "tv_scale")
     val container = animateColorAsState(if (focused) colors.focusedContainer else colors.container, label = "tv_container")
@@ -143,13 +150,13 @@ internal fun TvSurface(
             .background(container.value, shape)
             .border(ringWidth, if (focused) colors.ring else Color.Transparent, shape)
             .tvFocusKey(focusKey)
-            .onKeyEvent { event -> onLongClick != null && event.opensTvMenu(onLongClick) }
+            .onKeyEvent { event -> longClick != null && event.opensTvMenu(longClick) }
             .combinedClickable(
                 interactionSource = interactions,
                 indication = null,
                 enabled = enabled,
                 role = role,
-                onLongClick = onLongClick,
+                onLongClick = longClick,
                 onClick = click
             ),
         contentAlignment = contentAlignment

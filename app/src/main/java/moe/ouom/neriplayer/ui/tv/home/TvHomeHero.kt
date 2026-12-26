@@ -8,9 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -60,7 +60,7 @@ import moe.ouom.neriplayer.ui.tv.shell.LocalTv
 import moe.ouom.neriplayer.ui.tv.shell.TvSection
 
 private val HeroHeight = 184.dp
-private val HeroCover = 170.dp
+private val HeroCover = 168.dp
 
 /**
  * 首页最上面的一大块
@@ -70,11 +70,11 @@ private val HeroCover = 170.dp
  */
 @Composable
 internal fun TvHomeHero(song: SongItem?, coverUrl: String?) = Row(
-    modifier = Modifier.fillMaxWidth().tvScrollSection().height(HeroHeight).padding(horizontal = TvMetrics.edge),
+    modifier = Modifier.fillMaxWidth().tvScrollSection().heightIn(min = HeroHeight).padding(horizontal = TvMetrics.edge),
     verticalAlignment = Alignment.CenterVertically
 ) {
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-        Column(Modifier.weight(1f).fillMaxHeight().focusGroup(), verticalArrangement = Arrangement.Center) {
+        Column(Modifier.weight(1f).focusGroup()) {
             if (song != null) TvHeroPlaying(song) else TvHeroStart()
         }
     }
@@ -90,7 +90,7 @@ private fun TvHeroPlaying(song: SongItem) {
         TvText.title.copy(color = MaterialTheme.colorScheme.primary)
     )
     TvHeroTitle(song.displayName())
-    TvLine(song.displayArtist(), TvText.section, Modifier.padding(top = 2.dp), alpha = 0.76f)
+    TvLine(song.displayArtist(), TvText.section, Modifier.padding(top = 2.dp), scrolling = true, alpha = 0.76f)
     TvHeroProgress(song, Modifier.padding(top = 12.dp, bottom = 14.dp))
     TvHeroButtons {
         TvButton(
@@ -130,7 +130,7 @@ private fun TvHeroStart() {
     }
 }
 
-/** 高度是固定的，长歌名滚动显示，不换行 */
+/** 长歌名滚动显示，不换行，换首歌时下面的内容不会上下跳 */
 @Composable
 private fun TvHeroTitle(text: String) = TvLine(text, TvText.hero, Modifier.semantics { heading() }, scrolling = true)
 

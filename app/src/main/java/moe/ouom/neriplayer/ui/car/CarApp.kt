@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.car
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -50,6 +49,8 @@ import moe.ouom.neriplayer.ui.NowPlayingPresentationEffects
 import moe.ouom.neriplayer.ui.component.common.rememberPredictiveDismissState
 import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
 import moe.ouom.neriplayer.ui.tv.component.LocalTvSpace
+import moe.ouom.neriplayer.ui.tv.component.TvBackHandler
+import moe.ouom.neriplayer.ui.tv.component.TvKeySoundHost
 import moe.ouom.neriplayer.ui.tv.component.TvKeyboardHost
 import moe.ouom.neriplayer.ui.tv.component.TvPanelHost
 import moe.ouom.neriplayer.ui.tv.component.TvPanelState
@@ -152,7 +153,7 @@ internal fun CarCanvas(content: @Composable BoxScope.(wide: Boolean) -> Unit) = 
                 LocalTvSpace provides CarSpace,
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground
             ) {
-                Box(Modifier.fillMaxSize()) { content(isWideCarScreen(size.width, size.height)) }
+                TvKeySoundHost { Box(Modifier.fillMaxSize()) { content(isWideCarScreen(size.width, size.height)) } }
             }
         }
     }
@@ -211,11 +212,10 @@ private fun CarContent(navigation: CarNavigation, entry: TvPageEntry, modifier: 
     val environment = navigation.environment
     val navigator = environment.navigator
     val bar = remember { FocusRequester() }
-    var barFocused by remember { mutableStateOf(false) }
     // 看歌词和队列时整页会被换掉，状态放在外面，回来时搜索词和位置都还在
     val pages = rememberTvPageStates()
-    BackHandler(enabled = !navigation.canGoBack && navigator.section != TvSection.Home) { navigator.select(TvSection.Home) }
-    BackHandler(enabled = navigation.canGoBack, onBack = navigation::back)
+    TvBackHandler(enabled = !navigation.canGoBack && navigator.section != TvSection.Home) { navigator.select(TvSection.Home) }
+    TvBackHandler(enabled = navigation.canGoBack, onBack = navigation::back)
     Column(modifier.onPreviewKeyEvent(entry::onKey)) {
         CarTabs(
             section = navigator.section.takeIf { navigation.view == CarView.Pages },
@@ -226,10 +226,8 @@ private fun CarContent(navigation: CarNavigation, entry: TvPageEntry, modifier: 
                 navigation.onView(CarView.Pages)
                 navigator.select(it)
             },
-            modifier = Modifier.onFocusChanged {
-                barFocused = it.hasFocus
-                entry.barFocused = it.hasFocus
-            }
+            movedByUser = entry::barByUser,
+            modifier = Modifier.onFocusChanged { entry.onBarFocus(it.hasFocus) }
         )
         Box(Modifier.weight(1f).fillMaxWidth().padding(top = 4.dp)) {
             when (navigation.view) {

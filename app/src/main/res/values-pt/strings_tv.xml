@@ -40,6 +40,11 @@
     <string name="tv_interface_touch">Celular e tablet</string>
     <string name="tv_interface_tv">TV</string>
     <string name="tv_interface_car">Carro</string>
+    <string name="tv_phone_entry">Preencher no celular</string>
+    <string name="tv_phone_entry_desc">Leia um código e digite no celular, sem usar o controle remoto</string>
+    <string name="tv_phone_entry_scan">Conecte o celular à mesma rede Wi-Fi e leia este código com a câmera</string>
+    <string name="tv_phone_entry_sent">Enviado. Você já pode fechar esta página</string>
+    <string name="tv_phone_entry_failed">Não foi possível enviar. Volte à TV e leia o código de novo</string>
     <plurals name="tv_scan_added">
         <item quantity="one">%1$d música adicionada à biblioteca</item>
         <item quantity="many">%1$d de músicas adicionadas à biblioteca</item>

@@ -40,6 +40,11 @@
     <string name="tv_interface_touch">Teléfono y tableta</string>
     <string name="tv_interface_tv">TV</string>
     <string name="tv_interface_car">Coche</string>
+    <string name="tv_phone_entry">Rellenar en el móvil</string>
+    <string name="tv_phone_entry_desc">Escanea un código y escribe en el móvil en vez de usar el mando</string>
+    <string name="tv_phone_entry_scan">Conecta el móvil a la misma red Wi-Fi y escanea este código con la cámara</string>
+    <string name="tv_phone_entry_sent">Enviado. Ya puedes cerrar esta página</string>
+    <string name="tv_phone_entry_failed">No se pudo enviar. Vuelve al televisor y escanea el código otra vez</string>
     <plurals name="tv_scan_added">
         <item quantity="one">Se añadió %1$d canción a tu biblioteca</item>
         <item quantity="many">Se añadieron %1$d de canciones a tu biblioteca</item>

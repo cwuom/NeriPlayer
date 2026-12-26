@@ -19,7 +19,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -181,6 +183,9 @@ internal fun TvTab(text: String, selected: Boolean, onSelect: () -> Unit, modifi
 internal fun Modifier.tvTabRow(selected: FocusRequester): Modifier =
     focusProperties { onEnter = { selected.requestFocus() } }.focusGroup()
 
+/** 说明文字基本都能显示全，只防着特别长的把一行撑得太高 */
+private const val SummaryLines = 5
+
 /** 设置和选项列表里的一行；[value] 是当前的选择，[switched] 不为空时画成开关 */
 @Composable
 internal fun TvOptionRow(
@@ -216,14 +221,41 @@ internal fun TvOptionRow(
             if (!summary.isNullOrBlank()) {
                 Text(
                     summary, style = TvText.label, color = LocalContentColor.current.copy(alpha = 0.7f),
-                    maxLines = 2, overflow = TextOverflow.Ellipsis
+                    maxLines = SummaryLines, overflow = TextOverflow.Ellipsis
                 )
             }
         }
-        if (value != null) TvLine(value, TvText.body, Modifier.widthIn(max = 220.dp), alpha = 0.76f)
+        if (value != null) TvLine(value, TvText.body, Modifier.widthIn(max = 220.dp), scrolling = focused, alpha = 0.76f)
         if (switched != null) TvSwitchMark(switched)
         if (checked) Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(22.dp))
     }
+}
+
+/** 一格一格调的一行：左右两个按钮减和加，遥控器、旋钮和手指都能用 */
+@Composable
+internal fun TvStepRow(
+    title: String,
+    value: String,
+    onLess: () -> Unit,
+    onMore: () -> Unit,
+    summary: String? = null,
+    icon: ImageVector? = null,
+    canLess: Boolean = true,
+    canMore: Boolean = true
+) = Row(
+    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(start = 18.dp, end = 6.dp, top = 6.dp, bottom = 6.dp),
+    verticalAlignment = Alignment.CenterVertically,
+    horizontalArrangement = Arrangement.spacedBy(8.dp)
+) {
+    if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.padding(end = 6.dp).size(24.dp))
+    Column(Modifier.weight(1f)) {
+        Text(title, style = TvText.title, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        if (!summary.isNullOrBlank()) Text(summary, style = TvText.label, color = LocalContentColor.current.copy(alpha = 0.7f))
+    }
+    // 到头了也留着焦点，按钮只是不再起作用
+    TvIconButton(Icons.Rounded.Remove, "$title −", { if (canLess) onLess() }, size = 42.dp)
+    TvLine(value, TvText.body, Modifier.widthIn(min = 68.dp), textAlign = TextAlign.Center)
+    TvIconButton(Icons.Rounded.Add, "$title +", { if (canMore) onMore() }, size = 42.dp)
 }
 
 /** 只画样子，按整行切换 */

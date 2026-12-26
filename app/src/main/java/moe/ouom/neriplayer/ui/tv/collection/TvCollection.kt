@@ -4,6 +4,7 @@ import androidx.compose.runtime.key
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.mod.audio.ModAlbum
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
@@ -70,6 +71,12 @@ internal sealed interface TvCollection {
     data class NeteaseArtist(val artist: NeteaseArtistSummary, override val coverUrl: String? = null) : TvCollection {
         override val key get() = "netease_artist:${artist.id}"
         override val title get() = artist.name
+    }
+
+    data class Podcast(val radio: NeteasePodcastRadio) : TvCollection {
+        override val key get() = "podcast:${radio.id}"
+        override val title get() = radio.name
+        override val coverUrl get() = radio.coverUrl
     }
 
     data class BiliUploader(val uploader: BiliUploaderSummary) : TvCollection {

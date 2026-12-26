@@ -49,6 +49,7 @@ internal val LocalTvFocusTrail = compositionLocalOf<TvFocusTrail?> { null }
 internal fun Modifier.tvFocusKey(key: String?): Modifier {
     val memory = LocalTvFocusMemory.current
     val trail = LocalTvFocusTrail.current
+    val sounds = LocalTvKeySounds.current
     val requester = remember { FocusRequester() }
     LaunchedEffect(memory, key) {
         if (key != null && memory?.restores(key) == true) requester.requestWhenLaidOut()
@@ -56,6 +57,7 @@ internal fun Modifier.tvFocusKey(key: String?): Modifier {
     return focusRequester(requester).onFocusChanged {
         if (!it.isFocused) return@onFocusChanged
         trail?.onFocused(requester)
+        sounds?.onFocusMoved()
         if (key != null) memory?.onFocused(key)
     }
 }

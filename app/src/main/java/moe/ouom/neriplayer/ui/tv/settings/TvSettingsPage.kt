@@ -42,7 +42,7 @@ private enum class TvSettingsSection(@param:StringRes val labelRes: Int, val ico
     Lyrics(CoreCommonR.string.settings_page_lyrics, Icons.Rounded.Lyrics),
     Home(CoreCommonR.string.settings_page_home_start, Icons.Rounded.Home),
     Storage(CoreCommonR.string.settings_storage_cache, Icons.Rounded.Storage),
-    Sync(CoreCommonR.string.settings_backup_webdav_section, Icons.Rounded.Sync),
+    Sync(CoreCommonR.string.sync_title, Icons.Rounded.Sync),
     Network(CoreCommonR.string.settings_network, Icons.Rounded.Public),
     Interface(AppR.string.tv_settings_interface, Icons.Rounded.Palette),
     About(CoreCommonR.string.settings_about, Icons.Rounded.Info)

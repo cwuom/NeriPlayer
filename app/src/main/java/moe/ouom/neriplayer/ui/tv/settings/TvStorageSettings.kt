@@ -25,9 +25,12 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.units.GIBIBYTE_BYTES
 import moe.ouom.neriplayer.common.units.MEBIBYTE_BYTES
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.player.download.network.MAX_DOWNLOAD_PARALLELISM
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.storage.CacheSizePolicy
+import moe.ouom.neriplayer.ksp.annotations.AutoSettingSpec
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.AudioQualityPlatform
 import moe.ouom.neriplayer.ui.settings.route.rememberAppSettingsCacheClearOwner
 import moe.ouom.neriplayer.ui.tv.component.TvOptionRow
 import moe.ouom.neriplayer.ui.tv.component.TvPanelState
@@ -51,9 +54,28 @@ internal fun TvStorageRows() {
     )
     TvClearCacheRow()
     TvSpecSwitch(AutoSettingsSchema.download.autoDownloadFavoritesEnabled)
-    TvSpecSwitch(AutoSettingsSchema.download.downloadFollowPlaybackAudioQuality)
+    TvDownloadQualityRows()
+    TvSpecChoice(AutoSettingsSchema.download.downloadParallelism, (1..MAX_DOWNLOAD_PARALLELISM).map { TvChoice(it, it.toString()) })
     TvSpecSwitch(AutoSettingsSchema.download.downloadMetadataPostProcessingEnabled)
 }
+
+/** 下载音质不跟着播放走的时候，才分平台来选 */
+@Composable
+private fun TvDownloadQualityRows() {
+    val repo = AppContainer.settingsRepo
+    val schema = AutoSettingsSchema.download
+    val follow by remember(repo) { repo.settingFlow(schema.downloadFollowPlaybackAudioQuality) }.collectAsStateWithLifecycle(initialValue = true)
+    TvSpecSwitch(schema.downloadFollowPlaybackAudioQuality)
+    if (follow) return
+    val youTube by repo.youtubeEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
+    TvDownloadQualityRow(schema.downloadNeteaseAudioQuality, AudioQualityPlatform.Netease)
+    TvDownloadQualityRow(schema.downloadBiliAudioQuality, AudioQualityPlatform.Bilibili)
+    if (youTube) TvDownloadQualityRow(schema.downloadYouTubeAudioQuality, AudioQualityPlatform.YouTube)
+}
+
+@Composable
+private fun TvDownloadQualityRow(setting: AutoSettingSpec<String>, platform: AudioQualityPlatform) =
+    TvSpecChoice(setting, platform.options.map { (key, label) -> TvChoice(key, stringResource(label)) })
 
 @Composable
 private fun cacheSizeLabel(bytes: Long): String = when {

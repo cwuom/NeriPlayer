@@ -325,7 +325,7 @@ Kurulan dosya aynıdır. Uygulama televizyonda veya Android araç ekranında ça
 <img src="docs/images/readme/tv-en.webp" width="100%" alt="TV arayüzü. Solda büyük kapağın yanında sözlerin kelime kelime aydınlandığı, altında çevirisi olan oynatıcı, duraklatma düğmesi seçili. Sağda üstte çalan şarkıyı, altta kütüphanedeki albümleri gösteren ana sayfa" />
 
 - **Televizyonda kumanda yeter**: uygulama açıldığında oynat düğmesi seçilidir, tek basışla müzik başlar. Seçtiğiniz yer aydınlanır, koltuktan rahatça görünür
-- **Yazmadan giriş yapın**: NetEase Cloud Music ve Bilibili için televizyondaki kodu telefonunuzla okutmanız yeterlidir
+- **Yazmadan giriş yapın**: NetEase Cloud Music ve Bilibili için televizyondaki kodu telefonunuzla okutmanız yeterlidir. Eşitleme için gereken belirteç ve sunucu adresleri de aynı şekilde telefonda yazılabilir
 
 <img src="docs/images/readme/car-en.webp" width="100%" alt="Üç farklı biçimde araç ekranı. Yatay ekranda solda oynatıcı, sağda kelime kelime aydınlanan sözler; alttaki çok geniş ekranda sağda kütüphane; dikey ekranda albümler ve altta oynatıcı" />
 

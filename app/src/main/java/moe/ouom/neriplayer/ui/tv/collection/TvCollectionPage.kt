@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -63,6 +64,13 @@ import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 
 private val HeroWidth = 236.dp
 private val HeaderCover = 76.dp
+private val HeaderCoverTall = 104.dp
+
+/** 比这更窄时，封面、歌单名和两个按钮排不进同一行 */
+private val HeaderRowWidth = 760.dp
+
+/** 左边一栏的按钮和屏幕底边之间留的空 */
+private val HeroBottom = 28.dp
 
 /** 比这更窄或更矮时，左边一栏放不下封面和两个按钮，改成上下排 */
 private val TwoColumnWidth = 640.dp
@@ -82,7 +90,7 @@ internal fun TvCollectionPage(collection: TvCollection) {
             }
         } else {
             Column(Modifier.fillMaxSize().padding(top = TvMetrics.top)) {
-                TvCollectionHeader(collection, content)
+                TvCollectionHeader(collection, content, buttonsBelow = this@BoxWithConstraints.maxWidth < HeaderRowWidth)
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = TvMetrics.edge - 14.dp)) { TvCollectionBody(collection, source) }
             }
         }
@@ -108,24 +116,32 @@ private fun TvCollectionBody(collection: TvCollection, source: TvCollectionSourc
     }
 }
 
-/** 地方窄时封面缩成一小块，和播放按钮排在列表上面 */
+/** 地方窄时封面缩成一小块，和播放按钮排在列表上面。再窄一些就把按钮放到歌单名下面，名字才看得全 */
 @Composable
-private fun TvCollectionHeader(collection: TvCollection, content: TvCollectionContent) = Row(
+private fun TvCollectionHeader(collection: TvCollection, content: TvCollectionContent, buttonsBelow: Boolean) = Row(
     modifier = Modifier.fillMaxWidth().focusGroup().padding(start = TvMetrics.edge, end = TvMetrics.edge, bottom = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp)
 ) {
-    TvCover(content.coverUrl ?: collection.coverUrl, HeaderCover, Modifier.size(HeaderCover))
+    val cover = if (buttonsBelow) HeaderCoverTall else HeaderCover
+    TvCover(content.coverUrl ?: collection.coverUrl, cover, Modifier.size(cover))
     Column(Modifier.weight(1f)) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
-            TvLine(content.title ?: collection.title, TvText.section)
+            TvLine(content.title ?: collection.title, TvText.section, scrolling = true)
             TvLine(songCountText(content), TvText.label, alpha = 0.7f)
         }
+        if (buttonsBelow) FlowRow(
+            Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) { TvHeaderButtons(collection, content) }
     }
-    if (content.songs.isNotEmpty()) {
-        TvCollectionPlay(collection, content, Modifier)
-        TvCollectionShuffle(collection, content, Modifier)
-    }
+    if (!buttonsBelow) TvHeaderButtons(collection, content)
+}
+
+@Composable
+private fun TvHeaderButtons(collection: TvCollection, content: TvCollectionContent) {
+    if (content.songs.isEmpty() && !content.loading) return
+    TvCollectionPlay(collection, content, Modifier)
+    TvCollectionShuffle(collection, content, Modifier)
 }
 
 @Composable
@@ -139,6 +155,7 @@ private fun TvCollectionPlay(collection: TvCollection, content: TvCollectionCont
         text = stringResource(CoreCommonR.string.player_play_all),
         icon = Icons.Rounded.PlayArrow,
         focusKey = "play_all",
+        enabled = content.songs.isNotEmpty(),
         modifier = modifier,
         onClick = {
             // 上一次点过随机播放的话，这里要按歌单原来的顺序放
@@ -155,6 +172,7 @@ private fun TvCollectionShuffle(collection: TvCollection, content: TvCollectionC
         text = stringResource(CoreCommonR.string.player_shuffle_play),
         icon = Icons.Rounded.Shuffle,
         focusKey = "shuffle",
+        enabled = content.songs.isNotEmpty(),
         modifier = modifier,
         onClick = {
             PlayerManager.setShuffle(true)
@@ -163,25 +181,27 @@ private fun TvCollectionShuffle(collection: TvCollection, content: TvCollectionC
     )
 }
 
+/** 歌单名和按钮要占多高就占多高，剩下的都给封面，按钮不会顶到屏幕底边 */
 @Composable
 private fun TvCollectionHero(collection: TvCollection, content: TvCollectionContent, modifier: Modifier) {
     val cover = content.coverUrl ?: collection.coverUrl
-    Column(modifier.fillMaxHeight().focusGroup()) {
-        TvCover(cover, HeroWidth, Modifier.fillMaxWidth().aspectRatio(1f), shape = TvMetrics.cardShape)
+    Column(modifier.fillMaxHeight().padding(bottom = HeroBottom).focusGroup()) {
+        TvCover(cover, HeroWidth, Modifier.weight(1f, fill = false).aspectRatio(1f), shape = TvMetrics.cardShape)
         Text(
             text = content.title ?: collection.title,
             style = TvText.section,
             color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
+            maxLines = 3,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 14.dp).semantics { heading() }
+            modifier = Modifier.padding(top = 12.dp).semantics { heading() }
         )
         TvLine(
             text = songCountText(content),
             style = TvText.label, alpha = 0.7f, modifier = Modifier.padding(top = 2.dp)
         )
-        if (content.songs.isNotEmpty()) {
-            Column(Modifier.padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        // 歌曲还没到时先占好位置，封面不会忽大忽小
+        if (content.songs.isNotEmpty() || content.loading) {
+            Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 TvCollectionPlay(collection, content, Modifier.fillMaxWidth())
                 TvCollectionShuffle(collection, content, Modifier.fillMaxWidth())
             }

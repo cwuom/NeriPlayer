@@ -18,6 +18,7 @@ import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
@@ -31,6 +32,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
@@ -70,6 +72,8 @@ internal fun TvCover(
     }
 }
 
+private const val CardTitleLines = 2
+
 /** 首页和媒体库里的封面卡片 */
 @Composable
 internal fun TvCoverCard(
@@ -93,13 +97,14 @@ internal fun TvCoverCard(
     contentAlignment = Alignment.TopStart
 ) { focused ->
     val ambience = LocalTvAmbience.current
+    val textHeight = with(LocalDensity.current) { (TvText.body.lineHeight.toPx() * CardTitleLines + TvText.label.lineHeight.toPx()).toDp() }
     LaunchedEffect(focused, coverUrl, ambience) { if (focused) ambience?.show(coverUrl) }
     Column(Modifier.padding(6.dp)) {
         TvCover(coverUrl, width, Modifier.fillMaxWidth().aspectRatio(1f), icon = icon)
-        Column(Modifier.padding(start = 3.dp, end = 3.dp, top = 8.dp, bottom = 3.dp)) {
-            TvLine(title, TvText.body, scrolling = focused)
-            // 没有副标题的卡片也占住这一行，同一排的高度才一致
-            TvLine(subtitle.orEmpty(), TvText.label, alpha = 0.62f)
+        // 名字有长有短，都占一样的高度，同一排的卡片才整齐
+        Column(Modifier.padding(start = 3.dp, end = 3.dp, top = 6.dp, bottom = 3.dp).heightIn(min = textHeight)) {
+            Text(title, style = TvText.body, color = LocalContentColor.current, maxLines = CardTitleLines, overflow = TextOverflow.Ellipsis)
+            if (!subtitle.isNullOrBlank()) TvLine(subtitle, TvText.label, scrolling = focused, alpha = 0.62f)
         }
     }
 }
@@ -134,7 +139,7 @@ internal fun TvSongRow(
         TvCover(coverUrl, 48.dp, Modifier.size(48.dp))
         Column(Modifier.weight(1f)) {
             TvLine(song.displayName(), TvText.title, scrolling = focused)
-            TvLine(song.displayArtist(), TvText.label, alpha = 0.7f)
+            TvLine(song.displayArtist(), TvText.label, scrolling = focused, alpha = 0.7f)
         }
         if (song.durationMs > 0L) TvLine(formatDuration(song.durationMs), TvText.label, alpha = 0.7f)
     }

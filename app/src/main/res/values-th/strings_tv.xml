@@ -40,6 +40,11 @@
     <string name="tv_interface_touch">โทรศัพท์และแท็บเล็ต</string>
     <string name="tv_interface_tv">ทีวี</string>
     <string name="tv_interface_car">รถยนต์</string>
+    <string name="tv_phone_entry">กรอกบนโทรศัพท์</string>
+    <string name="tv_phone_entry_desc">สแกนโค้ดแล้วพิมพ์บนโทรศัพท์แทนการใช้รีโมต</string>
+    <string name="tv_phone_entry_scan">เชื่อมต่อโทรศัพท์กับ Wi-Fi เดียวกัน แล้วใช้กล้องสแกนโค้ดนี้</string>
+    <string name="tv_phone_entry_sent">ส่งแล้ว ปิดหน้านี้ได้เลย</string>
+    <string name="tv_phone_entry_failed">ส่งไม่สำเร็จ กลับไปที่ทีวีแล้วสแกนโค้ดอีกครั้ง</string>
     <plurals name="tv_scan_added">
         <item quantity="other">เพิ่ม %1$d เพลงในคลังแล้ว</item>
     </plurals>

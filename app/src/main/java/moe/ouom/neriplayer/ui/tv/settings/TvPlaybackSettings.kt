@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.ui.tv.settings
 import androidx.annotation.StringRes
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import java.util.Locale
@@ -13,6 +15,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.model.playback.PLAYBACK_LOUDNESS_MAX_BOOST_DB_OPTIONS
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsBuiltInPresets
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsPresetIds
@@ -23,9 +26,14 @@ import moe.ouom.neriplayer.data.model.playback.effects.findAudioEffectsBuiltInPr
 import moe.ouom.neriplayer.data.model.playback.effects.profileFor
 import moe.ouom.neriplayer.data.model.playback.effects.updateProfileFor
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.data.settings.playback.PLAYBACK_SERVICE_IDLE_SHUTDOWN_MINUTE_OPTIONS
+import moe.ouom.neriplayer.ksp.annotations.AutoSettingEntry
 import moe.ouom.neriplayer.ui.screen.tab.settings.audio.audioEffectsPresetNameRes
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.AudioQualityPlatform
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.playback.formatLoudnessDb
+import moe.ouom.neriplayer.ui.tv.component.TvPanelState
 import moe.ouom.neriplayer.ui.tv.shell.LocalTv
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 private val Speeds = listOf(0.5f, 0.75f, 0.9f, 1f, 1.1f, 1.25f, 1.5f, 2f)
 private const val PresetOff = ""
@@ -35,21 +43,61 @@ internal fun TvPlaybackRows() {
     val repo = AppContainer.settingsRepo
     val playback = AutoSettingsSchema.playback
     TvPresetRow()
+    TvEqualizerRow()
     TvSpeedRow()
     TvOutputRows()
-    TvEntrySwitch(playback.playbackFadeIn, repo.playbackFadeInFlow, repo::setPlaybackFadeIn)
-    TvEntrySwitch(playback.playbackCrossfadeNext, repo.playbackCrossfadeNextFlow, repo::setPlaybackCrossfadeNext)
+    TvFadeRows()
     TvEntrySwitch(playback.keepLastPlaybackProgress, repo.keepLastPlaybackProgressFlow, repo::setKeepLastPlaybackProgress)
     TvEntrySwitch(playback.rememberLongFormPlaybackProgress, repo.rememberLongFormPlaybackProgressFlow, repo::setRememberLongFormPlaybackProgress)
     TvEntrySwitch(playback.keepPlaybackModeState, repo.keepPlaybackModeStateFlow, repo::setKeepPlaybackModeState)
     TvEntrySwitch(playback.neteaseAutoSourceSwitch, repo.neteaseAutoSourceSwitchFlow, repo::setNeteaseAutoSourceSwitch)
     TvEntrySwitch(playback.neteaseLocalSourceFallback, repo.neteaseLocalSourceFallbackFlow, repo::setNeteaseLocalSourceFallback)
     TvSpecSwitch(playback.biliSponsorBlockEnabled)
+    TvSpecSwitch(AutoSettingsSchema.general.biliSkipSegmentPromptEnabled)
     TvEntrySwitch(playback.stopOnBluetoothDisconnect, repo.stopOnBluetoothDisconnectFlow, repo::setStopOnBluetoothDisconnect)
     TvEntrySwitch(playback.allowMixedPlayback, repo.allowMixedPlaybackFlow, repo::setAllowMixedPlayback)
     TvEntrySwitch(playback.preemptAudioFocus, repo.preemptAudioFocusFlow, repo::setPreemptAudioFocus)
     TvEntrySwitch(playback.sleepTimerFinishCurrentOnExpiry, repo.sleepTimerFinishCurrentOnExpiryFlow, repo::setSleepTimerFinishCurrentOnExpiry)
+    TvSpecChoice(AutoSettingsSchema.general.playbackServiceIdleShutdownMinutes, PLAYBACK_SERVICE_IDLE_SHUTDOWN_MINUTE_OPTIONS.map { minutes ->
+        TvChoice(
+            minutes, if (minutes == 0) stringResource(CoreCommonR.string.settings_playback_idle_shutdown_off)
+            else pluralStringResource(AppR.plurals.settings_playback_idle_shutdown_minutes, minutes, minutes)
+        )
+    })
 }
+
+private val FadeMillis = listOf(200L, 500L, 1_000L, 2_000L, 3_000L, 5_000L, 8_000L)
+
+/** 淡入淡出打开以后才列出要多久 */
+@Composable
+private fun TvFadeRows() {
+    val repo = AppContainer.settingsRepo
+    val playback = AutoSettingsSchema.playback
+    val fade by repo.playbackFadeInFlow.collectAsStateWithLifecycle(initialValue = false)
+    val crossfade by repo.playbackCrossfadeNextFlow.collectAsStateWithLifecycle(initialValue = false)
+    TvEntrySwitch(playback.playbackFadeIn, repo.playbackFadeInFlow, repo::setPlaybackFadeIn)
+    if (fade) {
+        TvFadeRow(playback.playbackFadeInDurationMs, repo.playbackFadeInDurationMsFlow, repo::setPlaybackFadeInDurationMs)
+        TvFadeRow(playback.playbackFadeOutDurationMs, repo.playbackFadeOutDurationMsFlow, repo::setPlaybackFadeOutDurationMs)
+    }
+    TvEntrySwitch(playback.playbackCrossfadeNext, repo.playbackCrossfadeNextFlow, repo::setPlaybackCrossfadeNext)
+    if (crossfade) {
+        TvFadeRow(playback.playbackCrossfadeInDurationMs, repo.playbackCrossfadeInDurationMsFlow, repo::setPlaybackCrossfadeInDurationMs)
+        TvFadeRow(playback.playbackCrossfadeOutDurationMs, repo.playbackCrossfadeOutDurationMsFlow, repo::setPlaybackCrossfadeOutDurationMs)
+    }
+}
+
+@Composable
+private fun TvFadeRow(entry: AutoSettingEntry, stored: Flow<Long>, save: suspend (Long) -> Unit) {
+    val scope = rememberStorageSafeScope()
+    val current by stored.collectAsStateWithLifecycle(initialValue = 0L)
+    TvChoiceRow(
+        title = stringResource(entry.titleRes), options = FadeMillis.map { TvChoice(it, fadeLabel(it)) }, current = current,
+        focusKey = "entry/${entry.titleRes}", value = fadeLabel(current), onSelect = { scope.launch { save(it) } }
+    )
+}
+
+private fun fadeLabel(millis: Long): String = String.format(Locale.ROOT, "%.1f", millis / 1000f).removeSuffix(".0") + " s"
 
 /** 会改变声音怎么输出的几项，改完要立刻通知播放器 */
 @Composable
@@ -57,9 +105,14 @@ private fun TvOutputRows() {
     val tv = LocalTv.current
     val repo = AppContainer.settingsRepo
     val playback = AutoSettingsSchema.playback
+    val normalizing by repo.playbackVolumeNormalizationEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     TvEntrySwitch(playback.playbackVolumeNormalizationEnabled, repo.playbackVolumeNormalizationEnabledFlow) {
         PlayerManager.setPlaybackVolumeNormalizationEnabled(it)
     }
+    if (normalizing) TvSpecChoice(playback.playbackLoudnessMaxBoostDb, PLAYBACK_LOUDNESS_MAX_BOOST_DB_OPTIONS.map { db ->
+        TvChoice(db, if (db == 0) stringResource(CoreCommonR.string.settings_playback_loudness_max_boost_reduce_only) else formatLoudnessDb(db))
+    })
+    TvSpecSwitch(playback.compatiblePlaybackEnabled)
     TvEntrySwitch(playback.playbackHighResolutionOutputEnabled, repo.playbackHighResolutionOutputEnabledFlow) {
         PlayerManager.setPlaybackHighResolutionOutputEnabled(it)
         tv.tell(tv.context.getString(CoreCommonR.string.settings_restart_hint))
@@ -69,9 +122,9 @@ private fun TvOutputRows() {
     }
 }
 
-/** 音效只给现成的预设，细调均衡器要在手机上做 */
+/** 现成的音效预设，想自己调的进均衡器 */
 @Composable
-private fun TvPresetRow() {
+internal fun TvPresetRow(panels: TvPanelState = LocalTv.current.panels, icon: ImageVector? = null) {
     val settings by PlayerManager.audioEffectsSettingsFlow.collectAsStateWithLifecycle()
     val output by PlayerManager.audioEffectsOutputFlow.collectAsStateWithLifecycle()
     val profile = settings.profileFor(output.route, output.deviceKey)
@@ -86,6 +139,8 @@ private fun TvPresetRow() {
         current = current,
         focusKey = "sound_preset",
         value = options.firstOrNull { it.value == current }?.label ?: custom,
+        panels = panels,
+        icon = icon,
         onSelect = { id -> PlayerManager.updateAudioEffects { it.withPreset(id, output) } }
     )
 }
@@ -103,7 +158,7 @@ internal fun AudioEffectsSettings.withPreset(id: String, output: AudioEffectsOut
 }
 
 @Composable
-private fun TvSpeedRow() {
+internal fun TvSpeedRow(panels: TvPanelState = LocalTv.current.panels, icon: ImageVector? = null) {
     val speed by AppContainer.settingsRepo.playbackSpeedFlow.collectAsStateWithLifecycle(initialValue = 1f)
     TvChoiceRow(
         title = stringResource(AppR.string.audio_effects_speed),
@@ -111,6 +166,8 @@ private fun TvSpeedRow() {
         current = Speeds.firstOrNull { abs(it - speed) < 0.005f } ?: speed,
         focusKey = "speed",
         value = speedLabel(speed),
+        panels = panels,
+        icon = icon,
         onSelect = { PlayerManager.setPlaybackSpeed(it) }
     )
 }

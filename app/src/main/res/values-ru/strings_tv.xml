@@ -40,6 +40,11 @@
     <string name="tv_interface_touch">Телефон и планшет</string>
     <string name="tv_interface_tv">Телевизор</string>
     <string name="tv_interface_car">Автомобиль</string>
+    <string name="tv_phone_entry">Заполнить на телефоне</string>
+    <string name="tv_phone_entry_desc">Отсканируйте код и вводите текст на телефоне, а не пультом</string>
+    <string name="tv_phone_entry_scan">Подключите телефон к той же сети Wi-Fi и отсканируйте код камерой</string>
+    <string name="tv_phone_entry_sent">Отправлено. Эту страницу можно закрыть</string>
+    <string name="tv_phone_entry_failed">Не удалось отправить. Вернитесь к телевизору и отсканируйте код ещё раз</string>
     <plurals name="tv_scan_added">
         <item quantity="one">В медиатеку добавлена %1$d песня</item>
         <item quantity="few">В медиатеку добавлены %1$d песни</item>

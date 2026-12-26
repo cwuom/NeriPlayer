@@ -40,6 +40,11 @@
     <string name="tv_interface_touch">手机和平板</string>
     <string name="tv_interface_tv">电视</string>
     <string name="tv_interface_car">车机</string>
+    <string name="tv_phone_entry">用手机填写</string>
+    <string name="tv_phone_entry_desc">扫码后在手机上输入，不用遥控器打字</string>
+    <string name="tv_phone_entry_scan">手机连上同一个 Wi-Fi，用相机扫码</string>
+    <string name="tv_phone_entry_sent">已发送，可以关掉这个网页了</string>
+    <string name="tv_phone_entry_failed">没有发送成功，请回到电视上重新扫码</string>
     <plurals name="tv_scan_added">
         <item quantity="other">已把 %1$d 首歌加入媒体库</item>
     </plurals>

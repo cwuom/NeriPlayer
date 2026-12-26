@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.tv.player
 
 import android.os.SystemClock
 import android.view.KeyEvent as AndroidKeyEvent
-import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
@@ -80,6 +79,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.focus.requestWhenLaidOut
 import moe.ouom.neriplayer.ui.playback.visual.nowPlayingBlurImageRequest
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingFavorite
+import moe.ouom.neriplayer.ui.tv.component.TvBackHandler
 import moe.ouom.neriplayer.ui.tv.component.TvCover
 import moe.ouom.neriplayer.ui.tv.component.TvIconButton
 import moe.ouom.neriplayer.ui.tv.component.TvLine
@@ -117,7 +117,7 @@ internal fun TvPlayerPage(song: SongItem?, coverUrl: String?, open: Boolean, onC
         delay(ControlsIdleMillis)
         controls.shown = false
     }
-    BackHandler(enabled = open, onBack = onClose)
+    TvBackHandler(enabled = open, onBack = onClose)
     val moreTitle = stringResource(CoreCommonR.string.nowplaying_more_options)
     val showMenu = { panels.show(moreTitle) { TvPlayerMenu(panels) } }
     TvPanelHost(
@@ -230,7 +230,7 @@ private fun TvPlayerCover(song: SongItem?, coverUrl: String?) = Column(Modifier.
     TvCover(coverUrl, CoverSize, Modifier.size(CoverSize), shape = RoundedCornerShape(18.dp))
     CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
         TvLine(song?.displayName().orEmpty(), TvText.page.copy(fontSize = 23.sp, lineHeight = 30.sp), Modifier.padding(top = 14.dp), scrolling = true)
-        TvLine(song?.displayArtist().orEmpty(), TvText.body, alpha = 0.76f)
+        TvLine(song?.displayArtist().orEmpty(), TvText.body, scrolling = true, alpha = 0.76f)
         TvAudioSpecs()
     }
 }

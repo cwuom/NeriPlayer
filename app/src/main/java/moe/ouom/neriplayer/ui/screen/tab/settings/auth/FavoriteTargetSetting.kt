@@ -102,7 +102,7 @@ private fun NeteaseFavoriteSyncResult.message(): String = when (this) {
     ).joinToString("\n")
 }
 
-private fun FavoriteTarget.labelRes(): Int = when (this) {
+internal fun FavoriteTarget.labelRes(): Int = when (this) {
     FavoriteTarget.LOCAL -> CoreCommonR.string.favorite_target_local
     FavoriteTarget.NETEASE -> CoreCommonR.string.favorite_target_netease
     FavoriteTarget.BOTH -> CoreCommonR.string.favorite_target_both

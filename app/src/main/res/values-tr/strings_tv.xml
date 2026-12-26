@@ -40,6 +40,11 @@
     <string name="tv_interface_touch">Telefon ve tablet</string>
     <string name="tv_interface_tv">TV</string>
     <string name="tv_interface_car">Araç</string>
+    <string name="tv_phone_entry">Telefonda doldur</string>
+    <string name="tv_phone_entry_desc">Kodu tarayın ve kumanda yerine telefonunuzda yazın</string>
+    <string name="tv_phone_entry_scan">Telefonunuzu aynı Wi-Fi ağına bağlayın ve bu kodu kamerayla tarayın</string>
+    <string name="tv_phone_entry_sent">Gönderildi. Bu sayfayı kapatabilirsiniz</string>
+    <string name="tv_phone_entry_failed">Gönderilemedi. TV’ye dönüp kodu yeniden tarayın</string>
     <plurals name="tv_scan_added">
         <item quantity="one">Kitaplığına %1$d şarkı eklendi</item>
         <item quantity="other">Kitaplığına %1$d şarkı eklendi</item>

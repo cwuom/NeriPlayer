@@ -4,6 +4,8 @@
     <string name="notification_channel_live_lyrics_description">Música atual, letra e controles de reprodução</string>
     <string name="settings_haptic">Resposta tátil</string>
     <string name="settings_haptic_desc">Vibra ao tocar nos botões</string>
+    <string name="settings_tv_key_sound">Sons das teclas</string>
+    <string name="settings_tv_key_sound_desc">Um som curto ao mover, selecionar ou voltar com o controle remoto ou o botão giratório</string>
     <string name="settings_audio_quality">Qualidade e fontes</string>
     <string name="settings_audio_quality_expand">Qualidade por plataforma, dados móveis e fontes alternativas</string>
     <string name="settings_show_lyric_translation">Mostrar tradução</string>

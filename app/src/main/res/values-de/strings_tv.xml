@@ -40,6 +40,11 @@
     <string name="tv_interface_touch">Smartphone und Tablet</string>
     <string name="tv_interface_tv">Fernseher</string>
     <string name="tv_interface_car">Auto</string>
+    <string name="tv_phone_entry">Am Handy ausfüllen</string>
+    <string name="tv_phone_entry_desc">Code scannen und am Handy tippen statt mit der Fernbedienung</string>
+    <string name="tv_phone_entry_scan">Handy mit demselben WLAN verbinden und den Code mit der Kamera scannen</string>
+    <string name="tv_phone_entry_sent">Gesendet. Du kannst diese Seite jetzt schließen</string>
+    <string name="tv_phone_entry_failed">Senden fehlgeschlagen. Geh zurück zum Fernseher und scanne den Code erneut</string>
     <plurals name="tv_scan_added">
         <item quantity="one">%1$d Song zur Mediathek hinzugefügt</item>
         <item quantity="other">%1$d Songs zur Mediathek hinzugefügt</item>

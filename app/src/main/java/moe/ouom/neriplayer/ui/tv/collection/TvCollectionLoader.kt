@@ -6,12 +6,16 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -20,8 +24,10 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.artist.findLocalArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.uploader.UploaderVideo
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.data.model.playlist.localArtistStableKey
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
+import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
@@ -45,6 +51,7 @@ import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCollectionDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.YouTubeMusicPlaylistDetailViewModel
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.server.ServerAlbumDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
@@ -77,6 +84,7 @@ internal fun rememberTvCollection(collection: TvCollection, offlineMode: Boolean
     is TvCollection.Local -> rememberTvLocal(collection.playlistId)
     is TvCollection.Server -> rememberTvServer(collection.album)
     is TvCollection.NeteaseArtist -> rememberTvNeteaseArtist(collection, offlineMode)
+    is TvCollection.Podcast -> rememberTvPodcast(collection.radio, offlineMode)
     is TvCollection.BiliUploader -> rememberTvBiliUploader(collection, offlineMode)
     is TvCollection.ModList -> rememberTvMod(collection.key, collection.playlist.modId, ModBrowseRequest.Songs(collection.playlist), offlineMode)
     is TvCollection.ModRecord -> rememberTvMod(collection.key, collection.album.modId, ModBrowseRequest.Album(collection.album), offlineMode)
@@ -163,6 +171,35 @@ private fun rememberTvBili(playlist: BiliPlaylist, offlineMode: Boolean): TvColl
             load = { if (ui.error == null) vm.loadMoreVideos() else vm.retryMoreVideos() },
             error = ui.error?.let(::playlistLoadErrorText)
         )
+    )
+}
+
+@Composable
+private fun rememberTvPodcast(opened: NeteasePodcastRadio, offlineMode: Boolean): TvCollectionSource {
+    val vm: PodcastDetailViewModel = viewModel(
+        key = "netease-podcast:${opened.id}",
+        factory = viewModelFactory { initializer { PodcastDetailViewModel(opened) } }
+    )
+    // 还没开始取的那一帧不能当成“没有节目”
+    var entered by remember(vm) { mutableStateOf(false) }
+    LaunchedEffect(vm, offlineMode) {
+        vm.enter(offlineMode)
+        entered = true
+    }
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val programs by vm.programs.collectAsStateWithLifecycle()
+    val songs = remember(programs.items) { programs.items.map { it.toSongItem() } }
+    return TvCollectionSource(
+        TvCollectionContent(
+            songs = songs,
+            coverUrl = state.radio.coverUrl,
+            title = state.radio.name,
+            loading = programs.loading || !entered,
+            error = programs.error,
+            total = maxOf(state.radio.programCount, songs.size)
+        ),
+        retry = vm::retry,
+        more = TvMore(programs.hasMore && !offlineMode, programs.loading, vm::loadMore, programs.error)
     )
 }
 

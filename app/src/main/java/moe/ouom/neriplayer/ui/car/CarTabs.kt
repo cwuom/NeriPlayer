@@ -49,6 +49,7 @@ internal fun CarTabs(
     requester: FocusRequester,
     onBack: () -> Unit,
     onSelect: (TvSection) -> Unit,
+    movedByUser: () -> Boolean,
     modifier: Modifier = Modifier
 ) = Row(
     modifier = modifier.fillMaxWidth().focusRequester(requester).focusGroup().padding(horizontal = 12.dp),
@@ -66,14 +67,16 @@ internal fun CarTabs(
         Row(entry, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             TvSection.entries.forEach {
                 val current = it == section
-                CarTab(it, current, inline, (if (current) Modifier.focusRequester(selected) else Modifier).weight(1f)) { onSelect(it) }
+                CarTab(it, current, inline, (if (current) Modifier.focusRequester(selected) else Modifier).weight(1f), movedByUser) { onSelect(it) }
             }
         }
     }
 }
 
 @Composable
-private fun CarTab(section: TvSection, current: Boolean, inline: Boolean, modifier: Modifier, onClick: () -> Unit) = TvSurface(
+private fun CarTab(
+    section: TvSection, current: Boolean, inline: Boolean, modifier: Modifier, movedByUser: () -> Boolean, onClick: () -> Unit
+) = TvSurface(
     onClick = onClick,
     shape = TvMetrics.cardShape,
     modifier = modifier.height(TabHeight).semantics { selected = current },
@@ -81,7 +84,7 @@ private fun CarTab(section: TvSection, current: Boolean, inline: Boolean, modifi
     role = Role.Tab,
     focusedScale = 1.03f
 ) { focused ->
-    TvSelectOnFocus(focused, current, onClick)
+    TvSelectOnFocus(focused, current) { if (movedByUser()) onClick() }
     val tint = if (current && !focused) MaterialTheme.colorScheme.primary else LocalContentColor.current
     val label = stringResource(section.labelRes)
     if (inline) {

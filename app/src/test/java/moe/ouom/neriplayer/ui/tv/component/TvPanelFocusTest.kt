@@ -92,6 +92,20 @@ class TvPanelFocusTest {
     }
 
     @Test
+    fun theNextStepInThePanelTakesTheFocus() {
+        showPage()
+        var step by mutableStateOf(1)
+        rule.runOnIdle { panels.show("Sync") { if (step == 1) TvButton("Token", {}, modifier = Modifier.testTag("first")) else TvButton("Repository", {}, modifier = Modifier.testTag("second")) } }
+        rule.waitForIdle()
+        rule.onNodeWithTag("first").assertIsFocused()
+        rule.runOnIdle { step = 2 }
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        rule.onNodeWithTag("second").assertIsFocused()
+    }
+
+    @Test
     fun aPageUncoveredByThePlayerKeepsItsPlace() {
         showPage()
         rule.runOnIdle { covered = true }

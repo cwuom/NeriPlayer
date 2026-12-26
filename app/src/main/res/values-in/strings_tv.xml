@@ -40,6 +40,11 @@
     <string name="tv_interface_touch">Ponsel dan tablet</string>
     <string name="tv_interface_tv">TV</string>
     <string name="tv_interface_car">Mobil</string>
+    <string name="tv_phone_entry">Isi di ponsel</string>
+    <string name="tv_phone_entry_desc">Pindai kode lalu ketik di ponsel, tanpa remote</string>
+    <string name="tv_phone_entry_scan">Hubungkan ponsel ke Wi-Fi yang sama, lalu pindai kode ini dengan kamera</string>
+    <string name="tv_phone_entry_sent">Terkirim. Halaman ini boleh ditutup</string>
+    <string name="tv_phone_entry_failed">Gagal mengirim. Kembali ke TV dan pindai lagi kodenya</string>
     <plurals name="tv_scan_added">
         <item quantity="other">%1$d lagu ditambahkan ke koleksi</item>
     </plurals>
