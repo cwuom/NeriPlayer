@@ -35,6 +35,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
@@ -63,9 +64,11 @@ class SettingsDownloadDirectorySaveTest {
         )
     }
 
+    @get:Rule
+    val downloadManager = DownloadManagerRule()
+
     @Before
     fun setUp() = runBlocking {
-        endFolderChange()
         SettingsRepository(context).setDownloadDirectory(OLD_FOLDER, "Old")
         ManagedDownloadStorage.updateConfiguredTreeUri(OLD_FOLDER)
         AndroidDownloadDirectorySelectionGateway(context).persistGrant(OLD_FOLDER) {}
@@ -75,9 +78,7 @@ class SettingsDownloadDirectorySaveTest {
     fun tearDown() = runBlocking {
         page.cancel()
         manager.cancel()
-        ManagedDownloadStorage.updateConfiguredTreeUri(null)
         SettingsRepository(context).setDownloadDirectory(null, null)
-        endFolderChange()
     }
 
     @Test
@@ -140,12 +141,6 @@ class SettingsDownloadDirectorySaveTest {
 
     private fun holds(folder: String): Boolean =
         context.contentResolver.persistedUriPermissions.any { it.uri == folder.toUri() }
-
-    private suspend fun endFolderChange() {
-        ManagedLibraryProcessingCoordinator.restore(context).operationId?.let { operationId ->
-            ManagedLibraryProcessingCoordinator.complete(context, operationId)
-        }
-    }
 
     private companion object {
         const val OLD_FOLDER = "content://com.android.externalstorage.documents/tree/primary%3AOld"
