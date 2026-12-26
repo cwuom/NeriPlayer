@@ -54,11 +54,11 @@ internal class PlaylistImportSession(
     private val workDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val parseDebounceMs: Long = 180L
 ) {
-    private val _state = MutableStateFlow(PlaylistImportUiState())
-    val state: StateFlow<PlaylistImportUiState> = _state
+    val state: StateFlow<PlaylistImportUiState>
+        field = MutableStateFlow(PlaylistImportUiState())
 
-    private val _notices = MutableSharedFlow<PlaylistImportNotice>(extraBufferCapacity = 4)
-    val notices: SharedFlow<PlaylistImportNotice> = _notices
+    val notices: SharedFlow<PlaylistImportNotice>
+        field = MutableSharedFlow<PlaylistImportNotice>(extraBufferCapacity = 4)
 
     private var parseJob: Job? = null
     private var workJob: Job? = null
@@ -70,7 +70,7 @@ internal class PlaylistImportSession(
 
     fun setText(text: String) {
         if (!editInput()) return
-        _state.update {
+        state.update {
             it.copy(text = text, parsing = text.isNotBlank(), firstLineIsSong = it.firstLineIsSong && it.text == text)
         }
         scheduleParse(debounce = true)
@@ -78,14 +78,14 @@ internal class PlaylistImportSession(
 
     fun setOrder(order: PlaylistImportOrder) {
         if (!editInput()) return
-        _state.update { it.copy(order = order, parsing = it.text.isNotBlank()) }
+        state.update { it.copy(order = order, parsing = it.text.isNotBlank()) }
         scheduleParse(debounce = false)
     }
 
     /** 第一行被猜成歌单名时，用户可以改判成一首歌（或者改回去） */
     fun setFirstLineIsSong(isSong: Boolean) {
         if (!editInput()) return
-        _state.update { it.copy(firstLineIsSong = isSong, parsing = it.text.isNotBlank()) }
+        state.update { it.copy(firstLineIsSong = isSong, parsing = it.text.isNotBlank()) }
         scheduleParse(debounce = false)
     }
 
@@ -94,26 +94,26 @@ internal class PlaylistImportSession(
      * 就把那次开始作废：联网只能用用户点下按钮时看到的那份内容。
      */
     private fun editInput(): Boolean {
-        if (_state.value.stage != PlaylistImportStage.INPUT) return false
+        if (state.value.stage != PlaylistImportStage.INPUT) return false
         workJob?.cancel()
         return true
     }
 
     fun setPlaylistName(name: String) {
         nameEdited = true
-        _state.update { it.withPlaylistName(name) }
+        state.update { it.withPlaylistName(name) }
     }
 
-    fun setFetchLyrics(enabled: Boolean) = _state.update { it.copy(fetchLyrics = enabled) }
+    fun setFetchLyrics(enabled: Boolean) = state.update { it.copy(fetchLyrics = enabled) }
 
-    fun setFilter(filter: PlaylistImportFilter) = _state.update { it.copy(filter = filter) }
+    fun setFilter(filter: PlaylistImportFilter) = state.update { it.copy(filter = filter) }
 
     fun setIncluded(index: Int, included: Boolean) = updateRow(index) { row ->
         row.copy(included = included && row.selected != null)
     }
 
     /** 批量勾选当前筛选下的歌曲；没有匹配结果的勾不上 */
-    fun setAllIncluded(included: Boolean) = _state.update { current ->
+    fun setAllIncluded(included: Boolean) = state.update { current ->
         current.copy(
             rows = current.rows.map { row ->
                 if (row.matches(current.filter) && row.selected != null) row.copy(included = included) else row
@@ -123,7 +123,7 @@ internal class PlaylistImportSession(
 
     /** 换一个候选；传 null 表示这首不导入 */
     fun selectCandidate(index: Int, candidateKey: String?) {
-        val row = _state.value.rows.getOrNull(index) ?: return
+        val row = state.value.rows.getOrNull(index) ?: return
         val candidate = row.candidates.firstOrNull { it.key == candidateKey }
         if (candidate == null) {
             updateRow(index) { it.copy(included = false) }
@@ -137,21 +137,21 @@ internal class PlaylistImportSession(
     }
 
     fun startMatching() {
-        val snapshot = _state.value
+        val snapshot = state.value
         if (!snapshot.canStart || workJob?.isActive == true) return
         parseJob?.cancel()
         workJob = scope.launch {
             // 不等后台那次解析，直接解析按下按钮时的这份文本；期间输入再变会取消这次开始（见 editInput）
             val draft = withContext(workDispatcher) { snapshot.parseText() }
-            _state.update { it.withDraft(draft) }
+            state.update { it.withDraft(draft) }
             if (draft.isEmpty) {
-                _notices.tryEmit(PlaylistImportNotice.NOTHING_FOUND)
+                notices.tryEmit(PlaylistImportNotice.NOTHING_FOUND)
                 return@launch
             }
             val entries = resolveLinks(draft)
             if (entries.isEmpty()) {
-                _state.update { it.copy(stage = PlaylistImportStage.INPUT) }
-                _notices.tryEmit(
+                state.update { it.copy(stage = PlaylistImportStage.INPUT) }
+                notices.tryEmit(
                     if (draft.links.isEmpty()) PlaylistImportNotice.NOTHING_FOUND else PlaylistImportNotice.LINKS_FAILED
                 )
                 return@launch
@@ -162,9 +162,9 @@ internal class PlaylistImportSession(
 
     /** 匹配到一半不想等了：已经有结果的照常核对，剩下的算作未匹配 */
     fun stopMatching() {
-        if (_state.value.stage != PlaylistImportStage.MATCHING) return
+        if (state.value.stage != PlaylistImportStage.MATCHING) return
         workJob?.cancel()
-        _state.update { current ->
+        state.update { current ->
             current.copy(
                 stage = PlaylistImportStage.REVIEW,
                 rows = current.rows.map { if (it.pending) it.copy(pending = false) else it }
@@ -174,10 +174,10 @@ internal class PlaylistImportSession(
 
     /** 回到粘贴页，文本保留 */
     fun backToInput() {
-        if (_state.value.committing) return
+        if (state.value.committing) return
         workJob?.cancel()
         cancelMetadataTasks()
-        _state.update {
+        state.update {
             it.copy(
                 stage = PlaylistImportStage.INPUT,
                 rows = emptyList(),
@@ -194,39 +194,39 @@ internal class PlaylistImportSession(
 
     /** 补封面歌词的阶段可以取消；一旦开始往歌单里写就只能等它写完 */
     fun cancelImport() {
-        val current = _state.value
+        val current = state.value
         if (current.stage != PlaylistImportStage.IMPORTING || current.committing) return
         workJob?.cancel()
-        _state.update { it.copy(stage = PlaylistImportStage.REVIEW) }
+        state.update { it.copy(stage = PlaylistImportStage.REVIEW) }
     }
 
     /** 导入完成后清空，准备导下一张歌单 */
     fun reset() {
-        if (_state.value.committing) return
+        if (state.value.committing) return
         parseJob?.cancel()
         workJob?.cancel()
         cancelMetadataTasks()
         nameEdited = false
-        _state.value = PlaylistImportUiState(fetchLyrics = _state.value.fetchLyrics)
+        state.value = PlaylistImportUiState(fetchLyrics = state.value.fetchLyrics)
     }
 
     fun confirmImport() {
-        val snapshot = _state.value
+        val snapshot = state.value
         if (snapshot.stage != PlaylistImportStage.REVIEW || workJob?.isActive == true) return
         val rows = snapshot.rows.filter { it.willImport }
         if (rows.isEmpty()) {
-            _notices.tryEmit(PlaylistImportNotice.NOTHING_SELECTED)
+            notices.tryEmit(PlaylistImportNotice.NOTHING_SELECTED)
             return
         }
         val name = snapshot.playlistName.trim()
             .ifBlank { ports.defaultPlaylistName() }
             .take(ports.maxPlaylistNameLength)
         if (ports.isReservedPlaylistName(name)) {
-            _notices.tryEmit(PlaylistImportNotice.NAME_RESERVED)
+            notices.tryEmit(PlaylistImportNotice.NAME_RESERVED)
             return
         }
         workJob = scope.launch {
-            _state.update {
+            state.update {
                 it.withPlaylistName(name).copy(
                     stage = PlaylistImportStage.IMPORTING,
                     progress = PlaylistImportProgress(0, rows.size)
@@ -235,15 +235,15 @@ internal class PlaylistImportSession(
             try {
                 val songs = withContext(workDispatcher) { buildSongs(rows, snapshot.fetchLyrics) }
                 // 写入不可取消：歌单已经改了却退回核对页，用户分不清到底写没写进去
-                _state.update { it.copy(committing = true) }
+                state.update { it.copy(committing = true) }
                 val result = withContext(NonCancellable) { save(name, songs) }
-                _state.update { it.copy(stage = PlaylistImportStage.DONE, result = result, committing = false) }
+                state.update { it.copy(stage = PlaylistImportStage.DONE, result = result, committing = false) }
             } catch (cancellation: CancellationException) {
                 throw cancellation
             } catch (error: Exception) {
                 NPLogger.e(TAG, "import failed: ${error.message}", error)
-                _state.update { it.copy(stage = PlaylistImportStage.REVIEW, committing = false) }
-                _notices.tryEmit(PlaylistImportNotice.SAVE_FAILED)
+                state.update { it.copy(stage = PlaylistImportStage.REVIEW, committing = false) }
+                notices.tryEmit(PlaylistImportNotice.SAVE_FAILED)
             }
         }
     }
@@ -252,9 +252,9 @@ internal class PlaylistImportSession(
         parseJob?.cancel()
         parseJob = scope.launch {
             if (debounce) delay(parseDebounceMs)
-            val snapshot = _state.value
+            val snapshot = state.value
             val draft = withContext(workDispatcher) { snapshot.parseText() }
-            _state.update { current -> if (current.hasSameInputAs(snapshot)) current.withDraft(draft) else current }
+            state.update { current -> if (current.hasSameInputAs(snapshot)) current.withDraft(draft) else current }
         }
     }
 
@@ -273,7 +273,7 @@ internal class PlaylistImportSession(
 
     private suspend fun resolveLinks(draft: PlaylistImportDraft): List<PlaylistImportEntry> {
         if (draft.links.isEmpty()) return draft.entries
-        _state.update {
+        state.update {
             it.copy(stage = PlaylistImportStage.RESOLVING, progress = PlaylistImportProgress(0, draft.links.size))
         }
         val merger = PlaylistImportMerger(draft.entries)
@@ -292,9 +292,9 @@ internal class PlaylistImportSession(
                 NPLogger.w(TAG, "link failed: ${error.message}")
                 failed++
             }
-            _state.update { it.copy(progress = PlaylistImportProgress(index + 1, draft.links.size)) }
+            state.update { it.copy(progress = PlaylistImportProgress(index + 1, draft.links.size)) }
         }
-        _state.update { current ->
+        state.update { current ->
             val named = if (nameEdited || current.playlistName.isNotBlank()) current else current.withPlaylistName(remoteName)
             named.copy(
                 failedLinkCount = failed,
@@ -307,7 +307,7 @@ internal class PlaylistImportSession(
 
     private suspend fun runMatching(entries: List<PlaylistImportEntry>) {
         cancelMetadataTasks()
-        _state.update {
+        state.update {
             it.copy(
                 stage = PlaylistImportStage.MATCHING,
                 rows = entries.mapIndexed { index, entry -> PlaylistImportRow(index, entry) },
@@ -317,11 +317,11 @@ internal class PlaylistImportSession(
             )
         }
         withContext(workDispatcher) { ports.match(entries, ::onMatchResult) }
-        _state.update { it.copy(stage = PlaylistImportStage.REVIEW) }
+        state.update { it.copy(stage = PlaylistImportStage.REVIEW) }
     }
 
     private fun onMatchResult(index: Int, result: ImportMatchResult) {
-        _state.update { current ->
+        state.update { current ->
             val row = current.rows.getOrNull(index) ?: return@update current
             val rows = current.rows.toMutableList()
             rows[index] = row.copy(
@@ -384,7 +384,7 @@ internal class PlaylistImportSession(
             NPLogger.w(TAG, "lyrics failed: ${error.message}")
             null
         }
-        _state.update { it.copy(progress = it.progress.copy(done = it.progress.done + 1)) }
+        state.update { it.copy(progress = it.progress.copy(done = it.progress.done + 1)) }
         return ImportedSong(
             song = applyImportEnrichment(candidate.song, metadata, lyrics),
             source = candidate.source
@@ -432,7 +432,7 @@ internal class PlaylistImportSession(
     }
 
     private fun updateRow(index: Int, transform: (PlaylistImportRow) -> PlaylistImportRow) {
-        _state.update { current ->
+        state.update { current ->
             val row = current.rows.getOrNull(index) ?: return@update current
             val updated = transform(row)
             if (updated == row) return@update current

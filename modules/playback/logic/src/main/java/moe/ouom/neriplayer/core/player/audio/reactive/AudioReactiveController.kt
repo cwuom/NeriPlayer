@@ -25,7 +25,6 @@ package moe.ouom.neriplayer.core.player.audio.reactive
  * Updated: 2025/8/16
  */
 
-
 import androidx.media3.common.C
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.TeeAudioProcessor
@@ -62,7 +61,7 @@ internal class AudioReactiveController {
             enabledState = value
             onEnabledChanged?.invoke(value)
             if (!value) {
-                _level.value = 0f
+                level.value = 0f
                 resetBeat()
             }
         }
@@ -78,10 +77,10 @@ internal class AudioReactiveController {
     private var lastBeatNs = 0L
     private var lastBeatUpdateNs = 0L
 
-    private val _level = MutableStateFlow(0f) // 0..1
-    private val _beat  = MutableStateFlow(0f) // 0..1 带衰减
-    val level: StateFlow<Float> = _level
-    val beat:  StateFlow<Float> = _beat
+    val level: StateFlow<Float>
+        field = MutableStateFlow(0f) // 0..1
+    val beat: StateFlow<Float>
+        field = MutableStateFlow(0f) // 0..1 带衰减
 
     // 渲染端每帧取走两帧之间出现过的最大节拍，不必为每个音频缓冲唤醒主线程；
     // 节拍值非负，float 位模式与数值同序，可直接按 Int 取最大
@@ -106,7 +105,7 @@ internal class AudioReactiveController {
             emaFast = 0.0; emaSlow = 0.0; noiseEma = 0.0
             lastBeatNs = 0L
             lastBeatUpdateNs = 0L
-            _level.value = 0f
+            level.value = 0f
             resetBeat()
         }
 
@@ -173,7 +172,7 @@ internal class AudioReactiveController {
         }
 
         val perceptual = sqrt(lvl).toFloat()
-        _level.value = if (newBeat) max(perceptual, min(1f, perceptual + 0.08f)) else perceptual
+        level.value = if (newBeat) max(perceptual, min(1f, perceptual + 0.08f)) else perceptual
     }
 
     internal fun resetForTest() {
@@ -187,17 +186,17 @@ internal class AudioReactiveController {
         noiseEma = 0.0
         lastBeatNs = 0L
         lastBeatUpdateNs = 0L
-        _level.value = 0f
+        level.value = 0f
         resetBeat()
     }
 
     private fun publishBeat(value: Float) {
-        _beat.value = value
+        beat.value = value
         holdBeatPeak(value)
     }
 
     private fun resetBeat() {
-        _beat.value = 0f
+        beat.value = 0f
         beatPeakBits.set(0)
     }
 
@@ -210,7 +209,7 @@ internal class AudioReactiveController {
         lastBeatUpdateNs = nowNs
         if (elapsedNs == 0L) return
         val references = elapsedNs.toDouble() / BEAT_DECAY_REFERENCE_NS.toDouble()
-        publishBeat(_beat.value * BEAT_DECAY_PER_REFERENCE.pow(references).toFloat())
+        publishBeat(beat.value * BEAT_DECAY_PER_REFERENCE.pow(references).toFloat())
     }
 
     private fun rms8(buf: ByteBuffer): Double {

@@ -48,14 +48,14 @@ internal class PlaybackAttemptOwner(
     var loadedMediaRequestToken = 0L
         private set
 
-    private val _pendingMediaLoad = MutableStateFlow(false)
-    val pendingMediaLoad: StateFlow<Boolean> = _pendingMediaLoad
+    val pendingMediaLoad: StateFlow<Boolean>
+        field = MutableStateFlow(false)
 
     @Volatile
     var pendingMediaLoadActive = false
         private set(value) {
             field = value
-            _pendingMediaLoad.value = value
+            pendingMediaLoad.value = value
         }
 
     @Volatile

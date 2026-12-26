@@ -13,10 +13,9 @@ import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
  */
 class MovedLocalSongsNotice(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
-    private val _movedSongCount = MutableStateFlow(prefs.getInt(KEY_MOVED_SONG_COUNT, 0))
-
     /** 大于 0 表示还没提醒过 */
-    val movedSongCount: StateFlow<Int> = _movedSongCount
+    val movedSongCount: StateFlow<Int>
+        field = MutableStateFlow(prefs.getInt(KEY_MOVED_SONG_COUNT, 0))
 
     /** 歌单没读出来时什么都不记，留到下次启动再看 */
     suspend fun recordOnFirstRun(repository: LocalPlaylistRepository) {
@@ -28,7 +27,7 @@ class MovedLocalSongsNotice(context: Context) {
 
     private fun save(count: Int) {
         prefs.edit { putInt(KEY_MOVED_SONG_COUNT, count) }
-        _movedSongCount.value = count
+        movedSongCount.value = count
     }
 
     private companion object {
