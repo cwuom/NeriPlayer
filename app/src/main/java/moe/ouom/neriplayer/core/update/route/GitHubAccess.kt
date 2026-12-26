@@ -47,7 +47,7 @@ internal class GitHubAccess(
 
     /** 接口始终先直连：直连拿到的文件摘要可以核对代理给的内容 */
     suspend fun <T> api(url: HttpUrl, request: suspend (GitHubEndpoint) -> T): T {
-        val relayed = proxies().map { GitHubEndpoint(it.wrap(url), it) }
+        val relayed = proxies().map { GitHubEndpoint(it.wrap(url), it) }.sortedByDescending { it.url.host == workingHost }
         return firstWorking(listOf(GitHubEndpoint(url)) + relayed, trustsMissing = true) { endpoint ->
             // 直连接口通不代表直连也能下文件，只记住走通的代理
             request(endpoint).also { if (endpoint.isProxied) workingHost = endpoint.url.host }
@@ -88,6 +88,7 @@ internal class GitHubAccess(
             // 本机写不进文件，换线路也没有用
             if (error.error == AppUpdateError.Storage) throw error
             NPLogger.w(TAG, "GitHub 线路不可用: host=${endpoint.url.host}, proxied=${endpoint.isProxied}, reason=${error.error}, ${error.message}")
+            if (endpoint.url.host == workingHost) workingHost = null
             failures += Failure(endpoint, error)
         }
         throw summarize(failures, trustsMissing)

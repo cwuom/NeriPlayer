@@ -10,6 +10,7 @@ import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.currentCoroutineContext
@@ -244,7 +245,9 @@ internal class AppUpdateManager(
                 installer.install(apk)
             } catch (error: CancellationException) {
                 NPLogger.i(TAG, "下载更新已取消: version=${candidate.version}")
-                mutableState.value = AppUpdateState.Available(candidate)
+                // 下载期间可能换过通道，旧通道的安装包不能再留给用户安装
+                val channel = withContext(NonCancellable) { preferences.first().channel }
+                mutableState.value = if (channel == candidate.channel) AppUpdateState.Available(candidate) else AppUpdateState.Idle
                 throw error
             } catch (error: Exception) {
                 ensureActive()

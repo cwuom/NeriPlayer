@@ -64,6 +64,13 @@ class GitHubAccessTest {
 
         assertEquals("package", file { "package" })
         assertEquals(listOf("api.github.com"), hosts())
+
+        // 走通过的线路后来也断了，刚开启的代理不能排在它后面
+        assertError(AppUpdateError.Network) { file { throw IOException("reset") } }
+        proxies = listOf(first)
+        tried.clear()
+        file { "package" }
+        assertEquals(listOf("first.example"), hosts())
     }
 
     @Test
@@ -166,6 +173,11 @@ class GitHubAccessTest {
         assertEquals("metadata", file { "metadata" })
         assertEquals(listOf("second.example"), hosts())
         assertTrue(tried.single().isWorthWaiting)
+
+        // 再查接口时也不用先等不通的那个代理
+        tried.clear()
+        access.api(API.toHttpUrl()) { tried += it; if (it.isProxied) "release" else throw IOException("reset") }
+        assertEquals(listOf("api.github.com", "second.example"), hosts())
 
         // 直连接口能通不代表直连能下文件，文件仍先走代理
         val fresh = GitHubAccess { proxies }

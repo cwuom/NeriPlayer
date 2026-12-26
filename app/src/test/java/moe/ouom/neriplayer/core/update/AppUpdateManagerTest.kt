@@ -638,6 +638,14 @@ class AppUpdateManagerTest {
         testScheduler.advanceUntilIdle()
         assertTrue(manager.state.value is AppUpdateState.Available)
 
+        // 下载途中换了通道：停下后不能把旧通道的安装包留在新通道名下
+        manager.downloadAndInstall()
+        testScheduler.advanceUntilIdle()
+        preferences.value = on.copy(channel = AppUpdateChannel.Nightly, proxy = GitHubProxyPreference())
+        testScheduler.advanceUntilIdle()
+        assertEquals(AppUpdateState.Idle, manager.state.value)
+
+        preferences.value = on
         feed = { CompletableDeferred<AppUpdateFeedSnapshot>().await() }
         manager.check()
         testScheduler.advanceUntilIdle()
