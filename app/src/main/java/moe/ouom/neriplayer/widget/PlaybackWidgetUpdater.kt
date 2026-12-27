@@ -11,7 +11,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.res.Configuration
 import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import android.net.Uri
 import android.os.Bundle
 import android.os.SystemClock
@@ -25,8 +24,6 @@ import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.activity.AppHostActivity
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
-import java.io.File
-import java.io.FileOutputStream
 import kotlin.math.roundToInt
 
 internal object PlaybackWidgetUpdater {
@@ -44,8 +41,6 @@ internal object PlaybackWidgetUpdater {
     private const val KEY_CAN_TOGGLE_FAVORITE = "can_toggle_favorite"
     private const val KEY_FLOATING_LYRICS_ENABLED = "floating_lyrics_enabled"
     private const val KEY_ARTWORK_READY = "artwork_ready"
-    private const val ARTWORK_FILE_NAME = "playback_widget_artwork.png"
-    private const val ARTWORK_TEMP_FILE_NAME = "playback_widget_artwork.tmp"
     private const val REQUEST_OPEN_APP = 6100
     private const val REQUEST_PREVIOUS = 6101
     private const val REQUEST_PLAY_PAUSE = 6102
@@ -56,6 +51,7 @@ internal object PlaybackWidgetUpdater {
     private var lastWidgetVisuals: PlaybackWidgetVisuals? = null
     private var lastDarkTheme: Boolean? = null
     private val installedWidgetIdCache = InstalledWidgetIdCache()
+    private val artworkCache = PlaybackWidgetArtworkCache()
 
     private data class WidgetProvider(
         val provider: Class<out NeriPlayerBaseWidgetProvider>,
@@ -817,14 +813,6 @@ internal object PlaybackWidgetUpdater {
         )
     }
 
-    private fun cachedArtworkFile(context: Context): File {
-        return File(context.filesDir, ARTWORK_FILE_NAME)
-    }
-
-    private fun cachedArtworkTempFile(context: Context): File {
-        return File(context.filesDir, ARTWORK_TEMP_FILE_NAME)
-    }
-
     private fun prepareVisuals(
         context: Context,
         state: PlaybackWidgetState,
@@ -858,37 +846,12 @@ internal object PlaybackWidgetUpdater {
         val visuals = buildPlaybackWidgetVisuals(artwork, darkTheme)
         lastArtworkInput = artwork
         lastWidgetVisuals = visuals
-        visuals.compactArtwork?.let { saveCachedArtwork(context, it) }
+        visuals.compactArtwork?.let { artworkCache.save(context, it) }
         return visuals
     }
 
-    private fun saveCachedArtwork(context: Context, artwork: Bitmap) {
-        val temporaryFile = cachedArtworkTempFile(context)
-        runCatching {
-            FileOutputStream(temporaryFile).use { output ->
-                check(artwork.compress(Bitmap.CompressFormat.PNG, 100, output))
-            }
-            val targetFile = cachedArtworkFile(context)
-            if (!temporaryFile.renameTo(targetFile)) {
-                check(!targetFile.exists() || targetFile.delete())
-                check(temporaryFile.renameTo(targetFile))
-            }
-        }.onFailure {
-            temporaryFile.delete()
-        }
-    }
-
-    private fun readCachedArtwork(
-        context: Context,
-        state: PlaybackWidgetState,
-    ): Bitmap? {
-        if (!shouldUseCachedPlaybackWidgetArtwork(state)) {
-            return null
-        }
-        return runCatching {
-            BitmapFactory.decodeFile(cachedArtworkFile(context).absolutePath)
-        }.getOrNull()
-    }
+    private fun readCachedArtwork(context: Context, state: PlaybackWidgetState): Bitmap? =
+        if (shouldUseCachedPlaybackWidgetArtwork(state)) artworkCache.read(context) else null
 
     private fun isDarkTheme(context: Context): Boolean =
         context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
