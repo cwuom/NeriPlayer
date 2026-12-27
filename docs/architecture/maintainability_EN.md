@@ -2,7 +2,7 @@
 
 # Maintainability score
 
-`tools_pub/quality/maintainability_score.py` scores maintainability (0-100) from signals that can be counted in the repository. `verifyModularization` and the CI ratchets both check it, and the score may only rise. The target is 90.
+`tools_pub/quality/maintainability_score.py` scores maintainability (0-100) in six dimensions, from signals that can be counted in the repository. `verifyModularization` and the CI ratchets both check it. Every dimension has a floor of its own and may only rise, so progress in one cannot hide a loss in another. The total is their weighted average; the target is 90.
 
 ## Audit findings (baseline `master@cc5accdff`)
 
@@ -17,28 +17,54 @@
 
 ## How the score is computed
 
-The score is the weighted average of five dimensions, each 0-100:
+The score of a dimension is the average of its measures, each 0-100:
 
-| Dimension | Weight | Formula | Reference |
+| Dimension | Weight | Measure | Formula |
 | --- | ---: | --- | --- |
-| `godObjects` | 40 | Share of the reference god object coupling that is gone. Coupling = extension members + `var` properties + non-private mutable holders of every object in `god-objects.json` | 1902 |
-| `internalReach` | 20 | Share of the reference "reaching into internals" that is gone: references of the form `Object.member` from other production files to a non-public property or nested type of a registered `object` singleton. Calling its functions is normal API use and does not count; the object's own file and its `<Name>*Port.kt` / `<Name>*Wiring.kt` adapters form its composition root and do not count either | 717 |
-| `fileSize` | 20 | Share of production Kotlin lines in files of at most 1000 lines | - |
-| `functionSize` | 10 | Share of function code lines in functions within the length limit (120, or 200 for Composables) | - |
-| `testIsolation` | 10 | Share of the reference reflective lookups in tests that is gone | 235 |
+| `size` | 20 | `fileSize` | Share of production Kotlin lines in files of at most 1000 lines |
+| | | `functionSize` | Share of function code lines in functions within the length limit (120, or 200 for Composables) |
+| `complexity` | 20 | `functionComplexity` | Share of function code lines in functions with a cognitive complexity of at most 15 |
+| `coupling` | 25 | `godObjects` | Share of the reference god object coupling (1902) that is gone. Coupling = extension members + `var` properties + non-private mutable holders of every object in `god-objects.json` |
+| | | `internalReach` | Share of the reference "reaching into internals" (717) that is gone: references of the form `Object.member` from other production files to a non-public property or nested type of a registered `object` singleton. Calling its functions is normal API use and does not count; the object's own file and its `<Name>*Port.kt` / `<Name>*Wiring.kt` adapters form its composition root and do not count either |
+| | | `parameterLists` | Share of all parameters that sit in functions and constructors with at most 10 of them. `data`, `enum`, `annotation` and `value` classes only carry data and do not count |
+| `duplication` | 10 | `copiedCode` | Share of code lines that repeat 12 or more lines in a row from elsewhere; 0% scores 100 and 5% scores 0. Spacing, comments, imports and lines with only brackets are not compared |
+| `testability` | 15 | `testIsolation` | Share of the reference reflective lookups in tests (235) that is gone |
+| | | `checkedLogic` | Share of function code lines outside Composables in files that the CRAP gate (`crap-scope`) checks as a whole |
+| `safety` | 10 | `riskyConstructs` | Risky constructs per 1000 code lines; none scores 100 and 4 score 0. Counted are `!!`, empty `catch` blocks, `@Suppress`, top-level `var`, `runBlocking` and `Thread.sleep`, and `GlobalScope` |
 
-All references come from `master@cc5accdff`, live in `reference` in `config/quality/maintainability.json`, and do not change afterwards.
+Cognitive complexity counts how many branches a reader has to keep in mind: every `if`, `for`, `while`, `when` and `catch` costs 1, plus 1 for each one around it; `else`, `else if` and a run of the same `&&` or `||` cost 1 flat. The branches of a `when` are free, and named inner functions are measured on their own. It is an approximation counted on source text, so it does not equal the number of any particular IDE plugin.
+
+The references come from `master@cc5accdff` and live in `reference` in `config/quality/maintainability.json`; the thresholds live in `limits`. Neither changes afterwards, because scores could no longer be compared; the change guard stops such a change.
 
 An object is registered as a god object when other files declare 40 or more extension members on it, or when it is a singleton with 10 or more `var` properties and mutable holders. The registry is `config/quality/god-objects.json`; `god_objects.py` also checks a budget per object.
 
 ```bash
-python3 -B tools_pub/quality/maintainability_score.py            # prints signals, dimensions and the total
-python3 -B tools_pub/quality/maintainability_score.py --tighten  # raises floor to the current score after it rises
+python3 -B tools_pub/quality/maintainability_score.py                  # prints signals, measures, dimensions and the total
+python3 -B tools_pub/quality/maintainability_score.py --worst 20       # lists the 20 worst places of every kind; start with these
+python3 -B tools_pub/quality/maintainability_score.py --markdown a.md  # writes tables per dimension and per module; CI puts them on the run's summary page
+python3 -B tools_pub/quality/maintainability_score.py --tighten        # raises each floor to the current score after it rises
 ```
 
-The check fails only when the score falls more than 0.2 points below `floor`, so small drift from feature work does not block. Tighten once before merging a refactoring pull request.
+The check fails only when a dimension falls more than 0.5 points below its own floor, so small drift from feature work does not block. Tighten once before merging a refactoring pull request.
 
-## Progress
+## Where it stands and what comes next
+
+Scores when the six dimensions were introduced on 27 December 2026:
+
+| Total | size | complexity | coupling | duplication | testability | safety |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 83.15 | 92.45 | 88.99 | 96.69 | 76.53 | 48.44 | 77.74 |
+
+The same code scored 94.56 before. The old score only looked at god objects, reaching into internals, file and function length and test reflection. The first two were almost done, so improving the code hardly moved it. The new one shows what is really left:
+
+- **Testability** is lowest. Only 19% of the logic outside Composables is under the CRAP gate, and 1% in `:download:runtime`. Once a file has its tests, add it to the `crap-scope` of its module.
+- **Complexity** sits in a few functions: 426 exceed 15 and hold 11% of the function code lines, led by `fetchPlayerAudioViaPlayerApi` (167) and `NowPlayingScreen` (161).
+- **Duplication** is 1.2%, mostly in the two QR login pages, the download artifact coordinator and the statistics snapshot entities.
+- **Long parameter lists**: 290 functions and constructors take more than 10, mostly to hand a large set of UI state down one by one.
+
+## Progress under the old score
+
+Until 27 December 2026 the score had five dimensions weighted 40/20/20/10/10 and one floor for the total. These numbers cannot be compared with the new ones.
 
 | Point | Total | godObjects | internalReach | fileSize | functionSize | testIsolation |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

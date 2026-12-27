@@ -63,7 +63,7 @@ Native、DSP、Worker 的命令见贡献指南"提交前检查"。
 | CRAP | ≤ 9 | 补测试或降低复杂度 |
 | 上帝对象（`config/quality/god-objects.json`） | `var`、非私有可变容器、扩展文件/成员、行数只减不增 | 新状态放进 owner 类，新行为写成 owner 的方法；变小后 `god_objects.py --tighten` |
 | 字节码依赖白名单 | 新增条目必须在 domain 的 `reasons` 写理由 | 优先去掉依赖 |
-| 可维护性评分（`config/quality/maintainability.json`） | 不得比 `floor` 低 0.2 分以上 | 拆大文件、长函数，把上帝对象的行为移进 owner；评分上升后 `maintainability_score.py --tighten` |
+| 可维护性评分（`config/quality/maintainability.json`） | 体量、复杂度、耦合、重复、可测试、稳妥六个维度，各自不得比自己的 `floor` 低 0.5 分以上 | `maintainability_score.py --worst 20` 列出最该改的地方；评分上升后 `--tighten` |
 | 测试反射（`config/quality/test-reflection-budget.json`） | 每个模块测试里 `getDeclared*`、`declared*` 查找次数只减不增 | 给被测类加 `@VisibleForTesting` 钩子；减少后 `reflection_budget.py --tighten` |
 | 包名 | 与目录一致 | 移动文件时同步包名与引用 |
 

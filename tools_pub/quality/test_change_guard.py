@@ -70,6 +70,12 @@ def comment_scope(**changed):
     return scope("moe/ouom/neriplayer/data/Comments.kt", **{owner: names for owner, names in entries.items() if names})
 
 
+def score_settings(limits=None, **dimensions):
+    merged = {"size": (2, 93.0), "safety": (1, 80.0), **dimensions}
+    return json.dumps({"tolerance": 0.5, "limits": limits or {"functionComplexity": 15}, "dimensions": {
+        name: {"weight": value[0], "floor": value[1]} for name, value in merged.items() if value}})
+
+
 BASE = {
     CODE: '''package moe.ouom.neriplayer.data
 
@@ -305,7 +311,7 @@ class LimitTest(unittest.TestCase):
     "config/quality/test-reflection-budget.json": json.dumps({"app": 34}),
     "config/quality/function-length.json": json.dumps({"limits": {"default": 120}, "exempt": []}),
     "config/quality/function-length-baseline/local.json": json.dumps({"Queue.kt": {"load": 130}}),
-    "config/quality/maintainability.json": json.dumps({"floor": 93.0, "tolerance": 0.2, "weights": {"a": 1}}),
+    "config/quality/maintainability.json": score_settings(),
     "config/quality/god-objects.json": json.dumps({"Queue": {"path": CODE, "budget": {"lines": 100}}}),
 }
 
@@ -427,9 +433,15 @@ SHORTCUTS = {
     "add a long function to the baseline": ("relaxed-setting", {"config/quality/function-length-baseline/local.json": json.dumps(
         {"Queue.kt": {"load": 130, "save": 140}})}),
     "lower the maintainability floor": ("relaxed-setting", {
-        "config/quality/maintainability.json": json.dumps({"floor": 92.0, "tolerance": 0.2, "weights": {"a": 1}})}),
+        "config/quality/maintainability.json": score_settings(size=(2, 92.0))}),
+    "raise one maintainability floor to lower another": ("relaxed-setting", {
+        "config/quality/maintainability.json": score_settings(size=(2, 99.0), safety=(1, 70.0))}),
     "reweigh the maintainability score": ("relaxed-setting", {
-        "config/quality/maintainability.json": json.dumps({"floor": 93.0, "tolerance": 0.2, "weights": {"a": 2}})}),
+        "config/quality/maintainability.json": score_settings(size=(1, 93.0))}),
+    "drop a maintainability dimension": ("relaxed-setting", {
+        "config/quality/maintainability.json": score_settings(safety=None)}),
+    "let functions get more complex": ("relaxed-setting", {
+        "config/quality/maintainability.json": score_settings(limits={"functionComplexity": 40})}),
     "drop one of several coroutines from the CRAP scope": ("relaxed-setting", {COMMENT_SCOPE: comment_scope(**{"Comments$load$2": []})}),
     "drop a generated method from the CRAP scope": ("relaxed-setting", {COMMENT_SCOPE: comment_scope(Comments=["load", "like"])}),
     "check only one method of a Java file for CRAP": ("relaxed-setting", {
@@ -669,7 +681,7 @@ HONEST = {
     "tighten limits": {
         "config/quality/test-reflection-budget.json": json.dumps({"app": 30}),
         "config/quality/function-length-baseline/local.json": json.dumps({"Queue.kt": {"load": 121}}),
-        "config/quality/maintainability.json": json.dumps({"floor": 93.5, "tolerance": 0.2, "weights": {"a": 1}})},
+        "config/quality/maintainability.json": score_settings(size=(2, 93.5))},
     "rename a file with its CRAP scope": {
         CODE: None, CODE.replace("Queue.kt", "PlayQueue.kt"): BASE[CODE],
         SCOPE: json.dumps({"source_patterns": ["moe/ouom/neriplayer/data/PlayQueue.kt"]})},

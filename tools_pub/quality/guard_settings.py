@@ -225,12 +225,18 @@ def relaxed_baseline(before, after):
 
 def relaxed_maintainability(before, after):
     problems = []
-    if after.get("floor", 0) < before.get("floor", 0):
-        problems.append(f"maintainability floor went from {before['floor']} to {after.get('floor')}")
-    for key in ("tolerance", "fileLineLimit"):
-        if after.get(key, 0) > before.get(key, 0):
-            problems.append(f"maintainability {key} went from {before.get(key)} to {after.get(key)}")
-    for key in ("weights", "reference"):
+    dimensions = after.get("dimensions", {})
+    for name, old in before.get("dimensions", {}).items():
+        new = dimensions.get(name, {})
+        if new.get("floor", 0) < old["floor"]:
+            problems.append(f"maintainability {name} floor went from {old['floor']} to {new.get('floor')}")
+        if new.get("weight") != old["weight"]:
+            problems.append(f"maintainability {name} weight went from {old['weight']} to {new.get('weight')}")
+    if after.get("tolerance", 0) > before.get("tolerance", 0):
+        problems.append(f"maintainability tolerance went from {before.get('tolerance')} to {after.get('tolerance')}")
+    if set(dimensions) - set(before.get("dimensions", {})):
+        problems.append("maintainability dimensions were added, so the total can no longer be compared")
+    for key in ("limits", "reference"):
         if after.get(key) != before.get(key):
             problems.append(f"maintainability {key} changed, so scores can no longer be compared")
     return problems

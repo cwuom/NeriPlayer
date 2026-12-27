@@ -52,12 +52,17 @@ class RatchetComparisonTest(unittest.TestCase):
         self.assertEqual(ratchets.introduced(head, base), {head.strip()})
 
     def test_only_a_lower_score_counts_as_a_drop(self):
-        base = "fileSize=73.2\nMaintainability score: 25.70 (target 90)\n"
-        self.assertEqual(ratchets.score_drops("Maintainability score: 25.00 (target 90)\n", base),
-                         {"Maintainability score fell from 25.70 to 25.00"})
-        self.assertEqual(ratchets.score_drops("Maintainability score: 25.70 (target 90)\n", base), set())
-        self.assertEqual(ratchets.score_drops("Maintainability score: 26.10 (target 90)\n", base), set())
-        self.assertEqual(ratchets.score_drops("Maintainability score: 25.00 (target 90)\n", ""), set())
+        base, low = "fileSize=73.2\nSize score: 25.70 (floor 30.00)\n", {"Size score"}
+        self.assertEqual(ratchets.score_drops("Size score: 25.00 (floor 30.00)\n", base, low),
+                         {"Size score fell from 25.70 to 25.00"})
+        self.assertEqual(ratchets.score_drops("Size score: 25.70 (floor 30.00)\n", base, low), set())
+        self.assertEqual(ratchets.score_drops("Size score: 26.10 (floor 30.00)\n", base, low), set())
+        self.assertEqual(ratchets.score_drops("Size score: 25.00 (floor 30.00)\n", "", low), set())
+
+    def test_scores_that_are_not_below_their_floor_may_move(self):
+        base = "Size score: 25.70 (floor 30.00)\nSafety score: 80.00 (floor 79.00)\n"
+        head = "Size score: 25.70 (floor 30.00)\nSafety score: 79.50 (floor 79.00)\n"
+        self.assertEqual(ratchets.score_drops(head, base, {"Size score"}), set())
 
 
 class BaseRelativeRatchetTest(unittest.TestCase):
@@ -123,6 +128,28 @@ class BaseRelativeRatchetTest(unittest.TestCase):
                     self.assertIn("fell from 25.70 to 25.00", self.stdout.getvalue())
                 else:
                     self.assertIn("already fails on the base branch", self.stdout.getvalue())
+
+    def test_a_second_dimension_below_its_floor_is_new(self):
+        size = "Size score fell more than 0.50 below the floor 92.00\n"
+        self.commit(f"stdout:Size score: 90.00 (floor 92.00)\n{size}")
+        self.commit(f"stdout:Size score: 90.00 (floor 92.00)\n{size}"
+                    "Safety score fell more than 0.50 below the floor 77.00\n")
+        self.assertEqual(self.run_main(), 1)
+        self.assertIn("Safety score fell more than", self.stdout.getvalue())
+        self.assertNotIn("  Size score fell more than", self.stdout.getvalue())
+
+    def test_the_summary_only_holds_the_scores_of_the_pull_request(self):
+        self.commit("Budget grew to 40, budget 39\n")
+        self.commit("Budget grew to 40, budget 39\n")
+        calls = []
+
+        def run(root, check, *options):
+            calls.append((root == self.root, options))
+            return ratchets.run_check(root, check)
+
+        with patch.object(ratchets, "SCORE_CHECK", CHECK), patch("sys.stdout"), patch("sys.stderr"):
+            ratchets.main(["--root", str(self.root), "--base-ref", "HEAD^1", "--summary", "summary.md"], run=run)
+        self.assertEqual([(True, ("--markdown", "summary.md")), (False, ())], calls)
 
     def test_scores_are_compared_with_the_pull_requests_scanner(self):
         # 同样的源码，PR 只改了扫描器口径：分差来自工具，不算 PR 回退

@@ -360,8 +360,8 @@ def scopes(masked, pairs):
     return found
 
 
-def functions(text):
-    masked = mask(text)
+def parse(masked):
+    """Yield (Function, signature, start, body start, body end) for every function with a body in masked source."""
     pairs = match_braces(masked)
     line_starts = [0] + [match.end() for match in re.finditer(r'\n', masked)]
     code_lines = [bool(line.strip()) for line in masked.split("\n")]
@@ -371,11 +371,11 @@ def functions(text):
         if result is None:
             continue
         name, signature, body, end = result
-        parsed.append((match.start(), signature, end))
+        parsed.append((match.start(), signature, body, end))
         named_scopes.append((body, end, name))
     named_scopes.sort()
-    stack, scope_index, records, seen = [], 0, [], {}
-    for start, signature, end in parsed:
+    stack, scope_index, seen = [], 0, {}
+    for start, signature, body, end in parsed:
         while scope_index < len(named_scopes) and named_scopes[scope_index][0] < start:
             stack.append(named_scopes[scope_index])
             scope_index += 1
@@ -385,8 +385,12 @@ def functions(text):
         if seen[key] > 1:
             key = f"{key}#{seen[key]}"
         first, last = bisect_right(line_starts, start), bisect_right(line_starts, end)
-        records.append(Function(key, first, sum(code_lines[first - 1:last]), is_composable(masked, start)))
-    return records
+        found = Function(key, first, sum(code_lines[first - 1:last]), is_composable(masked, start))
+        yield found, signature, start, body, end
+
+
+def functions(text):
+    return [function for function, *_ in parse(mask(text))]
 
 
 def module_slug(module):
