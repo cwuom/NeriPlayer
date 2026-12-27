@@ -20,6 +20,7 @@ These tools check method complexity, source ownership, and dependency boundaries
 | `verifyMaintainabilityScore` | Keeps the maintainability score (0-100) from dropping below its ratcheted floor; see [Maintainability score](../../docs/architecture/maintainability_EN.md) |
 | `mutationTest` | Changes production code one spot at a time and lists the changes no unit test noticed; runs weekly, see [Mutation testing](#mutation-testing) |
 | `change_guard.py` | Points out edits that turn checks green without making the code better; see [No shortcuts](#no-shortcuts) |
+| `behavior_evidence.py` | Runs both versions of code and tests against each other, to show that a fix is covered and a refactor changed nothing |
 | `quick_check.py` | Every check that answers within seconds or minutes; the same command before a push and in CI |
 
 ## Commands
@@ -194,6 +195,21 @@ What it cannot see:
 - A check that is still there but runs less often because of another new `if` (only conditions that exclude pull requests by `event_name` are recognized)
 - Relaxing and using it in two pull requests; the one that relaxes still turns red
 - A fix whose title does not say `fix`
+
+`behavior_evidence.py` runs on every pull request that changes both code and unit tests; the title decides what turns red:
+
+```bash
+python3 -B tools_pub/quality/behavior_evidence.py --title "fix: the planned pull request title"
+```
+
+- **New tests on the old code**: at least one has to fail, otherwise nothing guards the fix; when all pass, a `fix` turns red
+- **Old tests on the new code**: every failure is behavior that changed; red for a `refactor`, and with any title when a deleted test would fail now
+- Tests that need a new class or method do not compile on the old code; they are listed as not provable and do not turn red. Old tests that no longer fit the new code are listed the same way
+- A class or method that is missing while the app runs counts as a failure; when the test itself looks it up by name, it counts as not comparable
+- When the tests of a `fix` pass on the old code and library versions or the build changed too, it tries once more with the old versions; it cannot put a moved submodule back and says so
+- When only a test helper, test fixture or test resource changed, the tests that use it run; at most 60 classes are added this way, and the result says how many were left out
+- The title counts as it is when the job runs; run the job again after you change it to `fix` or `refactor`
+- It swaps files of the working tree and puts them back, so it needs a tree without uncommitted changes; after a forced kill, run `git restore .` and delete the old files that are left over
 
 ## Mutation testing
 

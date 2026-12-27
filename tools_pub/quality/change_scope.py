@@ -64,8 +64,8 @@ def module_of(path, known):
     return next((module for module, directory in known.items() if path.startswith(directory + "/src/")), None)
 
 
-def test_classes(text):
-    """Return the full names of the classes in a source file that declare test methods."""
+def test_scopes(text):
+    """Return [(full class name, first line, last line)] of the classes in a source file that declare test methods."""
     if not TEST.search(text):
         return []
     masked = mask(text)
@@ -83,8 +83,12 @@ def test_classes(text):
             continue
         covered = pairs[body]
         if any(body < position < covered for position in tests):
-            found.append(prefix + name[1])
+            found.append((prefix + name[1], masked.count("\n", 0, match.start()) + 1, masked.count("\n", 0, covered) + 1))
     return found
+
+
+def test_classes(text):
+    return [name for name, _, _ in test_scopes(text)]
 
 
 def declared(path, text):
@@ -108,6 +112,26 @@ def users_of_helpers(sources, helpers, resources):
             else:
                 waiting += [(other, None) for other in declared(path, text)]
     return chosen
+
+
+def users_in_module(root, module, known, changed):
+    """Return {path: text} of the test files of a module that use these changed helpers, test fixtures or test files.
+
+    Everything is read from the checkout, which may hold another version of the changed files than HEAD.
+    """
+    def script_uses(other):
+        script = root / known[module] / "build.gradle.kts"
+        return script.is_file() and f'testFixtures(project("{other}"))' in script.read_text(encoding="utf-8")
+
+    visible = [known[module] + "/src/test", *(directory + "/src/testFixtures" for other, directory in known.items()
+                                              if other == module or script_uses(other))]
+    ours = {path for path in changed if path.startswith(tuple(directory + "/" for directory in visible)) and (root / path).is_file()}
+    if not ours:
+        return {}
+    sources = {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+               for directory in visible for path in (root / directory).rglob("*") if path.suffix in (".kt", ".java")}
+    helpers = {path for path in ours if path in sources and not TEST.search(sources[path])}
+    return {path: sources[path] for path in users_of_helpers(sources, helpers, ours - set(sources))}
 
 
 def related_tests(root, changes, module, directory):

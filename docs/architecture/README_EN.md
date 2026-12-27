@@ -51,7 +51,7 @@ When a gate is red:
 
 - Change the code or add a test, not the gate. Change guard stops raised limits, removed scopes, new suppressions or lint baselines, deleted or skipped tests, and assertions that check less
 - When a limit really has to give, or the gate is wrong: stop, leave it red, and explain why in the pull request description. The maintainer decides. Do not look for another way around it
-- A fix needs a test that fails on the old code, and a refactor must not change the expected results of existing tests
+- A fix needs a test that fails on the old code, and a refactor must not change the expected results of existing tests. The Old and new behavior job runs both versions of code and tests against each other
 
 Native, DSP and Worker commands are listed under "Pre-submit checks" in the contribution guide.
 
