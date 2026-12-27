@@ -6,6 +6,8 @@ import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncTrackState
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
+import moe.ouom.neriplayer.platform.bilibili.favorite.toCanonicalBiliSongItem
+import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -229,6 +231,18 @@ class PlaylistSourceReconcilerTest {
         assertTrue(result.songsToRemove.isEmpty())
         // neteaseC 不记下来，等平台给出详情时才能当新歌加进来
         assertEquals(synced(neteaseA, neteaseB), result.nextTracksBySource["netease:playlist:1"])
+    }
+
+    @Test
+    fun `hidden Bilibili video known only by id is the same song as the synced one`() {
+        val video = BiliVideoItem(3L, "BV1test00003", "Song 3", "UP", 9L, "https://example.com/3.jpg", 180)
+        val hidden = BiliVideoItem(3L, "", "", "", 0L, "", 0)
+        val result = plan(
+            current = listOf(video.toCanonicalBiliSongItem()),
+            snapshots = mapOf("bili:fav:3" to updated().copy(unavailableSongs = listOf(hidden.toCanonicalBiliSongItem()))),
+            previous = mapOf("bili:fav:3" to synced(video.toCanonicalBiliSongItem()))
+        )
+        assertTrue(result.songsToRemove.isEmpty())
     }
 
     @Test
