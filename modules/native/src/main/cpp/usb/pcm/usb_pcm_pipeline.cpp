@@ -159,7 +159,6 @@ bool PcmPipeline::configure(const PcmPipelineConfig& config, std::string* error)
     lastChannel1OutputPeak_ = 0.0f;
     const float target = std::clamp(targetGain_.load(), 0.0f, 1.0f);
     appliedGain_.store(target);
-    gainBeforeResume_ = target;
     gainRampTarget_ = target;
     gainRampFramesRemaining_ = 0;
     appliedBalance_ = balanceTargetForOutput();
@@ -836,35 +835,46 @@ void PcmPipeline::limitResumeGainLocked(float target) {
     }
 }
 
-void PcmPipeline::applyReplayGainLocked(uint8_t* output, size_t bytes, float target) {
+float PcmPipeline::applyReplayGainLocked(uint8_t* output, size_t bytes, float target, float carriedGain) {
     if (target <= kGainEpsilon) {
         std::memset(output, 0, bytes);
-        return;
+        return 0.0f;
     }
-    // 重放数据带着暂停前的增益，只补上之后调低的部分，截断过的样本不能再放大
-    if (bitPerfect_.load() || target >= gainBeforeResume_ || outputFormat_.frameBytes <= 0) {
-        return;
+    // 只补上暂停后调低的部分，截断过的样本不能再放大。同一段里增益不同时按最大的算，宁可偏轻
+    if (bitPerfect_.load() || target >= carriedGain || outputFormat_.frameBytes <= 0) {
+        return carriedGain;
     }
     const auto frameBytes = static_cast<size_t>(outputFormat_.frameBytes);
     for (size_t offset = 0; offset + frameBytes <= bytes; offset += frameBytes) {
-        scaleFrame(output + offset, target / gainBeforeResume_, {});
+        scaleFrame(output + offset, target / carriedGain, {});
     }
+    return target;
 }
 
 size_t PcmPipeline::fill(uint8_t* output, size_t bytes, bool playbackEnabled) {
-    return fillWithReplay(output, bytes, 0, playbackEnabled);
+    float gain = 0.0f;
+    return fillWithReplay(output, bytes, 0, gain, playbackEnabled);
 }
 
-size_t PcmPipeline::fillWithReplay(uint8_t* output, size_t bytes, size_t replayBytes, bool playbackEnabled) {
+size_t PcmPipeline::fillWithReplay(
+    uint8_t* output,
+    size_t bytes,
+    size_t replayBytes,
+    float& carriedGain,
+    bool playbackEnabled
+) {
     if (output == nullptr || bytes == 0 || replayBytes > bytes) {
         return 0;
     }
     std::memset(output + replayBytes, 0, bytes - replayBytes);
     std::lock_guard<std::mutex> guard(lock_);
     const float target = targetGain_.load();
-    if (replayBytes > 0) {
+    // 淡入期间才收到的静音也要立刻生效，不能再从原来的音量往下渐变
+    if (replayBytes > 0 || transportStartRampFramesRemaining_.load() > 0) {
         limitResumeGainLocked(target);
-        applyReplayGainLocked(output, replayBytes, target);
+    }
+    if (replayBytes > 0) {
+        carriedGain = applyReplayGainLocked(output, replayBytes, target, carriedGain);
         if (bytes == replayBytes) {
             return replayBytes;
         }
@@ -893,7 +903,9 @@ size_t PcmPipeline::fillWithReplay(uint8_t* output, size_t bytes, size_t replayB
         lastChannel0OutputPeak_ = 0.0f;
         lastChannel1OutputPeak_ = 0.0f;
     } else {
+        const float gainBefore = appliedGain_.load();
         applyGain(output, partialUnderrun ? read : bytes, target);
+        carriedGain = std::max({ carriedGain, gainBefore, appliedGain_.load() });
         if (partialUnderrun) {
             if (!bitPerfect_.load()) {
                 fadeOutTrailingFrames(output, read);
@@ -972,7 +984,6 @@ bool PcmPipeline::bitPerfect() const {
 
 void PcmPipeline::armTransportStartRamp() {
     std::lock_guard<std::mutex> guard(lock_);
-    gainBeforeResume_ = appliedGain_.load();
     limitResumeGainLocked(targetGain_.load());
     transportStartRampFramesTotal_ = std::max(
         1,

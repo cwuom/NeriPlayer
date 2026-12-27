@@ -85,7 +85,14 @@ public:
     // 输入结束时把重采样器的尾部写入队列；队列放不下时整体不写并返回 false，可以稍后重试
     bool drainResampler(std::string* error);
     size_t fill(uint8_t* output, size_t bytes, bool playbackEnabled);
-    size_t fillWithReplay(uint8_t* output, size_t bytes, size_t replayBytes, bool playbackEnabled);
+    // carriedGain 传入重放样本已经乘过的最大增益，返回这次写出的样本里最大的增益
+    size_t fillWithReplay(
+        uint8_t* output,
+        size_t bytes,
+        size_t replayBytes,
+        float& carriedGain,
+        bool playbackEnabled
+    );
 
     void clear();
     void resetCounters();
@@ -137,7 +144,7 @@ private:
     void endBackpressureLocked(int64_t nowUs);
     size_t writeRingLocked(const uint8_t* input, size_t bytes);
     size_t readRingLocked(uint8_t* output, size_t bytes);
-    void applyReplayGainLocked(uint8_t* output, size_t bytes, float target);
+    [[nodiscard]] float applyReplayGainLocked(uint8_t* output, size_t bytes, float target, float carriedGain);
     void limitResumeGainLocked(float target);
     void applyGain(uint8_t* output, size_t bytes, float target);
     void retargetGainRamps(float target);
@@ -193,7 +200,6 @@ private:
     std::atomic<float> targetGain_ { 1.0f };
     std::atomic<float> appliedGain_ { 1.0f };
     std::atomic<bool> bitPerfect_ { false };
-    float gainBeforeResume_ = 1.0f;
     float gainRampTarget_ = 1.0f;
     int gainRampFramesRemaining_ = 0;
     std::atomic<float> channelBalance_ { 0.0f };
