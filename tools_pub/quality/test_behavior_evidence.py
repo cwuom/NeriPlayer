@@ -1,8 +1,10 @@
 from contextlib import redirect_stdout
 import io
 import json
+import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +15,7 @@ import behavior_evidence
 CODE = "modules/local/src/main/java/Queue.kt"
 TESTS = "modules/local/src/test/java/"
 RESULTS = "modules/local/build/test-results/testDebugUnitTest"
+VERSIONS = "gradle/libs.versions.toml"
 
 
 def test_class(name, *expected):
@@ -22,13 +25,27 @@ def test_class(name, *expected):
 
 
 class EvidenceTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        directory = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(directory.cleanup)
+        cls.template = Path(directory.name) / "template"
+        cls.template.mkdir()
+        cls("prepare").prepare(cls.template)
+
     def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        self.root = Path(directory.name).resolve()
+        self.root = Path(directory.name).resolve() / "checkout"
+        shutil.copytree(self.template, self.root)
         self.runs = []
+
+    def prepare(self, root):
+        self.root = root
         self.git("init", "-q", "-b", "base")
-        self.write({"gradle/owned-modules.txt": ":local\n", ".gitignore": "build/\nout.json\n", CODE: "next = wrong\nkeep = yes\n",
+        for setting in ("commit.gpgsign=false", "gc.auto=0", "maintenance.auto=false", "core.fsync=none"):
+            self.git("config", *setting.split("="))
+        self.write({"gradle/owned-modules.txt": ":local\n:sync\n", ".gitignore": "build/\nout.json\n", CODE: "next = wrong\nkeep = yes\n",
                     TESTS + "OldTest.kt": test_class("OldTest", "keep = yes")})
         self.commit()
         self.git("checkout", "-qb", "change")
@@ -53,26 +70,44 @@ class EvidenceTest(unittest.TestCase):
     def gradle(self, root, selected, extra):
         """Stands in for Gradle: a test passes when the source of this moment contains the text it checks."""
         self.runs.append(selected)
-        code = (root / CODE).read_text(encoding="utf-8")
-        broken = [path for path in sorted((root / TESTS).glob("*.kt"))
-                  for name in re.findall(r"uses (\w+)", path.read_text(encoding="utf-8")) if name not in code]
-        if broken:
-            return 1, "".join(f"e: file://{path}:3:5 Unresolved reference 'x'.\n" for path in broken)
-        (root / RESULTS).mkdir(parents=True, exist_ok=True)
-        failed = False
-        for name in selected[":local"]:
-            cases = []
-            for test, text in re.findall(r'fun (\w+)\(\) \{ check\("([^"]+)"\)', (root / TESTS / f"{name}.kt").read_text(encoding="utf-8")):
-                failed |= text not in code
-                problem = "" if text in code else f'<failure message="missing {text}" type="AssertionError">at x</failure>'
-                cases.append(f'<testcase classname="{name}" name="{test}">{problem}</testcase>')
-            if "DyingTest" in name:
-                # 测试进程半路没了：没有报告，Gradle 报失败
+        code = "".join((root / path).read_text(encoding="utf-8") for path in (CODE, VERSIONS) if (root / path).is_file())
+        output, failed = "", False
+        for module, names in selected.items():
+            directory = root / "modules" / module[1:]
+            sources = {path: path.read_text(encoding="utf-8") for path in sorted((directory / "src/test/java").glob("*.*"))}
+            helpers = re.findall(r"helper (\w+)", "".join(sources.values()))
+            broken = [path for path, text in sources.items()
+                      if any(name not in code and name not in helpers for name in re.findall(r"uses (\w+)", text))
+                      or any(helpers.count(name) > 1 for name in re.findall(r"helper (\w+)", text))]
+            if broken:
+                output += "".join(f"e: file://{path}:3:5 Unresolved reference 'x'.\n" for path in broken)
                 failed = True
                 continue
-            # Gradle 会缩短太长的文件名，类名只在报告里是完整的
-            (root / RESULTS / f"TEST-{name[:3]}-Q0O0.xml").write_text(f"<testsuite>{''.join(cases)}</testsuite>", encoding="utf-8")
-        return int(failed), ""
+            reports = directory / "build/test-results/testDebugUnitTest"
+            reports.mkdir(parents=True, exist_ok=True)
+            for name in names:
+                source = next(text.split(f"class {name} ")[1].split("\nclass ")[0] for text in sources.values() if f"class {name} " in text)
+                cases = []
+                for test, text in re.findall(r'(?:fun|void) (\w+)\(\) \{ check\("([^"]+)"\)', source):
+                    failed |= text not in code
+                    problem = "" if text in code else f'<failure message="missing {text}" type="AssertionError">at x</failure>'
+                    cases.append(f'<testcase classname="{name}" name="{test}">{problem}</testcase>')
+                if "DyingTest" in name:
+                    # 测试进程半路没了：没有报告，或者只写了一半，Gradle 报失败
+                    failed = True
+                    (reports / "TEST-half.xml").write_text("<testsuite><testcase", encoding="utf-8")
+                    continue
+                # Gradle 会缩短太长的文件名，类名只在报告里是完整的
+                (reports / f"TEST-{name[:3]}-Q0O{len(name)}.xml").write_text(f"<testsuite>{''.join(cases)}</testsuite>", encoding="utf-8")
+        return int(failed), output
+
+    def base(self, files):
+        """Change the version that the pull request starts from."""
+        self.git("checkout", "-q", "base")
+        self.write(files)
+        self.commit()
+        self.git("branch", "-f", "change")
+        self.git("checkout", "-q", "change")
 
     def judge(self, title, files):
         self.write(files)
@@ -136,16 +171,137 @@ class EvidenceTest(unittest.TestCase):
         self.assertEqual((1, ["Deleted tests that would fail now"]), (code, found))
 
     def test_deleting_one_test_of_a_class_is_stopped_too(self):
-        self.write({TESTS + "OldTest.kt": test_class("OldTest", "keep = yes", "next = wrong")})
-        self.git("checkout", "-q", "base")
-        self.commit()
-        self.git("branch", "-f", "change")
-        self.git("checkout", "-q", "change")
+        self.base({TESTS + "OldTest.kt": test_class("OldTest", "keep = yes", "next = wrong")})
         files = {CODE: "next = wrong\nkeep = no\n", TESTS + "OldTest.kt":
                  test_class("OldTest", "keep = yes", "next = wrong").replace('    @Test fun t0() { check("keep = yes") }\n', "")}
         self.assertEqual((1, ["The changed tests also pass without the change", "Deleted tests that would fail now"]),
                          (lambda code, found: (code, found))(*self.judge("perf: keep less", files)))
         self.assertIn("t0: missing keep = yes", self.printed)
+
+    def test_a_helper_that_moves_to_a_new_file_does_not_keep_the_old_tests_from_running(self):
+        self.base({TESTS + "OldTest.kt": test_class("OldTest", "keep = yes") + "// helper expected\n"})
+        code, found = self.judge("refactor: tidy up", {CODE: "next = wrong\nkeep = no\n", TESTS + "Helper.kt": "// helper expected\n",
+                                                       TESTS + "OldTest.kt": test_class("OldTest", "keep = no")})
+        self.assertEqual((1, True), (code, "Behavior that changed" in found))
+
+    def test_a_new_test_that_needs_a_changed_helper_does_not_keep_the_old_tests_from_running(self):
+        self.base({TESTS + "Helper.kt": "// helper expected\n", TESTS + "OldTest.kt": test_class("OldTest", "keep = yes") + "// uses expected\n"})
+        code, found = self.judge("refactor: tidy up", {
+            CODE: "next = wrong\nkeep = no\n", TESTS + "Helper.kt": "// helper replacement\n",
+            TESTS + "OldTest.kt": test_class("OldTest", "keep = no") + "// uses replacement\n",
+            TESTS + "NewTest.kt": test_class("NewTest", "next = wrong") + "// uses replacement\n"})
+        self.assertEqual((1, True), (code, "Behavior that changed" in found))
+
+    def test_an_old_test_that_does_not_compile_is_listed_and_the_others_still_run(self):
+        self.base({CODE: "next = wrong\nkeep = yes\nfun oldName\n", TESTS + "NameTest.kt": test_class("NameTest", "keep = yes") + "// uses oldName\n"})
+        code, found = self.judge("refactor: rename", {
+            CODE: "next = wrong\nkeep = yes\nfun newName\n", TESTS + "NameHelper.kt": "// helper shared\n",
+            TESTS + "NameTest.kt": test_class("NameTest", "keep = yes") + "// uses newName uses shared\n",
+            TESTS + "OldTest.kt": test_class("OldTest", "keep = yes", "next = wrong")})
+        self.assertEqual((0, True), (code, "The old tests could not all be compared" in found))
+        self.assertIn("NameTest.kt", self.printed)
+        self.assertEqual({":local": ["OldTest"]}, self.runs[-1])
+
+    def test_failures_count_although_another_module_does_not_compile(self):
+        other = "modules/sync/src/test/java/"
+        self.base({CODE: "next = wrong\nkeep = yes\nfun oldName\n", other + "Helper.kt": "// uses oldName\n",
+                   other + "SyncTest.kt": test_class("SyncTest", "keep = yes")})
+        code, found = self.judge("refactor: tidy up", {
+            CODE: "next = wrong\nkeep = no\n", TESTS + "OldTest.kt": test_class("OldTest", "keep = no"),
+            other + "SyncTest.kt": test_class("SyncTest", "keep = no")})
+        self.assertEqual(1, code)
+        self.assertEqual(["The old tests could not all be compared", "Behavior that changed"], found[-2:])
+
+    def test_a_deleted_test_is_found_by_its_class_and_not_by_its_file(self):
+        self.base({TESTS + "OldTest.kt": None, TESTS + "Checks.kt": test_class("QueueTest", "keep = yes")})
+        self.assertEqual((1, ["Deleted tests that would fail now"]),
+                         self.judge("feat: keep less", {CODE: "next = wrong\nkeep = no\n", TESTS + "Checks.kt": None}))
+
+    def test_a_test_with_the_name_of_a_deleted_one_is_not_taken_for_it(self):
+        self.base({TESTS + "OldTest.kt": test_class("OldTest", "next = wrong") + test_class("KeepTest", "keep = yes")})
+        code, found = self.judge("feat: keep less", {CODE: "next = wrong\nkeep = no\n", TESTS + "OldTest.kt": test_class("KeepTest", "keep = no")})
+        self.assertEqual((0, ["Covered", "Behavior that changed"]), (code, found))
+
+    def test_a_deleted_java_test_is_found_too(self):
+        java = "class JavaTest {\n    @Test\n    public void keeps() { check(\"keep = yes\"); }\n%s}\n"
+        self.base({TESTS + "JavaTest.java": java % "    @Test public void next() throws Exception { }\n"})
+        code, found = self.judge("feat: keep less", {CODE: "next = wrong\nkeep = no\n", TESTS + "JavaTest.java": (
+            "class JavaTest {\n    @Test public void next() throws Exception { }\n}\n")})
+        self.assertEqual((1, True), (code, "Deleted tests that would fail now" in found))
+
+    def failures(self, kind, frame, name="t"):
+        """Read one report whose only test failed with this error at this place."""
+        self.write({RESULTS + "/TEST-a.xml": f"""<testsuite><testcase classname="moe.ouom.QueueTest" name="{name}"><failure type="{kind}"
+            message="moe.ouom.Gone">{kind}: moe.ouom.Gone
+	at java.base/java.lang.Class.forName(Class.java:375)
+	at {frame}
+	at moe.ouom.QueueTest.t(QueueTest.kt:9)</failure></testcase></testsuite>"""})
+        outcome = behavior_evidence.results(self.root, ["modules/local"], {"QueueTest.kt", "Reflection.kt"})
+        return list(outcome.failed), outcome.unusable
+
+    def test_missing_code_counts_as_a_failure_unless_the_test_itself_looked_it_up_by_name(self):
+        name = "moe.ouom.QueueTest.t"
+        for kind in ("java.lang.ClassNotFoundException", "java.lang.NoSuchMethodException", "java.lang.NoClassDefFoundError"):
+            with self.subTest(kind):
+                self.assertEqual(([name], []), self.failures(kind, "moe.ouom.Queue.start(Queue.kt:12)"))
+                self.assertEqual(([], [name]), self.failures(kind, "moe.ouom.QueueTest.t with spaces(QueueTest.kt:8)"))
+                self.assertEqual(([], [name]), self.failures(kind, "moe.ouom.ReflectionKt.open(Reflection.kt:3)"))
+        self.assertEqual(([], ["moe.ouom.QueueTest.initializationError"]),
+                         self.failures("java.lang.Exception", "moe.ouom.Queue.start(Queue.kt:12)", "initializationError"))
+
+    def test_a_fix_in_a_library_version_is_measured_against_the_old_version(self):
+        self.base({VERSIONS: "sound = off\n"})
+        self.assertEqual((0, ["Covered"]), self.judge("fix: silent playback", {
+            CODE: "next = wrong\nkeep = yes\n// uses the new version\n", VERSIONS: "sound = on\n",
+            TESTS + "NewTest.kt": test_class("NewTest", "sound = on")}))
+
+    def test_a_changed_version_does_not_excuse_a_test_that_proves_nothing(self):
+        self.base({VERSIONS: "sound = off\n"})
+        self.assertEqual((1, ["The changed tests also pass without the change"]), self.judge("fix: silent playback", {
+            CODE: "next = right\nkeep = yes\n", VERSIONS: "sound = on\n", TESTS + "NewTest.kt": test_class("NewTest", "keep = yes")}))
+
+    def test_a_fix_next_to_a_moved_submodule_cannot_be_judged(self):
+        (self.root / "np-submodule/core").mkdir(parents=True)
+        self.git("update-index", "--add", "--cacheinfo", f"160000,{self.git('rev-parse', 'HEAD').strip()},np-submodule/core")
+        self.assertEqual((0, ["Not provable with these tests"]), self.judge("fix: next song", {
+            CODE: "next = right\nkeep = yes\n", TESTS + "NewTest.kt": test_class("NewTest", "keep = yes")}))
+        self.assertIn("np-submodule/core", self.printed)
+
+    @unittest.skipIf(os.name == "nt", "Windows needs a special right to create links")
+    def test_nothing_is_written_through_a_link(self):
+        resources = "modules/local/src/test/resources/"
+        self.base({resources + "data.txt": "old\n", resources + "songs/a.txt": "old\n"})
+        draft = self.root / "build/draft.txt"
+        self.write({"build/draft.txt": "my draft\n", "build/songs/a.txt": "my song\n", resources + "data.txt": None, resources + "songs/a.txt": None})
+        (self.root / resources / "songs").rmdir()
+        (self.root / resources / "data.txt").symlink_to(draft)
+        (self.root / resources / "songs").symlink_to(self.root / "build/songs")
+        self.judge("feat: next song", {CODE: "next = right\nkeep = yes\n", TESTS + "NewTest.kt": test_class("NewTest", "next = right")})
+        self.assertEqual("my draft\n", draft.read_text(encoding="utf-8"))
+        self.assertEqual("my song\n", (self.root / "build/songs/a.txt").read_text(encoding="utf-8"))
+        self.assertTrue((self.root / resources / "songs").is_symlink())
+
+    @unittest.skipIf(os.name == "nt", "Windows has no such file mode")
+    def test_a_new_program_stays_executable(self):
+        program = self.root / "modules/local/src/main/tool.sh"
+        self.write({"modules/local/src/main/tool.sh": "true\n"})
+        program.chmod(0o755)
+        self.judge("fix: next song", {CODE: "next = right\nkeep = yes\n", TESTS + "NewTest.kt": test_class("NewTest", "next = right")})
+        self.assertTrue(program.stat().st_mode & 0o100)
+
+    @unittest.skipIf(os.name == "nt", "Windows needs a special right to create links")
+    def test_a_link_that_git_does_not_know_is_left_alone(self):
+        path = "modules/local/src/test/resources/songs/a.txt"
+        self.base({path: "old\n"})
+        self.write({path: None, CODE: "next = right\n"})
+        self.commit()
+        (self.root / path).parent.rmdir()
+        self.write({"build/songs/other.txt": "mine\n"})
+        (self.root / path).parent.symlink_to(self.root / "build/songs")
+        with redirect_stdout(io.StringIO()) as printed:
+            self.assertEqual(2, behavior_evidence.main(["--root", str(self.root), "--base", "base"], gradle=self.gradle))
+        self.assertIn("songs", printed.getvalue())
+        self.assertTrue((self.root / path).parent.is_symlink())
 
     def test_a_dead_test_process_proves_nothing(self):
         files = {CODE: "next = right\nkeep = yes\n", TESTS + "NewTest.kt": test_class("NewTest", "keep = yes"),

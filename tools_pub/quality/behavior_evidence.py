@@ -12,12 +12,14 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
 import xml.etree.ElementTree as ET
 
-from change_scope import SHIPPED, TEST_SOURCE, UNIT_TEST, changed_files, git, merge_base, module_of, modules, test_classes
+from change_scope import SHIPPED, TEST_SOURCE, UNIT_TEST, changed_files, git, merge_base, module_of, modules, \
+    test_classes, test_scopes
 from change_guard import FIX
 from guard_tests import cases, pair
 
@@ -25,9 +27,12 @@ from guard_tests import cases, pair
 REFACTOR = re.compile(r'^\s*refactor\b', re.IGNORECASE)
 COMPILE_ERROR = re.compile(r'^e: (?:file://)?(/?[^:\n]+(?::[\\/][^:\n]+)?\.(?:kt|java)):\d+', re.MULTILINE)
 JAVA_ERROR = re.compile(r'^(/[^:\n]+\.java):\d+: error:', re.MULTILINE)
-# 旧代码里没有新加的类或方法时，运行期才报出来，和编译不过是一回事
-NOT_COMPARABLE = re.compile(r'NoSuchMethodError|NoSuchFieldError|NoClassDefFoundError|ClassNotFoundException|initializationError')
-ROUNDS = 4
+# 测试按名字去找类或方法时，另一个版本里没有就到运行期才报出来，和编译不过是一回事
+MISSING = re.compile(r'NoSuchMethodE(?:rror|xception)|NoSuchFieldE(?:rror|xception)|NoClassDefFoundError|ClassNotFoundException')
+OWN_FRAME = re.compile(r'\n\s*at (?:\S+/)?moe\.ouom\.[^(\n]+\(([\w$-]+\.(?:kt|java)):\d+\)')
+# 除了产品代码，还有这些也会改变测试跑出来的结果
+BUILD_INPUT = re.compile(r'(?:^|/)(?:src/debug|build-logic)/|^gradle/|\.gradle(?:\.kts)?$|(?:^|/)gradle\.properties$')
+ROUNDS = 5
 # 不能放进工作区：对比时会检查工作区是否干净
 LOGS = Path(os.environ["RUNNER_TEMP"]) / "behavior-evidence" if os.environ.get("RUNNER_TEMP") \
     else Path(tempfile.gettempdir()) / f"behavior-evidence-{os.getpid()}"
@@ -45,12 +50,32 @@ class Outcome:
         return bool(self.passed or self.failed)
 
 
-def results(root, directories):
+def reports(root, directory):
+    """Yield the test reports of a module; a test process that died can leave half a file."""
+    for path in sorted((root / directory / "build/test-results/testDebugUnitTest").glob("TEST-*.xml")):
+        try:
+            yield ET.parse(path).getroot()
+        except ET.ParseError:
+            continue
+
+
+def looked_up_by_the_test(text, test_files):
+    """Whether a test failed because it asks for a class or member by name that this version does not have.
+
+    The same error from the code of the app is a crash that users would meet too.
+    """
+    if not MISSING.search(text.split("\n\tat ", 1)[0]):
+        return False
+    first = OWN_FRAME.search(text)
+    return first is None or first[1] in test_files
+
+
+def results(root, directories, test_files):
     """Read the reports of these modules."""
     outcome = Outcome()
     for directory in directories:
-        for report in sorted((root / directory / "build/test-results/testDebugUnitTest").glob("TEST-*.xml")):
-            for case in ET.parse(report).iter("testcase"):
+        for suite in reports(root, directory):
+            for case in suite.iter("testcase"):
                 name = f"{case.get('classname')}.{case.get('name')}"
                 problem = case.find("failure") if case.find("failure") is not None else case.find("error")
                 if case.find("skipped") is not None:
@@ -59,7 +84,7 @@ def results(root, directories):
                     outcome.passed.append(name)
                     continue
                 text = f"{problem.get('type') or ''} {problem.get('message') or ''}\n{problem.text or ''}"
-                if NOT_COMPARABLE.search(text.split("\n\tat ", 1)[0]) or case.get("name") == "initializationError":
+                if case.get("name") == "initializationError" or looked_up_by_the_test(text, test_files):
                     outcome.unusable.append(name)
                 else:
                     outcome.failed[name] = (problem.get("message") or problem.get("type") or "").strip().split("\n")[0][:200]
@@ -72,11 +97,14 @@ def silent(root, selected, known):
     for module, classes in selected.items():
         # 按报告里写的类名找：类名太长时 Gradle 会缩短文件名
         reported = set()
-        for report in (root / known[module] / "build/test-results/testDebugUnitTest").glob("TEST-*.xml"):
-            suite = ET.parse(report).getroot()
+        for suite in reports(root, known[module]):
             reported |= {(name or "").split("$")[0] for name in (suite.get("name"), *(case.get("classname") for case in suite.iter("testcase")))}
         missing += [name for name in classes if name not in reported]
     return missing
+
+
+def tracked(root, commit):
+    return set(git(root, "ls-tree", "-r", "--name-only", "-z", commit).split("\0")) - {""}
 
 
 class Workspace:
@@ -86,21 +114,29 @@ class Workspace:
         self.root = root
         self.touched = set()
 
-    def put(self, path, commit):
-        self.touched.add(path)
-        target = self.root / path
-        content = subprocess.run(["git", "-C", str(self.root), "cat-file", "blob", f"{commit}:{path}"],
-                                 capture_output=True) if commit else None
-        if content is None or content.returncode:
-            target.unlink(missing_ok=True)
-        else:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            target.write_bytes(content.stdout)
+    def swap(self, paths, commit):
+        """Make these files the ones of a commit; without a commit they are removed."""
+        paths = set(paths)
+        self.touched |= paths
+        present = paths & tracked(self.root, commit) if commit else set()
+        # 先删后写：文件夹换成软链接时，旧内容不能沿着链接写到别处
+        for path in sorted(paths - present, reverse=True):
+            target = self.root / path
+            if target.is_symlink() or target.is_file():
+                target.unlink()
+            for parent in target.parents:
+                if parent == self.root or parent.is_symlink() or not parent.is_dir() or any(parent.iterdir()):
+                    break
+                parent.rmdir()
+        if present:
+            # 交给 git 写，软链接、执行位和换行符都和检出时一样；暂存区不变
+            subprocess.run(["git", "-C", str(self.root), "--literal-pathspecs", "restore", "--worktree", f"--source={commit}",
+                            "--pathspec-from-file=-", "--pathspec-file-nul"], input="\0".join(sorted(present)).encode("utf-8"), check=True)
 
-    def restore(self, head):
-        for path in sorted(self.touched):
-            self.put(path, head)
-        self.touched.clear()
+    def restore(self):
+        if self.touched:
+            self.swap(self.touched, "HEAD")
+            self.touched.clear()
 
 
 def run_gradle(root, selected, extra):
@@ -128,42 +164,59 @@ def selection(root, paths, known):
     return {module: sorted(set(classes)) for module, classes in selected.items() if classes}
 
 
-def experiment(root, tests, known, leave_out, extra, gradle=run_gradle, say=print):
-    """Run the tests; sources that do not compile against this version are left out and the rest runs again."""
-    remaining, unusable, output = set(tests), [], ""
+def uncompiled(root, output):
+    """Return the files that Gradle could not compile, relative to the checkout where possible."""
+    broken = set()
+    for name in COMPILE_ERROR.findall(output) + JAVA_ERROR.findall(output):
+        # Windows 上报的是 /D:/…，去掉前面的斜杠才是路径
+        absolute = Path(re.sub(r'^/(?=[A-Za-z]:)', "", name.replace("%20", " ")))
+        try:
+            broken.add(absolute.resolve().relative_to(root.resolve()).as_posix())
+        except ValueError:
+            broken.add(absolute.as_posix())
+    return broken
+
+
+def experiment(workspace, tests, known, other, extra, gradle=run_gradle, say=print):
+    """Run the tests; those that do not compile against this version are left out and the rest runs again.
+
+    Another test may need a helper from a file that was left out, so its version from the other commit takes its
+    place first. When that does not compile either, the file goes.
+    """
+    root = workspace.root
+    test_files = {Path(path).name for commit in ("HEAD", other) for path in tracked(root, commit) if TEST_SOURCE.search(path)}
+    remaining, replaced, unusable, outcome = set(tests), set(), [], Outcome()
     for _ in range(ROUNDS):
         selected = selection(root, remaining, known)
         if not selected:
-            break
+            return Outcome(unusable=unusable)
         directories = [known[module] for module in selected]
         for directory in directories:
             shutil.rmtree(root / directory / "build/test-results/testDebugUnitTest", ignore_errors=True)
         say(f"Running {sum(map(len, selected.values()))} test classes in {', '.join(selected)}", flush=True)
         code, output = gradle(root, selected, extra)
-        broken = set()
-        for name in COMPILE_ERROR.findall(output) + JAVA_ERROR.findall(output):
-            # Windows 上报的是 /D:/…，去掉前面的斜杠才是路径
-            absolute = Path(re.sub(r'^/(?=[A-Za-z]:)', "", name.replace("%20", " ")))
-            try:
-                broken.add(absolute.resolve().relative_to(root.resolve()).as_posix())
-            except ValueError:
-                broken.add(absolute.as_posix())
-        outcome = results(root, directories)
-        if outcome.ran and not broken:
-            outcome.unusable += unusable
-            missing = silent(root, selected, known) if code else []
-            if missing:
-                outcome.problem = f"{len(missing)} test classes gave no result, for example {missing[0]}"
-            return outcome
-        ours = broken & remaining
+        broken = uncompiled(root, output)
+        outcome = results(root, directories, test_files)
+        ours = broken & (remaining | replaced)
         if not ours:
-            reason = f"{len(broken)} other files do not compile" if broken else "Gradle failed before any test ran"
-            return Outcome(unusable=unusable, problem=reason + "\n" + "\n".join(output.splitlines()[-30:]))
-        for path in sorted(ours):
-            leave_out(path)
-            unusable.append(path)
+            missing = silent(root, selected, known) if code else []
+            # 别的模块编译不过，不影响已经跑完的结果
+            if broken:
+                outcome.problem = f"{len(broken)} other files do not compile, for example {min(broken)}"
+            elif not outcome.ran and not outcome.unusable:
+                outcome.problem = "Gradle failed before any test ran\n" + "\n".join(output.splitlines()[-30:])
+            elif missing:
+                outcome.problem = f"{len(missing)} test classes gave no result, for example {missing[0]}"
+            break
+        workspace.swap(ours & remaining, other)
+        workspace.swap(ours & replaced, None)
+        unusable += sorted(ours & remaining)
+        replaced = replaced - ours | ours & remaining
         remaining -= ours
-    return Outcome(unusable=unusable)
+    else:
+        outcome.problem = f"Some tests still do not compile after {ROUNDS} attempts"
+    outcome.unusable += unusable
+    return outcome
 
 
 def judge(title, new_on_old, old_on_new, deleted_failures):
@@ -183,11 +236,12 @@ def judge(title, new_on_old, old_on_new, deleted_failures):
             findings.append((False, "Not provable with these tests",
                              "They only fit the new code, so nobody has seen them fail. A test through an entry point "
                              "that already existed would prove the change.",
-                             new_on_old.unusable or [new_on_old.problem.splitlines()[0]]))
-    if old_on_new is not None and (old_on_new.problem or old_on_new.unusable and not old_on_new.ran):
+                             new_on_old.problem.splitlines()[:1] + new_on_old.unusable))
+    if old_on_new is not None and (old_on_new.problem or old_on_new.unusable):
         findings.append((False, "The old tests could not all be compared",
-                         "Nobody knows whether they still pass. Read the Gradle log of this job.",
-                         [old_on_new.problem.splitlines()[0]] if old_on_new.problem else old_on_new.unusable))
+                         "Nobody knows whether these still pass: they only fit the old code, or something around them does "
+                         "not compile. Check that their new version still expects the same results.",
+                         old_on_new.problem.splitlines()[:1] + old_on_new.unusable))
     if deleted_failures:
         findings.append((True, "Deleted tests that would fail now",
                          "The behavior they describe changed or broke. Restore them, or change the expected result.",
@@ -214,7 +268,7 @@ def grouped(names, classes=12, tests=4):
     lines = []
     for owner, found in list(groups.items())[:classes]:
         lines.append(f"- **{owner or 'Files'}** ({len(found)})")
-        lines += [f"  - `{entry[:220].replace('`', chr(39))}`" for entry in found[:tests]]
+        lines += [f"  - `{' '.join(entry.replace('`', chr(39)).split())[:220]}`" for entry in found[:tests]]
         if len(found) > tests:
             lines.append(f"  - … and {len(found) - tests} more")
     if len(groups) > classes:
@@ -229,20 +283,70 @@ def report(findings):
     return "\n".join(lines) or "No unit test and shipped code changed together, so there is nothing to compare.\n"
 
 
+def source_cases(path, text):
+    if path.endswith(".java"):
+        # 换成 Kotlin 的写法，就能用同一套解析
+        text = re.sub(r'\bvoid(?=\s+\w+\s*\()', "fun", re.sub(r'\)[ \t]*throws[ \t][\w., \t]+', ") ", text))
+    return cases(path, text)
+
+
 def deleted_tests(root, tests, base):
-    """Return "Class.method" of the tests that no longer exist; a renamed or moved test still does."""
-    before, after = [], []
-    for old, new in tests:
-        for commit, path, found in ((base, old, before), ("HEAD", new, after)):
+    """Return a pattern for each test that no longer exists; a renamed or moved test still does."""
+    sides = []
+    for commit, paths in ((base, [old for old, _ in tests]), ("HEAD", [new for _, new in tests])):
+        found = []
+        for path in paths:
             if path and UNIT_TEST.search(path):
-                found += cases(path, git(root, "show", f"{commit}:{path}"))
-    return {f"{Path(case.path).stem}.{case.name}" for case in pair(before, after)[1]}
+                text = git(root, "show", f"{commit}:{path}")
+                scopes = test_scopes(text)
+                # 文件名不一定是类名；写在抽象类里的用例由子类来跑，没有自己的类名
+                found += [(next((name for name, first, last in scopes if first <= case.line <= last), None), case)
+                          for case in source_cases(path, text)]
+        sides.append(found)
+    # 同一个类里同名的先对上，别的类里也叫这个名字时才不会认错
+    before, after = ([(owner, case) for owner, case in side if (owner, case.name) not in {(name, other.name) for name, other in others if name}]
+                     for side, others in (sides, sides[::-1]))
+    owners = {id(case): owner for owner, case in before}
+    patterns = []
+    for case in pair([case for _, case in before], [case for _, case in after])[1]:
+        owner = owners[id(case)]
+        prefix = rf"^{re.escape(owner)}(?:\$[^.]+)?\." if owner else r"\."
+        # 参数化用例的名字后面带着 [0]
+        patterns.append(re.compile(rf"{prefix}{re.escape(case.name)}(?:\[|$)"))
+    return patterns
 
 
-def in_the_way(root, changes):
-    """Return files that git does not know at a path this check would write to."""
-    present = set(git(root, "ls-tree", "-r", "--name-only", "-z", "HEAD").split("\0"))
-    return [path for change in changes for path in change if path and path not in present and (root / path).exists()]
+def in_the_way(root, paths):
+    """Return places this check would write to although git does not know what is there."""
+    present = tracked(root, "HEAD")
+    found = set()
+    for path in paths:
+        links = [parent for parent in Path(path).parents if (root / parent).is_symlink()]
+        # 随改动一起换掉的软链接没关系，其他的会把内容引到别处
+        found |= {link.as_posix() for link in links if link.as_posix() not in paths}
+        if not links and path not in present and os.path.lexists(root / path):
+            if not (root / path).is_dir() or (root / path).is_symlink():
+                found.add(path)
+    return sorted(found)
+
+
+def flat(changes):
+    return {path for change in changes for path in change if path}
+
+
+def without_everything(workspace, outcome, changes, base, run):
+    """Judge a fix again whose tests pass on the old code: the fix may be in a library version or a submodule."""
+    if not outcome.ran or outcome.failed or outcome.unusable or outcome.problem:
+        return outcome
+    submodules = [new for _, new in changes if new and git(workspace.root, "ls-tree", "HEAD", "--", new).startswith("160000 ")]
+    if submodules:
+        outcome.problem = f"The change also moves {submodules[0]}, and this check cannot put a submodule back"
+        return outcome
+    inputs = flat(change for change in changes if any(path and BUILD_INPUT.search(path) for path in change))
+    if not inputs:
+        return outcome
+    workspace.swap(inputs, base)
+    return run()
 
 
 def main(argv=None, gradle=run_gradle):
@@ -263,7 +367,7 @@ def main(argv=None, gradle=run_gradle):
     if arguments.plan:
         print(f"compare={'true' if shipped and any(UNIT_TEST.search(new or old) for old, new in tests) else 'false'}")
         return 0
-    unsaved = git(root, "status", "--porcelain", "--untracked-files=no").strip() or "\n".join(in_the_way(root, changes))
+    unsaved = git(root, "status", "--porcelain", "--untracked-files=no").strip() or "\n".join(in_the_way(root, flat(changes)))
     if unsaved:
         print(f"Commit or move your own changes first; this check swaps files of the working tree:\n{unsaved}")
         return 2
@@ -272,26 +376,28 @@ def main(argv=None, gradle=run_gradle):
     new_on_old = old_on_new = None
     deleted_failures = []
     workspace = Workspace(root)
+
+    def run(selected, other):
+        return experiment(workspace, selected, known, other, arguments.gradle, gradle)
+
     try:
         if shipped and new_tests:
-            for old, new in shipped:
-                for path in {old, new} - {None}:
-                    workspace.put(path, base)
-            new_on_old = experiment(root, new_tests, known, lambda path: workspace.put(path, base), arguments.gradle, gradle)
-            workspace.restore("HEAD")
+            workspace.swap(flat(shipped), base)
+            new_on_old = run(new_tests, base)
+            if FIX.search(arguments.title):
+                rest = [change for change in changes if change not in shipped and change not in tests]
+                new_on_old = without_everything(workspace, new_on_old, rest, base, lambda: run(new_tests, base))
+            workspace.restore()
         if shipped and old_tests:
-            for old, new in tests:
-                if old:
-                    for path in {old, new} - {None}:
-                        workspace.put(path, base)
-            old_on_new = experiment(root, old_tests, known, lambda path: workspace.put(path, "HEAD"), arguments.gradle, gradle)
+            # 新加的测试文件也拿掉，否则它们和旧的辅助代码一起编译不过
+            workspace.swap(flat(tests), base)
+            old_on_new = run(old_tests, "HEAD")
             gone = deleted_tests(root, tests, base)
             for name in list(old_on_new.failed):
-                # 参数化用例的名字后面带着 [0]
-                if any(re.search(rf"(?:^|[.$]){re.escape(test)}(?:\[|$)", name) for test in gone):
+                if any(pattern.search(name) for pattern in gone):
                     deleted_failures.append(f"{name}: {old_on_new.failed.pop(name)}")
     finally:
-        workspace.restore("HEAD")
+        workspace.restore()
     findings = judge(arguments.title, new_on_old, old_on_new, deleted_failures)
     text = report(findings)
     print(text)
@@ -306,6 +412,8 @@ def main(argv=None, gradle=run_gradle):
 
 
 if __name__ == "__main__":
+    # 被结束时也要先还原工作区
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit(143))
     # 中文 Windows 的控制台不认识摘要里的符号
     sys.stdout.reconfigure(errors="replace")
     sys.exit(main())

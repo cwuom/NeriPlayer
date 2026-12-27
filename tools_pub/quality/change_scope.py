@@ -64,8 +64,8 @@ def module_of(path, known):
     return next((module for module, directory in known.items() if path.startswith(directory + "/src/")), None)
 
 
-def test_classes(text):
-    """Return the full names of the classes in a source file that declare test methods."""
+def test_scopes(text):
+    """Return [(full class name, first line, last line)] of the classes in a source file that declare test methods."""
     if not TEST.search(text):
         return []
     masked = mask(text)
@@ -83,8 +83,12 @@ def test_classes(text):
             continue
         covered = pairs[body]
         if any(body < position < covered for position in tests):
-            found.append(prefix + name[1])
+            found.append((prefix + name[1], masked.count("\n", 0, match.start()) + 1, masked.count("\n", 0, covered) + 1))
     return found
+
+
+def test_classes(text):
+    return [name for name, _, _ in test_scopes(text)]
 
 
 def declared(path, text):
