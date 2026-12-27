@@ -102,6 +102,13 @@ class DomainDependenciesTest(unittest.TestCase):
         self.assertEqual(["calculation: sample.domain.Calculation -> forbidden class kotlin.internal.Neighbor"],
                          self.check()["errors"])
 
+    def test_classes_of_the_compiler_fallback_are_checked_when_they_stand_alone(self):
+        self.domain["allowed_classes"] = ["java.lang.Object"]
+        self.config.write_text(json.dumps([self.domain]))
+        self.compile("Void unwanted() { return null; }")
+        self.assertEqual(["calculation: sample.domain.Calculation -> forbidden class java.lang.Void"],
+                         self.check()["errors"])
+
     def test_new_domain_classes_are_checked_even_without_existing_callers(self):
         self.compile("", {
             "sample/domain/NewPolicy.java": "package sample.domain; class NewPolicy {"
