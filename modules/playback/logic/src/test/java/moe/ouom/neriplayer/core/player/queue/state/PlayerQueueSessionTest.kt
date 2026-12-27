@@ -104,6 +104,26 @@ class PlayerQueueSessionTest {
         }
     }
 
+    /** 播放器只给在播的那一份补上时长，换回原来的顺序后选中的必须还是它 */
+    @Test
+    fun `the playing copy keeps its own details when the order is restored`() {
+        val copies = List(2) { songs[0].copy(durationMs = 0L) }
+        val store = PlayerQueueStateStore(TestQueueSongIdentity)
+        store.publish(listOf(songs[1], copies[0], copies[1], songs[2]), 0)
+        store.setLocalShuffle(true, songs[1]) { it.reverse() }
+        val shuffled = store.snapshot().playlist
+        for (playing in shuffled.indices.filter { shuffled[it].id == 1L }) {
+            val measured = shuffled[playing].copy(durationMs = 180_000L)
+            val restored = requireNotNull(PlayerQueueNavigationOwner.restoreShuffleOrder(
+                current = PlayerQueueSnapshot.from(shuffled.toMutableList().also { it[playing] = measured }, playing),
+                restorePlaylist = listOf(songs[1], copies[0], copies[1], songs[2]),
+                currentSong = measured, fallbackIndex = 0, identity = TestQueueSongIdentity
+            ))
+            assertEquals(measured, restored.playlist[restored.currentIndex])
+            assertEquals(listOf(2L, 1L, 1L, 3L), restored.playlist.map { it.id })
+        }
+    }
+
     @Test
     fun `failed restore consumes only the obsolete snapshot and preserves the edited queue`() {
         val store = store()
