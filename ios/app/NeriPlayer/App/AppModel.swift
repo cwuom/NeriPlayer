@@ -153,7 +153,7 @@ final class AppModel {
         surfaces = SystemSurfaces(app: self)
         lyrics.onLine = { [weak self] line, next in self?.surfaces?.show(line: line, next: next) }
         lyrics.onLoaded = { [weak self] in self?.surfaces?.changed() }
-        PlaybackCenter.handler = { [weak self] command in await self?.run(command) }
+        PlaybackCenter.handler = { [weak self] command, song in await self?.run(command, song: song) }
     }
 
     /// 启动和“用 NeriPlayer 打开文件”可能同时到，只跑一遍，后来的等着
@@ -183,6 +183,7 @@ final class AppModel {
         } catch {
             startupFailure = error.kind
             AppLog.app.error("start failed: \(error.localizedDescription, privacy: .public)")
+            surfaces?.updateActivity()
             return
         }
         servers.setSyncsLikes(settings.syncsServerLikes)
@@ -190,6 +191,7 @@ final class AppModel {
         // 要在开始找房间之前读出来，不然上次调好的偏移会被当成零
         await lan.load()
         isReady = true
+        surfaces?.updateActivity()
         mods.reserve(port: settings.dataServer.port)
         mods.start(on: bridge)
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
@@ -226,8 +228,9 @@ final class AppModel {
         }
     }
 
-    /// 小组件、控制中心、快捷指令和桌面图标下的命令。应用可能是刚被系统在后台拉起来的
-    func run(_ command: PlaybackCommand) async {
+    /// 小组件、控制中心、快捷指令和桌面图标下的命令。应用可能是刚被系统在后台拉起来的。
+    /// `shown` 是按下时上面显示的歌，正好换了歌的话不能收藏错
+    func run(_ command: PlaybackCommand, song shown: String? = nil) async {
         await start()
         switch command {
         case .toggle: if player.hasSong { player.togglePlay() } else { await shuffleFavorites() }
@@ -235,7 +238,7 @@ final class AppModel {
         case .pause: if player.isPlaying { player.togglePlay() }
         case .next: player.next()
         case .previous: player.previous()
-        case .favorite: if let song = player.song { try? await setFavorite(song, !isFavorite(song)) }
+        case .favorite: if let song = player.song, shown == nil || shown == song.key { try? await setFavorite(song, !isFavorite(song)) }
         case .shuffleFavorites: await shuffleFavorites()
         }
         // 状态经过核心再回来要一小会儿
