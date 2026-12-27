@@ -151,14 +151,16 @@ class ParameterTest(unittest.TestCase):
         self.assertEqual({"f": 2}, parameters("fun f(a: Map<T & Any, (Int) -> Unit>, b: Int) = 0\n"))
 
     def test_functions_without_a_body_and_secondary_constructors_count(self):
-        self.assertEqual({"find": 3, "Store": 1, "constructor": 2}, parameters('''\
+        source = masked('''\
             interface Dao {
                 fun find(id: Long, name: String, limit: Int): Int
             }
             class Store internal constructor(private val dao: Dao) {
                 constructor(dao: Dao, name: String) : this(dao)
             }
-        '''))
+        ''')
+        self.assertEqual([("find", 2, 3)], code_metrics.parameter_lists(source))
+        self.assertEqual([("Store", 4, 1), ("constructor", 5, 2)], code_metrics.constructors(source))
 
     def test_constructors_of_data_carriers_do_not_count(self):
         source = masked('''\
@@ -171,7 +173,7 @@ class ParameterTest(unittest.TestCase):
             class Empty
             class Plain : Base(1, 2, 3)
         ''')
-        self.assertEqual([("Owner", 3, 2)], code_metrics.parameter_lists(source))
+        self.assertEqual([("Owner", 3, 2)], code_metrics.constructors(source))
 
 
 class RiskTest(unittest.TestCase):

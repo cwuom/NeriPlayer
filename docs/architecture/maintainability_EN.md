@@ -27,7 +27,8 @@ The score of a dimension is the average of its measures, each 0-100:
 | `coupling` | 25 | `godObjects` | Share of the reference god object coupling (1902) that is gone. Coupling = extension members + `var` properties + non-private mutable holders of every object in `god-objects.json` |
 | | | `internalReach` | Share of the reference "reaching into internals" (717) that is gone: references of the form `Object.member` from other production files to a non-public property or nested type of a registered `object` singleton. Calling its functions is normal API use and does not count; the object's own file and its `<Name>*Port.kt` / `<Name>*Wiring.kt` adapters form its composition root and do not count either |
 | | | `globalState` | Share of the top-level `object` singletons that hold no `var` and expose no mutable holder. Unlike `godObjects`, every singleton counts, registered or not |
-| | | `parameterLists` | Share of all parameters that sit in functions and constructors with at most 10 of them. `data`, `enum`, `annotation` and `value` classes only carry data and do not count |
+| | | `parameterLists` | Share of all function parameters that sit in functions with at most 10 of them |
+| | | `classDependencies` | Share of all constructor parameters that are within the first 10 of their class, which is how much a class directly depends on. A class with 42 dependencies scores a little higher for each one it loses, not only once it is down to 10. `data`, `enum`, `annotation` and `value` classes only carry data and do not count |
 | `duplication` | 10 | `copiedCode` | Share of code lines that repeat 12 or more lines in a row from elsewhere; 0% scores 100 and 5% scores 0. Spacing, comments, imports and lines with only brackets are not compared |
 | `testability` | 15 | `testIsolation` | Share of the reference reflective lookups in tests (235) that is gone |
 | | | `checkedLogic` | Share of function code lines outside Composables in files that the CRAP gate (`crap-scope`) checks as a whole |
@@ -54,14 +55,14 @@ Scores when the six dimensions were introduced on 27 December 2026:
 
 | Total | size | complexity | coupling | duplication | testability | safety |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 83.08 | 92.59 | 89.18 | 94.82 | 77.74 | 48.48 | 79.78 |
+| 83.10 | 92.59 | 89.18 | 94.90 | 77.74 | 48.48 | 79.78 |
 
 The same code scored 94.56 before. The old score only looked at god objects, reaching into internals, file and function length and test reflection. The first two were almost done, so improving the code hardly moved it. The new one shows what is really left:
 
 - **Testability** is lowest. Only 19% of the logic outside Composables is under the CRAP gate, and 1% in `:download:runtime`. Once a file has its tests, add it to the `crap-scope` of its module.
 - **Complexity** sits in a few functions: 426 exceed 15 and hold 11% of the function code lines, led by `fetchPlayerAudioViaPlayerApi` (167) and `NowPlayingScreen` (161).
 - **Duplication** is 1.1%, mostly in the two QR login pages, the download artifact coordinator and the statistics snapshot entities.
-- **Long parameter lists**: 291 functions and constructors take more than 10, mostly to hand a large set of UI state down one by one.
+- **Long parameter lists**: 197 functions take more than 10, mostly to hand a large set of UI state down one by one. 94 classes depend on more than 10 things directly, most of all `LocalPlaylistDetailModernContentScope` (86), `NeriAppPreferences` (44) and `SongPlaybackStart` (42).
 
 ## Progress under the old score
 

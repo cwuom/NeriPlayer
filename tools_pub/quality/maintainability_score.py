@@ -18,7 +18,10 @@ is the average of its measures; the total is the weighted average of the dimensi
     A top-level property or function that only returns such a member (`val cancellation get() = Manager.cancellation`)
     is a service locator that hides the dependency from both readers and this count, so it fails the check outright.
   - globalState: share of the top-level `object` singletons that hold no `var` and expose no mutable holder.
-  - parameterLists: share of all parameters that sit in functions and constructors with at most `parameters` of them.
+  - parameterLists: share of all function parameters that sit in functions with at most `parameters` of them.
+  - classDependencies: share of all constructor parameters that are within the first `classDependencies` of their
+    class. Unlike parameterLists it moves with every single dependency that a crowded class loses. Classes that only
+    carry data do not count.
 - duplication
   - copiedCode: how far the share of code lines repeated elsewhere (`copiedLines` or more in a row) stays below
     `copiedShare` percent, where it scores 0.
@@ -51,12 +54,13 @@ CRAP_SCOPE = Path("config/quality/crap-scope")
 MEASURES = {
     "size": ("fileSize", "functionSize"),
     "complexity": ("functionComplexity",),
-    "coupling": ("godObjects", "internalReach", "globalState", "parameterLists"),
+    "coupling": ("godObjects", "internalReach", "globalState", "parameterLists", "classDependencies"),
     "duplication": ("copiedCode",),
     "testability": ("testIsolation", "checkedLogic"),
     "safety": ("riskyConstructs",),
 }
-LIMITS = ("fileLines", "functionComplexity", "parameters", "copiedLines", "copiedShare", "risksPerThousandLines")
+LIMITS = ("fileLines", "functionComplexity", "parameters", "classDependencies", "copiedLines", "copiedShare",
+          "risksPerThousandLines")
 REFERENCES = ("godObjectCoupling", "internalReach", "testReflection")
 DECLARATION = re.compile(
     r'^\s*(?:@[\w.:]+(?:\([^()\n]*\))?\s+)*(?P<modifiers>(?:(?:public|private|internal|protected|override|open|'
@@ -88,6 +92,8 @@ class Tally:
     checkedLogicLines: int = 0
     parameters: int = 0
     parametersInShortLists: int = 0
+    dependencies: int = 0
+    dependenciesWithinLimit: int = 0
     singletons: int = 0
     singletonsWithoutState: int = 0
     codeLines: int = 0
@@ -207,7 +213,7 @@ def measure(root, limits, loaded=None):
         ),
         internalReach=internal_reach(sources, objects),
         testReflection=sum(reflection_budget.measure(root).values()),
-        offenders={name: [] for name in ("complexity", "size", "parameters", "state", "copies", "risks")},
+        offenders={name: [] for name in ("complexity", "size", "parameters", "dependencies", "state", "copies", "risks")},
     )
     offenders = signals.offenders
     for path, masked in sources.items():
@@ -250,6 +256,11 @@ def measure(root, limits, loaded=None):
                 tally.parametersInShortLists += count
             else:
                 offenders["parameters"].append((count, f"{path}:{line}: {name}"))
+        for name, line, count in code_metrics.constructors(masked):
+            tally.dependencies += count
+            tally.dependenciesWithinLimit += min(count, limits["classDependencies"])
+            if count > limits["classDependencies"]:
+                offenders["dependencies"].append((count, f"{path}:{line}: {name}"))
     return signals
 
 
@@ -273,6 +284,7 @@ def measure_scores(tally, limits):
         "functionComplexity": share(tally.functionLinesWithinComplexity, tally.functionLines),
         "globalState": share(tally.singletonsWithoutState, tally.singletons),
         "parameterLists": share(tally.parametersInShortLists, tally.parameters),
+        "classDependencies": share(tally.dependenciesWithinLimit, tally.dependencies),
         "copiedCode": removed_share(copied, limits["copiedShare"]),
         "checkedLogic": share(tally.checkedLogicLines, tally.logicLines),
         "riskyConstructs": removed_share(risks, limits["risksPerThousandLines"]),

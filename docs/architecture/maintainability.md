@@ -27,7 +27,8 @@
 | `coupling` 耦合 | 25 | `godObjects` | 已消除的上帝对象耦合占基准（1902）的比例。耦合 = `god-objects.json` 中每个对象的扩展成员数 + `var` 数 + 非私有可变容器数 |
 | | | `internalReach` | 已消除的“跨文件读内部”占基准（717）的比例：其他生产文件里 `对象.成员` 形式引用 `object` 单例的非公开属性或嵌套类型的次数。调用它的函数算正常 API，不计入；对象自己的文件和 `<对象名>*Port.kt`、`<对象名>*Wiring.kt` 适配器属于组装根，也不计入 |
 | | | `globalState` | 顶层 `object` 单例中，没有 `var`、也不对外暴露可变容器的比例。和 `godObjects` 不同，登记过没有的单例都算 |
-| | | `parameterLists` | 全部参数中，位于不超过 10 个参数的函数或构造函数里的比例。`data`、`enum`、`annotation`、`value` 类只装数据，不计入 |
+| | | `parameterLists` | 函数的全部参数中，位于不超过 10 个参数的函数里的比例 |
+| | | `classDependencies` | 构造函数的全部参数中，排在本类前 10 个以内的比例，也就是一个类直接依赖多少东西。42 个依赖的类拿掉 1 个，分数就涨一点，不用等到降到 10 个。`data`、`enum`、`annotation`、`value` 类只装数据，不计入 |
 | `duplication` 重复 | 10 | `copiedCode` | 连续 12 行以上与别处相同的代码行占比，0% 得 100 分，5% 得 0 分。空格、注释、import 和只有括号的行不参与比较 |
 | `testability` 可测试 | 15 | `testIsolation` | 已消除的测试反射查找占基准（235）的比例 |
 | | | `checkedLogic` | Composable 以外的函数代码行中，所在文件整体受 CRAP 门禁（`crap-scope`）检查的比例 |
@@ -54,14 +55,14 @@ python3 -B tools_pub/quality/maintainability_score.py --tighten        # 分数�
 
 | 总分 | size | complexity | coupling | duplication | testability | safety |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 83.08 | 92.59 | 89.18 | 94.82 | 77.74 | 48.48 | 79.78 |
+| 83.10 | 92.59 | 89.18 | 94.90 | 77.74 | 48.48 | 79.78 |
 
 同一份代码按旧口径是 94.56。旧口径只看上帝对象、跨文件读内部、文件和函数长度、测试反射，前两项早已接近满分，再改代码分数也不动。新口径把真正剩下的问题露了出来：
 
 - **可测试**最低。Composable 以外的逻辑只有 19% 在 CRAP 门禁里，`:download:runtime` 只有 1%。给一个文件补齐测试后，把它加进对应模块的 `crap-scope`。
 - **复杂度**集中在少数函数：426 个函数超过 15，占函数代码行的 11%，最高的是 `fetchPlayerAudioViaPlayerApi`（167）和 `NowPlayingScreen`（161）。
 - **重复**有 1.1%，多在两个扫码登录页、下载产物协调器和统计快照实体里。
-- **参数过多**的函数和构造函数有 291 个，多是把一大包界面状态逐个往下传。
+- **参数过多**的函数有 197 个，多是把一大包界面状态逐个往下传；直接依赖超过 10 个的类有 94 个，最多的是 `LocalPlaylistDetailModernContentScope`（86）、`NeriAppPreferences`（44）和 `SongPlaybackStart`（42）。
 
 ## 旧口径的进度
 

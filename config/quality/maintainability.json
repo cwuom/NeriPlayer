@@ -5,6 +5,7 @@
     "fileLines": 1000,
     "functionComplexity": 15,
     "parameters": 10,
+    "classDependencies": 10,
     "copiedLines": 12,
     "copiedShare": 5,
     "risksPerThousandLines": 4
@@ -20,7 +21,7 @@
     },
     "coupling": {
       "weight": 25,
-      "floor": 94.82
+      "floor": 94.9
     },
     "duplication": {
       "weight": 10,

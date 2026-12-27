@@ -156,9 +156,14 @@ def function_name(signature):
 
 
 def parameter_lists(masked):
-    """Return [(name, line, parameter count)] of every function and of the constructors that take collaborators."""
-    lists = [(found[1], match.start(), *found[2:]) for match in FUN.finditer(masked) if (found := header(masked, match.start()))]
-    primary = set()
+    """Return [(name, line, parameter count)] of every function."""
+    return counted(masked, [(found[1], match.start(), *found[2:])
+                            for match in FUN.finditer(masked) if (found := header(masked, match.start()))])
+
+
+def constructors(masked):
+    """Return [(name, line, parameter count)] of the constructors that take collaborators."""
+    lists, primary = [], set()
     for match in CLASS.finditer(masked):
         index = match.end()
         if masked[index:index + 1] == "<":
@@ -171,6 +176,10 @@ def parameter_lists(masked):
     for match in SECONDARY_CONSTRUCTOR.finditer(masked):
         if match.end() not in primary:
             lists.append(("constructor", match.start(), match.end(), skip_balanced(masked, match.end() - 1, "(", ")") - 1))
+    return counted(masked, lists)
+
+
+def counted(masked, lists):
     return [(name, masked.count("\n", 0, start) + 1, len(split_top_level(masked[first:last])))
             for name, start, first, last in lists]
 

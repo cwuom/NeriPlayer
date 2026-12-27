@@ -13,8 +13,8 @@ from maintainability_score import (
 
 MANAGER = "modules/sample/src/main/java/moe/ouom/neriplayer/Manager.kt"
 CALLER = "modules/sample/src/main/java/moe/ouom/neriplayer/Caller.kt"
-LIMITS = {"fileLines": 1000, "functionComplexity": 15, "parameters": 10, "copiedLines": 12, "copiedShare": 5,
-          "risksPerThousandLines": 4}
+LIMITS = {"fileLines": 1000, "functionComplexity": 15, "parameters": 10, "classDependencies": 10,
+          "copiedLines": 12, "copiedShare": 5, "risksPerThousandLines": 4}
 
 
 def config(floors=None, **overrides):
@@ -28,7 +28,7 @@ def config(floors=None, **overrides):
 def signals(**overrides):
     values = {"lines": 100, "linesInSmallFiles": 100, "functionLines": 50, "functionLinesWithinSize": 50,
               "functionLinesWithinComplexity": 50, "logicLines": 40, "checkedLogicLines": 40, "parameters": 20,
-              "parametersInShortLists": 20, "codeLines": 1000}
+              "parametersInShortLists": 20, "dependencies": 10, "dependenciesWithinLimit": 10, "codeLines": 1000}
     counts = {name: overrides.pop(name) for name in ("godObjectCoupling", "internalReach", "testReflection")
               if name in overrides}
     return Signals(files={MANAGER: Tally(**{**values, **overrides})}, **counts)
@@ -148,9 +148,9 @@ class ScoreTest(unittest.TestCase):
 
     def test_share_measures(self):
         measures = self.measures(linesInSmallFiles=75, functionLinesWithinSize=40, functionLinesWithinComplexity=30,
-                                 checkedLogicLines=10, parametersInShortLists=15)
+                                 checkedLogicLines=10, parametersInShortLists=15, dependenciesWithinLimit=9)
         self.assertEqual({"fileSize": 75.0, "functionSize": 80.0, "functionComplexity": 60.0, "checkedLogic": 25.0,
-                          "parameterLists": 75.0},
+                          "parameterLists": 75.0, "classDependencies": 90.0},
                          {name: value for name, value in measures.items() if value < 100})
 
     def test_density_measures_reach_zero_at_their_limit(self):
@@ -225,9 +225,9 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(100.0, result.measures["fileSize"])
         self.assertEqual(6, result.signals.total.lines)
         self.assertEqual(1, result.signals.total.parameters)
-        self.assertEqual((100.0, 81.25, 25.0),
+        self.assertEqual((100.0, 85.0, 25.0),
                          (result.scores["size"], round(result.scores["coupling"], 2), result.scores["testability"]))
-        self.assertEqual(84.38, result.total)
+        self.assertEqual(85.0, result.total)
 
     def test_finds_the_places_behind_the_numbers(self):
         long_list = ", ".join(f"a{index}: Int" for index in range(11))
@@ -240,6 +240,15 @@ class CheckTest(unittest.TestCase):
         self.assertEqual([(11, f"{CALLER}:1: wide")], offenders["parameters"])
         self.assertEqual([(24, f"{CALLER}:2")], offenders["copies"])
         self.assertEqual([(1, f"{CALLER} (forcedNonNull 1)")], offenders["risks"])
+
+    def test_every_dependency_beyond_the_limit_counts_once(self):
+        ports = ", ".join(f"val p{index}: Port" for index in range(12))
+        self.write(CALLER, f"class Crowded({ports})\n\nclass Small(val p: Port)\n\ndata class Song({ports})\n")
+        self.configure()
+        result = check(self.root)
+        self.assertEqual([(12, f"{CALLER}:1: Crowded")], result.signals.offenders["dependencies"])
+        self.assertAlmostEqual(100 * 11 / 13, result.measures["classDependencies"])
+        self.assertEqual(100.0, result.measures["parameterLists"])
 
     def test_only_logic_in_files_of_the_crap_scope_is_checked(self):
         self.write("config/quality/crap-scope/sample.json",
@@ -312,7 +321,7 @@ class CheckTest(unittest.TestCase):
     def test_tighten_raises_the_floor_but_never_lowers_it(self):
         self.configure(floors={"testability": 10, "size": 90})
         check(self.root, tighten=True)
-        self.assertEqual({"size": 100.0, "complexity": 100.0, "coupling": 81.25, "duplication": 100.0,
+        self.assertEqual({"size": 100.0, "complexity": 100.0, "coupling": 85.0, "duplication": 100.0,
                           "testability": 25.0, "safety": 100.0}, self.floors())
         self.configure(floors={"testability": 25.4})
         check(self.root, tighten=True)
@@ -328,9 +337,9 @@ class CheckTest(unittest.TestCase):
     def test_markdown_lists_every_dimension_and_module(self):
         self.configure()
         text = markdown(check(self.root), load_config(self.root))
-        self.assertIn("### Maintainability: 84.38 (target 90)", text)
-        self.assertIn("| coupling | 81.25 | 0.00 | 10 | godObjects 75.0, internalReach 50.0, globalState 100.0, "
-                      "parameterLists 100.0 |", text)
+        self.assertIn("### Maintainability: 85.00 (target 90)", text)
+        self.assertIn("| coupling | 85.00 | 0.00 | 10 | godObjects 75.0, internalReach 50.0, globalState 100.0, "
+                      "parameterLists 100.0, classDependencies 100.0 |", text)
         self.assertIn("| :sample | 6 | 100.0 |", text)
 
     def test_rejects_incomplete_config(self):
