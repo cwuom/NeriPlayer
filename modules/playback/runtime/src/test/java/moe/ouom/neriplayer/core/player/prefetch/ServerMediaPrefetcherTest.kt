@@ -155,6 +155,20 @@ class ServerMediaPrefetcherTest {
     }
 
     @Test
+    fun `a network that turns metered during the disk check blocks the prefetch`() = runServerTest {
+        readyForPrefetch()
+        account.playback = { SUCCESS }
+        val task = requireNotNull(prefetcher.prepare(SONG))
+        cachePort.onWriteCheck = { `when`(network.connectivity.isActiveNetworkMetered).thenReturn(true) }
+
+        assertFalse(prefetcher.canStartServerPrefetch(REF.cacheKey))
+        `when`(network.connectivity.isActiveNetworkMetered).thenReturn(false)
+        task.run()
+
+        assertEquals("the song was not looked up on the server", 0, account.playbackRequests)
+    }
+
+    @Test
     fun `metered missing or unreadable networks block the prefetch`() = runServerTest {
         readyForPrefetch()
         `when`(network.connectivity.isActiveNetworkMetered).thenReturn(true)

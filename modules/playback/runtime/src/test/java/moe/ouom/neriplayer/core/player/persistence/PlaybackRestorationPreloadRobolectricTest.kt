@@ -19,8 +19,12 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeatTest
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
+import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
+import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
+import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PersistedSongItem
 import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.data.model.sync.SyncSong
@@ -300,6 +304,31 @@ class PlaybackRestorationPreloadRobolectricTest {
         for (index in listOf(-1, songs.size)) {
             runBlocking { store.replaceSnapshot(state.copy(index = index)) }
             assertEquals(0, assertCompletedSnapshot(preload()).currentIndex)
+        }
+    }
+
+    @Test
+    fun `turning shuffle off after a restart finds the playing copy of a repeated song`() {
+        val original = listOf(11L, 12L, 11L, 13L).map { id ->
+            queue().playlist.single().copy(id = id, audioId = id.toString())
+        }
+        val shuffled = listOf(original[2], original[3], original[1], original[0])
+        for ((playing, position) in listOf(0 to 2, 3 to 0, 1 to 3)) {
+            runBlocking {
+                store.replaceSnapshot(queue().copy(
+                    playlist = shuffled, index = playing, shuffleEnabled = true,
+                    shuffleRestorePlaylist = original, shuffleRestoreIndex = position
+                ))
+            }
+            val snapshot = assertCompletedSnapshot(preload())
+            val queue = PlayerQueueStateStore(AppQueueSongIdentity)
+            PlayerQueueSessionBindings(queue).restore(snapshot)
+            assertEquals(position, PlaybackStatePersistenceSnapshot(
+                queue.sessionSnapshot(), PersistedPlaybackState(playing), keepShuffleMode = true
+            ).shuffleRestoreIndex)
+            queue.setLocalShuffle(false, snapshot.playlist[playing])
+            assertEquals(listOf(11L, 12L, 11L, 13L), queue.snapshot().playlist.map { it.id })
+            assertEquals(position, queue.snapshot().currentIndex)
         }
     }
 

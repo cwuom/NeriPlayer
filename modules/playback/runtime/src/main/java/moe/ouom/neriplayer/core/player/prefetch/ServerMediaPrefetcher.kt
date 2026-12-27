@@ -143,8 +143,8 @@ internal class ServerMediaPrefetcher(
 
     suspend fun canStartServerPrefetch(cacheKey: String): Boolean {
         if (!playerAllowsPrefetch(cacheKey)) return false
-        // 可写性会读取磁盘余量，只有播放和网络条件都满足才在 IO 上查询
-        return withContext(ioDispatcher) { cachePort.isPlaybackCacheWritable() }
+        // 可写性会读取磁盘余量，只有播放和网络条件都满足才在 IO 上查询。查询期间可能换到计流量的网络，所以网络最后再看一次
+        return withContext(ioDispatcher) { cachePort.isPlaybackCacheWritable() && port.context().isOnUnmeteredNetwork() }
     }
 
     private suspend fun playerAllowsPrefetch(cacheKey: String): Boolean = withContext(Dispatchers.Main.immediate) {

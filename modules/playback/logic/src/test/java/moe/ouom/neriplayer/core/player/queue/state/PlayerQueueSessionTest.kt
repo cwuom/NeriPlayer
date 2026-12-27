@@ -64,21 +64,44 @@ class PlayerQueueSessionTest {
     }
 
     @Test
-    fun `restore forgets the recorded copy once another copy was chosen`() {
+    fun `choosing another copy of a repeated song restores that copy`() {
         val store = PlayerQueueStateStore(TestQueueSongIdentity)
         val repeated = listOf(songs[0], songs[1], songs[0], songs[2])
         store.publish(repeated, 2)
-        store.setLocalShuffle(true, songs[0]) { }
-        assertEquals(listOf(1L, 1L, 2L, 3L), store.snapshot().playlist.map { it.id })
+        store.setLocalShuffle(true, songs[0]) { it.reverse() }
+        assertEquals(listOf(1L, 3L, 2L, 1L), store.snapshot().playlist.map { it.id })
 
-        store.select(0)
-        assertEquals(2, store.sessionSnapshot().shuffleRestore?.currentIndex)
-        store.select(1)
-        assertEquals(0, store.sessionSnapshot().shuffleRestore?.currentIndex)
+        store.select(3)
         store.setLocalShuffle(false, songs[0])
 
         assertEquals(repeated, store.snapshot().playlist)
         assertEquals(0, store.snapshot().currentIndex)
+    }
+
+    @Test
+    fun `leaving a repeated song and coming back restores the same copy`() {
+        val repeated = listOf(songs[0], songs[1], songs[0], songs[2], songs[0])
+        for (start in listOf(0, 2, 4)) {
+            fun restoredAfter(vararg selections: Int): Int {
+                val store = PlayerQueueStateStore(TestQueueSongIdentity)
+                store.publish(repeated, start)
+                store.setLocalShuffle(true, songs[0]) { it.reverse() }
+                selections.forEach(store::select)
+                store.setLocalShuffle(false, store.snapshot().playlist[store.snapshot().currentIndex])
+                assertEquals(repeated, store.snapshot().playlist)
+                return store.snapshot().currentIndex
+            }
+            val store = PlayerQueueStateStore(TestQueueSongIdentity)
+            store.publish(repeated, start)
+            val shuffled = requireNotNull(store.setLocalShuffle(true, songs[0]) { it.reverse() }).playlist
+            val copies = shuffled.indices.filter { shuffled[it].id == 1L }
+            val other = shuffled.indexOfFirst { it.id != 1L }
+
+            assertEquals("start $start", start, restoredAfter(other, 0))
+            assertEquals("start $start", start, restoredAfter(copies[2], copies[1], 0))
+            assertEquals("every copy has its own place, start $start", setOf(0, 2, 4), copies.map { restoredAfter(it) }.toSet())
+            copies.forEach { assertEquals(restoredAfter(it), restoredAfter(it, 0, other, it)) }
+        }
     }
 
     @Test
