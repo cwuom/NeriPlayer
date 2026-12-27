@@ -1261,23 +1261,29 @@ jobs:
               fi
               sleep $((attempt * 5))
             done
-            echo "::error::Cannot tell whether ci-build already serves a newer build: ${*:1:3} keeps failing." >&2
+            echo "::error::Cannot tell whether ci-build already serves a newer build: ${*:1:3} keeps failing. Once GitHub answers again, rerun this job; the release gate then accepts this run." >&2
             return 1
           }
-          previous_assets="$(retry gh release view "$CHANNEL_TAG" --repo "$REPO" --json assets --jq '.assets[].name')"
+          asset_states="$(retry gh release view "$CHANNEL_TAG" --repo "$REPO" --json assets --jq '.assets[] | "\(.state) \(.name)"')"
+          previous_assets="$(cut -d ' ' -f 2- <<< "$asset_states")"
           current_dir="${RUNNER_TEMP}/ci-channel-current"
           mkdir -p "$current_dir"
-          if grep -qxF build-metadata.json <<< "$previous_assets"; then
+          # 上传中断会留下同名但下载不了的文件，状态不是 uploaded，要当作没有
+          if grep -qxF 'uploaded build-metadata.json' <<< "$asset_states"; then
             retry gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$current_dir" --pattern build-metadata.json --clobber
             current_sha="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["target_sha"])' "$current_dir/build-metadata.json")"
           else
-            # 上次替换元数据时断开就会缺这个文件，标签还指着已发布的提交
+            # 上次替换元数据时断开就会缺这个文件；标签先于元数据移动，不会比 App 见过的构建旧
             current_sha="$(retry gh api "repos/${REPO}/commits/${CHANNEL_TAG}" --jq .sha)"
           fi
           # 重新运行旧提交的 CI 会得到新的构建时间，时间比较拦不住，所以先看提交的先后
           order="$(retry gh api "repos/${REPO}/compare/${current_sha}...${TARGET_SHA}" --jq .status)"
           if [[ "$order" == behind ]]; then
-            echo "::notice::ci-build already serves a newer commit (${current_sha}); skipping ${version}."
+            if [[ -f "$current_dir/build-metadata.json" ]]; then
+              echo "::notice::ci-build already serves a newer commit (${current_sha}); skipping ${version}."
+            else
+              echo "::warning::ci-build has no usable build metadata, so the app cannot update from it. Rerun the publish job of ${current_sha} or push a newer commit; ${version} is older and was not published."
+            fi
             exit 0
           fi
           if [[ -f "$current_dir/build-metadata.json" ]]; then
@@ -1292,11 +1298,12 @@ jobs:
             fi
           fi
           # APK 和补丁文件名都带版本号，先传；固定名的元数据最后覆盖，保证元数据指向的文件始终存在
+          # 标签在元数据之前移动：中途断开时宁可标签偏新，也不能让重跑的旧提交盖掉 App 已看到的构建
           gh release upload "$CHANNEL_TAG" ./*.apk ./*.npdelta --repo "$REPO" --clobber
+          gh api --method PATCH "repos/${REPO}/git/refs/tags/${CHANNEL_TAG}" -f sha="$TARGET_SHA" -F force=true > /dev/null
           metadata_files=(SHA256SUMS.txt build-metadata.txt)
           [[ -f delta-manifest.json ]] && metadata_files+=(delta-manifest.json)
           gh release upload "$CHANNEL_TAG" "${metadata_files[@]}" build-metadata.json --repo "$REPO" --clobber
-          gh api --method PATCH "repos/${REPO}/git/refs/tags/${CHANNEL_TAG}" -f sha="$TARGET_SHA" -F force=true > /dev/null
           gh release edit "$CHANNEL_TAG" --repo "$REPO" --title "$title" --notes "$notes" --prerelease --latest=false
           while read -r asset; do
             if [[ -n "$asset" && ! -e "$asset" ]]; then
