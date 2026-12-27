@@ -15,7 +15,6 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.media.LocalPlaybackMediaResolver
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.playback.PersistedState
@@ -83,14 +82,9 @@ private fun buildRestoredStateSnapshot(
 ): RestoredPlayerStateSnapshot? {
     return runCatching {
         val playlist = data.playlist.map { persistedSong -> persistedSong.toSongItem() }
-        val preferredSong = data.playlist.getOrNull(data.index)?.toSongItem()
+        // 歌曲逐项还原，同一首歌在队列里可能出现多次
         val currentIndex = when {
             playlist.isEmpty() -> -1
-            preferredSong != null -> {
-                playlist.indexOfFirst { it.sameIdentityAs(preferredSong) }
-                    .takeIf { it >= 0 }
-                    ?: data.index.coerceIn(0, playlist.lastIndex)
-            }
             data.index in playlist.indices -> data.index
             else -> 0
         }
@@ -148,7 +142,9 @@ private fun buildRestoredStateSnapshot(
             originalPlaylistSize = data.playlist.size,
             persistedIndex = data.index,
             heartbeatMode = data.heartbeatMode ?: HeartbeatMode.OFF,
-            heartbeatInsertedKeys = data.heartbeatInsertedKeys.orEmpty()
+            heartbeatInsertedKeys = data.heartbeatInsertedKeys?.takeIf {
+                data.heartbeatMode == HeartbeatMode.ON && playlist.isNotEmpty()
+            }.orEmpty()
         )
         val identities = playbackLyricIdentityKeys(snapshot.playlist.getOrNull(snapshot.currentIndex),
             snapshot.playlist, snapshot.shuffleRestorePlaylist)

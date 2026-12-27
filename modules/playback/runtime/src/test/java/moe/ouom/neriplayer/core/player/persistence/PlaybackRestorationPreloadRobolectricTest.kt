@@ -10,10 +10,17 @@ import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeatTest
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
+import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PersistedSongItem
 import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.data.model.sync.SyncSong
@@ -215,6 +222,87 @@ class PlaybackRestorationPreloadRobolectricTest {
         assertEquals(1_500L, assertCompletedSnapshot(preload()).resumePositionMs)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `room restores only recommendations still owned after a playback update`() = runTest {
+        val first = PlaybackHeartbeatTest.Fixture(this)
+        val original = listOf(first.seed, first.seed.copy(id = 5L))
+        first.queue.publish(original, 0)
+        val manual = first.candidate.copy(id = 4L)
+        first.owner.setHeartbeatMode(HeartbeatMode.ON)
+        first.selected.complete(listOf(first.candidate, first.candidate.copy(id = 3L), manual))
+        runCurrent()
+        val state = PersistedState(
+            playlist = first.queue.snapshot().playlist.map { it.toPersistedSongItem() },
+            index = 0,
+            heartbeatMode = first.owner.heartbeatMode,
+            heartbeatInsertedKeys = first.owner.heartbeatInsertedKeysSnapshot()
+        )
+        store.replaceSnapshot(state)
+        val full = assertCompletedSnapshot(preload())
+        assertEquals(HeartbeatMode.ON, full.heartbeatMode)
+        assertEquals(listOf("netease:2", "netease:3", "netease:4"), full.heartbeatInsertedKeys)
+
+        first.owner.releaseHeartbeatOwnership(manual)
+        val progress = state.toPlaybackState().copy(
+            index = 1, positionMs = 3_000L, heartbeatInsertedKeys = first.owner.heartbeatInsertedKeysSnapshot()
+        )
+        store.updatePlaybackState(progress, null, 20L)
+        val restored = assertCompletedSnapshot(preload(createRoomStore = { PlaybackQueueRoomStore(database) }))
+        assertEquals(HeartbeatMode.ON, restored.heartbeatMode)
+        assertEquals(listOf("netease:2", "netease:3"), restored.heartbeatInsertedKeys)
+        assertEquals(3_000L, restored.resumePositionMs)
+        val restarted = PlaybackHeartbeatTest.Fixture(this)
+        restarted.queue.publish(restored.playlist, restored.currentIndex)
+        restarted.nowPlaying.publishCurrentSong(restored.playlist[restored.currentIndex])
+        restarted.owner.restoreHeartbeatModeFromState(restored.heartbeatMode, restored.heartbeatInsertedKeys)
+        restarted.owner.setHeartbeatMode(HeartbeatMode.OFF)
+        assertEquals(listOf(1L, 2L, 4L, 5L), restarted.queue.snapshot().playlist.map { it.id })
+        assertEquals(1, restarted.queue.snapshot().currentIndex)
+
+        val dao = database.playbackQueueDao()
+        dao.upsertState(requireNotNull(dao.getState()).copy(heartbeatInsertedKeysJson = "["))
+        val damaged = assertCompletedSnapshot(preload())
+        assertEquals(restored.playlist, damaged.playlist)
+        assertTrue(damaged.heartbeatInsertedKeys.isEmpty())
+
+        val replacement = listOf(first.candidate.copy(id = 3L))
+        first.owner.onQueueReplacing(replacement, PlaybackCommandSource.LOCAL)
+        store.replaceSnapshot(state.copy(
+            playlist = replacement.map { it.toPersistedSongItem() }, heartbeatMode = first.owner.heartbeatMode,
+            heartbeatInsertedKeys = first.owner.heartbeatInsertedKeysSnapshot()
+        ))
+        val replaced = assertCompletedSnapshot(preload())
+        assertEquals(HeartbeatMode.OFF, replaced.heartbeatMode)
+        assertTrue(replaced.heartbeatInsertedKeys.isEmpty())
+        store.clear()
+        assertEquals(RestoredPlayerStatePreload.Completed(null), preload())
+    }
+
+    @Test
+    fun `legacy and room keep the selected occurrence and its next song`() {
+        val songs = listOf(11L, 12L, 11L, 13L).map { id ->
+            queue().playlist.single().copy(id = id, audioId = id.toString())
+        }
+        val state = queue().copy(playlist = songs, index = 2)
+        stateFile.writeText(Gson().toJson(state))
+        val legacy = assertCompletedSnapshot(preload())
+        assertTrue(stateFile.delete())
+        val room = assertCompletedSnapshot(preload())
+        for (snapshot in listOf(legacy, room)) {
+            assertEquals(2, snapshot.currentIndex)
+            assertEquals(1_500L, snapshot.resumePositionMs)
+            val next = PlayerQueueNavigationOwner.nextStep(
+                snapshot.playlist.size, snapshot.currentIndex, snapshot.repeatMode, force = false
+            )
+            assertEquals(13L, snapshot.playlist[requireNotNull(next).index].id)
+        }
+        for (index in listOf(-1, songs.size)) {
+            runBlocking { store.replaceSnapshot(state.copy(index = index)) }
+            assertEquals(0, assertCompletedSnapshot(preload()).currentIndex)
+        }
+    }
+
     @Test
     fun `persisted empty queue remains a snapshot with its playback mode`() {
         runBlocking { store.replaceSnapshot(queue().copy(playlist = emptyList(), index = -1), now = 10L) }
@@ -234,6 +322,8 @@ class PlaybackRestorationPreloadRobolectricTest {
 
         assertEquals(11L, snapshot.playlist.single().id)
         assertEquals(1_500L, snapshot.resumePositionMs)
+        assertEquals(HeartbeatMode.OFF, snapshot.heartbeatMode)
+        assertTrue(snapshot.heartbeatInsertedKeys.isEmpty())
     }
 
     @Test

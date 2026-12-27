@@ -46,6 +46,18 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
         PlayerQueueSnapshot.from(updated, snapshot.currentIndex)
     }
 
+    fun updateQueuedDurationIfUnknown(song: SongItem, durationMs: Long): Boolean = synchronized(lock) {
+        val queue = current.queue
+        val selected = queue.playlist.getOrNull(queue.currentIndex)
+        if (selected != null && selected.durationMs > 0L && identity.sameIdentity(selected, song)) {
+            return@synchronized false
+        }
+        // 未知时长和迟到的回调仍按原顺序更新第一个匹配项
+        updateSongMatching(song) { queued ->
+            if (queued.durationMs <= 0L) queued.copy(durationMs = durationMs) else null
+        } != null
+    }
+
     fun updateSongMatching(
         song: SongItem,
         transform: (SongItem) -> SongItem?

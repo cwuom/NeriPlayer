@@ -79,11 +79,23 @@ internal class PlayerStatePersistence(
     fun replaceScheduleForTest(schedule: ((Long, Boolean, Long) -> Unit)?): ((Long, Boolean, Long) -> Unit)? =
         scheduleOverrideForTest.also { scheduleOverrideForTest = schedule }
 
+    @Volatile
+    private var lanSourceCheck: Pair<List<SongItem>, Boolean>? = null
+
+    private fun containsLanSource(songs: List<SongItem>): Boolean {
+        // 选歌复用队列持有的列表，编辑或替换队列会发布新列表
+        val cached = lanSourceCheck
+        if (cached != null && cached.first === songs) return cached.second
+        val containsLan = songs.any { it.sourceStableKey?.startsWith("lan-session:") == true }
+        lanSourceCheck = songs to containsLan
+        return containsLan
+    }
+
     internal fun prepareStatePersist(
         positionMs: Long = playbackStatus.positionMs.value.coerceAtLeast(0L),
         shouldResumePlayback: Boolean = queueStore.snapshot().playlist.isNotEmpty() && shouldResumePlaybackSnapshot()
     ): PlaybackStatePersistRequest? = if (LanPlaybackBinding.guestPlayback != null || LanPlaybackBinding.pendingQueueEdits ||
-        queueStore.snapshot().playlist.any { it.sourceStableKey?.startsWith("lan-session:") == true }) null
+        containsLanSource(queueStore.snapshot().playlist)) null
     else statePersistenceCoordinator.prepare { captureStateSnapshot(positionMs, shouldResumePlayback) }
 
     /** 采集当前要落盘的播放现场；只读，不经过去抖和代际校验 */

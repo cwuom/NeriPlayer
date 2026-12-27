@@ -39,12 +39,7 @@ internal object PlayerManagerPlaybackProgressPort : PlaybackProgressPort {
     }
 
     override fun updateQueuedDurationIfUnknown(song: SongItem, durationMs: Long): Boolean =
-        PlayerManager.updateQueuedSong(song) { queued ->
-            queuedDurationIfUnknown(queued, durationMs)
-        } != null
-
-    private fun queuedDurationIfUnknown(queued: SongItem, durationMs: Long): SongItem? =
-        if (queued.durationMs <= 0L) queued.copy(durationMs = durationMs) else null
+        PlayerManager.queueStore.updateQueuedDurationIfUnknown(song, durationMs)
 
     override fun replaceCurrentSong(song: SongItem) {
         PlayerManager.setCurrentSongForPlayback(song)
