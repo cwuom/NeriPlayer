@@ -821,9 +821,12 @@ class BiliClient(
         val data = response.requireSuccessfulArray("favorite folder resource ids")
         // 空收藏夹会明确给出空数组，没给就是没查到
         if (response.optJSONArray("data") == null) throw IOException("Bili favorite folder resource ids missing")
-        (0 until data.length()).mapNotNull { index ->
-            data.optJSONObject(index)?.let { FavResourceId(type = it.optInt("type"), id = it.optLong("id")) }
-                ?.takeIf { it.type > 0 && it.id > 0L }
+        buildList {
+            for (index in 0 until data.length()) {
+                val item = data.optJSONObject(index) ?: continue
+                val resource = FavResourceId(type = item.optInt("type"), id = item.optLong("id"))
+                if (resource.type > 0 && resource.id > 0L) add(resource)
+            }
         }
     }
 

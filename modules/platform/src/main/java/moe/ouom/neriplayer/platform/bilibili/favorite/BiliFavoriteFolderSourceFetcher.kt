@@ -239,10 +239,11 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
         }
 
     private suspend fun expandCollections(items: List<FavResourceItem>): BiliExpandedCollections {
-        val archivesBySeason = HashMap<Long, List<CollectionArchiveItem>>()
+        val archivesBySeason = LinkedHashMap<Long, List<CollectionArchiveItem>>()
         var missingPages = 0
         var complete = true
-        items.filter { it.type == BILI_RESOURCE_TYPE_COLLECTION }.forEach { item ->
+        for (item in items) {
+            if (item.type != BILI_RESOURCE_TYPE_COLLECTION) continue
             val collection = try {
                 gateway.getAllCollectionArchives(item.upperMid, item.id)
             } catch (error: CancellationException) {

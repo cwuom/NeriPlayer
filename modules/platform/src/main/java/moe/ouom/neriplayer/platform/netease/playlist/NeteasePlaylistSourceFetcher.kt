@@ -200,7 +200,7 @@ class NeteasePlaylistSourceFetcher internal constructor(
         orderedIds: List<Long>,
         cachedById: Map<Long, SongItem>
     ): Map<Long, SongItem> {
-        val known = HashMap(cachedById)
+        val known = LinkedHashMap(cachedById)
         parsed.tracks.associateByTo(known) { it.id }
         val missingIds = orderedIds.filterNot { it in known }
         if (missingIds.isNotEmpty()) {
