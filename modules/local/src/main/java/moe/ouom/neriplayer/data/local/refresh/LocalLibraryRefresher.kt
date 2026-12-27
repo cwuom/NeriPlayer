@@ -253,7 +253,7 @@ class LocalLibraryRefresher internal constructor(
         // 先释放复用的编号，否则导入判重会把新文件合并到旧条目
         snapshot.pendingReferences.keys.removeAll(observer.mediaReferences.keys)
         val moving = diff.moves.mapNotNullTo(HashSet()) { it.entry.localFilePath }
-        val held = updateReferences(entries.filterNot { it.localFilePath in moving }, observer.mediaReferences)
+        val held = updateReferences(entries, observer.mediaReferences, moving)
         // 应用自己的下载由下载管理负责，不作为新增文件混进本地歌单
         val (waiting, additions) = diff.additions.partition { it.mediaUri in held }
         val incoming = state.withoutRemovedFolders(additions.filterNot(isManagedDownload))
@@ -263,7 +263,7 @@ class LocalLibraryRefresher internal constructor(
         // 由歌单在提交时合并用户的最新编辑，这里读到的条目可能已经过时
         playlists().applySongMetadataUpdates(diff.moves.map(::moveUpdate))
         // 没读到标签的文件保留旧的修改时间，等着编号空出来的文件不记，下次仍会重试
-        val successors = diff.successors + diff.successors.mapNotNull(observer.mediaReferences::get)
+        val successors = diff.successors + diff.successors.mapNotNull { observer.mediaReferences[it]?.uri }
         val unsettled = unread + waiting.mapNotNull(::localLibraryFileKey) + successors
         val vacated = diff.moves.flatMapTo(HashSet()) { libraryKeysOf(it.entry) } - (observed.keys - successors)
         val recorded = state.withoutFiles(vacated)
@@ -275,9 +275,18 @@ class LocalLibraryRefresher internal constructor(
     private fun LocalLibraryScanObserver.hasStaleMediaReferences(): Boolean =
         mediaReferences.isNotEmpty() && scanVersion != store.version
 
-    /** 返回还被旧条目占着的编号，此时导入用着这个编号的新文件会把两首歌并成一首 */
-    private suspend fun updateReferences(entries: List<SongItem>, references: Map<String, String>): Set<String> {
-        val blocked = playlists().updateMediaStoreReferences(reusedReferences(entries, references))
+    /** 返回还被旧条目占着的编号，此时导入用着这个编号的新文件会把两首歌并成一首；[moving] 里的条目另外搬走 */
+    private suspend fun updateReferences(
+        entries: List<SongItem>,
+        references: Map<String, ScannedReference>,
+        moving: Set<String> = emptySet()
+    ): Set<String> {
+        // 同一首歌在别的歌单里可能记着另一个旧编号，也要一起核对
+        val listed = playlists().playlists.value.asSequence().flatMap { it.songs }.filter { song ->
+            val path = song.localFilePath
+            path != null && path in references && path !in moving && LocalSongSupport.isLocalSong(song, context)
+        }
+        val blocked = playlists().updateMediaStoreReferences(reusedReferences(listed.asIterable(), references))
         return entries.filter { it.localFilePath in blocked }.mapNotNullTo(HashSet()) { it.mediaUri }
     }
 

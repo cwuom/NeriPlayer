@@ -512,6 +512,48 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `an entry only another playlist still lists under a reused id is corrected too`() = runTest {
+        val old = fileSong("$MUSIC/old.mp3", mediaUri = mediaStoreUri(8))
+        onDisk[null] = mutableListOf(old)
+        scanAndImport(old)
+        val listed = old.copy(mediaUri = mediaStoreUri(7), id = computeStableSongId(mediaStoreUri(7)))
+        val playlist = repository.createPlaylistWithSongs("mine", listOf(listed))
+        onDisk.getValue(null) += fileSong("$MUSIC/new.mp3", mediaUri = mediaStoreUri(7))
+
+        assertEquals(1, refresher.refresh().added)
+
+        fun referencesIn(id: Long) = repository.playlists.value.first { it.id == id }.songs.associate { it.localFilePath to it.mediaUri }
+        assertEquals(mapOf(old.localFilePath to mediaStoreUri(8)), referencesIn(playlist.id))
+        assertEquals(
+            mapOf(old.localFilePath to mediaStoreUri(8), "$MUSIC/new.mp3" to mediaStoreUri(7)),
+            referencesIn(LocalFilesPlaylist.SYSTEM_ID)
+        )
+    }
+
+    /** 从文件看不出谁是谁，编号一直跟着歌，不按路径改就还能放对 */
+    @Test
+    fun `two songs of the same date that swap names keep their ids`() = runTest {
+        val first = fileSong("$MUSIC/01.mp3", mediaUri = mediaStoreUri(1)).copy(customName = "first", durationMs = 180_000L)
+        val second = fileSong("$MUSIC/02.mp3", mediaUri = mediaStoreUri(2)).copy(customName = "second", durationMs = 240_000L)
+        onDisk[null] = mutableListOf(first, second)
+        scanAndImport(first, second)
+        val swapped = listOf(
+            first.copy(mediaUri = second.mediaUri, durationMs = second.durationMs, customName = null),
+            second.copy(mediaUri = first.mediaUri, durationMs = first.durationMs, customName = null)
+        )
+        // 只有这两首时全部被筛掉，另外多出一首时会走提交那条路
+        for (others in listOf(emptyList(), listOf(fileSong("$MUSIC/new.mp3", mediaUri = mediaStoreUri(3))))) {
+            onDisk[null] = (swapped + others).toMutableList()
+            refresher.refresh()
+            val entries = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs
+            assertEquals(
+                mapOf("first" to mediaStoreUri(1), "second" to mediaStoreUri(2)),
+                entries.filter { it.customName != null }.associate { it.customName to it.mediaUri }
+            )
+        }
+    }
+
+    @Test
     fun `two files that swap names keep their own edits`() = runTest {
         val first = fileSong("$MUSIC/01.mp3", mediaUri = mediaStoreUri(1), modifiedAtMs = 1_000_000L).copy(customName = "first")
         val second = fileSong("$MUSIC/02.mp3", mediaUri = mediaStoreUri(2), modifiedAtMs = 2_000_000L).copy(customName = "second")

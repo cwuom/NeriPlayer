@@ -21,6 +21,9 @@ internal fun libraryFilesOf(songs: List<SongItem>): LocalLibraryFiles {
     return files
 }
 
+/** 扫描时看到的媒体库编号。[durationMs] 只在文件没变过时才有，用来认出互换了位置的两首歌 */
+internal data class ScannedReference(val uri: String, val durationMs: Long = 0L)
+
 /** 记下扫描列出的全部文件，只放行上次扫描之后新增或改动过的，其余的不再读取标签 */
 internal class LocalLibraryScanObserver(
     private val baseline: LocalLibraryFiles,
@@ -28,23 +31,24 @@ internal class LocalLibraryScanObserver(
     val scanVersion: Long = 0L
 ) : ScannedSongSelection {
     private val observed = HashMap<String, Long>()
-    private val mediaByPath = HashMap<String, String>()
+    private val mediaByPath = HashMap<String, ScannedReference>()
 
     val files: LocalLibraryFiles get() = observed
-    val mediaReferences: Map<String, String> get() = mediaByPath
+    val mediaReferences: Map<String, ScannedReference> get() = mediaByPath
 
     override fun select(songs: List<SongItem>): List<SongItem> {
         libraryFilesOf(songs).forEach { (key, modified) -> observed.merge(key, modified, ::maxOf) }
         return songs.filter { song ->
-            // 路径和时间都没变的文件也可能被媒体库重新编号
             val key = localLibraryFileKey(song)
+            // 只认得编号、不认得路径的是移动过的文件，要放行才能更新条目
+            val known = baseline[key] ?: shared[key]
+            val isNews = known == null || isModified(known, observed[key])
+            // 路径和时间都没变的文件也可能被媒体库重新编号
             val uri = song.mediaUri
             if (key != null && key.startsWith('/') && uri != null && uri.startsWith("content://media/")) {
-                mediaByPath[key] = uri
+                mediaByPath[key] = ScannedReference(uri, if (isNews) 0L else song.durationMs)
             }
-            // 只认得编号、不认得路径的是移动过的文件，要放行才能更新条目
-            val known = baseline[key] ?: shared[key] ?: return@filter true
-            isModified(known, observed[key])
+            isNews
         }
     }
 }
@@ -65,17 +69,27 @@ internal data class LocalLibraryDiff(
  *
  * 编号只是失效时不改：播放会退回到文件路径，而换了引用，自定义排序和播放统计就对不上了。
  * 几个来源先后扫描，中途重新编号会让两个文件报出同一个编号，分不清归谁，留给下次刷新。
+ * 时长在旧编号那边对得上、在原路径反而对不上的，是互换了位置，编号一直跟着各自的歌，按路径改会放错。
  */
-internal fun reusedReferences(entries: Collection<SongItem>, references: Map<String, String>): ReusedMediaReferences {
-    val inUse = HashSet<String>(references.size * 2)
-    val contested = references.values.filterNotTo(HashSet(), inUse::add)
-    val current = ReusedMediaReferences(references, inUse)
-    val byPath = HashMap<String, String>()
-    entries.forEach { entry ->
-        val reference = current.replacementFor(entry)?.takeIf { it !in contested } ?: return@forEach
-        entry.localFilePath?.let { byPath[it] = reference }
+internal fun reusedReferences(entries: Iterable<SongItem>, references: Map<String, ScannedReference>): ReusedMediaReferences {
+    val durations = HashMap<String, Long>(references.size * 2)
+    val contested = references.values.mapNotNullTo(HashSet()) { scanned ->
+        scanned.uri.takeIf { durations.put(it, scanned.durationMs) != null }
     }
-    return ReusedMediaReferences(byPath, inUse)
+    val byPath = HashMap<String, String>()
+    val swapped = HashSet<String>()
+    entries.forEach { entry ->
+        val path = entry.localFilePath ?: return@forEach
+        val scanned = references[path]?.takeIf { it.uri != entry.mediaUri } ?: return@forEach
+        val heldDuration = durations[entry.mediaUri] ?: return@forEach
+        when {
+            scanned.durationMs > 0L && !isSameLength(scanned.durationMs, entry.durationMs) &&
+                isSameLength(heldDuration, entry.durationMs) -> swapped += path
+            scanned.uri !in contested -> byPath[path] = scanned.uri
+        }
+    }
+    byPath.keys.removeAll(swapped)
+    return ReusedMediaReferences(byPath, durations.keys)
 }
 
 /**
@@ -151,8 +165,11 @@ private fun relocatedEntries(
     }
 }
 
+private fun isSameLength(firstMs: Long, secondMs: Long): Boolean =
+    firstMs > 0L && secondMs > 0L && abs(firstMs - secondMs) < MILLIS_PER_SECOND
+
 private fun SongItem.soundsLike(other: SongItem): Boolean =
-    durationMs > 0L && abs(durationMs - other.durationMs) < MILLIS_PER_SECOND &&
+    isSameLength(durationMs, other.durationMs) &&
         (originalName ?: name).equals(other.originalName ?: other.name, ignoreCase = true)
 
 /** 移动或改名后沿用条目上的自定义信息，扫描结果只带文件自身的标签 */

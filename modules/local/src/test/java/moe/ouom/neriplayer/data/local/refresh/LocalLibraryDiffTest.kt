@@ -34,7 +34,8 @@ class LocalLibraryDiffTest {
         val selected = observer.select(listOf(fresh, reindexed))
 
         assertEquals(listOf(fresh), selected)
-        assertEquals(mediaStoreUri(8), observer.mediaReferences[kept.localFilePath])
+        assertEquals(ScannedReference(mediaStoreUri(8), kept.durationMs), observer.mediaReferences[kept.localFilePath])
+        assertEquals(ScannedReference(mediaStoreUri(7)), observer.mediaReferences[fresh.localFilePath])
         val changes = diffLocalLibrary(baseline, observer.files, selected, listOf(original))
         assertEquals(listOf(fresh), changes.additions)
         assertTrue(changes.moves.isEmpty())
@@ -106,7 +107,7 @@ class LocalLibraryDiffTest {
         val references = mapOf(
             "$MUSIC/lost.mp3" to mediaStoreUri(11), "$MUSIC/taken.mp3" to mediaStoreUri(12),
             "$MUSIC/new.mp3" to mediaStoreUri(2), "$MUSIC/other.mp3" to mediaStoreUri(3)
-        )
+        ).mapValues { ScannedReference(it.value) }
 
         assertEquals(mapOf("$MUSIC/taken.mp3" to mediaStoreUri(12)), reusedReferences(listOf(lost, taken, unseen), references).byPath)
         assertTrue(reusedReferences(listOf(taken), emptyMap()).byPath.isEmpty())
@@ -120,9 +121,27 @@ class LocalLibraryDiffTest {
         val references = mapOf(
             "$MUSIC/first.mp3" to mediaStoreUri(9), "$MUSIC/fresh.mp3" to mediaStoreUri(9),
             "$MUSIC/second.mp3" to mediaStoreUri(1), "$MUSIC/other.mp3" to mediaStoreUri(2)
-        )
+        ).mapValues { ScannedReference(it.value) }
 
         assertEquals(mapOf("$MUSIC/second.mp3" to mediaStoreUri(1)), reusedReferences(listOf(first, second), references).byPath)
+    }
+
+    /** 媒体库给的时长和标签里的可以差很多，光凭原路径对不上不能当成互换 */
+    @Test
+    fun `a length that never matched does not keep a reused id`() {
+        val song = fileSong("$MUSIC/song.mp3", mediaUri = mediaStoreUri(1)).copy(durationMs = 180_000L)
+        fun referencesWithOldIdAt(durationMs: Long) = mapOf(
+            "$MUSIC/song.mp3" to ScannedReference(mediaStoreUri(2), 240_000L),
+            "$MUSIC/other.mp3" to ScannedReference(mediaStoreUri(1), durationMs)
+        )
+
+        for (unrelated in listOf(0L, 90_000L)) {
+            assertEquals(
+                mapOf("$MUSIC/song.mp3" to mediaStoreUri(2)),
+                reusedReferences(listOf(song), referencesWithOldIdAt(unrelated)).byPath
+            )
+        }
+        assertTrue(reusedReferences(listOf(song), referencesWithOldIdAt(180_400L)).byPath.isEmpty())
     }
 
     @Test

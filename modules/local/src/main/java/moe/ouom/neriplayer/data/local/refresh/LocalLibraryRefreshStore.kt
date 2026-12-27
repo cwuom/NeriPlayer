@@ -97,7 +97,7 @@ internal class LocalLibraryRefreshSnapshot(private val store: LocalLibraryRefres
     private var version = -1L
     private lateinit var state: LocalLibraryRefreshState
     private var shared: LocalLibraryFiles? = null
-    val pendingReferences = HashMap<String, String>()
+    val pendingReferences = HashMap<String, ScannedReference>()
 
     fun read(): LocalLibraryRefreshState {
         if (version != store.version) {
