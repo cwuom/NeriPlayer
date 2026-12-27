@@ -24,6 +24,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -182,8 +183,9 @@ class DownloadFileNameDialogTest {
         settle()
 
         composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
-        // 宿主页面跟着退出时编辑框同样会消失，要分开检查
+        // 宿主页面跟着退出或退到后台时编辑框同样会消失，要分开检查
         assertFalse("返回键只应关闭编辑窗口", composeRule.activity.isFinishing)
+        assertEquals("宿主页面应仍在前台", Lifecycle.State.RESUMED, composeRule.activityRule.scenario.state)
         composeRule.runOnIdle {
             assertTrue(savedTemplates.isEmpty())
             assertEquals("%title% original", currentTemplate)

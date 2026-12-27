@@ -43,6 +43,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -186,8 +187,9 @@ class NowPlayingLyricsToolbarBehaviorTest {
             composeRule.onNodeWithText(context.getString(control)).performNativeBack()
             composeRule.waitForIdle()
             composeRule.onNodeWithText(context.getString(control)).assertDoesNotExist()
-            // 宿主页面跟着退出时面板同样会消失，要分开检查
+            // 宿主页面跟着退出或退到后台时面板同样会消失，要分开检查
             assertFalse("返回键只应关闭音效面板", composeRule.activity.isFinishing)
+            assertEquals("宿主页面应仍在前台", Lifecycle.State.RESUMED, composeRule.activityRule.scenario.state)
         }
         composeRule.runOnIdle {
             assertEquals(CoverPage, currentPage.intValue)

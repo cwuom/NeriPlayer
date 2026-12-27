@@ -15,10 +15,12 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.espresso.Espresso.onView
 import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
+import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.RootMatchers.withDecorView
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.atomic.AtomicInteger
+import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.sameInstance
 
 private const val KeyboardClosedTimeoutMs = 15_000L
@@ -28,7 +30,7 @@ private const val StableDurationMs = 150L
 private const val StableSteps = 3
 
 /**
- * 收起节点所在窗口的键盘，等键盘窗口离开屏幕、节点也停下之后再返回
+ * 收起节点所在弹窗的键盘，等键盘窗口离开屏幕、节点也停下之后再返回
  *
  * Espresso 的 closeSoftKeyboard 收到输入法的答复后只再等 300 毫秒，慢模拟器上键盘窗口这时可能还在屏幕上，
  * 紧接着的触摸会落到键盘上，返回键也可能被键盘接走
@@ -36,8 +38,8 @@ private const val StableSteps = 3
 internal fun ComposeTestRule.closeKeyboardAndSettle(node: SemanticsNodeInteraction) {
     val window = checkNotNull(node.fetchSemanticsNode().root as? ViewRootForTest) { "收起键盘需要 Android Compose 宿主" }
         .view.rootView
-    // 明确指定节点自己的窗口，默认规则会在弹窗拿到焦点之前选中背后的 Activity
-    onView(isRoot()).inRoot(withDecorView(sameInstance(window))).perform(closeSoftKeyboard())
+    // 明确指定节点自己的弹窗，默认规则会在弹窗拿到焦点之前选中背后的 Activity
+    onView(isRoot()).inRoot(allOf(isDialog(), withDecorView(sameInstance(window)))).perform(closeSoftKeyboard())
     awaitKeyboardClosed(node, window)
 }
 
