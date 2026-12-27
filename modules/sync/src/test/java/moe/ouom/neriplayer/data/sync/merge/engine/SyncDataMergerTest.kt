@@ -319,10 +319,11 @@ class SyncDataMergerTest {
                 }
                 return result
             }
-            repeat(3) {
+            // 旧版本换过一次顺序后，新版本再上传一次推进过的版本就停
+            for (expectedUploads in if (legacyPeer) listOf(2, 3, 3) else listOf(1, 1, 1)) {
                 a = sync(a, false)
                 b = sync(b, legacyPeer)
-                assertEquals(if (legacyPeer) 3 else 1, uploads)
+                assertEquals(expectedUploads, uploads)
             }
             val expected = if (legacyPeer) listOf(1L, 2L, 3L) else listOf(3L, 1L, 2L)
             for (data in listOf(a, b, remote)) assertEquals(expected, data.favoritePlaylists.single().songs.map { it.id })
