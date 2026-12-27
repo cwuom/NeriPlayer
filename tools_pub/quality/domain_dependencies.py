@@ -17,12 +17,13 @@ CLASS_OWNER = re.compile(r"^\s*this_class:.*//\s+(\S+)$")
 MEMBER = re.compile(r"^\s*#\d+\s+=\s+(Fieldref|Methodref|InterfaceMethodref)\s+.*//\s+(\S+)$")
 EDGE = re.compile(r"^\s+(\S+)\s+->\s+(\S+)\s+.+$")
 # 编译器自己加进字节码的类，源码里没有写，也带不来平台或播放器的代码，所以每个域都放行
+EXHAUSTIVE_WHEN = "kotlin.internal.ThrowNoWhenBranchMatchedExceptionKt"  # Kotlin 2.5 里列全了的 when 的兜底分支
 COMPILER_HELPERS = frozenset({
     "kotlin.coroutines.jvm.internal.TailCallAsyncStackTraceEntryKt",  # Kotlin 2.5 记录协程尾调用的位置
-    "kotlin.internal.ThrowNoWhenBranchMatchedExceptionKt",  # Kotlin 2.5 里列全了的 when 的兜底分支，下面两个也是
-    "kotlin.KotlinNothingValueException",
-    "java.lang.Void",
+    EXHAUSTIVE_WHEN,
 })
+# 兜底分支顺带用到的两个类，单独出现时就是手写的，照常检查
+EXHAUSTIVE_WHEN_TYPES = frozenset({"kotlin.KotlinNothingValueException", "java.lang.Void"})
 
 
 def domain_entries(domain):
@@ -143,17 +144,23 @@ def run_tool(command):
     return result.stdout
 
 
+def added_by_compiler(owner, dependency, edges):
+    if dependency in EXHAUSTIVE_WHEN_TYPES:
+        return (owner, EXHAUSTIVE_WHEN) in edges
+    return dependency in COMPILER_HELPERS
+
+
 def check_class_dependencies(output, selected):
-    seen, edges, errors = set(), set(), []
+    seen, found, errors = set(), [], []
     for line in output.splitlines():
         match = EDGE.match(line)
-        if not match or match[1] not in selected:
-            continue
-        owner, dependency = match.groups()
-        seen.add(owner)
-        edges.add((owner, dependency))
+        if match and match[1] in selected:
+            seen.add(match[1])
+            found.append(match.groups())
+    edges = set(found)
+    for owner, dependency in found:
         domain = selected[owner]
-        if dependency in COMPILER_HELPERS or dependency in selected and selected[dependency] is domain:
+        if added_by_compiler(owner, dependency, edges) or dependency in selected and selected[dependency] is domain:
             continue
         if dependency in domain["bridges"] or dependency in domain["descriptor_only"]:
             continue
