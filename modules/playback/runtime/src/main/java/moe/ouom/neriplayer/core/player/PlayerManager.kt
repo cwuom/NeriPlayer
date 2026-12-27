@@ -179,6 +179,7 @@ import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackStatePersistClock
 import moe.ouom.neriplayer.core.player.state.PlayerEventChannels
+import moe.ouom.neriplayer.core.player.state.ShuffleChoice
 
 @Suppress("ObjectPropertyName", "ktlint:standard:property-naming")
 object PlayerManager {
@@ -367,6 +368,7 @@ object PlayerManager {
 
     val playbackCommandFlow: SharedFlow<PlaybackCommand> = eventChannels.playbackCommands
     val localControlVersion: StateFlow<Long> = eventChannels.localControlVersion
+    val shuffleChoice: ShuffleChoice? get() = eventChannels.shuffleChoice
     /** 当前曲目的解析后媒体地址, 供恢复播放和错误恢复使用 */
     internal val currentMedia = CurrentPlaybackMediaOwner()
     val currentMediaUrlFlow: StateFlow<String?> = currentMedia.mediaUrl
@@ -1300,7 +1302,10 @@ object PlayerManager {
     fun setShuffle(
         enabled: Boolean,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) = queueNavigation.setShuffleImpl(enabled, commandSource)
+    ) {
+        eventChannels.noteShuffleChoice(enabled, commandSource)
+        queueNavigation.setShuffleImpl(enabled, commandSource)
+    }
 
     fun applyListenTogetherPlaybackMode(repeatMode: Int?, shuffleEnabled: Boolean?) =
         queueNavigation.applyListenTogetherPlaybackModeImpl(repeatMode, shuffleEnabled)

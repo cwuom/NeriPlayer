@@ -12,6 +12,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playlist.PlaylistLoadFailure
 import moe.ouom.neriplayer.ui.car.CarTestEnvironment
 import moe.ouom.neriplayer.ui.car.carSong
@@ -22,8 +23,6 @@ import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListState
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -217,12 +216,13 @@ class BigCollectionPlaybackTest {
     @Test
     fun aShuffleModeChosenWhileWaitingWinsOverTheRequestedOne() {
         for (requested in listOf(false, true)) {
-            change { PlayerManager.setShuffle(requested) }
             change { programs = PodcastListState(first, hasMore = true) }
             change { playback.playAll(requested) }
+            // 车机的模式键一次换一种，绕一圈可能又回到按下播放时的样子
+            change { PlayerManager.setShuffle(requested) }
             change { PlayerManager.setShuffle(!requested) }
             finish()
-            assertEquals(!requested, PlayerManager.shuffleModeFlow.value)
+            assertEquals(!requested, PlayerManager.shuffleChoice?.enabled)
         }
         verify(environment.playback).playSongsAndOpenNowPlaying(songs, 0, null)
         verify(environment.playback).playSongsAndOpenNowPlaying(songs, 199, null)
@@ -230,10 +230,15 @@ class BigCollectionPlaybackTest {
 
     @Test
     fun theRequestedShuffleModeIsUsedWhenNothingElseWasChosen() {
-        change { playback.playAll(true) }
-        assertFalse(PlayerManager.shuffleModeFlow.value)
-        finish()
-        assertTrue(PlayerManager.shuffleModeFlow.value)
+        for (requested in listOf(true, false)) {
+            change { PlayerManager.setShuffle(!requested) }
+            change { programs = PodcastListState(first, hasMore = true) }
+            change { playback.playAll(requested) }
+            // 一起听的同步不是用户选的
+            change { PlayerManager.setShuffle(!requested, PlaybackCommandSource.REMOTE_SYNC) }
+            finish()
+            assertEquals(requested, PlayerManager.shuffleChoice?.enabled)
+        }
     }
 
     @Test

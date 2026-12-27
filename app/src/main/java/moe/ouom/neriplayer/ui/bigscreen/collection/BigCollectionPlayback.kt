@@ -46,7 +46,7 @@ internal fun rememberCollectionStart(
 internal class BigCollectionPlayback(val paging: BigPaging, val playAll: (Boolean) -> Unit, val playSong: (Int) -> Unit)
 
 internal class CollectionPlayRequest(private val screen: BigEnvironment, val shuffle: Boolean = false) {
-    private val modeBefore = PlayerManager.shuffleModeFlow.value
+    private val choiceBefore = PlayerManager.shuffleChoice
     private val number = screen.requestPlay()
     private val control = PlayerManager.localControlVersion.value
 
@@ -54,10 +54,7 @@ internal class CollectionPlayRequest(private val screen: BigEnvironment, val shu
     fun isCurrent() = number == screen.playRequest && control == PlayerManager.localControlVersion.value
 
     /** 等的时候又改过随机播放，就用后来选的 */
-    fun shuffleMode(): Boolean {
-        val mode = PlayerManager.shuffleModeFlow.value
-        return if (mode == modeBefore) shuffle else mode
-    }
+    fun shuffleMode(): Boolean = PlayerManager.shuffleChoice?.takeIf { it !== choiceBefore }?.enabled ?: shuffle
 
     @Composable
     fun CancelOnControl(cancel: () -> Unit) {

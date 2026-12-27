@@ -9,6 +9,9 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 
+/** 用户在这台设备上选的随机播放，每选一次都是新的一个 */
+class ShuffleChoice internal constructor(val enabled: Boolean)
+
 /** 播放器向界面发出的一次性事件，以及发给一起听同步的本地播放命令 */
 internal class PlayerEventChannels {
     private val playerEventFlow = MutableSharedFlow<PlayerEvent>()
@@ -31,6 +34,15 @@ internal class PlayerEventChannels {
     /** 车机、语音和模组换队列都不经过界面，由换队列的地方统一标记 */
     fun noteControl(source: PlaybackCommandSource) {
         if (source == PlaybackCommandSource.LOCAL) controlVersion.value++
+    }
+
+    /** 启动时恢复的状态和一起听的同步都不算用户选的 */
+    @Volatile
+    var shuffleChoice: ShuffleChoice? = null
+        private set
+
+    fun noteShuffleChoice(enabled: Boolean, source: PlaybackCommandSource) {
+        if (source == PlaybackCommandSource.LOCAL) shuffleChoice = ShuffleChoice(enabled)
     }
 
     suspend fun emitPlayerEvent(event: PlayerEvent) {

@@ -10,6 +10,8 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -25,6 +27,19 @@ class PlayerEventChannelsTest {
         channels.transportControl(PlaybackCommandSource.REMOTE_SYNC) { observed += channels.localControlVersion.value }
         channels.transportControl { observed += channels.localControlVersion.value }
         assertEquals(listOf(1L, 1L, 2L), observed)
+    }
+
+    @Test
+    fun `every local shuffle choice is a new one and synced modes are not choices`() {
+        channels.noteShuffleChoice(true, PlaybackCommandSource.REMOTE_SYNC)
+        assertNull(channels.shuffleChoice)
+        channels.noteShuffleChoice(true, PlaybackCommandSource.LOCAL)
+        val first = channels.shuffleChoice
+        channels.noteShuffleChoice(false, PlaybackCommandSource.REMOTE_SYNC)
+        assertSame(first, channels.shuffleChoice)
+        channels.noteShuffleChoice(true, PlaybackCommandSource.LOCAL)
+        assertNotSame(first, channels.shuffleChoice)
+        assertEquals(true, channels.shuffleChoice?.enabled)
     }
 
     @Test
