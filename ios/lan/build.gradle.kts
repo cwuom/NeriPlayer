@@ -58,8 +58,8 @@ kotlin {
             kotlin.srcDir(jvmSharedSources)
             kotlin.srcDir("src/engineMain/kotlin")
             dependencies {
-                implementation("com.squareup.okhttp3:okhttp:5.4.0")
-                implementation("org.java-websocket:Java-WebSocket:1.6.0")
+                implementation("com.squareup.okhttp3:okhttp:5.5.1")
+                implementation("org.java-websocket:Java-WebSocket:1.6.1")
                 // 媒体服务器直接继承它，用到媒体服务器的模块也要认得
                 api("org.nanohttpd:nanohttpd:2.3.1")
             }

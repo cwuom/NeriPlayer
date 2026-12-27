@@ -69,7 +69,7 @@ kotlin {
         jvmMain {
             kotlin.srcDir(jvmSharedSources)
             kotlin.srcDir("src/engineMain/kotlin")
-            dependencies { implementation("com.squareup.okhttp3:okhttp:5.4.0") }
+            dependencies { implementation("com.squareup.okhttp3:okhttp:5.5.1") }
         }
         appleMain {
             kotlin.srcDir(appleSharedSources)

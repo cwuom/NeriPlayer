@@ -45,10 +45,10 @@ kotlin {
             kotlin.srcDir(jvmSharedSources)
             kotlin.srcDir("src/engineMain/kotlin")
             dependencies {
-                implementation("com.github.luben:zstd-jni:1.5.7-20")
-                implementation("com.squareup.okhttp3:okhttp:5.4.0")
-                implementation("com.google.code.gson:gson:2.14.0")
-                implementation("org.json:json:20250517")
+                implementation("com.github.luben:zstd-jni:1.6.0-3")
+                implementation("com.squareup.okhttp3:okhttp:5.5.1")
+                implementation("com.google.code.gson:gson:2.15.0")
+                implementation("org.json:json:20261213")
             }
         }
         appleMain {

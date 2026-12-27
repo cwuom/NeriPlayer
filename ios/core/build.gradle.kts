@@ -50,8 +50,8 @@ kotlin {
         }
         // 苹果平台上这些类型由 :sync 里的替身提供
         jvmMain.dependencies {
-            implementation("com.squareup.okhttp3:okhttp:5.4.0")
-            implementation("org.json:json:20250517")
+            implementation("com.squareup.okhttp3:okhttp:5.5.1")
+            implementation("org.json:json:20261213")
         }
         // 同步模块里用到 JDK 类的部分没有公共声明, 用到它的代码只能两个平台各编一遍
         listOf(jvmMain, appleMain).forEach { it { kotlin.srcDir("src/engineMain/kotlin") } }
