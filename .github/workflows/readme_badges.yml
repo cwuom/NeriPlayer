@@ -1,0 +1,63 @@
+name: README badges
+
+# README 里的版本号和下载数徽章由这里画好，放在 badges 分支上，
+# 打开 README 时就不用再让 shields.io 去查 GitHub 接口
+on:
+  schedule:
+    - cron: '23 * * * *'
+  release:
+    types: [published]
+  push:
+    branches: [master]
+    paths:
+      - '.github/scripts/readme_badges.py'
+      - '.github/workflows/readme_badges.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: readme-badges
+  cancel-in-progress: false
+
+jobs:
+  update:
+    if: github.repository == 'cwuom/NeriPlayer'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      # Release 触发时默认检出的是标签，这里始终用默认分支上的脚本
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Draw the badges
+        shell: bash
+        run: |
+          gh api --paginate --slurp "repos/$REPO/releases?per_page=100" > "$RUNNER_TEMP/releases.json"
+          python3 -B .github/scripts/readme_badges.py --releases "$RUNNER_TEMP/releases.json" --output "$RUNNER_TEMP/badges"
+
+      # 分支上始终只有一个提交，徽章没变就不推送
+      - name: Publish to the badges branch
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/badges"
+          git init --quiet --initial-branch=badges
+          git add .
+          published="$(gh api "repos/$REPO/commits/badges" --jq .commit.tree.sha || true)"
+          if [ "$(git write-tree)" = "$published" ]; then
+            echo "The badges are up to date"
+            exit 0
+          fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit --quiet --message 'Update the README badges'
+          gh auth setup-git
+          git push --quiet --force "https://github.com/$REPO.git" badges
