@@ -30,8 +30,11 @@ nonisolated enum Mp4Header {
         return found
     }
 
-    /// 有没有写明开头那段空白有多长，看不出来时为空。`read` 读不到时返回空
-    static func statesDelay(read: (_ offset: Int64, _ count: Int) -> Data?) -> Bool? {
+    /// 系统会不会照文件写的长度去裁开头那段空白，看不出来时为空。`read` 读不到时返回空。
+    ///
+    /// 写在 `elst` 里的，要同时带着 `sbgp` 才认；没有 `elst` 时认 `iTunSMPB`，分段的文件除外。
+    /// 不认的时候按惯例裁 2112 个采样，`elst` 写的那段还会另外再裁一次
+    static func honorsDelay(read: (_ offset: Int64, _ count: Int) -> Data?) -> Bool? {
         var offset: Int64 = 0
         // 每个盒子开头是长度和名字，`moov` 可能在文件最后，挨个跳过去。正常的文件没几个，坏文件里可能多得数不完
         for _ in 0..<64 {
@@ -42,40 +45,36 @@ nonisolated enum Mp4Header {
             if size == 1 { (size, start) = (number(mark, at: 8, bytes: 8), 16) }
             // 坏文件里的长度可能大得离谱，加起来会越界
             guard size >= start, size < 1 << 40 else { return nil }
-            if String(decoding: mark[mark.startIndex + 4..<mark.startIndex + 8], as: UTF8.self) == "moov" {
-                guard size <= 32 << 20, let movie = read(offset + Int64(start), size - start), movie.count == size - start else { return nil }
-                return statesDelay(in: movie)
+            let name = String(decoding: mark[mark.startIndex + 4..<mark.startIndex + 8], as: UTF8.self)
+            if name == "moov" || name == "moof" {
+                guard size <= 32 << 20, let body = read(offset + Int64(start), size - start), body.count == size - start else { return nil }
+                // 分段的文件把 `sbgp` 写在每一段里，看第一段就够
+                if name == "moof" { return body.range(of: Data("sbgp".utf8)) != nil }
+                guard let track = soundTrack(in: body) else { return nil }
+                let isFragmented = child("mvex", in: body, from: 0..<body.count) != nil
+                guard box("edts/elst", in: body, from: track) != nil else { return !isFragmented && body.range(of: Data("iTunSMPB".utf8)) != nil }
+                if box("mdia/minf/stbl/sbgp", in: body, from: track) != nil { return true }
+                if !isFragmented { return false }
             }
             offset += Int64(size)
         }
         return nil
     }
 
-    /// `movie` 是 `moov` 里面的内容。分段的文件写了系统也不看，照样按惯例去裁，不算写明
-    private static func statesDelay(in movie: Data) -> Bool {
-        let whole = 0..<movie.count
-        guard child("mvex", in: movie, from: whole) == nil else { return false }
-        if movie.range(of: Data("iTunSMPB".utf8)) != nil { return true }
-        var isStated = false
-        forEachBox(in: movie, whole) { type, body in
-            guard type == "trak", isSound(movie, body), let edts = child("edts", in: movie, from: body),
-                  let list = child("elst", in: movie, from: edts), list.count >= 8 else { return }
-            // 版本与标志 4 字节、条数 4 字节，然后每条是时长、从哪里开始、速度
-            let width = movie[movie.startIndex + list.lowerBound] == 1 ? 8 : 4, row = width * 2 + 4
-            for start in stride(from: list.lowerBound + 8, through: list.upperBound - row, by: row) {
-                let from = number(movie, at: start + width, bytes: width)
-                // 全是 1 表示开头空着一段
-                if from > 0, width == 8 || from != 0xFFFF_FFFF { isStated = true }
-            }
+    /// 带画面的文件里，画面那一轨也有自己的开头，不能看错
+    private static func soundTrack(in movie: Data) -> Range<Int>? {
+        var found: Range<Int>?
+        forEachBox(in: movie, 0..<movie.count) { type, body in
+            guard found == nil, type == "trak", let hdlr = box("mdia/hdlr", in: movie, from: body), hdlr.count >= 12 else { return }
+            let start = movie.startIndex + hdlr.lowerBound + 8
+            if movie[start..<start + 4] == Data("soun".utf8) { found = body }
         }
-        return isStated
+        return found
     }
 
-    /// 带画面的文件里，画面那一轨也有自己的开头
-    private static func isSound(_ movie: Data, _ track: Range<Int>) -> Bool {
-        guard let mdia = child("mdia", in: movie, from: track), let hdlr = child("hdlr", in: movie, from: mdia), hdlr.count >= 12 else { return false }
-        let start = movie.startIndex + hdlr.lowerBound + 8
-        return movie[start..<start + 4] == Data("soun".utf8)
+    /// 一层层往里找
+    private static func box(_ path: String, in data: Data, from range: Range<Int>) -> Range<Int>? {
+        path.split(separator: "/").reduce(range) { inside, name in inside.flatMap { child(String(name), in: data, from: $0) } }
     }
 
     private static func number(_ data: Data, at offset: Int, bytes: Int) -> Int {

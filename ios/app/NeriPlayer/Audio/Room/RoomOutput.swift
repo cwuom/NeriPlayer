@@ -121,7 +121,7 @@ final class RoomOutput: LanOutput {
         guard !Task.isCancelled else { return nil }
         guard item.status == .readyToPlay else { return problem(with: item) }
         let (file, loader) = (file, loader)
-        let trim = await GuessedTrim.length(in: item.asset) { file?.statesDelay ?? loader?.statesDelay }
+        let trim = await GuessedTrim.length(in: item.asset) { file?.honorsDelay ?? loader?.honorsDelay }
         guard !Task.isCancelled else { return nil }
         self.trim = trim
         return await settle(at: positionMs) ? nil : item.status == .failed ? problem(with: item) : "LOCAL_TRANSFER"

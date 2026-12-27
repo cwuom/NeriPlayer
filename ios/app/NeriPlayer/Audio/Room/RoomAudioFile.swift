@@ -54,19 +54,19 @@ nonisolated final class RoomAudioFile: LanAudioFile, @unchecked Sendable {
         }
     }
 
-    /// 有没有写明开头那段空白有多长，看不出来时为空
-    var statesDelay: Bool? {
+    /// 系统会不会照文件写的长度去裁开头那段空白，看不出来时为空
+    var honorsDelay: Bool? {
         switch content {
-        case .file(let url): Self.statesDelay(url)
-        case .cached(let hold): Self.statesDelay(hold.url)
-        case .loading(let loader): loader.statesDelay
+        case .file(let url): Self.honorsDelay(url)
+        case .cached(let hold): Self.honorsDelay(hold.url)
+        case .loading(let loader): loader.honorsDelay
         }
     }
 
-    private static func statesDelay(_ url: URL) -> Bool? {
+    private static func honorsDelay(_ url: URL) -> Bool? {
         guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
-        return Mp4Header.statesDelay { offset, count in
+        return Mp4Header.honorsDelay { offset, count in
             guard (try? handle.seek(toOffset: UInt64(offset))) != nil else { return nil }
             return try? handle.read(upToCount: count)
         }

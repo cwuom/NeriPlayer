@@ -594,9 +594,9 @@ If the requested position is $P = 83.000$ s while the first PCM frame lies at $A
 MP3 and AAC encoders add a short blank section before the recording, from a few hundred to more than two thousand samples. Some files state its length and some do not, and the platforms treat it differently, so the same position in seconds can refer to different sound:
 
 - Media3 removes a stated blank only when the output is newly opened, not after a direct seek. It removes nothing if the length is not stated.
-- AVFoundation always removes a stated blank. For AAC without a stated length it removes 2112 samples by convention (47.9 ms at 44.1 kHz, 95.8 ms for HE-AAC). For fragmented MP4 it follows this convention even if the length is stated. The AAC of YouTube and Bilibili belongs to this group.
+- AVFoundation always removes a stated blank. For AAC it accepts only two forms: `elst` together with an `sbgp` sample group, and `iTunSMPB` in a file that has no `elst` and is not fragmented. In all other cases it removes 2112 samples by convention (47.9 ms at 44.1 kHz, 95.8 ms for HE-AAC); if there is an `elst`, the length in it is removed in addition. The AAC of YouTube and Bilibili belongs to this group.
 
-A room uses one rule: if the file states the blank, positions count from the beginning of the recording itself; otherwise they count from the first decoded sample. On Android, Media3 is kept from trimming and all times are moved forward by the stated length, so that opening and seeking agree. On iOS, the length actually removed by the system is read and added back only if the file does not state it.
+A room uses one rule: if the file states the blank, positions count from the beginning of the recording itself; otherwise they count from the first decoded sample. On Android, Media3 is kept from trimming and all times are moved forward by the stated length, so that opening and seeking agree; the padding at the end is still removed by Media3. On iOS, the length actually removed by the system is read and added back only if it was removed by convention. What `elst` removed in addition is not added back, which gives the same result as Android. If this cannot be determined, nothing is changed.
 
 The table was measured with test audio that contains one pulse every 0.5 s. The values are the deviation of the pulses from the agreed time in ms; positive means late. The Android columns come from the room engine on an Android 16 emulator, converted with AudioTrack timestamps. The iOS columns come from AVPlayer on macOS. Neither includes a loudspeaker.
 
@@ -607,8 +607,9 @@ The table was measured with test audio that contains one pulse every 0.5 s. The 
 | M4A, stated in `elst` | 0 / +23.2 | 0 | 0 | 0 |
 | M4A, stated in `iTunSMPB` | 0 / +47.9 | 0 | 0 | 0 |
 | M4A, not stated | +23.2 / +23.2 | +23.2 | −24.7 | +23.2 |
+| M4A, stated in `elst` without `sbgp` | 0 / not measured | 0 | −47.9 | 0 |
 | Fragmented M4A, not stated | +23.2 / +23.2 | +23.2 | −24.7 | +23.2 |
-| Fragmented M4A, stated in `elst` | 0 / 0 | 0 | −47.9 | 0 |
+| Fragmented M4A, stated in `elst` without `sbgp` | 0 / 0 | 0 | −47.9 | 0 |
 | Fragmented HE-AAC, not stated | +95.8 / not measured | +95.8 | 0 | +95.8 |
 | FLAC | 0 / 0 | 0 | 0 | 0 |
 

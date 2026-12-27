@@ -45,7 +45,8 @@ class LanRecordingTimelineSinkTest {
         sink.configure(pcm(delay = 1_024, padding = 500), 0, null)
 
         assertEquals(0, received.format?.encoderDelay)
-        assertEquals(0, received.format?.encoderPadding)
+        // 结尾多出来的仍由 Media3 裁掉
+        assertEquals(500, received.format?.encoderPadding)
         assertTrue(sink.handleBuffer(block, 0, 1))
         // 直接跳转以后也一样，不会只有新开时才对
         sink.flush()

@@ -39,13 +39,13 @@ struct GuessedTrimTests {
         return url
     }
 
-    private nonisolated static func isStated(_ data: Data) -> Bool? {
-        Mp4Header.statesDelay { offset, count in Int(offset) + count <= data.count ? data.subdata(in: Int(offset)..<Int(offset) + count) : nil }
+    private nonisolated static func honors(_ data: Data) -> Bool? {
+        Mp4Header.honorsDelay { offset, count in Int(offset) + count <= data.count ? data.subdata(in: Int(offset)..<Int(offset) + count) : nil }
     }
 
     private func trim(_ url: URL) async throws -> Double {
         let data = try Data(contentsOf: url)
-        return await GuessedTrim.length(in: AVURLAsset(url: url)) { Self.isStated(data) }.seconds * 44_100
+        return await GuessedTrim.length(in: AVURLAsset(url: url)) { Self.honors(data) }.seconds * 44_100
     }
 
     @Test func onlyAacWithoutANoteIsCutByGuessing() async throws {
@@ -60,44 +60,54 @@ struct GuessedTrimTests {
         #expect(await GuessedTrim.length(in: AVURLAsset(url: fragments)) { nil } == .zero)
     }
 
-    @Test(arguments: [(1_024, false, true), (1_024, true, true), (0, false, false), (0, true, false), (-1, false, false), (-1, true, false)])
-    func readsTheNote(from: Int, isLong: Bool, isStated: Bool) {
-        let width = isLong ? 8 : 4
-        let list = box("elst", Data([isLong ? 1 : 0, 0, 0, 0]) + big(1, 4) + big(90_000, width) + big(from, width) + big(0x10000, 4))
-        let edits = box("edts", list), track = box("trak", edits + media("soun")), picture = box("trak", edits + media("vide"))
-        let sound = box("mdat", Data(count: 5_000))
-        // 目录在前在后都要找得到
-        #expect(Self.isStated(box("ftyp", Data(count: 12)) + box("moov", track) + sound) == isStated)
-        #expect(Self.isStated(box("ftyp", Data(count: 12)) + sound + box("moov", track)) == isStated)
+    private enum Mark: String { case edits, group, smpb, mvex, groupInPieces }
+
+    /// 每种写法系统认不认，都是拿真的文件试出来的
+    @Test(arguments: [
+        ("edits group", true), ("edits", false), ("edits smpb", false), ("group", false), ("smpb", true), ("", false),
+        ("mvex edits group", true), ("mvex edits groupInPieces", true), ("mvex edits", false), ("mvex groupInPieces", false), ("mvex smpb", false)
+    ])
+    func knowsWhenTheSystemFollowsTheFile(marks: String, isHonored: Bool) {
+        let marks = Set(marks.split(separator: " ").compactMap { Mark(rawValue: String($0)) })
+        let edits = box("edts", box("elst", Data(count: 20))), group = box("sbgp", Data(count: 20))
+        func track(_ kind: String, _ marks: Set<Mark>) -> Data {
+            box("trak", (marks.contains(.edits) ? edits : Data()) + media(kind, marks.contains(.group) ? group : Data()))
+        }
+        let rest = (marks.contains(.smpb) ? box("udta", Data("iTunSMPB".utf8)) : Data()) + (marks.contains(.mvex) ? box("mvex", Data(count: 8)) : Data())
+        let start = box("ftyp", Data(count: 12)), movie = track("soun", marks) + rest, sound = box("mdat", Data(count: 5_000))
+        let pieces = box("sidx", Data(count: 40)) + box("moof", marks.contains(.groupInPieces) ? group : Data(count: 20)) + sound
+        #expect(Self.honors(start + box("moov", movie) + pieces) == isHonored)
         // 长度也可以用 8 字节写
-        #expect(Self.isStated(box("ftyp", Data(count: 12)) + big(1, 4) + Data("moov".utf8) + big(track.count + 16, 8) + track + sound) == isStated)
-        // 画面那一轨写的不算
-        #expect(Self.isStated(box("ftyp", Data(count: 12)) + box("moov", picture + track) + sound) == isStated)
-        #expect(Self.isStated(box("ftyp", Data(count: 12)) + box("moov", picture + box("trak", media("soun"))) + sound) == false)
-        // 分段的写了也不算
-        #expect(Self.isStated(box("ftyp", Data(count: 12)) + box("moov", track + box("mvex", Data(count: 8))) + sound) == false)
+        #expect(Self.honors(start + big(1, 4) + Data("moov".utf8) + big(movie.count + 16, 8) + movie + pieces) == isHonored)
+        // 画面那一轨写了什么都不算
+        #expect(Self.honors(start + box("moov", track("vide", [.edits, .group]) + movie) + pieces) == isHonored)
+        // 目录也可以在最后，分段的除外
+        if !marks.contains(.mvex) { #expect(Self.honors(start + sound + box("moov", movie)) == isHonored) }
     }
 
     @Test func saysSoWhenItCannotTell() {
         let start = box("ftyp", Data(count: 12)), movie = box("moov", box("trak", media("soun")))
         // 裸的 AAC 没有地方写，前面带着歌曲信息的也一样
-        #expect(Self.isStated(Data([0xFF, 0xF1, 0x50, 0x80]) + Data(count: 500)) == false)
-        #expect(Self.isStated(Data("ID3".utf8) + Data(count: 500)) == false)
-        #expect(Self.isStated(start + movie) == false)
-        // 目录没有、读不到或者只有一半
-        #expect(Self.isStated(start + box("mdat", Data(count: 5_000))) == nil)
-        #expect(Mp4Header.statesDelay { _, _ in nil } == nil)
-        #expect(Self.isStated((start + movie).dropLast()) == nil)
+        #expect(Self.honors(Data([0xFF, 0xF1, 0x50, 0x80]) + Data(count: 500)) == false)
+        #expect(Self.honors(Data("ID3".utf8) + Data(count: 500)) == false)
+        #expect(Self.honors(start + movie) == false)
+        // 目录没有、读不到、只有一半，或者里面没有声音
+        #expect(Self.honors(start + box("mdat", Data(count: 5_000))) == nil)
+        #expect(Mp4Header.honorsDelay { _, _ in nil } == nil)
+        #expect(Self.honors((start + movie).dropLast()) == nil)
+        #expect(Self.honors(start + box("moov", box("trak", media("vide")))) == nil)
         // 坏文件里写着离谱的长度不能崩，塞满空盒子的也不能一直读下去
-        #expect(Self.isStated(start + big(1, 4) + Data("free".utf8) + big(.max, 8) + Data(count: 100)) == nil)
+        #expect(Self.honors(start + big(1, 4) + Data("free".utf8) + big(.max, 8) + Data(count: 100)) == nil)
         var reads = 0
-        #expect(Mp4Header.statesDelay { _, _ in reads += 1; return self.box("free", Data(count: 8)) } == nil)
+        #expect(Mp4Header.honorsDelay { _, _ in reads += 1; return self.box("free", Data(count: 8)) } == nil)
         #expect(reads < 100)
     }
 
     private func big(_ value: Int, _ bytes: Int) -> Data { withUnsafeBytes(of: Int64(value).bigEndian) { Data($0.suffix(bytes)) } }
     private func box(_ name: String, _ body: Data) -> Data { big(body.count + 8, 4) + Data(name.utf8) + body }
-    private func media(_ kind: String) -> Data { box("mdia", box("hdlr", Data(count: 8) + Data(kind.utf8) + Data(count: 13))) }
+    private func media(_ kind: String, _ table: Data = Data()) -> Data {
+        box("mdia", box("hdlr", Data(count: 8) + Data(kind.utf8) + Data(count: 13)) + box("minf", box("stbl", table)))
+    }
 }
 
 /// 真的按约好的时刻放本地生成的小文件，全程静音
