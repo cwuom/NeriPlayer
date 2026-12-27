@@ -12,9 +12,9 @@ nonisolated enum PlaybackCommand: String, AppEnum {
 
 /// 命令都在应用进程里执行，应用启动时接上
 enum PlaybackCenter {
-    static var handler: (@MainActor (PlaybackCommand) async -> Void)?
+    static var handler: (@MainActor (PlaybackCommand, _ song: String?) async -> Void)?
 
-    static func run(_ command: PlaybackCommand) async { await handler?(command) }
+    static func run(_ command: PlaybackCommand, song: String? = nil) async { await handler?(command, song) }
 }
 
 /// 按下小组件上的按钮。系统会在后台拉起应用来执行，不会跳到应用里
@@ -23,12 +23,17 @@ struct PlaybackCommandIntent: AudioPlaybackIntent {
     static let isDiscoverable = false
 
     @Parameter(title: "操作") var command: PlaybackCommand
+    /// 按下时上面显示的是哪首歌
+    @Parameter(title: "歌曲") var song: String?
 
     init() {}
-    init(_ command: PlaybackCommand) { self.command = command }
+    init(_ command: PlaybackCommand, song: String? = nil) {
+        self.command = command
+        self.song = song
+    }
 
     func perform() async throws -> some IntentResult {
-        await PlaybackCenter.run(command)
+        await PlaybackCenter.run(command, song: song)
         return .result()
     }
 }

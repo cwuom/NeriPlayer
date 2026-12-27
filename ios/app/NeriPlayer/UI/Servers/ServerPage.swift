@@ -49,6 +49,7 @@ struct ServerPage: View {
             options
             PagedContent(id: key, zoom: zoom, emptyText: tab.emptyText) { page, _ in try await load(page) }
         }
+        .buildsRowMenusAtRest()
         .navigationTitle(name)
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
