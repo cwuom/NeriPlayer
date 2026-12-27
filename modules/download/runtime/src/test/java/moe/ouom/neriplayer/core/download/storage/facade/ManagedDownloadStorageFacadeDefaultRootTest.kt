@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.storage.facade
 
 import android.content.Context
+import androidx.documentfile.provider.DocumentFile
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
@@ -11,6 +12,8 @@ import moe.ouom.neriplayer.core.download.MigrationResult
 import moe.ouom.neriplayer.core.download.StartupRecoveryResult
 import moe.ouom.neriplayer.core.download.storage.backend.ManagedTemporaryWriteCleanupResult
 import moe.ouom.neriplayer.core.download.storage.backend.ManagedTemporaryWriteCleanupSkipReason
+import moe.ouom.neriplayer.core.download.storage.backend.PieDocumentsProvider
+import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootProbeResult
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootResolver
 import moe.ouom.neriplayer.data.model.SongItem
@@ -48,6 +51,72 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
         storage.settingsForTest().updateDirectoryUri(null)
         storage.directoryAccessForTest().clearTreeDirectoryCache()
         storage.snapshotPublicationForTest().invalidateSnapshotCache()
+    }
+
+    @Test
+    fun `migration preserves unrelated files on both roots across repeated preflight`() = runTest {
+        val card = PieDocumentsProvider.insert(File(context.cacheDir, "card"))
+        val fileRoot = ManagedDownloadRootHandle.FileRoot(rootDir)
+        val treeRoot = ManagedDownloadRootHandle.TreeRoot(requireNotNull(DocumentFile.fromTreeUri(context, card.tree)))
+        val scan = storage.migrationScanForTest()
+        for ((root, dir) in listOf(fileRoot to rootDir, treeRoot to card.file(""))) {
+            val mixed = File(dir, ".tmp").apply { mkdirs() }
+            val numbered = File(dir, ".tmp (1)").apply { mkdirs() }
+            val owned = File(dir, ".tmp (2)").apply { mkdirs() }
+            val recording = File(mixed, "recording.m4a").apply { writeText("keep") }
+            val lookalike = File(mixed, "draft.mp3.npdl_pending.notes").apply { writeText("notes") }
+            val nested = File(numbered, "folder.mp3.npmeta.pending.json").apply { mkdirs() }
+            val nestedAudio = File(nested, "song.mp3.npdl_pending.7").apply { writeText("nested") }
+            val legacy = File(mixed, "song.mp3.npdl_pending.7").apply { writeText("old") }
+            val metadata = File(numbered, "song.mp3.npmeta.pending (1).json").apply { writeText("{}") }
+            File(owned, "song.mp3.npdl_pending.123e4567-e89b-12d3-a456-426614174000 (1).pending").writeText("new")
+            File(owned, ".npdl_tmp_v2_0123456789abcdef_0123456789abcdef.pending.json").writeText("tmp")
+            File(owned, ".npdl_tmp_v2_0123456789abcdef_0123456789abcdef (1).pending").writeText("tmp")
+
+            scan.requireMigrationSourceHasNoPendingArtifacts(context, root)
+            assertFalse(legacy.exists())
+            assertFalse(metadata.exists())
+            assertFalse(owned.exists())
+            storage.directoryAccessForTest().clearTreeDirectoryCache()
+            assertTrue(scan.discardMigrationTemporaryDirectory(context, root))
+            assertTrue(scan.listMigrationSourceFiles(context, root).none { it.entry.name == recording.name })
+            val target = scan.buildMigrationTargetIndex(context, root).rootEntriesByName
+            assertFalse(target.containsKey(recording.name))
+            assertFalse(target.containsKey(mixed.name))
+            assertFalse(target.containsKey(numbered.name))
+            assertEquals("keep", recording.readText())
+            assertEquals("notes", lookalike.readText())
+            assertEquals("nested", nestedAudio.readText())
+        }
+        val pending = storage.scanPendingDownloadArtifacts(context, useDefaultRootWhenDirectoryUriMissing = true)
+        assertTrue(pending.isComplete)
+        assertEquals(0, pending.migrationBlockingArtifactCount)
+        val audio = storage.scanPendingAudioWrites(context, forceRefresh = true, useDefaultRootWhenDirectoryUriMissing = true)
+        assertTrue(audio.isComplete)
+        assertTrue(audio.entries.isEmpty())
+
+        val live = File(rootDir, ".tmp/live.mp3.npdl_pending.9").apply { writeText("pending") }
+        val snapshot = storage.buildDownloadLibrarySnapshot(
+            context, forceRefresh = true, includeMetadataLessAudioForLegacyUpgrade = true
+        )
+        assertEquals(listOf(live.name), snapshot.pendingAudioEntries.map { it.name })
+    }
+
+    @Test
+    fun `migration rechecks a SAF temporary directory after deleting the last pending file`() {
+        val card = PieDocumentsProvider.insert(File(context.cacheDir, "card"))
+        val tree = ManagedDownloadRootHandle.TreeRoot(requireNotNull(DocumentFile.fromTreeUri(context, card.tree)))
+        val directory = card.file(".tmp").apply { mkdirs() }
+        val pending = File(directory, "song.mp3.npdl_pending.7").apply { writeText("pending") }
+        val recording = File(directory, "recording.m4a")
+        card.afterDelete = { file ->
+            if (file == pending) recording.writeText("keep")
+        }
+
+        assertTrue(storage.migrationScanForTest().discardMigrationTemporaryDirectory(context, tree))
+
+        assertFalse(pending.exists())
+        assertEquals("keep", recording.readText())
     }
 
     @Test

@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.core.download.storage.operation
 
 import android.content.Context
+import android.net.Uri
 import java.io.File
 import java.io.IOException
+import java.nio.file.Files
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -11,6 +13,8 @@ import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.DOWNLOAD_TEMPORARY_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.MANAGED_DOWNLOAD_STORAGE_TAG as TAG
 import moe.ouom.neriplayer.core.download.storage.audioExtensions
+import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
+import moe.ouom.neriplayer.core.download.storage.backend.ManagedTemporaryWriteArtifacts
 import moe.ouom.neriplayer.core.download.storage.backend.TrustedManagedRef
 import moe.ouom.neriplayer.core.download.storage.facade.*
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationEntryCollector
@@ -34,9 +38,30 @@ import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRe
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
+import moe.ouom.neriplayer.core.download.storage.tree.query.ManagedDownloadTreeChildQuery
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
 import moe.ouom.neriplayer.data.model.download.storage.StorageReference
+
+private val pendingAudioSuffix = Regex(
+    """\.[1-9][0-9]*|\.[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\.pending"""
+)
+private val providerOrdinal = Regex(""" \([1-9][0-9]*\)(?=$|\.[^.]+$)""")
+
+// 恢复时兼容的任意短 token 不能作为共享目录里的删除凭据
+internal fun isManagedTemporaryFileName(name: String): Boolean {
+    val original = name.replace(providerOrdinal, "")
+    if (ManagedTemporaryWriteArtifacts.managedWriteToken(original) != null) return true
+    val audio = ManagedDownloadTreeNaming.metadataAudioName(name)
+    if (audio != null && audio.substringAfterLast('.', "").lowercase() in audioExtensions &&
+        ManagedDownloadTreeNaming.isPendingMetadataName(name, audio)
+    ) return true
+    val marker = original.lastIndexOf(PENDING_AUDIO_WRITE_MARKER)
+    if (marker <= 0) return false
+    val extension = original.substring(0, marker).substringAfterLast('.', "").lowercase()
+    return extension in audioExtensions &&
+        pendingAudioSuffix.matches(original.substring(marker + PENDING_AUDIO_WRITE_MARKER.length))
+}
 
 internal class ManagedDownloadStorageMigrationScan(
     private val treeChildRegistry: ManagedDownloadTreeChildRegistry,
@@ -162,91 +187,90 @@ internal class ManagedDownloadStorageMigrationScan(
         root: RootHandle
     ): Boolean {
         val deletedReferences = linkedSetOf<String>()
-        when (root) {
-            is RootHandle.FileRoot -> {
-                val children = root.dir.listFiles()
-                    ?: throw ManagedDownloadMigrationException.transient(
-                        "迁移前无法检查源目录临时文件"
-                    )
-                children
-                    .asSequence()
-                    .filter(File::isDirectory)
-                    .filter { directory ->
-                        ManagedDownloadTreeNaming.matchesManagedSubdirectoryName(
-                            directory.name,
-                            DOWNLOAD_TEMPORARY_DIR_NAME
-                        )
+        try {
+            when (root) {
+                is RootHandle.FileRoot -> {
+                    val children = root.dir.listFiles()
+                        ?: throw ManagedDownloadMigrationException.transient("迁移前无法检查临时目录")
+                    for (directory in children) {
+                        if (!isTemporaryDirectoryName(directory.name) ||
+                            Files.isSymbolicLink(directory.toPath()) || !directory.isDirectory
+                        ) continue
+                        cleanTemporaryFiles(directory, deletedReferences)
                     }
-                    .forEach { directory ->
-                        if (!directory.deleteRecursively() && directory.exists()) {
-                            throw ManagedDownloadMigrationException.transient(
-                                "迁移前无法删除源目录 .tmp"
-                            )
-                        }
-                        deletedReferences += directory.absolutePath
-                    }
-            }
-
-            is RootHandle.TreeRoot -> {
-                val refresh = treeChildRegistry.refreshTreeChildrenWithStatus(
-                    context = context,
-                    parent = root.tree
-                )
-                if (!refresh.isComplete) {
-                    throw ManagedDownloadMigrationException.transient(
-                        "迁移前源目录枚举不完整，暂缓处理临时文件"
-                    )
                 }
-                refresh.children
-                    .asSequence()
-                    .filter(QueriedTreeChild::isDirectory)
-                    .filter { child ->
-                        ManagedDownloadTreeNaming.matchesManagedSubdirectoryName(
-                            child.name,
-                            DOWNLOAD_TEMPORARY_DIR_NAME
-                        )
-                    }
-                    .forEach { child ->
-                        val directory = treeChildRegistry.toDocumentFile(
-                            context,
-                            root.tree,
-                            child
-                        ) ?: throw ManagedDownloadMigrationException.transient(
-                            "迁移前无法读取源目录 .tmp"
-                        )
-                        when (
-                            deletion.deleteTrustedReference(
-                                context,
-                                TrustedManagedRef(
-                                    reference = StorageReference.SafRef(directory.uri),
-                                    externalReference = directory.uri.toString()
-                                )
-                            )
-                        ) {
-                            StorageMutationResult.Deleted,
-                            StorageMutationResult.Missing -> {
-                                deletedReferences += directory.uri.toString()
-                            }
-                            StorageMutationResult.OutOfScope,
-                            StorageMutationResult.PermissionLost,
-                            is StorageMutationResult.ProviderFailure,
-                            is StorageMutationResult.Unsupported -> {
-                                throw ManagedDownloadMigrationException.transient(
-                                    "迁移前无法删除源目录 .tmp"
-                                )
-                            }
+                is RootHandle.TreeRoot -> {
+                    val refresh = treeChildRegistry.refreshTreeChildrenWithStatus(context, root.tree)
+                    requireCompleteMigrationDirectoryScan(root, refresh.isComplete)
+                    for (child in refresh.children) {
+                        if (child.isDirectory && isTemporaryDirectoryName(child.name)) {
+                            cleanTemporaryDocuments(context, root, child, deletedReferences)
                         }
                     }
+                }
             }
+        } finally {
+            deletion.forgetDeletedReferencesFromCaches(deletedReferences)
         }
-        deletion.forgetDeletedReferencesFromCaches(deletedReferences)
         if (deletedReferences.isNotEmpty()) {
-            NPLogger.i(
-                TAG,
-                "迁移前已整体删除 .tmp 目录: count=${deletedReferences.size}"
-            )
+            NPLogger.i(TAG, "迁移前清理下载临时条目: count=${deletedReferences.size}")
         }
         return true
+    }
+
+    private fun isTemporaryDirectoryName(name: String): Boolean =
+        ManagedDownloadTreeNaming.matchesManagedSubdirectoryName(name, DOWNLOAD_TEMPORARY_DIR_NAME)
+
+    private fun cleanTemporaryFiles(directory: File, deleted: MutableSet<String>) {
+        val files = directory.listFiles()
+            ?: throw ManagedDownloadMigrationException.transient("迁移前无法枚举 .tmp")
+        for (file in files) {
+            if (!isManagedTemporaryFileName(file.name) || Files.isSymbolicLink(file.toPath()) || !file.isFile) continue
+            if (!file.delete() && file.exists()) {
+                throw ManagedDownloadMigrationException.transient("迁移前无法删除下载临时文件")
+            }
+            deleted += file.absolutePath
+        }
+        if (directory.list()?.isEmpty() == true && directory.delete()) {
+            deleted += directory.absolutePath
+        }
+    }
+
+    private fun cleanTemporaryDocuments(
+        context: Context,
+        root: RootHandle.TreeRoot,
+        child: QueriedTreeChild,
+        deleted: MutableSet<String>
+    ) {
+        val directory = treeChildRegistry.toDocumentFile(context, root.tree, child)
+            ?: throw ManagedDownloadMigrationException.transient("迁移前无法读取 .tmp")
+        val listing = ManagedDownloadTreeChildQuery.queryChildrenApart(context, directory)
+        if (listing == null || !listing.isComplete) {
+            throw ManagedDownloadMigrationException.transient("迁移前无法完整枚举 .tmp")
+        }
+        if (listing.hasUnidentifiedChildren) return
+        var retained = false
+        for (file in listing.children) {
+            if (!file.isDirectory && isManagedTemporaryFileName(file.name)) {
+                deleteTemporaryDocument(context, file.documentUri, deleted)
+            } else {
+                retained = true
+            }
+        }
+        if (retained) return
+        // SAF 删除目录会递归删除子项，必须在删除文件后独立确认目录为空
+        val remaining = ManagedDownloadTreeChildQuery.queryChildrenApart(context, directory)
+        if (remaining == null || !remaining.isComplete || remaining.hasUnidentifiedChildren || remaining.children.isNotEmpty()) return
+        // 空目录只删除一次，重试时提供方可能已经复用了这个路径
+        if (directory.delete()) deleted += directory.uri.toString()
+    }
+
+    private fun deleteTemporaryDocument(context: Context, uri: Uri, deleted: MutableSet<String>) {
+        val reference = TrustedManagedRef(reference = StorageReference.SafRef(uri), externalReference = uri.toString())
+        when (deletion.deleteTrustedReference(context, reference)) {
+            StorageMutationResult.Deleted, StorageMutationResult.Missing -> deleted += uri.toString()
+            else -> throw ManagedDownloadMigrationException.transient("迁移前无法删除下载临时条目")
+        }
     }
 
     internal fun buildMigrationTargetIndex(
@@ -293,7 +317,7 @@ internal class ManagedDownloadStorageMigrationScan(
             }.toMap()
         }
         return ManagedDownloadMigrationTargetIndexBuilder.build(
-            rootEntries = refresh.rootEntries,
+            rootEntries = refresh.rootEntries.filterNot { it.isDirectory && isTemporaryDirectoryName(it.name) },
             coverEntries = refresh.coverEntries,
             lyricEntries = refresh.lyricEntries,
             parsedMetadataByAudioName = parsedMetadataByAudioName

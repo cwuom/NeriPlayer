@@ -23,7 +23,8 @@ internal object ManagedDownloadTreeChildQuery {
     internal data class QueryResult(
         val children: List<QueriedTreeChild>,
         val state: State,
-        val failure: Throwable? = null
+        val failure: Throwable? = null,
+        val hasUnidentifiedChildren: Boolean = false
     ) {
         val isComplete: Boolean
             get() = state == State.COMPLETE
@@ -111,11 +112,16 @@ internal object ManagedDownloadTreeChildQuery {
                 if (idIndex < 0 || nameIndex < 0 || mimeTypeIndex < 0) {
                     throw UnsupportedOperationException("DocumentsProvider omitted required child columns")
                 }
+                var hasUnidentifiedChildren = false
                 val children = buildList {
                     while (cursor.moveToNext()) {
-                        val childDocumentId = cursor.getString(idIndex) ?: continue
-                        val childName = cursor.getString(nameIndex) ?: continue
+                        val childDocumentId = cursor.getString(idIndex)
+                        val childName = cursor.getString(nameIndex)
                         val childMimeType = cursor.getString(mimeTypeIndex).orEmpty()
+                        if (childDocumentId.isNullOrBlank() || childName.isNullOrBlank() || childMimeType.isBlank()) {
+                            hasUnidentifiedChildren = true
+                        }
+                        if (childDocumentId == null || childName == null) continue
                         val childUri = DocumentsContract.buildDocumentUriUsingTree(parentUri, childDocumentId)
                         add(
                             QueriedTreeChild(
@@ -142,6 +148,7 @@ internal object ManagedDownloadTreeChildQuery {
                 if (!providerError.isNullOrBlank()) NPLogger.w(TAG, "DocumentsProvider 报告目录错误: $providerError")
                 QueryResult(
                     children = children,
+                    hasUnidentifiedChildren = hasUnidentifiedChildren,
                     state = when {
                         loading -> State.LOADING
                         !providerError.isNullOrBlank() -> State.PROVIDER_ERROR
