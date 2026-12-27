@@ -64,7 +64,7 @@ class InstrumentationReportsTest(unittest.TestCase):
 
     def test_accepts_complete_disjoint_test_routes(self):
         inventory = verification.validate_reports(self.root)
-        self.assertEqual(len(inventory["app"]), 12)
+        self.assertEqual(len(inventory["app"]), 15)
         self.assertEqual(len(inventory["libraries"]), 5)
 
     def test_registered_routes_cover_all_repository_libraries_with_instrumentation_sources(self):
@@ -121,7 +121,7 @@ class InstrumentationReportsTest(unittest.TestCase):
                    result_text="org.junit.internal.AssumptionViolatedException: got: <false>, expected: is <true>\n\tat org.junit.Assume.assumeTrue(Assume.java:50)")
         inventory = verification.validate_reports(self.root)
         self.assertEqual(inventory["skipped"], {"ExampleTest#case0", "modules/local:modules/local.Test#libraryCase"})
-        self.assertEqual(len(inventory["app"]), 12)
+        self.assertEqual(len(inventory["app"]), 15)
         self.assertEqual(len(inventory["libraries"]), 5)
 
     def test_explicit_assumption_type_is_authoritative(self):

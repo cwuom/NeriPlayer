@@ -50,6 +50,8 @@ permissions:
 
 env:
   GRADLE_OPTS: -Dorg.gradle.caching=true
+  # gradle.properties 里的参数让 JVM 只做快速编译，适合本机短任务；Lint 和发布构建要跑十几分钟，完整优化更快
+  CI_GRADLE_JVMARGS: -Xmx5g -XX:+UseParallelGC -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -420,7 +422,7 @@ jobs:
       - name: Run lint
         run: >-
           python3 -B .github/scripts/retry_on_network_failure.py --log build/ci/lint.log --
-          ./gradlew --continue verifyLint --warning-mode all --stacktrace
+          ./gradlew --continue verifyLint --parallel "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS" --warning-mode all --stacktrace
 
       - name: List all failures
         if: ${{ !cancelled() }}
@@ -973,7 +975,7 @@ jobs:
         if: env.NERI_SIGNING_MODE == 'unsigned'
         run: >-
           python3 -B .github/scripts/retry_on_network_failure.py --
-          ./gradlew :app:assembleRelease -PallowUnsignedRelease=true --warning-mode all --stacktrace
+          ./gradlew :app:assembleRelease -PallowUnsignedRelease=true "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS" --warning-mode all --stacktrace
 
       - name: Build signed Release for master
         if: env.NERI_SIGNING_MODE == 'signed'
@@ -984,7 +986,7 @@ jobs:
           ORG_GRADLE_PROJECT_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >-
           python3 -B .github/scripts/retry_on_network_failure.py --
-          ./gradlew :app:assembleRelease --warning-mode all --stacktrace
+          ./gradlew :app:assembleRelease "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS" --warning-mode all --stacktrace
 
       - name: Verify and stage Release artifacts
         run: >-
