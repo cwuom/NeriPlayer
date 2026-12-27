@@ -16,6 +16,13 @@ from quality_config import load_list
 CLASS_OWNER = re.compile(r"^\s*this_class:.*//\s+(\S+)$")
 MEMBER = re.compile(r"^\s*#\d+\s+=\s+(Fieldref|Methodref|InterfaceMethodref)\s+.*//\s+(\S+)$")
 EDGE = re.compile(r"^\s+(\S+)\s+->\s+(\S+)\s+.+$")
+# 编译器自己加进字节码的类，源码里没有写，也带不来平台或播放器的代码，所以每个域都放行
+COMPILER_HELPERS = frozenset({
+    "kotlin.coroutines.jvm.internal.TailCallAsyncStackTraceEntryKt",  # Kotlin 2.5 记录协程尾调用的位置
+    "kotlin.internal.ThrowNoWhenBranchMatchedExceptionKt",  # Kotlin 2.5 里列全了的 when 的兜底分支，下面两个也是
+    "kotlin.KotlinNothingValueException",
+    "java.lang.Void",
+})
 
 
 def domain_entries(domain):
@@ -146,7 +153,7 @@ def check_class_dependencies(output, selected):
         seen.add(owner)
         edges.add((owner, dependency))
         domain = selected[owner]
-        if dependency in selected and selected[dependency] is domain:
+        if dependency in COMPILER_HELPERS or dependency in selected and selected[dependency] is domain:
             continue
         if dependency in domain["bridges"] or dependency in domain["descriptor_only"]:
             continue
