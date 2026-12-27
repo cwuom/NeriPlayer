@@ -39,10 +39,22 @@ class LanPrerollMediaAnchorTest {
         assertEquals(36.666, negativeNudge.firstMusicMs - negativeNudge.originMs, .000_001)
     }
 
-    @Test fun missingNegativeOrEarlierMediaAnchorsAreRejected() {
+    @Test fun theBlankLeadOfAFileStartsBeforeTheRequestedPosition() {
+        // 1024 个采样的空白，44.1 kHz 下是 23.22 毫秒
+        val anchor = checkNotNull(LanPrerollMediaAnchor.create(1_670_000, 1_646_780))
+        val start = checkNotNull(anchor.atOrigin(5_000.0, 4_000.0))
+
+        assertEquals(5_000.0, start.originMs, 0.0)
+        assertEquals(4_976.78, start.firstMusicMs, .000_001)
+        // 提前量要按真正先响的那一刻算
+        assertNull(anchor.atOrigin(4_100.0, 4_000.0))
+        assertEquals(4_100.0, checkNotNull(anchor.atOrigin(4_123.22, 4_000.0)).firstMusicMs, .000_001)
+    }
+
+    @Test fun missingNegativeOrFarEarlierMediaAnchorsAreRejected() {
         assertNull(LanPrerollMediaAnchor.create(0, null))
         assertNull(LanPrerollMediaAnchor.create(-1, 0))
-        assertNull(LanPrerollMediaAnchor.create(1_670_000, 1_669_999))
+        assertNull(LanPrerollMediaAnchor.create(1_670_000, 1_670_000 - LanPrerollMediaAnchor.MAX_EARLY_US - 1))
         assertNull(LanPrerollMediaAnchor.create(0, Long.MIN_VALUE))
     }
 
