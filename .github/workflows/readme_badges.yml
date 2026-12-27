@@ -48,11 +48,11 @@ jobs:
       - name: Publish to the badges branch
         shell: bash
         run: |
+          remote="https://github.com/$REPO.git"
           cd "$RUNNER_TEMP/badges"
           git init --quiet --initial-branch=badges
           git add .
-          published="$(gh api "repos/$REPO/commits/badges" --jq .commit.tree.sha || true)"
-          if [ "$(git write-tree)" = "$published" ]; then
+          if git fetch --quiet --depth=1 "$remote" badges && git diff --cached --quiet FETCH_HEAD; then
             echo "The badges are up to date"
             exit 0
           fi
@@ -60,4 +60,4 @@ jobs:
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git commit --quiet --message 'Update the README badges'
           gh auth setup-git
-          git push --quiet --force "https://github.com/$REPO.git" badges
+          git push --quiet --force "$remote" badges
