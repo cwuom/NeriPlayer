@@ -115,17 +115,22 @@ def update_not_tried(release, commit, github):
     for run in runs:
         jobs = [job for job in json.loads(github("api", f"{actions}/runs/{run['id']}/jobs?per_page=100"))["jobs"]
                 if job["name"] == UPDATE_JOB]
-        # 还没跑到的检查会用当时最新的正式版
-        if run["status"] != "completed" and all(job["status"] != "completed" for job in jobs):
+        if run["status"] != "completed" and not jobs:
             return None
         for job in jobs:
             steps = {step["name"]: step for step in job.get("steps") or ()}
-            if steps.get(UPDATE_STEP, {}).get("conclusion") == "success" and PICK_STEP in steps:
-                picked.append(steps[PICK_STEP]["started_at"])
+            pick, tried, running = steps.get(PICK_STEP, {}), steps.get(UPDATE_STEP, {}), job["status"] != "completed"
+            # 还没选正式版的检查会用当时最新的；已经选好的，之后再发布的它就试不到了
+            if running and not pick.get("started_at"):
+                return None
+            # 还在跑的步骤没有结论；跑完还没有结论就是没试过
+            fine = (None, "success") if running else ("success",)
+            if pick.get("conclusion") in fine and tried.get("conclusion") in fine:
+                picked.append(pick["started_at"])
     if not picked:
         return "The checks of this commit did not try it."
     # 都是 UTC 的同一种写法，按文字就能比先后
-    return f"It was published after the checks of this commit ran ({max(picked)}); running Android CI again for this commit does the same." \
+    return f"It was published after the checks of this commit chose the last release ({max(picked)}); running Android CI again for this commit does the same." \
         if max(picked) < release["publishedAt"] else None
 
 

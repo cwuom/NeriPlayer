@@ -126,6 +126,14 @@ class DeviceRisksTest(unittest.TestCase):
                 ([("completed", [])], "2026-12-24T20:00:00Z", True),
                 ([], "2026-12-24T20:00:00Z", True),
                 ([("in_progress", [job("in_progress", (pick, None, None))])], "2026-12-25T09:00:00Z", False),
+                ([("in_progress", [job("in_progress", (pick, "success", "2026-12-25T08:00:00Z"), (update, None, "2026-12-25T08:01:00Z"))])],
+                 "2026-12-25T09:00:00Z", True),
+                ([("in_progress", [job("in_progress", (pick, "success", "2026-12-25T08:00:00Z"), (update, None, None))])],
+                 "2026-12-24T20:00:00Z", False),
+                ([("in_progress", [job("in_progress", (pick, None, "2026-12-25T08:00:00Z"))])], "2026-12-25T09:00:00Z", True),
+                ([("in_progress", [job("in_progress", (pick, "failure", "2026-12-25T08:00:00Z"))])], "2026-12-24T20:00:00Z", True),
+                ([("in_progress", [job("in_progress", (pick, "success", "2026-12-25T08:00:00Z"))]), ("queued", [])],
+                 "2026-12-25T09:00:00Z", False),
                 ([("in_progress", [])], "2026-12-25T09:00:00Z", False)):
             with self.subTest(runs=runs, published=published):
                 code, text = self.run_main("--update-check", published=published, runs=runs)
