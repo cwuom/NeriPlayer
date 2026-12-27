@@ -106,7 +106,7 @@ private fun LanSheet(dismiss: () -> Unit) {
     }
 }
 @Composable
-private fun JoinControls(manager: LanSessionManager) {
+private fun JoinControls(manager: LanSessionManager, error: String?) {
     var name by rememberSaveable { mutableStateOf(Build.MODEL.take(24)) }
     var address by rememberSaveable { mutableStateOf("") }
     var manual by rememberSaveable { mutableStateOf(false) }
@@ -126,10 +126,7 @@ private fun JoinControls(manager: LanSessionManager) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(CoreR.string.lan_nearby), style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f))
-            IconButton(onClick = {
-                manager.discovery.stop()
-                manager.discovery.discover { manager.reportError("DISCOVERY") }
-            }, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = { refreshNearby(manager, error) }, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Outlined.Refresh, contentDescription = stringResource(CoreR.string.action_refresh),
                     modifier = Modifier.size(20.dp))
             }
@@ -161,6 +158,14 @@ private fun JoinControls(manager: LanSessionManager) {
         }
     }
 }
+
+private fun refreshNearby(manager: LanSessionManager, error: String?) {
+    // 上次寻找失败的提示随刷新作废，仍然失败会重新报出
+    if (error == "DISCOVERY") manager.clearError()
+    manager.discovery.stop()
+    manager.discovery.discover { manager.reportError("DISCOVERY") }
+}
+
 @Composable
 private fun RoomControls(manager: LanSessionManager, state: LanSessionState, onDeviceVolume: () -> Unit) {
     val room = state.room
@@ -443,7 +448,7 @@ internal fun LanRoomPanelContent(manager: LanSessionManager, state: LanSessionSt
             if (showDevices) LanDeviceVolumes(manager, state)
             else if (state.active) RoomControls(manager, state) { deviceVolumes = true }
             else {
-                JoinControls(manager)
+                JoinControls(manager, state.error)
             }
         }
     }

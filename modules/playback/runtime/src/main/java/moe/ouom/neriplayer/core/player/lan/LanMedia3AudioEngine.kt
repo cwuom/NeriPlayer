@@ -94,6 +94,7 @@ internal class LanMedia3AudioEngine(
     private var reportedErrorGeneration = Long.MIN_VALUE
     private var sleepMuted = false
     private val stalls = LanAudioStallDiagnostics()
+    private val phaseLog = LanOutputPhaseLogGate()
     private var activeSource: String? = null
     private var reportedAudioFormat: Format? = null
     val mediaId: String? get() = player.currentMediaItem?.mediaId
@@ -195,19 +196,14 @@ internal class LanMedia3AudioEngine(
         }
     }
 
-    private var loggedGeneration: Long? = null
-    private var nextObservationLogMs = 0L
-
     private fun observeOutput() {
         val elapsed = now()
         timing.observe(generation, elapsed)
         if (committedOutputGeneration != generation) return
-        if (loggedGeneration == generation && elapsed < nextObservationLogMs) return
         val error = timing.errorMs
+        if (!phaseLog.due(generation, elapsed, hasValue = error != null)) return
         NPLogger.i(LOG_TAG, "stage=output-phase generation=$generation positionMs=${player.currentPosition} " +
             "phaseErrorMs=$error output=${timing.hardware.status} nudgeMs=$currentNudgeMs")
-        loggedGeneration = generation
-        nextObservationLogMs = elapsed + if (error == null) 2_000L else 10_000L
     }
 
     fun updateRoomClock(offsetMs: Double, elapsedMs: Long) = timing.updateClock(offsetMs, elapsedMs)

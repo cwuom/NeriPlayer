@@ -52,30 +52,6 @@ import org.robolectric.annotation.GraphicsMode
 @Config(sdk = [35], qualifiers = "zh-rCN-w412dp-h860dp-xhdpi")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class LanRoomPanelLayoutTest {
-    @Test fun refreshRestartsDiscoveryEvenWhenNoRoomsAreVisible() {
-        val manager = mock(LanSessionManager::class.java)
-        val discovery = mock(LanDiscovery::class.java)
-        `when`(manager.discovery).thenReturn(discovery)
-        `when`(discovery.nearby).thenReturn(MutableStateFlow(emptyList<LanDiscoveredRoom>()))
-        compose.setContent {
-            NeriTheme(false, false, false, "6750A4", uiStyle = UiStyle.Material, animateColors = false) {
-                Surface {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                        LanRoomPanelContent(manager, LanSessionState())
-                    }
-                }
-            }
-        }
-        val refresh = compose.onNodeWithContentDescription(compose.activity.getString(R.string.action_refresh))
-        refresh.performScrollTo().assertIsDisplayed()
-        capture(UiStyle.Material, false, "nearby")
-        refresh.performClick()
-        compose.runOnIdle {
-            val calls = mockingDetails(discovery).invocations.map { it.method.name }
-            assertEquals(listOf("stop", "discover"), calls.filter { it == "stop" || it == "discover" })
-        }
-    }
-
     @get:Rule val compose = createAndroidComposeRule<ComponentActivity>()
 
     @Test fun materialLightShowsWaitingDevicesAndKeepsAdvancedSettingsCollapsed() = verify(UiStyle.Material, false)
@@ -156,6 +132,39 @@ class LanRoomPanelLayoutTest {
         capture(style, dark, "playing")
         compose.onNodeWithText(app.getString(R.string.lan_advanced)).performScrollTo().performClick()
         compose.onNodeWithText(app.getString(R.string.lan_nudge)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun refreshRestartsDiscoveryEvenWhenNoRoomsAreVisible() =
+        assertEquals(listOf("stop", "discover"), callsAfterRefresh(LanSessionState()))
+
+    @Test fun refreshDropsTheNoticeOfAFailedSearch() =
+        assertEquals(listOf("clearError", "stop", "discover"), callsAfterRefresh(LanSessionState(error = "DISCOVERY")))
+
+    @Test fun refreshKeepsErrorsThatAreNotAboutTheSearch() =
+        assertEquals(listOf("stop", "discover"), callsAfterRefresh(LanSessionState(error = "NETWORK")))
+
+    private fun callsAfterRefresh(state: LanSessionState): List<String> {
+        val manager = mock(LanSessionManager::class.java)
+        val discovery = mock(LanDiscovery::class.java)
+        `when`(manager.discovery).thenReturn(discovery)
+        `when`(discovery.nearby).thenReturn(MutableStateFlow(emptyList<LanDiscoveredRoom>()))
+        compose.setContent {
+            NeriTheme(false, false, false, "6750A4", uiStyle = UiStyle.Material, animateColors = false) {
+                Surface {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        LanRoomPanelContent(manager, state)
+                    }
+                }
+            }
+        }
+        val refresh = compose.onNodeWithContentDescription(compose.activity.getString(R.string.action_refresh))
+        refresh.performScrollTo().assertIsDisplayed()
+        capture(UiStyle.Material, false, "nearby")
+        refresh.performClick()
+        return compose.runOnIdle {
+            listOf(manager, discovery).flatMap { mockingDetails(it).invocations }.sortedBy { it.sequenceNumber }
+                .map { it.method.name }.filter { it in setOf("clearError", "stop", "discover") }
+        }
     }
 
     private fun capture(style: UiStyle, dark: Boolean, phase: String) {
