@@ -103,6 +103,7 @@ internal fun SongItem.toPlayedEntry(now: Long): PlayedEntry {
         sourceStableKey = sourceStableKey,
         explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(this),
         playedAt = now,
+        youtubeContentLabel = youtubeContentLabel,
         modInfo = modInfo
     )
 }
@@ -143,6 +144,7 @@ fun PlayedEntry.toSongItem(): SongItem {
         explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(
             localFilePath, mediaUri, explicitLocalSourceReference
         ),
+        youtubeContentLabel = youtubeContentLabel,
         modInfo = modInfo
     )
 }
@@ -769,6 +771,7 @@ class PlayHistoryRepository private constructor(
             val normalized = entries
                 .sortedByDescending { it.playedAt }
                 .distinctBy { it.identityKey() }
+                .withKnownYouTubeLabels(_history.value)
             NPLogger.d("PlayHistoryRepo", "updateHistory() setting history to ${normalized.size} entries, latest: ${normalized.firstOrNull()?.name}")
             publishUiHistory(normalized)
             persistSnapshot(normalized)
@@ -810,6 +813,7 @@ class PlayHistoryRepository private constructor(
             val normalized = entries
                 .sortedByDescending { it.playedAt }
                 .distinctBy { it.identityKey() }
+                .withKnownYouTubeLabels(_history.value)
             persistSnapshotChecked(normalized)
             currentCoroutineContext().ensureActive()
             _history.value = normalized
@@ -869,6 +873,7 @@ class PlayHistoryRepository private constructor(
             sourceStableKey = song.sourceStableKey,
             explicitLocalSourceReference = selectedReference,
             playedAt = playedAt,
+            youtubeContentLabel = song.youtubeContentLabel ?: youtubeContentLabel,
             modInfo = song.modInfo ?: modInfo
         )
     }

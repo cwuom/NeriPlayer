@@ -24,17 +24,25 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.local.database.store.InMemoryPlayHistoryDao
+import moe.ouom.neriplayer.data.local.database.store.InlineTransactionDatabase
 import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore
 import moe.ouom.neriplayer.data.local.database.store.mockPlayHistoryRoomStore
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import moe.ouom.neriplayer.data.sync.CoverUrlMapper
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
+import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentPreferences
+import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -47,6 +55,7 @@ import org.mockito.ArgumentMatchers.anyList
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.never
@@ -55,6 +64,75 @@ import org.mockito.Mockito.`when`
 
 class PlayHistoryRepositoryPersistenceTest {
     @get:Rule val temporary = TemporaryFolder()
+
+    @Test
+    fun `favorites from reloaded history respect each YouTube filter and keep unlabelled songs`() = runTest {
+        val room = InlineTransactionDatabase()
+        doReturn(InMemoryPlayHistoryDao()).`when`(room.database).playHistoryDao()
+        val store = PlayHistoryRoomStore(room.database)
+        store.replaceAll(emptyList())
+        val labels = listOf(
+            YouTubeContentLabel.EXPLICIT, YouTubeContentLabel.MUSIC_VIDEO,
+            YouTubeContentLabel.EXPLICIT_MUSIC_VIDEO, null
+        )
+        Fixture(store, this).use { fixture ->
+            labels.forEachIndexed { index, label ->
+                val id = index + 1L
+                val song = entry(id).toSongItem().copy(
+                    album = "YouTube Music", channelId = "youtubeMusic", audioId = "video$id", youtubeContentLabel = label
+                )
+                fixture.repository.record(song, now = id)
+            }
+            runCurrent()
+            assertEquals(labels.size, store.readIfRoomPrimary()?.size)
+        }
+
+        Fixture(store, this).use { reopened ->
+            val playlists = LocalPlaylistRepository.createForTest(reopened.context, File(temporary.root, "favorites.json"))
+            playlists.updatePlaylists(listOf(LocalPlaylist(FavoritesPlaylist.SYSTEM_ID, "Favorites")))
+            reopened.repository.historyFlow.value.forEach { playlists.addToFavorites(it.toSongItem()) }
+            val favorites = playlists.playlists.value.single().songs
+            fun visible(explicit: Boolean, videos: Boolean) =
+                YouTubeContentPreferences(hideExplicit = explicit, hideMusicVideos = videos)
+                    .visiblePlaylistSongs(favorites).map { it.id }.sorted()
+
+            assertEquals(listOf(1L, 2L, 3L, 4L), visible(false, false))
+            assertEquals(listOf(2L, 4L), visible(true, false))
+            assertEquals(listOf(1L, 4L), visible(false, true))
+            assertEquals(listOf(4L), visible(true, true))
+        }
+    }
+
+    @Test
+    fun `replay edits and restores keep the last known YouTube label for the same song`() = runTest {
+        val room = mockPlayHistoryRoomStore()
+        val unknown = entry(7).toSongItem().copy(album = "YouTube Music", channelId = "youtubeMusic", audioId = "video7")
+        val explicit = unknown.copy(youtubeContentLabel = YouTubeContentLabel.EXPLICIT)
+        `when`(room.readIfRoomPrimary()).thenReturn(listOf(unknown.toPlayedEntry(1)))
+        Fixture(room, this).use { fixture ->
+            val repository = fixture.repository
+            repository.record(explicit, now = 2)
+            repository.record(unknown, now = 3)
+            runCurrent()
+            assertEquals(YouTubeContentLabel.EXPLICIT, repository.syncSnapshot().single().toSongItem().youtubeContentLabel)
+
+            val video = unknown.copy(youtubeContentLabel = YouTubeContentLabel.MUSIC_VIDEO)
+            repository.updateSongMetadata(unknown, video, triggerSync = false)
+            repository.updateSongMetadata(video, unknown.copy(name = "Edited"), triggerSync = false)
+            runCurrent()
+            assertEquals(YouTubeContentLabel.MUSIC_VIDEO, repository.syncSnapshot().single().toSongItem().youtubeContentLabel)
+
+            repository.mergeRestoredHistory(listOf(unknown.toPlayedEntry(4)))
+            assertEquals(YouTubeContentLabel.MUSIC_VIDEO, repository.syncSnapshot().single().toSongItem().youtubeContentLabel)
+            assertTrue(repository.updateHistoryIfUnchanged(listOf(unknown.toPlayedEntry(5)), expectedMutationVersion = 7L))
+            assertEquals(YouTubeContentLabel.MUSIC_VIDEO, repository.syncSnapshot().single().toSongItem().youtubeContentLabel)
+            repository.updateHistory(listOf(unknown.toPlayedEntry(6), entry(7)))
+            val restored = repository.syncSnapshot().associate { it.album to it.toSongItem().youtubeContentLabel }
+            assertEquals(mapOf("YouTube Music" to YouTubeContentLabel.MUSIC_VIDEO, "netease" to null), restored)
+            repository.updateHistory(listOf(explicit.toPlayedEntry(7)))
+            assertEquals(YouTubeContentLabel.EXPLICIT, repository.syncSnapshot().single().toSongItem().youtubeContentLabel)
+        }
+    }
 
     @Test
     fun `backup history merge retains playback queued before it acquires the repository lock`() = runTest {
@@ -897,11 +975,11 @@ class PlayHistoryRepositoryPersistenceTest {
         uncaughtFailures: MutableList<Throwable>? = null
     ) : Closeable {
         val storage = storageOverride ?: mock(SecureTokenStorage::class.java)
+        val context = mock(Context::class.java)
         val repository: PlayHistoryRepository
         private val ownedScope: CoroutineScope
         private val initialScope: CoroutineScope
         init {
-            val context = mock(Context::class.java)
             `when`(context.applicationContext).thenReturn(context)
             `when`(context.filesDir).thenReturn(temporary.root)
             `when`(storage.getSyncMutationVersion()).thenReturn(7L)

@@ -24,7 +24,7 @@ internal fun List<PlayedEntry>.restoreInto(
     current: List<PlayedEntry>,
     deletions: List<SyncRecentPlayDeletion>
 ): RestoredHistory {
-    val merged = (this + current).sortedByDescending { it.playedAt }.distinctBy { it.identityKey().stableKey() }
+    val merged = (withKnownYouTubeLabels(current) + current).sortedByDescending { it.playedAt }.distinctBy { it.identityKey().stableKey() }
     if (deletions.isEmpty()) return RestoredHistory(merged, emptySet())
     val index = SyncRecentPlayDeletionIndex(deletions)
     val restoredKeys = mapTo(HashSet()) { it.identityKey().stableKey() }
@@ -40,6 +40,16 @@ internal fun List<PlayedEntry>.restoreInto(
         entry.copy(playedAt = latest)
     }
     return RestoredHistory(history.asReversed().sortedByDescending { it.playedAt }, outlived)
+}
+
+// 同步和手动备份都不带内容标签，较新的播放时间不能抹掉本机已知的标签
+internal fun List<PlayedEntry>.withKnownYouTubeLabels(current: List<PlayedEntry>): List<PlayedEntry> {
+    val known = current.asSequence().filter { it.youtubeContentLabel != null }.associateBy { it.identityKey() }
+    if (known.isEmpty()) return this
+    return map { entry ->
+        val label = entry.youtubeContentLabel ?: known[entry.identityKey()]?.youtubeContentLabel
+        if (label == entry.youtubeContentLabel) entry else entry.copy(youtubeContentLabel = label)
+    }
 }
 
 internal fun PlayedEntry.identityKey(): SongIdentity = SongIdentity(id, album, localFilePath ?: mediaUri)

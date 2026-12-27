@@ -134,6 +134,7 @@ import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
+import moe.ouom.neriplayer.ui.screen.playlist.retainExistingSongSelectionKeys
 import moe.ouom.neriplayer.ui.screen.playlist.shouldRequestPlaylistSearchFocus
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCenteredMaxWidth
@@ -209,17 +210,14 @@ fun RecentScreen(
     // 多选
     var selectionMode by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(recentSongs) { selectedKeys = retainExistingSongSelectionKeys(recentSongs.songs, selectedKeys) }
     fun exitSelection() {
         selectionMode = false
         selectedKeys = emptySet()
     }
     fun toggleSelect(key: String) {
         val updated = recentSelectionAfterToggle(selectionMode, selectedKeys, key)
-        if (updated == null) {
-            exitSelection()
-        } else {
-            selectedKeys = updated
-        }
+        if (updated == null) exitSelection() else selectedKeys = updated
     }
 
     LaunchedEffect(showSearch, selectionMode, autoShowKeyboard, hasHistory) {

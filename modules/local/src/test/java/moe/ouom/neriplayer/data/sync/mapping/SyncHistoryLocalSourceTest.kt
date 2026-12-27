@@ -8,6 +8,8 @@ import moe.ouom.neriplayer.data.backup.BackupMetadataMapper
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
+import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -23,6 +25,24 @@ class SyncHistoryLocalSourceTest {
         durationMs = 1_000L, coverUrl = null, mediaUri = reference,
         channelId = "netease", audioId = "42", explicitLocalSourceReference = reference
     )
+
+    @Test
+    fun `history sync keeps a known YouTube label only on the device that recorded it`() {
+        val song = selected.copy(
+            mediaUri = null, channelId = "youtubeMusic", audioId = "video42",
+            explicitLocalSourceReference = null, youtubeContentLabel = YouTubeContentLabel.EXPLICIT
+        )
+        val local = song.toPlayedEntry(1L)
+        val remote = SyncRecentPlay(songId = song.id, song = SyncSong.fromSongItem(song), playedAt = 2L, deviceId = "remote")
+        val data = SyncData(recentPlays = listOf(remote))
+        val mapper = SyncLocalRestoreMapping(context)
+
+        assertFalse(Gson().toJson(remote).contains("youtubeContentLabel"))
+        assertNull(mapper.history(data, emptyList()).single().toSongItem().youtubeContentLabel)
+        val restored = mapper.history(data, listOf(local)).single()
+        assertEquals(2L, restored.playedAt)
+        assertEquals(YouTubeContentLabel.EXPLICIT, restored.toSongItem().youtubeContentLabel)
+    }
 
     @Test
     fun `history sync and backup projections never export local source provenance`() {

@@ -196,14 +196,13 @@ fun YouTubeMusicPlaylistDetailScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     var selectionMode by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(favoriteSnapshot) { favoriteSnapshot?.let { selectedKeys = retainExistingSongSelectionKeys(it.songs, selectedKeys) } }
     fun toggleSelect(key: String) {
         selectedKeys = if (selectedKeys.contains(key)) selectedKeys - key else selectedKeys + key
     }
     fun clearSelection() { selectedKeys = emptySet() }
     fun selectAll() {
-        if (requestedAllTracksLoaded) {
-            selectedKeys = visibleTracks.map { it.stableKey() }.toSet()
-        }
+        if (requestedAllTracksLoaded) selectedKeys = visibleTracks.map { it.stableKey() }.toSet()
     }
     fun exitSelection() { selectionMode = false; clearSelection() }
     fun showWaitForFullLoadMessage() {

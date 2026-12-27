@@ -832,8 +832,9 @@ internal fun LocalPlaylistDetailModernContent(
                         },
                         confirmButton = {
                             HapticTextButton(
-                                enabled = !deletesDownloadedSongs || !deletionInProgress,
+                                enabled = count > 0 && (!deletesDownloadedSongs || !deletionInProgress),
                                 onClick = {
+                                    if (selectedKeysState.value.isEmpty()) return@HapticTextButton
                                     if (deletesDownloadedSongs) {
                                         val songsToDelete = selectedDownloadedSongsForAction
                                         deletingSongCount = songsToDelete.size
@@ -895,9 +896,8 @@ internal fun LocalPlaylistDetailModernContent(
                                     val expectedSongs = if (removeAll) {
                                         emptyList()
                                     } else {
-                                        songsToRemove = localSongs.filter {
-                                            it.stableKey() in selectedKeys
-                                        }
+                                        songsToRemove = selectedSongsInSourceOrder(previousSongs, selectedKeys)
+                                        if (songsToRemove.isEmpty()) return@HapticTextButton
                                         val removeIdentities =
                                             songsToRemove.map { it.identity() }.toSet()
                                         localSongs.filterNot { it.identity() in removeIdentities }
