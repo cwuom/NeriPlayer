@@ -1,8 +1,9 @@
 """Find tests that a change removed, switched off or weakened. Used by change_guard.py."""
 
 import ast
-from bisect import bisect_right
-from dataclasses import dataclass
+from bisect import bisect_left, bisect_right
+from collections import Counter
+from dataclasses import dataclass, field
 from difflib import SequenceMatcher
 import re
 
@@ -30,8 +31,9 @@ EXACT = re.compile(r'\bassert(?:Equals|Same|ArrayEquals|ContentEquals|Throws|Fai
 # 断言失败也被接住，测试就永远是绿的
 CAUGHT = re.compile(r'\bcatch\s*\([^)]*:\s*(?:[\w.]*\.)?(?:AssertionError|AssertionFailedError|Throwable|Error)\s*\)|\brunCatching\s*\{[^{}]*\bassert')
 # 条件不成立时断言根本不执行
-CONDITIONAL = re.compile(r'\bif\s*\((?:[^()]|\((?:[^()]|\([^()]*\))*\))*\)\s*\{?\s*(?:assert|verify|expect)\w*\s*[({]|'
-                         r'\?\.(?:let|also|run|apply)\s*\{[^{}\n]*\bassert')
+CONDITION = re.compile(r'\bif\s*(?=\()|\?\.(?:let|also|run|apply)\s*(?=\{)')
+ELSE = re.compile(r'\s*\belse\b\s*')
+SPACE = re.compile(r'\s*')
 LEAVES = re.compile(r'\breturn(?:@\w+)?\s*(?:[;}\n]|$)')
 WRITTEN_NAME = re.compile(r'fun\s+(?:<[^>]*>\s*)?`([^`\n]+)`')
 # Swift 只核对测试名字有没有少、跳过有没有变多
@@ -52,25 +54,44 @@ DECLARED = re.compile(
 )
 CALL = re.compile(r'(?<![\w@])(\w+)\s*(?:<[^>()]*>)?\s*[({]')
 SAME_TEST = 0.6
+# 让断言失效的写法，在测试自己的代码和它用到的同文件辅助函数里都数
+SIGNS = {"caught": "now catches its own failures", "leaves": "may now end before its checks", "always_true": "compares a value with itself"}
 
 
 @dataclass(frozen=True)
 class Case:
+    """A test method. Its counts include the helpers of the same file, once per call."""
     name: str
     path: str
     line: int
     checks: int
     checked: bool
-    assumptions: int
-    always_true: int
-    loose: int
-    exact: int
-    caught: int
-    leaves: int
-    conditional: int
-    throws: bool
     off: str
     body: str
+    asserts: int = 0
+    # 其中不带条件就会执行的
+    sure: int = 0
+    loose: int = 0
+    exact: int = 0
+    assumptions: int = 0
+    throws: bool = False
+    signs: dict = field(default_factory=dict)
+    helpers: frozenset = frozenset()
+    # 同一个文件里每个函数的 signs
+    file: dict = field(default_factory=dict)
+
+    def total(self, sign):
+        """How often a sign shows in the test and its helpers; more calls of the same helper make no test weaker."""
+        return self.signs.get(sign, 0) + sum(self.file[name][sign] for name in self.helpers)
+
+
+def gained(old, new, sign):
+    """Return (whether a test has more of a sign now, helpers that brought it, whether this change wrote it)."""
+    more = new.total(sign) - old.total(sign)
+    brought = {name: new.file[name][sign] - (old.file[name][sign] if name in old.helpers else 0) for name in sorted(new.helpers)}
+    # 辅助函数原来就这样写，只是这个测试刚开始用它
+    known = sum(min(new.file[name][sign], old.file.get(name, {}).get(sign, 0)) for name in new.helpers - old.helpers)
+    return more > 0, ", ".join(name for name, count in brought.items() if count > 0), more > known
 
 
 def declared_names(text):
@@ -95,6 +116,81 @@ def through_helpers(own, calls):
     return {name: weight(name) for name in own}
 
 
+def reached(called, calls):
+    """Return the names of all functions of the file that these calls run, also through each other."""
+    found, waiting = set(), list(called)
+    while waiting:
+        name = waiting.pop()
+        if name not in found:
+            found.add(name)
+            waiting += [other for other in calls[name] if other in calls]
+    return frozenset(found)
+
+
+def closing(masked, start):
+    """Return the end of the bracket that opens at start."""
+    depth = 0
+    for match in re.compile(r'[(){}\[\]]').finditer(masked, start):
+        depth += 1 if match[0] in "({[" else -1
+        if depth <= 0:
+            return match.end()
+    return len(masked)
+
+
+def conditional(masked):
+    """Return a flag for every offset: whether the code there may be skipped because a condition does not hold.
+
+    When both sides of a condition check something, a test always runs the checks of one of them; the shorter side counts.
+    """
+    def statement(start):
+        if masked[start:start + 1] == "{":
+            return closing(masked, start)
+        while start < len(masked) and masked[start] not in "\n;})":
+            start = closing(masked, start) if masked[start] in "({[" else start + 1
+        return start
+
+    skipped, ends = bytearray(len(masked) + 1), {}
+    checks = [match.start() for match in CHECK.finditer(masked)]
+
+    def certain(span):
+        return sum(not skipped[offset] for offset in checks[bisect_left(checks, span[0]):bisect_left(checks, span[1])])
+
+    # 从里到外算：外层比较两边时，里面的条件已经算好了
+    for match in reversed(list(CONDITION.finditer(masked))):
+        if masked[match.end()] == "{":
+            sides = [(match.end(), closing(masked, match.end()))]
+        else:
+            start = SPACE.match(masked, closing(masked, match.end())).end()
+            sides = [(start, statement(start))]
+            other = ELSE.match(masked, sides[0][1])
+            if other:
+                sides.append((other.end(), ends.get(other.end()) or statement(other.end())))
+        ends[match.start()] = sides[-1][1]
+        start, end = max(sides, key=certain)
+        skipped[start:end] = b"\1" * (end - start)
+    return skipped
+
+
+def counted(masked, body, end, skipped):
+    """Return the checks that a body has itself, and the names that it calls and that it calls in any case."""
+    source, checks = masked[body:end], list(CHECK.finditer(masked, body, end))
+    # require 和 check 多半是在核对辅助代码收到的参数，不是测试的断言
+    asserts = [match.start() for match in checks if not match[0].startswith(("require", "check"))]
+    calls = [(match[1], match.start()) for match in CALL.finditer(masked, body, end)]
+    return {"checks": len(checks), "asserts": len(asserts), "sure": sum(not skipped[offset] for offset in asserts), "loose": len(LOOSE.findall(source)),
+            "exact": len(EXACT.findall(source))}, [name for name, _ in calls], [name for name, offset in calls if not skipped[offset]]
+
+
+def early_leaves(source, checking):
+    """Count the places where a helper returns although it still has something to check.
+
+    Returning as soon as the result is there, with a fail() for the case that it never comes, is a check.
+    """
+    checks = [match.start() for match in CHECK.finditer(source) if not match[0].startswith("fail")]
+    checks += [match.start() for match in CALL.finditer(source) if match[1] in checking]
+    return sum(match.start() < max(checks, default=0) for match in LEAVES.finditer(source))
+
+
 def cases(path, text):
     """Return the test methods of a Kotlin source; helpers of the same file that check something count as checks."""
     if path.endswith(".py"):
@@ -109,16 +205,29 @@ def cases(path, text):
         parsed = declaration(masked, match.start(), pairs)
         if parsed:
             bodies.append((match.start(), parsed[0].strip("`"), parsed[2], parsed[3]))
-    calls, own, waits = {}, {}, set()
-    for _, name, body, end in bodies:
+    calls, always, waits, takes_code, skipped = {}, {}, set(), set(), conditional(masked)
+    own = {kind: Counter() for kind in ("checks", "asserts", "sure", "loose", "exact")}
+    for start, name, body, end in bodies:
         source = masked[body:end]
-        calls.setdefault(name, []).extend(CALL.findall(source))
-        own[name] = own.get(name, 0) + len(CHECK.findall(source))
+        counts, called, steady = counted(masked, body, end, skipped)
+        for kind, count in counts.items():
+            own[kind][name] += count
+        calls.setdefault(name, []).extend(called)
+        always.setdefault(name, []).extend(steady)
         if WAIT.search(source):
             waits.add(name)
+        if "->" in masked[start:body]:
+            takes_code.add(name)
 
     # 把断言挪进同文件的辅助函数不算减少，所以按辅助函数里实际的断言数算
-    helpers = through_helpers(own, calls)
+    helpers = {kind: through_helpers({name: counts[name] for name in calls}, always if kind == "sure" else calls) for kind, counts in own.items()}
+    checking = {name for name, count in helpers["checks"].items() if count}
+    signs = {name: Counter() for name in calls}
+    for _, name, body, end in bodies:
+        source = masked[body:end]
+        # 自己不检查、也不替别人运行代码的辅助函数，接住异常不影响断言
+        signs[name].update(caught=len(CAUGHT.findall(source)) if name in checking | takes_code else 0,
+                           leaves=early_leaves(source, checking), always_true=len(ALWAYS_TRUE.findall(source)))
     found = []
     class_off = {}
     for match in SWITCHED_OFF.finditer(masked):
@@ -137,15 +246,15 @@ def cases(path, text):
         source = masked[body:end]
         off = SWITCHED_OFF.search(header)
         enclosing = [reason for (first, last), reason in class_off.items() if first < start < last]
-        called = [other for other in CALL.findall(source) if other in own and other != name]
-        checks = len(CHECK.findall(source)) + sum(helpers[other] for other in called)
+        counts, *run = counted(masked, body, end, skipped)
+        called, steady = ([other for other in names if other in calls and other != name] for names in run)
+        counts = {kind: count + sum(helpers[kind][other] for other in (steady if kind == "sure" else called)) for kind, count in counts.items()}
         written = WRITTEN_NAME.match(text, start)
         found.append(Case(
-            name=written[1] if written else name, path=path, line=line_of(starts, start), checks=checks,
-            checked=bool(checks or WAIT.search(source) or waits & set(called) or EXPECTED.search(header)),
-            assumptions=len(ASSUME.findall(source)), always_true=len(ALWAYS_TRUE.findall(source)),
-            loose=len(LOOSE.findall(source)), exact=len(EXACT.findall(source)), caught=len(CAUGHT.findall(source)),
-            leaves=len(LEAVES.findall(source)), conditional=len(CONDITIONAL.findall(source)), throws=bool(EXPECTED.search(header)),
+            name=written[1] if written else name, path=path, line=line_of(starts, start), **counts,
+            checked=bool(counts["checks"] or WAIT.search(source) or waits & set(called) or EXPECTED.search(header)),
+            assumptions=len(ASSUME.findall(source)), throws=bool(EXPECTED.search(header)), helpers=reached(called, calls) - {name}, file=signs,
+            signs={"caught": len(CAUGHT.findall(source)), "leaves": len(LEAVES.findall(source)), "always_true": len(ALWAYS_TRUE.findall(source))},
             off=off[1] if off else enclosing[0] if enclosing else "", body=text[body:end],
         ))
     return found
@@ -245,8 +354,7 @@ def python_cases(path, text):
         written, called = checks[place]
         # 名字里写着 assert 的辅助函数至少算一次检查，它可能把判断交给了别的文件
         total = written + sum(max(helpers[key], "assert" in key[-1].lower()) for key in called if key != place)
-        found.append(Case(name=node.name, path=path, line=node.lineno, checks=total, checked=bool(total), assumptions=0,
-                          always_true=0, loose=0, exact=0, caught=0, leaves=0, conditional=0, throws=False, off=off,
+        found.append(Case(name=node.name, path=path, line=node.lineno, checks=total, checked=bool(total), off=off,
                           body="".join(lines[node.lineno:node.end_lineno])))
     return found
 

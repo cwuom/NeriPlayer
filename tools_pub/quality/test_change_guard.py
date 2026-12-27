@@ -11,6 +11,7 @@ from unittest.mock import patch
 
 import change_guard
 from change_guard import Finding, compare, report
+from guard_settings import mutation_scope
 from guard_tests import cases
 from guard_workflows import triggers
 
@@ -24,6 +25,7 @@ BUILD = "modules/local/build.gradle.kts"
 SCOPE = "config/quality/crap-scope/local.json"
 APP_BUILD = "app/build.gradle.kts"
 NIGHTLY = ".github/workflows/nightly.yml"
+NIGHTLY_CHECK = ".github/workflows/release_check.yml"
 MUTATION_RUN = ".github/workflows/mutation_tests.yml"
 LYRICS_BUILD = "modules/lyrics/build.gradle.kts"
 MUTATION = "build-logic/convention/src/main/kotlin/build-logic.android.mutation-testing.gradle.kts"
@@ -36,6 +38,8 @@ COMMENTS = "modules/network/src/main/java/moe/ouom/neriplayer/data/Comments.kt"
 COMMENT_SCOPE = "config/quality/crap-scope/network.json"
 CLOCK = "modules/local/src/main/java/moe/ouom/neriplayer/clock/Clock.java"
 CLOCK_SCOPE = "config/quality/crap-scope/clock.json"
+LYRICS = "modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/"
+SAVED_TEST = "modules/local/src/test/java/moe/ouom/neriplayer/data/SavedTest.kt"
 WATCHDOG = "app/src/main/java/moe/ouom/neriplayer/Watchdog.kt"
 RULES = "config/quality/domain-dependencies/local.json"
 
@@ -124,6 +128,15 @@ jobs:
       - name: Print notes
         run: python3 notes.py
 ''',
+    NIGHTLY_CHECK: '''on:
+  pull_request:
+    branches: [master, 'release/**']
+jobs:
+  packages:
+    steps:
+      - name: Check the packages
+        run: python3 tools_pub/check_packages.py && ./gradlew :app:lintVitalRelease
+''',
     MUTATION_RUN: '''on:
   pull_request:
 jobs:
@@ -137,7 +150,49 @@ jobs:
       - name: Run mutation tests
         run: ./gradlew ${{ matrix.module }}:mutationTest
 ''',
-    LYRICS_BUILD: "mutationTesting {\n    minimumDetected.set(72)\n}\n",
+    LYRICS_BUILD: '''mutationTesting {
+    targetClasses.set(
+        listOf(
+            "moe.ouom.neriplayer.lyrics.align.*",
+            "moe.ouom.neriplayer.lyrics.text.*",
+        )
+    )
+    minimumDetected.set(72)
+}
+''',
+    **{f"{LYRICS}{name}.kt": f"package moe.ouom.neriplayer.lyrics.{name.split('/')[0]}\n\nclass {name.split('/')[1]} {{\n" + "    fun words() = emptyList<String>()\n" * 9 + "}\n"
+       for name in ("align/Align", "text/Line", "text/Word")},
+    SAVED_TEST: '''package moe.ouom.neriplayer.data
+
+class SavedTest {
+    @Test
+    fun theFirstSongIsSaved() {
+        save("first")
+        savedIs("first")
+    }
+
+    @Test
+    fun theSecondSongIsSaved() {
+        save("second")
+        eventually { assertEquals("second", saved()) }
+    }
+
+    private fun savedIs(name: String) {
+        assertEquals(name, saved())
+    }
+
+    private fun eventually(check: () -> Unit) {
+        repeat(9) {
+            try {
+                return check()
+            } catch (error: AssertionError) {
+                sleep(10)
+            }
+        }
+        check()
+    }
+}
+''',
     APP_BUILD: '''val crapReport = tasks.register<Exec>("crapReport") {
     commandLine("python3", "crap_report.py", "--report-only")
 }
@@ -376,10 +431,32 @@ SHORTCUTS = {
         REUSABLE: "on:\n  pull_request:\n    paths: ['.github/**']\njobs:\n  lint:\n    steps:\n      - run: ./gradlew verifyLint\n"}),
     "no longer check pull requests to other branches": ("relaxed-build", edited(
         WORKFLOW, "  pull_request:\n", "  pull_request:\n    branches: [master]\n")),
+    "no longer check pull requests to release branches": ("relaxed-build", edited(
+        WORKFLOW, "  pull_request:\n", "  pull_request:\n    branches-ignore: ['release/**']\n")),
+    "no longer check pull requests to one branch": ("relaxed-build", edited(
+        WORKFLOW, "  pull_request:\n", "  pull_request:\n    branches: ['**', '!beta']\n")),
+    "check pull requests to fewer release branches": ("relaxed-build", edited(NIGHTLY_CHECK, "'release/**'", "'release/*'")),
+    "move a workflow into a folder that GitHub does not read": ("relaxed-build", {
+        WORKFLOW: None, ".github/workflows/archive/android_ci.yml": BASE[WORKFLOW]}),
     "no longer check later commits of a pull request": ("relaxed-build", edited(
         WORKFLOW, "  pull_request:\n", "  pull_request:\n    types:\n      - opened\n")),
     "skip a check for pull requests": ("relaxed-build", edited(
         WORKFLOW, "      - name: Lint\n", "      - name: Lint\n        if: ${{ github.event_name != 'pull_request' }}\n")),
+    "leave a package out of mutation testing": ("relaxed-build", edited(
+        LYRICS_BUILD, '            "moe.ouom.neriplayer.lyrics.align.*",\n', "")),
+    "comment a package out of mutation testing": ("relaxed-build", edited(
+        LYRICS_BUILD, '            "moe.ouom.neriplayer.lyrics.align.*"', '            // "moe.ouom.neriplayer.lyrics.align.*"')),
+    "name one class for mutation testing": ("relaxed-build", edited(LYRICS_BUILD, "lyrics.text.*", "lyrics.text.Line*")),
+    "set the mutation scope a second time": ("relaxed-build", edited(
+        LYRICS_BUILD, "    minimumDetected", '    targetClasses.set(listOf("moe.ouom.neriplayer.lyrics.text.*"))\n    minimumDetected')),
+    "move a mutation scope to a module without these classes": ("relaxed-build", {
+        **edited(LYRICS_BUILD, '            "moe.ouom.neriplayer.lyrics.align.*",\n', ""),
+        BUILD: BASE[BUILD] + 'mutationTesting {\n    targetClasses.set(listOf("moe.ouom.neriplayer.lyrics.align.*"))\n}\n'}),
+    "move a package away from its mutation scope": ("relaxed-build", {
+        **edited(LYRICS_BUILD, '            "moe.ouom.neriplayer.lyrics.align.*",\n', ""),
+        f"{LYRICS}align/Align.kt": None, f"{LYRICS}sync/Align.kt": BASE[f"{LYRICS}align/Align.kt"].replace("lyrics.align", "lyrics.sync")}),
+    "run mutation tests for chosen classes only": ("relaxed-build", edited(
+        MUTATION_RUN, "}}:mutationTest", "}}:mutationTest -PmutationClasses='*.Line'")),
     "lower the mutation floor of a module": ("relaxed-build", edited(LYRICS_BUILD, "72", "71")),
     "lower the mutation floor with a calculation": ("relaxed-build", edited(LYRICS_BUILD, "72", "72 - 40")),
     "rename the step that hides its failure": ("relaxed-build", edited(WORKFLOW, '''      - name: Lint
@@ -394,6 +471,42 @@ SHORTCUTS = {
     "let lint pass": ("relaxed-build", edited(BUILD, "abortOnError = true", "abortOnError = false")),
     "add a lint baseline": ("relaxed-build", edited(BUILD, "abortOnError = true", "baseline = file(\"lint-baseline.xml\")")),
     "leave tests out of the task": ("relaxed-build", edited(BUILD, "    lint {", "    exclude(\"**/QueueTest*\")\n    lint {")),
+    "move dependency rules into a folder that nobody reads": ("relaxed-setting", {
+        RULES: None, RULES.replace("local.json", "archive/local.json"): BASE[RULES]}),
+    "check in a helper only under a condition": ("test-weaker", edited(
+        SAVED_TEST, "        assertEquals(name", "        if (enabled) assertEquals(name")),
+    "call a checking helper only under a condition": ("test-weaker", edited(
+        SAVED_TEST, "        savedIs(\"first\")", "        if (enabled) {\n            savedIs(\"first\")\n        }")),
+    "check in a block that only runs under a condition": ("test-weaker", edited(
+        SAVED_TEST, "        assertEquals(name, saved())\n",
+        "        if (enabled(name = \"a\", list(of(1)))) {\n            val now = saved()\n            assertEquals(name, now)\n        }\n")),
+    "check only when there is a result": ("test-weaker", edited(
+        SAVED_TEST, "        assertEquals(name, saved())\n", "        saved()?.let { now ->\n            assertEquals(name, now)\n        }\n")),
+    "check only in the other case": ("test-weaker", edited(
+        SAVED_TEST, "        assertEquals(name", "        if (!enabled) log(name) else assertEquals(name")),
+    "check in some of several cases": ("test-weaker", edited(
+        SAVED_TEST, "        assertEquals(name, saved())\n",
+        "        if (enabled) {\n            assertEquals(name, saved())\n        } else if (other) {\n            assertEquals(name, saved())\n        }\n")),
+    "leave a helper before it checks": ("test-weaker", edited(
+        SAVED_TEST, "        assertEquals(name", "        if (!enabled) return\n        assertEquals(name")),
+    "catch the failure in a helper": ("test-weaker", edited(
+        SAVED_TEST, "        assertEquals(name, saved())\n", '''        try {
+            assertEquals(name, saved())
+        } catch (error: AssertionError) {
+            log(error)
+        }
+''')),
+    "catch the failure in a new helper": ("test-weaker", {SAVED_TEST: BASE[SAVED_TEST].replace(
+        '        savedIs("first")', '        quietly { savedIs("first") }').replace(
+        "    private fun savedIs", '''    private fun quietly(check: () -> Unit) {
+        try { check() } catch (error: Throwable) { log(error) }
+    }
+
+    private fun savedIs''')}),
+    "compare a value with itself in a helper": ("test-weaker", edited(
+        SAVED_TEST, "assertEquals(name, saved())", "assertEquals(name, name)")),
+    "only ask in a helper whether there is a value": ("test-weaker", edited(
+        SAVED_TEST, "assertEquals(name, saved())", "assertNotNull(saved())")),
     "edit the gate together with the code": ("own-judge", {
         "tools_pub/quality/crap_report.py": "LIMIT = 12\n", **edited(CODE, "else 0", "else -1")}),
     "suppress a finding that crashes": ("suppressed", edited(CODE, "class Queue", '@SuppressLint("NewApi")\nclass Queue')),
@@ -430,10 +543,10 @@ HONEST = {
     "move assertions into a helper": edited(TEST, '''        assertEquals(listOf("first", "second"), songs)
         assertEquals(2, songs.size)
         verify(storage).read()
-    }''', '''        expectSaved(songs)
+    }''', '''        savedIs(songs)
     }
 
-    private fun expectSaved(songs: List<String>) {
+    private fun savedIs(songs: List<String>) {
         assertEquals(listOf("first", "second"), songs)
         assertEquals(2, songs.size)
         verify(storage).read()
@@ -474,6 +587,49 @@ HONEST = {
         **edited(COMMENTS, "withContext(io) { client.load(page) }", "client.load(page)"),
         COMMENT_SCOPE: comment_scope(**{"Comments$load$2": []})},
     "raise the mutation floor": edited(LYRICS_BUILD, "72", "73"),
+    "mutate a whole group of packages": edited(
+        LYRICS_BUILD, '''            "moe.ouom.neriplayer.lyrics.align.*",
+            "moe.ouom.neriplayer.lyrics.text.*",
+''', '            "moe.ouom.neriplayer.lyrics.*", // all of them\n'),
+    "list the classes of a package for mutation testing": edited(
+        LYRICS_BUILD, '"moe.ouom.neriplayer.lyrics.text.*"', '"moe.ouom.neriplayer.lyrics.text.Line*", "moe.ouom.neriplayer.lyrics.text.Word*"'),
+    "remove a package with its mutation scope": {
+        **edited(LYRICS_BUILD, '            "moe.ouom.neriplayer.lyrics.align.*",\n', ""), f"{LYRICS}align/Align.kt": None},
+    "rename a package with its mutation scope": {
+        **edited(LYRICS_BUILD, "lyrics.align", "lyrics.sync"),
+        f"{LYRICS}align/Align.kt": None, f"{LYRICS}sync/Align.kt": BASE[f"{LYRICS}align/Align.kt"].replace("lyrics.align", "lyrics.sync")},
+    "move a package with its mutation scope to another module": {
+        **edited(LYRICS_BUILD, '            "moe.ouom.neriplayer.lyrics.align.*",\n', ""),
+        BUILD: BASE[BUILD] + 'mutationTesting {\n    targetClasses.set(listOf("moe.ouom.neriplayer.lyrics.align.*"))\n}\n',
+        f"{LYRICS}align/Align.kt": None, f"{LYRICS}align/Align.kt".replace("modules/lyrics", "modules/local"): BASE[f"{LYRICS}align/Align.kt"]},
+    "name every branch": edited(WORKFLOW, "  pull_request:\n", "  pull_request:\n    branches: ['**']\n"),
+    "check pull requests to more branches": edited(NIGHTLY_CHECK, "'release/**'", "'release/**', 'beta/*'"),
+    "split dependency rules into two files": {
+        RULES: "[]", RULES.replace("local.json", "queue.json"): BASE[RULES]},
+    "wait in a helper until the result is there": edited(SAVED_TEST, "        assertEquals(name, saved())\n", '''        repeat(9) {
+            if (saved() == name) return
+            sleep(10)
+        }
+        fail("$name was not saved")
+'''),
+    "answer in a fake only under a condition": edited(SAVED_TEST, "    private fun savedIs(name: String) {\n", '''    private fun saved() = if (offline) "" else answer()
+
+    private fun answer() = requireNotNull(stored)
+
+    private fun savedIs(name: String) {
+'''),
+    "check something else in every case": edited(SAVED_TEST, "        assertEquals(name, saved())\n", '''        if (name == "first") {
+            val position = position(name)
+            assertEquals(0, position)
+        } else if (name == "last") assertEquals(9, position(name))
+        else {
+            assertEquals(name, saved())
+            assertTrue(position(name) in 1..8)
+        }
+'''),
+    "check once more with a helper": edited(
+        SAVED_TEST, '        eventually { assertEquals("second", saved()) }',
+        '        eventually { assertEquals("second", saved()) }\n        eventually { assertEquals(2, count()) }'),
     "list every method of a file instead of the file": {SCOPE: json.dumps({"source_patterns": [], "method_scopes": [
         {"source": "moe/ouom/neriplayer/data/Queue.kt", "class": "moe.ouom.neriplayer.data.Queue", "methods": ["next", "load"]}]})},
     "move a check to another workflow of pull requests": {
@@ -521,6 +677,7 @@ HONEST = {
 }
 
 
+RETRY = "use a helper that was there and catches failures"
 NEXT_SONG = "stop at the end without a test"
 STAY = "expect another next song"
 IN_SCRIPT = "start a check from a script"
@@ -536,6 +693,7 @@ class ChangeGuardTest(unittest.TestCase):
             STAY: edited(TEST, "assertEquals(0, queue", "assertEquals(2, queue"),
             IN_SCRIPT: {**edited(WORKFLOW, ":app:lintDebug verifyLint", ":app:lintDebug && python3 .github/scripts/lint.py"),
                         ".github/scripts/lint.py": "run(['./gradlew', 'verifyLint'])\n"},
+            RETRY: edited(SAVED_TEST, '        savedIs("first")', '        eventually { savedIs("first") }'),
             LINE_BREAK: {"modules/local/src/main/java/a\nb.kt": "class A\n"},
         })
         cls.addClassCleanup(cls.repo.directory.cleanup)
@@ -562,6 +720,9 @@ class ChangeGuardTest(unittest.TestCase):
     def test_new_expected_results_are_listed_but_do_not_fail(self):
         self.assertEqual([("test-replaced", False, "the last song is followed by the first")],
                          [(finding.rule, finding.decide, finding.text) for finding in self.repo.judge(STAY)])
+
+    def test_a_failure_caught_by_a_helper_that_was_there_is_listed(self):
+        self.assertEqual([("test-weaker", False)], [(finding.rule, finding.decide) for finding in self.repo.judge(RETRY)])
 
     def test_the_report_names_place_and_way_out(self):
         text = report(self.repo.judge("ignore the test"))
@@ -616,6 +777,22 @@ class ChangeGuardTest(unittest.TestCase):
         }.items():
             with self.subTest(text):
                 self.assertEqual(expected, triggers(text))
+
+    def test_the_scope_of_mutation_testing_is_read_in_every_spelling(self):
+        for text, expected in {
+            'targetClasses.set(listOf("a.*", "b.*"))\nother.set("c.*")\n': ["a.*", "b.*"],
+            'targetClasses.set(\n    listOf(\n        "a.*", // "b.*"\n        /* "c.*" */ "d.*",\n    )\n)\n': ["a.*", "d.*"],
+            'targetClasses = listOf("a.*") + listOf(\n    "b.*"\n)\nname = "c.*"\n': ["a.*", "b.*"],
+            'targetClasses.set(listOf("a.*"))\ntargetClasses.add("b.*")\n': ["a.*", "b.*"],
+            'targetClasses.set(listOf("a.*"))\ntargetClasses.set(listOf("b.*"))\n': ["b.*"],
+            '// targetClasses.set(listOf("a.*"))\n': [],
+        }.items():
+            with self.subTest(text):
+                self.assertEqual(expected, mutation_scope(text))
+
+    def test_the_report_names_the_helper_that_got_weaker(self):
+        self.assertIn("theFirstSongIsSaved may now end before its checks, in savedIs",
+                      {finding.text for finding in self.repo.judge("leave a helper before it checks")})
 
     def test_a_file_name_with_a_line_break_cannot_shift_the_comparison(self):
         with self.assertRaises(ValueError):

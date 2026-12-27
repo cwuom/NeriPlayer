@@ -90,11 +90,21 @@ def accepted(name, wanted, ignored):
     return not any(matches(name, pattern) for pattern in ignored or ())
 
 
-def reach(trigger, files):
+def branch_names(filters):
+    """Return {(how to call it, branch name)} to try filters with, made from every pattern that one of them has."""
+    found = {("master", "master"), (OTHER_BRANCH, OTHER_BRANCH)}
+    for pattern in {pattern.removeprefix("!") for one in filters for pattern in (*one.get("branches", ()), *one.get("branches-ignore", ()))}:
+        # 一层和两层的名字都试：把 release/** 改成 release/* 也是少查了一些分支
+        found |= {(f"branches like {pattern}", pattern.replace("**", name).replace("*", "a")) for name in ("a", "a/b")} \
+            if "*" in pattern else {(pattern, pattern)}
+    return found
+
+
+def reach(trigger, files, branches):
     """Return the changed files, target branches and events of a pull request that start a workflow with this filter."""
     return {
         "files": {path for path in files if accepted(path, trigger.get("paths"), trigger.get("paths-ignore"))},
-        "branches": {name for name in ("master", OTHER_BRANCH)
+        "branches": {(label, name) for label, name in branches
                      if accepted(name, trigger.get("branches"), trigger.get("branches-ignore"))},
         "events": set(trigger.get("types") or TYPES) & TYPES,
     }
@@ -143,7 +153,7 @@ def narrowed(before, after, reached):
     paths = sorted(lost["files"], key=lambda path: (bool(UNCHECKED.search(path)), path))
     if any(not path.endswith(".md") for path in paths):
         found.append((f"that only change files like {paths[0]} ({len(paths)} in all)", not UNCHECKED.search(paths[0])))
-    found += [(f"to {name}", True) for name in sorted(lost["branches"])]
+    found += [(f"to {label}", True) for label in sorted({label for label, _ in lost["branches"]})]
     return found + [(f"after they are {'changed' if name == 'synchronize' else name}", True) for name in sorted(lost["events"])]
 
 
@@ -153,13 +163,14 @@ def lost_checks(before, after, tree):
     tree lists all files of the new commit; it shows which changes a filter leaves unchecked.
     """
     was, now = started(before), started(after)
+    branches = branch_names([trigger for side in (was, now) for triggered in side[3].values() for trigger in triggered])
     known = {}
 
     def reached(trigger):
         # 一个工作流里有几十项检查，触发条件只算一次
         key = repr(sorted(trigger.items()))
         if key not in known:
-            known[key] = reach(trigger, tree)
+            known[key] = reach(trigger, tree, branches)
         return known[key]
 
     def held(name, where):

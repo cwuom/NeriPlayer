@@ -26,6 +26,8 @@ RELAXING = (
     (re.compile(r'\bignoreTestSources\s*=\s*true|\bdisable\s*\+=|\bbaseline\s*=\s*file'), "switches lint findings off"),
     (re.compile(r'\bexclude(?:TestsMatching)?\s*\(?\s*["\'][^"\']*Test'), "leaves tests out"),
     (re.compile(r'\bnot(?:Class|Annotation|Package)=|\bExcludedClass\d*='), "leaves emulator tests out"),
+    (re.compile(r'mutationClasses\s*='), "mutates only some classes and no longer applies the floor"),
+    (re.compile(r'--excluded(?:Classes|Methods)\b'), "leaves code out of mutation testing"),
     (re.compile(r'<issue\b[^>]*severity="(?:ignore|informational)"'), "switches lint findings off"),
 )
 NOT_FOR_PULL_REQUESTS = re.compile(r'^(?:- )?if:.*\bevent_name\s*(?:!=\s*["\']pull_request\b|==\s*["\'](?!pull_request))')
@@ -34,6 +36,7 @@ NUMBER = re.compile(r'\b(minimumDetected|maxRetries|maxFailures|INSTRUMENTATION_
 HIGHER_IS_STRICTER = {"minimumDetected"}
 
 
+TARGET_CLASSES = re.compile(r'\btargetClasses\s*(?:\.\s*(set|add|addAll)\s*\(|\+?=)')
 # 这些行决定检查怎么跑、什么时候算失败
 GATE_LINE = re.compile(r'minimumDetected|(?:commandLine|dependsOn|finalizedBy)\(.*(?:verify|crap|mutation)|'
                        r'\b(?:verify|crap|mutation)\w*\b.*\b(?:commandLine|dependsOn|finalizedBy|args|threshold|floor)\b', re.IGNORECASE)
@@ -72,6 +75,66 @@ def loosened(before, after):
         problems += [f"{key} went from {first} to {second}" for first, second in zip(was, now)
                      if (second < first if key in HIGHER_IS_STRICTER else second > first)]
     return problems
+
+
+def expression_end(masked, start, inside):
+    """Return where a value ends: at the bracket that closes it, or outside of brackets with its line."""
+    depth = 0
+    for match in re.compile(r'[()\n]').finditer(masked, start):
+        depth += {"(": 1, ")": -1}.get(match[0], 0)
+        if depth < 0 or match[0] == "\n" and depth == 0 and not inside:
+            return match.start()
+    return len(masked)
+
+
+def mutation_scope(text):
+    """Return the class patterns that a build script lists for mutation testing; comments do not count."""
+    masked, found = mask(text or ""), []
+    for match in TARGET_CLASSES.finditer(masked):
+        end = expression_end(masked, match.end(), inside=match[0].endswith("("))
+        # 再写一次 set 会盖掉前面的，add 才是补充
+        found = found if match[1] and match[1].startswith("add") else []
+        found += [pattern.strip() for quoted in re.finditer(r'"[^"\n]*"', masked[match.end():end])
+                  for pattern in text[match.end() + quoted.start() + 1:match.end() + quoted.end() - 1].split(",")]
+    return found
+
+
+def mutated(builds, sources):
+    """Return {(source below its source root, end of a class name): build script} of everything that mutation testing covers."""
+    found = {}
+    for path, text in builds.items():
+        patterns, root = mutation_scope(text), path.rpartition("/")[0] + "/src/main/"
+        for source in sources if patterns else ():
+            if source.startswith(root) and source.endswith((".kt", ".java")):
+                name = source[len(root):].split("/", 1)[-1]
+                dotted = name.rpartition(".")[0].replace("/", ".")
+                # 文件里的类、内部类和顶层函数所在的类
+                found.update({(name, end): path for end in ("", "$1", "Kt") if any(fnmatchcase(dotted + end, one) for one in patterns)})
+    return found
+
+
+def lost_mutations(before, after, moved):
+    """Return [(path, problem, decide)] for shipped code that mutation testing covered and no longer does.
+
+    Both sides are ({build script: text}, [every file]); moved maps the old to the new place below the source root.
+    """
+    (old_builds, old_files), (new_builds, new_files) = before, after
+    was, now = mutated(old_builds, old_files), mutated(new_builds, new_files)
+    there = {name.split("/src/main/", 1)[1].split("/", 1)[-1] for name in new_files if "/src/main/" in name}
+    lost = {}
+    for (name, end), path in sorted(was.items()):
+        place = moved.get(name, name)
+        if place in there and (place, end) not in now:
+            lost.setdefault(path, {})[place] = None
+    found = [(path, f"mutation testing no longer covers {', '.join(list(places)[:3])}"
+                    f"{f' and {len(places) - 3} more' if len(places) > 3 else ''}", True) for path, places in lost.items()]
+    # 文件名对不上的类看不出还在不在，只列出来
+    names = [name.rpartition(".")[0].replace("/", ".") + end for name, end in was]
+    for path, text in sorted(old_builds.items()):
+        kept = mutation_scope(new_builds.get(path))
+        found += [(path, f"mutation testing no longer lists {pattern}", False) for pattern in mutation_scope(text)
+                  if not any(fnmatchcase(pattern, one) for one in kept) and not any(fnmatchcase(name, pattern) for name in names)]
+    return found
 
 
 def numbers(value, path=()):
@@ -289,7 +352,8 @@ def relaxed_config(changed, before, after, all_before, all_after, source_of, mov
         return parsed(before(QUALITY + name)), parsed(after(QUALITY + name))
 
     def parts(directory):
-        return [[json.loads(text) for _, text in sorted(side(QUALITY + directory).items())]
+        # 检查只读这一层的文件，挪进子文件夹的规则就不再生效
+        return [[json.loads(text) for path, text in sorted(side(QUALITY + directory).items()) if path.rpartition("/")[0] == QUALITY + directory]
                 for side in (all_before, all_after)]
 
     for name in sorted(names):

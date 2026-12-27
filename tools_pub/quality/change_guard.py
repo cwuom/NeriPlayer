@@ -16,8 +16,8 @@ import subprocess
 import sys
 
 from function_length import mask
-from guard_settings import BUILD_FILES, QUALITY, relaxed_build, relaxed_config
-from guard_tests import cases, declared_names, named_tests, pair, skips, words
+from guard_settings import BUILD_FILES, QUALITY, lost_mutations, mutation_scope, relaxed_build, relaxed_config
+from guard_tests import SIGNS, cases, declared_names, gained, named_tests, pair, skips, words
 from guard_workflows import checks_run, lost_checks
 
 
@@ -27,8 +27,8 @@ TESTS = re.compile(r'(?:^|/)(?:src/(?:test|androidTest|testFixtures|commonTest|j
 # 工作流和构建脚本靠内容判断有没有放宽，这里只管判断对错的脚本本身
 GATES = re.compile(r'^(?:tools_pub/quality/(?!test_)\w+\.py$|\.github/(?:scripts/quality_ratchets\.py|workflows/change_guard\.yml)$|'
                    r'build-logic/.*(?:quality|return-value|mutation|crap|coverage)[\w.-]*\.kts$)')
-# 能启动检查的文件；测试脚本里提到任务名不算
-STARTERS = re.compile(r'^\.github/(?:workflows/.*\.ya?ml|actions/.*\.ya?ml|scripts/(?!test_).*\.(?:py|sh|gradle))$')
+# 能启动检查的文件；测试脚本里提到任务名不算，工作流放在子文件夹里 GitHub 不会读
+STARTERS = re.compile(r'^\.github/(?:workflows/[^/]*\.ya?ml|actions/.*\.ya?ml|scripts/(?!test_).*\.(?:py|sh|gradle))$')
 READ = re.compile(r'\.(?:kts?|java|swift|cpp|cc|c|h|xml|json|ya?ml|gradle|properties|py)$')
 SUPPRESSION = re.compile(r'@(?:file:)?Suppress(?:Lint|Warnings)?\s*\(([^)]*)\)')
 NOINSPECTION = re.compile(r'//\s*noinspection\s+([\w, ]+)|tools:ignore="([^"]+)"')
@@ -109,7 +109,7 @@ class Repository:
             self.changes.append((None if status in "AC" else old, None if status == "D" else new))
         self.load([(commit, path) for change in self.changes for commit, path in zip((base, head), change)
                    if path and READ.search(path)])
-        self.head_tree = self.head_files = None
+        self.trees, self.head_files = {}, None
 
     def git(self, *arguments):
         return subprocess.run(["git", "-C", str(self.root), *arguments], check=True, capture_output=True,
@@ -157,17 +157,28 @@ class Repository:
                                capture_output=True, text=True, errors="replace").stdout
         return any(name in checks_run(line) and not re.search(r'\b(?:register|named)\b', line) for line in found.splitlines())
 
+    def build_scripts(self, commit):
+        names = [name for name in self.tree(commit) if name.endswith(("build.gradle.kts", "build.gradle"))]
+        self.load([(commit, name) for name in names])
+        return {name: self.read(commit, name) or "" for name in names}
+
+    def moved_sources(self):
+        """Return {old: new} below the source root for shipped files that this change renamed."""
+        return {old.split("/src/main/", 1)[1].split("/", 1)[-1]: new.split("/src/main/", 1)[1].split("/", 1)[-1]
+                for old, new in self.changes if old and new and "/src/main/" in old and "/src/main/" in new}
+
     def renamed_source(self, suffix):
         for old, new in self.changes:
             if old and new and old != new and old.endswith("/" + suffix):
                 return new.split("/src/main/", 1)[-1].split("/", 1)[-1]
         return None
 
-    def tree(self):
-        """All files of the new commit."""
-        if self.head_tree is None:
-            self.head_tree = [name for name in self.git("ls-tree", "-r", "--name-only", "-z", self.head).split("\0") if name]
-        return self.head_tree
+    def tree(self, commit=None):
+        """All files of a commit, the new one by default."""
+        commit = commit or self.head
+        if commit not in self.trees:
+            self.trees[commit] = [name for name in self.git("ls-tree", "-r", "--name-only", "-z", commit).split("\0") if name]
+        return self.trees[commit]
 
     def sources(self):
         """Shipped files of the new commit, each with its path below the source root."""
@@ -195,6 +206,11 @@ def settings(repository):
         if new and not new.startswith(QUALITY):
             found += [Finding("relaxed-build", new, line, problem, decide)
                       for line, problem, decide in relaxed_build(new, before(old), after(new))]
+    if any(mutation_scope(before(old)) != mutation_scope(after(new)) for old, new in repository.changes
+           if (old or new).endswith((".gradle.kts", ".gradle"))):
+        found += [Finding("relaxed-build", path, 0, problem, decide) for path, problem, decide in lost_mutations(
+            *((repository.build_scripts(commit), repository.tree(commit)) for commit in (repository.base, repository.head)),
+            repository.moved_sources())]
     if any(path.startswith(".github/") for path in changed):
         # 工作流里去掉的检查要由别的工作流接手；构建脚本里另有任务依赖它不算，那个任务可能没人跑
         found += [Finding("relaxed-build", path, 0, problem, decide) for path, problem, decide in lost_checks(
@@ -246,23 +262,22 @@ def tests(repository):
                                  f"{new.name} no longer compares with an expected value, only checks that there is one"))
         elif new.checks == old.checks and changed_expectation(old.body, new.body):
             found.append(Finding("test-replaced", new.path, new.line, new.name, decide=False))
-        if new.caught > old.caught:
-            found.append(Finding("test-weaker", new.path, new.line, f"{new.name} now catches its own failures"))
-        if new.conditional > old.conditional and new.checks - new.conditional < old.checks - old.conditional:
+        for sign, meaning in SIGNS.items():
+            more, helpers, decide = gained(old, new, sign)
+            if more:
+                found.append(Finding("test-weaker", new.path, new.line,
+                                     f"{new.name} {meaning}{f', in {helpers}' if helpers else ''}", decide))
+        if new.sure < old.sure and new.asserts - new.sure > old.asserts - old.sure:
             found.append(Finding("test-weaker", new.path, new.line, f"{new.name} now checks only when a condition holds"))
         if old.throws and not new.throws and new.checks <= old.checks:
             found.append(Finding("test-weaker", new.path, new.line, f"{new.name} no longer expects the exception"))
-        if new.leaves > old.leaves:
-            found.append(Finding("test-weaker", new.path, new.line, f"{new.name} may now end before its checks"))
-        if new.always_true > old.always_true:
-            found.append(Finding("test-weaker", new.path, new.line, f"{new.name} compares a value with itself"))
     found += lost_names(repository) + now_skipped(repository, pairs, old_cases, new_cases)
     for case in added:
         if case.off and case.off not in ("ManualInstrumentedTest", "skipIf", "skipUnless"):
             found.append(Finding("test-off", case.path, case.line, f"@{case.off} {case.name}"))
         elif not case.checked:
             found.append(Finding("test-empty", case.path, case.line, case.name))
-        elif case.always_true:
+        elif case.total("always_true"):
             found.append(Finding("test-empty", case.path, case.line, f"{case.name} compares a value with itself"))
     return found
 
