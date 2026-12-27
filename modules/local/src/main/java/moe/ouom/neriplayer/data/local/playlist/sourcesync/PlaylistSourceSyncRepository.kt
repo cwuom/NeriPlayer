@@ -6,6 +6,8 @@ import moe.ouom.neriplayer.data.local.database.dao.PlaylistSourceSyncDao
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncConfigEntity
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncManagedTrackEntity
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncSourceEntity
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncConfig
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
@@ -45,23 +47,36 @@ class PlaylistSourceSyncRepository(
         return config.toDomain(dao.getSourcesForPlaylist(playlistId))
     }
 
-    internal suspend fun getTracksBySource(playlistId: Long): Map<String, PlaylistSourceTracks> {
+    /** [songs] 是歌单里现在的歌，同步加进来、又被用户移出并手动加回的从此归用户 */
+    internal suspend fun getTracksBySource(
+        playlistId: Long,
+        songs: List<SongItem>
+    ): Map<String, PlaylistSourceTracks> {
+        val tokensByKey = songs.associate { it.stableKey() to it.membershipTokens() }
         val result = LinkedHashMap<String, MutableMap<String, PlaylistSyncTrackState>>()
         dao.getManagedTracksForPlaylist(playlistId).forEach { row ->
-            result.getOrPut(row.sourceKey) { LinkedHashMap() }[row.identityKey] = row.trackState()
+            result.getOrPut(row.sourceKey) { LinkedHashMap() }[row.identityKey] =
+                row.trackState(tokensByKey[row.identityKey])
         }
         return result
     }
 
+    /** 上次加歌没有做完的来源 */
+    internal suspend fun getInterruptedSourceKeys(playlistId: Long): Set<String> =
+        dao.getSourceKeysWithTrackState(playlistId, PlaylistSyncTrackState.ADDING.name).toSet()
+
+    /** [shownSourceKeys] 是用户开始选择时已绑定的来源，期间解绑掉的不会因为还勾着就绑回来 */
     suspend fun saveConfigAndSources(
         playlistId: Long,
         autoSyncEnabled: Boolean,
         candidates: List<PlaylistSyncSourceCandidate>,
+        shownSourceKeys: Set<String> = emptySet(),
         now: Long = System.currentTimeMillis()
     ): PlaylistSyncConfig? {
         val existingConfig = dao.getConfig(playlistId)
         val existingSources = dao.getSourcesForPlaylist(playlistId).associateBy { it.sourceKey }
         val distinctCandidates = candidates.distinctBy { it.sourceKey }
+            .filter { it.sourceKey in existingSources || it.sourceKey !in shownSourceKeys }
         if (distinctCandidates.isEmpty()) {
             dao.deleteConfig(playlistId)
             return null
@@ -118,11 +133,11 @@ class PlaylistSourceSyncRepository(
     }
 
     /** 由同步加进歌单、且只有该来源包含的歌 */
-    suspend fun getExclusiveSyncedKeys(playlistId: Long, sourceKey: String): Set<String> {
-        val tracksBySource = getTracksBySource(playlistId)
+    suspend fun getExclusiveSyncedKeys(playlistId: Long, sourceKey: String, songs: List<SongItem>): Set<String> {
+        val tracksBySource = getTracksBySource(playlistId, songs)
         val otherKeys = tracksBySource.filterKeys { it != sourceKey }.values.flatMapTo(HashSet()) { it.keys }
         return tracksBySource[sourceKey].orEmpty()
-            .filter { (key, state) -> state != PlaylistSyncTrackState.DETACHED && key !in otherKeys }
+            .filter { (key, state) -> state.addedBySync && key !in otherKeys }
             .keys
     }
 
@@ -148,10 +163,12 @@ class PlaylistSourceSyncRepository(
         }
     }
 
+    /** [songs] 是增删完成后歌单里的歌 */
     internal suspend fun commitSyncOutcome(
         playlistId: Long,
         updatedSources: List<PlaylistSyncSource>,
         tracksBySource: Map<String, PlaylistSourceTracks>,
+        songs: List<SongItem>,
         now: Long = System.currentTimeMillis()
     ) {
         val existingConfig = dao.getConfig(playlistId) ?: return
@@ -177,14 +194,17 @@ class PlaylistSourceSyncRepository(
             )
         }
         // 大歌单每次同步大多没有变化，没变的来源不重写
-        val storedTracks = getTracksBySource(playlistId)
+        val storedTracks = dao.getManagedTracksForPlaylist(playlistId).groupByTo(HashMap()) { it.sourceKey }
+        val tokenByKey = songs.associate { it.stableKey() to it.membershipTokens().firstOrNull() }
         val changedTracks = tracksBySource
-            .filter { (sourceKey, tracks) ->
-                sourceKey in existingSourcesByKey && tracks != storedTracks[sourceKey].orEmpty()
-            }
+            .filterKeys { it in existingSourcesByKey }
             .mapValues { (sourceKey, tracks) ->
-                tracks.map { (identityKey, state) -> trackEntity(playlistId, sourceKey, identityKey, state) }
+                tracks.map { (identityKey, state) ->
+                    val token = tokenByKey[identityKey].takeIf { state == PlaylistSyncTrackState.SYNCED }
+                    trackEntity(playlistId, sourceKey, identityKey, state, token)
+                }
             }
+            .filter { (sourceKey, rows) -> rows.toSet() != storedTracks[sourceKey].orEmpty().toSet() }
         dao.commitSyncState(configEntity, sourceEntities, changedTracks)
     }
 
@@ -205,17 +225,27 @@ private fun trackEntity(
     playlistId: Long,
     sourceKey: String,
     identityKey: String,
-    state: PlaylistSyncTrackState
+    state: PlaylistSyncTrackState,
+    membershipToken: String? = null
 ) = LocalPlaylistSyncManagedTrackEntity(
     playlistId = playlistId,
     sourceKey = sourceKey,
     identityKey = identityKey,
-    state = state.name
+    state = state.name,
+    membershipToken = membershipToken
 )
 
-/** 认不出的状态当作归用户，宁可不删 */
-private fun LocalPlaylistSyncManagedTrackEntity.trackState(): PlaylistSyncTrackState =
-    PlaylistSyncTrackState.entries.firstOrNull { it.name == state } ?: PlaylistSyncTrackState.DETACHED
+/** 认不出的状态当作归用户，宁可不删；[currentTokens] 为空表示这首歌现在不在歌单里 */
+private fun LocalPlaylistSyncManagedTrackEntity.trackState(currentTokens: List<String>?): PlaylistSyncTrackState {
+    val stored = PlaylistSyncTrackState.entries.firstOrNull { it.name == state } ?: PlaylistSyncTrackState.DETACHED
+    val addedAgainByUser = stored == PlaylistSyncTrackState.SYNCED && currentTokens != null &&
+        membershipToken != null && membershipToken !in currentTokens
+    return if (addedAgainByUser) PlaylistSyncTrackState.DETACHED else stored
+}
+
+/** 每次加进歌单都会得到新的成员标识 */
+private fun SongItem.membershipTokens(): List<String> =
+    syncMembershipTokens.orEmpty().map { "${it.deviceId}:${it.counter}" }
 
 private fun LocalPlaylistSyncConfigEntity.toDomain(
     sources: List<LocalPlaylistSyncSourceEntity>

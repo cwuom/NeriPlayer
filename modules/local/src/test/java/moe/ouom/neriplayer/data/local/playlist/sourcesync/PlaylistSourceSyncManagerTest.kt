@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncTrackState
+import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -501,7 +502,8 @@ class PlaylistSourceSyncManagerTest {
         assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
         assertEquals(
             PlaylistSyncTrackState.SYNCED,
-            syncRepo.getTracksBySource(10L).getValue(NETEASE_KEY).getValue(netease1.stableKey())
+            syncRepo.getTracksBySource(10L, targetStore.findPlaylist(10L)!!.songs)
+                .getValue(NETEASE_KEY).getValue(netease1.stableKey())
         )
     }
 
@@ -519,6 +521,113 @@ class PlaylistSourceSyncManagerTest {
 
         assertEquals(1, manager.removeSource(10L, NETEASE_KEY, removeExclusiveSongs = true))
         assertEquals(setOf(netease2.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `song the user removed and added again is theirs from then on`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1, netease2), "n1"))
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate))
+        // 两次同步之间移出又手动加回，歌还是同一首，成员标识换了新的
+        val synced2 = targetStore.findPlaylist(10L)!!.songs.first { it.stableKey() == netease2.stableKey() }
+        val addedAgain = netease1.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", 500L)))
+        targetStore.setSongs(10L, addedAgain, synced2)
+
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(emptyList(), "n2")
+        val result = manager.syncPlaylist(10L)
+
+        assertEquals(1, result.removedCount)
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `unlinking with songs leaves a song the user added again`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"))
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate))
+        targetStore.setSongs(10L, netease1.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", 500L))))
+
+        assertEquals(0, manager.removeSource(10L, NETEASE_KEY, removeExclusiveSongs = true))
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `unlinking with songs changes nothing while local playlists cannot be read`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"))
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate))
+
+        targetStore.initialized = { false }
+        assertNull(manager.removeSource(10L, NETEASE_KEY, removeExclusiveSongs = true))
+        assertEquals(1, syncRepo.getConfig(10L)!!.sources.size)
+
+        targetStore.initialized = { true }
+        assertEquals(1, manager.removeSource(10L, NETEASE_KEY, removeExclusiveSongs = true))
+        assertTrue(targetStore.songKeys(10L).isEmpty())
+    }
+
+    @Test
+    fun `source linked again during a sync starts over instead of taking the old result`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val fetchStarted = CompletableDeferred<Unit>()
+        val releaseFetch = CompletableDeferred<Unit>()
+        var holdFetch = false
+        val gateway = FakeRemoteGateway(
+            responses = mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1")),
+            onBeforeFetch = {
+                if (holdFetch) {
+                    fetchStarted.complete(Unit)
+                    releaseFetch.await()
+                }
+            }
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate))
+        targetStore.setSongs(10L)
+
+        holdFetch = true
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Unchanged("n1")
+        val oldSync = async { manager.syncPlaylist(10L) }
+        fetchStarted.await()
+        manager.removeSource(10L, NETEASE_KEY, removeExclusiveSongs = false)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        releaseFetch.complete(Unit)
+        oldSync.await()
+
+        // 旧签名没有写到新绑定上，下一次同步会完整拉取，把歌加回来
+        assertNull(syncRepo.getConfig(10L)!!.sources.single().lastSnapshotSignature)
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(listOf(netease1), "n1")
+        assertEquals(1, manager.syncPlaylist(10L).addedCount)
+    }
+
+    @Test
+    fun `saving an old selection does not link a source that was unlinked meanwhile`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val manager = manager(targetStore, FakeRemoteGateway(mutableMapOf()))
+        val second = neteaseCandidate.copy(remoteId = 51L)
+        val third = neteaseCandidate.copy(remoteId = 52L)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate, second), triggerImmediateSync = false)
+        val shown = syncRepo.getConfig(10L)!!.sources.mapTo(HashSet()) { it.sourceKey }
+
+        manager.removeSource(10L, NETEASE_KEY, removeExclusiveSongs = false)
+        manager.saveConfigAndSync(
+            playlistId = 10L,
+            autoSyncEnabled = true,
+            candidates = listOf(neteaseCandidate, second, third),
+            shownSourceKeys = shown,
+            triggerImmediateSync = false
+        )
+
+        assertEquals(listOf(second, third).map { it.sourceKey }, syncRepo.getConfig(10L)!!.sources.map { it.sourceKey })
     }
 
     private val neteaseCandidate =
@@ -553,6 +662,7 @@ class PlaylistSourceSyncManagerTest {
     private class FakeTargetStore(vararg initial: LocalPlaylist) : PlaylistSourceTargetStore {
         private val map = initial.associateBy { it.id }.toMutableMap()
         var initialized: suspend () -> Boolean = { true }
+        private var insertCounter = 0L
 
         fun setSongs(playlistId: Long, vararg songs: SongItem) {
             map[playlistId] = map.getValue(playlistId).copy(songs = songs.toMutableList())
@@ -581,7 +691,9 @@ class PlaylistSourceSyncManagerTest {
             val kept = playlist.songs.filterNot { it.stableKey() in removeKeys }
             val removed = playlist.songs.size - kept.size
             val existingKeys = kept.mapTo(HashSet()) { it.stableKey() }
+            // 和真实歌单一样，每次加进来都换一个新的成员标识
             val added = songsToAdd.filter { it.stableKey() !in existingKeys }
+                .map { it.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", ++insertCounter))) }
             map[playlistId] = playlist.copy(songs = (added + kept).toMutableList())
             added.size to removed
         }

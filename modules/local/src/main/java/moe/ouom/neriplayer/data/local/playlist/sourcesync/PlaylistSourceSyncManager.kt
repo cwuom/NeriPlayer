@@ -32,7 +32,6 @@ import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceOutcome
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
-import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncTrackState
 import moe.ouom.neriplayer.platform.bilibili.favorite.BiliFavoriteFolderSourceFetcher
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistSourceFetcher
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
@@ -175,6 +174,7 @@ class PlaylistSourceSyncManager internal constructor(
         playlistId: Long,
         autoSyncEnabled: Boolean,
         candidates: List<PlaylistSyncSourceCandidate>,
+        shownSourceKeys: Set<String> = emptySet(),
         triggerImmediateSync: Boolean = true
     ): PlaylistSourceSyncResult? = runDetached {
         val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
@@ -183,6 +183,7 @@ class PlaylistSourceSyncManager internal constructor(
                 playlistId = playlistId,
                 autoSyncEnabled = autoSyncEnabled,
                 candidates = candidates,
+                shownSourceKeys = shownSourceKeys,
                 now = clock()
             )
         }
@@ -217,18 +218,21 @@ class PlaylistSourceSyncManager internal constructor(
         refreshPeriodicSchedule()
     }
 
+    /** 返回移除了多少首歌；要一并移除歌曲但本地歌单读不出来时返回 null，什么都不改 */
     suspend fun removeSource(
         playlistId: Long,
         sourceKey: String,
         removeExclusiveSongs: Boolean
-    ): Int = runDetached {
+    ): Int? = runDetached {
+        if (removeExclusiveSongs && !targetStore.awaitInitialized()) return@runDetached null
         val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
-        val removedSongsCount = if (removeExclusiveSongs && targetStore.awaitInitialized()) {
+        val removedSongsCount = if (removeExclusiveSongs) {
             // 与同步提交保持一致的锁顺序（歌单提交锁 -> 配置状态锁），并先删歌再删来源，避免中途失败丢失待删依据
             targetStore.commitSyncedPlaylistUpdate(playlistId) { currentPlaylist, applySongs ->
                 stateMutex.withLock {
-                    val exclusiveKeys = syncRepo.getExclusiveSyncedKeys(playlistId, sourceKey)
-                    val toRemove = currentPlaylist?.songs.orEmpty().filter { it.stableKey() in exclusiveKeys }
+                    val songs = currentPlaylist?.songs.orEmpty()
+                    val exclusiveKeys = syncRepo.getExclusiveSyncedKeys(playlistId, sourceKey, songs)
+                    val toRemove = songs.filter { it.stableKey() in exclusiveKeys }
                     val removed = if (toRemove.isNotEmpty()) applySongs(emptyList(), toRemove).second else 0
                     syncRepo.removeSource(playlistId, sourceKey, now = clock())
                     removed
@@ -369,8 +373,8 @@ class PlaylistSourceSyncManager internal constructor(
             val playlist = targetStore.findPlaylist(playlistId)
                 ?: return PlaylistSourceSyncResult(playlistId = playlistId, completedAt = now)
             val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
-            val (config, storedTracks) = stateMutex.withLock {
-                syncRepo.getConfig(playlistId) to syncRepo.getTracksBySource(playlistId)
+            val (config, interruptedSourceKeys) = stateMutex.withLock {
+                syncRepo.getConfig(playlistId) to syncRepo.getInterruptedSourceKeys(playlistId)
             }
             val enabledSources = config?.enabledSources.orEmpty()
             if (config == null || enabledSources.isEmpty() || (requireAutoSyncEnabled && !config.autoSyncEnabled)) {
@@ -382,7 +386,7 @@ class PlaylistSourceSyncManager internal constructor(
             val result = executePlaylistSync(
                 playlist = playlist,
                 enabledSources = enabledSources,
-                storedTracks = storedTracks,
+                interruptedSourceKeys = interruptedSourceKeys,
                 forceRefresh = forceRefresh,
                 roundCache = roundCache,
                 requireAutoSyncEnabled = requireAutoSyncEnabled
@@ -400,7 +404,7 @@ class PlaylistSourceSyncManager internal constructor(
     private suspend fun executePlaylistSync(
         playlist: LocalPlaylist,
         enabledSources: List<PlaylistSyncSource>,
-        storedTracks: Map<String, PlaylistSourceTracks>,
+        interruptedSourceKeys: Set<String>,
         forceRefresh: Boolean,
         roundCache: ConcurrentHashMap<String, PlaylistSourceFetchResult>?,
         requireAutoSyncEnabled: Boolean = false
@@ -408,13 +412,14 @@ class PlaylistSourceSyncManager internal constructor(
         val snapshots = LinkedHashMap<String, PlaylistSourceFetchResult>(enabledSources.size)
         for (source in enabledSources) {
             // 上次加歌没有做完，来源没变化也要重新对一遍
-            val interrupted = storedTracks[source.sourceKey].orEmpty().containsValue(PlaylistSyncTrackState.ADDING)
+            val interrupted = source.sourceKey in interruptedSourceKeys
             snapshots[source.sourceKey] = fetchSourceWithThrottle(source, forceRefresh || interrupted, roundCache)
         }
 
         // 在歌单提交锁 + 配置状态锁 + NonCancellable 下读取最新歌单曲目、计算归属并原子提交，
         // 避免并发手动加歌被夺取托管权，也防止面板关闭取消导致歌曲与托管关系分裂
         val stateMutex = configStateMutexes.computeIfAbsent(playlist.id) { Mutex() }
+        val requestedSignatures = enabledSources.associate { it.sourceKey to it.lastSnapshotSignature }
         return withContext(NonCancellable) {
             targetStore.commitSyncedPlaylistUpdate(playlist.id) { latestPlaylist, applySongs ->
                 if (latestPlaylist == null) {
@@ -437,7 +442,10 @@ class PlaylistSourceSyncManager internal constructor(
                             completedAt = clock()
                         )
                     }
-                    val activeSources = latestConfig.enabledSources.filter { it.sourceKey in snapshots }
+                    // 拉取期间解绑又重新绑定的来源从头算起，不能用旧绑定的结果
+                    val activeSources = latestConfig.enabledSources.filter {
+                        it.sourceKey in snapshots && it.lastSnapshotSignature == requestedSignatures[it.sourceKey]
+                    }
                     if (activeSources.isEmpty()) {
                         return@withLock PlaylistSourceSyncResult(
                             playlistId = playlist.id,
@@ -452,7 +460,7 @@ class PlaylistSourceSyncManager internal constructor(
                         currentSongs = latestPlaylist.songs,
                         enabledSourceKeys = activeSourceKeys,
                         snapshots = activeSnapshots,
-                        previousTracksBySource = syncRepo.getTracksBySource(playlist.id)
+                        previousTracksBySource = syncRepo.getTracksBySource(playlist.id, latestPlaylist.songs)
                     )
 
                     if (plan.songsToAdd.isNotEmpty()) {
@@ -478,6 +486,7 @@ class PlaylistSourceSyncManager internal constructor(
                         playlistId = playlist.id,
                         updatedSources = updatedSources,
                         tracksBySource = plan.nextTracksBySource,
+                        songs = targetStore.findPlaylist(playlist.id)?.songs.orEmpty(),
                         now = completedAt
                     )
                     NPLogger.i(

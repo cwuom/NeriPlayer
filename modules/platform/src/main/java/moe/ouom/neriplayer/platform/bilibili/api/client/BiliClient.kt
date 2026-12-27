@@ -823,6 +823,7 @@ class BiliClient(
         ).requireSuccessfulArray("favorite folder resource ids")
         (0 until data.length()).mapNotNull { index ->
             data.optJSONObject(index)?.let { FavResourceId(type = it.optInt("type"), id = it.optLong("id")) }
+                ?.takeIf { it.type > 0 && it.id > 0L }
         }
     }
 

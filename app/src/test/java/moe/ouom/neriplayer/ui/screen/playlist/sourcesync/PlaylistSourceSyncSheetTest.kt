@@ -32,7 +32,7 @@ import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
-@Config(sdk = [35], application = Application::class)
+@Config(sdk = [35], application = Application::class, qualifiers = "w411dp-h891dp")
 class PlaylistSourceSyncSheetTest {
     @get:Rule
     val composeRule = createComposeRule()

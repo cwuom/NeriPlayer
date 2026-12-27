@@ -41,6 +41,12 @@ interface PlaylistSourceSyncDao {
     @Query("SELECT * FROM local_playlist_sync_managed_track WHERE playlist_id = :playlistId")
     suspend fun getManagedTracksForPlaylist(playlistId: Long): List<LocalPlaylistSyncManagedTrackEntity>
 
+    @Query(
+        "SELECT DISTINCT source_key FROM local_playlist_sync_managed_track " +
+            "WHERE playlist_id = :playlistId AND state = :state"
+    )
+    suspend fun getSourceKeysWithTrackState(playlistId: Long, state: String): List<String>
+
     @Upsert
     suspend fun upsertConfig(config: LocalPlaylistSyncConfigEntity)
 

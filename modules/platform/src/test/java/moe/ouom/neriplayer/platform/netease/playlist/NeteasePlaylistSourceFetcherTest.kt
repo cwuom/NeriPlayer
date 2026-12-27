@@ -172,12 +172,22 @@ class NeteasePlaylistSourceFetcherTest {
     }
 
     @Test
-    fun `returns INCOMPLETE when no song at all can be resolved or the size is unknown`() = runTest {
+    fun `returns INCOMPLETE when no song can be resolved or the id list cannot be trusted`() = runTest {
         val nothingResolved = FakeNeteaseGateway(
             detailRaw = """{"code":200,"playlist":{"id":88,"name":"Mix","trackCount":1,"tracks":[],"trackIds":[{"id":10}]}}"""
         )
         val unknownSize = FakeNeteaseGateway(detailRaw = """{"code":200,"playlist":{"id":88,"name":"Mix"}}""")
-        listOf(nothingResolved, unknownSize).forEach { gateway ->
+        val track = """{"id":10,"name":"One","dt":1000,"ar":[]}"""
+        val unknownSizeWithSongs = FakeNeteaseGateway(
+            detailRaw = """{"code":200,"playlist":{"id":88,"name":"Mix","tracks":[$track]}}"""
+        )
+        val repeatedIds = FakeNeteaseGateway(
+            detailRaw = """{"code":200,"playlist":{"id":88,"name":"Mix","trackCount":2,"tracks":[$track],"trackIds":[{"id":10},{"id":10}]}}"""
+        )
+        val otherPlaylist = FakeNeteaseGateway(
+            detailRaw = """{"code":200,"playlist":{"id":89,"name":"Mix","trackCount":1,"tracks":[$track],"trackIds":[{"id":10}]}}"""
+        )
+        listOf(nothingResolved, unknownSize, unknownSizeWithSongs, repeatedIds, otherPlaylist).forEach { gateway ->
             val result = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L)
             assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, (result as PlaylistSourceFetchResult.Failed).status)
             assertNull(gateway.savedCache)

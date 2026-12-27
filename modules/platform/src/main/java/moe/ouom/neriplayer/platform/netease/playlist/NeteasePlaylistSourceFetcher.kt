@@ -89,7 +89,7 @@ private class ClientNeteasePlaylistSourceGateway(
 
 class NeteasePlaylistSourceFetcher internal constructor(
     private val gateway: NeteasePlaylistSourceGateway,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
     constructor(
         client: NeteaseClient,
@@ -127,9 +127,9 @@ class NeteasePlaylistSourceFetcher internal constructor(
         val orderedIds = extractCompleteTrackIdsOrNull(playlistId, parsed)
             ?: return PlaylistSourceFetchResult.Failed(
                 status = PlaylistSyncSourceStatus.INCOMPLETE,
-                message = "incompleteTrackIds=${parsed.resolvedIdCount}/${parsed.trackCount}"
+                message = "incompleteTrackIds=${parsed.orderedIds.size}/${parsed.trackCount}"
             )
-        val signature = computeNeteaseTrackIdsSignature(parsed.expectedTrackCount, orderedIds)
+        val signature = computeNeteaseTrackIdsSignature(parsed.trackCount, orderedIds)
         if (!forceRefresh && previousSignature != null && previousSignature.stillCovers(signature, startedAtMs)) {
             return PlaylistSourceFetchResult.Unchanged(
                 snapshotSignature = previousSignature,
@@ -237,41 +237,29 @@ private data class ParsedNeteasePlaylist(
     val tracks: List<SongItem>,
     val trackIds: List<Long>
 ) {
-    val rawOrderedIds: List<Long>
-        get() = trackIds.ifEmpty { tracks.map { it.id } }
-
-    val resolvedIdCount: Int
-        get() = rawOrderedIds.size
+    val orderedIds: List<Long> = trackIds.ifEmpty { tracks.map { it.id } }.distinct()
 
     val nonBlankName: String?
         get() = name.takeIf { it.isNotBlank() }
 
     val nonBlankCoverUrl: String?
         get() = coverUrl.takeIf { it.isNotBlank() }
-
-    val expectedTrackCount: Int
-        get() = when {
-            trackCount > 0 -> trackCount
-            trackIds.isNotEmpty() -> trackIds.size
-            else -> tracks.size
-        }
 }
 
 private fun extractCompleteTrackIdsOrNull(
     playlistId: Long,
     parsed: ParsedNeteasePlaylist
 ): List<Long>? {
-    val rawOrderedIds = parsed.rawOrderedIds
-    // 没说有多少首又一首都没给时不能当成空歌单，否则会删光已同步的歌
-    val unknownSize = parsed.trackCount < 0 && rawOrderedIds.isEmpty()
-    if (unknownSize || rawOrderedIds.size < parsed.trackCount) {
+    val orderedIds = parsed.orderedIds
+    // 不是这个歌单、没说有多少首、或给少了，都不能拿来判断哪些歌已被移出
+    if (parsed.id != playlistId || parsed.trackCount < 0 || orderedIds.size < parsed.trackCount) {
         NPLogger.w(
             TAG,
-            "NetEase playlist detail incomplete: playlistId=$playlistId, ids=${rawOrderedIds.size}, trackCount=${parsed.trackCount}"
+            "NetEase playlist detail incomplete: playlistId=$playlistId, got=${parsed.id}, ids=${orderedIds.size}, trackCount=${parsed.trackCount}"
         )
         return null
     }
-    return rawOrderedIds.distinct()
+    return orderedIds
 }
 
 /** 曲目没变就算没变化；有歌没拿到详情时，隔一段时间再试一次 */

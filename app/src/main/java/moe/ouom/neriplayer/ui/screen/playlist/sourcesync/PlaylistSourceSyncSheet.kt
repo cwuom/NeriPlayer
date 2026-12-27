@@ -85,7 +85,8 @@ internal fun PlaylistSourceSyncSheet(
     val config = loadedConfig?.config
     val runtimeStates by manager.runtimeStates.collectAsStateWithLifecycle()
     val syncing = runtimeStates[playlistId]?.syncing == true
-    var showPicker by remember { mutableStateOf(false) }
+    // 打开选择面板时绑定着哪些来源，不为空就是面板开着；期间解绑掉的不会因为还勾着就绑回来
+    var pickerSources by remember { mutableStateOf<List<PlaylistSyncSource>?>(null) }
     // 面板盖住了页面底部的提示条，结果直接写在面板里
     var resultMessage by remember { mutableStateOf<String?>(null) }
 
@@ -125,7 +126,9 @@ internal fun PlaylistSourceSyncSheet(
             onRemoveSource = { sourceKey, removeSongs ->
                 scope.launch {
                     val removed = manager.removeSource(playlistId, sourceKey, removeSongs)
-                    if (removeSongs && removed > 0) {
+                    if (removed == null) {
+                        resultMessage = resources.getString(CoreCommonR.string.local_playlist_initialization_failed)
+                    } else if (removeSongs && removed > 0) {
                         resultMessage = resources.getQuantityString(
                             AppR.plurals.playlist_source_sync_removed_songs,
                             removed,
@@ -134,23 +137,24 @@ internal fun PlaylistSourceSyncSheet(
                     }
                 }
             },
-            onOpenPicker = { showPicker = true }
+            onOpenPicker = { pickerSources = config?.sources.orEmpty() }
         )
     }
 
-    if (showPicker) {
+    pickerSources?.let { shownSources ->
         PlaylistSourcePickerSheet(
-            existingSources = config?.sources.orEmpty(),
+            existingSources = shownSources,
             offlineMode = offlineMode,
             hasLogin = manager::hasLogin,
             loadCandidates = manager::loadCandidates,
             onConfirm = { candidates: List<PlaylistSyncSourceCandidate> ->
-                showPicker = false
+                pickerSources = null
                 scope.launch {
                     val result = manager.saveConfigAndSync(
                         playlistId = playlistId,
                         autoSyncEnabled = config?.autoSyncEnabled ?: true,
                         candidates = candidates,
+                        shownSourceKeys = shownSources.mapTo(HashSet()) { it.sourceKey },
                         triggerImmediateSync = !offlineMode && candidates.isNotEmpty()
                     )
                     if (result != null) {
@@ -158,7 +162,7 @@ internal fun PlaylistSourceSyncSheet(
                     }
                 }
             },
-            onDismissRequest = { showPicker = false }
+            onDismissRequest = { pickerSources = null }
         )
     }
 }

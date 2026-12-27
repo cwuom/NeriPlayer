@@ -113,7 +113,8 @@ class PlaylistSourceSyncMigrationTest {
                         playlistId = playlistId,
                         sourceKey = "netease:playlist:42",
                         identityKey = "1|NeteaseA|",
-                        state = "SYNCED"
+                        state = "SYNCED",
+                        membershipToken = "phone:7"
                     )
                 )
             )
@@ -136,7 +137,7 @@ class PlaylistSourceSyncMigrationTest {
                 memberTokens = emptyList()
             )
             assertNotNull(syncDao.getConfig(playlistId))
-            assertEquals(1, syncDao.getManagedTracksForPlaylist(playlistId).size)
+            assertEquals("phone:7", syncDao.getManagedTracksForPlaylist(playlistId).single().membershipToken)
 
             // 删除 sync config 应级联清理 source 和 managed tracks
             syncDao.deleteConfig(playlistId)

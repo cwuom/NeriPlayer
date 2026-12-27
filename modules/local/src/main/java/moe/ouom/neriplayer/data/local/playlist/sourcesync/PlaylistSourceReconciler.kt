@@ -22,6 +22,7 @@ internal data class PlaylistSourceReconcilePlan(
  * - 每个来源都记下自己有哪些歌，暂停、拉取失败和没有变化的来源沿用上次的记录。
  * - 只删由同步加进来、且所有来源都不再包含的歌；同步前就在歌单里的歌始终归用户。
  * - 用户从歌单里移出的歌，在同一来源里一直存在就不会再加回来。
+ * - 拿不到详情的歌先只记下来：别的来源加进来的同一首歌不会因此被删，等能拿到详情了再加。
  */
 internal fun computePlaylistSourceReconcilePlan(
     currentSongs: List<SongItem>,
@@ -39,15 +40,17 @@ internal fun computePlaylistSourceReconcilePlan(
         val previous = previousTracksBySource[sourceKey].orEmpty()
         val songsByKey = snapshot.songs.associateByTo(LinkedHashMap()) { it.stableKey() }
         songsByKey.forEach { (key, song) ->
-            val wanted = previous[key].let { it == null || it == PlaylistSyncTrackState.ADDING }
-            if (wanted && key !in presentKeys) incoming.putIfAbsent(key, song)
+            if (previous[key].notAddedYet() && key !in presentKeys) incoming.putIfAbsent(key, song)
         }
-        membersBySource[sourceKey] = songsByKey.keys + snapshot.keptKeys(previous.keys)
+        val unavailableKeys = snapshot.unavailableSongs.map { it.stableKey() }
+        // 没列全的来源不能证明少了的歌已被移出
+        val keptKeys = if (snapshot.complete) emptySet() else previous.keys
+        membersBySource[sourceKey] = songsByKey.keys + unavailableKeys + keptKeys
     }
 
     val syncedKeys = HashSet<String>()
     previousTracksBySource.values.forEach { tracks ->
-        tracks.forEach { (key, state) -> if (state != PlaylistSyncTrackState.DETACHED) syncedKeys.add(key) }
+        tracks.forEach { (key, state) -> if (state.addedBySync) syncedKeys.add(key) }
     }
     val retainedKeys = membersBySource.values.flatMapTo(HashSet()) { it }
 
@@ -62,9 +65,9 @@ internal fun computePlaylistSourceReconcilePlan(
                 when {
                     key in incoming -> PlaylistSyncTrackState.SYNCED
                     key in presentKeys && key in syncedKeys -> PlaylistSyncTrackState.SYNCED
-                    // 上次没写成的歌这次又拿不到详情，留着下次再加
-                    key !in presentKeys && previous[key] == PlaylistSyncTrackState.ADDING ->
-                        PlaylistSyncTrackState.ADDING
+                    // 该加却没加成的，只能是这次拿不到详情
+                    key !in presentKeys && previous[key].notAddedYet() ->
+                        previous[key] ?: PlaylistSyncTrackState.UNAVAILABLE
                     else -> PlaylistSyncTrackState.DETACHED
                 }
             }
@@ -72,10 +75,5 @@ internal fun computePlaylistSourceReconcilePlan(
     )
 }
 
-/** 这次没列出、但不能当作已被移出来源的歌 */
-private fun PlaylistSourceFetchResult.Updated.keptKeys(previousKeys: Set<String>): Set<String> =
-    if (complete) {
-        unavailableSongs.mapNotNullTo(HashSet()) { song -> song.stableKey().takeIf { it in previousKeys } }
-    } else {
-        previousKeys
-    }
+private fun PlaylistSyncTrackState?.notAddedYet(): Boolean =
+    this == null || this == PlaylistSyncTrackState.ADDING || this == PlaylistSyncTrackState.UNAVAILABLE

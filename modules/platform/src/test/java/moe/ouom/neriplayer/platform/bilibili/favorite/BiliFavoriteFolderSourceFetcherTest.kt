@@ -75,6 +75,20 @@ class BiliFavoriteFolderSourceFetcherTest {
     }
 
     @Test
+    fun `a folder without a total only counts as empty when the id list agrees`() = runTest {
+        val listedOnly = FakeBiliGateway(folder(listOf(video(11L)), count = 0), ids = listOf(FavResourceId(2, 11L)))
+        val updated = listedOnly.fetch().updated()
+        assertEquals(listOf(11L), updated.songs.map { it.id })
+        assertFalse(updated.complete)
+
+        val stillHasItems = FakeBiliGateway(folder(emptyList()), ids = listOf(FavResourceId(2, 11L)))
+        val lookupFailed = FakeBiliGateway(folder(emptyList()), idsError = IOException("timeout"))
+        listOf(stillHasItems, lookupFailed).forEach { gateway ->
+            assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, gateway.fetch().failedStatus())
+        }
+    }
+
+    @Test
     fun `videos the list leaves out are looked up and reported as unavailable`() = runTest {
         val gateway = FakeBiliGateway(
             folder(listOf(video(11L)), count = 3),
@@ -154,7 +168,11 @@ class BiliFavoriteFolderSourceFetcherTest {
             page,
             collections = mapOf(500L to { BiliCollectionSnapshot(emptyList(), expectedTotal = 10) })
         )
-        listOf(deleted, shortened).forEach { gateway ->
+        val blankResponse = FakeBiliGateway(
+            page,
+            collections = mapOf(500L to { BiliCollectionSnapshot(emptyList(), expectedTotal = 0) })
+        )
+        listOf(deleted, shortened, blankResponse).forEach { gateway ->
             val updated = gateway.fetch().updated()
             assertEquals(listOf(1L), updated.songs.map { it.id })
             assertFalse(updated.complete)

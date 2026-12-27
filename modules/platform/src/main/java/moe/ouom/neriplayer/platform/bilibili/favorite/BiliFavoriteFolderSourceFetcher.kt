@@ -109,7 +109,7 @@ private class ClientBiliFavoriteSourceGateway(
 
 class BiliFavoriteFolderSourceFetcher internal constructor(
     private val gateway: BiliFavoriteSourceGateway,
-    private val clock: () -> Long = System::currentTimeMillis
+    private val clock: () -> Long = { System.currentTimeMillis() }
 ) {
     constructor(
         client: BiliClient,
@@ -186,15 +186,22 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
         listed: List<FavResourceItem>
     ): BiliHiddenItems {
         val listedIds = listed.mapTo(HashSet()) { FavResourceId(it.type, it.id) }
-        if (listedIds.size >= expectedCount) return BiliHiddenItems(emptyList(), accountsForAll = true)
-        val hiddenIds = runCatchingNonCancellation { gateway.getFavFolderResourceIds(mediaId) }
+        if (expectedCount > 0 && listedIds.size >= expectedCount) {
+            return BiliHiddenItems(emptyList(), accountsForAll = true)
+        }
+        val allIds = runCatchingNonCancellation { gateway.getFavFolderResourceIds(mediaId) }
             .onFailure { NPLogger.w(TAG, "Failed to look up hidden Bili fav items: mediaId=$mediaId", it) }
-            .getOrDefault(emptyList())
-            .filterTo(LinkedHashSet()) { it !in listedIds }
+            .getOrNull()
+        val hiddenIds = allIds.orEmpty().filterTo(LinkedHashSet()) { it !in listedIds }
+        // 平台没给总数时也是 0，两个接口都说没有才算真的空了
+        val coversExpected = if (expectedCount > 0) {
+            listedIds.size + hiddenIds.size >= expectedCount
+        } else {
+            allIds != null && allIds.isEmpty() && listedIds.isEmpty()
+        }
         return BiliHiddenItems(
             songs = hiddenIds.filter { it.type == BILI_RESOURCE_TYPE_VIDEO }.map { biliPlaceholderSong(it.id) },
-            accountsForAll = listedIds.size + hiddenIds.size >= expectedCount &&
-                hiddenIds.none { it.type == BILI_RESOURCE_TYPE_COLLECTION }
+            accountsForAll = coversExpected && hiddenIds.none { it.type == BILI_RESOURCE_TYPE_COLLECTION }
         )
     }
 
@@ -243,9 +250,12 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
                 NPLogger.w(TAG, "Bili collection is gone: seasonId=${item.id}", error)
                 null
             }
+            val archives = collection?.items.orEmpty()
             missingPages += collection?.missingPages ?: 0
-            if (collection == null || collection.items.size < collection.expectedTotal) complete = false
-            archivesBySeason[item.id] = collection?.items.orEmpty()
+            // 平台偶尔回一个成功但没有内容的合集，不能当成合集已经清空
+            val expectedTotal = collection?.expectedTotal ?: 0
+            if (expectedTotal <= 0 || archives.size < expectedTotal) complete = false
+            archivesBySeason[item.id] = archives
         }
         return BiliExpandedCollections(archivesBySeason, missingPages, complete)
     }

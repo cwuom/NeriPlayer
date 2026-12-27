@@ -92,5 +92,8 @@ data class LocalPlaylistSyncManagedTrackEntity(
     val sourceKey: String,
     @ColumnInfo(name = "identity_key")
     val identityKey: String,
-    val state: String
+    val state: String,
+    /** 同步加进歌单时这首歌的成员标识，用户移出后又手动加回来的会对不上 */
+    @ColumnInfo(name = "membership_token")
+    val membershipToken: String? = null
 )

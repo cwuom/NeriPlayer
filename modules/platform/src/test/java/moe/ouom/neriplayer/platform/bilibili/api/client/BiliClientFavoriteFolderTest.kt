@@ -19,7 +19,7 @@ class BiliClientFavoriteFolderTest {
     @Test
     fun `resource ids keep type and id and reject failed responses`() {
         biliClientTest(
-            route = { json("""{"code":0,"data":[{"id":11,"type":2,"bvid":"BV11"},null,{"id":500,"type":21}]}""") }
+            route = { json("""{"code":0,"data":[{"id":11,"type":2,"bvid":"BV11"},null,{"id":0,"type":2},{"id":12},{"id":500,"type":21}]}""") }
         ) { http, client ->
             assertEquals(listOf(FavResourceId(2, 11L), FavResourceId(21, 500L)), client.getFavFolderResourceIds(100L))
             assertEquals("100", http.requestsTo("/x/v3/fav/resource/ids").single().url.queryParameter("media_id"))

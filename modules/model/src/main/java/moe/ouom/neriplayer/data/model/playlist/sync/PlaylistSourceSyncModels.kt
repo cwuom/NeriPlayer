@@ -27,7 +27,13 @@ enum class PlaylistSyncTrackState {
     SYNCED,
 
     /** 来源里有, 但由用户自己决定去留: 同步前就在歌单里, 或同步后被用户移出了歌单 */
-    DETACHED
+    DETACHED,
+
+    /** 来源里有, 但一直拿不到详情, 还没加进过歌单 */
+    UNAVAILABLE;
+
+    val addedBySync: Boolean
+        get() = this == ADDING || this == SYNCED
 }
 
 fun playlistSyncSourceKey(type: PlaylistSyncSourceType, remoteId: Long): String = when (type) {

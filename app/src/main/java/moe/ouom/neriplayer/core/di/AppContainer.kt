@@ -885,10 +885,10 @@ object AppContainer {
 
     private fun startBiliCookieObserver() = scope.launch {
         biliCookieRepo.cookieFlow
-            .map { cookies -> !cookies["SESSDATA"].isNullOrBlank() }
+            .map { cookies -> cookies["SESSDATA"].orEmpty() }
             .distinctUntilChanged()
-            .onEach { loggedIn ->
-                if (loggedIn) {
+            .onEach { session ->
+                if (session.isNotBlank()) {
                     playlistSourceSyncManager.onPlatformAuthChanged(PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER)
                 }
             }

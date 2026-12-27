@@ -229,8 +229,56 @@ class PlaylistSourceReconcilerTest {
         )
         assertEquals(listOf(neteaseB), result.songsToAdd)
         assertTrue(result.songsToRemove.isEmpty())
-        // neteaseC 不记下来，等平台给出详情时才能当新歌加进来
-        assertEquals(synced(neteaseA, neteaseB), result.nextTracksBySource["netease:playlist:1"])
+        assertEquals(
+            synced(neteaseA, neteaseB) + unavailable(neteaseC),
+            result.nextTracksBySource["netease:playlist:1"]
+        )
+
+        val withDetails = plan(
+            current = listOf(neteaseA, neteaseB),
+            snapshots = mapOf("netease:playlist:1" to updated(neteaseA, neteaseB, neteaseC)),
+            previous = result.nextTracksBySource
+        )
+        assertEquals(listOf(neteaseC), withDetails.songsToAdd)
+    }
+
+    @Test
+    fun `song is kept while another source still lists it without details`() {
+        val otherSource = "netease:playlist:2"
+        val bothBound = plan(
+            current = listOf(neteaseA),
+            snapshots = mapOf(
+                "netease:playlist:1" to updated(neteaseA),
+                otherSource to updated().copy(unavailableSongs = listOf(neteaseA))
+            ),
+            previous = mapOf("netease:playlist:1" to synced(neteaseA))
+        )
+        val firstDropped = plan(
+            current = listOf(neteaseA),
+            snapshots = mapOf("netease:playlist:1" to updated()),
+            previous = bothBound.nextTracksBySource
+        )
+        assertTrue(firstDropped.songsToRemove.isEmpty())
+
+        // 还没加进过歌单时先记着，别的来源加进来以后它也算有这首歌
+        val addedByFirst = plan(
+            current = emptyList(),
+            snapshots = mapOf("netease:playlist:1" to updated(neteaseA)),
+            previous = mapOf(otherSource to unavailable(neteaseA))
+        )
+        assertEquals(listOf(neteaseA), addedByFirst.songsToAdd)
+        assertEquals(synced(neteaseA), addedByFirst.nextTracksBySource[otherSource])
+    }
+
+    @Test
+    fun `song the user added themselves stays theirs while the source has no details for it`() {
+        val result = plan(
+            current = listOf(neteaseA),
+            snapshots = mapOf("netease:playlist:1" to updated().copy(unavailableSongs = listOf(neteaseA))),
+            previous = mapOf("netease:playlist:1" to unavailable(neteaseA))
+        )
+        assertEquals(detached(neteaseA), result.nextTracksBySource["netease:playlist:1"])
+        assertTrue(result.songsToRemove.isEmpty())
     }
 
     @Test
@@ -288,6 +336,9 @@ class PlaylistSourceReconcilerTest {
 
     private fun detached(vararg songs: SongItem): PlaylistSourceTracks =
         songs.associate { it.stableKey() to PlaylistSyncTrackState.DETACHED }
+
+    private fun unavailable(vararg songs: SongItem): PlaylistSourceTracks =
+        songs.associate { it.stableKey() to PlaylistSyncTrackState.UNAVAILABLE }
 
     private fun song(id: Long, album: String, channel: String): SongItem = SongItem(
         id = id,
