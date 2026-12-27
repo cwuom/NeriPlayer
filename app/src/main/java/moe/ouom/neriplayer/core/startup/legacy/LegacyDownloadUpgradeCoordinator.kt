@@ -348,6 +348,15 @@ internal class LegacyDownloadUpgradeCoordinator(
         NeriUserDataDatabase.getInstance(context.applicationContext),
     private val launchCounter: LegacyUpgradeLaunchCounter = LegacyUpgradeLaunchCounter()
 ) {
+    /** 是否还有要处理的旧行；用户已清空队列而挂起的行不算 */
+    suspend fun hasRowsToUpgrade(): Boolean = withContext(Dispatchers.IO) {
+        val sqliteDatabase = database.openHelper.writableDatabase
+        tableExists(sqliteDatabase) && countPayloadRows(
+            database = sqliteDatabase,
+            excludeUserClearSuppressedRows = isLegacyQueueImportSuppressed()
+        ) > 0
+    }
+
     suspend fun execute(
         onProgress: suspend (processed: Int, total: Int) -> Unit = { _, _ -> }
     ): LegacyDownloadUpgradeResult = withContext(Dispatchers.IO) {

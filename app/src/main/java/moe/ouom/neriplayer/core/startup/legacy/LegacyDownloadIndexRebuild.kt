@@ -1,0 +1,77 @@
+package moe.ouom.neriplayer.core.startup.legacy
+
+import android.content.Context
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
+import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
+import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
+
+/** 旧载荷写回后重建一次下载目录，发布成功才结束升级状态 */
+internal class LegacyDownloadIndexRebuild(
+    private val context: Context,
+    private val budget: LegacyDownloadRebuildBudget,
+    private val reconcile: suspend (Context) -> ManagedLibraryRefreshOutcome
+) {
+    suspend fun run(processingState: ManagedLibraryProcessingState) {
+        val operationId = requireNotNull(processingState.operationId)
+        // 先记账再重建：曲库大时重建很久，用户等不及就退出，事后才记账会让每次启动都从头再来
+        if (isBudgetExhausted(operationId)) {
+            NPLogger.w(TAG, "Legacy download index did not publish for several launches, rebuilding without the upgrade state")
+            ManagedLibraryProcessingCoordinator.complete(context, operationId, expectedState = processingState)
+            forgetAttempts(operationId)
+            val outcome = reconcileOrNull()
+            NPLogger.i(TAG, "Legacy download index rebuilt in the background: outcome=$outcome")
+            return
+        }
+        val outcome = try {
+            reconcileOrNull()
+        } catch (error: CancellationException) {
+            withContext(NonCancellable) {
+                ManagedLibraryProcessingCoordinator.waitingForRetry(context, operationId, expectedState = processingState)
+            }
+            throw error
+        }
+        if (outcome !is ManagedLibraryRefreshOutcome.Published ||
+            ManagedLibraryProcessingCoordinator.state.value === processingState
+        ) {
+            ManagedLibraryProcessingCoordinator.waitingForRetry(context, operationId, expectedState = processingState)
+        } else {
+            forgetAttempts(operationId)
+        }
+    }
+
+    private suspend fun reconcileOrNull(): ManagedLibraryRefreshOutcome? = try {
+        reconcile(context)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        NPLogger.w(TAG, "Legacy download finalization pending", error)
+        null
+    }
+
+    private suspend fun isBudgetExhausted(operationId: String): Boolean = try {
+        budget.recordAttemptAndCheckExhausted(operationId)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        NPLogger.w(TAG, "Legacy download rebuild budget unavailable", error)
+        false
+    }
+
+    private suspend fun forgetAttempts(operationId: String) {
+        try {
+            budget.forget(operationId)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Throwable) {
+            NPLogger.w(TAG, "Legacy download rebuild budget cleanup pending", error)
+        }
+    }
+
+    private companion object {
+        const val TAG = "NERI-LegacyJsonCleanup"
+    }
+}

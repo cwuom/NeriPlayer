@@ -318,6 +318,38 @@ class ManagedLibraryProcessingStateTest {
     }
 
     @Test
+    fun `a legacy upgrade that never handled a row is not resumed`() {
+        ManagedLibraryProcessingPhase.entries.forEach { phase ->
+            assertEquals(ManagedLibraryProcessingState.Idle, restoredLegacyUpgrade(phase))
+        }
+    }
+
+    @Test
+    fun `a legacy upgrade with handled rows or a live owner is kept`() {
+        val rebuilding = ManagedLibraryProcessingPhase.REBUILDING_INDEX
+
+        val interrupted = restoredLegacyUpgrade(rebuilding, processed = 34, total = 34)
+        assertTrue(interrupted is ManagedLibraryProcessingState.WaitingForRetry)
+        assertEquals(34, interrupted.processed)
+        assertTrue(restoredLegacyUpgrade(rebuilding, total = 34) is ManagedLibraryProcessingState.WaitingForRetry)
+        assertTrue(restoredLegacyUpgrade(rebuilding, running = true) is ManagedLibraryProcessingState.Running)
+    }
+
+    private fun restoredLegacyUpgrade(
+        phase: ManagedLibraryProcessingPhase,
+        processed: Int? = null,
+        total: Int? = null,
+        running: Boolean = false
+    ) = restoreManagedLibraryProcessingState(
+        operationId = "legacy-upgrade",
+        reasonName = ManagedLibraryProcessingReason.LEGACY_DATABASE_UPGRADE.name,
+        phaseName = phase.name,
+        processed = processed,
+        total = total,
+        restoredRunning = running
+    )
+
+    @Test
     fun `same process running state remains owned`() {
         val restored = restoreManagedLibraryProcessingState(
             operationId = "active",

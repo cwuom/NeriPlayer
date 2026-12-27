@@ -1,0 +1,156 @@
+package moe.ouom.neriplayer.core.startup
+
+import android.app.Application
+import android.content.Context
+import androidx.room.Room
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.download.integration.legacy.DownloadLegacyStorageAccess
+import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
+import moe.ouom.neriplayer.core.startup.legacy.LegacyDownloadUpgradeCoordinator
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
+import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
+import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
+import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.annotation.Config
+
+/** 横幅跟着升级状态走，没有旧数据的启动不能碰它 */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], application = Application::class, manifest = Config.NONE)
+class LegacyDownloadUpgradeStateTest {
+    private val context: Context get() = RuntimeEnvironment.getApplication()
+    private val state get() = ManagedLibraryProcessingCoordinator.state.value
+    private lateinit var database: NeriUserDataDatabase
+    private lateinit var coordinator: LegacyDownloadUpgradeCoordinator
+
+    @Before
+    fun setUp() = runBlocking {
+        database = Room.inMemoryDatabaseBuilder(context, NeriUserDataDatabase::class.java)
+            .allowMainThreadQueries()
+            .build()
+        coordinator = LegacyDownloadUpgradeCoordinator(context, database)
+        clearState()
+    }
+
+    @After
+    fun tearDown() = runBlocking {
+        clearState()
+        database.close()
+    }
+
+    @Test
+    fun `an upgraded user sees no upgrade while the start waits for a busy database`() = runBlocking {
+        val writing = CountDownLatch(1)
+        val finishWriting = CountDownLatch(1)
+        val writer = thread(name = "large-library-write") {
+            database.runInTransaction {
+                writing.countDown()
+                finishWriting.await(30, TimeUnit.SECONDS)
+            }
+        }
+        assertTrue(writing.await(10, TimeUnit.SECONDS))
+
+        val upgrade = async(Dispatchers.IO) {
+            LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, coordinator)
+        }
+        try {
+            delay(BUSY_DATABASE_MS)
+            assertFalse("the start must still be waiting for the database", upgrade.isCompleted)
+            assertEquals(ManagedLibraryProcessingState.Idle, state)
+            assertTrue("a kill now must leave nothing to resume", processingPreferences().all.isEmpty())
+        } finally {
+            finishWriting.countDown()
+        }
+
+        assertTrue(upgrade.await().isSettled)
+        writer.join(TimeUnit.SECONDS.toMillis(10))
+        assertEquals(ManagedLibraryProcessingState.Idle, state)
+    }
+
+    @Test
+    fun `rows left behind by a cleared queue do not count as an upgrade`() = runBlocking {
+        insertLegacyRow("7|netease|")
+        assertTrue(coordinator.hasRowsToUpgrade())
+
+        markCleared(DownloadLegacyStorageAccess.PENDING_QUEUE_CUTOVER_STATE_KEY)
+        assertTrue(coordinator.hasRowsToUpgrade())
+        markCleared("legacy_download_upgrade_queue_suppressed:7|netease|")
+
+        assertFalse(coordinator.hasRowsToUpgrade())
+        assertTrue(LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, coordinator).isUserClearSuppressed)
+        assertEquals(ManagedLibraryProcessingState.Idle, state)
+    }
+
+    @Test
+    fun `real legacy rows still upgrade and ask for a new index`() = runBlocking {
+        insertLegacyRow("7|netease|")
+
+        val result = LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, coordinator)
+
+        assertEquals(1, result.rowsCompleted)
+        assertTrue(result.isSettled)
+        assertEquals(ManagedLibraryProcessingReason.LEGACY_DATABASE_UPGRADE, state.reason)
+        assertEquals(ManagedLibraryProcessingPhase.REBUILDING_INDEX, state.phase)
+        assertEquals(1, state.processed)
+    }
+
+    @Test
+    fun `an upgrade that was cut off after its rows still finishes the index`() = runBlocking {
+        val operationId = checkNotNull(
+            ManagedLibraryProcessingCoordinator.tryBeginExclusive(
+                context,
+                ManagedLibraryProcessingReason.LEGACY_DATABASE_UPGRADE,
+                ManagedLibraryProcessingPhase.UPGRADING_DATABASE
+            )
+        )
+        ManagedLibraryProcessingCoordinator.updateProgress(context, operationId, processed = 3, total = 3)
+        ManagedLibraryProcessingCoordinator.waitingForRetry(context, operationId)
+
+        LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, coordinator)
+
+        assertEquals(operationId, state.operationId)
+        assertEquals(ManagedLibraryProcessingPhase.REBUILDING_INDEX, state.phase)
+    }
+
+    private fun insertLegacyRow(stableKey: String) {
+        val table = LegacyDownloadUpgradeCoordinator.PAYLOAD_TABLE
+        database.openHelper.writableDatabase.apply {
+            execSQL("CREATE TABLE IF NOT EXISTS $table (stable_key TEXT NOT NULL PRIMARY KEY, payload_json TEXT NOT NULL)")
+            execSQL(
+                "INSERT INTO $table (stable_key, payload_json) VALUES (?, ?)",
+                arrayOf(stableKey, """{"stableKey":"$stableKey","download_cancelled_key":{"stable_key":"$stableKey"}}""")
+            )
+        }
+    }
+
+    private suspend fun markCleared(key: String) = database.syncMetadataDao().upsertMigrationMetadata(
+        MigrationMetadataEntity(key = key, value = DownloadLegacyStorageAccess.USER_CLEARED_STATE, updatedAt = 1L)
+    )
+
+    private suspend fun clearState() {
+        state.operationId?.let { ManagedLibraryProcessingCoordinator.complete(context, it) }
+        processingPreferences().edit().clear().commit()
+    }
+
+    private fun processingPreferences() =
+        context.getSharedPreferences("managed_library_processing", Context.MODE_PRIVATE)
+
+    private companion object {
+        const val BUSY_DATABASE_MS = 500L
+    }
+}
