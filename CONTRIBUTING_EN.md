@@ -187,6 +187,7 @@ python3 -B tools_pub/quality/device_risks.py
 
 - Areas and steps are in `config/quality/device-risks.json`. After a problem that only a real device showed, add its path and step there
 - CI also installs the last published release, imports playlists, updates to the new package and checks that every song is still there in the same order and that the app can still read it (`.github/scripts/release_upgrade_check.py`)
+- The command asks `gh` for the last published release; use `--base` when offline. The release workflow also looks at which release the checks of this commit were updated from. When they tried none, or another release was published since, the list says so
 
 #### In-app updates and delta packages
 

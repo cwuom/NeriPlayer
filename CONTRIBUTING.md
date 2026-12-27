@@ -187,6 +187,7 @@ python3 -B tools_pub/quality/device_risks.py
 
 - 范围和步骤写在 `config/quality/device-risks.json`。某个问题只有真机才暴露时，把对应的路径和步骤补进去
 - CI 还会装上最近的正式版，导入歌单，再升级到新包，检查每首歌都在、顺序没变，应用也还读得出来（`.github/scripts/release_upgrade_check.py`）
+- 命令用 `gh` 查最近发布的正式版，离线时用 `--base` 指定。发布工作流还会看这个提交的检查试过从哪个正式版升级：没试过，或者之后又发了新的正式版，就在清单里加一条
 
 #### 应用内更新与增量包
 

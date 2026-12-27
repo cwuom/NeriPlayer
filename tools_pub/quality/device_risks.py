@@ -2,7 +2,9 @@
 
 Compares two commits by path only, so nobody has to remember or declare it. Run it before a release:
 
-    python3 -B tools_pub/quality/device_risks.py --base <tag of the last release>
+    python3 -B tools_pub/quality/device_risks.py
+
+It starts from the last published release and asks GitHub for it with gh; --base chooses another commit.
 """
 
 import argparse
@@ -16,12 +18,23 @@ import sys
 
 CONFIG = Path(__file__).resolve().parents[2] / "config/quality/device-risks.json"
 PULL_REQUEST = re.compile(r'\(#(\d+)\)$')
-RELEASE_TAG = "NeriPlayer-*"
+REPOSITORY = "cwuom/NeriPlayer"
+SOURCE = f"https://github.com/{REPOSITORY}.git"
+# 模型也用正式版发布，按标签名排除
+RELEASE_TAG = "NeriPlayer-"
+# android_ci.yml 里做升级检查的作业和步骤，改名时这里要一起改
+UPDATE_JOB = "Release package starts"
+PICK_STEP = "Download the last published release"
+UPDATE_STEP = "Start the release package, then update the last release to it"
 
 
 def git(root, *arguments):
     return subprocess.run(["git", "-C", str(root), *arguments], check=True, capture_output=True, text=True,
                           encoding="utf-8", errors="replace").stdout
+
+
+def ask_github(*words):
+    return subprocess.run(["gh", *words], check=True, capture_output=True, text=True, encoding="utf-8", errors="replace").stdout
 
 
 def load(config):
@@ -51,36 +64,94 @@ def risks(areas, changes):
     return found
 
 
-def report(found, base, changes):
-    if not changes:
+def report(found, base, changes, missing=(), update=None):
+    if not (changes or missing or update):
         return f"There are no changes since `{base}`. Choose the release before with --base.\n"
-    if not found:
-        return f"Nothing since `{base}` needs a real phone.\n"
-    lines = [f"## Try on a real phone (since `{base}`)", ""]
+    note = []
+    if missing:
+        note = [f"{len(missing)} change{'s' if len(missing) > 1 else ''} of `{base}` {'are' if len(missing) > 1 else 'is'} missing in this "
+                "build, so an update takes them away again. They are part of this list.", ""]
+    if not found and not update:
+        return "\n".join([*note, f"Nothing since `{base}` needs a real phone.", ""])
+    lines = [f"## Try on a real phone (since `{base}`)", "", *note]
+    if update:
+        lines.append(f"- [ ] **Update from {base}** — Install {base}, add a few playlists, install this build over it and look at the "
+                     f"playlists. {update}")
     for name, attempt, titles in found:
         numbers = [f"#{match[1]}" if (match := PULL_REQUEST.search(title)) else title for title in titles]
         lines.append(f"- [ ] **{name}** — {attempt} ({len(titles)}: {', '.join(numbers[:12])}{' …' if len(numbers) > 12 else ''})")
     return "\n".join(lines) + "\n"
 
 
-def last_release(root, head):
-    return git(root, "describe", "--tags", "--abbrev=0", "--match", RELEASE_TAG, head).strip()
+def last_release(github):
+    """Return {tagName, publishedAt} of the newest published release; tags alone also count drafts and tests."""
+    releases = json.loads(github("release", "list", "--repo", REPOSITORY, "--exclude-drafts", "--exclude-pre-releases",
+                                 "--limit", "50", "--json", "tagName,publishedAt"))
+    release = next((release for release in releases if release["tagName"].startswith(RELEASE_TAG)), None)
+    if release is None:
+        raise ValueError("no published release was found")
+    return release
 
 
-def main(argv=None):
+def commit_of(root, tag):
+    """Return the commit of a release tag; a fork or an old copy may not have it yet."""
+    known = subprocess.run(["git", "-C", str(root), "rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}"],
+                           capture_output=True, text=True).stdout.strip()
+    if known:
+        return known
+    git(root, "fetch", "--quiet", "--no-tags", SOURCE, f"refs/tags/{tag}")
+    return git(root, "rev-parse", "FETCH_HEAD^{commit}").strip()
+
+
+def update_not_tried(release, commit, github):
+    """Return why the update from this release still has to be tried, or None.
+
+    Android CI picks the last release while it runs. One that is published later was never updated to this build.
+    """
+    # 在 fork 里发测试版时，检查也是在 fork 里跑的
+    actions = f"repos/{os.environ.get('GITHUB_REPOSITORY') or REPOSITORY}/actions"
+    runs = json.loads(github("api", f"{actions}/workflows/android_ci.yml/runs?head_sha={commit}&per_page=20"))["workflow_runs"]
+    picked = []
+    for run in runs:
+        jobs = [job for job in json.loads(github("api", f"{actions}/runs/{run['id']}/jobs?per_page=100"))["jobs"]
+                if job["name"] == UPDATE_JOB]
+        # 还没跑到的检查会用当时最新的正式版
+        if run["status"] != "completed" and all(job["status"] != "completed" for job in jobs):
+            return None
+        for job in jobs:
+            steps = {step["name"]: step for step in job.get("steps") or ()}
+            if steps.get(UPDATE_STEP, {}).get("conclusion") == "success" and PICK_STEP in steps:
+                picked.append(steps[PICK_STEP]["started_at"])
+    if not picked:
+        return "The checks of this commit did not try it."
+    # 都是 UTC 的同一种写法，按文字就能比先后
+    return f"It was published after the checks of this commit ran ({max(picked)}); running Android CI again for this commit does the same." \
+        if max(picked) < release["publishedAt"] else None
+
+
+def main(argv=None, github=ask_github):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--config", type=Path, default=CONFIG)
-    parser.add_argument("--base", help="commit or tag to start from; default: the last release")
+    parser.add_argument("--base", help="commit or tag to start from; default: the last published release")
     parser.add_argument("--head", default="HEAD")
+    parser.add_argument("--update-check", action="store_true",
+                        help="also list the update from the last release when Android CI did not try it for this commit")
     arguments = parser.parse_args(argv)
+    root, update = arguments.root, None
     try:
-        base = arguments.base or last_release(arguments.root, arguments.head)
-        changes = commits(arguments.root, base, arguments.head)
-    except subprocess.CalledProcessError as error:
-        print(f"Cannot list the changes: {error.stderr.strip()}", file=sys.stderr)
+        release = None if arguments.base else last_release(github)
+        base = arguments.base or release["tagName"]
+        start = arguments.base or commit_of(root, base)
+        # 两边分叉时，只有正式版才有的改动更新后就没了，也要试
+        changes, missing = commits(root, start, arguments.head), commits(root, arguments.head, start)
+        if arguments.update_check and release:
+            update = update_not_tried(release, git(root, "rev-parse", arguments.head).strip(), github)
+    except (subprocess.CalledProcessError, OSError, ValueError) as error:
+        print(f"Cannot list the changes: {(getattr(error, 'stderr', None) or str(error)).strip()}\n"
+              "Without GitHub, choose the release with --base.", file=sys.stderr)
         return 2
-    text = report(risks(load(arguments.config), changes), base, changes)
+    text = report(risks(load(arguments.config), [*changes, *missing]), base, changes, missing, update)
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:

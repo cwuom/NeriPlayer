@@ -16,7 +16,7 @@ import sqlite3
 import sys
 import tempfile
 
-from release_start_check import PACKAGE, choose_apk, run, save_evidence, sign, start_once
+from release_start_check import LOG_MARK, PACKAGE, choose_apk, run, save_evidence, sign, start_once
 
 
 DATA = f"/data/data/{PACKAGE}"
@@ -25,11 +25,14 @@ DATABASE = f"{DATABASES}/neri_user_data.db"
 STAGED = "/data/local/tmp/local_playlists.json"
 # 应用自己解码后数出来的歌曲数；数据库里还有、应用却读不出来的歌不在里面
 SONGS_READ = re.compile(r"Playlists loaded: .*\bsongs=(\d+)")
-ORDER = """SELECT playlist.playlist_id, playlist.name, track.name, track.identity_id, track.artist, track.identity_album,
-    track.identity_media_uri, track.duration_ms FROM local_playlist AS playlist
+# 和应用的 LocalPlaylistRoomMapper.toDomain 一样的顺序
+ORDER = """SELECT playlist.playlist_id, playlist.name, member.member_payload_json, track.durable_payload_json
+FROM local_playlist AS playlist
 JOIN playlist_member AS member ON member.playlist_id = playlist.playlist_id
-JOIN track ON track.identity_key = member.identity_key
-ORDER BY playlist.display_position, playlist.playlist_id, member.display_position"""
+LEFT JOIN track ON track.identity_key = member.identity_key
+ORDER BY playlist.display_position, playlist.playlist_id, member.display_position, member.added_at DESC,
+    member.order_tie_break, member.identity_key"""
+SONG_FIELDS = ("name", "id", "artist", "album", "mediaUri", "durationMs")
 
 
 def song(number: int) -> dict:
@@ -61,6 +64,18 @@ def put_seed(directory: Path, adb=run) -> None:
                          f"&& chown -R $owner {DATA}/files && restorecon -R {DATA}/files"])
 
 
+def stored_song(*payloads: str | None) -> tuple | None:
+    """Return the song that the app shows: what the member holds, and only if that cannot be read what its track holds."""
+    for payload in payloads:
+        try:
+            song = json.loads(payload or "null")
+        except ValueError:
+            continue
+        if isinstance(song, dict):
+            return tuple(song.get(field) for field in SONG_FIELDS)
+    return None
+
+
 def read_playlists(name: str, output: Path, adb=run) -> dict[tuple, list[tuple]]:
     """Copy the database of the stopped app; return the songs of the seeded playlists in their order."""
     adb(["adb", "shell", "am", "force-stop", PACKAGE])
@@ -77,15 +92,18 @@ def read_playlists(name: str, output: Path, adb=run) -> dict[tuple, list[tuple]]
     with closing(sqlite3.connect(copy)) as database:
         rows = database.execute(ORDER).fetchall()
     found = {}
-    for playlist, title, *song_columns in rows:
-        if title in seeded_songs():
-            found.setdefault((playlist, title), []).append(tuple(song_columns))
+    for playlist, title, *payloads in rows:
+        # 两处都读不出来的歌应用会跳过，这里也不算
+        if title in seeded_songs() and (entry := stored_song(*payloads)):
+            found.setdefault((playlist, title), []).append(entry)
     return found
 
 
 def songs_read(name: str, output: Path) -> int | None:
     """Return how many songs the app could read at its start with this name."""
-    counts = SONGS_READ.findall((output / f"{name}-log.txt").read_text(encoding="utf-8", errors="replace"))
+    log = (output / f"{name}-log.txt").read_text(encoding="utf-8", errors="replace")
+    marks = list(re.finditer(rf"\b{LOG_MARK}\s*: {re.escape(name)}\s*$", log, re.MULTILINE))
+    counts = SONGS_READ.findall(log, marks[-1].end()) if marks else []
     return int(counts[-1]) if counts else None
 
 
@@ -101,7 +119,8 @@ def wait_for_import(output: Path, seconds: int, adb=run, start=start_once) -> tu
             return found, count
         if attempt < 2:
             name = "import"
-            start(name, output, seconds)
+            if start(name, output, seconds):
+                raise RuntimeError("the published release does not start on this emulator after the import")
     raise RuntimeError(f"the old version did not import the playlists, so nothing can be compared: {found}")
 
 

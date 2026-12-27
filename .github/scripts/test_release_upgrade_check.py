@@ -1,3 +1,4 @@
+from contextlib import closing
 import json
 from pathlib import Path
 import re
@@ -13,21 +14,34 @@ import release_upgrade_check as upgrade  # noqa: E402
 
 
 SCHEMA = """CREATE TABLE local_playlist (playlist_id INTEGER, name TEXT, display_position INTEGER);
-CREATE TABLE track (identity_key TEXT, name TEXT, artist TEXT, duration_ms INTEGER, identity_id INTEGER, identity_album TEXT, identity_media_uri TEXT);
-CREATE TABLE playlist_member (playlist_id INTEGER, identity_key TEXT, display_position INTEGER);"""
+CREATE TABLE track (identity_key TEXT PRIMARY KEY, name TEXT, artist TEXT, duration_ms INTEGER, identity_id INTEGER,
+    identity_album TEXT, identity_media_uri TEXT, durable_payload_json TEXT);
+CREATE TABLE playlist_member (playlist_id INTEGER, identity_key TEXT, display_position INTEGER, added_at INTEGER,
+    order_tie_break INTEGER, member_payload_json TEXT);"""
+
+
+def payload(song):
+    title, _, other = song.partition("#")
+    return json.dumps({"id": int(other or title[-1]), "name": title, "artist": "Artist", "album": "Album", "durationMs": 1})
 
 
 def write_database(path, playlists):
-    """A song is its name, or its name and number when another song has the same name."""
+    """A song is its name, or its name and number when another song has the same name.
+
+    "Song 1=Song 2" is a member with the key of the first song and the content of the second; without content after
+    the sign the member cannot be read and only the track table knows the song.
+    """
     with sqlite3.connect(path) as database:
         database.executescript(SCHEMA)
         for number, (name, songs) in enumerate(playlists.items()):
             database.execute("INSERT INTO local_playlist VALUES (?, ?, ?)", (number, name, number))
             for position, song in enumerate(songs):
-                title, _, other = song.partition("#")
-                database.execute("INSERT INTO track SELECT ?, ?, 'Artist', 1, ?, 'Album', NULL "
-                                 "WHERE NOT EXISTS (SELECT 1 FROM track WHERE identity_key = ?)", (song, title, int(other or title[-1]), song))
-                database.execute("INSERT INTO playlist_member VALUES (?, ?, ?)", (number, song, position))
+                key, changed, content = song.partition("=")
+                known = json.loads(payload(key))
+                database.execute("INSERT OR IGNORE INTO track VALUES (?, ?, 'Artist', 1, ?, 'Album', NULL, ?)",
+                                 (key, known["name"], known["id"], "null" if content == "gone" else payload(key)))
+                stored = "{broken" if changed and content in ("", "gone") else payload(content or key)
+                database.execute("INSERT INTO playlist_member VALUES (?, ?, ?, 0, ?, ?)", (number, key, position, position, stored))
     database.close()
 
 
@@ -62,12 +76,16 @@ class UpgradeTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.directory = Path(directory.name)
 
-    def update(self, phone, start=lambda name, *_: None, read=None):
+    def update(self, phone, start=lambda name, *_: None, read=None, uncleared=False):
         """`read` says how many songs the app reports after a start; without an entry it reads all five."""
         def started(name, output, seconds):
             songs = (read or {}).get(name, 5)
             line = f"I NeriPlayer: LocalPlaylistRepo: Playlists loaded: 12 ms, roomEnabled=true, playlists=4, songs={songs}\n"
-            (output / f"{name}-log.txt").write_text("other line\n" + (line if songs is not None else ""), encoding="utf-8")
+            earlier = (output / "log").read_text(encoding="utf-8") if (output / "log").exists() else ""
+            text = f"{earlier}I NeriReleaseCheck: {name}\n" + (line if songs is not None else "")
+            (output / f"{name}-log.txt").write_text(text, encoding="utf-8")
+            if uncleared:
+                (output / "log").write_text(text, encoding="utf-8")
             return start(name, output, seconds)
 
         return upgrade.update(self.directory / "old.apk", self.directory / "new.apk", self.directory, 0, phone, started)
@@ -89,6 +107,22 @@ class UpgradeTest(unittest.TestCase):
         problem = self.update(Phone(SEEDED, {**SEEDED, "Upgrade check B": ["Song 2", "Song 4#77"]}))
         self.assertIn("became Song 2 (2, Artist, Album, 1 ms), Song 4 (77, Artist, Album, 1 ms)", problem)
 
+    def test_the_content_of_a_member_counts_and_not_only_its_key(self):
+        problem = self.update(Phone(SEEDED, {**SEEDED, "Upgrade check A": ["Song 3=Song 1", "Song 1=Song 3", "Song 2"]}))
+        self.assertIn("became Song 1 (1, Artist, Album, 1 ms), Song 3 (3, ", problem)
+
+    def test_a_member_without_content_is_read_from_its_track_like_the_app_does(self):
+        self.assertIsNone(self.update(Phone(SEEDED, {**SEEDED, "Upgrade check B": ["Song 2=", "Song 4"]})))
+        problem = self.update(Phone(SEEDED, {**SEEDED, "Upgrade check B": ["Song 2", "Song 4=gone"]}))
+        self.assertTrue(problem.endswith("became Song 2 (2, Artist, Album, 1 ms)"), problem)
+
+    def test_a_count_of_an_earlier_start_does_not_count(self):
+        self.assertIn("did not say how many songs", self.update(Phone(SEEDED), read={"after-update-again": None}, uncleared=True))
+
+    def test_an_old_version_that_fails_during_the_import_is_no_basis(self):
+        with self.assertRaisesRegex(RuntimeError, "does not start"):
+            self.update(Phone({}, SEEDED), lambda name, *_: "the app crashed" if name == "import" else None)
+
     def test_songs_that_the_app_can_no_longer_read_are_a_problem_although_the_database_still_has_them(self):
         self.assertIn("reads 2 songs, before the update it read 5", self.update(Phone(SEEDED), read={"after-update-again": 2}))
         self.assertIn("did not say how many songs", self.update(Phone(SEEDED), read={"after-update-again": None}))
@@ -100,6 +134,18 @@ class UpgradeTest(unittest.TestCase):
                                               "persistence/LocalPlaylistBootstrap.kt")
         written = source.read_text(encoding="utf-8").replace('" +\n                "', "")
         self.assertRegex(re.sub(r"\$\{[^}]*\}+", "7", written), upgrade.SONGS_READ)
+
+    def test_the_app_still_stores_songs_the_way_this_check_reads_them(self):
+        root = Path(__file__).parents[2]
+        song = (root / "modules/model/src/main/java/moe/ouom/neriplayer/data/model/SongItem.kt").read_text(encoding="utf-8")
+        for field in upgrade.SONG_FIELDS:
+            self.assertRegex(song, rf"\bval {field}:")
+        schemas = root.glob("modules/database/schemas/*UserData*/*.json")
+        newest = max(schemas, key=lambda path: int(path.stem))
+        with closing(sqlite3.connect(":memory:")) as database:
+            for entity in json.loads(newest.read_text(encoding="utf-8"))["database"]["entities"]:
+                database.execute(entity["createSql"].replace("${TABLE_NAME}", entity["tableName"]))
+            self.assertEqual([], database.execute(upgrade.ORDER).fetchall())
 
     def test_a_write_ahead_log_that_cannot_be_copied_stops_the_check(self):
         with self.assertRaisesRegex(RuntimeError, "remote read failed"):

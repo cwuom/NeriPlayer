@@ -17,6 +17,8 @@ import zipfile
 PACKAGE = "moe.ouom.neriplayer"
 ACTIVITY = f"{PACKAGE}/{PACKAGE}.activity.MainActivity"
 PASSWORD = "throwaway"
+# 每次启动前写进日志：清空日志可能失败，靠它分清哪些行是这次启动的
+LOG_MARK = "NeriReleaseCheck"
 
 
 def run(command, check=True, timeout=60) -> str:
@@ -94,6 +96,7 @@ def start_once(name: str, output: Path, seconds: int, adb=run, sleep=time.sleep)
     try:
         adb(["adb", "shell", "am", "force-stop", PACKAGE])
         adb(["adb", "logcat", "-b", "all", "-c"], False)
+        adb(["adb", "shell", "log", "-t", LOG_MARK, name])
         launch = adb(["adb", "shell", "am", "start", "-W", "-n", ACTIVITY], False)
         sleep(seconds)
         # 读不到崩溃记录或界面状态也算失败，不能当成没有崩溃；pidof 找不到进程时本来就返回非零

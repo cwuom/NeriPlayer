@@ -6,6 +6,7 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import device_risks
 
@@ -23,6 +24,7 @@ class DeviceRisksTest(unittest.TestCase):
             [{"area": "USB DAC", "paths": ["/usb/"], "try": "Plug one in"}, {"area": "Sync", "paths": ["^modules/sync/"], "try": "Sync"}])})
         self.git("tag", "NeriPlayer-1.1")
         self.git("tag", "nightly-2")
+        self.release = "NeriPlayer-1.1"
 
     def git(self, *arguments):
         # 不读本机的 git 设置：开了标签签名的电脑会在这里停下来
@@ -37,9 +39,18 @@ class DeviceRisksTest(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-qm", title)
 
-    def run_main(self, *arguments):
+    def run_main(self, *arguments, published="2026-12-24T20:00:00Z", runs=()):
+        """`runs` holds the Android CI runs of the commit: (status, jobs), as GitHub describes them."""
+        def github(*words):
+            if words[:2] == ("release", "list"):
+                return json.dumps([{"tagName": "asr-model-9", "publishedAt": "2026-12-26T00:00:00Z"},
+                                   {"tagName": self.release, "publishedAt": published}])
+            if words[1].endswith("per_page=20"):
+                return json.dumps({"workflow_runs": [{"id": number, "status": status} for number, (status, _) in enumerate(runs)]})
+            return json.dumps({"jobs": runs[int(words[1].split("/runs/")[1].split("/")[0])][1]})
+
         with redirect_stdout(io.StringIO()) as printed:
-            code = device_risks.main(["--root", str(self.root), "--config", str(self.root / "risks.json"), *arguments])
+            code = device_risks.main(["--root", str(self.root), "--config", str(self.root / "risks.json"), *arguments], github=github)
         return code, printed.getvalue()
 
     def test_every_touched_area_is_listed_with_its_pull_requests_since_the_last_release(self):
@@ -59,6 +70,7 @@ class DeviceRisksTest(unittest.TestCase):
     def test_a_file_that_leaves_an_area_still_counts(self):
         self.commit("feat: a source", {"modules/a/src/main/java/usb/Volume.kt": "class Volume\n" * 20})
         self.git("tag", "NeriPlayer-1.2")
+        self.release = "NeriPlayer-1.2"
         (self.root / "modules/a/src/main/java/transport").mkdir()
         self.git("mv", "modules/a/src/main/java/usb/Volume.kt", "modules/a/src/main/java/transport/Volume.kt")
         self.git("commit", "-qm", "refactor: move (#15)")
@@ -69,6 +81,60 @@ class DeviceRisksTest(unittest.TestCase):
         self.assertEqual(0, code)
         self.assertNotIn("needs a real phone", text)
         self.assertIn("There are no changes since `NeriPlayer-1.1`", text)
+
+    def test_a_tag_that_was_never_published_is_not_the_last_release(self):
+        self.commit("fix(usb): volume (#12)", {"modules/a/src/main/java/usb/Volume.kt": "1"})
+        self.git("tag", "NeriPlayer-1.2-test")
+        self.assertIn("since `NeriPlayer-1.1`", self.run_main()[1])
+
+    def test_a_release_that_this_copy_does_not_know_is_fetched(self):
+        with tempfile.TemporaryDirectory() as fork:
+            subprocess.run(["git", "clone", "-q", "--no-tags", str(self.root), fork], check=True, capture_output=True)
+            original, self.root = self.root, Path(fork)
+            self.commit("fix(usb): volume (#12)", {"modules/a/src/main/java/usb/Volume.kt": "1"})
+            with patch.object(device_risks, "SOURCE", str(original)):
+                code, text = self.run_main()
+        self.assertEqual((0, True), (code, "since `NeriPlayer-1.1`" in text and "#12" in text))
+
+    def test_changes_that_only_the_release_has_are_listed_too(self):
+        self.git("checkout", "-qb", "hotfix")
+        self.commit("fix(usb): hotfix (#16)", {"modules/a/src/main/java/usb/Volume.kt": "1"})
+        self.git("tag", "NeriPlayer-1.2")
+        self.git("checkout", "-q", "-")
+        self.git("checkout", "-qb", "other", "NeriPlayer-1.1")
+        self.commit("docs: more", {"README.md": "1"})
+        self.release = "NeriPlayer-1.2"
+        text = self.run_main()[1]
+        self.assertIn("(1: #16)", text)
+        self.assertIn("1 change of `NeriPlayer-1.2` is missing in this build", text)
+
+    def test_an_update_that_the_checks_did_not_try_is_listed(self):
+        def job(status, *steps):
+            return {"name": device_risks.UPDATE_JOB, "status": status, "steps": [
+                {"name": name, "conclusion": conclusion, "started_at": at} for name, conclusion, at in steps]}
+
+        pick, update = device_risks.PICK_STEP, device_risks.UPDATE_STEP
+        good = job("completed", (pick, "success", "2026-12-25T08:00:00Z"), (update, "success", "2026-12-25T08:01:00Z"))
+        failed = job("completed", (pick, "success", "2026-12-25T08:00:00Z"), (update, "failure", "2026-12-25T08:01:00Z"))
+        self.commit("docs: more", {"README.md": "1"})
+        for runs, published, listed in (
+                ([("completed", [good])], "2026-12-24T20:00:00Z", False),
+                ([("completed", [good])], "2026-12-25T09:00:00Z", True),
+                ([("completed", [failed]), ("completed", [good])], "2026-12-24T20:00:00Z", False),
+                ([("completed", [failed])], "2026-12-24T20:00:00Z", True),
+                ([("completed", [job("completed", ("Start the release package twice", "success", "2026-12-25T08:00:00Z"))])], "2026-12-24T20:00:00Z", True),
+                ([("completed", [])], "2026-12-24T20:00:00Z", True),
+                ([], "2026-12-24T20:00:00Z", True),
+                ([("in_progress", [job("in_progress", (pick, None, None))])], "2026-12-25T09:00:00Z", False),
+                ([("in_progress", [])], "2026-12-25T09:00:00Z", False)):
+            with self.subTest(runs=runs, published=published):
+                code, text = self.run_main("--update-check", published=published, runs=runs)
+                self.assertEqual((0, listed), (code, "**Update from NeriPlayer-1.1**" in text), text)
+
+    def test_the_names_of_the_update_check_are_those_of_the_workflow(self):
+        workflow = (ROOT / ".github/workflows/android_ci.yml").read_text(encoding="utf-8")
+        for name in (device_risks.UPDATE_JOB, device_risks.PICK_STEP, device_risks.UPDATE_STEP):
+            self.assertEqual(1, workflow.count(f"name: {name}\n"), name)
 
     def test_an_unknown_base_is_an_error(self):
         self.assertEqual(2, device_risks.main(["--root", str(self.root), "--base", "no-such-tag"]))
