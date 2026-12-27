@@ -83,7 +83,8 @@ internal object LegacyJsonCleanupScheduler {
                             budget = LegacyDownloadRebuildBudget(
                                 NeriUserDataDatabase.getInstance(appContext).syncMetadataDao()
                             ),
-                            reconcile = GlobalDownloadManager::reconcileMaterializedLegacyDownloads
+                            reconcile = GlobalDownloadManager::reconcileMaterializedLegacyDownloads,
+                            rescan = { GlobalDownloadManager.scanLocalFilesAwait(it, forceRefresh = true) }
                         ).run(processingState)
                     }
                     val upgradeFinished = lastUpgradeResult?.isSettled == true &&

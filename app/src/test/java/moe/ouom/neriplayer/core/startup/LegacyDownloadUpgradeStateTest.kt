@@ -8,6 +8,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
@@ -15,6 +16,8 @@ import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.integration.legacy.DownloadLegacyStorageAccess
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
 import moe.ouom.neriplayer.core.startup.legacy.LegacyDownloadUpgradeCoordinator
+import moe.ouom.neriplayer.core.startup.legacy.LegacyDownloadUpgradeResult
+import moe.ouom.neriplayer.core.startup.legacy.LegacyUpgradeLaunchCounter
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
@@ -58,31 +61,7 @@ class LegacyDownloadUpgradeStateTest {
 
     @Test
     fun `an upgraded user sees no upgrade while the start waits for a busy database`() = runBlocking {
-        val writing = CountDownLatch(1)
-        val finishWriting = CountDownLatch(1)
-        val writer = thread(name = "large-library-write") {
-            database.runInTransaction {
-                writing.countDown()
-                finishWriting.await(30, TimeUnit.SECONDS)
-            }
-        }
-        assertTrue(writing.await(10, TimeUnit.SECONDS))
-
-        val upgrade = async(Dispatchers.IO) {
-            LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, coordinator)
-        }
-        try {
-            delay(BUSY_DATABASE_MS)
-            assertFalse("the start must still be waiting for the database", upgrade.isCompleted)
-            assertEquals(ManagedLibraryProcessingState.Idle, state)
-            assertTrue("a kill now must leave nothing to resume", processingPreferences().all.isEmpty())
-        } finally {
-            finishWriting.countDown()
-        }
-
-        assertTrue(upgrade.await().isSettled)
-        writer.join(TimeUnit.SECONDS.toMillis(10))
-        assertEquals(ManagedLibraryProcessingState.Idle, state)
+        assertTrue(upgradeWithoutBannerOnBusyDatabase().isSettled)
     }
 
     @Test
@@ -95,8 +74,7 @@ class LegacyDownloadUpgradeStateTest {
         markCleared("legacy_download_upgrade_queue_suppressed:7|netease|")
 
         assertFalse(coordinator.hasRowsToUpgrade())
-        assertTrue(LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, coordinator).isUserClearSuppressed)
-        assertEquals(ManagedLibraryProcessingState.Idle, state)
+        assertTrue(upgradeWithoutBannerOnBusyDatabase().isUserClearSuppressed)
     }
 
     @Test
@@ -131,7 +109,7 @@ class LegacyDownloadUpgradeStateTest {
     }
 
     @Test
-    fun `a quarantined song gets one more chance and not one after every scan`() = runBlocking {
+    fun `a quarantined song is retried on the next start and not after every scan`() = runBlocking {
         val audio = StoredEntry(
             name = "song.mp3",
             reference = "content://current/song.mp3",
@@ -158,12 +136,47 @@ class LegacyDownloadUpgradeStateTest {
         insertLegacyRow("legacy:song", """{"stableKey":"legacy:song","audioFileName":"song.mp3"}""")
         assertEquals(1, coordinator.execute().rowsQuarantined)
 
-        assertEquals(1, coordinator.requeueResolvableQuarantinedRows(scanned))
-        // 真正的下载目录里没有这个文件，升级时又会隔离
-        assertEquals(1, LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, coordinator).rowsQuarantined)
+        listOf("launch-1", "launch-2").forEach { launch ->
+            val thisStart = LegacyDownloadUpgradeCoordinator(context, database, LegacyUpgradeLaunchCounter(launch))
+            assertEquals(1, thisStart.requeueResolvableQuarantinedRows(scanned))
+            // 真正的下载目录里没有这个文件，升级时又会隔离
+            assertEquals(1, LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, thisStart).rowsQuarantined)
+            assertEquals("the next scan of this start", 0, thisStart.requeueResolvableQuarantinedRows(scanned))
+        }
 
-        assertEquals(0, coordinator.requeueResolvableQuarantinedRows(scanned))
-        assertFalse(coordinator.hasRowsToUpgrade())
+        val laterStart = LegacyDownloadUpgradeCoordinator(context, database, LegacyUpgradeLaunchCounter("launch-3"))
+        assertEquals(0, laterStart.requeueResolvableQuarantinedRows(scanned))
+        assertFalse(laterStart.hasRowsToUpgrade())
+    }
+
+    /** 数据库被占住时检查横幅，这段时间越长用户越容易看到它，退出也会把状态留给下次启动 */
+    private suspend fun upgradeWithoutBannerOnBusyDatabase(): LegacyDownloadUpgradeResult = coroutineScope {
+        val writing = CountDownLatch(1)
+        val finishWriting = CountDownLatch(1)
+        val writer = thread(name = "large-library-write") {
+            database.runInTransaction {
+                writing.countDown()
+                finishWriting.await(30, TimeUnit.SECONDS)
+            }
+        }
+        assertTrue(writing.await(10, TimeUnit.SECONDS))
+
+        val upgrade = async(Dispatchers.IO) {
+            LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, coordinator)
+        }
+        try {
+            delay(BUSY_DATABASE_MS)
+            assertFalse("the start must still be waiting for the database", upgrade.isCompleted)
+            assertEquals(ManagedLibraryProcessingState.Idle, state)
+            assertTrue("a kill now must leave nothing to resume", processingPreferences().all.isEmpty())
+        } finally {
+            finishWriting.countDown()
+        }
+
+        val result = upgrade.await()
+        writer.join(TimeUnit.SECONDS.toMillis(10))
+        assertEquals(ManagedLibraryProcessingState.Idle, state)
+        result
     }
 
     private fun insertLegacyRow(

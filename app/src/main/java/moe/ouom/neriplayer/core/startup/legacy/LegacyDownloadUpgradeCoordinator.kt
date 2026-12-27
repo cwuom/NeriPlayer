@@ -650,8 +650,13 @@ internal class LegacyDownloadUpgradeCoordinator(
             if (payload.optJSONArray("legacyConflicts")?.length()?.let { it > 0 } == true) {
                 return@mapNotNull null
             }
-            // 救回一次又被隔离，再排也是同样结果，只会让每次扫描完都弹一遍升级横幅
-            if (payload.has(REQUEUED_FROM_KEY)) return@mapNotNull null
+            // 救回后又被隔离多半还是同样结果，每次扫描完都重排会让升级横幅反复弹出；
+            // 存储也可能只是暂时读不到，所以换几次启动再试
+            val earlierRequeues = payload.optString(REQUEUE_LAUNCHES_KEY)
+            if (launchCounter.failedLaunchesBeforeThisProcess(earlierRequeues) >= MAX_REQUEUE_LAUNCHES) {
+                return@mapNotNull null
+            }
+            val requeues = launchCounter.recordFailure(earlierRequeues) ?: return@mapNotNull null
             val audio = lookup.resolveAudio(payload) ?: return@mapNotNull null
             val metadata = snapshot.metadataByAudioName[audio.logicalName]
                 ?: return@mapNotNull null
@@ -678,7 +683,8 @@ internal class LegacyDownloadUpgradeCoordinator(
                 return@mapNotNull null
             }
             val canonicalPayload = JSONObject(payload.toString()).apply {
-                put(REQUEUED_FROM_KEY, row.stableKey)
+                put("legacyQuarantineStableKey", row.stableKey)
+                put(REQUEUE_LAUNCHES_KEY, requeues)
                 put("stableKey", canonicalStableKey)
             }.toString()
             QuarantineRequeueCandidate(
@@ -1838,7 +1844,8 @@ internal class LegacyDownloadUpgradeCoordinator(
         internal const val QUARANTINE_TABLE = "legacy_download_upgrade_quarantine"
         private const val USER_CLEAR_SUPPRESSION_METADATA_KEY_PREFIX =
             "legacy_download_upgrade_queue_suppressed:"
-        private const val REQUEUED_FROM_KEY = "legacyQuarantineStableKey"
+        private const val REQUEUE_LAUNCHES_KEY = "legacyQuarantineRequeueLaunches"
+        private const val MAX_REQUEUE_LAUNCHES = 2
         private const val ROW_BATCH_SIZE = 64
         private const val ROW_PROCESS_PARALLELISM = 8
         private const val PROGRESS_UPDATE_INTERVAL = 16

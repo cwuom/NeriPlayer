@@ -14,6 +14,7 @@ import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Before
@@ -69,13 +70,13 @@ class LegacyDownloadIndexRebuildTest {
             assertEquals(operationId, coordinator.state.value.operationId)
         }
 
-        var stateDuringRebuild: ManagedLibraryProcessingState? = null
-        rebuild("launch-3") {
-            stateDuringRebuild = coordinator.state.value
-            published
+        var stateDuringScan: ManagedLibraryProcessingState? = null
+        rebuild("launch-3", rescan = { stateDuringScan = coordinator.state.value; published }) {
+            // 状态放开后用户能换目录，会改文件的恢复不能再跑
+            throw AssertionError("the recovery must not touch files without the upgrade state")
         }
 
-        assertEquals("the index is still rebuilt, only without the banner", ManagedLibraryProcessingState.Idle, stateDuringRebuild)
+        assertEquals("the index is still scanned, only without the banner", ManagedLibraryProcessingState.Idle, stateDuringScan)
         assertTrue(attempts.isEmpty())
     }
 
@@ -84,10 +85,12 @@ class LegacyDownloadIndexRebuildTest {
         val operationId = beginRebuild()
         leaveDuringRebuild("launch-1")
         leaveDuringRebuild("launch-2")
+        assertEquals(operationId, beginRebuild())
         val beforeTheScan = coordinator.state.value
         coordinator.waitingForRetry(context, operationId)
+        assertNotSame(beforeTheScan, coordinator.state.value)
 
-        rebuild("launch-3", beforeTheScan) { ManagedLibraryRefreshOutcome.Failed("provider") }
+        rebuild("launch-3", beforeTheScan, rescan = { ManagedLibraryRefreshOutcome.Failed("provider") })
 
         assertEquals(ManagedLibraryProcessingState.Idle, coordinator.state.value)
         assertTrue(attempts.isEmpty())
@@ -125,7 +128,9 @@ class LegacyDownloadIndexRebuildTest {
     }
 
     private suspend fun beginRebuild(): String =
-        checkNotNull(coordinator.tryBeginExclusive(context, LEGACY_DATABASE_UPGRADE, REBUILDING_INDEX))
+        checkNotNull(
+            coordinator.tryBeginExclusive(context, LEGACY_DATABASE_UPGRADE, REBUILDING_INDEX, resumeWaitingOperation = true)
+        )
 
     private suspend fun leaveDuringRebuild(launch: String) {
         try {
@@ -142,12 +147,14 @@ class LegacyDownloadIndexRebuildTest {
     private suspend fun rebuild(
         launch: String,
         state: ManagedLibraryProcessingState = coordinator.state.value,
-        reconcile: suspend () -> ManagedLibraryRefreshOutcome
+        rescan: suspend () -> ManagedLibraryRefreshOutcome = { throw AssertionError("only the last start scans") },
+        reconcile: suspend () -> ManagedLibraryRefreshOutcome = { published }
     ) =
         LegacyDownloadIndexRebuild(
             context = context,
             budget = LegacyDownloadRebuildBudget(dao, LegacyUpgradeLaunchCounter(launch)),
-            reconcile = { reconcile() }
+            reconcile = { reconcile() },
+            rescan = { rescan() }
         ).run(state)
 
     private suspend fun clearState() {

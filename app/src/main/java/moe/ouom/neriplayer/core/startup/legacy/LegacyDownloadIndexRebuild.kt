@@ -13,7 +13,8 @@ import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
 internal class LegacyDownloadIndexRebuild(
     private val context: Context,
     private val budget: LegacyDownloadRebuildBudget,
-    private val reconcile: suspend (Context) -> ManagedLibraryRefreshOutcome
+    private val reconcile: suspend (Context) -> ManagedLibraryRefreshOutcome,
+    private val rescan: suspend (Context) -> ManagedLibraryRefreshOutcome
 ) {
     suspend fun run(processingState: ManagedLibraryProcessingState) {
         val operationId = requireNotNull(processingState.operationId)
@@ -23,12 +24,13 @@ internal class LegacyDownloadIndexRebuild(
             // 别的扫描失败会把状态换成等待重试，只按操作号结束，否则横幅留着而计数已清零
             ManagedLibraryProcessingCoordinator.complete(context, operationId)
             forgetAttempts(operationId)
-            val outcome = reconcileOrNull()
-            NPLogger.i(TAG, "Legacy download index rebuilt in the background: outcome=$outcome")
+            // 升级状态放开后随时能换目录，reconcile 会改文件又不占目录租约，这里只能扫描
+            val outcome = outcomeOrNull(rescan)
+            NPLogger.i(TAG, "Legacy download index scanned in the background: outcome=${outcome?.let { it::class.simpleName }}")
             return
         }
         val outcome = try {
-            reconcileOrNull()
+            outcomeOrNull(reconcile)
         } catch (error: CancellationException) {
             withContext(NonCancellable) {
                 ManagedLibraryProcessingCoordinator.waitingForRetry(context, operationId, expectedState = processingState)
@@ -44,8 +46,10 @@ internal class LegacyDownloadIndexRebuild(
         }
     }
 
-    private suspend fun reconcileOrNull(): ManagedLibraryRefreshOutcome? = try {
-        reconcile(context)
+    private suspend fun outcomeOrNull(
+        refresh: suspend (Context) -> ManagedLibraryRefreshOutcome
+    ): ManagedLibraryRefreshOutcome? = try {
+        refresh(context)
     } catch (error: CancellationException) {
         throw error
     } catch (error: Throwable) {
