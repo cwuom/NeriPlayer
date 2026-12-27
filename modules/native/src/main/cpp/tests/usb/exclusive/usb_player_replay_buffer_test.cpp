@@ -1,4 +1,5 @@
 #include "usb/exclusive/usb_player_replay_buffer.h"
+#include "usb/pcm/usb_pcm_pipeline.h"
 
 #include <array>
 #include <cassert>
@@ -44,11 +45,56 @@ void verifiesDuplicateSequenceIsRejectedWithoutChangingQueue() {
     assert(replay.queuedBytes() == first.size());
 }
 
+void verifiesMutedResumeConsumesCancelledPrefixWithoutRescalingReplay() {
+    neri::usb::PcmPipeline pipeline;
+    const neri::usb::PcmPipelineConfig config {
+        { 48000, 2, 2, 16, 4 }, { 48000, 2, 2 }, 250, 768, 6
+    };
+    assert(pipeline.configure(config, nullptr));
+    pipeline.setBitPerfect(true);
+    neri::usb::PlayerReplayBuffer replay;
+    constexpr size_t frameBytes = 4;
+    const std::array<uint8_t, 12> submitted { 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12 };
+    const std::array<uint8_t, 4> next { 13, 14, 15, 16 };
+    for (const float gain : { 0.0f, 0.5f }) {
+        // 第一帧已经完成，取消时只保留余下两帧
+        assert(replay.push(1, submitted.data() + frameBytes, submitted.size() - frameBytes));
+        assert(pipeline.write(next.data(), next.size(), nullptr) == next.size());
+        pipeline.setTargetGain(gain);
+        pipeline.armTransportStartRamp();
+        std::array<uint8_t, 12> output {};
+        const size_t prefix = replay.read(output.data(), output.size());
+        assert(prefix == 2 * frameBytes);
+        const size_t filled = pipeline.fillWithReplay(output.data(), output.size(), prefix, true);
+        pipeline.applyTransportStartRamp(output.data(), filled);
+        assert(filled == 3 * frameBytes);
+        assert(replay.queuedBytes() == 0 && pipeline.queuedFrames() == 0);
+        assert(pipeline.snapshot().droppedBytes == 0);
+        const std::array<uint8_t, 12> audible { 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16 };
+        assert((output == (gain == 0.0f ? std::array<uint8_t, 12> {} : audible)));
+    }
+    std::array<uint8_t, 4> output {};
+    assert(replay.push(2, next.data(), next.size()));
+    pipeline.setTargetGain(0.0f);
+    const size_t prefix = replay.read(output.data(), output.size());
+    assert(pipeline.fillWithReplay(output.data(), output.size(), prefix, true) == frameBytes);
+    assert((output == std::array<uint8_t, 4> {}));
+
+    pipeline.setTargetGain(0.5f);
+    pipeline.setBitPerfect(false);
+    assert(pipeline.configure(config, nullptr));
+    assert(replay.push(3, next.data(), next.size()));
+    const size_t unmuted = replay.read(output.data(), output.size());
+    assert(pipeline.fillWithReplay(output.data(), output.size(), unmuted, true) == frameBytes);
+    assert(output == next);
+}
+
 } // namespace
 
 int main() {
     verifiesCancelledTransfersReplayInSubmissionOrder();
     verifiesPartialReplayKeepsRemainingBytes();
+    verifiesMutedResumeConsumesCancelledPrefixWithoutRescalingReplay();
     verifiesDuplicateSequenceIsRejectedWithoutChangingQueue();
     return 0;
 }

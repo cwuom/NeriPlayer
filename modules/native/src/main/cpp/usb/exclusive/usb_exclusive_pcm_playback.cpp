@@ -151,12 +151,12 @@ bool fillPlayerTransfer(
     const size_t replayBytes = renderPlayerPcm
         ? handle->player.playerReplayBuffer.read(buffer, transferSize)
         : 0;
-    const size_t pipelineBytes = handle->player.pcmPipeline.fill(
-        buffer + replayBytes,
-        transferSize - replayBytes,
+    const size_t playerBytes = handle->player.pcmPipeline.fillWithReplay(
+        buffer,
+        transferSize,
+        replayBytes,
         renderPlayerPcm
     );
-    const size_t playerBytes = replayBytes + pipelineBytes;
     if (playerBytes > 0) {
         handle->player.pcmPipeline.applyTransportStartRamp(buffer, playerBytes);
         // 重放缓冲和新取的 PCM 都不能越过失败的硬件音量写入

@@ -32,17 +32,20 @@ internal fun nativeFormatWarningMessageResId(reason: String): Int? = when {
         CoreCommonR.string.settings_usb_exclusive_issue_sample_rate
     reason.startsWith("bit_depth_unsupported") ->
         CoreCommonR.string.settings_usb_exclusive_issue_bit_depth
-    reason.startsWith("channel_count_unsupported") || reason.isUsbFormatMismatch() ->
+    reason.requiresSystemUsbOutput() ->
         CoreCommonR.string.settings_usb_exclusive_issue_device
     else -> null
 }
+
+internal fun String.requiresSystemUsbOutput(): Boolean =
+    startsWith("channel_count_unsupported") || isUsbFormatMismatch()
 
 /**
  * 系统里没有这台 DAC 的输出时（例如关掉了 USB 音频转接，或只列出了别的 USB 设备），退回系统播放会从手机扬声器出声，
  * 改成会停住播放的原因
  */
 internal inline fun String.heldWithoutSystemUsbOutput(hasSystemOutput: () -> Boolean): String =
-    if (isUsbFormatMismatch() && !hasSystemOutput()) "no_system_usb_output:$this" else this
+    if (requiresSystemUsbOutput() && !hasSystemOutput()) "no_system_usb_output:$this" else this
 
 internal fun pcmFrameBytes(encoding: Int, channels: Int): Int {
     val bytesPerSample = when (encoding) {

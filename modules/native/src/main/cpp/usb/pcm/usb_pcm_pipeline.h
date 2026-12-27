@@ -85,6 +85,7 @@ public:
     // 输入结束时把重采样器的尾部写入队列；队列放不下时整体不写并返回 false，可以稍后重试
     bool drainResampler(std::string* error);
     size_t fill(uint8_t* output, size_t bytes, bool playbackEnabled);
+    size_t fillWithReplay(uint8_t* output, size_t bytes, size_t replayBytes, bool playbackEnabled);
 
     void clear();
     void resetCounters();
@@ -126,6 +127,7 @@ private:
     );
     void encodeResampledOutput(size_t frames);
     bool commitConverted(size_t consumedBytes);
+    void configureStereoDownmix();
     [[nodiscard]] float inputSampleFor(
         const uint8_t* frame,
         int inputSampleBytes,
@@ -150,6 +152,12 @@ private:
     mutable std::mutex lock_;
     PcmOutputFormat outputFormat_;
     PcmInputFormat inputFormat_;
+    struct StereoMixInput {
+        int source[2];
+        float gain;
+    };
+    StereoMixInput stereoMix_[4] {};
+    int stereoMixSize_ = 0;
     std::vector<uint8_t> ring_;
     size_t readIndex_ = 0;
     size_t writeIndex_ = 0;

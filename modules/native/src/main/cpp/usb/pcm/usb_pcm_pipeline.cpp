@@ -130,6 +130,7 @@ bool PcmPipeline::configure(const PcmPipelineConfig& config, std::string* error)
     std::lock_guard<std::mutex> guard(lock_);
     outputFormat_ = config.output;
     inputFormat_ = config.input;
+    configureStereoDownmix();
     ring_.swap(newRing);
     readIndex_ = 0;
     writeIndex_ = 0;
@@ -544,12 +545,47 @@ void PcmPipeline::encodeResampledOutput(size_t frames) {
     }
 }
 
+void PcmPipeline::configureStereoDownmix() {
+    stereoMixSize_ = 0;
+    const int channels = inputFormat_.channelCount;
+    if (outputFormat_.channelCount != 2 || channels < 3 || channels > 8) {
+        return;
+    }
+    // 按 Android 默认声道顺序，四声道没有中置，5.1 起跳过中置之后的 LFE
+    constexpr float surround = 0.7071f;
+    stereoMix_[stereoMixSize_++] = { { 0, 1 }, 1.0f };
+    if (channels != 4) {
+        stereoMix_[stereoMixSize_++] = { { 2, 2 }, surround };
+    }
+    if (channels >= 4) {
+        const int backLeft = std::min(channels - 2, 4);
+        stereoMix_[stereoMixSize_++] = { { backLeft, backLeft + 1 }, surround };
+    }
+    // 6.1 的后中置两侧共享，7.1 的侧环绕各归一侧
+    if (channels >= 7) {
+        stereoMix_[stereoMixSize_++] = { { 6, channels - 1 }, surround };
+    }
+    const float sum = 1.0f + (stereoMixSize_ - 1) * surround;
+    for (int i = 0; i < stereoMixSize_; ++i) {
+        stereoMix_[i].gain /= sum;
+    }
+}
+
 // 单声道复制到左右，立体声送单声道设备取平均；设备多出的声道补零，不复制最后一个声道
 float PcmPipeline::inputSampleFor(
     const uint8_t* frame,
     int inputSampleBytes,
     int outputChannel
 ) const {
+    if (stereoMixSize_ > 0) {
+        float mixed = 0.0f;
+        for (int i = 0; i < stereoMixSize_; ++i) {
+            const auto& input = stereoMix_[i];
+            const auto* sample = frame + input.source[outputChannel] * inputSampleBytes;
+            mixed += readEncodedPcmSample(sample, inputFormat_.encoding) * input.gain;
+        }
+        return mixed;
+    }
     const int inputChannels = std::max(1, inputFormat_.channelCount);
     if (outputFormat_.channelCount == 1 && inputChannels >= 2) {
         return 0.5f * (
@@ -787,6 +823,17 @@ void PcmPipeline::updateOutputSignalStatsLocked(const uint8_t* output, size_t by
     lastChannel1OutputPeak_ = channel1Peak;
     channel0OutputPeak_ = std::max(channel0OutputPeak_, channel0Peak);
     channel1OutputPeak_ = std::max(channel1OutputPeak_, channel1Peak);
+}
+
+size_t PcmPipeline::fillWithReplay(uint8_t* output, size_t bytes, size_t replayBytes, bool playbackEnabled) {
+    if (output == nullptr || replayBytes > bytes) {
+        return 0;
+    }
+    // 取消时保存的 PCM 已经带增益，暂停期间改成静音才需要覆盖它
+    if (replayBytes > 0 && targetGain_.load() <= kGainEpsilon) {
+        std::memset(output, 0, replayBytes);
+    }
+    return replayBytes + fill(output + replayBytes, bytes - replayBytes, playbackEnabled);
 }
 
 size_t PcmPipeline::fill(uint8_t* output, size_t bytes, bool playbackEnabled) {

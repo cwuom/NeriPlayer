@@ -1014,6 +1014,82 @@ void verifiesPipelineDrainWaitsForRingSpace() {
     assert(pipeline.queuedFrames() > 0U);
 }
 
+void verifiesStereoDownmixForAndroidLayouts() {
+    constexpr float surround = 0.7071f;
+    struct Layout {
+        int channels;
+        float left[8];
+        float right[8];
+    };
+    const Layout layouts[] {
+        { 3, { 1, 0, surround }, { 0, 1, surround } },
+        { 4, { 1, 0, surround, 0 }, { 0, 1, 0, surround } },
+        { 5, { 1, 0, surround, surround, 0 }, { 0, 1, surround, 0, surround } },
+        { 6, { 1, 0, surround, 0, surround, 0 }, { 0, 1, surround, 0, 0, surround } },
+        { 7, { 1, 0, surround, 0, surround, 0, surround }, { 0, 1, surround, 0, 0, surround, surround } },
+        { 8, { 1, 0, surround, 0, surround, 0, surround, 0 }, { 0, 1, surround, 0, 0, surround, 0, surround } }
+    };
+    neri::usb::PcmPipeline pipeline;
+    for (const auto& layout : layouts) {
+        auto config = configFor(48000, 48000);
+        config.input.channelCount = layout.channels;
+        assert(pipeline.configure(config, nullptr));
+        const auto channels = static_cast<size_t>(layout.channels);
+        std::vector<uint8_t> input((channels + 1) * channels * 2, 0);
+        float sum = 0.0f;
+        for (size_t i = 0; i < channels; ++i) {
+            sum += layout.left[i];
+            input[(i * channels + i) * 2 + 1] = 0x40;
+            input[(channels * channels + i) * 2 + 1] = 0x80;
+        }
+        assert(pipeline.write(input.data(), input.size(), nullptr) == input.size());
+        std::vector<uint8_t> output((channels + 1) * 4);
+        assert(pipeline.fill(output.data(), output.size(), true) == output.size());
+        for (size_t i = 0; i < channels; ++i) {
+            assert(std::abs(readInt16Sample(output, 4 * i) - 16384 * layout.left[i] / sum) <= 1);
+            assert(std::abs(readInt16Sample(output, 4 * i + 2) - 16384 * layout.right[i] / sum) <= 1);
+        }
+        assert(readInt16Sample(output, 4 * channels) == -32768);
+        assert(readInt16Sample(output, 4 * channels + 2) == -32768);
+    }
+
+    auto mono = configFor(48000, 48000);
+    mono.input.channelCount = 1;
+    assert(pipeline.configure(mono, nullptr));
+    const std::array<uint8_t, 2> single { 0x23, 0x41 };
+    assert(pipeline.write(single.data(), single.size(), nullptr) == single.size());
+    std::array<uint8_t, 4> duplicated {};
+    assert(pipeline.fill(duplicated.data(), duplicated.size(), true) == duplicated.size());
+    assert((duplicated == std::array<uint8_t, 4> { 0x23, 0x41, 0x23, 0x41 }));
+}
+
+void verifiesSurroundIsMixedBeforeResampling() {
+    auto config = configFor(48000, 44100);
+    config.input = { 48000, 6, 4 };
+    neri::usb::PcmPipeline pipeline;
+    assert(pipeline.configure(config, nullptr));
+    constexpr size_t frames = 1024;
+    constexpr float s = 0.7071f;
+    constexpr float left[] { 1, 0, s, 0, s, 0 };
+    constexpr float right[] { 0, 1, s, 0, 0, s };
+    std::vector<uint8_t> input(frames * 6 * sizeof(float), 0);
+    std::vector<float> stereo(frames * 2, 0.0f);
+    for (size_t channel = 0; channel < 6; ++channel) {
+        const size_t frame = (channel + 1) * 128;
+        writeFloatSample(input, (frame * 6 + channel) * sizeof(float), 0.75f);
+        stereo[frame * 2] = 0.75f * left[channel] / (1 + 2 * s);
+        stereo[frame * 2 + 1] = 0.75f * right[channel] / (1 + 2 * s);
+    }
+    const auto expected = resampleWhole(48000, 44100, stereo);
+    assert(pipeline.write(input.data(), input.size(), nullptr) == input.size());
+    assert(pipeline.queuedFrames() == expected.size() / 2 && !expected.empty());
+    std::vector<uint8_t> output(expected.size() * 2);
+    assert(pipeline.fill(output.data(), output.size(), true) == output.size());
+    for (size_t i = 0; i < expected.size(); ++i) {
+        assert(std::abs(readInt16Sample(output, 2 * i) - 32768 * expected[i]) <= 1);
+    }
+}
+
 void verifiesChannelLayoutsCarryStereoWithoutDuplicatingExtraChannels() {
     const std::array<uint8_t, 4> stereoFrame { 0x00, 0x10, 0x00, 0xF0 };
     std::string error;
@@ -1057,6 +1133,8 @@ void verifiesChannelLayoutsCarryStereoWithoutDuplicatingExtraChannels() {
 } // namespace
 
 int main() {
+    verifiesStereoDownmixForAndroidLayouts();
+    verifiesSurroundIsMixedBeforeResampling();
     verifiesChannelLayoutsCarryStereoWithoutDuplicatingExtraChannels();
     verifiesResamplerOutputDoesNotDependOnChunking();
     verifiesResamplerKeepsPassbandToneAccurate();
