@@ -132,6 +132,12 @@ class FunctionParserTest(unittest.TestCase):
             "Outer.run.local()", "Outer.run(Int)", "List<T>.top(Int)", "<anonymous>.run()",
         }, set(found))
 
+    def test_spaces_around_type_arguments_do_not_change_the_key(self):
+        for source in ("fun f(a: Map<String, Int> = emptyMap(), b: Long) = Unit\n",
+                       "fun f(a: Map <String, Int> = emptyMap(), b: Long) = Unit\n",
+                       "fun f(a: Map <String, Int>, b: Long = if (c < 1) 2 else 3) = Unit\n"):
+            self.assertEqual({"f(Map<String,Int>,Long)"}, set(lengths(source)))
+
     def test_disambiguates_identical_signatures_by_order(self):
         found = lengths('''\
             val a = object { fun run() {} }

@@ -33,6 +33,7 @@ is the average of its measures; the total is the weighted average of the dimensi
 import argparse
 from dataclasses import dataclass, field
 import json
+import math
 from pathlib import Path
 import re
 import sys
@@ -301,23 +302,25 @@ def title(name):
 
 def load_config(root):
     config = json.loads((root / CONFIG).read_text(encoding="utf-8"))
-    numbers = (int, float)
+
+    def number(value):
+        # 1e309 会读成无穷大，那样容差就拦不住任何下降
+        return isinstance(value, (int, float)) and 0 <= value < math.inf
 
     def positive(values, names):
         return (isinstance(values, dict) and set(values) == set(names)
-                and all(isinstance(value, numbers) and value > 0 for value in values.values()))
+                and all(number(value) and value > 0 for value in values.values()))
 
     dimensions, reference = config.get("dimensions"), config.get("reference")
     if (not isinstance(dimensions, dict) or set(dimensions) != set(MEASURES)
             or not all(isinstance(entry, dict) and set(entry) == {"weight", "floor"}
-                       and isinstance(entry["weight"], numbers) and entry["weight"] > 0
-                       and isinstance(entry["floor"], numbers) and entry["floor"] >= 0
+                       and number(entry["weight"]) and entry["weight"] > 0 and number(entry["floor"])
                        for entry in dimensions.values())
             or not positive(config.get("limits"), LIMITS)
             or type(config["limits"]["copiedLines"]) is not int
             or not isinstance(reference, dict) or set(reference) != set(REFERENCES)
             or not all(isinstance(value, int) and value >= 0 for value in reference.values())
-            or not all(isinstance(config.get(key), numbers) and config[key] >= 0 for key in ("target", "tolerance"))):
+            or not all(number(config.get(key)) for key in ("target", "tolerance"))):
         raise ValueError(f"{CONFIG}: needs a weight and a floor for {', '.join(MEASURES)}, limits for "
                          f"{', '.join(LIMITS)}, reference counts for {', '.join(REFERENCES)}, a tolerance and a target")
     return config
@@ -334,7 +337,10 @@ class Result:
 
 
 def check(root, tighten=False):
-    """Score every dimension; one that falls more than the tolerance below its floor is an error."""
+    """Score every dimension; one that falls more than the tolerance below its floor is an error.
+
+    With tighten, floors rise to the current scores, but only when there is no error.
+    """
     config = load_config(root)
     loaded = load_sources(root)
     signals = measure(root, config["limits"], loaded)
@@ -351,7 +357,7 @@ def check(root, tighten=False):
             notices.append(f"{title(name)} score {score:.2f} is above the floor {floor:.2f}")
             if tighten:
                 entry["floor"] = score
-    if tighten and notices:
+    if tighten and notices and not errors:
         (root / CONFIG).write_text(json.dumps(config, indent=2) + "\n", encoding="utf-8")
     return Result(errors, notices, signals, scores, measures, round(overall(scores, config["dimensions"]), 2))
 
@@ -390,7 +396,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--tighten", action="store_true",
-                        help="raise every floor to its current score; never lowers one")
+                        help="raise every floor to its current score; never lowers one, changes nothing on failure")
     parser.add_argument("--worst", type=int, metavar="N", help="also list the N worst places behind every measure")
     parser.add_argument("--markdown", type=Path, metavar="FILE", help="also append the scores to FILE as Markdown")
     args = parser.parse_args()

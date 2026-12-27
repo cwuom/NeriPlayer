@@ -235,11 +235,15 @@ INTERFACE = re.compile(r'interface\b')
 
 
 def outside_brackets(text):
-    """Yield (index, character) of what no bracket surrounds. A `<` after a space or before a number compares."""
-    around = []
+    """Yield (index, character) of what no bracket surrounds in a parameter list.
+
+    A `<` opens type arguments, except in a default value: there one after a space or before a number compares.
+    """
+    around, default = [], False
     for index, character in enumerate(text):
         before = text[index - 1:index]
-        if character in "([{" or character == "<" and not before.isspace() and not COMPARES.match(text, index):
+        compares = default and (before.isspace() or COMPARES.match(text, index))
+        if character in "([{" or character == "<" and not compares:
             around.append(character)
         elif character in ")]}":
             while around and around.pop() == "<":
@@ -247,6 +251,8 @@ def outside_brackets(text):
         elif character == ">" and before != "-" and around[-1:] == ["<"]:
             around.pop()
         elif not around:
+            if character in "=,":
+                default = character == "="
             yield index, character
 
 

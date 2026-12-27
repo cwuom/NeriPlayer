@@ -77,6 +77,13 @@ class ComplexityTest(unittest.TestCase):
     def test_a_do_while_loop_is_one_decision(self):
         self.assertEqual(1, complexity("do {\n    run()\n} while (busy)\n"))
 
+    def test_a_do_while_loop_without_braces_is_one_decision_too(self):
+        self.assertEqual(1, complexity("do tick() while (busy)\n"))
+        self.assertEqual(1, complexity("do while (busy)\n"))
+        self.assertEqual(2, complexity("do do tick() while (busy) while (open)\n"))
+        self.assertEqual(2, complexity("do items.forEach { while (it.busy) wait() } while (open)\n"))
+        self.assertEqual(2, complexity("do tick() while (busy)\nwhile (open) wait()\n"))
+
     def test_a_run_of_one_operator_costs_one(self):
         self.assertEqual(1, complexity("return a == 1 && b == 2 && c == 3\n"))
         self.assertEqual(3, complexity("return a && b || c && d\n"))
@@ -133,6 +140,10 @@ class ParameterTest(unittest.TestCase):
 
     def test_a_comparison_without_spaces_hides_nothing_either(self):
         self.assertEqual({"f": 3}, parameters("fun f(a: Boolean = b<0, c: Boolean = d<=1, e: Map<Int, List<Int>>) = 0\n"))
+
+    def test_a_space_before_type_arguments_does_not_split_them(self):
+        self.assertEqual({"f": 1}, parameters("fun f(a: Map <String, Int>) = 0\n"))
+        self.assertEqual({"f": 3}, parameters("fun f(a: Map <String, Int> = emptyMap(), b: Boolean = c < d, e: Map <Int, Int>) = 0\n"))
 
     def test_functions_without_a_body_and_secondary_constructors_count(self):
         self.assertEqual({"find": 3, "Store": 1, "constructor": 2}, parameters('''\
@@ -198,7 +209,8 @@ class CopyTest(unittest.TestCase):
     BLOCK = "".join(f"    step{index}(value)\n" for index in range(4))
 
     def copied(self, window=4, **sources):
-        return code_metrics.copied({name: code_metrics.code(masked(text), text) for name, text in sources.items()}, window)
+        code = {name: code_metrics.code(mask(text, keep_template_code=True), text) for name, text in sources.items()}
+        return code_metrics.copied(code, window)
 
     def test_finds_equal_blocks_whatever_their_spacing_and_comments(self):
         first = "fun a() {\n" + self.BLOCK + "}\n"
@@ -217,6 +229,12 @@ class CopyTest(unittest.TestCase):
         first = "".join(f"    'a' to '{letter}',\n" for letter in "bcde")
         self.assertEqual({}, self.copied(one=first, two=first.replace("'a'", "'z'")))
         self.assertEqual({"one": {1, 2, 3, 4}, "two": {1, 2, 3, 4}}, self.copied(one=first, two=first))
+
+    def test_only_spaces_outside_strings_are_ignored(self):
+        first = "".join(f'    put({index}, "a b", \' \')\n' for index in range(4))
+        self.assertEqual({}, self.copied(one=first, two=first.replace("a b", "ab")))
+        self.assertEqual({}, self.copied(one=first, two=first.replace("a b", "a  b")))
+        self.assertEqual({"one": {1, 2, 3, 4}, "two": {1, 2, 3, 4}}, self.copied(one=first, two=first.replace(", ", ",")))
 
 
 if __name__ == "__main__":

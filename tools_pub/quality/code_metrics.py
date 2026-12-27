@@ -23,9 +23,9 @@ DATA_CARRIER = re.compile(r'\b(?:data|annotation|enum|value)\s+(?:[a-z]+\s+)*$')
 CONSTRUCTOR = re.compile(r'\s*(?:(?:@[\w.:]+(?:\([^()]*\))?\s*|(?:public|private|internal|protected)\s+)*constructor\s*)?\(')
 IMPORT = re.compile(r'\s*(?:import|package)\s')
 SECONDARY_CONSTRUCTOR = re.compile(r'\bconstructor\s*\(')
-HIDDEN = re.compile(r'_+')
+HIDDEN_OR_SPACE = re.compile(r'(?P<hidden>_+)|\s+')
 WORD = re.compile(r'\w')
-SPACE = re.compile(r'\s+')
+LOOP_PART = re.compile(r'(?P<open>[(\[{])|(?P<close>[)\]}])|\b(?P<word>do|while)\b')
 # 出错时不容易发现，或者让别处的代码跟着变得不可靠的写法
 RISKS = {
     "forcedNonNull": re.compile(r'!!'),
@@ -54,6 +54,20 @@ def block_after(masked, index):
     if match and match[0] == "(":
         match = NON_SPACE.search(masked, skip_balanced(masked, match.start(), "(", ")"))
     return match.start() if match and match[0] == "{" else None
+
+
+def closing_while(masked, index, end):
+    """Return the offset of the `while` that ends the loop whose `do` stands before index, or None."""
+    depth, loops = 0, 1
+    for match in LOOP_PART.finditer(masked, index, end):
+        depth += bool(match["open"]) - bool(match["close"])
+        if depth < 0:
+            break
+        if match["word"] and depth == 0:
+            loops += 1 if match["word"] == "do" else -1
+            if loops == 0:
+                return match.start()
+    return None
 
 
 def same_expression(between):
@@ -104,15 +118,11 @@ def complexity(masked, start, end, pairs, skipped=()):
             score += 1
         else:
             score += 1 if position in free_ifs else 1 + len(around)
-        block = block_after(masked, match.end())
-        if block is None:
-            continue
-        closing = pairs.get(block, end)
-        around.append(closing)
         if word == "do":
-            condition = NON_SPACE.search(masked, closing + 1)
-            if condition:
-                loop_ends.add(condition.start())
+            loop_ends.add(closing_while(masked, match.end(), end))
+        block = block_after(masked, match.end())
+        if block is not None:
+            around.append(pairs.get(block, end))
     return score
 
 
@@ -168,14 +178,19 @@ def risks(masked):
     return {name: sum(1 for _ in pattern.finditer(masked)) for name, pattern in RISKS.items()}
 
 
+def compact(line, original):
+    """Drop the spaces of a masked line and put its string contents back, with the spaces inside them."""
+    return HIDDEN_OR_SPACE.sub(lambda match: original[match.start():match.end()] if match["hidden"] else "", line)
+
+
 def code(masked, text):
-    """Return [(line number, line without spaces)] of the lines that say something; imports do not count.
+    """Return [(line number, compact line)] of the lines that say something; imports do not count.
 
     String contents are put back, so tables that only look alike once masked are not copies of each other.
     """
-    lines = HIDDEN.sub(lambda match: text[match.start():match.end()], masked).split("\n")
-    return [(number, SPACE.sub("", line)) for number, line in enumerate(lines, 1)
-            if WORD.search(line) and not IMPORT.match(line)]
+    lines = enumerate(zip(masked.split("\n"), text.split("\n")), 1)
+    return [(number, said) for number, (line, original) in lines
+            if not IMPORT.match(line) and WORD.search(said := compact(line, original))]
 
 
 def copied(sources, window):

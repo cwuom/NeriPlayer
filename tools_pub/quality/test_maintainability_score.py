@@ -318,6 +318,13 @@ class CheckTest(unittest.TestCase):
         check(self.root, tighten=True)
         self.assertEqual(25.4, self.floors()["testability"])
 
+    def test_tighten_changes_nothing_when_a_dimension_fell_too_far(self):
+        floors = {"testability": 90, "size": 90}
+        self.configure(floors=floors)
+        before = self.floors()
+        self.assertEqual(1, len(check(self.root, tighten=True).errors))
+        self.assertEqual(before, self.floors())
+
     def test_markdown_lists_every_dimension_and_module(self):
         self.configure()
         text = markdown(check(self.root), load_config(self.root))
@@ -330,6 +337,9 @@ class CheckTest(unittest.TestCase):
         broken = [{"target": 90, "floor": 0}, config(limits={"fileLines": 1000}), config(reference={}),
                   config(limits={**config()["limits"], "copiedLines": 12.0}),
                   config(dimensions={"size": {"weight": 1, "floor": 0}}), config(tolerance=-1),
+                  config(tolerance=float("inf")), config(tolerance=float("nan")),
+                  config(limits={**config()["limits"], "copiedShare": float("inf")}),
+                  config(dimensions={name: {"weight": float("inf"), "floor": 0} for name in MEASURES}),
                   config(dimensions={name: {"weight": 0, "floor": 0} for name in MEASURES})]
         for settings in broken:
             with self.subTest(settings=settings):
