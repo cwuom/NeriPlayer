@@ -3,12 +3,14 @@ package moe.ouom.neriplayer.kmp
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.kmp.app.PlaylistOrganizer
 import moe.ouom.neriplayer.kmp.library.Database
+import moe.ouom.neriplayer.kmp.library.HiddenFile
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.ListeningStore
@@ -161,6 +163,8 @@ class PlaylistSortingTest {
         assertEquals(setOf("x/b.mp3", "c.mp3"), store.localFileStamps().keys)
         // 恢复以后还是原来那首，这时再删掉文件，歌单里也不会剩下
         store.hideLocalSongs(listOf(files[1].song.key))
+        assertEquals(HiddenFile("x/b.mp3", "11:20"), store.hiddenFile(files[1].song.key), "旧队列里记的还是原来的位置")
+        assertNull(store.hiddenFile(files[2].song.key))
         store.restoreHiddenFiles()
         store.syncLocalFiles(emptyList(), setOf("c.mp3"))
         assertEquals(listOf("c.mp3"), store.playlistSongs(id).map { it.id })

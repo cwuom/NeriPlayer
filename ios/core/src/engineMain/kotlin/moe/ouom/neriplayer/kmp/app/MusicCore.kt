@@ -605,7 +605,7 @@ class MusicCore internal constructor(
         if (song.isStation) return servers.stationStream(song)
         if (song.platform == Platform.LOCAL) {
             // 队列里存的可能还是文件挪动之前的位置
-            val path = library.localPath(song.key) ?: song.relativePath ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
+            val path = library.localPath(song.key) ?: library.hiddenFile(song.key)?.path ?: song.relativePath ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
             return localStream(song, "${config.documentsPath}/$path")
         }
         library.download(song.key)?.let { record ->
