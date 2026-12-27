@@ -44,8 +44,10 @@ class PlayerQueueStateStoreTest {
         assertTrue(store.updateQueuedDurationIfUnknown(other, 200L))
         assertEquals(listOf(0L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
         store.select(-1)
-        assertFalse(store.updateQueuedDurationIfUnknown(first, 300L))
-        assertFalse(store.updateQueuedDurationIfUnknown(song(3, "Gone"), 300L))
+        assertTrue(store.updateQueuedDurationIfUnknown(first, 300L))
+        assertEquals(listOf(300L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
+        assertFalse(store.updateQueuedDurationIfUnknown(first, 400L))
+        assertFalse(store.updateQueuedDurationIfUnknown(song(3, "Gone"), 400L))
     }
 
     @Test
