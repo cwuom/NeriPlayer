@@ -30,6 +30,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.engine.PlaybackExtractorsFactory
 import moe.ouom.neriplayer.core.player.lan.timing.LanHardwareRenderersFactory
+import moe.ouom.neriplayer.core.player.lan.timing.LanOutputPhaseLogGate
 import moe.ouom.neriplayer.core.player.lan.timing.LanPrerollMediaAnchor
 import moe.ouom.neriplayer.core.player.lan.timing.LanRoomOutputTiming
 import moe.ouom.neriplayer.core.player.lifecycle.buildLanAudioLoadControl

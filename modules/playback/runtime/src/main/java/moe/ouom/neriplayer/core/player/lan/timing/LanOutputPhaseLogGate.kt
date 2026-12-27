@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.core.player.lan
+package moe.ouom.neriplayer.core.player.lan.timing
 
 /**
  * 决定输出相位什么时候记日志：换代后立即记，有数值时每 10 秒一次，缺数值时先每 2 秒重试

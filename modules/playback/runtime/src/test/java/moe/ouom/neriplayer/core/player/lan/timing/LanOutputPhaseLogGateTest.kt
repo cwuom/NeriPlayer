@@ -1,4 +1,4 @@
-package moe.ouom.neriplayer.core.player.lan
+package moe.ouom.neriplayer.core.player.lan.timing
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
