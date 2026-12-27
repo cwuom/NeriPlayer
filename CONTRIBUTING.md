@@ -177,6 +177,17 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   ```
 - CI 不运行生成和基准，Release 构建直接使用已提交的 profile。
 
+#### 发布前
+
+CI 插不了 DAC，也模拟不出厂商系统。下面的命令列出上个正式版以来改过、需要在真机上试的部分，附上要试的步骤和对应的 PR。发布工作流的摘要里也有同一份清单：
+
+```bash
+python3 -B tools_pub/quality/device_risks.py
+```
+
+- 范围和步骤写在 `config/quality/device-risks.json`。某个问题只有真机才暴露时，把对应的路径和步骤补进去
+- CI 还会装上最近的正式版，导入歌单，再升级到新包，检查每首歌都在、顺序没变（`.github/scripts/release_upgrade_check.py`）
+
 #### 应用内更新与增量包
 
 应用内更新只读 GitHub Releases：正式版取 `releases/latest`，Nightly 取最新的 `nightly-*` 预发布，CI 取滚动预发布 `ci-build`。
