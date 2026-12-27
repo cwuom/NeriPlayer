@@ -34,6 +34,7 @@
     "moe/ouom/neriplayer/core/player/usb/confirmation/UsbExclusiveLoudPlaybackConfirmationOwner.kt",
     "moe/ouom/neriplayer/core/player/usb/confirmation/UsbExclusiveLoudPlaybackSnapshotSource.kt",
     "moe/ouom/neriplayer/core/player/playback/PlaybackStatsWritePort.kt",
+    "moe/ouom/neriplayer/core/player/playback/start/stage/*.kt",
     "moe/ouom/neriplayer/core/player/playback/PlaybackQueueNavigation.kt",
     "moe/ouom/neriplayer/core/player/usb/recovery/UsbExclusiveLivenessOwner.kt",
     "moe/ouom/neriplayer/core/player/usb/recovery/PlayerManagerUsbExclusiveLivenessPort.kt",

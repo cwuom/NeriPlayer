@@ -19,6 +19,11 @@ import org.junit.Test
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
+import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
+import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
+import moe.ouom.neriplayer.core.player.usb.route.PlayerManagerUsbPlaybackRoutePort
+import moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController
 
 class PlayerManagerPlaybackIntentTest {
     private val previousUsbExclusive = PlayerManager.usbExclusivePlaybackEnabled
@@ -104,6 +109,32 @@ class PlayerManagerPlaybackIntentTest {
         PlayerManager.playbackResume.updateResumeRequested(true)
         PlayerManager.nowPlaying.publishPlaybackControlPlaying(false)
         assertTrue(PlayerManager.shouldStartUsbExclusiveTransportFromSink())
+    }
+
+    @Test
+    fun `an exclusive output that fails while the address is looked up keeps the start of the song`() {
+        val manager = PlayerManager
+        val fake = FakeExoPlayer().apply { mediaItem = null }
+        val previousPosition = manager.playbackPositionFlow.value
+        manager.publishCurrentQueue(listOf(song(1L)), 0)
+        manager.nowPlaying.publishCurrentSong(song(1L))
+        manager.playerPreferences.updateOutput { current -> current.copy(usbExclusivePlaybackEnabled = true) }
+        manager.playbackResume.updateResumeRequested(true)
+        manager.playbackAttempt.beginMediaLoad(42_000L)
+        manager.statePersistenceCoordinator.close()
+        try {
+            fake.installInto(manager) { PlayerManagerUsbPlaybackRoutePort.stopAfterNativeFailure("native_transport_failed") }
+
+            assertEquals(42_000L, manager.playbackPositionFlow.value)
+            assertEquals(42_000L, manager.usbExclusiveInterruptedPlaybackIntent?.positionMs)
+        } finally {
+            UsbExclusiveSessionController.clearRecoverablePlayerPcmOpenBlock("test")
+            UsbExclusiveAudioPathTracker.clearForcedSystemFallback()
+            manager.usbInterruptedPlaybackOwner.clear("test")
+            manager.playbackAttempt.restoreForTest(previousAttempt)
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
+            manager.statePersistenceCoordinator.reopen()
+        }
     }
 
     @Test

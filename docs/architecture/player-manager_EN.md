@@ -19,7 +19,9 @@ State, and the behavior that only concerns that state, lives in owner classes: t
 | `playerPreferences` | `PlayerPreferencesOwner` (`preferences`) | Settings snapshots: quality, lyric source, lyric outputs, playback behavior, output routing; atomic per-topic updates that return the previous value for observers |
 | `playbackVolume` | `PlaybackVolumeOwner` (`playback/volume`) | Fades, the delayed pause, and muting/restoring on audio route loss |
 | `playbackAttempt` | `PlaybackAttemptOwner` (`playback/attempt`) | The current start attempt: request token, `playJob`, pending load, URL candidates, failure count, position generation, track-end deduplication |
-| `songPlaybackStart` | `SongPlaybackStart` (`playback/start`) | Start requests, URL resolution, candidate selection, media loading, and start position |
+| `songPlaybackStart` | `SongPlaybackStart` (`playback/start`) | Walks through one start in order. It does no work itself and only decides where to stop |
+| Stages of a start | `PlaybackStartAdmission` / `PlaybackRequestOpening` / `PlaybackStartPrefetch` / `PlayerMediaLoading` / `PlaybackStartAnnouncement` | Whether and from where the song may play; a new request token; background prefetching gives way; the player stops; screen, notification and saved state switch to the song |
+| Looking up the address and finishing | `PlaybackStartRun` / `PlaybackSourceResolution` / `ResolvedMediaStart` / `UnplayableSongHandling` / `PlaybackSongHydration` | Look up the address in the background and act on the result; pick a candidate and hand it to the player; skip, stop or report when the song cannot play; fill in missing covers and song details |
 | `managedStart` | `ManagedPlaybackStart` (`playback/start`) | Startup fades, main-thread player actions, USB audio routing, and engine repeat mode |
 | `playbackTransport` | `PlaybackTransport` (`playback`) | Play, pause, resume, stop while preserving the queue, and wait for a shared stream |
 | `progressUpdates` | `PlaybackProgressUpdates` (`playback`) | Progress polling, automatic skipping, lyric synchronization, and progress persistence |
