@@ -78,12 +78,7 @@ struct SortSheet: View {
             .navigationTitle("排序方式")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
-            .fileImporter(isPresented: $isPickingFile, allowedContentTypes: [.plainText, .commaSeparatedText, .tabSeparatedText]) { result in
-                switch result {
-                case .success(let url): Task { await read(url) }
-                case .failure(let error): app.report(error)
-                }
-            }
+            .filePicker(isPresented: $isPickingFile, types: [.plainText, .commaSeparatedText, .tabSeparatedText]) { url in Task { await read(url) } }
         }
         .presentationDetents([.medium, .large])
         .haptic(.selection, trigger: order)
@@ -155,8 +150,7 @@ struct SortSheet: View {
     private func read(_ url: URL) async {
         preview = nil
         failure = nil
-        let isScoped = url.startAccessingSecurityScopedResource()
-        defer { if isScoped { url.stopAccessingSecurityScopedResource() } }
+        defer { PickedFile.discard(url) }
         let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
         guard size <= 2 << 20 else { return failure = "文件超过 2 MB，请换一个更小的 txt / csv" }
         guard let data = try? Data(contentsOf: url), let text = LocalScanner.decodeText(data) else {
