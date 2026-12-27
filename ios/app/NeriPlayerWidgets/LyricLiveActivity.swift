@@ -23,7 +23,7 @@ struct LyricLiveActivity: Widget {
                     VStack(spacing: 5) {
                         LyricLines(state: context.state, isTight: true)
                         if let clock = context.state.clock { SongProgress(clock: clock).tint(.white).background { Capsule().fill(.white.opacity(0.22)).frame(height: 4) } }
-                        Controls(isPlaying: context.state.isPlaying, isFavorite: context.state.isFavorite == true, isTight: true).frame(height: 32)
+                        Controls(song: context.state.song, isPlaying: context.state.isPlaying, isFavorite: context.state.isFavorite == true, isTight: true).frame(height: 32)
                     }
                     .padding(.horizontal, 6)
                 }

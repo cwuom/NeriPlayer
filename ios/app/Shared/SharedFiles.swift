@@ -30,14 +30,16 @@ nonisolated enum SharedFiles {
         return drawer?.read(name.rawValue)
     }
 
-    /// 传空就删掉
-    static func write(_ data: Data?, to name: Name) {
-        guard let folder else {
-            drawer?.write(data, to: name.rawValue)
-            return
-        }
+    /// 传空就删掉。返回写成了没有
+    @discardableResult
+    static func write(_ data: Data?, to name: Name) -> Bool {
+        guard let folder else { return drawer?.write(data, to: name.rawValue) ?? false }
         let file = folder.appending(path: name.rawValue)
-        if let data { try? data.write(to: file, options: .atomic) } else { try? FileManager.default.removeItem(at: file) }
+        guard let data else {
+            try? FileManager.default.removeItem(at: file)
+            return !FileManager.default.fileExists(atPath: file.path)
+        }
+        return (try? data.write(to: file, options: .atomic)) != nil
     }
 }
 
@@ -74,17 +76,16 @@ nonisolated struct SharedDrawer {
         return SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess ? result as? Data : nil
     }
 
-    func write(_ data: Data?, to name: String) {
-        guard let data else {
-            SecItemDelete(item(name) as CFDictionary)
-            return
-        }
-        guard SecItemUpdate(item(name) as CFDictionary, [kSecValueData: data] as [CFString: Any] as CFDictionary) == errSecItemNotFound else { return }
+    @discardableResult
+    func write(_ data: Data?, to name: String) -> Bool {
+        guard let data else { return [errSecSuccess, errSecItemNotFound].contains(SecItemDelete(item(name) as CFDictionary)) }
+        let updated = SecItemUpdate(item(name) as CFDictionary, [kSecValueData: data] as [CFString: Any] as CFDictionary)
+        guard updated == errSecItemNotFound else { return updated == errSecSuccess }
         var new = item(name)
         new[kSecValueData] = data
         // 锁屏以后小组件也要能读
         new[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(new as CFDictionary, nil)
+        return SecItemAdd(new as CFDictionary, nil) == errSecSuccess
     }
 
     private func item(_ name: String) -> [CFString: Any] {

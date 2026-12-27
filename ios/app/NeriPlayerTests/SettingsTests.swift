@@ -243,13 +243,15 @@ struct SettingsTests {
         let drawer = SharedDrawer(service: "test.shared.\(UUID())", group: nil), big = Data((0..<60_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
         defer { for name in SharedFiles.Name.allCases { drawer.write(nil, to: name.rawValue) } }
         #expect(drawer.read("cover.jpg") == nil)
-        drawer.write(big, to: "cover.jpg")
+        #expect(drawer.write(big, to: "cover.jpg"))
         drawer.write(Data("a".utf8), to: "now-playing.json")
         #expect(drawer.read("cover.jpg") == big)
         drawer.write(Data("b".utf8), to: "cover.jpg")
         #expect(drawer.read("cover.jpg") == Data("b".utf8) && drawer.read("now-playing.json") == Data("a".utf8))
-        drawer.write(nil, to: "cover.jpg")
+        #expect(drawer.write(nil, to: "cover.jpg"))
         #expect(drawer.read("cover.jpg") == nil)
+        // 本来就没有的，删了也算成
+        #expect(drawer.write(nil, to: "cover.jpg"))
     }
 
     /// 上个版本开着的歌词卡片没有后来加的几项，也要读得出来，不然收不掉

@@ -41,8 +41,8 @@ nonisolated struct NowPlayingSnapshot: Codable, Equatable, Sendable {
 
     static func load() -> NowPlayingSnapshot? { SharedFiles.read(.song).flatMap { try? JSONDecoder().decode(NowPlayingSnapshot.self, from: $0) } }
 
-    /// 没有在放的歌时传空，小组件会回到空白的样子
-    static func save(_ snapshot: NowPlayingSnapshot?) { SharedFiles.write(snapshot.flatMap { try? JSONEncoder().encode($0) }, to: .song) }
+    /// 没有在放的歌时传空，小组件会回到空白的样子。返回写成了没有
+    static func save(_ snapshot: NowPlayingSnapshot?) -> Bool { SharedFiles.write(snapshot.flatMap { try? JSONEncoder().encode($0) }, to: .song) }
 
     var clock: SongClock { SongClock(position: position, duration: duration, rate: rate, at: at, isMoving: isMoving) }
 

@@ -10,6 +10,8 @@ final class SystemSurfaces {
     private unowned let app: AppModel
     private var writing: Task<Void, Never>?
     private var shown: NowPlayingSnapshot?
+    /// 上次没写进去，小组件看到的还是旧的，下次不管变没变都要再写
+    private var isUnsaved = false
     private var coverKey: String?
     private var coverCount = 0
     /// 正在压封面，一次只写一首的，免得后面的先写完
@@ -70,9 +72,10 @@ final class SystemSurfaces {
 
     private func artworkChanged() {
         coverKey = nil
+        // 换不出新封面时也要停下，不然旧的那张压完又会被当成现在的
+        painting?.cancel()
         guard let song = app.player.song, let artwork = app.player.artwork, SharedFiles.isUsable else { return changed() }
         let previous = painting, base = app.player.backdrop.base
-        previous?.cancel()
         painting = Task {
             await previous?.value
             guard !Task.isCancelled else { return }
@@ -108,11 +111,11 @@ final class SystemSurfaces {
         if hasLyricWidget { app.lyrics.need() }
         let next = snapshot()
         // 位置每一刻都在变，只看推算出来的对不对得上
-        guard hasNewCover || next?.lasting != shown?.lasting || drifted(next) else { return }
+        guard hasNewCover || isUnsaved || next?.lasting != shown?.lasting || drifted(next) else { return }
         hasNewCover = false
-        let toggled = next?.isPlaying != shown?.isPlaying
+        let toggled = isUnsaved || next?.isPlaying != shown?.isPlaying
         shown = next
-        NowPlayingSnapshot.save(next)
+        isUnsaved = SharedFiles.isUsable && !NowPlayingSnapshot.save(next)
         WidgetCenter.shared.reloadAllTimelines()
         if toggled { ControlCenter.shared.reloadControls(ofKind: NowPlayingSnapshot.controlKind) }
     }
@@ -164,7 +167,7 @@ final class SystemSurfaces {
         if let shown = activityState?.clock, shown.agrees(with: clock) { clock = shown }
         let state = LyricActivityAttributes.ContentState(
             title: song.title, artist: song.artist, line: line?.text, translation: app.settings.lyrics.showsTranslation ? line?.translation : nil, next: nextLine,
-            isPlaying: player.isPlaying, cover: coverCount, isFavorite: app.isFavorite(song), clock: clock
+            isPlaying: player.isPlaying, cover: coverCount, song: song.key, isFavorite: app.isFavorite(song), clock: clock
         )
         guard state != activityState else { return }
         if let activityId, LyricActivities.isRunning(activityId) {

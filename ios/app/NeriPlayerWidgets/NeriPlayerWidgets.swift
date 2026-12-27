@@ -103,11 +103,12 @@ struct CommandButton: View {
     let command: PlaybackCommand
     let symbol: String
     let title: LocalizedStringKey
+    var song: String?
     var size: CGFloat = 18
     var isMain = false
 
     var body: some View {
-        Button(intent: PlaybackCommandIntent(command)) {
+        Button(intent: PlaybackCommandIntent(command, song: song)) {
             Image(systemName: symbol)
                 .font(.system(size: size, weight: .semibold))
                 .contentTransition(.symbolEffect(.replace))
@@ -121,6 +122,8 @@ struct CommandButton: View {
 }
 
 struct Controls: View {
+    /// 上面显示的是哪首歌
+    let song: String?
     let isPlaying: Bool
     let isFavorite: Bool
     /// 灵动岛里没地方画播放键外面的圆，只把图标放大
@@ -128,7 +131,7 @@ struct Controls: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            CommandButton(command: .favorite, symbol: isFavorite ? "heart.fill" : "heart", title: "喜欢")
+            CommandButton(command: .favorite, symbol: isFavorite ? "heart.fill" : "heart", title: "喜欢", song: song)
             CommandButton(command: .previous, symbol: "backward.fill", title: "上一首")
             CommandButton(command: .toggle, symbol: isPlaying ? "pause.fill" : "play.fill", title: isPlaying ? "暂停" : "播放", size: isTight ? 25 : 20, isMain: !isTight)
             CommandButton(command: .next, symbol: "forward.fill", title: "下一首")
