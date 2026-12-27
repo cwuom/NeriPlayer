@@ -242,13 +242,13 @@ private fun splitSameTitleBucket(bucket: List<AlbumEntry>): List<AlbumGroup> {
 /**
  * [tagged] 里每首歌该算在哪位专辑艺术家名下
  *
- * 照抄单曲歌手的歌只在自己的目录里找主人：别处的同名专辑可能确实是另外几位合出的。
+ * 照抄单曲歌手的歌只在自己的目录里找主人：别处的同名专辑可能确实是另外几位合出的，不知道目录的也就不猜。
  * 找不到时，全部写法一致的是真正的合作专辑，保持原样；写法不一的按第一位歌手归在一起
  */
 private fun albumOwnerKeys(tagged: List<AlbumEntry>): Map<AlbumEntry, String> {
     val ownerKeys = HashMap<AlbumEntry, String>()
     tagged.groupBy { it.directory }.values.forEach { entries ->
-        val (copied, named) = entries.partition { it.copiedArtists.isNotEmpty() }
+        val (copied, named) = entries.partition { it.directory != null && it.copiedArtists.isNotEmpty() }
         named.forEach { ownerKeys[it] = requireNotNull(it.albumArtistKey) }
         val owners = named.mapTo(HashSet()) { requireNotNull(it.albumArtistKey) }
         val ownerless = copied.filter { entry ->

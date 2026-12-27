@@ -251,6 +251,16 @@ class LocalAlbumBuilderTest {
     }
 
     @Test
+    fun `duets are left alone when nobody knows their folder`() {
+        fun placeless(id: Long, artist: String) = downloaded("song $id", artist, album = "Christmas")
+            .copy(localFilePath = null, mediaUri = "content://some.provider/$id", sourceStableKey = "$id|netease|")
+        val solo = placeless(1L, "A")
+        val duo = placeless(2L, "A / B")
+
+        assertEquals(setOf("A", "A / B"), build(listOf(solo, duo), copiedTags(listOf(solo, duo))).map { it.artist }.toSet())
+    }
+
+    @Test
     fun `songs without album go to one unknown album listed last`() {
         val albums = build(
             listOf(
