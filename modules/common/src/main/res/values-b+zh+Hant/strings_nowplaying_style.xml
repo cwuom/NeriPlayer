@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nowplaying_style">播放頁樣式</string>
+    <string name="settings_nowplaying_style_desc">大封面，或轉動的唱片</string>
+    <string name="nowplaying_style_cover">封面</string>
+    <string name="nowplaying_style_cover_desc">大封面，工具列的按鈕可以自己排</string>
+    <string name="nowplaying_style_vinyl">經典唱片</string>
+    <string name="nowplaying_style_vinyl_desc">左右滑動切歌，點一下看歌詞</string>
+    <string name="settings_nowplaying_style_vinyl_lock">經典唱片樣式中不起作用</string>
+    <string name="player_mode">播放模式</string>
+    <string name="player_mode_in_order">依序播放</string>
+</resources>

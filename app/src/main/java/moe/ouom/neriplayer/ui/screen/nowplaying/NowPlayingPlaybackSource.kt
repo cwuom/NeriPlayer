@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
@@ -62,6 +63,9 @@ internal interface NowPlayingPlaybackSource {
     fun previous()
     fun setShuffle(enabled: Boolean)
     fun cycleRepeatMode()
+
+    /** 直接设为 [mode]，取 Player.REPEAT_MODE_* */
+    fun setRepeatMode(mode: Int)
     fun setHeartbeatEnabled(enabled: Boolean)
     fun seekTo(positionMs: Long)
     fun toggleCurrentFavorite()
@@ -104,6 +108,7 @@ internal object PlayerManagerNowPlayingPlaybackSource : NowPlayingPlaybackSource
     override fun previous() = PlayerManager.previous()
     override fun setShuffle(enabled: Boolean) = PlayerManager.setShuffle(enabled)
     override fun cycleRepeatMode() = PlayerManager.cycleRepeatMode()
+    override fun setRepeatMode(mode: Int) = PlayerScriptPort.setRepeatMode(mode)
     override fun setHeartbeatEnabled(enabled: Boolean) =
         PlayerManager.setHeartbeatMode(if (enabled) HeartbeatMode.ON else HeartbeatMode.OFF)
     override fun seekTo(positionMs: Long) = PlayerManager.seekTo(positionMs)

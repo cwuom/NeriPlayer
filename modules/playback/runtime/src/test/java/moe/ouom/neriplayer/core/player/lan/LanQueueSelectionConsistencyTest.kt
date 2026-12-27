@@ -15,11 +15,16 @@ import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
+import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
 import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.data.model.lan.LanStreamResource
+import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
+import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
+import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
+import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherSessionState
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import org.junit.Assert.*
 import org.junit.Test
@@ -135,6 +140,42 @@ class LanQueueSelectionConsistencyTest {
         assertEquals(true to false, sides())
         LanPlayerAdapter { true }.sharedQueue(queue(2, listOf(song(1)), "1"))
         assertEquals("the queue of a room is somewhere else", true to true, sides())
+    }
+
+    @Test fun theRecordOnlySlidesToASongTheRoomReallyHas() = withPlayer {
+        fun sides() = PlayerScriptPort.hasSongTowards(forward = false) to PlayerScriptPort.hasSongTowards(forward = true)
+        val songs = listOf(song(1), song(2), song(3))
+        manager.publishCurrentQueue(songs, 0)
+        assertEquals("without a room the own queue counts", false to true, sides())
+        val adapter = LanPlayerAdapter { true }
+        adapter.sharedQueue(queue(2, songs, "3"))
+        assertEquals("one more step would pause the room", true to false, sides())
+        adapter.sharedQueue(queue(3, listOf(song(1)), "1"))
+        assertEquals(false to false, sides())
+    }
+
+    /** 房主掉线，或者不让成员控制时，切歌会被拦下，唱片也就不该让人拖过去 */
+    @Test fun theRecordStaysWhenTheRoomWouldRefuseTheStep() = withPlayer {
+        LanPlaybackBinding.clear()
+        manager.publishCurrentQueue(listOf(song(1), song(2), song(3)), 1)
+        fun join(status: String, memberControl: Boolean, role: String = "listener") {
+            PlayerTestEnvironment.install(FakeListenTogetherAccess().apply {
+                sessionState.value = ListenTogetherSessionState(roomId = "ROOM", userUuid = role, role = role)
+                roomState.value = ListenTogetherRoomState(
+                    roomId = "ROOM", version = 1L, controllerUserUuid = "controller", roomStatus = status,
+                    settings = ListenTogetherRoomSettings(allowMemberControl = memberControl)
+                )
+            })
+        }
+        join(ListenTogetherRoomStatuses.ACTIVE, memberControl = true)
+        assertTrue(PlayerScriptPort.hasSongTowards(forward = true))
+        join(ListenTogetherRoomStatuses.CONTROLLER_OFFLINE, memberControl = true)
+        assertFalse(PlayerScriptPort.hasSongTowards(forward = true))
+        assertTrue("mods are told the same as before", PlayerScriptPort.canStep(forward = true))
+        join(ListenTogetherRoomStatuses.ACTIVE, memberControl = false)
+        assertFalse(PlayerScriptPort.hasSongTowards(forward = false))
+        join(ListenTogetherRoomStatuses.CONTROLLER_OFFLINE, memberControl = false, role = "controller")
+        assertTrue("the host itself is free", PlayerScriptPort.hasSongTowards(forward = true))
     }
 
     @Test fun clearingPendingMovesOnDisconnectRetainsNewlyLoadedMetadata() = withPlayer {

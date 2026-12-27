@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nowplaying_style">Estilo do player</string>
+    <string name="settings_nowplaying_style_desc">Capa grande ou disco girando</string>
+    <string name="nowplaying_style_cover">Capa</string>
+    <string name="nowplaying_style_cover_desc">Capa grande com sua própria barra</string>
+    <string name="nowplaying_style_vinyl">Vinil clássico</string>
+    <string name="nowplaying_style_vinyl_desc">Deslize para trocar de música, toque para ver a letra</string>
+    <string name="settings_nowplaying_style_vinyl_lock">Não usado no estilo Vinil clássico</string>
+    <string name="player_mode">Modo de reprodução</string>
+    <string name="player_mode_in_order">Em ordem</string>
+</resources>

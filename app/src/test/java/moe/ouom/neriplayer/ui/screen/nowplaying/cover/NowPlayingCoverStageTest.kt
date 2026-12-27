@@ -35,6 +35,7 @@ import coil.Coil
 import coil.ImageLoader
 import coil.decode.DataSource
 import coil.request.SuccessResult
+import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.data.identity.playbackVisualKeyAliases
@@ -53,6 +54,13 @@ import moe.ouom.neriplayer.ui.playback.visual.mod.ModVisuals
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlayerManagerNowPlayingPlaybackSource
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylArm
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylPlayer
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylSpin
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.vinylDeckStyle
+import moe.ouom.neriplayer.ui.effect.LocalSystemPowerPressure
+import moe.ouom.neriplayer.ui.effect.SystemPowerPressure
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -73,8 +81,10 @@ class NowPlayingCoverStageTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val mod = GestureFixture()
+    // 解码过的封面在整个进程里共用，每个用例换一批歌才不会互相影响
+    private val batch = batches.incrementAndGet()
     private val songs = COVERS.keys.mapIndexed { index, name ->
-        SongItem(index + 1L, name, "artist", "album", 0L, 180_000L, "https://covers.test/$name")
+        SongItem(batch * 10L + index, name, "artist", "album", 0L, 180_000L, "https://covers.test/$batch/$name")
     }
     private var song by mutableStateOf(songs[1])
     private val asked = mutableListOf<String>()
@@ -94,17 +104,33 @@ class NowPlayingCoverStageTest {
     @After
     fun putTheLoaderBack() = Coil.reset()
 
-    private fun show(motion: ModCoverMotion? = null) {
+    private val stepped = mutableListOf<Boolean>()
+    private val queueSongs = MutableStateFlow(songs)
+    private val requested = MutableStateFlow(false)
+    private val playing = MutableStateFlow(false)
+    private val spin = VinylSpin()
+    private val arm = VinylArm()
+
+    private fun vinyl(source: NowPlayingPlaybackSource) = VinylPlayer(vinylDeckStyle(source, true) { true }, { }, spin, arm)
+
+    private fun show(motion: ModCoverMotion? = null, vinyl: Boolean = false) {
         val queue = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
-            override val currentQueueFlow: StateFlow<List<SongItem>> = MutableStateFlow(songs)
+            override val currentQueueFlow: StateFlow<List<SongItem>> = queueSongs
+            override val playbackControlPlayingFlow: StateFlow<Boolean> = requested
+            override val isPlayingFlow: StateFlow<Boolean> = playing
+            override fun next() { stepped += true }
+            override fun previous() { stepped += false }
         }
+        val style = vinyl(queue).takeIf { vinyl }
         composeRule.setContent {
             val owner = rememberNowPlayingCoverOwner()
             MaterialTheme(lightColorScheme(primaryContainer = Color.Yellow, onPrimaryContainer = Color.Yellow)) {
                 CompositionLocalProvider(
                     LocalNowPlayingPlaybackSource provides queue,
-                    LocalSongBeside provides { from, distance -> songs.getOrNull(songs.indexOf(from) + distance) },
-                    LocalModGestures provides mod.gestures(GestureArea.Cover to GestureKind.Drag),
+                    LocalSongBeside provides { from, distance -> queueSongs.value.let { it.getOrNull(it.indexOf(from) + distance) } },
+                    LocalVinylPlayer provides style,
+                    LocalModGestures provides mod.gestures(GestureArea.Cover to GestureKind.Drag).takeIf { !vinyl },
+                    LocalSystemPowerPressure provides SystemPowerPressure(powerSaveMode = false, thermalThrottling = false),
                     LocalModVisuals provides ModVisuals(ModAppearance(coverMotion = motion), NoWatch)
                 ) {
                     Box(Modifier.requiredSize(300.dp, 160.dp).background(Color.Black).testTag("page"), Alignment.Center) {
@@ -197,6 +223,163 @@ class NowPlayingCoverStageTest {
         assertEquals(COVERS["green"], rest[rest.size / 2])
     }
 
+    @Test
+    fun theVinylStyleSlidesTheWholeRecordAndShowsTheCoverAsItsLabel() {
+        show(vinyl = true)
+        val rest = row()
+        assertEquals(COVERS["green"], rest[rest.size / 2])
+        assertTrue("the cover is a label, the record around it is dark", rest.count { it == COVERS["green"] } in 60..90)
+        assertTrue("no other record is seen at rest", rest.none { it == COVERS["red"] || it == COVERS["blue"] })
+
+        composeRule.mainClock.autoAdvance = false
+        flickLeft()
+        repeat(60) { frame ->
+            if (frame == 6) song = songs[2]
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals("the app changed the song itself", listOf(true), stepped)
+        assertTrue(mod.told.isEmpty())
+        val end = row()
+        assertEquals(COVERS["blue"], end[end.size / 2])
+        assertTrue("only one record is left", end.none { it == COVERS["green"] || it == COVERS["red"] })
+    }
+
+    /** 横屏时唱片只在自己那一栏里滑，边上要慢慢隐去，不能齐齐切掉 */
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun aRecordFadesOutAtTheSidesInsteadOfBeingCut() {
+        show(vinyl = true)
+        val label = row().count { it == COVERS["green"] }
+        assertTrue("nothing is faded at rest: $label", label in 60..90)
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("page").performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(-30f * density, 0f)) }
+        }
+        runFor(100)
+        // 唱片本身是灰的，只看标签上的绿色
+        val greens = row().let { it.take(it.size / 2) }.map { Argb.green(it) - Argb.red(it) }.dropWhile { it < 5 }.takeWhile { it >= 5 }
+        assertTrue("the label is on its way out: $greens", greens.size > 20)
+        assertTrue("it starts out of nothing: $greens", greens.first() < 128)
+        assertTrue("and gets clearer towards the middle: $greens", greens.take(20).zipWithNext().all { (a, b) -> b >= a - 2 })
+    }
+
+    @Test
+    fun theSidesFadeOnlyWhileARecordIsOnItsWay() {
+        assertEquals(0f, coverSideFade(0f), 0f)
+        assertEquals(0f, coverSideFade(-3f), 0f)
+        assertEquals(1f, coverSideFade(0.5f), 0f)
+        assertEquals(1f, coverSideFade(1.9f), 0f)
+        assertTrue(coverSideFade(2.02f) in 0.1f..0.9f)
+    }
+
+    private fun runFor(millis: Int) = repeat(millis / 16) {
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun theRecordTurnsWhileThereIsSoundAndRestsWhenPausedOrStuck() {
+        show(vinyl = true)
+        composeRule.mainClock.autoAdvance = false
+        runFor(500)
+        assertEquals("nothing plays yet", 0f, spin.angle, 0f)
+        assertEquals("the arm is lifted", 1f, arm.lift.value, 0f)
+
+        requested.value = true
+        runFor(1_500)
+        assertEquals("play was pressed, but the song is still loading", 0f, spin.angle, 0f)
+        assertEquals("no sound, no needle", 1f, arm.lift.value, 0f)
+
+        playing.value = true
+        runFor(3_000)
+        val before = spin.angle
+        assertTrue("it turns: $before", before > 20f)
+        assertEquals("the needle is down", 0f, arm.lift.value, 0.01f)
+
+        playing.value = false
+        runFor(500)
+        assertTrue("a short wait changes nothing", spin.angle > before + 5f)
+        assertEquals(0f, arm.lift.value, 0.01f)
+        runFor(2_000)
+        val stuck = spin.angle
+        runFor(300)
+        assertEquals("a long one stops it", stuck, spin.angle, 0f)
+        assertEquals(1f, arm.lift.value, 0.01f)
+
+        playing.value = true
+        runFor(1_000)
+        assertTrue("it goes on by itself", spin.angle > stuck)
+        requested.value = false
+        playing.value = false
+        runFor(1_500)
+        val paused = spin.angle
+        runFor(300)
+        assertEquals(paused, spin.angle, 0f)
+        assertEquals(1f, arm.lift.value, 0.01f)
+    }
+
+    /** 上一首已经从队列里拿掉了，再往回拖就不该又见到它 */
+    @Test
+    fun aRemovedSongIsNotShownAgainBesideTheRecord() {
+        song = songs[0]
+        show(vinyl = true)
+        composeRule.mainClock.autoAdvance = false
+        song = songs[1]
+        runFor(2_000)
+        queueSongs.value = songs.drop(1)
+        runFor(500)
+        composeRule.onNodeWithTag("page").performTouchInput {
+            down(center)
+            moveBy(Offset(60f * density, 0f))
+        }
+        runFor(100)
+        assertTrue("${COVERS.keys.first()} is gone", row().none { it == COVERS["red"] })
+    }
+
+    /** 连着按两次下一首：第一张才滑出去一点，不能因为又换了歌就突然不见 */
+    @Test
+    fun skippingTwiceKeepsTheFirstRecordUntilItIsGone() {
+        song = songs[0]
+        show(vinyl = true)
+        composeRule.mainClock.autoAdvance = false
+        song = songs[1]
+        runFor(48)
+        assertTrue("the first record is still there", row().any { it == COVERS["red"] })
+        song = songs[2]
+        runFor(32)
+        assertTrue("and stays while it slides out", row().any { it == COVERS["red"] })
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        val end = row()
+        assertEquals(COVERS["blue"], end[end.size / 2])
+        assertTrue("only one record is left", end.none { it == COVERS["red"] || it == COVERS["green"] })
+    }
+
+    /** 从列表里隔着一首点过来，还没滑完就往回拖：松手会换到队列里的上一首，看到的就得是它 */
+    @Test
+    fun aRecordCaughtOnItsWayShowsTheSongThatWouldReallyPlay() {
+        song = songs[0]
+        show(vinyl = true)
+        composeRule.mainClock.autoAdvance = false
+        song = songs[2]
+        runFor(64)
+        composeRule.onNodeWithTag("page").performTouchInput {
+            down(center)
+            repeat(2) { moveBy(Offset(30f * density, 0f)) }
+        }
+        repeat(20) {
+            runFor(32)
+            Thread.sleep(10L)
+        }
+        val held = row()
+        assertTrue("the song before it in the queue", held.any { it == COVERS["green"] })
+        assertTrue("not the one that was left", held.none { it == COVERS["red"] })
+    }
+
     private object NoWatch : ModEffectWatch {
         override suspend fun begin(effect: OwnedEffect) = false
         override fun finish(effect: OwnedEffect, passed: Boolean) = Unit
@@ -204,6 +387,7 @@ class NowPlayingCoverStageTest {
     }
 
     private companion object {
+        val batches = AtomicLong()
         const val MIXED_RUN = 4
         val COVERS = mapOf("red" to Argb.RED, "green" to Argb.GREEN, "blue" to Argb.BLUE, "violet" to 0xFF8000FF.toInt())
     }

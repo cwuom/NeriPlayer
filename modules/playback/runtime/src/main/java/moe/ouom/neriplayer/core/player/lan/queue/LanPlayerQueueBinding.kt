@@ -16,6 +16,13 @@ private const val MAX_REMEMBERED_SOURCES = 4000
 
 private const val TAG = "LAN-Queue"
 
+/** 手动切歌时那一边还有没有歌。单曲循环也在两头绕回去，和房主那边算目标的规则一样 */
+internal fun LanQueueState.hasStep(forward: Boolean): Boolean {
+    val index = entries.indexOfFirst { it.id == currentId }
+    if (index < 0 || entries.size < 2) return false
+    return repeatMode != 0 || (if (forward) index < entries.lastIndex else index > 0)
+}
+
 /** 本地移动先显示，确认的房间队列与待确认的移动分别保存 */
 internal object LanPlayerQueueBinding {
     var onCommand: ((LanQueueEdit) -> Unit)? = null
@@ -237,6 +244,9 @@ internal object LanPlayerQueueBinding {
     fun shuffle(enabled: Boolean, source: PlaybackCommandSource): Boolean = consume(source) {
         LanQueueEdit("MODE", shuffleEnabled = enabled)
     }
+
+    /** 不在房间里时是 null */
+    fun hasStep(forward: Boolean): Boolean? = projectedState?.hasStep(forward)
 
     fun step(direction: Int, force: Boolean, source: PlaybackCommandSource): Boolean = consume(source) {
         LanQueueEdit("STEP", placement = when { direction < 0 -> "previous"; force -> "next_force"; else -> "next" })

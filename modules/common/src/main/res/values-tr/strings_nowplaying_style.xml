@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nowplaying_style">Oynatıcı stili</string>
+    <string name="settings_nowplaying_style_desc">Büyük kapak ya da dönen plak</string>
+    <string name="nowplaying_style_cover">Kapak</string>
+    <string name="nowplaying_style_cover_desc">Büyük kapak ve kendi düğme çubuğunuz</string>
+    <string name="nowplaying_style_vinyl">Klasik plak</string>
+    <string name="nowplaying_style_vinyl_desc">Şarkı değiştirmek için kaydırın, sözler için dokunun</string>
+    <string name="settings_nowplaying_style_vinyl_lock">Klasik plak stilinde kullanılmaz</string>
+    <string name="player_mode">Çalma modu</string>
+    <string name="player_mode_in_order">Sırayla çal</string>
+</resources>

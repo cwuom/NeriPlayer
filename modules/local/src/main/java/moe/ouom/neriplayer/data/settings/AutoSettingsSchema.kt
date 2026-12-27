@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.data.settings.lyrics.LyricSourcePreferencePolicy
 import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_BILI_AUDIO_QUALITY
 import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_NETEASE_AUDIO_QUALITY
 import moe.ouom.neriplayer.data.model.settings.playback.DEFAULT_MOBILE_DATA_YOUTUBE_AUDIO_QUALITY
+import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingStyle
 import moe.ouom.neriplayer.data.settings.playback.DEFAULT_PLAYBACK_SERVICE_IDLE_SHUTDOWN_MINUTES
 import moe.ouom.neriplayer.data.settings.playback.PlaybackServiceIdleShutdownPreference
 import moe.ouom.neriplayer.data.settings.playback.PlaybackSettingsSection
@@ -883,6 +884,19 @@ object AutoSettingsSchema {
         // 歌词图片的样式在制作图片时调整，设置页里没有入口
         @AutoSetting(key = "lyric_card_style", type = SettingValueType.String, defaultString = "", order = 43, access = SettingAccessMode.Wrapped)
         val lyricCardStyle = autoSetting()
+
+        @AutoSetting(
+            key = "nowplaying_style",
+            type = SettingValueType.String,
+            defaultString = NowPlayingStyle.DEFAULT_ID,
+            order = 39,
+            ui = SettingUiType.Custom,
+            access = SettingAccessMode.Wrapped
+        )
+        val nowPlayingStyle = autoSetting(
+            titleRes = CoreCommonR.string.settings_nowplaying_style,
+            descriptionRes = CoreCommonR.string.settings_nowplaying_style_desc
+        )
 
         @AutoSetting(order = 42)
         val nowPlayingImmersiveMode = autoSwitchSetting(

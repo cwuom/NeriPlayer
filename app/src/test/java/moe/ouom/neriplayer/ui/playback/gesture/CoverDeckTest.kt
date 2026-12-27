@@ -22,6 +22,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.mod.manifest.GestureArea
 import moe.ouom.neriplayer.mod.manifest.GestureKind
 import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
+import moe.ouom.neriplayer.mod.ui.CoverMotion
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
@@ -46,13 +47,16 @@ class CoverDeckTest {
     private var base = 0
     private var composed = 0
 
+    private var own by mutableStateOf<CoverDeckStyle?>(null)
+    private val steps = mutableListOf<Boolean>()
+
     private fun show(motion: ModCoverMotion? = null, drag: Boolean = true) = composeRule.setContent {
         CompositionLocalProvider(
             LocalModGestures provides if (drag) mod.gestures(GestureArea.Cover to GestureKind.Drag) else null,
             LocalModVisuals provides ModVisuals(ModAppearance(coverMotion = motion), NoWatch)
         ) {
             Box(Modifier.size(300.dp).testTag("frame")) {
-                val current = rememberCoverDeck()
+                val current = rememberCoverDeck(own)
                 SideEffect { deck = current }
                 if (current != null) {
                     val key = songKey
@@ -249,6 +253,62 @@ class CoverDeckTest {
         show(ModCoverMotion("cube"), drag = false)
         composeRule.waitForIdle()
         assertNull(deck)
+    }
+
+    private fun ownStyle(drag: Boolean = true) = CoverDeckStyle(
+        CoverMotion(ModCoverMotion(always = true)), if (drag) CoverSteps({ true }) { steps += it } else null
+    )
+
+    @Test
+    fun `a style of the app itself can be dragged without any mod`() {
+        own = ownStyle()
+        show(drag = false)
+        flick(left = true)
+        assertEquals(listOf(true), steps)
+        songKey = "b"
+        assertAtRest(1)
+        flick(left = false)
+        songKey = "a"
+        assertEquals(listOf(true, false), steps)
+        assertAtRest(0)
+    }
+
+    @Test
+    fun `without permission to change songs it still slides but cannot be dragged`() {
+        own = ownStyle(drag = false)
+        show(drag = false)
+        flick(left = true)
+        assertAtRest(0)
+        assertTrue(steps.isEmpty())
+        songKey = "b"
+        assertAtRest(1)
+    }
+
+    @Test
+    fun `a song further down the queue slides in as the next one`() {
+        own = ownStyle()
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        songKey = "c"
+        repeat(3) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        assertEquals("only one step, the old cover is right beside it", 1, base)
+        assertTrue("it starts from the old cover: ${deck!!.scroll}", deck!!.scroll in 0f..0.5f)
+        composeRule.mainClock.autoAdvance = true
+        assertAtRest(1)
+        songKey = "a"
+        assertAtRest(0)
+    }
+
+    @Test
+    fun `a mod that takes the drag is asked instead of the app`() {
+        own = ownStyle()
+        show()
+        flick(left = true)
+        assertEquals(listOf("cover.drag next"), mod.told)
+        assertTrue(steps.isEmpty())
     }
 
     private object NoWatch : ModEffectWatch {

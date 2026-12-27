@@ -8,6 +8,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -17,15 +18,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.GraphicsLayerScope
+import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.Coil
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -41,6 +49,11 @@ import moe.ouom.neriplayer.ui.playback.gesture.coverDrag
 import moe.ouom.neriplayer.ui.playback.gesture.rememberCoverDeck
 import moe.ouom.neriplayer.ui.playback.visual.mod.modCoverEffect
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylArmOnStage
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylRow
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylRow
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylSideDisc
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 
 /** 播放页刚打开、歌刚换过来时先忙正事，过这么久再备前后两首的封面 */
@@ -48,6 +61,15 @@ private const val PREPARE_DELAY_MILLIS = 350L
 
 /** 前后各看几首。松手以后歌还没换过来时又拖了一次，才会用到第二首 */
 private const val REACH = 2
+
+/** 连着切歌时，正在滑出去的最多留这么多张 */
+private const val LEAVING_KEPT = 3
+
+/** 横屏时唱片滑到边上，在这么宽的一段里隐去 */
+private val SIDE_FADE_WIDTH = 56.dp
+
+/** 唱片离开中间多远时两侧淡到底，单位是张 */
+private const val SIDE_FADE_FULL = 0.06f
 
 /** 拖动多远时角标完全隐去，单位是张 */
 private const val BADGE_GONE = 0.25f
@@ -70,6 +92,8 @@ internal class NowPlayingCoverPlacement(val card: Modifier, val badge: Modifier,
  * 平时只有 [content] 一张。有模组要拖动封面或者改换歌的过渡时，前后几首的封面也备在两边，一起按 [CoverDeck] 移动
  *
  * [sideRoom] 是封面两侧最多能露出多宽，null 时露到屏幕边缘；[resting] 是封面停着时自己的缩放，前后几张跟着一样
+ *
+ * 「经典唱片」样式里每张封面都是一张唱片，上面压着一支唱臂，切歌一律滑过去
  */
 @Composable
 internal fun NowPlayingCoverStage(
@@ -80,21 +104,47 @@ internal fun NowPlayingCoverStage(
     sideRoom: Dp?,
     resting: GraphicsLayerScope.() -> Unit,
     modifier: Modifier,
+    flight: NowPlayingLyricsCoverFlight? = null,
     content: @Composable BoxScope.(NowPlayingCoverPlacement) -> Unit
 ) {
-    val deck = rememberCoverDeck()
+    val vinyl = LocalVinylPlayer.current
+    val deck = rememberCoverDeck(vinyl?.deckStyle)
+    if (vinyl == null) return CoverRow(deck, owner, songKey, song, loading, sideRoom, resting, modifier, content)
+    vinyl.spin.turnTo(songKey)
+    Box(modifier) {
+        CoverRow(deck, owner, songKey, song, loading, sideRoom, resting, Modifier.fillMaxSize(), content)
+        VinylArmOnStage(vinyl, remember(deck) { VinylRow(deck, 0) }, flight)
+    }
+}
+
+@Composable
+private fun CoverRow(
+    deck: CoverDeck?,
+    owner: NowPlayingCoverOwner,
+    songKey: String?,
+    song: SongItem?,
+    loading: NowPlayingCoverLoading,
+    sideRoom: Dp?,
+    resting: GraphicsLayerScope.() -> Unit,
+    modifier: Modifier,
+    content: @Composable BoxScope.(NowPlayingCoverPlacement) -> Unit
+) {
     val effect = modCoverEffect()
-    Box(if (deck == null || sideRoom == null) modifier else modifier.clipSides(sideRoom)) {
+    val sides = when {
+        deck == null || sideRoom == null -> Modifier
+        LocalVinylPlayer.current == null -> Modifier.clipSides(sideRoom)
+        else -> Modifier.fadeSides(sideRoom, deck)
+    }
+    Box(modifier.then(sides)) {
         val base = if (deck == null) 0 else SideCovers(deck, owner, SongOnStage.of(song, songKey), loading, resting, effect)
-        content(
-            NowPlayingCoverPlacement(
-                card = (if (deck == null) Modifier else Modifier.coverDrag(deck).coverCard(deck, base)).graphicsLayer(resting),
-                badge = if (deck == null) Modifier else Modifier.graphicsLayer {
-                    alpha = (1f - abs(base - deck.scroll) / BADGE_GONE).coerceIn(0f, 1f)
-                },
-                effect = effect
-            )
+        val placement = NowPlayingCoverPlacement(
+            card = (if (deck == null) Modifier else Modifier.coverDrag(deck).coverCard(deck, base)).graphicsLayer(resting),
+            badge = if (deck == null) Modifier else Modifier.graphicsLayer {
+                alpha = (1f - abs(base - deck.scroll) / BADGE_GONE).coerceIn(0f, 1f)
+            },
+            effect = effect
         )
+        CompositionLocalProvider(LocalVinylRow provides remember(deck, base) { VinylRow(deck, base) }) { content(placement) }
     }
 }
 
@@ -103,6 +153,27 @@ private fun Modifier.clipSides(room: Dp): Modifier = drawWithContent {
     val margin = room.toPx()
     clipRect(-margin, -size.height, size.width + margin, size.height * 2f) { this@drawWithContent.drawContent() }
 }
+
+/** 唱片滑向两侧时慢慢隐去，不会被齐齐切掉一块。停着时什么也不多画 */
+private fun Modifier.fadeSides(room: Dp, deck: CoverDeck): Modifier = drawWithContent {
+    val margin = room.toPx()
+    val area = Rect(-margin, -size.height, size.width + margin, size.height * 2f)
+    val strength = coverSideFade(deck.scroll)
+    clipRect(area.left, area.top, area.right, area.bottom) {
+        if (strength == 0f) return@clipRect this@drawWithContent.drawContent()
+        val canvas = drawContext.canvas
+        canvas.saveLayer(area, Paint())
+        this@drawWithContent.drawContent()
+        val width = SIDE_FADE_WIDTH.toPx() / area.width
+        val edge = Color.Black.copy(alpha = 1f - strength)
+        val mask = Brush.horizontalGradient(0f to edge, width to Color.Black, 1f - width to Color.Black, 1f to edge, startX = area.left, endX = area.right)
+        drawRect(mask, area.topLeft, area.size, blendMode = BlendMode.DstIn)
+        canvas.restore()
+    }
+}
+
+/** 唱片在正中间时边上不淡，离开一点点就淡到底，这样开始和停下时都不会突然变样 */
+internal fun coverSideFade(scroll: Float): Float = (abs(scroll - scroll.roundToInt()) / SIDE_FADE_FULL).coerceAtMost(1f)
 
 private data class SongOnStage(val song: SongItem, val key: String) {
     companion object {
@@ -124,15 +195,18 @@ private fun BoxScope.SideCovers(
     val base = deck.place(current?.key) { around[it]?.key }
     val shelf = remember(owner) { NowPlayingCoverShelf(owner) }
     shelf.turn(base, current)
+    // 停下来了，或者又被抓住了：再往旁边拖会换成谁，只听队列的
+    if (!deck.moving || deck.held) shelf.settle()
     LaunchedEffect(deck, base, deck.target) { deck.follow() }
-    val shown = (minOf(base, deck.target) - 1..maxOf(base, deck.target) + 1).filter { it != base && abs(it - base) <= REACH }
-        .associateWith { index -> shelf.left(index).takeIf { deck.moving } ?: around[index - base] }
+    val beside = (minOf(base, deck.target) - 1..maxOf(base, deck.target) + 1).filter { abs(it - base) <= REACH }
+    val shown = (shelf.leaving.keys + beside).filter { it != base }.associateWith { shelf.leaving[it] ?: around[it - base] }
     SideEffect { shelf.keepOnly(shown.values.mapNotNullTo(HashSet()) { it?.key }) }
     for ((index, song) in shown) key(index) {
         if (song != null) PrepareCover(shelf, song, loading, now = deck.moving)
         // 那一边没有歌时什么也不画。有歌但还不知道是哪一首时先放一张占位的
         if (song != null || deck.canStep(index > base)) {
-            SideCover(song?.let { shelf[it.key] }, Modifier.matchParentSize().coverCard(deck, index).graphicsLayer(resting), effect)
+            val place = Modifier.matchParentSize().coverCard(deck, index).graphicsLayer(resting)
+            SideCover(song?.let { shelf[it.key] }, rememberVinylTurn(deck, index, song?.key), place, effect)
         }
     }
     return base
@@ -159,23 +233,27 @@ private class NowPlayingCoverShelf(private val owner: NowPlayingCoverOwner) {
     private val covers = mutableStateMapOf<String, PreparedCover>()
     private var base = 0
     private var current: SongOnStage? = null
-    private var leaving: Pair<Int, SongOnStage>? = null
+
+    /** 刚离开中间的还在往外走，这时它们仍是原来那几首歌，不管队列里现在怎么排。连着切歌时不止一张 */
+    var leaving = emptyMap<Int, SongOnStage>()
+        private set
 
     operator fun get(key: String): PreparedCover? = covers[key]
-
-    /** 刚离开中间的那张还在往外走，这时它仍是原来那首歌，不管队列里现在怎么排 */
-    fun left(index: Int): SongOnStage? = leaving?.takeIf { it.first == index }?.second
 
     /** 正在放的那张换到了 [base] 上：旧的封面留给旁边，新的封面交给主封面 */
     fun turn(base: Int, song: SongOnStage?) {
         val before = current
         if (base != this.base && song != null) {
-            leaving = before?.let { this.base to it }
+            leaving = (if (before == null) leaving else leaving + (this.base to before)).filterKeys { it != base && abs(it - base) <= LEAVING_KEPT }
             before?.let { left -> owner.preparedCover(left.key)?.let { covers[left.key] = it } }
             owner.turnTo(song.key, covers[song.key])
         }
         this.base = base
         current = song
+    }
+
+    fun settle() {
+        leaving = emptyMap()
     }
 
     fun keepOnly(keys: Set<String>) {
@@ -215,14 +293,28 @@ private suspend fun prepareCover(context: Context, song: SongOnStage, coverUrl: 
 
 /** 旁边的一张，只看不点。读屏时跳过，歌名已经在别处了 */
 @Composable
-private fun SideCover(cover: PreparedCover?, modifier: Modifier, effect: Modifier) {
-    Box(
-        modifier.clearAndSetSemantics {}
-            .nowPlayingCoverSurface(RoundedCornerShape(NowPlayingCoverCornerRadius), MaterialTheme.colorScheme.primaryContainer)
-    ) {
+private fun SideCover(cover: PreparedCover?, vinylTurn: (() -> Float)?, modifier: Modifier, effect: Modifier) {
+    val picture: @Composable BoxScope.() -> Unit = {
         Box(Modifier.fillMaxSize().then(effect)) {
             val bitmap = cover?.frame?.decodedBitmap
             if (bitmap == null) NowPlayingCoverPlaceholder() else NowPlayingCoverBitmap(bitmap, null)
         }
+    }
+    val silent = modifier.clearAndSetSemantics {}
+    if (vinylTurn != null) return VinylSideDisc(vinylTurn, silent, picture)
+    Box(
+        silent.nowPlayingCoverSurface(RoundedCornerShape(NowPlayingCoverCornerRadius), MaterialTheme.colorScheme.primaryContainer),
+        content = picture
+    )
+}
+
+/** 旁边那张唱片的标签朝着哪个方向，不是「经典唱片」样式时返回 null */
+@Composable
+private fun rememberVinylTurn(deck: CoverDeck, index: Int, song: String?): (() -> Float)? {
+    val spin = LocalVinylPlayer.current?.spin ?: return null
+    return remember(spin, deck, index, song) {
+        val row = VinylRow(deck, index)
+        val turn: () -> Float = { spin.angleBeside(song) + row.roll() }
+        turn
     }
 }

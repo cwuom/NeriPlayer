@@ -13,12 +13,15 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.filterToOne
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onChildren
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -27,7 +30,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.ui.settings.AutoSettingsSwitchItems
+import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingStyle
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.dataStore
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
@@ -54,6 +57,7 @@ class SettingsPersonalizationPlaybackInfoTest {
     private val repository = AutoSettingsRepository(application)
     private var savedPreferences: Preferences? = null
     private var visible by mutableStateOf(true)
+    private var style by mutableStateOf(NowPlayingStyle.COVER)
 
     @Before
     fun prepareSettings() {
@@ -75,25 +79,7 @@ class SettingsPersonalizationPlaybackInfoTest {
 
     @Test
     fun immersiveModeLocksCoverLyricsWithoutOverwritingTheSavedPreference() {
-        composeRule.setContent {
-            NeriTheme(
-                followSystemDark = false,
-                forceDark = false,
-                dynamicColor = false,
-                seedColorHex = "885522",
-                uiStyle = UiStyle.Material,
-                animateColors = false
-            ) {
-                if (visible) {
-                    Column(Modifier.verticalScroll(rememberScrollState())) {
-                        val scope = rememberCoroutineScope()
-                        AutoSettingsSwitchItems(repository, scope, AutoSettingsKeys.NOW_PLAYING_IMMERSIVE_MODE)
-                        CoverLyricsSwitch(repository, scope)
-                    }
-                }
-            }
-        }
-
+        show()
         coverLyricsSwitch().assertIsOn().assertIsEnabled()
         setImmersiveMode(true)
         coverLyricsSwitch().assertIsOff().assertIsNotEnabled()
@@ -113,6 +99,46 @@ class SettingsPersonalizationPlaybackInfoTest {
         setImmersiveMode(false)
         coverLyricsSwitch().assertIsOff().assertIsEnabled()
         assertEquals(false, runBlocking { repository.nowPlayingCoverLyricsEnabledFlow.first() })
+    }
+
+    @Test
+    fun theVinylStyleLocksBothCoverPageSwitchesAndGivesThemBack() {
+        show()
+        setImmersiveMode(true)
+        val immersive = settingSwitch(AutoSettingsKeys.NOW_PLAYING_IMMERSIVE_MODE)
+
+        composeRule.onNodeWithTag("nowPlayingStyle_vinyl").performScrollTo().performClick()
+        assertEquals(NowPlayingStyle.VINYL, style)
+        composeRule.onNodeWithTag("nowPlayingStyle_vinyl").assertIsSelected()
+        composeRule.onNodeWithTag("nowPlayingStyle_cover").assertIsNotSelected()
+        immersive.assertIsOff().assertIsNotEnabled()
+        coverLyricsSwitch().assertIsOff().assertIsNotEnabled()
+        assertEquals(true, runBlocking { repository.nowPlayingImmersiveModeFlow.first() })
+        assertEquals(true, runBlocking { repository.nowPlayingCoverLyricsEnabledFlow.first() })
+
+        composeRule.onNodeWithTag("nowPlayingStyle_cover").performScrollTo().performClick()
+        immersive.assertIsOn().assertIsEnabled()
+        coverLyricsSwitch().assertIsOff().assertIsNotEnabled()
+        setImmersiveMode(false)
+        coverLyricsSwitch().assertIsOn().assertIsEnabled()
+    }
+
+    private fun show() = composeRule.setContent {
+        NeriTheme(
+            followSystemDark = false,
+            forceDark = false,
+            dynamicColor = false,
+            seedColorHex = "885522",
+            uiStyle = UiStyle.Material,
+            animateColors = false
+        ) {
+            if (visible) {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    NowPlayingStyleSelector(style) { style = it }
+                    CoverPageSwitches(repository, style == NowPlayingStyle.VINYL, rememberCoroutineScope())
+                }
+            }
+        }
     }
 
     private fun coverLyricsSwitch() = settingSwitch(AutoSettingsKeys.NOW_PLAYING_COVER_LYRICS_ENABLED)

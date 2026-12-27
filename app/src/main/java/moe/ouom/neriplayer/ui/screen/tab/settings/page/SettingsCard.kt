@@ -131,6 +131,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     PaletteStyle(ThemePalette, "manual:theme_palette_style"),
     PaletteSpec(ThemePalette, "manual:theme_color_spec"),
 
+    NowPlayingStyle(NowPlaying, "nowplaying_style"),
     NowPlayingCover(
         NowPlaying,
         "show_cover_source_badge", "nowplaying_song_title_marquee_enabled",

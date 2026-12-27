@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nowplaying_style">Player style</string>
+    <string name="settings_nowplaying_style_desc">A large cover or a spinning record</string>
+    <string name="nowplaying_style_cover">Cover</string>
+    <string name="nowplaying_style_cover_desc">Large cover with your own toolbar</string>
+    <string name="nowplaying_style_vinyl">Classic vinyl</string>
+    <string name="nowplaying_style_vinyl_desc">Swipe to change songs, tap for lyrics</string>
+    <string name="settings_nowplaying_style_vinyl_lock">Not used in the classic vinyl style</string>
+    <string name="player_mode">Playback mode</string>
+    <string name="player_mode_in_order">Play in order</string>
+</resources>

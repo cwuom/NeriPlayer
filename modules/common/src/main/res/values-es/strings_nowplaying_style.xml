@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nowplaying_style">Estilo del reproductor</string>
+    <string name="settings_nowplaying_style_desc">Portada grande o disco que gira</string>
+    <string name="nowplaying_style_cover">Portada</string>
+    <string name="nowplaying_style_cover_desc">Portada grande con tu propia barra</string>
+    <string name="nowplaying_style_vinyl">Vinilo clásico</string>
+    <string name="nowplaying_style_vinyl_desc">Desliza para cambiar de canción, toca para ver la letra</string>
+    <string name="settings_nowplaying_style_vinyl_lock">No se usa en el estilo vinilo clásico</string>
+    <string name="player_mode">Modo de reproducción</string>
+    <string name="player_mode_in_order">En orden</string>
+</resources>

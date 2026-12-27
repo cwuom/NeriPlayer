@@ -51,6 +51,13 @@ object PlayerScriptPort {
         }
     }
 
+    /**
+     * 往那一边切真的会换到一首歌。[canStep] 在房间里一律当作能切，这里照房间的队列算，在两头再切会让整个房间暂停；
+     * 房主不在，或者不让成员控制时也切不了
+     */
+    fun hasSongTowards(forward: Boolean): Boolean =
+        (LanPlayerQueueBinding.hasStep(forward) ?: canStep(forward)) && !PlayerManager.isLocalRoomControlRestricted()
+
     /** 和 [song] 隔着 [distance] 首的那一首，正数往后。没有，或者现在还不知道是哪一首时是 null */
     fun songBeside(song: SongItem, distance: Int): SongItem? {
         val queue = PlayerManager.currentQueueFlow.value

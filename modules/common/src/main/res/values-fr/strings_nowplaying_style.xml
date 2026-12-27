@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nowplaying_style">Style du lecteur</string>
+    <string name="settings_nowplaying_style_desc">Grande pochette ou disque qui tourne</string>
+    <string name="nowplaying_style_cover">Pochette</string>
+    <string name="nowplaying_style_cover_desc">Grande pochette avec votre barre de boutons</string>
+    <string name="nowplaying_style_vinyl">Vinyle classique</string>
+    <string name="nowplaying_style_vinyl_desc">Glissez pour changer, touchez pour les paroles</string>
+    <string name="settings_nowplaying_style_vinyl_lock">Sans effet avec le style Vinyle classique</string>
+    <string name="player_mode">Mode de lecture</string>
+    <string name="player_mode_in_order">Dans l\'ordre</string>
+</resources>
