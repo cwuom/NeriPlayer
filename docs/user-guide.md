@@ -50,7 +50,7 @@
 
 > master 分支 CI 默认上传 `arm64-v8a` APK。
 
-**iPhone 和 iPad**：稳定版和 Nightly 都附带 iOS 预览版，文件名带 `iOS-preview`、以 `.ipa` 结尾。想要最新的改动，可以到 [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) 下载最近一次成功构建的 `neri-ios-preview`。预览版还没有经过充分测试，要用自己的 Apple ID 签名后安装，步骤见[这里](../README.md#iphone-和-ipad预览版)。
+**iPhone 和 iPad**：稳定版和 Nightly 都附带 iOS 预览版，文件名带 `iOS-preview`、以 `.ipa` 结尾。想要最新的改动，可以到 [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) 下载 `neri-ios-preview`：打开最近一次跑过 Build IPA 的运行，在页面底部的 Artifacts 里。没有改到 iOS 的提交会跳过 Build IPA，那次运行里就没有文件。预览版还没有经过充分测试，要用自己的 Apple ID 签名后安装，步骤见[这里](../README.md#iphone-和-ipad预览版)。
 
 ### d. 本地构建
 

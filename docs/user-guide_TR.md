@@ -49,7 +49,7 @@ Bir Nightly ön sürümünde sorunla karşılaşırsanız, [her zaman bildirebil
 
 > master dalındaki CI varsayılan olarak bir `arm64-v8a` APK yükler.
 
-**iPhone ve iPad**: kararlı sürümler ve Nightly sürümleri iOS önizlemesini de içerir; dosyanın adında `iOS-preview` geçer ve `.ipa` ile biter. En yeni değişiklikler için son başarılı [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) derlemesinden `neri-ios-preview` dosyasını indirin. Önizleme henüz yeterince test edilmemiştir ve yüklemek için kendi Apple kimliğinizle imzalamanız gerekir. [Adımlar burada](../README_TR.md#iphone-ve-ipad-önizleme).
+**iPhone ve iPad**: kararlı sürümler ve Nightly sürümleri iOS önizlemesini de içerir; dosyanın adında `iOS-preview` geçer ve `.ipa` ile biter. En yeni değişiklikler için `neri-ios-preview` dosyasını [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) sayfasından indirin: Build IPA adımının çalıştığı en son çalıştırmayı açın ve sayfanın altındaki Artifacts bölümüne bakın. iOS uygulamasını değiştirmeyen commit'ler Build IPA adımını atlar, bu yüzden o çalıştırmalarda dosya bulunmaz. Önizleme henüz yeterince test edilmemiştir ve yüklemek için kendi Apple kimliğinizle imzalamanız gerekir. [Adımlar burada](../README_TR.md#iphone-ve-ipad-önizleme).
 
 ### d. Yerel derleme
 

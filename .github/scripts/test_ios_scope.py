@@ -1,11 +1,13 @@
 from contextlib import redirect_stderr, redirect_stdout
 import importlib.util
 import io
+import os
 from pathlib import Path
 import re
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 
 SCRIPT = Path(__file__).with_name("ios_scope.py")
@@ -44,11 +46,23 @@ class IosScopeTest(unittest.TestCase):
         self.git("commit", "-qm", "change")
         return self.git("rev-parse", "HEAD")
 
-    def needed(self, base=None):
-        output = io.StringIO()
-        with redirect_stdout(output), redirect_stderr(io.StringIO()):
-            self.assertEqual(0, ios_scope.main(["--base", self.base if base is None else base], self.root))
+    def needed(self, base=None, newest=""):
+        output, summary = io.StringIO(), self.root / ".git/summary"
+        summary.write_text("")
+        with redirect_stdout(output), redirect_stderr(io.StringIO()), patch.dict(os.environ, GITHUB_STEP_SUMMARY=str(summary)):
+            self.assertEqual(0, ios_scope.main(["--base", self.base if base is None else base, "--newest", newest], self.root))
+        self.assertEqual("needed=false" in output.getvalue(), "no files to download" in summary.read_text())
         return output.getvalue()
+
+    def push(self, *paths):
+        """One commit per path on top of a commit that changes a shared file; HEAD goes back to that one."""
+        self.write(SHARED, "two")
+        first = self.commit()
+        for path in paths:
+            self.write(path, f"{path} later")
+            self.commit()
+        self.git("branch", "-f", "tip")
+        self.git("reset", "-q", "--hard", first)
 
     def test_android_only_changes_do_not_need_an_iphone_build(self):
         self.write("app/src/main/java/Screen.kt", "two")
@@ -83,6 +97,24 @@ class IosScopeTest(unittest.TestCase):
         self.write("app/src/main/java/Screen.kt", "two")
         self.commit()
         self.assertEqual("needed=true\n", self.needed())
+
+    def test_a_later_commit_that_changes_the_app_is_built_instead(self):
+        self.push("app/src/main/java/Screen.kt", LISTED, ANDROID)
+        self.assertEqual("needed=false\n", self.needed(newest="tip"))
+
+    def test_a_later_change_that_is_taken_back_still_counts(self):
+        self.push(LISTED)
+        self.git("checkout", "-q", "tip")
+        self.git("revert", "--no-edit", "HEAD")
+        self.git("branch", "-f", "reverted")
+        self.git("checkout", "-q", "HEAD~2")
+        self.assertEqual("needed=false\n", self.needed(newest="reverted"))
+
+    def test_later_commits_that_start_no_build_leave_it_to_this_one(self):
+        self.push("app/src/main/java/Screen.kt", ANDROID, ".github/workflows/ios_ipa.yml")
+        for newest in ("tip", "HEAD", "", "gone"):
+            with self.subTest(newest):
+                self.assertEqual("needed=true\n", self.needed(newest=newest))
 
     def test_without_a_commit_to_compare_with_the_app_is_built(self):
         for base in ("", "0" * 40, "f" * 40):

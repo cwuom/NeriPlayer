@@ -5,6 +5,7 @@ filters by folder also starts for Android code no iPhone ever runs. When in doub
 """
 
 import argparse
+import os
 from pathlib import Path
 import re
 import subprocess
@@ -53,23 +54,42 @@ def first_used(root, changed):
     return None
 
 
-def changed_files(root, base):
+def file_names(root, *command):
     # 不跟踪改名：从共用清单里移走的文件要按旧路径算
-    output = subprocess.run(["git", "diff", "--name-only", "--no-renames", "-z", base, "HEAD", "--"], cwd=root,
+    output = subprocess.run(["git", *command[:1], "--name-only", "--no-renames", "-z", *command[1:], "--"], cwd=root,
                             check=True, capture_output=True, text=True).stdout
     return [path for path in output.split("\0") if path]
+
+
+def later_files(root, newest):
+    """The files of the commits after this one, up to newest."""
+    # 只看两个工作流都会为它启动的文件，.github/ 里有的只启动其中一个
+    return [path for path in file_names(root, "log", "--format=", "--first-parent", "-m", f"HEAD..{newest}")
+            if not path.startswith(".github/")]
 
 
 def main(argv=None, root=Path(".")):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--base", default="", help="commit to compare with; without one the answer is yes")
-    base = parser.parse_args(argv).base
+    parser.add_argument("--newest", default="", help="tip of the branch; the answer is no when a commit after this one "
+                                                     "changes the iOS app too, because that one is built")
+    arguments = parser.parse_args(argv)
+    base, later = arguments.base, None
     try:
-        reason = first_used(root, changed_files(root, base)) if base.strip("0") else "no commit to compare with"
+        reason = first_used(root, file_names(root, "diff", base, "HEAD")) if base.strip("0") else "no commit to compare with"
+        later = first_used(root, later_files(root, arguments.newest)) if reason and arguments.newest else None
     except (OSError, ValueError, subprocess.CalledProcessError) as failure:
         reason = f"could not compare ({failure})"
-    print(f"needed={'true' if reason else 'false'}")
-    print(f"iOS build needed: {reason}" if reason else "Nothing the iOS app is built from has changed", file=sys.stderr)
+    needed = bool(reason) and not later
+    print(f"needed={'true' if needed else 'false'}")
+    said = (f"iOS build needed: {reason}" if needed
+            else f"A later commit changes the iOS app too ({later}) and is built instead" if later
+            else "Nothing the iOS app is built from has changed")
+    print(said, file=sys.stderr)
+    # 跳过构建的运行也显示成功，在摘要里写明这次没有产物
+    if not needed and os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+            summary.write(f"{said}. **This run built and tested nothing and has no files to download.**\n")
     return 0
 
 
