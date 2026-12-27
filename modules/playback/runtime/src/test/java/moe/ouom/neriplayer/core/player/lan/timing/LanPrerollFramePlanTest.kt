@@ -136,4 +136,20 @@ class LanPrerollFramePlanTest {
         assertTrue(plan.commit(0, 1_000.0, 2_000.0, 1_050.0))
         assertEquals(48_000L, plan.firstMusicFrame)
     }
+
+    @Test fun aTimestampMayBeAQuarterOfASecondOldAndTheDeadlineMayMeetTheWrittenSilence() {
+        val old = LanPrerollFramePlan(48_000)
+        assertTrue(old.commit(0, 1_000.0, 2_000.0, 1_250.0))
+        val meets = LanPrerollFramePlan(48_000)
+        meets.recordSilence(96_000)
+        assertTrue(meets.commit(48_000, 1_000.0, 2_000.0, 1_050.0))
+        assertEquals(96_000L, meets.firstMusicFrame)
+        assertEquals(0, meets.silenceFramesToWrite(960))
+    }
+    @Test fun anEmptyBufferNeedsNoSilence() {
+        val plan = LanPrerollFramePlan(48_000)
+        plan.recordSilence(0)
+        assertEquals(0L, plan.writtenSilenceFrames)
+        assertEquals(0, plan.silenceFramesToWrite(0))
+    }
 }
