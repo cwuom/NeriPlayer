@@ -20,6 +20,7 @@
 | `verifyMaintainabilityScore` | 可维护性评分（0–100）不得低于已收紧的下限，见 [可维护性评分](../../docs/architecture/maintainability.md) |
 | `mutationTest` | 逐处改动正式代码，列出单元测试没有发现的改动，每周运行一次，见 [变异测试](#变异测试) |
 | `change_guard.py` | 找出让检查变绿、代码却没有变好的改动，见 [防止走捷径](#防止走捷径) |
+| `quick_check.py` | 几秒到几分钟内给出结果的检查，推送前和 CI 里用同一条命令 |
 
 ## 运行
 
@@ -152,14 +153,23 @@
 - 独立 CRAP 报告位于各模块的 `build/reports/crap/`
 - 本地同步适配报告位于 `modules/local/build/reports/sync-crap/`
 
+## 快速检查
+
+```bash
+# 几秒：结构检查和 change_guard，不需要 Android SDK
+python3 -B tools_pub/quality/quick_check.py --title "fix: 打算用的 PR 标题"
+# 几分钟：再编译并运行受影响的测试
+python3 -B tools_pub/quality/quick_check.py --tests
+```
+
+- 改到的库模块跑整套测试和 CRAP；app 只跑改到的测试和提到改动代码的测试，最多 80 个测试类
+- CI 的 Quick check 作业不等其他作业，直接跑同样的测试；它失败时模拟器作业不启动
+- 不能代替全量测试、lint 和模拟器，这些照常全部运行
+- `.github/scripts/ci_failures.py` 把一次构建的全部失败整理成一张表。重跑才通过的测试单独列为不稳定
+
 ## 防止走捷径
 
 `change_guard.py` 比较改动前后的两个提交，只读文件，不运行 PR 的代码。
-
-```bash
-# 几秒；比较已提交的改动和 origin/master
-python3 -B tools_pub/quality/change_guard.py --title "fix: 打算用的 PR 标题"
-```
 
 | 会拦下 | 例子 |
 | --- | --- |

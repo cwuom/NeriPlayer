@@ -1125,7 +1125,7 @@ adb logcat | grep NeriPlayer
 - [模块依赖图](docs/architecture/module-graph.md) 由 `python3 -B tools_pub/quality/module_graph.py --write` 生成，修改模块依赖或模块 README 第一段后需要重新生成，`verifyModuleBoundaries` 会检查是否过期。
 - 测试按名字查找非公开成员（`getDeclaredField`、`declaredMemberProperties` 等）的次数受 `config/quality/test-reflection-budget.json` 按模块约束，只减不增。测试需要替换全局状态时给被测类加 `@VisibleForTesting` 钩子，全局宿主已有 `replaceForTest`；反射减少后运行 `python3 -B tools_pub/quality/reflection_budget.py --tighten` 收紧预算。
 - `config/quality/`、`tools_pub/quality/` 的改动需要维护者审批（见 `.github/CODEOWNERS`）。
-- 推送前运行 `python3 -B tools_pub/quality/change_guard.py`。门禁变红时改代码，不要放宽门禁或削弱测试，见 [防止走捷径](tools_pub/quality/README.md#防止走捷径)。
+- 推送前运行 `python3 -B tools_pub/quality/quick_check.py --tests`，它只跑改动碰到的部分。门禁变红时改代码，不要放宽门禁或削弱测试，见 [防止走捷径](tools_pub/quality/README.md#防止走捷径)。
 
 #### 拆分约定
 

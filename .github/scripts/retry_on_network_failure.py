@@ -5,12 +5,14 @@ Compilation, test and lint failures are returned as they are; only the failure r
 """
 
 import argparse
+from pathlib import Path
 import re
 import subprocess
 import sys
 import time
 
-FAILURE_START = re.compile(r"^(?:\* What went wrong:|FAILURE: Build failed)")
+FAILURE_START = re.compile(r"^(?:\* What went wrong:|FAILURE: Build (?:failed|completed))")
+ONE_FAILURE = re.compile(r"^\* What went wrong:", re.MULTILINE)
 NETWORK_FAILURE = re.compile(
     r"Could not (?:download|GET|HEAD) |"
     r"Received status code (?:429|5\d\d)|"
@@ -21,15 +23,16 @@ NETWORK_FAILURE = re.compile(
 
 
 def failed_on_network(lines) -> bool:
-    in_failure = False
-    for line in lines:
-        in_failure = in_failure or bool(FAILURE_START.search(line))
-        if in_failure and NETWORK_FAILURE.search(line):
-            return True
-    return False
+    start = next((index for index, line in enumerate(lines) if FAILURE_START.search(line)), None)
+    if start is None:
+        return False
+    text = "\n".join(line.rstrip("\n") for line in lines[start:])
+    # --continue 会一次报出多个失败；只要有一个不是网络问题就不重跑，否则偶发失败的测试会在重跑时消失
+    failures = ONE_FAILURE.split(text)[1:] or [text]
+    return all(NETWORK_FAILURE.search(failure) for failure in failures)
 
 
-def run_once(command: list[str]) -> tuple[int, bool]:
+def run_once(command: list[str], log=None) -> tuple[int, bool]:
     with subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True,
                           errors="replace", bufsize=1) as process:
         report = []
@@ -37,6 +40,8 @@ def run_once(command: list[str]) -> tuple[int, bool]:
             sys.stdout.write(line)
             # 不逐行刷新的话，CI 日志会憋到缓冲区写满才出现，时间戳也全部挤在一起
             sys.stdout.flush()
+            if log:
+                log.write(line)
             if report or FAILURE_START.search(line):
                 report.append(line)
         return process.wait(), failed_on_network(report)
@@ -46,13 +51,21 @@ def main(argv=None, run=run_once, sleep=time.sleep) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--attempts", type=int, default=3)
     parser.add_argument("--delay", type=int, default=30, help="seconds before the first rerun; doubles each time")
+    parser.add_argument("--log", type=Path, help="also save the output, for ci_failures.py")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     args = parser.parse_args(argv)
     command = args.command[1:] if args.command[:1] == ["--"] else args.command
     if not command or args.attempts < 1 or args.delay < 0:
         parser.error("a command, at least one attempt and a non-negative delay are required")
+    if args.log:
+        args.log.parent.mkdir(parents=True, exist_ok=True)
     for attempt in range(1, args.attempts + 1):
-        result, network = run(command)
+        if args.log:
+            # 重跑时覆盖上一轮，网络失败那一轮的内容不算代码问题
+            with args.log.open("w", encoding="utf-8") as log:
+                result, network = run(command, log)
+        else:
+            result, network = run(command)
         if not result or not network:
             return result
         if attempt == args.attempts:

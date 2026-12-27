@@ -20,6 +20,7 @@ These tools check method complexity, source ownership, and dependency boundaries
 | `verifyMaintainabilityScore` | Keeps the maintainability score (0-100) from dropping below its ratcheted floor; see [Maintainability score](../../docs/architecture/maintainability_EN.md) |
 | `mutationTest` | Changes production code one spot at a time and lists the changes no unit test noticed; runs weekly, see [Mutation testing](#mutation-testing) |
 | `change_guard.py` | Points out edits that turn checks green without making the code better; see [No shortcuts](#no-shortcuts) |
+| `quick_check.py` | Every check that answers within seconds or minutes; the same command before a push and in CI |
 
 ## Commands
 
@@ -152,14 +153,23 @@ Each `methods.json` entry has the signature, location, complexity, coverage, sco
 - Independent CRAP reports are in each module's `build/reports/crap/`
 - Local sync adapter reports are in `modules/local/build/reports/sync-crap/`
 
+## Quick check
+
+```bash
+# Seconds: structure checks and change_guard, no Android SDK needed
+python3 -B tools_pub/quality/quick_check.py --title "fix: the planned pull request title"
+# Minutes: also compile and run the affected tests
+python3 -B tools_pub/quality/quick_check.py --tests
+```
+
+- Changed library modules run all of their tests with CRAP; app runs the changed tests and those that mention changed code, at most 80 test classes
+- The Quick check job in CI waits for no other job and runs the same tests; when it fails, the emulator jobs do not start
+- It does not replace the full tests, lint and emulators, which all still run
+- `.github/scripts/ci_failures.py` turns all failures of a build into one list. Tests that only passed on the second try are listed as unstable
+
 ## No shortcuts
 
 `change_guard.py` compares the commits before and after a change. It only reads files and never runs code of the pull request.
-
-```bash
-# Seconds; compares committed changes with origin/master
-python3 -B tools_pub/quality/change_guard.py --title "fix: the planned pull request title"
-```
 
 | Stopped | Examples |
 | --- | --- |
