@@ -164,7 +164,7 @@ object PlayerQueueNavigationOwner {
     ): PlayerQueueSnapshot? {
         if (restorePlaylist.isNullOrEmpty()) return null
         val restored = reorderQueue(current.playlist, restorePlaylist, fallbackIndex, identity) ?: return null
-        val position = restored.positions.getOrNull(current.currentIndex) ?: fallbackIndex
+        val position = currentSong?.let { restored.positions.getOrNull(current.currentIndex) } ?: fallbackIndex
         return selectedRestoredQueue(restored.songs, currentSong, position, identity)
     }
 
