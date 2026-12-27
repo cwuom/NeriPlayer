@@ -57,7 +57,10 @@ class LocalSongCollectionSortTest {
     private val storeScope = CoroutineScope(Dispatchers.IO + SupervisorJob())
     private val repository by lazy {
         val file = temporary.newFile("sort.preferences_pb")
-        LocalLibrarySortRepository(PreferenceDataStoreFactory.create(scope = storeScope) { file })
+        val store = PreferenceDataStoreFactory.create(scope = storeScope) { file }
+        // 先读完一次：界面的协程第一次读到一半时，测试再在同一个线程里等结果就等不到头
+        runBlocking { store.data.first() }
+        LocalLibrarySortRepository(store)
     }
     private val snackbar = SnackbarHostState()
     private var source by mutableStateOf<LocalSongCollection?>(null)
