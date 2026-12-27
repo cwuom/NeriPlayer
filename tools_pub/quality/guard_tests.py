@@ -171,9 +171,14 @@ def conditional(masked):
     return skipped
 
 
-def counted(masked, body, end, skipped):
+def written(pattern, masked, start, end, known):
+    """Return the matches of a pattern except for calls of functions in the same file: what those do is counted, not their name."""
+    return [match for match in pattern.finditer(masked, start, end) if re.match(r'\w+', match[0])[0] not in known]
+
+
+def counted(masked, body, end, skipped, known):
     """Return the checks that a body has itself, and the names that it calls and that it calls in any case."""
-    source, checks = masked[body:end], list(CHECK.finditer(masked, body, end))
+    source, checks = masked[body:end], written(CHECK, masked, body, end, known)
     # require 和 check 多半是在核对辅助代码收到的参数，不是测试的断言
     asserts = [match.start() for match in checks if not match[0].startswith(("require", "check"))]
     calls = [(match[1], match.start()) for match in CALL.finditer(masked, body, end)]
@@ -181,12 +186,12 @@ def counted(masked, body, end, skipped):
             "exact": len(EXACT.findall(source))}, [name for name, _ in calls], [name for name, offset in calls if not skipped[offset]]
 
 
-def early_leaves(source, checking):
+def early_leaves(source, checking, known):
     """Count the places where a helper returns although it still has something to check.
 
     Returning as soon as the result is there, with a fail() for the case that it never comes, is a check.
     """
-    checks = [match.start() for match in CHECK.finditer(source) if not match[0].startswith("fail")]
+    checks = [match.start() for match in written(CHECK, source, 0, len(source), known) if not match[0].startswith("fail")]
     checks += [match.start() for match in CALL.finditer(source) if match[1] in checking]
     return sum(match.start() < max(checks, default=0) for match in LEAVES.finditer(source))
 
@@ -206,15 +211,16 @@ def cases(path, text):
         if parsed:
             bodies.append((match.start(), parsed[0].strip("`"), parsed[2], parsed[3]))
     calls, always, waits, takes_code, skipped = {}, {}, set(), set(), conditional(masked)
+    known = {name for _, name, _, _ in bodies}
     own = {kind: Counter() for kind in ("checks", "asserts", "sure", "loose", "exact")}
     for start, name, body, end in bodies:
         source = masked[body:end]
-        counts, called, steady = counted(masked, body, end, skipped)
+        counts, called, steady = counted(masked, body, end, skipped, known)
         for kind, count in counts.items():
             own[kind][name] += count
         calls.setdefault(name, []).extend(called)
         always.setdefault(name, []).extend(steady)
-        if WAIT.search(source):
+        if written(WAIT, masked, body, end, known):
             waits.add(name)
         if "->" in masked[start:body]:
             takes_code.add(name)
@@ -227,7 +233,7 @@ def cases(path, text):
         source = masked[body:end]
         # 自己不检查、也不替别人运行代码的辅助函数，接住异常不影响断言
         signs[name].update(caught=len(CAUGHT.findall(source)) if name in checking | takes_code else 0,
-                           leaves=early_leaves(source, checking), always_true=len(ALWAYS_TRUE.findall(source)))
+                           leaves=early_leaves(source, checking, known), always_true=len(ALWAYS_TRUE.findall(source)))
     found = []
     class_off = {}
     for match in SWITCHED_OFF.finditer(masked):
@@ -246,13 +252,13 @@ def cases(path, text):
         source = masked[body:end]
         off = SWITCHED_OFF.search(header)
         enclosing = [reason for (first, last), reason in class_off.items() if first < start < last]
-        counts, *run = counted(masked, body, end, skipped)
+        counts, *run = counted(masked, body, end, skipped, known)
         called, steady = ([other for other in names if other in calls and other != name] for names in run)
         counts = {kind: count + sum(helpers[kind][other] for other in (steady if kind == "sure" else called)) for kind, count in counts.items()}
-        written = WRITTEN_NAME.match(text, start)
+        quoted = WRITTEN_NAME.match(text, start)
         found.append(Case(
-            name=written[1] if written else name, path=path, line=line_of(starts, start), **counts,
-            checked=bool(counts["checks"] or WAIT.search(source) or waits & set(called) or EXPECTED.search(header)),
+            name=quoted[1] if quoted else name, path=path, line=line_of(starts, start), **counts,
+            checked=bool(counts["checks"] or written(WAIT, masked, body, end, known) or waits & reached(called, calls) or EXPECTED.search(header)),
             assumptions=len(ASSUME.findall(source)), throws=bool(EXPECTED.search(header)), helpers=reached(called, calls) - {name}, file=signs,
             signs={"caught": len(CAUGHT.findall(source)), "leaves": len(LEAVES.findall(source)), "always_true": len(ALWAYS_TRUE.findall(source))},
             off=off[1] if off else enclosing[0] if enclosing else "", body=text[body:end],
@@ -323,9 +329,12 @@ class PythonNames:
     def checks(self, place):
         """Return (checks written in a function, functions of this file that it calls)."""
         node = self.functions[place]
-        calls = [(name_of(child.func), self.called(place, child)) for child in ast.walk(node) if isinstance(child, ast.Call)]
-        written = sum(isinstance(child, ast.Assert) for child in ast.walk(node))
-        return written + sum("assert" in name.lower() or name == "fail" for name, key in calls if not key), \
+        calls = [(child, self.called(place, child)) for child in ast.walk(node) if isinstance(child, ast.Call)]
+        own = sum(isinstance(child, ast.Assert) or isinstance(child, ast.Raise) and child.exc is not None
+                  and any(name_of(part) in ("AssertionError", "failureException") for part in ast.walk(child.exc)) for child in ast.walk(node))
+        # 看不到内容的函数只能按名字算；把测试自己交给它，多半是让它来判断
+        return own + sum("assert" in name_of(call.func).lower() or name_of(call.func) == "fail"
+                         or any(name_of(argument) == "self" for argument in call.args) for call, key in calls if not key), \
             [key for _, key in calls if key]
 
 
@@ -351,9 +360,8 @@ def python_cases(path, text):
         setup = any(isinstance(other, PYTHON_FUNCTION) and other.name in ("setUp", "setUpClass", "asyncSetUp") and skips_itself(other)
                     for other in owner.body)
         off = decorated_off(node) or ("skipTest" if skips_itself(node) else "") or decorated_off(owner) or ("skipTest" if setup else "") or file_off
-        written, called = checks[place]
-        # 名字里写着 assert 的辅助函数至少算一次检查，它可能把判断交给了别的文件
-        total = written + sum(max(helpers[key], "assert" in key[-1].lower()) for key in called if key != place)
+        own, called = checks[place]
+        total = own + sum(helpers[key] for key in called if key != place)
         found.append(Case(name=node.name, path=path, line=node.lineno, checks=total, checked=bool(total), off=off,
                           body="".join(lines[node.lineno:node.end_lineno])))
     return found

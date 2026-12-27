@@ -286,11 +286,11 @@ def missing_methods(before, after, whole, source_of, touched):
     return problems
 
 
-def missing_scope(before, after, source_of, moved_to, sources, touched):
+def missing_scope(before, after, source_of, moved, sources, touched):
     """Return [(problem, decide)] for CRAP scope entries that disappeared although their source is still there.
 
-    source_of returns the text of a source below any source root at the new commit, or None; moved_to returns the new
-    path of a source that this change renamed; sources lists all of them below their source roots; touched tells
+    source_of returns the text of a source below any source root at the new commit, or None; moved maps the old to the
+    new path of a source that this change renamed; sources lists all of them below their source roots; touched tells
     whether this change edits a source.
     """
     problems = []
@@ -308,9 +308,8 @@ def missing_scope(before, after, source_of, moved_to, sources, touched):
         return [(f"only single methods are still checked for CRAP: {label}", False)]
 
     for pattern in sorted({pattern for part in before for pattern in part.get("source_patterns", [])} - kept):
-        moved = moved_to(pattern)
-        if moved:
-            problems += lost(moved, f"{pattern}, now {moved}")
+        if pattern in moved:
+            problems += lost(moved[pattern], f"{pattern}, now {moved[pattern]}")
         elif "*" in pattern:
             dropped = [found for path in sources() if matches(path, pattern) for found in lost(path, f"{pattern}, for example {path}")]
             problems += sorted(dropped, key=lambda found: not found[1])[:1]
@@ -319,24 +318,72 @@ def missing_scope(before, after, source_of, moved_to, sources, touched):
     return problems + missing_methods(before, after, whole, source_of, touched)
 
 
-def relaxed_domains(before, after):
-    old = {rule["name"]: rule for part in before for rule in part}
-    new = {rule["name"]: rule for part in after for rule in part}
-    problems = [f"dependency rules removed for {name}" for name in sorted(set(old) - set(new))]
+# 差不多每条规则都放行它们
+STANDARD = ("java.lang.", "java.util.", "kotlin.")
+
+
+def rule_for(name, rules):
+    """Return the dependency rule that covers a class; domain_dependencies.py lets no two rules cover the same one."""
+    return next((rule for rule in rules if name.startswith(rule["package"]) and not excluded(name, rule)), None)
+
+
+def excluded(name, rule):
+    return any(name == one or name.startswith(one + "$") for one in rule.get("excluded_classes", ())) \
+        or any(name.startswith(prefix) for prefix in rule.get("excluded_packages", ()))
+
+
+def widened(name, old, new):
+    """Return what a rule allows as a whole although its earlier version, or the rule that it was split from, did not."""
+    if old["name"] != name:
+        # 拆出来的规则有自己的依赖，只看有没有借机放行整个第三方库
+        return [f"dependency rules of {name}, split from {old['name']}, allow everything in {added}"
+                for added in sorted(set(new.get("allowed_classes", [])) - set(old.get("allowed_classes", [])))
+                if "*" in added and not added.startswith(("moe.ouom.neriplayer.", *STANDARD))]
+    found = []
+    for key in sorted(key for key in new if key.startswith("allowed")):
+        known = set(old.get(key, []))
+        # 新放行自己的一个包是正常拆分；放行整个第三方库，或者把原来的一个类换成一整包，才是放宽
+        found += [f"dependency rules of {name} now allow everything in {added}" for added in sorted(set(new[key]) - known)
+                  if "*" in added and (not added.startswith("moe.ouom.neriplayer.") or any(fnmatchcase(one, added) for one in known))]
+    return found
+
+
+def relaxed_domains(before, after, old_sources, new_sources, moved):
+    """Compare which shipped classes the rules cover, so that a rule may be split, renamed or removed with its package.
+
+    The sources are places below a source root; moved maps the old to the new place of a renamed one.
+    """
+    old, new = ({rule["name"]: rule for part in side for rule in part} for side in (before, after))
+    origin = {place: earlier for earlier, place in moved.items()}
+
+    def classes(source):
+        # 顶层函数所在的类多一个 Kt
+        dotted = source.rpartition(".")[0].replace("/", ".")
+        return dotted, dotted + "Kt"
+
+    lost, successors = {}, {(name, name) for name in set(old) & set(new)}
+    for source in sorted(new_sources):
+        for name, earlier in zip(classes(source), classes(origin.get(source, source))):
+            rule = rule_for(earlier, old.values())
+            now = rule and rule_for(name, new.values())
+            if rule and not now:
+                lost.setdefault(rule["name"], {})[source] = None
+            elif rule and now["name"] not in old:
+                successors.add((rule["name"], now["name"]))
+    problems = [f"dependency rules of {name} no longer cover {', '.join(list(places)[:2])}{f' and {len(places) - 2} more' if len(places) > 2 else ''}"
+                for name, places in sorted(lost.items())]
+    # 按文件名对不上任何类时，看不出规则是不是还管着什么，照旧由维护者决定
+    known = {name for source in {*old_sources, *new_sources} for name in classes(source)}
+    problems += [f"dependency rules removed for {name}" for name in sorted(set(old) - set(new))
+                 if not any(rule_for(one, [old[name]]) for one in known)]
     for name in sorted(set(old) & set(new)):
         for key in ("excluded_packages", "excluded_classes"):
-            for added in sorted(set(new[name].get(key, [])) - set(old[name].get(key, []))):
-                problems.append(f"dependency rules of {name} no longer cover {added}")
-        for key in sorted(key for key in new[name] if key.startswith("allowed")):
-            known = set(old[name].get(key, []))
-            for added in sorted(set(new[name][key]) - known):
-                # 新放行自己的一个包是正常拆分；放行整个第三方库，或者把原来的一个类换成一整包，才是放宽
-                if "*" in added and (not added.startswith("moe.ouom.neriplayer.") or any(fnmatchcase(one, added) for one in known)):
-                    problems.append(f"dependency rules of {name} now allow everything in {added}")
-    return problems
+            problems += [f"dependency rules of {name} no longer cover {added}" for added in sorted(set(new[name].get(key, [])) - set(old[name].get(key, [])))
+                         if not any(excluded(one, {key: [added]}) for one in known)]
+    return problems + [problem for earlier, name in sorted(successors) for problem in widened(name, old[earlier], new[name])]
 
 
-def relaxed_config(changed, before, after, all_before, all_after, source_of, moved_to, sources, touched):
+def relaxed_config(changed, before, after, all_before, all_after, source_of, moved, old_sources, sources, touched):
     """Return [(path, problem, decide)] for config/quality.
 
     before(path) and after(path) return the text of one file or None; all_before and all_after return
@@ -372,8 +419,9 @@ def relaxed_config(changed, before, after, all_before, all_after, source_of, mov
             found += [(QUALITY + name, problem, True) for problem in relaxed_function_length(*both(name))]
         elif name == "maintainability.json":
             found += [(QUALITY + name, problem, True) for problem in relaxed_maintainability(*both(name))]
-    for directory, compare in (("function-length-baseline", relaxed_baseline), ("domain-dependencies", relaxed_domains),
-                               ("crap-scope", lambda old, new: missing_scope(old, new, source_of, moved_to, sources, touched))):
+    for directory, compare in (("function-length-baseline", relaxed_baseline), 
+                               ("domain-dependencies", lambda old, new: relaxed_domains(old, new, old_sources(), sources(), moved)),
+                               ("crap-scope", lambda old, new: missing_scope(old, new, source_of, moved, sources, touched))):
         if any(name.startswith(directory + "/") for name in names):
             old, new = parts(directory)
             if not old:

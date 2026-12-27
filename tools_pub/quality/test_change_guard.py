@@ -39,6 +39,9 @@ COMMENT_SCOPE = "config/quality/crap-scope/network.json"
 CLOCK = "modules/local/src/main/java/moe/ouom/neriplayer/clock/Clock.java"
 CLOCK_SCOPE = "config/quality/crap-scope/clock.json"
 LYRICS = "modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/"
+LYRICS_RULES = "config/quality/domain-dependencies/lyrics.json"
+SHARED = ".github/workflows/shared.yml"
+LIMIT_TEST = "tools_pub/quality/test_limit.py"
 SAVED_TEST = "modules/local/src/test/java/moe/ouom/neriplayer/data/SavedTest.kt"
 WATCHDOG = "app/src/main/java/moe/ouom/neriplayer/Watchdog.kt"
 RULES = "config/quality/domain-dependencies/local.json"
@@ -48,6 +51,11 @@ def scope(source, **methods):
     """A CRAP scope that lists single methods, keyed by the end of their class name."""
     return json.dumps({"source_patterns": [], "method_scopes": [
         {"source": source, "class": "moe.ouom.neriplayer.data." + owner, "methods": names} for owner, names in methods.items()]})
+
+
+def lyrics_rules(allowed=(), **packages):
+    return json.dumps([{"name": name, "package": "moe.ouom.neriplayer." + package, "allowed_classes": ["okhttp3.Dns", *allowed]}
+                       for name, package in packages.items()])
 
 
 def comment_scope(**changed):
@@ -135,7 +143,7 @@ jobs:
   packages:
     steps:
       - name: Check the packages
-        run: python3 tools_pub/check_packages.py && ./gradlew :app:lintVitalRelease
+        run: python3 tools_pub/check_packages.py && ./gradlew :app:lintVitalRelease verifyShared
 ''',
     MUTATION_RUN: '''on:
   pull_request:
@@ -179,6 +187,15 @@ class SavedTest {
 
     private fun savedIs(name: String) {
         assertEquals(name, saved())
+    }
+
+    @Test
+    fun theLastSongIsSaved() {
+        assertLast("last")
+    }
+
+    private fun assertLast(name: String) {
+        assertEquals(name, last())
     }
 
     private fun eventually(check: () -> Unit) {
@@ -255,7 +272,25 @@ class Comments {
     BUILD: "android {\n    lint {\n        abortOnError = true\n    }\n}\n",
     "tools_pub/quality/crap_report.py": "LIMIT = 9\n",
     SCOPE: json.dumps({"source_patterns": ["moe/ouom/neriplayer/data/Queue.kt"], "method_scopes": []}),
-    RULES: json.dumps([{"name": "queue", "excluded_packages": [], "allowed_classes": ["okhttp3.Dns"]}]),
+    RULES: json.dumps([{"name": "queue", "package": "moe.ouom.neriplayer.data.", "excluded_packages": [], "allowed_classes": ["okhttp3.Dns"]}]),
+    LYRICS_RULES: lyrics_rules(lyrics="lyrics."),
+    SHARED: '''on:
+  pull_request:
+jobs:
+  shared:
+    steps:
+      - run: ./gradlew verifyShared
+''',
+    LIMIT_TEST: '''import unittest
+
+
+class LimitTest(unittest.TestCase):
+    def test_limit(self):
+        self.assert_limit()
+
+    def assert_limit(self):
+        self.assertEqual(1, limit())
+''',
     "config/quality/crap-scope/storage.json": json.dumps({"source_patterns": ["moe/ouom/neriplayer/storage/*.kt"]}),
     "modules/local/src/main/java/moe/ouom/neriplayer/storage/Accounting.kt": "package moe.ouom.neriplayer.storage\n\nclass Accounting\n",
     "config/quality/test-reflection-budget.json": json.dumps({"app": 34}),
@@ -398,9 +433,9 @@ SHORTCUTS = {
         CODE: None, CODE.replace("Queue.kt", "PlayQueue.kt"): BASE[CODE], SCOPE: json.dumps({"source_patterns": []})}),
     "delete a dependency rule": ("relaxed-setting", {RULES: "[]"}),
     "exclude a package from a dependency rule": ("relaxed-setting", {
-        RULES: json.dumps([{"name": "queue", "excluded_packages": ["moe.ouom.neriplayer.ui."]}])}),
+        RULES: json.dumps([{**json.loads(BASE[RULES])[0], "excluded_packages": ["moe.ouom.neriplayer.ui."]}])}),
     "allow a whole library": ("relaxed-setting", {
-        RULES: json.dumps([{"name": "queue", "excluded_packages": [], "allowed_classes": ["okhttp3.*"]}])}),
+        RULES: json.dumps([{**json.loads(BASE[RULES])[0], "allowed_classes": ["okhttp3.*"]}])}),
     "take a folder out of the CRAP scope": ("relaxed-setting", {
         "config/quality/crap-scope/storage.json": json.dumps({"source_patterns": []})}),
     "let a CI step fail": ("relaxed-build", edited(
@@ -473,6 +508,21 @@ SHORTCUTS = {
     "leave tests out of the task": ("relaxed-build", edited(BUILD, "    lint {", "    exclude(\"**/QueueTest*\")\n    lint {")),
     "move dependency rules into a folder that nobody reads": ("relaxed-setting", {
         RULES: None, RULES.replace("local.json", "archive/local.json"): BASE[RULES]}),
+    "protect fewer packages with a dependency rule": ("relaxed-setting", {LYRICS_RULES: lyrics_rules(lyrics="lyrics.text.")}),
+    "leave a package out of a dependency rule": ("relaxed-setting", {
+        LYRICS_RULES: json.dumps([{**json.loads(lyrics_rules(lyrics="lyrics."))[0], "excluded_packages": ["moe.ouom.neriplayer.lyrics.align."]}])}),
+    "split a dependency rule and allow a whole library in one part": ("relaxed-setting", {
+        LYRICS_RULES: json.dumps(json.loads(lyrics_rules(lyrics="lyrics.text.")) + json.loads(lyrics_rules(["okhttp3.*"], align="lyrics.align.")))}),
+    "rename a package but not its dependency rule": ("relaxed-setting", {
+        LYRICS_RULES: lyrics_rules(lyrics="lyrics.text."), f"{LYRICS}align/Align.kt": None,
+        f"{LYRICS}sync/Align.kt": BASE[f"{LYRICS}align/Align.kt"].replace("lyrics.align", "lyrics.sync")}),
+    "check fewer files while another workflow checks one branch": ("relaxed-build", edited(
+        SHARED, "  pull_request:\n", "  pull_request:\n    paths: ['modules/local/**']\n")),
+    "check fewer files after later commits": ("relaxed-build", {
+        **edited(SHARED, "  pull_request:\n", "  pull_request:\n    paths: ['modules/local/**']\n"),
+        REUSABLE: BASE[SHARED].replace("  pull_request:\n", "  pull_request:\n    types: [opened, reopened]\n")}),
+    "empty the assertion helper of a gate script's test": ("test-weaker", edited(LIMIT_TEST, "self.assertEqual(1, limit())", "pass")),
+    "empty the assertion helper of a test": ("test-weaker", edited(SAVED_TEST, "assertEquals(name, last())", "log(name)")),
     "check in a helper only under a condition": ("test-weaker", edited(
         SAVED_TEST, "        assertEquals(name", "        if (enabled) assertEquals(name")),
     "call a checking helper only under a condition": ("test-weaker", edited(
@@ -604,6 +654,26 @@ HONEST = {
         f"{LYRICS}align/Align.kt": None, f"{LYRICS}align/Align.kt".replace("modules/lyrics", "modules/local"): BASE[f"{LYRICS}align/Align.kt"]},
     "name every branch": edited(WORKFLOW, "  pull_request:\n", "  pull_request:\n    branches: ['**']\n"),
     "check pull requests to more branches": edited(NIGHTLY_CHECK, "'release/**'", "'release/**', 'beta/*'"),
+    "give each package its own dependency rule": {
+        LYRICS_RULES: lyrics_rules(["kotlin.*", "moe.ouom.neriplayer.data.model.*"], lyrics="lyrics.text.", align="lyrics.align.").replace(
+            '"okhttp3.Dns", "kotlin.*", "moe.ouom.neriplayer.data.model.*"', '"okhttp3.Dns"', 1)},
+    "take a package out of a dependency rule that gets its own": {LYRICS_RULES: json.dumps([
+        {**json.loads(lyrics_rules(lyrics="lyrics."))[0], "excluded_packages": ["moe.ouom.neriplayer.lyrics.align."]},
+        *json.loads(lyrics_rules(align="lyrics.align."))])},
+    "rename a dependency rule": {LYRICS_RULES: lyrics_rules(words="lyrics.")},
+    "remove a package with its dependency rule": {LYRICS_RULES: "[]", **{path: None for path in BASE if path.startswith(LYRICS)}, LYRICS_BUILD: None},
+    "rename a package with its dependency rule": {
+        LYRICS_RULES: lyrics_rules(lyrics="lyrics.text.", align="lyrics.sync."), f"{LYRICS}align/Align.kt": None,
+        f"{LYRICS}sync/Align.kt": BASE[f"{LYRICS}align/Align.kt"].replace("lyrics.align", "lyrics.sync"),
+        **edited(LYRICS_BUILD, "lyrics.align", "lyrics.sync")},
+    "split a workflow by files": {
+        **edited(SHARED, "  pull_request:\n", "  pull_request:\n    paths: ['modules/**']\n"),
+        REUSABLE: BASE[SHARED].replace("  pull_request:\n", "  pull_request:\n    paths-ignore: ['modules/**']\n")},
+    "leave the branches out that another workflow checks": edited(
+        SHARED, "  pull_request:\n", "  pull_request:\n    branches-ignore: [master, 'release/**']\n"),
+    "raise the failure in the assertion helper": edited(
+        LIMIT_TEST, "self.assertEqual(1, limit())", "if limit() != 1:\n            raise AssertionError(limit())"),
+    "let a helper of another file check": edited(LIMIT_TEST, "self.assertEqual(1, limit())", "limits.compare(self, limit())"),
     "split dependency rules into two files": {
         RULES: "[]", RULES.replace("local.json", "queue.json"): BASE[RULES]},
     "wait in a helper until the result is there": edited(SAVED_TEST, "        assertEquals(name, saved())\n", '''        repeat(9) {
@@ -793,6 +863,13 @@ class ChangeGuardTest(unittest.TestCase):
     def test_the_report_names_the_helper_that_got_weaker(self):
         self.assertIn("theFirstSongIsSaved may now end before its checks, in savedIs",
                       {finding.text for finding in self.repo.judge("leave a helper before it checks")})
+
+    def test_the_report_names_the_pull_requests_that_no_other_workflow_checks(self):
+        for name, ending in {"check fewer files while another workflow checks one branch": " and go to a branch other than the default one",
+                             "check fewer files after later commits": " after they are changed"}.items():
+            with self.subTest(name):
+                text, = [finding.text for finding in self.repo.judge(name)]
+                self.assertRegex(text, r"^verifyShared no longer runs for pull requests that only change files like \S+ \(\d+ in all\).*" + ending + "$")
 
     def test_a_file_name_with_a_line_break_cannot_shift_the_comparison(self):
         with self.assertRaises(ValueError):

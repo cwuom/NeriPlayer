@@ -163,7 +163,7 @@ python3 -B tools_pub/quality/change_guard.py --title "fix: the planned pull requ
 
 | Stopped | Examples |
 | --- | --- |
-| Relaxed limits | Raising a budget or length limit, leaving the CRAP scope (also with only some methods still listed, or without one of several coroutines of the same name), deleting a dependency rule or moving it into a subfolder that is never read, allowing a whole library, lowering the score floor |
+| Relaxed limits | Raising a budget or length limit, leaving the CRAP scope (also with only some methods still listed, or without one of several coroutines of the same name), deleting a dependency rule, letting it cover fewer classes or moving it into a subfolder that is never read, allowing a whole library, lowering the score floor |
 | Checks that can no longer fail | `continue-on-error`, `\|\| true`, `-x` tasks, lint baselines, a check dropped from a workflow or for one module, a check moved to a workflow that pull requests do not start, narrower `paths`/`branches`/`types` that leave some pull requests unchecked, fewer classes in mutation testing, a changed threshold or command of a gate |
 | Weakened tests | Deleting, `@Ignore`, `assume` (also in `@Before`), losing more than half of the assertions, only checking "not null" or a range, checking only `if` a condition holds, no longer expecting an exception, no longer waiting for the result, catching the failed assertion, new tests without an assertion; also inside a helper of the same file |
 | Hidden problems | Suppressed lint findings that crash, also widened from a method to its class, an empty `catch`, production code that asks whether it runs in a test |

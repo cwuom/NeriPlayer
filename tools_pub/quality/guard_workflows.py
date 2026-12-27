@@ -1,6 +1,7 @@
 """Find checks that a change no longer starts for pull requests. Used by change_guard.py."""
 
 from collections import defaultdict
+from itertools import product
 import re
 
 
@@ -143,18 +144,46 @@ def started(files):
     return *found, starting
 
 
+def covered(starting, reached):
+    """Return {(branch, event): files} that start a check; one workflow only makes up for another where it runs itself."""
+    found = defaultdict(set)
+    for trigger in starting:
+        one = reached(trigger)
+        for pair in product(one["branches"], one["events"]):
+            found[pair] |= one["files"]
+    return found
+
+
 def narrowed(before, after, reached):
     """Return [(what a pull request changes or does, decide)] that started a check before and no longer does."""
     if all(trigger in after for trigger in before):
         return []
-    was, now = ([reached(trigger) for trigger in side] for side in (before, after))
-    lost = {key: set().union(*(one[key] for one in was)) - set().union(*(one[key] for one in now)) for key in ("files", "branches", "events")}
+    was, now = covered(before, reached), covered(after, reached)
+    lost = {pair: files - now[pair] for pair, files in was.items()}
+
+    def gone(position):
+        """Branches or events for which nothing starts the check any more; when it is all of them, the files are to blame."""
+        values = {pair[position] for pair in was}
+        kept = {pair[position] for pair in was if was[pair] - lost[pair]}
+        return values - kept if kept else set()
+
+    branches, events = gone(0), gone(1)
+    left = {pair: files for pair, files in lost.items() if pair[0] not in branches and pair[1] not in events}
+    missing = {pair for pair, files in left.items() if any(not path.endswith(".md") for path in files)}
     found = []
-    paths = sorted(lost["files"], key=lambda path: (bool(UNCHECKED.search(path)), path))
-    if any(not path.endswith(".md") for path in paths):
-        found.append((f"that only change files like {paths[0]} ({len(paths)} in all)", not UNCHECKED.search(paths[0])))
-    found += [(f"to {label}", True) for label in sorted({label for label, _ in lost["branches"]})]
-    return found + [(f"after they are {'changed' if name == 'synchronize' else name}", True) for name in sorted(lost["events"])]
+    if missing:
+        paths = sorted(set().union(*(left[pair] for pair in missing)), key=lambda path: (bool(UNCHECKED.search(path)), path))
+        # 只在一部分分支或时机少查时要说清楚，不然看着像是别的工作流还在查
+        some = sorted({label for (label, _), _ in missing}) if {pair[0] for pair in missing} != {pair[0] for pair in left} else []
+        when = sorted({pair[1] for pair in missing}) if {pair[1] for pair in missing} != {pair[1] for pair in left} else []
+        found.append((f"that only change files like {paths[0]} ({len(paths)} in all)"
+                      f"{f' and go to {some[0]}' if some else ''}{f' after they are {in_words(when[0])}' if when else ''}", not UNCHECKED.search(paths[0])))
+    found += [(f"to {label}", True) for label in sorted({label for label, _ in branches})]
+    return found + [(f"after they are {in_words(event)}", True) for event in sorted(events)]
+
+
+def in_words(event):
+    return "changed" if event == "synchronize" else event
 
 
 def lost_checks(before, after, tree):
@@ -164,7 +193,7 @@ def lost_checks(before, after, tree):
     """
     was, now = started(before), started(after)
     branches = branch_names([trigger for side in (was, now) for triggered in side[3].values() for trigger in triggered])
-    known = {}
+    known, compared = {}, {}
 
     def reached(trigger):
         # 一个工作流里有几十项检查，触发条件只算一次
@@ -172,6 +201,12 @@ def lost_checks(before, after, tree):
         if key not in known:
             known[key] = reach(trigger, tree, branches)
         return known[key]
+
+    def fewer(old, new):
+        key = repr((old, new))
+        if key not in compared:
+            compared[key] = narrowed(old, new, reached)
+        return compared[key]
 
     def held(name, where):
         # 不带模块的任务名会在所有模块里跑
@@ -181,7 +216,7 @@ def lost_checks(before, after, tree):
     for name, path in sorted({**was[2], **was[1], **was[0]}.items()):
         if name in was[0] and held(name, now[0]):
             still = now[3].get(name, []) + now[3].get(name.rsplit(":", 1)[-1], [])
-            for problem in narrowed(was[3][name], still, reached):
+            for problem in fewer(was[3][name], still):
                 less[(held(name, now[0]), problem)].append(name)
             continue
         if held(name, now[0]) or name not in was[0] and held(name, now[1]) or name not in {**was[0], **was[1]} and held(name, now[2]):

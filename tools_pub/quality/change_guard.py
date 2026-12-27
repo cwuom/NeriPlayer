@@ -109,7 +109,7 @@ class Repository:
             self.changes.append((None if status in "AC" else old, None if status == "D" else new))
         self.load([(commit, path) for change in self.changes for commit, path in zip((base, head), change)
                    if path and READ.search(path)])
-        self.trees, self.head_files = {}, None
+        self.trees, self.shipped = {}, {}
 
     def git(self, *arguments):
         return subprocess.run(["git", "-C", str(self.root), *arguments], check=True, capture_output=True,
@@ -165,13 +165,7 @@ class Repository:
     def moved_sources(self):
         """Return {old: new} below the source root for shipped files that this change renamed."""
         return {old.split("/src/main/", 1)[1].split("/", 1)[-1]: new.split("/src/main/", 1)[1].split("/", 1)[-1]
-                for old, new in self.changes if old and new and "/src/main/" in old and "/src/main/" in new}
-
-    def renamed_source(self, suffix):
-        for old, new in self.changes:
-            if old and new and old != new and old.endswith("/" + suffix):
-                return new.split("/src/main/", 1)[-1].split("/", 1)[-1]
-        return None
+                for old, new in self.changes if old and new and old != new and "/src/main/" in old and "/src/main/" in new}
 
     def tree(self, commit=None):
         """All files of a commit, the new one by default."""
@@ -180,11 +174,12 @@ class Repository:
             self.trees[commit] = [name for name in self.git("ls-tree", "-r", "--name-only", "-z", commit).split("\0") if name]
         return self.trees[commit]
 
-    def sources(self):
-        """Shipped files of the new commit, each with its path below the source root."""
-        if self.head_files is None:
-            self.head_files = {name.split("/src/main/", 1)[1].split("/", 1)[-1]: name for name in self.tree() if "/src/main/" in name}
-        return self.head_files
+    def sources(self, commit=None):
+        """Shipped files of a commit, each with its path below the source root; the new commit by default."""
+        commit = commit or self.head
+        if commit not in self.shipped:
+            self.shipped[commit] = {name.split("/src/main/", 1)[1].split("/", 1)[-1]: name for name in self.tree(commit) if "/src/main/" in name}
+        return self.shipped[commit]
 
     def touched(self, suffix):
         return any(path and path.endswith("/" + suffix) for change in self.changes for path in change)
@@ -201,7 +196,7 @@ def settings(repository):
     found = [Finding("relaxed-setting", path, 0, problem, decide) for path, problem, decide in relaxed_config(
         changed, before, after, lambda directory: repository.folder(repository.base, directory),
         lambda directory: repository.folder(repository.head, directory), repository.head_source,
-        repository.renamed_source, repository.sources, repository.touched)]
+        repository.moved_sources(), lambda: repository.sources(repository.base), repository.sources, repository.touched)]
     for old, new in repository.changes:
         if new and not new.startswith(QUALITY):
             found += [Finding("relaxed-build", new, line, problem, decide)
