@@ -98,9 +98,8 @@ internal fun diffLocalLibrary(
     val moves = mutableListOf<LocalLibraryMove>()
     val modified = LinkedHashMap<String, SongItem>()
     val successors = HashSet<String>()
-    val left = scannedSongs.mapNotNullTo(HashSet()) { song ->
-        pathLeftBy(song, baseline, observed, entriesByContent).takeIf { localLibraryFilePath(song) !in entriesByPath }
-    }
+    val relocated = relocatedEntries(baseline, observed, scannedSongs, entriesByContent)
+    val left = relocated.values.mapNotNullTo(HashSet(), ::localLibraryFilePath)
     scannedSongs.distinctBy(::localLibraryFileKey).forEach { song ->
         val key = localLibraryFileKey(song) ?: return@forEach
         val path = localLibraryFilePath(song)
@@ -108,6 +107,7 @@ internal fun diffLocalLibrary(
         val entryAtPath = path?.let(entriesByPath::get)
         val entryByContent = localLibraryContentReference(song)?.let(entriesByContent::get)
         when {
+            key in relocated -> moves += LocalLibraryMove(entry = relocated.getValue(key), scanned = song)
             path in left -> successors += libraryKeysOf(song)
             entryAtPath != null || entryByContent.isSameFileAs(path) -> {
                 val observedAt = libraryKeysOf(song).firstNotNullOfOrNull(observed::get)
@@ -116,7 +116,7 @@ internal fun diffLocalLibrary(
                 }
             }
             key in baseline -> Unit
-            entryByContent != null && localLibraryFilePath(entryByContent).let { it in observed && it !in left } -> additions += song
+            entryByContent != null && localLibraryFilePath(entryByContent) in observed -> additions += song
             entryByContent != null -> moves += LocalLibraryMove(entry = entryByContent, scanned = song)
             baseline.hasUnchangedContentOf(song, observed[key]) -> Unit
             else -> additions += song
@@ -126,20 +126,24 @@ internal fun diffLocalLibrary(
 }
 
 /**
- * [song] 带着原来的编号从别处搬来、旧路径又换成了别的文件时，返回那个旧路径。
+ * 旧路径已经换成别的文件时，找出带着原来的编号搬走的条目，以新位置的文件键索引。
  *
- * 编号重新分配时旧路径上还是原来的文件，修改时间不变；搬走的文件则把修改时间带到了新路径。
+ * 编号重新分配时文件都没动，旧路径的修改时间不变；搬走的文件则把修改时间带到了新路径。
  */
-private fun pathLeftBy(
-    song: SongItem,
+private fun relocatedEntries(
     baseline: LocalLibraryFiles,
     observed: LocalLibraryFiles,
+    scannedSongs: List<SongItem>,
     entriesByContent: Map<String, SongItem>
-): String? {
-    val key = localLibraryFileKey(song)?.takeIf { it !in baseline } ?: return null
-    val old = localLibraryContentReference(song)?.let(entriesByContent::get)?.let(::localLibraryFilePath) ?: return null
-    val recordedAt = baseline[old] ?: return null
-    return old.takeIf { isModified(recordedAt, observed[old]) && observed[key] == recordedAt }
+): Map<String, SongItem> = buildMap {
+    for (song in scannedSongs) {
+        val key = localLibraryFileKey(song) ?: continue
+        val entry = localLibraryContentReference(song)?.let(entriesByContent::get) ?: continue
+        val old = localLibraryFilePath(entry)?.takeIf { it != key } ?: continue
+        val recordedAt = baseline[old]?.takeIf { it > 0L } ?: continue
+        val arrived = observed[key] == recordedAt && baseline[key] != recordedAt
+        if (arrived && (old !in observed || isModified(recordedAt, observed[old]))) put(key, entry)
+    }
 }
 
 /** 移动或改名后沿用条目上的自定义信息，扫描结果只带文件自身的标签 */

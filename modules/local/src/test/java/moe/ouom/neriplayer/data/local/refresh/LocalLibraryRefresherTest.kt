@@ -473,6 +473,26 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `two files that swap names keep their own edits`() = runTest {
+        val first = fileSong("$MUSIC/01.mp3", mediaUri = mediaStoreUri(1), modifiedAtMs = 1_000_000L).copy(customName = "first")
+        val second = fileSong("$MUSIC/02.mp3", mediaUri = mediaStoreUri(2), modifiedAtMs = 2_000_000L).copy(customName = "second")
+        onDisk[null] = mutableListOf(first, second)
+        scanAndImport(first, second)
+        onDisk[null] = mutableListOf(
+            fileSong("$MUSIC/01.mp3", mediaUri = mediaStoreUri(2), modifiedAtMs = 2_000_000L),
+            fileSong("$MUSIC/02.mp3", mediaUri = mediaStoreUri(1), modifiedAtMs = 1_000_000L)
+        )
+
+        assertEquals(LocalLibraryRefreshResult(updated = 2), refresher.refresh())
+        val entries = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs
+        assertEquals(
+            mapOf("first" to ("$MUSIC/02.mp3" to mediaStoreUri(1)), "second" to ("$MUSIC/01.mp3" to mediaStoreUri(2))),
+            entries.associate { it.customName to (it.localFilePath to it.mediaUri) }
+        )
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+    }
+
+    @Test
     fun `retagged files are read again once`() = runTest {
         scanAndImport(put("a"))
         onDisk.getValue(null).clear()

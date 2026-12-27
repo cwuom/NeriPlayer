@@ -56,6 +56,24 @@ class LocalLibraryDiffTest {
     }
 
     @Test
+    fun `files renamed onto each other keep their own entries`() {
+        val first = fileSong("$MUSIC/01.mp3", mediaUri = mediaStoreUri(1), modifiedAtMs = 1_000_000L)
+        val second = fileSong("$MUSIC/02.mp3", mediaUri = mediaStoreUri(2), modifiedAtMs = 2_000_000L)
+        val entries = listOf(first, second)
+        val firstNow = fileSong("$MUSIC/02.mp3", mediaUri = mediaStoreUri(1), modifiedAtMs = 1_000_000L)
+
+        for (place in listOf("01", "03")) {
+            val secondNow = fileSong("$MUSIC/$place.mp3", mediaUri = mediaStoreUri(2), modifiedAtMs = 2_000_000L)
+            val changes = diff(entries, listOf(firstNow, secondNow), entries)
+            assertEquals(listOf(LocalLibraryMove(first, firstNow), LocalLibraryMove(second, secondNow)), changes.moves)
+            assertTrue(changes.additions.isEmpty() && changes.modified.isEmpty() && changes.successors.isEmpty())
+        }
+        // 两个文件都没动、只有编号对调时，条目留在原来的路径
+        val renumbered = listOf(first.copy(mediaUri = mediaStoreUri(2)), second.copy(mediaUri = mediaStoreUri(1)))
+        assertTrue(diff(entries, renumbered, entries).moves.isEmpty())
+    }
+
+    @Test
     fun `only references taken over by another file are replaced`() {
         val lost = fileSong("$MUSIC/lost.mp3", mediaUri = mediaStoreUri(1))
         val taken = fileSong("$MUSIC/taken.mp3", mediaUri = mediaStoreUri(2))
