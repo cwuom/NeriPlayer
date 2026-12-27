@@ -167,6 +167,24 @@ struct VocalMixTests {
         #expect(try #require(feed.takeProbe()).frame >= Int64(new))
     }
 
+    /// 跳转完成了，新地方的声音还没来，人声也还没算好。旧地方对不上的结果这时才到，照样要等人声
+    @Test func aLateMismatchDoesNotStopTheWaiting() throws {
+        let scratch = Scratch(), folder = scratch.folder
+        defer { withExtendedLifetime(scratch) {} }
+        let target = VocalTarget(), feed = VocalFeed(target: target)
+        target.set(.init(enabled: true, vocal: 0, accompaniment: 1))
+        feed.attach(try store(in: folder, through: 0))
+        feed.prepare(sampleRate: Double(Self.rate), maxFrames: 1_024)
+        play(feed, from: 0, count: 8_192)
+        feed.pin(9_000)
+        play(feed, from: 8_192, count: 8_192)
+        let old = try #require(feed.takeProbe())
+        #expect(feed.lacks(9_000, seconds: 1))
+        feed.land()
+        feed.settle(.lost, turn: old.turn)
+        #expect(!feed.isLostNow && feed.lacks(9_000, seconds: 1))
+    }
+
     /// 音频线程不停地跳，分离线程同时来拿。拿到的每一段都要是它说的那个位置的，跳完以后也还取得到
     @Test func probesAreNeverMixedUp() async throws {
         let target = VocalTarget(), feed = VocalFeed(target: target)
@@ -217,6 +235,7 @@ struct VocalMixTests {
             #expect(isOriginal(Array(play(feed, from: from, count: 8_192).suffix(4_096)), from: from + 4_096))
         }
         #expect(feed.hasGivenUp && feed.takeProbe() == nil)
+        #expect(VocalWorker.Phase.blocked(.mismatch).allowsWaiting && !VocalWorker.Phase.blocked(.format).allowsWaiting && VocalWorker.Phase.preparing.allowsWaiting)
         feed.pin(1_000)
         #expect(!feed.hasGivenUp && !feed.isLostNow)
         play(feed, from: Self.rate, count: 8_192)

@@ -21,7 +21,12 @@ nonisolated final class VocalWorker: @unchecked Sendable {
 
     enum Blocker: Sendable { case format, load, storage, hot, mismatch }
 
-    enum Phase: Equatable, Sendable { case off, preparing, active, catchingUp, blocked(Blocker) }
+    enum Phase: Equatable, Sendable {
+        case off, preparing, active, catchingUp, blocked(Blocker)
+
+        /// 开始放之前还要不要等人声。对不齐说的只是现在这里，跳到别处照样要等
+        var allowsWaiting: Bool { if case .blocked(let blocker) = self { blocker == .mismatch } else { true } }
+    }
 
     struct Report: Equatable, Sendable {
         var phase = Phase.off
@@ -174,6 +179,8 @@ nonisolated final class VocalWorker: @unchecked Sendable {
             try open(session, desk)
             guard let store = session.store else { return rest(desk.isPlaying ? 0.2 : 2) }
             try align(session, turn: desk.turn)
+            // 后面可能要等很久的下载。对不齐了，或者已经跳走不算数了，都先告诉界面
+            if current.feed.hasGivenUp || reported.phase == .blocked(.mismatch) { publish(session, desk) }
             let now = current.feed.positionMs
             if ProcessInfo.processInfo.thermalState == .critical { return rest(3) }
             let canCompute = model.files.chip == .neural || desk.isForeground

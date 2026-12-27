@@ -64,7 +64,7 @@ nonisolated final class VocalFeed: @unchecked Sendable {
     private let pinnedMs = Atomic<Int64>(-1)
     private let tapRate = Atomic<Int64>(0)
     private let stage = Atomic<Int>(mark(0, ProbeStage.wanted))
-    /// 换过几次地方：要求跳转、声音真的跳了、换了人声文件，都要重新核对
+    /// 换过几次地方：要求跳转、跳转完成、声音真的跳了、换了人声文件，都要重新核对
     private let turns = Atomic<Int>(0)
 
     // 下面这些只在音频线程上用；探针的内容在交接之后归分离线程
@@ -159,6 +159,8 @@ nonisolated final class VocalFeed: @unchecked Sendable {
     func land() {
         let pinned = pinnedMs.exchange(-1, ordering: .relaxed)
         if pinned >= 0 { playheadMs.store(pinned, ordering: .relaxed) }
+        // 在这之前听到的都是原来那里的
+        turns.wrappingAdd(1, ordering: .relaxed)
     }
 
     /// 音频线程实际用的采样率，还没开始放时是 0
