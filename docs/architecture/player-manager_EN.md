@@ -53,7 +53,7 @@ State, and the behavior that only concerns that state, lives in owner classes: t
 | `currentSongFavorites` / `localMetadataBaseline` | `CurrentSongFavorites` / `LocalMetadataBaseline` | Current-track favorites and playlist actions, preservation of original local metadata |
 | `usbRoutePlayerSnapshots` / `lateLongFormResume` / `platformPlayHistoryObserver` | `UsbRoutePlayerSnapshots` / `LateLongFormResume` / `PlatformPlayHistoryObserver` | USB playback snapshots, late resume for long audio, and platform play history reporting |
 | `statePersistence` | `PlayerStatePersistence` | Playback snapshots, debounced and immediate writes, queue restoration, cold-start resume and local source validation |
-| `queueCommands` | `PlaybackQueueCommands` | Queue display snapshots, inserts, moves, removals, and remote queue updates |
+| `queueCommands` | `PlaybackQueueCommands` | Queue display snapshots, single and batch inserts, moves, removals, and remote queue updates |
 | `mutations` / `metadataPublication` | `SongMetadataMutations` / `SongMetadataPublication` | Serialize metadata commits and publish to the queue, current song, and repositories |
 | `customMetadata` / `localAssets` | `SongCustomMetadata` / `LocalSongAssetWriter` | Manual metadata edits, and local tag, artwork, and lyric embedding |
 | `lyricPersistence` | `SongLyricPersistence` | Lyric and translation edits, sidecar writes, and committed lyric overrides |

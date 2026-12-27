@@ -87,7 +87,7 @@ class PlaylistModernDetailFrameTest {
                                 false, headerFocus, { headerFocus = it }, dockedFocus, { dockedFocus = it }
                             ),
                             listState = rememberLazyListState(), snackbarHostState = remember { SnackbarHostState() },
-                            onBack = {}, selectionCount = if (selected) 1 else null,
+                            onBack = {}, selectionCount = if (selected) 1 else null, selectedSongs = { listOf(local) },
                             onExitSelection = { selected = false }, onLocatePlaying = null,
                             playbackActions = {
                                 PlaylistModernPlaybackActions(

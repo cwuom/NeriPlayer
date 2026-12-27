@@ -421,6 +421,7 @@ fun NeteaseCloudScreen(
                     snackbarHostState = snackbarHostState,
                     onBack = onBack,
                     selectionCount = if (selectionMode) selectedIds.size else null,
+                    selectedSongs = { selectedSongs },
                     onExitSelection = { exitSelection() },
                     onLocatePlaying = if (playingIndex >= 0) {
                         {

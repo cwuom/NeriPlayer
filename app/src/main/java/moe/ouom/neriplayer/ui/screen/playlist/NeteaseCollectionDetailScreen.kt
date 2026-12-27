@@ -121,6 +121,8 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
@@ -442,7 +444,7 @@ fun DetailScreen(
         enter = fadeIn() + slideInVertically { it / 6 },
         exit = fadeOut() + slideOutVertically { it / 6 }
     ) {
-        Box(modifier = Modifier.fillMaxSize()) {
+        SelectionTrayHost(selectionMode, { tracks.filter { it.id in selectedIds } }, ::exitSelection, Modifier.fillMaxSize()) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = Color.Transparent
@@ -731,9 +733,7 @@ fun DetailScreen(
                             ) {
                             LazyColumn(
                                 state = listState,
-                                contentPadding = PaddingValues(
-                                    bottom = 24.dp + miniPlayerHeight
-                                ),
+                                contentPadding = PaddingValues(bottom = 24.dp + miniPlayerHeight).aboveSelectionTray(listState),
                                 modifier = Modifier.fillMaxSize()
                             ) {
                                 item {

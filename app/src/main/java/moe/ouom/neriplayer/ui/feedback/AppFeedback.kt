@@ -40,6 +40,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import moe.ouom.neriplayer.ui.component.control.TextButton
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -511,7 +512,7 @@ fun NeriSnackbarHost(
     }
     SnackbarHost(
         hostState = hostState,
-        modifier = hostModifier.takesSnackbarRoom(),
+        modifier = hostModifier.aboveSelectionTray().takesSnackbarRoom(),
         snackbar = ::NeriSnackbar
     )
 }

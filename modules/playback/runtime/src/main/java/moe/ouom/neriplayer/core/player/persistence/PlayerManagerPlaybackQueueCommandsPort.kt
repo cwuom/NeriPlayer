@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.persistence
 
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
@@ -14,11 +15,18 @@ internal object PlayerManagerPlaybackQueueCommandsPort : PlaybackQueueCommandsPo
     override fun playPlaylist(list: List<SongItem>, startIndex: Int, commandSource: PlaybackCommandSource) =
         PlayerManager.playPlaylist(list, startIndex, commandSource)
 
+    override fun startQueue(songs: List<SongItem>): Boolean =
+        PlayerManager.playbackStartCommands.playPlaylistImpl(songs.withSavedInfo(), startIndex = 0, keepOrder = true)
+
     override fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean =
         PlayerManager.shouldBlockLocalRoomControl(commandSource)
 
     override fun shouldBlockLocalSongSwitch(song: SongItem, commandSource: PlaybackCommandSource): Boolean =
         PlayerManager.shouldBlockLocalSongSwitch(song, commandSource)
+
+    override fun isListenTogetherActive(): Boolean = PlayerManager.isListenTogetherActive()
+
+    override fun isLocalSong(song: SongItem): Boolean = PlayerManager.isLocalSong(song)
 
     override fun requestUsbExclusiveLoudPlaybackConfirmation(commandSource: PlaybackCommandSource, bypassWarning: Boolean, continuePlayback: () -> Unit): Boolean =
         PlayerManager.requestUsbExclusiveLoudPlaybackConfirmation(commandSource, bypassWarning, continuePlayback)

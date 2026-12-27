@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_queue_next">Riproduci dopo</string>
+    <string name="selection_queue_end">Aggiungi alla coda</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="one">%d brano verrà riprodotto dopo</item>
+        <item quantity="other">%d brani verranno riprodotti dopo</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="one">%d brano aggiunto alla coda</item>
+        <item quantity="other">%d brani aggiunti alla coda</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="one">%d brano non aggiunto alla stanza</item>
+        <item quantity="other">%d brani non aggiunti alla stanza</item>
+    </plurals>
+</resources>

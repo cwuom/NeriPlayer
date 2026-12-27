@@ -283,6 +283,7 @@ fun NeteaseHomeSongListScreen(
         snackbarHostState = snackbarHostState,
         onBack = ::back,
         selectionCount = selectedIds.size.takeIf { selectionMode },
+        selectedSongs = { songs.filter { it.id in selectedIds } },
         onExitSelection = ::exitSelection,
         onLocatePlaying = null,
         normalActions = {

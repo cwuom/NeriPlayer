@@ -195,6 +195,7 @@ internal fun LocalSongCollectionScreen(
         listState = listState, listModifier = Modifier.localPlaylistReorderable(ordering.reorderState),
         snackbarHostState = snackbar, onBack = ::back,
         selectionCount = if (selectionMode) selectedKeys.size else null,
+        selectedSongs = { collection.selectedSongs(selectedKeys) },
         onExitSelection = ::exitSelection,
         onLocatePlaying = if (playingRow >= 0) {
             { scope.launch { listState.animateScrollToItem(playingRow + COLLECTION_LEADING_ITEMS) } }

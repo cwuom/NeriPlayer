@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_queue_next">Als Nächstes</string>
+    <string name="selection_queue_end">Zur Warteschlange</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="one">%d Titel wird als Nächstes gespielt</item>
+        <item quantity="other">%d Titel werden als Nächstes gespielt</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="one">%d Titel zur Warteschlange hinzugefügt</item>
+        <item quantity="other">%d Titel zur Warteschlange hinzugefügt</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="one">%d Titel nicht in den Raum übernommen</item>
+        <item quantity="other">%d Titel nicht in den Raum übernommen</item>
+    </plurals>
+</resources>

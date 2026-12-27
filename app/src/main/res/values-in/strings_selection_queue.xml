@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_queue_next">Putar berikutnya</string>
+    <string name="selection_queue_end">Tambah ke antrean</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="other">%d lagu akan diputar berikutnya</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="other">%d lagu ditambahkan ke antrean</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="other">%d lagu gagal ditambahkan ke ruang</item>
+    </plurals>
+</resources>

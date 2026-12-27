@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.ui.screen.playlist
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import moe.ouom.neriplayer.ui.component.control.Checkbox
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -18,6 +21,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -43,8 +47,12 @@ import moe.ouom.neriplayer.data.model.bilibili.video.VideoPage
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliBvidOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliCidOrNull
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
+import moe.ouom.neriplayer.ui.component.playlist.selection.queueSelectedSongsFromSheet
 import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 
 internal fun SongItem.biliPartsPickerBvidOrNull(): String? =
     if (biliCidOrNull() == null && !isLocalSong()) biliBvidOrNull() else null
@@ -121,6 +129,22 @@ internal fun LocalPlaylistBiliPartsPicker(
     }
 }
 
+/** 能多选分 P 的面板内容，选中后托盘停在面板的底边 */
+@Composable
+internal fun BiliVideoPartsSelection(
+    selecting: Boolean,
+    songs: () -> List<SongItem>,
+    onQueued: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    // 面板里没有迷你播放器，外面那个的高度不算
+    CompositionLocalProvider(LocalMiniPlayerHeight provides 0.dp) {
+        SelectionTrayHost(selecting, songs, onQueued, queue = ::queueSelectedSongsFromSheet) {
+            Column(Modifier.bottomSheetScrollGuard().padding(bottom = 12.dp), content = content)
+        }
+    }
+}
+
 @Composable
 internal fun BiliVideoPartsTitle(title: String) {
     Text(
@@ -140,7 +164,8 @@ internal fun BiliVideoPartsList(
     onTogglePart: (Int) -> Unit = {},
     onLongPressPart: ((Int) -> Unit)? = null
 ) {
-    LazyColumn {
+    val listState = rememberLazyListState()
+    LazyColumn(state = listState, contentPadding = PaddingValues().aboveSelectionTray(listState)) {
         itemsIndexed(pages, key = { _, page -> page.page }) { index, page ->
             Row(
                 modifier = Modifier

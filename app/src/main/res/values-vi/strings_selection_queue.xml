@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_queue_next">Phát tiếp theo</string>
+    <string name="selection_queue_end">Thêm vào hàng đợi</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="other">%d bài hát sẽ phát tiếp theo</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="other">Đã thêm %d bài hát vào hàng đợi</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="other">Không thể thêm %d bài hát vào phòng</item>
+    </plurals>
+</resources>

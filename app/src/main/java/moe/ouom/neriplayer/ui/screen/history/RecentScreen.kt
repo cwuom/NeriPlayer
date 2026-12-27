@@ -24,6 +24,8 @@ package moe.ouom.neriplayer.ui.screen.history
  */
 
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
@@ -243,7 +245,7 @@ fun RecentScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var pendingDeleteSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    SelectionTrayHost(selectionMode, { displayedSongs.filter { it.stableKey() in selectedKeys } }, ::exitSelection, Modifier.fillMaxSize()) {
         Scaffold(
             contentWindowInsets = NavigationHostPageContentWindowInsets,
             containerColor = Color.Transparent,
@@ -317,7 +319,7 @@ fun RecentScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(bottom = 16.dp + mini)
+                    contentPadding = PaddingValues(bottom = 16.dp + mini).aboveSelectionTray(listState)
                 ) {
                     itemsIndexed(
                         items = displayed.rows,

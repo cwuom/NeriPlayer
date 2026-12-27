@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -26,6 +28,7 @@ import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -39,9 +42,17 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.navigation.Destinations
+import moe.ouom.neriplayer.ui.component.playlist.selection.LocalRaisedSelectionTrays
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayGap
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHeight
+import moe.ouom.neriplayer.ui.feedback.NeriSnackbarTestTag
 import moe.ouom.neriplayer.ui.navigation.AppBottomBarPresentation
 import moe.ouom.neriplayer.ui.navigation.AppDragBounds
 import moe.ouom.neriplayer.ui.navigation.AppMiniPlayerPresentation
@@ -83,6 +94,8 @@ class AppNavigationScaffoldComposeTest {
     private var observedMiniPlayerBounds: Rect? = null
     private var observedDensity = 1f
     private var expandRequests = 0
+    private val snackbars = SnackbarHostState()
+    private val trayRise = mutableFloatStateOf(0f)
     private val barFrames = mutableListOf<BarFrame>()
 
     @Test
@@ -163,6 +176,29 @@ class AppNavigationScaffoldComposeTest {
         composeRule.runOnIdle {
             assertEquals(listOf(Destinations.Library.route, Destinations.Home.route), selectedRoutes)
         }
+    }
+
+    @Test
+    fun appNoticesStayAboveARaisedSelectionTrayUnlessThePlayerCoversIt() {
+        showScaffold(UiStyle.Material, hasSong = true)
+        composeRule.runOnIdle {
+            CoroutineScope(Dispatchers.Main).launch(start = CoroutineStart.UNDISPATCHED) {
+                snackbars.showSnackbar("notice", duration = SnackbarDuration.Indefinite)
+            }
+        }
+        fun noticeBottom(): Dp {
+            composeRule.waitForIdle()
+            return composeRule.onNodeWithTag(NeriSnackbarTestTag).getUnclippedBoundsInRoot().bottom
+        }
+        val resting = noticeBottom()
+
+        composeRule.runOnIdle { trayRise.floatValue = 1f }
+        assertEquals((resting - SelectionTrayHeight - SelectionTrayGap).value, noticeBottom().value, 0.5f)
+
+        composeRule.runOnIdle { showNowPlaying = true }
+        val overPlayer = noticeBottom()
+        composeRule.runOnIdle { trayRise.floatValue = 0f }
+        assertEquals("the tray is under the player page", noticeBottom(), overPlayer)
     }
 
     @Test
@@ -332,10 +368,11 @@ class AppNavigationScaffoldComposeTest {
                             null, null, "ime-fixture", "ime-fixture", false
                         ) },
                         baseBlurRequested = baseBlurRequested,
-                        snackbarHostState = remember { SnackbarHostState() },
+                        snackbarHostState = snackbars,
                         onMainTabSelected = selectedRoutes::add,
                         onExpandNowPlaying = { expandRequests++ }
                     ) { layoutInsets ->
+                        LocalRaisedSelectionTrays.current.Register(trayRise)
                         val miniPlayerHeight = LocalMiniPlayerHeight.current
                         val (miniPlayerBounds, tabBarBounds) = LocalAppDragBounds.current.value
                         val density = LocalDensity.current.density

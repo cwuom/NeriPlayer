@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_queue_next">Играть далее</string>
+    <string name="selection_queue_end">В очередь</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="one">%d трек прозвучит следующим</item>
+        <item quantity="few">%d трека прозвучат следующими</item>
+        <item quantity="many">%d треков прозвучат следующими</item>
+        <item quantity="other">%d трека прозвучат следующими</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="one">%d трек добавлен в очередь</item>
+        <item quantity="few">%d трека добавлены в очередь</item>
+        <item quantity="many">%d треков добавлены в очередь</item>
+        <item quantity="other">%d трека добавлены в очередь</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="one">%d трек не добавлен в комнату</item>
+        <item quantity="few">%d трека не добавлены в комнату</item>
+        <item quantity="many">%d треков не добавлены в комнату</item>
+        <item quantity="other">%d трека не добавлены в комнату</item>
+    </plurals>
+</resources>

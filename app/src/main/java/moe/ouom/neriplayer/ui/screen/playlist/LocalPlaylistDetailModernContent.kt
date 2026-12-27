@@ -309,6 +309,7 @@ internal fun LocalPlaylistDetailModernContent(
             snackbarHostState = snackbarHostState,
             onBack = onBack,
             selectionCount = if (selectionMode) selectedKeysState.value.size else null,
+            selectedSongs = { selectedSongsForAction },
             onExitSelection = { exitSelectionMode() },
             onLocatePlaying = if (currentIndexInDisplay >= 0) {
                 {

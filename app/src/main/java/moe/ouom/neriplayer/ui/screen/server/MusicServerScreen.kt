@@ -33,6 +33,8 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
@@ -165,7 +167,7 @@ fun MusicServerScreen(
             PlayerManager.playPlaylist(songs, index)
         }
     }
-    Box(modifier.fillMaxSize()) {
+    SelectionTrayHost(selectionMode, { selectedSongs }, ::exitSelection, modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize()) {
             if (selectionMode) {
                 Surface(
@@ -191,7 +193,7 @@ fun MusicServerScreen(
                 contentPadding = PaddingValues(
                     start = horizontalPadding, end = horizontalPadding, top = 12.dp,
                     bottom = bottomPadding + NeriDesign.tokens.sectionSpacing
-                )
+                ).aboveSelectionTray(listState)
             ) {
                 if (showTitle && !selectionMode) item(key = "browser-header") {
                     ServerBrowserHeader(

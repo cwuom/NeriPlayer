@@ -35,6 +35,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.foundation.shape.CircleShape
+import moe.ouom.neriplayer.ui.screen.playlist.BiliVideoPartsList
+import moe.ouom.neriplayer.ui.screen.playlist.BiliVideoPartsSelection
+import moe.ouom.neriplayer.ui.screen.playlist.BiliVideoPartsTitle
 import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
@@ -53,7 +56,6 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -94,7 +96,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.MusicNote
-import moe.ouom.neriplayer.ui.component.control.Checkbox
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -182,7 +183,6 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
-import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.data.model.SongItem
@@ -601,6 +601,19 @@ fun ExploreScreen(
     fun exitPartsSelection() {
         partsSelectionMode = false
         selectedParts = emptySet()
+    }
+
+    fun selectedPartSongs(): List<SongItem> = partsInfo?.let { info ->
+        info.pages.filter { it.page in selectedParts }.map { page -> vm.toSongItem(page, info, clickedSongCoverUrl) }
+    }.orEmpty()
+
+    fun hidePartsSheet(then: () -> Unit = {}) {
+        scope.launch { partsSheetState.hide() }.invokeOnCompletion {
+            if (!partsSheetState.isVisible) {
+                showPartsSheet = false
+                then()
+            }
+        }
     }
 
     ExploreSearchPagerEffect(pagerState, orderedSearchSources, ui.selectedSearchSource, vm::setSearchSource)
@@ -1222,10 +1235,10 @@ fun ExploreScreen(
             sheetState = partsSheetState,
             sheetGesturesEnabled = false
         ) {
-            Column(
-                Modifier
-                    .bottomSheetScrollGuard()
-                    .padding(bottom = 12.dp)
+            BiliVideoPartsSelection(
+                selecting = partsSelectionMode,
+                songs = ::selectedPartSongs,
+                onQueued = { exitPartsSelection(); hidePartsSheet() }
             ) {
                 AnimatedVisibility(visible = partsSelectionMode) {
                     val allSelected = selectedParts.size == currentPartsInfo.pages.size
@@ -1259,14 +1272,7 @@ fun ExploreScreen(
                             }
                             HapticIconButton(
                                 onClick = {
-                                    if (selectedParts.isNotEmpty()) {
-                                        scope.launch { partsSheetState.hide() }.invokeOnCompletion {
-                                            if (!partsSheetState.isVisible) {
-                                                showPartsSheet = false
-                                                showExportSheet = true
-                                            }
-                                        }
-                                    }
+                                    if (selectedParts.isNotEmpty()) hidePartsSheet { showExportSheet = true }
                                 },
                                 enabled = selectedParts.isNotEmpty()
                             ) {
@@ -1278,73 +1284,27 @@ fun ExploreScreen(
                 }
 
                 AnimatedVisibility(visible = !partsSelectionMode) {
-                    Text(
-                        text = currentPartsInfo.title,
-                        style = MaterialTheme.typography.titleMedium,
-                        modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    BiliVideoPartsTitle(currentPartsInfo.title)
                 }
                 HorizontalDivider()
 
-                LazyColumn {
-                    itemsIndexed(currentPartsInfo.pages, key = { _, page -> page.page }) { index, page ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .combinedClickable(
-                                    onClick = {
-                                        if (partsSelectionMode) {
-                                            selectedParts = if (selectedParts.contains(page.page)) {
-                                                selectedParts - page.page
-                                            } else {
-                                                selectedParts + page.page
-                                            }
-                                        } else {
-                                            onPlayParts(currentPartsInfo, index, clickedSongCoverUrl)
-                                            scope.launch { partsSheetState.hide() }.invokeOnCompletion {
-                                                if (!partsSheetState.isVisible) showPartsSheet = false
-                                            }
-                                        }
-                                    },
-                                    onLongClick = {
-                                        if (!partsSelectionMode) {
-                                            partsSelectionMode = true
-                                            selectedParts = setOf(page.page)
-                                        }
-                                    }
-                                )
-                                .padding(horizontal = 20.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            if (partsSelectionMode) {
-                                Checkbox(
-                                    checked = selectedParts.contains(page.page),
-                                    onCheckedChange = {
-                                        selectedParts = if (selectedParts.contains(page.page)) {
-                                            selectedParts - page.page
-                                        } else {
-                                            selectedParts + page.page
-                                        }
-                                    }
-                                )
-                                Spacer(Modifier.width(16.dp))
-                            }
-                            Text(
-                                text = "P${page.page}",
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.width(48.dp)
-                            )
-                            Text(
-                                text = page.part,
-                                style = MaterialTheme.typography.bodyLarge,
-                                modifier = Modifier.weight(1f)
-                            )
+                BiliVideoPartsList(
+                    pages = currentPartsInfo.pages,
+                    selectedParts = selectedParts.takeIf { partsSelectionMode },
+                    onTogglePart = { page ->
+                        selectedParts = if (page in selectedParts) selectedParts - page else selectedParts + page
+                    },
+                    onLongPressPart = { page ->
+                        if (!partsSelectionMode) {
+                            partsSelectionMode = true
+                            selectedParts = setOf(page)
                         }
+                    },
+                    onPlayPart = { index ->
+                        onPlayParts(currentPartsInfo, index, clickedSongCoverUrl)
+                        hidePartsSheet()
                     }
-                }
+                )
             }
         }
     }
@@ -1358,9 +1318,7 @@ fun ExploreScreen(
             selectedCount = selectedParts.size,
             onDismissRequest = { showExportSheet = false },
             onCreateAndExport = { name ->
-                val songs = partsInfo!!.pages
-                    .filter { selectedParts.contains(it.page) }
-                    .map { page -> vm.toSongItem(page, partsInfo!!, clickedSongCoverUrl) }
+                val songs = selectedPartSongs()
                 scope.launchLocalPlaylistMutation(
                     operation = "createPlaylistFromExplore",
                     onResult = { result ->
@@ -1377,9 +1335,7 @@ fun ExploreScreen(
                 exitPartsSelection()
             },
             onExportToPlaylist = { playlist ->
-                val songs = partsInfo!!.pages
-                    .filter { selectedParts.contains(it.page) }
-                    .map { page -> vm.toSongItem(page, partsInfo!!, clickedSongCoverUrl) }
+                val songs = selectedPartSongs()
                 scope.launchLocalPlaylistMutation(
                     operation = "exportSongsFromExplore",
                     onResult = { result ->

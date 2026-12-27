@@ -20,6 +20,72 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
         QueueInsertPlacement.END -> insertEnd(queue, song, currentSong)
     }
 
+    /**
+     * 一次放进很多首歌，顺序与 [songs] 一致。已经在队列里的歌挪到新位置，不会出现两份
+     *
+     * 正在播放的歌留在原处：把它也挪到队尾的话，中间还没播的歌会被整段跳过。没有歌需要放时返回 null
+     */
+    fun insertAll(
+        queue: PlayerQueueSnapshot,
+        songs: List<SongItem>,
+        currentSong: SongItem?,
+        placement: QueueInsertPlacement,
+    ): InsertQueueEdit? {
+        if (queue.playlist.isEmpty()) return null
+        val playingIndex = playingIndex(queue, currentSong)
+        val addition = QueueAddition(songs, queue.playlist.getOrNull(playingIndex))
+        if (addition.songs.isEmpty()) return null
+        val replaced = queue.playlist.indices.filterTo(LinkedHashSet()) {
+            it != playingIndex && addition.replaces(queue.playlist[it])
+        }
+        val kept = queue.playlist.filterIndexed { index, _ -> index !in replaced }
+        val currentIndex = playingIndex - replaced.count { it < playingIndex }
+        val insertIndex = if (placement == QueueInsertPlacement.NEXT) currentIndex + 1 else kept.size
+        val updated = kept.subList(0, insertIndex) + addition.songs + kept.subList(insertIndex, kept.size)
+        return InsertQueueEdit(
+            queue = PlayerQueueSnapshot.from(updated, currentIndex.coerceAtLeast(0)),
+            existingIndex = replaced.firstOrNull() ?: -1,
+            insertedIndex = insertIndex,
+        )
+    }
+
+    /** 队列最多 [limit] 首时放得下的那些歌，已经在队列里的只是挪动，不占新的位置 */
+    fun fitting(queue: PlayerQueueSnapshot, songs: List<SongItem>, limit: Int): List<SongItem> {
+        val known = queue.playlist.flatMapTo(HashSet(), identity::matchKeys)
+        var free = limit - queue.playlist.size
+        return songs.filter { song ->
+            val keys = identity.matchKeys(song)
+            (keys.any(known::contains) || free-- > 0).also { fits -> if (fits) known += keys }
+        }
+    }
+
+    /** 同一首歌只留第一份 */
+    fun withoutRepeats(songs: List<SongItem>): List<SongItem> = QueueAddition(songs, playing = null).songs
+
+    /** 队列里有同一首歌的多份时，以播放位置上的那份为准 */
+    private fun playingIndex(queue: PlayerQueueSnapshot, currentSong: SongItem?): Int {
+        val selected = queue.playlist.getOrNull(queue.currentIndex)
+        if (currentSong == null || (selected != null && identity.sameIdentity(selected, currentSong))) {
+            return if (selected == null) -1 else queue.currentIndex
+        }
+        val matched = queue.playlist.indexOfFirst { identity.sameIdentity(it, currentSong) }
+        return if (matched >= 0 || selected == null) matched else queue.currentIndex
+    }
+
+    /** 去掉重复和正在播放的歌以后，真正要放进队列的那些 */
+    private inner class QueueAddition(requested: List<SongItem>, playing: SongItem?) {
+        private val playingKeys = playing?.let(identity::matchKeys).orEmpty()
+        private val keys = HashSet<String>()
+        val songs = requested.filter { song ->
+            val songKeys = identity.matchKeys(song)
+            val fresh = songKeys.none { it in playingKeys || it in keys }
+            if (fresh) keys += songKeys
+            fresh
+        }
+
+        fun replaces(song: SongItem): Boolean = identity.matchKeys(song).any(keys::contains)
+    }
+
     fun replaceCurrent(queue: PlayerQueueSnapshot, song: SongItem): ReplaceCurrentQueueEdit? {
         val oldIndex = queue.currentIndex
         if (oldIndex !in queue.playlist.indices) return null

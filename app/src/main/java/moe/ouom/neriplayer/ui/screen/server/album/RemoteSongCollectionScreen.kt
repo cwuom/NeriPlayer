@@ -220,6 +220,7 @@ internal fun RemoteSongCollectionScreen(
         ),
         listState = listState, snackbarHostState = snackbar, onBack = ::back,
         selectionCount = if (selectionMode) selectedKeys.size else null,
+        selectedSongs = { albumIndex.selectedSongs(selectedKeys) },
         onExitSelection = ::exitSelection,
         onLocatePlaying = if (playingIndex >= 0) ::locatePlaying else null,
         normalActions = {

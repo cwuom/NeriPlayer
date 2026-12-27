@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Buttons of the bar that appears while songs are selected; keep them short -->
+    <string name="selection_queue_next">Play next</string>
+    <string name="selection_queue_end">Add to queue</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="one">%d song will play next</item>
+        <item quantity="other">%d songs will play next</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="one">%d song added to the queue</item>
+        <item quantity="other">%d songs added to the queue</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="one">%d song couldn\'t be added to the room</item>
+        <item quantity="other">%d songs couldn\'t be added to the room</item>
+    </plurals>
+</resources>

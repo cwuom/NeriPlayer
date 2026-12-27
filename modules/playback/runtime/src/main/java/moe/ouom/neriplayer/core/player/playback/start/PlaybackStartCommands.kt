@@ -52,6 +52,7 @@ internal class PlaybackStartCommands(
      *
      * [onStarting] 在换队列之前调用。要先确认音量时，等用户确认了才调用，没有确认就不调用
      * [continueFromMs] 表示接着听一份已有的队列：从这个位置开始，并保留给出的顺序
+     * [keepOrder] 只保留给出的顺序，开着随机播放也不打乱，从哪里开始照常
      */
     fun playPlaylistImpl(
         songs: List<SongItem>,
@@ -60,6 +61,7 @@ internal class PlaybackStartCommands(
         bypassLoudVolumeWarning: Boolean = false,
         localPlaylistId: Long? = null,
         continueFromMs: Long? = null,
+        keepOrder: Boolean = continueFromMs != null,
         onStarting: () -> Unit = {}
     ): Boolean {
         lifecycle.ensureInitialized()
@@ -86,6 +88,7 @@ internal class PlaybackStartCommands(
                         bypassLoudVolumeWarning = true,
                         localPlaylistId = localPlaylistId,
                         continueFromMs = continueFromMs,
+                        keepOrder = keepOrder,
                         onStarting = onStarting
                     )
                 }
@@ -106,7 +109,7 @@ internal class PlaybackStartCommands(
         // 必须在换队列之前：要拿旧队列判断是不是换了歌单，换了就退出心动模式
         heartbeat.onQueueReplacing(songs, commandSource)
         queueNavigation.publishShuffledCurrentSong(
-            queueSessionBindings.startPlaylist(songs, startIndex, commandSource, keepOrder = continueFromMs != null)
+            queueSessionBindings.startPlaylist(songs, startIndex, commandSource, keepOrder = keepOrder)
         )
 
         songPlaybackStart.playAtIndex(

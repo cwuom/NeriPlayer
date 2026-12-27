@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_queue_next">Sırada çal</string>
+    <string name="selection_queue_end">Kuyruğa ekle</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="one">%d şarkı sırada çalacak</item>
+        <item quantity="other">%d şarkı sırada çalacak</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="one">%d şarkı kuyruğa eklendi</item>
+        <item quantity="other">%d şarkı kuyruğa eklendi</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="one">%d şarkı odaya eklenemedi</item>
+        <item quantity="other">%d şarkı odaya eklenemedi</item>
+    </plurals>
+</resources>

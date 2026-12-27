@@ -55,7 +55,6 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -70,7 +69,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -105,13 +103,14 @@ import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayScaffold
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
-import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
@@ -338,9 +337,8 @@ fun YouTubeMusicPlaylistDetailScreen(
         )
     }
 
-    Scaffold(
-        contentWindowInsets = NavigationHostPageContentWindowInsets,
-        containerColor = Color.Transparent,
+    SelectionTrayScaffold(
+        selectionMode, { visibleTracks.filter { it.stableKey() in selectedKeys } }, ::exitSelection,
         snackbarHost = {
             NeriSnackbarHost(
                 hostState = snackbarHostState,
@@ -596,7 +594,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                     ) {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(bottom = miniPlayerHeight + 24.dp),
+                        contentPadding = PaddingValues(bottom = miniPlayerHeight + 24.dp).aboveSelectionTray(listState),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         item(key = PLAYLIST_HEADER_KEY) {

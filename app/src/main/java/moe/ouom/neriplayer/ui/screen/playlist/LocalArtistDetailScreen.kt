@@ -4,6 +4,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentPreferences
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -323,7 +325,7 @@ fun LocalArtistDetailScreen(
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
+    SelectionTrayHost(selectionMode, { selectedSongsForAction }, ::exitSelectionMode, Modifier.fillMaxSize()) {
         Scaffold(
             contentWindowInsets = NavigationHostPageContentWindowInsets,
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -635,7 +637,7 @@ internal fun LocalArtistDetailContent(
                     end = 16.dp,
                     top = 12.dp,
                     bottom = if (tabletLayout) 12.dp else 12.dp + miniPlayerHeight
-                ),
+                ).aboveSelectionTray(listState),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) {

@@ -140,6 +140,20 @@ class PlaylistSwitchHeartbeatTest {
         assertEquals(listOf(1, 42_000L, false), listOf(start[0], start[1], start.last()))
     }
 
+    @Test
+    fun `songs chosen for an empty queue keep their order in shuffle mode and a long programme goes on where it was`() = runTest {
+        val fixture = Fixture(this)
+        fixture.queue.setShuffleMode(true)
+        fixture.asksAboutVolume = true
+
+        assertFalse(fixture.commands.playPlaylistImpl(fixture.other, 0, keepOrder = true))
+        fixture.confirmed()
+
+        assertEquals(listOf(11L, 12L, 13L), fixture.queueIds())
+        assertEquals(0, fixture.queue.snapshot().currentIndex)
+        assertEquals("the remembered position may be used", true, fixture.starts.single().last())
+    }
+
     private class Fixture(private val scope: TestScope) {
         val starts = mutableListOf<List<Any?>>()
         val original = listOf(song(1L), song(2L), song(3L))

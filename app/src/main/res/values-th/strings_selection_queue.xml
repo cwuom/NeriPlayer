@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_queue_next">เล่นถัดไป</string>
+    <string name="selection_queue_end">เพิ่มในคิว</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="other">จะเล่น %d เพลงนี้ถัดไป</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="other">เพิ่ม %d เพลงในคิวแล้ว</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="other">เพิ่ม %d เพลงลงในห้องไม่ได้</item>
+    </plurals>
+</resources>

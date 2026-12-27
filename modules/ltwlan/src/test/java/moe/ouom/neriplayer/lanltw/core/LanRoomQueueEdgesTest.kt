@@ -149,6 +149,41 @@ class LanRoomQueueEdgesTest {
         assertTrue(queue.state!!.entries.isEmpty())
     }
 
+    @Test fun insertingManySongsKeepsTheirOrderAndMovesTheOnesAlreadyQueued() {
+        for ((placement, order) in mapOf("next" to listOf(1, 2, 5, 3, 6, 4), "end" to listOf(1, 2, 4, 5, 3, 6))) {
+            val queue = queue(listOf(1, 2, 3, 4), 1)
+            val before = queue.state!!
+            assertTrue(before.acceptsBatch)
+            val change = edit(queue, LanQueueEdit("INSERT", tracks = listOf(5, 3, 2, 6, 5).map(::track), placement = placement))
+            assertEquals(placement, order.map { "netease:$it" }, keys(queue))
+            assertEquals(before.revision + 1, queue.state!!.revision)
+            assertEquals(before.currentId, queue.state!!.currentId)
+            assertEquals(before.entries[2].id, queue.state!!.entries.first { it.track.stableKey == "netease:3" }.id)
+            assertFalse(change.play || change.currentChanged || change.pause)
+        }
+    }
+
+    @Test fun insertingManySongsIntoAnEmptyQueueStartsWithTheFirst() {
+        for (placement in listOf("next", "end")) {
+            val queue = queue(emptyList())
+            assertTrue(edit(queue, LanQueueEdit("INSERT", tracks = listOf(4, 5, 6).map(::track), placement = placement)).play)
+            assertEquals(listOf("netease:4", "netease:5", "netease:6"), keys(queue))
+            assertEquals("netease:4", selected(queue)?.track?.stableKey)
+        }
+    }
+
+    @Test fun manySongsAreTakenOrRefusedTogether() {
+        val full = queue((1..1999).toList())
+        val before = full.state
+        assertEquals("QUEUE_LIMIT", edit(full, LanQueueEdit("INSERT", tracks = listOf(track(2001), track(2002)), placement = "end")).error)
+        assertEquals(before, full.state)
+        assertNull(edit(full, LanQueueEdit("INSERT", tracks = listOf(track(2001), track(7)), placement = "end")).error)
+        assertEquals(2000, full.state!!.entries.size)
+        val mixed = listOf(track(1), track(2).copy(stableKey = "netease:mismatch"))
+        assertEquals("SOURCE", edit(queue(listOf(3)), LanQueueEdit("INSERT", tracks = mixed, placement = "end")).error)
+        assertEquals("INVALID", edit(queue(listOf(3)), LanQueueEdit("INSERT", tracks = listOf(track(1), track(2)), placement = "bad")).error)
+    }
+
     @Test fun invalidRequestsAreRejectedWithoutChangingConfirmedQueueOrModes() {
         val queue = queue(listOf(1, 2))
         val before = queue.state!!
