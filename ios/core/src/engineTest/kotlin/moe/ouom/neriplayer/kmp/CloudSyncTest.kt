@@ -85,6 +85,24 @@ private class Phone(name: String, now: () -> Long = { Clock.System.now().toEpoch
 }
 
 class CloudSyncTest {
+    @Test
+    fun disablingTheNextTargetDuringAutomaticSyncStillAllowsManualSync() = runTest {
+        val phone = Phone("手机")
+        val calls = mutableListOf<SyncTarget>()
+        lateinit var sync: CloudSync
+        sync = phone.automatic(this) { target ->
+            calls += target
+            if (target == SyncTarget.WEBDAV) sync.setAutomatic(SyncTarget.GITHUB, enabled = false)
+            Result.success(SyncResult(true, "ok"))
+        }
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        assertEquals(listOf(SyncTarget.WEBDAV), calls)
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(listOf(SyncTarget.WEBDAV, SyncTarget.GITHUB), calls)
+        phone.close()
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun failedTargetLeavesEditsForBackgroundSync() = runTest {

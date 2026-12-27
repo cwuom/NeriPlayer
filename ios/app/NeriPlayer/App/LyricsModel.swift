@@ -25,6 +25,7 @@ final class LyricsModel {
     private var version = 0
 
     @ObservationIgnored private let core: MusicCore
+    @ObservationIgnored private let local: LocalLibrary
     @ObservationIgnored private let player: PlayerModel
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private var loadedKey: String?
@@ -37,8 +38,9 @@ final class LyricsModel {
     /// 有模组想知道正在唱哪一行。没人看歌词时也要为它读
     @ObservationIgnored var tellsMods = false { didSet { if tellsMods { need(); tellMods() } } }
 
-    init(core: MusicCore, player: PlayerModel, settings: AppSettings) {
+    init(core: MusicCore, player: PlayerModel, settings: AppSettings, local: LocalLibrary) {
         self.core = core
+        self.local = local
         self.player = player
         self.settings = settings
         core.lyrics.setPreferences(preferences: settings.lyrics.preferences)
@@ -76,7 +78,7 @@ final class LyricsModel {
         askedName = [song.title, song.artist]
         loading = Task {
             do {
-                let embedded = await LocalLibrary.lyrics(for: song)
+                let embedded = await local.lyrics(for: song)
                 let lyrics = try await core.lyrics.load(song: song, embedded: embedded)
                 guard !Task.isCancelled else { return }
                 songOffsetMs = lyrics.offsetMs

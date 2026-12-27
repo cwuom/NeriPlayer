@@ -269,7 +269,7 @@ class PlayerController internal constructor(
     /** 系统可能先停住引擎才通知来电，是否在播放由停住前的状态决定 */
     fun beginInterruption(wasPlaying: Boolean) {
         val shouldResume = pausedByInterruption || wasPlaying
-        interruptPlayback()
+        interruptPlayback(wasPlaying)
         // 中断本身也会调用 pause，只有之后的暂停才应该取消恢复
         pausedByInterruption = shouldResume
     }
@@ -605,6 +605,7 @@ class PlayerController internal constructor(
     /** 自己的声音停下，从此队列和播放状态都由 [by] 说了算 */
     internal fun takeOver(by: PlaybackDirector) {
         if (director != null) return
+        cancelInterruptionResume()
         val position = positionMs()
         pauseNow()
         leaveCurrent()
@@ -624,6 +625,7 @@ class PlayerController internal constructor(
     /** 听众离开后回到自己原来的队列；房主接着用房间里的，停在刚才的位置 */
     internal fun giveBack(restoresQueue: Boolean) {
         val before = own ?: return
+        cancelInterruptionResume()
         val position = if (restoresQueue) before.positionMs else positionMs()
         flushListening()
         recordedKey = null
@@ -1179,9 +1181,9 @@ class PlayerController internal constructor(
         interruptPlayback()
     }
 
-    private fun interruptPlayback() {
+    private fun interruptPlayback(wasPlaying: Boolean = false) {
         if (waitsForNetwork) stopWaitingForNetwork()
-        if (current.wantsToPlay || director != null) pauseHere()
+        if (wasPlaying || current.wantsToPlay || director != null) pauseHere()
     }
 
     private fun handleFailure(song: Song, kind: ErrorKind, hadStream: Boolean) {

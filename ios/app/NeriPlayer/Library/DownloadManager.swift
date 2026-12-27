@@ -44,6 +44,7 @@ final class DownloadManager {
     @ObservationIgnored private let core: MusicCore
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let cache: StreamCache
+    @ObservationIgnored let local: LocalLibrary
     @ObservationIgnored private let transfer: any DownloadTransport
     @ObservationIgnored private let pendingFile: URL
     @ObservationIgnored private let encode: (Song) -> String
@@ -86,13 +87,15 @@ final class DownloadManager {
     nonisolated private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "downloads")
 
     init(
-        core: MusicCore, settings: AppSettings, cache: StreamCache, transfer: any DownloadTransport = DownloadTransfer(),
+        core: MusicCore, settings: AppSettings, cache: StreamCache, local: LocalLibrary,
+        transfer: any DownloadTransport = DownloadTransfer(),
         pendingFile: URL = URL.applicationSupportDirectory.appending(path: "pending-downloads.json"),
         encode: ((Song) -> String)? = nil, resolve: (@MainActor (Song, AudioQuality) async throws -> ResolvedStream)? = nil
     ) {
         self.core = core
         self.settings = settings
         self.cache = cache
+        self.local = local
         self.transfer = transfer
         self.pendingFile = pendingFile
         self.encode = encode ?? { core.encodeSong(song: $0) }
@@ -126,6 +129,12 @@ final class DownloadManager {
         } + pending
         let known = Set(pending.map(\.id))
         for (job, overCellular) in jobs where known.contains(job.key) {
+            // 旧请求可能只限制了蜂窝网络，个人热点仍然能传
+            guard let overCellular else {
+                transfer.cancel(job.key, preservingProgress: false)
+                update(job.key, .waiting)
+                continue
+            }
             active[job.key] = Attempt(id: job.attempt, overCellular: overCellular)
             // 名字已经定了，文件还没落地，别让后来的同名歌曲占了去
             names[job.key] = job.fileName
@@ -172,7 +181,10 @@ final class DownloadManager {
     private func wake(_ keys: Set<String>) -> Int {
         var count = 0
         for index in pending.indices where keys.contains(pending[index].id) {
-            pending[index].wifiOnly = false
+            if pending[index].wifiOnly {
+                pending[index].wifiOnly = false
+                checkAllowance(pending[index], woken: true)
+            }
             guard pending[index].state.isFailed else { continue }
             pending[index].state = .waiting
             renewed.remove(pending[index].id)
@@ -220,7 +232,7 @@ final class DownloadManager {
 
     func cancel(_ keys: Set<String>) {
         for key in keys {
-            transfer.cancel(key)
+            transfer.cancel(key, preservingProgress: false)
             active[key] = nil
             names[key] = nil
         }
@@ -247,8 +259,9 @@ final class DownloadManager {
     /// 本机上的音频文件：导入的本地歌曲或者已经下载好的
     func file(of song: Song) async -> URL? {
         let url: URL
-        if let path = song.relativePath, !song.isRemote {
-            url = LocalLibrary.documents.appending(path: path)
+        if !song.isRemote {
+            guard let registered = try? await local.registeredFile(for: song) else { return nil }
+            url = registered
         } else {
             guard let record = try? await core.downloads().first(where: { $0.song.key == song.key }) else { return nil }
             url = Self.folder.appending(path: record.fileName)
@@ -259,13 +272,17 @@ final class DownloadManager {
     /// 一次查一批，没有文件的不在里面
     func files(of songs: [Song]) async -> [String: SongFileWriter.Target] {
         let records = Dictionary((try? await core.downloads())?.map { ($0.song.key, $0.fileName) } ?? []) { first, _ in first }
+        let paths = (try? await local.registeredPaths(for: songs)) ?? [:]
+        let root = local.root
         // 几千首逐个问文件系统，不能占着界面
         return await Task.detached(priority: .userInitiated) {
             var found: [String: SongFileWriter.Target] = [:]
             for song in songs {
                 let url: URL
-                if let path = song.relativePath, !song.isRemote { url = LocalLibrary.documents.appending(path: path) }
-                else if let name = records[song.key] { url = Self.folder.appending(path: name) } else { continue }
+                if !song.isRemote {
+                    guard let path = paths[song.key], !path.isEmpty else { continue }
+                    url = root.appending(path: path)
+                } else if let name = records[song.key] { url = Self.folder.appending(path: name) } else { continue }
                 if FileManager.default.fileExists(atPath: url.path) { found[song.key] = .init(url: url, isDownload: song.isRemote) }
             }
             return found
@@ -301,16 +318,23 @@ final class DownloadManager {
 
     /// 改了“允许用移动网络下载”。已经交给系统的任务改不了条件，只能收回来重新提交
     func cellularAllowanceChanged() {
-        for (key, attempt) in active {
-            // 刚放开流量时先让 Wi-Fi 上的继续传，真换到流量再重新提交，不丢已经下好的部分
-            guard let submitted = attempt.overCellular, let entry = pending.first(where: { $0.id == key }),
-                  submitted != allowsCellular(entry), submitted || isOnCellular else { continue }
-            transfer.cancel(key)
-            active[key] = nil
-            names[key] = nil
-            update(key, .waiting)
+        for key in active.keys {
+            if let entry = pending.first(where: { $0.id == key }) { checkAllowance(entry) }
         }
         startNext()
+    }
+
+    private func checkAllowance(_ entry: Entry, woken: Bool = false) {
+        let key = entry.id
+        guard let submitted = active[key]?.overCellular else { return }
+        let allowed = allowsCellular(entry)
+        // 只是在设置里放开流量，先让 Wi-Fi 上的继续传。用户点过的要按手动下载重新提交
+        let withdraw = allowed ? !submitted && (isOnCellular || woken) : submitted || isOnCellular
+        guard withdraw else { return }
+        transfer.cancel(key, preservingProgress: !allowed && !submitted)
+        active[key] = nil
+        names[key] = nil
+        update(key, .waiting)
     }
 
     // MARK: 后台
@@ -393,6 +417,7 @@ final class DownloadManager {
             var request = URLRequest(url: url)
             for (name, value) in stream.headers { request.setValue(value, forHTTPHeaderField: name) }
             request.allowsCellularAccess = allowsCellular(entry)
+            request.allowsExpensiveNetworkAccess = request.allowsCellularAccess
             active[song.key]?.overCellular = request.allowsCellularAccess
             transfer.start(request, job: job)
         } catch {
@@ -602,8 +627,9 @@ nonisolated struct DownloadJob: Codable, Sendable {
 protocol DownloadTransport: AnyObject {
     var onEvent: ((DownloadTransfer.Event) -> Void)? { get set }
     func start(_ request: URLRequest, job: DownloadJob)
-    func cancel(_ key: String)
-    func reconnect() async -> [(job: DownloadJob, overCellular: Bool)]
+    func cancel(_ key: String, preservingProgress: Bool)
+    /// 旧请求的两种流量权限不一致时返回 nil，需要重新提交
+    func reconnect() async -> [(job: DownloadJob, overCellular: Bool?)]
 }
 
 /// 后台会话的回调在系统线程上，搬完文件再回主线程通知
@@ -639,6 +665,21 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
     private var suspended: Set<ObjectIdentifier> = []
     /// 取消了，但系统还没说结束的。已经收完的那种也不能再放进下载文件夹
     private var withdrawn: Set<ObjectIdentifier> = []
+    private var partials: [String: Partial] = [:]
+
+    nonisolated struct Partial: Sendable {
+        let id = UUID()
+        let request: URLRequest
+        var data: Data?
+
+        // 断点带着原请求，换了地址、请求头或流量权限就不能再用
+        func data(for next: URLRequest) -> Data? {
+            guard request.url == next.url, (request.allHTTPHeaderFields ?? [:]) == (next.allHTTPHeaderFields ?? [:]),
+                  request.allowsCellularAccess == next.allowsCellularAccess,
+                  request.allowsExpensiveNetworkAccess == next.allowsExpensiveNetworkAccess else { return nil }
+            return data
+        }
+    }
 
     override init() {
         super.init()
@@ -664,25 +705,47 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
     }
 
     func start(_ request: URLRequest, job: DownloadJob) {
-        let task = (job.isFromMod == true ? own! : session!).downloadTask(with: request)
+        let partial = lock.withLock { partials.removeValue(forKey: job.key) }
+        let task: URLSessionDownloadTask
+        if job.isFromMod == true { task = own.downloadTask(with: request) }
+        else if let data = partial?.data(for: request) { task = session.downloadTask(withResumeData: data) }
+        else { task = session.downloadTask(with: request) }
         task.taskDescription = (try? JSONEncoder().encode(job)).map { String(decoding: $0, as: UTF8.self) }
         lock.withLock { tasks[job.key] = task }
         task.resume()
     }
 
-    func cancel(_ key: String) {
-        lock.withLock {
+    func cancel(_ key: String, preservingProgress: Bool) {
+        let task = lock.withLock {
+            partials[key] = nil
             let task = tasks.removeValue(forKey: key)
             if let task { withdrawn.insert(ObjectIdentifier(task)) }
             return task
-        }?.cancel()
+        }
+        guard preservingProgress, let download = task as? URLSessionDownloadTask, Self.job(download)?.isFromMod != true,
+              let request = download.originalRequest else {
+            task?.cancel()
+            return
+        }
+        let partial = Partial(request: request)
+        lock.withLock { partials[key] = partial }
+        download.cancel { data in
+            self.lock.withLock {
+                // 取消或重新提交后才回来的断点不能留给下一次
+                guard self.partials[key]?.id == partial.id else { return }
+                if let data { self.partials[key]?.data = data } else { self.partials[key] = nil }
+            }
+        }
     }
 
     /// 系统里还在跑的任务
-    func reconnect() async -> [(job: DownloadJob, overCellular: Bool)] {
+    func reconnect() async -> [(job: DownloadJob, overCellular: Bool?)] {
         let running = await session.allTasks.compactMap { task in Self.job(task).map { ($0, task) } }
         lock.withLock { for (job, task) in running where tasks[job.key] == nil { tasks[job.key] = task } }
-        return running.map { job, task in (job, task.originalRequest?.allowsCellularAccess ?? true) }
+        return running.map { job, task in
+            guard let request = task.originalRequest, request.allowsCellularAccess == request.allowsExpensiveNetworkAccess else { return (job, nil) }
+            return (job, request.allowsCellularAccess)
+        }
     }
 
     private static func job(_ task: URLSessionTask) -> DownloadJob? {

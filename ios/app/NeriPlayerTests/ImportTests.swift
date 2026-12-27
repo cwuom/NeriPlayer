@@ -62,23 +62,113 @@ struct ImportTests {
         func positionMs() -> Int64 { 0 }
     }
 
-    @MainActor
-    @Test func deletingFromAnOldQueueUsesOnlyRegisteredPaths() async throws {
+    @MainActor private func makeCore(database: URL? = nil) -> MusicCore {
         let folder = scratch.folder
-        let core = MusicCore(
+        return MusicCore(
             config: CoreConfig(
-                databasePath: folder.appending(path: "library.db").path, documentsPath: library.path, downloadsPath: folder.path,
+                databasePath: (database ?? folder.appending(path: "library.db")).path, documentsPath: library.path, downloadsPath: folder.path,
                 syncPath: folder.path, syncCachePath: folder.path, deviceName: "test", mods: .app(support: folder)
             ),
             vault: KeychainVault()
         )
-        func file(_ path: String, size: Int64) -> LocalFile {
-            let song = Song(
-                platform: .local, id: path, title: path, artist: "", album: "", durationMs: 60_000, coverUrl: nil, artists: [], albumId: nil,
-                partId: 0, relativePath: path, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
-            )
-            return LocalFile(song: song, relativePath: path, sizeBytes: size, modifiedAt: 1, albumArtist: "", year: 0)
+    }
+
+    @MainActor private func file(_ path: String, size: Int64) -> LocalFile {
+        let song = Song(
+            platform: .local, id: path, title: path, artist: "", album: "", durationMs: 60_000, coverUrl: nil, artists: [], albumId: nil,
+            partId: 0, relativePath: path, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+        )
+        return LocalFile(song: song, relativePath: path, sizeBytes: size, modifiedAt: 1, albumArtist: "", year: 0)
+    }
+
+    @MainActor private func writer(for core: MusicCore) -> SongFileWriter {
+        let local = LocalLibrary(core: core, root: library)
+        let downloads = DownloadManager(
+            core: core, settings: AppSettings(), cache: StreamCache(directory: scratch.folder, limitBytes: 0),
+            local: local, transfer: DownloadTests.Transfers()
+        )
+        return SongFileWriter(core: core, library: local, downloads: downloads)
+    }
+
+    @MainActor
+    @Test func readingAndEditingAnOldQueueFollowTheRegistration() async throws {
+        let core = makeCore()
+        let writer = writer(for: core), local = writer.library, downloads = writer.downloads
+        let original = file("A.mp3", size: 1), queued = original.song
+        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
+        _ = try album("library", ["A.mp3": "A", "A.lrc": "A"])
+        let before = await writer.target(of: queued)
+        #expect(before?.url == library.appending(path: "A.mp3"))
+        _ = try album("library", ["A.mp3": "BB", "A.lrc": "B", "moved.mp3": "A", "moved.lrc": "A"])
+        try await core.syncLocalFiles(changed: [file("moved.mp3", size: 1), file("A.mp3", size: 2)], existingPaths: ["A.mp3", "moved.mp3"])
+        let moved = library.appending(path: "moved.mp3")
+        #expect(await downloads.file(of: queued) == moved)
+        let targets = await downloads.files(of: [queued, file("missing.mp3", size: 1).song])
+        #expect(targets[queued.key]?.url == moved)
+        #expect(targets.count == 1)
+        #expect(await local.lyrics(for: queued) == "A")
+        let texts = LyricTexts(lyric: "edited", translation: "", romanization: "")
+        #expect(try await writer.write(texts, as: .sidecar, of: queued))
+        #expect(read("moved.lrc") == "edited" && read("A.lrc") == "B")
+
+        _ = try await core.hideLocalSongs(keys: [queued.key])
+        #expect(await downloads.file(of: queued) == nil)
+        #expect(await downloads.files(of: [queued]).isEmpty)
+        #expect(await local.lyrics(for: queued) == nil)
+        #expect(try await writer.write(texts, as: .sidecar, of: queued) == false)
+        #expect(try await writer.write(title: "new", artist: "", cover: nil, of: queued) == false)
+        #expect(read("A.lrc") == "B" && read("A.mp3") == "BB")
+    }
+
+    @MainActor
+    @Test func tagWritesRecheckTheFileAfterReview() async throws {
+        let core = makeCore()
+        let writer = writer(for: core)
+        let runner = CurationRunner(core: core, local: writer.library) { _, _ in }
+        let frame = Data([0xff, 0xfb, 0x90, 0x64]) + Data(count: 413)
+        let original = file("A.mp3", size: Int64(frame.count))
+        let first = try album("library", [:]).appending(path: "A.mp3")
+        try frame.write(to: first)
+        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
+        runner.use(await writer.downloads.files(of: [original.song]))
+        let moved = library.appending(path: "moved.mp3")
+        try FileManager.default.moveItem(at: first, to: moved)
+        let other = frame + frame
+        try other.write(to: first)
+        try await core.syncLocalFiles(
+            changed: [file("moved.mp3", size: Int64(frame.count)), file("A.mp3", size: Int64(other.count))],
+            existingPaths: ["A.mp3", "moved.mp3"]
+        )
+        let applied: Bool = await withCheckedContinuation { continuation in
+            runner.write(song: original.song, tags: [FileTag(name: "LYRICS", value: "batch")], cover: nil) { @Sendable result in
+                continuation.resume(returning: result.boolValue)
+            }
         }
+        #expect(applied)
+        #expect(try Data(contentsOf: moved).range(of: Data("batch".utf8)) != nil)
+        #expect(try await writer.write(title: "renamed", artist: "", cover: nil, of: original.song))
+        #expect(try Data(contentsOf: moved).range(of: Data("renamed".utf8)) != nil)
+        #expect(try Data(contentsOf: first) == other)
+    }
+
+    @MainActor
+    @Test func deletionStopsOnScanOrLookupFailure() async throws {
+        let original = file("A.mp3", size: 1)
+        let core = makeCore()
+        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
+        _ = try album("library", ["A.mp3": "B", "A.lrc": "B"])
+        let local = LocalLibrary(core: core, root: library)
+        let failed = Task<Int, any Error> { throw CocoaError(.fileReadUnknown) }
+        await #expect(throws: CocoaError.self) { try await local.deleteFiles([original.song], after: failed) }
+        #expect(read("A.mp3") == "B" && read("A.lrc") == "B")
+        let broken = LocalLibrary(core: makeCore(database: scratch.folder), root: library)
+        await #expect(throws: (any Error).self) { try await broken.deleteFiles([original.song], after: nil) }
+        #expect(read("A.mp3") == "B" && read("A.lrc") == "B")
+    }
+
+    @MainActor
+    @Test func deletingFromAnOldQueueUsesOnlyRegisteredPaths() async throws {
+        let core = makeCore()
         let original = file("A.mp3", size: 1)
         try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
         _ = try album("library", ["A.mp3": "BB", "A.lrc": "B", "hidden.mp3": "C", "hidden.lrc": "C"])
@@ -102,7 +192,7 @@ struct ImportTests {
         var played: PlayedSong?
         for _ in 0..<100 where played == nil { played = try await core.recentlyPlayed(limit: 1).first }
         #expect(played?.song.relativePath == "sub/A.mp3")
-        try await LocalLibrary(core: core).deleteFiles([hidden.song, original.song], in: library)
+        try await LocalLibrary(core: core, root: library).deleteFiles([hidden.song, original.song], after: nil)
         #expect(read("sub/A.mp3") == nil && read("sub/A.lrc") == nil)
         #expect(read("A.mp3") == "BB" && read("A.lrc") == "B")
         #expect(read("hidden.mp3") == "C" && read("hidden.lrc") == "C")

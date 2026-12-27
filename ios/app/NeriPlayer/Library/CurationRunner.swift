@@ -5,14 +5,16 @@ import os
 /// 批量补歌词和封面时读写文件的那一半，挑选和进度在核心里
 nonisolated final class CurationRunner: CurationFiles, @unchecked Sendable {
     private let core: MusicCore
+    private let local: LocalLibrary
     /// 开始之前查好每首歌的文件在哪，几千首时不用一首一首去问
     private let targets = OSAllocatedUnfairLock<[String: SongFileWriter.Target]>(initialState: [:])
     private let folders = OSAllocatedUnfairLock<[URL: URL?]>(initialState: [:])
     private let onFinish: @MainActor @Sendable (Int, Int) -> Void
     private static let scratch = URL.cachesDirectory.appending(path: "curation", directoryHint: .isDirectory)
 
-    init(core: MusicCore, onFinish: @escaping @MainActor @Sendable (Int, Int) -> Void) {
+    init(core: MusicCore, local: LocalLibrary, onFinish: @escaping @MainActor @Sendable (Int, Int) -> Void) {
         self.core = core
+        self.local = local
         self.onFinish = onFinish
     }
 
@@ -71,14 +73,23 @@ nonisolated final class CurationRunner: CurationFiles, @unchecked Sendable {
         guard let target = target(song) else { return done(false) }
         let fields = tags.map { AudioTags.Field(name: $0.name, value: $0.value) }
         run(done) {
+            // 用户核对结果期间可能移动了文件，分析时的路径不能直接写
+            var destination = target.url
+            if !target.isDownload {
+                guard let current = try? await self.local.registeredFile(for: song) else { return false }
+                destination = current
+            }
             var picture: Data?
             if let cover {
                 guard let url = URL(string: cover), let data = try? Data(contentsOf: url) else { return false }
                 picture = data
-                await Self.keepOriginalCover(of: song.key, from: target.url)
+                await Self.keepOriginalCover(of: song.key, from: destination)
+                if !target.isDownload {
+                    guard let current = try? await self.local.registeredFile(for: song), current == destination else { return false }
+                }
             }
             do {
-                guard try AudioTags.write(fields, cover: picture, to: target.url, keepsRest: true) else { return false }
+                guard try AudioTags.write(fields, cover: picture, to: destination, keepsRest: true) else { return false }
                 if target.isDownload {
                     let size = try target.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                     try await self.core.setDownloadSize(key: song.key, bytes: Int64(size))

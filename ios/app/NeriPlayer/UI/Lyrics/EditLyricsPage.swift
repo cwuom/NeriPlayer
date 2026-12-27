@@ -25,7 +25,7 @@ struct EditLyricsPage: View {
     @State private var asksToLeave = false
     @State private var failure: ErrorKind?
     @State private var attempt = 0
-    @State private var target: SongFileWriter.Target?
+    @State private var hasFile = false
     @State private var asksWhere = false
     @State private var isSaving = false
     @FocusState private var isTyping: Bool
@@ -68,7 +68,7 @@ struct EditLyricsPage: View {
                 }
             }
             ToolbarItem(placement: .confirmationAction) { 
-                Button("保存") { if target != nil { asksWhere = true } else { save(to: nil) } }
+                Button("保存") { if hasFile { asksWhere = true } else { save(to: nil) } }
                     .disabled(original == nil || texts == original || isSaving)
                     .confirmationDialog("歌词存到哪里？", isPresented: $asksWhere, titleVisibility: .visible) {
                         Button("写进音频文件") { save(to: .embedded) }
@@ -87,7 +87,7 @@ struct EditLyricsPage: View {
         .task(id: attempt) {
             guard original == nil else { return }
             failure = nil
-            let embedded = await LocalLibrary.lyrics(for: song)
+            let embedded = await app.local.lyrics(for: song)
             do {
                 let found = try await app.core.lyrics.texts(song: song, embedded: embedded)
                 texts = [.lyric: found.lyric, .translation: found.translation, .romanization: found.romanization]
@@ -96,7 +96,7 @@ struct EditLyricsPage: View {
                 return
             }
             original = texts
-            target = await writer.target(of: song)
+            hasFile = await writer.target(of: song) != nil
         }
     }
 
@@ -108,8 +108,8 @@ struct EditLyricsPage: View {
         let edited = LyricTexts(lyric: texts[.lyric] ?? "", translation: texts[.translation] ?? "", romanization: texts[.romanization] ?? "")
         finish("已保存") {
             try await app.core.lyrics.save(song: song, texts: edited)
-            guard let place, let target else { return nil }
-            let isWritten = (try? await writer.write(edited, as: place, of: song, to: target)) ?? false
+            guard let place else { return nil }
+            let isWritten = (try? await writer.write(edited, as: place, of: song)) ?? false
             return isWritten ? "已保存，也写进了文件" : "已保存。这个文件写不进去，只在应用里改了"
         }
     }

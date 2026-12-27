@@ -342,6 +342,14 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     suspend fun localPath(key: String): String? = database.use { registeredPath(key) }
 
+    suspend fun localPaths(keys: List<String>): Map<String, String> = database.use {
+        keys.chunked(MAX_ARGUMENTS).flatMap { part ->
+            query("SELECT song_key, relative_path FROM local_songs WHERE song_key IN (${part.joinToString(",") { "?" }})", *part.toTypedArray()) {
+                it.getText(0) to it.getText(1)
+            }
+        }.toMap()
+    }
+
     /** 相对路径对应的修改时间和大小，扫描时跳过没变的文件 */
     suspend fun localFileStamps(): Map<String, String> = database.use { stamps(null) + hiddenFiles() }
 

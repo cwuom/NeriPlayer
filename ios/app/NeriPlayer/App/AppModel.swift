@@ -124,12 +124,13 @@ final class AppModel {
         )
         core = Self.sharedCore
         core.keptAudio.files = CachedAudio(cache)
-        downloads = DownloadManager(core: core, settings: settings, cache: cache)
+        // 读歌词和写文件要等同一次扫描登记完路径
         local = LocalLibrary(core: core)
+        downloads = DownloadManager(core: core, settings: settings, cache: cache, local: local)
         bridge = PlaybackBridge(cache: cache, controller: core.player)
         player = PlayerModel(controller: core.player)
-        insights = InsightRunner(core: core, player: player, cache: cache)
-        lyrics = LyricsModel(core: core, player: player, settings: settings)
+        insights = InsightRunner(core: core, player: player, cache: cache, local: local)
+        lyrics = LyricsModel(core: core, player: player, settings: settings, local: local)
         core.content = settings.content.choices
         core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
         core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
@@ -139,7 +140,7 @@ final class AppModel {
         sound = SoundModel(core: core, settings: settings, bridge: bridge)
         vocals = VocalModel(settings: settings, bridge: bridge)
         together = TogetherModel(core: core.together)
-        lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache), player: player)
+        lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache, local: local), player: player)
         mods = ModsModel(core: core.mods)
         servers = ServersModel(core: core)
         mods.app = self

@@ -224,6 +224,7 @@ class CloudSync internal constructor(
         val targets = connections.value.filter { it.isAutomatic }
         var completed = targets.isNotEmpty()
         for (connection in targets) {
+            if (connections.value.none { it.target == connection.target && it.isAutomatic }) continue
             if (!runLocked(connection.target)) completed = false
         }
         if (completed) handledEdits = edits

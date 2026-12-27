@@ -159,6 +159,7 @@ class LibraryStoreTest {
         assertEquals(before["a.mp3"], keys()["日语/a.mp3"])
         assertEquals(setOf(before["a.mp3"]), store.favoriteKeys())
         assertEquals("日语/a.mp3", store.localPath(before.getValue("a.mp3")))
+        assertEquals(mapOf(queued.key to "日语/a.mp3"), store.localPaths(listOf(queued.key, "missing")))
         assertEquals(3, keys().values.toSet().size, "新来的那首要有自己的标识")
 
         val scanned = keys()
@@ -174,6 +175,7 @@ class LibraryStoreTest {
         assertEquals(scanned, keys())
         val hidden = store.hideLocalSongs(listOf(queued.key))
         assertNull(store.localPath(queued.key))
+        assertTrue(store.localPaths(listOf(queued.key)).isEmpty())
         store.recordPlay(queued)
         assertEquals("日语/a.mp3", store.recentlyPlayed(1).single().song.relativePath)
         assertEquals("自定义标题", store.recentlyPlayed(1).single().song.title)

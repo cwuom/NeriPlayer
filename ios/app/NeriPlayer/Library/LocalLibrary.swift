@@ -13,6 +13,7 @@ final class LocalLibrary {
     private(set) var importing: (done: Int, total: Int)?
 
     @ObservationIgnored private let core: MusicCore
+    let root: URL
     @ObservationIgnored private var scanTask: Task<Int, any Error>?
 
     nonisolated static let documents = URL.documentsDirectory
@@ -20,7 +21,10 @@ final class LocalLibrary {
     nonisolated static let coverScheme = "local-cover:"
     static let importTypes: [UTType] = [.audio, .folder]
 
-    init(core: MusicCore) { self.core = core }
+    init(core: MusicCore, root: URL = LocalLibrary.documents) {
+        self.core = core
+        self.root = root
+    }
 
     /// 返回新增或更新的数量
     @discardableResult
@@ -29,7 +33,7 @@ final class LocalLibrary {
         isScanning = true
         let task = Task {
             let known = try await core.localFileStamps()
-            let found = await LocalScanner.scan(root: Self.documents, covers: Self.covers, known: known)
+            let found = await LocalScanner.scan(root: root, covers: Self.covers, known: known)
             // 每次回到前台都会扫，没有变化就别惊动曲库
             if found.changed.isEmpty, found.paths.isSuperset(of: known.keys) { return 0 }
             try await core.syncLocalFiles(changed: found.changed, existingPaths: found.paths)
@@ -45,7 +49,7 @@ final class LocalLibrary {
 
     /// 把选中的文件或文件夹拷进文稿目录，再扫描一次，返回新增数量和这次选中的歌
     func importFiles(_ urls: [URL]) async throws -> (added: Int, songs: [Song]) {
-        let target = Self.documents.appending(path: "Music", directoryHint: .isDirectory)
+        let target = root.appending(path: "Music", directoryHint: .isDirectory)
         importing = (0, urls.count)
         defer { importing = nil }
         var paths: [String] = []
@@ -61,19 +65,36 @@ final class LocalLibrary {
     }
 
     func delete(_ songs: [Song]) async throws {
-        // 文件可能刚被移动，先等正在进行的扫描登记新路径
-        _ = try? await scanTask?.value
-        try await deleteFiles(songs, in: Self.documents)
+        try await deleteFiles(songs, after: scanTask)
         // 正在跑的扫描开头就列好了清单，会把刚删的又写回来，等它结束再扫
         _ = try? await scanTask?.value
         try await scan()
     }
 
-    func deleteFiles(_ songs: [Song], in folder: URL) async throws {
+    func deleteFiles(_ songs: [Song], after scan: Task<Int, any Error>?) async throws {
+        // 文件可能刚被移动，扫描或查询失败时不能按旧路径删除
+        _ = try await scan?.value
+        let paths = try await registeredPaths(for: songs)
+        try Task.checkCancellation()
+        guard !paths.values.contains("") else { throw CocoaError(.fileReadCorruptFile) }
         for song in songs {
-            guard let path = try? await core.localPath(key: song.key), !path.isEmpty else { continue }
-            try LocalScanner.remove(folder.appending(path: path))
+            guard let path = paths[song.key] else { continue }
+            try LocalScanner.remove(root.appending(path: path))
         }
+    }
+
+    func registeredPaths(for songs: [Song]) async throws -> [String: String] {
+        let keys = songs.filter { !$0.isRemote }.map(\.key)
+        guard let key = keys.first else { return [:] }
+        _ = try await scanTask?.value
+        if keys.count > 1 { return try await core.localPaths(keys: keys) }
+        guard let path = try await core.localPath(key: key) else { return [:] }
+        return [key: path]
+    }
+
+    func registeredFile(for song: Song) async throws -> URL? {
+        guard let path = try await registeredPaths(for: [song])[song.key], !path.isEmpty else { return nil }
+        return root.appending(path: path)
     }
 
     nonisolated static func coverURL(_ reference: String) -> URL? {
@@ -94,9 +115,9 @@ final class LocalLibrary {
     }
 
     /// 内嵌歌词或同名 .lrc 文件
-    static func lyrics(for song: Song) async -> String? {
-        guard let path = song.relativePath else { return nil }
-        return await LocalScanner.lyrics(at: documents.appending(path: path))
+    func lyrics(for song: Song) async -> String? {
+        guard let url = try? await registeredFile(for: song) else { return nil }
+        return await LocalScanner.lyrics(at: url)
     }
 }
 

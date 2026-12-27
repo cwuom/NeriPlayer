@@ -14,20 +14,20 @@ struct SongFileWriter {
     let library: LocalLibrary
     let downloads: DownloadManager
 
-    init(_ app: AppModel) { (core, library, downloads) = (app.core, app.local, app.downloads) }
-
     func target(of song: Song) async -> Target? {
         await downloads.file(of: song).map { Target(url: $0, isDownload: song.isRemote) }
     }
 
     /// 返回 false 表示这种格式写不了
-    func write(title: String, artist: String, cover: String?, of song: Song, to target: Target) async throws -> Bool {
+    func write(title: String, artist: String, cover: String?, of song: Song) async throws -> Bool {
         var picture: Data?
         if let cover { picture = await ImagePipeline.shared.data(cover, pixels: 1080) }
+        guard let target = await target(of: song) else { return false }
         return try await write([.init(name: "TITLE", value: title), .init(name: "ARTIST", value: artist)], picture, song, target)
     }
 
-    func write(_ texts: LyricTexts, as kind: Lyrics, of song: Song, to target: Target) async throws -> Bool {
+    func write(_ texts: LyricTexts, as kind: Lyrics, of song: Song) async throws -> Bool {
+        guard let target = await target(of: song) else { return false }
         let tags = core.files.lyricTags(texts: texts)
         switch kind {
         case .embedded:
@@ -63,4 +63,8 @@ struct SongFileWriter {
             try Data(text.utf8).write(to: url, options: .atomic)
         }
     }
+}
+
+extension SongFileWriter {
+    init(_ app: AppModel) { self.init(core: app.core, library: app.local, downloads: app.downloads) }
 }

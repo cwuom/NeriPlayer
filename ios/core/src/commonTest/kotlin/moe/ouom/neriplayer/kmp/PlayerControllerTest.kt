@@ -28,13 +28,16 @@ import moe.ouom.neriplayer.kmp.playback.FailedPlay
 import moe.ouom.neriplayer.kmp.playback.FailureAnswer
 import moe.ouom.neriplayer.kmp.playback.FinishedPlay
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
+import moe.ouom.neriplayer.kmp.playback.LocalAction
 import moe.ouom.neriplayer.kmp.playback.PlaySession
 import moe.ouom.neriplayer.kmp.playback.PlaybackGate
 import moe.ouom.neriplayer.kmp.playback.PlaybackJournal
 import moe.ouom.neriplayer.kmp.playback.PlaybackOptions
+import moe.ouom.neriplayer.kmp.playback.PlaybackRoom
 import moe.ouom.neriplayer.kmp.playback.PlaybackStatus
 import moe.ouom.neriplayer.kmp.playback.PlaybackWatcher
 import moe.ouom.neriplayer.kmp.playback.PlayerController
+import moe.ouom.neriplayer.kmp.playback.PlayerState
 import moe.ouom.neriplayer.kmp.playback.QueueStart
 import moe.ouom.neriplayer.kmp.playback.RepeatMode
 
@@ -733,6 +736,30 @@ class PlayerControllerTest {
         assertEquals(PlaybackStatus.PAUSED, rig.state.status)
         rig.player.resume()
         assertEquals(PlaybackStatus.PLAYING, rig.state.status)
+    }
+
+    @Test
+    fun aListenerEntersSafetyPauseEvenWhenTheEngineStoppedFirst() = rig { rig ->
+        playing(rig)
+        val events = mutableListOf<String>()
+        rig.player.room = object : PlaybackRoom {
+            override val isActive = true
+            override val isController = false
+            override fun allows(song: Song?) = false
+            override fun onAction(action: LocalAction, state: PlayerState, positionMs: Long) { error("听众不能控制房间") }
+            override fun onFinished(nextIndex: Int, continues: Boolean, positionMs: Long) = Unit
+            override fun onSafetyPause() { events += "pause" }
+            override fun resumesFromSafetyPause(): Boolean {
+                events += "ask"
+                return true
+            }
+        }
+        rig.player.onPlaybackChanged(rig.engine.last.token, playing = false, buffering = false)
+        rig.player.beginInterruption(wasPlaying = true)
+        assertEquals(listOf("pause"), events)
+        rig.player.resumeAfterInterruption()
+        assertEquals(listOf("pause", "ask"), events)
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
     }
 
     @Test
