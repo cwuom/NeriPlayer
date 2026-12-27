@@ -47,6 +47,7 @@ dependencies {
         artifact { type = "aar"; extension = "aar" }
     }
 
+    testImplementation(testFixtures(project(":common")))
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     testImplementation(libs.mockito.core)
