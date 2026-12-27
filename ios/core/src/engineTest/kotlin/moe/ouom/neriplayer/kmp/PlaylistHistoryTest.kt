@@ -94,8 +94,16 @@ class PlaylistHistoryTest {
         context.database.transaction { execute("UPDATE playlist_deletions SET deleted_at = ? WHERE playlist_id = ?", deletedAt, id) }
         val deletion = history.list(0).first { it.action == PlaylistAction.DELETE }
         assertEquals(RevertOutcome.DONE, history.undo(deletion.id, 0))
-        val version = context.database.use { queryOne("SELECT updated_at FROM playlists WHERE id = ?", id) { it.getLong(0) } }
-        assertEquals(deletedAt + 1, version)
+        suspend fun version() = context.database.use { queryOne("SELECT updated_at FROM playlists WHERE id = ?", id) { it.getLong(0) } }
+        assertEquals(deletedAt + 1, version())
+        // 接着编辑或再删一次，也不能退回本机的时间
+        store.renamePlaylist(id, "夜跑")
+        store.addToPlaylist(id, songs(3))
+        val edited = version()!!
+        assertTrue(edited > deletedAt + 1)
+        store.deletePlaylists(listOf(id))
+        val again = context.database.use { queryOne("SELECT deleted_at FROM playlist_deletions WHERE playlist_id = ?", id) { it.getLong(0) } }
+        assertEquals(edited, again)
     }
 
     @Test

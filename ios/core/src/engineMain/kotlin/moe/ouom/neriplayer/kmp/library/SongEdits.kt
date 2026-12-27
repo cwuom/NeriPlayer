@@ -187,7 +187,7 @@ internal class SongEditStore(private val context: LibraryContext) {
 
     private fun Database.Session.touchPlaylists(songs: List<Song>) {
         val time = context.now()
-        executeEach("UPDATE playlists SET updated_at = ? WHERE id IN (SELECT playlist_id FROM playlist_items WHERE song_key = ?)", songs) { arrayOf(time, it.key) }
+        executeEach("UPDATE playlists SET $NEXT_VERSION WHERE id IN (SELECT playlist_id FROM playlist_items WHERE song_key = ?)", songs) { arrayOf(time, it.key) }
     }
 
     /** 只动了歌词的不用管，动了也只换这几首：整张歌单一起补时，每首都重读全部歌词太慢 */

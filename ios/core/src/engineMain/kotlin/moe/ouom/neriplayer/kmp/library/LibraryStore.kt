@@ -132,7 +132,7 @@ internal class LibraryStore(private val context: LibraryContext) {
     suspend fun renamePlaylistFreely(id: Long, name: String): String = context.edit { freePlaylistName(name, exceptId = id).also { rename(id, it) } }
 
     private fun Database.Session.rename(id: Long, title: String) = recording(listOf(id), now()) {
-        execute("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ? AND is_favorites = 0", title, now(), id)
+        execute("UPDATE playlists SET name = ?, $NEXT_VERSION WHERE id = ? AND is_favorites = 0", title, now(), id)
     }
 
     suspend fun deletePlaylists(ids: List<Long>) = context.edit {
@@ -146,7 +146,7 @@ internal class LibraryStore(private val context: LibraryContext) {
         if (ordered == current) return@edit
         val time = context.now()
         // 歌单之间的顺序属于全局状态，全部刷新修改时间，同步才看得出顺序变了
-        executeEach("UPDATE playlists SET position = ?, updated_at = ? WHERE id = ?", ordered.withIndex().toList()) { (index, id) ->
+        executeEach("UPDATE playlists SET position = ?, $NEXT_VERSION WHERE id = ?", ordered.withIndex().toList()) { (index, id) ->
             arrayOf(index + 1L, time, id)
         }
     }

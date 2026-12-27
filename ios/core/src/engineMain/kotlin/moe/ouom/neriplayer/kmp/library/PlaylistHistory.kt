@@ -435,7 +435,7 @@ private class PlaylistReverter(private val session: Database.Session, private va
             // 之后又改过名，或者原来的名字已经被别的歌单用了，保持现状
             name != diff.nameAfter || isNameTaken(original, diff.playlistId) -> skipped++
             else -> {
-                execute("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ?", original, now, diff.playlistId)
+                execute("UPDATE playlists SET name = ?, $NEXT_VERSION WHERE id = ?", original, now, diff.playlistId)
                 applied++
             }
         }
