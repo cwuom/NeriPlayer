@@ -31,15 +31,22 @@ import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.naming.DEFAULT_DOWNLOAD_FILE_NAME_TEMPLATE
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.testutil.SoftwareKeyboardRule
+import moe.ouom.neriplayer.testutil.awaitKeyboardSettled
+import moe.ouom.neriplayer.testutil.performNativeClick
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TestRule
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DownloadFileNameDialogTest {
+    @get:Rule
+    val keyboard: TestRule = SoftwareKeyboardRule()
+
     @get:Rule
     val composeRule = createComposeRule()
 
@@ -55,8 +62,11 @@ class DownloadFileNameDialogTest {
     }
 
     private fun editTemplate(text: String) {
-        composeRule.onNode(hasSetTextAction()).performTextReplacement(text)
+        // 弹窗拿到窗口焦点之前请求键盘可能没有结果，真实点击会先等焦点
+        composeRule.onNode(hasSetTextAction()).performNativeClick().performTextReplacement(text)
         settle()
+        // 键盘比文字晚出现，会让弹窗移动几帧，按移动前的坐标点击会落在按钮外面
+        composeRule.awaitKeyboardSettled(composeRule.onNodeWithText(string(CoreCommonR.string.action_apply)))
     }
 
     private fun openEditor(saved: String? = null, fontScale: Float = 1f) {
