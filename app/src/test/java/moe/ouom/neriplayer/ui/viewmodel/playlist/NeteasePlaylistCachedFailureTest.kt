@@ -12,14 +12,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistDetail
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistHeader
@@ -32,6 +36,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Test
@@ -81,6 +86,46 @@ class NeteasePlaylistCachedFailureTest {
             }
         } finally {
             Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `large playlist preserves order and handles page errors off main without dropping the cache`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val main = Thread.currentThread()
+        val errorThreads = mutableListOf<Thread>()
+        val app = mock(Application::class.java)
+        `when`(app.getString(CoreCommonR.string.error_api_code, 405)).thenAnswer {
+            errorThreads += Thread.currentThread()
+            "api code 405"
+        }
+        val ids = (3001L downTo 1L).toList() + 7L
+        val trackIds = ids.joinToString(",") { """{"id":$it}""" }
+        `when`(client.getPlaylistDetailCancellable(41L)).thenReturn(
+            """{"code":200,"playlist":{"id":41,"name":"Mix","tracks":[{"id":7,"name":"Existing"}],"trackIds":[$trackIds]}}"""
+        )
+        val pages = ids.filterNot { it == 7L }.chunked(300)
+        for (page in pages) {
+            val songs = page.reversed().joinToString(",") { """{"id":$it,"name":"Song $it"}""" }
+            `when`(client.getSongDetailCancellable(page)).thenReturn("""{"code":200,"songs":[$songs]}""")
+        }
+        val vm = NeteaseCollectionDetailViewModel(app, client, cookieRepo, cacheRepo, playlistChanges)
+        try {
+            vm.startPlaylist(playlist(), forceRefresh = true)
+            val loaded = vm.uiState.first { !it.loading }
+            assertEquals(ids, loaded.tracks.map { it.id })
+            assertEquals("Existing", loaded.tracks.last().name)
+            assertEquals(10, pages.size)
+            for (page in pages) verify(client).getSongDetailCancellable(page)
+
+            `when`(client.getSongDetailCancellable(pages.last())).thenReturn("""{"code":405}""")
+            vm.retry()
+            val failed = vm.uiState.first { !it.loading }
+            assertNotSame(main, errorThreads.single())
+            assertEquals(PlaylistLoadFailure.Unknown, failed.error)
+            assertEquals(listOf(7L), failed.tracks.map { it.id })
+        } finally {
+            vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
         }
     }
 

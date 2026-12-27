@@ -35,6 +35,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -722,15 +723,18 @@ class NeteaseCollectionDetailViewModel internal constructor(
                 index to client.getSongDetailCancellable(ids)
             }
         }
-        val fetchedMap = mutableMapOf<Long, SongItem>()
-        deferred.awaitAll()
-            .sortedBy { it.first }
-            .forEach { (_, raw) ->
+        val responses = deferred.awaitAll()
+        // 按原页序在后台解析，切换歌单时不用继续处理剩余的页
+        withContext(Dispatchers.Default) {
+            val fetchedMap = mutableMapOf<Long, SongItem>()
+            responses.sortedBy { it.first }.forEach { (_, raw) ->
+                ensureActive()
                 parseNeteaseSongDetailResponse(raw, responseErrors).forEach { song ->
                     fetchedMap[song.id] = song
                 }
             }
-        val merged = existingMap + fetchedMap
-        trackIds.mapNotNull { merged[it] }
+            val merged = existingMap + fetchedMap
+            trackIds.mapNotNull { merged[it] }
+        }
     }
 }
