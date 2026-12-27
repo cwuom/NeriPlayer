@@ -31,6 +31,7 @@ import android.support.v4.media.session.PlaybackStateCompat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlin.math.abs
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
@@ -54,6 +55,9 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 
 // 变速时计时器停走，给后台进度回调留出余量，避免两次刷新相隔超过 15 秒
 private const val VARIABLE_SPEED_WIDGET_INTERVAL_MS = 10_000L
+
+// 位置和按倍速推算的差出这么多，就是拖动过进度
+private const val WIDGET_POSITION_JUMP_MS = 2_000L
 
 internal data class PlaybackNotificationSnapshot(
     val songKey: String?,
@@ -166,6 +170,8 @@ internal class PlaybackServicePresentationOwner(
     private var lastWidgetState: PlaybackWidgetState? = null
     private var lastWidgetPositionBucket = -1L
     private var lastWidgetElapsedBucket = -1L
+    private var lastWidgetPositionMs = 0L
+    private var lastWidgetElapsedMs = 0L
     private var favoriteSongKeys: Set<String> = emptySet()
     private var bluetoothMode = BluetoothMetadataMode.SongAndLyrics
     private var metadataModeJob: Job? = null
@@ -342,12 +348,17 @@ internal class PlaybackServicePresentationOwner(
         val positionBucket = playbackWidgetProgressRefreshBucket(positionMs)
         val moved = positionBucket != lastWidgetPositionBucket
         lastWidgetPositionBucket = positionBucket
+        val elapsedMs = port.elapsedRealtime()
+        val movedMs = positionMs - lastWidgetPositionMs
+        val passedMs = elapsedMs - lastWidgetElapsedMs
+        lastWidgetPositionMs = positionMs
+        lastWidgetElapsedMs = elapsedMs
         val widget = lastWidgetState ?: return moved
         if (!widget.isPlaying || widget.playbackSpeed == 1f) return moved
-        val elapsedBucket = port.elapsedRealtime() / VARIABLE_SPEED_WIDGET_INTERVAL_MS
+        val elapsedBucket = elapsedMs / VARIABLE_SPEED_WIDGET_INTERVAL_MS
         val due = elapsedBucket != lastWidgetElapsedBucket
         lastWidgetElapsedBucket = elapsedBucket
-        return due
+        return due || abs(movedMs - passedMs * widget.playbackSpeed) > WIDGET_POSITION_JUMP_MS
     }
 
     fun updateWidgetProgress(floatingLyricsEnabled: Boolean) {

@@ -1268,16 +1268,16 @@ object PlayerManager {
         queueNavigation.advanceAfterPlaybackFailure(source, commandSource)
 
     fun play(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
-        playbackTransport.playImpl(commandSource)
+        eventChannels.transportControl(commandSource) { playbackTransport.playImpl(commandSource) }
 
     fun pause(forcePersist: Boolean = false, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
         eventChannels.transportControl(commandSource) { playbackTransport.pauseImpl(forcePersist, commandSource) }
 
     fun togglePlayPause() = eventChannels.transportControl { playbackTransport.togglePlayPauseImpl() }
 
-    internal fun restoreAudioRouteMute() = playbackVolume.restoreAudioRouteMute()
+    internal fun restoreAudioRouteMute() = eventChannels.transportControl { playbackVolume.restoreAudioRouteMute() }
 
-    fun togglePlayPauseWithoutFade() = playbackTransport.togglePlayPauseImpl(allowFade = false)
+    fun togglePlayPauseWithoutFade() = eventChannels.transportControl { playbackTransport.togglePlayPauseImpl(allowFade = false) }
 
     fun seekTo(
         positionMs: Long,

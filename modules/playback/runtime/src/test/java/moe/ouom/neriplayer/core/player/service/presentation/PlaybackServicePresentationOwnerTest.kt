@@ -367,6 +367,33 @@ class PlaybackServicePresentationOwnerTest {
     }
 
     @Test
+    fun `a seek refreshes a variable speed widget at once and steady playback stays throttled`() = runTest {
+        val current = song()
+        val source = FakeSource(playback(current).copy(enginePlaying = true, playbackSpeed = 2f))
+        var now = 60_000L
+        val port = object : PlaybackServicePresentationPort by mock(PlaybackServicePresentationPort::class.java) {
+            override fun hasInstalledWidgets() = true
+            override fun widgetLabels() = ServiceWidgetLabels("NeriPlayer", "Idle", "Buffering", "Playing", "Paused", "Ready")
+            override fun elapsedRealtime() = now
+        }
+        val owner = owner(source, backgroundScope, port, lyricArtwork(current))
+        owner.updateWidget(false, false)
+        owner.shouldRefreshWidgetProgress(28_000L)
+        fun after(passedMs: Long, positionMs: Long): Boolean {
+            now += passedMs
+            return owner.shouldRefreshWidgetProgress(positionMs)
+        }
+
+        assertFalse(after(1_000L, 30_000L))
+        assertTrue("forward seek", after(80L, 120_000L))
+        assertFalse(after(1_000L, 122_000L))
+        assertTrue("backward seek", after(80L, 40_000L))
+        assertFalse("late background callback", after(5_000L, 50_000L))
+        assertTrue("next ten seconds", after(3_000L, 56_000L))
+        assertFalse(after(80L, 56_160L))
+    }
+
+    @Test
     fun `widget progress switches between full and partial updates`() = runTest {
         val current = song()
         val source = FakeSource(playback(current))

@@ -22,6 +22,8 @@ import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListState
 import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -196,6 +198,7 @@ class BigCollectionPlaybackTest {
     fun localPlayerControlsSupersedeWaitingPlaybackWithoutAnotherScreenRequest() {
         val controls = listOf<() -> Unit>(
             { PlayerManager.togglePlayPause() }, { PlayerManager.pause() },
+            { PlayerManager.play() }, { PlayerManager.togglePlayPauseWithoutFade() },
             { PlayerManager.previous() }, { PlayerManager.next() }, { PlayerManager.playFromQueue(1) },
             // 车机媒体浏览器、系统语音和模组选歌直接换队列
             { PlayerManager.playPlaylist(emptyList(), 0) }, { PlayerManager.playLocalPlaylist(1L, emptyList(), 0) }
@@ -209,6 +212,28 @@ class BigCollectionPlaybackTest {
             }
             verifyNoInteractions(environment.playback)
         }
+    }
+
+    @Test
+    fun aShuffleModeChosenWhileWaitingWinsOverTheRequestedOne() {
+        for (requested in listOf(false, true)) {
+            change { PlayerManager.setShuffle(requested) }
+            change { programs = PodcastListState(first, hasMore = true) }
+            change { playback.playAll(requested) }
+            change { PlayerManager.setShuffle(!requested) }
+            finish()
+            assertEquals(!requested, PlayerManager.shuffleModeFlow.value)
+        }
+        verify(environment.playback).playSongsAndOpenNowPlaying(songs, 0, null)
+        verify(environment.playback).playSongsAndOpenNowPlaying(songs, 199, null)
+    }
+
+    @Test
+    fun theRequestedShuffleModeIsUsedWhenNothingElseWasChosen() {
+        change { playback.playAll(true) }
+        assertFalse(PlayerManager.shuffleModeFlow.value)
+        finish()
+        assertTrue(PlayerManager.shuffleModeFlow.value)
     }
 
     @Test
