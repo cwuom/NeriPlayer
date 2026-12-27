@@ -251,6 +251,24 @@ class LocalPlaylistDetailSelectionScreenTest {
     }
 
     @Test
+    fun `exporting the whole playlist closes a pending creation when the source empties`() {
+        compose.onNodeWithContentDescription(application.getString(CoreCommonR.string.playlist_playback_more_options)).performClick()
+        compose.onNodeWithText(application.getString(CoreCommonR.string.playlist_export_to_local)).performClick()
+        compose.onAllNodes(hasSetTextAction()).onLast().performTextReplacement("Local export")
+        val create = compose.onNodeWithText(application.getString(CoreCommonR.string.playlist_create_and_export))
+        create.performClick()
+        val confirm = compose.onNodeWithText(application.getString(CoreCommonR.string.playlist_batch_export_confirm_title))
+        confirm.assertExists()
+
+        publish()
+
+        confirm.assertDoesNotExist()
+        create.assertDoesNotExist()
+        publish(first)
+        create.assertDoesNotExist()
+    }
+
+    @Test
     fun `removing the last selection externally closes confirmation and disables deletion`() {
         select(first)
         count(1).assertExists()

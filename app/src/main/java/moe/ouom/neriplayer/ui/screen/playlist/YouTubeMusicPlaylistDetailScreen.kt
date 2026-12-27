@@ -760,16 +760,16 @@ fun YouTubeMusicPlaylistDetailScreen(
         }
         
         if (showExportSheet) {
+            val exportSongs by rememberPlaylistExportSongs(visibleTracks, selectedKeys) { showExportSheet = false }
             PlaylistExportSheet(
                 title = stringResource(CoreCommonR.string.playlist_export_to_local),
                 playlists = allPlaylists.filterNot {
                     LocalFilesPlaylist.isSystemPlaylist(it, context)
                 },
-                selectedCount = selectedKeys.size,
+                selectedCount = exportSongs.size,
                 onDismissRequest = { showExportSheet = false },
                 onCreateAndExport = { name ->
-                    val songs = visibleTracks
-                        .filter { selectedKeys.contains(it.stableKey()) }
+                    val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                     scope.launchExportToNewLocalPlaylist(
                         operation = "createPlaylistFromYouTubeMusic",
                         context = context,
@@ -780,8 +780,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                     )
                 },
                 onExportToPlaylist = { playlist ->
-                    val songs = visibleTracks
-                        .filter { selectedKeys.contains(it.stableKey()) }
+                    val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                     scope.launchExportToLocalPlaylist(
                         operation = "exportSongsFromYouTubeMusic",
                         context = context,
@@ -795,6 +794,7 @@ fun YouTubeMusicPlaylistDetailScreen(
         }
 
         if (showExportAllSheet) {
+            val exportSongs by rememberPlaylistExportSongs(visibleTracks) { showExportAllSheet = false }
             PlaylistExportSheet(
                 title = stringResource(CoreCommonR.string.playlist_export_to_local),
                 playlists = allPlaylists.filterNot {
@@ -803,7 +803,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                 selectedCount = visibleTracks.size,
                 onDismissRequest = { showExportAllSheet = false },
                 onCreateAndExport = { name ->
-                    val songs = visibleTracks
+                    val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                     scope.launchExportToNewLocalPlaylist(
                         operation = "createPlaylistFromYouTubeMusicAll",
                         context = context,
@@ -815,7 +815,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                     showExportAllSheet = false
                 },
                 onExportToPlaylist = { playlist ->
-                    val songs = visibleTracks
+                    val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                     scope.launchExportToLocalPlaylist(
                         operation = "exportAllSongsFromYouTubeMusic",
                         context = context,

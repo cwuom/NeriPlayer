@@ -56,7 +56,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -238,6 +240,20 @@ internal fun selectedStoredLocalSongsForExport(
     selectedKeys: Set<String>
 ): List<SongItem> {
     return storedSongs.filter { it.stableKey() in selectedKeys }
+}
+
+// 确认框会保存打开时的回调，提交时仍要读最新的可导出歌曲
+@Composable
+internal fun rememberPlaylistExportSongs(
+    songs: List<SongItem>,
+    selectedKeys: Set<String>? = null,
+    onEmpty: () -> Unit
+): State<List<SongItem>> {
+    val available = remember(songs, selectedKeys) {
+        if (selectedKeys == null) songs else selectedStoredLocalSongsForExport(songs, selectedKeys)
+    }
+    if (available.isEmpty()) SideEffect(onEmpty)
+    return rememberUpdatedState(available)
 }
 
 internal fun normalizeLocalPlaylistHeaderCoverModel(headerCover: String?): String {

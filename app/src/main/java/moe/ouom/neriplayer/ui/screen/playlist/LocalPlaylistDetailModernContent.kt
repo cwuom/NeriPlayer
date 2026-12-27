@@ -940,6 +940,7 @@ internal fun LocalPlaylistDetailModernContent(
 
                 // 多选导出
                 if (showExportSheet) {
+                    val exportSongs by rememberPlaylistExportSongs(tabSongs, selectedKeysState.value) { showExportSheet = false }
                     PlaylistExportSheet(
                         title = stringResource(CoreCommonR.string.local_playlist_export_to),
                         playlists = allPlaylists.filter {
@@ -948,13 +949,10 @@ internal fun LocalPlaylistDetailModernContent(
                                 context
                             )
                         },
-                        selectedCount = selectedKeysState.value.size,
+                        selectedCount = exportSongs.size,
                         onDismissRequest = { showExportSheet = false },
                         onCreateAndExport = { name ->
-                            val songs = selectedStoredLocalSongsForExport(
-                                storedSongs = tabSongs,
-                                selectedKeys = selectedKeysState.value
-                            )
+                            val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to
@@ -976,10 +974,7 @@ internal fun LocalPlaylistDetailModernContent(
                             }
                         },
                         onExportToPlaylist = { target ->
-                            val songs = selectedStoredLocalSongsForExport(
-                                storedSongs = tabSongs,
-                                selectedKeys = selectedKeysState.value
-                            )
+                            val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to,
@@ -1008,6 +1003,7 @@ internal fun LocalPlaylistDetailModernContent(
                 }
 
                 if (showExportAllSheet) {
+                    val exportSongs by rememberPlaylistExportSongs(tabSongs) { showExportAllSheet = false }
                     PlaylistExportSheet(
                         title = stringResource(CoreCommonR.string.playlist_export_to_local),
                         playlists = allPlaylists.filter {
@@ -1019,7 +1015,7 @@ internal fun LocalPlaylistDetailModernContent(
                         selectedCount = tabSongs.size,
                         onDismissRequest = { showExportAllSheet = false },
                         onCreateAndExport = { name ->
-                            val songs = tabSongs
+                            val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to
@@ -1041,7 +1037,7 @@ internal fun LocalPlaylistDetailModernContent(
                             }
                         },
                         onExportToPlaylist = { target ->
-                            val songs = tabSongs
+                            val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to,

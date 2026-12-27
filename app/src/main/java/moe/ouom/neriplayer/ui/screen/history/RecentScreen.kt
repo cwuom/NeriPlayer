@@ -116,7 +116,9 @@ import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
@@ -238,8 +240,9 @@ fun RecentScreen(
 
     // 清空确认
     var showClearConfirm by remember { mutableStateOf(false) }
-    var showDeleteConfirm by remember { mutableStateOf(false) }
     var pendingDeleteSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
+    // 列表在后台生成，等它更新可能错过重播前的那次移除
+    LaunchedEffect(history) { pendingDeleteSongs = pendingDeleteSongs.stillInHistory(history) }
 
     Box(modifier = Modifier.fillMaxSize()) {
         Scaffold(
@@ -272,10 +275,7 @@ fun RecentScreen(
                         selectedKeys = selectedKeys,
                         onExitSelection = { exitSelection() },
                         onSelectedKeysChange = { selectedKeys = it },
-                        onRequestDelete = { songs ->
-                            pendingDeleteSongs = songs
-                            showDeleteConfirm = true
-                        },
+                        onRequestDelete = { pendingDeleteSongs = it.stillInHistory(repo.historyFlow.value) },
                         onPlaySelected = { songs ->
                             onSongClick(songs, 0)
                             exitSelection()
@@ -449,7 +449,7 @@ fun RecentScreen(
     }
 
     // 删除确认弹窗 (单条/多选共用)
-    if (showDeleteConfirm) {
+    if (pendingDeleteSongs.isNotEmpty()) {
         val deleteCount = pendingDeleteSongs.size
         val deleteMessage = if (deleteCount <= 1) {
             val songName = pendingDeleteSongs.firstOrNull()?.displayName().orEmpty()
@@ -462,23 +462,21 @@ fun RecentScreen(
             )
         }
         AlertDialog(
-            onDismissRequest = { showDeleteConfirm = false },
+            onDismissRequest = { pendingDeleteSongs = emptyList() },
             title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
             text = { DialogMessage(deleteMessage) },
             confirmButton = {
                 HapticTextButton(onClick = {
-                    if (pendingDeleteSongs.isNotEmpty()) {
-                        repo.removeSongs(pendingDeleteSongs)
-                        if (selectionMode) {
-                            exitSelection()
-                        }
+                    val songs = pendingDeleteSongs.stillInHistory(repo.historyFlow.value)
+                    if (songs.isNotEmpty()) {
+                        repo.removeSongs(songs)
+                        if (selectionMode) exitSelection()
                     }
                     pendingDeleteSongs = emptyList()
-                    showDeleteConfirm = false
                 }) { Text(stringResource(CoreCommonR.string.action_delete)) }
             },
             dismissButton = {
-                HapticTextButton(onClick = { showDeleteConfirm = false }) {
+                HapticTextButton(onClick = { pendingDeleteSongs = emptyList() }) {
                     Text(stringResource(CoreCommonR.string.action_cancel))
                 }
             }
@@ -487,6 +485,13 @@ fun RecentScreen(
 
     // 多选优先返回退出
     BackHandler(enabled = selectionMode) { exitSelection() }
+}
+
+// 同一视频的多条历史可能共用选中键，待删项要按仓库实际删除的身份逐条保留
+private fun List<SongItem>.stillInHistory(history: List<PlayedEntry>): List<SongItem> {
+    if (isEmpty()) return this
+    val existing = history.mapTo(HashSet()) { SongIdentity(it.id, it.album, it.localFilePath ?: it.mediaUri) }
+    return filter { SongIdentity(it.id, it.album, it.localFilePath ?: it.mediaUri) in existing }
 }
 
 /** Returns null when toggling clears the last selected song and selection mode should end. */

@@ -515,7 +515,10 @@ class PlayHistoryRepository private constructor(
                     before.mergeSongMetadata(song, playedAt = if (withheldPlay == null) playedAt else maxOf(before.playedAt, playedAt))
                 } else {
                     NPLogger.d("PlayHistoryRepo", "Creating new entry")
-                    song.toPlayedEntry(playedAt).copy(resumePositionMs = reachedMs)
+                    song.toPlayedEntry(playedAt).copy(
+                        resumePositionMs = reachedMs,
+                        youtubeContentLabel = song.newPlayLabel(current)
+                    )
                 }
 
                 val updated = buildList {
@@ -645,11 +648,12 @@ class PlayHistoryRepository private constructor(
         // 时间也要往后走，和已经同步的那条一样的话，合并会留下位置更大的，往回拖的进度就丢了
         val playedAt = existingEntry?.playedAt?.takeIf { isWithheld }
             ?: song.timeOutlivingDeletion(current.timeForNewPlay(now))
-        val latestEntry = (existingEntry?.mergeSongMetadata(song, playedAt = playedAt)
-            ?: song.toPlayedEntry(playedAt)).copy(
-            resumePositionMs = normalizedPositionMs,
-            playedAt = playedAt
-        )
+        val latestEntry = existingEntry?.mergeSongMetadata(song, playedAt = playedAt)
+            ?.copy(resumePositionMs = normalizedPositionMs)
+            ?: song.toPlayedEntry(playedAt).copy(
+                resumePositionMs = normalizedPositionMs,
+                youtubeContentLabel = song.newPlayLabel(current)
+            )
         val updated = buildList {
             add(latestEntry)
             current.forEachIndexed { index, entry ->

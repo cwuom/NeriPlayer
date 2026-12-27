@@ -41,6 +41,7 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import moe.ouom.neriplayer.data.sync.CoverUrlMapper
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
+import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentPreferences
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import org.junit.Assert.assertEquals
@@ -131,6 +132,71 @@ class PlayHistoryRepositoryPersistenceTest {
             assertEquals(mapOf("YouTube Music" to YouTubeContentLabel.MUSIC_VIDEO, "netease" to null), restored)
             repository.updateHistory(listOf(explicit.toPlayedEntry(7)))
             assertEquals(YouTubeContentLabel.EXPLICIT, repository.syncSnapshot().single().toSongItem().youtubeContentLabel)
+        }
+    }
+
+    @Test
+    fun `new plays look up a missing label at most once and keep separate history rows`() = runTest {
+        val search = entry(7).copy(album = "Search", mediaUri = buildYouTubeMusicMediaUri("video7"))
+        val playlist = search.copy(album = "Playlist", mediaUri = buildYouTubeMusicMediaUri("video7", "PL7"))
+        val known = search.copy(youtubeContentLabel = YouTubeContentLabel.EXPLICIT_MUSIC_VIDEO)
+        val older = playlist.copy(playedAt = 5, youtubeContentLabel = YouTubeContentLabel.MUSIC_VIDEO)
+        val rows = listOf(known, older) + (10_000L downTo 1L).map { entry(it).copy(playedAt = 0) }
+        var reads = 0
+        val history = object : AbstractList<PlayedEntry>() {
+            override val size = rows.size
+            override fun get(index: Int): PlayedEntry {
+                if (index == size / 2) reads++
+                return rows[index]
+            }
+        }
+        suspend fun record(song: PlayedEntry, maxReads: Int): PlayedEntry {
+            val room = mockPlayHistoryRoomStore()
+            `when`(room.readIfRoomPrimary()).thenReturn(history)
+            Fixture(room, this).use { fixture ->
+                reads = 0
+                fixture.repository.record(song.toSongItem(), now = 20_000)
+                runCurrent()
+                // 原始身份查找和重建列表各读一遍，只有缺标签的新视频记录可以再读一遍
+                assertTrue("middle row read $reads times", reads in 1..maxReads)
+                val saved = fixture.repository.syncSnapshot()
+                assertEquals(if (song == search) rows.size else rows.size + 1, saved.size)
+                return saved.first()
+            }
+        }
+
+        val other = playlist.copy(album = "Other", mediaUri = buildYouTubeMusicMediaUri("video7", "PL8"))
+        assertEquals(YouTubeContentLabel.EXPLICIT_MUSIC_VIDEO, record(other, 3).youtubeContentLabel)
+        assertEquals(YouTubeContentLabel.EXPLICIT_MUSIC_VIDEO, record(search, 1).youtubeContentLabel)
+        assertEquals(YouTubeContentLabel.EXPLICIT, record(other.copy(youtubeContentLabel = YouTubeContentLabel.EXPLICIT), 2).youtubeContentLabel)
+        assertNull(record(entry(20_001), 2).youtubeContentLabel)
+    }
+
+    @Test
+    fun `position restore and sync reuse only the latest nonempty label for the video`() = runTest {
+        val search = entry(7).copy(album = "Search", mediaUri = buildYouTubeMusicMediaUri("video7"))
+        val playlist = search.copy(album = "Playlist", mediaUri = buildYouTubeMusicMediaUri("video7", "PL7"))
+        val label = YouTubeContentLabel.EXPLICIT_MUSIC_VIDEO
+        val known = search.copy(youtubeContentLabel = label)
+        val older = playlist.copy(playedAt = 5, youtubeContentLabel = YouTubeContentLabel.MUSIC_VIDEO)
+        val unknown = search.copy(album = "Unknown", playedAt = 9)
+        val room = mockPlayHistoryRoomStore()
+        `when`(room.readIfRoomPrimary()).thenReturn(listOf(unknown, known, older))
+        Fixture(room, this).use { fixture ->
+            val repository = fixture.repository
+            val restored = playlist.copy(playedAt = 10)
+            repository.mergeRestoredHistory(listOf(restored))
+            assertEquals(listOf(restored.copy(youtubeContentLabel = label), unknown, known), repository.syncSnapshot())
+
+            val resumed = playlist.copy(album = "Long play", playedAt = 11, resumePositionMs = 50)
+            repository.updateRememberedPlaybackPosition(resumed.toSongItem(), 50, now = 11)
+            runCurrent()
+            assertEquals(resumed.copy(youtubeContentLabel = label), repository.syncSnapshot().first())
+
+            val remote = search.copy(id = 77, album = "Sync", playedAt = 12)
+            val unrelated = remote.copy(mediaUri = buildYouTubeMusicMediaUri("video8"), playedAt = 13)
+            assertTrue(repository.updateHistoryIfUnchanged(listOf(remote, unrelated), 7))
+            assertEquals(listOf(unrelated, remote.copy(youtubeContentLabel = label)), repository.syncSnapshot())
         }
     }
 

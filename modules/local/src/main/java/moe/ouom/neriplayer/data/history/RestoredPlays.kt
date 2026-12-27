@@ -1,11 +1,15 @@
 package moe.ouom.neriplayer.data.history
 
+import moe.ouom.neriplayer.data.identity.YOUTUBE_MUSIC_IDENTITY_ALBUM
+import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongIdentity
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 import moe.ouom.neriplayer.data.sync.merge.history.SyncRecentPlayDeletionIndex
 
 /** [history] 从新到旧排好；[outlived] 是已经不作数、可以从本机清掉的删除记录 */
@@ -42,12 +46,44 @@ internal fun List<PlayedEntry>.restoreInto(
     return RestoredHistory(history.asReversed().sortedByDescending { it.playedAt }, outlived)
 }
 
+// 同一视频在不同歌单里有各自的历史记录，只有内容标签可以跨记录沿用
+internal class YouTubeHistoryLabels {
+    private val latest = HashMap<SongIdentity, PlayedEntry>()
+
+    fun remember(key: SongIdentity, entry: PlayedEntry) {
+        if (key.album != YOUTUBE_MUSIC_IDENTITY_ALBUM || entry.youtubeContentLabel == null) return
+        val previous = latest[key]
+        if (previous == null || entry.playedAt > previous.playedAt) latest[key] = entry
+    }
+
+    operator fun get(key: SongIdentity): YouTubeContentLabel? = latest[key]?.youtubeContentLabel
+
+    fun isEmpty(): Boolean = latest.isEmpty()
+}
+
+private fun List<PlayedEntry>.knownYouTubeLabels(only: SongIdentity? = null): YouTubeHistoryLabels {
+    val labels = YouTubeHistoryLabels()
+    for (entry in this) {
+        if (entry.youtubeContentLabel == null) continue
+        val key = entry.toSongItem().identity()
+        if (only == null || key == only) labels.remember(key, entry)
+    }
+    return labels
+}
+
+internal fun SongItem.newPlayLabel(current: List<PlayedEntry>): YouTubeContentLabel? {
+    if (youtubeContentLabel != null) return youtubeContentLabel
+    val key = identity()
+    if (key.album != YOUTUBE_MUSIC_IDENTITY_ALBUM) return null
+    return current.knownYouTubeLabels(key)[key]
+}
+
 // 同步和手动备份都不带内容标签，较新的播放时间不能抹掉本机已知的标签
 internal fun List<PlayedEntry>.withKnownYouTubeLabels(current: List<PlayedEntry>): List<PlayedEntry> {
-    val known = current.asSequence().filter { it.youtubeContentLabel != null }.associateBy { it.identityKey() }
+    val known = current.knownYouTubeLabels()
     if (known.isEmpty()) return this
     return map { entry ->
-        val label = entry.youtubeContentLabel ?: known[entry.identityKey()]?.youtubeContentLabel
+        val label = entry.youtubeContentLabel ?: known[entry.toSongItem().identity()]
         if (label == entry.youtubeContentLabel) entry else entry.copy(youtubeContentLabel = label)
     }
 }
