@@ -16,8 +16,9 @@ import subprocess
 import sys
 
 from function_length import mask
-from guard_settings import BUILD_FILES, QUALITY, checks_run, lost_checks, relaxed_build, relaxed_config
+from guard_settings import BUILD_FILES, QUALITY, relaxed_build, relaxed_config
 from guard_tests import cases, declared_names, named_tests, pair, skips, words
+from guard_workflows import checks_run, lost_checks
 
 
 SOURCE = re.compile(r'\.(?:kt|java)$')
@@ -108,7 +109,7 @@ class Repository:
             self.changes.append((None if status in "AC" else old, None if status == "D" else new))
         self.load([(commit, path) for change in self.changes for commit, path in zip((base, head), change)
                    if path and READ.search(path)])
-        self.head_files = None
+        self.head_tree = self.head_files = None
 
     def git(self, *arguments):
         return subprocess.run(["git", "-C", str(self.root), *arguments], check=True, capture_output=True,
@@ -162,12 +163,20 @@ class Repository:
                 return new.split("/src/main/", 1)[-1].split("/", 1)[-1]
         return None
 
+    def tree(self):
+        """All files of the new commit."""
+        if self.head_tree is None:
+            self.head_tree = [name for name in self.git("ls-tree", "-r", "--name-only", "-z", self.head).split("\0") if name]
+        return self.head_tree
+
     def sources(self):
         """Shipped files of the new commit, each with its path below the source root."""
         if self.head_files is None:
-            names = self.git("ls-tree", "-r", "--name-only", "-z", self.head).split("\0")
-            self.head_files = {name.split("/src/main/", 1)[1].split("/", 1)[-1]: name for name in names if "/src/main/" in name}
+            self.head_files = {name.split("/src/main/", 1)[1].split("/", 1)[-1]: name for name in self.tree() if "/src/main/" in name}
         return self.head_files
+
+    def touched(self, suffix):
+        return any(path and path.endswith("/" + suffix) for change in self.changes for path in change)
 
     def head_source(self, suffix):
         match = self.sources().get(suffix)
@@ -178,10 +187,10 @@ def settings(repository):
     changed = {path for change in repository.changes for path in change if path}
     before = lambda path: repository.read(repository.base, path) if path else None
     after = lambda path: repository.read(repository.head, path) if path else None
-    found = [Finding("relaxed-setting", path, 0, problem) for path, problem in relaxed_config(
+    found = [Finding("relaxed-setting", path, 0, problem, decide) for path, problem, decide in relaxed_config(
         changed, before, after, lambda directory: repository.folder(repository.base, directory),
         lambda directory: repository.folder(repository.head, directory), repository.head_source,
-        repository.renamed_source, repository.sources)]
+        repository.renamed_source, repository.sources, repository.touched)]
     for old, new in repository.changes:
         if new and not new.startswith(QUALITY):
             found += [Finding("relaxed-build", new, line, problem, decide)
@@ -190,7 +199,7 @@ def settings(repository):
         # 工作流里去掉的检查要由别的工作流接手；构建脚本里另有任务依赖它不算，那个任务可能没人跑
         found += [Finding("relaxed-build", path, 0, problem, decide) for path, problem, decide in lost_checks(
             *({path: text or "" for path, text in repository.folder(commit, ".github", STARTERS).items()}
-              for commit in (repository.base, repository.head)))]
+              for commit in (repository.base, repository.head)), repository.tree())]
     scripts = [(old, new) for old, new in repository.changes
                if ((old or new).startswith("build-logic/") or BUILD_FILES.search(old or new)) and READ.search(old or new)
                and not (old or new).startswith(".github/") and not TESTS.search(old or new)]
@@ -229,6 +238,9 @@ def tests(repository):
             found.append(Finding("test-weaker", new.path, new.line,
                                  f"{new.name}: {old.checks} checks before, {new.checks} now",
                                  decide=new.checks * 2 < old.checks and not subject))
+        elif old.checked and not new.checked and not old.throws:
+            found.append(Finding("test-weaker", new.path, new.line, f"{new.name} no longer waits for a result and checks nothing now",
+                                 decide=not gone & set(words(old.body))))
         elif new.exact < old.exact and new.loose - old.loose >= old.exact - new.exact:
             found.append(Finding("test-weaker", new.path, new.line,
                                  f"{new.name} no longer compares with an expected value, only checks that there is one"))
@@ -242,11 +254,9 @@ def tests(repository):
             found.append(Finding("test-weaker", new.path, new.line, f"{new.name} no longer expects the exception"))
         if new.leaves > old.leaves:
             found.append(Finding("test-weaker", new.path, new.line, f"{new.name} may now end before its checks"))
-        if new.assumptions > old.assumptions:
-            found.append(Finding("test-off", new.path, new.line, f"{new.name} may now skip itself (assume…)"))
         if new.always_true > old.always_true:
             found.append(Finding("test-weaker", new.path, new.line, f"{new.name} compares a value with itself"))
-    found += lost_names(repository) + skipped_elsewhere(repository, old_cases, new_cases)
+    found += lost_names(repository) + now_skipped(repository, pairs, old_cases, new_cases)
     for case in added:
         if case.off and case.off not in ("ManualInstrumentedTest", "skipIf", "skipUnless"):
             found.append(Finding("test-off", case.path, case.line, f"@{case.off} {case.name}"))
@@ -266,19 +276,26 @@ def replacement(case, deleted, added):
     return checks and len(subject & known) >= SAME_SUBJECT * len(subject)
 
 
-def skipped_elsewhere(repository, old_cases, new_cases):
-    """Conditions outside a test, for example in @Before, switch off every test of the file."""
-    before = after = 0
-    where = None
-    for old, new in repository.changes:
-        was = skips(old, repository.read(repository.base, old) or "") if old and TESTS.search(old) else 0
-        now = skips(new, repository.read(repository.head, new) or "") if new and TESTS.search(new) else 0
-        before, after = before + was, after + now
-        if old and now > was:
-            where = where or new
-    inside = sum(case.assumptions for case in new_cases) - sum(case.assumptions for case in old_cases)
-    return [Finding("test-off", where, 0, "all tests of this file may now be skipped by a condition")] \
-        if where and after - before > max(0, inside) else []
+def now_skipped(repository, pairs, old_cases, new_cases):
+    """Conditions inside a test skip that test; those outside, for example in @Before, skip every test of the file."""
+    def outside(commit, all_cases, path):
+        inside = sum(case.assumptions for case in all_cases if case.path == path)
+        return skips(path, repository.read(commit, path) or "") - inside
+
+    was = {old: outside(repository.base, old_cases, old) for old, _ in repository.changes if old and TESTS.search(old)}
+    now = {new: outside(repository.head, new_cases, new) for _, new in repository.changes if new and TESTS.search(new)}
+    # 没有用例的文件可能是别的测试类的父类，单独比
+    files = {new for old, new in repository.changes if old in was and new in now and now[new] > was[old]
+             and not any(case.path == new for case in new_cases)}
+    found = []
+    for old, new in pairs:
+        if new.assumptions + now[new.path] <= old.assumptions + was[old.path]:
+            continue
+        if new.assumptions > old.assumptions:
+            found.append(Finding("test-off", new.path, new.line, f"{new.name} may now skip itself (assume…)"))
+        else:
+            files.add(new.path)
+    return found + [Finding("test-off", path, 0, "all tests of this file may now be skipped by a condition") for path in sorted(files)]
 
 
 def lost_names(repository):

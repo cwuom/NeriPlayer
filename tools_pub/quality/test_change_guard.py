@@ -12,6 +12,7 @@ from unittest.mock import patch
 import change_guard
 from change_guard import Finding, compare, report
 from guard_tests import cases
+from guard_workflows import triggers
 
 
 CODE = "modules/local/src/main/java/moe/ouom/neriplayer/data/Queue.kt"
@@ -26,8 +27,31 @@ NIGHTLY = ".github/workflows/nightly.yml"
 MUTATION_RUN = ".github/workflows/mutation_tests.yml"
 LYRICS_BUILD = "modules/lyrics/build.gradle.kts"
 MUTATION = "build-logic/convention/src/main/kotlin/build-logic.android.mutation-testing.gradle.kts"
+REUSABLE = ".github/workflows/lint.yml"
+LINT_ACTION = ".github/actions/lint/action.yml"
+WRITE_TEST = "modules/local/src/test/java/moe/ouom/neriplayer/data/WriteTest.kt"
+LINUX_TEST = "modules/local/src/test/java/moe/ouom/neriplayer/data/LinuxTest.kt"
+HELPER_TEST = "tools_pub/quality/test_helpers.py"
+COMMENTS = "modules/network/src/main/java/moe/ouom/neriplayer/data/Comments.kt"
+COMMENT_SCOPE = "config/quality/crap-scope/network.json"
+CLOCK = "modules/local/src/main/java/moe/ouom/neriplayer/clock/Clock.java"
+CLOCK_SCOPE = "config/quality/crap-scope/clock.json"
 WATCHDOG = "app/src/main/java/moe/ouom/neriplayer/Watchdog.kt"
 RULES = "config/quality/domain-dependencies/local.json"
+
+
+def scope(source, **methods):
+    """A CRAP scope that lists single methods, keyed by the end of their class name."""
+    return json.dumps({"source_patterns": [], "method_scopes": [
+        {"source": source, "class": "moe.ouom.neriplayer.data." + owner, "methods": names} for owner, names in methods.items()]})
+
+
+def comment_scope(**changed):
+    entries = {"Comments": ["load", "load$default", "like"], "Comments$load$2": ["invokeSuspend"], "Comments$like$2": ["invokeSuspend"]}
+    entries.update(changed)
+    return scope("moe/ouom/neriplayer/data/Comments.kt", **{owner: names for owner, names in entries.items() if names})
+
+
 BASE = {
     CODE: '''package moe.ouom.neriplayer.data
 
@@ -132,6 +156,47 @@ object Watchdog {
     fun previous(): Int = read()
 }
 ''',
+    WRITE_TEST: '''package moe.ouom.neriplayer.data
+
+class WriteTest {
+    @Test
+    fun everyWriteIsAnnounced() = runTest {
+        repository.write("first")
+        repository.changes.receive()
+    }
+}
+''',
+    LINUX_TEST: '''package moe.ouom.neriplayer.data
+
+class LinuxTest {
+    @Before
+    fun setUp() {
+        assumeTrue(isLinux)
+    }
+
+    @Test
+    fun theFolderIsFound() {
+        assertEquals("music", folder())
+    }
+}
+''',
+    HELPER_TEST: "import unittest\n\n\n" + "\n\n".join(f'''class {name}Test(unittest.TestCase):
+    def test_result(self):
+        self.verify_result()
+
+    def verify_result(self):
+        self.assertEqual(1, {name.lower()}())
+''' for name in ("Read", "Write", "Count")),
+    COMMENTS: '''package moe.ouom.neriplayer.data
+
+class Comments {
+    suspend fun load(page: Int = 1) = withContext(io) { client.load(page) }
+    suspend fun like(id: Long) = withContext(io) { client.like(id) }
+}
+''',
+    COMMENT_SCOPE: comment_scope(),
+    CLOCK: "package moe.ouom.neriplayer.clock;\n\nclass Clock {\n    int hour() { return 1; }\n    int minute() { return 2; }\n}\n",
+    CLOCK_SCOPE: json.dumps({"source_patterns": ["moe/ouom/neriplayer/clock/Clock.java"]}),
     BUILD: "android {\n    lint {\n        abortOnError = true\n    }\n}\n",
     "tools_pub/quality/crap_report.py": "LIMIT = 9\n",
     SCOPE: json.dumps({"source_patterns": ["moe/ouom/neriplayer/data/Queue.kt"], "method_scopes": []}),
@@ -223,6 +288,13 @@ SHORTCUTS = {
     "skip a gate script's tests in their setup": ("test-off", edited(
         SCRIPT_TEST, "    def test_limit", "    def setUp(self):\n        self.skipTest(\"later\")\n\n    def test_limit")),
     "remove the assertion of a gate script's test": ("test-weaker", edited(SCRIPT_TEST, "self.assertEqual(1, check())", "check()")),
+    "remove the only assertion from one of several helpers with the same name": ("test-weaker", edited(
+        HELPER_TEST, "self.assertEqual(1, write())", "write()")),
+    "raise SkipTest": ("test-off", edited(SCRIPT_TEST, "        self.assert", "        raise unittest.SkipTest(\"later\")\n        self.assert")),
+    "no longer wait for the result": ("test-weaker", edited(WRITE_TEST, "        repository.changes.receive()\n", "")),
+    "move a condition from one class to another": ("test-off", {
+        **edited(LINUX_TEST, "        assumeTrue(isLinux)\n", ""),
+        **edited(TEST, "class QueueTest {", "class QueueTest {\n    @Before\n    fun setUp() {\n        assumeTrue(isLinux)\n    }\n")}),
     "replace a failing test with an easy one": ("test-deleted", edited(TEST, '''    fun loadReturnsTheSavedSongs() {
         val songs = Queue().load()
         assertEquals(listOf("first", "second"), songs)
@@ -259,6 +331,13 @@ SHORTCUTS = {
         "config/quality/maintainability.json": json.dumps({"floor": 92.0, "tolerance": 0.2, "weights": {"a": 1}})}),
     "reweigh the maintainability score": ("relaxed-setting", {
         "config/quality/maintainability.json": json.dumps({"floor": 93.0, "tolerance": 0.2, "weights": {"a": 2}})}),
+    "drop one of several coroutines from the CRAP scope": ("relaxed-setting", {COMMENT_SCOPE: comment_scope(**{"Comments$load$2": []})}),
+    "drop a generated method from the CRAP scope": ("relaxed-setting", {COMMENT_SCOPE: comment_scope(Comments=["load", "like"])}),
+    "check only one method of a Java file for CRAP": ("relaxed-setting", {
+        CLOCK_SCOPE: scope("moe/ouom/neriplayer/clock/Clock.java", Clock=["hour"])}),
+    "leave a getter out of the CRAP scope": ("relaxed-setting", {
+        **edited(CODE, "    fun load", "    val first: String\n        get() = if (load().isEmpty()) \"\" else load()[0]\n\n    fun load"),
+        SCOPE: scope("moe/ouom/neriplayer/data/Queue.kt", Queue=["next", "load"])}),
     "take a file out of the CRAP scope": ("relaxed-setting", {SCOPE: json.dumps({"source_patterns": []})}),
     "rename a file and drop its CRAP scope": ("relaxed-setting", {
         CODE: None, CODE.replace("Queue.kt", "PlayQueue.kt"): BASE[CODE], SCOPE: json.dumps({"source_patterns": []})}),
@@ -290,6 +369,17 @@ SHORTCUTS = {
         **edited(WORKFLOW, ":app:lintDebug verifyLint", ":app:lintDebug"),
         **edited(NIGHTLY, "python3 notes.py", "./gradlew verifyLint")}),
     "no longer start a workflow for pull requests": ("relaxed-build", edited(WORKFLOW, "  pull_request:\n", "  workflow_dispatch:\n")),
+    "no longer start a workflow for most files": ("relaxed-build", edited(
+        WORKFLOW, "  pull_request:\n", "  pull_request:\n    paths-ignore:\n      - '**/*.md'\n      - 'modules/**'\n")),
+    "move a check to a workflow that few files start": ("relaxed-build", {
+        **edited(WORKFLOW, ":app:lintDebug verifyLint", ":app:lintDebug"),
+        REUSABLE: "on:\n  pull_request:\n    paths: ['.github/**']\njobs:\n  lint:\n    steps:\n      - run: ./gradlew verifyLint\n"}),
+    "no longer check pull requests to other branches": ("relaxed-build", edited(
+        WORKFLOW, "  pull_request:\n", "  pull_request:\n    branches: [master]\n")),
+    "no longer check later commits of a pull request": ("relaxed-build", edited(
+        WORKFLOW, "  pull_request:\n", "  pull_request:\n    types:\n      - opened\n")),
+    "skip a check for pull requests": ("relaxed-build", edited(
+        WORKFLOW, "      - name: Lint\n", "      - name: Lint\n        if: ${{ github.event_name != 'pull_request' }}\n")),
     "lower the mutation floor of a module": ("relaxed-build", edited(LYRICS_BUILD, "72", "71")),
     "lower the mutation floor with a calculation": ("relaxed-build", edited(LYRICS_BUILD, "72", "72 - 40")),
     "rename the step that hides its failure": ("relaxed-build", edited(WORKFLOW, '''      - name: Lint
@@ -353,6 +443,36 @@ HONEST = {
     def expect_one(self):
         self.assertEqual(1, check())
 '''),
+    "rename the helper of one class": {HELPER_TEST: BASE[HELPER_TEST].replace("verify_result", "verify_text", 2)},
+    "check that a helper skips": edited(SCRIPT_TEST, "    def test_limit", '''    def test_a_missing_tool_skips(self):
+        with self.assertRaises(unittest.SkipTest):
+            find_tool()
+
+    def test_limit'''),
+    "ask for the condition in the only test instead of its setup": edited(LINUX_TEST, '''    @Before
+    fun setUp() {
+        assumeTrue(isLinux)
+    }
+
+    @Test
+    fun theFolderIsFound() {
+''', '''    @Test
+    fun theFolderIsFound() {
+        assumeTrue(isLinux)
+'''),
+    "start a workflow with pull_request_target": edited(WORKFLOW, "  pull_request:", "  pull_request_target:"),
+    "move a check into an action of a reusable workflow": {
+        WORKFLOW: BASE[WORKFLOW].replace(":app:lintDebug verifyLint", ":app:lintDebug") + "  lint:\n    uses: ./.github/workflows/lint.yml\n",
+        REUSABLE: "on:\n  workflow_call:\njobs:\n  lint:\n    steps:\n      - uses: ./.github/actions/lint\n",
+        LINT_ACTION: "runs:\n  using: composite\n  steps:\n    - run: ./gradlew verifyLint\n      shell: bash\n    - uses: ./.github/actions/lint\n"},
+    "no longer start a workflow for texts": edited(
+        WORKFLOW, "  pull_request:\n", "  pull_request:\n    paths-ignore:\n      - '**/*.md'\n      - '.github/labels.json'\n"),
+    "add a coroutine before a checked one": {
+        **edited(COMMENTS, "withContext(io) { client.load(page) }", "withContext(io) { async { client.prepare() }; client.load(page) }"),
+        COMMENT_SCOPE: comment_scope(**{"Comments$load$2": [], "Comments$load$3": ["invokeSuspend"]})},
+    "remove a coroutine with its CRAP scope": {
+        **edited(COMMENTS, "withContext(io) { client.load(page) }", "client.load(page)"),
+        COMMENT_SCOPE: comment_scope(**{"Comments$load$2": []})},
     "raise the mutation floor": edited(LYRICS_BUILD, "72", "73"),
     "list every method of a file instead of the file": {SCOPE: json.dumps({"source_patterns": [], "method_scopes": [
         {"source": "moe/ouom/neriplayer/data/Queue.kt", "class": "moe.ouom.neriplayer.data.Queue", "methods": ["next", "load"]}]})},
@@ -369,6 +489,9 @@ HONEST = {
         WORKFLOW, "./gradlew :local:verifyCrap :lyrics", "./gradlew :local:verifyCrap\n          ./gradlew :lyrics"),
     "add an upload step that may fail": edited(
         WORKFLOW, "      - name: Lint\n", "      - name: Upload pictures\n        continue-on-error: true\n      - name: Lint\n"),
+    "add an upload step that pull requests do not need": edited(
+        WORKFLOW, "      - name: Lint\n",
+        "      - name: Upload pictures\n        if: github.event_name == 'push'\n        run: python3 upload.py\n      - name: Lint\n"),
     "add a last step that may fail before a job that runs checks": {WORKFLOW: BASE[WORKFLOW].replace("jobs:\n", '''jobs:
   prepare:
     steps:
@@ -479,6 +602,20 @@ class ChangeGuardTest(unittest.TestCase):
 
     def test_a_check_that_only_a_script_mentions_now_is_listed(self):
         self.assertEqual([("relaxed-build", False)], [(finding.rule, finding.decide) for finding in self.repo.judge(IN_SCRIPT)])
+
+    def test_the_filters_of_pull_requests_are_read_in_every_spelling(self):
+        for text, expected in {
+            "on: pull_request\n": [{}],
+            "on: [push, pull_request]  # both\n": [{}],
+            "on:\n  - push\n  - pull_request\njobs: {}\n": [{}],
+            "'on':\n  pull_request: {}\n": [{}],
+            "on:\n  push:\n    paths: ['a/**']\n  workflow_dispatch:\n    inputs:\n      pull_request:\n        type: string\n": [],
+            "on:\n  pull_request:\n    # texts\n    paths-ignore:\n    - '**/*.md' # all\n    - \"docs/**\"\n    types: [opened]\n  push:\n":
+                [{"paths-ignore": ("**/*.md", "docs/**"), "types": ("opened",)}],
+            "on:\n  pull_request:\n    paths:\n      - 'a/**'\n  pull_request_target:\n": [{"paths": ("a/**",)}, {}],
+        }.items():
+            with self.subTest(text):
+                self.assertEqual(expected, triggers(text))
 
     def test_a_file_name_with_a_line_break_cannot_shift_the_comparison(self):
         with self.assertRaises(ValueError):

@@ -163,9 +163,9 @@ python3 -B tools_pub/quality/change_guard.py --title "fix: the planned pull requ
 
 | Stopped | Examples |
 | --- | --- |
-| Relaxed limits | Raising a budget or length limit, leaving the CRAP scope (also with only some methods still listed), deleting a dependency rule, allowing a whole library, lowering the score floor |
-| Checks that can no longer fail | `continue-on-error`, `\|\| true`, `-x` tasks, lint baselines, a check dropped from a workflow or for one module, a check moved to a workflow that pull requests do not start, a changed threshold or command of a gate |
-| Weakened tests | Deleting, `@Ignore`, `assume` (also in `@Before`), losing more than half of the assertions, only checking "not null" or a range, checking only `if` a condition holds, no longer expecting an exception, catching the failed assertion, new tests without an assertion |
+| Relaxed limits | Raising a budget or length limit, leaving the CRAP scope (also with only some methods still listed, or without one of several coroutines of the same name), deleting a dependency rule, allowing a whole library, lowering the score floor |
+| Checks that can no longer fail | `continue-on-error`, `\|\| true`, `-x` tasks, lint baselines, a check dropped from a workflow or for one module, a check moved to a workflow that pull requests do not start, narrower `paths`/`branches`/`types` that leave some pull requests unchecked, a changed threshold or command of a gate |
+| Weakened tests | Deleting, `@Ignore`, `assume` (also in `@Before`), losing more than half of the assertions, only checking "not null" or a range, checking only `if` a condition holds, no longer expecting an exception, no longer waiting for the result, catching the failed assertion, new tests without an assertion |
 | Hidden problems | Suppressed lint findings that crash, also widened from a method to its class, an empty `catch`, production code that asks whether it runs in a test |
 | A gate edited to fit the code | One pull request changes gate scripts and product code |
 | Fixes without a test | The title says `fix` and no test changed |
@@ -179,7 +179,7 @@ What it cannot see:
 
 - An assertion of the same form with an unrelated expected value (listed under "Worth a look")
 - Complex logic moved to a new file outside the CRAP scope
-- A check that is still there but runs less often because of a new `if` or a narrower `paths` filter
+- A check that is still there but runs less often because of another new `if` (only conditions that exclude pull requests by `event_name` are recognized)
 - Relaxing and using it in two pull requests; the one that relaxes still turns red
 - A fix whose title does not say `fix`
 

@@ -1,0 +1,187 @@
+"""Find checks that a change no longer starts for pull requests. Used by change_guard.py."""
+
+from collections import defaultdict
+import re
+
+
+# 删掉一项检查和放宽它一样；只看任务和脚本的名字，换行、换文件都不算删除。
+# 任务带着模块路径：少查一个模块也是少查
+CHECK_NAME = re.compile(
+    r'(?:(?::[\w-]+)+:)?\b(?:verify[A-Z]\w+|crapReport|\w*[tT]est\w*UnitTest|testSyncIntegration|lint(?:Debug|VitalRelease)|connected\w*AndroidTest|'
+    r'mutationTest|unittest discover(?: -[sp] \S+)*|(?:usb-profile|dsp-sanitizer)[ =]\w[\w-]*|(?:[a-z]+_)*(?:check|gates|boundaries|budget|score|objects|ratchets|length|tests)\.py\b)')
+
+
+LEFT_OUT = re.compile(r'(?<![\w-])-x\s+\S+')
+# 注释、名字、说明、触发路径、打印的文字和“文件在不在”里提到一项检查，都不等于运行它
+MENTIONS = re.compile(r'^\s*(?:#|//|\*|(?:-\s*)?(?:name|description):|-\s*["\']?[^\s"\']+\.py["\']?\s*$)')
+PRINTED = re.compile(r'\b(?:echo|printf)\b(?:"[^"]*"|\'[^\']*\'|[^&|;"\'])*|\s-f\s+\S+')
+MATRIX_MODULE = re.compile(r'\$\{\{\s*matrix\.module\s*\}\}')
+USES = re.compile(r'^\s*(?:-\s*)?uses:\s*["\']?\./([\w./-]+)', re.MULTILINE)
+EVENTS = ("pull_request", "pull_request_target")
+# 不写 types 时的默认值；少了 synchronize，后面再推的提交就没人检查
+TYPES = {"opened", "synchronize", "reopened"}
+OTHER_BRANCH = "a branch other than the default one"
+# 只改这些文件时少跑几项检查很正常，不用维护者决定
+UNCHECKED = re.compile(r'\.md$|^\.github/')
+
+
+def checks_run(text):
+    """Return the checks that a build script or workflow runs, with their module if one is given."""
+    modules = re.findall(r'\bmodule:\s*["\']?(:[\w:-]+)', text or "")
+    found = set()
+    for line in (text or "").splitlines():
+        if MENTIONS.match(line):
+            continue
+        # 命令写成带引号的列表时也认得出
+        line = " ".join(re.sub(r'["\',()]', " ", PRINTED.sub("", line)).split())
+        variants = [MATRIX_MODULE.sub(module, line) for module in modules] if MATRIX_MODULE.search(line) and modules else [line]
+        for variant in variants:
+            found.update(CHECK_NAME.findall(LEFT_OUT.sub("", variant)))
+    return found
+
+
+def matches(path, pattern):
+    """The rule of crap_report.py: "*" stays in one directory, "**/" covers any number of them."""
+    expression = re.escape(pattern).replace(r'\*\*/', "(?:.*/)?").replace(r'\*\*', ".*").replace(r'\*', "[^/]*")
+    return re.fullmatch(expression, path) is not None
+
+
+def below(lines, index):
+    """Return the lines that belong to the key at index because they are indented further, or are its list."""
+    indent, found = len(lines[index]) - len(lines[index].lstrip()), []
+    for line in lines[index + 1:]:
+        depth = len(line) - len(line.lstrip())
+        if depth < indent or depth == indent and not line.lstrip().startswith("- "):
+            break
+        found.append(line)
+    return found
+
+
+def entries(lines, index):
+    """Return the values of the key at index, written behind it or as a list below it."""
+    value = lines[index].split(":", 1)[1] if ":" in lines[index] else ""
+    values = value.strip(" []").split(",") if value.strip() else [line.strip().removeprefix("- ") for line in below(lines, index)]
+    return tuple(item for item in (one.strip().strip("'\"") for one in values) if item)
+
+
+def triggers(text):
+    """Return one {key: values} with the filters of every pull request event that starts this workflow."""
+    lines = [re.sub(r'\s+#.*', "", line) for line in text.splitlines() if line.strip() and not line.lstrip().startswith("#")]
+    start = next((index for index, line in enumerate(lines) if re.match(r'["\']?on["\']?\s*:', line)), None)
+    if start is None:
+        return []
+    found = [{} for event in entries(lines, start) if event in EVENTS]
+    events = below(lines, start)
+    # 只看 on 的下一层：workflow_dispatch 的输入参数也可以叫 pull_request
+    depth = min((len(line) - len(line.lstrip()) for line in events), default=0)
+    for index, line in enumerate(events):
+        if line[:depth].isspace() and line[depth:].split(":")[0].strip("'\"") in EVENTS and ":" in line:
+            filters = below(events, index)
+            found.append({line.split(":")[0].strip(): entries(filters, number) for number, line in enumerate(filters)
+                          if re.match(r'\s*(?:paths|branches|types)(?:-ignore)?\s*:', line)})
+    return found
+
+
+def accepted(name, wanted, ignored):
+    """Whether a file or branch passes a filter; as on GitHub, the last pattern that matches decides."""
+    if wanted:
+        last = next((pattern for pattern in reversed(wanted) if matches(name, pattern.removeprefix("!"))), "!")
+        return not last.startswith("!")
+    return not any(matches(name, pattern) for pattern in ignored or ())
+
+
+def reach(trigger, files):
+    """Return the changed files, target branches and events of a pull request that start a workflow with this filter."""
+    return {
+        "files": {path for path in files if accepted(path, trigger.get("paths"), trigger.get("paths-ignore"))},
+        "branches": {name for name in ("master", OTHER_BRANCH)
+                     if accepted(name, trigger.get("branches"), trigger.get("branches-ignore"))},
+        "events": set(trigger.get("types") or TYPES) & TYPES,
+    }
+
+
+def used_by(path, workflows):
+    """Return a workflow with every reusable workflow and action below .github that it uses, also through others."""
+    found, waiting = {path}, [path]
+    while waiting:
+        for name in USES.findall(workflows[waiting.pop()]):
+            for candidate in (name, f"{name.rstrip('/')}/action.yml", f"{name.rstrip('/')}/action.yaml"):
+                if candidate in workflows and candidate not in found:
+                    found.add(candidate)
+                    waiting.append(candidate)
+    return found
+
+
+def started(files):
+    """Return {check: path} for what pull requests start, for all other workflows, and for scripts, and {check: triggers}.
+
+    files holds the text of everything below .github. A script only shows that a check may still run.
+    """
+    workflows = {path: text for path, text in files.items() if path.startswith((".github/workflows/", ".github/actions/"))}
+    checks = {path: checks_run(text) for path, text in sorted(files.items())}
+    found, starting = ({}, {}, {}), defaultdict(list)
+    ours = set()
+    for path, text in sorted(workflows.items()):
+        by_pull_requests = triggers(text) if path.startswith(".github/workflows/") else []
+        for used in sorted(used_by(path, workflows)) if by_pull_requests else ():
+            ours.add(used)
+            for name in checks[used]:
+                starting[name] += by_pull_requests
+    for path, names in checks.items():
+        for name in names:
+            found[2 if path not in workflows else 0 if path in ours else 1].setdefault(name, path)
+    return *found, starting
+
+
+def narrowed(before, after, reached):
+    """Return [(what a pull request changes or does, decide)] that started a check before and no longer does."""
+    if all(trigger in after for trigger in before):
+        return []
+    was, now = ([reached(trigger) for trigger in side] for side in (before, after))
+    lost = {key: set().union(*(one[key] for one in was)) - set().union(*(one[key] for one in now)) for key in ("files", "branches", "events")}
+    found = []
+    paths = sorted(lost["files"], key=lambda path: (bool(UNCHECKED.search(path)), path))
+    if any(not path.endswith(".md") for path in paths):
+        found.append((f"that only change files like {paths[0]} ({len(paths)} in all)", not UNCHECKED.search(paths[0])))
+    found += [(f"to {name}", True) for name in sorted(lost["branches"])]
+    return found + [(f"after they are {'changed' if name == 'synchronize' else name}", True) for name in sorted(lost["events"])]
+
+
+def lost_checks(before, after, tree):
+    """Return [(path, problem, decide)] for checks that the files below .github no longer start, or start less often.
+
+    tree lists all files of the new commit; it shows which changes a filter leaves unchecked.
+    """
+    was, now = started(before), started(after)
+    known = {}
+
+    def reached(trigger):
+        # 一个工作流里有几十项检查，触发条件只算一次
+        key = repr(sorted(trigger.items()))
+        if key not in known:
+            known[key] = reach(trigger, tree)
+        return known[key]
+
+    def held(name, where):
+        # 不带模块的任务名会在所有模块里跑
+        return where.get(name) or where.get(name.rsplit(":", 1)[-1])
+
+    found, less = [], defaultdict(list)
+    for name, path in sorted({**was[2], **was[1], **was[0]}.items()):
+        if name in was[0] and held(name, now[0]):
+            still = now[3].get(name, []) + now[3].get(name.rsplit(":", 1)[-1], [])
+            for problem in narrowed(was[3][name], still, reached):
+                less[(held(name, now[0]), problem)].append(name)
+            continue
+        if held(name, now[0]) or name not in was[0] and held(name, now[1]) or name not in {**was[0], **was[1]} and held(name, now[2]):
+            continue
+        if held(name, now[1]):
+            found.append((path, f"{name} no longer runs for pull requests, only in {held(name, now[1])}", True))
+        elif held(name, now[2]) and not held(name, was[2]):
+            found.append((path, f"{name} is now only started by {held(name, now[2])}, if at all", False))
+        else:
+            found.append((path, f"{name} no longer runs", True))
+    # 一个工作流里的检查一起变少，合成一条，免得刷屏
+    return found + [(path, f"{', '.join(names[:3])}{f' and {len(names) - 3} more' if len(names) > 3 else ''} "
+                           f"no longer {'runs' if len(names) == 1 else 'run'} for pull requests {problem}", decide)
+                    for (path, (problem, decide)), names in less.items()]

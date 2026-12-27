@@ -6,6 +6,9 @@ from itertools import takewhile
 import json
 import re
 
+from function_length import mask, match_braces
+from guard_workflows import LEFT_OUT, checks_run, matches
+
 
 QUALITY = "config/quality/"
 # 这些数字变大就是放宽；没有登记过的条目按 0 算，新加一条也是放宽
@@ -25,80 +28,10 @@ RELAXING = (
     (re.compile(r'\bnot(?:Class|Annotation|Package)=|\bExcludedClass\d*='), "leaves emulator tests out"),
     (re.compile(r'<issue\b[^>]*severity="(?:ignore|informational)"'), "switches lint findings off"),
 )
+NOT_FOR_PULL_REQUESTS = re.compile(r'^(?:- )?if:.*\bevent_name\s*(?:!=\s*["\']pull_request\b|==\s*["\'](?!pull_request))')
 STEP = re.compile(r'^\s*-?\s*name:\s*(.+?)\s*$', re.MULTILINE)
 NUMBER = re.compile(r'\b(minimumDetected|maxRetries|maxFailures|INSTRUMENTATION_FLAKY_RETRY_LIMIT)\b\D{0,8}(\d+)')
 HIGHER_IS_STRICTER = {"minimumDetected"}
-
-
-# 删掉一项检查和放宽它一样；只看任务和脚本的名字，换行、换文件都不算删除。
-# 任务带着模块路径：少查一个模块也是少查
-CHECK_NAME = re.compile(
-    r'(?:(?::[\w-]+)+:)?\b(?:verify[A-Z]\w+|crapReport|\w*[tT]est\w*UnitTest|testSyncIntegration|lint(?:Debug|VitalRelease)|connected\w*AndroidTest|'
-    r'mutationTest|unittest discover(?: -[sp] \S+)*|(?:usb-profile|dsp-sanitizer)[ =]\w[\w-]*|(?:[a-z]+_)*(?:check|gates|boundaries|budget|score|objects|ratchets|length|tests)\.py\b)')
-
-
-LEFT_OUT = re.compile(r'(?<![\w-])-x\s+\S+')
-# 注释、名字、说明、触发路径、打印的文字和“文件在不在”里提到一项检查，都不等于运行它
-MENTIONS = re.compile(r'^\s*(?:#|//|\*|(?:-\s*)?(?:name|description):|-\s*["\']?[^\s"\']+\.py["\']?\s*$)')
-PRINTED = re.compile(r'\b(?:echo|printf)\b(?:"[^"]*"|\'[^\']*\'|[^&|;"\'])*|\s-f\s+\S+')
-MATRIX_MODULE = re.compile(r'\$\{\{\s*matrix\.module\s*\}\}')
-ON_PULL_REQUEST = re.compile(r'^(?:[ \t]+(?:-[ \t]*)?|on:.*\b)pull_request\b', re.MULTILINE)
-
-
-def checks_run(text):
-    """Return the checks that a build script or workflow runs, with their module if one is given."""
-    modules = re.findall(r'\bmodule:\s*["\']?(:[\w:-]+)', text or "")
-    found = set()
-    for line in (text or "").splitlines():
-        if MENTIONS.match(line):
-            continue
-        # 命令写成带引号的列表时也认得出
-        line = " ".join(re.sub(r'["\',()]', " ", PRINTED.sub("", line)).split())
-        variants = [MATRIX_MODULE.sub(module, line) for module in modules] if MATRIX_MODULE.search(line) and modules else [line]
-        for variant in variants:
-            found.update(CHECK_NAME.findall(LEFT_OUT.sub("", variant)))
-    return found
-
-
-def started(files):
-    """Return {check: path} for workflows that pull requests start, for all other workflows, and for scripts.
-
-    files holds the text of everything below .github. A script only shows that a check may still run.
-    """
-    workflows = {path: text for path, text in files.items() if path.startswith((".github/workflows/", ".github/actions/"))}
-    direct = "\n".join(text for text in workflows.values() if ON_PULL_REQUEST.search(text))
-    found = {}, {}, {}
-    for path, text in sorted(files.items()):
-        if path in workflows:
-            # 可复用的工作流和 action 由引用它的工作流启动
-            used = ON_PULL_REQUEST.search(text) or "./" + re.sub(r'/action\.ya?ml$', "", path) in direct
-            kind = 0 if used else 1
-        else:
-            kind = 2
-        for name in checks_run(text):
-            found[kind].setdefault(name, path)
-    return found
-
-
-def lost_checks(before, after):
-    """Return [(path, problem, decide)] for checks that the files below .github no longer start."""
-    was, now = started(before), started(after)
-
-    def held(name, where):
-        # 不带模块的任务名会在所有模块里跑
-        return where.get(name) or where.get(name.rsplit(":", 1)[-1])
-
-    found = []
-    for name, path in sorted({**was[2], **was[1], **was[0]}.items()):
-        if held(name, now[0]) or name not in was[0] and held(name, now[1]) or name not in {**was[0], **was[1]} and held(name, now[2]):
-            continue
-        if held(name, now[1]):
-            found.append((path, f"{name} no longer runs for pull requests, only in {held(name, now[1])}", True))
-        elif held(name, now[2]) and not held(name, was[2]):
-            found.append((path, f"{name} is now only started by {held(name, now[2])}, if at all", False))
-        else:
-            found.append((path, f"{name} no longer runs", True))
-    return found
 
 
 # 这些行决定检查怎么跑、什么时候算失败
@@ -211,55 +144,116 @@ def relaxed_maintainability(before, after):
     return problems
 
 
-def matches(path, pattern):
-    """The rule of crap_report.py: "*" stays in one directory, "**/" covers any number of them."""
-    expression = re.escape(pattern).replace(r'\*\*/', "(?:.*/)?").replace(r'\*\*', ".*").replace(r'\*', "[^/]*")
-    return re.fullmatch(expression, path) is not None
-
-
+PROPERTY = re.compile(r'\bva[lr]\s+(?:<[^>]*>\s*)?(?:[\w<>?, *.]+\.)?(\w+)')
+ACCESSOR = re.compile(r'\b(get|set)\s*\([^()]*\)\s*(?::\s*[\w<>?., ]+?\s*)?[={]')
 FUNCTION = re.compile(r'\bfun\s+(?:<[^>]*>\s*)?(?:[\w<>?, *.]+\.)?(\w+)\s*\(')
+# 编译器起的名字，源码里找不到
+GENERATED = {"", "lambda", "default", "invoke", "invokeSuspend", "emit", "<init>", "<clinit>", "Companion", "WhenMappings"}
 
 
-def missing_scope(before, after, source_of, moved_to, sources):
-    """Return CRAP scope entries that disappeared although their source is still there.
+def visible_methods(text):
+    """Return {(place, JVM name)} of the functions and written accessors of a Kotlin source, place being their class body."""
+    masked = mask(text)
+    pairs = sorted(match_braces(masked).items())
+
+    def place(offset):
+        return max((first for first, last in pairs if first < offset < last), default=-1)
+
+    found = {(place(match.start()), match[1]) for match in FUNCTION.finditer(masked)}
+    for match in ACCESSOR.finditer(masked):
+        owner = next(reversed(list(PROPERTY.finditer(masked, 0, match.start()))), None)
+        if owner:
+            name = owner[1]
+            already = re.match(r'is[^a-z]', name)
+            found.add((place(match.start()), (name if match[1] == "get" else "set" + name[2:]) if already
+                       else match[1] + name[0].upper() + name[1:]))
+    return found
+
+
+def in_source(name, text):
+    """Whether a source still has this name; the JVM name of an accessor starts with get or set."""
+    of_property = re.match(r'[gs]et([A-Z])(\w*)$', name)
+    names = [name, of_property[1].lower() + of_property[2], "is" + of_property[1] + of_property[2]] if of_property else [name]
+    return re.search(rf'\b(?:{"|".join(map(re.escape, names))})\b', text) is not None
+
+
+def listed_methods(parts):
+    return {(scope["source"], scope.get("class", ""), method) for part in parts
+            for scope in part.get("method_scopes", []) for method in scope.get("methods", [])}
+
+
+def every_method_listed(path, text, listed):
+    """Whether single entries still name everything that can be seen in a source; nobody can tell for Java."""
+    if path.endswith(".java"):
+        return False
+    # 两个类里的同名方法要各列一次
+    seen = Counter(name for _, name in visible_methods(text))
+    known = Counter(name for _, name in {(owner, method.split("$")[0]) for source, owner, method in listed if source == path})
+    return bool(known) and all(known[name] >= count for name, count in seen.items())
+
+
+def missing_methods(before, after, whole, source_of, touched):
+    """Return [(problem, decide)] for single methods that are no longer listed although they are still there."""
+    def numberless(entry):
+        source, owner, method = entry
+        return source, re.sub(r'\$\d+', "$", owner), re.sub(r'\$\d+', "$", method)
+
+    def base(entry):
+        return entry[0], entry[2].split("$")[0]
+
+    old, new = listed_methods(before), listed_methods(after)
+    # 编译器给协程和 lambda 编的号会变：同一处换个号不算删除
+    renumbered = Counter(numberless(entry) for entry in new - old)
+    kept = {base(entry) for entry in new}
+    problems = []
+    for entry in sorted(old - new):
+        source, owner, method = entry
+        text = None if whole(source) else source_of(source)
+        if text is None:
+            continue
+        if renumbered[numberless(entry)] > 0:
+            renumbered[numberless(entry)] -= 1
+            continue
+        names = {method.split("$")[0], *owner.rsplit(".", 1)[-1].split("$")[1:]} - GENERATED
+        if touched(source) and not all(name.isdigit() or in_source(name, text) for name in names):
+            continue
+        # 源码没动，方法就一定还在；动过又是编译器生成的，看不出它是不是真的没了
+        problems.append((f"no longer checked for CRAP: {source} {owner.rsplit('.', 1)[-1]}.{method}",
+                         not touched(source) or base(entry) not in kept))
+    return problems
+
+
+def missing_scope(before, after, source_of, moved_to, sources, touched):
+    """Return [(problem, decide)] for CRAP scope entries that disappeared although their source is still there.
 
     source_of returns the text of a source below any source root at the new commit, or None; moved_to returns the new
-    path of a source that this change renamed; sources lists all of them below their source roots.
+    path of a source that this change renamed; sources lists all of them below their source roots; touched tells
+    whether this change edits a source.
     """
     problems = []
     kept = {pattern for part in after for pattern in part.get("source_patterns", [])}
-    listed = {}
-    for part in after:
-        for scope in part.get("method_scopes", []):
-            listed.setdefault(scope["source"], set()).update(method.split("$")[0] for method in scope.get("methods", []))
+    listed = listed_methods(after)
 
     def whole(path):
         return any(matches(path, pattern) for pattern in kept)
 
-    def covered(path):
-        # 只列了几个方法的文件，别的方法就没人检查了
-        return whole(path) or path in listed and set(FUNCTION.findall(source_of(path) or "")) <= listed[path]
+    def lost(path, label):
+        if whole(path):
+            return []
+        if not every_method_listed(path, source_of(path) or "", listed):
+            return [(f"no longer checked for CRAP: {label}", True)]
+        return [(f"only single methods are still checked for CRAP: {label}", False)]
 
     for pattern in sorted({pattern for part in before for pattern in part.get("source_patterns", [])} - kept):
         moved = moved_to(pattern)
-        if moved and not covered(moved):
-            problems.append(f"no longer checked for CRAP: {pattern}, now {moved}")
+        if moved:
+            problems += lost(moved, f"{pattern}, now {moved}")
         elif "*" in pattern:
-            dropped = [path for path in sources() if matches(path, pattern) and not covered(path)]
-            if dropped:
-                problems.append(f"no longer checked for CRAP: {pattern}, for example {dropped[0]}")
-        elif source_of(pattern) is not None and not covered(pattern):
-            problems.append(f"no longer checked for CRAP: {pattern}")
-
-    def methods(parts):
-        return {(scope["source"], method.split("$")[0]) for part in parts
-                for scope in part.get("method_scopes", []) for method in scope.get("methods", [])}
-
-    for source, method in sorted(methods(before) - methods(after)):
-        text = None if whole(source) else source_of(source)
-        if text is not None and (method in ("invokeSuspend", "invoke", "<init>") or re.search(rf'\b{re.escape(method)}\b', text)):
-            problems.append(f"no longer checked for CRAP: {source} {method}")
-    return problems
+            dropped = [found for path in sources() if matches(path, pattern) for found in lost(path, f"{pattern}, for example {path}")]
+            problems += sorted(dropped, key=lambda found: not found[1])[:1]
+        elif source_of(pattern) is not None:
+            problems += lost(pattern, pattern)
+    return problems + missing_methods(before, after, whole, source_of, touched)
 
 
 def relaxed_domains(before, after):
@@ -279,8 +273,8 @@ def relaxed_domains(before, after):
     return problems
 
 
-def relaxed_config(changed, before, after, all_before, all_after, source_of, moved_to, sources):
-    """Return [(path, problem)] for config/quality.
+def relaxed_config(changed, before, after, all_before, all_after, source_of, moved_to, sources, touched):
+    """Return [(path, problem, decide)] for config/quality.
 
     before(path) and after(path) return the text of one file or None; all_before and all_after return
     {path: text} of every JSON file below a directory.
@@ -306,21 +300,21 @@ def relaxed_config(changed, before, after, all_before, all_after, source_of, mov
             old, new = both(name)
             if name == "god-objects.json":
                 new = {key: value for key, value in new.items() if key in old}
-            found += [(QUALITY + name, problem) for problem in raised(old, new, name.removesuffix(".json"))]
+            found += [(QUALITY + name, problem, True) for problem in raised(old, new, name.removesuffix(".json"))]
             if name == "god-objects.json":
-                found += [(QUALITY + name, f"{key} is no longer limited") for key in sorted(set(old) - set(new))
+                found += [(QUALITY + name, f"{key} is no longer limited", True) for key in sorted(set(old) - set(new))
                           if after(old[key].get("path", "")) is not None]
         elif name == "function-length.json":
-            found += [(QUALITY + name, problem) for problem in relaxed_function_length(*both(name))]
+            found += [(QUALITY + name, problem, True) for problem in relaxed_function_length(*both(name))]
         elif name == "maintainability.json":
-            found += [(QUALITY + name, problem) for problem in relaxed_maintainability(*both(name))]
+            found += [(QUALITY + name, problem, True) for problem in relaxed_maintainability(*both(name))]
     for directory, compare in (("function-length-baseline", relaxed_baseline), ("domain-dependencies", relaxed_domains),
-                               ("crap-scope", lambda old, new: missing_scope(old, new, source_of, moved_to, sources))):
+                               ("crap-scope", lambda old, new: missing_scope(old, new, source_of, moved_to, sources, touched))):
         if any(name.startswith(directory + "/") for name in names):
             old, new = parts(directory)
             if not old:
                 continue
-            found += [(f"{QUALITY}{directory}/", problem) for problem in compare(old, new)]
+            found += [(f"{QUALITY}{directory}/", *(problem if isinstance(problem, tuple) else (problem, True))) for problem in compare(old, new)]
     return found
 
 
@@ -375,6 +369,8 @@ def relaxed_build(path, before, after):
                 left_out[task] -= 1
                 found.append((number, f"leaves out a Gradle task: {text[:160]}", decide))
         meaning = next((meaning for pattern, meaning in RELAXING if pattern.search(text)), None)
+        if step in checking and NOT_FOR_PULL_REQUESTS.search(text):
+            meaning = "no longer runs a check for pull requests"
         if meaning:
             found.append((number, f"{meaning}: {text[:160]}", decide))
     if path.endswith((".kts", ".gradle")) and before and after:

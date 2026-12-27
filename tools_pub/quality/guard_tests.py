@@ -155,53 +155,99 @@ def decorated_off(node):
     return next((match[1] for decorator in node.decorator_list if (match := PYTHON_OFF.search(ast.unparse(decorator)))), "")
 
 
+def name_of(node):
+    return getattr(node, "attr", getattr(node, "id", ""))
+
+
 def skips_itself(node):
-    return any(getattr(child, "attr", getattr(child, "id", "")) in ("skipTest", "SkipTest") for child in ast.walk(node))
+    """Whether this code skips the test that runs it; naming SkipTest or expecting it with assertRaises does not."""
+    if isinstance(node, (ast.With, ast.AsyncWith)) and any(
+            isinstance(item.context_expr, ast.Call) and name_of(item.context_expr.func).startswith("assertRaises")
+            and any(name_of(part) == "SkipTest" for argument in item.context_expr.args for part in ast.walk(argument))
+            for item in node.items):
+        return False
+    raised = node.exc.func if isinstance(node, ast.Raise) and isinstance(node.exc, ast.Call) else getattr(node, "exc", None)
+    return name_of(raised) == "SkipTest" or isinstance(node, ast.Call) and name_of(node.func) == "skipTest" \
+        or any(skips_itself(child) for child in ast.iter_child_nodes(node))
 
 
-def python_checks(node, helpers):
-    """Return (checks written in a function, helpers of the same file that it calls)."""
-    called = [getattr(child.func, "attr", getattr(child.func, "id", "")) for child in ast.walk(node) if isinstance(child, ast.Call)]
-    written = sum(isinstance(child, ast.Assert) for child in ast.walk(node))
-    return written + sum("assert" in name.lower() or name == "fail" for name in called if name not in helpers), \
-        [name for name in called if name in helpers]
+class PythonNames:
+    """Functions and classes of a Python file, keyed by where they stand: (class, method) or (function, inner function)."""
+
+    def __init__(self, tree):
+        self.functions, self.classes = {}, {}
+        waiting = [((), tree)]
+        while waiting:
+            place, node = waiting.pop()
+            for child in ast.iter_child_nodes(node):
+                named = isinstance(child, (ast.ClassDef, *PYTHON_FUNCTION))
+                key = (*place, child.name) if named else place
+                if named:
+                    (self.classes if isinstance(child, ast.ClassDef) else self.functions)[key] = child
+                waiting.append((key, child))
+
+    def method(self, owner, name, seen=()):
+        """Find a method in a class or in the classes of this file that it extends."""
+        if (*owner, name) in self.functions:
+            return *owner, name
+        for base in self.classes[owner].bases:
+            for other in self.classes:
+                if other[-1] == name_of(base) and other != owner and other not in seen:
+                    found = self.method(other, name, (*seen, owner))
+                    if found:
+                        return found
+        return None
+
+    def called(self, place, call):
+        """Return the key of the function that a call inside the function at place runs, or None if it is not in this file."""
+        name, outer = name_of(call.func), [place[:length] for length in range(len(place), -1, -1)]
+        owner = next((key for key in outer if key in self.classes), None)
+        if isinstance(call.func, ast.Name):
+            return next(((*key, name) for key in outer if key not in self.classes and (*key, name) in self.functions), None)
+        value = getattr(call.func, "value", None)
+        if owner and (name_of(value) in ("self", "cls") or isinstance(value, ast.Call) and name_of(value.func) == "super"):
+            return self.method(owner, name)
+        # 别的对象的方法只能按名字找；几个类都有时认不出是哪一个
+        found = [key for key in self.functions if key[-1] == name and key[:-1] in self.classes]
+        return found[0] if len(found) == 1 else None
+
+    def checks(self, place):
+        """Return (checks written in a function, functions of this file that it calls)."""
+        node = self.functions[place]
+        calls = [(name_of(child.func), self.called(place, child)) for child in ast.walk(node) if isinstance(child, ast.Call)]
+        written = sum(isinstance(child, ast.Assert) for child in ast.walk(node))
+        return written + sum("assert" in name.lower() or name == "fail" for name, key in calls if not key), \
+            [key for _, key in calls if key]
 
 
 def python_cases(path, text):
     """Test methods of a Python file. The text is parsed, never executed; a file that does not parse has no tests."""
     try:
         tree = ast.parse(text)
+        names = PythonNames(tree)
+        checks = {key: names.checks(key) for key in names.functions}
+        helpers = through_helpers({key: written for key, (written, _) in checks.items()}, {key: called for key, (_, called) in checks.items()})
+        # 整个文件在导入或 setUpModule 时跳过
+        file_off = "SkipTest" if any(skips_itself(node) for node in tree.body if not isinstance(node, (ast.ClassDef, *PYTHON_FUNCTION))
+                                     or getattr(node, "name", "") == "setUpModule") else ""
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return []
     lines = text.splitlines(keepends=True)
-    names = {node.name for node in ast.walk(tree) if isinstance(node, PYTHON_FUNCTION)}
-    own, calls = dict.fromkeys(names, 0), {name: [] for name in names}
-    for node in ast.walk(tree):
-        if isinstance(node, PYTHON_FUNCTION):
-            written, called = python_checks(node, names)
-            own[node.name] += written
-            calls[node.name] += called
-    helpers = through_helpers(own, calls)
-    # 整个文件在导入或 setUpModule 时跳过
-    file_off = "SkipTest" if any(skips_itself(node) for node in tree.body if not isinstance(node, (ast.ClassDef, *PYTHON_FUNCTION))
-                                 or getattr(node, "name", "") == "setUpModule") else ""
     found = []
     # unittest 只跑类里的方法，文件顶层的 test_ 函数是辅助函数
-    methods = []
-    for owner in ast.walk(tree):
-        if isinstance(owner, ast.ClassDef):
-            functions = [node for node in owner.body if isinstance(node, PYTHON_FUNCTION)]
-            setup = any(node.name in ("setUp", "setUpClass", "asyncSetUp") and skips_itself(node) for node in functions)
-            class_off = decorated_off(owner) or ("skipTest" if setup else "") or file_off
-            methods += [(node, class_off) for node in functions if node.name.startswith("test")]
-    for node, class_off in methods:
-        source = "".join(lines[node.lineno:node.end_lineno])
-        off = decorated_off(node) or ("skipTest" if skips_itself(node) else "") or class_off
-        written, called = python_checks(node, names)
+    for place, node in sorted(names.functions.items(), key=lambda item: item[1].lineno):
+        owner = names.classes.get(place[:-1])
+        if owner is None or not node.name.startswith("test"):
+            continue
+        setup = any(isinstance(other, PYTHON_FUNCTION) and other.name in ("setUp", "setUpClass", "asyncSetUp") and skips_itself(other)
+                    for other in owner.body)
+        off = decorated_off(node) or ("skipTest" if skips_itself(node) else "") or decorated_off(owner) or ("skipTest" if setup else "") or file_off
+        written, called = checks[place]
         # 名字里写着 assert 的辅助函数至少算一次检查，它可能把判断交给了别的文件
-        checks = written + sum(max(helpers[name], "assert" in name.lower()) for name in called if name != node.name)
-        found.append(Case(name=node.name, path=path, line=node.lineno, checks=checks, checked=bool(checks), assumptions=0,
-                          always_true=0, loose=0, exact=0, caught=0, leaves=0, conditional=0, throws=False, off=off, body=source))
+        total = written + sum(max(helpers[key], "assert" in key[-1].lower()) for key in called if key != place)
+        found.append(Case(name=node.name, path=path, line=node.lineno, checks=total, checked=bool(total), assumptions=0,
+                          always_true=0, loose=0, exact=0, caught=0, leaves=0, conditional=0, throws=False, off=off,
+                          body="".join(lines[node.lineno:node.end_lineno])))
     return found
 
 
