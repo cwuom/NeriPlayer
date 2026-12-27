@@ -98,15 +98,22 @@ class LanDiscoveryTest {
     }
 
     @Config(sdk = [33])
-    @Test fun android13WithTheSystemUpdateCanGiveUpALookupToo() {
-        mockStatic(SdkExtensions::class.java).use { extensions ->
-            extensions.`when`<Int> { SdkExtensions.getExtensionVersion(33) }.thenReturn(7)
-            scan()
-            scans[0].onServiceFound(service("gone"))
-            refresh()
-            verify(manager).stopServiceResolution(lookups[0].second)
-        }
+    @Test fun android13GivesUpALookupOnlyWithTheSystemUpdateThatAllowsIt() {
+        assertEquals(listOf("gone"), lookupsAfterRefreshOnAndroid13(extension = 6))
+        assertEquals(listOf("gone", "a"), lookupsAfterRefreshOnAndroid13(extension = 7))
     }
+
+    /** 测试用的 Android 13 镜像早于那次系统更新，没有撤回方法可供核对，所以只看解析的位置有没有让出来 */
+    private fun lookupsAfterRefreshOnAndroid13(extension: Int): List<String> =
+        mockStatic(SdkExtensions::class.java).use { extensions ->
+            extensions.`when`<Int> { SdkExtensions.getExtensionVersion(33) }.thenReturn(extension)
+            val fresh = LanDiscoveryTest()
+            fresh.scan()
+            fresh.scans[0].onServiceFound(service("gone"))
+            fresh.refresh()
+            fresh.scans[1].onServiceFound(service("a"))
+            fresh.lookups.map { it.first }
+        }
 
     @Config(sdk = [32])
     @Test fun olderSystemsFinishTheLookupInProgressBeforeStartingAnother() {
