@@ -573,8 +573,7 @@ object AppContainer {
             ),
             biliFetcher = BiliFavoriteFolderSourceFetcher(
                 client = biliClient,
-                cookieRepo = biliCookieRepo,
-                cacheRepo = biliFavoriteFolderCacheRepo
+                cookieRepo = biliCookieRepo
             ),
             isOffline = { !application.hasLikelyInternetAccess() }
         )
@@ -798,10 +797,7 @@ object AppContainer {
         mods.start()
         AudioDownloadManager.initialize(app)
         warmLocalPlaylistRepository()
-        scope.launch {
-            runCatching { playlistSourceSyncManager.refreshPeriodicSchedule() }
-                .onFailure { error -> NPLogger.w("AppContainer", "Failed to refresh playlist source sync schedule", error) }
-        }
+        scope.launch { playlistSourceSyncManager.refreshPeriodicSchedule() }
         // 打开歌单和开始播放时直接就要用，先读进来
         onlineSongInfo
         warmBiliVideoSkipRepository()
@@ -880,7 +876,7 @@ object AppContainer {
                     NPLogger.d("AppContainer", "NetEase cookies applied: loggedIn=${neteaseClient.hasLogin()}, sameSession=${favoriteSession?.isCurrent == true}")
                     if (neteaseClient.hasLogin() && favoriteSession?.isCurrent != true) {
                         scope.launch { neteaseFavoriteSync.refresh() }
-                        playlistSourceSyncManager.onPlatformAuthChanged(PlaylistSyncSourceType.NETEASE_PLAYLIST)
+                        scope.launch { playlistSourceSyncManager.onPlatformAuthChanged(PlaylistSyncSourceType.NETEASE_PLAYLIST) }
                     }
                 }
             }

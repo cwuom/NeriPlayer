@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.model.playlist.sync
 
+import java.io.IOException
 import moe.ouom.neriplayer.data.model.SongItem
 
 enum class PlaylistSyncSourceType {
@@ -15,6 +16,18 @@ enum class PlaylistSyncSourceStatus {
     NOT_FOUND,
     NETWORK_ERROR,
     FAILED
+}
+
+/** 某个来源里的一首歌和本地歌单的关系 */
+enum class PlaylistSyncTrackState {
+    /** 正要写进歌单, 还没确认写成 */
+    ADDING,
+
+    /** 由同步加进歌单, 所有来源都没有它时才跟着删 */
+    SYNCED,
+
+    /** 来源里有, 但由用户自己决定去留: 同步前就在歌单里, 或同步后被用户移出了歌单 */
+    DETACHED
 }
 
 fun playlistSyncSourceKey(type: PlaylistSyncSourceType, remoteId: Long): String = when (type) {
@@ -75,8 +88,7 @@ data class PlaylistSyncSourceOutcome(
     val sourceType: PlaylistSyncSourceType,
     val status: PlaylistSyncSourceStatus,
     val trackCount: Int = 0,
-    val errorMessage: String? = null,
-    val reusedCache: Boolean = false
+    val errorMessage: String? = null
 )
 
 data class PlaylistSourceSyncResult(
@@ -104,19 +116,24 @@ data class PlaylistSourceSyncRuntimeState(
 )
 
 sealed interface PlaylistSourceFetchResult {
+    /**
+     * @param unavailableSongs 还在来源里, 但平台不给详情或已失效的歌, 只用来认身份: 不会新增, 已同步的也不删
+     * @param complete 来源里有哪些歌是否都弄清楚了, 为 false 时只新增不删除
+     */
     data class Updated(
         val songs: List<SongItem>,
         val snapshotSignature: String,
         val displayName: String? = null,
         val coverUrl: String? = null,
-        val reusedCache: Boolean = false
+        val unavailableSongs: List<SongItem> = emptyList(),
+        val complete: Boolean = true
     ) : PlaylistSourceFetchResult
 
     data class Unchanged(
         val snapshotSignature: String,
-        val trackCount: Int,
         val displayName: String? = null,
-        val coverUrl: String? = null
+        val coverUrl: String? = null,
+        val complete: Boolean = true
     ) : PlaylistSourceFetchResult
 
     data class Failed(
@@ -124,3 +141,7 @@ sealed interface PlaylistSourceFetchResult {
         val message: String? = null
     ) : PlaylistSourceFetchResult
 }
+
+/** 平台登录已失效，读不到账号里的歌单或收藏夹 */
+class PlaylistSourceAuthRequiredException(cause: Throwable? = null) :
+    IOException("platform login required", cause)

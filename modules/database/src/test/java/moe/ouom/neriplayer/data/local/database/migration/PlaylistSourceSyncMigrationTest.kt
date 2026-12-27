@@ -113,8 +113,7 @@ class PlaylistSourceSyncMigrationTest {
                         playlistId = playlistId,
                         sourceKey = "netease:playlist:42",
                         identityKey = "1|NeteaseA|",
-                        firstSeenAt = 10L,
-                        lastSeenAt = 10L
+                        state = "SYNCED"
                     )
                 )
             )

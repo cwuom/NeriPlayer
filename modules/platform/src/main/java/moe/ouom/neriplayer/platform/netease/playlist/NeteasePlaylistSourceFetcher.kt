@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistDetail
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistHeader
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteasePlaylistTrack
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceAuthRequiredException
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
@@ -33,8 +34,13 @@ private const val NETEASE_SOURCE_SONG_DETAIL_BATCH_SIZE = 300
 private const val NETEASE_RECENT_SIGNATURE_LIMIT = 100
 private const val NETEASE_USER_PLAYLIST_PAGE_SIZE = 100
 private const val NETEASE_USER_PLAYLIST_MAX_PAGES = 50
+private const val UNRESOLVED_MARKER = "#unresolved@"
+internal const val NETEASE_UNRESOLVED_RETRY_MS = 6L * 60L * 60L * 1000L
 
 internal interface NeteasePlaylistSourceGateway {
+    fun hasLogin(): Boolean
+
+    /** 把保存的登录信息交给客户端，后台刚启动时客户端里还没有 */
     fun syncCookiesAndHasLogin(): Boolean
     suspend fun getCurrentUserId(): Long
     suspend fun getUserPlaylists(userId: Long, offset: Int, limit: Int): String
@@ -57,6 +63,8 @@ private class ClientNeteasePlaylistSourceGateway(
     private val cookieRepo: NeteaseCookieRepository,
     private val cacheRepo: NeteasePlaylistCacheRepository?
 ) : NeteasePlaylistSourceGateway {
+    override fun hasLogin(): Boolean = !cookieRepo.getCookiesOnce()["MUSIC_U"].isNullOrBlank()
+
     override fun syncCookiesAndHasLogin(): Boolean = cookieRepo.withCurrentCookies { cookies ->
         applyNeteaseCookiesAndHasLogin(client, cookies)
     }
@@ -80,7 +88,8 @@ private class ClientNeteasePlaylistSourceGateway(
 }
 
 class NeteasePlaylistSourceFetcher internal constructor(
-    private val gateway: NeteasePlaylistSourceGateway
+    private val gateway: NeteasePlaylistSourceGateway,
+    private val clock: () -> Long = System::currentTimeMillis
 ) {
     constructor(
         client: NeteaseClient,
@@ -88,18 +97,16 @@ class NeteasePlaylistSourceFetcher internal constructor(
         cacheRepo: NeteasePlaylistCacheRepository? = null
     ) : this(ClientNeteasePlaylistSourceGateway(client, cookieRepo, cacheRepo))
 
-    fun hasLogin(): Boolean = gateway.syncCookiesAndHasLogin()
+    fun hasLogin(): Boolean = gateway.hasLogin()
 
     suspend fun fetchPlaylist(
         playlistId: Long,
         previousSignature: String? = null,
-        forceRefresh: Boolean = false,
-        existingSongsById: Map<Long, SongItem> = emptyMap()
+        forceRefresh: Boolean = false
     ): PlaylistSourceFetchResult = withContext(Dispatchers.IO) {
         gateway.syncCookiesAndHasLogin()
-        val startedAtMs = System.currentTimeMillis()
         try {
-            fetchPlaylistAttempt(playlistId, previousSignature, forceRefresh, existingSongsById, startedAtMs)
+            fetchPlaylistAttempt(playlistId, previousSignature, forceRefresh)
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -111,10 +118,9 @@ class NeteasePlaylistSourceFetcher internal constructor(
     private suspend fun fetchPlaylistAttempt(
         playlistId: Long,
         previousSignature: String?,
-        forceRefresh: Boolean,
-        existingSongsById: Map<Long, SongItem>,
-        startedAtMs: Long
+        forceRefresh: Boolean
     ): PlaylistSourceFetchResult {
+        val startedAtMs = clock()
         val root = JSONObject(gateway.getPlaylistDetail(playlistId))
         val parsed = parseNeteasePlaylistDetail(root)
             ?: return parseNeteasePlaylistFailure(root)
@@ -124,10 +130,14 @@ class NeteasePlaylistSourceFetcher internal constructor(
                 message = "incompleteTrackIds=${parsed.resolvedIdCount}/${parsed.trackCount}"
             )
         val signature = computeNeteaseTrackIdsSignature(parsed.expectedTrackCount, orderedIds)
-        if (!forceRefresh && previousSignature == signature) {
-            return buildUnchangedResult(parsed, orderedIds, signature)
+        if (!forceRefresh && previousSignature != null && previousSignature.stillCovers(signature, startedAtMs)) {
+            return PlaylistSourceFetchResult.Unchanged(
+                snapshotSignature = previousSignature,
+                displayName = parsed.nonBlankName,
+                coverUrl = parsed.nonBlankCoverUrl
+            )
         }
-        return resolveAndCommitPlaylist(playlistId, parsed, orderedIds, signature, existingSongsById, startedAtMs)
+        return resolveAndCommitPlaylist(playlistId, parsed, orderedIds, signature, startedAtMs)
     }
 
     private suspend fun resolveAndCommitPlaylist(
@@ -135,28 +145,29 @@ class NeteasePlaylistSourceFetcher internal constructor(
         parsed: ParsedNeteasePlaylist,
         orderedIds: List<Long>,
         signature: String,
-        existingSongsById: Map<Long, SongItem>,
         startedAtMs: Long
     ): PlaylistSourceFetchResult {
-        val cachedById = readCachedSongsById(playlistId)
-        val resolvedSongs = resolveTracks(parsed, orderedIds, existingSongsById, cachedById)
-        if (resolvedSongs.size < orderedIds.size) {
-            NPLogger.w(
-                TAG,
-                "NetEase song detail resolution incomplete: playlistId=$playlistId, resolved=${resolvedSongs.size}/${orderedIds.size}"
-            )
-            return PlaylistSourceFetchResult.Failed(
-                status = PlaylistSyncSourceStatus.INCOMPLETE,
-                message = "unresolvedTracks=${orderedIds.size - resolvedSongs.size}"
-            )
+        val songsById = resolveTracks(parsed, orderedIds, readCachedSongsById(playlistId))
+        val songs = orderedIds.mapNotNull { songsById[it] }
+        // 下架的歌平台一直不给详情，不能让它们挡住整个歌单，只有一首都拿不到才算失败
+        val unresolvedIds = orderedIds.filterNot { it in songsById }
+        if (unresolvedIds.isNotEmpty()) {
+            NPLogger.w(TAG, "NetEase song details missing: playlistId=$playlistId, resolved=${songs.size}/${orderedIds.size}")
+            if (songs.isEmpty()) {
+                return PlaylistSourceFetchResult.Failed(
+                    status = PlaylistSyncSourceStatus.INCOMPLETE,
+                    message = "unresolvedTracks=${unresolvedIds.size}"
+                )
+            }
+        } else {
+            gateway.saveCache(buildNeteaseCache(playlistId, parsed, orderedIds, songs, startedAtMs))
         }
-        gateway.saveCache(buildNeteaseCache(playlistId, parsed, orderedIds, resolvedSongs, startedAtMs))
         return PlaylistSourceFetchResult.Updated(
-            songs = resolvedSongs,
-            snapshotSignature = signature,
+            songs = songs,
+            snapshotSignature = if (unresolvedIds.isEmpty()) signature else "$signature$UNRESOLVED_MARKER$startedAtMs",
             displayName = parsed.nonBlankName,
             coverUrl = parsed.nonBlankCoverUrl,
-            reusedCache = false
+            unavailableSongs = unresolvedIds.map(::neteasePlaceholderSong)
         )
     }
 
@@ -166,7 +177,12 @@ class NeteasePlaylistSourceFetcher internal constructor(
     suspend fun loadUserPlaylistCandidates(): List<PlaylistSyncSourceCandidate> =
         withContext(Dispatchers.IO) {
             if (!gateway.syncCookiesAndHasLogin()) return@withContext emptyList()
-            collectUserPlaylistCandidates(gateway.getCurrentUserId())
+            try {
+                collectUserPlaylistCandidates(gateway.getCurrentUserId())
+            } catch (error: NeteaseApiException) {
+                if (classifyNeteaseApiCode(error.code) != PlaylistSyncSourceStatus.AUTH_REQUIRED) throw error
+                throw PlaylistSourceAuthRequiredException(error)
+            }
         }
 
     private suspend fun collectUserPlaylistCandidates(userId: Long): List<PlaylistSyncSourceCandidate> {
@@ -174,7 +190,7 @@ class NeteasePlaylistSourceFetcher internal constructor(
         var offset = 0
         for (pageIndex in 0 until NETEASE_USER_PLAYLIST_MAX_PAGES) {
             val raw = gateway.getUserPlaylists(userId, offset, NETEASE_USER_PLAYLIST_PAGE_SIZE)
-            val page = parseNeteaseUserPlaylistCandidatesPage(raw) ?: break
+            val page = parseNeteaseUserPlaylistCandidatesPage(raw)
             page.candidates.forEach { collected.putIfAbsent(it.remoteId, it) }
             if (!page.canContinue()) break
             offset += page.rawCount
@@ -185,21 +201,15 @@ class NeteasePlaylistSourceFetcher internal constructor(
     private suspend fun resolveTracks(
         parsed: ParsedNeteasePlaylist,
         orderedIds: List<Long>,
-        existingSongsById: Map<Long, SongItem>,
         cachedById: Map<Long, SongItem>
-    ): List<SongItem> {
-        if (orderedIds.isEmpty()) return parsed.tracks
-        val known = LinkedHashMap<Long, SongItem>(orderedIds.size)
-        cachedById.forEach { (id, song) -> known[id] = song }
-        existingSongsById.forEach { (id, song) -> known[id] = song }
-        parsed.tracks.forEach { song -> known[song.id] = song }
-
+    ): Map<Long, SongItem> {
+        val known = HashMap(cachedById)
+        parsed.tracks.associateByTo(known) { it.id }
         val missingIds = orderedIds.filterNot { it in known }
         if (missingIds.isNotEmpty()) {
-            val fetched = fetchMissingSongDetails(missingIds)
-            fetched.forEach { song -> known[song.id] = song }
+            fetchMissingSongDetails(missingIds).associateByTo(known) { it.id }
         }
-        return orderedIds.mapNotNull { known[it] }
+        return known
     }
 
     private suspend fun fetchMissingSongDetails(missingIds: List<Long>): List<SongItem> = coroutineScope {
@@ -252,7 +262,9 @@ private fun extractCompleteTrackIdsOrNull(
     parsed: ParsedNeteasePlaylist
 ): List<Long>? {
     val rawOrderedIds = parsed.rawOrderedIds
-    if (parsed.trackCount > 0 && rawOrderedIds.size < parsed.trackCount) {
+    // 没说有多少首又一首都没给时不能当成空歌单，否则会删光已同步的歌
+    val unknownSize = parsed.trackCount < 0 && rawOrderedIds.isEmpty()
+    if (unknownSize || rawOrderedIds.size < parsed.trackCount) {
         NPLogger.w(
             TAG,
             "NetEase playlist detail incomplete: playlistId=$playlistId, ids=${rawOrderedIds.size}, trackCount=${parsed.trackCount}"
@@ -262,15 +274,26 @@ private fun extractCompleteTrackIdsOrNull(
     return rawOrderedIds.distinct()
 }
 
-private fun buildUnchangedResult(
-    parsed: ParsedNeteasePlaylist,
-    orderedIds: List<Long>,
-    signature: String
-): PlaylistSourceFetchResult.Unchanged = PlaylistSourceFetchResult.Unchanged(
-    snapshotSignature = signature,
-    trackCount = orderedIds.size.coerceAtLeast(parsed.tracks.size),
-    displayName = parsed.nonBlankName,
-    coverUrl = parsed.nonBlankCoverUrl
+/** 曲目没变就算没变化；有歌没拿到详情时，隔一段时间再试一次 */
+private fun String.stillCovers(signature: String, nowMs: Long): Boolean {
+    if (!startsWith(signature)) return false
+    val marker = removePrefix(signature)
+    if (marker.isEmpty()) return true
+    val triedAtMs = marker.removePrefix(UNRESOLVED_MARKER).toLongOrNull() ?: return false
+    return nowMs - triedAtMs in 0L until NETEASE_UNRESOLVED_RETRY_MS
+}
+
+/** 只用来认身份，内容不会写进歌单 */
+private fun neteasePlaceholderSong(id: Long): SongItem = SongItem(
+    id = id,
+    name = "",
+    artist = "",
+    album = SongSourceTags.NETEASE,
+    albumId = 0L,
+    durationMs = 0L,
+    coverUrl = null,
+    channelId = "netease",
+    audioId = id.toString()
 )
 
 private fun parseNeteasePlaylistDetail(root: JSONObject): ParsedNeteasePlaylist? {
@@ -281,7 +304,7 @@ private fun parseNeteasePlaylistDetail(root: JSONObject): ParsedNeteasePlaylist?
         name = pl.optString("name", ""),
         coverUrl = pl.optString("coverImgUrl", "").replaceFirst("http://", "https://"),
         playCount = pl.optLong("playCount", 0L),
-        trackCount = pl.optInt("trackCount", 0),
+        trackCount = pl.optInt("trackCount", -1),
         tracks = parseNeteaseTracksArray(pl.optJSONArray("tracks")),
         trackIds = parseNeteaseTrackIdsArray(pl.optJSONArray("trackIds"))
     )
@@ -381,10 +404,11 @@ private fun parseNeteaseUserPlaylistCandidate(item: JSONObject): PlaylistSyncSou
     )
 }
 
-internal fun parseNeteaseUserPlaylistCandidatesPage(raw: String): ParsedNeteaseCandidatesPage? {
+internal fun parseNeteaseUserPlaylistCandidatesPage(raw: String): ParsedNeteaseCandidatesPage {
     val root = JSONObject(raw)
-    if (root.optInt("code", -1) != 200) return null
-    val array = root.optJSONArray("playlist") ?: return null
+    val code = root.optInt("code", -1)
+    if (code != 200) throw NeteaseApiException(code, root.optString("message"))
+    val array = root.optJSONArray("playlist") ?: throw NeteaseApiException(code, "playlist list missing")
     val list = ArrayList<PlaylistSyncSourceCandidate>(array.length())
     for (i in 0 until array.length()) {
         val item = array.optJSONObject(i) ?: continue
@@ -436,7 +460,7 @@ private fun buildNeteaseCache(
             name = parsed.name,
             coverUrl = parsed.coverUrl,
             playCount = parsed.playCount,
-            trackCount = parsed.trackCount
+            trackCount = parsed.expectedTrackCount
         ),
         recentTrackSignature = recentSig,
         tracks = tracks.map { song ->

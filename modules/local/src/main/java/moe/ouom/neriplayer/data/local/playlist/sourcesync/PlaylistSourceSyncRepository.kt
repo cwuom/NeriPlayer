@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncTrackState
 
 class PlaylistSourceSyncRepository(
     private val dao: PlaylistSourceSyncDao
@@ -44,11 +45,10 @@ class PlaylistSourceSyncRepository(
         return config.toDomain(dao.getSourcesForPlaylist(playlistId))
     }
 
-    suspend fun getManagedKeysBySource(playlistId: Long): Map<String, Set<String>> {
-        val rows = dao.getManagedTracksForPlaylist(playlistId)
-        val result = LinkedHashMap<String, MutableSet<String>>()
-        rows.forEach { row ->
-            result.getOrPut(row.sourceKey) { LinkedHashSet() }.add(row.identityKey)
+    internal suspend fun getTracksBySource(playlistId: Long): Map<String, PlaylistSourceTracks> {
+        val result = LinkedHashMap<String, MutableMap<String, PlaylistSyncTrackState>>()
+        dao.getManagedTracksForPlaylist(playlistId).forEach { row ->
+            result.getOrPut(row.sourceKey) { LinkedHashMap() }[row.identityKey] = row.trackState()
         }
         return result
     }
@@ -117,88 +117,50 @@ class PlaylistSourceSyncRepository(
         dao.upsertSources(listOf(target.copy(enabled = enabled)))
     }
 
-    /** 计算仅由该来源托管的曲目 identityKey 集合，不修改数据库。 */
-    suspend fun getExclusiveManagedKeysForSource(
-        playlistId: Long,
-        sourceKey: String
-    ): Set<String> {
-        val managedBySource = getManagedKeysBySource(playlistId)
-        val targetKeys = managedBySource[sourceKey].orEmpty()
-        if (targetKeys.isEmpty()) return emptySet()
-        val otherKeys = HashSet<String>()
-        managedBySource.forEach { (key, keys) ->
-            if (key != sourceKey) otherKeys.addAll(keys)
-        }
-        return targetKeys - otherKeys
+    /** 由同步加进歌单、且只有该来源包含的歌 */
+    suspend fun getExclusiveSyncedKeys(playlistId: Long, sourceKey: String): Set<String> {
+        val tracksBySource = getTracksBySource(playlistId)
+        val otherKeys = tracksBySource.filterKeys { it != sourceKey }.values.flatMapTo(HashSet()) { it.keys }
+        return tracksBySource[sourceKey].orEmpty()
+            .filter { (key, state) -> state != PlaylistSyncTrackState.DETACHED && key !in otherKeys }
+            .keys
     }
 
-    /**
-     * 在向歌单写入新增歌曲前预登记托管键（不更新签名），防止歌曲落盘后同步状态提交失败或中途中断导致新增歌曲被误判为手动添加。
-     */
-    suspend fun stageIncomingManagedTracks(
-        playlistId: Long,
-        incomingKeysBySource: Map<String, Set<String>>,
-        now: Long = System.currentTimeMillis()
-    ) {
-        val existingSourceKeys = dao.getSourcesForPlaylist(playlistId).mapTo(HashSet()) { it.sourceKey }
-        if (existingSourceKeys.isEmpty()) return
-        val rows = buildList {
-            incomingKeysBySource.forEach { (sourceKey, keys) ->
-                if (sourceKey in existingSourceKeys) {
-                    keys.forEach { identityKey ->
-                        add(
-                            LocalPlaylistSyncManagedTrackEntity(
-                                playlistId = playlistId,
-                                sourceKey = sourceKey,
-                                identityKey = identityKey,
-                                firstSeenAt = now,
-                                lastSeenAt = now
-                            )
-                        )
-                    }
-                }
-            }
+    /** 往歌单写歌之前先记下来，写完歌但状态没存上时，下次才不会把它们当成用户自己加的 */
+    suspend fun markTracksAdding(playlistId: Long, keysBySource: Map<String, Set<String>>) {
+        val sourceKeys = dao.getSourcesForPlaylist(playlistId).mapTo(HashSet()) { it.sourceKey }
+        val rows = keysBySource.filterKeys { it in sourceKeys }.flatMap { (sourceKey, keys) ->
+            keys.map { trackEntity(playlistId, sourceKey, it, PlaylistSyncTrackState.ADDING) }
         }
-        if (rows.isNotEmpty()) {
-            dao.upsertManagedTracks(rows)
-        }
+        if (rows.isNotEmpty()) dao.upsertManagedTracks(rows)
     }
 
-    /**
-     * 解绑单个来源；返回仅由该来源托管的曲目 identityKey 集合，供调用方按用户选择决定是否一并从歌单移除。
-     */
     suspend fun removeSource(
         playlistId: Long,
         sourceKey: String,
         now: Long = System.currentTimeMillis()
-    ): Set<String> {
-        val exclusiveKeys = getExclusiveManagedKeysForSource(playlistId, sourceKey)
-
+    ) {
         dao.deleteSource(playlistId, sourceKey)
-        val remaining = dao.getSourcesForPlaylist(playlistId)
-        if (remaining.isEmpty()) {
+        if (dao.getSourcesForPlaylist(playlistId).isEmpty()) {
             dao.deleteConfig(playlistId)
         } else {
-            dao.getConfig(playlistId)?.let { existing ->
-                dao.upsertConfig(existing.copy(updatedAt = now))
-            }
+            dao.getConfig(playlistId)?.let { dao.upsertConfig(it.copy(updatedAt = now)) }
         }
-        return exclusiveKeys
     }
 
-    suspend fun commitSyncOutcome(
+    internal suspend fun commitSyncOutcome(
         playlistId: Long,
         updatedSources: List<PlaylistSyncSource>,
-        managedKeysBySource: Map<String, Set<String>>,
+        tracksBySource: Map<String, PlaylistSourceTracks>,
         now: Long = System.currentTimeMillis()
     ) {
         val existingConfig = dao.getConfig(playlistId) ?: return
         val existingSourcesByKey = dao.getSourcesForPlaylist(playlistId).associateBy { it.sourceKey }
         if (existingSourcesByKey.isEmpty()) return
-        val existingManaged = dao.getManagedTracksForPlaylist(playlistId)
-            .associateBy { it.sourceKey to it.identityKey }
+        // 所有来源都失败时不算同步过，界面上的“上次同步”保持原样
+        val lastSyncedAt = updatedSources.maxOfOrNull { it.lastSyncedAt } ?: 0L
         val configEntity = existingConfig.copy(
-            lastSyncedAt = now,
+            lastSyncedAt = maxOf(existingConfig.lastSyncedAt, lastSyncedAt),
             updatedAt = now
         )
         // 仅回写仍存在于最新配置中的来源状态，并保留其最新 enabled/sortOrder，防止过期同步覆盖用户开关或复活已解绑来源
@@ -214,21 +176,16 @@ class PlaylistSourceSyncRepository(
                 lastErrorMessage = source.lastErrorMessage
             )
         }
-        val managedEntities = managedKeysBySource
-            .filterKeys { it in existingSourcesByKey }
-            .mapValues { (sourceKey, keys) ->
-                keys.map { identityKey ->
-                    val prev = existingManaged[sourceKey to identityKey]
-                    LocalPlaylistSyncManagedTrackEntity(
-                        playlistId = playlistId,
-                        sourceKey = sourceKey,
-                        identityKey = identityKey,
-                        firstSeenAt = prev?.firstSeenAt ?: now,
-                        lastSeenAt = now
-                    )
-                }
+        // 大歌单每次同步大多没有变化，没变的来源不重写
+        val storedTracks = getTracksBySource(playlistId)
+        val changedTracks = tracksBySource
+            .filter { (sourceKey, tracks) ->
+                sourceKey in existingSourcesByKey && tracks != storedTracks[sourceKey].orEmpty()
             }
-        dao.commitSyncState(configEntity, sourceEntities, managedEntities)
+            .mapValues { (sourceKey, tracks) ->
+                tracks.map { (identityKey, state) -> trackEntity(playlistId, sourceKey, identityKey, state) }
+            }
+        dao.commitSyncState(configEntity, sourceEntities, changedTracks)
     }
 
     suspend fun resetAuthErrorsForType(type: PlaylistSyncSourceType) {
@@ -239,21 +196,26 @@ class PlaylistSourceSyncRepository(
         )
     }
 
-    suspend fun hasAnyAutoSyncEnabled(): Boolean {
-        val configs = dao.getConfigs()
-        return configs.any { config ->
-            config.autoSyncEnabled && dao.getSourcesForPlaylist(config.playlistId).any { it.enabled }
-        }
-    }
-
-    suspend fun pruneOrphanConfigs(existingPlaylistIds: Set<Long>) {
-        dao.getConfigs().forEach { config ->
-            if (config.playlistId !in existingPlaylistIds) {
-                dao.deleteConfig(config.playlistId)
-            }
-        }
+    suspend fun hasAnyAutoSyncEnabled(existingPlaylistIds: Set<Long>): Boolean = getConfigs().any { config ->
+        config.playlistId in existingPlaylistIds && config.autoSyncEnabled && config.enabledSources.isNotEmpty()
     }
 }
+
+private fun trackEntity(
+    playlistId: Long,
+    sourceKey: String,
+    identityKey: String,
+    state: PlaylistSyncTrackState
+) = LocalPlaylistSyncManagedTrackEntity(
+    playlistId = playlistId,
+    sourceKey = sourceKey,
+    identityKey = identityKey,
+    state = state.name
+)
+
+/** 认不出的状态当作归用户，宁可不删 */
+private fun LocalPlaylistSyncManagedTrackEntity.trackState(): PlaylistSyncTrackState =
+    PlaylistSyncTrackState.entries.firstOrNull { it.name == state } ?: PlaylistSyncTrackState.DETACHED
 
 private fun LocalPlaylistSyncConfigEntity.toDomain(
     sources: List<LocalPlaylistSyncSourceEntity>

@@ -1115,7 +1115,6 @@ internal fun LocalPlaylistDetailModernContent(
                     playlistId = playlistId,
                     playlistName = headerDisplayName,
                     offlineMode = offlineMode,
-                    snackbarHostState = snackbarHostState,
                     onDismiss = { showSourceSyncSheet = false }
                 )
 

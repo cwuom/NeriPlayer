@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchivePage
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionMeta
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
+import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage
 import moe.ouom.neriplayer.data.model.bilibili.collection.SeriesArchivePage
@@ -127,6 +128,7 @@ class BiliClient(
         private const val FAV_FOLDER_COLLECTED_LIST = "https://api.bilibili.com/x/v3/fav/folder/collected/list"
         private const val FAV_FOLDER_INFO = "https://api.bilibili.com/x/v3/fav/folder/info"
         private const val FAV_RESOURCE_LIST = "https://api.bilibili.com/x/v3/fav/resource/list"
+        private const val FAV_RESOURCE_IDS = "https://api.bilibili.com/x/v3/fav/resource/ids"
         private const val COLLECTION_ARCHIVES_URL = "https://api.bilibili.com/x/polymer/web-space/seasons_archives_list"
         private const val SPACE_ACC_INFO_URL = "https://api.bilibili.com/x/space/wbi/acc/info"
         private const val SPACE_ARCHIVES_URL = "https://api.bilibili.com/x/space/wbi/arc/search"
@@ -811,6 +813,17 @@ class BiliClient(
             items = (firstPage.items + restPages.items)
                 .distinctBy { "${it.type}:${it.id}:${it.bvid.orEmpty()}" }
         )
+    }
+
+    /** 获取收藏夹内全部条目的编号, 不分页, 平台最多给前 1000 个 */
+    suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId> = withContext(Dispatchers.IO) {
+        val data = getJson(
+            FAV_RESOURCE_IDS,
+            mapOf("media_id" to mediaId.toString(), "platform" to "web")
+        ).requireSuccessfulArray("favorite folder resource ids")
+        (0 until data.length()).mapNotNull { index ->
+            data.optJSONObject(index)?.let { FavResourceId(type = it.optInt("type"), id = it.optLong("id")) }
+        }
     }
 
     /** 获取合集内容分页 */

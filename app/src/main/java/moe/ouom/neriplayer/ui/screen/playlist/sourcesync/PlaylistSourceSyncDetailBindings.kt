@@ -98,18 +98,13 @@ internal fun PlaylistSourceSyncDetailSheetHost(
     playlistId: Long,
     playlistName: String,
     offlineMode: Boolean,
-    snackbarHostState: SnackbarHostState,
     onDismiss: () -> Unit
 ) {
     if (!visible || !AppContainer.isInitialized()) return
-    val scope = rememberStorageSafeScope()
     PlaylistSourceSyncSheet(
         playlistId = playlistId,
         playlistName = playlistName,
         offlineMode = offlineMode,
-        onDismissRequest = onDismiss,
-        onSyncMessage = { message ->
-            scope.launch { snackbarHostState.showNeriSnackbar(message) }
-        }
+        onDismissRequest = onDismiss
     )
 }

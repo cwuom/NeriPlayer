@@ -10,8 +10,11 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncConfig
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceAuthRequiredException
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
 import org.junit.Assert.assertEquals
@@ -37,8 +40,10 @@ class PlaylistSourceSyncSheetTest {
                 PlaylistSourceSyncSheetContent(
                     playlistName = "Mixed",
                     config = null,
+                    loading = false,
                     syncing = false,
                     offlineMode = false,
+                    resultMessage = null,
                     onSyncNow = {},
                     onToggleAutoSync = {},
                     onToggleSource = { _, _ -> },
@@ -78,8 +83,10 @@ class PlaylistSourceSyncSheetTest {
                 PlaylistSourceSyncSheetContent(
                     playlistName = "Mixed",
                     config = config,
+                    loading = false,
                     syncing = false,
                     offlineMode = false,
+                    resultMessage = "3 songs added",
                     onSyncNow = { syncNowClicked = true },
                     onToggleAutoSync = {},
                     onToggleSource = { _, _ -> },
@@ -90,6 +97,7 @@ class PlaylistSourceSyncSheetTest {
         }
 
         composeRule.onNodeWithText("Bili Exclusive").assertExists()
+        composeRule.onNodeWithText("3 songs added").assertExists()
         composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_status_incomplete)).assertExists()
         composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_now)).performClick()
         assertTrue(syncNowClicked)
@@ -126,4 +134,101 @@ class PlaylistSourceSyncSheetTest {
 
         composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_offline_notice)).assertExists()
     }
+
+    @Test
+    fun `sources cannot be edited until the saved ones are loaded`() {
+        composeRule.setContent {
+            MaterialTheme {
+                PlaylistSourceSyncSheetContent(
+                    playlistName = "Mixed",
+                    config = null,
+                    loading = true,
+                    syncing = false,
+                    offlineMode = false,
+                    resultMessage = null,
+                    onSyncNow = {},
+                    onToggleAutoSync = {},
+                    onToggleSource = { _, _ -> },
+                    onRemoveSource = { _, _ -> },
+                    onOpenPicker = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Mixed").assertExists()
+        composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_empty_title)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_select_sources)).assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_add_sources)).assertDoesNotExist()
+    }
+
+    @Test
+    fun `picker keeps bound sources first and appends new ones in the order they were picked`() {
+        val bound = (1L..6L).map { source(remoteId = it) }
+        var confirmed: List<String>? = null
+        showPicker(
+            existing = bound,
+            load = { listOf(candidate(9L), candidate(8L), candidate(1L)) },
+            onConfirm = { picked -> confirmed = picked.map { it.sourceKey } }
+        )
+
+        composeRule.onNodeWithText("List 9").performClick()
+        composeRule.onNodeWithText("List 8").performClick()
+        composeRule.onNodeWithText("List 1").performClick()
+        composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_picker_confirm, 7)).performClick()
+
+        assertEquals(listOf(2L, 3L, 4L, 5L, 6L, 9L, 8L).map { "netease:playlist:$it" }, confirmed)
+    }
+
+    @Test
+    fun `picker explains a failed load and loads again on retry`() {
+        var attempts = 0
+        showPicker(
+            existing = emptyList(),
+            load = {
+                attempts += 1
+                when (attempts) {
+                    1 -> throw PlaylistSourceAuthRequiredException()
+                    2 -> throw IllegalStateException()
+                    else -> listOf(candidate(9L))
+                }
+            }
+        )
+        val retry = context.getString(CoreCommonR.string.action_retry)
+
+        composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_status_auth_required)).assertExists()
+        composeRule.onNodeWithText(retry).performClick()
+        // 没有错误文字的异常也不能显示成“没有找到歌单”
+        composeRule.onNodeWithText(context.getString(AppR.string.playlist_error_unknown)).assertExists()
+        composeRule.onNodeWithText(retry).performClick()
+        composeRule.onNodeWithText("List 9").assertExists()
+        assertEquals(3, attempts)
+    }
+
+    private fun showPicker(
+        existing: List<PlaylistSyncSource>,
+        load: suspend (PlaylistSyncSourceType) -> List<PlaylistSyncSourceCandidate>,
+        onConfirm: (List<PlaylistSyncSourceCandidate>) -> Unit = {}
+    ) = composeRule.setContent {
+        MaterialTheme {
+            PlaylistSourcePickerSheet(
+                existingSources = existing,
+                offlineMode = false,
+                hasLogin = { true },
+                loadCandidates = load,
+                onConfirm = onConfirm,
+                onDismissRequest = {}
+            )
+        }
+    }
+
+    private fun candidate(remoteId: Long) =
+        PlaylistSyncSourceCandidate(PlaylistSyncSourceType.NETEASE_PLAYLIST, remoteId, displayName = "List $remoteId")
+
+    private fun source(remoteId: Long) = PlaylistSyncSource(
+        playlistId = 10L,
+        sourceKey = "netease:playlist:$remoteId",
+        sourceType = PlaylistSyncSourceType.NETEASE_PLAYLIST,
+        remoteId = remoteId,
+        displayName = "List $remoteId"
+    )
 }

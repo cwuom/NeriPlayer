@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncTrackState
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -12,6 +13,7 @@ import org.junit.Test
 class PlaylistSourceReconcilerTest {
     private val neteaseA = song(id = 1L, album = "${SongSourceTags.NETEASE}A", channel = "netease")
     private val neteaseB = song(id = 2L, album = "${SongSourceTags.NETEASE}B", channel = "netease")
+    private val neteaseC = song(id = 4L, album = "${SongSourceTags.NETEASE}C", channel = "netease")
     private val biliC = song(id = 3L, album = "${SongSourceTags.BILIBILI}|0|BV1test00003", channel = "bilibili")
     private val manualLocal = song(id = 99L, album = "Local", channel = "local")
 
@@ -24,13 +26,13 @@ class PlaylistSourceReconcilerTest {
                 "netease:playlist:1" to PlaylistSourceFetchResult.Updated(listOf(neteaseA), "sig1"),
                 "bili:fav:2" to PlaylistSourceFetchResult.Updated(listOf(biliC), "sig2")
             ),
-            previousManagedKeysBySource = emptyMap()
+            previousTracksBySource = emptyMap()
         )
 
         assertEquals(listOf(neteaseA, biliC), plan.songsToAdd)
         assertTrue(plan.songsToRemove.isEmpty())
-        assertEquals(setOf(neteaseA.stableKey()), plan.nextManagedKeysBySource["netease:playlist:1"])
-        assertEquals(setOf(biliC.stableKey()), plan.nextManagedKeysBySource["bili:fav:2"])
+        assertEquals(synced(neteaseA), plan.nextTracksBySource["netease:playlist:1"])
+        assertEquals(synced(biliC), plan.nextTracksBySource["bili:fav:2"])
     }
 
     @Test
@@ -45,10 +47,10 @@ class PlaylistSourceReconcilerTest {
                 // biliC removed from bili:fav:3 -> MUST REMOVE
                 "bili:fav:3" to PlaylistSourceFetchResult.Updated(emptyList(), "sig3-empty")
             ),
-            previousManagedKeysBySource = mapOf(
-                "netease:playlist:1" to setOf(neteaseA.stableKey(), neteaseB.stableKey()),
-                "netease:playlist:2" to setOf(neteaseA.stableKey()),
-                "bili:fav:3" to setOf(biliC.stableKey())
+            previousTracksBySource = mapOf(
+                "netease:playlist:1" to synced(neteaseA, neteaseB),
+                "netease:playlist:2" to synced(neteaseA),
+                "bili:fav:3" to synced(biliC)
             )
         )
 
@@ -65,15 +67,15 @@ class PlaylistSourceReconcilerTest {
                 "netease:playlist:1" to PlaylistSourceFetchResult.Updated(listOf(neteaseB), "sig1-new"),
                 "bili:fav:2" to PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.INCOMPLETE, "missingPages=1")
             ),
-            previousManagedKeysBySource = mapOf(
-                "netease:playlist:1" to setOf(neteaseA.stableKey()),
-                "bili:fav:2" to setOf(biliC.stableKey())
+            previousTracksBySource = mapOf(
+                "netease:playlist:1" to synced(neteaseA),
+                "bili:fav:2" to synced(biliC)
             )
         )
 
         assertEquals(listOf(neteaseB), plan.songsToAdd)
         assertEquals(listOf(neteaseA), plan.songsToRemove)
-        assertEquals(setOf(biliC.stableKey()), plan.nextManagedKeysBySource["bili:fav:2"])
+        assertEquals(synced(biliC), plan.nextTracksBySource["bili:fav:2"])
     }
 
     @Test
@@ -84,15 +86,15 @@ class PlaylistSourceReconcilerTest {
             snapshots = mapOf(
                 "netease:playlist:1" to PlaylistSourceFetchResult.Updated(listOf(neteaseA), "sig1")
             ),
-            previousManagedKeysBySource = mapOf(
-                "netease:playlist:1" to setOf(neteaseA.stableKey()),
-                "bili:fav:2" to setOf(biliC.stableKey())
+            previousTracksBySource = mapOf(
+                "netease:playlist:1" to synced(neteaseA),
+                "bili:fav:2" to synced(biliC)
             )
         )
 
         assertTrue(plan.songsToAdd.isEmpty())
         assertTrue(plan.songsToRemove.isEmpty())
-        assertEquals(setOf(biliC.stableKey()), plan.nextManagedKeysBySource["bili:fav:2"])
+        assertEquals(synced(biliC), plan.nextTracksBySource["bili:fav:2"])
     }
 
     @Test
@@ -104,12 +106,12 @@ class PlaylistSourceReconcilerTest {
             snapshots = mapOf(
                 "netease:playlist:1" to PlaylistSourceFetchResult.Updated(listOf(neteaseA, neteaseB), "sig1")
             ),
-            previousManagedKeysBySource = emptyMap()
+            previousTracksBySource = emptyMap()
         )
         assertEquals(listOf(neteaseB), firstPlan.songsToAdd)
         assertTrue(firstPlan.songsToRemove.isEmpty())
-        // neteaseA 保留手动归属，不被纳入托管集合；neteaseB 是同步新增，进入托管集合
-        assertEquals(setOf(neteaseB.stableKey()), firstPlan.nextManagedKeysBySource["netease:playlist:1"])
+        // neteaseA 仍归用户，neteaseB 是同步加进来的
+        assertEquals(detached(neteaseA) + synced(neteaseB), firstPlan.nextTracksBySource["netease:playlist:1"])
 
         // 随后源歌单移除了 neteaseA 和 neteaseB：仅应删除 neteaseB，手动添加的 neteaseA 必须保留
         val secondPlan = computePlaylistSourceReconcilePlan(
@@ -118,11 +120,160 @@ class PlaylistSourceReconcilerTest {
             snapshots = mapOf(
                 "netease:playlist:1" to PlaylistSourceFetchResult.Updated(emptyList(), "sig2")
             ),
-            previousManagedKeysBySource = firstPlan.nextManagedKeysBySource
+            previousTracksBySource = firstPlan.nextTracksBySource
         )
         assertTrue(secondPlan.songsToAdd.isEmpty())
         assertEquals(listOf(neteaseB), secondPlan.songsToRemove)
     }
+
+    @Test
+    fun `song owned by the user stays theirs after a second source also contains it`() {
+        // neteaseA 原本就在歌单里，来源 1 先绑定，来源 2 后绑定，两边都有这首歌
+        val previous = mapOf("netease:playlist:1" to detached(neteaseA))
+        val bothBound = plan(
+            current = listOf(neteaseA),
+            snapshots = mapOf("netease:playlist:1" to updated(neteaseA), "netease:playlist:2" to updated(neteaseA)),
+            previous = previous
+        )
+        assertEquals(detached(neteaseA), bothBound.nextTracksBySource["netease:playlist:2"])
+
+        val droppedEverywhere = plan(
+            current = listOf(neteaseA),
+            snapshots = mapOf("netease:playlist:1" to updated(), "netease:playlist:2" to updated()),
+            previous = bothBound.nextTracksBySource
+        )
+        assertTrue(droppedEverywhere.songsToRemove.isEmpty())
+    }
+
+    @Test
+    fun `song synced by one source follows the other source that still contains it`() {
+        val secondBound = plan(
+            current = listOf(neteaseA),
+            snapshots = mapOf("netease:playlist:1" to updated(neteaseA), "netease:playlist:2" to updated(neteaseA)),
+            previous = mapOf("netease:playlist:1" to synced(neteaseA))
+        )
+        assertEquals(synced(neteaseA), secondBound.nextTracksBySource["netease:playlist:2"])
+
+        val firstDropped = plan(
+            current = listOf(neteaseA),
+            snapshots = mapOf("netease:playlist:1" to updated(), "netease:playlist:2" to updated(neteaseA)),
+            previous = secondBound.nextTracksBySource
+        )
+        assertTrue(firstDropped.songsToRemove.isEmpty())
+
+        val bothDropped = plan(
+            current = listOf(neteaseA),
+            snapshots = mapOf("netease:playlist:1" to updated(), "netease:playlist:2" to updated()),
+            previous = firstDropped.nextTracksBySource
+        )
+        assertEquals(listOf(neteaseA), bothDropped.songsToRemove)
+    }
+
+    @Test
+    fun `song deleted from the playlist is not added back while the source keeps it`() {
+        val afterDelete = plan(
+            current = listOf(neteaseB),
+            snapshots = mapOf("netease:playlist:1" to updated(neteaseA, neteaseB, neteaseC)),
+            previous = mapOf("netease:playlist:1" to synced(neteaseA, neteaseB))
+        )
+        assertEquals(listOf(neteaseC), afterDelete.songsToAdd)
+        assertEquals(detached(neteaseA) + synced(neteaseB, neteaseC), afterDelete.nextTracksBySource["netease:playlist:1"])
+
+        // 源端移出后再收藏，算新加的歌
+        val removedAtSource = plan(
+            current = listOf(neteaseB, neteaseC),
+            snapshots = mapOf("netease:playlist:1" to updated(neteaseB, neteaseC)),
+            previous = afterDelete.nextTracksBySource
+        )
+        val addedAgain = plan(
+            current = listOf(neteaseB, neteaseC),
+            snapshots = mapOf("netease:playlist:1" to updated(neteaseA, neteaseB, neteaseC)),
+            previous = removedAtSource.nextTracksBySource
+        )
+        assertEquals(listOf(neteaseA), addedAgain.songsToAdd)
+    }
+
+    @Test
+    fun `newly bound source brings back a song that was deleted before`() {
+        val result = plan(
+            current = emptyList(),
+            snapshots = mapOf("netease:playlist:1" to updated(neteaseA), "netease:playlist:2" to updated(neteaseA)),
+            previous = mapOf("netease:playlist:1" to detached(neteaseA))
+        )
+        assertEquals(listOf(neteaseA), result.songsToAdd)
+        assertEquals(synced(neteaseA), result.nextTracksBySource["netease:playlist:1"])
+    }
+
+    @Test
+    fun `incomplete snapshot adds songs but never removes any`() {
+        val result = plan(
+            current = listOf(neteaseA),
+            snapshots = mapOf("netease:playlist:1" to updated(neteaseB).copy(complete = false)),
+            previous = mapOf("netease:playlist:1" to synced(neteaseA))
+        )
+        assertEquals(listOf(neteaseB), result.songsToAdd)
+        assertTrue(result.songsToRemove.isEmpty())
+        assertEquals(synced(neteaseA, neteaseB), result.nextTracksBySource["netease:playlist:1"])
+    }
+
+    @Test
+    fun `unavailable song is kept when it was synced and skipped when it was not`() {
+        val result = plan(
+            current = listOf(neteaseA),
+            snapshots = mapOf(
+                "netease:playlist:1" to updated(neteaseB).copy(unavailableSongs = listOf(neteaseA, neteaseC))
+            ),
+            previous = mapOf("netease:playlist:1" to synced(neteaseA))
+        )
+        assertEquals(listOf(neteaseB), result.songsToAdd)
+        assertTrue(result.songsToRemove.isEmpty())
+        // neteaseC 不记下来，等平台给出详情时才能当新歌加进来
+        assertEquals(synced(neteaseA, neteaseB), result.nextTracksBySource["netease:playlist:1"])
+    }
+
+    @Test
+    fun `song whose write was interrupted is added again or adopted if it did land`() {
+        val adding = mapOf(neteaseA.stableKey() to PlaylistSyncTrackState.ADDING)
+        val notWritten = plan(
+            current = emptyList(),
+            snapshots = mapOf("netease:playlist:1" to updated(neteaseA)),
+            previous = mapOf("netease:playlist:1" to adding)
+        )
+        assertEquals(listOf(neteaseA), notWritten.songsToAdd)
+
+        val written = plan(
+            current = listOf(neteaseA),
+            snapshots = mapOf("netease:playlist:1" to updated()),
+            previous = mapOf("netease:playlist:1" to adding)
+        )
+        assertEquals(listOf(neteaseA), written.songsToRemove)
+
+        val stillUnavailable = plan(
+            current = emptyList(),
+            snapshots = mapOf("netease:playlist:1" to updated().copy(unavailableSongs = listOf(neteaseA))),
+            previous = mapOf("netease:playlist:1" to adding)
+        )
+        assertEquals(adding, stillUnavailable.nextTracksBySource["netease:playlist:1"])
+    }
+
+    private fun plan(
+        current: List<SongItem>,
+        snapshots: Map<String, PlaylistSourceFetchResult>,
+        previous: Map<String, PlaylistSourceTracks>
+    ) = computePlaylistSourceReconcilePlan(
+        currentSongs = current,
+        enabledSourceKeys = snapshots.keys.toList(),
+        snapshots = snapshots,
+        previousTracksBySource = previous
+    )
+
+    private fun updated(vararg songs: SongItem) = PlaylistSourceFetchResult.Updated(songs.toList(), "sig")
+
+    private fun synced(vararg songs: SongItem): PlaylistSourceTracks =
+        songs.associate { it.stableKey() to PlaylistSyncTrackState.SYNCED }
+
+    private fun detached(vararg songs: SongItem): PlaylistSourceTracks =
+        songs.associate { it.stableKey() to PlaylistSyncTrackState.DETACHED }
 
     private fun song(id: Long, album: String, channel: String): SongItem = SongItem(
         id = id,

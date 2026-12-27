@@ -47,6 +47,7 @@ import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceAuthRequiredException
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
@@ -54,8 +55,12 @@ import moe.ouom.neriplayer.ui.component.control.Button
 import moe.ouom.neriplayer.ui.component.control.Checkbox
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet as ModalBottomSheet
+import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
+import moe.ouom.neriplayer.ui.component.playlist.playlistLoadFailure
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
+import moe.ouom.neriplayer.ui.i18n.UiText
+import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistSegmentedToggle
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
 
@@ -77,40 +82,28 @@ internal fun PlaylistSourcePickerSheet(
     var refreshNonce by remember { mutableStateOf(0) }
 
     // 选择草稿仅在面板打开时初始化一次，避免后台同步更新来源状态/时间戳时冲掉用户未保存的勾选改动
-    val selectedMap = remember {
-        mutableStateMapOf<String, PlaylistSyncSourceCandidate>().apply {
-            existingSources.forEach { source ->
-                put(
-                    source.sourceKey,
-                    PlaylistSyncSourceCandidate(
-                        sourceType = source.sourceType,
-                        remoteId = source.remoteId,
-                        remoteSubId = source.remoteSubId,
-                        displayName = source.displayName,
-                        coverUrl = source.coverUrl,
-                        trackCount = source.lastTrackCount
-                    )
-                )
-            }
-        }
+    // 顺序就是来源的先后，已有的在前，新选的接在后面
+    var selected by remember {
+        mutableStateOf<Map<String, PlaylistSyncSourceCandidate>>(
+            existingSources.associate { it.sourceKey to it.toCandidate() }
+        )
     }
 
     val loadedByType = remember { mutableStateMapOf<PlaylistSyncSourceType, List<PlaylistSyncSourceCandidate>>() }
     val loadingByType = remember { mutableStateMapOf<PlaylistSyncSourceType, Boolean>() }
-    val errorByType = remember { mutableStateMapOf<PlaylistSyncSourceType, String?>() }
+    val errorByType = remember { mutableStateMapOf<PlaylistSyncSourceType, UiText>() }
 
     LaunchedEffect(selectedTab, offlineMode, refreshNonce) {
-        if (offlineMode || !hasLogin(selectedTab)) return@LaunchedEffect
-        if (refreshNonce == 0 && selectedTab in loadedByType) return@LaunchedEffect
+        if (offlineMode || !hasLogin(selectedTab) || selectedTab in loadedByType) return@LaunchedEffect
         loadingByType[selectedTab] = true
-        errorByType[selectedTab] = null
+        errorByType.remove(selectedTab)
         try {
             loadedByType[selectedTab] = loadCandidates(selectedTab)
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             NPLogger.w(PICKER_TAG, "Failed to load candidates for $selectedTab", error)
-            errorByType[selectedTab] = error.message
+            errorByType[selectedTab] = candidateLoadErrorText(error)
         } finally {
             loadingByType[selectedTab] = false
         }
@@ -134,22 +127,38 @@ internal fun PlaylistSourcePickerSheet(
             offlineMode = offlineMode,
             loggedIn = hasLogin(selectedTab),
             loading = loadingByType[selectedTab] == true,
-            errorMessage = errorByType[selectedTab],
+            errorMessage = errorByType[selectedTab]?.asString(),
             candidates = loadedByType[selectedTab].orEmpty(),
-            selectedKeys = selectedMap.keys,
+            selectedKeys = selected.keys,
             onToggleCandidate = { candidate ->
-                if (candidate.sourceKey in selectedMap) {
-                    selectedMap.remove(candidate.sourceKey)
-                } else {
-                    selectedMap[candidate.sourceKey] = candidate
-                }
+                val key = candidate.sourceKey
+                selected = if (key in selected) selected - key else selected + (key to candidate)
             },
-            onRefresh = { refreshNonce += 1 },
-            onConfirm = { onConfirm(selectedMap.values.toList()) },
+            onRefresh = {
+                loadedByType.remove(selectedTab)
+                refreshNonce += 1
+            },
+            onConfirm = { onConfirm(selected.values.toList()) },
             onCancel = onDismissRequest
         )
     }
 }
+
+private fun PlaylistSyncSource.toCandidate() = PlaylistSyncSourceCandidate(
+    sourceType = sourceType,
+    remoteId = remoteId,
+    remoteSubId = remoteSubId,
+    displayName = displayName,
+    coverUrl = coverUrl,
+    trackCount = lastTrackCount
+)
+
+internal fun candidateLoadErrorText(error: Exception): UiText =
+    if (error is PlaylistSourceAuthRequiredException) {
+        UiText.Resource(AppR.string.playlist_source_sync_status_auth_required)
+    } else {
+        playlistLoadErrorText(playlistLoadFailure(error))
+    }
 
 @Composable
 internal fun PlaylistSourcePickerContent(
@@ -242,8 +251,10 @@ internal fun PlaylistSourcePickerContent(
             selectedKeys = selectedKeys,
             onToggleCandidate = onToggleCandidate,
             onRefresh = onRefresh,
+            // 横屏或弹出键盘时先让出下面的保存按钮
             modifier = Modifier
                 .fillMaxWidth()
+                .weight(1f, fill = false)
                 .heightIn(min = 180.dp, max = maxListHeight)
         )
 

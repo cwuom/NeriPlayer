@@ -43,8 +43,7 @@ internal object PlaylistSourceSyncMigration : Migration(25, 26) {
                 "`playlist_id` INTEGER NOT NULL, " +
                 "`source_key` TEXT NOT NULL, " +
                 "`identity_key` TEXT NOT NULL, " +
-                "`first_seen_at` INTEGER NOT NULL, " +
-                "`last_seen_at` INTEGER NOT NULL, " +
+                "`state` TEXT NOT NULL, " +
                 "PRIMARY KEY(`playlist_id`, `source_key`, `identity_key`), " +
                 "FOREIGN KEY(`playlist_id`, `source_key`) " +
                 "REFERENCES `local_playlist_sync_source`(`playlist_id`, `source_key`) " +

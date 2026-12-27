@@ -92,8 +92,5 @@ data class LocalPlaylistSyncManagedTrackEntity(
     val sourceKey: String,
     @ColumnInfo(name = "identity_key")
     val identityKey: String,
-    @ColumnInfo(name = "first_seen_at")
-    val firstSeenAt: Long,
-    @ColumnInfo(name = "last_seen_at")
-    val lastSeenAt: Long
+    val state: String
 )

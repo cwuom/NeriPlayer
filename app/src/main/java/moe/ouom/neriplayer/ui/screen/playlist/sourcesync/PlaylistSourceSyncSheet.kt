@@ -8,13 +8,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.DeleteOutline
@@ -29,6 +28,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -36,14 +36,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -71,17 +74,20 @@ internal fun PlaylistSourceSyncSheet(
     playlistName: String,
     offlineMode: Boolean,
     onDismissRequest: () -> Unit,
-    onSyncMessage: (String) -> Unit = {},
     manager: PlaylistSourceSyncManager = AppContainer.playlistSourceSyncManager
 ) {
     val resources = LocalResources.current
     val scope = rememberStorageSafeScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val config by remember(manager, playlistId) { manager.observeConfig(playlistId) }
+    // 还没读出来和真的没绑定要分开，没读出来就进选择面板，一保存会把已有的来源全解绑
+    val loadedConfig by remember(manager, playlistId) { manager.observeConfig(playlistId).map(::LoadedSyncConfig) }
         .collectAsStateWithLifecycle(initialValue = null)
+    val config = loadedConfig?.config
     val runtimeStates by manager.runtimeStates.collectAsStateWithLifecycle()
     val syncing = runtimeStates[playlistId]?.syncing == true
     var showPicker by remember { mutableStateOf(false) }
+    // 面板盖住了页面底部的提示条，结果直接写在面板里
+    var resultMessage by remember { mutableStateOf<String?>(null) }
 
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
@@ -96,8 +102,10 @@ internal fun PlaylistSourceSyncSheet(
         PlaylistSourceSyncSheetContent(
             playlistName = playlistName,
             config = config,
+            loading = loadedConfig == null,
             syncing = syncing,
             offlineMode = offlineMode,
+            resultMessage = resultMessage.takeUnless { syncing },
             onSyncNow = {
                 scope.launch {
                     val result: PlaylistSourceSyncResult = manager.syncPlaylist(
@@ -105,7 +113,7 @@ internal fun PlaylistSourceSyncSheet(
                         forceRefresh = true,
                         respectCooldown = false
                     )
-                    onSyncMessage(formatPlaylistSourceSyncResult(resources, result))
+                    resultMessage = formatPlaylistSourceSyncResult(resources, result)
                 }
             },
             onToggleAutoSync = { enabled ->
@@ -118,12 +126,10 @@ internal fun PlaylistSourceSyncSheet(
                 scope.launch {
                     val removed = manager.removeSource(playlistId, sourceKey, removeSongs)
                     if (removeSongs && removed > 0) {
-                        onSyncMessage(
-                            resources.getQuantityString(
-                                AppR.plurals.playlist_source_sync_removed_songs,
-                                removed,
-                                removed
-                            )
+                        resultMessage = resources.getQuantityString(
+                            AppR.plurals.playlist_source_sync_removed_songs,
+                            removed,
+                            removed
                         )
                     }
                 }
@@ -148,7 +154,7 @@ internal fun PlaylistSourceSyncSheet(
                         triggerImmediateSync = !offlineMode && candidates.isNotEmpty()
                     )
                     if (result != null) {
-                        onSyncMessage(formatPlaylistSourceSyncResult(resources, result))
+                        resultMessage = formatPlaylistSourceSyncResult(resources, result)
                     }
                 }
             },
@@ -157,12 +163,16 @@ internal fun PlaylistSourceSyncSheet(
     }
 }
 
+private class LoadedSyncConfig(val config: PlaylistSyncConfig?)
+
 @Composable
 internal fun PlaylistSourceSyncSheetContent(
     playlistName: String,
     config: PlaylistSyncConfig?,
+    loading: Boolean,
     syncing: Boolean,
     offlineMode: Boolean,
+    resultMessage: String?,
     onSyncNow: () -> Unit,
     onToggleAutoSync: (Boolean) -> Unit,
     onToggleSource: (String, Boolean) -> Unit,
@@ -170,12 +180,12 @@ internal fun PlaylistSourceSyncSheetContent(
     onOpenPicker: () -> Unit
 ) {
     val sources = config?.sources.orEmpty()
-    val maxListHeight = (LocalConfiguration.current.screenHeightDp * 0.45f).dp
     var pendingRemove by remember { mutableStateOf<PlaylistSyncSource?>(null) }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
             .padding(horizontal = 20.dp)
             .padding(bottom = 22.dp)
     ) {
@@ -194,6 +204,17 @@ internal fun PlaylistSourceSyncSheetContent(
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
+        resultMessage?.let { message ->
+            Spacer(Modifier.height(8.dp))
+            Text(
+                text = message,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        if (loading) return@Column
         if (sources.isEmpty()) {
             Spacer(Modifier.height(18.dp))
             EmptySourcesCard(onOpenPicker = onOpenPicker)
@@ -205,18 +226,15 @@ internal fun PlaylistSourceSyncSheetContent(
                 onCheckedChange = onToggleAutoSync
             )
             Spacer(Modifier.height(10.dp))
-            LazyColumn(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .heightIn(max = maxListHeight),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                items(items = sources, key = { it.sourceKey }) { source ->
-                    BoundSourceRow(
-                        source = source,
-                        onToggleEnabled = { onToggleSource(source.sourceKey, it) },
-                        onRequestRemove = { pendingRemove = source }
-                    )
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                sources.forEach { source ->
+                    key(source.sourceKey) {
+                        BoundSourceRow(
+                            source = source,
+                            onToggleEnabled = { onToggleSource(source.sourceKey, it) },
+                            onRequestRemove = { pendingRemove = source }
+                        )
+                    }
                 }
             }
             Spacer(Modifier.height(14.dp))
@@ -444,7 +462,10 @@ private fun RemoveSourceConfirmDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(AppR.string.playlist_source_sync_remove_title)) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 Text(
                     text = stringResource(
                         AppR.string.playlist_source_sync_remove_message,

@@ -4339,7 +4339,7 @@
       },
       {
         "tableName": "local_playlist_sync_managed_track",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`playlist_id` INTEGER NOT NULL, `source_key` TEXT NOT NULL, `identity_key` TEXT NOT NULL, `first_seen_at` INTEGER NOT NULL, `last_seen_at` INTEGER NOT NULL, PRIMARY KEY(`playlist_id`, `source_key`, `identity_key`), FOREIGN KEY(`playlist_id`, `source_key`) REFERENCES `local_playlist_sync_source`(`playlist_id`, `source_key`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`playlist_id` INTEGER NOT NULL, `source_key` TEXT NOT NULL, `identity_key` TEXT NOT NULL, `state` TEXT NOT NULL, PRIMARY KEY(`playlist_id`, `source_key`, `identity_key`), FOREIGN KEY(`playlist_id`, `source_key`) REFERENCES `local_playlist_sync_source`(`playlist_id`, `source_key`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "playlistId",
@@ -4360,15 +4360,9 @@
             "notNull": true
           },
           {
-            "fieldPath": "firstSeenAt",
-            "columnName": "first_seen_at",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "lastSeenAt",
-            "columnName": "last_seen_at",
-            "affinity": "INTEGER",
+            "fieldPath": "state",
+            "columnName": "state",
+            "affinity": "TEXT",
             "notNull": true
           }
         ],
