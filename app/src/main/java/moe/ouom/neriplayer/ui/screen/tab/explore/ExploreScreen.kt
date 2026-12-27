@@ -713,6 +713,8 @@ fun ExploreScreen(
         )
     }
 
+    // 换了关键词或结果类型相当于换了一页，清空或没有结果时没有内容可以上滑
+    MiniPlayerRevealOnPageChange { currentSearchScrollContextKey }
     DisposableEffect(currentSearchScrollContextKey) {
         onDispose { pendingPartsLookup?.cancel() }
     }

@@ -77,6 +77,7 @@ import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.miniplayer.suppressInactiveMiniPlayerScroll
 import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
@@ -505,6 +506,8 @@ internal fun MiuixSettingsDetailScaffold(
         ) {
             LazyColumn(
                 modifier = Modifier
+                    // 从设置搜索跳过来时列表会自己滚到那一行，不算用户在往下翻
+                    .suppressInactiveMiniPlayerScroll(LocalSettingsHighlight.current.targetId != null)
                     .widthIn(max = MiuixSettingsTabletMaxWidth)
                     .fillMaxSize(),
                 state = listState,

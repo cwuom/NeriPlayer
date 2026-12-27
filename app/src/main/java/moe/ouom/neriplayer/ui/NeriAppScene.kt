@@ -56,6 +56,7 @@ import moe.ouom.neriplayer.ui.navigation.MainTabLayerHost
 import moe.ouom.neriplayer.ui.navigation.MainTabNavigationMotionState
 import moe.ouom.neriplayer.ui.navigation.MainTabPredictiveBackHandler
 import moe.ouom.neriplayer.ui.navigation.PredictiveBackPreviewGate
+import moe.ouom.neriplayer.ui.navigation.miniplayer.suppressInactiveMiniPlayerScroll
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressPlaybackNavigation
 import moe.ouom.neriplayer.ui.navigation.shouldUseAdvancedGlassNavigationHandoff
 import moe.ouom.neriplayer.ui.playback.visual.AppNowPlayingOverlay
@@ -307,7 +308,7 @@ internal fun AppMainNavigationLayer(
             backgroundImageUri = backgroundImageUri,
             currentNavigationKey = {
                 val visibility = navigationVisibility.value
-                visibility.currentEntryId ?: visibility.currentRoute
+                visibility.currentEntry ?: visibility.currentRoute
             }
         ),
         miniPlayer = {
@@ -401,6 +402,7 @@ private fun AppMainTabLayer(
     content: @Composable (String) -> Unit
 ) {
     val selectedRoute = mainTabs.selectedRoute
+    val tabOnTop = navigationVisibility.value.currentRoute == selectedRoute
     MainTabPredictiveBackHandler(
         navController, mainTabs.transitionState, selectedRoute,
         enabled = !nowPlaying.show && !nowPlaying.overlayMounted && mainTabs.pendingRoute == null,
@@ -409,10 +411,12 @@ private fun AppMainTabLayer(
     MainTabLayerHost(
         selectedRoute = selectedRoute,
         transitionState = mainTabs.transitionState,
-        backHandlingEnabled = navigationVisibility.value.currentRoute == selectedRoute,
+        backHandlingEnabled = tabOnTop,
         retention = rememberAppMainTabRetention(tabRoutes),
         isQuiet = { !nowPlaying.show && !nowPlaying.overlayMounted && interactionQuiet.isQuiet() },
         modifier = Modifier
+            // 详情页盖住标签页后，标签页剩余的惯性滚动不能收起播放卡片
+            .suppressInactiveMiniPlayerScroll(!tabOnTop)
             .fillMaxSize()
             .onSizeChanged { size ->
                 if (size.height > 0) contentHeightPx.intValue = size.height

@@ -14,13 +14,13 @@ import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -29,6 +29,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -92,11 +93,14 @@ internal fun miniPlayerScrollRevealEnterTransition(): EnterTransition =
         )
     )
 
-/** 页面内程序化回顶（如点标题栏空白）或宿主内切页时调用，同步恢复因滚动收起的底部播放卡片 */
-internal val LocalMiniPlayerScrollReveal = staticCompositionLocalOf<(() -> Unit)?> { null }
+/**
+ * 页面内程序化回顶（如点标题栏空白）或宿主内切页时调用，同步恢复因滚动收起的底部播放卡片。
+ * 开关关闭时为 null；用动态的 Local，开关变化只重组读取它的地方，不必重算整页
+ */
+internal val LocalMiniPlayerScrollReveal = compositionLocalOf<(() -> Unit)?> { null }
 
 /** 供非活跃/退场中的导航场景同步标记屏蔽当次 nestedScroll 回调，避免旧页面惯性滑动再次收起卡片 */
-internal val LocalMiniPlayerScrollSceneSuppressor = staticCompositionLocalOf<(() -> Unit)?> { null }
+internal val LocalMiniPlayerScrollSceneSuppressor = compositionLocalOf<(() -> Unit)?> { null }
 
 @Composable
 internal fun Modifier.suppressInactiveMiniPlayerScroll(blocked: Boolean): Modifier {
@@ -120,9 +124,12 @@ internal fun Modifier.suppressInactiveMiniPlayerScroll(blocked: Boolean): Modifi
     return nestedScroll(connection)
 }
 
-/** 空列表、出错提示这类没有滚动内容的页面不产生嵌套滚动，卡片收起后向下拖动页面也要能找回它 */
-internal fun Modifier.revealMiniPlayerOnUnhandledDrag(state: MiniPlayerScrollVisibilityState): Modifier =
-    pointerInput(state) {
+/**
+ * 监听页面滚动。空列表、出错提示这类没有滚动内容的页面不产生嵌套滚动，
+ * 卡片收起后在那里向下拖动也要能找回它
+ */
+internal fun Modifier.miniPlayerScrollSource(state: MiniPlayerScrollVisibilityState): Modifier =
+    nestedScroll(state.nestedScrollConnection).pointerInput(state) {
         snapshotFlow { state.collapsed }.collectLatest { collapsed ->
             if (collapsed) detectVerticalDragGestures { _, deltaY -> state.onUnhandledDrag(deltaY) }
         }
@@ -285,10 +292,10 @@ internal class MiniPlayerScrollVisibilityState(
     }
 }
 
+/** [active] 在开关关闭、没有歌曲或卡片正给软键盘让位时为 false，这时滚动不影响卡片 */
 @Composable
 internal fun rememberMiniPlayerScrollVisibilityState(
-    enabled: Boolean,
-    hasSong: Boolean,
+    active: Boolean,
     showNowPlaying: () -> Boolean
 ): MiniPlayerScrollVisibilityState {
     val density = LocalDensity.current
@@ -298,14 +305,13 @@ internal fun rememberMiniPlayerScrollVisibilityState(
     val expandThresholdPx by rememberUpdatedState(
         with(density) { MINI_PLAYER_SCROLL_EXPAND_THRESHOLD.toPx() }
     )
-    val latestEnabled by rememberUpdatedState(enabled)
-    val latestHasSong by rememberUpdatedState(hasSong)
+    val latestActive by rememberUpdatedState(active)
     val latestShowNowPlaying by rememberUpdatedState(showNowPlaying)
     return remember {
         MiniPlayerScrollVisibilityState(
             collapseThresholdPx = { collapseThresholdPx },
             expandThresholdPx = { expandThresholdPx },
-            isActive = { latestEnabled && latestHasSong && !latestShowNowPlaying() }
+            isActive = { latestActive && !latestShowNowPlaying() }
         )
     }
 }
@@ -327,24 +333,25 @@ internal fun MiniPlayerRevealOnPageChange(target: () -> Any?) {
     }
 }
 
-/** 独立组合作用域，避免路由或播放页状态变化触发整个导航脚手架重组 */
+/**
+ * 播放页开合、切换页面、旋转或折叠屏幕后恢复卡片。
+ * 独立组合作用域，避免路由或播放页状态变化触发整个导航脚手架重组；没启用时不订阅它们
+ */
 @Composable
 internal fun MiniPlayerScrollResetEffect(
-    enabled: Boolean,
-    hasSong: Boolean,
+    active: Boolean,
     showNowPlaying: () -> Boolean,
     navigationKey: () -> Any?,
     onReveal: () -> Unit
 ) {
     val latestOnReveal by rememberUpdatedState(onReveal)
-    val nowPlayingShown = showNowPlaying()
-    val currentNavigationKey = navigationKey()
-    LaunchedEffect(enabled, hasSong, nowPlayingShown) {
-        if (!enabled || !hasSong || nowPlayingShown) {
-            latestOnReveal()
-        }
+    val scene = if (active) {
+        val window = LocalConfiguration.current
+        listOf(showNowPlaying(), navigationKey(), window.screenWidthDp, window.screenHeightDp)
+    } else {
+        null
     }
-    LaunchedEffect(currentNavigationKey) {
+    LaunchedEffect(scene) {
         latestOnReveal()
     }
 }

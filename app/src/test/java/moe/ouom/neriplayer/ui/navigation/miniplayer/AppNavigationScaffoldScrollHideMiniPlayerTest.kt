@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.navigation.miniplayer
 
 import android.app.Application
+import android.view.View
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -15,6 +16,7 @@ import androidx.compose.material.icons.outlined.Home
 import androidx.compose.material.icons.outlined.LibraryMusic
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -34,11 +37,16 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.Insets
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.navigation.Destinations
+import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
+import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.navigation.AppBottomBarPresentation
 import moe.ouom.neriplayer.ui.navigation.AppMiniPlayerPresentation
 import moe.ouom.neriplayer.ui.navigation.AppNavigationScaffold
@@ -70,6 +78,10 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
     private var sceneBlocked by mutableStateOf(false)
     private var hostDetailSelected by mutableStateOf(false)
     private var emptyPage by mutableStateOf(false)
+    private var uiStyle by mutableStateOf(UiStyle.Material)
+    private var navigationKeyReads = 0
+    private val coverFlight = SharedCoverFlightState()
+    private lateinit var composeView: View
     private var observedMiniPlayerHeight: Dp = 0.dp
     private var observedMiniPlayerBounds: Rect? = null
     private var observedTabBarBounds: Rect? = null
@@ -85,6 +97,51 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
         scrollListDown()
 
         composeRule.runOnIdle { assertTrue(observedListState.firstVisibleItemIndex > 0) }
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals("开关关闭时不应订阅页面切换", 0, navigationKeyReads)
+            assertNull(revealAction)
+        }
+    }
+
+    @Test
+    fun nowPlayingStillOpensFromTheRestingPlaceAfterTheCardWasStowed() {
+        autoHideOnScroll = true
+        showScrollableScaffold()
+        val resting = composeRule.runOnIdle {
+            checkNotNull(coverFlight.miniPlayerContainerBounds) to checkNotNull(coverFlight.miniCoverBounds)
+        }
+
+        scrollListDown()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsNotDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(resting.first, coverFlight.miniPlayerContainerBounds)
+            assertEquals(resting.second, coverFlight.miniCoverBounds)
+        }
+
+        scrollListUp()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsDisplayed()
+        composeRule.runOnIdle {
+            assertEquals(resting.first, coverFlight.miniPlayerContainerBounds)
+            assertEquals(resting.second, coverFlight.miniCoverBounds)
+        }
+    }
+
+    @Test
+    fun scrollingInsideATextFieldWhileTheKeyboardIsOpenDoesNotStowTheCard() {
+        autoHideOnScroll = true
+        uiStyle = UiStyle.Clean
+        showScrollableScaffold()
+
+        // 简洁样式下卡片给键盘让位；这时滚动输入框里的文字，收起键盘后卡片仍要回来
+        dispatchImeVisibility(true)
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsNotDisplayed()
+        scrollListDown()
+        composeRule.runOnIdle { assertTrue(observedListState.firstVisibleItemIndex > 0) }
+
+        dispatchImeVisibility(false)
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("appMiniPlayer").assertIsDisplayed()
     }
 
@@ -271,6 +328,14 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
         composeRule.waitForIdle()
     }
 
+    private fun dispatchImeVisibility(visible: Boolean) = composeRule.runOnIdle {
+        val insets = WindowInsetsCompat.Builder()
+            .setInsets(WindowInsetsCompat.Type.ime(), if (visible) Insets.of(0, 0, 0, 300) else Insets.NONE)
+            .setVisible(WindowInsetsCompat.Type.ime(), visible)
+            .build()
+        ViewCompat.dispatchApplyWindowInsets(composeView, insets)
+    }
+
     private fun showScrollableScaffold(itemCount: Int = 160) {
         composeRule.setContent {
             NeriTheme(
@@ -278,9 +343,12 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
                 forceDark = false,
                 dynamicColor = false,
                 seedColorHex = "885522",
-                uiStyle = UiStyle.Material,
+                uiStyle = uiStyle,
                 animateColors = false
             ) {
+                val view = LocalView.current
+                SideEffect { composeView = view }
+                CompositionLocalProvider(LocalSharedCoverFlight provides coverFlight) {
                 AppNavigationScaffold(
                     bottomBar = AppBottomBarPresentation(
                         items = listOf(
@@ -292,7 +360,10 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
                         offlineMode = false,
                         alwaysUseNewTabStyle = false,
                         backgroundImageUri = null,
-                        currentNavigationKey = { navigationKey }
+                        currentNavigationKey = {
+                            navigationKeyReads++
+                            navigationKey
+                        }
                     ),
                     miniPlayer = {
                         AppMiniPlayerPresentation(
@@ -348,6 +419,7 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
                             }
                         }
                     }
+                }
                 }
             }
         }

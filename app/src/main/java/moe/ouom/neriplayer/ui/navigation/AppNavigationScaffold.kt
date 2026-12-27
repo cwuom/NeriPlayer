@@ -33,6 +33,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -50,7 +51,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -92,6 +92,7 @@ import moe.ouom.neriplayer.ui.banner.MANAGED_LIBRARY_PROCESSING_DRAG_THRESHOLD
 import moe.ouom.neriplayer.ui.banner.MANAGED_LIBRARY_PROCESSING_REVEAL_EDGE
 import moe.ouom.neriplayer.ui.banner.MANAGED_LIBRARY_PROCESSING_Z_INDEX
 import moe.ouom.neriplayer.ui.MINI_PLAYER_OVERLAY_Z_INDEX
+import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.banner.ManagedLibraryProcessingBanner
 import moe.ouom.neriplayer.ui.banner.OfflineModeBottomBanner
 import moe.ouom.neriplayer.ui.banner.AppManagedProcessingBannerOwner
@@ -100,11 +101,10 @@ import moe.ouom.neriplayer.ui.banner.managedProcessingRevealGesture
 import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollReveal
 import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollSceneSuppressor
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerScrollResetEffect
-import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerScrollVisibilityState
 import moe.ouom.neriplayer.ui.navigation.miniplayer.miniPlayerScrollRevealEnterTransition
+import moe.ouom.neriplayer.ui.navigation.miniplayer.miniPlayerScrollSource
 import moe.ouom.neriplayer.ui.navigation.miniplayer.miniPlayerScrollStowExitTransition
 import moe.ouom.neriplayer.ui.navigation.miniplayer.rememberMiniPlayerScrollVisibilityState
-import moe.ouom.neriplayer.ui.navigation.miniplayer.revealMiniPlayerOnUnhandledDrag
 import moe.ouom.neriplayer.util.platform.rememberLayoutUiMode
 
 internal data class AppBottomBarPresentation(
@@ -188,8 +188,7 @@ internal fun AppNavigationScaffold(
     val autoHideOnScroll by remember { derivedStateOf { latestMiniPlayer().autoHideOnScroll } }
     val miniPlayerReservesSpace = hasSong && !yieldsToIme
     val scrollVisibility = rememberMiniPlayerScrollVisibilityState(
-        enabled = autoHideOnScroll,
-        hasSong = hasSong,
+        active = autoHideOnScroll && miniPlayerReservesSpace,
         showNowPlaying = bottomBar.showNowPlaying
     )
     val latestOnMainTabSelected by rememberUpdatedState(onMainTabSelected)
@@ -200,8 +199,7 @@ internal fun AppNavigationScaffold(
         }
     }
     MiniPlayerScrollResetEffect(
-        enabled = autoHideOnScroll,
-        hasSong = hasSong,
+        active = autoHideOnScroll && miniPlayerReservesSpace,
         showNowPlaying = bottomBar.showNowPlaying,
         navigationKey = bottomBar.currentNavigationKey,
         onReveal = scrollVisibility::reveal
@@ -276,8 +274,9 @@ internal fun AppNavigationScaffold(
             CompositionLocalProvider(
                 LocalMiniPlayerHeight provides layoutInsets.screenBottomInset,
                 LocalAppDragBounds provides dragBounds,
-                LocalMiniPlayerScrollReveal provides scrollVisibility::reveal,
-                LocalMiniPlayerScrollSceneSuppressor provides scrollVisibility::suppressNextPostScroll
+                LocalMiniPlayerScrollReveal provides (scrollVisibility::reveal).takeIf { autoHideOnScroll },
+                LocalMiniPlayerScrollSceneSuppressor provides
+                    (scrollVisibility::suppressNextPostScroll).takeIf { autoHideOnScroll }
             ) {
                 AppAdaptiveNavigationContent(
                     useNavigationRail = useNavigationRail,
@@ -290,7 +289,12 @@ internal fun AppNavigationScaffold(
                         layoutInsets = layoutInsets,
                         miniPlayer = miniPlayer,
                         showNowPlaying = bottomBar.showNowPlaying,
-                        scrollVisibility = scrollVisibility,
+                        scrollSource = if (autoHideOnScroll) {
+                            Modifier.miniPlayerScrollSource(scrollVisibility)
+                        } else {
+                            Modifier
+                        },
+                        scrollCollapsed = { scrollVisibility.collapsed },
                         offlineMode = bottomBar.offlineMode,
                         onExpandNowPlaying = onExpandNowPlaying,
                         onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
@@ -460,7 +464,8 @@ private fun AppManagedProcessingLayer(
     layoutInsets: BottomBarLayoutInsets,
     miniPlayer: () -> AppMiniPlayerPresentation,
     showNowPlaying: () -> Boolean,
-    scrollVisibility: MiniPlayerScrollVisibilityState,
+    scrollSource: Modifier,
+    scrollCollapsed: () -> Boolean,
     offlineMode: Boolean,
     onExpandNowPlaying: () -> Unit,
     onOpenCurrentPlaybackSource: (() -> Unit)?,
@@ -473,10 +478,7 @@ private fun AppManagedProcessingLayer(
         Modifier
     } else {
         Modifier.captureAdvancedGlassBackdrop(backdrops.content)
-    }
-    val miniPlayerScrollModifier = Modifier
-        .nestedScroll(scrollVisibility.nestedScrollConnection)
-        .revealMiniPlayerOnUnhandledDrag(scrollVisibility)
+    }.then(scrollSource)
     val edgePx = with(LocalDensity.current) { MANAGED_LIBRARY_PROCESSING_REVEAL_EDGE.toPx() }
     val thresholdPx = with(LocalDensity.current) { MANAGED_LIBRARY_PROCESSING_DRAG_THRESHOLD.toPx() }
     val barFocus = remember { FloatingBarFocus() }
@@ -495,15 +497,13 @@ private fun AppManagedProcessingLayer(
         AppManagedProcessingBanner(presentation, owner::collapse)
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
             // 页面和拖拽歌曲一起进入底栏模糊取样，播放器自身保持在取样层外
-            AppDragOverlayHost(
-                modifier = barFocus.page.fillMaxSize().then(contentCaptureModifier).then(miniPlayerScrollModifier)
-            ) {
+            AppDragOverlayHost(modifier = barFocus.page.fillMaxSize().then(contentCaptureModifier)) {
                 content(layoutInsets)
             }
             AppMiniPlayerOverlay(
                 miniPlayer = miniPlayer,
                 showNowPlaying = showNowPlaying,
-                scrollCollapsed = { scrollVisibility.collapsed },
+                scrollCollapsed = scrollCollapsed,
                 offlineMode = offlineMode,
                 bottomPadding = layoutInsets.miniPlayerBottomPadding,
                 onExpandNowPlaying = onExpandNowPlaying,
@@ -617,6 +617,8 @@ private fun AppMiniPlayerOverlay(
     val resources = LocalResources.current
     val nowPlayingShown = showNowPlaying()
     val collapsedByScroll = scrollCollapsed()
+    val coverFlight = LocalSharedCoverFlight.current
+    SideEffect { coverFlight?.miniPlayerStowed = collapsedByScroll }
     val miniPlayerVisible = floatingPlaybackChromeVisible(
         requested = shouldShowMiniPlayer(presentation.hasSong, nowPlayingShown, collapsedByScroll)
     )
