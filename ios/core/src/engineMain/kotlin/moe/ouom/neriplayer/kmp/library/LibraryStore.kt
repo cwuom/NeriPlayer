@@ -51,6 +51,9 @@ class HiddenSongs internal constructor(internal val rows: List<Row>) {
     )
 }
 
+/** 从“本地文件”里移走、但还留着的文件。[stamp] 是移走时的“大小:修改时间” */
+data class HiddenFile(val path: String, val stamp: String)
+
 /** 扫描到的一个本地文件 */
 data class LocalFile(
     val song: Song, val relativePath: String, val sizeBytes: Long, val modifiedAt: Long,
@@ -364,8 +367,11 @@ internal class LibraryStore(private val context: LibraryContext) {
     private fun Database.Session.hiddenFiles(): Map<String, String> =
         value(KEY_HIDDEN)?.let { runCatching { LenientJson.decodeFromString(HIDDEN_FILES, it) }.getOrNull() }.orEmpty()
 
-    /** 移走的歌还能从别的歌单播放，用移走时的大小和修改时间确认原来的位置上还是那个文件 */
-    suspend fun hiddenFileStamp(path: String): String? = database.use { hiddenFiles()[path] }
+    /** 移走的歌还能从别的歌单播放。按标识找最新的位置，旧队列里记的路径可能已经是另一首歌 */
+    suspend fun hiddenFile(key: String): HiddenFile? = database.use {
+        val path = queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong)?.relativePath
+        hiddenFiles()[path]?.let { HiddenFile(path.orEmpty(), it) }
+    }
 
     suspend fun hiddenFileCount(): Int = database.use { hiddenFiles().size }
 

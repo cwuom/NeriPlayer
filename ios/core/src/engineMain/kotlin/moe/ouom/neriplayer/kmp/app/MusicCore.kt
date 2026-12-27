@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.kmp.library.CollectionStore
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.library.DownloadRecord
+import moe.ouom.neriplayer.kmp.library.HiddenFile
 import moe.ouom.neriplayer.kmp.library.HiddenSongs
 import moe.ouom.neriplayer.kmp.library.KeptAudio
 import moe.ouom.neriplayer.kmp.library.LibraryAlbumPage
@@ -1170,7 +1171,7 @@ class MusicCore internal constructor(
     suspend fun localPaths(keys: List<String>): Map<String, String> = guarded { library.localPaths(keys) }
 
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun hiddenFileStamp(path: String): String? = guarded { library.hiddenFileStamp(path) }
+    suspend fun hiddenFile(key: String): HiddenFile? = guarded { library.hiddenFile(key) }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun localFileStamps(): Map<String, String> = guarded { library.localFileStamps() }

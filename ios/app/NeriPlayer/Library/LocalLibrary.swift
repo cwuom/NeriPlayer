@@ -123,10 +123,11 @@ final class LocalLibrary {
 
     /// 从“本地文件”里移走的歌还能在别的歌单里播放。只读歌词时用，改文件仍然要求有登记
     private func hiddenFile(for song: Song) async throws -> URL? {
-        guard !song.isRemote, let path = song.relativePath, let stamp = try await core.hiddenFileStamp(path: path) else { return nil }
-        let url = root.appending(path: path)
+        guard !song.isRemote, let hidden = try await core.hiddenFile(key: song.key) else { return nil }
+        let url = root.appending(path: hidden.path)
         let current = LocalScanner.stamp(of: url)
-        return stamp == "\(current.size):\(current.modified)" ? url : nil
+        // 位置上换了别的文件就不读，免得显示另一首歌的歌词
+        return hidden.stamp == "\(current.size):\(current.modified)" ? url : nil
     }
 }
 
