@@ -42,13 +42,15 @@ private val ShowWithHardKeyboard = Regex("""mShowImeWithHardKeyboard=(\d)""")
  *
  * Espresso 的 closeSoftKeyboard 收到答复后只再等 300 毫秒，慢模拟器上键盘窗口这时可能还在屏幕上，
  * 紧接着的触摸会落到键盘上，返回键也可能被输入法接走
+ *
+ * 输入框一直保持着焦点时，重新填写不会再请求显示键盘，[keyboardRequested] 传 false 可以省去等键盘出现的时间
  */
-internal fun ComposeTestRule.closeKeyboardAndSettle(node: SemanticsNodeInteraction) {
+internal fun ComposeTestRule.closeKeyboardAndSettle(node: SemanticsNodeInteraction, keyboardRequested: Boolean = true) {
     val window = checkNotNull(node.fetchSemanticsNode().root as? ViewRootForTest) { "收起键盘需要 Android Compose 宿主" }
         .view.rootView
     // 键盘还没显示就要求收起时，输入法之后仍会补做显示的步骤并接管返回键，窗口却始终看不到
-    // 一直没有出现说明没有显示请求在等，可以直接继续
-    if (softwareKeyboardExpected()) awaitInputMethodWindow(visible = true, KeyboardShownTimeoutMs)
+    // 等到最后也没有出现就照常收起，键盘如果更晚才来，触摸或返回键会落空，测试自己的检查会失败，不会误通过
+    if (keyboardRequested && softwareKeyboardExpected()) awaitInputMethodWindow(visible = true, KeyboardShownTimeoutMs)
     // 明确指定节点自己的弹窗，默认规则会在弹窗拿到焦点之前选中背后的 Activity
     onView(isRoot()).inRoot(allOf(isDialog(), withDecorView(sameInstance(window)))).perform(closeSoftKeyboard())
     if (!awaitInputMethodWindow(visible = false, KeyboardClosedTimeoutMs)) throw AssertionError("输入法没有完成收起")

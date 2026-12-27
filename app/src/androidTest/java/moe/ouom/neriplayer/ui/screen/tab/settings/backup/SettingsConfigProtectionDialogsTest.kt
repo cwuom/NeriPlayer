@@ -186,7 +186,8 @@ class SettingsConfigProtectionDialogsTest {
             .assertIsDisplayed()
         capture(style, dark, "import-password-error")
         replacePassword(AppR.string.settings_config_password, "Retry-demo-password")
-        composeRule.closeKeyboardAndSettle(action(CoreCommonR.string.settings_backup_action_import))
+        // 同一个密码框还保持着焦点，这次填写不会再请求显示键盘
+        composeRule.closeKeyboardAndSettle(action(CoreCommonR.string.settings_backup_action_import), keyboardRequested = false)
         action(CoreCommonR.string.settings_backup_action_import).assertIsEnabled().performNativeClick()
         composeRule.runOnIdle {
             assertEquals(listOf(SYNTHETIC_PASSWORD, "Retry-demo-password"), imports)
