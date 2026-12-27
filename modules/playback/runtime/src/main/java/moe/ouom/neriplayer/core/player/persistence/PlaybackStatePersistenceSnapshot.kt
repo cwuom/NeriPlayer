@@ -80,6 +80,8 @@ internal class PlaybackStatePersistenceSnapshot private constructor(
 
     private fun currentSongRestoreIndex(): Int? {
         val currentSong = queue.playlist.getOrNull(queue.currentIndex) ?: return null
+        // 同一首歌在原队列里出现多次时，原来的位置还对得上就用它
+        if (currentSong.sameIdentityAs(restorePlaylist?.getOrNull(restoreFallback))) return restoreFallback
         return restorePlaylist?.indexOfFirst { currentSong.sameIdentityAs(it) }?.takeIf { it >= 0 }
     }
 

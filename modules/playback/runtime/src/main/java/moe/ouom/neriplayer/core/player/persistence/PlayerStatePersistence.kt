@@ -45,6 +45,7 @@ import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
 import moe.ouom.neriplayer.data.model.playback.RestoredPlaybackState
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerLocalPlaybackResolution
 import moe.ouom.neriplayer.data.settings.playback.sanitized
+import java.lang.ref.WeakReference
 
 internal typealias PlaybackStatePersistRequest =
     PlaybackStatePersistenceCoordinator.Request<PlaybackStatePersistenceSnapshot>
@@ -80,14 +81,14 @@ internal class PlayerStatePersistence(
         scheduleOverrideForTest.also { scheduleOverrideForTest = schedule }
 
     @Volatile
-    private var lanSourceCheck: Pair<List<SongItem>, Boolean>? = null
+    private var lanSourceCheck: Pair<WeakReference<List<SongItem>>, Boolean>? = null
 
     private fun containsLanSource(songs: List<SongItem>): Boolean {
         // 选歌复用队列持有的列表，编辑或替换队列会发布新列表
         val cached = lanSourceCheck
-        if (cached != null && cached.first === songs) return cached.second
+        if (cached != null && cached.first.get() === songs) return cached.second
         val containsLan = songs.any { it.sourceStableKey?.startsWith("lan-session:") == true }
-        lanSourceCheck = songs to containsLan
+        lanSourceCheck = WeakReference(songs) to containsLan
         return containsLan
     }
 

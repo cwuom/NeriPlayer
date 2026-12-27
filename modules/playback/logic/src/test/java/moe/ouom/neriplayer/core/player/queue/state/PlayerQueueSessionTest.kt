@@ -51,6 +51,19 @@ class PlayerQueueSessionTest {
     }
 
     @Test
+    fun `restore returns to the repeated copy that was playing when shuffle started`() {
+        val store = PlayerQueueStateStore(TestQueueSongIdentity)
+        val repeated = listOf(songs[0], songs[1], songs[0], songs[2])
+        store.publish(repeated, 2)
+        store.setLocalShuffle(true, songs[0]) { it.reverse() }
+
+        store.setLocalShuffle(false, songs[0])
+
+        assertEquals(repeated, store.snapshot().playlist)
+        assertEquals(2, store.snapshot().currentIndex)
+    }
+
+    @Test
     fun `failed restore consumes only the obsolete snapshot and preserves the edited queue`() {
         val store = store()
         store.setLocalShuffle(true, songs[1]) { it.reverse() }

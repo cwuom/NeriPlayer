@@ -33,7 +33,7 @@ class PlayerQueueStateStoreTest {
     }
 
     @Test
-    fun `unknown durations and late callbacks still update the first matching queue copy`() {
+    fun `unknown durations go to the playing copy and late callbacks to the first match`() {
         val store = PlayerQueueStateStore(TestQueueSongIdentity)
         val first = song(1, "First")
         val unknown = first.copy(durationMs = 0L)
@@ -42,7 +42,7 @@ class PlayerQueueStateStoreTest {
         assertTrue(store.updateQueuedDurationIfUnknown(first, 100L))
         store.select(0)
         assertTrue(store.updateQueuedDurationIfUnknown(other, 200L))
-        assertEquals(listOf(100L, 200L, 0L), store.snapshot().playlist.map { it.durationMs })
+        assertEquals(listOf(0L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
         store.select(-1)
         assertFalse(store.updateQueuedDurationIfUnknown(first, 300L))
         assertFalse(store.updateQueuedDurationIfUnknown(song(3, "Gone"), 300L))

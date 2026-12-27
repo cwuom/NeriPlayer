@@ -115,7 +115,10 @@ internal class YouTubePrefetchOwner(
         windowJob?.cancel()
         windowVideoIds = ids.toSet()
         val launchedJob = port.ioScope().launch {
-            val missing = candidates.filterNot { isFullyCached(it) }.map { it.videoId }
+            val missing = candidates.filterNot {
+                ensureActive()
+                isFullyCached(it)
+            }.map { it.videoId }
             if (missing.isEmpty()) return@launch
             // 文件检查期间可能已切歌，回到播放命令所在的线程再启动解析
             withContext(mainDispatcher) {
