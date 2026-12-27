@@ -1,5 +1,6 @@
 import MetalKit
 import SwiftUI
+import Synchronization
 
 /// 流体背景：五团从封面取来的颜色慢慢游动、互相交融，跟着音量和鼓点起伏。
 ///
@@ -47,6 +48,7 @@ final class FluidView: UIView {
     private var level: Float = 0
     private var beat: Float = 0
     private var needsDraw = true
+    private let brush = FluidBrush()
 
     override class var layerClass: AnyClass { CAMetalLayer.self }
     private var surface: CAMetalLayer { layer as! CAMetalLayer }
@@ -57,7 +59,6 @@ final class FluidView: UIView {
         surface.pixelFormat = .bgra8Unorm
         surface.framebufferOnly = true
         surface.isOpaque = true
-        surface.maximumDrawableCount = 2
         surface.colorspace = CGColorSpace(name: CGColorSpace.sRGB)
         surface.device = FluidEngine.shared?.device
         FluidEngine.shared?.prepare { [weak self] in self?.needsDraw = true }
@@ -132,13 +133,17 @@ final class FluidView: UIView {
             follow(frames: min(8, max(1, Int((elapsed * 60).rounded()))))
         }
         let isFading = previous != nil && now - changedAt < Self.fade
-        guard isMoving || isFading || needsDraw else {
+        if brush.missed.exchange(false, ordering: .acquiring) { needsDraw = true }
+        guard isMoving || isFading || needsDraw || brush.isBusy.load(ordering: .acquiring) else {
             previous = nil
             link?.isPaused = true
             lastFrame = 0
             return
         }
-        if let shown, FluidEngine.shared?.draw(on: surface, uniforms: uniforms(mixed(shown, at: now))) == true { needsDraw = false }
+        // 上一帧还没画完就跳过这一帧，不排队
+        guard let shown, let engine = FluidEngine.shared, !brush.isBusy.exchange(true, ordering: .acquiring) else { return }
+        needsDraw = false
+        engine.draw(on: surface, uniforms: uniforms(mixed(shown, at: now)), with: brush)
     }
 
     /// 起得快落得慢。系数是按每秒 60 帧定的，掉帧时多走几步
@@ -219,12 +224,21 @@ private nonisolated struct FluidUniforms {
     var strength: Float
 }
 
+/// 主线程和画画的队列之间传话用
+private nonisolated final class FluidBrush: Sendable {
+    let isBusy = Atomic(false)
+    /// 这一帧没画成，要再来一次
+    let missed = Atomic(false)
+}
+
 /// 着色器只编译一次，整个应用共用
 private final class FluidEngine {
     static let shared = FluidEngine()
 
     let device: any MTLDevice
     private let queue: any MTLCommandQueue
+    /// 要画布时屏幕可能还没腾出来，最长要等一整帧。在主线程上等会拖住正在进行的动画
+    private let canvas = DispatchQueue(label: "moe.ouom.neriplayer.fluid", qos: .userInteractive)
     private var pipeline: (any MTLRenderPipelineState)?
     private var waiting: [() -> Void] = []
     private var isPreparing = false
@@ -254,9 +268,21 @@ private final class FluidEngine {
         }
     }
 
-    /// 着色器还没编译好或系统暂时不给画布时返回假
-    func draw(on surface: CAMetalLayer, uniforms: FluidUniforms) -> Bool {
-        guard let pipeline, let drawable = surface.nextDrawable(), let buffer = queue.makeCommandBuffer() else { return false }
+    /// 着色器还没编译好或系统暂时不给画布时会记下来，下一帧再试
+    func draw(on surface: CAMetalLayer, uniforms: FluidUniforms, with brush: FluidBrush) {
+        guard let pipeline else {
+            brush.missed.store(true, ordering: .relaxed)
+            return brush.isBusy.store(false, ordering: .releasing)
+        }
+        nonisolated(unsafe) let surface = surface
+        canvas.async { [queue] in
+            if !Self.paint(surface, uniforms, pipeline, queue) { brush.missed.store(true, ordering: .relaxed) }
+            brush.isBusy.store(false, ordering: .releasing)
+        }
+    }
+
+    private nonisolated static func paint(_ surface: CAMetalLayer, _ uniforms: FluidUniforms, _ pipeline: any MTLRenderPipelineState, _ queue: any MTLCommandQueue) -> Bool {
+        guard let drawable = surface.nextDrawable(), let buffer = queue.makeCommandBuffer() else { return false }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .dontCare

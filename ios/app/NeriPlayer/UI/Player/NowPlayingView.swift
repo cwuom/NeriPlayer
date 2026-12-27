@@ -17,6 +17,9 @@ struct NowPlayingView: View {
     @State private var showsSkips = false
     @State private var picture: PictureRequest?
     @State private var claims = TouchClaims()
+    /// 歌词页已经给哪首歌备好了
+    @State private var lyricsReadyFor: String?
+    @State private var headerHeight = 58.0
     @Namespace private var shared
 
     var body: some View {
@@ -92,23 +95,58 @@ struct NowPlayingView: View {
         let width = size.height < 700 ? max(cover, min(size.width - 48, size.height * 0.6)) : cover
         return VStack(spacing: 0) {
             topBar.frame(width: width)
-            if pane == .cover {
-                Spacer(minLength: 8)
-                self.cover(cover)
-                titleRow.frame(width: width).padding(.top, 24)
-                if app.settings.lyrics.showsOnCover { CoverLyricLine { pane = .lyrics }.frame(width: width).padding(.top, 6) }
-            } else {
-                compactHeader.frame(width: width).padding(.top, 6)
-                panel(horizontalPadding: (size.width - width) / 2, isLarge: width > 480)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .transition(.opacity.combined(with: .offset(y: 24)))
+            ZStack(alignment: .top) {
+                if pane == .lyrics || hasLyricsReady {
+                    let isShown = pane == .lyrics
+                    LyricsView(horizontalPadding: (size.width - width) / 2, scale: width > 480 ? 1.3 : 1, isShown: isShown)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .padding(.top, headerHeight)
+                        .opacity(isShown ? 1 : 0)
+                        .offset(y: isShown ? 0 : 24)
+                        .allowsHitTesting(isShown)
+                        .accessibilityHidden(!isShown)
+                        .transition(.opacity.combined(with: .offset(y: 24)))
+                }
+                VStack(spacing: 0) {
+                    if pane == .cover {
+                        Spacer(minLength: 8)
+                        self.cover(cover)
+                        titleRow.frame(width: width).padding(.top, 24)
+                        if app.settings.lyrics.showsOnCover { CoverLyricLine { pane = .lyrics }.frame(width: width).padding(.top, 6) }
+                    } else {
+                        compactHeader.frame(width: width).padding(.top, 6).onGeometryChange(for: Double.self) { $0.size.height } action: { headerHeight = $0 }
+                        if pane == .queue {
+                            QueueView(horizontalPadding: (size.width - width) / 2).claimsTouches()
+                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                                .transition(.opacity.combined(with: .offset(y: 24)))
+                        } else {
+                            Spacer(minLength: 0)
+                        }
+                    }
+                }
             }
+            .frame(maxHeight: .infinity)
+            .task(id: app.player.song?.key) { await prepareLyrics() }
             // 三种页面里按键都停在同一处，来回切换时手指不用跟着挪
             controls(isWide: false).frame(width: width).padding(.top, 14)
         }
         // 手机上按键靠下，拇指够得着；平板竖着放时往中间收一点，上面不空一大块
         .padding(.bottom, size.height > 1000 ? size.height * 0.06 : size.height > 700 ? 30 : 10)
         .animation(Motion.cover, value: pane)
+    }
+
+    /// 整页歌词从头搭起来要好几帧，等到点封面时才搭，动画一开始就会顿一下。
+    /// 打开播放页或者换歌的动画放完、手上没事时先搭好，点的时候只要显出来
+    private func prepareLyrics() async {
+        lyricsReadyFor = nil
+        try? await Task.sleep(for: .seconds(1.2))
+        if !Task.isCancelled { lyricsReadyFor = app.player.song?.key }
+    }
+
+    /// 歌词还没取到就不备：没人看时不为它去取，底下也不用一直转圈
+    private var hasLyricsReady: Bool {
+        guard let lyricsReadyFor, lyricsReadyFor == app.player.song?.key else { return false }
+        return app.lyrics.state.value?.lines.isEmpty == false
     }
 
     // MARK: 横屏
@@ -180,72 +218,7 @@ struct NowPlayingView: View {
     // MARK: 组成部分
 
     private var topBar: some View {
-        HStack {
-            Button { dismiss() } label: {
-                Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 36, alignment: .leading)
-                    .contentShape(.rect)
-            }
-            .accessibilityLabel("收起播放页")
-            Spacer()
-            if let room = app.together.room {
-                RoomPill(room: room) { router.showsTogether = true }
-            } else if app.lan.isActive {
-                LanPill(state: app.lan.state) { router.showsTogether = true }
-            } else if let song = app.player.song {
-                Group {
-                    if let replacement = app.player.replacement {
-                        Text("音源来自\(String(localized: replacement.displayName))")
-                    } else {
-                        Text(verbatim: song.isBorrowed ? String(localized: "在房主的设备上") : app.mods.origin(of: song))
-                    }
-                }
-                .font(.footnote.weight(.medium))
-                .foregroundStyle(.white.opacity(0.6))
-            }
-            Spacer()
-            if let song = app.player.song { ModBarButtons(bar: .player, about: app.mods.core.about(song: song), isLoose: true) }
-            Menu {
-                // 菜单一长，后面的要滑下去才看得到；播放页自己的放在前面，这首歌的跟在后面
-                let shown = app.settings.playback.shownTools
-                ControlGroup {
-                    Button("一起听", systemImage: "person.2") { router.showsTogether = true }
-                    Button("定时", systemImage: "moon") { showsSleepTimer = true }
-                    Button("音效", systemImage: "slider.vertical.3") { showsSound = true }
-                }
-                Section {
-                    if !shown.contains(.vocals) { Button("卡拉 OK", systemImage: "music.microphone") { showsVocals = true } }
-                    ForEach([PlayerTool.queue, .lyrics].filter { !shown.contains($0) }) { tool in
-                        Button { pane = tool == .queue ? .queue : .lyrics } label: { Label { Text(tool.title) } icon: { Image(systemName: tool.symbol) } }
-                    }
-                    if let mark = app.player.insight?.chorus.first {
-                        Button("跳到高潮", systemImage: "forward.end.alt") { app.player.seek(to: mark.startMs) }
-                    }
-                    Picker(selection: .init(get: { app.sound.settings.effects.speed }, set: { setSpeed($0) })) {
-                        ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { rate in
-                            if rate == 1 { Text("正常").tag(rate) } else { Text(verbatim: "\(rate.formatted())×").tag(rate) }
-                        }
-                    } label: { Label("播放速度", systemImage: "gauge.with.dots.needle.50percent") }
-                    .pickerStyle(.menu)
-                    if app.player.song?.platform == .bilibili { Button("跳过片段", systemImage: "forward.frame") { showsSkips = true } }
-                    Button("自定义底栏", systemImage: "square.grid.3x1.below.line.grid.1x2") { showsTools = true }
-                }
-                if let song = app.player.song {
-                    ModCardLinks(bar: .player, about: app.mods.core.about(song: song))
-                    SongMenu(song: song, showsQueueActions: false)
-                }
-            } label: {
-                Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 36, alignment: .trailing)
-                    .contentShape(.rect)
-            }
-            .accessibilityLabel("更多操作")
-        }
-        .buttonStyle(.pressable)
-        .claimsTouches()
-    }
-
-    private func setSpeed(_ value: Float) {
-        app.sound.settings.effects.speedEnabled = true
-        app.sound.settings.effects.storedSpeed = value
+        TopBar(showsSleepTimer: $showsSleepTimer, showsSound: $showsSound, showsVocals: $showsVocals, showsTools: $showsTools, showsSkips: $showsSkips)
     }
 
     private func cover(_ width: CGFloat) -> some View {
@@ -325,13 +298,137 @@ struct NowPlayingView: View {
         let look = app.settings.look, scale = (pane == .cover ? look.controlSize : look.lyricControlSize).scale
         return VStack(spacing: 8) {
             ProgressBar().disabled(!app.lan.state.canSeek).overlay(alignment: .bottom) { QualityBadge() }
-            transport(scale)
+            Transport(scale: scale)
             tools(isWide: isWide).environment(\.controlScale, scale)
         }
         .claimsTouches()
     }
 
-    private func transport(_ scale: CGFloat) -> some View {
+    /// 两栏时右边总有内容，没选队列就是歌词；`pane` 不动，合上折叠屏还能回到原来那一页
+    private func tools(isWide: Bool) -> some View {
+        let shown = app.settings.playback.shownTools
+        return HStack {
+            ForEach(shown) { tool in
+                switch tool {
+                case .lyrics: paneButton(.lyrics, isWide: isWide, symbol: tool.symbol, label: tool.title)
+                case .queue: paneButton(.queue, isWide: isWide, symbol: tool.symbol, label: tool.title)
+                default: PlayerToolButton(tool: tool, showSleepTimer: { showsSleepTimer = true }, showSound: { showsSound = true }, showVocals: { showsVocals = true })
+                }
+                if tool != shown.last { Spacer(minLength: 0) }
+            }
+        }
+        .buttonStyle(.pressable)
+        .padding(.horizontal, app.settings.look.docksTools ? 12 : 0)
+        .padding(.vertical, app.settings.look.docksTools ? 2 : 0)
+        .background { if app.settings.look.docksTools { Capsule().fill(.white.opacity(0.11)) } }
+        // 长按按钮之间的空处就能改底栏
+        .contentShape(.rect)
+        .onLongPressGesture(minimumDuration: 0.5) { showsTools = true }
+    }
+
+    private func paneButton(_ target: Pane, isWide: Bool, symbol: String, label: LocalizedStringResource) -> some View {
+        let isOn = pane == target || (isWide && target == .lyrics && pane == .cover)
+        return Button { pane = isOn ? (isWide ? .lyrics : .cover) : target } label: {
+            Image(systemName: symbol)
+                .symbolVariant(isOn ? .fill : .none)
+                .modifier(ToolFont())
+                .foregroundStyle(.white.opacity(isOn ? 1 : 0.6))
+                .frame(width: 44, height: 40)
+                .background { Capsule().fill(.white.opacity(isOn ? 0.16 : 0)) }
+                .contentShape(.rect)
+        }
+        .animation(Motion.snappy, value: pane)
+        .accessibilityLabel(Text(label))
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// 播放页最上面一行。单独一个视图：切换封面和歌词时它没有变，不用把整个“更多”菜单重算一遍
+private struct TopBar: View {
+    @Binding var showsSleepTimer: Bool
+    @Binding var showsSound: Bool
+    @Binding var showsVocals: Bool
+    @Binding var showsTools: Bool
+    @Binding var showsSkips: Bool
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+
+    var body: some View {
+        HStack {
+            Button { router.showsPlayer = false } label: {
+                Image(systemName: "chevron.down").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 36, alignment: .leading)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel("收起播放页")
+            Spacer()
+            if let room = app.together.room {
+                RoomPill(room: room) { router.showsTogether = true }
+            } else if app.lan.isActive {
+                LanPill(state: app.lan.state) { router.showsTogether = true }
+            } else if let song = app.player.song {
+                Group {
+                    if let replacement = app.player.replacement {
+                        Text("音源来自\(String(localized: replacement.displayName))")
+                    } else {
+                        Text(verbatim: song.isBorrowed ? String(localized: "在房主的设备上") : app.mods.origin(of: song))
+                    }
+                }
+                .font(.footnote.weight(.medium))
+                .foregroundStyle(.white.opacity(0.6))
+            }
+            Spacer()
+            if let song = app.player.song { ModBarButtons(bar: .player, about: app.mods.core.about(song: song), isLoose: true) }
+            Menu {
+                // 菜单一长，后面的要滑下去才看得到；播放页自己的放在前面，这首歌的跟在后面
+                let shown = app.settings.playback.shownTools
+                ControlGroup {
+                    Button("一起听", systemImage: "person.2") { router.showsTogether = true }
+                    Button("定时", systemImage: "moon") { showsSleepTimer = true }
+                    Button("音效", systemImage: "slider.vertical.3") { showsSound = true }
+                }
+                Section {
+                    if !shown.contains(.vocals) { Button("卡拉 OK", systemImage: "music.microphone") { showsVocals = true } }
+                    ForEach([PlayerTool.queue, .lyrics].filter { !shown.contains($0) }) { tool in
+                        Button { router.playerSpot = tool == .queue ? .queue : .lyrics } label: { Label { Text(tool.title) } icon: { Image(systemName: tool.symbol) } }
+                    }
+                    if let mark = app.player.insight?.chorus.first {
+                        Button("跳到高潮", systemImage: "forward.end.alt") { app.player.seek(to: mark.startMs) }
+                    }
+                    Picker(selection: .init(get: { app.sound.settings.effects.speed }, set: { setSpeed($0) })) {
+                        ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { rate in
+                            if rate == 1 { Text("正常").tag(rate) } else { Text(verbatim: "\(rate.formatted())×").tag(rate) }
+                        }
+                    } label: { Label("播放速度", systemImage: "gauge.with.dots.needle.50percent") }
+                    .pickerStyle(.menu)
+                    if app.player.song?.platform == .bilibili { Button("跳过片段", systemImage: "forward.frame") { showsSkips = true } }
+                    Button("自定义底栏", systemImage: "square.grid.3x1.below.line.grid.1x2") { showsTools = true }
+                }
+                if let song = app.player.song {
+                    ModCardLinks(bar: .player, about: app.mods.core.about(song: song))
+                    SongMenu(song: song, showsQueueActions: false)
+                }
+            } label: {
+                Image(systemName: "ellipsis").font(.system(size: 17, weight: .semibold)).frame(width: 40, height: 36, alignment: .trailing)
+                    .contentShape(.rect)
+            }
+            .accessibilityLabel("更多操作")
+        }
+        .buttonStyle(.pressable)
+        .claimsTouches()
+    }
+
+    private func setSpeed(_ value: Float) {
+        app.sound.settings.effects.speedEnabled = true
+        app.sound.settings.effects.storedSpeed = value
+    }
+}
+
+/// 上一首、播放、下一首和两边的开关
+private struct Transport: View {
+    let scale: CGFloat
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
         let player = app.player
         return HStack(spacing: 0) {
             toggle(player.isHeartbeat ? "bolt.heart" : "shuffle", scale: scale, on: player.isHeartbeat || player.isShuffled, label: player.isHeartbeat ? "心动模式" : "随机播放") { app.cycleOrder() }
@@ -383,44 +480,6 @@ struct NowPlayingView: View {
         .haptic(.selection, trigger: symbol + "\(on)")
         .accessibilityLabel(label)
         .accessibilityAddTraits(on ? .isSelected : [])
-    }
-
-    /// 两栏时右边总有内容，没选队列就是歌词；`pane` 不动，合上折叠屏还能回到原来那一页
-    private func tools(isWide: Bool) -> some View {
-        let shown = app.settings.playback.shownTools
-        return HStack {
-            ForEach(shown) { tool in
-                switch tool {
-                case .lyrics: paneButton(.lyrics, isWide: isWide, symbol: tool.symbol, label: tool.title)
-                case .queue: paneButton(.queue, isWide: isWide, symbol: tool.symbol, label: tool.title)
-                default: PlayerToolButton(tool: tool, showSleepTimer: { showsSleepTimer = true }, showSound: { showsSound = true }, showVocals: { showsVocals = true })
-                }
-                if tool != shown.last { Spacer(minLength: 0) }
-            }
-        }
-        .buttonStyle(.pressable)
-        .padding(.horizontal, app.settings.look.docksTools ? 12 : 0)
-        .padding(.vertical, app.settings.look.docksTools ? 2 : 0)
-        .background { if app.settings.look.docksTools { Capsule().fill(.white.opacity(0.11)) } }
-        // 长按按钮之间的空处就能改底栏
-        .contentShape(.rect)
-        .onLongPressGesture(minimumDuration: 0.5) { showsTools = true }
-    }
-
-    private func paneButton(_ target: Pane, isWide: Bool, symbol: String, label: LocalizedStringResource) -> some View {
-        let isOn = pane == target || (isWide && target == .lyrics && pane == .cover)
-        return Button { pane = isOn ? (isWide ? .lyrics : .cover) : target } label: {
-            Image(systemName: symbol)
-                .symbolVariant(isOn ? .fill : .none)
-                .modifier(ToolFont())
-                .foregroundStyle(.white.opacity(isOn ? 1 : 0.6))
-                .frame(width: 44, height: 40)
-                .background { Capsule().fill(.white.opacity(isOn ? 0.16 : 0)) }
-                .contentShape(.rect)
-        }
-        .animation(Motion.snappy, value: pane)
-        .accessibilityLabel(Text(label))
-        .accessibilityAddTraits(isOn ? .isSelected : [])
     }
 }
 

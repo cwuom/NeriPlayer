@@ -6,6 +6,8 @@ struct LyricsView: View {
     let horizontalPadding: CGFloat
     /// 平板离眼睛远，字要大一些
     var scale: CGFloat = 1
+    /// 停在封面页时先在底下备好，这时为假：照样跟着歌走，但不做动画、不逐帧刷新
+    var isShown = true
 
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
@@ -40,19 +42,37 @@ struct LyricsView: View {
                     }
             }
         }
-        .task(id: app.player.song?.key) {
+        .onChange(of: app.player.song?.key) {
             active = nil
             pick = nil
             places.frames = [:]
             isBrowsing = false
-            model.need()
         }
+        .task(id: app.player.song?.key) { model.need() }
         .task(id: FollowKey(model: AnyHashable(model.followKey), browsing: isBrowsing)) {
             // 滚动动画需要时间，提前一点切，唱到时正好就位；歌词本来就提前显示时不用再加
             await model.follow(lead: lead) { if $0 != active { active = $0 } }
         }
-        .onAppear { UIApplication.shared.isIdleTimerDisabled = app.settings.keepScreenOn || app.settings.look.keepsPlayerAwake }
-        .onDisappear { UIApplication.shared.isIdleTimerDisabled = router.showsPlayer && app.settings.look.keepsPlayerAwake }
+        .transaction { if !isShown { $0.disablesAnimations = true } }
+        .onChange(of: isShown, initial: true) { was, isShown in
+            if isShown {
+                keepAwake(app.settings.keepScreenOn)
+                if isBrowsing { scheduleResume() }
+            } else if was {
+                keepAwake(false)
+                // 下次打开从正在唱的那句看起，不停在刚才翻到的地方。等淡出去了再动，不然会看见它跳
+                resumeTask?.cancel()
+                resumeTask = Task {
+                    try? await Task.sleep(for: .seconds(0.7))
+                    if !Task.isCancelled { (pick, isBrowsing) = (nil, false) }
+                }
+            }
+        }
+        .onDisappear { if isShown { keepAwake(false) } }
+    }
+
+    private func keepAwake(_ isReading: Bool) {
+        UIApplication.shared.isIdleTimerDisabled = isReading || router.showsPlayer && app.settings.look.keepsPlayerAwake
     }
 
     private struct FollowKey: Equatable { var model: AnyHashable; var browsing: Bool }
@@ -118,11 +138,11 @@ struct LyricsView: View {
             }
             .onChange(of: active) { _, row in
                 guard let row, !isBrowsing else { return }
-                withAnimation(Motion.lyric) { scroller.scrollTo(row, anchor: Self.anchor) }
+                withAnimation(isShown ? Motion.lyric : nil) { scroller.scrollTo(row, anchor: Self.anchor) }
             }
             .onChange(of: isBrowsing) { _, browsing in
                 guard !browsing, let active else { return }
-                withAnimation(Motion.lyric) { scroller.scrollTo(active, anchor: Self.anchor) }
+                withAnimation(isShown ? Motion.lyric : nil) { scroller.scrollTo(active, anchor: Self.anchor) }
             }
             .onAppear {
                 guard synced else { return }
@@ -138,7 +158,8 @@ struct LyricsView: View {
 
     private func line(_ row: LyricRow, synced: Bool) -> some View {
         LyricRowView(
-            row: row, distance: synced ? distance(row.id) : nil, isBrowsing: isBrowsing, isPicked: pick?.chosen.contains(row.id), scale: scale, settings: app.settings.lyrics
+            row: row, distance: synced ? distance(row.id) : nil, isBrowsing: isBrowsing, isPicked: pick?.chosen.contains(row.id), isShown: isShown, scale: scale,
+            settings: app.settings.lyrics
         ) {
             // 长按松手时按钮也会算点了一下，那一下不能把刚选的又取消掉
             guard pick?.isHeld != true, places.releasedAt.duration(to: .now) > .milliseconds(150) else { return }
@@ -290,6 +311,7 @@ private struct LyricRowView: View {
     let isBrowsing: Bool
     /// 选句子时这一句选上了没有；没在选时是空的
     let isPicked: Bool?
+    let isShown: Bool
     let scale: CGFloat
     let settings: LyricSettings
     let tap: () -> Void
@@ -301,7 +323,7 @@ private struct LyricRowView: View {
 
     var body: some View {
         if row.isInterlude {
-            Interlude(row: row, isActive: isActive)
+            Interlude(row: row, isActive: isActive && isShown)
                 .frame(height: isActive ? 34 : 0, alignment: .leading)
                 .opacity(isActive ? 1 : 0)
                 .animation(Motion.lyric, value: isActive)
@@ -344,7 +366,7 @@ private struct LyricRowView: View {
     private var line: some View {
         if isActive, isPicked == nil, !row.words.isEmpty {
             // 只有当前句逐帧刷新，其余都是静态文字
-            Ticking(isRunning: app.player.isAdvancing) { _ in
+            Ticking(isRunning: isShown && app.player.isAdvancing) { _ in
                 text.textRenderer(WordHighlighter(time: Double(app.lyrics.positionMs)))
             }
         } else {
