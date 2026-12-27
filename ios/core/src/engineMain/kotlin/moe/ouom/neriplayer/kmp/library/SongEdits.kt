@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.kmp.library
 
+import androidx.sqlite.SQLiteStatement
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
@@ -42,6 +43,9 @@ internal data class StoredEdit(
     /** 歌词每改一次就变大，几台设备都改过时以大的为准 */
     val lyricRevision: Long = 0
 ) {
+    /** 没有要存的。恢复原样但改过歌词的不算，版本号要留着，否则别的设备上的旧歌词又会合并回来 */
+    val isBlank: Boolean get() = edit == SongEdit() && lyricRevision <= 0L
+
     fun applyTo(song: Song): Song = song.copy(
         title = edit.title ?: title, artist = edit.artist ?: artist, coverUrl = edit.coverUrl ?: coverUrl
     )
@@ -114,13 +118,17 @@ internal class SongEditStore(private val context: LibraryContext) {
     /** 改过歌名、歌手或封面的歌。平台列表里点播放时要换成改过的样子，所以常驻内存，歌词不在里面 */
     val renamed = MutableStateFlow<Map<String, SongEdit>>(emptyMap())
 
+    /** 改过歌词的一千首就有好几兆，所以只挑出这三项，也不让别的读取等着 */
     suspend fun loadRenamed() {
-        renamed.value = context.database.use {
-            query("SELECT song_key, payload FROM song_edits") { row -> row.getText(0) to decodeEdit(row.getText(1)) }
-        }.mapNotNull { (key, stored) ->
-            stored?.edit?.takeIf { it.hasInfo }?.let { key to SongEdit(it.title, it.artist, it.coverUrl) }
-        }.toMap()
+        renamed.value = context.database.readAside {
+            query(
+                "SELECT song_key, json_extract(payload, '$.edit.title'), json_extract(payload, '$.edit.artist'), json_extract(payload, '$.edit.coverUrl') " +
+                    "FROM song_edits WHERE json_valid(payload)"
+            ) { row -> row.getText(0) to SongEdit(row.textOrNull(1), row.textOrNull(2), row.textOrNull(3)) }
+        }.value.filter { it.second.hasInfo }.toMap()
     }
+
+    private fun SQLiteStatement.textOrNull(index: Int): String? = if (isNull(index)) null else getText(index)
 
     /** 平台给的歌换成改过的样子 */
     fun decorate(songs: List<Song>): List<Song> = if (renamed.value.isEmpty()) songs else songs.map(::decorate)
@@ -201,12 +209,14 @@ private fun decodeEdit(text: String): StoredEdit? =
 internal fun Database.Session.storedEdit(key: String): StoredEdit? =
     queryOne("SELECT payload FROM song_edits WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeEdit)
 
+internal fun Database.Session.storedEdits(): MutableMap<String, StoredEdit> =
+    query("SELECT song_key, payload FROM song_edits") { row -> decodeEdit(row.getText(1))?.let { row.getText(0) to it } }.filterNotNull().toMap(HashMap())
+
 /** 改过的歌通常只有几十首，先拿名单，绝大多数歌就不用逐首去查 */
 internal fun Database.Session.editedKeys(): Set<String> = query("SELECT song_key FROM song_edits") { it.getText(0) }.toHashSet()
 
 internal fun Database.Session.putEdit(key: String, stored: StoredEdit) {
-    // 恢复原样但改过歌词的，版本号要留着，否则别的设备上的旧歌词又会合并回来
-    if (stored.edit == SongEdit() && stored.lyricRevision <= 0L) return execute("DELETE FROM song_edits WHERE song_key = ?", key)
+    if (stored.isBlank) return execute("DELETE FROM song_edits WHERE song_key = ?", key)
     execute("INSERT OR REPLACE INTO song_edits(song_key, payload) VALUES (?, ?)", key, LenientJson.encodeToString(StoredEdit.serializer(), stored))
 }
 
@@ -228,18 +238,26 @@ internal fun Database.Session.writeEditToRows(key: String, stored: StoredEdit) {
  * 把其他设备上的改动收下来。
  *
  * 歌单里的记录是合并好的结果，直接以它为准；历史和歌词表里的可能是旧的，[onlyMissing] 时只补本机没有的。
- * 歌词有版本号，分得出谁新，所以本机改过也会换成新的那份
+ * 歌词有版本号，分得出谁新，所以本机改过也会换成新的那份。
+ *
+ * [edits] 是本机现有的全部改动，写了什么它也跟着变，连着调用几次时传同一份。返回曲库里跟着改写过的歌
  */
-internal fun Database.Session.adoptEdits(songs: List<Pair<SyncSong, Song>>, onlyMissing: Boolean) {
-    val known = editedKeys().toHashSet()
+internal fun Database.Session.adoptEdits(
+    songs: List<Pair<SyncSong, Song>>, onlyMissing: Boolean, edits: MutableMap<String, StoredEdit> = storedEdits()
+): Set<String> {
+    val rewritten = HashSet<String>()
+    fun put(key: String, edit: StoredEdit) {
+        putEdit(key, edit)
+        if (edit.isBlank) edits.remove(key) else edits[key] = edit
+    }
     for ((sync, song) in songs) {
         val incoming = StoredEdit.from(sync, song)
         val key = song.key
-        if (incoming == null && key !in known) continue
-        val current = if (key in known) storedEdit(key) else null
+        val current = edits[key]
+        if (incoming == null && current == null) continue
         if (current != null && onlyMissing) {
             val latest = current.withLatestLyrics(sync, song)
-            if (latest != current) putEdit(key, latest)
+            if (latest != current) put(key, latest)
             continue
         }
         // 本机自选的封面同步不出去，合并结果里没有，留着
@@ -248,16 +266,18 @@ internal fun Database.Session.adoptEdits(songs: List<Pair<SyncSong, Song>>, only
             // 本机改动还没轮到同步时，写回会因为版本号对不上而放弃，走到这里说明别的设备已经恢复了原样
             val restored = current?.copy(edit = SongEdit(coverUrl = kept), lyricRevision = 0) ?: continue
             if (restored == current) continue
-            putEdit(key, restored)
+            put(key, restored)
             rewriteSong(key, restored)
+            rewritten += key
             continue
         }
         val merged = if (kept == null) incoming else incoming.copy(edit = incoming.edit.copy(coverUrl = kept))
         if (merged == current) continue
-        putEdit(key, merged)
-        known += key
+        put(key, merged)
         rewriteSong(key, merged)
+        rewritten += key
     }
+    return rewritten
 }
 
 private fun Database.Session.rewriteSong(key: String, stored: StoredEdit) {

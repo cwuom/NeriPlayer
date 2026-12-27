@@ -104,7 +104,7 @@ internal fun Database.Session.value(name: String): String? =
 
 internal fun Database.Session.setValue(name: String, value: String?) {
     if (value == null) execute("DELETE FROM key_values WHERE name = ?", name)
-    else execute("INSERT OR REPLACE INTO key_values(name, value) VALUES (?, ?)", name, value)
+    else execute("INSERT INTO key_values(name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value WHERE value != excluded.value", name, value)
 }
 
 /** 本机在同步数据里的编号，第一次用到时生成 */
@@ -146,12 +146,18 @@ internal fun <T : Any> Database.Session.syncRow(kind: SyncRowKind, key: String, 
     queryOne("SELECT payload FROM sync_rows WHERE kind = ? AND row_key = ?", kind.name, key) { it.getBlob(0) }?.let { format.unpack(it) }
 
 internal fun <T> Database.Session.putSyncRows(kind: SyncRowKind, format: SerializationStrategy<T>, rows: List<T>, key: (T) -> String) =
-    executeEach("INSERT OR REPLACE INTO sync_rows(kind, row_key, payload) VALUES (?, ?, ?)", rows) { arrayOf(kind.name, key(it), format.pack(it)) }
+    executeEach(PUT_SYNC_ROW, rows) { arrayOf(kind.name, key(it), format.pack(it)) }
 
+/** 换成 [rows] 这些，不在里面的删掉。每次同步都会走到这里，内容没变的不重写 */
 internal fun <T> Database.Session.replaceSyncRows(kind: SyncRowKind, format: SerializationStrategy<T>, rows: List<T>, key: (T) -> String) {
-    execute("DELETE FROM sync_rows WHERE kind = ?", kind.name)
-    putSyncRows(kind, format, rows, key)
+    val next = rows.associateBy(key)
+    val gone = query("SELECT row_key FROM sync_rows WHERE kind = ?", kind.name) { it.getText(0) }.filterNot(next::containsKey)
+    removeSyncRows(kind, gone)
+    executeEach(PUT_SYNC_ROW, next.entries.toList()) { (name, row) -> arrayOf(kind.name, name, format.pack(row)) }
 }
+
+internal const val PUT_SYNC_ROW =
+    "INSERT INTO sync_rows(kind, row_key, payload) VALUES (?, ?, ?) ON CONFLICT(kind, row_key) DO UPDATE SET payload = excluded.payload WHERE payload != excluded.payload"
 
 internal fun Database.Session.removeSyncRows(kind: SyncRowKind, keys: List<String>) =
     executeEach("DELETE FROM sync_rows WHERE kind = ? AND row_key = ?", keys) { arrayOf(kind.name, it) }
