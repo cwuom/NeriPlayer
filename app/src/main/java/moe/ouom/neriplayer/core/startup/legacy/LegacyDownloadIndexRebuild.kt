@@ -24,7 +24,8 @@ internal class LegacyDownloadIndexRebuild(
             // 别的扫描失败会把状态换成等待重试，只按操作号结束，否则横幅留着而计数已清零
             ManagedLibraryProcessingCoordinator.complete(context, operationId)
             forgetAttempts(operationId)
-            // 升级状态放开后随时能换目录，reconcile 会改文件又不占目录租约，这里只能扫描
+            // 升级状态放开后随时能换目录，reconcile 会改文件又不占目录租约，这里只能扫描；
+            // 残留下载的收尾由下载模块每次启动时拿到租约再做，没做成会等下一次扫描发布
             val outcome = outcomeOrNull(rescan)
             NPLogger.i(TAG, "Legacy download index scanned in the background: outcome=${outcome?.let { it::class.simpleName }}")
             return
