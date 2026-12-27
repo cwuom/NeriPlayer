@@ -402,8 +402,11 @@ private class PlaylistReverter(private val session: Database.Session, private va
         )
         order.add(diff.place.coerceIn(0, order.size), diff.playlistId)
         executeEach("UPDATE playlists SET position = ? WHERE id = ?", order.withIndex().toList()) { (index, id) -> arrayOf(index + 1L, id) }
+        // 删除记录可能来自时钟更快的设备，恢复后的版本要比它新，否则下次同步又会被删掉
+        val deletedAt = queryOne("SELECT deleted_at FROM playlist_deletions WHERE playlist_id = ?", diff.playlistId) { it.getLong(0) } ?: 0L
         execute("DELETE FROM playlist_deletions WHERE playlist_id = ?", diff.playlistId)
         putBack(diff.playlistId, diff.removed)
+        touchPlaylist(diff.playlistId, maxOf(now, deletedAt + 1))
         applied++
     }
 

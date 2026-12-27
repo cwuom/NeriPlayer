@@ -104,6 +104,24 @@ class SyncWorkerExecutionBoundaryTest {
     }
 
     @Test
+    fun `a failed playback follow up waits for the pause instead of reading again on retry`() = runTest {
+        for (provider in Provider.entries) {
+            val manager = mock(WorkManager::class.java)
+            val scheduler = SyncWorkScheduler(GitHubSyncWorker::class.java, "sync", "periodic", { manager }, { true }, {})
+            scheduler.scheduleFollowUp(true, 5_000L, true)
+            val input = mockingDetails(manager).invocations.single().getArgument<OneTimeWorkRequest>(2).workSpec.input
+            val host = RecordingHost().apply {
+                playback = true
+                result = Result.failure(IOException("timeout"))
+            }
+            withWorker(provider, input, host) { assertEquals(WorkResult.retry(), it.doWork()) }
+            withWorker(provider, input, host, attempt = 1) { assertEquals(WorkResult.success(), it.doWork()) }
+            assertEquals(1, host.calls.count { it == "sync" })
+            assertEquals(1, host.calls.count { it == "defer" })
+        }
+    }
+
+    @Test
     fun `default GitHub worker runs the GitHub backend with the startup origin`() = runBlocking(Dispatchers.IO) {
         withReadyBackends { context, gitHub, webDav ->
             val worker = GitHubSyncWorker(context, workerParameters(startupInput()))
@@ -240,8 +258,11 @@ class SyncWorkerExecutionBoundaryTest {
 
     private fun startupInput(): Data = Data.Builder().putBoolean("trigger_by_app_startup", true).build()
 
-    private fun workerParameters(input: Data): WorkerParameters =
-        mock(WorkerParameters::class.java).also { `when`(it.inputData).thenReturn(input) }
+    private fun workerParameters(input: Data, attempt: Int = 0): WorkerParameters =
+        mock(WorkerParameters::class.java).also {
+            `when`(it.inputData).thenReturn(input)
+            `when`(it.runAttemptCount).thenReturn(attempt)
+        }
 
     private suspend fun withReadyBackends(
         action: suspend (Context, GitHubSyncManager, WebDavSyncManager) -> Unit
@@ -303,10 +324,11 @@ class SyncWorkerExecutionBoundaryTest {
         provider: Provider,
         input: Data,
         host: RecordingHost,
+        attempt: Int = 0,
         action: suspend (CoroutineWorker) -> Unit
     ) {
         val context = mock(Context::class.java)
-        val parameters = workerParameters(input)
+        val parameters = workerParameters(input, attempt)
         val startup = input.getBoolean("trigger_by_app_startup", false)
         val passedOrigins = mutableListOf<Boolean>()
         val hostFactory: (Context, Boolean) -> SyncWorkerHost = { actualContext, actualStartup ->

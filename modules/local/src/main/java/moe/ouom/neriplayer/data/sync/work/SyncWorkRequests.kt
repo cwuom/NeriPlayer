@@ -12,7 +12,9 @@ import java.util.concurrent.TimeUnit
 internal object SyncWorkRequests {
     private const val STARTUP_PLAYBACK_FOLLOW_UP = "startup_playback_follow_up"
 
-    fun isPlaybackFollowUp(input: Data): Boolean = input.getBoolean(STARTUP_PLAYBACK_FOLLOW_UP, false)
+    /** 只放行第一次；失败重试带着同样的输入，播放时照常推迟 */
+    fun isPlaybackFollowUp(input: Data, runAttemptCount: Int): Boolean =
+        runAttemptCount == 0 && input.getBoolean(STARTUP_PLAYBACK_FOLLOW_UP, false)
 
     // 没网时让系统等到联网再叫醒；不加的话任务会照常启动、发现没网、再排下一次，白白耗电
     private val whenOnline = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build()

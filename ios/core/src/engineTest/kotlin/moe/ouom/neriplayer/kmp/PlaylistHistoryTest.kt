@@ -84,6 +84,20 @@ class PlaylistHistoryTest {
         assertEquals(third, store.playlists()[2].id)
     }
 
+    /** 另一台设备时钟更快，它的删除记录比这台手机的时间还晚 */
+    @Test
+    fun anUndoneDeletionIsNewerThanItsRecordOnASlowClock() = runTest {
+        val id = store.createPlaylist("跑步")
+        store.addToPlaylist(id, songs(2))
+        store.deletePlaylists(listOf(id))
+        val deletedAt = clock + LONG
+        context.database.transaction { execute("UPDATE playlist_deletions SET deleted_at = ? WHERE playlist_id = ?", deletedAt, id) }
+        val deletion = history.list(0).first { it.action == PlaylistAction.DELETE }
+        assertEquals(RevertOutcome.DONE, history.undo(deletion.id, 0))
+        val version = context.database.use { queryOne("SELECT updated_at FROM playlists WHERE id = ?", id) { it.getLong(0) } }
+        assertEquals(deletedAt + 1, version)
+    }
+
     @Test
     fun rollingBackUndoesEverythingAfterIt() = runTest {
         val id = store.createPlaylist("跑步")

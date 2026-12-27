@@ -21,7 +21,6 @@ import moe.ouom.neriplayer.data.ltw.testing.testRoom
 import moe.ouom.neriplayer.data.ltw.testing.testSong
 import moe.ouom.neriplayer.data.ltw.testing.testTrack
 import org.junit.Test
-import org.mockito.Mockito.mock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListenTogetherListenerWatchdogOwnerTest {
@@ -31,7 +30,7 @@ class ListenTogetherListenerWatchdogOwnerTest {
             val start = testScheduler.currentTime
             val elapsed = { 1_000L + testScheduler.currentTime - start }
             var wall = 100_000L
-            val clock = ListenTogetherSocketHealthOwner(this, mock(ListenTogetherSocketHealthPort::class.java), elapsed) { wall }
+            val clock = ListenTogetherSocketHealthOwner(this, SilentHealthPort, elapsed) { wall }
             clock.onPong(99_950L, 900L)
             val player = FakeListenTogetherPlaybackHost().apply {
                 currentSongFlow.value = testSong()
@@ -259,5 +258,16 @@ class ListenTogetherListenerWatchdogOwnerTest {
         override fun onRefreshFailure(error: Throwable, reason: String) {
             failureReasons += reason
         }
+    }
+
+    /** 这里只用它的时钟，不连网 */
+    private object SilentHealthPort : ListenTogetherSocketHealthPort {
+        override fun session() = ListenTogetherSessionState()
+        override fun reconnectEnabled(): Boolean = false
+        override fun sendPing(sentAtElapsedMs: Long): Boolean = false
+        override fun sendLegacyPing(): Boolean = false
+        override fun scheduleReconnect(reason: String) = Unit
+        override fun connectWebSocket() = Unit
+        override fun updateBackgroundKeepAlive(reason: String) = Unit
     }
 }

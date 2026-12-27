@@ -343,6 +343,13 @@ class LocalPlaylistRepositoryGroup2Test : LocalPlaylistRepositoryTestSupport() {
         assertTrue(repository.restoreDeletedPlaylists(deleted))
         assertTrue(repository.playlists.value.single().modifiedAt > later.modifiedAt)
         assertTrue(storage.getDeletedPlaylistTimestamps().isEmpty())
+
+        // 撤销之后接着编辑，慢钟也不能让版本退回删除记录之前
+        val restoredAt = repository.playlists.value.single().modifiedAt
+        repository.renamePlaylist(remote.id, "renamed")
+        assertEquals("renamed" to restoredAt, repository.playlists.value.single().let { it.name to it.modifiedAt })
+        repository.deletePlaylistsWithResult(listOf(remote.id))
+        assertEquals(restoredAt, storage.getDeletedPlaylistTimestamps().getValue(remote.id))
     }
 
     @Test

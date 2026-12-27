@@ -49,7 +49,7 @@ class GitHubSyncWorker @JvmOverloads constructor(
         SyncWorkerExecution(hostFactory(applicationContext, appStartup)).execute(
             forceSync = inputData.getBoolean("force_sync", false),
             triggerByUserAction = inputData.getBoolean("trigger_by_user_action", false),
-            triggerByAppStartup = appStartup || SyncWorkRequests.isPlaybackFollowUp(inputData)
+            triggerByAppStartup = appStartup || SyncWorkRequests.isPlaybackFollowUp(inputData, runAttemptCount)
         ).toWorkResult()
     }
 

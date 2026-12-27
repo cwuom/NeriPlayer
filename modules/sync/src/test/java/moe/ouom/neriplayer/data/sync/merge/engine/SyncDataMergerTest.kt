@@ -322,11 +322,33 @@ class SyncDataMergerTest {
             repeat(3) {
                 a = sync(a, false)
                 b = sync(b, legacyPeer)
-                assertEquals(if (legacyPeer) 2 else 1, uploads)
+                assertEquals(if (legacyPeer) 3 else 1, uploads)
             }
             val expected = if (legacyPeer) listOf(1L, 2L, 3L) else listOf(3L, 1L, 2L)
             for (data in listOf(a, b, remote)) assertEquals(expected, data.favoritePlaylists.single().songs.map { it.id })
         }
+    }
+
+    @Test
+    fun `two sync targets with different orders of the same favorite version settle on one order`() {
+        val one = SyncFavoritePlaylist(id = 1, source = "netease", modifiedAt = 200, trackCount = 3,
+            songs = listOf(song(3), song(1), song(2)))
+        val remotes = mutableListOf(
+            snapshot().copy(favoritePlaylists = listOf(one)),
+            snapshot().copy(favoritePlaylists = listOf(one.copy(songs = one.songs.sortedBy { it.id })))
+        )
+        var local = remotes[1]
+        val seen = (1..3).flatMap {
+            remotes.indices.map { target ->
+                local = merger.merge(local, remotes[target], 100L).mergedData
+                if (SyncDataChangeDetector.hasDataChanged(remotes[target], local)) remotes[target] = local
+                local.favoritePlaylists.single()
+            }
+        }
+        assertEquals(1, seen.toSet().size)
+        assertEquals(listOf(3L, 1L, 2L), seen.last().songs.map { it.id })
+        assertEquals(201L, seen.last().modifiedAt)
+        for (remote in remotes) assertEquals(seen.last(), remote.favoritePlaylists.single())
     }
 
     @Test
