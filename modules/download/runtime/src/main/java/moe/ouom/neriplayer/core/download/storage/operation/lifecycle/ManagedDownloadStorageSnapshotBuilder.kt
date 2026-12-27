@@ -16,7 +16,6 @@ import moe.ouom.neriplayer.core.download.storage.audioExtensions
 import moe.ouom.neriplayer.core.download.storage.facade.*
 import moe.ouom.neriplayer.core.download.storage.lookup.ManagedDownloadManagedAudioPolicy
 import moe.ouom.neriplayer.core.download.storage.lookup.ManagedDownloadStorageLookup
-import moe.ouom.neriplayer.core.download.storage.operation.*
 import moe.ouom.neriplayer.core.download.storage.operation.ManagedDownloadStorageDirectoryAccess
 import moe.ouom.neriplayer.core.download.storage.operation.content.*
 import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageMetadata
@@ -173,11 +172,9 @@ internal class ManagedDownloadStorageSnapshotBuilder(
         val temporaryEntries = temporaryRoot.readTemporaryDirectoryEntries(
             context, root, forceRefresh = forceRefresh, rootAlreadyRefreshed = true
         )
-        // 迁移保留的外部文件和子目录不能作为待发布音频进入目标库
-        val managedTemporaryFiles = temporaryEntries.entries.filter { entry ->
-            !entry.isDirectory && isManagedTemporaryFileName(entry.name)
-        }
-        val pendingAudioEntries = (rootEntries + managedTemporaryFiles)
+        // 恢复要兼容旧版短 token 和服务端扩展名，不能用迁移删除凭据筛选
+        val temporaryFiles = temporaryEntries.entries.filterNot(StoredEntry::isDirectory)
+        val pendingAudioEntries = (rootEntries + temporaryFiles)
             .filter(StoredEntry::isPendingAudioWrite)
             .distinctBy(StoredEntry::reference)
         val pendingAudioLogicalNames = pendingAudioEntries
@@ -187,7 +184,7 @@ internal class ManagedDownloadStorageSnapshotBuilder(
         val audioEntries = rootEntries.filter {
             !it.isPendingAudioWrite && it.extension in audioExtensions
         }
-        val metadataEntries = (rootEntries + managedTemporaryFiles.filter { entry ->
+        val metadataEntries = (rootEntries + temporaryFiles.filter { entry ->
             entry.name.contains(PENDING_METADATA_SUFFIX, ignoreCase = true)
         }).filter { entry ->
             if (!ManagedDownloadTreeNaming.isMetadataName(entry.name)) {

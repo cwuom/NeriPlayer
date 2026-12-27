@@ -2,7 +2,7 @@ package moe.ouom.neriplayer.core.download.execution.persistence
 
 import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -303,17 +303,28 @@ class DownloadExecutionRoomOperationTransitionTest {
     @Test
     fun `startup binds missing attempts with one header query per 64 rows and stops on clear`() = runTest {
         val pages = AtomicInteger()
-        val writeTransactions = AtomicInteger()
-        val firstUpdate = AtomicBoolean()
+        val updatesPerTransaction = ConcurrentLinkedQueue<Int>()
+        val transactionDepth = ThreadLocal<Int>()
+        val updates = ThreadLocal<Int>()
         val counted = Room.inMemoryDatabaseBuilder(context, NeriUserDataDatabase::class.java)
             .allowMainThreadQueries()
             .setQueryCallback({ sql, _ ->
-                if (sql.startsWith("BEGIN ")) firstUpdate.set(true)
-                if (sql.startsWith("UPDATE download_operation SET source_hint_json") && firstUpdate.getAndSet(false)) {
-                    writeTransactions.incrementAndGet()
-                }
-                if (sql.startsWith("SELECT") && "FROM download_operation WHERE operation_id IN" in sql) {
-                    pages.incrementAndGet()
+                // Room 也会上报每条 UPDATE 的嵌套事务，同步回调按线程归到最外层事务
+                val depth = transactionDepth.get() ?: 0
+                when {
+                    sql.startsWith("BEGIN ") -> transactionDepth.set(depth + 1)
+                    sql == "END TRANSACTION" && depth > 1 -> transactionDepth.set(depth - 1)
+                    sql == "END TRANSACTION" -> {
+                        updates.get()?.let { updatesPerTransaction.add(it) }
+                        updates.remove()
+                        transactionDepth.remove()
+                    }
+                    sql.startsWith("UPDATE download_operation SET source_hint_json") -> {
+                        if (depth == 0) updatesPerTransaction.add(1)
+                        else updates.set((updates.get() ?: 0) + 1)
+                    }
+                    sql.startsWith("SELECT") && "FROM download_operation WHERE operation_id IN" in sql ->
+                        pages.incrementAndGet()
                 }
             }, Runnable::run)
             .build()
@@ -326,18 +337,18 @@ class DownloadExecutionRoomOperationTransitionTest {
             val attempts = songs.associate { it.stableKey() to it.id }
             assertEquals(129, entries.size)
             pages.set(0)
-            writeTransactions.set(0)
+            updatesPerTransaction.clear()
             store.ensureAttemptIds(context, entries, attempts, counted) { pages.get() == 0 }
             assertEquals(1, pages.get())
-            assertEquals(1, writeTransactions.get())
+            assertEquals(listOf(64), updatesPerTransaction.toList())
             assertEquals(64L, store.read(context, "op-64", counted)?.attemptId)
             assertNull(store.read(context, "op-65", counted)?.attemptId)
 
             pages.set(0)
-            writeTransactions.set(0)
+            updatesPerTransaction.clear()
             store.ensureAttemptIds(context, entries, attempts, counted) { true }
             assertEquals(3, pages.get())
-            assertEquals(2, writeTransactions.get())
+            assertEquals(listOf(64, 1), updatesPerTransaction.toList())
             assertEquals(129L, store.read(context, "op-129", counted)?.attemptId)
         } finally {
             counted.close()
