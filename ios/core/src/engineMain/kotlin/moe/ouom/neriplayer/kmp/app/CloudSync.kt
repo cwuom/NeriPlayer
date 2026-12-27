@@ -74,8 +74,8 @@ class CloudSync internal constructor(
     private var lastAttemptAt = 0L
     private var attemptedEdits = 0L
 
-    /** 自动同步已经带走的改动，对应 [LibraryContext.edits] */
-    private var handledEdits = 0L
+    /** 每个目标已经带走的改动，对应 [LibraryContext.edits]。分开记，关掉过自动同步的那个再打开时才知道还欠着 */
+    private var handledEdits = emptyMap<SyncTarget, Long>()
 
     fun observe(onChange: (List<SyncConnection>) -> Unit): Subscription = Subscription(scope.launch { connections.collect { onChange(it) } })
 
@@ -114,8 +114,11 @@ class CloudSync internal constructor(
     /** 应用进入后台时调用：还没传的改动马上传完，换一台设备打开就能看到 */
     @Throws(CancellationException::class)
     suspend fun syncEdits() {
-        if (context.edits.value != handledEdits) runAutomatic(onlyEdits = true)
+        if (hasPendingEdits()) runAutomatic(onlyEdits = true)
     }
+
+    private fun hasPendingEdits(): Boolean =
+        connections.value.any { it.isAutomatic && (handledEdits[it.target] ?: 0L) != context.edits.value }
 
     /** 成功返回 null。地址、账号先向服务器确认过才保存，接着马上同步一次 */
     @Throws(NeriException::class, CancellationException::class)
@@ -167,6 +170,8 @@ class CloudSync internal constructor(
                     SyncTarget.GITHUB -> engine.github.clear()
                 }
             }
+            // 下次连上的可能是另一个地方，那里什么都还没有
+            handledEdits = handledEdits - target
         }
         refresh()
     }
@@ -183,16 +188,18 @@ class CloudSync internal constructor(
         lock.withLock { runLocked(target) }
     }
 
-    private suspend fun runLocked(target: SyncTarget): Boolean {
-        if (connections.value.none { it.target == target }) return false
+    private suspend fun runLocked(target: SyncTarget) {
+        if (connections.value.none { it.target == target }) return
         lastAttemptAt = context.now()
+        // 同步期间的新改动不一定带得走，只认开始之前的
+        val edits = context.edits.value
         mark(target) { it.copy(isRunning = true, trouble = null) }
         var trouble: SyncTrouble? = null
         try {
             val result = attempt(target)
             trouble = result.exceptionOrNull()?.trouble()
-            val synced = result.getOrNull() ?: return false
-            return synced.success && synced.messageKind != SyncResultMessage.LOCAL_CHANGES_PENDING
+            val synced = result.getOrNull() ?: return
+            if (synced.success && synced.messageKind != SyncResultMessage.LOCAL_CHANGES_PENDING) handledEdits = handledEdits + (target to edits)
         } finally {
             val syncedAt = runCatching { store(target).getLastSyncTime() }.getOrNull()
             mark(target) { it.copy(isRunning = false, trouble = trouble, lastSyncedAt = syncedAt ?: it.lastSyncedAt) }
@@ -216,18 +223,14 @@ class CloudSync internal constructor(
     private suspend fun sync(target: SyncTarget): Result<SyncResult> =
         withContext(Dispatchers.Default) { engine.syncTarget(target) }
 
-    // 整轮共用同一份快照，进入后台时等上一轮结束再判断是否还要补传
+    // 进入后台时等上一轮结束再判断是否还要补传
     private suspend fun runAutomatic(onlyEdits: Boolean = false) = lock.withLock {
-        val edits = context.edits.value
-        if (onlyEdits && edits == handledEdits) return@withLock
-        attemptedEdits = edits
-        val targets = connections.value.filter { it.isAutomatic }
-        var completed = targets.isNotEmpty()
-        for (connection in targets) {
-            if (connections.value.none { it.target == connection.target && it.isAutomatic }) continue
-            if (!runLocked(connection.target)) completed = false
+        if (onlyEdits && !hasPendingEdits()) return@withLock
+        attemptedEdits = context.edits.value
+        for (connection in connections.value.filter { it.isAutomatic }) {
+            // 这一轮里可能刚被关掉
+            if (connections.value.any { it.target == connection.target && it.isAutomatic }) runLocked(connection.target)
         }
-        if (completed) handledEdits = edits
     }
 
     private fun mark(target: SyncTarget, change: (SyncConnection) -> SyncConnection) =

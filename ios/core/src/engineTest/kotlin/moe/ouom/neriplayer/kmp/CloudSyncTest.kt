@@ -103,6 +103,45 @@ class CloudSyncTest {
         phone.close()
     }
 
+    @Test
+    fun aTargetSwitchedOffDuringTheRunStillGetsTheEditsLater() = runTest {
+        val phone = Phone("手机")
+        val calls = mutableListOf<SyncTarget>()
+        lateinit var sync: CloudSync
+        sync = phone.automatic(this) { target ->
+            calls += target
+            if (calls.size == 1) sync.setAutomatic(SyncTarget.GITHUB, enabled = false)
+            Result.success(SyncResult(true, "ok"))
+        }
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        sync.syncEdits()
+        assertEquals(listOf(SyncTarget.WEBDAV), calls, "关着的那个不用管，另一个也已经传过了")
+        sync.setAutomatic(SyncTarget.GITHUB, enabled = true)
+        sync.syncEdits()
+        assertEquals(listOf(SyncTarget.WEBDAV, SyncTarget.WEBDAV, SyncTarget.GITHUB), calls)
+        sync.syncEdits()
+        assertEquals(3, calls.size)
+        phone.close()
+    }
+
+    @Test
+    fun aSyncTheUserStartsCountsForItsTargetOnly() = runTest {
+        val phone = Phone("手机")
+        val calls = mutableListOf<SyncTarget>()
+        val sync = phone.automatic(this) { target ->
+            calls += target
+            Result.success(SyncResult(true, "ok"))
+        }
+        phone.library.createPlaylist("待同步")
+        sync.run(SyncTarget.WEBDAV)
+        sync.syncEdits()
+        assertEquals(listOf(SyncTarget.WEBDAV, SyncTarget.WEBDAV, SyncTarget.GITHUB), calls)
+        sync.syncEdits()
+        assertEquals(3, calls.size)
+        phone.close()
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun failedTargetLeavesEditsForBackgroundSync() = runTest {

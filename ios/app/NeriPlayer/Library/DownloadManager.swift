@@ -272,7 +272,7 @@ final class DownloadManager {
     /// 一次查一批，没有文件的不在里面
     func files(of songs: [Song]) async -> [String: SongFileWriter.Target] {
         let records = Dictionary((try? await core.downloads())?.map { ($0.song.key, $0.fileName) } ?? []) { first, _ in first }
-        let paths = (try? await local.registeredPaths(for: songs)) ?? [:]
+        let paths = ((try? await local.registeredFiles(for: songs)) ?? [:]).mapValues(\.path)
         let root = local.root
         // 几千首逐个问文件系统，不能占着界面
         return await Task.detached(priority: .userInitiated) {
@@ -661,7 +661,7 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
     private var own: URLSession!
     private let lock = NSLock()
     private var lastFraction: [ObjectIdentifier: Double] = [:]
-    private var tasks: [String: URLSessionTask] = [:]
+    private(set) var tasks: [String: URLSessionTask] = [:]
     private var suspended: Set<ObjectIdentifier> = []
     /// 取消了，但系统还没说结束的。已经收完的那种也不能再放进下载文件夹
     private var withdrawn: Set<ObjectIdentifier> = []
@@ -681,9 +681,8 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
         }
     }
 
-    override init() {
+    init(configuration: URLSessionConfiguration = .background(withIdentifier: DownloadTransfer.identifier), delegateQueue: OperationQueue? = nil) {
         super.init()
-        let configuration = URLSessionConfiguration.background(withIdentifier: Self.identifier)
         configuration.sessionSendsLaunchEvents = true
         configuration.isDiscretionary = false
         configuration.proxyConfigurations = NetworkRoute.proxies
@@ -691,7 +690,7 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
         configuration.httpShouldSetCookies = false
         configuration.httpCookieStorage = nil
         configuration.httpMaximumConnectionsPerHost = DownloadSettings.parallelLimit
-        session = URLSession(configuration: configuration, delegate: self, delegateQueue: nil)
+        session = URLSession(configuration: configuration, delegate: self, delegateQueue: delegateQueue)
         let awake = URLSessionConfiguration.ephemeral
         awake.httpShouldSetCookies = false
         awake.httpCookieStorage = nil
@@ -769,12 +768,22 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
         let target = folder.appending(path: job.fileName)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            try? FileManager.default.removeItem(at: target)
-            try FileManager.default.moveItem(at: location, to: target)
+            guard try place(location, at: target, for: ObjectIdentifier(downloadTask)) else { return }
             Mp4Header.repair(target)
             let bytes = Int64((try target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
             send(.finished(job, bytes))
         } catch { send(.failed(job, .storage)) }
+    }
+
+    /// 核对有没有撤回和搬文件必须在同一把锁里：撤回一完成，这个名字就可能分给别的歌，晚到的结果不能再碰它。
+    /// 同一个磁盘上只是改名，不会让主线程的取消等很久。返回 false 表示已经撤回
+    func place(_ file: URL, at target: URL, for task: ObjectIdentifier) throws -> Bool {
+        try lock.withLock {
+            guard !withdrawn.contains(task) else { return false }
+            try? FileManager.default.removeItem(at: target)
+            try FileManager.default.moveItem(at: file, to: target)
+            return true
+        }
     }
 
     func urlSession(

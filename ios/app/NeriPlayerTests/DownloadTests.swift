@@ -350,6 +350,31 @@ struct DownloadTests {
         downloads.cancel([song.key])
     }
 
+    /// 撤回以后文件名就可能分给别的歌，刚好在这时收完的那个不能把它覆盖掉
+    @Test func aWithdrawnResultCannotReplaceAnotherFile() throws {
+        // 系统的回调先都压着，撤回之后任务还没有结束
+        let queue = OperationQueue()
+        queue.maxConcurrentOperationCount = 1
+        queue.isSuspended = true
+        let transfer = DownloadTransfer(configuration: .ephemeral, delegateQueue: queue)
+        let request = URLRequest(url: try #require(URL(string: "http://127.0.0.1:9/a.mp3")))
+        let late = scratch.folder.appending(path: "late"), target = scratch.folder.appending(path: "A.mp3")
+        try Data("old".utf8).write(to: late)
+        try Data("new".utf8).write(to: target)
+        transfer.start(request, job: DownloadJob(key: "k", song: "s", fileName: "A.mp3", attempt: UUID()))
+        let withdrawn = ObjectIdentifier(try #require(transfer.tasks["k"]))
+        transfer.cancel("k", preservingProgress: false)
+        #expect(try !transfer.place(late, at: target, for: withdrawn))
+        #expect(try Data(contentsOf: target) == Data("new".utf8))
+
+        transfer.start(request, job: DownloadJob(key: "k", song: "s", fileName: "A.mp3", attempt: UUID()))
+        let current = ObjectIdentifier(try #require(transfer.tasks["k"]))
+        #expect(try transfer.place(late, at: target, for: current))
+        #expect(try Data(contentsOf: target) == Data("old".utf8))
+        transfer.cancel("k", preservingProgress: false)
+        queue.isSuspended = false
+    }
+
     /// 编号跟着任务交给系统，重启以后还认得；旧版本交出去的没有编号，也读得出来
     @Test func theAttemptIsKeptWithTheTask() throws {
         let job = DownloadJob(key: "k", song: "s", fileName: "a.mp3", attempt: UUID())

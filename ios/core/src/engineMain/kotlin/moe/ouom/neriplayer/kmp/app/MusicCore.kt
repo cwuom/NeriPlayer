@@ -39,9 +39,9 @@ import moe.ouom.neriplayer.kmp.library.CollectionStore
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.library.DownloadRecord
-import moe.ouom.neriplayer.kmp.library.HiddenFile
 import moe.ouom.neriplayer.kmp.library.HiddenSongs
 import moe.ouom.neriplayer.kmp.library.KeptAudio
+import moe.ouom.neriplayer.kmp.library.KnownFile
 import moe.ouom.neriplayer.kmp.library.LibraryAlbumPage
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryFolderPage
@@ -605,7 +605,7 @@ class MusicCore internal constructor(
         if (song.isStation) return servers.stationStream(song)
         if (song.platform == Platform.LOCAL) {
             // 队列里存的可能还是文件挪动之前的位置
-            val path = library.localPath(song.key) ?: library.hiddenFile(song.key)?.path ?: song.relativePath ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
+            val path = library.localPath(song.key) ?: hiddenPath(song) ?: song.relativePath ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
             return localStream(song, "${config.documentsPath}/$path")
         }
         library.download(song.key)?.let { record ->
@@ -652,6 +652,14 @@ class MusicCore internal constructor(
         fun String.plain() = lowercase().filter { it.isLetterOrDigit() }
         return title.plain() == other.title.plain() && artist.plain() == other.artist.plain() &&
             (durationMs <= 0 || other.durationMs <= 0 || kotlin.math.abs(durationMs - other.durationMs) <= SAME_RECORDING_MS)
+    }
+
+    /** 从“本地文件”里移走的歌还能播。位置上已经是别的文件时，宁可不播也不能放成另一首 */
+    private suspend fun hiddenPath(song: Song): String? {
+        val hidden = library.hiddenFile(song.key) ?: return null
+        val file = File("${config.documentsPath}/${hidden.path}")
+        if (file.isFile && !hidden.hasSize(file.length())) throw NeriException(ErrorKind.UNAVAILABLE, "another file took the place of a hidden song")
+        return hidden.path
     }
 
     private fun localStream(song: Song, path: String) = ResolvedStream(
@@ -1165,13 +1173,10 @@ class MusicCore internal constructor(
     suspend fun localSongs(): List<Song> = guarded { library.localSongs() }
 
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun localPath(key: String): String? = guarded { library.localPath(key) }
+    suspend fun localFiles(keys: List<String>): Map<String, KnownFile> = guarded { library.localFiles(keys) }
 
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun localPaths(keys: List<String>): Map<String, String> = guarded { library.localPaths(keys) }
-
-    @Throws(NeriException::class, CancellationException::class)
-    suspend fun hiddenFile(key: String): HiddenFile? = guarded { library.hiddenFile(key) }
+    suspend fun hiddenFile(key: String): KnownFile? = guarded { library.hiddenFile(key) }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun localFileStamps(): Map<String, String> = guarded { library.localFileStamps() }

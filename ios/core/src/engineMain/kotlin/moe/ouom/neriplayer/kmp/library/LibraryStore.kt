@@ -51,8 +51,11 @@ class HiddenSongs internal constructor(internal val rows: List<Row>) {
     )
 }
 
-/** 从“本地文件”里移走、但还留着的文件。[stamp] 是移走时的“大小:修改时间” */
-data class HiddenFile(val path: String, val stamp: String)
+/** 登记过的一个本地文件。[stamp] 是最近一次扫描看到的“大小:修改时间”，位置上换了别的文件就对不上 */
+data class KnownFile(val path: String, val stamp: String) {
+    /** 扫描时大小没变就还当作那个文件，这里用同一条规则 */
+    internal fun hasSize(bytes: Long): Boolean = stamp.substringBefore(':') == bytes.toString()
+}
 
 /** 扫描到的一个本地文件 */
 data class LocalFile(
@@ -345,11 +348,12 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     suspend fun localPath(key: String): String? = database.use { registeredPath(key) }
 
-    suspend fun localPaths(keys: List<String>): Map<String, String> = database.use {
+    suspend fun localFiles(keys: List<String>): Map<String, KnownFile> = database.use {
         keys.chunked(MAX_ARGUMENTS).flatMap { part ->
-            query("SELECT song_key, relative_path FROM local_songs WHERE song_key IN (${part.joinToString(",") { "?" }})", *part.toTypedArray()) {
-                it.getText(0) to it.getText(1)
-            }
+            query(
+                "SELECT song_key, relative_path, size_bytes, modified_at FROM local_songs WHERE song_key IN (${part.joinToString(",") { "?" }})",
+                *part.toTypedArray()
+            ) { it.getText(0) to KnownFile(it.getText(1), "${it.getLong(2)}:${it.getLong(3)}") }
         }.toMap()
     }
 
@@ -368,9 +372,9 @@ internal class LibraryStore(private val context: LibraryContext) {
         value(KEY_HIDDEN)?.let { runCatching { LenientJson.decodeFromString(HIDDEN_FILES, it) }.getOrNull() }.orEmpty()
 
     /** 移走的歌还能从别的歌单播放。按标识找最新的位置，旧队列里记的路径可能已经是另一首歌 */
-    suspend fun hiddenFile(key: String): HiddenFile? = database.use {
+    suspend fun hiddenFile(key: String): KnownFile? = database.use {
         val path = queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong)?.relativePath
-        hiddenFiles()[path]?.let { HiddenFile(path.orEmpty(), it) }
+        hiddenFiles()[path]?.let { KnownFile(path.orEmpty(), it) }
     }
 
     suspend fun hiddenFileCount(): Int = database.use { hiddenFiles().size }

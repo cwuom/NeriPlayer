@@ -73,10 +73,10 @@ nonisolated final class CurationRunner: CurationFiles, @unchecked Sendable {
         guard let target = target(song) else { return done(false) }
         let fields = tags.map { AudioTags.Field(name: $0.name, value: $0.value) }
         run(done) {
-            // 用户核对结果期间可能移动了文件，分析时的路径不能直接写
+            // 用户核对结果期间可能移动或换掉了文件，分析时的路径不能直接写
             var destination = target.url
             if !target.isDownload {
-                guard let current = try? await self.local.registeredFile(for: song) else { return false }
+                guard let current = try? await self.local.unchangedFile(for: song) else { return false }
                 destination = current
             }
             var picture: Data?
@@ -85,7 +85,7 @@ nonisolated final class CurationRunner: CurationFiles, @unchecked Sendable {
                 picture = data
                 await Self.keepOriginalCover(of: song.key, from: destination)
                 if !target.isDownload {
-                    guard let current = try? await self.local.registeredFile(for: song), current == destination else { return false }
+                    guard let current = try? await self.local.unchangedFile(for: song), current == destination else { return false }
                 }
             }
             do {

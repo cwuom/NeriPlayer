@@ -65,36 +65,59 @@ final class LocalLibrary {
     }
 
     func delete(_ songs: [Song]) async throws {
-        try await deleteFiles(songs, after: scanTask)
+        let isComplete = try await deleteFiles(songs, after: scanTask)
         // 正在跑的扫描开头就列好了清单，会把刚删的又写回来，等它结束再扫
         _ = try? await scanTask?.value
         try await scan()
+        // 列表已经换成文件现在的内容，用户看过还想删，再删一次就行
+        if !isComplete { throw CocoaError(.fileReadCorruptFile) }
     }
 
-    func deleteFiles(_ songs: [Song], after scan: Task<Int, any Error>?) async throws {
+    /// 返回 false 表示有文件在扫描之后被换过，没有删它
+    @discardableResult
+    func deleteFiles(_ songs: [Song], after scan: Task<Int, any Error>?) async throws -> Bool {
         // 文件可能刚被移动，扫描或查询失败时不能按旧路径删除
         _ = try await scan?.value
-        let paths = try await registeredPaths(for: songs)
+        let files = try await registeredFiles(for: songs)
         try Task.checkCancellation()
-        guard !paths.values.contains("") else { throw CocoaError(.fileReadCorruptFile) }
+        guard !files.values.contains(where: \.path.isEmpty) else { throw CocoaError(.fileReadCorruptFile) }
+        var isComplete = true
         for song in songs {
-            guard let path = paths[song.key] else { continue }
-            try LocalScanner.remove(root.appending(path: path))
+            guard let file = files[song.key] else { continue }
+            let url = root.appending(path: file.path)
+            // 文件已经不在的照样要清理旁边的歌词
+            if holds(file) || !FileManager.default.fileExists(atPath: url.path) { try LocalScanner.remove(url) } else { isComplete = false }
         }
+        return isComplete
     }
 
-    func registeredPaths(for songs: [Song]) async throws -> [String: String] {
+    func registeredFiles(for songs: [Song]) async throws -> [String: KnownFile] {
         let keys = songs.filter { !$0.isRemote }.map(\.key)
-        guard let key = keys.first else { return [:] }
+        guard !keys.isEmpty else { return [:] }
         _ = try await scanTask?.value
-        if keys.count > 1 { return try await core.localPaths(keys: keys) }
-        guard let path = try await core.localPath(key: key) else { return [:] }
-        return [key: path]
+        return try await core.localFiles(keys: keys)
     }
 
     func registeredFile(for song: Song) async throws -> URL? {
-        guard let path = try await registeredPaths(for: [song])[song.key], !path.isEmpty else { return nil }
+        guard let path = try await registeredFiles(for: [song])[song.key]?.path, !path.isEmpty else { return nil }
         return root.appending(path: path)
+    }
+
+    /// 要改写的文件，只在内容还是登记时的那份才返回。对不上时先扫描：只是挪了位置就跟过去，
+    /// 原地换了内容就报错，免得把这首歌的信息写进另一首
+    func unchangedFile(for song: Song) async throws -> URL? {
+        guard let known = try await registeredFiles(for: [song])[song.key], !known.path.isEmpty else { return nil }
+        if holds(known) { return root.appending(path: known.path) }
+        try await scan()
+        guard let found = try await registeredFiles(for: [song])[song.key], !found.path.isEmpty else { return nil }
+        guard found.stamp == known.stamp, holds(found) else { throw CocoaError(.fileReadCorruptFile) }
+        return root.appending(path: found.path)
+    }
+
+    /// 位置上还是登记时的那个文件
+    private func holds(_ file: KnownFile) -> Bool {
+        let current = LocalScanner.stamp(of: root.appending(path: file.path))
+        return file.stamp == "\(current.size):\(current.modified)"
     }
 
     nonisolated static func coverURL(_ reference: String) -> URL? {
@@ -124,10 +147,8 @@ final class LocalLibrary {
     /// 从“本地文件”里移走的歌还能在别的歌单里播放。只读歌词时用，改文件仍然要求有登记
     private func hiddenFile(for song: Song) async throws -> URL? {
         guard !song.isRemote, let hidden = try await core.hiddenFile(key: song.key) else { return nil }
-        let url = root.appending(path: hidden.path)
-        let current = LocalScanner.stamp(of: url)
         // 位置上换了别的文件就不读，免得显示另一首歌的歌词
-        return hidden.stamp == "\(current.size):\(current.modified)" ? url : nil
+        return holds(hidden) ? root.appending(path: hidden.path) : nil
     }
 }
 

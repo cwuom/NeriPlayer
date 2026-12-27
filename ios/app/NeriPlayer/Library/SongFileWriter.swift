@@ -18,16 +18,22 @@ struct SongFileWriter {
         await downloads.file(of: song).map { Target(url: $0, isDownload: song.isRemote) }
     }
 
+    /// 动手写之前再找一次。导入的歌还要核对内容，准备封面的工夫文件可能被换掉
+    private func writableTarget(of song: Song) async throws -> Target? {
+        if song.isRemote { return await target(of: song) }
+        return try await library.unchangedFile(for: song).map { Target(url: $0, isDownload: false) }
+    }
+
     /// 返回 false 表示这种格式写不了
     func write(title: String, artist: String, cover: String?, of song: Song) async throws -> Bool {
         var picture: Data?
         if let cover { picture = await ImagePipeline.shared.data(cover, pixels: 1080) }
-        guard let target = await target(of: song) else { return false }
+        guard let target = try await writableTarget(of: song) else { return false }
         return try await write([.init(name: "TITLE", value: title), .init(name: "ARTIST", value: artist)], picture, song, target)
     }
 
     func write(_ texts: LyricTexts, as kind: Lyrics, of song: Song) async throws -> Bool {
-        guard let target = await target(of: song) else { return false }
+        guard let target = try await writableTarget(of: song) else { return false }
         let tags = core.files.lyricTags(texts: texts)
         switch kind {
         case .embedded:
