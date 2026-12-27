@@ -295,7 +295,8 @@ class NeteaseFavoriteSync(
         val unsent = unsentTaps.filterValues { it.belongsTo(current) }.keys - waiting
         shared -= unsent intersect local.keys
         shared += unsent - local.keys
-        val planned = planNeteaseFavoriteChanges(local.keys - waiting, current.ids - waiting, shared)
+        val episodes = local.filterValues { it.any(FavoritesPlaylist::isNeteasePodcastEpisode) }.keys
+        val planned = planNeteaseFavoriteChanges(local.keys - waiting, current.ids - waiting, shared).keptOnThisDevice(episodes)
         val ignored = skippedRequests?.takeIf { !retrySkipped && it.account == current.account }?.requests
         val changes = if (ignored == null) planned else planned.withoutRequestsIn(ignored)
         NPLogger.i(TAG, "NetEase favorites: local=${local.size}, remote=${current.ids.size}, shared=${shared.size}, " +

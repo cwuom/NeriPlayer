@@ -56,6 +56,17 @@ class NowPlayingNeteasePlaylistOwnerTest {
     }
 
     @Test
+    fun `a podcast episode is not a song that can be added`() {
+        val episode = song.copy(artist = "Night Harbour", album = "NeteaseNight Harbour", albumId = 0L)
+        for (source in PlaybackAudioSource.entries) {
+            assertNull(source.name, neteaseCollectionSongId(episode, audio.copy(source = source)))
+        }
+        val downloaded = episode.copy(id = 9L, channelId = null, album = "Night Harbour", localFilePath = "/music/episode.mp3",
+            sourceStableKey = "123|netease|")
+        assertNull(neteaseCollectionSongId(downloaded, PlaybackAudioInfo(PlaybackAudioSource.LOCAL)))
+    }
+
+    @Test
     fun `songs from other platforms stay unavailable even with NetEase lyrics and artwork`() {
         val matched = song.copy(matchedLyricSource = MusicPlatform.CLOUD_MUSIC, matchedSongId = "123",
             coverUrl = "https://p1.music.126.net/cover.jpg")

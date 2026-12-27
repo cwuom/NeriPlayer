@@ -271,8 +271,9 @@ class LibrarySyncChangesTest {
             })
         }
         val edits = SongEditStore(phone.context)
+        val songs = listOf(song("1001"), song("1002"))
         edits.loadRenamed()
-        assertEquals(mapOf("netease:1001" to SongEdit("新名字", "新歌手")), edits.renamed.value)
+        assertEquals(listOf(songs[0].copy(title = "新名字", artist = "新歌手"), songs[1]), edits.decorate(songs))
         assertEquals(2, phone.rows("SELECT song_key FROM song_edits").size)
     }
 }

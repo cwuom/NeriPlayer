@@ -1,7 +1,11 @@
 package moe.ouom.neriplayer.ui.bigscreen.home
 
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.model.settings.home.HomeMajorSectionIds
 import moe.ouom.neriplayer.ui.i18n.UiText
-import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSectionState
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastCategoriesState
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastShelfState
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeUiState
@@ -13,9 +17,16 @@ import org.junit.Test
 
 /** 只留着播客这一块时，首页也要知道它还在取、或者没取到 */
 class BigHomeFeedStateTest {
-    private fun home(loading: Boolean = false, error: UiText? = null) = HomeUiState(
+    private fun home(
+        loading: Boolean = false,
+        error: UiText? = null,
+        shows: List<NeteasePodcastRadio> = emptyList()
+    ) = HomeUiState(
         homeSourceReady = true,
-        podcastSections = listOf(HomePodcastSectionState(HomePodcastSource.HOT, HomeSectionState(loading = loading, error = error)))
+        podcastSections = listOf(
+            HomePodcastCategoriesState(listOf(NeteasePodcastCategory(id = 3L, name = "Stories"))),
+            HomePodcastShelfState(HomePodcastSource.HOT, HomeSectionState(items = shows, loading = loading, error = error))
+        )
     )
 
     @Test
@@ -29,5 +40,14 @@ class BigHomeFeedStateTest {
         val reason = UiText.Literal("no network")
         assertEquals(reason, home(error = reason).firstFeedError())
         assertNull(home().firstFeedError())
+    }
+
+    @Test
+    fun podcastCategoriesGetNoShelfBecauseTheyCannotBeOpenedHere() {
+        val shown = bigOnlineShelves(
+            home(shows = listOf(NeteasePodcastRadio(id = 11L, name = "Night Harbour"))),
+            BigHomeModules(showContinue = false, visible = setOf(HomeMajorSectionIds.PODCAST))
+        )
+        assertEquals(listOf("podcast:HOT"), shown.map { it.key })
     }
 }

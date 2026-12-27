@@ -45,10 +45,10 @@ internal class NeteaseCollectionFeedback {
  * 加入网易云歌单时使用的歌曲 ID，不是网易云的歌时返回 null
  *
  * 看的是歌曲本身的来源，和红心同一套判断：换到 B 站、模组或本地文件播放的，
- * 以及从网易云下载到本机的，都还是网易云的歌。只是歌词匹配到网易云不算
+ * 以及从网易云下载到本机的，都还是网易云的歌。只是歌词匹配到网易云不算，播客单集不是曲库里的歌，也不算
  */
 internal fun neteaseCollectionSongId(song: SongItem?, audioInfo: PlaybackAudioInfo?): Long? {
-    if (song == null) return null
+    if (song == null || FavoritesPlaylist.isNeteasePodcastEpisode(song)) return null
     if (song.isLocalSong()) return FavoritesPlaylist.originalNeteaseSongId(song)
     // 在线播放向网易云请求的是 song.id，audioId 和它不一致时也以它为准，换没换音源都加入同一首
     if (audioInfo?.source == PlaybackAudioSource.NETEASE) return song.id.takeIf { it > 0L }

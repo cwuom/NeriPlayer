@@ -93,6 +93,7 @@ import moe.ouom.neriplayer.kmp.net.guarded
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseDiscovery
 import moe.ouom.neriplayer.kmp.netease.NeteaseEncyclopedia
+import moe.ouom.neriplayer.kmp.netease.NeteaseEpisodes
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
 import moe.ouom.neriplayer.kmp.netease.NeteasePodcasts
 import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
@@ -197,7 +198,8 @@ class MusicCore internal constructor(
     private val netease = NeteaseApi(neteaseTransport)
     private val discovery = NeteaseDiscovery(neteaseTransport)
     private val neteaseLibrary = NeteaseLibrary(neteaseTransport)
-    private val podcasts = NeteasePodcasts(neteaseTransport)
+    private val episodes = NeteaseEpisodes(neteaseTransport) { edits.original(it) }
+    private val podcasts = NeteasePodcasts(neteaseTransport, episodes)
     private val bili = BiliApi(http)
     private val biliCollections = BiliCollections(bili)
     private val youtube = YouTubeApi(http).also { it.preferences = YouTubeRules { content } }
@@ -213,16 +215,14 @@ class MusicCore internal constructor(
     val servers: ServerLibrary = ServerLibrary(scope, subsonic, serverHttp)
     private val lyricsRepository = LyricsRepository(database, netease, bili, edits).also { it.serverLyrics = servers::lyrics }
     private val accounts = MutableStateFlow(AccountsState())
-    private val favorites = MutableStateFlow<Set<String>>(emptySet())
+    private val hearts = HeartKeeper(library, edits, likes = { likes }, isSignedIn = { neteaseTransport.isLoggedIn() }, hasAccount = { accounts.value.netease != null })
 
     /** 平台内容的偏好，界面改了设置就换一份 */
     @Volatile
     var content: ContentChoices = ContentChoices()
 
     /** 点网易云歌曲的红心时，收藏到哪里 */
-    val favoriteTarget: FavoriteTarget get() = favoriteTargetState
-
-    private var favoriteTargetState = FavoriteTarget.LOCAL
+    val favoriteTarget: FavoriteTarget get() = hearts.target
 
     /** 收藏或取消收藏网易云歌单时，是否同时更新网易云账号 */
     var syncsNeteasePlaylists: Boolean = false
@@ -275,7 +275,7 @@ class MusicCore internal constructor(
         runCatchingApi { lyricsRepository.load(song, embedded) }?.takeIf { it.isSynced }?.lines.orEmpty().map { TimedLyric(it.startMs, it.text) }
     }
 
-    private val neteaseComments = NeteaseComments(neteaseTransport)
+    private val neteaseComments = NeteaseComments(neteaseTransport, episodes)
     val comments: SongComments = SongComments(neteaseComments, BiliComments(bili))
 
     val lyrics: SongLyrics = SongLyrics(
@@ -354,12 +354,12 @@ class MusicCore internal constructor(
 
     val likes: NeteaseLikes = NeteaseLikes(
         library, netease, neteaseLibrary, login = { neteaseLogin.value }, likedPlaylist = ::likedPlaylist
-    ) { showFavorites() }
+    ) { hearts.refresh() }
 
     /** “我喜欢的音乐”和音乐服务器上的星标互相同步 */
     val serverLikes: ServerLikes = ServerLikes.create(
         scope, libraryContext, library, servers, subsonic, { FilePreferences(File("${config.syncPath}/server-likes.json")) }
-    ) { showFavorites() }
+    ) { hearts.refresh() }
 
     val organizer: PlaylistOrganizer = PlaylistOrganizer(library)
 
@@ -375,16 +375,16 @@ class MusicCore internal constructor(
         config.mods, vault, scope, mainDispatcher, player, library, statistics, collections, insights, netease,
         lyricTexts = { lyricsRepository.timedTexts(it) },
         edits = object : LibraryEdits {
-            override val syncsFavorites: Boolean get() = favoriteTargetState == FavoriteTarget.BOTH
+            override val syncsFavorites: Boolean get() = hearts.target == FavoriteTarget.BOTH
             override val syncsServerFavorites: Boolean get() = serverLikes.isOn
 
             override fun dressed(song: Song): Song = this@MusicCore.edits.decorate(song)
 
             override suspend fun setFavorite(song: Song, favorite: Boolean) {
-                if (!likesOnlyInCloud) return this@MusicCore.setFavorite(song, favorite)
+                if (!hearts.isCloudOnly) return this@MusicCore.setFavorite(song, favorite)
                 // 只收藏到网易云时，模组改的仍是本机的歌单，和安卓一样。动账号要另一项权限
                 library.setFavorite(song, favorite)
-                showFavorites()
+                hearts.refresh()
             }
 
             override suspend fun add(playlistId: Long, songs: List<Song>): Int = addToPlaylist(playlistId, songs)
@@ -416,24 +416,16 @@ class MusicCore internal constructor(
         }
     }
 
-    /** 界面上该亮的红心。只收藏到网易云时，网易云歌曲看账号里的，其余的看本机 */
-    private suspend fun showFavorites() {
-        val local = library.favoriteKeys()
-        favorites.value = if (likesOnlyInCloud) local.filterTo(HashSet()) { !it.startsWith("netease:") } + likes.cloudKeys() else local
-    }
-
-    private val likesOnlyInCloud: Boolean get() = favoriteTargetState == FavoriteTarget.NETEASE && accounts.value.netease != null
-
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setFavoriteTarget(target: FavoriteTarget) = guarded {
-        if (target == favoriteTargetState) return@guarded
-        favoriteTargetState = target
-        showFavorites()
+        if (target == hearts.target) return@guarded
+        hearts.target = target
+        hearts.refresh()
     }
 
     /** 曲库被整批改写之后，常驻内存的几份名单跟着更新 */
     private suspend fun reloadLibrary() {
-        showFavorites()
+        hearts.refresh()
         edits.loadRenamed()
         dislikes.load()
     }
@@ -445,7 +437,7 @@ class MusicCore internal constructor(
         if (library.isNew()) vault.clear()
         library.ensureFavorites()
         loadAccounts()
-        showFavorites()
+        hearts.refresh()
         edits.loadRenamed()
         dislikes.load()
         // 播放状态只允许在主线程改
@@ -480,8 +472,8 @@ class MusicCore internal constructor(
     fun observeAccounts(onChange: (AccountsState) -> Unit): Subscription =
         Subscription(scope.launch { accounts.collect { onChange(it) } })
 
-    fun observeFavorites(onChange: (Set<String>) -> Unit): Subscription =
-        Subscription(scope.launch { favorites.collect { onChange(it) } })
+    fun observeFavorites(onChange: (Hearts) -> Unit): Subscription =
+        Subscription(scope.launch { hearts.shown.collect { onChange(it) } })
 
     fun observeLibrary(onChange: (Long) -> Unit): Subscription =
         Subscription(scope.launch { libraryContext.revision.collect { onChange(it) } })
@@ -877,7 +869,7 @@ class MusicCore internal constructor(
                 withContext(mainDispatcher) { roaming.stop() }
                 accounts.update { it.copy(netease = null) }
                 // 只收藏到网易云时，红心要换回本机的
-                showFavorites()
+                hearts.refresh()
             }
             Platform.BILIBILI -> {
                 saveAccount(KEY_BILI, emptyMap(), null)
@@ -1019,21 +1011,7 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setFavorite(song: Song, favorite: Boolean) = guarded {
         if (song.isBorrowed) throw NeriException(ErrorKind.UNAVAILABLE, "the song lives on another device")
-        // 先改界面状态再落库，点红心立刻有反应；写失败时退回去
-        val before = favorites.value
-        favorites.value = if (favorite) before + song.key else before - song.key
-        val neteaseId = song.id.toLongOrNull().takeIf { song.platform == Platform.NETEASE && neteaseTransport.isLoggedIn() }
-        try {
-            if (likesOnlyInCloud && neteaseId != null) {
-                likes.setCloudOnly(neteaseId, favorite)
-                return@guarded
-            }
-            library.setFavorite(song, favorite)
-        } catch (error: Throwable) {
-            favorites.value = before
-            throw error
-        }
-        if (favoriteTargetState == FavoriteTarget.BOTH && neteaseId != null) likes.setLiked(neteaseId, favorite)
+        hearts.set(song, favorite)
     }
 
     @Throws(NeriException::class, CancellationException::class)
@@ -1061,13 +1039,13 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun addToPlaylist(id: Long, songs: List<Song>): Int = guarded {
-        library.addToPlaylist(id, songs.filterNot { it.isBorrowed }).also { showFavorites() }
+        library.addToPlaylist(id, songs.filterNot { it.isBorrowed }).also { hearts.refresh() }
     }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun removeFromPlaylist(id: Long, keys: List<String>) = guarded {
         library.removeFromPlaylist(id, keys)
-        showFavorites()
+        hearts.refresh()
     }
 
     @Throws(NeriException::class, CancellationException::class)
@@ -1191,7 +1169,7 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) = guarded {
         library.syncLocalFiles(changed, existingPaths)
-        showFavorites()
+        hearts.refresh()
     }
 
     /** 只从“本地文件”里移走，不删文件 */

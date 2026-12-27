@@ -151,7 +151,19 @@ class NowPlayingFavoriteStateTest {
         rule.runOnIdle { assertNull(heart.onRemoteClick) }
     }
 
-    private fun render(target: FavoriteTarget) {
+    @Test
+    fun `the heart of a podcast episode only follows this device`() {
+        val episode = song.copy(artist = "Night Harbour", album = "NeteaseNight Harbour")
+        render(FavoriteTarget.NETEASE, episode)
+        rule.runOnIdle { account = NeteaseFavoriteSync.FavoriteState(9L, setOf(1L)) }
+        assertHeart(lit = false)
+        rule.runOnIdle { assertNull(heart.onRemoteClick) }
+
+        rule.runOnIdle { playlists = favorites(episode) }
+        assertHeart(lit = true)
+    }
+
+    private fun render(target: FavoriteTarget, song: SongItem = this.song) {
         rule.setContent {
             heart = rememberNowPlayingFavorite(
                 song, playlists, localPlaylistsReady = true, remoteActionsEnabled = true,

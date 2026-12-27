@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -46,19 +47,21 @@ import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastListViewModel
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastCategorySource
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListSource
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListState
 
-/** 首页播客小模块的完整列表 */
+/** 首页一排播客的完整列表，或者一个分区 */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun HomePodcastListScreen(
-    source: HomePodcastSource,
+    source: PodcastListSource,
     onBack: () -> Unit,
     onOpen: (NeteasePodcastRadio) -> Unit,
     gridState: LazyGridState,
     offlineMode: Boolean,
     vm: HomePodcastListViewModel = viewModel(
-        key = "home-podcasts:${source.sectionId}",
+        key = "home-podcasts:${source.key}",
         factory = viewModelFactory { initializer { HomePodcastListViewModel(source) } }
     )
 ) {
@@ -66,7 +69,7 @@ internal fun HomePodcastListScreen(
     val list by vm.radios.collectAsStateWithLifecycle()
     Column(Modifier.fillMaxSize()) {
         TopAppBar(
-            title = { Text(stringResource(source.titleRes)) },
+            title = { Text(source.title(), maxLines = 1, overflow = TextOverflow.Ellipsis) },
             navigationIcon = {
                 HapticIconButton(onClick = onBack) {
                     Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(CoreCommonR.string.cd_back))
@@ -95,6 +98,12 @@ internal fun HomePodcastListScreen(
             }
         }
     }
+}
+
+@Composable
+private fun PodcastListSource.title(): String = when (this) {
+    is HomePodcastSource -> stringResource(titleRes)
+    is PodcastCategorySource -> category.name
 }
 
 @Composable

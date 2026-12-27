@@ -2,6 +2,7 @@ import importlib.util
 import io
 from pathlib import Path
 import sys
+import tempfile
 import unittest
 from unittest.mock import patch
 
@@ -44,6 +45,12 @@ class NetworkClassificationTest(unittest.TestCase):
             "   > Could not find com.example:missing:1.0.\n", "     Received status code 404 from server\n"]))
         self.assertFalse(retry.failed_on_network([
             "* What went wrong:\n", "> There were failing tests. See the report at: file:///index.html\n"]))
+
+    def test_a_failed_test_next_to_a_failed_download_is_not_rerun(self):
+        both = ["FAILURE: Build completed with 2 failures.\n", *DOWNLOAD_FAILURE,
+                "* What went wrong:\n", "Execution failed for task ':app:testDebugUnitTest'.\n", "> There were failing tests.\n"]
+        self.assertFalse(retry.failed_on_network(both))
+        self.assertTrue(retry.failed_on_network([*DOWNLOAD_FAILURE, *DOWNLOAD_FAILURE]))
 
     def test_test_output_before_the_failure_report_cannot_trigger_a_rerun(self):
         self.assertFalse(retry.failed_on_network([
@@ -111,6 +118,14 @@ class RetryLoopTest(unittest.TestCase):
         with patch("sys.stdout", new=self.stdout):
             self.assertEqual(retry.run_once([sys.executable, "-c", script]), (3, True))
         self.assertIn("Could not download x.jar", self.stdout.getvalue())
+
+    def test_the_saved_log_holds_the_last_attempt_only(self):
+        with tempfile.TemporaryDirectory() as directory, patch("sys.stdout", new=self.stdout):
+            marker, log = Path(directory) / "ran", Path(directory) / "logs/gradle.log"
+            script = ("import pathlib, sys; m = pathlib.Path(sys.argv[1]); again = m.exists(); m.touch(); "
+                      "print('e: broken' if again else '* What went wrong:\\nCould not download x.jar '); sys.exit(1)")
+            result = retry.main(["--log", str(log), "--", sys.executable, "-c", script, str(marker)], sleep=self.sleeps.append)
+            self.assertEqual((1, "e: broken\n", [30]), (result, log.read_text(encoding="utf-8"), self.sleeps))
 
 
 if __name__ == "__main__":

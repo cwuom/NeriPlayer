@@ -177,6 +177,18 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   ```
 - CI 不运行生成和基准，Release 构建直接使用已提交的 profile。
 
+#### 发布前
+
+CI 插不了 DAC，也模拟不出厂商系统。下面的命令列出上个正式版以来改过、需要在真机上试的部分，附上要试的步骤和对应的 PR。发布工作流的摘要里也有同一份清单：
+
+```bash
+python3 -B tools_pub/quality/device_risks.py
+```
+
+- 范围和步骤写在 `config/quality/device-risks.json`。某个问题只有真机才暴露时，把对应的路径和步骤补进去
+- CI 还会装上最近的正式版，导入歌单，再升级到新包，检查每首歌都在、顺序没变，应用也还读得出来（`.github/scripts/release_upgrade_check.py`）
+- 命令用 `gh` 查最近发布的正式版，离线时用 `--base` 指定。发布工作流还会看这个提交的检查试过从哪个正式版升级：没试过，或者之后又发了新的正式版，就在清单里加一条
+
 #### 应用内更新与增量包
 
 应用内更新只读 GitHub Releases：正式版取 `releases/latest`，Nightly 取最新的 `nightly-*` 预发布，CI 取滚动预发布 `ci-build`。
@@ -1125,6 +1137,7 @@ adb logcat | grep NeriPlayer
 - [模块依赖图](docs/architecture/module-graph.md) 由 `python3 -B tools_pub/quality/module_graph.py --write` 生成，修改模块依赖或模块 README 第一段后需要重新生成，`verifyModuleBoundaries` 会检查是否过期。
 - 测试按名字查找非公开成员（`getDeclaredField`、`declaredMemberProperties` 等）的次数受 `config/quality/test-reflection-budget.json` 按模块约束，只减不增。测试需要替换全局状态时给被测类加 `@VisibleForTesting` 钩子，全局宿主已有 `replaceForTest`；反射减少后运行 `python3 -B tools_pub/quality/reflection_budget.py --tighten` 收紧预算。
 - `config/quality/`、`tools_pub/quality/` 的改动需要维护者审批（见 `.github/CODEOWNERS`）。
+- 推送前运行 `python3 -B tools_pub/quality/quick_check.py --tests`，它只跑改动碰到的部分。门禁变红时改代码，不要放宽门禁或削弱测试，见 [防止走捷径](tools_pub/quality/README.md#防止走捷径)。
 
 #### 拆分约定
 
