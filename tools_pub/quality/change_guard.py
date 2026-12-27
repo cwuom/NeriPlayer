@@ -11,11 +11,12 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import re
+import secrets
 import subprocess
 import sys
 
 from function_length import mask
-from guard_settings import BUILD_FILES, QUALITY, checks_run, relaxed_build, relaxed_config
+from guard_settings import BUILD_FILES, QUALITY, checks_run, lost_checks, relaxed_build, relaxed_config
 from guard_tests import cases, declared_names, named_tests, pair, skips, words
 
 
@@ -25,6 +26,8 @@ TESTS = re.compile(r'(?:^|/)(?:src/(?:test|androidTest|testFixtures|commonTest|j
 # 工作流和构建脚本靠内容判断有没有放宽，这里只管判断对错的脚本本身
 GATES = re.compile(r'^(?:tools_pub/quality/(?!test_)\w+\.py$|\.github/(?:scripts/quality_ratchets\.py|workflows/change_guard\.yml)$|'
                    r'build-logic/.*(?:quality|return-value|mutation|crap|coverage)[\w.-]*\.kts$)')
+# 能启动检查的文件；测试脚本里提到任务名不算
+STARTERS = re.compile(r'^\.github/(?:workflows/.*\.ya?ml|actions/.*\.ya?ml|scripts/(?!test_).*\.(?:py|sh|gradle))$')
 READ = re.compile(r'\.(?:kts?|java|swift|cpp|cc|c|h|xml|json|ya?ml|gradle|properties|py)$')
 SUPPRESSION = re.compile(r'@(?:file:)?Suppress(?:Lint|Warnings)?\s*\(([^)]*)\)')
 NOINSPECTION = re.compile(r'//\s*noinspection\s+([\w, ]+)|tools:ignore="([^"]+)"')
@@ -140,15 +143,16 @@ class Repository:
         self.load([(commit, path)])
         return self.cache[(commit, path)]
 
-    def folder(self, commit, directory):
+    def folder(self, commit, directory, wanted=re.compile(r'\.json$')):
         names = [name for name in self.git("ls-tree", "-r", "--name-only", "-z", commit, directory).split("\0")
-                 if name.endswith(".json")]
+                 if wanted.search(name)]
         self.load([(commit, name) for name in names])
         return {name: self.cache[(commit, name)] for name in names}
 
     def runs(self, name, places):
         """Whether one of these files of the new commit still runs this check; its definition alone does not."""
-        found = subprocess.run(["git", "-C", str(self.root), "grep", "-hwF", "-e", name, self.head, "--", *places],
+        word = re.match(r'[\w.-]+', name.rsplit(":", 1)[-1])[0]
+        found = subprocess.run(["git", "-C", str(self.root), "grep", "-hwF", "-e", word, self.head, "--", *places],
                                capture_output=True, text=True, errors="replace").stdout
         return any(name in checks_run(line) and not re.search(r'\b(?:register|named)\b', line) for line in found.splitlines())
 
@@ -182,17 +186,18 @@ def settings(repository):
         if new and not new.startswith(QUALITY):
             found += [Finding("relaxed-build", new, line, problem, decide)
                       for line, problem, decide in relaxed_build(new, before(old), after(new))]
-    scripts = [(old, new) for old, new in repository.changes
-               if (old or new).startswith((".github/", "build-logic/")) or BUILD_FILES.search(old or new)]
-    scripts = [(old, new) for old, new in scripts if READ.search(old or new) and not TESTS.search(old or new)]
-    if scripts:
+    if any(path.startswith(".github/") for path in changed):
         # 工作流里去掉的检查要由别的工作流接手；构建脚本里另有任务依赖它不算，那个任务可能没人跑
-        ran = {name: old for old, _ in scripts if old for name in checks_run(before(old))}
-        still = {name for _, new in scripts for name in checks_run(after(new))}
-        found += [Finding("relaxed-build", ran[name], 0, f"{name} no longer runs")
-                  for name in sorted(set(ran) - still)
-                  if not repository.runs(name, [".github"] if ran[name].startswith(".github/") else ["*.kts", "*.gradle", ".github"])]
-    return found
+        found += [Finding("relaxed-build", path, 0, problem, decide) for path, problem, decide in lost_checks(
+            *({path: text or "" for path, text in repository.folder(commit, ".github", STARTERS).items()}
+              for commit in (repository.base, repository.head)))]
+    scripts = [(old, new) for old, new in repository.changes
+               if ((old or new).startswith("build-logic/") or BUILD_FILES.search(old or new)) and READ.search(old or new)
+               and not (old or new).startswith(".github/") and not TESTS.search(old or new)]
+    ran = {name: old for old, _ in scripts if old for name in checks_run(before(old))}
+    still = {name for _, new in scripts for name in checks_run(after(new))}
+    return found + [Finding("relaxed-build", ran[name], 0, f"{name} no longer runs") for name in sorted(set(ran) - still)
+                    if not repository.runs(name, ["*.kts", "*.gradle", ".github"])]
 
 
 def tests(repository):
@@ -370,6 +375,24 @@ def compare(root, base, head, title=""):
     return settings(repository) + tests(repository) + product(repository) + together(repository, title)
 
 
+def plain(text):
+    """One line without control characters: names and settings of a change may contain anything."""
+    return " ".join(re.sub(r'[\x00-\x1f\x7f-\x9f\u2028\u2029\u202a-\u202e\u2066-\u2069]+', " ", str(text)).split())[:400]
+
+
+def code(text):
+    # 在代码样式里，HTML、链接和 @ 都只是文字
+    return "`" + plain(text).replace("`", "'") + "`"
+
+
+def property_of(text):
+    return message(text).replace(":", "%3A").replace(",", "%2C")
+
+
+def message(text):
+    return plain(text).replace("%", "%25")
+
+
 def report(findings):
     lines = []
     for decide, heading in ((True, "Needs the maintainer"), (False, "Worth a look")):
@@ -382,8 +405,7 @@ def report(findings):
             entries = [finding for finding in chosen if finding.rule == rule]
             lines += [f"**{title}** ({len(entries)}). {way_out}", ""]
             for finding in entries[:15]:
-                place = finding.path + (f":{finding.line}" if finding.line else "")
-                lines.append(f"- `{place}` {finding.text}")
+                lines.append(f"- {code(finding.path + (f':{finding.line}' if finding.line else ''))} {code(finding.text)}")
             if len(entries) > 15:
                 lines.append(f"- … and {len(entries) - 15} more")
             lines.append("")
@@ -403,21 +425,24 @@ def main(argv=None):
             ["git", "-C", str(arguments.root), "merge-base", arguments.base, arguments.head],
             check=True, capture_output=True, text=True).stdout.strip()
         findings = compare(arguments.root, base, arguments.head, arguments.title)
-    except (subprocess.CalledProcessError, ValueError) as error:
-        print(f"::error title=Change guard::the comparison failed: {getattr(error, 'stderr', '') or error}")
+    except (subprocess.CalledProcessError, ValueError, RecursionError) as error:
+        print(f"::error title=Change guard::the comparison failed: {message(getattr(error, 'stderr', '') or error)}")
         return 2
     text = report(findings) or "No check was relaxed, switched off or hidden."
     summary = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary:
         with Path(summary).open("a", encoding="utf-8") as output:
             output.write(f"{text}\n\nCompared `{base[:12]}` with `{arguments.head[:12]}`.\n")
-    print(text)
     decisions = [finding for finding in findings if finding.decide]
-    if os.environ.get("GITHUB_ACTIONS"):
-        for finding in decisions[:20]:
-            line = f",line={finding.line}" if finding.line else ""
-            text = finding.text.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
-            print(f"::error file={finding.path}{line},title={RULES[finding.rule][0]}::{text}")
+    if not os.environ.get("GITHUB_ACTIONS"):
+        print(text)
+        return 1 if decisions else 0
+    # 报告里有 PR 带来的文字，打印期间让 Actions 不认任何命令；口令每次随机，PR 猜不到
+    token = secrets.token_hex(16)
+    print(f"::stop-commands::{token}\n{text}\n::{token}::")
+    for finding in decisions[:20]:
+        line = f",line={finding.line}" if finding.line else ""
+        print(f"::error file={property_of(finding.path)}{line},title={property_of(RULES[finding.rule][0])}::{message(finding.text)}")
     return 1 if decisions else 0
 
 

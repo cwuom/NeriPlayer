@@ -30,19 +30,75 @@ NUMBER = re.compile(r'\b(minimumDetected|maxRetries|maxFailures|INSTRUMENTATION_
 HIGHER_IS_STRICTER = {"minimumDetected"}
 
 
-# 删掉一项检查和放宽它一样；只看任务和脚本的名字，换行、换文件都不算删除
+# 删掉一项检查和放宽它一样；只看任务和脚本的名字，换行、换文件都不算删除。
+# 任务带着模块路径：少查一个模块也是少查
 CHECK_NAME = re.compile(
-    r'\b(?:verify[A-Z]\w+|crapReport|\w*[tT]est\w*UnitTest|testSyncIntegration|lint(?:Debug|VitalRelease)|connected\w*AndroidTest|'
-    r'mutationTest|(?:usb-profile|dsp-sanitizer)[ =]\w[\w-]*|(?:[a-z]+_)*(?:check|gates|boundaries|budget|score|objects|ratchets|length|tests)\.py)\b')
+    r'(?:(?::[\w-]+)+:)?\b(?:verify[A-Z]\w+|crapReport|\w*[tT]est\w*UnitTest|testSyncIntegration|lint(?:Debug|VitalRelease)|connected\w*AndroidTest|'
+    r'mutationTest|unittest discover(?: -[sp] \S+)*|(?:usb-profile|dsp-sanitizer)[ =]\w[\w-]*|(?:[a-z]+_)*(?:check|gates|boundaries|budget|score|objects|ratchets|length|tests)\.py\b)')
 
 
 LEFT_OUT = re.compile(r'(?<![\w-])-x\s+\S+')
+# 注释、名字、说明、触发路径、打印的文字和“文件在不在”里提到一项检查，都不等于运行它
+MENTIONS = re.compile(r'^\s*(?:#|//|\*|(?:-\s*)?(?:name|description):|-\s*["\']?[^\s"\']+\.py["\']?\s*$)')
+PRINTED = re.compile(r'\b(?:echo|printf)\b(?:"[^"]*"|\'[^\']*\'|[^&|;"\'])*|\s-f\s+\S+')
+MATRIX_MODULE = re.compile(r'\$\{\{\s*matrix\.module\s*\}\}')
+ON_PULL_REQUEST = re.compile(r'^(?:[ \t]+(?:-[ \t]*)?|on:.*\b)pull_request\b', re.MULTILINE)
 
 
 def checks_run(text):
-    """Return the names of checks in a build script or workflow; "-x verifyLint" does not run verifyLint."""
-    return {name for line in (text or "").splitlines() if not line.strip().startswith(("#", "//", "*"))
-            for name in CHECK_NAME.findall(LEFT_OUT.sub("", line))}
+    """Return the checks that a build script or workflow runs, with their module if one is given."""
+    modules = re.findall(r'\bmodule:\s*["\']?(:[\w:-]+)', text or "")
+    found = set()
+    for line in (text or "").splitlines():
+        if MENTIONS.match(line):
+            continue
+        # 命令写成带引号的列表时也认得出
+        line = " ".join(re.sub(r'["\',()]', " ", PRINTED.sub("", line)).split())
+        variants = [MATRIX_MODULE.sub(module, line) for module in modules] if MATRIX_MODULE.search(line) and modules else [line]
+        for variant in variants:
+            found.update(CHECK_NAME.findall(LEFT_OUT.sub("", variant)))
+    return found
+
+
+def started(files):
+    """Return {check: path} for workflows that pull requests start, for all other workflows, and for scripts.
+
+    files holds the text of everything below .github. A script only shows that a check may still run.
+    """
+    workflows = {path: text for path, text in files.items() if path.startswith((".github/workflows/", ".github/actions/"))}
+    direct = "\n".join(text for text in workflows.values() if ON_PULL_REQUEST.search(text))
+    found = {}, {}, {}
+    for path, text in sorted(files.items()):
+        if path in workflows:
+            # 可复用的工作流和 action 由引用它的工作流启动
+            used = ON_PULL_REQUEST.search(text) or "./" + re.sub(r'/action\.ya?ml$', "", path) in direct
+            kind = 0 if used else 1
+        else:
+            kind = 2
+        for name in checks_run(text):
+            found[kind].setdefault(name, path)
+    return found
+
+
+def lost_checks(before, after):
+    """Return [(path, problem, decide)] for checks that the files below .github no longer start."""
+    was, now = started(before), started(after)
+
+    def held(name, where):
+        # 不带模块的任务名会在所有模块里跑
+        return where.get(name) or where.get(name.rsplit(":", 1)[-1])
+
+    found = []
+    for name, path in sorted({**was[2], **was[1], **was[0]}.items()):
+        if held(name, now[0]) or name not in was[0] and held(name, now[1]) or name not in {**was[0], **was[1]} and held(name, now[2]):
+            continue
+        if held(name, now[1]):
+            found.append((path, f"{name} no longer runs for pull requests, only in {held(name, now[1])}", True))
+        elif held(name, now[2]) and not held(name, was[2]):
+            found.append((path, f"{name} is now only started by {held(name, now[2])}, if at all", False))
+        else:
+            found.append((path, f"{name} no longer runs", True))
+    return found
 
 
 # 这些行决定检查怎么跑、什么时候算失败
@@ -53,11 +109,36 @@ GATE_LINE = re.compile(r'minimumDetected|(?:commandLine|dependsOn|finalizedBy)\(
 def rewired(before, after):
     """Return lines of a build script that decide how a check runs and that lost a part; additions are fine."""
     def lines(text):
-        return [" ".join(line.split()) for line in (text or "").splitlines()
+        return [re.sub(r' //.*', "", " ".join(line.split())) for line in (text or "").splitlines()
                 if GATE_LINE.search(line) and not line.strip().startswith(("//", "*"))]
 
-    now = [set(re.findall(r'\w+', line)) for line in lines(after)]
-    return [line for line in dict.fromkeys(lines(before)) if not any(set(re.findall(r'\w+', line)) <= words for words in now)]
+    def words(line):
+        # 数值变大变小由 loosened 判断，这里只看写法有没有变
+        return re.findall(r'\w+', NUMBER.sub(r'\1 NUMBER', line))
+
+    now = [words(line) for line in lines(after)]
+    return [line for line in dict.fromkeys(lines(before))
+            if (words(line) not in now if NUMBER.search(line) else not any(set(words(line)) <= set(other) for other in now))]
+
+
+def loosened(before, after):
+    """Return the thresholds of a build script or workflow that moved in the lenient direction."""
+    def values(text):
+        found = {}
+        for key, value in NUMBER.findall(text or ""):
+            found.setdefault(key, []).append(int(value))
+        return found
+
+    old, new = values(before), values(after)
+    problems = []
+    for key in sorted(set(old) & set(new)):
+        was, now = sorted(old[key]), sorted(new[key])
+        if len(was) != len(now):
+            weakest = min if key in HIGHER_IS_STRICTER else max
+            was, now = [weakest(was)], [weakest(now)]
+        problems += [f"{key} went from {first} to {second}" for first, second in zip(was, now)
+                     if (second < first if key in HIGHER_IS_STRICTER else second > first)]
+    return problems
 
 
 def numbers(value, path=()):
@@ -82,10 +163,11 @@ def raised(before, after, label):
 
 def relaxed_function_length(before, after):
     problems = raised(before.get("limits", {}), after.get("limits", {}), "function length limit")
-    known = {(rule.get("path"), name) for rule in before.get("exempt", []) for name in rule.get("functions", ["*"])}
+    # function_length.py 把空列表也当成“全部函数”
+    known = {(rule.get("path"), name) for rule in before.get("exempt", []) for name in rule.get("functions") or ["*"]}
     for rule in after.get("exempt", []):
-        for name in rule.get("functions", ["*"]):
-            if (rule.get("path"), name) not in known:
+        for name in rule.get("functions") or ["*"]:
+            if not {(rule.get("path"), name), (rule.get("path"), "*")} & known:
                 problems.append(f"new exemption from the function length limit: {rule.get('path')} {name}")
     return problems
 
@@ -135,6 +217,9 @@ def matches(path, pattern):
     return re.fullmatch(expression, path) is not None
 
 
+FUNCTION = re.compile(r'\bfun\s+(?:<[^>]*>\s*)?(?:[\w<>?, *.]+\.)?(\w+)\s*\(')
+
+
 def missing_scope(before, after, source_of, moved_to, sources):
     """Return CRAP scope entries that disappeared although their source is still there.
 
@@ -143,10 +228,17 @@ def missing_scope(before, after, source_of, moved_to, sources):
     """
     problems = []
     kept = {pattern for part in after for pattern in part.get("source_patterns", [])}
-    kept_methods = {scope["source"] for part in after for scope in part.get("method_scopes", [])}
+    listed = {}
+    for part in after:
+        for scope in part.get("method_scopes", []):
+            listed.setdefault(scope["source"], set()).update(method.split("$")[0] for method in scope.get("methods", []))
+
+    def whole(path):
+        return any(matches(path, pattern) for pattern in kept)
 
     def covered(path):
-        return path in kept_methods or any(matches(path, pattern) for pattern in kept)
+        # 只列了几个方法的文件，别的方法就没人检查了
+        return whole(path) or path in listed and set(FUNCTION.findall(source_of(path) or "")) <= listed[path]
 
     for pattern in sorted({pattern for part in before for pattern in part.get("source_patterns", [])} - kept):
         moved = moved_to(pattern)
@@ -164,7 +256,7 @@ def missing_scope(before, after, source_of, moved_to, sources):
                 for scope in part.get("method_scopes", []) for method in scope.get("methods", [])}
 
     for source, method in sorted(methods(before) - methods(after)):
-        text = None if source in kept else source_of(source)
+        text = None if whole(source) else source_of(source)
         if text is not None and (method in ("invokeSuspend", "invoke", "<init>") or re.search(rf'\b{re.escape(method)}\b', text)):
             problems.append(f"no longer checked for CRAP: {source} {method}")
     return problems
@@ -287,9 +379,4 @@ def relaxed_build(path, before, after):
             found.append((number, f"{meaning}: {text[:160]}", decide))
     if path.endswith((".kts", ".gradle")) and before and after:
         found += [(0, f"changed how a check runs: {line[:160]}", True) for line in rewired(before, after)]
-    old, new = dict(NUMBER.findall(before or "")), dict(NUMBER.findall(after or ""))
-    for key in sorted(set(old) & set(new)):
-        looser = int(new[key]) < int(old[key]) if key in HIGHER_IS_STRICTER else int(new[key]) > int(old[key])
-        if looser:
-            found.append((0, f"{key} went from {old[key]} to {new[key]}", True))
-    return found
+    return found + [(0, problem, True) for problem in loosened(before, after)]

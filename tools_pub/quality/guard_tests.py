@@ -43,6 +43,7 @@ SKIPPED = {
     ".swift": re.compile(r'\bXCTSkip\w*|\.disabled\(|\bXCTExpectFailure\b|\bwithKnownIssue\b'),
 }
 PYTHON_OFF = re.compile(r'\b(skip\w*|SkipTest|expectedFailure)\b')
+PYTHON_FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
 DECLARED = re.compile(
     r'^ {0,8}(?:(?:public|private|internal|protected|open|final|abstract|sealed|data|enum|value|inline|suspend|'
     r'override|operator|infix|const|lateinit|tailrec|static)\s+)*'
@@ -80,6 +81,20 @@ def line_of(starts, offset):
     return bisect_right(starts, offset)
 
 
+def through_helpers(own, calls):
+    """Count the checks of every helper together with those of the helpers it calls, once per call."""
+    total = {}
+
+    def weight(name):
+        if name not in total:
+            # 绕回自己的调用按 0 算；算过的结果留着，否则互相调用两次的辅助函数每多一层就多算一倍
+            total[name] = 0
+            total[name] = own[name] + sum(weight(called) for called in calls[name] if called in own)
+        return total[name]
+
+    return {name: weight(name) for name in own}
+
+
 def cases(path, text):
     """Return the test methods of a Kotlin source; helpers of the same file that check something count as checks."""
     if path.endswith(".py"):
@@ -102,13 +117,8 @@ def cases(path, text):
         if WAIT.search(source):
             waits.add(name)
 
-    def weight(name, seen=()):
-        # 把断言挪进同文件的辅助函数不算减少，所以按辅助函数里实际的断言数算
-        if name in seen or name not in own:
-            return 0
-        return own[name] + sum(weight(called, seen + (name,)) for called in calls[name] if called in own)
-
-    helpers = {name: weight(name) for name in own}
+    # 把断言挪进同文件的辅助函数不算减少，所以按辅助函数里实际的断言数算
+    helpers = through_helpers(own, calls)
     found = []
     class_off = {}
     for match in SWITCHED_OFF.finditer(masked):
@@ -141,25 +151,55 @@ def cases(path, text):
     return found
 
 
+def decorated_off(node):
+    return next((match[1] for decorator in node.decorator_list if (match := PYTHON_OFF.search(ast.unparse(decorator)))), "")
+
+
+def skips_itself(node):
+    return any(getattr(child, "attr", getattr(child, "id", "")) in ("skipTest", "SkipTest") for child in ast.walk(node))
+
+
+def python_checks(node, helpers):
+    """Return (checks written in a function, helpers of the same file that it calls)."""
+    called = [getattr(child.func, "attr", getattr(child.func, "id", "")) for child in ast.walk(node) if isinstance(child, ast.Call)]
+    written = sum(isinstance(child, ast.Assert) for child in ast.walk(node))
+    return written + sum("assert" in name.lower() or name == "fail" for name in called if name not in helpers), \
+        [name for name in called if name in helpers]
+
+
 def python_cases(path, text):
     """Test methods of a Python file. The text is parsed, never executed; a file that does not parse has no tests."""
     try:
         tree = ast.parse(text)
-    except SyntaxError:
+    except (SyntaxError, ValueError, RecursionError, MemoryError):
         return []
     lines = text.splitlines(keepends=True)
+    names = {node.name for node in ast.walk(tree) if isinstance(node, PYTHON_FUNCTION)}
+    own, calls = dict.fromkeys(names, 0), {name: [] for name in names}
+    for node in ast.walk(tree):
+        if isinstance(node, PYTHON_FUNCTION):
+            written, called = python_checks(node, names)
+            own[node.name] += written
+            calls[node.name] += called
+    helpers = through_helpers(own, calls)
+    # 整个文件在导入或 setUpModule 时跳过
+    file_off = "SkipTest" if any(skips_itself(node) for node in tree.body if not isinstance(node, (ast.ClassDef, *PYTHON_FUNCTION))
+                                 or getattr(node, "name", "") == "setUpModule") else ""
     found = []
     # unittest 只跑类里的方法，文件顶层的 test_ 函数是辅助函数
-    methods = [node for owner in ast.walk(tree) if isinstance(owner, ast.ClassDef) for node in owner.body]
-    for node in methods:
-        if not isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)) or not node.name.startswith("test"):
-            continue
+    methods = []
+    for owner in ast.walk(tree):
+        if isinstance(owner, ast.ClassDef):
+            functions = [node for node in owner.body if isinstance(node, PYTHON_FUNCTION)]
+            setup = any(node.name in ("setUp", "setUpClass", "asyncSetUp") and skips_itself(node) for node in functions)
+            class_off = decorated_off(owner) or ("skipTest" if setup else "") or file_off
+            methods += [(node, class_off) for node in functions if node.name.startswith("test")]
+    for node, class_off in methods:
         source = "".join(lines[node.lineno:node.end_lineno])
-        off = next((match[1] for decorator in node.decorator_list if (match := PYTHON_OFF.search(ast.unparse(decorator)))), "") \
-            or ("skipTest" if "self.skipTest(" in source else "")
-        checks = sum(isinstance(child, ast.Assert)
-                     or isinstance(child, ast.Call) and "assert" in getattr(child.func, "attr", getattr(child.func, "id", "")).lower()
-                     for child in ast.walk(node))
+        off = decorated_off(node) or ("skipTest" if skips_itself(node) else "") or class_off
+        written, called = python_checks(node, names)
+        # 名字里写着 assert 的辅助函数至少算一次检查，它可能把判断交给了别的文件
+        checks = written + sum(max(helpers[name], "assert" in name.lower()) for name in called if name != node.name)
         found.append(Case(name=node.name, path=path, line=node.lineno, checks=checks, checked=bool(checks), assumptions=0,
                           always_true=0, loose=0, exact=0, caught=0, leaves=0, conditional=0, throws=False, off=off, body=source))
     return found

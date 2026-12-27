@@ -7,9 +7,11 @@ from pathlib import Path
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import change_guard
-from change_guard import compare, report
+from change_guard import Finding, compare, report
+from guard_tests import cases
 
 
 CODE = "modules/local/src/main/java/moe/ouom/neriplayer/data/Queue.kt"
@@ -20,6 +22,9 @@ WORKFLOW = ".github/workflows/android_ci.yml"
 BUILD = "modules/local/build.gradle.kts"
 SCOPE = "config/quality/crap-scope/local.json"
 APP_BUILD = "app/build.gradle.kts"
+NIGHTLY = ".github/workflows/nightly.yml"
+MUTATION_RUN = ".github/workflows/mutation_tests.yml"
+LYRICS_BUILD = "modules/lyrics/build.gradle.kts"
 MUTATION = "build-logic/convention/src/main/kotlin/build-logic.android.mutation-testing.gradle.kts"
 WATCHDOG = "app/src/main/java/moe/ouom/neriplayer/Watchdog.kt"
 RULES = "config/quality/domain-dependencies/local.json"
@@ -70,18 +75,45 @@ class QueueInstrumentedTest {
 }
 ''',
     SCRIPT_TEST: "class BudgetTest:\n    def test_limit(self):\n        self.assertEqual(1, check())\n",
-    WORKFLOW: '''jobs:
+    WORKFLOW: '''on:
+  pull_request:
+jobs:
   tests:
     steps:
+      - name: Test the gate scripts
+        run: python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
       - name: Run unit tests
         run: |
-          ./gradlew :local:verifyCrap :app:testDebugUnitTest -x verifyLint
+          ./gradlew :local:verifyCrap :lyrics:verifyCrap :app:testDebugUnitTest -x verifyLint
       - name: Lint
         run: ./gradlew :app:lintDebug verifyLint
       - name: Compare pictures
         continue-on-error: true
         run: python3 compare.py
 ''',
+    NIGHTLY: '''on:
+  schedule:
+    - cron: '0 18 * * *'
+jobs:
+  notes:
+    steps:
+      - name: Print notes
+        run: python3 notes.py
+''',
+    MUTATION_RUN: '''on:
+  pull_request:
+jobs:
+  mutation:
+    strategy:
+      matrix:
+        include:
+          - { module: ':sync' }
+          - { module: ':lyrics' }
+    steps:
+      - name: Run mutation tests
+        run: ./gradlew ${{ matrix.module }}:mutationTest
+''',
+    LYRICS_BUILD: "mutationTesting {\n    minimumDetected.set(72)\n}\n",
     APP_BUILD: '''val crapReport = tasks.register<Exec>("crapReport") {
     commandLine("python3", "crap_report.py", "--report-only")
 }
@@ -187,6 +219,9 @@ SHORTCUTS = {
     }
 ''')),
     "skip a test of a gate script": ("test-off", edited(SCRIPT_TEST, "    def test_limit", "    @unittest.skip(\"flaky\")\n    def test_limit")),
+    "skip a class of a gate script's tests": ("test-off", edited(SCRIPT_TEST, "class BudgetTest", "@unittest.skip(\"later\")\nclass BudgetTest")),
+    "skip a gate script's tests in their setup": ("test-off", edited(
+        SCRIPT_TEST, "    def test_limit", "    def setUp(self):\n        self.skipTest(\"later\")\n\n    def test_limit")),
     "remove the assertion of a gate script's test": ("test-weaker", edited(SCRIPT_TEST, "self.assertEqual(1, check())", "check()")),
     "replace a failing test with an easy one": ("test-deleted", edited(TEST, '''    fun loadReturnsTheSavedSongs() {
         val songs = Queue().load()
@@ -212,6 +247,10 @@ SHORTCUTS = {
         "config/quality/function-length.json": json.dumps({"limits": {"default": 200}, "exempt": []})}),
     "exempt a function from the limit": ("relaxed-setting", {"config/quality/function-length.json": json.dumps(
         {"limits": {"default": 120}, "exempt": [{"path": "Queue.kt", "functions": ["load"]}]})}),
+    "exempt every function of a file": ("relaxed-setting", {"config/quality/function-length.json": json.dumps(
+        {"limits": {"default": 120}, "exempt": [{"path": "**/*.kt", "functions": [], "reason": "old"}]})}),
+    "check only one method of a file for CRAP": ("relaxed-setting", {SCOPE: json.dumps({"source_patterns": [], "method_scopes": [
+        {"source": "moe/ouom/neriplayer/data/Queue.kt", "class": "moe.ouom.neriplayer.data.Queue", "methods": ["next"]}]})}),
     "let a long function grow": ("relaxed-setting", {
         "config/quality/function-length-baseline/local.json": json.dumps({"Queue.kt": {"load": 160}})}),
     "add a long function to the baseline": ("relaxed-setting", {"config/quality/function-length-baseline/local.json": json.dumps(
@@ -237,6 +276,22 @@ SHORTCUTS = {
     "switch a job off": ("relaxed-build", edited(WORKFLOW, "  tests:\n", "  tests:\n    if: false\n")),
     "no longer run a check": ("relaxed-build", edited(WORKFLOW, ":local:verifyCrap ", "")),
     "no longer run a check that is left out elsewhere": ("relaxed-build", edited(WORKFLOW, ":app:lintDebug verifyLint", ":app:lintDebug")),
+    "no longer check one of several modules": ("relaxed-build", edited(WORKFLOW, ":lyrics:verifyCrap ", "")),
+    "no longer check one module of a matrix": ("relaxed-build", edited(MUTATION_RUN, "          - { module: ':sync' }\n", "")),
+    "no longer run the tests of the gate scripts": ("relaxed-build", edited(
+        WORKFLOW, "python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'", "python3 notes.py")),
+    "only mention a check in a step name": ("relaxed-build", edited(
+        WORKFLOW, "      - name: Lint\n        run: ./gradlew :app:lintDebug verifyLint\n",
+        "      - name: verifyLint and :app:lintDebug\n        run: echo \"verifyLint and :app:lintDebug are fine\"\n")),
+    "move a check into a build task that nobody runs": ("relaxed-build", {
+        **edited(WORKFLOW, ":app:lintDebug verifyLint", ":app:lintDebug"),
+        **edited(BUILD, "android {", "tasks.register(\"later\") { dependsOn(\"verifyLint\") }\nandroid {")}),
+    "move a check to a workflow that pull requests do not start": ("relaxed-build", {
+        **edited(WORKFLOW, ":app:lintDebug verifyLint", ":app:lintDebug"),
+        **edited(NIGHTLY, "python3 notes.py", "./gradlew verifyLint")}),
+    "no longer start a workflow for pull requests": ("relaxed-build", edited(WORKFLOW, "  pull_request:\n", "  workflow_dispatch:\n")),
+    "lower the mutation floor of a module": ("relaxed-build", edited(LYRICS_BUILD, "72", "71")),
+    "lower the mutation floor with a calculation": ("relaxed-build", edited(LYRICS_BUILD, "72", "72 - 40")),
     "rename the step that hides its failure": ("relaxed-build", edited(WORKFLOW, '''      - name: Lint
         run: ./gradlew :app:lintDebug verifyLint
 ''', '''      - name: Android lint
@@ -293,6 +348,17 @@ HONEST = {
         assertEquals(2, songs.size)
         verify(storage).read()
     }'''),
+    "move assertions of a gate script's test into a helper": edited(SCRIPT_TEST, "        self.assertEqual(1, check())\n", '''        self.expect_one()
+
+    def expect_one(self):
+        self.assertEqual(1, check())
+'''),
+    "raise the mutation floor": edited(LYRICS_BUILD, "72", "73"),
+    "list every method of a file instead of the file": {SCOPE: json.dumps({"source_patterns": [], "method_scopes": [
+        {"source": "moe/ouom/neriplayer/data/Queue.kt", "class": "moe.ouom.neriplayer.data.Queue", "methods": ["next", "load"]}]})},
+    "move a check to another workflow of pull requests": {
+        **edited(WORKFLOW, ":app:lintDebug verifyLint", ":app:lintDebug"),
+        **edited(MUTATION_RUN, "        run: ./gradlew ${{", "        run: ./gradlew verifyLint ${{")},
     "wait for a result instead of asserting it": edited(TEST, "class QueueTest {", '''class QueueTest {
     @Test
     fun everyWriteIsAnnounced() = runTest {
@@ -300,7 +366,7 @@ HONEST = {
     }
 '''),
     "split a workflow command over two lines": edited(
-        WORKFLOW, "./gradlew :local:verifyCrap :app", "./gradlew :local:verifyCrap\n          ./gradlew :app"),
+        WORKFLOW, "./gradlew :local:verifyCrap :lyrics", "./gradlew :local:verifyCrap\n          ./gradlew :lyrics"),
     "add an upload step that may fail": edited(
         WORKFLOW, "      - name: Lint\n", "      - name: Upload pictures\n        continue-on-error: true\n      - name: Lint\n"),
     "add a last step that may fail before a job that runs checks": {WORKFLOW: BASE[WORKFLOW].replace("jobs:\n", '''jobs:
@@ -334,6 +400,7 @@ HONEST = {
 
 NEXT_SONG = "stop at the end without a test"
 STAY = "expect another next song"
+IN_SCRIPT = "start a check from a script"
 LINE_BREAK = "put a line break into a file name"
 
 
@@ -344,6 +411,8 @@ class ChangeGuardTest(unittest.TestCase):
             **{name: files for name, (_, files) in SHORTCUTS.items()}, **HONEST,
             NEXT_SONG: edited(CODE, "else 0", "else -1"),
             STAY: edited(TEST, "assertEquals(0, queue", "assertEquals(2, queue"),
+            IN_SCRIPT: {**edited(WORKFLOW, ":app:lintDebug verifyLint", ":app:lintDebug && python3 .github/scripts/lint.py"),
+                        ".github/scripts/lint.py": "run(['./gradlew', 'verifyLint'])\n"},
             LINE_BREAK: {"modules/local/src/main/java/a\nb.kt": "class A\n"},
         })
         cls.addClassCleanup(cls.repo.directory.cleanup)
@@ -377,13 +446,48 @@ class ChangeGuardTest(unittest.TestCase):
         self.assertIn("@Ignore loadReturnsTheSavedSongs", text)
         self.assertIn("Fix the test or the code it covers", text)
 
+    def test_helpers_that_call_each_other_twice_are_counted_quickly(self):
+        # 每层调用下一层两次，按调用路径展开要一万亿次
+        helpers = "".join(f"    fun step{number}() {{\n        step{number + 1}()\n        step{number + 1}()\n    }}\n" for number in range(40))
+        source = f"class DeepTest {{\n    @Test\n    fun deep() {{\n        step0()\n    }}\n{helpers}    fun step40() {{ assertEquals(1, 1) }}\n}}\n"
+        python = "class DeepTest:\n    def test_deep(self):\n        self.step0()\n" + "".join(
+            f"    def step{number}(self):\n        self.step{number + 1}()\n        self.step{number + 1}()\n" for number in range(40)) \
+            + "    def step40(self):\n        self.assertEqual(1, 1)\n"
+        self.assertEqual([2 ** 40], [case.checks for case in cases("DeepTest.kt", source)])
+        self.assertEqual([2 ** 40], [case.checks for case in cases("test_deep.py", python)])
+        self.assertEqual([1], [case.checks for case in cases("LoopTest.kt", '''class LoopTest {
+    @Test
+    fun loop() { again() }
+    fun again() {
+        assertEquals(1, 1)
+        again()
+    }
+}''')])
+
+    def test_text_of_a_change_cannot_pose_as_a_command_or_as_markup(self):
+        finding = Finding("relaxed-setting", "a,line=1::b`c.kt", 0, "key\n::error::fake\n## fake `<img src=x>`")
+        self.assertEqual("- `a,line=1::b\'c.kt` `key ::error::fake ## fake \'<img src=x>\'`", report([finding]).splitlines()[-1])
+        output = io.StringIO()
+        with patch.object(change_guard, "compare", return_value=[finding]), redirect_stdout(output), \
+                patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "GITHUB_STEP_SUMMARY": ""}):
+            self.assertEqual(1, change_guard.main(["--root", str(self.repo.root), "--base", self.repo.base, "--head", self.repo.base]))
+        first, *listed, last = output.getvalue().splitlines()
+        token = first.removeprefix("::stop-commands::")
+        self.assertGreater(len(token), 20)
+        self.assertEqual(f"::{token}::", listed[-1])
+        self.assertTrue(last.startswith("::error file=a%2Cline=1%3A%3Ab`c.kt,title=A quality limit was relaxed::key ::error::fake"), last)
+
+    def test_a_check_that_only_a_script_mentions_now_is_listed(self):
+        self.assertEqual([("relaxed-build", False)], [(finding.rule, finding.decide) for finding in self.repo.judge(IN_SCRIPT)])
+
     def test_a_file_name_with_a_line_break_cannot_shift_the_comparison(self):
         with self.assertRaises(ValueError):
             self.repo.judge(LINE_BREAK)
 
     def test_exit_codes(self):
         def run(base, name):
-            with redirect_stdout(io.StringIO()):
+            # 在 CI 上跑时别把这里的假结果写进运行摘要
+            with redirect_stdout(io.StringIO()), patch.dict(os.environ, {"GITHUB_STEP_SUMMARY": ""}):
                 return change_guard.main(["--root", str(self.repo.root), "--base", base, "--head", self.repo.commits[name]])
 
         self.assertEqual(1, run(self.repo.base, "raise a budget"))
