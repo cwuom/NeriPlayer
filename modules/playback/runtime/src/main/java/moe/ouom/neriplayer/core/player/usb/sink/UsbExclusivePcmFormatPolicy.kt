@@ -38,7 +38,7 @@ internal fun nativeFormatWarningMessageResId(reason: String): Int? = when {
 }
 
 internal fun String.requiresSystemUsbOutput(): Boolean =
-    startsWith("channel_count_unsupported") || isUsbFormatMismatch()
+    startsWith("channel_count_unsupported") || startsWith("bit_depth_unsupported") || isUsbFormatMismatch()
 
 /**
  * 系统里没有这台 DAC 的输出时（例如关掉了 USB 音频转接，或只列出了别的 USB 设备），退回系统播放会从手机扬声器出声，

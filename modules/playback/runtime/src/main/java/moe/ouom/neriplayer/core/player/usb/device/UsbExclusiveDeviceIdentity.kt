@@ -26,6 +26,18 @@ internal fun matchesSelectedUsbHostKey(currentKey: String, selectedKey: String):
     return currentKey == normalized || currentKey == normalized.unnamedUsbDeviceKeyOrNull()
 }
 
+// 无名设备只能靠型号识别，同型号的未授权设备也会造成歧义
+internal fun <T> List<T>.hasAmbiguousUnnamedUsbHost(
+    selectedKey: String,
+    vendorId: (T) -> Int,
+    productId: (T) -> Int
+): Boolean {
+    val selection = parseUsbExclusiveDeviceKey(selectedKey) ?: return false
+    return selection.isUnnamed && count {
+        vendorId(it) == selection.vendorId && productId(it) == selection.productId
+    } > 1
+}
+
 internal fun UsbDevice.matchesUsbExclusiveDeviceKey(deviceKey: String): Boolean {
     if (deviceKey == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY) return true
     val selection = parseUsbExclusiveDeviceKey(deviceKey) ?: return false

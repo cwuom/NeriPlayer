@@ -297,7 +297,7 @@ class UsbExclusiveAudioSinkFallbackTest {
     fun `channel fallback never plays or writes without the selected system DAC`() {
         val other = usbOutput("Other")
         for (outputs in listOf(emptyArray<AudioDeviceInfo>(), arrayOf(other))) {
-            val sink = channelFallbackSink(outputs)
+            val sink = formatFallbackSink(outputs)
             val pcm = ByteBuffer.allocateDirect(4)
             sink.play()
             assertFalse(sink.handleBuffer(pcm, 0L, 1))
@@ -310,12 +310,35 @@ class UsbExclusiveAudioSinkFallbackTest {
     @Test
     fun `channel fallback keeps the selected DAC as the preferred output`() {
         val target = usbOutput("Target")
-        val sink = channelFallbackSink(arrayOf(target))
+        val sink = formatFallbackSink(arrayOf(target))
         val pcm = ByteBuffer.allocateDirect(4)
         `when`(fallbackSink.handleBuffer(pcm, 0L, 1)).thenReturn(true)
         sink.play()
         assertTrue(sink.handleBuffer(pcm, 0L, 1))
         verify(fallbackSink).setPreferredDevice(target)
+        verify(fallbackSink).play()
+    }
+
+    @Test
+    fun `unsupported 8 bit PCM only falls back to the selected system DAC`() {
+        val reason = "bit_depth_unsupported:requested=8 native=16,24,32"
+        val format = rawPcmFormat().buildUpon().setPcmEncoding(C.ENCODING_PCM_8BIT).build()
+        val pcm = ByteBuffer.allocateDirect(4)
+        for (outputs in listOf(emptyArray<AudioDeviceInfo>(), arrayOf(usbOutput("Other")))) {
+            val sink = formatFallbackSink(outputs, reason, format)
+            sink.play()
+            assertFalse(sink.handleBuffer(pcm, 0L, 1))
+            assertEquals("no_system_usb_output:$reason", UsbExclusiveAudioPathTracker.state.value.fallbackReason)
+            verify(fallbackSink, never()).configure(any(), eq(0), any())
+            verify(fallbackSink, never()).play()
+            verify(fallbackSink, never()).handleBuffer(pcm, 0L, 1)
+        }
+
+        val target = usbOutput("Target")
+        val sink = formatFallbackSink(arrayOf(target), reason, format)
+        sink.play()
+        verify(fallbackSink).setPreferredDevice(target)
+        verify(fallbackSink).configure(format, 0, null)
         verify(fallbackSink).play()
     }
 
@@ -325,7 +348,11 @@ class UsbExclusiveAudioSinkFallbackTest {
         `when`(it.productName).thenReturn(name)
     }
 
-    private fun channelFallbackSink(outputs: Array<AudioDeviceInfo>): UsbExclusiveAudioSink {
+    private fun formatFallbackSink(
+        outputs: Array<AudioDeviceInfo>,
+        reason: String = "channel_count_unsupported:input=1 supported=[2]",
+        format: Format = rawPcmFormat().buildUpon().setChannelCount(1).build()
+    ): UsbExclusiveAudioSink {
         PlayerManager.playerPreferences.updateOutput {
             it.copy(
                 usbExclusivePlaybackEnabled = true,
@@ -351,9 +378,9 @@ class UsbExclusiveAudioSinkFallbackTest {
         `when`(streaming.interfaceClass).thenReturn(UsbConstants.USB_CLASS_AUDIO)
         `when`(streaming.interfaceSubclass).thenReturn(2)
         `when`(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(outputs)
-        UsbExclusiveAudioPathTracker.forceSystemFallback("channel_count_unsupported:input=1 supported=[2]")
+        UsbExclusiveAudioPathTracker.forceSystemFallback(reason)
         return UsbExclusiveAudioSink(context, fallbackSink, observeSystemVolume = false).also {
-            it.configure(rawPcmFormat().buildUpon().setChannelCount(1).build(), 0, null)
+            it.configure(format, 0, null)
         }
     }
 

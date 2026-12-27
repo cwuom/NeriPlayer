@@ -1026,7 +1026,7 @@ void verifiesStereoDownmixForAndroidLayouts() {
         { 4, { 1, 0, surround, 0 }, { 0, 1, 0, surround } },
         { 5, { 1, 0, surround, surround, 0 }, { 0, 1, surround, 0, surround } },
         { 6, { 1, 0, surround, 0, surround, 0 }, { 0, 1, surround, 0, 0, surround } },
-        { 7, { 1, 0, surround, 0, surround, 0, surround }, { 0, 1, surround, 0, 0, surround, surround } },
+        { 7, { 1, 0, surround, 0, surround, surround, 0 }, { 0, 1, surround, 0, surround, 0, surround } },
         { 8, { 1, 0, surround, 0, surround, 0, surround, 0 }, { 0, 1, surround, 0, 0, surround, 0, surround } }
     };
     neri::usb::PcmPipeline pipeline;

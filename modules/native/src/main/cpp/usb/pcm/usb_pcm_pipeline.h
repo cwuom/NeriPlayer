@@ -137,13 +137,15 @@ private:
     void endBackpressureLocked(int64_t nowUs);
     size_t writeRingLocked(const uint8_t* input, size_t bytes);
     size_t readRingLocked(uint8_t* output, size_t bytes);
-    void applyGain(uint8_t* output, size_t bytes);
-    void retargetGainRamps();
+    void applyReplayGainLocked(uint8_t* output, size_t bytes, float target);
+    void limitResumeGainLocked(float target);
+    void applyGain(uint8_t* output, size_t bytes, float target);
+    void retargetGainRamps(float target);
     [[nodiscard]] bool gainRampsAtUnity(float applied) const;
     void advanceBalanceRamp();
-    void scaleFrame(uint8_t* frame, float applied) const;
+    void scaleFrame(uint8_t* frame, float applied, ChannelBalanceGains balance) const;
     [[nodiscard]] ChannelBalanceGains balanceTargetForOutput() const;
-    bool applyBitPerfectGain(uint8_t* output, size_t bytes);
+    bool applyBitPerfectGain(uint8_t* output, size_t bytes, float target);
     void fadeOutTrailingFrames(uint8_t* output, size_t bytes) const;
     void markSilentOutputLocked();
     void updateOutputSignalStatsLocked(const uint8_t* output, size_t bytes);
@@ -191,6 +193,7 @@ private:
     std::atomic<float> targetGain_ { 1.0f };
     std::atomic<float> appliedGain_ { 1.0f };
     std::atomic<bool> bitPerfect_ { false };
+    float gainBeforeResume_ = 1.0f;
     float gainRampTarget_ = 1.0f;
     int gainRampFramesRemaining_ = 0;
     std::atomic<float> channelBalance_ { 0.0f };
