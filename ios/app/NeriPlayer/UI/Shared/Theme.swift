@@ -107,6 +107,9 @@ enum AppearanceChoice: String, CaseIterable, Identifiable {
 }
 
 extension UIApplication {
+    /// 收起键盘。输入法里没选完的字会先落进输入框，要改输入框的话放在这之后
+    func hideKeyboard() { sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil) }
+
     var windowScenes: [UIWindowScene] { connectedScenes.compactMap { $0 as? UIWindowScene } }
 }
 
@@ -179,6 +182,8 @@ struct MosaicCover: View {
                 HStack(spacing: 0) { piece(0, half); piece(1, half) }
                 HStack(spacing: 0) { piece(2, half); piece(3, half) }
             }
+            // 先拼成一张再裁圆角。不加的话系统给每一格各套一层遮罩，一页封面画一帧要多画两百多遍
+            .compositingGroup()
             .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
         } else {

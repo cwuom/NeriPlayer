@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import moe.ouom.neriplayer.ui.screen.local.LocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.mod.source.LocalModPlaylistOpener
+import moe.ouom.neriplayer.ui.screen.podcast.LocalPodcastOpener
 
 /**
  * 媒体库的分页。点开条目前先停在它那一页：平台和收藏页共用回调，宿主按选中的标签分辨来源，返回时也回到这一页。
@@ -27,12 +28,14 @@ internal fun LibraryPager(
 ) {
     val browser = LocalLocalLibraryBrowser.current
     val openModPlaylist = LocalModPlaylistOpener.current
+    val podcasts = LocalPodcastOpener.current
     HorizontalPager(pagerState, modifier.fillMaxSize()) { page ->
         val currentStay by rememberUpdatedState { tabOrder.stay(page, pagerState, onTabChange) }
         val stay = remember { { currentStay() } }
         CompositionLocalProvider(
             LocalLocalLibraryBrowser provides remember(browser) { browser?.after(stay) },
-            LocalModPlaylistOpener provides remember(openModPlaylist) { openModPlaylist?.let { open -> { stay(); open(it) } } }
+            LocalModPlaylistOpener provides remember(openModPlaylist) { openModPlaylist?.let { open -> { stay(); open(it) } } },
+            LocalPodcastOpener provides remember(podcasts) { podcasts?.after(stay) }
         ) {
             content(tabOrder.tabs[page], stay)
         }

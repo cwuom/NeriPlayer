@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.os.Build
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -28,6 +29,7 @@ import moe.ouom.neriplayer.ui.screen.tab.home.HomeContinueDiagnostics
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeUsageSnapshot
 import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeHeldByMods
 import moe.ouom.neriplayer.ui.screen.tab.home.rememberHomeUsageSnapshot
+import moe.ouom.neriplayer.ui.region.rememberLocalOnlySetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.home.isSettingsHomeStartAvailable
 
 /**
@@ -74,6 +76,7 @@ internal class NeriAppPreferences(
     showHomeTrendingCard: State<Boolean>,
     showHomeRadarCard: State<Boolean>,
     showHomeRecommendedCard: State<Boolean>,
+    homePodcastCardEnabled: State<Boolean>,
     homeBilibiliCardEnabled: State<Boolean>,
     internationalizationEnabled: State<Boolean?>,
     internationalHomeLayout: State<InternationalHomeLayout?>,
@@ -117,6 +120,7 @@ internal class NeriAppPreferences(
     val showHomeTrendingCard by showHomeTrendingCard
     val showHomeRadarCard by showHomeRadarCard
     val showHomeRecommendedCard by showHomeRecommendedCard
+    val homePodcastCardEnabled by homePodcastCardEnabled
     val homeBilibiliCardEnabled by homeBilibiliCardEnabled
     val internationalizationEnabled by internationalizationEnabled
     val internationalHomeLayout by internationalHomeLayout
@@ -129,6 +133,8 @@ internal class NeriAppPreferences(
         get() = isAdvancedGlassBackendSupported(Build.VERSION.SDK_INT) && advancedBlurEnabled
     val hasCustomBackground: Boolean
         get() = backgroundImageUri != null
+    val showHomePodcastCard: Boolean
+        get() = homePodcastCardEnabled && internationalizationEnabled == false
     val showHomeBilibiliCard: Boolean
         get() = homeBilibiliCardEnabled && internationalizationEnabled == false
 
@@ -208,6 +214,7 @@ internal fun rememberNeriAppPreferences(
     val showHomeTrendingCard = repo.homeCardTrendingFlow.collectAsStateWithLifecycle(initialValue = true)
     val showHomeRadarCard = repo.homeCardRadarFlow.collectAsStateWithLifecycle(initialValue = true)
     val showHomeRecommendedCard = repo.homeCardRecommendedFlow.collectAsStateWithLifecycle(initialValue = true)
+    val homePodcastCardEnabled = repo.homeCardPodcastFlow.collectAsStateWithLifecycle(initialValue = true)
     val homeBilibiliCardEnabled = repo.homeCardBilibiliFlow.collectAsStateWithLifecycle(initialValue = true)
     val internationalizationEnabled: State<Boolean?> = repo.internationalizationEnabledFlow.collectAsStateWithLifecycle(initialValue = null)
     val internationalHomeLayout: State<InternationalHomeLayout?> = repo.internationalHomeLayoutFlow.collectAsStateWithLifecycle(
@@ -261,6 +268,7 @@ internal fun rememberNeriAppPreferences(
             showHomeTrendingCard = showHomeTrendingCard,
             showHomeRadarCard = showHomeRadarCard,
             showHomeRecommendedCard = showHomeRecommendedCard,
+            homePodcastCardEnabled = homePodcastCardEnabled,
             homeBilibiliCardEnabled = homeBilibiliCardEnabled,
             internationalizationEnabled = internationalizationEnabled,
             internationalHomeLayout = internationalHomeLayout,
@@ -274,12 +282,21 @@ internal fun rememberNeriAppPreferences(
 }
 
 /** 首页卡片与最近使用决定首页标签是否可用；[available] 为 null 表示设置或使用记录仍在读取 */
+@Immutable
 internal data class AppHomeAvailability(
     val usageSnapshot: HomeUsageSnapshot,
     val hasRecentUsage: Boolean,
     val available: Boolean?,
-    val showHomeTab: Boolean
-)
+    val showHomeTab: Boolean,
+    /** 只听本地音乐时首页和探索都不显示 */
+    val showExploreTab: Boolean = true
+) {
+    /** 标签收起后这一页还留在后面，按断网处理，推荐就不会接着加载 */
+    fun homeOffline(offlineMode: Boolean): Boolean = offlineMode || !showHomeTab
+
+    /** 和首页一样，收起后留在后面的搜索框不能又自己搜起来 */
+    fun exploreOffline(offlineMode: Boolean): Boolean = offlineMode || !showExploreTab
+}
 
 @Composable
 internal fun rememberAppHomeAvailability(
@@ -301,17 +318,25 @@ internal fun rememberAppHomeAvailability(
         showRecommended = prefs.showHomeRecommendedCard,
         showContinue = prefs.showHomeContinueCard,
         hasRecentUsage = homeHasRecentUsage,
-        showBilibili = prefs.showHomeBilibiliCard
+        showBilibili = prefs.showHomeBilibiliCard,
+        showPodcast = prefs.showHomePodcastCard
     )
     val nativeAvailable = startupHomeAvailability(
         internationalizationEnabled, activeInternationalLayout,
         homeHasRecentUsage.takeIf { homeUsageSnapshot.isLoaded }, domesticHomeAvailable
     )
-    val homeAvailable = if (nativeAvailable == false) rememberHomeHeldByMods() else nativeAvailable
+    val localOnly = rememberLocalOnlySetting()
+    val homeAvailable = when {
+        // 收起首页以后也不用再问模组有没有首页内容，那一问可能会联网
+        localOnly -> false
+        nativeAvailable == false -> rememberHomeHeldByMods()
+        else -> nativeAvailable
+    }
     return AppHomeAvailability(
         usageSnapshot = homeUsageSnapshot,
         hasRecentUsage = homeHasRecentUsage,
         available = homeAvailable,
-        showHomeTab = homeAvailable != false
+        showHomeTab = homeAvailable != false,
+        showExploreTab = !localOnly
     )
 }

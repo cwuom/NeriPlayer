@@ -68,6 +68,9 @@
     <string name="settings_home_trending_visible">Mục Thịnh hành và BXH</string>
     <string name="settings_home_radar_visible">Mục Radar</string>
     <string name="settings_home_recommended_visible">Mục danh sách đề xuất</string>
+    <string name="settings_home_podcast_order">Mục con Podcast NetEase</string>
+    <string name="settings_home_podcast_order_desc">Thể loại, podcast đề xuất và phổ biến</string>
+    <string name="settings_home_podcast_visible">Mục podcast NetEase</string>
     <string name="settings_home_sub_section_expand">Mở mục con %1$s</string>
     <string name="settings_home_sub_section_collapse">Thu gọn mục con %1$s</string>
     <string name="settings_personalization_playback_controls_section">Điều khiển Đang phát</string>
@@ -117,6 +120,8 @@
     <string name="settings_playback_loudness_offset_local">Cục bộ và Subsonic</string>
     <string name="settings_playback_high_resolution_output">Đầu ra độ phân giải cao 32-bit</string>
     <string name="settings_playback_high_resolution_output_desc">Độ chính xác cao hơn khi không dùng hiệu ứng. Cần khởi động lại.</string>
+    <string name="settings_compatible_playback">Phát tương thích</string>
+    <string name="settings_compatible_playback_desc">Giải mã các định dạng phổ biến ngay trong ứng dụng thay vì dùng bộ giải mã của điện thoại. Hãy thử khi không có tiếng. Có thể tốn pin hơn một chút.</string>
     <string name="settings_playback_volume_balance">Cân bằng kênh</string>
     <string name="settings_playback_volume_balance_desc">Chỉnh cân bằng kênh trái và phải</string>
     <string name="settings_playback_volume_balance_center">Hiện tại: giữa</string>

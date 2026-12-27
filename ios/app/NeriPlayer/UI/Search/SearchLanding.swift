@@ -19,7 +19,7 @@ struct SearchLanding: View {
             if !hot.isEmpty { trending }
             VStack(alignment: .leading, spacing: 12) {
                 // 列表行里的 NavigationLink 会被系统加上箭头并挤到标题旁边
-                SectionTitle("分类") { Button("全部") { router.open(.categories) }.buttonStyle(.borderless) }
+                SectionTitle("分类") { Button("查看全部") { router.open(.categories) }.buttonStyle(.borderless) }
                 CategoryGrid(categories: MusicCategory.featured).padding(.horizontal, 20)
             }
             .padding(.bottom, 24)
@@ -188,6 +188,7 @@ struct CategoryPage: View {
         ScrollView {
             PagedContent(id: category.name, zoom: zoom) { page, _ in try await app.core.browse(category: category.name, page: page) }
         }
+        .buildsRowMenusAtRest()
         .navigationTitle(Text(category.title))
     }
 }

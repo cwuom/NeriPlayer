@@ -110,6 +110,8 @@
     <string name="player_playback_invalid_url">El enlace caducó. Inicia sesión o cambia la calidad.</string>
     <string name="player_playback_network_error">No se puede conectar. Revisa tu red y reinténtalo.</string>
     <string name="player_playback_waiting_for_network">Sin conexión. Se reanudará al reconectar.</string>
+    <string name="player_playback_waiting_for_storage">Se desconectó el almacenamiento. Se reanudará si lo vuelves a conectar en 30 minutos.</string>
+    <string name="player_playback_local_file_unavailable">No se puede abrir el archivo de esta canción. Quizá se movió o eliminó, o el almacenamiento está desconectado.</string>
     <string name="player_playback_failed_with_code">Error de reproducción: %1$s</string>
     <string name="player_playback_login_required">Inicia sesión para reproducir esta canción.</string>
     <string name="player_netease_preview_only">Solo hay una muestra en esta plataforma</string>
@@ -187,4 +189,10 @@
     <string name="dlna_device_options">Abrir opciones del dispositivo</string>
     <string name="dlna_remove_manual_device">Quitar dispositivo manual</string>
     <string name="player_queue_refused_by_mod">Un mod rechazó todas las canciones de la cola</string>
+    <string name="no_sound_title">¿No se oye nada?</string>
+    <string name="no_sound_offer">Es posible que este dispositivo tenga un problema con la decodificación de audio del sistema. Puedes probar la reproducción compatible, que decodifica las canciones en la app y puede gastar un poco más de batería.</string>
+    <string name="no_sound_try">Probar reproducción compatible</string>
+    <string name="no_sound_already_on">La reproducción compatible está activada. Si sigue sin oírse nada, comprueba el volumen multimedia y el dispositivo de salida, o prueba con otra canción.</string>
+    <string name="no_sound_turn_off">Desactivar reproducción compatible</string>
+    <string name="no_sound_no_effect">La reproducción compatible no cambia nada en lo que suena ahora. Comprueba el volumen multimedia y el dispositivo de salida.</string>
 </resources>

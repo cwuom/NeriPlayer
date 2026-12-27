@@ -110,6 +110,8 @@
     <string name="player_playback_invalid_url">Link abgelaufen. Neu anmelden oder Audioqualität ändern.</string>
     <string name="player_playback_network_error">Keine Verbindung. Prüf dein Netz und versuch es erneut.</string>
     <string name="player_playback_waiting_for_network">Du bist offline. Die Wiedergabe läuft bei Verbindung weiter.</string>
+    <string name="player_playback_waiting_for_storage">Der Speicher wurde getrennt. Die Wiedergabe läuft weiter, wenn du ihn innerhalb von 30 Minuten wieder verbindest.</string>
+    <string name="player_playback_local_file_unavailable">Die Datei dieses Titels lässt sich nicht öffnen. Vielleicht wurde sie verschoben oder gelöscht, oder der Speicher ist getrennt.</string>
     <string name="player_playback_failed_with_code">Wiedergabe fehlgeschlagen: %1$s</string>
     <string name="player_playback_login_required">Zum Abspielen dieses Songs anmelden.</string>
     <string name="player_netease_preview_only">Auf dieser Plattform nur eine Hörprobe</string>
@@ -187,4 +189,10 @@
     <string name="dlna_device_options">Geräteoptionen öffnen</string>
     <string name="dlna_remove_manual_device">Manuelles Gerät entfernen</string>
     <string name="player_queue_refused_by_mod">Eine Mod hat jeden Song in der Warteschlange abgelehnt</string>
+    <string name="no_sound_title">Kein Ton?</string>
+    <string name="no_sound_offer">Auf diesem Gerät gibt es möglicherweise ein Problem mit der Audiodekodierung des Systems. Du kannst die kompatible Wiedergabe ausprobieren: Die App dekodiert die Titel dann selbst, was etwas mehr Akku verbrauchen kann.</string>
+    <string name="no_sound_try">Kompatible Wiedergabe testen</string>
+    <string name="no_sound_already_on">Die kompatible Wiedergabe ist aktiv. Wenn weiterhin kein Ton zu hören ist, prüfe die Medienlautstärke und das Ausgabegerät oder versuche einen anderen Titel.</string>
+    <string name="no_sound_turn_off">Kompatible Wiedergabe ausschalten</string>
+    <string name="no_sound_no_effect">Die kompatible Wiedergabe ändert an der aktuellen Wiedergabe nichts. Prüfe die Medienlautstärke und das Ausgabegerät.</string>
 </resources>

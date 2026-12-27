@@ -59,7 +59,7 @@ The content keeps 16 from both sides of the screen, like the lists of the app. T
 
 A page can be opened without a button: **Settings → Mods**, your mod, then **Pages** lists all of them.
 
-[listening-page.js](./examples/listening-page.js) is a complete example. It remembers what was played and shows how long and whom you listened to.
+[listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/listening-page.js) is a complete example. It remembers what was played and shows how long and whom you listened to.
 
 ## 2. Blocks
 
@@ -310,6 +310,8 @@ neri.ui.tab({ id: 'new', place: 'explore', page: 'feed', title: 'New', params: {
 ```
 
 Tabs line up with the music sources of mods. The user can drag them to another place and hide the whole section in Settings. A tab that is not selected does not load and costs nothing.
+
+The TV and car interfaces do not draw pages of mods, so their library has no such tabs. When your source has `playlists`, its playlists are listed there all the same.
 
 When your mod has a source, the app already draws a page for it. To draw it yourself, write `source: true`:
 

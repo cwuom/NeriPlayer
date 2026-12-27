@@ -39,7 +39,7 @@ internal class YouTubeAccount(
     suspend fun restore(text: String?) = lock.withLock { adopt(text?.let(YouTubeLogin::read)) }
 
     /** 向平台确认有效并取回昵称和头像，之后才换成这一份 */
-    suspend fun signIn(candidate: YouTubeLogin): Pair<String, String?> {
+    suspend fun signIn(candidate: YouTubeLogin, confirm: () -> Unit = {}): Pair<String, String?> {
         if (!candidate.hasAccount) throw NeriException(ErrorKind.BAD_CREDENTIALS, "no youtube login cookie")
         val confirmed = confirm(candidate) ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "youtube did not accept the login")
         // 昵称拿不到不影响使用，登录本身已经确认过了
@@ -51,6 +51,7 @@ internal class YouTubeAccount(
             null
         }
         lock.withLock {
+            confirm()
             adopt(confirmed)
             save(confirmed.save())
         }

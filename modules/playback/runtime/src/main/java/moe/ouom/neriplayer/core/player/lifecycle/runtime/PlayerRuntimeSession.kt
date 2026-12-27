@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackSoundPo
 import moe.ouom.neriplayer.core.player.audio.output.PlayerManagerPlaybackTransportPort
 import moe.ouom.neriplayer.core.player.audio.route.AudioDeviceRouteOwner
 import moe.ouom.neriplayer.core.player.audio.route.PlayerManagerAudioDeviceRoutePort
+import moe.ouom.neriplayer.core.player.hold.PlaybackStorageMonitor
 import moe.ouom.neriplayer.core.player.persistence.stats.AppPlaybackStatsPendingWrites
 import moe.ouom.neriplayer.core.player.playback.AppPlaybackStatsWritePort
 import moe.ouom.neriplayer.core.player.runtime.quality.PlaybackQualityOwner
@@ -73,6 +74,7 @@ internal class PlayerRuntimeSession(
         private set
     var systemMixedPlaybackGuard: SystemMixedPlaybackGuard? = null
         private set
+    private var storageMonitor: PlaybackStorageMonitor? = null
     var playbackTransportOwner = PlaybackTransportOwner(
         mainScope, PlayerManagerPlaybackTransportPort, SystemClock::elapsedRealtime
     )
@@ -152,6 +154,16 @@ internal class PlayerRuntimeSession(
     fun stopSystemMixedPlaybackGuard() {
         systemMixedPlaybackGuard?.stop()
         systemMixedPlaybackGuard = null
+    }
+
+    fun startStorageMonitor(monitor: PlaybackStorageMonitor) {
+        storageMonitor?.stop()
+        storageMonitor = monitor.also(PlaybackStorageMonitor::start)
+    }
+
+    fun stopStorageMonitor() {
+        storageMonitor?.stop()
+        storageMonitor = null
     }
 
     fun releaseScopes() {

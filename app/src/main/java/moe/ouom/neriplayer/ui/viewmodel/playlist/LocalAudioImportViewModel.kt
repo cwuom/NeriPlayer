@@ -15,9 +15,11 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -61,13 +63,17 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
         const val TAG = "LocalAudioImportVM"
         const val HYDRATION_BATCH_SIZE = 32
         const val HYDRATION_PARALLELISM = 8
+        const val METADATA_WAIT_MS = 120_000L
     }
 
     private val app = application
     private val repo by lazy(playlistRepository)
 
-    private val _previewState = MutableStateFlow(LocalScanPreviewState())
-    val previewState: StateFlow<LocalScanPreviewState> = _previewState
+    val previewState: StateFlow<LocalScanPreviewState>
+        field = MutableStateFlow(LocalScanPreviewState())
+
+    val importingDevice: StateFlow<Boolean>
+        field = MutableStateFlow(false)
 
     private var scanJob: Job? = null
     private var hydrationJob: Job? = null
@@ -98,7 +104,7 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
         completedScan = null
         val sessionId = scanSessionId
         val startedAt = SystemClock.elapsedRealtime()
-        _previewState.value = LocalScanPreviewState(visible = true, isScanning = true)
+        previewState.value = LocalScanPreviewState(visible = true, isScanning = true)
         NPLogger.d(TAG, "start scan session=$sessionId")
         scanJob = viewModelScope.launch {
             try {
@@ -114,7 +120,7 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
                 onResult(result)
             } finally {
                 if (scanSessionId == sessionId) {
-                    _previewState.value = _previewState.value.copy(isScanning = false)
+                    previewState.value = previewState.value.copy(isScanning = false)
                 }
             }
         }
@@ -122,7 +128,7 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
 
     private fun publishScanProgress(sessionId: Long, progress: LocalAudioScanProgress) {
         if (scanSessionId != sessionId) return
-        _previewState.value = _previewState.value.copy(scanProgress = progress)
+        previewState.value = previewState.value.copy(scanProgress = progress)
     }
 
     private suspend fun showScanResult(
@@ -133,7 +139,7 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
     ) {
         completedScan = CompletedLibraryScan(folderUri, result.songs)
         libraryRefresh()?.onScanCompleted(folderUri, result.songs)
-        val options = _previewState.value
+        val options = previewState.value
         val playlists = repo.playlists.value.toList()
         val progress = LocalAudioScanProgress(
             scanId = options.scanProgress.scanId,
@@ -160,7 +166,7 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
         }
         if (scanSessionId != sessionId) return
         // 歌词、翻译和罗马字在播放或编辑时按需读取, 不阻塞扫描结果
-        _previewState.value = prepared
+        previewState.value = prepared
         if (result.metadataDeferred) hydratePreviewMetadata(sessionId, prepared.songs)
     }
 
@@ -176,27 +182,27 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
     fun clearPreview() {
         cancelScan()
         completedScan = null
-        _previewState.value = LocalScanPreviewState()
+        previewState.value = LocalScanPreviewState()
     }
 
     fun updateQuery(query: String) {
-        _previewState.value = _previewState.value.copy(query = query)
+        previewState.value = previewState.value.copy(query = query)
     }
 
     fun updateSelection(selectedKeys: Set<String>) {
-        _previewState.value = _previewState.value.copy(selectedKeys = selectedKeys)
+        previewState.value = previewState.value.copy(selectedKeys = selectedKeys)
     }
 
     fun updateMetadataOnly(metadataOnly: Boolean) {
-        updateFilter(_previewState.value.copy(metadataOnly = metadataOnly))
+        updateFilter(previewState.value.copy(metadataOnly = metadataOnly))
     }
 
     fun updateHideExistingSongs(hide: Boolean) {
-        updateFilter(_previewState.value.copy(hideExistingLocalPlaylistSongs = hide))
+        updateFilter(previewState.value.copy(hideExistingLocalPlaylistSongs = hide))
     }
 
     fun updateHideDuplicateSongs(hide: Boolean) {
-        updateFilter(_previewState.value.copy(hideDuplicateMetadataSongs = hide))
+        updateFilter(previewState.value.copy(hideDuplicateMetadataSongs = hide))
     }
 
     /** 被筛选藏起来的歌曲要同时取消勾选，否则会在用户看不见的情况下被导入 */
@@ -209,7 +215,7 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
             duplicateMetadataKeys = filtered.duplicateMetadataKeys,
             hasMeaningfulMetadata = ::hasMeaningfulMetadata
         )
-        _previewState.value = filtered.copy(selectedKeys = filtered.selectedKeys - hiddenKeys)
+        previewState.value = filtered.copy(selectedKeys = filtered.selectedKeys - hiddenKeys)
     }
 
     private fun hydratePreviewMetadata(sessionId: Long, songs: List<SongItem>) {
@@ -237,10 +243,10 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
                         }.awaitAll()
                     }
                     if (!isActive || scanSessionId != sessionId) return@launch
-                    _previewState.value = applyHydratedSongsToScanPreview(
-                        state = _previewState.value,
+                    previewState.value = applyHydratedSongsToScanPreview(
+                        state = previewState.value,
                         hydratedSongs = hydrated,
-                        progress = _previewState.value.scanProgress,
+                        progress = previewState.value.scanProgress,
                         targetKeys = batch.map(SongItem::stableKey),
                         hasMeaningfulMetadata = ::hasMeaningfulMetadata
                     )
@@ -263,6 +269,37 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
             val added = scan?.let { libraryRefresh()?.importScan(it.folderUri, it.songs, songs, import) } ?: import()
             LocalAudioImportUiResult(added.addedCount, failedCount = 0, addedSongs = added.addedSongs)
         }
+    }
+
+    /**
+     * 扫描整台设备并把找到的歌全部导入，中途离开页面也会做完
+     *
+     * 没有歌可以导入时只调用 [onScanned]
+     */
+    fun importDevice(onScanned: (LocalAudioImportResult) -> Unit, onImported: (LocalAudioImportUiResult) -> Unit) {
+        if (importingDevice.value) return
+        importingDevice.value = true
+        scan(folderUri = null) { result ->
+            onScanned(result)
+            if (result.completed && result.songs.isNotEmpty()) importScanned(result.songs, onImported) else finishDeviceImport()
+        }
+        scanJob?.invokeOnCompletion { cause -> if (cause != null) importingDevice.value = false }
+    }
+
+    private fun importScanned(found: List<SongItem>, onImported: (LocalAudioImportUiResult) -> Unit) {
+        viewModelScope.launch {
+            // 歌名、歌手在扫描之后才补齐，等补完再写进本地库
+            withTimeoutOrNull(METADATA_WAIT_MS) { previewState.first { it.metadataPendingKeys.isEmpty() } }
+            importSongs(previewState.value.songs.ifEmpty { found }) { imported ->
+                onImported(imported)
+                finishDeviceImport()
+            }
+        }
+    }
+
+    private fun finishDeviceImport() {
+        clearPreview()
+        importingDevice.value = false
     }
 
     fun createPlaylist(name: String, songs: List<SongItem>, onResult: (LocalAudioImportUiResult) -> Unit) {
@@ -300,7 +337,7 @@ class LocalAudioImportViewModel @JvmOverloads constructor(
     private fun needsMetadataHydration(song: SongItem): Boolean = shouldHydrateLocalScanMetadata(
         song = song,
         unknownArtist = app.getString(CoreCommonR.string.music_unknown_artist),
-        identityPending = song.stableKey() in _previewState.value.metadataPendingKeys
+        identityPending = song.stableKey() in previewState.value.metadataPendingKeys
     )
 }
 

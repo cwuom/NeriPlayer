@@ -102,7 +102,7 @@ internal fun rememberSettingsDetailPages(
     val message = remember(context) { SettingsMessages { AppFeedback.show(context = context, message = it) } }
     val downloadDirectory = rememberDownloadDirectorySettingsController(
         downloadDirectoryUri = bindings.state.other.storage.downloadDirectoryUri,
-        onDownloadDirectoryUriChange = bindings.storageActions.onDownloadDirectoryUriChange,
+        saveDownloadDirectory = bindings.storageActions.saveDownloadDirectory,
         onInlineMessageChange = message::showDialog,
         onShowMessage = message.show
     )

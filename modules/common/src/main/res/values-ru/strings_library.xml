@@ -34,7 +34,7 @@
     <string name="library_favorite_source_artist">Исполнитель</string>
     <string name="library_local_artist_empty">Локальных исполнителей нет</string>
     <string name="library_local_artist_hint">Добавьте музыку в «Папки»: появятся исполнители</string>
-    <string name="library_local_playlist_search_hint">Поиск плейлистов и треков</string>
+    <string name="library_local_playlist_search_hint">Поиск плейлистов, треков и текстов</string>
     <string name="library_local_artist_search_hint">Поиск исполнителей и треков</string>
     <string name="library_local_search_empty">Локальных совпадений нет</string>
     <string name="library_local_search_empty_hint">Введите название плейлиста, трека или имя исполнителя</string>

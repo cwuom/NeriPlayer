@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.operation
 
 import android.content.Context
-import android.content.Intent
 import androidx.compose.runtime.MutableState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -13,6 +12,7 @@ import kotlinx.coroutines.withContext
 import androidx.core.net.toUri
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.storage.root.DownloadDirectoryGrants
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.DOWNLOAD_DIRECTORY_PREFLIGHT_TIMEOUT_MS
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.directoryProbeTimeoutFailure
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.runDownloadDirectoryPreflight
@@ -33,8 +33,7 @@ internal class AndroidDownloadDirectorySelectionGateway(
 ) : DownloadDirectorySelectionGateway {
     override suspend fun persistGrant(targetUri: String, onPersisted: () -> Unit) {
         withContext(Dispatchers.IO) {
-            val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-            context.contentResolver.takePersistableUriPermission(targetUri.toUri(), flags)
+            DownloadDirectoryGrants.take(context, targetUri.toUri())
             onPersisted()
         }
     }

@@ -34,6 +34,9 @@
     static <fields>;
 }
 
+# 日志和界面只记异常类型，混淆后用户发来的日志和截图就看不出是哪种失败
+-keepnames class moe.ouom.neriplayer.** extends java.lang.Throwable
+
 # WorkManager 会把 worker 类名落库，类名不能被改
 -keepnames class * extends androidx.work.ListenableWorker
 -keepclassmembers class * extends androidx.work.ListenableWorker {

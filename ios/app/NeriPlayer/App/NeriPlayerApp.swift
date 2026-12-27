@@ -7,6 +7,7 @@ struct NeriPlayerApp: App {
     @Environment(\.scenePhase) private var scenePhase
 
     init() {
+        AppLog.surviveCoreErrors()
         LaunchGuard.begin()
         if !LaunchGuard.isSafeMode { Router.shared.tab = AppModel.shared.settings.look.startPage.tab }
     }

@@ -5,6 +5,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRiskControlException
 import moe.ouom.neriplayer.platform.netease.api.client.isNeteaseRiskControlCode
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseArtistSummaries
 import moe.ouom.neriplayer.common.collections.mergeDistinctBy
@@ -26,7 +27,7 @@ internal class ApiCodeException(val code: Int) : IllegalStateException("api_code
 internal fun <T> homeNeteaseFailureSection(error: Throwable, hasLogin: Boolean): HomeSectionState<T> =
     HomeSectionState(
         error = buildHomeErrorText(error),
-        hidden = !hasLogin && error is ApiCodeException && isNeteaseRiskControlCode(error.code)
+        hidden = !hasLogin && (error is NeteaseRiskControlException || error is ApiCodeException && isNeteaseRiskControlCode(error.code))
     )
 
 enum class NeteaseHomeSongSource(

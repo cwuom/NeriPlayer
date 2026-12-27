@@ -7,7 +7,6 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
-import android.os.SystemClock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -16,21 +15,14 @@ import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManagerPersistenceWiring
-import moe.ouom.neriplayer.core.player.currentPositionMsOr
+import moe.ouom.neriplayer.core.player.hold.HeldPlayback
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
-import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.policy.network.PLAYBACK_NETWORK_RESUME_WINDOW_MS
 import moe.ouom.neriplayer.core.player.policy.network.PlaybackNetworkResumeRequest
 import moe.ouom.neriplayer.core.player.policy.network.shouldHoldPlaybackForNetwork
-import moe.ouom.neriplayer.core.player.policy.network.shouldResumePlaybackAfterNetworkRestored
-import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
-import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
-import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
-import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.traffic.hasConfirmedInternetAccess
 
 private const val TAG = "NERI-NetworkResume"
@@ -147,10 +139,8 @@ internal class PlaybackNetworkResumeController(
 internal class PlaybackNetworkResume(
     private val engine: PlayerEngineHandles,
     private val nowPlaying: NowPlayingStateOwner,
-    private val playbackStatus: PlaybackStatusOwner,
-    private val playbackResume: PlaybackResumeOwner,
-    private val playbackAttempt: PlaybackAttemptOwner,
     private val currentMedia: CurrentPlaybackMediaOwner,
+    private val held: HeldPlayback,
     private val monitor: PlaybackNetworkResumeOwner,
     private val port: PlaybackNetworkResumePort
 ) {
@@ -160,67 +150,26 @@ internal class PlaybackNetworkResume(
     internal fun holdPlaybackForNetworkIfOffline(reason: String): Boolean {
         val song = nowPlaying.currentSong.value ?: return false
         val requiresNetwork = !port.isLocalSong(song) && mediaUrlRequiresNetwork(currentMedia.mediaUrl.value)
-        if (!shouldHoldPlaybackForNetwork(playbackResume.resumeRequested, isPlaybackNetworkUsable(engine.application), requiresNetwork)) {
+        if (!shouldHoldPlaybackForNetwork(held.playbackRequested, isPlaybackNetworkUsable(engine.application), requiresNetwork)) {
             return false
         }
-        // 强制停止后播放器不再保留进度，恢复时显式从这里继续，不依赖"保留上次进度"设置
-        // 切歌解析途中播放器里还是上一首，要用这次加载请求的位置
-        val positionMs = if (playbackAttempt.isPendingMediaLoadActive()) {
-            playbackAttempt.pendingMediaLoadPositionMs
-        } else {
-            engine.player.currentPositionMsOr(playbackStatus.positionMs.value)
-        }.coerceAtLeast(0L)
-        port.pauseImpl(
-            forcePersist = true,
-            commandSource = PlaybackCommandSource.LOCAL_SAFETY,
-            allowFadeOut = false,
-            debugReason = "network_hold:$reason",
-            flushPlayerOutput = true
-        )
         monitor.arm(
             context = engine.application,
-            pending = PlaybackNetworkResumeRequest(
-                songKey = song.stableKey(),
-                requestToken = playbackAttempt.requestToken,
-                positionGeneration = playbackAttempt.positionGeneration,
-                positionMs = positionMs,
-                armedAtElapsedMs = SystemClock.elapsedRealtime(),
-                reason = reason
-            ),
+            pending = held.stop(song, "network_hold:$reason"),
             onRestored = ::resumePlaybackAfterNetworkRestored
         )
-        port.postPlayerEvent(PlayerEvent.ShowNotice(port.getLocalizedString(CoreCommonR.string.player_playback_waiting_for_network)))
+        held.notice(CoreCommonR.string.player_playback_waiting_for_network)
         return true
     }
 
     private fun resumePlaybackAfterNetworkRestored() {
         val pending = monitor.pending() ?: return
-        val shouldResume = shouldResumePlaybackAfterNetworkRestored(
-            request = pending,
-            nowElapsedMs = SystemClock.elapsedRealtime(),
-            currentSongKey = nowPlaying.currentSong.value?.stableKey(),
-            currentRequestToken = playbackAttempt.requestToken,
-            currentPositionGeneration = playbackAttempt.positionGeneration,
-            playbackRequested = playbackResume.resumeRequested
-        )
+        val shouldResume = held.canResume(pending)
         monitor.disarm(if (shouldResume) "network_restored" else "stale_request")
-        if (!shouldResume) return
-        // 暂停时没有向一起听房间发命令；听众受房间规则限制时用安全来源恢复，同样不广播
-        val commandSource = if (port.isLocalRoomControlRestricted()) {
-            PlaybackCommandSource.LOCAL_SAFETY
-        } else {
-            PlaybackCommandSource.LOCAL
-        }
-        NPLogger.i(TAG, "network restored, resuming held playback: reason=${pending.reason}, source=$commandSource")
-        port.playImpl(commandSource = commandSource, resumePositionOverrideMs = pending.positionMs)
+        if (shouldResume) held.resume(pending)
     }
 }
 
 internal interface PlaybackNetworkResumePort {
     fun isLocalSong(song: SongItem): Boolean
-    fun pauseImpl(forcePersist: Boolean = false, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL, allowFadeOut: Boolean = true, debugReason: String, flushPlayerOutput: Boolean = false)
-    fun playImpl(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL, allowFadeIn: Boolean = true, resumePositionOverrideMs: Long? = null)
-    fun postPlayerEvent(event: PlayerEvent)
-    fun getLocalizedString(resId: Int, vararg formatArgs: Any): String
-    fun isLocalRoomControlRestricted(): Boolean
 }

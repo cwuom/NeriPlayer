@@ -40,7 +40,7 @@
     <string name="auth_cookie_invalid">未解析到合法 Cookie 項</string>
     <string name="auth_cookie_empty">Cookie 為空</string>
     <string name="settings_netease_auto_source_switch">網易雲自動換源</string>
-    <string name="settings_netease_auto_source_switch_desc">預設關閉；開啟後，網易雲歌曲無權限或僅傳回試聽片段時，自動在 Bilibili 查找音源</string>
+    <string name="settings_netease_auto_source_switch_desc">預設關閉；開啟後，網易雲歌曲無權限或僅傳回試聽片段時，自動在 Bilibili 查找音源，播放和下載皆適用</string>
     <string name="settings_netease_local_source_fallback">本機音訊備援</string>
     <string name="settings_netease_local_source_fallback_desc">預設關閉；開啟後，網易雲歌曲無權限或僅傳回試聽片段時，優先播放已比對相同歌曲資訊的本機音訊</string>
     <string name="settings_youtube_playback_source">YouTube 播放來源</string>

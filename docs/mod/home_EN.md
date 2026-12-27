@@ -81,6 +81,7 @@ They come in the order the user chose. Parts that are turned off are in the list
 | `radar` | Radar | Mainland China |
 | `trending` | Trending and charts | Mainland China |
 | `recommended` | Recommended playlists | Mainland China |
+| `podcast` | NetEase podcasts | Mainland China |
 | `bilibili` | Bilibili music | Mainland China |
 | `spotlight` | Spotlight | Other regions |
 | `feed` | Your recommendations | Other regions |
@@ -116,4 +117,4 @@ The app remembers what your page looked like last. The next time the app opens i
 | `homeSections` | Needs `ui.home` |
 | Older versions of the app | Check with `neri.has('ui.home')` first |
 
-Two complete examples: [my-home.js](./examples/my-home.js) replaces Home with a page of its own, and [home-order.js](./examples/home-order.js) arranges the app's own Home by the time of day.
+Two complete examples: [my-home.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/my-home.js) replaces Home with a page of its own, and [home-order.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/home-order.js) arranges the app's own Home by the time of day.

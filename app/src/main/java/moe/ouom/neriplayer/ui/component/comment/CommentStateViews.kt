@@ -36,6 +36,7 @@ internal fun commentErrorTextRes(error: CommentError): Int = when (error) {
     CommentError.NOT_FOUND -> AppR.string.comment_error_not_found
     CommentError.CLOSED -> AppR.string.comment_error_closed
     CommentError.SERVER -> AppR.string.comment_error_server
+    CommentError.THROTTLED -> AppR.string.server_failure_rate_limited
     CommentError.API -> AppR.string.comment_error_unavailable
     CommentError.UNKNOWN -> AppR.string.comment_error_unknown
 }

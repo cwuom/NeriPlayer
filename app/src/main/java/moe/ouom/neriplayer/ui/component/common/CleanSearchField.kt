@@ -42,9 +42,10 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.focus.singleLineFieldFocus
 import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import moe.ouom.neriplayer.ui.theme.NeriMotion
-import moe.ouom.neriplayer.common.R as CoreCommonR
 
 /**
  * Capsule search field for the clean style: a quiet ink fill instead of an outline, a focus
@@ -89,6 +90,7 @@ fun CleanSearchField(
             }),
             modifier = Modifier
                 .fillMaxSize()
+                .singleLineFieldFocus()
                 .background(fill, CircleShape)
                 .border(1.dp, ring, CircleShape),
             decorationBox = { innerTextField ->

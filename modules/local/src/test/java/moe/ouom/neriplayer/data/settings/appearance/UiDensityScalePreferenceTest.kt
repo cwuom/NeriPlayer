@@ -75,4 +75,13 @@ class UiDensityScalePreferenceTest {
             assertEquals(1f, UiDensityScalePreference.forDevice(width, mode).normalize(1f), 0f)
         }
     }
+
+    @Test
+    fun aLandscapeHeadUnitThatReportsAPhoneMayGoAsLargeAsACar() {
+        val normal = Configuration.UI_MODE_TYPE_NORMAL
+        assertEquals(1.5f, UiDensityScalePreference.forDevice(480, normal, landscapeDevice = true).maximumScale, 0f)
+        assertEquals(1.2f, UiDensityScalePreference.forDevice(480, normal).maximumScale, 0f)
+        val large = UiDensityScalePreference.forDevice(1080, normal).maximumScale
+        assertEquals(large, UiDensityScalePreference.forDevice(1080, normal, landscapeDevice = true).maximumScale, 0f)
+    }
 }

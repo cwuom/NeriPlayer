@@ -23,6 +23,9 @@ import moe.ouom.neriplayer.kmp.net.list
 import moe.ouom.neriplayer.kmp.net.long
 import moe.ouom.neriplayer.kmp.net.path
 import moe.ouom.neriplayer.kmp.net.string
+import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_PLAYLIST_ALREADY_SUBSCRIBED_CODE
+import moe.ouom.neriplayer.platform.netease.api.request.buildNeteasePlaylistSubscriptionParams
+import moe.ouom.neriplayer.platform.netease.api.request.neteasePlaylistSubscriptionPath
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingMode
 
 /** 写入接口的原始答复，要按状态码决定重试还是放弃 */
@@ -77,17 +80,29 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         return NeteasePage(rows.filter { it["creator"].long("userId") != userId }.mapNotNull { it.toNeteasePlaylist() }, rows.size, root.bool("more"))
     }
 
-    /** 在账号里收藏或取消收藏一张歌单 */
-    suspend fun setSubscribed(playlistId: String, subscribed: Boolean) {
-        transport.weapi(if (subscribed) "/playlist/subscribe" else "/playlist/unsubscribe") { put("id", playlistId) }.requireNeteaseOk("subscribe")
+    /**
+     * 在 [session] 那个账号里收藏或取消收藏一张歌单。[checkToken] 只有收藏时要，取不到就不带。
+     *
+     * 都准备好以后再问一次 [isWanted]，不要了就不发
+     */
+    suspend fun setSubscribed(playlistId: Long, subscribed: Boolean, session: Any, checkToken: String?, isWanted: suspend () -> Boolean) {
+        val token = checkToken?.takeIf { subscribed && it.isNotBlank() }
+        val answer = transport.asWebPlayer(neteasePlaylistSubscriptionPath(subscribed), session, token) { csrf ->
+            if (isWanted()) buildNeteasePlaylistSubscriptionParams(playlistId, csrf, token) else null
+        } ?: return
+        if (answer.int("code") == null) throw NeriException(ErrorKind.BAD_RESPONSE, "netease subscribe: no code")
+        // 本来就收藏着，也算收藏好了
+        if (subscribed && answer.int("code") == NETEASE_PLAYLIST_ALREADY_SUBSCRIBED_CODE) return
+        answer.requireNeteaseOk("subscribe")
     }
 
-    suspend fun cloudDrive(ref: CollectionRef): CollectionDetail {
+    /** [pinned] 之后换过账号时直接失败，免得把两个人上传的拼在一起 */
+    suspend fun cloudDrive(ref: CollectionRef, pinned: Any? = null): CollectionDetail {
         val songs = ArrayList<Song>()
         // 认不出的文件会跳过，翻页要按服务器给的条数算
         var offset = 0
         while (offset < MAX_CLOUD_SONGS) {
-            val page = cloudSongs(offset)
+            val page = cloudSongs(offset, pinned)
             songs += page.items
             offset += page.rows
             if (page.rows == 0 || !page.hasMore) break
@@ -95,8 +110,8 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         return CollectionDetail(ref.copy(trackCount = songs.size, coverUrl = songs.firstNotNullOfOrNull { it.coverUrl }), songs = songs)
     }
 
-    suspend fun cloudSongs(offset: Int): NeteasePage<Song> {
-        val root = transport.weapi("/v1/cloud/get") {
+    suspend fun cloudSongs(offset: Int, pinned: Any? = null): NeteasePage<Song> {
+        val root = transport.weapi("/v1/cloud/get", pinned) {
             put("offset", offset)
             put("limit", CLOUD_PAGE)
         }.requireNeteaseOk("cloud drive")

@@ -98,19 +98,24 @@ internal class HomeMods(
     }
 }
 
-/** 离线时和其他推荐一样不显示 */
+/** 首页现在该画的模组分区，不算藏起来的。离线时和其他推荐一样不显示，这时和没有模组往首页放东西时都返回 null */
+@Composable
+internal fun rememberShownHomeMods(offlineMode: Boolean, mods: AppMods): List<HomeModSection>? {
+    val sections = rememberHomeModSections(mods)
+    if (!keepHomeModsFresh(mods, offlineMode) || offlineMode) return null
+    val hidden = rememberHiddenHomeMods()
+    return remember(sections, hidden) { if (hidden == null) emptyList() else sections.filterNot { it.key in hidden } }
+}
+
 @Composable
 internal fun rememberHomeMods(offlineMode: Boolean, mods: AppMods? = LocalSongMenuMods.current): HomeMods {
     if (mods == null) return NoHomeMods
-    val sections = rememberHomeModSections(mods)
-    if (!keepHomeModsFresh(mods, offlineMode) || offlineMode) return NoHomeMods
+    val shown = rememberShownHomeMods(offlineMode, mods) ?: return NoHomeMods
     val home = mods.manager.home
-    val hidden = rememberHiddenHomeMods()
     val loading by home.loading.collectAsStateWithLifecycle()
     val opener = rememberModOpener(mods)
     val scope = rememberCoroutineScope()
-    return remember(sections, hidden, loading, opener) {
-        val shown = if (hidden == null) emptyList() else sections.filterNot { it.key in hidden }
+    return remember(shown, loading, opener) {
         HomeMods(shown, opener, active = true, refreshing = loading > 0) { scope.launch { home.refresh(force = true) } }
     }
 }

@@ -68,6 +68,9 @@
     <string name="settings_home_trending_visible">Éléments Tendances</string>
     <string name="settings_home_radar_visible">Éléments Radar</string>
     <string name="settings_home_recommended_visible">Éléments recommandés</string>
+    <string name="settings_home_podcast_order">Sous-sections Podcasts NetEase</string>
+    <string name="settings_home_podcast_order_desc">Catégories, podcasts recommandés et populaires</string>
+    <string name="settings_home_podcast_visible">Éléments Podcasts NetEase</string>
     <string name="settings_home_sub_section_expand">Développer %1$s</string>
     <string name="settings_home_sub_section_collapse">Réduire %1$s</string>
     <string name="settings_personalization_playback_controls_section">Commandes de lecture</string>
@@ -117,6 +120,8 @@
     <string name="settings_playback_loudness_offset_local">Local et Subsonic</string>
     <string name="settings_playback_high_resolution_output">Sortie haute résolution 32 bits</string>
     <string name="settings_playback_high_resolution_output_desc">Plus de précision sans effets. Redémarrage requis.</string>
+    <string name="settings_compatible_playback">Lecture compatible</string>
+    <string name="settings_compatible_playback_desc">Décode les formats courants dans l\'application au lieu d\'utiliser le décodeur du téléphone. À essayer en l\'absence de son. Peut consommer un peu plus de batterie.</string>
     <string name="settings_playback_volume_balance">Balance des canaux</string>
     <string name="settings_playback_volume_balance_desc">Régler la balance gauche-droite</string>
     <string name="settings_playback_volume_balance_center">Actuel : centre</string>

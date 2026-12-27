@@ -261,11 +261,12 @@ private struct LocalPlaylists: View {
     var body: some View {
         VStack(spacing: 14) {
             HStack(spacing: 10) {
-                ShelfButton("新建歌单", symbol: "plus") {
+                ShelfButton("新建", symbol: "plus") {
                     name = ""
                     isNaming = true
                 }
-                ShelfButton("导入歌单", symbol: "square.and.arrow.down") { isImporting = true }
+                .accessibilityLabel("新建歌单")
+                ShelfButton("导入", symbol: "square.and.arrow.down") { isImporting = true }.accessibilityLabel("导入歌单")
                 Menu {
                     Button("管理歌单", systemImage: "checklist") { isManaging = true }.disabled(app.playlists.allSatisfy(\.isSystem))
                     Button("歌单操作记录", systemImage: "clock.arrow.circlepath") { showsHistory = true }

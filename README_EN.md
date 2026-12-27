@@ -27,8 +27,8 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 </p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=Stable" /></a>
-  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=Downloads" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Latest stable release" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/stable-en.svg" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="Downloads" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/downloads-en.svg" /></a>
   <img alt="Android 9 and newer" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
   <img alt="iOS 18 and newer, preview" src="https://img.shields.io/badge/iOS-18%2B%20preview-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram channel" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
@@ -100,7 +100,7 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 </tr>
 </table>
 
-<p><a href="#install">How to install</a> &nbsp;·&nbsp; <a href="#the-lyrics-page-big-words-light-up-with-the-translation-below">Lyrics page</a> &nbsp;·&nbsp; <a href="#songs-from-everywhere-side-by-side">Many sources, one queue</a> &nbsp;·&nbsp; <a href="#pick-a-folder-and-your-own-files-are-sorted">Local library</a> &nbsp;·&nbsp; <a href="#playlists-in-the-order-you-want">Playlist order</a></p>
+<p><a href="#install">How to install</a> &nbsp;·&nbsp; <a href="#the-lyrics-page-big-words-light-up-with-the-translation-below">Lyrics page</a> &nbsp;·&nbsp; <a href="#songs-from-everywhere-side-by-side">Many sources, one queue</a> &nbsp;·&nbsp; <a href="#pick-a-folder-and-your-own-files-are-sorted">Local library</a> &nbsp;·&nbsp; <a href="#playlists-in-the-order-you-want">Playlist order</a> &nbsp;·&nbsp; <a href="#on-the-tv-and-in-the-car-a-separate-interface-for-each">TV and car</a></p>
 
 <p><sub>Audio is processed on your phone only and never uploaded.</sub></p>
 
@@ -140,15 +140,15 @@ The research-relevant parts of NeriPlayer have their own technical documents in 
 2. Open the downloaded file. If Android asks whether to allow apps from this source, choose Allow.
 3. Start the app and follow the setup: pick a language and a look, connect the platforms you use, and play something. You can skip the platforms and connect them later.
 
-You need Android 9 or newer. Phones, tablets, and foldables all work. If that file will not install, pick the one for your device:
+You need Android 9 or newer. Phones, tablets, foldables, [TVs, and Android head units](#on-the-tv-and-in-the-car-a-separate-interface-for-each) all work. If that file will not install, pick the one for your device:
 
 | Your device | Look for this in the file name |
 | :--- | :--- |
 | Phones and tablets from recent years | `arm64-v8a` |
-| Very old 32-bit phones | `armeabi-v7a` |
+| Very old 32-bit phones, many TVs and TV boxes | `armeabi-v7a` |
 | Android emulators on a PC, Chromebooks with an Intel processor | `x86_64`, or `x86` if that fails |
 
-You do not have to come back here for updates: open Settings → About → App updates in the app. To try new features early, see [other builds](./docs/user-guide_EN.md#installing-and-other-builds).
+You do not have to come back here for updates: open Settings → About → App updates in the app. If GitHub can't be reached, you can turn on a third-party proxy on the same page. To try new features early, see [other builds](./docs/user-guide_EN.md#installing-and-other-builds).
 
 **It runs on computers too.** Get the Windows, macOS, or Linux version from [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop).
 
@@ -330,6 +330,24 @@ Turn it on under Settings → Backup and restore, and update every device to the
 
 - **Lyrics you can read from a distance**: the player shows the cover on one side and large lyrics on the other. When the lyrics have word timing, they light up word by word. Turn on Desktop Lyrics to float them above your other windows
 - **No need to switch back**: media keys on your keyboard skip songs, and by default the music keeps playing from the tray after you close the window. For your own key combinations, enable global shortcuts under Settings → Shortcuts
+
+### On the TV and in the car: a separate interface for each
+
+It is the same file to install. When the app finds itself on a TV or an Android head unit, it switches to the right interface.
+
+<img src="docs/images/readme/tv-en.webp" width="100%" alt="The TV interface. Left: the player with a large cover, lyrics lighting up word by word with the translation below, and the pause button selected. Right: the home page with the playing song at the top and albums from the library below" />
+
+- **On the TV, the remote is all you need**: the app opens with the play button selected, so one press starts the music. Whatever you select lights up, easy to see from the sofa
+- **Sign in without typing**: for NetEase Cloud Music and Bilibili, scan the code on the TV with your phone. Tokens and server addresses for sync can be typed on the phone the same way
+- **Mods and sources work here too**: scan a code, pick the file on your phone, and the TV installs it. LX Music source scripts work as well
+
+<img src="docs/images/readme/car-en.webp" width="100%" alt="Car screens in three shapes. The wide one has the player on the left and lyrics lighting up word by word on the right, the ultra-wide one below shows the library on the right, and the upright one shows albums with the player along the bottom" />
+
+- **In the car, the player stays in view**: skip and pause are always there while you browse playlists or read the lyrics. Buttons and text are larger, one tap is enough, and the sources you installed work here as well
+- **Driving mode for the road**: a few large buttons and lists that start with one tap, or just say what you want to hear
+- **Wide, upright, and ultra-wide screens all fit**: the player sits on the left of a wide screen and along the bottom of an upright one
+
+Whether a car lets you install other apps is up to its maker. If the app guesses the device wrong, change it under Interface in Settings.
 
 ### Light, smooth, and reliable
 

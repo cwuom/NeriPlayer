@@ -59,7 +59,7 @@ load: async () => ({
 
 不放按钮也能打开：用户在 **设置 → 模组** 里点开你的模组，**页面** 一栏列着全部页面。
 
-完整的例子见 [listening-page.js](./examples/listening-page.js)：记下听过的歌，用页面显示听了多久、最常听谁。
+完整的例子见 [listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/listening-page.js)：记下听过的歌，用页面显示听了多久、最常听谁。
 
 ## 2. 内容块
 
@@ -310,6 +310,8 @@ neri.ui.tab({ id: 'new', place: 'explore', page: 'feed', title: '新歌', params
 ```
 
 标签和模组音源排在一起，用户可以长按拖动换位置，也能在设置里隐藏整栏。没有切到的标签不会载入，也不占用任何东西。
+
+电视和车机界面不画模组的页面，媒体库里也就没有这些标签。音源写了 `playlists`，歌单在那里照样列得出来。
 
 你的模组有音源时，应用已经给它画了一页。想自己来画，就写 `source: true`：
 

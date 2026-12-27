@@ -9,6 +9,9 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 }
+
+neriCoreTestResources("fixtures")
+
 dependencies {
     api(project(":model"))
     implementation(project(":common"))

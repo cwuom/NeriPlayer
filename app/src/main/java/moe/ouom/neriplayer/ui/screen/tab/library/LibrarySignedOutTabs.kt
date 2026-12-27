@@ -43,7 +43,7 @@ internal fun signedOutLibraryTabs(
 ): Flow<Set<LibraryTab>> = combine(netease, bili) { neteaseCookies, biliCookies ->
     buildSet {
         // 旧数据或备份里可能只剩设备信息之类的 Cookie，那也算没登录
-        if (!NeteaseAuthBundle(neteaseCookies).hasLoginCookies()) add(LibraryTab.NETEASE)
+        if (!NeteaseAuthBundle(neteaseCookies).hasLoginCookies()) addAll(listOf(LibraryTab.NETEASE, LibraryTab.PODCAST))
         if (!BiliAuthBundle(biliCookies).hasLoginCookies()) add(LibraryTab.BILI)
     }
 }.distinctUntilChanged()

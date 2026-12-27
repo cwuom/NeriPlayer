@@ -16,7 +16,8 @@ val appleSharedTests = registerSharedSources("AppleSharedTest", "shared-tests.tx
 kotlin {
     compilerOptions {
         optIn.addAll("kotlin.time.ExperimentalTime", "kotlinx.serialization.ExperimentalSerializationApi")
-        freeCompilerArgs.addAll("-Xexpect-actual-classes")
+        // 共用的安卓源码里有 val _ = 和 @IgnorableReturnValue，打开检查后才认识这些写法
+        freeCompilerArgs.addAll("-Xexpect-actual-classes", "-Xreturn-value-checker=check")
     }
 
     jvm {
@@ -68,5 +69,7 @@ kotlin {
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-    environment("NERI_TEST_FIXTURES", rootProject.layout.projectDirectory.dir("../modules/sync/src/test/resources").asFile.path)
+    val fixtures = rootProject.layout.projectDirectory.dir("../np-submodule/NeriPlayer-Core/fixtures")
+    inputs.dir(fixtures).withPathSensitivity(PathSensitivity.RELATIVE)
+    environment("NERI_TEST_FIXTURES", fixtures.asFile.path)
 }

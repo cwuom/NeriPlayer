@@ -14,9 +14,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.ImageLoader
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.identity.playbackVisualKey
@@ -38,6 +40,9 @@ import moe.ouom.neriplayer.ui.playback.visual.resolveCoverSeedWarmupDelayMillis
 import moe.ouom.neriplayer.ui.playback.visual.resolveLoadedPlaybackCoverSeed
 import moe.ouom.neriplayer.ui.playback.gesture.OpenWantedPage
 import moe.ouom.neriplayer.ui.screen.mod.page.PageSongPlayer
+import moe.ouom.neriplayer.ui.theme.AppSeedPalettes
+import moe.ouom.neriplayer.ui.theme.biasCoverSeedTowardBlue
+import moe.ouom.neriplayer.ui.theme.seedColorOf
 import moe.ouom.neriplayer.ui.util.hasKnownEmptyLocalCover
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
@@ -248,6 +253,57 @@ internal data class AppPlaybackVisual(
     val coverUrl: String? get() = coverState.url
 }
 
+/**
+ * 当前歌曲的呈现数据和主题种子色，由 [AppPlaybackVisualSource] 写入
+ *
+ * 换一首歌要分好几次更新封面、信息和取色。往下只传这个持有者，由用到的地方自己去读，
+ * 不然每次更新都会从根部重组整个界面，连藏起来的标签页也跟着算
+ */
+@Stable
+internal class AppPlaybackVisuals {
+    private var publishedVisual by mutableStateOf<AppPlaybackVisual?>(null)
+    private var publishedThemeSeed by mutableStateOf<AppThemeSeed?>(null)
+
+    val visual: AppPlaybackVisual get() = checkNotNull(publishedVisual) { "AppPlaybackVisualSource must compose first" }
+    val themeSeed: AppThemeSeed get() = checkNotNull(publishedThemeSeed) { "AppPlaybackVisualSource must compose first" }
+
+    fun publish(visual: AppPlaybackVisual, themeSeed: AppThemeSeed) {
+        publishedVisual = visual
+        publishedThemeSeed = themeSeed
+    }
+}
+
+/**
+ * 收集当前歌曲并写进 [visuals]；必须排在所有读取者之前
+ * 组合期写入会让后面的读取者在同一帧里跟上，播放页首帧不会画出上一首的封面
+ */
+@Composable
+internal fun AppPlaybackVisualSource(
+    visuals: AppPlaybackVisuals,
+    coverArtRefreshToken: () -> Int,
+    nowPlaying: AppNowPlayingState,
+    prefs: NeriAppPreferences,
+    offlineModeState: State<Boolean>,
+    context: Context,
+    coverArtImageLoader: ImageLoader
+) {
+    val refreshToken = coverArtRefreshToken()
+    val visual = rememberAppPlaybackVisual(refreshToken)
+    visuals.publish(
+        visual = visual,
+        themeSeed = rememberAppThemeSeed(visual, prefs.dynamicColorEnabled, prefs.themeSeedColor)
+    )
+    PlaybackCoverSeedEffect(
+        visual = visual,
+        coverArtRefreshToken = refreshToken,
+        nowPlaying = nowPlaying,
+        prefs = prefs,
+        offlineModeState = offlineModeState,
+        context = context,
+        coverArtImageLoader = coverArtImageLoader
+    )
+}
+
 @Composable
 internal fun rememberAppPlaybackVisual(coverArtRefreshToken: Int): AppPlaybackVisual {
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
@@ -302,6 +358,11 @@ internal fun rememberAppPlaybackVisual(coverArtRefreshToken: Int): AppPlaybackVi
  * 按当前封面预热取色样本并更新动态主题种子色
  * 播放页、动态取色和离线模式在协程内实时读取，与键一起决定何时重启
  */
+/** 趁还在后台把整套配色算好，换色那一帧只管换 */
+private suspend fun preparePalette(coverSeedHex: String) = withContext(Dispatchers.Default) {
+    AppSeedPalettes.prepare(seedColorOf(biasCoverSeedTowardBlue(coverSeedHex)))
+}
+
 @Composable
 internal fun PlaybackCoverSeedEffect(
     visual: AppPlaybackVisual,
@@ -375,6 +436,7 @@ internal fun PlaybackCoverSeedEffect(
         }
 
         val loadedSample = CoverArtColorCache.preload(context, playbackVisualCoverUrl, offlineModeState.value)
+            ?.also { preparePalette(it.seedHex) }
         currentCoroutineContext().ensureActive()
         if (
             latestPlaybackVisualCoverUrl == playbackVisualCoverUrl &&

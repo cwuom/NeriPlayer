@@ -383,7 +383,7 @@ private struct CurationDetail: View {
                         HStack(spacing: 6) {
                             Text(verbatim: "\(lyric.title) - \(lyric.artist)").font(.subheadline).lineLimit(1)
                             Spacer(minLength: 8)
-                            Button("改用这个结果") { withAnimation(Motion.gentle) { model.choose(index, for: row) } }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small)
+                            Button("改用这个结果") { withAnimation(Motion.gentle) { model.choose(index, for: row) } }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small).oneLine()
                         }
                         HStack(spacing: 6) {
                             Text(verbatim: lyric.sourceName).font(.footnote).foregroundStyle(.secondary)

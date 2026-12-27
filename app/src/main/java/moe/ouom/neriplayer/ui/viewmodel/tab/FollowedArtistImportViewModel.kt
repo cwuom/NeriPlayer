@@ -51,28 +51,28 @@ class FollowedArtistImportViewModel internal constructor(
         ::followedArtistAccount
     )
 
-    private val _uiState = MutableStateFlow(FollowedArtistImportUiState())
-    val uiState: StateFlow<FollowedArtistImportUiState> = _uiState
+    val uiState: StateFlow<FollowedArtistImportUiState>
+        field = MutableStateFlow(FollowedArtistImportUiState())
 
     fun consumeFeedback(feedback: FollowedArtistImportUiState) {
-        if (_uiState.value == feedback) {
-            _uiState.value = feedback.copy(importedCount = null, error = null)
+        if (uiState.value == feedback) {
+            uiState.value = feedback.copy(importedCount = null, error = null)
         }
     }
 
     fun importArtists(source: String) {
-        if (_uiState.value.loading) return
+        if (uiState.value.loading) return
         if (source != FAVORITE_SOURCE_NETEASE_ARTIST && source != FAVORITE_SOURCE_YOUTUBE_ARTIST) return
         val account = currentAccount(source)
         if (account == null) {
             NPLogger.w("FollowedArtistImport", "Import skipped: not signed in, source=$source")
-            _uiState.value = FollowedArtistImportUiState(
+            uiState.value = FollowedArtistImportUiState(
                 source = source, error = FollowedArtistImportError.LOGIN_REQUIRED
             )
             return
         }
         val startedAt = now()
-        _uiState.value = FollowedArtistImportUiState(source = source, loading = true)
+        uiState.value = FollowedArtistImportUiState(source = source, loading = true)
         viewModelScope.launch {
             try {
                 val imported = withContext(ioDispatcher) {
@@ -81,7 +81,7 @@ class FollowedArtistImportViewModel internal constructor(
                     mergeArtists(source, artists, startedAt)
                 }
                 NPLogger.i("FollowedArtistImport", "Import finished: source=$source, imported=$imported, accountChanged=${imported == null}")
-                _uiState.value = if (imported == null) {
+                uiState.value = if (imported == null) {
                     FollowedArtistImportUiState(
                         source = source, error = FollowedArtistImportError.ACCOUNT_CHANGED
                     )
@@ -89,11 +89,11 @@ class FollowedArtistImportViewModel internal constructor(
                     FollowedArtistImportUiState(source = source, importedCount = imported)
                 }
             } catch (error: CancellationException) {
-                _uiState.value = FollowedArtistImportUiState(source = source)
+                uiState.value = FollowedArtistImportUiState(source = source)
                 throw error
             } catch (error: Exception) {
                 NPLogger.w("FollowedArtistImport", "Import failed: source=$source", error)
-                _uiState.value = FollowedArtistImportUiState(
+                uiState.value = FollowedArtistImportUiState(
                     source = source, error = FollowedArtistImportError.FAILED
                 )
             }

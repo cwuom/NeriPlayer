@@ -125,7 +125,8 @@
     "moe/ouom/neriplayer/core/di/ltw/**/*.kt",
     "moe/ouom/neriplayer/core/integration/download/**/*.kt",
     "moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionModels.kt",
-    "moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionPolicy.kt"
+    "moe/ouom/neriplayer/ui/screen/playlist/completion/SongCompletionPolicy.kt",
+    "moe/ouom/neriplayer/ui/screen/tab/library/lyrics/LibraryLyricSearch.kt"
   ],
   "method_scopes": [
     {
@@ -199,7 +200,7 @@
       "class": "moe.ouom.neriplayer.ui.NeriAppKt",
       "methods": [
         "NeriAppContent",
-        "NeriAppContent$lambda$25"
+        "NeriAppContent$lambda$26"
       ]
     },
     {

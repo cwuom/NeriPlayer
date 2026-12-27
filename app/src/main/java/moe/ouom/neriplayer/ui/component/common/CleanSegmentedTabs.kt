@@ -203,8 +203,7 @@ private fun rememberFittingLabelStyle(labels: List<String>, maxWidth: Dp): TextS
 }
 
 @Composable
-internal fun rememberWidestLabel(labels: List<String>): Dp {
-    val style = MaterialTheme.typography.labelLarge
+internal fun rememberWidestLabel(labels: List<String>, style: TextStyle = MaterialTheme.typography.labelLarge): Dp {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     return remember(labels, style, density, textMeasurer) {
@@ -386,7 +385,11 @@ private fun ScrollableCapsuleTabs(
                             .padding(horizontal = 16.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        TabLabel(label = label, color = content, badge = badged(index), bounded = false, icon = icons.getOrNull(index))
+                        TabLabel(
+                            label = label, color = content, badge = badged(index), bounded = false, icon = icons.getOrNull(index),
+                            // 选中的胶囊是反色的，圆点也用反色，不然看不清
+                            badgeColor = if (selected) MaterialTheme.colorScheme.inversePrimary else MaterialTheme.colorScheme.primary
+                        )
                     }
                 }
             }
@@ -421,14 +424,14 @@ private fun TabLabel(
     modifier: Modifier = Modifier,
     bounded: Boolean = true,
     style: TextStyle = MaterialTheme.typography.labelLarge,
-    icon: ImageVector? = null
+    icon: ImageVector? = null,
+    badgeColor: Color = MaterialTheme.colorScheme.primary
 ) {
     val badgeAlpha by animateFloatAsState(
         targetValue = if (badge) 1f else 0f,
         animationSpec = NeriMotion.smooth(),
         label = "clean_tab_badge"
     )
-    val badgeColor = MaterialTheme.colorScheme.primary
     Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
         if (icon != null) Icon(icon, contentDescription = null, Modifier.padding(end = 6.dp).size(16.dp), tint = color)
         Text(

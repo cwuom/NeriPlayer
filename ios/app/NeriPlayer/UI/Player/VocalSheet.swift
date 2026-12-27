@@ -96,6 +96,7 @@ struct VocalSheet: View {
         case .blocked(.load): "模型载入失败，请在下方删除后重新下载"
         case .blocked(.storage): "存储空间不够，存不下分离结果，正在播放原声"
         case .blocked(.hot): "设备过热，已暂停分离，降温后自动恢复"
+        case .blocked(.mismatch): "人声和这首歌对不齐，正在播放原声，跳到别处会再试"
         }
     }
 

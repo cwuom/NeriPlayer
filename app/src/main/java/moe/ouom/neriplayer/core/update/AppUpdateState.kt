@@ -54,5 +54,13 @@ internal val AppUpdateState.candidate: AppUpdateCandidate?
 internal val AppUpdateState.offeredVersion: String?
     get() = candidate?.version ?: (this as? AppUpdateState.AvailableExternally)?.build?.version
 
+/** 失败是因为 GitHub 不通，值得向还没开启代理的用户提议 */
+internal val AppUpdateState.isBlockedFromGitHub: Boolean
+    get() = this is AppUpdateState.Failed && error.isSolvedByProxy
+
+/** 重新检查后发现已经没有可装的新版本 */
+internal val AppUpdateState.endsOffer: Boolean
+    get() = this is AppUpdateState.UpToDate || this is AppUpdateState.NoCompatibleBuild || this is AppUpdateState.AvailableExternally
+
 internal val AppUpdateState.isBusy: Boolean
     get() = this is AppUpdateState.Checking || this is AppUpdateState.Downloading || this is AppUpdateState.Installing

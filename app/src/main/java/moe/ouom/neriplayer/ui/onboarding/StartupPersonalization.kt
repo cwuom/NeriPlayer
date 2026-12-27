@@ -25,10 +25,10 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.data.settings.SettingsRepository
-import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import moe.ouom.neriplayer.data.settings.appearance.UiDensityScaleRange
 import moe.ouom.neriplayer.data.settings.background.BackgroundImageStorage
 import moe.ouom.neriplayer.ui.effect.glass.isAdvancedGlassBackendSupported
+import moe.ouom.neriplayer.ui.settings.rememberUiDensityScaleRange
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /** 设置里存的界面大小和背景图 */
@@ -143,7 +143,7 @@ internal class StartupPersonalization private constructor(
                 enhancedBlur = repo.enhancedAdvancedBlurEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
             )
             val range = rememberUpdatedState(
-                UiDensityScalePreference.forDevice(configuration.smallestScreenWidthDp, configuration.uiMode)
+                rememberUiDensityScaleRange()
             )
             val chosenScale = rememberSaveable { mutableFloatStateOf(range.value.normalize(stored.uiScale.value)) }
             val blurPrompt = rememberSaveable { mutableStateOf(false) }

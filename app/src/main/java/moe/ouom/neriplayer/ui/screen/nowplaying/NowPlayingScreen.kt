@@ -289,6 +289,10 @@ internal fun resolveNowPlayingCoverPagePresentation(
     )
 }
 
+/** 平板上换歌时歌名和歌手跟着浮上来，手机直接换 */
+internal fun tabletTrackKey(song: SongItem?, landscape: Boolean, portrait: Boolean): String? =
+    if (landscape || portrait) song?.stableKey() else null
+
 internal data class PlaybackActionToolbarLayout(
     val horizontalPadding: Dp,
     val minimumInteractiveComponentSize: Dp,
@@ -607,8 +611,8 @@ fun NowPlayingScreen(
     val snackbarHostState = remember { SnackbarHostState() }
     val favorite = rememberNowPlayingFavorite(
         currentSong, playlists, localPlaylistsReady, playbackSource.secondaryActionsEnabled
-    ) {
-        snackbarHostState.showNeriSnackbar(composeResources.getString(CoreCommonR.string.favorite_netease_sync_failed))
+    ) { reason ->
+        snackbarHostState.showNeriSnackbar(composeResources.neteaseFavoriteFailureText(reason))
     }
 
     var showAddSheet by remember { mutableStateOf(false) }
@@ -1511,7 +1515,8 @@ fun NowPlayingScreen(
                                     sharedTransitionScope = this@SharedTransitionLayout,
                                     animatedVisibilityScope = this@AnimatedContent,
                                     onArtistClick = openCurrentArtist,
-                                    layout = layout
+                                    layout = layout,
+                                    trackKey = tabletTrackKey(currentSong, tabletLandscape, tabletPortrait)
                                 )
                             }
                             val portraitTrackIdentity: @Composable () -> Unit = { trackIdentity(coverPagePresentation.trackIdentityLayout) }
@@ -1601,6 +1606,7 @@ fun NowPlayingScreen(
                                     compactHeight = compactHeight,
                                     phoneLandscape = phoneLandscape,
                                     availableWidth = windowWidthDp,
+                                    settles = tabletLandscape || tabletPortrait,
                                     content = NowPlayingWideLyricsContent(
                                         lyrics = lyrics,
                                         translatedLyrics = translatedLyrics,

@@ -526,14 +526,14 @@ class LocalPlaylistReorderBottomBoundaryTest {
                                     alwaysUseNewTabStyle = false,
                                     backgroundImageUri = null
                                 ),
-                                miniPlayer = AppMiniPlayerPresentation(
+                                miniPlayer = { AppMiniPlayerPresentation(
                                     song = songs.first().takeIf { withMiniPlayer },
                                     coverUrl = null,
                                     visualCoverUrl = null,
                                     songVisualKey = null,
                                     visualCoverSongKey = null,
                                     enableBlur = baseBlurRequested
-                                ),
+                                ) },
                                 baseBlurRequested = baseBlurRequested,
                                 snackbarHostState = remember { SnackbarHostState() },
                                 onMainTabSelected = { tabSelectionCount++ },

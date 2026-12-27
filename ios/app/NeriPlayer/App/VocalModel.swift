@@ -109,9 +109,9 @@ final class VocalModel {
     }
 
     private func received(_ next: VocalWorker.Report) {
-        let wasBlocked = isBlocked
+        let couldWait = report.phase.allowsWaiting
         withAnimation(Motion.gentle) { report = next }
-        if isBlocked != wasBlocked { applyGains() }
+        if report.phase.allowsWaiting != couldWait { applyGains() }
     }
 
     private func apply() {
@@ -123,6 +123,6 @@ final class VocalModel {
 
     private func applyGains() {
         let settings = settings, isOn = isOn && installer.model != nil
-        bridge.apply(vocals: .init(enabled: isOn, vocal: settings.vocal, accompaniment: settings.accompaniment), waits: isOn && !settings.isOriginal && !isBlocked)
+        bridge.apply(vocals: .init(enabled: isOn, vocal: settings.vocal, accompaniment: settings.accompaniment), waits: isOn && !settings.isOriginal && report.phase.allowsWaiting)
     }
 }

@@ -7,9 +7,11 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.core.download.execution.host.DefaultDownloadExecutionHost
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionPumpResult
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
@@ -22,6 +24,23 @@ import org.junit.Test
 import kotlin.time.Duration.Companion.milliseconds
 
 class DownloadExecutionHostUidtGraceTest : DownloadExecutionHostTestSupport() {
+    /**
+     * 第一次查询给出 100 毫秒宽限，到期后的复查要等 [startedFirst] 启动了才放行
+     *
+     * 下载泵对同一项每轮只复查一次。只看时间的话，机器忙的时候复查会赶在别的任务启动之前，
+     * 等待的任务要么这一轮再也不启动，要么启动得太早，测不到要看的顺序
+     */
+    private class UidtGrace(private val startedFirst: CompletableDeferred<Unit>) {
+        private val reads = AtomicInteger()
+        val wasRead: Boolean get() = reads.get() > 0
+
+        fun remainingMs(): Long {
+            if (reads.incrementAndGet() == 1) return 100L
+            val started = runBlocking { withTimeoutOrNull(2_000.milliseconds) { startedFirst.await() } }
+            return if (started != null) 0L else 100L
+        }
+    }
+
     @Test
     fun `expired UIDT grace is reconsidered while another operation is still running`() = runTest {
         val context = mockContext()
@@ -36,15 +55,14 @@ class DownloadExecutionHostUidtGraceTest : DownloadExecutionHostTestSupport() {
             song = sampleSong().copy(id = 80_002L)
         )
         listOf(waiting, slow).forEach { store.save(context, it) }
-        val graceExpired = AtomicBoolean(false)
         val waitingStarted = CompletableDeferred<Unit>()
         val slowStarted = CompletableDeferred<Unit>()
+        val grace = UidtGrace(startedFirst = slowStarted)
         val releaseSlow = CompletableDeferred<Unit>()
         val host = DefaultDownloadExecutionHost(
             operationStore = store,
             entryPoint = { _, request ->
                 if (request.operationId == slow.operationId) {
-                    graceExpired.set(true)
                     slowStarted.complete(Unit)
                     releaseSlow.await()
                 } else {
@@ -55,7 +73,7 @@ class DownloadExecutionHostUidtGraceTest : DownloadExecutionHostTestSupport() {
             sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
             downloadParallelismProvider = { 1 },
             pendingUidtGraceDelayProvider = { _, request ->
-                if (request.operationId == waiting.operationId && !graceExpired.get()) 100L else 0L
+                if (request.operationId == waiting.operationId) grace.remainingMs() else 0L
             }
         )
 
@@ -86,25 +104,21 @@ class DownloadExecutionHostUidtGraceTest : DownloadExecutionHostTestSupport() {
                 song = sampleSong().copy(id = 81_000L + index)
             ).also { store.save(context, it) }
         }
-        val graceExpired = AtomicBoolean(false)
         val started = requests.associate { it.operationId to CompletableDeferred<Unit>() }
+        val grace = UidtGrace(startedFirst = started.getValue(requests[4].operationId))
         val releaseSlow = CompletableDeferred<Unit>()
-        val releaseThird = CompletableDeferred<Unit>()
         val host = DefaultDownloadExecutionHost(
             operationStore = store,
             entryPoint = { _, request ->
                 started.getValue(request.operationId).complete(Unit)
-                when (request.operationId) {
-                    requests[1].operationId, requests[2].operationId -> releaseSlow.await()
-                    requests[3].operationId -> releaseThird.await()
-                    requests[4].operationId -> graceExpired.set(true)
-                }
+                if (requests.subList(1, 4).any { it.operationId == request.operationId }) releaseSlow.await()
                 DownloadExecutionResult.Accepted
             },
             sdkInt = Build.VERSION_CODES.UPSIDE_DOWN_CAKE,
-            downloadParallelismProvider = { 1 },
+            // 前三首占满窗口后多放一个名额，最后一首由同一次补位从后面的页取出，这时宽限还来不及复查
+            downloadParallelismProvider = { if (grace.wasRead) 2 else 1 },
             pendingUidtGraceDelayProvider = { _, request ->
-                if (request.operationId == requests[0].operationId && !graceExpired.get()) 100L else 0L
+                if (request.operationId == requests[0].operationId) grace.remainingMs() else 0L
             }
         )
 
@@ -112,15 +126,11 @@ class DownloadExecutionHostUidtGraceTest : DownloadExecutionHostTestSupport() {
         try {
             withContext(Dispatchers.Default) {
                 withTimeout(2_000.milliseconds) {
-                    requests.subList(1, 4).forEach { started.getValue(it.operationId).await() }
-                    releaseThird.complete(Unit)
-                    started.getValue(requests[4].operationId).await()
-                    started.getValue(requests[0].operationId).await()
+                    requests.forEach { started.getValue(it.operationId).await() }
                 }
             }
             assertFalse(pump.isCompleted)
         } finally {
-            releaseThird.complete(Unit)
             releaseSlow.complete(Unit)
         }
         assertEquals(DownloadExecutionPumpResult.Completed, pump.await())

@@ -135,6 +135,8 @@ import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.screen.playlist.shouldRequestPlaylistSearchFocus
+import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
+import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCenteredMaxWidth
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
@@ -296,8 +298,8 @@ fun RecentScreen(
 
             Column(
                 Modifier
-                    .fillMaxSize()
                     .padding(padding)
+                    .exploreCenteredMaxWidth(ExploreSearchContentMaxWidth)
             ) {
                 AnimatedVisibility(showSearch && !selectionMode) {
                     OutlinedTextField(

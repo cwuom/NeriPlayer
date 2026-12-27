@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.kmp.library
 
 import androidx.sqlite.SQLiteStatement
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoNumber
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistSongDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncSong
@@ -127,7 +129,20 @@ private class RemovedItem(val deletion: SyncPlaylistSongDeletion?)
 
 /** 其他设备按这个身份认歌。从别处同步来的歌用原来的身份，自己换算的可能对不上 */
 internal fun SQLiteStatement.syncIdentity(syncColumn: Int): SongIdentity? =
-    (blobOrNull(syncColumn)?.let { SyncSong.serializer().unpack(it) } ?: readSong(this)?.let(SongMapping::toSync))?.identity()
+    (blobOrNull(syncColumn)?.let { SyncIdentity.serializer().unpack(it)?.song() } ?: readSong(this)?.let(SongMapping::toSync))?.identity()
+
+/** 一首歌的记录里大半是歌词，认出是哪首只要这几项 */
+@Serializable
+private class SyncIdentity(
+    @ProtoNumber(1) val id: Long = 0L,
+    @ProtoNumber(4) val album: String = "",
+    @ProtoNumber(8) val mediaUri: String? = null,
+    @ProtoNumber(23) val channelId: String? = null,
+    @ProtoNumber(24) val audioId: String? = null,
+    @ProtoNumber(25) val subAudioId: String? = null
+) {
+    fun song() = SyncSong(id = id, album = album, mediaUri = mediaUri, channelId = channelId, audioId = audioId, subAudioId = subAudioId)
+}
 
 /** [keys] 里没提到的歌留在末尾 */
 internal fun Database.Session.writeOrder(id: Long, keys: List<String>, now: Long) {

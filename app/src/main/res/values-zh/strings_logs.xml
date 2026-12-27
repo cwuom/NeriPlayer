@@ -15,6 +15,8 @@
     <string name="crash_log_no_file">暂无崩溃日志</string>
     <string name="crash_log_hint">应用崩溃时会自动记录日志</string>
     <string name="crash_log_clear_confirm">确认清空所有崩溃日志？</string>
+    <string name="memory_snapshot_export_title">导出内存快照？</string>
+    <string name="memory_snapshot_export_message">这个文件是应用内存的完整副本，里面可能有登录信息，只交给信得过的人。</string>
     <string name="startup_crash_report_title">检测到上次异常退出</string>
     <string name="startup_crash_report_title_jvm">检测到上次 JVM 崩溃</string>
     <string name="startup_crash_report_title_native">检测到上次 Native 崩溃</string>

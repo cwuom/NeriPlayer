@@ -81,6 +81,7 @@ const sections = await neri.ui.homeSections()
 | `radar` | 雷达 | 中国大陆 |
 | `trending` | 热力与榜单 | 中国大陆 |
 | `recommended` | 推荐歌单 | 中国大陆 |
+| `podcast` | 网易云播客 | 中国大陆 |
 | `bilibili` | 哔哩哔哩音乐 | 中国大陆 |
 | `spotlight` | 今日精选 | 其他地区 |
 | `feed` | 为你推荐 | 其他地区 |
@@ -116,4 +117,4 @@ const sections = await neri.ui.homeSections()
 | `homeSections` | 要有 `ui.home` |
 | 旧版本的应用 | 先用 `neri.has('ui.home')` 看看有没有 |
 
-两个完整的示例：[my-home.js](./examples/my-home.js) 用自己的一页换掉首页，[home-order.js](./examples/home-order.js) 按时间调整应用自己的首页。
+两个完整的示例：[my-home.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/my-home.js) 用自己的一页换掉首页，[home-order.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/home-order.js) 按时间调整应用自己的首页。

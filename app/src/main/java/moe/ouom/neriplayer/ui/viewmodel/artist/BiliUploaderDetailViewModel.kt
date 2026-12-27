@@ -156,7 +156,7 @@ class BiliUploaderDetailViewModel internal constructor(
         val request = requests.capture()
         val mid = uploaderMid
         val nextPage = videoPage + 1
-        _uiState.update { it.copy(videosLoadingMore = true) }
+        _uiState.update { it.copy(videosLoadingMore = true, error = null) }
         videosLoadJob = viewModelScope.launch {
             runCatchingNonCancellation {
                 withContext(ioDispatcher) {
@@ -194,7 +194,7 @@ class BiliUploaderDetailViewModel internal constructor(
         val request = requests.capture()
         val mid = uploaderMid
         val nextPage = contentPage + 1
-        _uiState.update { it.copy(contentsLoadingMore = true) }
+        _uiState.update { it.copy(contentsLoadingMore = true, error = null) }
         contentsLoadJob = viewModelScope.launch {
             runCatchingNonCancellation {
                 withContext(ioDispatcher) {

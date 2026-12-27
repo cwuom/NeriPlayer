@@ -18,6 +18,7 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -33,7 +34,7 @@ class SystemAudioOffloadTest {
     }
     private var pcm = false
     private var current = AudioOutputRoute.SPEAKER
-    private fun policy(sdk: Int = 34, model: String = "test") = SystemAudioOffload({ pcm }, { current }, sdk, model)
+    private fun policy(sdk: Int = 34, manufacturer: String = "test") = SystemAudioOffload({ pcm }, { current }, sdk, manufacturer)
 
     @Test
     fun `only supported ordinary system streams may offload`() {
@@ -68,16 +69,18 @@ class SystemAudioOffloadTest {
     }
 
     @Test
-    fun `known speaker regressions do not exclude unrelated formats and routes`() {
-        val iqoo = policy(model = "V2505A")
-        val vivo = policy(model = "vivo v1838a")
-        assertFalse(iqoo.supportFor(aac, output).isFormatSupported)
-        assertTrue(iqoo.supportFor(mp3, output).isFormatSupported)
-        assertFalse(vivo.supportFor(mp3, output).isFormatSupported)
-        assertTrue(vivo.supportFor(aac, output).isFormatSupported)
-        current = AudioOutputRoute.WIRED
-        assertTrue(iqoo.supportFor(aac, output).isFormatSupported)
-        assertTrue(vivo.supportFor(mp3, output).isFormatSupported)
+    fun `vivo and iQOO phones decode in the app on every output`() {
+        for (manufacturer in listOf("vivo", " VIVO ")) {
+            val owner = policy(manufacturer = manufacturer)
+            for (route in listOf(AudioOutputRoute.SPEAKER, AudioOutputRoute.WIRED, AudioOutputRoute.BLUETOOTH)) {
+                current = route
+                assertFalse(owner.supportFor(aac, output).isFormatSupported)
+                assertFalse(owner.supportFor(mp3, output).isFormatSupported)
+            }
+        }
+        verify(output, never()).getFormatOffloadSupport(aac)
+        current = AudioOutputRoute.SPEAKER
+        assertTrue(policy(manufacturer = "OnePlus").supportFor(aac, output).isFormatSupported)
     }
 
     @Test

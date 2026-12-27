@@ -31,6 +31,7 @@ internal class DownloadStartupRecoveryState {
         private set
 
     val startupArtifactRecovery = SingleFlightFlag()
+    val postponedArtifactRecovery = PostponedArtifactRecoverySlot()
     val finalizedCoverRepair = SingleFlightFlag()
     val legacyPreviewClipCheck = SingleFlightFlag()
     /** 磁盘确实耗尽时只启动一轮全局取消，避免多个并发 operation 重复建清空栅栏 */

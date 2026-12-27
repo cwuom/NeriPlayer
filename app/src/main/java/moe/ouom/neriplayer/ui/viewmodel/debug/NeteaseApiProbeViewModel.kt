@@ -23,7 +23,6 @@ package moe.ouom.neriplayer.ui.viewmodel.debug
  * Updated: 2026/3/23
  */
 
-
 import android.app.Application
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -33,7 +32,6 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.di.AppContainer
@@ -64,19 +62,19 @@ class NeteaseApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     private val repo = AppContainer.neteaseCookieRepo
     private val client = AppContainer.neteaseClient
 
-    private val _ui = MutableStateFlow(
-        ProbeUiState(
-            authSummary = buildAuthSummary()
+    val ui: StateFlow<ProbeUiState>
+        field = MutableStateFlow(
+            ProbeUiState(
+                authSummary = buildAuthSummary()
+            )
         )
-    )
-    val ui: StateFlow<ProbeUiState> = _ui.asStateFlow()
 
     fun onKeywordChange(value: String) {
-        _ui.value = _ui.value.copy(keyword = value)
+        ui.value = ui.value.copy(keyword = value)
     }
 
     fun onSongIdChange(value: String) {
-        _ui.value = _ui.value.copy(songId = value.filter { it.isDigit() }.take(20))
+        ui.value = ui.value.copy(songId = value.filter { it.isDigit() }.take(20))
     }
 
     /** 初始化 Cookie */
@@ -123,9 +121,9 @@ class NeteaseApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun callSearchAndCopy() {
-        val keyword = _ui.value.keyword.trim()
+        val keyword = ui.value.keyword.trim()
         if (keyword.isBlank()) {
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 lastMessage = getApplication<Application>().getString(AppR.string.debug_netease_probe_keyword_required)
             )
             return
@@ -142,9 +140,9 @@ class NeteaseApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun callSongDetailAndCopy() {
-        val songId = _ui.value.songId.toLongOrNull()
+        val songId = ui.value.songId.toLongOrNull()
         if (songId == null || songId <= 0L) {
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 lastMessage = getApplication<Application>().getString(AppR.string.debug_netease_probe_song_id_required)
             )
             return
@@ -155,9 +153,9 @@ class NeteaseApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun callSongLyricAndCopy() {
-        val songId = _ui.value.songId.toLongOrNull()
+        val songId = ui.value.songId.toLongOrNull()
         if (songId == null || songId <= 0L) {
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 lastMessage = getApplication<Application>().getString(AppR.string.debug_netease_probe_song_id_required)
             )
             return
@@ -169,7 +167,7 @@ class NeteaseApiProbeViewModel(app: Application) : AndroidViewModel(app) {
 
     fun callAllAndCopy() {
         viewModelScope.launch {
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 running = true,
                 lastMessage = getApplication<Application>().getString(AppR.string.debug_all_api_calling),
                 lastJsonPreview = "",
@@ -199,7 +197,7 @@ class NeteaseApiProbeViewModel(app: Application) : AndroidViewModel(app) {
                 }
 
                 copyToClipboard("netease_api_all", result)
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     lastMessage = getApplication<Application>().getString(AppR.string.debug_all_api_ok),
                     lastJsonPreview = formatJson(result),
@@ -207,13 +205,13 @@ class NeteaseApiProbeViewModel(app: Application) : AndroidViewModel(app) {
                     authSummary = buildAuthSummary()
                 )
             } catch (e: IOException) {
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     lastMessage = getApplication<Application>().getString(AppR.string.debug_network_error, e.message ?: e.javaClass.simpleName),
                     authSummary = buildAuthSummary()
                 )
             } catch (e: Exception) {
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     lastMessage = getApplication<Application>().getString(AppR.string.debug_call_failed, e.message ?: e.javaClass.simpleName),
                     authSummary = buildAuthSummary()
@@ -224,7 +222,7 @@ class NeteaseApiProbeViewModel(app: Application) : AndroidViewModel(app) {
 
     private fun launchAndCopy(label: String, block: suspend () -> String) {
         viewModelScope.launch {
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 running = true,
                 lastMessage = getApplication<Application>().getString(AppR.string.debug_calling, label),
                 lastJsonPreview = "",
@@ -238,7 +236,7 @@ class NeteaseApiProbeViewModel(app: Application) : AndroidViewModel(app) {
                     raw = withContext(Dispatchers.IO) { block() }
                 }
                 copyToClipboard("netease_api_$label", raw)
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     lastMessage = getApplication<Application>().getString(AppR.string.debug_copied_label, label),
                     lastJsonPreview = formatJson(raw),
@@ -246,13 +244,13 @@ class NeteaseApiProbeViewModel(app: Application) : AndroidViewModel(app) {
                     authSummary = buildAuthSummary()
                 )
             } catch (e: IOException) {
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     lastMessage = getApplication<Application>().getString(AppR.string.debug_network_error, e.message ?: e.javaClass.simpleName),
                     authSummary = buildAuthSummary()
                 )
             } catch (e: Exception) {
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     lastMessage = getApplication<Application>().getString(AppR.string.debug_call_failed, e.message ?: e.javaClass.simpleName),
                     authSummary = buildAuthSummary()

@@ -71,9 +71,12 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
-    val modAssets = rootProject.layout.projectDirectory.dir("../modules/mod/src/main/assets/mod")
+    val modAssets = rootProject.layout.projectDirectory.dir("../np-submodule/NeriPlayer-Core/mod/assets/mod")
     inputs.dir(modAssets).withPathSensitivity(PathSensitivity.RELATIVE)
     environment("NERI_MOD_ASSETS", modAssets.asFile.path)
+    val modTexts = rootProject.layout.projectDirectory.file("app/NeriPlayer/Resources/mod-texts.json")
+    inputs.file(modTexts).withPathSensitivity(PathSensitivity.RELATIVE)
+    environment("NERI_MOD_TEXTS", modTexts.asFile.path)
     listOf("NERI_WEBDAV_URL", "NERI_ROOM_URL", "NERI_EXCHANGE", "NERI_LAN_ROOM", "NERI_LAN_AUDIO").forEach { name ->
         val value = providers.environmentVariable(name).orElse("")
         inputs.property(name, value)

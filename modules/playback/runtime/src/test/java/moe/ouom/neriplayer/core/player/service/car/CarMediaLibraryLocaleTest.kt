@@ -62,9 +62,9 @@ class CarMediaLibraryLocaleTest {
     @Test
     fun `car browse labels follow current language before player repositories are ready`() {
         for ((language, labels) in listOf(
-            LanguageManager.Language.ENGLISH to listOf("Play queue", "Playlists", "Recent", "Local Files"),
-            LanguageManager.Language.CHINESE to listOf("播放列表", "歌单", "最近播放", "本地文件"),
-            LanguageManager.Language.ENGLISH to listOf("Play queue", "Playlists", "Recent", "Local Files")
+            LanguageManager.Language.ENGLISH to listOf("Playlists", "Recent", "Local Files", "Play queue"),
+            LanguageManager.Language.CHINESE to listOf("歌单", "最近播放", "本地文件", "播放列表"),
+            LanguageManager.Language.ENGLISH to listOf("Playlists", "Recent", "Local Files", "Play queue")
         )) {
             LanguageManager.setLanguage(context, language)
             assertEquals(labels, androidCarMediaLibrary(context).children(CarMediaIds.ROOT).map { it.title })

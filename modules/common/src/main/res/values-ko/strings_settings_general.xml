@@ -68,6 +68,9 @@
     <string name="settings_home_trending_visible">급상승 및 차트 항목</string>
     <string name="settings_home_radar_visible">레이더 항목</string>
     <string name="settings_home_recommended_visible">추천 재생목록 항목</string>
+    <string name="settings_home_podcast_order">NetEase 팟캐스트 하위 섹션</string>
+    <string name="settings_home_podcast_order_desc">카테고리, 추천 및 인기 팟캐스트</string>
+    <string name="settings_home_podcast_visible">NetEase 팟캐스트 항목</string>
     <string name="settings_home_sub_section_expand">%1$s 하위 섹션 펼치기</string>
     <string name="settings_home_sub_section_collapse">%1$s 하위 섹션 접기</string>
     <string name="settings_personalization_playback_controls_section">지금 재생 중 컨트롤</string>
@@ -117,6 +120,8 @@
     <string name="settings_playback_loudness_offset_local">로컬 및 Subsonic</string>
     <string name="settings_playback_high_resolution_output">32비트 고해상도 출력</string>
     <string name="settings_playback_high_resolution_output_desc">음향 효과 없이 더 높은 정밀도. 다시 시작해야 합니다.</string>
+    <string name="settings_compatible_playback">호환 재생 모드</string>
+    <string name="settings_compatible_playback_desc">일반적인 형식을 휴대전화의 디코더 대신 앱에서 직접 디코딩합니다. 소리가 나지 않을 때 켜 보세요. 배터리를 조금 더 사용할 수 있습니다.</string>
     <string name="settings_playback_volume_balance">채널 밸런스</string>
     <string name="settings_playback_volume_balance_desc">좌우 채널 밸런스 조정</string>
     <string name="settings_playback_volume_balance_center">현재: 가운데</string>

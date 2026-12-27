@@ -5,10 +5,8 @@ import androidx.compose.material.icons.outlined.ZoomInMap
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.CoverLyricsSwitch
 import moe.ouom.neriplayer.ui.screen.tab.settings.appearance.NowPlayingControlSettings
@@ -25,12 +23,14 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingSwitchRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeSeedListItem
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance.AdvancedGlassSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance.EnhancedVisualEffectsSettingItem
+import moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance.InterfaceChoiceSetting
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.appearance.NowPlayingBackgroundSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.MiuixSettingsSectionIntro
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsCard
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.settingsHighlightTarget
 import moe.ouom.neriplayer.ui.settings.AutoSettingsSwitchItems
+import moe.ouom.neriplayer.ui.settings.rememberUiDensityScaleRange
 
 internal val ThemeCards: Map<SettingsCard, SettingsCardContent> = mapOf(
     SettingsCard.ThemeStyle to { SettingsUiStyleSelector(Modifier.settingsHighlightTarget("setting:ui_style")) },
@@ -120,9 +120,7 @@ private fun BackgroundCard(context: SettingsCardContext) {
 
 @Composable
 private fun DisplayCard(context: SettingsCardContext) {
-    val configuration = LocalConfiguration.current
-    val scale = UiDensityScalePreference
-        .forDevice(configuration.smallestScreenWidthDp, configuration.uiMode)
+    val scale = rememberUiDensityScaleRange()
         .normalize(context.bindings.state.appearance.visualBackground.uiDensityScale)
     MiuixSettingsSectionIntro(
         title = stringResource(CoreCommonR.string.settings_card_theme_display),
@@ -140,6 +138,7 @@ private fun DisplayCard(context: SettingsCardContext) {
         AutoSettingsKeys.PREFER_HIGH_REFRESH_RATE,
         AutoSettingsKeys.HIDE_TABLET_NAVIGATION_BAR
     )
+    InterfaceChoiceSetting()
 }
 
 @Composable

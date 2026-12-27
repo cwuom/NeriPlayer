@@ -32,14 +32,14 @@ class ApiManualTest {
     val folder = TemporaryFolder()
     private val manual = authoring("zh").manual()
 
-    private fun authoring(language: String) = ModAuthoring({ File("src/main/assets/mod", it).readText() }, { language })
+    private fun authoring(language: String) = ModAuthoring({ File(System.getProperty("neri.mod.assets"), it).readText() }, { language })
 
     private fun topic(name: String) = checkNotNull(manual.find(name)) { name }
 
     /** 接口清单里加了新的内容，这里就会提醒把说明也写上 */
     @Test
     fun everythingAModCanUseIsExplained() {
-        val api = ScriptApi.parse(File("src/main/assets/mod/api.json").readText())
+        val api = ScriptApi.parse(File(System.getProperty("neri.mod.assets"), "api.json").readText())
         val calls = api.calls.filter { it.call != null || api.membersOf(it.name).isEmpty() }.map { it.name }
         val words = (api.words("#events") + api.words("#hooks")).map { it.name }
         val header = api.tags.map { "@${it.name}" } + api.settings.map { "@setting ${it.name}" } + api.permissions().map { "@permission ${it.name}" }

@@ -12,7 +12,7 @@ enum QuickAction: String, CaseIterable {
 
     private var title: LocalizedStringResource {
         switch self {
-        case .resume: "继续播放"
+        case .resume: "接着播放"
         case .favorites: "随机播放喜欢的音乐"
         case .search: "搜索"
         case .history: "播放历史"

@@ -78,7 +78,7 @@ class NeriAppProcessingBannerLayoutPolicyTest {
         assertEquals(1, Regex("captureAdvancedGlassBackdrop\\(").findAll(contentLayer).count())
         assertTrue(
             Regex(
-                "AppDragOverlayHost\\(modifier = Modifier.fillMaxSize\\(\\)" +
+                "AppDragOverlayHost\\(modifier = barFocus\\.page\\.fillMaxSize\\(\\)" +
                     "\\.then\\(contentCaptureModifier\\)\\) \\{\\s*" +
                     "content\\(layoutInsets\\)\\s*\\}\\s*AppMiniPlayerOverlay\\("
             ).containsMatchIn(contentLayer)

@@ -50,6 +50,7 @@ import moe.ouom.neriplayer.data.settings.appearance.MIN_ENHANCED_ADVANCED_BLUR_R
 import moe.ouom.neriplayer.data.settings.appearance.canBeSelectedWhen
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsKeys
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.effect.glass.ADVANCED_GLASS_MIN_SDK
 import moe.ouom.neriplayer.ui.effect.glass.shouldShowAdvancedBlurSettings
@@ -137,7 +138,7 @@ internal fun EnhancedAdvancedBlurSettingItem(
             onDismissRequest = { showBackgroundImageHint = false },
             title = { Text(stringResource(CoreCommonR.string.settings_enhanced_advanced_blur)) },
             text = {
-                Text(
+                DialogMessage(
                     stringResource(
                         CoreCommonR.string.settings_enhanced_advanced_blur_background_hint
                     )

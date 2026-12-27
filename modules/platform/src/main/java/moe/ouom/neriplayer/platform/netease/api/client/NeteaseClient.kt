@@ -25,21 +25,31 @@ package moe.ouom.neriplayer.platform.netease.api.client
 
 import androidx.annotation.VisibleForTesting
 import moe.ouom.neriplayer.platform.netease.api.crypto.NeteaseCrypto
+import moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread
 import moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode
 import moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaArtistInfo
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteasePlaylistAddTracksParams
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseCloudParams
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseFollowedArtistsParams
 import moe.ouom.neriplayer.platform.netease.api.request.NeteaseScrobble
+import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_PLAYLIST_ALREADY_SUBSCRIBED_CODE
+import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SCROBBLE_FALLBACK_DEVICE_NAME
+import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SONG_ALREADY_LIKED_CODE
 import moe.ouom.neriplayer.platform.netease.api.request.NeteaseScrobbleIdentity
+import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseDesktopLikeRequest
+import moe.ouom.neriplayer.platform.netease.api.request.buildNeteasePlaylistSubscriptionRequest
+import moe.ouom.neriplayer.platform.netease.api.request.isNeteaseDesktopLikeRefused
+import moe.ouom.neriplayer.platform.netease.api.request.isNeteaseLikeAnswered
 import moe.ouom.neriplayer.common.json.JsonUtil.jsonQuote
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.network.http.awaitResponse
+import moe.ouom.neriplayer.network.http.isConnectionNeverMade
 import moe.ouom.neriplayer.network.http.isTransientHttp2StreamReset
 import moe.ouom.neriplayer.common.io.readBytesLimited
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.network.http.nonReplayable
 import okio.ByteString.Companion.encodeUtf8
 import okhttp3.CookieJar
@@ -55,6 +65,7 @@ import java.io.IOException
 import java.nio.charset.StandardCharsets
 import java.util.Locale
 import java.util.zip.GZIPInputStream
+import kotlin.time.Duration.Companion.milliseconds
 
 internal fun buildNeteaseRadarPlaylistMetadataParams(playlistId: Long): Map<String, Any> {
     require(playlistId > 0L) { "playlistId must be positive" }
@@ -86,12 +97,18 @@ private const val PRIVATE_PLAYLIST = "10"
 
 class NeteaseClient internal constructor(
     private val commentCheckToken: suspend () -> String,
-    private val sessionStore: NeteaseRequestSessionStore = NeteaseRequestSessionStore()
+    private val sessionStore: NeteaseRequestSessionStore = NeteaseRequestSessionStore(),
+    private val deviceName: () -> String = { NETEASE_SCROBBLE_FALLBACK_DEVICE_NAME }
 ) {
-    constructor(commentCheckToken: suspend () -> String) : this(commentCheckToken, NeteaseRequestSessionStore())
+    /** [deviceName] 要和听歌打卡传的一致，网易云才会把两者当作同一台设备 */
+    constructor(
+        deviceName: () -> String = { NETEASE_SCROBBLE_FALLBACK_DEVICE_NAME },
+        commentCheckToken: suspend () -> String
+    ) : this(commentCheckToken, NeteaseRequestSessionStore(), deviceName)
 
     private companion object {
         const val MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
+        const val PLAYLIST_TOKEN_TIMEOUT_MS = 40_000L
     }
 
     private val neteaseMainUrl = "https://$NETEASE_MAIN_HOST/".toHttpUrl()
@@ -969,13 +986,44 @@ class NeteaseClient internal constructor(
         }
 
         fun setLiked(songId: Long, liked: Boolean) {
-            validate { writeFavorite("/radio/like", buildSongLikeParams(songId, liked)) }
+            validate {
+                val response = JSONObject(requestSongLike(session, buildSongLikeParams(songId, liked), once))
+                val alreadyLiked = liked && response.optInt("code") == NETEASE_SONG_ALREADY_LIKED_CODE
+                if (!alreadyLiked) requireFavoriteSaved(response)
+            }
         }
 
-        fun setPlaylistSubscribed(playlistId: Long, subscribed: Boolean) {
+        /**
+         * 收藏要带现取的校验令牌，拿不到时照常发送，由网易云决定接不接受。
+         *
+         * 取令牌要好几秒，[stillWanted] 在真正发送前再问一次；返回 false 表示没有发送。
+         */
+        suspend fun setPlaylistSubscribed(
+            playlistId: Long,
+            subscribed: Boolean,
+            stillWanted: suspend () -> Boolean = { true }
+        ): Boolean {
             require(playlistId > 0L)
-            val path = if (subscribed) "/playlist/subscribe" else "/playlist/unsubscribe"
-            validate { writeFavorite(path, mapOf("id" to playlistId.toString())) }
+            // 每一步都可能等很久，分开核对账号，换过账号就不再往下走
+            validate {
+                withContext(Dispatchers.IO) {
+                    ensureWeapiSessionIfNeeded(session, CryptoMode.WEAPI, usePersistedCookies = true)
+                }
+            }
+            // 网页卡住时脚本可能一直没有回音，不能让后面的同步跟着等
+            val checkToken = if (!subscribed) "" else validate {
+                withTimeoutOrNull(PLAYLIST_TOKEN_TIMEOUT_MS.milliseconds) { playlistVerificationToken() }.orEmpty()
+            }
+            if (!stillWanted()) return false
+            validate {
+                val cookies = session.requestCookiesForUrl(neteaseMainUrl)
+                val request = buildNeteasePlaylistSubscriptionRequest(playlistId, subscribed, cookies, checkToken)
+                val response = JSONObject(executeRequestCancellable(ownCookieClient(session, once), request))
+                val alreadySubscribed =
+                    subscribed && response.optInt("code") == NETEASE_PLAYLIST_ALREADY_SUBSCRIBED_CODE
+                if (!alreadySubscribed) requireFavoriteSaved(response)
+            }
+            return true
         }
 
         /** 新歌单只有自己看得到，返回编号 */
@@ -989,8 +1037,10 @@ class NeteaseClient internal constructor(
             validate { writeFavorite("/playlist/manipulate/tracks", params) }
         }
 
-        private fun writeFavorite(path: String, params: Map<String, Any>): JSONObject {
-            val response = JSONObject(requestFavoriteEndpoint(session, path, params, once))
+        private fun writeFavorite(path: String, params: Map<String, Any>): JSONObject =
+            requireFavoriteSaved(JSONObject(requestFavoriteEndpoint(session, path, params, once)))
+
+        private fun requireFavoriteSaved(response: JSONObject): JSONObject {
             if (response.optInt("code") != 200) {
                 throw neteaseApiFailureOrNull(response) ?: IOException("NetEase favorite response has no code")
             }
@@ -1021,23 +1071,61 @@ class NeteaseClient internal constructor(
         usePersistedCookies = true, once = once
     )
 
+    /**
+     * 给自己写好 Cookie 的请求用。会话的 CookieJar 会混进默认的 os=pc / appver，和请求自称的身份对不上；
+     * 手工放进请求头的 Cookie 跟着重定向走，会把登录凭据带到别的地址。
+     */
+    private fun ownCookieClient(session: NeteaseRequestSession, once: Boolean): OkHttpClient =
+        (if (once) session.onceClient else session.okHttpClient).newBuilder()
+            .cookieJar(CookieJar.NO_COOKIES).followRedirects(false).build()
+
     internal fun createSongLiker(once: Boolean = false): (Long) -> String {
         val session = sessionStore.currentSession()
+        // 发出去却没拿到答复的歌曲可能已经写进去了，再试时不能走网页端
+        val answered = mutableMapOf<Long, Boolean>()
         return { songId ->
             if (!session.hasLogin() || sessionStore.currentSession() !== session) {
                 "{\"code\":301}"
             } else {
-                requestForSession(
-                    session = session,
-                    url = "https://music.163.com/weapi/radio/like",
-                    params = buildSongLikeParams(songId),
-                    mode = CryptoMode.WEAPI,
-                    method = "POST",
-                    usePersistedCookies = true,
-                    once = once
-                )
+                val webAllowed = answered[songId] != false
+                answered[songId] = false
+                requestSongLike(session, buildSongLikeParams(songId), once, webAllowed).also {
+                    answered[songId] = isNeteaseLikeAnswered(it)
+                }
             }
         }
+    }
+
+    /**
+     * 先走桌面端接口，它不认或连不上时再用原来的网页端接口。
+     * 已经喜欢过的歌曲在桌面端再发一次只会回 502，在网页端被拒绝却会一起取消，所以可能写进去过的歌曲
+     * 要把 [webAllowed] 设为 false。
+     */
+    private fun requestSongLike(
+        session: NeteaseRequestSession,
+        params: Map<String, Any>,
+        once: Boolean,
+        webAllowed: Boolean = true
+    ): String {
+        val identity = NeteaseScrobbleIdentity(
+            musicU = session.persistedCookiesSnapshot()["MUSIC_U"].orEmpty(),
+            sessionCookies = session.requestCookiesForUrl(neteaseMainUrl),
+            deviceName = deviceName()
+        )
+        val request = buildNeteaseDesktopLikeRequest(identity, params, System.currentTimeMillis())
+        val response = try {
+            ownCookieClient(session, once).newCall(request).execute().use { answer ->
+                if (webAllowed && isNeteaseDesktopLikeRefused(answer.code)) null else readResponseString(answer)
+            }
+        } catch (error: IOException) {
+            if (!webAllowed || !error.isConnectionNeverMade()) throw error
+            null
+        }
+        if (response != null && !(webAllowed && isNeteaseDesktopLikeRefused(response))) return response
+        // 等待期间可能换了账号，不能再往原来的账号写一次
+        check(sessionStore.currentSession() === session) { "NetEase account changed" }
+        NPLogger.i("NERI-NeteaseClient", "Desktop like not accepted, trying the web endpoint")
+        return requestFavoriteEndpoint(session, "/radio/like", params, once)
     }
 
     private fun buildSongLikeParams(
@@ -1140,12 +1228,14 @@ class NeteaseClient internal constructor(
     }
 
     // 最新排序必须使用上一页的游标，不能用 offset 替代时间边界
+    // 播客的评论接口相同，[thread] 决定前面的编号是歌曲、节目还是播客的
     suspend fun getSongCommentsCancellable(
         songId: Long,
         page: Int = 1,
         pageSize: Int = 20,
         sortType: Int = 2,
         cursor: String? = null,
+        thread: NeteaseCommentThread = NeteaseCommentThread.SONG,
     ): String {
         require(songId > 0L) { "songId 必须为正数" }
         require(page > 0 && pageSize in 1..100)
@@ -1160,7 +1250,7 @@ class NeteaseClient internal constructor(
         return requestCancellable(
             url = "https://music.163.com/api/v2/resource/comments",
             params = mapOf(
-                "threadId" to "R_SO_4_$songId",
+                "threadId" to thread.prefix + songId,
                 "pageNo" to page,
                 "pageSize" to pageSize,
                 "sortType" to sortType,
@@ -1171,7 +1261,12 @@ class NeteaseClient internal constructor(
         )
     }
 
-    suspend fun setSongCommentLiked(songId: Long, commentId: String, liked: Boolean): String {
+    suspend fun setSongCommentLiked(
+        songId: Long,
+        commentId: String,
+        liked: Boolean,
+        thread: NeteaseCommentThread = NeteaseCommentThread.SONG
+    ): String {
         require(songId > 0L && (commentId.toLongOrNull() ?: 0L) > 0L)
         val session = sessionStore.currentSession()
         if (!session.hasLogin()) return "{\"code\":301}"
@@ -1185,7 +1280,7 @@ class NeteaseClient internal constructor(
         return requestCancellable(
             url = "https://music.163.com/weapi/v1/comment/$action",
             params = mapOf(
-                "threadId" to "R_SO_4_$songId",
+                "threadId" to thread.prefix + songId,
                 "commentId" to commentId,
                 "like" to liked,
                 "checkToken" to checkToken,
@@ -1200,14 +1295,15 @@ class NeteaseClient internal constructor(
         songId: Long,
         rootId: String,
         pageSize: Int,
-        cursor: String?
+        cursor: String?,
+        thread: NeteaseCommentThread = NeteaseCommentThread.SONG
     ): String {
         require(songId > 0L && (rootId.toLongOrNull() ?: 0L) > 0L)
         require(pageSize in 1..100)
         return requestCancellable(
             url = "https://music.163.com/weapi/resource/comment/floor/get",
             params = mapOf(
-                "threadId" to "R_SO_4_$songId",
+                "threadId" to thread.prefix + songId,
                 "parentCommentId" to rootId,
                 "limit" to pageSize,
                 "time" to (cursor ?: "-1")
@@ -1215,7 +1311,12 @@ class NeteaseClient internal constructor(
         )
     }
 
-    suspend fun sendSongComment(songId: Long, content: String, replyToId: String? = null): String {
+    suspend fun sendSongComment(
+        songId: Long,
+        content: String,
+        replyToId: String? = null,
+        thread: NeteaseCommentThread = NeteaseCommentThread.SONG
+    ): String {
         require(songId > 0L && content.isNotBlank())
         require(replyToId == null || (replyToId.toLongOrNull() ?: 0L) > 0L)
         val session = sessionStore.currentSession()
@@ -1228,7 +1329,7 @@ class NeteaseClient internal constructor(
         check(checkToken.isNotBlank()) { "NetEase comment verification unavailable" }
         val path = if (replyToId == null) "resource/comments/add" else "v1/resource/comments/reply"
         val params = mutableMapOf<String, Any>(
-            "threadId" to "R_SO_4_$songId",
+            "threadId" to thread.prefix + songId,
             "content" to content,
             "checkToken" to checkToken,
             "csrf_token" to session.requestCookiesForUrl(neteaseMainUrl)["__csrf"].orEmpty()

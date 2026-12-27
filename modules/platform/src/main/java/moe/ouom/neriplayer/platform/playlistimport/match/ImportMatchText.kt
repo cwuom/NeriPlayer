@@ -42,12 +42,13 @@ private val versionMarkerRegexes = versionMarkerGroups.map { group ->
 internal fun normalizeImportText(value: String): String = normalizeLyricMatchText(value)
 
 /** 去掉括号内容、「 - xxx 版」尾巴和 feat 后缀，只留歌名主体 */
-internal fun importTitleCore(value: String): String {
-    val stripped = value.replace(bracketRegex, " ")
-        .replace(dashSuffixRegex, " ")
-        .replace(featuringTailRegex, " ")
-    return normalizeImportText(stripped).ifEmpty { normalizeImportText(value) }
-}
+internal fun importTitleCore(value: String): String =
+    normalizeImportText(importTitleWithoutNotes(value)).ifEmpty { normalizeImportText(value) }
+
+/** 同 [importTitleCore]，但不归一，留着原来的写法 */
+internal fun importTitleWithoutNotes(value: String): String = value.replace(bracketRegex, " ")
+    .replace(dashSuffixRegex, " ")
+    .replace(featuringTailRegex, " ")
 
 /** 文本里出现了哪几类版本标记 */
 internal fun importVersionMarkers(value: String): Set<Int> {

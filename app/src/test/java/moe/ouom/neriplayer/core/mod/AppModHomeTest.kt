@@ -20,15 +20,16 @@ class AppModHomeTest {
     @Test
     fun theOrderAndWhatIsOnAreTheOnesOfTheUser() {
         `when`(settings.internationalizationEnabledFlow).thenReturn(flowOf(false))
-        `when`(settings.homeMajorOrderFlow).thenReturn(flowOf(listOf("bilibili", "continue", "trending", "radar", "recommended", "gone")))
+        `when`(settings.homeMajorOrderFlow).thenReturn(flowOf(listOf("bilibili", "continue", "trending", "radar", "recommended", "podcast", "gone")))
         `when`(settings.homeCardContinueFlow).thenReturn(flowOf(true))
         `when`(settings.homeCardTrendingFlow).thenReturn(flowOf(false))
         `when`(settings.homeCardRadarFlow).thenReturn(flowOf(true))
         `when`(settings.homeCardRecommendedFlow).thenReturn(flowOf(false))
         `when`(settings.homeCardBilibiliFlow).thenReturn(flowOf(true))
+        `when`(settings.homeCardPodcastFlow).thenReturn(flowOf(true))
         val sections = sections()
-        assertEquals(listOf("bilibili", "continue", "trending", "radar", "recommended"), sections.map { it.id })
-        assertEquals(listOf("bilibili", "continue", "radar"), sections.filter { it.visible }.map { it.id })
+        assertEquals(listOf("bilibili", "continue", "trending", "radar", "recommended", "podcast"), sections.map { it.id })
+        assertEquals(listOf("bilibili", "continue", "radar", "podcast"), sections.filter { it.visible }.map { it.id })
         assertEquals("#${CoreCommonR.string.player_continue}", sections[1].title)
     }
 

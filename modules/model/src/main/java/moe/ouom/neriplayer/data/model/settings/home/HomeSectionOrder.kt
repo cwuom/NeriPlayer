@@ -29,12 +29,15 @@ object HomeMajorSectionIds {
     const val TRENDING = "trending"
     const val RADAR = "radar"
     const val RECOMMENDED = "recommended"
+    const val PODCAST = "podcast"
     const val BILIBILI = "bilibili"
 
     val DEFAULT_ORDER: List<String> = listOf(
         CONTINUE,
         RADAR,
         TRENDING,
+        // 推荐歌单有几十屏，排在它后面的几乎没人看得到
+        PODCAST,
         RECOMMENDED,
         BILIBILI
     )
@@ -109,6 +112,15 @@ object HomeRadarSubSectionIds {
     )
 }
 
+/** 播客（大模块 podcast）内部小模块稳定标识。 */
+object HomePodcastSubSectionIds {
+    const val CATEGORIES = "podcast_categories"
+    const val RECOMMENDED = "podcast_recommended"
+    const val HOT = "podcast_hot"
+
+    val DEFAULT_ORDER: List<String> = listOf(CATEGORIES, RECOMMENDED, HOT)
+}
+
 /** 推荐歌单（大模块 recommended）内部小模块稳定标识。 */
 object HomeRecommendedSubSectionIds {
     const val PERSONALIZED = "personalized"
@@ -137,7 +149,22 @@ fun parseHomeSectionOrder(raw: String?, defaults: List<String>): List<String> {
         .distinct()
         .filter { defaults.contains(it) }
     if (requested.isEmpty()) return defaults.toList()
-    return requested + defaults.filterNot { requested.contains(it) }
+    return withMissingHomeSections(requested, defaults)
+}
+
+/**
+ * 补上 [order] 里没有的默认项。新版本加的模块排在 [defaults] 里它前面那些的后面，
+ * 不会总是落到最底下让人找不到。[order] 里不认识的项（模组的分区）留在原来的位置
+ */
+internal fun withMissingHomeSections(order: List<String>, defaults: List<String>): List<String> {
+    val result = order.toMutableList()
+    defaults.forEachIndexed { index, id ->
+        if (id in result) return@forEachIndexed
+        val before = result.indexOfLast { it in defaults.take(index) }
+        val after = result.indexOfFirst { it in defaults }
+        result.add(if (before >= 0) before + 1 else if (after >= 0) after else result.size, id)
+    }
+    return result
 }
 
 /** 解析隐藏集合串，只保留 [defaults] 中出现的合法 key。 */
@@ -161,9 +188,8 @@ fun applyHomeSectionOrder(
     order: List<String>,
     hidden: Set<String>
 ): List<String> {
-    val normalizedOrder = (order.filter { defaults.contains(it) } +
-        defaults.filterNot { order.contains(it) }).distinct()
-    return normalizedOrder.filterNot { hidden.contains(it) }
+    val known = order.filter { defaults.contains(it) }.distinct()
+    return withMissingHomeSections(known, defaults).filterNot { hidden.contains(it) }
 }
 
 /** 对调两个位置，用于设置页上移/下移。 */

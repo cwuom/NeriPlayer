@@ -95,6 +95,20 @@ class NeteasePlaylistSyncPolicyTest {
     }
 
     @Test
+    fun `podcast episodes are not copied to NetEase`() {
+        val song = song(id = 8L)
+        val episode = song(id = 9L).copy(
+            artist = "Night Harbour", album = "NeteaseNight Harbour", albumId = 0L, channelId = "netease", audioId = "9"
+        )
+
+        val summary = buildLocalNeteaseCandidates(listOf(episode, song))
+
+        assertEquals(listOf(8L), summary.candidates.map { it.neteaseId })
+        assertEquals(1, summary.skippedUnsupported)
+        assertEquals(listOf(song), NeteasePlaylistSync(noPause) { null }.filterNeteaseLikeSyncCandidatesPreservingDuplicates(listOf(episode, song)))
+    }
+
+    @Test
     fun `liked playlist parsing distinguishes failed and successful missing ids`() {
         for (raw in listOf("", "invalid", "{\"code\":301}", "{\"code\":500,\"playlistId\":42}")) {
             val parsed = parseNeteaseLikedPlaylistId(raw)

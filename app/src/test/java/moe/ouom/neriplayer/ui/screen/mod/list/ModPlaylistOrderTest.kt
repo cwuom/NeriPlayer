@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.CountDownLatch
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -38,5 +39,23 @@ class ModPlaylistOrderTest {
         compose.runOnIdle { title = "renamed" }
         compose.waitForIdle()
         compose.waitUntil { mods.titles.last() == "renamed" }
+    }
+
+    @Test
+    fun anAnswerFromBeforeTheModWasChangedIsNotFinal() {
+        val answer = CountDownLatch(1)
+        val mods = FakeListMods { items, revision -> if (revision == 0) items.reversed() else { answer.await(); items.drop(1) } }
+        lateinit var shown: ArrangedList<SongItem>
+        compose.setContent { mods.Provide { shown = rememberArrangedPlaylist(ShownPlaylist("netease", "1", "list"), songs) } }
+        compose.waitUntil { shown.settled }
+
+        mods.change { it.copy(settingsRevision = 1) }
+        compose.waitUntil { mods.asked.size == 2 }
+        assertEquals("the old order stays on screen", songs.reversed(), shown.items)
+        assertEquals(false, shown.settled)
+
+        answer.countDown()
+        compose.waitUntil { shown.settled }
+        assertEquals(songs.drop(1), shown.items)
     }
 }

@@ -149,6 +149,7 @@ internal fun AutoSettingInfo.searchTargetId(): String {
         "home_trending_order", "home_trending_hidden" -> "home_card_trending"
         "home_radar_order", "home_radar_hidden" -> "home_card_radar"
         "home_recommended_order", "home_recommended_hidden" -> "home_card_recommended"
+        "home_podcast_order", "home_podcast_hidden" -> "home_card_podcast"
         else -> keyName
     }
     return "setting:$targetKey"

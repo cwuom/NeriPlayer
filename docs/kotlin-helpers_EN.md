@@ -127,10 +127,11 @@ To add a condition:
 2. Return the reason through `pcmAudioRequirements`.
 3. Add a test for that reason.
 
-Existing reasons include `AUDIO_EFFECTS` and `OFFLOAD_STALL_FALLBACK`:
+Existing reasons include `AUDIO_EFFECTS`, `OFFLOAD_STALL_FALLBACK` and `COMPATIBLE_PLAYBACK`:
 
 - `AUDIO_EFFECTS`: the caller passes `audioEffectsActive` to say whether effects actually take effect.
 - `OFFLOAD_STALL_FALLBACK`: keeps PCM active after a silent offload recovery in the current playback session. Recomputing from user settings alone must not clear it.
+- `COMPATIBLE_PLAYBACK`: keeps PCM active while the user has compatible playback on. AAC, MP3, Opus and Vorbis are decoded by the bundled FFmpeg at the same time.
 
 ## JSON object array mapping
 

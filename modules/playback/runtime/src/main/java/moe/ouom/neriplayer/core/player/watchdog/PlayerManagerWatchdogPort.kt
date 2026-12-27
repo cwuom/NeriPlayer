@@ -127,8 +127,8 @@ internal object PlayerManagerRuntimeWatchdogPort : PlayerManagerWatchdogPort(), 
         PlaybackTransitionWakeLock.release(requestToken, reason)
     }
 
-    override fun holdPlaybackForNetworkIfOffline(reason: String): Boolean =
-        PlayerManager.holdPlaybackForNetworkIfOffline(reason)
+    override fun holdPlaybackIfSourceLost(reason: String): Boolean =
+        PlayerManager.sourceHold.holdIfSourceLost(reason)
 
     override fun postPlaybackFailedError(errorCode: String) =
         postWatchdogPlaybackFailedError(PlayerManagerPlaybackUrlEventsPort, errorCode)

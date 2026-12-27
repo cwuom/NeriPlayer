@@ -183,6 +183,7 @@
     "package": "moe.ouom.neriplayer.platform.netease.api.",
     "allowed_classes": [
       "moe.ouom.neriplayer.network.proxy.NetworkDns",
+      "moe.ouom.neriplayer.network.weblogin.WebViewNetworkRoute",
       "okhttp3.Dns",
       "android.content.Context",
       "android.webkit.CookieManager",
@@ -368,11 +369,13 @@
       "okhttp3.MediaType$Companion",
       "okhttp3.RequestBody$Companion",
       "kotlin.Lazy",
-      "kotlin.LazyKt"
+      "kotlin.LazyKt",
+      "moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread"
     ],
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
+      "moe.ouom.neriplayer.network.weblogin.WebViewNetworkRoute": "设备标识页也是联网的网页，加载前要等代理设置生效；启动时不再提前加载 WebView",
       "moe.ouom.neriplayer.network.http.HttpDiagnosticsListenerKt": "自建的 OkHttpClient 需要挂上请求诊断，登录和接口失败时才有状态码、耗时与网络原因可查",
       "org.json.JSONException": "响应可能不是 JSON（被拦截的 HTML 页），需要转成 IOException",
       "java.nio.ByteBuffer": "海外搜索结果解密：读取尾部 4 字节长度并做严格 UTF-8 解码",
@@ -394,7 +397,8 @@
       "okhttp3.MediaType$Companion": "同上，String.toMediaType 扩展函数",
       "okhttp3.RequestBody$Companion": "同上，ByteArray.toRequestBody 扩展函数",
       "kotlin.Lazy": "断线不重发的那个客户端，只在真的要往账号里写时才创建",
-      "kotlin.LazyKt": "断线不重发的那个客户端，只在真的要往账号里写时才创建"
+      "kotlin.LazyKt": "断线不重发的那个客户端，只在真的要往账号里写时才创建",
+      "moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread": "四个评论接口都按它拼出评论区的编号"
     }
   },
   {
@@ -1602,7 +1606,18 @@
       "moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary",
       "org.json.JSONArray",
       "org.json.JSONObject",
-      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession"
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession",
+      "moe.ouom.neriplayer.data.model.netease.podcast.*",
+      "moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiErrorsKt",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException",
+      "org.json.JSONException",
+      "kotlin.Pair",
+      "kotlin.TuplesKt",
+      "kotlinx.coroutines.sync.Mutex",
+      "kotlinx.coroutines.sync.MutexKt",
+      "moe.ouom.neriplayer.common.coroutines.RunCatchingNonCancellationKt",
+      "java.util.HashSet"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -1614,7 +1629,18 @@
     "reasons": {
       "moe.ouom.neriplayer.platform.netease.insight.": "高潮与情绪由 platform-netease-insight 单独约束，不放宽仓库层的白名单",
       "moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient$FavoriteSession": "同步收藏的一整批请求要用同一次登录，中途换了账号就停下",
-      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值",
+      "moe.ouom.neriplayer.data.model.netease.podcast.*": "播客仓库对外给的就是这几个模型",
+      "moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode": "播客的浏览接口只认不加密的 API 模式，调用时要指明",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiErrorsKt": "业务码不是 200 时用客户端已有的规则分出风控、限流和其他失败",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException": "同上，解析时抛出，界面按类型说明原因",
+      "org.json.JSONException": "响应缺少该有的列表时抛出，不当成没有内容",
+      "kotlin.Pair": "播客请求参数用 mapOf 的 to 写法",
+      "kotlin.TuplesKt": "播客请求参数用 mapOf 的 to 写法",
+      "kotlinx.coroutines.sync.Mutex": "订阅列表的刷新和订阅操作排队进行，晚回来的刷新不会盖掉刚订阅的",
+      "kotlinx.coroutines.sync.MutexKt": "同上",
+      "moe.ouom.neriplayer.common.coroutines.RunCatchingNonCancellationKt": "两种找法或两个列表有一个取不到时用另一个，取消仍要传出去",
+      "java.util.HashSet": "热门和推荐合在一起时按 id 去重"
     }
   },
   {
@@ -2409,12 +2435,18 @@
       "moe.ouom.neriplayer.data.model.music.MusicPlatform",
       "moe.ouom.neriplayer.platform.bilibili.playback.resolver.BiliSongResolverKt",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread",
+      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastSongsKt",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException"
     ],
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
-      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值",
+      "moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread": "歌曲、播客的一期和整档播客的评论在不同的区，来源里要说明是哪一个",
+      "moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastSongsKt": "从歌曲信息认出播客单集，它的评论不在歌曲的区",
+      "moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException": "找节目 id 被拒绝时换成评论页认识的错误"
     }
   },
   {

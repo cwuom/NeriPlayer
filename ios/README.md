@@ -28,7 +28,7 @@
 
 **音乐来源**
 
-- 网易云音乐：搜索、每日推荐和往日推荐、私人漫游、心动模式、雷达歌单、排行榜、分类歌单、歌单、专辑、歌手、云盘、歌曲百科、评论（看、点赞、回复和发表）、喜欢的歌双向同步、听歌记录上报
+- 网易云音乐：搜索、每日推荐和往日推荐、私人漫游、心动模式、雷达歌单、排行榜、分类歌单、歌单、专辑、歌手、播客、云盘、歌曲百科、评论（看、点赞、回复和发表）、喜欢的歌双向同步、听歌记录上报
 - 哔哩哔哩：搜索、热门、多 P、收藏夹、合集、稍后再看、UP 主、字幕当歌词，只放声音。可以跳过网友标注的片头片尾，也能自己给每个视频划要跳的段落
 - YouTube Music：搜索和播放不用登录；登录后有首页推荐和自己的媒体库
 - 自建服务器：Navidrome 等兼容 Subsonic 的服务。能按专辑、歌手、流派浏览，听服务器上的电台，看歌手简介和相似歌手；能直接改服务器上的歌单、给歌打分、生成公开链接、让服务器扫描新歌；一台设备上没听完的列表，换一台接着放；喜欢的歌可以和服务器互相同步，默认关着
@@ -157,7 +157,11 @@
 
 ## 构建
 
+先在仓库根目录运行 `git submodule update --init --recursive`：音效引擎、歌词对齐和模组脚本在子模块 `np-submodule/NeriPlayer-Core` 里，没有取下来时 Xcode 会报找不到文件。
+
 需要 Xcode 27.1 或更新版本（折叠屏的接口从这一版才有）、JDK 21。用 Xcode 打开 `app/NeriPlayer.xcodeproj` 直接运行，构建时会先编译 Kotlin 核心。真机运行要在 Signing & Capabilities 里选自己的开发者账号。
+
+小组件和灵动岛的封面靠应用与小组件共用的文件夹（App Group）传数据。用命令行签名、账号里又登记不上这个文件夹时，会报 `doesn't match the entitlements file's value for the com.apple.security.application-groups entitlement`；这时加上 `CODE_SIGN_ENTITLEMENTS=Config/NeriPlayer-Keychain.entitlements`，数据改从两边共用的钥匙串走，小组件照常能用。
 
 ### 打成 IPA
 

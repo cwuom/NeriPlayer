@@ -44,5 +44,11 @@ internal class SyncPayloadOrder(private vararg val fields: (SyncSong) -> String?
             { it.syncMetadataVersion.toString() }, { it.lyricSyncRevision.toString() }, { it.lyricSyncEdited?.toString().orEmpty() },
             { it.matchedRomanizedLyric.orEmpty() }
         )
+
+        /** 只比较用户自己能改的几项，先后与 [songs] 相同：旧版比较整首歌，别的都一样时才会和它选出同一个 */
+        val details = SyncPayloadOrder(
+            { it.userLyricOffsetMs.toString() }, { it.customCoverUrl.orEmpty() }, { it.customName.orEmpty() },
+            { it.customArtist.orEmpty() }
+        )
     }
 }

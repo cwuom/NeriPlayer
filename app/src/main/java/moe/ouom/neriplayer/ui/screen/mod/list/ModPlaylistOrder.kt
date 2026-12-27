@@ -25,16 +25,23 @@ internal fun modsArrangePlaylists(): Boolean = playlistArranger() != null
 
 /** 让模组整理打开的歌单。先照原样显示，模组答了再换上；没有模组要整理时原样返回 */
 @Composable
-internal fun rememberModPlaylist(playlist: ShownPlaylist, songs: List<SongItem>): List<SongItem> {
-    val by = playlistArranger() ?: return songs
+internal fun rememberModPlaylist(playlist: ShownPlaylist, songs: List<SongItem>): List<SongItem> = rememberArrangedPlaylist(playlist, songs).items
+
+/** 和 [rememberModPlaylist] 一样，还能看出模组是不是已经答完了现在这份 */
+@Composable
+internal fun rememberArrangedPlaylist(playlist: ShownPlaylist, songs: List<SongItem>): ArrangedList<SongItem> {
+    val by = playlistArranger() ?: return ArrangedList(songs, settled = true)
     return rememberArranged(playlist, by, songs) { by.lists.playlist(playlist.source, playlist.id, playlist.title, songs) }
 }
+
+/** [settled] 为 false 时模组还没答完，[items] 是原样或者上一次排好的 */
+internal class ArrangedList<T>(val items: List<T>, val settled: Boolean)
 
 /** 列表里放的不是歌曲对象的歌单 */
 @Composable
 internal fun <T : Any> rememberModPlaylistOf(playlist: ShownPlaylist, items: List<T>, asSong: (T) -> SongItem): List<T> {
     val by = playlistArranger() ?: return items
-    return rememberArranged(playlist, by, items) { by.lists.playlistOf(playlist.source, playlist.id, playlist.title, items, asSong) }
+    return rememberArranged(playlist, by, items) { by.lists.playlistOf(playlist.source, playlist.id, playlist.title, items, asSong) }.items
 }
 
 /** 现在会整理这类列表的模组。换了版本、授权或设置就不相等，之前的答案要重新问 */
@@ -52,15 +59,19 @@ private fun playlistArranger(): Arranger? {
     return rememberAnswering(mods, ModHook.LoadPlaylist).takeIf { it.isNotEmpty() }?.let { Arranger(mods.lists, it) }
 }
 
-private class Arranged<T>(val from: List<T>, val items: List<T>)
+/** 问模组的一次。和现在要问的不相等时，之前的答案已经过时 */
+private data class Question<T>(val title: String, val by: Arranger, val items: List<T>)
+
+private class Arranged<T>(val question: Question<T>, val items: List<T>)
 
 /** 歌单内容变了而模组还没重新答完时，仍显示上一次排好的，不来回闪 */
 @Composable
-private fun <T : Any> rememberArranged(playlist: ShownPlaylist, by: Arranger, items: List<T>, arrange: suspend () -> List<T>): List<T> {
+private fun <T : Any> rememberArranged(playlist: ShownPlaylist, by: Arranger, items: List<T>, arrange: suspend () -> List<T>): ArrangedList<T> {
     var arranged by remember(playlist.source, playlist.id) { mutableStateOf<Arranged<T>?>(null) }
-    LaunchedEffect(playlist.source, playlist.id, playlist.title, by, items) {
-        arranged = Arranged(items, withContext(Dispatchers.Default) { arrange() })
+    val question = Question(playlist.title, by, items)
+    LaunchedEffect(playlist.source, playlist.id, question) {
+        arranged = Arranged(question, withContext(Dispatchers.Default) { arrange() })
     }
-    val shown = arranged ?: return items
-    return if (shown.from === items || items.isNotEmpty()) shown.items else items
+    val shown = arranged ?: return ArrangedList(items, settled = false)
+    return ArrangedList(if (shown.question.items === items || items.isNotEmpty()) shown.items else items, settled = shown.question == question)
 }

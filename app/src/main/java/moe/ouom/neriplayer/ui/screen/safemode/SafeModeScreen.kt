@@ -2,9 +2,9 @@ package moe.ouom.neriplayer.ui.screen.safemode
 
 import android.content.ClipboardManager
 import android.net.Uri
-import androidx.annotation.StringRes
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,21 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
-import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
-import moe.ouom.neriplayer.ui.component.control.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import moe.ouom.neriplayer.ui.component.control.OutlinedButton
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -51,19 +44,28 @@ import androidx.compose.ui.unit.dp
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
-import moe.ouom.neriplayer.util.crash.CrashReportStore
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
+import moe.ouom.neriplayer.data.local.database.DatabaseVersionState
+import moe.ouom.neriplayer.ui.component.control.Button
+import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
+import moe.ouom.neriplayer.ui.component.control.OutlinedButton
+import moe.ouom.neriplayer.ui.component.control.TextButton
+import moe.ouom.neriplayer.ui.component.focus.focusRing
+import moe.ouom.neriplayer.ui.component.focus.keyScrollPastEnds
+import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
+import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
+import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
-import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
-import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
 import moe.ouom.neriplayer.ui.i18n.describeFailure
 import moe.ouom.neriplayer.ui.screen.mod.ask.modNameLine
-import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.util.ClipboardCopyResult
+import moe.ouom.neriplayer.ui.util.copyPlainTextSafely
+import moe.ouom.neriplayer.util.crash.CrashReportStore
 import moe.ouom.neriplayer.util.platform.tryLaunch
-import moe.ouom.neriplayer.data.local.database.DatabaseVersionState
 
 @Composable
 fun SafeModeScreen(
@@ -210,7 +212,8 @@ fun SafeModeScreen(
         )
     }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val page = rememberScrollState()
+    Box(modifier = Modifier.fillMaxSize().focusRing()) {
         Surface(
             modifier = Modifier.fillMaxSize(),
             color = MaterialTheme.colorScheme.surface,
@@ -221,7 +224,8 @@ fun SafeModeScreen(
                     .fillMaxSize()
                     .statusBarsPadding()
                     .navigationBarsPadding()
-                    .verticalScroll(rememberScrollState())
+                    .keyScrollPastEnds(page)
+                    .verticalScroll(page)
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {

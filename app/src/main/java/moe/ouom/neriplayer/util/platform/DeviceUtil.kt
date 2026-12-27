@@ -34,6 +34,7 @@ import android.os.Build
 import android.os.LocaleList
 import android.util.DisplayMetrics
 import android.view.ContextThemeWrapper
+import moe.ouom.neriplayer.common.device.isLandscapeDevice
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import kotlin.math.roundToInt
 
@@ -51,9 +52,13 @@ internal fun supportsTabletNavigationBarHiding(
     isAutomotive: Boolean
 ): Boolean = smallestScreenWidthDp >= PHONE_SMALLEST_SCREEN_WIDTH_DP && !isCarUiMode(uiMode) && !isAutomotive
 
-// 车机短边经常小于手机和平板的分界值，锁定竖屏会让横屏窗口只剩中间一条
-internal fun usesPhonePortraitLock(smallestScreenWidthDp: Int, uiMode: Int): Boolean =
-    smallestScreenWidthDp < PHONE_SMALLEST_SCREEN_WIDTH_DP && !isCarUiMode(uiMode)
+// 车机、电视和横着装的屏幕，短边经常小于手机和平板的分界值，锁定竖屏会让横屏窗口只剩中间一条
+internal fun usesPhonePortraitLock(smallestScreenWidthDp: Int, uiMode: Int, landscapeDevice: Boolean = false): Boolean =
+    smallestScreenWidthDp < PHONE_SMALLEST_SCREEN_WIDTH_DP &&
+        !isCarUiMode(uiMode) && !isTelevisionUiMode(uiMode) && !landscapeDevice
+
+internal fun Activity.usesPhonePortraitLock(): Boolean =
+    usesPhonePortraitLock(orientationPolicySmallestWidthDp(), resources.configuration.uiMode, isLandscapeDevice())
 
 internal fun isOnePlusHighDensityDisplay(
     manufacturer: String?,
@@ -186,14 +191,10 @@ internal fun Activity.orientationPolicySmallestWidthDp(): Int {
 }
 
 /**
- * 仅对手机锁定竖屏，平板、折叠屏内屏、车机等设备保持系统默认方向
+ * 仅对手机锁定竖屏，平板、折叠屏内屏、车机、电视等设备保持系统默认方向
  */
 fun Activity.lockPortraitIfPhone() {
-    val usePortraitLock = usesPhonePortraitLock(
-        orientationPolicySmallestWidthDp(),
-        resources.configuration.uiMode
-    )
-    requestedOrientation = if (usePortraitLock) {
+    requestedOrientation = if (usesPhonePortraitLock()) {
         ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
     } else {
         ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED

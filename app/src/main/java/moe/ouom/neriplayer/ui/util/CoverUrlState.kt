@@ -46,6 +46,9 @@ private const val COVER_PERF_LOG_LIMIT = 48
 private const val COVER_SLOW_LOG_THRESHOLD_MS = 120L
 private const val FAST_COVER_PROBE_CACHE_LIMIT = 2048
 private const val FAST_COVER_PROBE_TTL_MS = 900L
+
+// 找到的封面每次用之前还会确认文件在不在，应用自己的改动会换掉键，不用每次滑回来都重新翻目录
+private const val FOUND_COVER_PROBE_TTL_MS = 15_000L
 private val coverPerfLogCount = AtomicInteger()
 private data class FastCoverProbeCacheEntry(
     val coverUrl: String?,
@@ -486,7 +489,7 @@ internal fun resolveCachedSongDisplayCoverUrl(
     val now = SystemClock.elapsedRealtime()
     synchronized(fastCoverProbeCache) {
         fastCoverProbeCache[cacheKey]?.let { cached ->
-            if (now - cached.checkedAtMs <= FAST_COVER_PROBE_TTL_MS) {
+            if (now - cached.checkedAtMs <= fastCoverProbeTtlMs(cached.coverUrl)) {
                 val cachedCover = cached.coverUrl
                 if (
                     cachedCover.isNullOrBlank() ||
@@ -516,6 +519,10 @@ internal fun resolveCachedSongDisplayCoverUrl(
     }
     return resolved
 }
+
+/** 没找到时只记很短一会儿，封面可能正在下载或从歌曲文件里提取 */
+internal fun fastCoverProbeTtlMs(coverUrl: String?): Long =
+    if (coverUrl.isNullOrBlank()) FAST_COVER_PROBE_TTL_MS else FOUND_COVER_PROBE_TTL_MS
 
 private fun resolveCachedSongDisplayCoverUrlUncached(
     context: android.content.Context,

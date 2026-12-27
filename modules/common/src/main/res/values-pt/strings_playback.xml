@@ -110,6 +110,8 @@
     <string name="player_playback_invalid_url">Este link expirou. Entre de novo ou mude a qualidade.</string>
     <string name="player_playback_network_error">Sem conexão. Verifique a rede e tente de novo.</string>
     <string name="player_playback_waiting_for_network">Você está offline. A reprodução volta quando reconectar.</string>
+    <string name="player_playback_waiting_for_storage">O armazenamento foi desconectado. A reprodução volta se você reconectar em até 30 minutos.</string>
+    <string name="player_playback_local_file_unavailable">Não foi possível abrir o arquivo desta música. Ele pode ter sido movido ou apagado, ou o armazenamento está desconectado.</string>
     <string name="player_playback_failed_with_code">Falha na reprodução: %1$s</string>
     <string name="player_playback_login_required">É preciso entrar para tocar esta música.</string>
     <string name="player_netease_preview_only">Só há uma prévia nesta plataforma</string>
@@ -187,4 +189,10 @@
     <string name="dlna_device_options">Abrir opções do dispositivo</string>
     <string name="dlna_remove_manual_device">Remover dispositivo manual</string>
     <string name="player_queue_refused_by_mod">Um mod recusou todas as músicas da fila</string>
+    <string name="no_sound_title">Sem som?</string>
+    <string name="no_sound_offer">Este dispositivo pode ter um problema com a decodificação de áudio do sistema. Você pode experimentar a reprodução compatível, que decodifica as músicas no app e pode gastar um pouco mais de bateria.</string>
+    <string name="no_sound_try">Testar reprodução compatível</string>
+    <string name="no_sound_already_on">A reprodução compatível está ativada. Se ainda não houver som, verifique o volume de mídia e o dispositivo de saída ou tente outra música.</string>
+    <string name="no_sound_turn_off">Desativar reprodução compatível</string>
+    <string name="no_sound_no_effect">A reprodução compatível não muda nada na reprodução atual. Verifique o volume de mídia e o dispositivo de saída.</string>
 </resources>

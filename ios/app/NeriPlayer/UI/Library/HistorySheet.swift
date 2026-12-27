@@ -186,12 +186,13 @@ struct PlaylistHistorySheet: View {
         }
         .opacity(change.isReverted ? 0.65 : 1)
         .padding(.vertical, 4)
+        .alignmentGuide(.listRowSeparatorLeading) { _ in 46 }
     }
 
     private var detail: ((PlaylistChange) -> String)? {
         { change in
             var parts: [String] = []
-            if playlistId == 0, change.action != .create, change.action != .delete_, change.action != .rename, let first = change.playlistNames.first {
+            if playlistId == 0, change.action != .create, change.action != .delete_, change.action != .rename, let first = change.playlistName {
                 parts.append(change.playlistNames.count > 1 ? String(localized: "\(first) 等 \(change.playlistNames.count) 个歌单") : first)
             }
             if !change.samples.isEmpty { parts.append(change.samples.joined(separator: "、")) }
@@ -200,7 +201,7 @@ struct PlaylistHistorySheet: View {
     }
 
     private func actions(_ change: PlaylistChange) -> some View {
-        HStack(spacing: 10) {
+        ButtonRow {
             if change.isReverted {
                 if change.revertingId != 0 {
                     Button("重做", systemImage: "arrow.uturn.forward") { ask(change, target: change.revertingId, redo: true) }
@@ -283,10 +284,19 @@ struct PlaylistHistorySheet: View {
 }
 
 extension PlaylistChange {
+    /// 系统歌单在记录里也是固定的中文名
+    var playlistName: String? {
+        switch playlistIds.first?.int64Value {
+        case LocalPlaylist.favoritesId: String(localized: "我喜欢的音乐")
+        case LocalPlaylist.filesId: String(localized: "本地文件")
+        default: playlistNames.first
+        }
+    }
+
     var date: Date { Date(timeIntervalSince1970: Double(time) / 1000) }
 
     var title: String {
-        let name = playlistNames.first ?? ""
+        let name = playlistName ?? ""
         return switch action {
         case .create: String(localized: "新建歌单「\(name)」")
         case .delete_: String(localized: "删除歌单「\(name)」")
@@ -328,8 +338,8 @@ private struct ChangeSongs: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             if let songs {
-                part("加入", songs.added)
-                part("移除", songs.removed)
+                part("加入的歌", songs.added)
+                part("移除的歌", songs.removed)
                 part("调整位置", songs.moved)
             }
         }

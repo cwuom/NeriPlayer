@@ -52,6 +52,8 @@ class StorageLocations(
     val backgroundDir = File(filesDir, "custom_background")
     val logDir = File(diagnosticsDir, "logs")
     val crashDir = File(diagnosticsDir, "crashes")
+    // 内存快照里可能有登录信息，所以放在内部存储，不和崩溃日志放在一起
+    val systemRecordDir = File(filesDir, "system_records")
     val playlistDataFiles = listOf(
         "local_playlists.json", "favorite_playlists.json", "playlist_usage.json"
     ).map { File(filesDir, it) }
@@ -67,7 +69,7 @@ class StorageLocations(
         StorageCacheKind.YouTubePlaylist to listOf(File(filesDir, "youtube_music_playlist_cache")),
         StorageCacheKind.ServerBrowse to emptyList(),
         StorageCacheKind.LogFiles to listOf(logDir),
-        StorageCacheKind.CrashLogs to listOf(crashDir),
+        StorageCacheKind.CrashLogs to listOf(crashDir, systemRecordDir),
         StorageCacheKind.LocalImport to emptyList(),
         StorageCacheKind.Other to otherCacheDirs
     )
@@ -85,7 +87,7 @@ class StorageLocations(
         logDir = logDir,
         crashDir = crashDir,
         downloadedStorageFiles = downloadedFiles
-    ) + lyricsCacheDir + mediaCacheDirs
+    ) + systemRecordDir + lyricsCacheDir + mediaCacheDirs
 }
 
 internal fun knownAppDataRoots(

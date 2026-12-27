@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.di
 
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.data.local.storage.source.lyricsCacheDirectory
+import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.local.playlist.MovedLocalSongsNotice
 import moe.ouom.neriplayer.data.local.playlist.NeteaseLibraryCopies
 import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
@@ -37,9 +39,9 @@ import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
  */
 
 import moe.ouom.neriplayer.platform.youtube.api.auth.hasEffectiveAuth
-import moe.ouom.neriplayer.platform.youtube.api.auth.normalized
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.platform.netease.api.auth.NeteaseYdDeviceTokenProvider
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
@@ -48,6 +50,7 @@ import androidx.datastore.preferences.core.Preferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -84,6 +87,7 @@ import moe.ouom.neriplayer.platform.youtube.api.bootstrap.YouTubePlaybackBootstr
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.mod.AppLxPlatforms
 import moe.ouom.neriplayer.core.mod.AppMods
+import moe.ouom.neriplayer.core.mod.AppVisibility
 import moe.ouom.neriplayer.core.mod.builtInPlatforms
 import moe.ouom.neriplayer.core.mod.isVpnActive
 import moe.ouom.neriplayer.core.mod.source.ModCommentRepository
@@ -119,6 +123,8 @@ import moe.ouom.neriplayer.data.local.platform.bilibili.BiliVideoSkipRepositoryP
 import moe.ouom.neriplayer.platform.netease.NeteasePlaylistCacheRepository
 import moe.ouom.neriplayer.platform.netease.encyclopedia.NeteaseSongEncyclopediaRepository
 import moe.ouom.neriplayer.platform.netease.encyclopedia.SongEncyclopediaRepository
+import moe.ouom.neriplayer.platform.netease.podcast.NeteaseClientPodcastRequests
+import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.platform.netease.playmode.NeteasePlaymodeIntelligenceRepository
 import moe.ouom.neriplayer.platform.youtube.playlist.YouTubeMusicPlaylistCacheRepository
 import moe.ouom.neriplayer.data.playlist.usage.LocalPlaylistPlaybackStatsRepository
@@ -147,6 +153,7 @@ import moe.ouom.neriplayer.platform.youtube.api.transport.isYouTubeInnertubeHost
 import moe.ouom.neriplayer.platform.youtube.api.transport.shouldApplyYouTubeRequestAuth
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureDisabledException
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
+import moe.ouom.neriplayer.common.device.deviceDisplayName
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.comments.CommentMemoryCache
 import moe.ouom.neriplayer.data.model.comments.CommentPlatform
@@ -265,31 +272,16 @@ internal fun warmYouTubePlaybackIfEnabled(
     }
 }
 
-private data class YouTubeAuthWarmBootstrapKey(
-    val hasEffectiveAuth: Boolean,
-    val authorization: String,
-    val xGoogAuthUser: String,
-    val origin: String,
-    val userAgent: String,
-)
-
-private fun moe.ouom.neriplayer.data.model.youtube.auth.YouTubeAuthBundle.toWarmBootstrapKey():
-    YouTubeAuthWarmBootstrapKey {
-    val normalized = normalized()
-    return YouTubeAuthWarmBootstrapKey(
-        hasEffectiveAuth = normalized.hasEffectiveAuth(),
-        authorization = normalized.authorization,
-        xGoogAuthUser = normalized.xGoogAuthUser,
-        origin = normalized.origin,
-        userAgent = normalized.userAgent
-    )
-}
-
 /** 同步启动缓存时重读基础设置和启动页，避免延迟的旧发射覆盖新选择 */
 internal suspend fun persistStartupSettingsSnapshots(context: Context, preferences: Preferences) {
     synchronizeBootstrapSettingsSnapshot(context)
     persistPlaybackPreferenceSnapshot(context, preferences.toPlaybackPreferenceSnapshot())
     synchronizeStartDestinationSnapshot(context)
+}
+
+/** 启动缓存可能是上次没来得及更新的旧值，联网前再看一眼保存的设置 */
+internal suspend fun warmIfStillEnabled(savedEnabled: Flow<Boolean>, warmBootstrapAsync: () -> Unit) {
+    if (savedEnabled.first()) warmBootstrapAsync()
 }
 
 /**
@@ -326,6 +318,7 @@ object AppContainer {
     val neteaseCookieRepo by lazy { NeteaseCookieRepository(application) }
     val biliCookieRepo by lazy { BiliCookieRepository(application) }
     val youtubeAuthRepo by lazy { YouTubeAuthRepository(application) }
+    internal val youTubeWarmUp = YouTubeWarmUp()
     internal val youtubeAuthAutoRefreshManager by lazy {
         YouTubeAuthAutoRefreshManager(
             httpClientProvider = { sharedOkHttpClient },
@@ -505,7 +498,7 @@ object AppContainer {
 
     // 网络客户端
     val neteaseClient by lazy {
-        NeteaseClient {
+        NeteaseClient(deviceName = { deviceDisplayName(applicationContext) }) {
             NeteaseYdDeviceTokenProvider(applicationContext)
                 .getCommentToken()
         }.also { client ->
@@ -514,6 +507,10 @@ object AppContainer {
             }
         }
     }
+
+    val neteasePodcastRepo by lazy { NeteasePodcastRepository(NeteaseClientPodcastRequests(neteaseClient)) }
+
+    val podcastReadState by lazy { PodcastReadStateRepository.getInstance(application) }
 
     internal val neteaseFavoriteSync by lazy {
         moe.ouom.neriplayer.data.local.playlist.favorites.NeteaseFavoriteSync(settingsRepo, { neteaseClient }) {
@@ -570,7 +567,10 @@ object AppContainer {
     }
 
     private val commentCache = CommentMemoryCache()
-    private val neteaseComments = NeteaseCommentRepository(commentCache) { neteaseClient }
+    private val neteaseComments = NeteaseCommentRepository(
+        commentCache,
+        episodeProgramId = { neteasePodcastRepo.programIdOf(it.resourceId, it.resourceTitle.orEmpty(), it.podcastName.orEmpty()) }
+    ) { neteaseClient }
     private val biliComments = BiliCommentRepository(commentCache) { biliClient }
     private val modComments by lazy { ModCommentRepository(mods.sources.comments) }
 
@@ -676,6 +676,9 @@ object AppContainer {
             youtubeMusicClient = youtubeMusicClient
         )
     }
+    internal val libraryLyrics by lazy {
+        createLibraryLyrics(lyricsCacheDirectory(application), neteasePlaylistCacheRepo, qqMusicSearchApi)
+    }
     val lanListenTogether by lazy { moe.ouom.neriplayer.core.di.lan.AppLanModule.create() }
     val listenTogetherApi by lazy { ListenTogetherApi(sharedOkHttpClient) }
     private val listenTogetherOkHttpClient by lazy {
@@ -762,7 +765,7 @@ object AppContainer {
         scope.launch { serverFavoriteSync.observe() }
         startYouTubeAuthObserver()
         startSettingsObserver()
-        warmYouTubePlaybackOnAppStart()
+        warmYouTubePlaybackWhenNeeded()
     }
 
     private fun warmLocalPlaylistRepository() {
@@ -810,7 +813,6 @@ object AppContainer {
     private fun primeProxySetting() {
         val initialBootstrapSettings = readBootstrapSettingsSnapshotSync(application)
         networkRoute = initialBootstrapSettings.networkRoute().also(NetworkRoute::install)
-        WebViewNetworkRoute.refresh(scope, application)
         YouTubeFeatureGate.update(initialBootstrapSettings.youtubeEnabled)
         ManagedDownloadStorage.primeSettings(
             directoryUri = initialBootstrapSettings.downloadDirectoryUri,
@@ -852,7 +854,7 @@ object AppContainer {
     private fun startYouTubeAuthObserver() = scope.launch {
         youtubeAuthRepo.authFlow
             .drop(1)
-            .distinctUntilChangedBy { bundle -> bundle.toWarmBootstrapKey() }
+            .distinctUntilChangedBy { bundle -> bundle.toWarmUpKey() }
             .onEach { bundle ->
                 NPLogger.i("AppContainer", "YouTube auth changed: featureEnabled=${YouTubeFeatureGate.isEnabled()}, cookies=${bundle.cookies.size}")
                 if (!YouTubeFeatureGate.isEnabled()) {
@@ -951,11 +953,26 @@ object AppContainer {
             .launchIn(scope)
     }
 
+    /** 内存小的设备留到真正播放时再做 */
+    private fun warmYouTubePlaybackWhenNeeded() {
+        if (application.getSystemService(ActivityManager::class.java)?.isLowRamDevice == true) return
+        val appVisible = AppVisibility(application).visible
+        scope.launch {
+            youTubeWarmUp.awaitNeeded(
+                settingsRepo.disclaimerAcceptedFlow,
+                settingsRepo.startupOnboardingCompletedFlow,
+                appVisible,
+                combine(settingsRepo.internationalizationEnabledFlow, youtubeAuthRepo.authFlow) { international, auth ->
+                    international || auth.hasEffectiveAuth()
+                }
+            )
+            warmYouTubePlaybackOnAppStart()
+        }
+    }
+
     internal fun warmYouTubePlaybackOnAppStart(
         backgroundWarmupAllowed: () -> Boolean = { !InstrumentationTestRuntime.isActive },
-        loadWarmBootstrap: () -> (() -> Unit) = {
-            youtubeMusicPlaybackRepository::warmBootstrapAsync
-        }
+        loadWarmBootstrap: () -> (() -> Unit) = { ::warmYouTubePlaybackIfSettingAllows }
     ) {
         if (!YouTubeFeatureGate.isEnabled()) {
             return
@@ -965,6 +982,14 @@ object AppContainer {
             backgroundWarmupAllowed = backgroundWarmupAllowed(),
             warmBootstrapAsync = { loadWarmBootstrap().invoke() }
         )
+    }
+
+    private fun warmYouTubePlaybackIfSettingAllows() {
+        scope.launch {
+            warmIfStillEnabled(settingsRepo.youtubeEnabledFlow.resubscribeOnFailure("youtubeWarmUp")) {
+                youtubeMusicPlaybackRepository.warmBootstrapAsync()
+            }
+        }
     }
 
     private fun cancelYouTubeCalls() {

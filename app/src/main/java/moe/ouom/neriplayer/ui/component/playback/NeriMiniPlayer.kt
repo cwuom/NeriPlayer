@@ -27,7 +27,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -114,6 +113,7 @@ import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sign
 import kotlin.time.Duration.Companion.milliseconds
+import moe.ouom.neriplayer.util.platform.rememberLayoutUiMode
 
 object NeriMiniPlayerDefaults {
     val Height = 64.dp
@@ -610,13 +610,10 @@ fun NeriMiniPlayer(
                 )
         ) {
             if (visibleFrame?.decodedBitmap != null) {
-                Image(
-                    bitmap = visibleFrame.decodedBitmap,
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier
-                        .matchParentSize()
-                        .clip(coverShape)
+                MiniPlayerCoverImage(
+                    frame = visibleFrame,
+                    fades = useTabletControls,
+                    modifier = Modifier.matchParentSize().clip(coverShape)
                 )
             } else if (visibleFrame != null) {
                 key(visibleFrame.requestToken) {
@@ -868,7 +865,7 @@ fun NeriMiniPlayer(
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
                     // 窄窗口优先保留歌曲文字，切歌仍可使用原来的左右滑动
                     val showSkipControls = shouldShowMiniPlayerSkipControls(
-                        config.smallestScreenWidthDp, maxWidth, config.uiMode
+                        config.smallestScreenWidthDp, maxWidth, rememberLayoutUiMode()
                     )
                     Row(
                         verticalAlignment = Alignment.CenterVertically,

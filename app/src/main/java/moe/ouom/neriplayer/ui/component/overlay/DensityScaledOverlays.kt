@@ -48,6 +48,7 @@ import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
+import moe.ouom.neriplayer.ui.component.focus.focusRing
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
 
@@ -123,7 +124,7 @@ internal fun DensityScaledAlertDialog(
         properties == null -> Modifier.imePadding()
         else -> Modifier
     }
-    val dialogModifier = safeSurface.steadyWidth().scaleOverlaySurfaceWidth(surfaceScale, windowProperties).then(modifier)
+    val dialogModifier = safeSurface.steadyWidth().scaleOverlaySurfaceWidth(surfaceScale, windowProperties).then(modifier).focusRing()
     if (isClean) {
         CleanAlertDialog(
             onDismissRequest = onDismissRequest,
@@ -218,7 +219,7 @@ internal fun DensityScaledModalBottomSheet(
         // 保持 Sheet 贴边，密度缩放由 LocalDensity 传递给内部内容
         ModalBottomSheet(
             onDismissRequest = onDismissRequest,
-            modifier = modifier,
+            modifier = modifier.focusRing(),
             sheetState = sheetState,
             sheetMaxWidth = sheetMaxWidth,
             sheetGesturesEnabled = sheetGesturesEnabled,

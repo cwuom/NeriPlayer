@@ -184,7 +184,25 @@ class NeteaseAccountLibraryTest {
     fun `likes go to the account`(): Unit = runBlocking {
         library.setLiked(song(4L), true)
         verify(session).setLiked(4L, true)
+        library.setLiked(song(4L), false)
+        verify(session).setLiked(4L, false)
         assertRefused("is not a song from NetEase") { library.setLiked(song(4L, channel = "bilibili"), true) }
+    }
+
+    @Test
+    fun `a like that needs verification is added to the liked playlist once`(): Unit = runBlocking {
+        val added = mutableListOf<Long>()
+        likedPlaylistIs(91L)
+        `when`(session.isCurrent).thenReturn(true)
+        doAnswer { throw NeteaseApiException(524, "verification needed") }.`when`(session).setLiked(4L, true)
+        `when`(client.createVerifiedPlaylistAdder(91L, once = true)).thenReturn { ids ->
+            added += ids
+            """{"code":200}"""
+        }
+
+        library.setLiked(song(4L), true)
+
+        assertEquals(listOf(4L), added)
     }
 
     @Test

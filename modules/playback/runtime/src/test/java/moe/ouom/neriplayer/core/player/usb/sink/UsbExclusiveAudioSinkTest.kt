@@ -60,7 +60,7 @@ class UsbExclusiveAudioSinkTest {
     @Test
     fun `offload capability remains independent of unsafe AAC and MP3 passthrough`() {
         val fallback = mock(AudioSink::class.java)
-        val policy = SystemAudioOffload(requiresPcm = { false }, sdk = 34, model = "test")
+        val policy = SystemAudioOffload(requiresPcm = { false }, sdk = 34, manufacturer = "test")
         val sink = createSink(fallback, systemOffload = policy)
         val supported = AudioOffloadSupport.Builder()
             .setIsFormatSupported(true)
@@ -83,7 +83,7 @@ class UsbExclusiveAudioSinkTest {
     fun `a failed compressed write reaches the renderer with offload already disabled`() {
         PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = false) }
         val fallback = mock(AudioSink::class.java)
-        val policy = SystemAudioOffload(requiresPcm = { false }, sdk = 34, model = "test")
+        val policy = SystemAudioOffload(requiresPcm = { false }, sdk = 34, manufacturer = "test")
         val sink = createSink(fallback, systemOffload = policy)
         val format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_MPEG).setSampleRate(44_100).setChannelCount(2).build()
         val supported = AudioOffloadSupport.Builder().setIsFormatSupported(true).build()
@@ -107,7 +107,7 @@ class UsbExclusiveAudioSinkTest {
         PlayerManager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = false) }
         val fallback = mock(AudioSink::class.java)
         var route = AudioOutputRoute.WIRED
-        val policy = SystemAudioOffload({ false }, { route }, sdk = 34, model = "test")
+        val policy = SystemAudioOffload({ false }, { route }, sdk = 34, manufacturer = "test")
         val sink = createSink(fallback, systemOffload = policy)
         val format = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AAC).setSampleRate(44_100).setChannelCount(2).build()
         val supported = AudioOffloadSupport.Builder().setIsFormatSupported(true).build()

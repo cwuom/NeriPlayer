@@ -9,7 +9,6 @@ import androidx.compose.runtime.State
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
@@ -359,18 +358,21 @@ internal class AppHomeSettingsActions(
         HomeMajorSectionIds.TRENDING to repo::setHomeCardTrending,
         HomeMajorSectionIds.RADAR to repo::setHomeCardRadar,
         HomeMajorSectionIds.RECOMMENDED to repo::setHomeCardRecommended,
+        HomeMajorSectionIds.PODCAST to repo::setHomeCardPodcast,
         HomeMajorSectionIds.BILIBILI to repo::setHomeCardBilibili
     )
     private val subVisibility = mapOf(
         HomeMajorSectionIds.TRENDING to repo::setHomeTrendingSubSectionVisible,
         HomeMajorSectionIds.RADAR to repo::setHomeRadarSubSectionVisible,
         HomeMajorSectionIds.RECOMMENDED to repo::setHomeRecommendedSubSectionVisible,
+        HomeMajorSectionIds.PODCAST to repo::setHomePodcastSubSectionVisible,
         InternationalHomeSectionIds.FEED to repo::setInternationalHomeFeedKindVisible
     )
     private val subOrder = mapOf(
         HomeMajorSectionIds.TRENDING to repo::setHomeTrendingOrder,
         HomeMajorSectionIds.RADAR to repo::setHomeRadarOrder,
-        HomeMajorSectionIds.RECOMMENDED to repo::setHomeRecommendedOrder
+        HomeMajorSectionIds.RECOMMENDED to repo::setHomeRecommendedOrder,
+        HomeMajorSectionIds.PODCAST to repo::setHomePodcastOrder
     )
 
     override fun setMajorVisible(id: String, visible: Boolean) {
@@ -410,13 +412,8 @@ internal class AppStorageSettingsActions(
             scope.launch { repo.setBypassProxy(enabled) }
         }
 
-    val onDownloadDirectoryUriChange: (String?, String?) -> Unit = { uri, label ->
-            scope.launch {
-                repo.setDownloadDirectory(uri, label)
-                ManagedDownloadStorage.updateConfiguredTreeUri(uri)
-                ManagedDownloadStorage.updateCustomDirectoryLabel(label)
-            }
-        }
+    /** 存好才返回，存不下会抛出：换目录的收尾要等它 */
+    val saveDownloadDirectory: suspend (String?, String?) -> Unit = repo::setDownloadDirectory
 
     val onDownloadFileNameTemplateChange: (String?) -> Unit = { template ->
             scope.launch { repo.setDownloadFileNameTemplate(template) }

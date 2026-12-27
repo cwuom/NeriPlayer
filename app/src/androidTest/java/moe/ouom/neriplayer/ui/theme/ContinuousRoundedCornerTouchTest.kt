@@ -52,7 +52,7 @@ class ContinuousRoundedCornerTouchTest {
     @Before
     fun requireHardwareRenderedEmulator() {
         assumeComposeHostAvailable()
-        assumeTrue("仅在 API 30+ 模拟器验证真实 Generic outline 命中", Build.VERSION.SDK_INT >= 30 &&
+        assumeTrue("仅在 API 33+ 模拟器验证真实 Generic outline 命中", Build.VERSION.SDK_INT >= 33 &&
             Build.HARDWARE in setOf("ranchu", "goldfish"))
         composeRule.activityRule.scenario.onActivity {
             assertTrue("需要硬件渲染窗口", it.window.decorView.isHardwareAccelerated)

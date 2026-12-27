@@ -68,6 +68,9 @@
     <string name="settings_home_trending_visible">Inhalte von Trends und Charts</string>
     <string name="settings_home_radar_visible">Inhalte des Radars</string>
     <string name="settings_home_recommended_visible">Inhalte empfohlener Playlists</string>
+    <string name="settings_home_podcast_order">Unterbereiche der NetEase-Podcasts</string>
+    <string name="settings_home_podcast_order_desc">Kategorien, empfohlene und beliebte Podcasts</string>
+    <string name="settings_home_podcast_visible">Inhalte der NetEase-Podcasts</string>
     <string name="settings_home_sub_section_expand">%1$s-Unterbereiche ausklappen</string>
     <string name="settings_home_sub_section_collapse">%1$s-Unterbereiche einklappen</string>
     <string name="settings_personalization_playback_controls_section">Bedienung der Wiedergabe</string>
@@ -117,6 +120,8 @@
     <string name="settings_playback_loudness_offset_local">Lokal und Subsonic</string>
     <string name="settings_playback_high_resolution_output">32-Bit-Ausgabe in hoher Auflösung</string>
     <string name="settings_playback_high_resolution_output_desc">Höhere Präzision ohne Effekte. Neustart nötig.</string>
+    <string name="settings_compatible_playback">Kompatible Wiedergabe</string>
+    <string name="settings_compatible_playback_desc">Gängige Formate in der App statt mit dem Decoder des Telefons dekodieren. Hilft, wenn Titel stumm bleiben. Kann etwas mehr Akku verbrauchen.</string>
     <string name="settings_playback_volume_balance">Kanalbalance</string>
     <string name="settings_playback_volume_balance_desc">Balance zwischen links und rechts anpassen</string>
     <string name="settings_playback_volume_balance_center">Aktuell: Mitte</string>

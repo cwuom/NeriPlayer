@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.host
  */
 
 import android.os.Parcelable
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.ui.navigation.HostSceneRenderer
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
@@ -64,6 +65,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.NeteaseCloudScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastDetailScreen
+import moe.ouom.neriplayer.ui.screen.podcast.toSaveMap
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryTab
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryScreen
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
@@ -205,6 +208,10 @@ sealed class LibrarySelectedItem : Parcelable {
     @Parcelize
     data object NeteaseCloud : LibrarySelectedItem() {
         override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "neteaseCloud")
+    }
+    @Parcelize
+    data class NeteasePodcast(val radio: NeteasePodcastRadio) : LibrarySelectedItem() {
+        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "neteasePodcast", "podcast" to radio.toSaveMap())
     }
     @Parcelize
     data class NeteaseArtist(val artist: NeteaseArtistSummary) : LibrarySelectedItem() {
@@ -533,7 +540,7 @@ internal fun LibraryHostScreen(
                                 LibraryBrowserProviders({ item ->
                                     captureLibraryScrollPosition(LibraryScrollSource.Local)
                                     openLibrarySelectedItem(item)
-                                }) {
+                                }, onSongClick) {
                                 LibraryScreen(
                             initialTab = selectedTab,
                             onTabChange = { selectedTab = it },
@@ -786,12 +793,12 @@ internal fun LibraryHostScreen(
                         is LibrarySelectedItem.NeteaseCloud -> {
                             NeteaseCloudScreen(
                                 onBack = { selected = null },
-                                onSongClick = { songs, index ->
-                                    onSongClickWithSourceRoute(songs, index, null)
-                                },
+                                onSongClick = { songs, index -> onSongClickWithSourceRoute(songs, index, null) },
                                 offlineMode = offlineMode
                             )
                         }
+
+                        is LibrarySelectedItem.NeteasePodcast -> PodcastDetailScreen(current.radio, { closeSelectedDetail() }, onSongClick, offlineMode)
 
                         is LibrarySelectedItem.Netease -> {
                             NeteasePlaylistDetailScreen(

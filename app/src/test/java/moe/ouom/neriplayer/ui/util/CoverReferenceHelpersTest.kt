@@ -209,4 +209,13 @@ class CoverReferenceHelpersTest {
         durationMs = 1_000L,
         coverUrl = null
     )
+
+    @Test
+    fun `a found cover is remembered long enough to scroll back while a miss is retried soon`() {
+        val found = fastCoverProbeTtlMs("file:///music/cover.jpg")
+        val missing = fastCoverProbeTtlMs(null)
+        assertTrue(found >= 10_000L)
+        assertTrue(missing < 1_000L)
+        assertEquals(missing, fastCoverProbeTtlMs(" "))
+    }
 }

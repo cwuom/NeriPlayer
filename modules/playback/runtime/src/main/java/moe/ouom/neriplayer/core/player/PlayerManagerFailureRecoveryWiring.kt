@@ -72,8 +72,8 @@ internal val playbackFailureRecoveryOwner = PlaybackFailureRecoveryOwner(
             PlayerManager.invalidateCachedResourceForPlaybackRecovery(key, reason, shouldApplyMutation)
         }
 
-        override fun holdForNetwork(reason: String): Boolean =
-            PlayerManager.holdPlaybackForNetworkIfOffline(reason)
+        override fun holdForLostSource(reason: String, canSkip: Boolean): Boolean =
+            PlayerManager.sourceHold.holdIfSourceLost(reason, canSkip)
 
         override fun tellMods(failure: ModFailure, limit: PlaybackLimit?) {
             PlayerManager.currentSongFlow.value?.let { PlayerModSignals.onSongFailed(it, failure, limit) }

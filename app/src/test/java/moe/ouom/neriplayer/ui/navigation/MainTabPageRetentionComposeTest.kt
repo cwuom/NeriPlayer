@@ -12,6 +12,7 @@ import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -19,6 +20,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -28,6 +30,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -46,9 +49,13 @@ class MainTabPageRetentionComposeTest {
 
     private var selected by mutableStateOf(HOME)
     private var dark by mutableStateOf(false)
+    private var accent by mutableStateOf(Color.Red)
     private var quiet = true
     private lateinit var transition: MainTabLayerTransitionState
     private val probes = mutableMapOf<String, PageProbe>()
+    private var source by mutableStateOf("youtube")
+    private var tabTakenAway by mutableStateOf(false)
+    private val searches = mutableListOf<String>()
 
     @Test
     fun `a kept page survives a switch without being rebuilt or recomposed`() {
@@ -102,6 +109,24 @@ class MainTabPageRetentionComposeTest {
     }
 
     @Test
+    fun `a new song colour leaves hidden pages alone until they are shown`() {
+        show(MainTabRetention(keepsHiddenPages = true, prewarmRoutes = listOf(HOME, EXPLORE)))
+        idleFor(5_000L)
+        val builtAhead = probe(EXPLORE).compositions
+
+        composeRule.runOnIdle { accent = Color.Blue }
+        idleFor(5_000L)
+        assertEquals("正在看的页面要跟上新颜色", Color.Blue, probe(HOME).primary)
+        assertEquals("换歌不该拆掉藏着的页面", 0, probe(EXPLORE).disposals)
+        assertEquals(1, probe(EXPLORE).instances)
+        assertEquals("藏着的页面不该为新颜色重算", builtAhead, probe(EXPLORE).compositions)
+
+        switchTo(EXPLORE)
+        assertEquals("切过去就要换上新颜色", Color.Blue, probe(EXPLORE).primary)
+        assertEquals(1, probe(EXPLORE).instances)
+    }
+
+    @Test
     fun `unvisited pages are built ahead only while nobody touches the screen`() {
         quiet = false
         show(MainTabRetention(keepsHiddenPages = true, prewarmRoutes = listOf(HOME, EXPLORE)))
@@ -135,6 +160,48 @@ class MainTabPageRetentionComposeTest {
         assertEquals(2, probe(EXPLORE).instances)
     }
 
+    @Test
+    fun `a hidden page stops searching by itself once its tab is taken away`() {
+        composeRule.setContent {
+            transition = rememberMainTabLayerTransitionState(HOME)
+            val exploreOffline = tabTakenAway
+            MainTabLayerHost(
+                selectedRoute = selected,
+                transitionState = transition,
+                modifier = Modifier.fillMaxSize(),
+                retention = MainTabRetention(keepsHiddenPages = true),
+                isQuiet = { false }
+            ) { route -> if (route == EXPLORE) SearchingPage(offline = exploreOffline) }
+        }
+        switchTo(EXPLORE)
+        switchTo(HOME)
+        idleFor(1_000L)
+        composeRule.runOnIdle { source = "bilibili" }
+        idleFor(1_000L)
+        assertEquals("留在后面的页面还会自己搜索", listOf("youtube", "bilibili"), searches)
+
+        composeRule.runOnIdle {
+            source = "netease"
+            tabTakenAway = true
+        }
+        idleFor(1_000L)
+        assertEquals(listOf("youtube", "bilibili"), searches)
+
+        composeRule.runOnIdle { tabTakenAway = false }
+        idleFor(1_000L)
+        assertEquals("标签回来后接着搜", listOf("youtube", "bilibili", "netease"), searches)
+    }
+
+    /** 和探索页一样：断网时整页换掉，换了来源会等一下再搜 */
+    @Composable
+    private fun SearchingPage(offline: Boolean) {
+        if (offline) return
+        LaunchedEffect(source) {
+            delay(300L)
+            searches += source
+        }
+    }
+
     private fun reportLowMemory(low: Boolean) {
         val manager = composeRule.activity.getSystemService(ActivityManager::class.java)
         shadowOf(manager).setMemoryInfo(ActivityManager.MemoryInfo().apply { lowMemory = low })
@@ -142,7 +209,7 @@ class MainTabPageRetentionComposeTest {
 
     private fun show(retention: MainTabRetention) {
         composeRule.setContent {
-            MaterialTheme(if (dark) darkColorScheme() else lightColorScheme()) {
+            MaterialTheme(if (dark) darkColorScheme() else lightColorScheme(primary = accent)) {
                 transition = rememberMainTabLayerTransitionState(HOME)
                 MainTabLayerHost(
                     selectedRoute = selected,
@@ -188,8 +255,12 @@ class MainTabPageRetentionComposeTest {
 
     @Composable
     private fun PageBody(probe: PageProbe) {
-        SideEffect { probe.compositions++ }
-        Text(MaterialTheme.colorScheme.primary.toString())
+        val primary = MaterialTheme.colorScheme.primary
+        SideEffect {
+            probe.compositions++
+            probe.primary = primary
+        }
+        Text(primary.toString())
     }
 
     @Composable
@@ -207,6 +278,7 @@ class MainTabPageRetentionComposeTest {
         var disposals = 0
         var compositions = 0
         var onScreen = false
+        var primary = Color.Unspecified
         val restoredOnFirstFrame = mutableListOf<Boolean>()
         lateinit var owner: LifecycleOwner
         lateinit var saved: androidx.compose.runtime.MutableState<Int>

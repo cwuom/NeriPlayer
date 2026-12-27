@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
  */
 
 import moe.ouom.neriplayer.common.logging.logFailure
+import moe.ouom.neriplayer.data.model.settings.home.HomePodcastSubSectionIds
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.feedbackText
 import android.app.Application
@@ -59,6 +60,8 @@ import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeCursor
 import moe.ouom.neriplayer.data.model.settings.home.InternationalHomeLayout
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastFeed
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.bili.BiliMusicHomeRepository
 import moe.ouom.neriplayer.ui.i18n.failureReason
 import moe.ouom.neriplayer.platform.youtube.auth.buildRefreshObserverFingerprint
@@ -239,6 +242,8 @@ data class HomeUiState(
     val trendingSongSections: List<HomeNeteaseSongSectionState> = emptyList(),
     val radarSongSections: List<HomeNeteaseSongSectionState> = emptyList(),
     val radarPlaylists: HomeSectionState<PlaylistSummary> = HomeSectionState(),
+    /** 要显示的播客小模块，已按设置排好序，关掉的不在里面 */
+    val podcastSections: List<HomePodcastSectionState> = emptyList(),
     val ytMusicHomeShelves: HomeSectionState<YouTubeMusicHomeShelf> = HomeSectionState(),
     val biliMusicRank: HomeBiliMusicRankState = HomeBiliMusicRankState(),
     val biliMusicHot: HomeSectionState<BiliMusicHotVideo> = HomeSectionState(),
@@ -276,8 +281,8 @@ class HomeViewModel @JvmOverloads constructor(
         cookies
     }
     private var hasRecommendLogin = !initialRecommendCookies["MUSIC_U"].isNullOrBlank()
-    private val _uiState = MutableStateFlow(createHomeUiState(hasRecommendLogin, loading = true))
-    val uiState: StateFlow<HomeUiState> = _uiState
+    val uiState: StateFlow<HomeUiState>
+        field = MutableStateFlow(createHomeUiState(hasRecommendLogin, loading = true))
 
     private var playlistJob: Job? = null
     private var hotSongsJob: Job? = null
@@ -292,6 +297,11 @@ class HomeViewModel @JvmOverloads constructor(
     private var homeRecommendationsBootstrapped = false
     private var lastNeteaseRadarCacheContext = neteaseRadarCacheContext(repo.getCookiesOnce())
     private var radarPlaylistLoadGeneration: Long = 0L
+    private val podcastFeed = HomePodcastFeed(
+        viewModelScope, { hasRecommendLogin },
+        load = { it.page(AppContainer.neteasePodcastRepo).items },
+        loadCategories = { AppContainer.neteasePodcastRepo.categories() }
+    ) { sections -> uiState.update { it.copy(podcastSections = sections) } }
     private var biliMusicRankJob: Job? = null
     private var biliMusicHotJob: Job? = null
 
@@ -305,8 +315,7 @@ class HomeViewModel @JvmOverloads constructor(
     private var biliMusicHotGeneration: Long = 0L
     private var offlineMode = initialOfflineMode
     private val canLoadBiliMusicHome: Boolean
-        get() = _uiState.value.run { homeSourceReady && !internationalizationEnabled && biliMusicHomeEnabled }
-
+        get() = uiState.value.run { homeSourceReady && !internationalizationEnabled && biliMusicHomeEnabled }
 
     private fun createHomeUiState(hasLogin: Boolean, loading: Boolean): HomeUiState {
         return HomeUiState(
@@ -418,13 +427,13 @@ class HomeViewModel @JvmOverloads constructor(
             ) { savedEnabled, internationalEnabled ->
                 savedEnabled && !internationalEnabled
             }.collect { enabled ->
-                if (_uiState.value.biliMusicHomeEnabled == enabled) return@collect
+                if (uiState.value.biliMusicHomeEnabled == enabled) return@collect
                 if (enabled) {
-                    _uiState.update { state -> state.copy(biliMusicHomeEnabled = true) }
+                    uiState.update { state -> state.copy(biliMusicHomeEnabled = true) }
                     if (homeRecommendationsBootstrapped) loadBiliMusicHome()
                 } else {
                     cancelBiliMusicJobs()
-                    _uiState.update { state ->
+                    uiState.update { state ->
                         state.copy(
                             biliMusicHomeEnabled = false,
                             biliMusicRank = HomeBiliMusicRankState(type = state.biliMusicRank.type),
@@ -452,13 +461,13 @@ class HomeViewModel @JvmOverloads constructor(
                 source to layout
             }.distinctUntilChanged().collect { (source, layout) ->
                 if (source == homeFeedSource) {
-                    _uiState.update { it.copy(internationalHomeLayout = layout) }
+                    uiState.update { it.copy(internationalHomeLayout = layout) }
                     return@collect
                 }
-                val wasInternational = _uiState.value.internationalizationEnabled
+                val wasInternational = uiState.value.internationalizationEnabled
                 homeFeedSource = source
                 cancelYouTubeHomeJobs()
-                _uiState.update { state ->
+                uiState.update { state ->
                     state.copy(
                         homeSourceReady = true,
                         internationalizationEnabled = source.international,
@@ -508,8 +517,17 @@ class HomeViewModel @JvmOverloads constructor(
                     recommendedHidden = hidden
                 )
             }.collect { layout ->
-                _uiState.update { state -> state.copy(layout = layout) }
+                uiState.update { state -> state.copy(layout = layout) }
             }
+        }
+
+        viewModelScope.launch {
+            val settingsRepo = AppContainer.settingsRepo
+            combine(
+                settingsRepo.homeCardPodcastFlow, settingsRepo.homePodcastOrderFlow, settingsRepo.homePodcastHiddenFlow
+            ) { shown, order, hidden ->
+                if (shown) resolveVisibleHomeSubSectionIds(HomePodcastSubSectionIds.DEFAULT_ORDER, order, hidden) else emptyList()
+            }.distinctUntilChanged().collect(podcastFeed::show)
         }
 
         // 登录后自动刷新首页推荐歌单
@@ -538,10 +556,10 @@ class HomeViewModel @JvmOverloads constructor(
                 val loginChanged = hasRecommendLogin != nextHasLogin
                 hasRecommendLogin = nextHasLogin
                 if (loginChanged) {
-                    _uiState.value = _uiState.value.copy(hasLogin = nextHasLogin)
+                    uiState.value = uiState.value.copy(hasLogin = nextHasLogin)
                 }
                 if (accountContextChanged) {
-                    _uiState.update { state ->
+                    uiState.update { state ->
                         state.copy(radarPlaylists = HomeSectionState())
                     }
                 }
@@ -575,12 +593,12 @@ class HomeViewModel @JvmOverloads constructor(
         NPLogger.d(TAG, "setOfflineMode: $enabled")
         offlineMode = enabled
         if (!enabled) {
-            if (_uiState.value.internationalizationEnabled) refreshYtMusicHome() else refreshNeteaseHome()
+            if (uiState.value.internationalizationEnabled) refreshYtMusicHome() else refreshNeteaseHome()
             return
         }
 
         cancelHomeNetworkJobs()
-        _uiState.update { state ->
+        uiState.update { state ->
             state.copy(
                 playlistSections = clearPlaylistSectionLoading(state.playlistSections),
                 trendingSongSections = clearSongSectionLoading(state.trendingSongSections),
@@ -607,6 +625,7 @@ class HomeViewModel @JvmOverloads constructor(
         hotSongsJob?.cancel()
         radarSongsJob?.cancel()
         radarPlaylistsJob?.cancel()
+        podcastFeed.cancel()
     }
 
     private fun cancelYouTubeHomeJobs() {
@@ -644,13 +663,13 @@ class HomeViewModel @JvmOverloads constructor(
     /** 切换版权榜类型：先清掉上一个榜的数据，避免串期显示 */
     fun selectBiliMusicRankType(type: BiliMusicRankType) {
         if (!canLoadBiliMusicHome) return
-        val current = _uiState.value.biliMusicRank
+        val current = uiState.value.biliMusicRank
         if (current.type == type && current.songs.isNotEmpty()) return
 
         // 脱机时同样先读缓存，且不置 loading：随后的 loadBiliMusicRank 会走仅缓存分支，
         // 若在这里把 loading 置为 true 会短暂闪一下加载态。
         val cached = BiliMusicHomeRepository.cachedRank(type)
-        _uiState.update { state ->
+        uiState.update { state ->
             state.copy(
                 biliMusicRank = HomeBiliMusicRankState(
                     type = type,
@@ -666,12 +685,12 @@ class HomeViewModel @JvmOverloads constructor(
 
     fun loadBiliMusicRank(force: Boolean = false) {
         if (!canLoadBiliMusicHome) return
-        val current = _uiState.value.biliMusicRank
+        val current = uiState.value.biliMusicRank
         if (!force && (current.songs.isNotEmpty() || current.loading)) return
 
         if (offlineMode) {
             val cached = BiliMusicHomeRepository.cachedRank(current.type)
-            _uiState.update { state ->
+            uiState.update { state ->
                 if (state.biliMusicRank.type != current.type) {
                     state
                 } else {
@@ -691,7 +710,7 @@ class HomeViewModel @JvmOverloads constructor(
         val type = current.type
         val generation = ++biliMusicRankGeneration
         biliMusicRankJob?.cancel()
-        _uiState.update { state ->
+        uiState.update { state ->
             if (state.biliMusicRank.type != type) {
                 state
             } else {
@@ -703,7 +722,7 @@ class HomeViewModel @JvmOverloads constructor(
             if (generation != biliMusicRankGeneration) return@launch
             result.fold(
                 onSuccess = { snapshot ->
-                    _uiState.update { state ->
+                    uiState.update { state ->
                         if (state.biliMusicRank.type != type) {
                             state
                         } else {
@@ -720,7 +739,7 @@ class HomeViewModel @JvmOverloads constructor(
                 },
                 onFailure = { error ->
                     val message = buildHomeErrorText(error)
-                    _uiState.update { state ->
+                    uiState.update { state ->
                         if (state.biliMusicRank.type != type) {
                             state
                         } else {
@@ -739,12 +758,12 @@ class HomeViewModel @JvmOverloads constructor(
 
     fun loadBiliMusicHot(force: Boolean = false) {
         if (!canLoadBiliMusicHome) return
-        val current = _uiState.value.biliMusicHot
+        val current = uiState.value.biliMusicHot
         if (!force && (current.items.isNotEmpty() || current.loading)) return
 
         if (offlineMode) {
             val cached = BiliMusicHomeRepository.cachedHot()
-            _uiState.update { state ->
+            uiState.update { state ->
                 state.copy(
                     biliMusicHot = state.biliMusicHot.copy(
                         items = cached ?: state.biliMusicHot.items,
@@ -758,7 +777,7 @@ class HomeViewModel @JvmOverloads constructor(
 
         val generation = ++biliMusicHotGeneration
         biliMusicHotJob?.cancel()
-        _uiState.update { state ->
+        uiState.update { state ->
             state.copy(biliMusicHot = state.biliMusicHot.copy(loading = true, error = null))
         }
         biliMusicHotJob = viewModelScope.launch {
@@ -766,7 +785,7 @@ class HomeViewModel @JvmOverloads constructor(
             if (generation != biliMusicHotGeneration) return@launch
             result.fold(
                 onSuccess = { videos ->
-                    _uiState.update { state ->
+                    uiState.update { state ->
                         state.copy(
                             biliMusicHot = state.biliMusicHot.copy(
                                 items = videos,
@@ -778,7 +797,7 @@ class HomeViewModel @JvmOverloads constructor(
                 },
                 onFailure = { error ->
                     val message = buildHomeErrorText(error)
-                    _uiState.update { state ->
+                    uiState.update { state ->
                         state.copy(
                             biliMusicHot = state.biliMusicHot.copy(loading = false, error = message)
                         )
@@ -789,11 +808,12 @@ class HomeViewModel @JvmOverloads constructor(
     }
 
     fun refreshNeteaseHome() {
-        if (!firstHomeSource.isCompleted || offlineMode || _uiState.value.internationalizationEnabled) return
+        if (!firstHomeSource.isCompleted || offlineMode || uiState.value.internationalizationEnabled) return
         homeRecommendationsBootstrapped = true
         refreshRecommend()
         loadHomeRecommendations(force = true)
         refreshRadarPlaylists()
+        podcastFeed.refresh()
         loadBiliMusicHomeCoalesced()
     }
 
@@ -806,12 +826,12 @@ class HomeViewModel @JvmOverloads constructor(
             hasLogin = hasRecommendLogin
         )
         if (sources.isEmpty()) {
-            _uiState.update { state -> state.copy(playlistSections = emptyList()) }
+            uiState.update { state -> state.copy(playlistSections = emptyList()) }
             return
         }
         NPLogger.d(TAG, "refreshRecommend start: sources=$sources, hasLogin=$hasRecommendLogin")
         playlistJob?.cancel()
-        _uiState.update { state ->
+        uiState.update { state ->
             state.copy(
                 playlistSections = buildPlaylistSectionsForRefresh(state.playlistSections),
                 hasLogin = hasRecommendLogin
@@ -823,7 +843,7 @@ class HomeViewModel @JvmOverloads constructor(
                 sources = sources,
                 fetch = ::fetchPlaylistSection
             ) { section ->
-                _uiState.update { state ->
+                uiState.update { state ->
                     state.copy(
                         playlistSections = replacePlaylistSection(
                             state.playlistSections,
@@ -838,7 +858,7 @@ class HomeViewModel @JvmOverloads constructor(
     private fun loadHomeRecommendations(force: Boolean = false) {
         if (offlineMode) return
 
-        val state = _uiState.value
+        val state = uiState.value
         if (!force) {
             val songSections = state.radarSongSections + state.trendingSongSections
             val alreadyLoaded = songSections.isNotEmpty() &&
@@ -860,12 +880,12 @@ class HomeViewModel @JvmOverloads constructor(
             hasLogin = hasRecommendLogin
         )
         if (sources.isEmpty()) {
-            _uiState.update { state -> state.copy(trendingSongSections = emptyList()) }
+            uiState.update { state -> state.copy(trendingSongSections = emptyList()) }
             return
         }
         NPLogger.d(TAG, "refreshHotSongs start: sources=$sources")
         hotSongsJob?.cancel()
-        _uiState.update { state ->
+        uiState.update { state ->
             state.copy(
                 trendingSongSections = buildSongSectionsForRefresh(
                     current = state.trendingSongSections,
@@ -880,7 +900,7 @@ class HomeViewModel @JvmOverloads constructor(
                 sources = sources,
                 fetch = { source -> fetchSongSection("refreshHotSongs", source) }
             ) { section ->
-                _uiState.update { state ->
+                uiState.update { state ->
                     state.copy(
                         trendingSongSections = replaceSongSection(
                             state.trendingSongSections,
@@ -901,12 +921,12 @@ class HomeViewModel @JvmOverloads constructor(
             hasLogin = hasRecommendLogin
         )
         if (sources.isEmpty()) {
-            _uiState.update { state -> state.copy(radarSongSections = emptyList()) }
+            uiState.update { state -> state.copy(radarSongSections = emptyList()) }
             return
         }
         NPLogger.d(TAG, "refreshRadarSongs start: sources=$sources")
         radarSongsJob?.cancel()
-        _uiState.update { state ->
+        uiState.update { state ->
             state.copy(
                 radarSongSections = buildSongSectionsForRefresh(
                     current = state.radarSongSections,
@@ -921,7 +941,7 @@ class HomeViewModel @JvmOverloads constructor(
                 sources = sources,
                 fetch = { source -> fetchSongSection("refreshRadarSongs", source) }
             ) { section ->
-                _uiState.update { state ->
+                uiState.update { state ->
                     state.copy(
                         radarSongSections = replaceSongSection(
                             state.radarSongSections,
@@ -941,8 +961,8 @@ class HomeViewModel @JvmOverloads constructor(
         radarPlaylistLoadGeneration += 1L
         val loadGeneration = radarPlaylistLoadGeneration
         val requestRadarCacheContext = lastNeteaseRadarCacheContext
-        val previous = _uiState.value.radarPlaylists
-        _uiState.value = _uiState.value.copy(
+        val previous = uiState.value.radarPlaylists
+        uiState.value = uiState.value.copy(
             radarPlaylists = previous.copy(loading = true, error = null)
         )
         radarPlaylistsJob = viewModelScope.launch {
@@ -954,7 +974,7 @@ class HomeViewModel @JvmOverloads constructor(
                         return@launch
                     }
                     NPLogger.d(TAG, "refreshRadarPlaylists success: count=${result.items.size}")
-                    _uiState.value = _uiState.value.copy(
+                    uiState.value = uiState.value.copy(
                         radarPlaylists = HomeSectionState(items = result.items)
                     )
                 }
@@ -963,7 +983,7 @@ class HomeViewModel @JvmOverloads constructor(
                         return@launch
                     }
                     NPLogger.e(TAG, "refreshRadarPlaylists failed", result.throwable)
-                    _uiState.value = _uiState.value.copy(
+                    uiState.value = uiState.value.copy(
                         radarPlaylists = HomeSectionState(
                             items = NeteaseRadarPlaylistDefinitions.map { it.toPlaylistSummary() }
                         )
@@ -987,7 +1007,7 @@ class HomeViewModel @JvmOverloads constructor(
 
     fun refreshYtMusicHome() {
         if (offlineMode || homeFeedSource?.catalogKey == null) return
-        if (ytMusicHomeJob?.isActive == true && !_uiState.value.loadingMoreYouTubeHome) return
+        if (ytMusicHomeJob?.isActive == true && !uiState.value.loadingMoreYouTubeHome) return
         ytMusicHomeJob?.cancel()
         loadYouTubeHomePages(null)
     }
@@ -1001,7 +1021,7 @@ class HomeViewModel @JvmOverloads constructor(
         val source = homeFeedSource ?: return
         val generation = ++ytMusicHomeLoadGeneration
         failedYouTubeHomeCursor = null
-        _uiState.update { state ->
+        uiState.update { state ->
             state.copy(
                 ytMusicHomeShelves = state.ytMusicHomeShelves.copy(loading = initialCursor == null, error = null),
                 loadingMoreYouTubeHome = initialCursor != null,
@@ -1018,10 +1038,10 @@ class HomeViewModel @JvmOverloads constructor(
                     val shelves = if (cursor == null) {
                         page.shelves
                     } else {
-                        appendYouTubeMusicHomeShelves(_uiState.value.ytMusicHomeShelves.items, page.shelves)
+                        appendYouTubeMusicHomeShelves(uiState.value.ytMusicHomeShelves.items, page.shelves)
                     }
                     cursor = page.next?.takeIf { it.token.isNotBlank() && requested.add(it.requestIdentity) }
-                    _uiState.update { state ->
+                    uiState.update { state ->
                         state.copy(
                             ytMusicHomeShelves = HomeSectionState(items = shelves),
                             loadingMoreYouTubeHome = cursor != null
@@ -1035,7 +1055,7 @@ class HomeViewModel @JvmOverloads constructor(
                 NPLogger.w(TAG, "YouTube Music home failed: catalog=${source.catalogKey}, loadingMore=${cursor != null}", error)
                 val message = failureReason(error)
                 failedYouTubeHomeCursor = cursor
-                _uiState.update { state ->
+                uiState.update { state ->
                     state.copy(
                         ytMusicHomeShelves = state.ytMusicHomeShelves.copy(loading = false, error = message.takeIf { cursor == null }),
                         loadingMoreYouTubeHome = false,
@@ -1054,7 +1074,7 @@ class HomeViewModel @JvmOverloads constructor(
                 activeGeneration = ytMusicHomeLoadGeneration,
                 requestAuthFingerprint = source.authFingerprint,
                 activeAuthFingerprint = youtubeAuthRepo.getAuthOnce().buildRefreshObserverFingerprint(),
-                internationalizationEnabled = _uiState.value.youtubeHomeEnabled
+                internationalizationEnabled = uiState.value.youtubeHomeEnabled
             )
     }
 

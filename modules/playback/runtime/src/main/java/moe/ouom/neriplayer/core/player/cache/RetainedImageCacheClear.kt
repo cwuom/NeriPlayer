@@ -84,7 +84,7 @@ private suspend fun removeUnretainedImages(disk: RetainingImageDiskCache, urls: 
             currentCoroutineContext().ensureActive()
             if (urls.any { url -> disk.matchesCover(key, url) }) return@forEach
             try {
-                val snapshot = disk.openSnapshot(key)
+                val snapshot = disk.exactSnapshot(key)
                 if (snapshot == null) {
                     // 编辑中的条目也无法读取，确认可编辑后才能判定旧索引已经失效
                     val editor = disk.openEditor(key)
