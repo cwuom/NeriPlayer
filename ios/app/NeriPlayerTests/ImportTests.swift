@@ -73,12 +73,12 @@ struct ImportTests {
         )
     }
 
-    @MainActor private func file(_ path: String, size: Int64) -> LocalFile {
+    @MainActor private func file(_ path: String, size: Int64, modified: Int64 = 1) -> LocalFile {
         let song = Song(
             platform: .local, id: path, title: path, artist: "", album: "", durationMs: 60_000, coverUrl: nil, artists: [], albumId: nil,
             partId: 0, relativePath: path, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
         )
-        return LocalFile(song: song, relativePath: path, sizeBytes: size, modifiedAt: 1, albumArtist: "", year: 0)
+        return LocalFile(song: song, relativePath: path, sizeBytes: size, modifiedAt: modified, albumArtist: "", year: 0)
     }
 
     @MainActor private func writer(for core: MusicCore) -> SongFileWriter {
@@ -118,6 +118,21 @@ struct ImportTests {
         #expect(try await writer.write(texts, as: .sidecar, of: queued) == false)
         #expect(try await writer.write(title: "new", artist: "", cover: nil, of: queued) == false)
         #expect(read("A.lrc") == "B" && read("A.mp3") == "BB")
+    }
+
+    @MainActor
+    @Test func songsHiddenFromTheLibraryKeepTheirLyrics() async throws {
+        let core = makeCore()
+        let local = LocalLibrary(core: core, root: library)
+        _ = try album("library", ["A.mp3": "A", "A.lrc": "words"])
+        let stamp = LocalScanner.stamp(of: library.appending(path: "A.mp3"))
+        let original = file("A.mp3", size: stamp.size, modified: stamp.modified)
+        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
+        _ = try await core.hideLocalSongs(keys: [original.song.key])
+        #expect(await local.lyrics(for: original.song) == "words")
+
+        _ = try album("library", ["A.mp3": "another song", "A.lrc": "other words"])
+        #expect(await local.lyrics(for: original.song) == nil)
     }
 
     @MainActor

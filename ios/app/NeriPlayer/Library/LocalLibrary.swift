@@ -116,8 +116,17 @@ final class LocalLibrary {
 
     /// 内嵌歌词或同名 .lrc 文件
     func lyrics(for song: Song) async -> String? {
-        guard let url = try? await registeredFile(for: song) else { return nil }
+        if let url = try? await registeredFile(for: song) { return await LocalScanner.lyrics(at: url) }
+        guard let url = try? await hiddenFile(for: song) else { return nil }
         return await LocalScanner.lyrics(at: url)
+    }
+
+    /// 从“本地文件”里移走的歌还能在别的歌单里播放。只读歌词时用，改文件仍然要求有登记
+    private func hiddenFile(for song: Song) async throws -> URL? {
+        guard !song.isRemote, let path = song.relativePath, let stamp = try await core.hiddenFileStamp(path: path) else { return nil }
+        let url = root.appending(path: path)
+        let current = LocalScanner.stamp(of: url)
+        return stamp == "\(current.size):\(current.modified)" ? url : nil
     }
 }
 
@@ -130,6 +139,11 @@ nonisolated enum LocalScanner {
 
     private static let extensions: Set<String> = ["mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "caf", "mp4", "opus", "ogg", "ac3", "eac3"]
 
+    static func stamp(of url: URL) -> (size: Int64, modified: Int64) {
+        let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
+        return (Int64(values?.fileSize ?? 0), Int64((values?.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000))
+    }
+
     @concurrent
     static func scan(root: URL, covers: URL, known: [String: String]) async -> Result {
         try? FileManager.default.createDirectory(at: covers, withIntermediateDirectories: true)
@@ -137,14 +151,12 @@ nonisolated enum LocalScanner {
         var pending: [(url: URL, path: String, size: Int64, modified: Int64)] = []
         let base = root.standardizedFileURL.path + "/"
         for url in audioFiles(under: root) {
-            let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
             let path = url.standardizedFileURL.path
             guard path.hasPrefix(base) else { continue }
             let relative = String(path.dropFirst(base.count))
             // 下载的歌有自己的记录
             guard !relative.hasPrefix(DownloadManager.folderName + "/") else { continue }
-            let size = Int64(values?.fileSize ?? 0)
-            let modified = Int64((values?.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000)
+            let (size, modified) = stamp(of: url)
             guard size > 0 else { continue }
             result.paths.insert(relative)
             if known[relative] != "\(size):\(modified)" { pending.append((url, relative, size, modified)) }

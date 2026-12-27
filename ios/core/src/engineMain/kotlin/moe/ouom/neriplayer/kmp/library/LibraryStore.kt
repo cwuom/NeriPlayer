@@ -364,6 +364,9 @@ internal class LibraryStore(private val context: LibraryContext) {
     private fun Database.Session.hiddenFiles(): Map<String, String> =
         value(KEY_HIDDEN)?.let { runCatching { LenientJson.decodeFromString(HIDDEN_FILES, it) }.getOrNull() }.orEmpty()
 
+    /** 移走的歌还能从别的歌单播放，用移走时的大小和修改时间确认原来的位置上还是那个文件 */
+    suspend fun hiddenFileStamp(path: String): String? = database.use { hiddenFiles()[path] }
+
     suspend fun hiddenFileCount(): Int = database.use { hiddenFiles().size }
 
     /** 只从“本地文件”里移走，文件和其他歌单不受影响。返回的内容用来撤销 */
