@@ -182,6 +182,8 @@ struct MosaicCover: View {
                 HStack(spacing: 0) { piece(0, half); piece(1, half) }
                 HStack(spacing: 0) { piece(2, half); piece(3, half) }
             }
+            // 先拼成一张再裁圆角。不加的话系统给每一格各套一层遮罩，一页封面画一帧要多画两百多遍
+            .compositingGroup()
             .clipShape(.rect(cornerRadius: cornerRadius, style: .continuous))
             .overlay { RoundedRectangle(cornerRadius: cornerRadius, style: .continuous).strokeBorder(.primary.opacity(0.08), lineWidth: 0.5) }
         } else {
