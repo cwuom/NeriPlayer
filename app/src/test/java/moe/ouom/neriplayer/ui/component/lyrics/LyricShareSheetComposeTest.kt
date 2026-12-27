@@ -62,6 +62,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowLooper
+import org.robolectric.shadows.ShadowToast
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -279,8 +280,13 @@ class LyricShareSheetComposeTest {
         composeRule.waitUntil(timeoutMillis = 5_000) { launchedCode != null }
         // Directory URI fails openOutputStream with IOException.
         composeRule.runOnIdle { registry.dispatchResult(requireNotNull(launchedCode), Uri.fromFile(context.cacheDir)) }
-        composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
-        assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_failed)), messages)
+        // The open sheet covers the page's own messages, so this one has to appear above it.
+        val failed = context.getString(CoreCommonR.string.lyric_export_failed)
+        composeRule.waitUntil(timeoutMillis = 10_000) {
+            ShadowLooper.idleMainLooper()
+            ShadowToast.showedToast(failed)
+        }
+        assertEquals(emptyList<String>(), messages)
         assertEquals(0, dismissCount)
         export.assertIsEnabled()
     }

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.component.lyrics
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
@@ -31,7 +32,6 @@ import androidx.compose.ui.res.stringResource
 import java.io.File
 import java.io.IOException
 import java.util.UUID
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
@@ -52,6 +52,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.parser.toEnhancedLrcText
 import moe.ouom.neriplayer.ui.component.control.IconButton
+import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.feedback.launchOrShowUnavailable
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 
@@ -74,8 +75,8 @@ internal data class LyricLrcOwnerWriteState(
 )
 
 /**
- * Stages pending export payloads outside saved-instance Bundles (in memory plus a cache file
- * persisted before launching the picker) and runs SAF writes independently of Activity lifecycles.
+ * Stages pending export payloads in a cache file, outside saved-instance Bundles, before the picker
+ * is launched and runs SAF writes independently of Activity lifecycles.
  */
 internal class LyricLrcExportWriteCoordinator(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
@@ -85,7 +86,6 @@ internal class LyricLrcExportWriteCoordinator(
 ) {
     private val nextResultId = AtomicLong(0L)
     private val states = MutableStateFlow<Map<String, LyricLrcOwnerWriteState>>(emptyMap())
-    private val stagedPayloads = ConcurrentHashMap<String, String>()
 
     fun stateFlow(): StateFlow<Map<String, LyricLrcOwnerWriteState>> = states
 
@@ -100,12 +100,10 @@ internal class LyricLrcExportWriteCoordinator(
             discardStaged(requestId, appContext)
             return false
         }
-        stagedPayloads[requestId] = content
         return true
     }
 
     fun discardStaged(requestId: String, appContext: Context) {
-        stagedPayloads.remove(requestId)
         scope.launch { deleteStagedLrcFile(appContext, requestId) }
     }
 
@@ -128,18 +126,17 @@ internal class LyricLrcExportWriteCoordinator(
         uri: Uri,
         onSuccess: (() -> Unit)?
     ) {
-        val inMemory = stagedPayloads.remove(requestId)
         states.update { current ->
             current + (ownerId to LyricLrcOwnerWriteState(writing = true, result = null))
         }
         scope.launch {
             var succeeded = false
             try {
-                val content = inMemory ?: readStagedLrcFile(appContext, requestId)
+                val content = readStagedLrcFile(appContext, requestId)
                 if (content != null) {
                     succeeded = writer(appContext, uri, content)
-                } else {
-                    cleanupFailedExport(appContext, uri)
+                } else if (isNewDocument(appContext, uri)) {
+                    deleteDocument(appContext, uri)
                 }
             } finally {
                 deleteStagedLrcFile(appContext, requestId)
@@ -220,8 +217,14 @@ internal fun rememberLyricLrcExporter(
     LaunchedEffect(ownerId, completedResult?.id) {
         val resultId = completedResult?.id ?: return@LaunchedEffect
         val event = writeCoordinator.consumeResult(ownerId, resultId) ?: return@LaunchedEffect
-        (overrideMessageSink.value ?: currentShowMessage)(currentResources.getString(event.messageRes))
-        if (event.succeeded) event.onSuccess?.invoke()
+        val message = currentResources.getString(event.messageRes)
+        if (event.succeeded) {
+            (overrideMessageSink.value ?: currentShowMessage)(message)
+            event.onSuccess?.invoke()
+        } else {
+            // 失败后分享弹窗还开着，会挡住页面底部的提示
+            AppFeedback.showToast(appContext, message)
+        }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val requestId = pendingRequestId.value
@@ -248,18 +251,16 @@ internal fun rememberLyricLrcExporter(
             }
             stagingState.value = true
             val requestId = UUID.randomUUID().toString()
-            val content = lyrics.toEnhancedLrcText(offsetMs)
             val fileName = lyricLrcFileName(song)
             scope.launch {
                 val staged = try {
+                    val content = withContext(Dispatchers.Default) { lyrics.toEnhancedLrcText(offsetMs) }
                     writeCoordinator.stagePayload(requestId, appContext, content)
                 } finally {
                     stagingState.value = false
                 }
                 if (!staged) {
-                    (overrideMessageSink.value ?: currentShowMessage)(
-                        currentResources.getString(CoreCommonR.string.lyric_export_failed)
-                    )
+                    AppFeedback.showToast(appContext, currentResources.getString(CoreCommonR.string.lyric_export_failed))
                     return@launch
                 }
                 pendingRequestId.value = requestId
@@ -365,21 +366,33 @@ private fun deleteStagedLrcFile(context: Context, requestId: String) {
     }
 }
 
-private fun saveLyricLrc(context: Context, uri: Uri, content: String): Boolean = try {
-    val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No output stream")
-    output.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
-    true
-} catch (error: IOException) {
-    cleanupFailedExport(context, uri)
-    NPLogger.w("LyricExport", "Could not write LRC", error)
-    false
-} catch (error: SecurityException) {
-    cleanupFailedExport(context, uri)
-    NPLogger.w("LyricExport", "Could not write LRC", error)
-    false
+private fun saveLyricLrc(context: Context, uri: Uri, content: String): Boolean {
+    val created = isNewDocument(context, uri)
+    return try {
+        val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No output stream")
+        output.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
+        true
+    } catch (error: Exception) {
+        // 文件由别的应用提供，除了 IO 和权限异常，它自己的运行时异常也会原样抛到这里
+        NPLogger.w("LyricExport", "Could not write LRC", error)
+        if (created) deleteDocument(context, uri)
+        false
+    }
 }
 
-private fun cleanupFailedExport(context: Context, uri: Uri) {
-    if (!DocumentsContract.isDocumentUri(context, uri)) return
+/**
+ * 系统文件选择器也能选中已有文件来覆盖，导出失败时不能删掉它。
+ * 选择器刚建出来的文档一定是空的，要在写入之前看；提供方不说大小时当作已有文件
+ */
+private fun isNewDocument(context: Context, uri: Uri): Boolean = runCatching {
+    DocumentsContract.isDocumentUri(context, uri) &&
+        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+            val column = cursor.getColumnIndex(OpenableColumns.SIZE)
+            column >= 0 && cursor.moveToFirst() && !cursor.isNull(column) && cursor.getLong(column) == 0L
+        } == true
+}.getOrDefault(false)
+
+private fun deleteDocument(context: Context, uri: Uri) {
     runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
+        .onFailure { error -> NPLogger.w("LyricExport", "Could not remove the unfinished LRC", error) }
 }
