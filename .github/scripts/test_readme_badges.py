@@ -55,8 +55,7 @@ class ReadmeBadgesTest(unittest.TestCase):
         self.assertEqual(27, readme_badges.text_width("186k"))
 
     def test_every_possible_value_has_known_glyphs(self):
-        readme_badges.text_width("NeriPlayer-0123456789abcdef.0123456789")
-        readme_badges.text_width("0123456789.kM")
+        self.assertLessEqual(set("NeriPlayer-0123456789abcdef.kM"), set(readme_badges.GLYPH_WIDTHS))
 
     def test_main_writes_the_badges_the_readmes_show(self):
         with tempfile.TemporaryDirectory() as directory:
