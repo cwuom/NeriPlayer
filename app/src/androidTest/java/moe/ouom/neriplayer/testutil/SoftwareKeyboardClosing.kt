@@ -5,6 +5,7 @@ import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
 import android.view.Choreographer
+import android.view.View
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.ui.platform.ViewRootForTest
 import androidx.compose.ui.test.ComposeTimeoutException
@@ -37,10 +38,10 @@ internal fun ComposeTestRule.closeKeyboardAndSettle(node: SemanticsNodeInteracti
         .view.rootView
     // 明确指定节点自己的窗口，默认规则会在弹窗拿到焦点之前选中背后的 Activity
     onView(isRoot()).inRoot(withDecorView(sameInstance(window))).perform(closeSoftKeyboard())
-    awaitKeyboardClosed(node)
+    awaitKeyboardClosed(node, window)
 }
 
-private fun ComposeTestRule.awaitKeyboardClosed(node: SemanticsNodeInteraction) {
+private fun ComposeTestRule.awaitKeyboardClosed(node: SemanticsNodeInteraction, window: View) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
     val automation = instrumentation.uiAutomation
     val originalFlags = automation.serviceInfo.flags
@@ -64,6 +65,8 @@ private fun ComposeTestRule.awaitKeyboardClosed(node: SemanticsNodeInteraction) 
         waitUntil(conditionDescription = "Keyboard closed and node settled", timeoutMillis = KeyboardClosedTimeoutMs) {
             val current = node.fetchSemanticsNode()
             val view = (current.root as ViewRootForTest).view
+            // 每次取节点都会重新查找，窗口换了就不能沿用原来的结论
+            check(view.rootView === window) { "收起键盘时节点换到了另一个窗口" }
             val x = current.positionOnScreen.x.toInt()
             val y = current.positionOnScreen.y.toInt()
             val bounds = Rect(x, y, x + current.size.width, y + current.size.height)

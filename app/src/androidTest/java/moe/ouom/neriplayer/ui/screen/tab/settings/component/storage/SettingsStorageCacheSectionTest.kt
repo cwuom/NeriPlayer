@@ -135,6 +135,7 @@ class SettingsStorageCacheSectionTest {
         editor.performTextInput(" temporary")
         composeRule.closeKeyboardAndSettle(editor)
         editor.performNativeBack()
+        editor.assertDoesNotExist()
 
         composeRule.onNodeWithText(savedTemplate).assertExists()
         composeRule.runOnIdle {
