@@ -111,7 +111,7 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
 
     @Test
     fun `a whole move succeeds in both directions while unrelated temporary files stay`() = runTest {
-        val card = PieDocumentsProvider.insert(File(context.cacheDir, "card"))
+        val card = PieDocumentsProvider.insert(File(context.cacheDir, "card")).apply { renameWorks = true }
         context.contentResolver.takePersistableUriPermission(
             card.tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         )
