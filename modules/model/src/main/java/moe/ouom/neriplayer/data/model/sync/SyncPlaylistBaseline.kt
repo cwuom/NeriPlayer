@@ -27,15 +27,18 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
     }
 
     // 上传期间本地可能再次改名，只确认两边已经一致的名称，成员仍要等本地应用成功
-    fun afterPublication(local: List<SyncPlaylist>, published: List<SyncPlaylist>): String? {
+    fun afterPublication(local: List<SyncPlaylist>, published: List<SyncPlaylist>, result: SyncResult): String? {
         val originals = local.associateBy { it.id }
+        val pending = result.pendingRenames.mapTo(mutableSetOf()) { it.playlistId }
         val next = snapshots.orEmpty().toMutableMap()
         val digest = MessageDigest.getInstance("SHA-256")
         for (playlist in published) {
             val original = originals[playlist.id] ?: continue
-            if (playlist.isDeleted || original.isDeleted || playlist.name != original.name) continue
-            val name = digest.fingerprint(playlist.name)
-            next[playlist.id] = Snapshot(name, members = next[playlist.id]?.members)
+            if (playlist.isDeleted || original.isDeleted) continue
+            // 第一次建检查点时，已判给云端的改名记下本机旧名，否则下一轮找不到依据会当成两边都改过
+            val renamedRemotely = snapshots == null && playlist.id !in pending
+            if (playlist.name != original.name && !renamedRemotely) continue
+            next[playlist.id] = Snapshot(digest.fingerprint(original.name), members = next[playlist.id]?.members)
         }
         return if (next == snapshots.orEmpty()) null else Json.encodeToString(next)
     }
@@ -46,8 +49,8 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
         return (digest.members(local) != previous) to (digest.members(remote) != previous)
     }
 
-    /** 这个同步目标上次成功同步后的歌单先后，没有检查点时为 null */
-    val playlistOrder: List<Long>? get() = snapshots?.keys?.toList()
+    /** 这个同步目标上次成功同步后的歌单先后，没有检查点时为 null；只确认过名称的还没写回本机，先后不算数 */
+    val playlistOrder: List<Long>? get() = snapshots?.filterValues { it.members != null }?.keys?.toList()
 
     companion object {
         fun capture(playlists: List<SyncPlaylist>, result: SyncResult): String {

@@ -11,7 +11,9 @@ import moe.ouom.neriplayer.ui.i18n.UiText
 
 internal fun syncResultText(result: SyncResult, webDav: Boolean): UiText {
     val pending = result.pendingRenames
-    val first = pending.firstOrNull() ?: return completedSyncText(result, webDav)
+    // 本机还没补齐时先请用户再同步一次，没处理的改名到时还会提示
+    val first = pending.firstOrNull().takeIf { result.messageKind != SyncResultMessage.LOCAL_CHANGES_PENDING }
+        ?: return completedSyncText(result, webDav)
     return feedbackText(CoreCommonR.string.sync_playlist_rename_pending, pending.size, first.playlistName, first.remotePlaylistName)
 }
 
