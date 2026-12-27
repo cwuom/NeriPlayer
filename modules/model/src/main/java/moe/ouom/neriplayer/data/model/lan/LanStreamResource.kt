@@ -19,15 +19,13 @@ data class LanStreamResource(
         return LanFileResource(mediaId, hash, length, mimeType).takeIf { it.valid(MAX_AUDIO_BYTES) }
     }
 
-    fun valid(): Boolean = ID.matches(mediaId) &&
+    fun valid(): Boolean = MEDIA_ID.matches(mediaId) &&
         (mimeType.startsWith("audio/") || mimeType == "application/octet-stream") && mimeType.length <= 128 &&
         (byteLength == null || byteLength > 0) &&
         (qualityKey == null || qualityKey.length in 1..64) &&
         (sha256 == null || SHA256.matches(sha256))
-
-    private companion object {
-        val ID = Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
-        val SHA256 = Regex("[a-f0-9]{64}")
-        const val MAX_AUDIO_BYTES = 1024L * 1024 * 1024
-    }
 }
+
+private val MEDIA_ID = Regex("[a-f0-9]{8}(-[a-f0-9]{4}){3}-[a-f0-9]{12}")
+private val SHA256 = Regex("[a-f0-9]{64}")
+private const val MAX_AUDIO_BYTES = 1024L * 1024 * 1024
