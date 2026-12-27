@@ -7,10 +7,16 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.Continuation
 import kotlin.coroutines.intrinsics.COROUTINE_SUSPENDED
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.core.player.PlayerManagerPlaybackWiring
 import moe.ouom.neriplayer.core.player.dlna.playback.DlnaPlaybackBridge
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
@@ -21,10 +27,14 @@ import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
 import moe.ouom.neriplayer.core.player.persistence.PlaybackStateWriter
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistencePort
+import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataMutations
+import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataPublication
 import moe.ouom.neriplayer.core.player.playback.PlaybackFadePreferencesOwner
 import moe.ouom.neriplayer.core.player.playback.PlaybackSongPublicationPort
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackCandidateFailover
+import moe.ouom.neriplayer.core.player.playback.start.stage.PlaybackSongHydration
+import moe.ouom.neriplayer.core.player.playback.start.stage.PlaybackStartPrefetch
 import moe.ouom.neriplayer.core.player.policy.command.PlaybackStartPlan
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
@@ -39,15 +49,18 @@ import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackStatePersistClock
 import moe.ouom.neriplayer.core.player.state.PlayerEventChannels
+import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.core.player.url.CachedPlaybackDescriptorSynchronizationResult
 import moe.ouom.neriplayer.core.player.url.ListenTogetherStreams
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModGate
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
+import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
 import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.withSettings
@@ -60,6 +73,7 @@ import org.robolectric.RuntimeEnvironment
  *
  * [calls] 按发生的先后记下每一次改动，例如 `ExoPlayer.setMediaItem(https://a)`，只读的不记
  */
+@OptIn(ExperimentalCoroutinesApi::class)
 internal class SongPlaybackStartFixture(val scope: TestScope, songs: List<SongItem>) {
     val calls = CopyOnWriteArrayList<String>()
 
@@ -116,6 +130,15 @@ internal class SongPlaybackStartFixture(val scope: TestScope, songs: List<SongIt
     fun callsTo(vararg names: String): List<String> = calls.filter { it.substringBefore('.') in names }
 
     fun didCall(name: String): Boolean = calls.any { it.substringBefore('(') == name }
+
+    /** 只有补歌曲信息这一步，文件里读到什么由 [read] 决定 */
+    fun hydration(localRepo: LocalPlaylistRepository, read: (SongItem, Boolean) -> SongItem) = PlaybackSongHydration(
+        engine, session, nowPlaying, queue, attempt, statePersistence(), SongMetadataMutations(), replaced<SongMetadataPublication>(),
+        replaced<PlaybackSongPublicationPort>(), { localRepo }, { replaced<PlayerDownloadAccess>() },
+        { _, song, managed -> read(song, managed) }
+    )
+
+    fun prefetch() = PlaybackStartPrefetch(engine, nowPlaying, queue, currentMedia, replaced(), replaced(), replaced(), replaced())
 
     private fun build(): SongPlaybackStart = PlayerManagerPlaybackWiring.createSongPlaybackStart(
         engine = engine,
@@ -227,8 +250,25 @@ internal class SongPlaybackStartFixture(val scope: TestScope, songs: List<SongIt
         return COROUTINE_SUSPENDED
     }
 
-    private companion object {
-        val READ_PREFIX = Regex("^(get|is)[A-Z]")
-        val READS = setOf("snapshot", "currentCandidate", "pendingSeekPositionOrNull", "computeCacheKey", "replaceScheduleForTest")
+    companion object {
+        private val READ_PREFIX = Regex("^(get|is)[A-Z]")
+        private val READS = setOf("snapshot", "currentCandidate", "pendingSeekPositionOrNull", "computeCacheKey", "replaceScheduleForTest")
+
+        /** 主线程换成测试的时钟，队列里先放好 [songs] */
+        fun withFixture(vararg songs: SongItem, block: suspend SongPlaybackStartFixture.() -> Unit) = runTest {
+            Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+            PlayerTestEnvironment.install()
+            try {
+                SongPlaybackStartFixture(this, songs.toList().ifEmpty { listOf(song(1L), song(2L)) }).block()
+            } finally {
+                PlayerTestEnvironment.reset()
+                Dispatchers.resetMain()
+            }
+        }
+
+        fun song(id: Long) = SongItem(id, "Song $id", "Artist", "Album", 0L, 0L, null, channelId = "netease")
+
+        fun youtube(id: Long) =
+            song(id).copy(channelId = "youtubeMusic", mediaUri = buildYouTubeMusicMediaUri("abcdefghij$id"), album = "YouTube Music")
     }
 }

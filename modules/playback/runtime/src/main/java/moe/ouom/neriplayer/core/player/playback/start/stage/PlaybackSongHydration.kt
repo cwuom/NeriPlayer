@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.playback.start.stage
 
+import android.content.Context
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -23,6 +24,23 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.youtube.api.transport.extractYouTubeMusicVideoId
 import moe.ouom.neriplayer.platform.youtube.api.transport.youtubeMusicThumbnailUrl
 
+/**
+ * 已发布下载的标题和封面来自目录索引，来源线索命中时也只补侧载文本
+ *
+ * 避免 TagLib 读取整段音频和内嵌歌词抢占歌词快路径
+ */
+private fun readLocalPlaybackSong(context: Context, song: SongItem, isManagedDownload: Boolean): SongItem =
+    if (isManagedDownload) {
+        LocalAudioImportManager.hydrateLocalSongTextMetadata(
+            context = context,
+            song = song,
+            resolveCoverFallback = false,
+            includeEmbeddedFallback = false
+        )
+    } else {
+        LocalAudioImportManager.hydrateLocalSongMetadata(context, song)
+    }
+
 /** 起播时顺手补上缺的封面和本地文件里的歌曲信息，不挡着播放 */
 internal class PlaybackSongHydration(
     private val engine: PlayerEngineHandles,
@@ -36,6 +54,7 @@ internal class PlaybackSongHydration(
     private val songPublication: PlaybackSongPublicationPort,
     private val localRepo: () -> LocalPlaylistRepository,
     private val downloads: () -> PlayerDownloadAccess,
+    private val readLocalSong: (Context, SongItem, Boolean) -> SongItem = ::readLocalPlaybackSong,
 ) {
     private val application get() = engine.application
     private val currentSongFlow get() = nowPlaying.currentSong
@@ -67,18 +86,7 @@ internal class PlaybackSongHydration(
             // 目录和 URI 线索只决定是否做轻量文本补全，不代表下载已经完成
             val isManagedDownloadSource = isPublishedManagedDownload ||
                 downloads().isLikelyManagedDownloadSongFast(application, song)
-            // 已发布下载的标题和封面来自目录索引，来源线索命中时也只补侧载文本
-            // 避免 TagLib 读取整段音频和内嵌歌词抢占歌词快路径
-            val hydratedSong = if (isManagedDownloadSource) {
-                LocalAudioImportManager.hydrateLocalSongTextMetadata(
-                    context = application,
-                    song = song,
-                    resolveCoverFallback = false,
-                    includeEmbeddedFallback = false
-                )
-            } else {
-                LocalAudioImportManager.hydrateLocalSongMetadata(application, song)
-            }
+            val hydratedSong = readLocalSong(application, song, isManagedDownloadSource)
             if (hydratedSong == song) {
                 return@launch
             }
