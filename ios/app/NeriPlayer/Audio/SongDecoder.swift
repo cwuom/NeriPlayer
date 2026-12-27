@@ -46,7 +46,7 @@ nonisolated final class SongDecoder {
         let info = Unmanaged.passUnretained(reader).toOpaque()
         let status = AudioFileOpenWithCallbacks(info, { info, at, count, buffer, actual in
             Unmanaged<Reader>.fromOpaque(info).takeUnretainedValue().read(at, Int(count), buffer, actual)
-        }, nil, { info in Unmanaged<Reader>.fromOpaque(info).takeUnretainedValue().length }, nil, source.typeHint, &audioFile)
+        }, nil, { info in Unmanaged<Reader>.fromOpaque(info).takeUnretainedValue().length }, nil, reader.isUnpacked ? kAudioFileCAFType : source.typeHint, &audioFile)
         guard status == noErr, let audioFile else { throw reader.wasInterrupted ? Trouble.interrupted : .unsupported }
         var opened: ExtAudioFileRef?
         guard ExtAudioFileWrapAudioFileID(audioFile, false, &opened) == noErr, let opened else {
@@ -139,6 +139,8 @@ nonisolated final class SongDecoder {
         private let isInterrupted: () -> Bool
         private let handle: FileHandle?
         let length: Int64
+        /// 播放器拿到的是拆开的 FLAC，这里读同一份，位置一定对得上，跳到后面也不用等前面下完
+        let isUnpacked: Bool
         var wasInterrupted = false
 
         init(_ source: SongSource, _ isInterrupted: @escaping () -> Bool) throws {
@@ -146,12 +148,15 @@ nonisolated final class SongDecoder {
             self.isInterrupted = isInterrupted
             switch source {
             case .file(let url, _):
+                isUnpacked = false
                 handle = try FileHandle(forReadingFrom: url)
                 length = Int64(try handle?.seekToEnd() ?? 0)
             case .stream(let loader):
                 handle = nil
                 guard let known = loader.availableLength else { throw Trouble.interrupted }
-                length = known
+                let unpacked = loader.unpackedLength
+                isUnpacked = unpacked != nil
+                length = unpacked ?? known
             }
         }
 
@@ -168,7 +173,7 @@ nonisolated final class SongDecoder {
                 actual.pointee = UInt32(got)
             case .stream(let loader):
                 while true {
-                    if let data = loader.read(at: at, count: wanted, asks: true), data.count == wanted {
+                    if let data = isUnpacked ? loader.readUnpacked(at: at, count: wanted, asks: true) : loader.read(at: at, count: wanted, asks: true), data.count == wanted {
                         data.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: wanted)
                         break
                     }

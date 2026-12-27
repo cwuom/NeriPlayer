@@ -377,7 +377,7 @@ final class QueueEngine {
 
     private var lacksVocals: Bool {
         guard usesVocals, waitsForVocals, let current, !current.isLive else { return false }
-        return !current.feed.covers(positionMs, seconds: 1)
+        return current.feed.lacks(positionMs, seconds: 1)
     }
 
     /// 人声还没好就先不出声，免得开头漏一句原唱。最多等两秒半，再久就先放原声
@@ -560,8 +560,9 @@ final class QueueEngine {
             }
             // 直播没有总时长，去读会一直等
             guard !current.isLive else { return }
-            Task { [weak self, asset = current.item.asset] in
-                guard let details = await AudioDetails.read(asset), let self, self.current?.token == token else { return }
+            Task { [weak self, asset = current.item.asset, unpacked = current.loader?.details] in
+                let details = if let unpacked { unpacked } else { await AudioDetails.read(asset) }
+                guard let details, let self, self.current?.token == token else { return }
                 self.delegate?.engine(self, token: token, didRead: details)
             }
         case .failed:
