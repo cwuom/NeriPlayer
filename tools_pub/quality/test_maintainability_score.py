@@ -277,12 +277,17 @@ class CheckTest(unittest.TestCase):
             check(self.root).errors,
         )
 
+    def floors(self):
+        return {name: entry["floor"] for name, entry in load_config(self.root)["dimensions"].items()}
+
     def test_tighten_raises_the_floor_but_never_lowers_it(self):
-        self.configure(floors={"testability": 25.4, "size": 90})
+        self.configure(floors={"testability": 10, "size": 90})
         check(self.root, tighten=True)
-        floors = {name: entry["floor"] for name, entry in load_config(self.root)["dimensions"].items()}
         self.assertEqual({"size": 100.0, "complexity": 100.0, "coupling": 75.0, "duplication": 100.0,
-                          "testability": 25.4, "safety": 100.0}, floors)
+                          "testability": 25.0, "safety": 100.0}, self.floors())
+        self.configure(floors={"testability": 25.4})
+        check(self.root, tighten=True)
+        self.assertEqual(25.4, self.floors()["testability"])
 
     def test_markdown_lists_every_dimension_and_module(self):
         self.configure()
