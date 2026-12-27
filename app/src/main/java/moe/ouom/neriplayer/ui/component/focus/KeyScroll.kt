@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.component.focus
 
+import android.view.View
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateFloatAsState
@@ -34,9 +35,12 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -94,8 +98,9 @@ internal fun keyScrollDistance(offset: Float, size: Float, containerSize: Float)
 internal fun Modifier.keyScrollPastEnds(state: ScrollableState, first: Boolean = false): Modifier {
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val view = remember { FocusArea() }
-    val steps = remember(state, scope) { KeyScrollSteps(state, scope) { view.height } }
+    val host = LocalView.current
+    val view = remember(host) { KeyScrollView(host) }
+    val steps = remember(state, scope) { KeyScrollSteps(state, scope, view::height) }
     val onKey = onKey@{ event: KeyEvent ->
         val direction = when (event.key) {
             Key.DirectionUp -> FocusDirection.Up
@@ -107,7 +112,7 @@ internal fun Modifier.keyScrollPastEnds(state: ScrollableState, first: Boolean =
         if (view.hidesMore(down) || !focus.moveFocus(direction)) steps.scroll(if (down) KeyScrollStep else -KeyScrollStep)
         true
     }
-    return focusArea(view).then(if (first) Modifier.onPreviewKeyEvent(onKey) else Modifier.onKeyEvent(onKey))
+    return onGloballyPositioned { view.container = it }.then(if (first) Modifier.onPreviewKeyEvent(onKey) else Modifier.onKeyEvent(onKey))
 }
 
 /**
@@ -131,10 +136,17 @@ internal fun Modifier.keyScrollBelow(state: ScrollableState, page: FocusRequeste
     }
 }
 
-/** 选中的那一项一屏装不下，这个方向上还有没露出来的 */
-private fun FocusArea.hidesMore(down: Boolean): Boolean {
-    val bounds = focused() ?: return false
-    return bounds.height > height && if (down) bounds.bottom > height + 1f else bounds.top < -1f
+/** 能看到的这一块 */
+private class KeyScrollView(private val host: View) {
+    var container: LayoutCoordinates? = null
+
+    fun height(): Int = container?.size?.height ?: 0
+
+    /** 里面选中的那一项一屏装不下，这个方向上还有没露出来的。按键能传到这里，里面就一定有选中的 */
+    fun hidesMore(down: Boolean): Boolean {
+        val bounds = host.focusedBoundsIn(container?.takeIf { it.isAttached } ?: return false)
+        return bounds.height > height() && if (down) bounds.bottom > height() + 1f else bounds.top < -1f
+    }
 }
 
 /**
@@ -147,7 +159,11 @@ private class KeyScrollSteps(private val state: ScrollableState, private val sco
     private var scrolling: Job? = null
 
     fun scroll(screens: Float) {
-        if (scrolling?.isActive != true) left = 0f
+        if (scrolling?.isActive != true) {
+            // 内容还没加载出来的列表会让滚动一直等着，等内容出来就自己滚走了
+            if (!(if (screens > 0) state.canScrollForward else state.canScrollBackward)) return
+            left = 0f
+        }
         left += viewport() * screens
         val goal = left
         scrolling = scope.launch {

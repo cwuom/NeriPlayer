@@ -1,17 +1,19 @@
 package moe.ouom.neriplayer.ui.component.focus
 
-import android.view.ViewTreeObserver
+import android.view.View
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.node.DrawModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.RootForTest
@@ -62,68 +64,73 @@ private data class FocusRingElement(val shown: Boolean, val color: Color, val ha
  * 选中项换了但画面没有任何变化时，靠它请求“滚到能看见的地方”得知
  */
 private class FocusRingNode(private var shown: Boolean, private var color: Color, private var halo: Color) :
-    FocusAreaNode(), DrawModifierNode, BringIntoViewModifierNode {
+    Modifier.Node(), DrawModifierNode, FocusEventModifierNode, BringIntoViewModifierNode {
     private val clip = FocusedItemClip()
-    private var drawn: Rect? = null
-    private var observer: ViewTreeObserver? = null
-    private val beforeDraw = ViewTreeObserver.OnPreDrawListener {
-        if (isAttached && bounds() != drawn) invalidateDraw()
-        true
-    }
+    private var hasFocus = false
+    private var ring: Rect? = null
+    private var watch: FrameWatch? = null
 
     fun update(shown: Boolean, color: Color, halo: Color) {
         this.shown = shown
         this.color = color
         this.halo = halo
-        if (isAttached) watch(shown)
+        if (isAttached) watchFrames(shown)
     }
 
-    override fun onAttach() = watch(shown)
+    override fun onAttach() = watchFrames(shown)
 
-    override fun onDetach() {
-        watch(false)
-        clip.forget()
-        drawn = null
-    }
+    override fun onDetach() = watchFrames(false)
 
-    override fun onFocusEnteredOrLeft() {
+    override fun onFocusEvent(focusState: FocusState) {
+        hasFocus = focusState.hasFocus
         if (shown && isAttached) invalidateDraw()
     }
 
     override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) {
         if (shown) invalidateDraw()
-        bringIntoView {
-            val rect = boundsProvider()?.takeIf { isAttached && childCoordinates.isAttached } ?: return@bringIntoView null
+        fun target() = boundsProvider()?.takeIf { isAttached && childCoordinates.isAttached }?.let { rect ->
             val here = requireLayoutCoordinates()
             Rect(here.localPositionOf(childCoordinates, rect.topLeft), here.localPositionOf(childCoordinates, rect.bottomRight))
         }
+        // 要滚过去的那一项中途没了，就停在它最后的位置：这里交出空值会被当成整块区域都要露出来
+        var last = target() ?: return
+        bringIntoView { target()?.also { last = it } ?: last }
     }
 
     override fun ContentDrawScope.draw() {
         drawContent()
-        drawn = bounds()
-        drawn?.let { drawFocusRing(it, color, halo) }
+        ring = bounds()
+        ring?.let { drawFocusRing(it, color, halo) }
+    }
+
+    /** 请求过一次就记下，所在的页面暂时没有显示时不会一直催着重画 */
+    private fun redrawIfMoved() {
+        if (!isAttached) return
+        val now = bounds()
+        if (now == ring) return
+        ring = now
+        invalidateDraw()
     }
 
     private fun bounds(): Rect? {
-        if (!shown || isTypingInView()) return null
-        val rect = focused() ?: return null
-        return clip.visiblePart(rect, requireLayoutCoordinates(), ::focusedItem)
+        val view = requireView()
+        if (!shown || !hasFocus || view.isTypingInside()) return clip.forget()
+        val here = requireLayoutCoordinates()
+        return clip.visiblePart(view.focusedBoundsIn(here), here) { (view as? RootForTest)?.focusedItem() }
     }
 
-    /** 嵌在页面里的系统控件（例如代码编辑器）自己有光标，不用再套一圈 */
-    private fun isTypingInView(): Boolean = requireView().let { view -> view.findFocus().let { it != null && it !== view } }
-
-    private fun focusedItem(): LayoutCoordinates? =
-        (requireView() as? RootForTest)?.semanticsOwner?.unmergedRootSemanticsNode?.findFocused()?.layoutInfo?.coordinates
-
-    private fun watch(active: Boolean) {
-        if (active == (observer != null)) return
-        // 视图挂上窗口时会换一个观察者，原来的那个就失效了
-        observer?.let { (if (it.isAlive) it else requireView().viewTreeObserver).removeOnPreDrawListener(beforeDraw) }
-        observer = if (active) requireView().viewTreeObserver.also { it.addOnPreDrawListener(beforeDraw) } else null
+    private fun watchFrames(active: Boolean) {
+        if (active == (watch != null)) return
+        watch?.stop()
+        watch = if (active) FrameWatch(requireView(), ::redrawIfMoved).also(FrameWatch::start) else null
+        if (!active) ring = clip.forget()
     }
 }
+
+/** 嵌在页面里的系统控件（例如代码编辑器）自己有光标，不用再套一圈 */
+private fun View.isTypingInside(): Boolean = findFocus().let { it != null && it !== this }
+
+private fun RootForTest.focusedItem(): LayoutInfo? = semanticsOwner.unmergedRootSemanticsNode.findFocused()?.layoutInfo
 
 private fun SemanticsNode.findFocused(): SemanticsNode? =
     if (config.getOrNull(SemanticsProperties.Focused) == true) this else children.firstNotNullOfOrNull { it.findFocused() }
@@ -131,39 +138,33 @@ private fun SemanticsNode.findFocused(): SemanticsNode? =
 /**
  * 选中的那一项滚到列表边缘外面时，只留看得见的部分
  *
- * Compose 只给出它的整个位置，被外层遮掉多少要找到这一项自己再算。
+ * 视图只给出它的整个位置，被外层遮掉多少要找到这一项自己再算。
  * 找一次要翻遍整个页面，所以记着上次找到的，换了一项才重新找
  */
 private class FocusedItemClip {
     private var item: LayoutCoordinates? = null
-    private var offset = Offset.Zero
     private var notFound: Rect? = null
 
-    fun visiblePart(rect: Rect, inside: LayoutCoordinates, find: () -> LayoutCoordinates?): Rect? {
+    fun visiblePart(rect: Rect, inside: LayoutCoordinates, find: () -> LayoutInfo?): Rect? {
         if (rect == notFound) return rect
-        val known = item?.takeIf { it.isAttached && (rect.topLeft - inside.boundsOf(it).topLeft).isNear(offset) }
-        val current = known ?: find()?.takeIf { it.isAttached }.also { item = it }
-        notFound = rect.takeIf { current == null }
-        if (current == null) return rect
-        val whole = inside.boundsOf(current)
-        offset = rect.topLeft - whole.topLeft
-        val visible = inside.localBoundingBoxOf(current, clipBounds = true)
-        return Rect(
-            left = if (visible.left > whole.left) maxOf(rect.left, visible.left) else rect.left,
-            top = if (visible.top > whole.top) maxOf(rect.top, visible.top) else rect.top,
-            right = if (visible.right < whole.right) minOf(rect.right, visible.right) else rect.right,
-            bottom = if (visible.bottom < whole.bottom) minOf(rect.bottom, visible.bottom) else rect.bottom
-        ).takeIf { it.width > 0f && it.height > 0f }
+        fun LayoutCoordinates.isTarget() = isAttached && inside.localBoundingBoxOf(this, clipBounds = false).isNear(rect)
+        // 同一项从外到内有好几层，边距有的在里有的在外，要用和选中范围一样大的那一层
+        val found = item?.takeIf { it.isTarget() }
+            ?: find()?.run { getModifierInfo().map { it.coordinates }.firstOrNull { it.isTarget() } ?: coordinates.takeIf { it.isTarget() } }
+        item = found
+        notFound = rect.takeIf { found == null }
+        return if (found == null) rect else inside.localBoundingBoxOf(found, clipBounds = true).takeIf { it.width > 0f && it.height > 0f }
     }
 
-    fun forget() {
+    /** 收起焦点框以后不再留着那一项，它所在的页面才能释放 */
+    fun forget(): Rect? {
         item = null
         notFound = null
+        return null
     }
 
-    private fun LayoutCoordinates.boundsOf(other: LayoutCoordinates): Rect = localBoundingBoxOf(other, clipBounds = false)
-
-    private fun Offset.isNear(other: Offset): Boolean = abs(x - other.x) < 0.5f && abs(y - other.y) < 0.5f
+    private fun Rect.isNear(other: Rect): Boolean =
+        abs(left - other.left) <= 1f && abs(top - other.top) <= 1f && abs(right - other.right) <= 1f && abs(bottom - other.bottom) <= 1f
 }
 
 /** 播放页固定深色，应用却可能是浅色主题；外面垫一圈底色，框在哪种背景上都看得清 */

@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -196,5 +198,29 @@ class KeyScrollPageTest {
         rule.waitForIdle()
         rule.onRoot().performKeyInput { pressKey(key) }
         rule.waitForIdle()
+    }
+
+    /** 加载失败时只有一个重试按钮，按下去的几下不能攒着，等列表出来再滚走 */
+    @Test
+    fun pressesBeforeTheListExistsAreNotKeptForIt() {
+        val list = LazyListState()
+        var loaded by mutableStateOf(false)
+        rule.setContent {
+            input = LocalInputModeManager.current
+            Box(Modifier.fillMaxSize().keyScrollPastEnds(list, first = true)) {
+                if (loaded) LazyColumn(state = list) { items(50) { Box(Modifier.fillMaxWidth().height(100.dp)) } }
+                Box(Modifier.fillMaxWidth().height(40.dp).testTag("button").focusable())
+            }
+        }
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        rule.onNodeWithTag("button").requestFocus()
+        repeat(3) { down() }
+        rule.waitForIdle()
+        rule.runOnIdle { loaded = true }
+        rule.waitForIdle()
+        assertEquals(0 to 0, list.firstVisibleItemIndex to list.firstVisibleItemScrollOffset)
+        down()
+        rule.waitForIdle()
+        assertTrue(list.firstVisibleItemIndex > 0)
     }
 }

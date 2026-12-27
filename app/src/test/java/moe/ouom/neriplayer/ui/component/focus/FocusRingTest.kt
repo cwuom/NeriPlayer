@@ -9,6 +9,7 @@ import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +18,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
@@ -27,9 +30,13 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.InputModeManager
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.relocation.BringIntoViewModifierNode
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -172,11 +179,97 @@ class FocusRingTest {
     /** 读屏内容被整个换掉的控件查不到自己，框仍要画出来 */
     @Test
     fun aControlHiddenFromScreenReadersStillGetsARing() {
-        show {
-            Box(Modifier.padding(30.dp).clearAndSetSemantics { }) { Box(Modifier.size(100.dp, 40.dp).focusable()) }
-        }
+        show { Box(Modifier.padding(30.dp).clearAndSetSemantics { }.size(100.dp, 40.dp).focusable()) }
         rule.runOnUiThread { focus.moveFocus(FocusDirection.Next) }
         assertRingAround(30f, 30f, 130f, 70f)
+    }
+
+    /** 能点的行多半把边距放在里面，只有边距滚出去时框也不能画到列表外面 */
+    @Test
+    fun aRowWithItsPaddingInsideStopsAtTheEdgeOfTheListToo() {
+        show {
+            Box(Modifier.size(80.dp, 100.dp))
+            Column(Modifier.height(300.dp).verticalScroll(page)) {
+                repeat(20) { Box(Modifier.testTag("row$it").focusable().padding(20.dp).size(100.dp, 40.dp)) }
+            }
+        }
+        rule.onNodeWithTag("row1").requestFocus()
+        assertRingAround(0f, 180f, 140f, 260f)
+        scrollTo(90)
+        assertRingAround(0f, 100f, 140f, 170f)
+    }
+
+    /** 焦点框只画在上面，方向键停在哪里要和没有它时一样 */
+    @Test
+    fun theRingDoesNotChangeWhereTheArrowKeysGo() {
+        val ringed = mutableStateOf(false)
+        show {
+            Row {
+                Row(if (ringed.value) Modifier.focusRing() else Modifier) {
+                    repeat(3) { Box(Modifier.padding(end = 8.dp).size(48.dp).testTag("action$it").focusable()) }
+                }
+                Box(Modifier.padding(top = 1.dp).size(42.dp).testTag("refresh").focusable())
+            }
+            Box(Modifier.padding(start = 90.dp, top = 11.dp).size(130.dp, 60.dp).testTag("card").focusable())
+        }
+        fun aboveTheCard(): String {
+            rule.onNodeWithTag("card").requestFocus()
+            rule.runOnUiThread { focus.moveFocus(FocusDirection.Up) }
+            rule.waitForIdle()
+            return listOf("action0", "action1", "action2", "refresh").single { tag ->
+                rule.onNodeWithTag(tag).fetchSemanticsNode().config.getOrElse(SemanticsProperties.Focused) { false }
+            }
+        }
+        val plain = aboveTheCard()
+        rule.runOnIdle { ringed.value = true }
+        assertEquals(plain, aboveTheCard())
+    }
+
+    /** 选中的长文字滚动时，框也只围住看得见的部分 */
+    @Test
+    fun selectableTextGetsARingInsideItsScrollArea() {
+        show {
+            Box(Modifier.size(80.dp, 100.dp))
+            SelectableText(Modifier.height(200.dp).verticalScroll(page)) { Box(Modifier.size(200.dp, 900.dp)) }
+        }
+        rule.runOnUiThread { focus.moveFocus(FocusDirection.Next) }
+        scrollTo(300)
+        assertRingAround(0f, 100f, 200f, 300f)
+    }
+
+    /** 收起以后不能还抓着原来那一页的控件；换一页、换一项都要重新认 */
+    @Test
+    fun theRingFindsTheNextItemAfterItsPageIsGone() {
+        val second = mutableStateOf(false)
+        show {
+            val tag = if (second.value) "second" else "first"
+            key(tag) { Box(Modifier.padding(start = if (second.value) 60.dp else 20.dp, top = 20.dp).size(100.dp, 40.dp).testTag(tag).focusable()) }
+        }
+        rule.onNodeWithTag("first").requestFocus()
+        assertRingAround(20f, 20f, 120f, 60f)
+        rule.runOnIdle { second.value = true }
+        assertNull(ring())
+        rule.onNodeWithTag("second").requestFocus()
+        assertRingAround(60f, 20f, 160f, 60f)
+    }
+
+    /** 外层还在滚过去的途中，要露出来的那一项没了，不能改成把整块区域都滚出来 */
+    @Test
+    fun aRequestWhoseItemIsGoneKeepsItsLastPlace() {
+        var asked: (() -> Rect?)? = null
+        val shown = mutableStateOf(true)
+        rule.setContent {
+            input = LocalInputModeManager.current
+            Box(OutsideScroller { asked = it }.size(300.dp, 500.dp).focusRing()) {
+                if (shown.value) Box(Modifier.padding(start = 20.dp, top = 40.dp).size(100.dp, 40.dp).testTag("item").focusable())
+            }
+        }
+        rule.runOnIdle { input.requestInputMode(InputMode.Keyboard) }
+        rule.onNodeWithTag("item").requestFocus()
+        val item = Rect(20f, 40f, 120f, 80f)
+        assertEquals(item, rule.runOnIdle { asked?.invoke() })
+        rule.runOnIdle { shown.value = false }
+        assertEquals(item, rule.runOnIdle { asked?.invoke() })
     }
 
     /** 代码编辑器这类系统控件有自己的光标 */
@@ -186,4 +279,14 @@ class FocusRingTest {
         rule.runOnUiThread { assertTrue(editor.requestFocus()) }
         assertNull(ring())
     }
+}
+
+/** 站在焦点框外面，只记下它交上来的滚动请求 */
+private data class OutsideScroller(val onAsked: (() -> Rect?) -> Unit) : ModifierNodeElement<OutsideScrollerNode>() {
+    override fun create() = OutsideScrollerNode(onAsked)
+    override fun update(node: OutsideScrollerNode) = Unit
+}
+
+private class OutsideScrollerNode(private val onAsked: (() -> Rect?) -> Unit) : Modifier.Node(), BringIntoViewModifierNode {
+    override suspend fun bringIntoView(childCoordinates: LayoutCoordinates, boundsProvider: () -> Rect?) = onAsked(boundsProvider)
 }
