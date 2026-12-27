@@ -9,7 +9,7 @@
 
 | 项目 | 版本 |
 | :--- | :--- |
-| `compileSdk` / `targetSdk` / `minSdk` | `37` / `36` / `28` |
+| `compileSdk` / `targetSdk` / `minSdk` | `37.1` / `36` / `28` |
 | Java / Kotlin JVM | 17 |
 | Kotlin / KSP | `2.5.0` / `2.3.16` |
 | AGP / Gradle | `9.5.3` / `9.9.4` |

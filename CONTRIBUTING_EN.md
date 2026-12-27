@@ -55,7 +55,7 @@ Documentation conventions:
 | Kotlin | 2.5.0, JVM target 17 |
 | AGP | 9.5.3 |
 | Gradle | 9.9.4 |
-| compileSdk / targetSdk / minSdk | 37 / 36 / 28 |
+| compileSdk / targetSdk / minSdk | 37.1 / 36 / 28 |
 | NDK | `27.0.12077973` |
 | CMake | `3.22.1`, set by the Android build script |
 | Node.js | 22, for Listen Together Worker checks |
@@ -599,7 +599,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - The `RuntimeShader` fluid / audio-reactive background and advanced blur are enabled on Android 13+ only. Cover blur supports Android 9+, so keep the fallback path for older versions when changing animations.
 - Phonetic lyrics come from platform-provided phonetic lyrics or the phonetic field of embedded word-level lyrics. Without phonetic data, nothing is synthesized and no empty second line is shown.
 - Lyric sharing sends lyric card files from the cache directory through `FileProvider`. These files are cleanable cache, not user downloads.
-- The Lyricon / SuperLyric position feed pushes every 200 ms on its own, anchored to elapsed realtime.
+- The Lyricon position feed pushes every 200 ms on its own, anchored to elapsed realtime. A SuperLyric 4.x module receives the whole song once and follows the media session itself; a 3.x module gets one line at a time from the same feed.
 - When changing the player progress interval, check foreground / background lyric timing and SuperLyric alignment.
 
 #### Playback fallback and cache

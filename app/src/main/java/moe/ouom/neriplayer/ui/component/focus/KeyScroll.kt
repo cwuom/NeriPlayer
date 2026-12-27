@@ -10,7 +10,6 @@ import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
 import androidx.compose.foundation.gestures.ScrollableState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
-import androidx.compose.foundation.onFocusedBoundsChanged
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -35,8 +34,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalInputModeManager
@@ -97,8 +94,8 @@ internal fun keyScrollDistance(offset: Float, size: Float, containerSize: Float)
 internal fun Modifier.keyScrollPastEnds(state: ScrollableState, first: Boolean = false): Modifier {
     val focus = LocalFocusManager.current
     val scope = rememberCoroutineScope()
-    val view = remember { KeyScrollView() }
-    val steps = remember(state, scope) { KeyScrollSteps(state, scope, view::height) }
+    val view = remember { FocusArea() }
+    val steps = remember(state, scope) { KeyScrollSteps(state, scope) { view.height } }
     val onKey = onKey@{ event: KeyEvent ->
         val direction = when (event.key) {
             Key.DirectionUp -> FocusDirection.Up
@@ -110,9 +107,7 @@ internal fun Modifier.keyScrollPastEnds(state: ScrollableState, first: Boolean =
         if (view.hidesMore(down) || !focus.moveFocus(direction)) steps.scroll(if (down) KeyScrollStep else -KeyScrollStep)
         true
     }
-    return onGloballyPositioned { view.container = it }
-        .onFocusedBoundsChanged { view.focused = it }
-        .then(if (first) Modifier.onPreviewKeyEvent(onKey) else Modifier.onKeyEvent(onKey))
+    return focusArea(view).then(if (first) Modifier.onPreviewKeyEvent(onKey) else Modifier.onKeyEvent(onKey))
 }
 
 /**
@@ -136,20 +131,10 @@ internal fun Modifier.keyScrollBelow(state: ScrollableState, page: FocusRequeste
     }
 }
 
-/** 能看到的这一块，和里面选中的那一项 */
-private class KeyScrollView {
-    var container: LayoutCoordinates? = null
-    var focused: LayoutCoordinates? = null
-
-    fun height(): Int = container?.size?.height ?: 0
-
-    /** 选中的那一项一屏装不下，这个方向上还有没露出来的 */
-    fun hidesMore(down: Boolean): Boolean {
-        val outside = container?.takeIf { it.isAttached } ?: return false
-        val inside = focused?.takeIf { it.isAttached } ?: return false
-        val bounds = outside.localBoundingBoxOf(inside, clipBounds = false)
-        return bounds.height > height() && if (down) bounds.bottom > height() + 1f else bounds.top < -1f
-    }
+/** 选中的那一项一屏装不下，这个方向上还有没露出来的 */
+private fun FocusArea.hidesMore(down: Boolean): Boolean {
+    val bounds = focused() ?: return false
+    return bounds.height > height && if (down) bounds.bottom > height + 1f else bounds.top < -1f
 }
 
 /**
