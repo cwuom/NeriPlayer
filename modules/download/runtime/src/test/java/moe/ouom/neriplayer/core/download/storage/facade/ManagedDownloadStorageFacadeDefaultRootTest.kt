@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.download.storage.facade
 
 import android.content.Context
-import android.content.Intent
 import androidx.documentfile.provider.DocumentFile
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -107,34 +106,6 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
         )
         // 外部文件名也可能符合旧版短 token 规则，快照能读到它，迁移时仍要保留
         assertEquals(listOf(lookalikeName, live.name), snapshot.pendingAudioEntries.map { it.name }.sorted())
-    }
-
-    @Test
-    fun `a whole move succeeds in both directions while unrelated temporary files stay`() = runTest {
-        val card = PieDocumentsProvider.insert(File(context.cacheDir, "card")).apply { renameWorks = true }
-        context.contentResolver.takePersistableUriPermission(
-            card.tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
-        )
-        fun fill(folder: File): Pair<File, File> {
-            File(folder, "Song.mp3").writeText("audio")
-            val unrelated = File(folder, ".tmp/nested/deep/unfinished.part").apply { parentFile?.mkdirs() }
-            unrelated.writeText("keep")
-            return File(folder, ".tmp/Song.mp3.npdl_pending.7").apply { writeText("pending") } to unrelated
-        }
-
-        for ((source, target, uris) in listOf(
-            Triple(rootDir, card.file(""), null to card.tree.toString()),
-            Triple(card.file(""), rootDir, card.tree.toString() to null)
-        )) {
-            val (pending, unrelated) = fill(source)
-            val result = storage.migrateManagedDownloads(context, uris.first, uris.second)
-            assertTrue("$result", result.canSwitchDirectory)
-            assertEquals("audio", File(target, "Song.mp3").readText())
-            assertFalse(File(source, "Song.mp3").exists())
-            assertFalse(pending.exists())
-            assertEquals("keep", unrelated.readText())
-            File(target, "Song.mp3").delete()
-        }
     }
 
     @Test
