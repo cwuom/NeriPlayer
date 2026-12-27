@@ -1,9 +1,12 @@
 package moe.ouom.neriplayer.testutil
 
 import android.accessibilityservice.AccessibilityServiceInfo
+import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.Build
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
+import android.provider.Settings
 import android.view.Choreographer
 import android.view.View
 import android.view.accessibility.AccessibilityWindowInfo
@@ -23,25 +26,61 @@ import java.util.concurrent.atomic.AtomicInteger
 import org.hamcrest.Matchers.allOf
 import org.hamcrest.Matchers.sameInstance
 
+private const val KeyboardShownTimeoutMs = 10_000L
 private const val KeyboardClosedTimeoutMs = 15_000L
 
 // 键盘离开后浮窗还要重新排版，慢模拟器的一帧就可能超过固定时间，所以时间、采样次数和真实帧数都要满足
 private const val StableDurationMs = 150L
 private const val StableSteps = 3
 
+// 输入法自己输出的状态：键盘窗口是否显示；有硬件键盘时是否仍然显示，0 表示还没有读过设置，2 表示显示
+private val InputMethodWindow = Regex("""mWindowVisible=(true|false)""")
+private val ShowWithHardKeyboard = Regex("""mShowImeWithHardKeyboard=(\d)""")
+
 /**
- * 收起节点所在弹窗的键盘，等键盘窗口离开屏幕、节点也停下之后再返回
+ * 收起节点所在弹窗的键盘，等输入法处理完、键盘窗口离开屏幕、节点也停下之后再返回
  *
- * Espresso 的 closeSoftKeyboard 收到输入法的答复后只再等 300 毫秒，慢模拟器上键盘窗口这时可能还在屏幕上，
- * 紧接着的触摸会落到键盘上，返回键也可能被键盘接走
+ * Espresso 的 closeSoftKeyboard 收到答复后只再等 300 毫秒，慢模拟器上键盘窗口这时可能还在屏幕上，
+ * 紧接着的触摸会落到键盘上，返回键也可能被输入法接走
  */
 internal fun ComposeTestRule.closeKeyboardAndSettle(node: SemanticsNodeInteraction) {
     val window = checkNotNull(node.fetchSemanticsNode().root as? ViewRootForTest) { "收起键盘需要 Android Compose 宿主" }
         .view.rootView
+    // 键盘还没显示就要求收起时，输入法之后仍会补做显示的步骤并接管返回键，窗口却始终看不到
+    // 一直没有出现说明没有显示请求在等，可以直接继续
+    if (softwareKeyboardExpected()) awaitInputMethodWindow(visible = true, KeyboardShownTimeoutMs)
     // 明确指定节点自己的弹窗，默认规则会在弹窗拿到焦点之前选中背后的 Activity
     onView(isRoot()).inRoot(allOf(isDialog(), withDecorView(sameInstance(window)))).perform(closeSoftKeyboard())
+    if (!awaitInputMethodWindow(visible = false, KeyboardClosedTimeoutMs)) throw AssertionError("输入法没有完成收起")
     awaitKeyboardClosed(node, window)
 }
+
+/** 模拟器带硬件键盘时，输入法按自己读到的设置决定是否显示，设置变更可能晚十秒才通知到它 */
+private fun softwareKeyboardExpected(): Boolean {
+    val context = InstrumentationRegistry.getInstrumentation().targetContext
+    val configuration = context.resources.configuration
+    if (configuration.keyboard == Configuration.KEYBOARD_NOKEYS ||
+        configuration.hardKeyboardHidden == Configuration.HARDKEYBOARDHIDDEN_YES) return true
+    return when (ShowWithHardKeyboard.find(dumpInputMethod())?.groupValues?.get(1)) {
+        "1" -> false
+        "2" -> true
+        else -> Settings.Secure.getInt(context.contentResolver, "show_ime_with_hard_keyboard", 0) == 1
+    }
+}
+
+private fun ComposeTestRule.awaitInputMethodWindow(visible: Boolean, timeoutMs: Long): Boolean = try {
+    waitUntil(conditionDescription = "Input method window visible=$visible", timeoutMillis = timeoutMs) {
+        // 输入法繁忙时可能暂时读不到，不能把读不到当成已经收起
+        InputMethodWindow.find(dumpInputMethod())?.groupValues?.get(1) == visible.toString()
+    }
+    true
+} catch (_: ComposeTimeoutException) {
+    false
+}
+
+private fun dumpInputMethod(): String = ParcelFileDescriptor.AutoCloseInputStream(
+    InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand("dumpsys input_method")
+).bufferedReader().use { it.readText() }
 
 private fun ComposeTestRule.awaitKeyboardClosed(node: SemanticsNodeInteraction, window: View) {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
