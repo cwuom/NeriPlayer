@@ -4,6 +4,7 @@ import NeriCore
 import Observation
 import SwiftUI
 import UIKit
+import VisionKit
 
 /// 一条短暂的提示
 struct Toast: Equatable, Identifiable {
@@ -204,6 +205,15 @@ final class AppModel {
             await Task.detached(priority: .utility) { AudioTags.removeLeftovers(under: LocalLibrary.documents) }.value
             _ = try? await local.scan()
         }
+        Task { await loadPickerParts() }
+    }
+
+    /// 播放页上的投放按钮第一次显示时，系统会现装一批识图用的库，装的时候整个应用都要等，
+    /// 播放页刚要升起来就停住四分之一秒。刚启动、还没有东西在动的时候先装好
+    private func loadPickerParts() async {
+        try? await Task.sleep(for: .milliseconds(800))
+        guard UIApplication.shared.applicationState == .active else { return }
+        await Task.detached(priority: .userInitiated) { _ = ImageAnalyzer.isSupported }.value
     }
 
     /// 离开应用的这段时间，用户可能在“文件”或电脑上增删、挪动过歌曲

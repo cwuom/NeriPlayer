@@ -140,7 +140,8 @@ struct NowPlayingView: View {
     private func prepareLyrics() async {
         lyricsReadyFor = nil
         try? await Task.sleep(for: .seconds(1.2))
-        if !Task.isCancelled { lyricsReadyFor = app.player.song?.key }
+        // 正在收起播放页时不搭，会拖住收起的动画
+        if !Task.isCancelled, router.showsPlayer { lyricsReadyFor = app.player.song?.key }
     }
 
     /// 歌词还没取到就不备：没人看时不为它去取，底下也不用一直转圈

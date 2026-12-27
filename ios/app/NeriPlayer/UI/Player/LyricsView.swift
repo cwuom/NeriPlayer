@@ -18,6 +18,8 @@ struct LyricsView: View {
     /// 正在选句子时才有
     @State private var pick: LyricPick?
     @State private var places = LyricPlaces()
+    /// 已经搭好了几行，从当前句往外数；空的表示都能搭了
+    @State private var built: Int? = 0
     /// 会一次选几句了就不再提示
     @AppStorage("lyricPickLearned") private var knowsPicking = false
 
@@ -47,8 +49,10 @@ struct LyricsView: View {
             pick = nil
             places.frames = [:]
             isBrowsing = false
+            built = 0
         }
         .task(id: app.player.song?.key) { model.need() }
+        .task(id: BuildKey(song: app.player.song?.key, isReady: model.hasCurrent)) { await build() }
         .task(id: FollowKey(model: AnyHashable(model.followKey), browsing: isBrowsing)) {
             // 滚动动画需要时间，提前一点切，唱到时正好就位；歌词本来就提前显示时不用再加
             await model.follow(lead: lead) { if $0 != active { active = $0 } }
@@ -121,7 +125,7 @@ struct LyricsView: View {
                 // 几百行文字，懒加载只排看得见的
                 LazyVStack(alignment: .leading, spacing: 24 * scale * settings.scale * settings.lineSpacing) {
                     ForEach(model.rows) { row in
-                        line(row, synced: synced)
+                        Group { if isBuilt(row.id) { line(row, synced: synced) } else { Color.clear.frame(height: rowEstimate) } }
                             // 边距放在每一行上：放在外面的话，滚到某一行会把它的左边对齐到屏幕边
                             .padding(.horizontal, horizontalPadding)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -142,6 +146,8 @@ struct LyricsView: View {
                 guard let row, !isBrowsing else { return }
                 withAnimation(isShown ? Motion.lyric : nil) { scroller.scrollTo(row, anchor: Self.anchor) }
             }
+            // 上面几行刚从占位换成真的，高度会变，重新对准一次
+            .onChange(of: built) { if synced, !isBrowsing, let active { scroller.scrollTo(active, anchor: Self.anchor) } }
             .onChange(of: isBrowsing) { _, browsing in
                 guard !browsing, let active else { return }
                 withAnimation(isShown ? Motion.lyric : nil) { scroller.scrollTo(active, anchor: Self.anchor) }
@@ -158,6 +164,31 @@ struct LyricsView: View {
         .modTouches(.lyrics) { tapTask?.cancel() }
     }
 
+    // MARK: 分几帧搭
+
+    /// 一屏歌词有十几行，一口气搭完手机上要占住主线程约 100 毫秒，正在放的动画会停住。
+    /// 从正在唱的那句往外，一帧只搭一行，淡入时看不出先后
+    private func build() async {
+        guard model.hasCurrent, built != nil else { return }
+        for count in 1...Self.steps {
+            try? await Task.sleep(for: .milliseconds(16))
+            guard !Task.isCancelled else { return }
+            built = count
+        }
+        built = nil
+    }
+
+    private struct BuildKey: Hashable { var song: String?; var isReady: Bool }
+
+    private func isBuilt(_ row: Int) -> Bool {
+        guard let built else { return true }
+        return LyricBuild.order(of: row, around: active ?? 0) <= built
+    }
+
+    /// 还没搭的行先占个位置，大约是一行歌词加翻译的高度
+    private var rowEstimate: CGFloat { 33 * scale * app.settings.lyrics.scale }
+    private static let steps = 24
+
     private func line(_ row: LyricRow, synced: Bool) -> some View {
         LyricRowView(
             row: row, distance: synced ? distance(row.id) : nil, isBrowsing: isBrowsing, isPicked: pick?.chosen.contains(row.id), isShown: isShown, scale: scale,
@@ -167,6 +198,8 @@ struct LyricsView: View {
             guard pick?.isHeld != true, places.releasedAt.duration(to: .now) > .milliseconds(150) else { return }
             if pick != nil { toggle(row.id) } else if synced { tapped(row) }
         }
+        // 不加的话，滚动时系统每一帧都把看得见的歌词重新描一遍；加了以后描一次，之后只移动
+        .geometryGroup()
         .accessibilityAction(named: "选几句歌词") { startPicking(row.id) }
         .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(Self.space)) } action: { places.frames[row.id] = row.isInterlude ? nil : $0 }
         // 离开屏幕以后位置就不更新了，留着会和看得见的几句重叠
@@ -368,9 +401,7 @@ private struct LyricRowView: View {
     private var line: some View {
         if isActive, isPicked == nil, !row.words.isEmpty {
             // 只有当前句逐帧刷新，其余都是静态文字
-            Ticking(isRunning: isShown && app.player.isAdvancing) { _ in
-                text.textRenderer(WordHighlighter(time: Double(app.lyrics.positionMs)))
-            }
+            SungText(text: text, isRunning: isShown && app.player.isAdvancing)
         } else {
             text
         }
@@ -396,6 +427,34 @@ private struct LyricRowView: View {
         return min(1, CGFloat(abs(distance)) * 0.234) * settings.blur
     }
 }
+
+/// 正在唱的那一句。看不见的那份只管占位置，点亮的那份盖在上面：每走一下只重画，不重新排版
+private struct SungText: View {
+    let text: Text
+    let isRunning: Bool
+
+    var body: some View {
+        aligned(text).hidden().overlay { Lit(text: text, isRunning: isRunning) }
+    }
+
+    private struct Lit: View {
+        let text: Text
+        let isRunning: Bool
+        @Environment(AppModel.self) private var app
+        @Environment(\.scenePhase) private var scenePhase
+        @State private var clock = LyricClock()
+
+        var body: some View {
+            let _ = clock.beat
+            aligned(text.textRenderer(WordHighlighter(time: Double(app.lyrics.positionMs))))
+                .onChange(of: isRunning && scenePhase != .background, initial: true) { _, runs in clock.set(running: runs) }
+                .onDisappear { clock.set(running: false) }
+        }
+    }
+}
+
+/// 两份文字要给一样的宽度，折行才会一样
+private func aligned(_ text: some View) -> some View { text.frame(maxWidth: .infinity, alignment: .topLeading) }
 
 nonisolated struct WordTime: TextAttribute {
     let start: Double
