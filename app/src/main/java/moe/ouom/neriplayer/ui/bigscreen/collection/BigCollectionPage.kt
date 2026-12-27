@@ -212,7 +212,7 @@ private fun BigCollectionHero(collection: BigCollection, content: BigCollectionC
 }
 
 /** 整单播放时不逐个问分段，点中某一首时才问 */
-private fun BigEnvironment.playCollection(
+internal fun BigEnvironment.playCollection(
     collection: BigCollection,
     content: BigCollectionContent,
     index: Int,

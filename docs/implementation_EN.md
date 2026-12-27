@@ -204,7 +204,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
   | --- | --- |
   | `ui/bigscreen` | Pages and controls shared by TV and car: Home, Library, Search, Settings, mods, lyrics, seek bar, panels, focus, and keyboard |
   | `ui/tv` | TV only: canvas size, top bar, backdrop, the large block on Home, and the player page |
-  | `ui/car` | Car only: canvas size, the fixed player, and the tab bar |
+  | `ui/car` | Car only: canvas size, the fixed player, the tab bar, and driving mode (`ui/car/drive`) |
 
 - `ui/tv` and `ui/car` never refer to each other, and `ui/bigscreen` refers to neither. The frames pass in what differs: `LocalBigSpace` gives the margins and the card size, and `homeHeader` of `BigPageContent` gives the block at the top of Home. `module_boundaries.py` checks this, so CI rejects a wrong reference.
 - Both share nothing with the touch interface except the playback, account, download, and mod layers.
@@ -218,7 +218,11 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 ### Car interface
 
 - On a landscape screen the player always stays on the left. On square and upright screens it stays at the bottom. No button of the player is smaller than 56dp.
-- `carDensity()` derives the size from the pixels of the screen and ignores the reported density. Aftermarket units report almost anything there, and buttons could end up twice as large on screens of the same size.
+- `carDensity()` derives the size from the pixels of the screen and ignores the reported density. Aftermarket units report almost anything there, and buttons could end up twice as large on screens of the same size. The size depends on width and height alone, so one more pixel changes a button only a little.
+- An aspect ratio of 1.2 decides whether the player goes to the left or to the bottom. `CarLayoutMemory` remembers the current layout and changes it only below 1.15 or above 1.25, so dragging a split screen does not make it flip back and forth. The player on the left is never narrower than its three playback buttons together.
+- Driving mode (`CarDriveShell`) keeps a player with large buttons, up to 12 lists that start with one tap, and song requests by voice. Lyrics, the progress bar, settings, sign-in, mods, and anything that needs typing are left out. Long titles wrap or are cut short instead of scrolling. The lists keep their places during one drive (`CarTileOrder`) and new ones go to the end, so tapping one does not move the rest. A list that comes in pages is loaded to the end before it plays; if a later page fails, or the rest takes more than 8 seconds after the first page, the songs that are there start. If something else is chosen while a list is still loading or speech is still being looked up, only the later choice plays (`BigEnvironment.requestPlay`). `CarDriveMode` holds the state: the user turns it on in the tab bar, and the choice stays on the device, outside sync and backups.
+- On Android Automotive (API 30 and later), `CarUxRestrictionsManager` reports whether interaction has to be reduced, without any permission. While it does, driving mode turns on by itself and the exit button is hidden. After the car stops, driving mode stays until the user leaves it, so the screen does not change twice at every red light. If the app is not on the screen at that moment, for example because the system covers it, it goes straight back to what the user had chosen. Most aftermarket units have no such signal, and the user turns driving mode on by hand.
+- The main activity does not declare `distractionOptimized`. Android Automotive covers apps without that declaration while the car is moving. This limit stays in place, and the media center of the car is the way to play music on the road.
 - Everything works by touch and by keys. The focus shows while arrow keys or a knob are used and hides on the first touch.
 - The media center of the car reads the library through `CarMediaBrowserService`. The root holds playlists, recent plays, local files, and the queue, which goes last while it is empty. The settings button there opens the settings of the app.
 
@@ -551,6 +555,8 @@ Recovery and cancellation:
 - SAF access is much slower than the app-private directory, so switch to a custom directory only when needed.
 - Changing the download folder copies and checks files one by one. Old files are deleted and the folder is switched only after every target has been checked. After a kill, the next start continues from the position recorded in the journal.
 - When an interrupted migration resumes, old files are checked once more before deletion. A source file another app changed after the copy stays in the old folder; the other files are still committed.
+- Changing only the folder, without moving files, first waits until the new folder is saved in the settings, then scans it. The old folder's permission is given back after the scan result is published. If saving fails, the old folder stays in use. Downloads requested during the change continue once it is over.
+- Android keeps one permission per folder, shared by downloads and the local music library. `DownloadDirectoryGrants` remembers which ones were requested only for downloads and gives back only those.
 - Commits of different file names in one folder can run in parallel. A name the storage may rewrite, or a write that must list the folder for reconciliation, still takes the whole folder.
 - `StorageUsageAnalyzer` groups usage into cleanable cache, downloaded content, diagnostics and app data.
 - Cache cleanup covers only regenerable cache and share staging. Download working files, recovery state and downloaded songs are untouched.

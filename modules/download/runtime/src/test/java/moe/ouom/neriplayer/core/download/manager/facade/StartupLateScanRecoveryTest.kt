@@ -491,6 +491,8 @@ class StartupLateScanRecoveryTest {
         override fun schedulePostponedArtifactRecovery(context: Context, publishedRootKey: String?) =
             admission.schedulePostponedArtifactRecovery(context, publishedRootKey)
 
+        override suspend fun endDirectoryChange(context: Context, operationId: String) = Unit
+
         override fun <T> withCatalogRefreshMonitor(block: () -> T): T {
             betweenScanRounds()
             return synchronized(monitor, block)

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_drive">โหมดขับรถ</string>
+    <string name="car_drive_leave">ออก</string>
+    <string name="car_drive_say">พูดชื่อเพลง</string>
+    <string name="car_drive_empty">เมื่อจอดรถแล้ว ให้ออกจากโหมดขับรถเพื่อเข้าสู่ระบบหรือสแกนเพลง</string>
+    <string name="car_drive_pick">แตะเพลย์ลิสต์เพื่อเริ่มฟัง</string>
+</resources>

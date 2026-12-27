@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.sync.identity.identity
 import moe.ouom.neriplayer.data.sync.merge.dataset.SyncDatasetMerger
 import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
+import moe.ouom.neriplayer.data.sync.merge.song.SyncSongDetails
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.data.sync.playlist.normalizedForDisplayOrder
 import moe.ouom.neriplayer.data.sync.runtime.SyncBackend
@@ -30,7 +31,7 @@ import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSink
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
 import moe.ouom.neriplayer.data.sync.runtime.dataset.readForTest
 
-internal enum class Action { ADD, REMOVE, CLEAR, REORDER, REORDER_PLAYLISTS, RENAME, DELETE_PLAYLIST, SYNC, SYNC_AFTER_LOST_RACE, SYNC_INTERRUPTED }
+internal enum class Action { ADD, REMOVE, CLEAR, REORDER, REORDER_PLAYLISTS, RENAME, DELETE_PLAYLIST, SYNC, SYNC_AFTER_LOST_RACE, SYNC_INTERRUPTED, SYNC_UNANSWERED, SYNC_NOT_SENT, EDIT_SONG, RESET_SONG }
 
 /** 一步操作只带编号，设备上没有对应内容时什么也不做，所以删掉任意几步后剩下的仍能重放 */
 internal data class Step(val device: Int, val action: Action, val playlist: Int, val song: Int) {
@@ -67,6 +68,8 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
     private val removed = HashSet<SyncCausalToken>()
     private val playlistDeletedAt = HashMap<Long, Long>()
     private val playlistEditedAt = HashMap<Long, Long>()
+    private var titles = 0
+    private val replacedTitles = HashSet<String>()
 
     private data class Addition(val playlist: Long, val song: Long, val at: Long)
 
@@ -93,6 +96,10 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
         }.keys
     }
 
+    /** 看着某个歌名把它改掉或去掉之后，那个歌名不能再回来 */
+    fun returnedTitles(library: List<SyncPlaylist>): Set<String> =
+        library.flatMap(SyncPlaylist::songs).mapNotNull(SyncSong::customName).toSet() intersect replacedTitles
+
     private fun present(library: List<SyncPlaylist>): Map<SyncCausalToken, Pair<Long, Long>> = buildMap {
         for (playlist in library) for (song in playlist.songs) song.syncMembershipTokens.forEach { put(it, playlist.id to song.id) }
     }
@@ -110,14 +117,20 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
     }
 
     inner class Device(private val id: String) {
+        /** 还没更新的设备不会记下歌曲信息，也就不按记录判断 */
+        var outdated = false
         private var data = SyncData(deviceId = id, lastModified = 0L)
         private var mutations = 0L
         private var tokens = 0L
         private val targets = remotes.map { TargetState() }
         private var beforeUpload: suspend () -> Unit = {}
         private var duringApply: () -> Unit = {}
+        private var written: Boolean? = null
 
         fun playlists(): List<SyncPlaylist> = data.playlists
+
+        /** 从没有这份检查点的旧版更新上来，之后的第一次同步 */
+        fun forgetCheckpoint() = targets.forEach { it.checkpoint = null }
 
         suspend fun perform(step: Step) {
             when (step.action) {
@@ -131,6 +144,10 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
                 Action.SYNC -> sync(target(step))
                 Action.SYNC_AFTER_LOST_RACE -> syncAfterLosingTo(devices[(devices.indexOf(this) + 1) % devices.size], target(step))
                 Action.SYNC_INTERRUPTED -> syncWhileEditing(target(step)) { add(step.playlist, step.song) }
+                Action.SYNC_UNANSWERED -> syncWithoutAnswer(target(step), written = true)
+                Action.SYNC_NOT_SENT -> syncWithoutAnswer(target(step), written = false)
+                Action.EDIT_SONG -> editSong(step.playlist, step.song, "title ${++titles}")
+                Action.RESET_SONG -> editSong(step.playlist, step.song, null)
             }
         }
 
@@ -169,6 +186,13 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             val at = tick()
             val songs = (existing.songs.drop(1) + existing.songs.take(1)).mapIndexed { index, song -> song.copy(addedAt = at - index) }
             replace(existing.copy(songs = songs, modifiedAt = at))
+        }
+
+        private fun editSong(playlist: Int, song: Int, title: String?) {
+            val before = active(playlist)?.songs?.firstOrNull { it.id == songId(song) } ?: return
+            if (before.customName == title) return
+            before.customName?.let { replacedTitles += it }
+            edit(playlist) { it.copy(songs = it.songs.map { song -> if (song == before) song.copy(customName = title) else song }) }
         }
 
         private fun edit(playlist: Int, change: (SyncPlaylist) -> SyncPlaylist) {
@@ -238,13 +262,23 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             if (!merger.changed(current, merged.publication, requiresMigration = false)) return
             val published = merged.publication.readForTest()
             remote.replace(published)
-            baseline.afterPublication(data.playlists, published.playlists)?.let { state.checkpoint = it }
+            baseline.afterPublication(data.playlists, published.playlists, merged.syncResult, SyncSongDetails::confirm)?.let { save(it, state) }
+        }
+
+        private fun save(checkpoint: String, state: TargetState) {
+            state.checkpoint = if (outdated) checkpoint.replace(SONG_DETAILS, "") else checkpoint
         }
 
         /** 远端已经写好，但落地前用户又改了歌单，这台设备下次要从旧检查点重新合并 */
         private suspend fun syncWhileEditing(target: Int, edit: () -> Unit) {
             duringApply = edit
             try { sync(target) } finally { duringApply = {} }
+        }
+
+        /** 上传没等到结果就断了网，本机只知道失败；[written] 是远端其实有没有写成 */
+        private suspend fun syncWithoutAnswer(target: Int, written: Boolean) {
+            this.written = written
+            try { sync(target) } catch (_: NoAnswer) { } finally { this.written = null }
         }
 
         private inner class Local : SyncLocalDataStore {
@@ -271,8 +305,8 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             override suspend fun upload(data: SyncDataset, version: Int): Result<Int> {
                 beforeUpload()
                 if (version != remote.version) return Result.failure(LostRace())
-                remote.replace(data.readForTest())
-                return Result.success(remote.version)
+                if (written != false) remote.replace(data.readForTest())
+                return if (written == null) Result.success(remote.version) else Result.failure(NoAnswer())
             }
             // 和两个正式后端一样，从没同步过时只算首次同步，不算远端有变化
             override fun remoteChanged(version: Int) = state.knownVersion?.let { it != version } ?: false
@@ -280,7 +314,7 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             override fun saveRemoteVersion(version: Int) { state.knownVersion = version }
             override fun saveSyncTime(timestamp: Long) { state.lastSync = timestamp }
             override fun playlistCheckpoint() = state.checkpoint
-            override fun savePlaylistCheckpoint(checkpoint: String) { state.checkpoint = checkpoint }
+            override fun savePlaylistCheckpoint(checkpoint: String) = save(checkpoint, state)
             override fun saveCompletedSyncTime(timestamp: Long) = true
             override fun scheduleFollowUp() = Unit
             override fun onFailure(error: Throwable) = throw error
@@ -317,6 +351,7 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
     }
 
     private class LostRace : IOException("another device uploaded first")
+    private class NoAnswer : IOException("the connection broke before the answer arrived")
 
     private object Messages : SyncMergeHost {
         override val favoritesPlaylistId = -1001L
@@ -329,6 +364,7 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
 
     companion object {
         private const val SETTLE_ROUNDS = 4
+        private val SONG_DETAILS = Regex(""","(details|publishing)":\{[^}]*\}""")
         fun playlistId(index: Int) = 100L + index
         fun songId(index: Int) = 1L + index
     }

@@ -77,6 +77,11 @@
         android:name=".NeriPlayerApplication"
         tools:targetApi="33">
 
+        <!-- 只有原生车机系统有这个类库，别的设备照样能安装 -->
+        <uses-library
+            android:name="android.car"
+            android:required="false" />
+
         <!-- 主界面通过 configChanges 自行切换外屏/内屏布局，向 HyperOS 等系统声明支持应用接续 -->
         <meta-data
             android:name="android.supports_size_changes"

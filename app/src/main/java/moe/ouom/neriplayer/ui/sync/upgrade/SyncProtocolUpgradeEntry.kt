@@ -17,7 +17,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -48,7 +50,9 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.sync.host.SyncProtocolUpgradeRepository
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.store.webdav.WebDavStorage
+import moe.ouom.neriplayer.data.model.sync.SyncProvider
 import moe.ouom.neriplayer.data.model.sync.SyncResult
+import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
 import moe.ouom.neriplayer.data.sync.github.GitHubSyncManager
 import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncManager
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.settingsItemClickable
@@ -114,6 +118,20 @@ private suspend fun activeSyncTargets(context: Context): Set<String> = withConte
 }
 
 @Composable
+private fun syncUpgradeProvider(targetId: String?): SyncProvider? {
+    val context = LocalContext.current.applicationContext
+    // produceState 换参数时仍留着旧值，按目标重建才不会把上一个服务的名称显示给下一个
+    return key(targetId) {
+        produceState<SyncProvider?>(null, context) {
+            value = withContext(Dispatchers.IO) {
+                try { SyncProtocolUpgradeRepository.configuredTargets(context)[targetId] }
+                catch (_: SyncStorageUnavailableException) { null }
+            }
+        }.value
+    }
+}
+
+@Composable
 private fun rememberSyncUpgradeResumed(): Boolean {
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     var resumed by remember(lifecycle) {
@@ -142,7 +160,8 @@ internal fun StartupSyncUpgradePrompt(
             state = state,
             onAllDevicesUpdatedChange = viewModel::setAllDevicesUpdated,
             onConfirm = viewModel::confirm,
-            onDefer = onDefer
+            onDefer = onDefer,
+            provider = syncUpgradeProvider(state.targetId)
         )
     }
 ) {
