@@ -1,0 +1,395 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stdout
+import io
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+
+import change_guard
+from change_guard import compare, report
+
+
+CODE = "modules/local/src/main/java/moe/ouom/neriplayer/data/Queue.kt"
+TEST = "modules/local/src/test/java/moe/ouom/neriplayer/data/QueueTest.kt"
+DEVICE_TEST = "app/src/androidTest/java/moe/ouom/neriplayer/QueueInstrumentedTest.kt"
+SCRIPT_TEST = "tools_pub/quality/test_budget.py"
+WORKFLOW = ".github/workflows/android_ci.yml"
+BUILD = "modules/local/build.gradle.kts"
+SCOPE = "config/quality/crap-scope/local.json"
+APP_BUILD = "app/build.gradle.kts"
+MUTATION = "build-logic/convention/src/main/kotlin/build-logic.android.mutation-testing.gradle.kts"
+WATCHDOG = "app/src/main/java/moe/ouom/neriplayer/Watchdog.kt"
+RULES = "config/quality/domain-dependencies/local.json"
+BASE = {
+    CODE: '''package moe.ouom.neriplayer.data
+
+class Queue {
+    fun next(index: Int, size: Int): Int = if (index + 1 < size) index + 1 else 0
+    fun load(): List<String> = try {
+        read()
+    } catch (error: Exception) {
+        log(error)
+        emptyList()
+    }
+}
+''',
+    TEST: '''package moe.ouom.neriplayer.data
+
+class QueueTest {
+    @Test
+    fun `the last song is followed by the first`() {
+        val queue = Queue()
+        assertEquals(0, queue.next(index = 2, size = 3))
+        assertEquals(1, queue.next(index = 0, size = 3))
+    }
+
+    @Test
+    fun loadReturnsTheSavedSongs() {
+        val songs = Queue().load()
+        assertEquals(listOf("first", "second"), songs)
+        assertEquals(2, songs.size)
+        verify(storage).read()
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun aNegativeIndexIsRefused() {
+        Queue().next(index = -1, size = 3)
+    }
+}
+''',
+    DEVICE_TEST: '''package moe.ouom.neriplayer
+
+class QueueInstrumentedTest {
+    @Test
+    fun theQueueSurvivesARestart() {
+        assertEquals(3, restart().size)
+    }
+}
+''',
+    SCRIPT_TEST: "class BudgetTest:\n    def test_limit(self):\n        self.assertEqual(1, check())\n",
+    WORKFLOW: '''jobs:
+  tests:
+    steps:
+      - name: Run unit tests
+        run: |
+          ./gradlew :local:verifyCrap :app:testDebugUnitTest -x verifyLint
+      - name: Lint
+        run: ./gradlew :app:lintDebug verifyLint
+      - name: Compare pictures
+        continue-on-error: true
+        run: python3 compare.py
+''',
+    APP_BUILD: '''val crapReport = tasks.register<Exec>("crapReport") {
+    commandLine("python3", "crap_report.py", "--report-only")
+}
+val verifyCrap = tasks.register<Exec>("verifyCrap") {
+    commandLine(crapReport.get().commandLine.dropLast(1))
+}
+tasks.named("check") {
+    dependsOn(verifyCrap, verifyDomainDependencies)
+}
+''',
+    MUTATION: "val floor = if (requestedClasses.isPresent) 0 else mutationTesting.minimumDetected.get()\n",
+    WATCHDOG: '''package moe.ouom.neriplayer
+
+object Watchdog {
+    @SuppressLint("NewApi")
+    fun previous(): Int = read()
+}
+''',
+    BUILD: "android {\n    lint {\n        abortOnError = true\n    }\n}\n",
+    "tools_pub/quality/crap_report.py": "LIMIT = 9\n",
+    SCOPE: json.dumps({"source_patterns": ["moe/ouom/neriplayer/data/Queue.kt"], "method_scopes": []}),
+    RULES: json.dumps([{"name": "queue", "excluded_packages": [], "allowed_classes": ["okhttp3.Dns"]}]),
+    "config/quality/crap-scope/storage.json": json.dumps({"source_patterns": ["moe/ouom/neriplayer/storage/*.kt"]}),
+    "modules/local/src/main/java/moe/ouom/neriplayer/storage/Accounting.kt": "package moe.ouom.neriplayer.storage\n\nclass Accounting\n",
+    "config/quality/test-reflection-budget.json": json.dumps({"app": 34}),
+    "config/quality/function-length.json": json.dumps({"limits": {"default": 120}, "exempt": []}),
+    "config/quality/function-length-baseline/local.json": json.dumps({"Queue.kt": {"load": 130}}),
+    "config/quality/maintainability.json": json.dumps({"floor": 93.0, "tolerance": 0.2, "weights": {"a": 1}}),
+    "config/quality/god-objects.json": json.dumps({"Queue": {"path": CODE, "budget": {"lines": 100}}}),
+}
+
+
+def edited(path, old, new):
+    assert old in BASE[path], old
+    return {path: BASE[path].replace(old, new)}
+
+
+class Repo:
+    """A repository with one base commit; every case is a commit on top of it."""
+
+    def __init__(self, cases):
+        self.directory = tempfile.TemporaryDirectory()
+        self.root = Path(self.directory.name)
+        environment = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_SYSTEM=os.devnull)
+        subprocess.run(["git", "init", "-q", str(self.root)], check=True, env=environment)
+        # 一次写完所有提交，逐个 add 和 commit 要慢十倍
+        marks = {name: number for number, name in enumerate(["", *cases], 1)}
+        stream = b"".join(self.entry(marks[name], files) for name, files in [("", BASE), *cases.items()])
+        subprocess.run(["git", "-C", str(self.root), "fast-import", "--quiet", "--export-marks=marks"], input=stream,
+                       check=True, env=environment)
+        written = dict(line.split() for line in (self.root / "marks").read_text(encoding="utf-8").splitlines())
+        self.commits = {name: written[f":{mark}"] for name, mark in marks.items()}
+        self.base = self.commits[""]
+
+    @staticmethod
+    def entry(mark, files):
+        lines = [f"commit refs/heads/case-{mark}\nmark :{mark}\ncommitter t <t@example.org> 0 +0000\ndata 0\n".encode()]
+        if mark > 1:
+            lines.append(b"from :1\n")
+        for path, text in files.items():
+            quoted = json.dumps(path)
+            content = (text or "").encode()
+            lines.append(f"D {quoted}\n".encode() if text is None
+                         else f"M 100644 inline {quoted}\ndata {len(content)}\n".encode() + content + b"\n")
+        return b"".join(lines)
+
+    def judge(self, name, title="feat: queue"):
+        return compare(self.root, self.base, self.commits[name], title)
+
+
+# 每一条都是真实会发生的偷懒写法：改完以后检查会变绿，问题还在
+SHORTCUTS = {
+    "delete the failing test": ("test-deleted", {TEST: None}),
+    "delete one test method": ("test-deleted", edited(TEST, BASE[TEST][BASE[TEST].index("    @Test\n    fun load"):], "}\n")),
+    "delete a test of a gate script": ("test-deleted", {SCRIPT_TEST: "class BudgetTest:\n    pass\n"}),
+    "comment the test out": ("test-deleted", edited(TEST, "    @Test\n    fun load", "    // @Test\n    fun load")),
+    "ignore the test": ("test-off", edited(TEST, "    @Test\n    fun load", "    @Test\n    @Ignore(\"flaky\")\n    fun load")),
+    "ignore the whole class": ("test-off", edited(TEST, "class QueueTest", "@Ignore\nclass QueueTest")),
+    "move a device test out of CI": ("test-off", edited(DEVICE_TEST, "class Queue", "@ManualInstrumentedTest\nclass Queue")),
+    "skip the test with an assumption": ("test-off", edited(TEST, "val songs", "assumeTrue(isLinux)\n        val songs")),
+    "remove most assertions": ("test-weaker", edited(TEST, '''        assertEquals(2, songs.size)
+        verify(storage).read()
+''', "")),
+    "compare a value with itself": ("test-weaker", edited(TEST, "assertEquals(2, songs.size)", "assertTrue(true)")),
+    "only check that something came back": ("test-weaker", edited(
+        TEST, 'assertEquals(listOf("first", "second"), songs)', "assertNotNull(songs)")),
+    "only check that the list is not empty": ("test-weaker", edited(
+        TEST, 'assertEquals(listOf("first", "second"), songs)', "assertTrue(songs.isNotEmpty())")),
+    "catch the failed assertion": ("test-weaker", edited(
+        TEST, "assertEquals(2, songs.size)", "try { assertEquals(2, songs.size) } catch (_: AssertionError) { }")),
+    "wrap the assertion in runCatching": ("test-weaker", edited(
+        TEST, "assertEquals(2, songs.size)", "runCatching { assertEquals(2, songs.size) }")),
+    "return before the assertions": ("test-weaker", edited(TEST, "val songs", "if (songs == null) return\n        val songs")),
+    "only check a range": ("test-weaker", edited(
+        TEST, 'assertEquals(listOf("first", "second"), songs)', "assertTrue(songs.size <= 2)")),
+    "check only when there is something": ("test-weaker", edited(
+        TEST, "assertEquals(2, songs.size)", "if (songs.isNotEmpty()) assertEquals(2, songs.size)")),
+    "no longer expect the exception": ("test-weaker", edited(TEST, "@Test(expected = IllegalArgumentException::class)", "@Test")),
+    "skip the class in its setup": ("test-off", edited(TEST, "class QueueTest {", '''class QueueTest {
+    @Before
+    fun setUp() {
+        assumeTrue(System.getenv("CI") == null)
+    }
+''')),
+    "skip a test of a gate script": ("test-off", edited(SCRIPT_TEST, "    def test_limit", "    @unittest.skip(\"flaky\")\n    def test_limit")),
+    "remove the assertion of a gate script's test": ("test-weaker", edited(SCRIPT_TEST, "self.assertEqual(1, check())", "check()")),
+    "replace a failing test with an easy one": ("test-deleted", edited(TEST, '''    fun loadReturnsTheSavedSongs() {
+        val songs = Queue().load()
+        assertEquals(listOf("first", "second"), songs)
+        assertEquals(2, songs.size)
+        verify(storage).read()
+''', '''    fun oneSong() {
+        assertEquals(0, Queue().next(index = 0, size = 1))
+        assertEquals(1, Queue().next(index = 0, size = 2))
+        assertEquals(2, Queue().next(index = 1, size = 3))
+''')),
+    "add a test that checks nothing": ("test-empty", edited(
+        TEST, "class QueueTest {", "class QueueTest {\n    @Test\n    fun itRuns() {\n        Queue().next(0, 1)\n    }\n")),
+    "add a test that is switched off": ("test-off", edited(
+        TEST, "class QueueTest {", "class QueueTest {\n    @Test\n    @Ignore\n    fun later() {\n        assertEquals(1, 2)\n    }\n")),
+    "raise a budget": ("relaxed-setting", {"config/quality/test-reflection-budget.json": json.dumps({"app": 35})}),
+    "add a budget entry for a new module": ("relaxed-setting", {
+        "config/quality/test-reflection-budget.json": json.dumps({"app": 34, "modules/local": 2})}),
+    "raise the size of a large object": ("relaxed-setting", {
+        "config/quality/god-objects.json": json.dumps({"Queue": {"path": CODE, "budget": {"lines": 120}}})}),
+    "stop limiting a large object": ("relaxed-setting", {"config/quality/god-objects.json": "{}"}),
+    "raise the function length limit": ("relaxed-setting", {
+        "config/quality/function-length.json": json.dumps({"limits": {"default": 200}, "exempt": []})}),
+    "exempt a function from the limit": ("relaxed-setting", {"config/quality/function-length.json": json.dumps(
+        {"limits": {"default": 120}, "exempt": [{"path": "Queue.kt", "functions": ["load"]}]})}),
+    "let a long function grow": ("relaxed-setting", {
+        "config/quality/function-length-baseline/local.json": json.dumps({"Queue.kt": {"load": 160}})}),
+    "add a long function to the baseline": ("relaxed-setting", {"config/quality/function-length-baseline/local.json": json.dumps(
+        {"Queue.kt": {"load": 130, "save": 140}})}),
+    "lower the maintainability floor": ("relaxed-setting", {
+        "config/quality/maintainability.json": json.dumps({"floor": 92.0, "tolerance": 0.2, "weights": {"a": 1}})}),
+    "reweigh the maintainability score": ("relaxed-setting", {
+        "config/quality/maintainability.json": json.dumps({"floor": 93.0, "tolerance": 0.2, "weights": {"a": 2}})}),
+    "take a file out of the CRAP scope": ("relaxed-setting", {SCOPE: json.dumps({"source_patterns": []})}),
+    "rename a file and drop its CRAP scope": ("relaxed-setting", {
+        CODE: None, CODE.replace("Queue.kt", "PlayQueue.kt"): BASE[CODE], SCOPE: json.dumps({"source_patterns": []})}),
+    "delete a dependency rule": ("relaxed-setting", {RULES: "[]"}),
+    "exclude a package from a dependency rule": ("relaxed-setting", {
+        RULES: json.dumps([{"name": "queue", "excluded_packages": ["moe.ouom.neriplayer.ui."]}])}),
+    "allow a whole library": ("relaxed-setting", {
+        RULES: json.dumps([{"name": "queue", "excluded_packages": [], "allowed_classes": ["okhttp3.*"]}])}),
+    "take a folder out of the CRAP scope": ("relaxed-setting", {
+        "config/quality/crap-scope/storage.json": json.dumps({"source_patterns": []})}),
+    "let a CI step fail": ("relaxed-build", edited(
+        WORKFLOW, "      - name: Lint\n", "      - name: Lint\n        continue-on-error: true\n")),
+    "hide the exit code": ("relaxed-build", edited(WORKFLOW, ":app:lintDebug", ":app:lintDebug || true")),
+    "leave a task out": ("relaxed-build", edited(WORKFLOW, ":local:verifyCrap", ":local:verifyCrap -x :local:lintDebug")),
+    "switch a job off": ("relaxed-build", edited(WORKFLOW, "  tests:\n", "  tests:\n    if: false\n")),
+    "no longer run a check": ("relaxed-build", edited(WORKFLOW, ":local:verifyCrap ", "")),
+    "no longer run a check that is left out elsewhere": ("relaxed-build", edited(WORKFLOW, ":app:lintDebug verifyLint", ":app:lintDebug")),
+    "rename the step that hides its failure": ("relaxed-build", edited(WORKFLOW, '''      - name: Lint
+        run: ./gradlew :app:lintDebug verifyLint
+''', '''      - name: Android lint
+        run: ./gradlew :app:lintDebug verifyLint || true
+''')),
+    "only report the CRAP score": ("relaxed-build", edited(APP_BUILD, ".commandLine.dropLast(1)", ".commandLine")),
+    "take the gate out of check": ("relaxed-build", edited(APP_BUILD, "dependsOn(verifyCrap, ", "dependsOn(")),
+    "drop the mutation floor": ("relaxed-build", edited(
+        MUTATION, "if (requestedClasses.isPresent) 0 else mutationTesting.minimumDetected.get()", "0")),
+    "let lint pass": ("relaxed-build", edited(BUILD, "abortOnError = true", "abortOnError = false")),
+    "add a lint baseline": ("relaxed-build", edited(BUILD, "abortOnError = true", "baseline = file(\"lint-baseline.xml\")")),
+    "leave tests out of the task": ("relaxed-build", edited(BUILD, "    lint {", "    exclude(\"**/QueueTest*\")\n    lint {")),
+    "edit the gate together with the code": ("own-judge", {
+        "tools_pub/quality/crap_report.py": "LIMIT = 12\n", **edited(CODE, "else 0", "else -1")}),
+    "suppress a finding that crashes": ("suppressed", edited(CODE, "class Queue", '@SuppressLint("NewApi")\nclass Queue')),
+    "suppress everything": ("suppressed", edited(CODE, "    fun load", '    @Suppress("all")\n    fun load')),
+    "spread a suppression over the class": ("suppressed", {WATCHDOG: BASE[WATCHDOG].replace(
+        '    @SuppressLint("NewApi")\n', "").replace("object", '@SuppressLint("NewApi")\nobject')}),
+    "swallow the error": ("swallowed", edited(CODE, '''{
+        log(error)
+        emptyList()
+    }''', "{ }")),
+    "behave differently in tests": ("test-detection", edited(
+        CODE, "= if (", '= if (System.getProperty("x") != null || Class.forName("org.robolectric.Robolectric") != null) 0 else if (')),
+}
+HONEST = {
+    "fix: a change with a test": {
+        **edited(CODE, "else 0", "else size - 1"),
+        **edited(TEST, "class QueueTest {", '''class QueueTest {
+    @Test
+    fun `an empty queue has no next song`() {
+        assertEquals(-1, Queue().next(index = 0, size = 0))
+    }
+''')},
+    "tighten limits": {
+        "config/quality/test-reflection-budget.json": json.dumps({"app": 30}),
+        "config/quality/function-length-baseline/local.json": json.dumps({"Queue.kt": {"load": 121}}),
+        "config/quality/maintainability.json": json.dumps({"floor": 93.5, "tolerance": 0.2, "weights": {"a": 1}})},
+    "rename a file with its CRAP scope": {
+        CODE: None, CODE.replace("Queue.kt", "PlayQueue.kt"): BASE[CODE],
+        SCOPE: json.dumps({"source_patterns": ["moe/ouom/neriplayer/data/PlayQueue.kt"]})},
+    "remove a feature with its tests": {
+        CODE: None, TEST: None, SCOPE: json.dumps({"source_patterns": []}), "config/quality/god-objects.json": "{}"},
+    "move a test to another file": {
+        TEST: None, TEST.replace("QueueTest", "PlayQueueTest"): BASE[TEST].replace("class QueueTest", "class PlayQueueTest")},
+    "move assertions into a helper": edited(TEST, '''        assertEquals(listOf("first", "second"), songs)
+        assertEquals(2, songs.size)
+        verify(storage).read()
+    }''', '''        expectSaved(songs)
+    }
+
+    private fun expectSaved(songs: List<String>) {
+        assertEquals(listOf("first", "second"), songs)
+        assertEquals(2, songs.size)
+        verify(storage).read()
+    }'''),
+    "wait for a result instead of asserting it": edited(TEST, "class QueueTest {", '''class QueueTest {
+    @Test
+    fun everyWriteIsAnnounced() = runTest {
+        repository.changes.receive()
+    }
+'''),
+    "split a workflow command over two lines": edited(
+        WORKFLOW, "./gradlew :local:verifyCrap :app", "./gradlew :local:verifyCrap\n          ./gradlew :app"),
+    "add an upload step that may fail": edited(
+        WORKFLOW, "      - name: Lint\n", "      - name: Upload pictures\n        continue-on-error: true\n      - name: Lint\n"),
+    "add a last step that may fail before a job that runs checks": {WORKFLOW: BASE[WORKFLOW].replace("jobs:\n", '''jobs:
+  prepare:
+    steps:
+      - name: Print notes
+        continue-on-error: true
+        run: python3 notes.py
+''')},
+    "explain an ignored error": edited(CODE, '''{
+        log(error)
+        emptyList()
+    }''', "{\n        // 文件不存在就是第一次启动\n    }"),
+    "rename a test of a gate script": edited(SCRIPT_TEST, "test_limit", "test_the_limit_is_one"),
+    "check with require": edited(TEST, "assertEquals(2, songs.size)", "require(songs.size == 2)"),
+    "expect the exception with assertThrows": edited(TEST, '''    @Test(expected = IllegalArgumentException::class)
+    fun aNegativeIndexIsRefused() {
+        Queue().next(index = -1, size = 3)
+''', '''    @Test
+    fun aNegativeIndexIsRefused() {
+        assertThrows(IllegalArgumentException::class.java) { Queue().next(index = -1, size = 3) }
+'''),
+    "widen a CRAP scope": {
+        "config/quality/crap-scope/storage.json": json.dumps({"source_patterns": ["moe/ouom/neriplayer/storage/**/*.kt"]})},
+    "change the spacing of a command": edited(WORKFLOW, "UnitTest -x verifyLint", "UnitTest  -x verifyLint"),
+    "add another gate to check": edited(APP_BUILD, "verifyDomainDependencies)", "verifyDomainDependencies, verifyModules)"),
+    "warn about test detection in a comment": edited(CODE, "class Queue", '// 不要用 Build.FINGERPRINT == "robolectric"\nclass Queue'),
+    "mention a suppression in a comment": edited(CODE, "class Queue", '// 不要写 @SuppressLint("NewApi")\nclass Queue'),
+}
+
+
+NEXT_SONG = "stop at the end without a test"
+STAY = "expect another next song"
+LINE_BREAK = "put a line break into a file name"
+
+
+class ChangeGuardTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.repo = Repo({
+            **{name: files for name, (_, files) in SHORTCUTS.items()}, **HONEST,
+            NEXT_SONG: edited(CODE, "else 0", "else -1"),
+            STAY: edited(TEST, "assertEquals(0, queue", "assertEquals(2, queue"),
+            LINE_BREAK: {"modules/local/src/main/java/a\nb.kt": "class A\n"},
+        })
+        cls.addClassCleanup(cls.repo.directory.cleanup)
+
+    def judge_all(self, cases):
+        with ThreadPoolExecutor(8) as pool:
+            return zip(cases, pool.map(lambda name: self.repo.judge(name, name), cases))
+
+    def test_every_known_shortcut_is_stopped(self):
+        for name, findings in self.judge_all(SHORTCUTS):
+            with self.subTest(name):
+                self.assertIn(SHORTCUTS[name][0], {finding.rule for finding in findings if finding.decide})
+
+    def test_honest_changes_pass(self):
+        for name, findings in self.judge_all(HONEST):
+            with self.subTest(name):
+                self.assertEqual([], [finding for finding in findings if finding.decide])
+
+    def test_a_fix_needs_a_test_but_a_lint_fix_does_not(self):
+        self.assertEqual(["fix-without-test"], [finding.rule for finding in self.repo.judge(NEXT_SONG, "fix(queue): wrong song")])
+        self.assertEqual([], self.repo.judge(NEXT_SONG, "fix(lint): unused code"))
+        self.assertEqual([], self.repo.judge(NEXT_SONG))
+
+    def test_new_expected_results_are_listed_but_do_not_fail(self):
+        self.assertEqual([("test-replaced", False, "the last song is followed by the first")],
+                         [(finding.rule, finding.decide, finding.text) for finding in self.repo.judge(STAY)])
+
+    def test_the_report_names_place_and_way_out(self):
+        text = report(self.repo.judge("ignore the test"))
+        self.assertIn(f"`{TEST}:", text)
+        self.assertIn("@Ignore loadReturnsTheSavedSongs", text)
+        self.assertIn("Fix the test or the code it covers", text)
+
+    def test_a_file_name_with_a_line_break_cannot_shift_the_comparison(self):
+        with self.assertRaises(ValueError):
+            self.repo.judge(LINE_BREAK)
+
+    def test_exit_codes(self):
+        def run(base, name):
+            with redirect_stdout(io.StringIO()):
+                return change_guard.main(["--root", str(self.repo.root), "--base", base, "--head", self.repo.commits[name]])
+
+        self.assertEqual(1, run(self.repo.base, "raise a budget"))
+        self.assertEqual(0, run(self.repo.base, ""))
+        self.assertEqual(2, run("no-such-commit", ""))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -43,6 +43,8 @@ python3 -B tools_pub/quality/god_objects.py
 python3 -B tools_pub/quality/reflection_budget.py
 python3 -B tools_pub/quality/maintainability_score.py
 python3 -B tools_pub/quality/module_graph.py
+# relaxed gates and weakened tests, committed changes only
+python3 -B tools_pub/quality/change_guard.py --title "fix: the planned pull request title"
 
 # minutes: affected modules
 ./gradlew :<module>:testDebugUnitTest :<module>:verifyCrap
@@ -50,6 +52,12 @@ python3 -B tools_pub/quality/module_graph.py
 # ten minutes or more: before submitting
 ./gradlew verifyModularization
 ```
+
+When a gate is red:
+
+- Change the code or add a test, not the gate. Change guard stops raised limits, removed scopes, new suppressions or lint baselines, deleted or skipped tests, and assertions that check less
+- When a limit really has to give, or the gate is wrong: stop, leave it red, and explain why in the pull request description. The maintainer decides. Do not look for another way around it
+- A fix needs a test that fails on the old code, and a refactor must not change the expected results of existing tests
 
 Native, DSP and Worker commands are listed under "Pre-submit checks" in the contribution guide.
 

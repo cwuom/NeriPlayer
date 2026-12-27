@@ -19,6 +19,7 @@
 | `verifyTestReflectionBudget` | 各模块测试里按名字查找非公开成员的次数只减不增 |
 | `verifyMaintainabilityScore` | 可维护性评分（0–100）不得低于已收紧的下限，见 [可维护性评分](../../docs/architecture/maintainability.md) |
 | `mutationTest` | 逐处改动正式代码，列出单元测试没有发现的改动，每周运行一次，见 [变异测试](#变异测试) |
+| `change_guard.py` | 找出让检查变绿、代码却没有变好的改动，见 [防止走捷径](#防止走捷径) |
 
 ## 运行
 
@@ -150,6 +151,36 @@
 
 - 独立 CRAP 报告位于各模块的 `build/reports/crap/`
 - 本地同步适配报告位于 `modules/local/build/reports/sync-crap/`
+
+## 防止走捷径
+
+`change_guard.py` 比较改动前后的两个提交，只读文件，不运行 PR 的代码。
+
+```bash
+# 几秒；比较已提交的改动和 origin/master
+python3 -B tools_pub/quality/change_guard.py --title "fix: 打算用的 PR 标题"
+```
+
+| 会拦下 | 例子 |
+| --- | --- |
+| 放宽限制 | 调高预算或长度上限、移出 CRAP 范围、删除依赖规则、放行整个第三方库、降低评分下限 |
+| 检查不再起作用 | `continue-on-error`、`\|\| true`、`-x` 任务、lint 基线、工作流里少跑一项检查、改动门禁的阈值或命令 |
+| 削弱测试 | 删除、`@Ignore`、`assume`（写在 `@Before` 里也算）、断言减少过半、只判断“不为空”或范围、满足条件才断言、不再要求抛出异常、接住断言失败、没有断言的新测试 |
+| 掩盖问题 | 会导致崩溃的 lint 抑制（从方法扩大到整个类也算）、空的 `catch`、正式代码判断自己是否在测试里 |
+| 裁判和选手一起改 | 同一个 PR 既改门禁脚本又改产品代码 |
+| 没有测试的修复 | 标题是 `fix`，却没有改任何测试 |
+
+- [change_guard.yml](../../.github/workflows/change_guard.yml) 用默认分支上的脚本检查 PR，PR 里改脚本不影响对它自己的判断
+- 红灯表示需要维护者看一眼，不会阻止合并；“Worth a look” 只是列出来
+- 连同功能一起删除的测试、改名或搬家的测试、挪进辅助函数的断言不会误报
+- 每种捷径在 `test_change_guard.py` 里都有一条。发现新的绕法时，先在那里加一条会失败的用例
+
+查不出来的情况：
+
+- 断言个数和写法不变，但换成了不相干的期望值（会列在“Worth a look”）
+- 把复杂逻辑搬到 CRAP 范围以外的新文件
+- 把放宽和使用拆成两个 PR；放宽的那个仍然会变红
+- 标题没有写 `fix` 的修复
 
 ## 变异测试
 
