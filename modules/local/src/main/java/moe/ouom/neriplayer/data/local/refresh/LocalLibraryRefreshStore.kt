@@ -97,14 +97,9 @@ internal class LocalLibraryRefreshSnapshot(private val store: LocalLibraryRefres
     private var version = -1L
     private lateinit var state: LocalLibraryRefreshState
     private var shared: LocalLibraryFiles? = null
-    val pendingReferences = HashMap<String, ScannedReference>()
 
     fun read(): LocalLibraryRefreshState {
-        if (version != store.version) {
-            // 手动导入或移除后，早先观察到的编号也可能已经过期
-            pendingReferences.clear()
-            replace(store.read())
-        }
+        if (version != store.version) replace(store.read())
         return state
     }
 
@@ -124,7 +119,7 @@ internal class LocalLibraryRefreshSnapshot(private val store: LocalLibraryRefres
         val all = shared ?: HashMap<String, Long>().apply {
             state.sources.forEach { putAll(it.files) }
         }.also { shared = it }
-        return LocalLibraryScanObserver(state.filesOf(treeUri), all, version)
+        return LocalLibraryScanObserver(state.filesOf(treeUri), all)
     }
 }
 

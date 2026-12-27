@@ -10,7 +10,6 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
-import moe.ouom.neriplayer.data.local.audioimport.computeStableSongId
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongCoverMetadataResult
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongDurationMetadata
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongMetadata
@@ -385,35 +384,6 @@ internal class LocalPlaylistMetadata(
                 }.awaitAll()
             }
             hydrated
-        }
-    }
-
-    /** 返回这次没能改成的路径，它们手里的旧编号还占着 */
-    suspend fun updateMediaStoreReferences(reused: ReusedMediaReferences): Set<String> {
-        if (reused.byPath.isEmpty()) return emptySet()
-        return bootstrap.commitPlaylistMutation {
-            // 编号可能已经属于另一首歌，只能按实际路径更新，保留提交时的编辑和授权来源
-            val changes = withoutTakenReferences(reused, state.playlists.value)
-            val updated = state.playlists.value.map { playlist ->
-                val songs = playlist.songs.mapTo(mutableListOf()) { song ->
-                    val old = song.mediaUri ?: return@mapTo song
-                    val reference = reused.replacementFor(song)?.takeIf { song.localFilePath in changes } ?: return@mapTo song
-                    val id = if (song.channelId == "local" && song.id == computeStableSongId(old)) {
-                        computeStableSongId(reference)
-                    } else song.id
-                    song.copy(
-                        mediaUri = reference,
-                        explicitLocalSourceReference = if (song.explicitLocalSourceReference == old) {
-                            reference
-                        } else song.explicitLocalSourceReference,
-                        id = id,
-                        audioId = if (song.audioId == song.id.toString()) id.toString() else song.audioId
-                    )
-                }
-                if (songs == playlist.songs) playlist else playlist.copy(songs = songs)
-            }
-            publication.publishLocked(updated, triggerSync = false, markLocalMutation = false)
-            reused.byPath.keys - changes.keys
         }
     }
 

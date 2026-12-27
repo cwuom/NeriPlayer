@@ -21,7 +21,6 @@ import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistMembership
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistMetadata
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistOrdering
 import moe.ouom.neriplayer.data.local.playlist.editing.PLAYLIST_NAME_LIMIT
-import moe.ouom.neriplayer.data.local.playlist.editing.ReusedMediaReferences
 import moe.ouom.neriplayer.data.local.playlist.editing.validExplicitLocalSourceReference
 import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteRecords
 import moe.ouom.neriplayer.data.local.playlist.persistence.LocalPlaylistBootstrap
@@ -494,8 +493,8 @@ class LocalPlaylistRepository private constructor(
             playlistId, songs, hydrateLocalMetadata, preserveScannedSourceAddedAt = preserveScannedSourceAddedAt
         )
 
-    internal suspend fun applySongMetadataUpdates(updates: List<SongMetadataUpdate>) = metadata.applySongMetadataUpdates(updates)
-    internal suspend fun updateMediaStoreReferences(reused: ReusedMediaReferences): Set<String> = metadata.updateMediaStoreReferences(reused)
+    internal suspend fun applySongMetadataUpdates(updates: List<SongMetadataUpdate>) =
+        metadata.applySongMetadataUpdates(updates)
 
     @VisibleForTesting
     internal suspend fun applySongDurationUpdatesForTest(updates: List<Pair<SongItem, SongItem>>) =
