@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,6 +30,8 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.drop
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import kotlin.math.abs
 
 internal val MINI_PLAYER_SCROLL_COLLAPSE_THRESHOLD = 28.dp
@@ -286,6 +289,23 @@ internal fun rememberMiniPlayerScrollVisibilityState(
             expandThresholdPx = { expandThresholdPx },
             isActive = { latestEnabled && latestHasSong && !latestShowNowPlaying() }
         )
+    }
+}
+
+/**
+ * 不改变导航目的地的页面切换：宿主内的详情页、媒体库的标签、探索页的搜索来源。
+ * [target] 变化后恢复卡片，新的一页可能是空的，没有内容可以上滑；首次组合和看不见的页面不算切换
+ */
+@Composable
+internal fun MiniPlayerRevealOnPageChange(target: () -> Any?) {
+    val reveal = LocalMiniPlayerScrollReveal.current ?: return
+    val latestReveal by rememberUpdatedState(reveal)
+    val pageOnScreen by rememberUpdatedState(LocalPageOnScreen.current)
+    val latestTarget by rememberUpdatedState(target)
+    LaunchedEffect(Unit) {
+        snapshotFlow { latestTarget() }.drop(1).collect {
+            if (pageOnScreen) latestReveal()
+        }
     }
 }
 

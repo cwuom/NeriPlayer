@@ -21,9 +21,8 @@ import androidx.compose.runtime.withFrameNanos
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
-import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
-import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollReveal
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.effect.glass.IOS_PUSH_GESTURE_EASING
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import kotlinx.coroutines.coroutineScope
@@ -90,7 +89,7 @@ internal fun <S> rememberHostPredictiveBackTransition(
     val currentOnBack by rememberUpdatedState(onBack)
     val currentPreviewEasing by rememberUpdatedState(previewEasing)
     val currentOnPreviewAnimationActiveChanged by rememberUpdatedState(onPreviewAnimationActiveChanged)
-    HostNavigationMiniPlayerRevealEffect(targetState)
+    MiniPlayerRevealOnPageChange { targetState }
 
     PredictiveBackHandler(enabled = backEnabled) { events ->
         val backTarget = currentBackTarget
@@ -196,21 +195,6 @@ internal fun <S> rememberHostPredictiveBackTransition(
         }
     }
     return transition
-}
-
-@Composable
-private fun HostNavigationMiniPlayerRevealEffect(targetState: Any?) {
-    val revealMiniPlayer = LocalMiniPlayerScrollReveal.current ?: return
-    val latestReveal by rememberUpdatedState(revealMiniPlayer)
-    val pageOnScreen by rememberUpdatedState(LocalPageOnScreen.current)
-    var initialized by remember { mutableStateOf(false) }
-    LaunchedEffect(targetState) {
-        if (initialized) {
-            if (pageOnScreen) latestReveal()
-        } else {
-            initialized = true
-        }
-    }
 }
 
 private suspend fun <S> settleHostTransition(
