@@ -94,14 +94,14 @@ struct FlacAudioTests {
         for block in stride(from: 0, to: audio.blockCount, by: 7) { #expect(fetch(block, audio, data, &have).sound == wanted(sound, audio, block)) }
     }
 
-    /// 在文件开头插一张定位表。`shift` 不为零时写的是错的位置
-    private func tabled(_ data: Data, _ audio: FlacAudio, shift: Int64) -> Data {
+    /// 在文件开头插一张定位表，每 `step` 帧一格。`shift` 不为零时写的是错的位置
+    private func tabled(_ data: Data, _ audio: FlacAudio, step: Int = 20, shift: (Int) -> Int64) -> Data {
         var all = IndexSet(integersIn: 0..<data.count), table = Data()
-        for block in stride(from: 0, to: audio.blockCount, by: 20) {
+        for block in stride(from: 0, to: audio.blockCount, by: step) {
             _ = fetch(block, audio, data, &all)
             guard case .found(let range) = audio.place(of: block, ready: { _ in Int64(data.count) }, read: { Data(data[Int($0)..<Int($0) + $1]) }) else { continue }
             let start = audio.fileStart(for: 0)
-            for value in [UInt64(block * audio.blockFrames), UInt64(range.lowerBound - start + (block > 0 ? shift : 0))] { withUnsafeBytes(of: value.bigEndian) { table.append(contentsOf: $0) } }
+            for value in [UInt64(block * audio.blockFrames), UInt64(max(0, range.lowerBound - start + (block > 0 ? shift(block) : 0)))] { withUnsafeBytes(of: value.bigEndian) { table.append(contentsOf: $0) } }
             withUnsafeBytes(of: UInt16(audio.blockFrames).bigEndian) { table.append(contentsOf: $0) }
         }
         let size = withUnsafeBytes(of: UInt32(table.count).bigEndian) { Data($0.suffix(3)) }
@@ -110,9 +110,19 @@ struct FlacAudioTests {
     }
 
     @Test(arguments: [0, 5_000, -777] as [Int64]) func aWrongTableIsNotTrusted(shift: Int64) throws {
-        let (data, sound) = try song(), marked = tabled(data, try reading(data), shift: shift), audio = try reading(marked)
+        let (data, sound) = try song(), marked = tabled(data, try reading(data)) { _ in shift }, audio = try reading(marked)
         var have = IndexSet()
         for block in [audio.blockCount * 3 / 4, 40, audio.blockCount / 3, 41, 0] { #expect(fetch(block, audio, marked, &have).sound == wanted(sound, audio, block)) }
+    }
+
+    /// 表里后一帧写在前一帧前面的，不能照着去取，更不能闪退
+    @Test(arguments: [20, 2, 59]) func aTableOutOfOrderIsNotTrusted(first: Int) throws {
+        let (data, sound) = try song(), whole = try reading(data)
+        for marked in [tabled(data, whole, step: 1) { $0 % 2 == 0 ? 60_000 : 0 }, tabled(data, whole) { _ in -40_000 }] {
+            let audio = try reading(marked)
+            var have = IndexSet()
+            for block in [first, audio.blockCount / 2, 0, audio.blockCount - 1] { #expect(fetch(block, audio, marked, &have).sound == wanted(sound, audio, block)) }
+        }
     }
 
     /// 坏了一截的，坏的地方没有声音，别的地方照样准
@@ -136,6 +146,12 @@ struct FlacAudioTests {
         // 每帧长短不一的
         variable[8] ^= 1
         #expect(isRefused(variable))
+        // 说明里写着一样长，帧上记的却是第几个采样。按第几帧去找会整首没有声音
+        var counted = data
+        let first = Int(try reading(data).fileStart(for: 0))
+        #expect(counted[first + 1] == 0xF8)
+        counted[first + 1] = 0xF9
+        #expect(isRefused(counted))
         for _ in 0..<3_000 {
             var broken = data.prefix(20_000)
             for _ in 0..<3 { broken[Int.random(in: 0..<200)] = .random(in: 0...255) }

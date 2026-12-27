@@ -47,6 +47,9 @@ nonisolated final class FlacAudio {
 
     // MARK: 读懂开头
 
+    /// 第一帧的开头最多这么长：四个字节的格式、帧号、采样数、采样率和校验
+    private static let longestMark = 10
+
     static func read(_ head: Data, fileLength: Int64) -> Reading {
         let head = Data(head)
         guard head.count >= 4 else { return fileLength < 4 ? .unsupported : .needs(4) }
@@ -65,7 +68,10 @@ nonisolated final class FlacAudio {
             }
             offset = end
         }
-        guard let about, let audio = FlacAudio(about, points, start: Int64(offset), fileLength: fileLength) else { return .unsupported }
+        // 第一帧也要认得出来。有的文件说明里写着每帧一样长，帧上记的却是第几个采样，按第几帧去找会整首没有声音
+        guard Int64(offset + longestMark) <= fileLength else { return .unsupported }
+        guard offset + longestMark <= head.count else { return .needs(Int64(offset + longestMark)) }
+        guard let about, let audio = FlacAudio(about, points, start: Int64(offset), fileLength: fileLength), block(in: head[offset...], at: 0, like: audio) == 0 else { return .unsupported }
         return .ready(audio)
     }
 
@@ -106,7 +112,11 @@ nonisolated final class FlacAudio {
     func place(of block: Int, ready: (Int64) -> Int64, read: (_ at: Int64, _ count: Int) -> Data?) -> Place {
         var guesses = 0
         while true {
-            if places[block] >= 0, places[block + 1] >= 0 { return .found(places[block]..<places[block + 1]) }
+            if places[block] >= 0, places[block + 1] >= 0 {
+                if places[block] <= places[block + 1] { return .found(places[block]..<places[block + 1]) }
+                // 后一帧不会在前一帧前面。是定位表写错了就自己重新找，不是的话这一帧没有声音
+                guard distrustTable() else { return .found(places[block]..<places[block]) }
+            }
             var low = block, high = block + 1
             while places[low] < 0 { low -= 1 }
             while places[high] < 0 { high += 1 }
@@ -216,15 +226,19 @@ nonisolated final class FlacAudio {
     func sound(of block: Int, _ raw: Data) -> Data? {
         if let last, last.block == block { return last.sound }
         let known = Self.block(in: raw, at: 0, like: self) == block ? decoder.decode(raw, frames: frames(in: block)) : nil
-        if known == nil, trustsTable {
-            // 多半是定位表写错了，不再信它，自己找
-            trustsTable = false
-            for index in 1..<blockCount { places[index] = -1 }
-            return nil
-        }
+        // 多半是定位表写错了
+        if known == nil, distrustTable() { return nil }
         let sound = known ?? Data(count: frames(in: block) * bytesPerFrame)
         last = (block, sound)
         return sound
+    }
+
+    /// 不再信文件自带的定位表，已经找到的也不要了，全部自己找。早就不信了的话返回 false
+    private func distrustTable() -> Bool {
+        guard trustsTable else { return false }
+        trustsTable = false
+        for index in 1..<blockCount { places[index] = -1 }
+        return true
     }
 
     /// 播放器读到 `position` 之前，原文件要下载到哪里
