@@ -366,7 +366,7 @@ object PlayerManager {
         usbExclusiveLoudPlaybackConfirmationOwner.confirmationFlow
 
     val playbackCommandFlow: SharedFlow<PlaybackCommand> = eventChannels.playbackCommands
-
+    val localControlVersion: StateFlow<Long> = eventChannels.localControlVersion
     /** 当前曲目的解析后媒体地址, 供恢复播放和错误恢复使用 */
     internal val currentMedia = CurrentPlaybackMediaOwner()
     val currentMediaUrlFlow: StateFlow<String?> = currentMedia.mediaUrl
@@ -1271,9 +1271,9 @@ object PlayerManager {
         playbackTransport.playImpl(commandSource)
 
     fun pause(forcePersist: Boolean = false, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
-        playbackTransport.pauseImpl(forcePersist, commandSource)
+        eventChannels.transportControl(commandSource) { playbackTransport.pauseImpl(forcePersist, commandSource) }
 
-    fun togglePlayPause() = playbackTransport.togglePlayPauseImpl()
+    fun togglePlayPause() = eventChannels.transportControl { playbackTransport.togglePlayPauseImpl() }
 
     internal fun restoreAudioRouteMute() = playbackVolume.restoreAudioRouteMute()
 
@@ -1287,10 +1287,10 @@ object PlayerManager {
     fun next(
         force: Boolean = false,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) = queueNavigation.nextImpl(force, commandSource)
+    ) = eventChannels.transportControl(commandSource) { queueNavigation.nextImpl(force, commandSource) }
 
     fun previous(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
-        queueNavigation.previousImpl(commandSource)
+        eventChannels.transportControl(commandSource) { queueNavigation.previousImpl(commandSource) }
 
     fun cycleRepeatMode(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
         queueNavigation.cycleRepeatModeImpl(commandSource)
@@ -1379,7 +1379,7 @@ object PlayerManager {
     fun playFromQueue(
         index: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) = playbackStartCommands.playFromQueueImpl(index, commandSource)
+    ) = eventChannels.transportControl(commandSource) { playbackStartCommands.playFromQueueImpl(index, commandSource) }
 
     fun replaceCurrentInQueueAndPlay(
         song: SongItem,

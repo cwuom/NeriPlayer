@@ -18,10 +18,10 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.foundation.layout.safeDrawing
@@ -51,6 +51,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.AbsoluteAlignment
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.BiasAlignment
 import androidx.compose.ui.Modifier
@@ -62,13 +63,11 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -138,6 +137,8 @@ internal fun FloatingLyricsPositionEditor(
             val screenWidthPx = with(uiDensity) { screenWidth.toPx() }
             val screenHeightPx = with(uiDensity) { screenHeight.toPx() }
             Box(
+                // 悬浮窗的横坐标始终从屏幕左侧起算
+                contentAlignment = AbsoluteAlignment.TopLeft,
                 modifier = Modifier
                     .align(Alignment.Center)
                     .requiredSize(screenWidth, screenHeight)
@@ -211,8 +212,6 @@ private fun PositionCanvas(
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
-    // 手势给的是屏幕位移，offset 和两侧手柄都从 Start 起算
-    val horizontalSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val accent = MaterialTheme.colorScheme.primary
     val handlePx = with(density) { HandleTouchWidth.toPx() }
     val snapPx = with(density) { CenterSnapDistance.toPx() }
@@ -258,9 +257,9 @@ private fun PositionCanvas(
     }
     Box(
         modifier = Modifier
-            .offset { IntOffset((left - handlePx).roundToInt(), top.roundToInt()) }
+            .absoluteOffset { IntOffset((left - handlePx).roundToInt(), top.roundToInt()) }
             // 手柄的触摸区在歌词框外侧，不允许父布局把它们算进宽度里挤窄歌词
-            .wrapContentWidth(align = Alignment.Start, unbounded = true)
+            .wrapContentWidth(align = AbsoluteAlignment.Left, unbounded = true)
             .width(widthDp.dp + HandleTouchWidth * 2)
             .onSizeChanged { blockHeightPx = it.height.toFloat() }
     ) {
@@ -270,7 +269,7 @@ private fun PositionCanvas(
                 .fillMaxWidth()
                 .background(accent.copy(alpha = if (dragging) 0.16f else 0.08f), BlockShape)
                 .border(1.5.dp, accent.copy(alpha = 0.9f), BlockShape)
-                .pointerInput(landscape, horizontalSign) {
+                .pointerInput(landscape) {
                     var rawLeft = 0f
                     var rawTop = 0f
                     detectDragGestures(
@@ -289,7 +288,7 @@ private fun PositionCanvas(
                         }
                     ) { change, amount ->
                         change.consume()
-                        rawLeft = accumulateEditorDrag(rawLeft, amount.x * horizontalSign, latestGeometry.rangeX)
+                        rawLeft = accumulateEditorDrag(rawLeft, amount.x, latestGeometry.rangeX)
                         rawTop = accumulateEditorDrag(rawTop, amount.y, latestGeometry.rangeY)
                         val move = resolveEditorMove(rawLeft, rawTop, latestGeometry, snapPx)
                         if (move.snappedToCenter && !snapped) {
@@ -307,12 +306,12 @@ private fun PositionCanvas(
             ResizeHandle(
                 accent = accent,
                 modifier = Modifier
-                    .align(if (fromStart) Alignment.CenterStart else Alignment.CenterEnd)
-                    .offset {
+                    .align(if (fromStart) AbsoluteAlignment.CenterLeft else AbsoluteAlignment.CenterRight)
+                    .absoluteOffset {
                         val shift = if (fromStart) handleShift.startPx else handleShift.endPx
                         IntOffset(shift.roundToInt(), 0)
                     }
-                    .pointerInput(landscape, fromStart, horizontalSign) {
+                    .pointerInput(landscape, fromStart) {
                         var startLeft = 0f
                         var startWidth = 0f
                         var delta = 0f
@@ -327,7 +326,7 @@ private fun PositionCanvas(
                             onDragCancel = { dragging = false }
                         ) { change, amount ->
                             change.consume()
-                            delta += amount * horizontalSign
+                            delta += amount
                             val resize = resolveEditorResize(
                                 startLeftPx = startLeft,
                                 startWidthPx = startWidth,

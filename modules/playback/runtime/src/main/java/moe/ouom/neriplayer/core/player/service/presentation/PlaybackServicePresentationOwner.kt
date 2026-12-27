@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.service.presentation
 
 import moe.ouom.neriplayer.data.identity.stableKey
 
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.player.service.artwork.PlaybackArtworkOwner
 import moe.ouom.neriplayer.core.player.service.artwork.PlaybackArtworkSnapshot
@@ -36,6 +37,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.core.player.presentation.widget.PlaybackWidgetState
 import moe.ouom.neriplayer.core.player.presentation.widget.playbackWidgetPresentationChanged
+import moe.ouom.neriplayer.core.player.presentation.widget.playbackWidgetProgressRefreshBucket
 import moe.ouom.neriplayer.core.player.presentation.widget.shouldPartiallyUpdatePlaybackWidgetProgress
 import moe.ouom.neriplayer.core.player.service.car.carQueueItemId
 import moe.ouom.neriplayer.core.player.service.car.CAR_ACTION_TOGGLE_SHUFFLE
@@ -49,6 +51,9 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.service.notification.serviceNotificationTitle
 import moe.ouom.neriplayer.data.local.media.displayArtist
+
+// 变速时计时器停走，给后台进度回调留出余量，避免两次刷新相隔超过 15 秒
+private const val VARIABLE_SPEED_WIDGET_INTERVAL_MS = 10_000L
 
 internal data class PlaybackNotificationSnapshot(
     val songKey: String?,
@@ -159,6 +164,8 @@ internal class PlaybackServicePresentationOwner(
     private var queueFailureLogged = false
     private var lyricNotificationRepostPending = false
     private var lastWidgetState: PlaybackWidgetState? = null
+    private var lastWidgetPositionBucket = -1L
+    private var lastWidgetElapsedBucket = -1L
     private var favoriteSongKeys: Set<String> = emptySet()
     private var bluetoothMode = BluetoothMetadataMode.SongAndLyrics
     private var metadataModeJob: Job? = null
@@ -328,6 +335,19 @@ internal class PlaybackServicePresentationOwner(
         val snapshot = artwork.snapshotFor(playback.song)
         val widgetArtwork = snapshot.mediaBitmap.takeIf { snapshot.mediaReady } ?: snapshot.notificationBitmap
         port.publishWidget(state, widgetArtwork)
+    }
+
+    fun shouldRefreshWidgetProgress(positionMs: Long): Boolean {
+        // 变速时也记住媒体位置，恢复原速后同一段进度不必再发一次
+        val positionBucket = playbackWidgetProgressRefreshBucket(positionMs)
+        val moved = positionBucket != lastWidgetPositionBucket
+        lastWidgetPositionBucket = positionBucket
+        val widget = lastWidgetState ?: return moved
+        if (!widget.isPlaying || widget.playbackSpeed == 1f) return moved
+        val elapsedBucket = port.elapsedRealtime() / VARIABLE_SPEED_WIDGET_INTERVAL_MS
+        val due = elapsedBucket != lastWidgetElapsedBucket
+        lastWidgetElapsedBucket = elapsedBucket
+        return due
     }
 
     fun updateWidgetProgress(floatingLyricsEnabled: Boolean) {
@@ -657,7 +677,7 @@ internal class PlaybackServicePresentationOwner(
         val song = playback.song
         return servicePlaybackWidgetState(ServiceWidgetInputs(
             song = song,
-            playbackSpeed = playback.playbackSpeed,
+            playbackSpeed = if (DlnaCastManager.isCastingActive()) 1f else playback.playbackSpeed,
             playerSongPresent = playback.playerSongPresent,
             playerPositionMs = playback.playerPositionMs,
             roomPositionMs = playback.roomPositionMs,

@@ -26,6 +26,7 @@ import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionSource
+import moe.ouom.neriplayer.ui.bigscreen.collection.CollectionPlayRequest
 import moe.ouom.neriplayer.ui.bigscreen.collection.CollectionStart
 import moe.ouom.neriplayer.ui.bigscreen.collection.playCollection
 import moe.ouom.neriplayer.ui.bigscreen.collection.rememberCollectionStart
@@ -123,7 +124,10 @@ internal fun CarDriveCoverPicture(url: String?) = BigCover(url, TilePicture, Mod
  */
 @Composable
 internal fun CarStartCollection(
-    collection: BigCollection, find: @Composable (BigCollection) -> BigCollectionSource, onDone: (started: Boolean) -> Unit
+    collection: BigCollection,
+    request: CollectionPlayRequest,
+    find: @Composable (BigCollection) -> BigCollectionSource,
+    onDone: (started: Boolean) -> Unit
 ) = CarFreshModels {
     val screen = LocalBigScreen.current
     val source = find(collection)
@@ -133,6 +137,7 @@ internal fun CarStartCollection(
         when (start) {
             CollectionStart.Loading -> return@LaunchedEffect
             CollectionStart.Ready -> {
+                if (!request.isCurrent()) return@LaunchedEffect
                 val first = if (PlayerManager.shuffleModeFlow.value) content.songs.indices.random() else 0
                 screen.playCollection(collection, content, first, askForPart = false)
             }

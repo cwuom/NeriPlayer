@@ -8,6 +8,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -15,6 +16,16 @@ import org.junit.Test
 
 class PlayerEventChannelsTest {
     private val channels = PlayerEventChannels()
+
+    @Test
+    fun `only local controls supersede a pending play before dispatch`() {
+        val observed = mutableListOf<Long>()
+        channels.transportControl(PlaybackCommandSource.LOCAL) { observed += channels.localControlVersion.value }
+        channels.tryEmitPlaybackCommand(PlaybackCommand(type = "NEXT", source = PlaybackCommandSource.LOCAL))
+        channels.transportControl(PlaybackCommandSource.REMOTE_SYNC) { observed += channels.localControlVersion.value }
+        channels.transportControl { observed += channels.localControlVersion.value }
+        assertEquals(listOf(1L, 1L, 2L), observed)
+    }
 
     @Test
     fun `playback commands buffer 32 behind a busy collector and drop the rest`() = runTest(UnconfinedTestDispatcher()) {

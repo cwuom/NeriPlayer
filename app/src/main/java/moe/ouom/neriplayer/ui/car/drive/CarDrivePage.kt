@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionSource
+import moe.ouom.neriplayer.ui.bigscreen.collection.CollectionPlayRequest
 import moe.ouom.neriplayer.ui.bigscreen.collection.rememberBigCollection
 import moe.ouom.neriplayer.ui.bigscreen.component.BigBackHandler
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
@@ -113,19 +114,19 @@ internal class CarStarting(
     private val screen: BigEnvironment,
     private val find: @Composable (BigCollection) -> BigCollectionSource = { rememberBigCollection(it, screen.offlineMode) }
 ) {
-    private class Wanted(val collection: BigCollection, val request: Int)
+    private class Wanted(val collection: BigCollection, val request: CollectionPlayRequest)
 
     private var wanted by mutableStateOf<Wanted?>(null)
     private var failedKey by mutableStateOf<String?>(null)
 
     /** 正在取、而且后来没有点别的 */
-    private val loading: Wanted? get() = wanted?.takeIf { it.request == screen.playRequest }
+    private val loading: Wanted? get() = wanted?.takeIf { it.request.isCurrent() }
 
     fun start(next: BigLibraryItem) {
         // 还在取的再点一次，不用从头来
         if (busy(next)) return
         failedKey = null
-        wanted = Wanted(next.collection, screen.requestPlay())
+        wanted = Wanted(next.collection, CollectionPlayRequest(screen))
     }
 
     private fun onDone(done: Wanted, started: Boolean) {
@@ -141,7 +142,8 @@ internal class CarStarting(
     @Composable
     fun Load() {
         val current = loading ?: return
-        key(current) { CarStartCollection(current.collection, find) { onDone(current, it) } }
+        current.request.CancelOnControl { if (wanted === current) wanted = null }
+        key(current) { CarStartCollection(current.collection, current.request, find) { onDone(current, it) } }
     }
 }
 

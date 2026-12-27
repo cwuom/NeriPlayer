@@ -87,6 +87,7 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.core.player.timer.sleepTimerNotificationKey
 import kotlinx.coroutines.flow.first
@@ -112,7 +113,6 @@ import moe.ouom.neriplayer.data.settings.playback.PlaybackServiceIdleShutdownPre
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.core.player.ltw.toSongItem
 import moe.ouom.neriplayer.data.ltw.playback.currentTrack
-import moe.ouom.neriplayer.core.player.presentation.widget.playbackWidgetProgressRefreshBucket
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionCallback
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionControlPort
 import moe.ouom.neriplayer.core.player.service.car.UCAR_ACTION_COLLECT
@@ -1139,8 +1139,7 @@ class AudioPlayerService : Service() {
         }
         serviceScope.launch {
             playerHost.playbackPositionFlow
-                .map(::playbackWidgetProgressRefreshBucket)
-                .distinctUntilChanged()
+                .filter(presentationOwner::shouldRefreshWidgetProgress)
                 .collectSafely("playbackWidgetPositionFlow") {
                     updatePlaybackWidgetProgress()
                 }
@@ -1541,7 +1540,7 @@ class AudioPlayerService : Service() {
 
     private fun updatePlaybackSoundPresentation() {
         updatePlaybackState()
-        // 变速时立即切换计时方式，位置仍按原来的进度间隔刷新
+        // 变速时立即切换小组件的计时方式
         updatePlaybackWidget()
     }
 

@@ -65,7 +65,7 @@ class FloatingLyricsPositionEditorTest {
     fun `dragging and resizing follow the finger in LTR`() = checkHorizontalDrag(LayoutDirection.Ltr)
 
     private fun checkHorizontalDrag(direction: LayoutDirection) {
-        var draft = FloatingLyricsPreferences(maxWidthDp = 200f, positionX = 0.5f, positionY = 0.25f)
+        var draft = FloatingLyricsPreferences(maxWidthDp = 180f, positionX = 0.5f, positionY = 0.25f)
         composeRule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides direction) {
                 MaterialTheme {
@@ -78,22 +78,36 @@ class FloatingLyricsPositionEditorTest {
         )
         fun edges() = handles.fetchSemanticsNodes().map { it.boundsInRoot.center.x }.sorted()
         val before = edges()
-        val distance = 40f * context.resources.displayMetrics.density
+        val density = context.resources.displayMetrics.density
+        val distance = 40f * density
+        val screenWidth = composeRule.onAllNodes(isRoot()).fetchSemanticsNodes().maxOf { it.size.width }
+        fun checkSavedPosition(edges: List<Float>) {
+            val width = draft.maxWidthDp * density
+            val left = (screenWidth - width) * draft.positionX
+            assertEquals(left + width / 2, (edges.first() + edges.last()) / 2, 1f)
+        }
         composeRule.onAllNodesWithText(context.getString(CoreCommonR.string.settings_floating_lyrics_preview_line))
             .onFirst().performTouchInput { swipe(center, center + Offset(distance, 0f)) }
         val moved = edges()
         assertTrue(moved.first() > before.first())
-        assertTrue(if (direction == LayoutDirection.Rtl) draft.positionX < 0.5f else draft.positionX > 0.5f)
+        assertTrue(draft.positionX > 0.5f)
+        checkSavedPosition(moved)
+        val movedX = draft.positionX
 
         val right = handles.fetchSemanticsNodes().indexOfFirst { it.boundsInRoot.center.x == moved.last() }
         handles[right].performTouchInput { swipe(center, center + Offset(distance, 0f)) }
         val wider = edges()
         assertTrue(wider.last() > moved.last())
         assertEquals(moved.first(), wider.first(), 1f)
+        assertTrue(draft.positionX > movedX)
+        checkSavedPosition(wider)
+        val widerX = draft.positionX
         handles[1 - right].performTouchInput { swipe(center, center - Offset(distance, 0f)) }
         val both = edges()
         assertTrue(both.first() < wider.first())
         assertEquals(wider.last(), both.last(), 1f)
+        assertTrue(draft.positionX < widerX)
+        checkSavedPosition(both)
     }
 
     @Test

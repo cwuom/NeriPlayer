@@ -114,6 +114,24 @@ class CarDrivePageTest {
         verify(environment.playback).playSongsAndOpenNowPlaying(songs, 0, null)
     }
 
+    @Test
+    fun skippingATrackCancelsTheWaitingDriveTile() {
+        var arrived by mutableStateOf(false)
+        val starting = CarStarting(environment.screen) {
+            BigCollectionSource(if (arrived) BigCollectionContent(songs) else BigCollectionContent(loading = true))
+        }
+        showTiles(starting)
+        rule.onNodeWithText("First album").performClick()
+        settle()
+        assertTrue(starting.busy(album))
+        rule.runOnIdle { PlayerManager.next() }
+        settle()
+        assertFalse(starting.busy(album))
+        rule.runOnIdle { arrived = true }
+        settle()
+        verifyNoInteractions(environment.playback)
+    }
+
     /** 等着的时候又点一次同一个歌单，不从头取，也不会放两遍 */
     @Test
     fun tappingAWaitingListAgainKeepsWaiting() {

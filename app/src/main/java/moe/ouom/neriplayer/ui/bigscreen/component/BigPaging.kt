@@ -53,6 +53,9 @@ internal class BigPaging {
     private var landingIndex by mutableIntStateOf(-1)
     private val landing = FocusRequester()
 
+    var retries by mutableIntStateOf(0)
+        private set
+
     /** 不再自己往后取，等人去按 */
     var waiting by mutableStateOf(false)
         private set
@@ -65,6 +68,8 @@ internal class BigPaging {
         private set
 
     fun ask(count: Int, load: () -> Unit) {
+        // 重试可能在下一帧前就以相同的错误结束，仍要重新判断是否等待
+        if (waiting) retries++
         waiting = false
         askedAt = count
         load()
@@ -109,7 +114,7 @@ internal fun rememberBigPaging(key: Any?, count: Int, more: BigMore, nearEnd: ()
     val paging = remember(key) { BigPaging() }
     val load by rememberUpdatedState(more.load)
     val failed = more.error != null
-    LaunchedEffect(paging, more.available, more.loading, count, failed, more.page) {
+    LaunchedEffect(paging, more.available, more.loading, count, failed, more.page, paging.retries) {
         if (!more.loading) paging.settle(count, more)
         paging.land(count)
         if (!more.available || more.loading || paging.waiting) return@LaunchedEffect

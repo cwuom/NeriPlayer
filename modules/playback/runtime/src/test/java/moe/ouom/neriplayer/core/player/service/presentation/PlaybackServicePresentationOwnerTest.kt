@@ -11,12 +11,18 @@ import android.graphics.Bitmap
 import android.media.session.PlaybackState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastController
+import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
 import moe.ouom.neriplayer.core.player.presentation.widget.PlaybackWidgetState
 import moe.ouom.neriplayer.data.model.playback.SleepTimerState
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaConnectionStatus
+import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDevice
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.stableKey
 import org.junit.Assert.assertEquals
@@ -329,6 +335,38 @@ class PlaybackServicePresentationOwnerTest {
     }
 
     @Test
+    fun `widgets use normal speed while casting and restore the latest local speed`() = runTest {
+        val current = song()
+        val source = FakeSource(playback(current).copy(enginePlaying = true, playbackSpeed = 0.5f))
+        val speeds = mutableListOf<Float>()
+        val port = object : PlaybackServicePresentationPort by mock(PlaybackServicePresentationPort::class.java) {
+            override fun hasInstalledWidgets() = true
+            override fun widgetLabels() = ServiceWidgetLabels("NeriPlayer", "Idle", "Buffering", "Playing", "Paused", "Ready")
+            override fun publishWidget(state: PlaybackWidgetState, artwork: Bitmap?) { speeds += state.playbackSpeed }
+            override fun publishWidgetProgress(state: PlaybackWidgetState) { speeds += state.playbackSpeed }
+        }
+        val owner = owner(source, backgroundScope, port, lyricArtwork(current))
+        val state = MutableStateFlow(DlnaCastState())
+        val previous = DlnaCastManager.replaceForTest(DlnaCastController(state))
+        try {
+            owner.updateWidget(false, false)
+            state.value = DlnaCastState(
+                activeDevice = DlnaDevice("uuid:test", "Renderer", "http://127.0.0.1/desc.xml", "127.0.0.1"),
+                connectionStatus = DlnaConnectionStatus.CONNECTED
+            )
+            owner.updateWidget(false, false)
+            source.currentPlayback = source.currentPlayback.copy(playbackSpeed = 2f)
+            owner.updateWidget(false, false)
+            owner.updateWidgetProgress(false)
+            state.value = DlnaCastState()
+            owner.updateWidget(false, false)
+            assertEquals(listOf(0.5f, 1f, 1f, 2f), speeds)
+        } finally {
+            DlnaCastManager.replaceForTest(previous)
+        }
+    }
+
+    @Test
     fun `widget progress switches between full and partial updates`() = runTest {
         val current = song()
         val source = FakeSource(playback(current))
@@ -341,7 +379,9 @@ class PlaybackServicePresentationOwnerTest {
         `when`(artwork.snapshotFor(current)).thenReturn(artwork(null))
         val owner = owner(source, backgroundScope, port, artwork)
 
+        assertTrue(owner.shouldRefreshWidgetProgress(0L))
         owner.updateWidgetProgress(false)
+        assertFalse(owner.shouldRefreshWidgetProgress(1_000L))
         owner.updateWidgetProgress(false)
         source.currentPlayback = source.currentPlayback.copy(transportActive = true, enginePlaying = true)
         owner.updateWidgetProgress(false)

@@ -7,6 +7,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.ui.bigscreen.component.BigPaging
 import moe.ouom.neriplayer.ui.bigscreen.component.rememberBigPaging
@@ -38,12 +39,27 @@ internal fun rememberCollectionStart(
         delay(MorePagesMillis)
         late = true
     }
-    return collectionStartOf(source.content, morePages = source.more.available && !paging.waiting, late)
+    val morePages = source.awaitingFullList || (source.more.available && !paging.waiting)
+    return collectionStartOf(source.content, morePages, late)
 }
 
 internal class BigCollectionPlayback(val paging: BigPaging, val playAll: (Boolean) -> Unit, val playSong: (Int) -> Unit)
 
-private class PlayRequest(val number: Int, val shuffle: Boolean)
+internal class CollectionPlayRequest(private val screen: BigEnvironment, val shuffle: Boolean = false) {
+    private val number = screen.requestPlay()
+    private val control = PlayerManager.localControlVersion.value
+
+    // 控制命令和分页结果可能在同一帧到达，提交前还要同步核对
+    fun isCurrent() = number == screen.playRequest && control == PlayerManager.localControlVersion.value
+
+    @Composable
+    fun CancelOnControl(cancel: () -> Unit) {
+        LaunchedEffect(this) {
+            PlayerManager.localControlVersion.first { it != control }
+            cancel()
+        }
+    }
+}
 
 @Composable
 internal fun rememberCollectionPlayback(
@@ -54,28 +70,30 @@ internal fun rememberCollectionPlayback(
     shuffleIndex: (IntRange) -> Int = { it.random() }
 ): BigCollectionPlayback {
     val content = source.content
-    val pending = remember(collection.key, screen) { mutableStateOf<PlayRequest?>(null) }
+    val pending = remember(collection.key, screen) { mutableStateOf<CollectionPlayRequest?>(null) }
     var wanted by pending
     // 滚动和整单播放共用一次翻页，离开页面时也不会恢复之前的播放请求
     val paging = rememberBigPaging(pending, content.songs.size, source.more) {
-        wanted?.number == screen.playRequest || nearEnd()
+        wanted?.isCurrent() == true || nearEnd()
     }
-    val request = wanted?.takeIf { it.number == screen.playRequest }
+    val request = wanted?.takeIf { it.isCurrent() }
     if (request != null) {
+        request.CancelOnControl { if (wanted === request) wanted = null }
         val start = rememberCollectionStart(request, source, paging)
         LaunchedEffect(request, start) {
-            if (start == CollectionStart.Loading || wanted !== request || request.number != screen.playRequest) return@LaunchedEffect
+            if (start == CollectionStart.Loading || wanted !== request || !request.isCurrent()) return@LaunchedEffect
             wanted = null
             if (start == CollectionStart.Ready) {
                 val first = if (request.shuffle) shuffleIndex(content.songs.indices) else 0
                 PlayerManager.setShuffle(request.shuffle)
+                if (!request.isCurrent()) return@LaunchedEffect
                 screen.playCollection(collection, content, first, askForPart = false)
             }
         }
     }
     return BigCollectionPlayback(paging, playAll = { shuffle ->
-        if (wanted?.number != screen.playRequest || wanted?.shuffle != shuffle) {
-            wanted = PlayRequest(screen.requestPlay(), shuffle)
+        if (wanted?.isCurrent() != true || wanted?.shuffle != shuffle) {
+            wanted = CollectionPlayRequest(screen, shuffle)
             if (paging.waiting && source.more.available && !source.more.loading) {
                 paging.ask(content.songs.size, source.more.load)
             }
