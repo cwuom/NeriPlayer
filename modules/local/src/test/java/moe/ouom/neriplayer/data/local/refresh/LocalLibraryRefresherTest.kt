@@ -393,6 +393,34 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `a song whose new id still belongs to an entry that was not scanned keeps its own entry`() = runTest {
+        val kept = fileSong("$MUSIC/kept.mp3", mediaUri = mediaStoreUri(7)).copy(customName = "mine")
+        val offline = fileSong("/storage/ABCD-1234/offline.mp3", mediaUri = mediaStoreUri(8)).copy(customName = "card")
+        storage.existingPaths += listOf("$MUSIC/kept.mp3", "/storage/ABCD-1234/offline.mp3")
+        onDisk[null] = mutableListOf(kept, offline)
+        scanAndImport(kept, offline)
+        onDisk[null] = mutableListOf(
+            kept.copy(mediaUri = mediaStoreUri(8), customName = null), fileSong("$MUSIC/fresh.mp3", mediaUri = mediaStoreUri(7))
+        )
+
+        assertEquals(0, refresher.refresh().added)
+        fun entries() = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs
+        assertEquals(
+            mapOf(kept.localFilePath to mediaStoreUri(7), offline.localFilePath to mediaStoreUri(8)),
+            entries().associate { it.localFilePath to it.mediaUri }
+        )
+        assertEquals(setOf("mine", "card"), entries().mapNotNullTo(HashSet()) { it.customName })
+
+        // 存储卡回来后编号能分清了，新文件这时再加进来
+        onDisk.getValue(null) += offline.copy(mediaUri = mediaStoreUri(9), customName = null)
+        assertEquals(1, refresher.refresh().added)
+        assertEquals(
+            mapOf(kept.localFilePath to mediaStoreUri(8), offline.localFilePath to mediaStoreUri(9), "$MUSIC/fresh.mp3" to mediaStoreUri(7)),
+            entries().associate { it.localFilePath to it.mediaUri }
+        )
+    }
+
+    @Test
     fun `renumbering without other changes updates paths even when all songs were filtered`() = runTest {
         val first = fileSong("$MUSIC/one.mp3", mediaUri = mediaStoreUri(1))
         val second = fileSong("$MUSIC/two.mp3", mediaUri = mediaStoreUri(2))

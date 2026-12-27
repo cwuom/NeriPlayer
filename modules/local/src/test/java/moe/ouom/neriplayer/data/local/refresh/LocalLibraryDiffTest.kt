@@ -42,6 +42,20 @@ class LocalLibraryDiffTest {
     }
 
     @Test
+    fun `only references taken over by another file are replaced`() {
+        val lost = fileSong("$MUSIC/lost.mp3", mediaUri = mediaStoreUri(1))
+        val taken = fileSong("$MUSIC/taken.mp3", mediaUri = mediaStoreUri(2))
+        val unseen = fileSong("$MUSIC/unseen.mp3", mediaUri = mediaStoreUri(3))
+        val references = mapOf(
+            "$MUSIC/lost.mp3" to mediaStoreUri(11), "$MUSIC/taken.mp3" to mediaStoreUri(12),
+            "$MUSIC/new.mp3" to mediaStoreUri(2), "$MUSIC/other.mp3" to mediaStoreUri(3)
+        )
+
+        assertEquals(mapOf("$MUSIC/taken.mp3" to mediaStoreUri(12)), reusedReferences(listOf(lost, taken, unseen), references))
+        assertTrue(reusedReferences(listOf(taken), emptyMap()).isEmpty())
+    }
+
+    @Test
     fun `an unchanged library produces no changes`() {
         assertEquals(
             LocalLibraryDiff(additions = emptyList(), moves = emptyList(), modified = emptyMap()),

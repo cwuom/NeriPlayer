@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.local.playlist
 import moe.ouom.neriplayer.data.local.playlist.editing.hasRestoreConflict
 import moe.ouom.neriplayer.data.local.playlist.editing.mergeRestoredSongs
 import moe.ouom.neriplayer.data.local.playlist.editing.resolvePlaylistSongAddedAt
+import moe.ouom.neriplayer.data.local.playlist.editing.withoutTakenReferences
 import moe.ouom.neriplayer.data.sync.mapping.fromSongItem
 
 import kotlinx.coroutines.test.runTest
@@ -476,6 +477,20 @@ class LocalPlaylistRepositoryGroup2Test : LocalPlaylistRepositoryTestSupport() {
             assertEquals(songs, restored)
             assertEquals(2 * kept.size, reads)
         }
+    }
+
+    @Test
+    fun `media ids are handed over only when every holder in the chain can let go`() {
+        fun entry(path: String, reference: String) = localSong(1).copy(localFilePath = path, mediaUri = reference)
+        val swapped = listOf(entry("/a", "1"), entry("/b", "2"))
+        val chained = listOf(entry("/c", "3"), entry("/d", "4"), entry("/e", "5"))
+        val changes = mapOf("/a" to "2", "/b" to "1", "/c" to "4", "/d" to "5")
+        val playlists = listOf(
+            LocalPlaylist(1L, "one", (swapped + chained).toMutableList()), LocalPlaylist(2L, "two", mutableListOf(swapped[0]))
+        )
+
+        assertEquals(mapOf("/a" to "2", "/b" to "1"), withoutTakenReferences(changes, playlists))
+        assertEquals(changes, withoutTakenReferences(changes, listOf(playlists[0].copy(songs = (swapped + chained.dropLast(1)).toMutableList()))))
     }
 
     @Test

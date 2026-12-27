@@ -57,6 +57,24 @@ internal data class LocalLibraryDiff(
 )
 
 /**
+ * 条目的媒体库编号这次归了另一个文件时，按路径给出它现在的编号。
+ *
+ * 编号只是失效时不改：播放会退回到文件路径，而换了引用，自定义排序和播放统计就对不上了。
+ */
+internal fun reusedReferences(entries: Collection<SongItem>, references: Map<String, String>): Map<String, String> {
+    if (references.isEmpty()) return emptyMap()
+    val owners = references.entries.associate { (path, uri) -> uri to path }
+    return buildMap {
+        for (entry in entries) {
+            val path = entry.localFilePath ?: continue
+            val owner = owners[entry.mediaUri] ?: continue
+            val current = references[path] ?: continue
+            if (owner != path) put(path, current)
+        }
+    }
+}
+
+/**
  * 对照上次扫描的 [baseline] 找出需要写回歌单的变化。
  *
  * 上次就扫描到但不在歌单里的文件，是用户没有勾选或已经移除的，不能再加回来。

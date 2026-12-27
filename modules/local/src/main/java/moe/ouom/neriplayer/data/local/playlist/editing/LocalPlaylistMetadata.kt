@@ -388,13 +388,15 @@ internal class LocalPlaylistMetadata(
         }
     }
 
-    suspend fun updateMediaStoreReferences(byPath: Map<String, String>) {
-        if (byPath.isEmpty()) return
-        bootstrap.commitPlaylistMutation {
+    /** 返回这次没能改成的路径，它们手里的旧编号还占着 */
+    suspend fun updateMediaStoreReferences(byPath: Map<String, String>): Set<String> {
+        if (byPath.isEmpty()) return emptySet()
+        return bootstrap.commitPlaylistMutation {
             // 编号可能已经属于另一首歌，只能按实际路径更新，保留提交时的编辑和授权来源
+            val changes = withoutTakenReferences(byPath, state.playlists.value)
             val updated = state.playlists.value.map { playlist ->
                 val songs = playlist.songs.mapTo(mutableListOf()) { song ->
-                    val reference = byPath[song.localFilePath]
+                    val reference = changes[song.localFilePath]
                     val old = song.mediaUri
                     if (reference == null || old == null || old == reference || !old.startsWith("content://media/")) {
                         return@mapTo song
@@ -414,6 +416,7 @@ internal class LocalPlaylistMetadata(
                 if (songs == playlist.songs) playlist else playlist.copy(songs = songs)
             }
             publication.publishLocked(updated, triggerSync = false, markLocalMutation = false)
+            byPath.keys - changes.keys
         }
     }
 
@@ -708,4 +711,27 @@ private fun preserveSyncedLocalSources(incoming: LocalPlaylist, current: LocalPl
             streamUrl = source.streamUrl
         )
     }.toMutableList())
+}
+
+/** 新编号还记在别的条目上时先不改：同一个引用的两条会被当成同一首歌合并 */
+internal fun withoutTakenReferences(byPath: Map<String, String>, playlists: List<LocalPlaylist>): Map<String, String> {
+    val changes = HashMap(byPath)
+    val pathByTarget = byPath.entries.associate { (path, reference) -> reference to path }
+    val held = HashMap<String, MutableSet<String>>()
+    val taken = ArrayDeque<String>()
+    playlists.forEach { playlist ->
+        playlist.songs.forEach { song ->
+            val reference = song.mediaUri
+            val path = song.localFilePath
+            if (reference != null) {
+                if (path != null && path in changes) held.getOrPut(path, ::HashSet).add(reference) else taken.add(reference)
+            }
+        }
+    }
+    // 一条不能改，它手里的编号就空不出来，等着这个编号的那条也不能改
+    while (taken.isNotEmpty()) {
+        val path = pathByTarget[taken.removeFirst()] ?: continue
+        if (changes.remove(path) != null) held[path]?.let(taken::addAll)
+    }
+    return changes
 }

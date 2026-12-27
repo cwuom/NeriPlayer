@@ -215,9 +215,10 @@ class LocalLibraryRefresher internal constructor(
         if (state.sources.none { it.treeUri == treeUri }) return emptySet()
         val known = state.knownFiles(treeUri)
         val modified = diffLocalLibrary(known, observer.files, scannedSongs, libraryEntries()).modified
+        val reused = reusedReferences(modified.values, observer.mediaReferences)
         val (readable, unreadable) = modified.entries.partition { (_, entry) ->
-            // 旧编号可能指向另一首歌，先更正引用，下一轮再用新地址读标签
-            entry.changedReference(observer.mediaReferences) == null && probe.isReadable(entry)
+            // 旧编号已经指向另一首歌，先更正引用，下一轮再用新地址读标签
+            entry.localFilePath !in reused && probe.isReadable(entry)
         }
         if (readable.isNotEmpty()) {
             playlists().refreshScannedLocalSongMetadata(readable.map { it.value }, includeEmbeddedAssets = true)
@@ -251,18 +252,20 @@ class LocalLibraryRefresher internal constructor(
         val diff = diffLocalLibrary(state.knownFiles(treeUri), observed, scannedSongs, entries)
         // 先释放复用的编号，否则导入判重会把新文件合并到旧条目
         snapshot.pendingReferences.keys.removeAll(observer.mediaReferences.keys)
-        updateReferences(entries, observer.mediaReferences)
+        val held = updateReferences(entries, observer.mediaReferences)
         // 应用自己的下载由下载管理负责，不作为新增文件混进本地歌单
-        val incoming = state.withoutRemovedFolders(diff.additions.filterNot(isManagedDownload))
+        val (waiting, additions) = diff.additions.partition { it.mediaUri in held }
+        val incoming = state.withoutRemovedFolders(additions.filterNot(isManagedDownload))
         val added = if (incoming.isEmpty()) 0 else {
             playlists().addScannedSongsToLocalFilesPlaylistWithResult(incoming).addedCount
         }
         // 由歌单在提交时合并用户的最新编辑，这里读到的条目可能已经过时
         playlists().applySongMetadataUpdates(diff.moves.map(::moveUpdate))
-        // 没读到标签的文件保留旧的修改时间，下次仍会重试
+        // 没读到标签的文件保留旧的修改时间，等着编号空出来的文件不记，下次仍会重试
+        val unsettled = unread + waiting.mapNotNull(::localLibraryFileKey)
         val vacated = diff.moves.flatMapTo(HashSet()) { libraryKeysOf(it.entry) } - observed.keys
         val recorded = state.withoutFiles(vacated)
-            .let { it.withSource(LocalLibrarySource(treeUri, it.filesOf(treeUri) + (observed - unread))) }
+            .let { it.withSource(LocalLibrarySource(treeUri, it.filesOf(treeUri) + (observed - unsettled))) }
         if (recorded != state) snapshot.write(recorded)
         LocalLibraryRefreshResult(added = added, updated = (diff.modified.keys - unread).size + diff.moves.size)
     }
@@ -270,21 +273,10 @@ class LocalLibraryRefresher internal constructor(
     private fun LocalLibraryScanObserver.hasStaleMediaReferences(): Boolean =
         mediaReferences.isNotEmpty() && scanVersion != store.version
 
-    private fun SongItem.changedReference(references: Map<String, String>): String? {
-        if (mediaUri?.startsWith("content://media/") != true) return null
-        val reference = references[localFilePath] ?: references[localLibraryFilePath(this)]
-        return reference?.takeIf { it != mediaUri }
-    }
-
-    private suspend fun updateReferences(entries: List<SongItem>, references: Map<String, String>) {
-        if (references.isEmpty()) return
-        val changes = buildMap {
-            for (entry in entries) {
-                val path = entry.localFilePath ?: continue
-                entry.changedReference(references)?.let { put(path, it) }
-            }
-        }
-        if (changes.isNotEmpty()) playlists().updateMediaStoreReferences(changes)
+    /** 返回还被旧条目占着的编号，此时导入用着这个编号的新文件会把两首歌并成一首 */
+    private suspend fun updateReferences(entries: List<SongItem>, references: Map<String, String>): Set<String> {
+        val blocked = playlists().updateMediaStoreReferences(reusedReferences(entries, references))
+        return entries.filter { it.localFilePath in blocked }.mapNotNullTo(HashSet()) { it.mediaUri }
     }
 
     private fun moveUpdate(move: LocalLibraryMove): SongMetadataUpdate {

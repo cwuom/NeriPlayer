@@ -124,15 +124,14 @@ class MediaStoreSidecarIndexLookupTest {
 
     @Test
     fun `missing subfolders are remembered as absent`() = withPlainUriDecoding {
-        val resolver = resolver("Music/Album")
-        resolver.childrenCache[ROOT] = MediaStoreSidecarResolver.SidecarChildrenQueryResult(emptyList(), true)
-        assertNull(resolver.directoryFor("Music/Album/Disc 1"))
-        assertTrue(resolver.directoryCache.isEmpty())
-        resolver.childrenCache[ROOT] = MediaStoreSidecarResolver.SidecarChildrenQueryResult(emptyList(), false)
+        for (truncated in listOf(true, false)) {
+            val resolver = resolver("Music/Album")
+            resolver.childrenCache[ROOT] = MediaStoreSidecarResolver.SidecarChildrenQueryResult(emptyList(), truncated)
 
-        assertNull(resolver.directoryFor("Music/Album/Disc 1"))
-        assertTrue(resolver.directoryCache.containsKey("disc 1"))
-        assertNull(resolver.directoryCache["disc 1"])
+            assertNull(resolver.directoryFor("Music/Album/Disc 1"))
+            assertTrue(resolver.directoryCache.containsKey("disc 1"))
+            assertNull(resolver.directoryCache["disc 1"])
+        }
     }
 
     @Test
