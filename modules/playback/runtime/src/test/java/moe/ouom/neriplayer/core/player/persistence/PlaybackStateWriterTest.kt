@@ -139,7 +139,8 @@ class PlaybackStateWriterTest {
         val next = session.copy(queue = queue.selecting(1))
         save(next, 11L)
         assertEquals(9_998, room.state?.shuffleRestoreIndex)
-        assertEquals(9_999, reads)
+        // 换歌后先看一眼上次记住的位置，再从头找一遍
+        assertEquals(10_000, reads)
         val replaced = PlayerQueueSnapshot.from(listOf(songs[1], songs[0]), 1)
         save(next.copy(queue = replaced), 12L)
         assertEquals(0, room.state?.shuffleRestoreIndex)
