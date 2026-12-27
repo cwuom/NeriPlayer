@@ -109,6 +109,31 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
     }
 
     @Test
+    fun `a whole move succeeds in both directions while unrelated temporary files stay`() = runTest {
+        val card = PieDocumentsProvider.insert(File(context.cacheDir, "card"))
+        fun fill(folder: File): Pair<File, File> {
+            File(folder, "Song.mp3").writeText("audio")
+            val unrelated = File(folder, ".tmp/nested/deep/unfinished.part").apply { parentFile?.mkdirs() }
+            unrelated.writeText("keep")
+            return File(folder, ".tmp/Song.mp3.npdl_pending.7").apply { writeText("pending") } to unrelated
+        }
+
+        for ((source, target, uris) in listOf(
+            Triple(rootDir, card.file(""), null to card.tree.toString()),
+            Triple(card.file(""), rootDir, card.tree.toString() to null)
+        )) {
+            val (pending, unrelated) = fill(source)
+            val result = storage.migrateManagedDownloads(context, uris.first, uris.second)
+            assertTrue("$result", result.canSwitchDirectory)
+            assertEquals("audio", File(target, "Song.mp3").readText())
+            assertFalse(File(source, "Song.mp3").exists())
+            assertFalse(pending.exists())
+            assertEquals("keep", unrelated.readText())
+            File(target, "Song.mp3").delete()
+        }
+    }
+
+    @Test
     fun `snapshot reads pending opus and legacy audio with metadata but skips directories`() = runTest {
         val temporary = File(rootDir, ".tmp").apply { mkdirs() }
         val opus = "new.opus.npdl_pending.123e4567-e89b-12d3-a456-426614174000.pending"
