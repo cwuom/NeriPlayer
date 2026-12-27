@@ -186,7 +186,7 @@ python3 -B tools_pub/quality/device_risks.py
 ```
 
 - Areas and steps are in `config/quality/device-risks.json`. After a problem that only a real device showed, add its path and step there
-- CI also installs the last published release, imports playlists, updates to the new package and checks that every song is still there in the same order (`.github/scripts/release_upgrade_check.py`)
+- CI also installs the last published release, imports playlists, updates to the new package and checks that every song is still there in the same order and that the app can still read it (`.github/scripts/release_upgrade_check.py`)
 
 #### In-app updates and delta packages
 

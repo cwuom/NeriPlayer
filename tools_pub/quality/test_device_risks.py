@@ -56,6 +56,20 @@ class DeviceRisksTest(unittest.TestCase):
         self.commit("test: more (#14)", {"modules/a/src/test/java/usb/VolumeTest.kt": "1", "docs/usb/README.md": "1"})
         self.assertIn("Nothing since", self.run_main()[1])
 
+    def test_a_file_that_leaves_an_area_still_counts(self):
+        self.commit("feat: a source", {"modules/a/src/main/java/usb/Volume.kt": "class Volume\n" * 20})
+        self.git("tag", "NeriPlayer-1.2")
+        (self.root / "modules/a/src/main/java/transport").mkdir()
+        self.git("mv", "modules/a/src/main/java/usb/Volume.kt", "modules/a/src/main/java/transport/Volume.kt")
+        self.git("commit", "-qm", "refactor: move (#15)")
+        self.assertIn("(1: #15)", self.run_main()[1])
+
+    def test_a_release_of_this_very_commit_leaves_nothing_to_compare(self):
+        code, text = self.run_main("--base", "NeriPlayer-1.1")
+        self.assertEqual(0, code)
+        self.assertNotIn("needs a real phone", text)
+        self.assertIn("There are no changes since `NeriPlayer-1.1`", text)
+
     def test_an_unknown_base_is_an_error(self):
         self.assertEqual(2, device_risks.main(["--root", str(self.root), "--base", "no-such-tag"]))
 

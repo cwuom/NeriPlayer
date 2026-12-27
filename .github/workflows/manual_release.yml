@@ -97,7 +97,13 @@ jobs:
       - name: List what to try on a real phone
         if: ${{ inputs.target_ref }}
         continue-on-error: true
-        run: python3 -B .release-tooling/tools_pub/quality/device_risks.py --root .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # 从最近发布的正式版数起；只看标签的话，草稿和重发的标签也会算进去
+          tag="$(gh release list --repo cwuom/NeriPlayer --exclude-drafts --exclude-pre-releases --limit 50 --json tagName \
+            --jq '[.[].tagName | select(startswith("NeriPlayer-"))][0] // empty')"
+          python3 -B .release-tooling/tools_pub/quality/device_risks.py --root . --base "${tag:?no published release was found}"
 
   ios:
     name: iOS preview

@@ -31,7 +31,8 @@ def load(config):
 
 def commits(root, base, head):
     """Return [(title, [changed paths])], newest first."""
-    raw = git(root, "log", "--first-parent", "-m", "--name-only", "-z", "--format=%x01%s%x02", f"{base}..{head}")
+    # 不认重命名：文件搬出某个目录时，原来的路径也要算上
+    raw = git(root, "log", "--first-parent", "-m", "--no-renames", "--name-only", "-z", "--format=%x01%s%x02", f"{base}..{head}")
     found = []
     for entry in raw.split("\x01")[1:]:
         title, _, paths = entry.partition("\x02")
@@ -50,7 +51,9 @@ def risks(areas, changes):
     return found
 
 
-def report(found, base):
+def report(found, base, changes):
+    if not changes:
+        return f"There are no changes since `{base}`. Choose the release before with --base.\n"
     if not found:
         return f"Nothing since `{base}` needs a real phone.\n"
     lines = [f"## Try on a real phone (since `{base}`)", ""]
@@ -77,7 +80,7 @@ def main(argv=None):
     except subprocess.CalledProcessError as error:
         print(f"Cannot list the changes: {error.stderr.strip()}", file=sys.stderr)
         return 2
-    text = report(risks(load(arguments.config), changes), base)
+    text = report(risks(load(arguments.config), changes), base, changes)
     print(text)
     if os.environ.get("GITHUB_STEP_SUMMARY"):
         with Path(os.environ["GITHUB_STEP_SUMMARY"]).open("a", encoding="utf-8") as summary:

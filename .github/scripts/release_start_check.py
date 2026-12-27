@@ -57,7 +57,8 @@ def sign(apk: Path, directory: Path, android_home: Path) -> Path:
                      key=lambda path: [int(part) for part in re.findall(r"\d+", path.parent.name)])
     if not signers:
         raise RuntimeError(f"No apksigner in {android_home}/build-tools")
-    keystore, signed = directory / "throwaway.jks", directory / f"signed-{apk.name}"
+    # 新旧两个包可能同名，不能签到同一个文件里
+    keystore, signed = directory / "throwaway.jks", directory / f"signed-{len(list(directory.glob('signed-*')))}-{apk.name}"
     # 同一个目录里的安装包用同一把钥匙，新版才能覆盖安装旧版
     if not keystore.exists():
         run(["keytool", "-genkeypair", "-keystore", keystore, "-storepass", PASSWORD, "-keypass", PASSWORD,
