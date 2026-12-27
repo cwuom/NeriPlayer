@@ -113,7 +113,7 @@ class MiniPlayerScrollResetTest {
                 animateColors = false
             ) {
                 CompositionLocalProvider(
-                    LocalMiniPlayerScrollSceneSuppressor provides state::suppressNextPostScroll,
+                    LocalMiniPlayerScrollHold provides state::hold,
                     LocalSettingsHighlight provides SettingsHighlight("row".takeIf { pulse > 0 }, pulse) { pulse = 0 }
                 ) {
                     Box(Modifier.fillMaxSize().miniPlayerScrollSource(state).testTag("page")) {
@@ -137,11 +137,10 @@ class MiniPlayerScrollResetTest {
         composeRule.waitForIdle()
         composeRule.runOnIdle {
             assertTrue("要真的滚到了那一行", listState.firstVisibleItemScrollOffset > 100)
-            assertEquals(0, pulse)
             assertFalse(state.collapsed)
         }
 
-        // 之后用户自己往下翻，照常收起
+        // 高亮还没结束，用户就自己往下翻，照常收起
         composeRule.onNodeWithTag("page").performTouchInput { swipeUp() }
         composeRule.waitForIdle()
         composeRule.runOnIdle { assertTrue(state.collapsed) }

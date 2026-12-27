@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.history
  */
 
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
@@ -156,6 +157,7 @@ fun RecentScreen(
 
     val recentSongs = rememberRecentSongs(history)
     val hasHistory = history.isNotEmpty()
+    MiniPlayerRevealOnPageChange { hasHistory }
 
     val context = LocalContext.current
     val mini = LocalMiniPlayerHeight.current

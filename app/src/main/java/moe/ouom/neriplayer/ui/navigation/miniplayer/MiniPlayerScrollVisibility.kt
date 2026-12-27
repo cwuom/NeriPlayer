@@ -102,6 +102,9 @@ internal val LocalMiniPlayerScrollReveal = compositionLocalOf<(() -> Unit)?> { n
 /** 供非活跃/退场中的导航场景同步标记屏蔽当次 nestedScroll 回调，避免旧页面惯性滑动再次收起卡片 */
 internal val LocalMiniPlayerScrollSceneSuppressor = compositionLocalOf<(() -> Unit)?> { null }
 
+/** 页面自己滚到某个位置（如从设置搜索跳到某一行）时，前后各调用一次，期间的滚动不算用户在往下翻 */
+internal val LocalMiniPlayerScrollHold = compositionLocalOf<((Boolean) -> Unit)?> { null }
+
 @Composable
 internal fun Modifier.suppressInactiveMiniPlayerScroll(blocked: Boolean): Modifier {
     val onSuppress = LocalMiniPlayerScrollSceneSuppressor.current ?: return this
@@ -221,7 +224,8 @@ internal class MiniPlayerScrollVisibilityState(
         private set
 
     private var accumulatedDeltaPx = 0f
-    private var ignoreSideEffectUntilUserInput = false
+    private var ignoreLeftoverFling = false
+    private var holds = 0
     private var suppressNextPostScrollEvent = false
 
     val nestedScrollConnection: NestedScrollConnection = object : NestedScrollConnection {
@@ -239,11 +243,7 @@ internal class MiniPlayerScrollVisibilityState(
                 return Offset.Zero
             }
             val userInput = source == NestedScrollSource.UserInput
-            if (userInput) {
-                ignoreSideEffectUntilUserInput = false
-            } else if (ignoreSideEffectUntilUserInput) {
-                return Offset.Zero
-            }
+            if (holds > 0 || (!userInput && ignoreLeftoverFling)) return Offset.Zero
             val deltaY = resolveMiniPlayerScrollDelta(
                 consumedX = consumed.x,
                 consumedY = consumed.y,
@@ -256,8 +256,14 @@ internal class MiniPlayerScrollVisibilityState(
             return Offset.Zero
         }
 
+        // 恢复卡片以后松手产生的惯性才属于眼前这一页，之前剩下的来自已经离开的页面
+        override suspend fun onPreFling(available: Velocity): Velocity {
+            ignoreLeftoverFling = false
+            return Velocity.Zero
+        }
+
         override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-            accumulatedDeltaPx = 0f
+            if (!ignoreLeftoverFling) accumulatedDeltaPx = 0f
             return Velocity.Zero
         }
     }
@@ -279,13 +285,17 @@ internal class MiniPlayerScrollVisibilityState(
         if (collapsed) step(deltaY)
     }
 
+    fun hold(on: Boolean) {
+        holds = (holds + if (on) 1 else -1).coerceAtLeast(0)
+    }
+
     fun suppressNextPostScroll() {
         suppressNextPostScrollEvent = true
     }
 
     fun reveal() {
         accumulatedDeltaPx = 0f
-        ignoreSideEffectUntilUserInput = true
+        ignoreLeftoverFling = true
         if (collapsed) {
             collapsed = false
         }

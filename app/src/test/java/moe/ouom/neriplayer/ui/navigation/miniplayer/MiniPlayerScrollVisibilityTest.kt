@@ -263,7 +263,7 @@ class MiniPlayerScrollVisibilityTest {
     }
 
     @Test
-    fun revealIgnoresLingeringSideEffectFlingUntilNextUserInput() {
+    fun revealIgnoresLingeringSideEffectFlingUntilNextUserFling() = runTest {
         val state = MiniPlayerScrollVisibilityState(
             collapseThresholdPx = { 30f },
             expandThresholdPx = { 15f },
@@ -287,12 +287,22 @@ class MiniPlayerScrollVisibilityTest {
         )
         assertFalse(state.collapsed)
 
-        // 用户在新页面主动触摸滑动后恢复正常响应
+        // 手指还按在新页面上时，旧页面的惯性仍可能没停，也不能算进来
         state.nestedScrollConnection.onPostScroll(
             consumed = Offset(0f, -15f),
             available = Offset.Zero,
             source = NestedScrollSource.UserInput
         )
+        state.nestedScrollConnection.onPostScroll(
+            consumed = Offset(0f, -60f),
+            available = Offset.Zero,
+            source = NestedScrollSource.SideEffect
+        )
+        assertFalse(state.collapsed)
+        state.nestedScrollConnection.onPostFling(Velocity.Zero, Velocity.Zero)
+
+        // 用户在新页面松手后，自己的惯性恢复正常响应，累计量不受旧页面影响
+        state.nestedScrollConnection.onPreFling(Velocity(0f, -900f))
         state.nestedScrollConnection.onPostScroll(
             consumed = Offset(0f, -20f),
             available = Offset.Zero,
@@ -323,6 +333,30 @@ class MiniPlayerScrollVisibilityTest {
             available = Offset.Zero,
             source = NestedScrollSource.UserInput
         )
+        assertTrue(state.collapsed)
+    }
+
+    @Test
+    fun scrollingToAPositionByItselfDoesNotCollapse() {
+        val state = MiniPlayerScrollVisibilityState(
+            collapseThresholdPx = { 30f },
+            expandThresholdPx = { 15f },
+            isActive = { true }
+        )
+        val scrollDown = {
+            state.nestedScrollConnection.onPostScroll(
+                consumed = Offset(0f, -60f),
+                available = Offset.Zero,
+                source = NestedScrollSource.UserInput
+            )
+        }
+
+        state.hold(true)
+        scrollDown()
+        assertFalse(state.collapsed)
+
+        state.hold(false)
+        scrollDown()
         assertTrue(state.collapsed)
     }
 }

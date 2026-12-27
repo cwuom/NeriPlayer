@@ -49,6 +49,7 @@ import moe.ouom.neriplayer.ui.component.common.rememberTabReorderState
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.mod.account.ModAccountRow
 import moe.ouom.neriplayer.ui.screen.mod.account.ModSourceFace
 import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginDialog
@@ -194,6 +195,7 @@ private fun ColumnScope.ModSourceContent(
     request: (ModSourceEntry) -> ModBrowseRequest?
 ) {
     val wanted = request(selected)
+    MiniPlayerRevealOnPageChange { wanted }
     // 登录或退出后，原来的歌单和推荐都不再属于这个账号，更新模组后也要重新取
     LaunchedEffect(wanted, selected.owner) {
         val changed = vm.state.value.request != null && vm.state.value.request != wanted

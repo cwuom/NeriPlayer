@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.navigation
 
 import moe.ouom.neriplayer.ui.component.focus.FloatingBarFocus
+import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollHold
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -276,7 +277,8 @@ internal fun AppNavigationScaffold(
                 LocalAppDragBounds provides dragBounds,
                 LocalMiniPlayerScrollReveal provides (scrollVisibility::reveal).takeIf { autoHideOnScroll },
                 LocalMiniPlayerScrollSceneSuppressor provides
-                    (scrollVisibility::suppressNextPostScroll).takeIf { autoHideOnScroll }
+                    (scrollVisibility::suppressNextPostScroll).takeIf { autoHideOnScroll },
+                LocalMiniPlayerScrollHold provides (scrollVisibility::hold).takeIf { autoHideOnScroll }
             ) {
                 AppAdaptiveNavigationContent(
                     useNavigationRail = useNavigationRail,

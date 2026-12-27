@@ -129,6 +129,7 @@ import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistSongDeleteResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -1068,6 +1069,7 @@ fun LocalPlaylistDetailScreen(
                 }
             }
 
+            MiniPlayerRevealOnPageChange { showNeteaseSyncPreview }
             if (showNeteaseSyncPreview) {
                 LocalScanPreviewScreen(
                     isScanning = false,
