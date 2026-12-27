@@ -248,7 +248,7 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         if let known = session.decoder { return known }
         let made = try SongDecoder(session.song.source, rate: session.rate) { [weak self] in
             guard let self, self.waits else { return true }
-            return self.isStale(self.patience ?? turn)
+            return self.isStale(self.patience ?? turn) || self.checking.map { $0.feed.turn != $0.turn } == true
         }
         session.decoder = made
         return made
@@ -256,6 +256,8 @@ nonisolated final class VocalWorker: @unchecked Sendable {
 
     /// 解码器打开一次用很久，等下载时要看的是现在这一轮
     private var patience: Int?
+    /// 正在核对的是第几次换地方以后的。又换了的话，不用再等原来那里下载
+    private var checking: (feed: VocalFeed, turn: Int)?
     /// 给下一首开头时不等下载，否则正在放的这首会断供
     private var waits = true
 
@@ -340,9 +342,11 @@ nonisolated final class VocalWorker: @unchecked Sendable {
     private func align(_ session: Session, turn: Int) throws {
         guard let probe = session.song.feed.takeProbe() else { return }
         patience = turn
+        checking = (session.song.feed, probe.turn)
+        defer { checking = nil }
         // 整首都用存下的结果时还没打开过解码器，照样要比
         let decoder = try decoder(session, turn: turn), feed = session.song.feed
-        guard Self.isLoud(probe.samples) else { return feed.settle(.quiet) }
+        guard Self.isLoud(probe.samples) else { return feed.settle(.quiet, turn: probe.turn) }
         // 先在附近找。长短不一的 MP3 跳转以后能差出大半秒，附近没有再找远一点
         for reach in [2205, 2 * session.rate] {
             let count = VocalFeed.probeFrames + 2 * reach
@@ -350,10 +354,10 @@ nonisolated final class VocalWorker: @unchecked Sendable {
             _ = try stereo.withUnsafeMutableBufferPointer { try decoder.read(from: probe.frame - Int64(reach), count: count, into: $0.baseAddress!) }
             guard let place = Self.offset(of: probe.samples, in: (0..<count).map { stereo[2 * $0] }) else { continue }
             if place != reach { Self.log.notice("player and decoder differ by \(place - reach) frames") }
-            return feed.settle(.shift(Int64(place - reach)))
+            return feed.settle(.shift(Int64(place - reach)), turn: probe.turn)
         }
         Self.log.error("player and decoder do not match at frame \(probe.frame)")
-        feed.settle(.lost)
+        feed.settle(.lost, turn: probe.turn)
     }
 
     private static func isLoud(_ samples: [Float]) -> Bool {

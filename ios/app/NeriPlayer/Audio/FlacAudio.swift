@@ -50,7 +50,13 @@ nonisolated final class FlacAudio {
     /// 第一帧的开头最多这么长：四个字节的格式、帧号、采样数、采样率和校验
     private static let longestMark = 10
 
+    /// 长度是服务器报的，不能全信。比这还大的不会是一首歌，而且下面算位置时会越界
+    private static let largestFile: Int64 = 1 << 40
+    /// 一共有多少帧是文件里写的，也不能全信：每帧都要记一个位置，乱写的能把内存占满。这么多已经够放二十几个小时
+    private static let mostBlocks = 1 << 20
+
     static func read(_ head: Data, fileLength: Int64) -> Reading {
+        guard fileLength < largestFile else { return .unsupported }
         let head = Data(head)
         guard head.count >= 4 else { return fileLength < 4 ? .unsupported : .needs(4) }
         guard head.starts(with: Data("fLaC".utf8)) else { return .unsupported }
@@ -87,7 +93,8 @@ nonisolated final class FlacAudio {
         guard blockFrames >= 16, smallest == blockFrames, sampleCount > 0, sampleRate > 0, channels <= 2, bits == 16 || bits == 24 else { return nil }
         let count = (sampleCount + blockFrames - 1) / blockFrames
         longest = Int64(blockFrames * channels * bits / 8 + 64)
-        guard start < fileLength, let decoder = Decoder(about.prefix(34), rate: sampleRate, channels: channels, bits: bits, blockFrames: blockFrames) else { return nil }
+        // 一帧再短也有十个字节，装不下那么多的话总长是乱写的，照着放后面全是静音
+        guard count <= Self.mostBlocks, start < fileLength, Int64(count) * 10 <= fileLength - start, let decoder = Decoder(about.prefix(34), rate: sampleRate, channels: channels, bits: bits, blockFrames: blockFrames) else { return nil }
         self.decoder = decoder
         places = [Int64](repeating: -1, count: count + 1)
         for point in points where point.sample % UInt64(blockFrames) == 0 && point.sample / UInt64(blockFrames) < count && point.offset < UInt64(fileLength - start) {

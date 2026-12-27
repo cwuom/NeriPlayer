@@ -377,7 +377,7 @@ final class QueueEngine {
 
     private var lacksVocals: Bool {
         guard usesVocals, waitsForVocals, let current, !current.isLive else { return false }
-        return !current.feed.covers(positionMs, seconds: 1)
+        return current.feed.lacks(positionMs, seconds: 1)
     }
 
     /// 人声还没好就先不出声，免得开头漏一句原唱。最多等两秒半，再久就先放原声

@@ -116,6 +116,9 @@ struct VocalMixTests {
         defer { withExtendedLifetime(scratch) {} }
         // 只算好了第一段，后面的照原样放
         let vocals = try store(in: folder, through: 0)
+        let feed = VocalFeed(target: VocalTarget())
+        feed.attach(vocals)
+        #expect(!feed.lacks(0, seconds: 1) && feed.lacks(10_000, seconds: 1))
         let out = try await render(.init(enabled: true, vocal: 0, accompaniment: 1), vocals: vocals, song: song(in: folder))
         let solo = 2 * Self.rate
         #expect(error([Array(out[0].prefix(solo)), Array(out[1].prefix(solo))]) { Self.music($0, $1) } < -60)
@@ -131,16 +134,43 @@ struct VocalMixTests {
         target.set(.init(enabled: true, vocal: 0, accompaniment: 1))
         let feed = VocalFeed(target: target)
         feed.attach(vocals)
-        #expect(feed.covers(0, seconds: 1))
-        feed.settle(.lost)
-        #expect(feed.isLostNow && !feed.covers(0, seconds: 1))
+        #expect(feed.covers(0, seconds: 1) && !feed.lacks(0, seconds: 1))
+        feed.settle(.lost, turn: feed.turn)
+        // 已经知道对不上了，等多久也没用
+        #expect(feed.isLostNow && !feed.covers(0, seconds: 1) && !feed.lacks(0, seconds: 1))
         let out = try await render(feed: feed, song: song(in: folder))
         #expect(error(out) { Self.vocal($0, $1) + Self.music($0, $1) } < -80)
+        let old = try #require(feed.takeProbe())
         feed.pin(3_000)
         #expect(feed.covers(3_000, seconds: 1))
-        feed.settle(.lost)
-        feed.settle(.shift(12))
+        // 跳走以前取的那一段，这时才核对完
+        feed.settle(.lost, turn: old.turn)
+        #expect(!feed.isLostNow && feed.needsProbe)
+        #expect(feed.takeProbe() == nil, "不能再拿原来那里的去核对，边下边放时要等很久")
+        // 新的地方已经取好了一段，原来那里的才核对完，不能把新的丢掉
+        _ = try await render(feed: feed, song: song(in: folder))
+        let new = try #require(feed.takeProbe())
+        feed.settle(.lost, turn: old.turn)
+        #expect(!feed.isLostNow && feed.takeProbe()?.turn == new.turn)
+        feed.settle(.lost, turn: feed.turn)
+        feed.settle(.shift(12), turn: feed.turn)
         #expect(!feed.isLostNow)
+    }
+
+    /// 关掉伴奏再打开是重新开始，之前对不上的次数不算进来
+    @Test func openingAgainStartsTheCountOver() async throws {
+        let scratch = Scratch(), folder = scratch.folder
+        defer { withExtendedLifetime(scratch) {} }
+        let vocals = try store(in: folder), target = VocalTarget()
+        target.set(.init(enabled: true, vocal: 0, accompaniment: 1))
+        let feed = VocalFeed(target: target)
+        feed.attach(vocals)
+        for _ in 0..<3 { feed.settle(.lost, turn: feed.turn) }
+        feed.attach(vocals)
+        _ = try await render(feed: feed, song: song(in: folder))
+        let probe = try #require(feed.takeProbe())
+        feed.settle(.lost, turn: probe.turn)
+        #expect(feed.needsProbe, "第一次对不上还要再试")
     }
 
     /// 长短不一的 MP3 跳转以后能差出大半秒，也要找得回来

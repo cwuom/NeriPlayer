@@ -157,7 +157,7 @@ struct FlacAudioTests {
 
     @Test func leavesOtherFilesAlone() throws {
         let (data, _) = try song()
-        func isRefused(_ data: Data) -> Bool { if case .unsupported = FlacAudio.read(data, fileLength: Int64(data.count)) { true } else { false } }
+        func isRefused(_ data: Data, length: Int64? = nil) -> Bool { if case .unsupported = FlacAudio.read(data, fileLength: length ?? Int64(data.count)) { true } else { false } }
         #expect(isRefused(Data("RIFF".utf8) + data))
         var variable = data
         // 每帧长短不一的
@@ -169,6 +169,14 @@ struct FlacAudioTests {
         #expect(counted[first + 1] == 0xF8)
         counted[first + 1] = 0xF9
         #expect(isRefused(counted))
+        // 服务器报的长度和文件里写的总采样数都可能是乱来的，照着算会越界或者占满内存
+        #expect(isRefused(data, length: .max - 10))
+        var endless = data
+        endless.replaceSubrange(21..<26, with: [data[21] | 0x0F, 0xFF, 0xFF, 0xFF, 0xFF])
+        #expect(isRefused(endless))
+        // 没那么离谱，但这么多帧文件里装不下
+        endless.replaceSubrange(21..<26, with: [data[21] & 0xF0, 0x80, 0, 0, 0])
+        #expect(!isRefused(endless, length: 1 << 30) && isRefused(endless, length: 1 << 20))
         for _ in 0..<3_000 {
             var broken = data.prefix(20_000)
             for _ in 0..<3 { broken[Int.random(in: 0..<200)] = .random(in: 0...255) }
