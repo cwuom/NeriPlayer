@@ -58,7 +58,8 @@ State, and the behavior that only concerns that state, lives in owner classes: t
 | `customMetadata` / `localAssets` | `SongCustomMetadata` / `LocalSongAssetWriter` | Manual metadata edits, and local tag, artwork, and lyric embedding |
 | `lyricPersistence` | `SongLyricPersistence` | Lyric and translation edits, sidecar writes, and committed lyric overrides |
 | `heartbeat` / `seek` | `PlaybackHeartbeat` / `PlaybackSeek` | Heartbeat mode and queue refill, seeking, and output synchronization |
-| `listenTogetherStreams` / `networkResume` | `ListenTogetherStreams` / `PlaybackNetworkResume` | Listen Together shared and fallback streams, network recovery, and automatic resume |
+| `listenTogetherStreams` | `ListenTogetherStreams` | Listen Together shared and fallback streams |
+| `sourceHold` | `PlaybackSourceHold` (`hold`) | `PlaybackNetworkResume` tries to resume when connectivity returns. `PlaybackStorageHold` tries to resume once the SD card or USB drive is remounted and the file is readable. |
 | `serviceRestart` / `outputSettings` | `PlaybackServiceRestart` / `OutputSettingsObservers` | Save the playback checkpoint and intent before service restart, and observe output and USB settings |
 | `serverRecovery` / `dlnaPlayback` | `ServerPlaybackRecovery` / `DlnaPlaybackBridge` | Retry position after a server source failure, DLNA handoff, and cached media reads |
 
