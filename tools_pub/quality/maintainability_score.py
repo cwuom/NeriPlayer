@@ -177,7 +177,7 @@ def line_count(text):
 
 def load_sources(root):
     texts = {relative: path.read_text(encoding="utf-8") for relative, path in god_objects.source_files(root)}
-    return texts, {relative: mask(text) for relative, text in texts.items()}
+    return texts, {relative: mask(text, keep_template_code=True) for relative, text in texts.items()}
 
 
 def watched_files(root):
@@ -197,7 +197,7 @@ def measure(root, limits, loaded=None):
     objects = god_objects.load_config(root)
     size_limits, exempt = function_length.load_config(root)
     watched = watched_files(root)
-    code = {path: code_metrics.code(masked) for path, masked in sources.items()}
+    code = {path: code_metrics.code(masked, texts[path]) for path, masked in sources.items()}
     copied = code_metrics.copied(code, limits["copiedLines"])
     signals = Signals(
         godObjectCoupling=sum(
@@ -227,30 +227,28 @@ def measure(root, limits, loaded=None):
             tally.singletonsWithoutState += not state
             if state:
                 offenders["state"].append((state, f"{path}: {match['name']}"))
-        lists = [(f"{path}:{line}: {name}", count) for name, line, count in code_metrics.constructors(masked)]
         for function in code_metrics.functions(masked):
             place = f"{path}:{function.line}: {function.name}"
-            lists.append((place, function.parameters))
             if not function.composable:
-                tally.logicLines += function.lines
-                tally.checkedLogicLines += function.lines if watched(path) else 0
+                tally.logicLines += function.ownLines
+                tally.checkedLogicLines += function.ownLines if watched(path) else 0
             if function_length.exempted(path, function.key, exempt):
                 continue
-            tally.functionLines += function.lines
+            tally.functionLines += function.ownLines
             if function.lines <= size_limits["composable" if function.composable else "default"]:
-                tally.functionLinesWithinSize += function.lines
+                tally.functionLinesWithinSize += function.ownLines
             else:
                 offenders["size"].append((function.lines, place))
             if function.complexity <= limits["functionComplexity"]:
-                tally.functionLinesWithinComplexity += function.lines
+                tally.functionLinesWithinComplexity += function.ownLines
             else:
                 offenders["complexity"].append((function.complexity, place))
-        for place, count in lists:
+        for name, line, count in code_metrics.parameter_lists(masked):
             tally.parameters += count
             if count <= limits["parameters"]:
                 tally.parametersInShortLists += count
             else:
-                offenders["parameters"].append((count, place))
+                offenders["parameters"].append((count, f"{path}:{line}: {name}"))
     return signals
 
 
@@ -316,6 +314,7 @@ def load_config(root):
                        and isinstance(entry["floor"], numbers) and entry["floor"] >= 0
                        for entry in dimensions.values())
             or not positive(config.get("limits"), LIMITS)
+            or not isinstance(config["limits"]["copiedLines"], int)
             or not isinstance(reference, dict) or set(reference) != set(REFERENCES)
             or not all(isinstance(value, int) and value >= 0 for value in reference.values())
             or not all(isinstance(config.get(key), numbers) and config[key] >= 0 for key in ("target", "tolerance"))):

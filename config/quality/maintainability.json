@@ -12,27 +12,27 @@
   "dimensions": {
     "size": {
       "weight": 20,
-      "floor": 92.45
+      "floor": 92.59
     },
     "complexity": {
       "weight": 20,
-      "floor": 88.99
+      "floor": 89.16
     },
     "coupling": {
       "weight": 25,
-      "floor": 94.77
+      "floor": 94.82
     },
     "duplication": {
       "weight": 10,
-      "floor": 76.53
+      "floor": 77.82
     },
     "testability": {
       "weight": 15,
-      "floor": 48.44
+      "floor": 48.48
     },
     "safety": {
       "weight": 10,
-      "floor": 77.74
+      "floor": 79.77
     }
   },
   "reference": {

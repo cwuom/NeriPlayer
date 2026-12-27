@@ -230,19 +230,25 @@ def skip_balanced(masked, index, opening, closing):
     return index
 
 
-def split_top_level(text):
-    parts, depth, current = [], 0, []
+def outside_brackets(text):
+    """Yield (index, character) of what no bracket surrounds. A `<` after a space compares two values."""
+    around = []
     for index, character in enumerate(text):
-        if character in "(<[{":
-            depth += 1
-        elif character in ")]}" or character == ">" and text[index - 1:index] != "-":
-            depth -= 1
-        if character == "," and depth == 0:
-            parts.append("".join(current))
-            current = []
-        else:
-            current.append(character)
-    parts.append("".join(current))
+        before = text[index - 1:index]
+        if character in "([{" or character == "<" and not before.isspace():
+            around.append(character)
+        elif character in ")]}":
+            while around and around.pop() == "<":
+                pass
+        elif character == ">" and before != "-" and around[-1:] == ["<"]:
+            around.pop()
+        elif not around:
+            yield index, character
+
+
+def split_top_level(text):
+    commas = [index for index, character in outside_brackets(text) if character == ","]
+    parts = [text[start:end] for start, end in zip([0, *(index + 1 for index in commas)], [*commas, len(text)])]
     return [part for part in parts if part.strip()]
 
 
@@ -256,15 +262,11 @@ def parameter_types(text):
     for parameter in split_top_level(text):
         parameter = re.sub(ANNOTATION, " ", parameter)
         parameter = re.sub(r'\b(?:vararg|noinline|crossinline|val|var)\b', " ", parameter)
-        depth, colon, default = 0, None, len(parameter)
-        for index, character in enumerate(parameter):
-            if character in "(<[{":
-                depth += 1
-            elif character in ")]}" or character == ">" and parameter[index - 1:index] != "-":
-                depth -= 1
-            elif depth == 0 and character == ":" and colon is None:
+        colon, default = None, len(parameter)
+        for index, character in outside_brackets(parameter):
+            if character == ":" and colon is None:
                 colon = index
-            elif depth == 0 and character == "=" and colon is not None:
+            elif character == "=" and colon is not None:
                 default = index
                 break
         types.append(normalize_type(parameter[colon + 1:default] if colon is not None else parameter))
@@ -282,8 +284,8 @@ def is_composable(masked, start):
     return bool(COMPOSABLE.search(prefix))
 
 
-def declaration(masked, start, pairs):
-    """Parse `fun` at start; return (receiver, name, parameter types, body start, body end) or None."""
+def header(masked, start):
+    """Parse `fun` at start; return (receiver, name, start and end of its parameter list) or None."""
     index = start + 3
     while index < len(masked) and masked[index].isspace():
         index += 1
@@ -318,8 +320,16 @@ def declaration(masked, start, pairs):
     receiver, _, name = qualified.rpartition(".")
     if not name or not IDENTIFIER.fullmatch(name):
         return None
-    close_paren = skip_balanced(masked, open_paren, "(", ")")
-    kind, body = find_body(masked, close_paren, expression=True)
+    return receiver, name, open_paren + 1, skip_balanced(masked, open_paren, "(", ")") - 1
+
+
+def declaration(masked, start, pairs):
+    """Parse `fun` at start; return (name, signature, body start, body end), or None without a body."""
+    found = header(masked, start)
+    if found is None:
+        return None
+    receiver, name, first, last = found
+    kind, body = find_body(masked, last + 1, expression=True)
     if kind == "block":
         end = pairs.get(body)
         if end is None:
@@ -328,7 +338,7 @@ def declaration(masked, start, pairs):
         end = expression_end(masked, body + 1)
     else:
         return None
-    signature = f"{receiver + '.' if receiver else ''}{name}({parameter_types(masked[open_paren + 1:close_paren - 1])})"
+    signature = f"{receiver + '.' if receiver else ''}{name}({parameter_types(masked[first:last])})"
     return name, signature, body, end
 
 

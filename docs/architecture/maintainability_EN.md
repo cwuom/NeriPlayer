@@ -54,14 +54,14 @@ Scores when the six dimensions were introduced on 27 December 2026:
 
 | Total | size | complexity | coupling | duplication | testability | safety |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 82.67 | 92.45 | 88.99 | 94.77 | 76.53 | 48.44 | 77.74 |
+| 83.09 | 92.59 | 89.16 | 94.82 | 77.82 | 48.48 | 79.77 |
 
 The same code scored 94.56 before. The old score only looked at god objects, reaching into internals, file and function length and test reflection. The first two were almost done, so improving the code hardly moved it. The new one shows what is really left:
 
 - **Testability** is lowest. Only 19% of the logic outside Composables is under the CRAP gate, and 1% in `:download:runtime`. Once a file has its tests, add it to the `crap-scope` of its module.
-- **Complexity** sits in a few functions: 426 exceed 15 and hold 11% of the function code lines, led by `fetchPlayerAudioViaPlayerApi` (167) and `NowPlayingScreen` (161).
-- **Duplication** is 1.2%, mostly in the two QR login pages, the download artifact coordinator and the statistics snapshot entities.
-- **Long parameter lists**: 290 functions and constructors take more than 10, mostly to hand a large set of UI state down one by one.
+- **Complexity** sits in a few functions: 428 exceed 15 and hold 11% of the function code lines, led by `fetchPlayerAudioViaPlayerApi` (167) and `NowPlayingScreen` (161).
+- **Duplication** is 1.1%, mostly in the two QR login pages, the download artifact coordinator and the statistics snapshot entities.
+- **Long parameter lists**: 291 functions and constructors take more than 10, mostly to hand a large set of UI state down one by one.
 
 ## Progress under the old score
 

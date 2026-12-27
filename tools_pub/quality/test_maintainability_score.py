@@ -328,6 +328,7 @@ class CheckTest(unittest.TestCase):
 
     def test_rejects_incomplete_config(self):
         broken = [{"target": 90, "floor": 0}, config(limits={"fileLines": 1000}), config(reference={}),
+                  config(limits={**config()["limits"], "copiedLines": 12.0}),
                   config(dimensions={"size": {"weight": 1, "floor": 0}}), config(tolerance=-1),
                   config(dimensions={name: {"weight": 0, "floor": 0} for name in MEASURES})]
         for settings in broken:

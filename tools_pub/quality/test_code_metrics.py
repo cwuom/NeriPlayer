@@ -6,7 +6,15 @@ from function_length import mask
 
 
 def measured(source):
-    return {function.name: function for function in code_metrics.functions(mask(textwrap.dedent(source)))}
+    return {function.name: function for function in code_metrics.functions(masked(source))}
+
+
+def masked(source):
+    return mask(textwrap.dedent(source), keep_template_code=True)
+
+
+def parameters(source):
+    return {name: count for name, _, count in code_metrics.parameter_lists(masked(source))}
 
 
 def complexity(body):
@@ -74,6 +82,11 @@ class ComplexityTest(unittest.TestCase):
         self.assertEqual(3, complexity("return a && b || c && d\n"))
         self.assertEqual(2, complexity("val first = a && b\nval second = c && d\n"))
         self.assertEqual(2, complexity("run(a && b, c && d)\n"))
+        self.assertEqual(1, complexity("return a &&\n    b(\n        1\n    )\n    && c\n"))
+
+    def test_logical_operators_of_separate_expressions_cost_one_each(self):
+        self.assertEqual(3, complexity("check(a || b)\ncheck(c || d)\ncheck(e || f)\n"))
+        self.assertEqual(3, complexity("return when (kind) {\n    1 -> a || b\n    else -> c || d\n}\n"))
 
     def test_comments_strings_and_names_do_not_count(self):
         self.assertEqual(0, complexity('''\
@@ -81,6 +94,7 @@ class ComplexityTest(unittest.TestCase):
             log("if (a) && ${other}")
             notifyIf(ready.whenDone)
         '''))
+        self.assertEqual(2, complexity('log("if ${if (a) 1 else 2}")\n'), "code in a template runs like any other")
 
     def test_named_inner_functions_are_measured_on_their_own(self):
         found = measured('''\
@@ -92,6 +106,8 @@ class ComplexityTest(unittest.TestCase):
             }
         ''')
         self.assertEqual((1, 1), (found["outer"].complexity, found["inner"].complexity))
+        self.assertEqual((6, 3), (found["outer"].lines, found["outer"].ownLines))
+        self.assertEqual((3, 3), (found["inner"].lines, found["inner"].ownLines))
 
     def test_lambdas_belong_to_their_function(self):
         self.assertEqual(1, complexity("items.forEach { if (it.ready) run(it) }\n"))
@@ -99,14 +115,27 @@ class ComplexityTest(unittest.TestCase):
 
 class ParameterTest(unittest.TestCase):
     def test_counts_parameters_with_generics_lambdas_and_receivers(self):
-        found = measured('''\
+        found = parameters('''\
             fun Map<String, Int>.first(a: Map<String, Int>, b: (Int, Int) -> Unit = { x, y -> run(x, y) }) = Unit
             fun ((Int) -> Unit).second() = Unit
         ''')
-        self.assertEqual((2, 0), (found["first"].parameters, found["second"].parameters))
+        self.assertEqual({"first": 2, "second": 0}, found)
+
+    def test_a_comparison_in_a_default_value_does_not_hide_the_parameters_after_it(self):
+        self.assertEqual({"show": 4}, parameters("fun show(a: Int, b: Boolean = a > 0, c: Boolean = a < 0, d: List<Int>) = Unit\n"))
+
+    def test_functions_without_a_body_and_secondary_constructors_count(self):
+        self.assertEqual({"find": 3, "Store": 1, "constructor": 2}, parameters('''\
+            interface Dao {
+                fun find(id: Long, name: String, limit: Int): Int
+            }
+            class Store internal constructor(private val dao: Dao) {
+                constructor(dao: Dao, name: String) : this(dao)
+            }
+        '''))
 
     def test_constructors_of_data_carriers_do_not_count(self):
-        source = mask(textwrap.dedent('''\
+        source = masked('''\
             data class Song(val id: Long, val name: String)
             enum class Kind(val key: String) { A("a") }
             internal class Owner<T : Any> @Inject internal constructor(
@@ -115,8 +144,8 @@ class ParameterTest(unittest.TestCase):
             ) : Base(store)
             class Empty
             class Plain : Base(1, 2, 3)
-        '''))
-        self.assertEqual([("Owner", 3, 2)], code_metrics.constructors(source))
+        ''')
+        self.assertEqual([("Owner", 3, 2)], code_metrics.parameter_lists(source))
 
 
 class RiskTest(unittest.TestCase):
@@ -139,6 +168,18 @@ class RiskTest(unittest.TestCase):
         self.assertEqual({"forcedNonNull": 1, "silentCatch": 1, "suppressedWarning": 1, "globalVariable": 2,
                           "blockedThread": 2, "unscopedCoroutine": 1}, found)
 
+    def test_imports_and_return_labels_are_not_calls(self):
+        found = code_metrics.risks(masked('''\
+            import kotlinx.coroutines.GlobalScope
+            import kotlinx.coroutines.runBlocking
+            fun load() = runBlocking {
+                if (done) return@runBlocking 1
+                runBlocking(IO) { 2 }
+            }
+            fun more() = runBlocking<Int> { launch(GlobalScope) }
+        '''))
+        self.assertEqual((3, 1), (found["blockedThread"], found["unscopedCoroutine"]))
+
     def test_a_catch_that_explains_itself_only_in_a_comment_is_still_silent(self):
         self.assertEqual(1, code_metrics.risks(mask("try { run() } catch (_: Exception) { /* fine */ }"))["silentCatch"])
 
@@ -147,7 +188,7 @@ class CopyTest(unittest.TestCase):
     BLOCK = "".join(f"    step{index}(value)\n" for index in range(4))
 
     def copied(self, window=4, **sources):
-        return code_metrics.copied({name: code_metrics.code(mask(text)) for name, text in sources.items()}, window)
+        return code_metrics.copied({name: code_metrics.code(masked(text), text) for name, text in sources.items()}, window)
 
     def test_finds_equal_blocks_whatever_their_spacing_and_comments(self):
         first = "fun a() {\n" + self.BLOCK + "}\n"
@@ -161,6 +202,11 @@ class CopyTest(unittest.TestCase):
         self.assertEqual({}, self.copied(window=5, one=self.BLOCK, two=self.BLOCK))
         same = "package a\nimport b.C\nimport b.D\nimport b.E\n}\n)\n}\n)\n"
         self.assertEqual({}, self.copied(one=same, two=same))
+
+    def test_tables_with_different_contents_are_not_copies(self):
+        first = "".join(f"    'a' to '{letter}',\n" for letter in "bcde")
+        self.assertEqual({}, self.copied(one=first, two=first.replace("'a'", "'z'")))
+        self.assertEqual({"one": {1, 2, 3, 4}, "two": {1, 2, 3, 4}}, self.copied(one=first, two=first))
 
 
 if __name__ == "__main__":
