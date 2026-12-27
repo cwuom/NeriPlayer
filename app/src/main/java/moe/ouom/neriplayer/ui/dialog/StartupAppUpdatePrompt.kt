@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.core.update.candidate
 import moe.ouom.neriplayer.core.update.endsOffer
 import moe.ouom.neriplayer.core.update.isBlockedFromGitHub
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
+import moe.ouom.neriplayer.ui.car.drive.LocalCarDriveMode
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
@@ -52,6 +53,10 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.util.saveSafely
 import moe.ouom.neriplayer.util.platform.tryLaunch
 import moe.ouom.neriplayer.util.platform.tryStartActivity
+
+@Composable
+internal fun appUpdatePresentationAllowed(isResumed: Boolean): Boolean =
+    isResumed && LocalCarDriveMode.current?.active != true
 
 /**
  * 启动时的正式版更新提醒。只有开启更新检测、选择正式版通道且未跳过该版本时才会出现；
@@ -99,8 +104,9 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
         onUnavailable = manager::onConfirmationUnavailable
     )
 
+    // 保留检查结果和安装回调，退出驾驶模式后再显示
+    if (!canShowDialog || !appUpdatePresentationAllowed(isResumed)) return
     if (offeringProxy && !proxyOfferEnded) {
-        if (!canShowDialog || !isResumed) return
         LaunchedEffect(manager) { saveSafely { manager.onProxyOfferShown() } }
         GitHubProxyConsentDialog(
             address = proxyAddress,
@@ -125,7 +131,7 @@ internal fun StartupAppUpdatePrompt(canShowDialog: Boolean) {
 
     val candidate = offer?.let { found ?: it } ?: return
     // 安装交给系统确认页后弹窗功成身退
-    if (offerEnded || dismissed || !canShowDialog || !isResumed || state is AppUpdateState.Installing) return
+    if (offerEnded || dismissed || state is AppUpdateState.Installing) return
     AppUpdatePromptDialog(
         candidate = candidate,
         state = state,
@@ -159,9 +165,13 @@ internal fun AppUpdateConfirmationEffect(
             onApkResult(it.resultCode == Activity.RESULT_OK)
         }
     } else null
-    LaunchedEffect(confirmation, isResumed) {
+    val allowed = appUpdatePresentationAllowed(isResumed)
+    val drive = LocalCarDriveMode.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(confirmation, allowed, drive, lifecycle) {
         val intent = confirmation ?: return@LaunchedEffect
-        if (!isResumed) return@LaunchedEffect
+        // 消费后无法放回，启动前再确认这一帧里没有进入驾驶模式或退到后台
+        if (!allowed || drive?.active == true || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
         val launched = when (onConsumed(intent)) {
             AppUpdateConfirmation.Session -> host.tryStartActivity(intent)
             AppUpdateConfirmation.Apk -> openApk?.tryLaunch(intent) == true

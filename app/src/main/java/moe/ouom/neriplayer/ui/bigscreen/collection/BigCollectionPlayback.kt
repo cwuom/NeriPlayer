@@ -1,0 +1,87 @@
+package moe.ouom.neriplayer.ui.bigscreen.collection
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.delay
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.ui.bigscreen.component.BigPaging
+import moe.ouom.neriplayer.ui.bigscreen.component.rememberBigPaging
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
+
+private const val MorePagesMillis = 8_000L
+
+internal enum class CollectionStart { Loading, Ready, Failed }
+
+/** 后面的页取不到或等得太久时，先放已经取到的歌 */
+internal fun collectionStartOf(content: BigCollectionContent, morePages: Boolean, late: Boolean): CollectionStart = when {
+    content.songs.isEmpty() -> if (content.loading || morePages) CollectionStart.Loading else CollectionStart.Failed
+    late -> CollectionStart.Ready
+    morePages || content.loading && content.songs.size < content.total -> CollectionStart.Loading
+    else -> CollectionStart.Ready
+}
+
+@Composable
+internal fun rememberCollectionStart(
+    request: Any,
+    source: BigCollectionSource,
+    paging: BigPaging = rememberBigPaging(request, source.content.songs.size, source.more) { true }
+): CollectionStart {
+    // 取后面的页时，有的平台说整个歌单还在加载，所以只看有没有歌
+    val arrived = source.content.songs.isNotEmpty()
+    var late by remember(request, arrived) { mutableStateOf(false) }
+    LaunchedEffect(request, arrived) {
+        if (!arrived) return@LaunchedEffect
+        delay(MorePagesMillis)
+        late = true
+    }
+    return collectionStartOf(source.content, morePages = source.more.available && !paging.waiting, late)
+}
+
+internal class BigCollectionPlayback(val paging: BigPaging, val playAll: (Boolean) -> Unit, val playSong: (Int) -> Unit)
+
+private class PlayRequest(val number: Int, val shuffle: Boolean)
+
+@Composable
+internal fun rememberCollectionPlayback(
+    collection: BigCollection,
+    source: BigCollectionSource,
+    screen: BigEnvironment,
+    nearEnd: () -> Boolean,
+    shuffleIndex: (IntRange) -> Int = { it.random() }
+): BigCollectionPlayback {
+    val content = source.content
+    val pending = remember(collection.key, screen) { mutableStateOf<PlayRequest?>(null) }
+    var wanted by pending
+    // 滚动和整单播放共用一次翻页，离开页面时也不会恢复之前的播放请求
+    val paging = rememberBigPaging(pending, content.songs.size, source.more) {
+        wanted?.number == screen.playRequest || nearEnd()
+    }
+    val request = wanted?.takeIf { it.number == screen.playRequest }
+    if (request != null) {
+        val start = rememberCollectionStart(request, source, paging)
+        LaunchedEffect(request, start) {
+            if (start == CollectionStart.Loading || wanted !== request || request.number != screen.playRequest) return@LaunchedEffect
+            wanted = null
+            if (start == CollectionStart.Ready) {
+                val first = if (request.shuffle) shuffleIndex(content.songs.indices) else 0
+                PlayerManager.setShuffle(request.shuffle)
+                screen.playCollection(collection, content, first, askForPart = false)
+            }
+        }
+    }
+    return BigCollectionPlayback(paging, playAll = { shuffle ->
+        if (wanted?.number != screen.playRequest || wanted?.shuffle != shuffle) {
+            wanted = PlayRequest(screen.requestPlay(), shuffle)
+            if (paging.waiting && source.more.available && !source.more.loading) {
+                paging.ask(content.songs.size, source.more.load)
+            }
+        }
+    }, playSong = { index ->
+        wanted = null
+        screen.playCollection(collection, content, index, askForPart = true)
+    })
+}

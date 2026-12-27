@@ -62,11 +62,13 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -209,6 +211,8 @@ private fun PositionCanvas(
 ) {
     val density = LocalDensity.current
     val haptic = LocalHapticFeedback.current
+    // 手势给的是屏幕位移，offset 和两侧手柄都从 Start 起算
+    val horizontalSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val accent = MaterialTheme.colorScheme.primary
     val handlePx = with(density) { HandleTouchWidth.toPx() }
     val snapPx = with(density) { CenterSnapDistance.toPx() }
@@ -266,7 +270,7 @@ private fun PositionCanvas(
                 .fillMaxWidth()
                 .background(accent.copy(alpha = if (dragging) 0.16f else 0.08f), BlockShape)
                 .border(1.5.dp, accent.copy(alpha = 0.9f), BlockShape)
-                .pointerInput(landscape) {
+                .pointerInput(landscape, horizontalSign) {
                     var rawLeft = 0f
                     var rawTop = 0f
                     detectDragGestures(
@@ -285,7 +289,7 @@ private fun PositionCanvas(
                         }
                     ) { change, amount ->
                         change.consume()
-                        rawLeft = accumulateEditorDrag(rawLeft, amount.x, latestGeometry.rangeX)
+                        rawLeft = accumulateEditorDrag(rawLeft, amount.x * horizontalSign, latestGeometry.rangeX)
                         rawTop = accumulateEditorDrag(rawTop, amount.y, latestGeometry.rangeY)
                         val move = resolveEditorMove(rawLeft, rawTop, latestGeometry, snapPx)
                         if (move.snappedToCenter && !snapped) {
@@ -308,7 +312,7 @@ private fun PositionCanvas(
                         val shift = if (fromStart) handleShift.startPx else handleShift.endPx
                         IntOffset(shift.roundToInt(), 0)
                     }
-                    .pointerInput(landscape, fromStart) {
+                    .pointerInput(landscape, fromStart, horizontalSign) {
                         var startLeft = 0f
                         var startWidth = 0f
                         var delta = 0f
@@ -323,7 +327,7 @@ private fun PositionCanvas(
                             onDragCancel = { dragging = false }
                         ) { change, amount ->
                             change.consume()
-                            delta += amount
+                            delta += amount * horizontalSign
                             val resize = resolveEditorResize(
                                 startLeftPx = startLeft,
                                 startWidthPx = startWidth,

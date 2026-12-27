@@ -121,6 +121,21 @@ internal fun resolveAudioOutputRoute(routedTypes: List<Int>, connectedTypes: Col
     ).firstOrNull { it in connected } ?: AudioOutputRoute.SPEAKER
 }
 
+/** 播放器还没启动时才推断路由，同类设备有多个时不能按连接顺序猜名字 */
+fun resolveAudioOutputForDisplay(output: AudioEffectsOutput?, devices: Array<AudioDeviceInfo>): AudioEffectsOutput {
+    if (output != null && !output.displayName.isNullOrBlank()) return output
+    val route = output?.route ?: resolveAudioOutputRoute(emptyList(), devices.map { it.mediaDeviceType })
+    if (!route.supportsDeviceProfiles) return AudioEffectsOutput(route)
+    val device = devices.singleOrNull { AudioOutputRoute.fromDeviceType(it.mediaDeviceType) == route }
+    return AudioEffectsOutput.fromProductName(route, device?.outputProductName(route))
+}
+
+private fun AudioDeviceInfo.outputProductName(route: AudioOutputRoute): String? {
+    val name = mediaProductName() ?: return null
+    if (route == AudioOutputRoute.HDMI && (name == Build.MODEL || GenericHdmiName.matches(name))) return null
+    return name
+}
+
 internal class AudioOutputRouteMonitor(
     context: Context,
     private val onRouteChanged: (AudioEffectsOutput) -> Unit
@@ -316,10 +331,6 @@ internal class AudioOutputRouteMonitor(
     private fun describeRoutedOutputs(devices: List<AudioDeviceInfo>): AudioEffectsOutput {
         val route = resolveAudioOutputRoute(devices.map { it.mediaDeviceType }, emptyList())
         val device = devices.singleOrNull() ?: return AudioEffectsOutput(route)
-        val name = device.mediaProductName()
-        if (route == AudioOutputRoute.HDMI && name != null && (name == Build.MODEL || GenericHdmiName.matches(name))) {
-            return AudioEffectsOutput(route)
-        }
-        return AudioEffectsOutput.fromProductName(route, name)
+        return AudioEffectsOutput.fromProductName(route, device.outputProductName(route))
     }
 }

@@ -23,6 +23,22 @@ import org.robolectric.annotation.Config
 
 class AudioOutputRouteMonitorTest {
     @Test
+    fun `display uses only a unique device on the routed output and tolerates detach`() {
+        val stale = device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        `when`(stale.type).thenThrow(IllegalStateException("detached"))
+        val usb = device(AudioDeviceInfo.TYPE_USB_DEVICE)
+        `when`(usb.productName).thenReturn(" DAC ")
+        val routed = AudioEffectsOutput(AudioOutputRoute.USB)
+        assertEquals(routed.copy(displayName = "DAC"), resolveAudioOutputForDisplay(null, arrayOf(stale, usb)))
+        val second = device(AudioDeviceInfo.TYPE_USB_HEADSET)
+        assertEquals(routed, resolveAudioOutputForDisplay(routed, arrayOf(usb, second)))
+        `when`(usb.productName).thenThrow(SecurityException())
+        assertEquals(routed, resolveAudioOutputForDisplay(routed, arrayOf(usb)))
+        val named = routed.copy(displayName = "Player DAC")
+        assertEquals(named, resolveAudioOutputForDisplay(named, arrayOf(usb, second)))
+    }
+
+    @Test
     fun `media stream device changes override the connected device guess`() {
         var connected = listOf(
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,

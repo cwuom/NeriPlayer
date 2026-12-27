@@ -65,6 +65,7 @@ internal class BigPaging {
         private set
 
     fun ask(count: Int, load: () -> Unit) {
+        waiting = false
         askedAt = count
         load()
     }

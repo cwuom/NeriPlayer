@@ -298,6 +298,37 @@ class PlaybackServicePresentationOwnerTest {
     }
 
     @Test
+    fun `speed changes reach widgets once and position changes stay partial`() = runTest {
+        val current = song()
+        val source = FakeSource(playback(current).copy(enginePlaying = true, playbackSpeed = 1f))
+        val full = mutableListOf<Float>()
+        val partial = mutableListOf<Float>()
+        val port = object : PlaybackServicePresentationPort by mock(PlaybackServicePresentationPort::class.java) {
+            override fun hasInstalledWidgets() = true
+            override fun widgetLabels() = ServiceWidgetLabels("NeriPlayer", "Idle", "Buffering", "Playing", "Paused", "Ready")
+            override fun publishWidget(state: PlaybackWidgetState, artwork: Bitmap?) {
+                full += state.playbackSpeed
+            }
+            override fun publishWidgetProgress(state: PlaybackWidgetState) {
+                partial += state.playbackSpeed
+            }
+        }
+        val artwork = mock(PlaybackArtworkOwner::class.java)
+        `when`(artwork.snapshotFor(current)).thenReturn(artwork(null))
+        val owner = owner(source, backgroundScope, port, artwork)
+
+        for (speed in listOf(1f, 0.5f, 2f, 1f)) {
+            source.currentPlayback = source.currentPlayback.copy(playbackSpeed = speed)
+            owner.updateWidget(false, false)
+            owner.updateWidget(false, false)
+            source.currentPlayback = source.currentPlayback.copy(playerPositionMs = source.currentPlayback.playerPositionMs + 1_000L)
+            owner.updateWidgetProgress(false)
+        }
+        assertEquals(listOf(1f, 0.5f, 2f, 1f), full)
+        assertEquals(full, partial)
+    }
+
+    @Test
     fun `widget progress switches between full and partial updates`() = runTest {
         val current = song()
         val source = FakeSource(playback(current))

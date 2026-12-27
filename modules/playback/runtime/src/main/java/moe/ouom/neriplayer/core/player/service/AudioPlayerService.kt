@@ -1147,7 +1147,7 @@ class AudioPlayerService : Service() {
         }
         serviceScope.launch {
             playerHost.playbackSoundStateFlow.collectSafely("playbackSoundStateFlow") {
-                updatePlaybackState()
+                updatePlaybackSoundPresentation()
             }
         }
 
@@ -1537,6 +1537,12 @@ class AudioPlayerService : Service() {
         if (!LanPlaybackBinding.active || !LanPlaybackBinding.isHost()) return
         val bitmap = snapshot.mediaBitmap.takeIf { snapshot.mediaReady }
         LanPlaybackArtwork.update(bitmap?.let { LanPlaybackBinding.track(song)?.stableKey }, bitmap)
+    }
+
+    private fun updatePlaybackSoundPresentation() {
+        updatePlaybackState()
+        // 变速时立即切换计时方式，位置仍按原来的进度间隔刷新
+        updatePlaybackWidget()
     }
 
     private fun updatePlaybackWidget(force: Boolean = false) {

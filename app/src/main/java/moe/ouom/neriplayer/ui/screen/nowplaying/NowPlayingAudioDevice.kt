@@ -20,14 +20,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.audio.effects.resolveAudioOutputForDisplay
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
+import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 
-internal class NowPlayingAudioDeviceOwner(
-    private val audioManager: AudioManager,
-    private val context: Context
-) {
-    var deviceInfo by mutableStateOf(getCurrentAudioDevice(audioManager, context))
+internal class NowPlayingAudioDeviceOwner(private val audioManager: AudioManager) {
+    var devices by mutableStateOf(audioManager.connectedOutputs())
         private set
 
     private val callback = object : AudioDeviceCallback() {
@@ -36,7 +38,7 @@ internal class NowPlayingAudioDeviceOwner(
     }
 
     private fun refresh() {
-        deviceInfo = getCurrentAudioDevice(audioManager, context)
+        devices = audioManager.connectedOutputs()
     }
 
     fun register() {
@@ -63,14 +65,22 @@ internal fun rememberNowPlayingAudioOutput(): NowPlayingAudioOutput {
     LocalNowPlayingAudioDevice.current?.let { return it }
     val context = LocalContext.current
     val audioManager = remember(context) { context.getSystemService(Context.AUDIO_SERVICE) as AudioManager }
-    val owner = remember(context, audioManager) { NowPlayingAudioDeviceOwner(audioManager, context) }
+    val owner = remember(audioManager) { NowPlayingAudioDeviceOwner(audioManager) }
     val castState = moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.castStateFlow
         .collectAsStateWithLifecycle()
     DisposableEffect(owner) {
         owner.register()
         onDispose(owner::unregister)
     }
-    return rememberDisplayedAudioDeviceInfo(owner.deviceInfo, castState)
+    return rememberDisplayedAudioDeviceInfo(rememberLocalAudioDevice(context, owner.devices), castState)
+}
+
+@Composable
+private fun rememberLocalAudioDevice(context: Context, devices: Array<AudioDeviceInfo>): Pair<String, ImageVector> {
+    val output by PlayerManager.audioEffectsOutputFlow.collectAsStateWithLifecycle()
+    // 播放器初始化前，路由流里的扬声器只是初始值
+    val routed = output.takeIf { PlayerManager.isPlayerInitialized() }
+    return remember(context, routed, devices) { localAudioDevice(context, routed, devices) }
 }
 
 @Composable
@@ -97,34 +107,29 @@ internal fun resolveDisplayedAudioDeviceInfo(
 }
 
 fun getCurrentAudioDevice(audioManager: AudioManager, context: Context): Pair<String, ImageVector> {
-    val devices = audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-    val bluetooth = findBluetoothAudioDevice(devices)
-    return if (bluetooth != null) bluetoothAudioOutput(bluetooth, context)
-    else wiredOrSpeakerAudioOutput(devices, context)
+    val output = PlayerManager.audioEffectsOutputFlow.value.takeIf { PlayerManager.isPlayerInitialized() }
+    return localAudioDevice(context, output, audioManager.connectedOutputs())
 }
 
-private fun findBluetoothAudioDevice(devices: Array<AudioDeviceInfo>): AudioDeviceInfo? =
-    devices.firstOrNull { it.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
-
-private fun bluetoothAudioOutput(device: AudioDeviceInfo, context: Context): Pair<String, ImageVector> =
-    Pair(readBluetoothDeviceName(device, context), Icons.Default.Headset)
-
-private fun readBluetoothDeviceName(device: AudioDeviceInfo, context: Context): String = try {
-    device.productName.toString().ifBlank { context.getString(CoreCommonR.string.nowplaying_bluetooth_device) }
+private fun AudioManager.connectedOutputs(): Array<AudioDeviceInfo> = try {
+    getDevices(AudioManager.GET_DEVICES_OUTPUTS)
 } catch (_: SecurityException) {
-    context.getString(CoreCommonR.string.nowplaying_bluetooth_device)
+    emptyArray()
 }
 
-private fun wiredOrSpeakerAudioOutput(
-    devices: Array<AudioDeviceInfo>,
-    context: Context
+internal fun localAudioDevice(
+    context: Context,
+    output: AudioEffectsOutput?,
+    devices: Array<AudioDeviceInfo>
 ): Pair<String, ImageVector> {
-    val hasWiredHeadset = devices.any {
-        it.type in setOf(AudioDeviceInfo.TYPE_WIRED_HEADSET, AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+    val device = resolveAudioOutputForDisplay(output, devices)
+    val (fallback, icon) = when (device.route) {
+        AudioOutputRoute.SPEAKER -> CoreCommonR.string.nowplaying_phone_speaker to Icons.Default.SpeakerGroup
+        AudioOutputRoute.WIRED -> CoreCommonR.string.nowplaying_wired_headset to Icons.Default.Headset
+        AudioOutputRoute.BLUETOOTH -> CoreCommonR.string.nowplaying_bluetooth_device to Icons.Default.Headset
+        AudioOutputRoute.USB -> CoreCommonR.string.device_usb_audio to Icons.Default.Headset
+        AudioOutputRoute.HDMI -> R.string.audio_effects_route_hdmi to Icons.Default.SpeakerGroup
+        AudioOutputRoute.OTHER -> CoreCommonR.string.device_external_audio to Icons.Default.SpeakerGroup
     }
-    return if (hasWiredHeadset) {
-        Pair(context.getString(CoreCommonR.string.nowplaying_wired_headset), Icons.Default.Headset)
-    } else {
-        Pair(context.getString(CoreCommonR.string.nowplaying_phone_speaker), Icons.Default.SpeakerGroup)
-    }
+    return (device.displayName ?: context.getString(fallback)) to icon
 }

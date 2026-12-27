@@ -657,6 +657,7 @@ internal class PlaybackServicePresentationOwner(
         val song = playback.song
         return servicePlaybackWidgetState(ServiceWidgetInputs(
             song = song,
+            playbackSpeed = playback.playbackSpeed,
             playerSongPresent = playback.playerSongPresent,
             playerPositionMs = playback.playerPositionMs,
             roomPositionMs = playback.roomPositionMs,

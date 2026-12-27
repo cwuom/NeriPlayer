@@ -525,7 +525,7 @@ internal object PlaybackWidgetUpdater {
             R.id.widget_elapsed,
             SystemClock.elapsedRealtime() - state.positionMs.coerceAtLeast(0L),
             null,
-            state.hasSong && state.isPlaying,
+            state.hasSong && state.isPlaying && state.playbackSpeed == 1f,
         )
         // reset the base before the text so a seek is visible before the next tick
         views.setTextViewText(R.id.widget_elapsed, state.elapsedText)
@@ -627,7 +627,7 @@ internal object PlaybackWidgetUpdater {
             views.setTextViewTextSize(R.id.widget_elapsed, TypedValue.COMPLEX_UNIT_SP, 11f)
             views.setTextViewTextSize(R.id.widget_duration, TypedValue.COMPLEX_UNIT_SP, 11f)
             listOf(R.id.widget_elapsed, R.id.widget_duration).forEach { id ->
-                views.setViewVisibility(id, if (largeText && !expanded) android.view.View.GONE else android.view.View.VISIBLE)
+                views.setViewVisibility(id, if (largeText) android.view.View.GONE else android.view.View.VISIBLE)
             }
             applyViewSize(views, R.id.widget_progress_row, null, spec.progressRowHeightDp)
         }

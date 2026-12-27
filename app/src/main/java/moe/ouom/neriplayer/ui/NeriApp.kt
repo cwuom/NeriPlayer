@@ -63,6 +63,8 @@ import moe.ouom.neriplayer.data.model.settings.appearance.ThemePreferenceSnapsho
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.navigation.StartDestinationSnapshot
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
+import moe.ouom.neriplayer.ui.car.drive.LocalCarDriveMode
+import moe.ouom.neriplayer.ui.car.drive.rememberAppDriveMode
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.captureAdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.haptic.syncHapticFeedbackSetting
@@ -334,6 +336,7 @@ private fun NeriAppContent(
     }
 
     val appInterface = rememberAppInterface()
+    val drive = rememberAppDriveMode(appInterface.isCar, watched = lifecycleResumed)
     val sceneTheme = AppSceneTheme(
         isDark = isDark,
         themeMode = themeMode,
@@ -366,7 +369,7 @@ private fun NeriAppContent(
             canShow = canShowGlobalDialogs
         )
         if (!appInterface.isTouch) AppBigScreenHost(
-            car = appInterface.isCar,
+            drive = drive,
             prefs = prefs,
             home = home,
             nowPlaying = nowPlaying,
@@ -406,7 +409,11 @@ private fun NeriAppContent(
             onPhoneLandscapeBack = onPhoneLandscapeBack,
             onLanguageChanged = onLanguageChanged
         )
-        CompositionLocalProvider(LocalPageSongPlayer provides remember(playback) { playback.pageSongs() }, content = themedOverlay)
+        CompositionLocalProvider(
+            LocalCarDriveMode provides drive,
+            LocalPageSongPlayer provides remember(playback) { playback.pageSongs() },
+            content = themedOverlay
+        )
     }
 }
 

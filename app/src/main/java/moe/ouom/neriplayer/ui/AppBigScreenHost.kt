@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.ui.bigscreen.settings.LocalBigLanguageChange
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigAppState
 import moe.ouom.neriplayer.ui.car.CarApp
 import moe.ouom.neriplayer.ui.car.CarCanvas
+import moe.ouom.neriplayer.ui.car.drive.CarDriveMode
 import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
 import moe.ouom.neriplayer.ui.tv.shell.TvApp
 import moe.ouom.neriplayer.ui.tv.shell.TvCanvas
@@ -20,7 +21,7 @@ import moe.ouom.neriplayer.ui.tv.shell.TvCanvas
 /** 把应用根部的状态接到电视或车机界面上，对应手机的 NeriAppNavigationHost。只有这个文件同时认识两边 */
 @Composable
 internal fun AppBigScreenHost(
-    car: Boolean,
+    drive: CarDriveMode?,
     prefs: NeriAppPreferences,
     home: AppHomeAvailability,
     nowPlaying: AppNowPlayingState,
@@ -68,7 +69,7 @@ internal fun AppBigScreenHost(
             )
         }
         val dialogs = @Composable { NeriAppGlobalDialogs(globalDialogs, context, scope, repo) }
-        if (car) CarApp(state, shortcuts, dialogs) else TvApp(state, shortcuts, dialogs)
+        if (drive != null) CarApp(state, shortcuts, dialogs, drive) else TvApp(state, shortcuts, dialogs)
     }
 }
 
