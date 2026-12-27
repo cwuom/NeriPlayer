@@ -111,13 +111,16 @@ internal fun rememberLocalCollectionSort(
     }
     val sorted = rememberSortedLocalPlaylistSongs(base, effective, stats.byKey, albumOf)
     val pendingKeys = editor.pendingKeys
-    val shownSongs = remember(sorted, pendingKeys) { pendingKeys?.let { sorted.songs.inKeyOrder(it) } ?: sorted.songs }
-    val untouched = pendingKeys == null && order == profile.default
-    val collection = remember(source, untouched, shownSongs) { if (untouched) source else source.sortedAs(shownSongs) }
+    val defaultOrder = order == profile.default
+    val page = remember(source, defaultOrder, sorted.songs) {
+        if (defaultOrder) source else source.sortedAs(sorted.songs)
+    }
+    val collection = remember(page, pendingKeys) {
+        if (pendingKeys == null) page else page.reordered(pendingKeys)
+    }
     val canReorder = order.isCustomOrder || (order == profile.default && !source.grouped)
     val saveReady = pendingKeys == null && stats.current && sorted.canSaveAs(effective, base)
-    val shownKeys = remember(shownSongs) { shownSongs.mapTo(LinkedHashSet(shownSongs.size)) { it.stableKey() } }
-    SideEffect { editor.update(LocalCollectionPage(profile, saved, shownKeys, canReorder)) }
+    SideEffect { editor.update(LocalCollectionPage(profile, saved, collection, canReorder)) }
     return LocalCollectionSort(
         collection = collection,
         customSongs = customSongs,
@@ -168,8 +171,7 @@ internal fun List<SongItem>.inKeyOrder(keys: List<String>): List<SongItem> {
 internal class LocalCollectionPage(
     val profile: LocalCollectionSortProfile,
     val saved: LocalLibrarySort,
-    /** 按屏幕上的先后排列 */
-    val shownKeys: Set<String>,
+    val collection: LocalSongCollection,
     val canReorder: Boolean
 )
 
@@ -194,11 +196,11 @@ internal class LocalCollectionOrderEditor(
         if (order?.isCustomOrder == true && page.saved.customKeys == pendingKeys) pendingKeys = null
     }
 
-    fun canDragOver(key: Any?): Boolean = page?.let { it.canReorder && key in it.shownKeys } == true
+    fun canDragOver(key: Any?): Boolean = page?.let { it.canReorder && key in it.collection.listedKeys } == true
 
     fun move(from: Any?, to: Any?) {
         val page = page?.takeIf { it.canReorder } ?: return
-        val before = pendingKeys ?: page.shownKeys.toList()
+        val before = pendingKeys ?: page.collection.shownKeys()
         val fromIndex = before.indexOf(from)
         val toIndex = before.indexOf(to)
         if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) return
@@ -232,7 +234,7 @@ internal class LocalCollectionOrderEditor(
 
     fun saveShownOrder() {
         val page = page ?: return
-        save(page, page.shownKeys.toList(), resources.getString(AppR.string.playlist_sort_saved))
+        save(page, page.collection.shownKeys(), resources.getString(AppR.string.playlist_sort_saved))
     }
 
     /** [songs] 要和预览时的列表一致，之后又变过就放弃 */
@@ -248,7 +250,7 @@ internal class LocalCollectionOrderEditor(
     /** 返回 false 表示预览之后列表又变了，没有移动 */
     fun insert(preview: PlaylistInsertPreview, selectedKeys: Set<String>): Boolean {
         val page = page ?: return false
-        if (!page.canReorder || !isPlaylistInsertPreviewCurrent(preview, pendingKeys ?: page.shownKeys.toList(), selectedKeys)) {
+        if (!page.canReorder || !isPlaylistInsertPreviewCurrent(preview, pendingKeys ?: page.collection.shownKeys(), selectedKeys)) {
             scope.launch { show(AppR.string.playlist_insert_stale) }
             return false
         }

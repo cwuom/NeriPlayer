@@ -49,6 +49,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.LocalPlaylistDragHandle
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.localPlaylistReorderable
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
+import moe.ouom.neriplayer.ui.screen.playlist.shouldBuildPlaylistSearchIndex
 import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumExportSheet
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.search.playlistSearchValues
@@ -101,7 +102,7 @@ internal fun LocalSongCollectionScreen(
     var dockedFocused by remember(location) { mutableStateOf(false) }
     // 从下一级返回时搜索可能还开着，用户再次点进搜索框之前不弹键盘
     var searchRestored by remember(location) { mutableStateOf(showSearch) }
-    val matchedSongs = rememberPlaylistSearchResults(query, allSongs, { it.playlistSearchValues(context) })
+    val matchedSongs = rememberLocalCollectionSearchResults(showSearch, query, allSongs) { it.playlistSearchValues(context) }
     val searching = query.isNotBlank()
     val listState = ordering.listState
     val canReorder = ordering.canReorder && !searching
@@ -256,6 +257,16 @@ internal fun LocalSongCollectionScreen(
         }
     )
 }
+
+@Composable
+internal fun rememberLocalCollectionSearchResults(
+    showSearch: Boolean,
+    query: String,
+    songs: List<SongItem>,
+    tokens: (SongItem) -> Iterable<Any?>
+): List<SongItem> = rememberPlaylistSearchResults(
+    query, songs, tokens, buildIndex = shouldBuildPlaylistSearchIndex(showSearch, query)
+)
 
 /** 歌曲列表前面固定有头部和播放栏两项 */
 internal const val COLLECTION_LEADING_ITEMS = 2

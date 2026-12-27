@@ -14,6 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -40,6 +41,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -109,6 +111,46 @@ class LocalSongCollectionSortTest {
     private fun tapUndo() {
         waitFor { snackbar.currentSnackbarData != null }
         composeRule.runOnIdle { checkNotNull(snackbar.currentSnackbarData).performAction() }
+    }
+
+    @Test
+    fun `closed search skips indexing reorders and restored queries follow the latest order`() {
+        val original = List(5_000) { song("/m/Rock/$it.mp3", if (it < 2) "Match" else "Other") }
+        var songs by mutableStateOf(original)
+        var visible by mutableStateOf(false)
+        var query by mutableStateOf("")
+        val reads = AtomicInteger()
+        var result = emptyList<SongItem>()
+        composeRule.setContent {
+            result = rememberLocalCollectionSearchResults(visible, query, songs) {
+                reads.incrementAndGet()
+                listOf(it.name)
+            }
+        }
+        repeat(5) {
+            composeRule.runOnIdle { songs = songs.reversed() }
+            composeRule.runOnIdle {
+                assertSame(songs, result)
+                assertEquals(0, reads.get())
+            }
+        }
+
+        composeRule.runOnIdle { visible = true }
+        waitFor { reads.get() >= original.size }
+        composeRule.runOnIdle { query = "Match" }
+        waitFor { result == listOf(original[1], original[0]) }
+        assertEquals(original.size, reads.get())
+
+        composeRule.runOnIdle { visible = false; query = "" }
+        composeRule.runOnIdle {
+            assertSame(songs, result)
+            songs = original
+            query = "Match"
+        }
+        waitFor { result == listOf(original[0], original[1]) }
+        composeRule.runOnIdle { songs = songs.reversed() }
+        waitFor { result == listOf(original[1], original[0]) }
+        assertEquals(3 * original.size, reads.get())
     }
 
     @Test
@@ -195,6 +237,84 @@ class LocalSongCollectionSortTest {
         // 不在旧列表里的歌排在最后
         assertEquals(listOf("Banana", "Cherry", "Apple"), names())
         assertTrue(sort().canReorder)
+    }
+
+    @Test
+    fun `successive drag targets reuse the source index and keep the folder tail`() {
+        val direct = List(5_000) { song("/m/Rock/${it + 1}.mp3") }
+        val folder = folder(direct + live)
+        var reads = 0
+        val queue = object : AbstractList<SongItem>() {
+            override val size = folder.songs.size
+            override fun get(index: Int): SongItem {
+                reads++
+                return folder.songs[index]
+            }
+        }
+        val collection = LocalSongCollection(
+            key = folder.key, coverKey = folder.coverKey, coverSongs = folder.coverSongs,
+            title = folder.title, subtitle = folder.subtitle, metaItems = folder.metaItems,
+            songs = queue, entries = folder.entries, searchPlaceholder = "", emptyText = "",
+            breadcrumb = folder.breadcrumb, sort = folder.sort
+        )
+        show(collection)
+        val dragged = direct.first().stableKey()
+        composeRule.runOnIdle { editor.move(dragged, direct[1].stableKey()) }
+        composeRule.waitForIdle()
+        val membership = sort().collection.songKeys
+        reads = 0
+        for (index in listOf(2, 3, 40, 120, 4_999)) {
+            composeRule.runOnIdle { editor.move(dragged, direct[index].stableKey()) }
+            composeRule.waitForIdle()
+            val shown = sort().collection
+            assertSame(membership, shown.songKeys)
+            assertEquals(direct.first(), shown.listedSongs[index])
+            assertEquals(live, shown.songs.last())
+            assertEquals(collection.rowOf(direct[index].stableKey()), shown.rowOf(dragged))
+        }
+        assertEquals(0, reads)
+        val shown = sort().collection
+        assertEquals(4_999, shown.queueIndexOf(dragged))
+        assertEquals(5_000, shown.numberOf(dragged))
+        assertEquals(5_000, shown.queueIndexOf(live.stableKey()))
+        assertNull(shown.numberOf(live.stableKey()))
+        assertFalse(shown.canMove(listOf(live)))
+        assertEquals(5_000, (shown.entries.last() as LocalCollectionEntry.Song).number)
+    }
+
+    @Test
+    fun `pending order ignores obsolete and repeated keys without losing later songs`() {
+        val source = folder(rock)
+        val moved = source.reordered(listOf("removed", ten.stableKey(), ten.stableKey(), one.stableKey()))
+        assertEquals(listOf(ten, one, two, live), moved.songs)
+        assertEquals(listOf(ten, one, two).map { it.stableKey() }, moved.shownKeys())
+        assertEquals(3, moved.numberOf(two.stableKey()))
+        assertEquals(2, moved.queueIndexOf(two.stableKey()))
+        assertEquals(-1, moved.rowOf("removed"))
+        assertNull(moved.numberOf("removed"))
+        assertNull(moved.queueIndexOf("removed"))
+        assertTrue(moved.canMove(listOf(two)))
+    }
+
+    @Test
+    fun `songs added during a drag follow pending keys before and after saving`() {
+        show(folder(rock))
+        composeRule.runOnIdle { editor.move(ten.stableKey(), one.stableKey()) }
+        composeRule.waitForIdle()
+        val added = song("/m/Rock/0.mp3", "New")
+        val renamed = one.copy(name = "Renamed")
+        composeRule.runOnIdle { source = folder(listOf(added, renamed, renamed, ten, live, two)) }
+        composeRule.waitForIdle()
+        val pending = listOf(ten, renamed, two, added, live)
+        assertEquals(pending, sort().collection.songs)
+        assertEquals(LocalLibrarySort(), saved())
+        composeRule.runOnIdle { editor.endDrag() }
+        waitFor { editor.pendingKeys == null && saved().customKeys == listOf(ten, one, two).map { it.stableKey() } }
+        assertEquals(pending, sort().collection.songs)
+        tapUndo()
+        waitFor { saved() == LocalLibrarySort() }
+        composeRule.waitForIdle()
+        assertEquals(listOf(added, renamed, two, ten, live), sort().collection.songs)
     }
 
     @Test
