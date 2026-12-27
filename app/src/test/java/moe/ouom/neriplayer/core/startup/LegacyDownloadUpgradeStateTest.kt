@@ -10,11 +10,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.integration.legacy.DownloadLegacyStorageAccess
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
 import moe.ouom.neriplayer.core.startup.legacy.LegacyDownloadUpgradeCoordinator
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
+import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingState
@@ -127,13 +130,52 @@ class LegacyDownloadUpgradeStateTest {
         assertEquals(ManagedLibraryProcessingPhase.REBUILDING_INDEX, state.phase)
     }
 
-    private fun insertLegacyRow(stableKey: String) {
+    @Test
+    fun `a quarantined song gets one more chance and not one after every scan`() = runBlocking {
+        val audio = StoredEntry(
+            name = "song.mp3",
+            reference = "content://current/song.mp3",
+            mediaUri = "content://current/song.mp3",
+            localFilePath = null,
+            sizeBytes = 64L,
+            lastModifiedMs = 1L
+        )
+        val metadata = DownloadedAudioMetadata(stableKey = "42|netease|", audioFileName = audio.name)
+        val scanned = DownloadLibrarySnapshot(
+            audioEntries = listOf(audio),
+            audioEntriesByLookupKey = emptyMap(),
+            metadataEntriesByAudioName = emptyMap(),
+            metadataByAudioName = mapOf(audio.name to metadata),
+            audioEntriesWithoutMetadata = emptyList(),
+            audioEntriesByStableKey = mapOf("42|netease|" to listOf(audio)),
+            audioEntriesBySongId = emptyMap(),
+            audioEntriesByMediaUri = emptyMap(),
+            audioEntriesByRemoteTrackKey = emptyMap(),
+            coverEntriesByName = emptyMap(),
+            lyricEntriesByName = emptyMap(),
+            knownReferences = setOf(audio.reference)
+        )
+        insertLegacyRow("legacy:song", """{"stableKey":"legacy:song","audioFileName":"song.mp3"}""")
+        assertEquals(1, coordinator.execute().rowsQuarantined)
+
+        assertEquals(1, coordinator.requeueResolvableQuarantinedRows(scanned))
+        // 真正的下载目录里没有这个文件，升级时又会隔离
+        assertEquals(1, LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, coordinator).rowsQuarantined)
+
+        assertEquals(0, coordinator.requeueResolvableQuarantinedRows(scanned))
+        assertFalse(coordinator.hasRowsToUpgrade())
+    }
+
+    private fun insertLegacyRow(
+        stableKey: String,
+        payload: String = """{"stableKey":"$stableKey","download_cancelled_key":{"stable_key":"$stableKey"}}"""
+    ) {
         val table = LegacyDownloadUpgradeCoordinator.PAYLOAD_TABLE
         database.openHelper.writableDatabase.apply {
             execSQL("CREATE TABLE IF NOT EXISTS $table (stable_key TEXT NOT NULL PRIMARY KEY, payload_json TEXT NOT NULL)")
             execSQL(
                 "INSERT INTO $table (stable_key, payload_json) VALUES (?, ?)",
-                arrayOf(stableKey, """{"stableKey":"$stableKey","download_cancelled_key":{"stable_key":"$stableKey"}}""")
+                arrayOf(stableKey, payload)
             )
         }
     }

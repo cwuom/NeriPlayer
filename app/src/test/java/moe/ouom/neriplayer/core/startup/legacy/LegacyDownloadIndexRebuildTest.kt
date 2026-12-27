@@ -80,6 +80,20 @@ class LegacyDownloadIndexRebuildTest {
     }
 
     @Test
+    fun `the last start ends the upgrade even if another scan touched its state`() = runTest {
+        val operationId = beginRebuild()
+        leaveDuringRebuild("launch-1")
+        leaveDuringRebuild("launch-2")
+        val beforeTheScan = coordinator.state.value
+        coordinator.waitingForRetry(context, operationId)
+
+        rebuild("launch-3", beforeTheScan) { ManagedLibraryRefreshOutcome.Failed("provider") }
+
+        assertEquals(ManagedLibraryProcessingState.Idle, coordinator.state.value)
+        assertTrue(attempts.isEmpty())
+    }
+
+    @Test
     fun `a published index ends the upgrade and forgets earlier attempts`() = runTest {
         val operationId = beginRebuild()
         leaveDuringRebuild("launch-1")
@@ -104,7 +118,7 @@ class LegacyDownloadIndexRebuildTest {
         )
 
         outcomes.forEach { outcome ->
-            rebuild("launch-1", outcome)
+            rebuild("launch-1", reconcile = outcome)
             assertTrue(coordinator.state.value is ManagedLibraryProcessingState.WaitingForRetry)
             assertEquals(1, attempts.size)
         }
@@ -125,12 +139,16 @@ class LegacyDownloadIndexRebuildTest {
         fail("the cancellation must reach the caller")
     }
 
-    private suspend fun rebuild(launch: String, reconcile: suspend () -> ManagedLibraryRefreshOutcome) =
+    private suspend fun rebuild(
+        launch: String,
+        state: ManagedLibraryProcessingState = coordinator.state.value,
+        reconcile: suspend () -> ManagedLibraryRefreshOutcome
+    ) =
         LegacyDownloadIndexRebuild(
             context = context,
             budget = LegacyDownloadRebuildBudget(dao, LegacyUpgradeLaunchCounter(launch)),
             reconcile = { reconcile() }
-        ).run(coordinator.state.value)
+        ).run(state)
 
     private suspend fun clearState() {
         coordinator.state.value.operationId?.let { coordinator.complete(context, it) }

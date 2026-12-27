@@ -650,6 +650,8 @@ internal class LegacyDownloadUpgradeCoordinator(
             if (payload.optJSONArray("legacyConflicts")?.length()?.let { it > 0 } == true) {
                 return@mapNotNull null
             }
+            // 救回一次又被隔离，再排也是同样结果，只会让每次扫描完都弹一遍升级横幅
+            if (payload.has(REQUEUED_FROM_KEY)) return@mapNotNull null
             val audio = lookup.resolveAudio(payload) ?: return@mapNotNull null
             val metadata = snapshot.metadataByAudioName[audio.logicalName]
                 ?: return@mapNotNull null
@@ -676,7 +678,7 @@ internal class LegacyDownloadUpgradeCoordinator(
                 return@mapNotNull null
             }
             val canonicalPayload = JSONObject(payload.toString()).apply {
-                put("legacyQuarantineStableKey", row.stableKey)
+                put(REQUEUED_FROM_KEY, row.stableKey)
                 put("stableKey", canonicalStableKey)
             }.toString()
             QuarantineRequeueCandidate(
@@ -1836,6 +1838,7 @@ internal class LegacyDownloadUpgradeCoordinator(
         internal const val QUARANTINE_TABLE = "legacy_download_upgrade_quarantine"
         private const val USER_CLEAR_SUPPRESSION_METADATA_KEY_PREFIX =
             "legacy_download_upgrade_queue_suppressed:"
+        private const val REQUEUED_FROM_KEY = "legacyQuarantineStableKey"
         private const val ROW_BATCH_SIZE = 64
         private const val ROW_PROCESS_PARALLELISM = 8
         private const val PROGRESS_UPDATE_INTERVAL = 16

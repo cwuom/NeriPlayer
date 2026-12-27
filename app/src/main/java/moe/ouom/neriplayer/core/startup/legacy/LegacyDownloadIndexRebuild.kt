@@ -20,7 +20,8 @@ internal class LegacyDownloadIndexRebuild(
         // 先记账再重建：曲库大时重建很久，用户等不及就退出，事后才记账会让每次启动都从头再来
         if (isBudgetExhausted(operationId)) {
             NPLogger.w(TAG, "Legacy download index did not publish for several launches, rebuilding without the upgrade state")
-            ManagedLibraryProcessingCoordinator.complete(context, operationId, expectedState = processingState)
+            // 别的扫描失败会把状态换成等待重试，只按操作号结束，否则横幅留着而计数已清零
+            ManagedLibraryProcessingCoordinator.complete(context, operationId)
             forgetAttempts(operationId)
             val outcome = reconcileOrNull()
             NPLogger.i(TAG, "Legacy download index rebuilt in the background: outcome=$outcome")
