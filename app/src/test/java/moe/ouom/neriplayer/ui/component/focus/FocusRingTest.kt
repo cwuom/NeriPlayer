@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
@@ -234,6 +236,39 @@ class FocusRingTest {
         rule.runOnUiThread { focus.moveFocus(FocusDirection.Next) }
         scrollTo(300)
         assertRingAround(10f, 100f, 210f, 300f)
+    }
+
+    /** 模组页面上的字外面还有一层能停的位置，几行字时停不住，不能因此认不出里面选中的这一段 */
+    @Test
+    fun aShortSelectableTextInsideAReadingStopIsClippedToo() {
+        show {
+            Box(Modifier.size(80.dp, 100.dp))
+            Column(Modifier.padding(start = 10.dp).height(300.dp).verticalScroll(page)) {
+                SelectableText(Modifier.readingStop()) { Box(Modifier.size(200.dp, 40.dp)) }
+                Box(Modifier.size(200.dp, 900.dp))
+            }
+        }
+        rule.runOnUiThread { focus.moveFocus(FocusDirection.Next) }
+        assertRingAround(10f, 100f, 210f, 140f)
+        scrollTo(20)
+        assertRingAround(10f, 100f, 210f, 120f)
+    }
+
+    @Test
+    fun selectableTextKeepsTheFocusWhenItIsScrolledFarAway() {
+        val list = LazyListState()
+        show {
+            LazyColumn(Modifier.padding(start = 10.dp).height(300.dp), list) {
+                item { SelectableText { Box(Modifier.size(200.dp, 40.dp)) } }
+                items(100) { Box(Modifier.size(200.dp, 100.dp)) }
+            }
+        }
+        rule.runOnUiThread { focus.moveFocus(FocusDirection.Next) }
+        assertRingAround(10f, 0f, 210f, 40f)
+        rule.runOnIdle { list.requestScrollToItem(60) }
+        assertNull(ring())
+        rule.runOnIdle { list.requestScrollToItem(0) }
+        assertRingAround(10f, 0f, 210f, 40f)
     }
 
     /** 收起以后不能还抓着原来那一页的控件；换一页、换一项都要重新认 */
