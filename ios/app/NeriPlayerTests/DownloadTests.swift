@@ -180,7 +180,7 @@ struct DownloadTests {
         #expect(transfers.requests.count == 10)
         #expect(Set(transfers.cancelled.dropFirst(withdrawn.count)) == [manual.key, resolving.key, automatic.key])
         #expect(manager.state(of: automatic) == .waiting)
-        #expect(transfers.requests.suffix(2).allSatisfy(\.overCellular))
+        #expect(transfers.requests.suffix(2).allSatisfy { $0.overCellular })
         #expect(transfers.encodings == 3)
         manager.cancelAll()
     }
