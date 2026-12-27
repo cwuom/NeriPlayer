@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
+import android.os.ext.SdkExtensions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -27,7 +28,7 @@ class LanDiscovery(context: Context) {
     private var generation = 0L
     private val found = mutableSetOf<String>()
     private val pending = ArrayDeque<NsdServiceInfo>()
-    private var resolution: NsdManager.ResolveListener? = null
+    private var lookup: Lookup? = null
     fun advertise(roomId: String, name: String, port: Int, onError: () -> Unit) {
         unregister()
         val info = NsdServiceInfo().apply { serviceName = "Neri-${roomId.take(8)}"; serviceType = TYPE; setPort(port); setAttribute("room", roomId); setAttribute("name", name); setAttribute("version", LAN_PROTOCOL_VERSION.toString()) }
@@ -45,48 +46,53 @@ class LanDiscovery(context: Context) {
             .logFailure(TAG) { "stage=advertise-failed port=$port" }.onFailure { registration = null; onError() }
     }
     fun discover(onError: () -> Unit) {
-        val started = synchronized(lock) {
+        synchronized(lock) {
             if (discovery != null) return
             val listener = scanListener(++generation, onError)
             discovery = listener
             runCatching { manager.discoverServices(TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }
-                .logFailure(TAG) { "stage=discovery-failed" }.onFailure { stop() }.isSuccess
+                .logFailure(TAG) { "stage=discovery-failed" }.onFailure { stop(); onError() }
         }
-        if (!started) onError()
     }
     private fun scanListener(ticket: Long, onError: () -> Unit) = object : NsdManager.DiscoveryListener {
         override fun onDiscoveryStarted(type: String) = NPLogger.d(TAG, "stage=discovery-started")
         override fun onDiscoveryStopped(type: String) = Unit
         override fun onStartDiscoveryFailed(type: String, code: Int) {
             NPLogger.w(TAG, "stage=discovery-failed code=$code")
-            if (ifCurrent(ticket) { stop() }) onError()
+            // Reported under the lock: once stop() returns, no error of an earlier scan can still arrive
+            ifCurrent(ticket) { stop(); onError() }
         }
         override fun onStopDiscoveryFailed(type: String, code: Int) = Unit
         override fun onServiceFound(info: NsdServiceInfo) {
             ifCurrent(ticket) { found.add(info.serviceName); pending.addLast(info); resolveNext() }
         }
         override fun onServiceLost(info: NsdServiceInfo) {
-            ifCurrent(ticket) { found.remove(info.serviceName); rooms.remove(info.serviceName); publish() }
+            ifCurrent(ticket) { forget(info.serviceName) }
         }
     }
     /** Holding the lock across check and action keeps a late callback from touching the scan that replaced its own. */
-    private inline fun ifCurrent(ticket: Long, action: () -> Unit): Boolean = synchronized(lock) {
-        (generation == ticket).also { if (it) action() }
+    private inline fun ifCurrent(ticket: Long, action: () -> Unit) = synchronized(lock) {
+        if (generation == ticket) action()
+    }
+    private fun forget(service: String) {
+        found.remove(service); rooms.remove(service); publish()
+        pending.removeAll { it.serviceName == service }
+        if (lookup?.service == service) { withdrawLookup(); resolveNext() }
     }
     private fun resolveNext() {
-        if (resolution != null) return
+        if (lookup != null) return
         val info = pending.removeFirstOrNull() ?: return
-        val listener = resolveListener(generation)
-        resolution = listener
+        val next = Lookup(info.serviceName, generation)
+        lookup = next
         @Suppress("DEPRECATION")
-        runCatching { manager.resolveService(info, listener) }
-            .logFailure(TAG) { "stage=resolve-failed service=${info.serviceName}" }.onFailure { resolved(listener) }
+        runCatching { manager.resolveService(info, next) }
+            .logFailure(TAG) { "stage=resolve-failed service=${info.serviceName}" }.onFailure { resolved(next) }
     }
-    /** Only the lookup that still holds the slot may free it; one withdrawn by [stop] can answer much later. */
-    private fun resolved(listener: NsdManager.ResolveListener) = synchronized(lock) {
-        if (resolution === listener) { resolution = null; resolveNext() }
+    /** Only the lookup that still holds the slot may free it; a withdrawn one can answer much later. */
+    private fun resolved(done: Lookup) = synchronized(lock) {
+        if (lookup === done) { lookup = null; resolveNext() }
     }
-    private fun resolveListener(ticket: Long) = object : NsdManager.ResolveListener {
+    private inner class Lookup(val service: String, private val ticket: Long) : NsdManager.ResolveListener {
         override fun onResolveFailed(info: NsdServiceInfo, code: Int) {
             NPLogger.w(TAG, "stage=resolve-failed service=${info.serviceName} code=$code")
             resolved(this)
@@ -111,22 +117,27 @@ class LanDiscovery(context: Context) {
     fun stop() = synchronized(lock) {
         generation++
         discovery?.let { runCatching { manager.stopServiceDiscovery(it) } }; discovery = null
-        withdrawResolution()
+        withdrawLookup()
         found.clear(); pending.clear(); rooms.clear(); publish()
     }
     /**
      * A lookup for a room that has gone away may never answer, and it would keep every later room waiting.
-     * Before Android 14 it cannot be withdrawn and a second one is refused, so there the slot stays taken until it answers.
+     * Older systems cannot withdraw it and refuse a second one, so there the slot stays taken until it answers.
      */
-    private fun withdrawResolution() {
-        val listener = resolution ?: return
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE) return
-        runCatching { manager.stopServiceResolution(listener) }
-        resolution = null
+    private fun withdrawLookup() {
+        val active = lookup ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            SdkExtensions.getExtensionVersion(Build.VERSION_CODES.TIRAMISU) >= WITHDRAW_EXTENSION) {
+            runCatching { manager.stopServiceResolution(active) }
+            lookup = null
+        }
     }
     fun unregister() { registration?.let { runCatching { manager.unregisterService(it) } }; registration = null }
     companion object {
         private const val TAG = "LAN-Discovery"
         private const val TYPE = "_neriplayer._tcp."
+        /** Android 13 gained stopServiceResolution through a system update with this extension version. */
+        private const val WITHDRAW_EXTENSION = 7
     }
 }

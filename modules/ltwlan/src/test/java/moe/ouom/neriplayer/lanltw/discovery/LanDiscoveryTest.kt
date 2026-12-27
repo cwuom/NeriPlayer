@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.ext.SdkExtensions
 import java.net.InetAddress
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
@@ -19,6 +20,7 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.robolectric.RobolectricTestRunner
@@ -68,6 +70,17 @@ class LanDiscoveryTest {
         assertEquals(listOf("b"), names())
     }
 
+    @Test fun aRoomThatGoesAwayNoLongerHoldsUpTheOthers() {
+        scan()
+        listOf("gone", "waiting", "a").forEach { scans[0].onServiceFound(service(it)) }
+        scans[0].onServiceLost(service("waiting"))
+        scans[0].onServiceLost(service("gone"))
+        verify(manager).stopServiceResolution(lookups[0].second)
+        assertEquals(listOf("gone", "a"), lookups.map { it.first })
+        lookups[1].second.onServiceResolved(room("a"))
+        assertEquals(listOf("a"), names())
+    }
+
     @Test fun refreshGivesUpALookupThatNeverAnswers() {
         scan()
         scans[0].onServiceFound(service("gone"))
@@ -85,6 +98,17 @@ class LanDiscoveryTest {
     }
 
     @Config(sdk = [33])
+    @Test fun android13WithTheSystemUpdateCanGiveUpALookupToo() {
+        mockStatic(SdkExtensions::class.java).use { extensions ->
+            extensions.`when`<Int> { SdkExtensions.getExtensionVersion(33) }.thenReturn(7)
+            scan()
+            scans[0].onServiceFound(service("gone"))
+            refresh()
+            verify(manager).stopServiceResolution(lookups[0].second)
+        }
+    }
+
+    @Config(sdk = [32])
     @Test fun olderSystemsFinishTheLookupInProgressBeforeStartingAnother() {
         scan()
         scans[0].onServiceFound(service("slow"))
@@ -99,10 +123,11 @@ class LanDiscoveryTest {
     @Test fun aFailureReportedWhileRefreshingLeavesTheNewScanRunning() {
         scan()
         val refreshing = AtomicReference<Thread>()
+        var errorsWhenTheNewScanStarted = -1
         doAnswer {
             // 失败回调正在收尾时用户点了刷新：没有锁的话，刷新会在这里整个跑完
             if (refreshing.get() == null) {
-                refreshing.set(thread { refresh() })
+                refreshing.set(thread { discovery.stop(); errorsWhenTheNewScanStarted = errors; scan() })
                 refreshing.get().join(300)
             }
             null
@@ -110,6 +135,9 @@ class LanDiscoveryTest {
         scans[0].onStartDiscoveryFailed("_neriplayer._tcp.", NsdManager.FAILURE_INTERNAL_ERROR)
         refreshing.get().join(5_000)
         assertEquals(2, scans.size)
+        // 旧错误必须在 stop() 返回之前报完，刷新才能把它清掉
+        assertEquals(1, errorsWhenTheNewScanStarted)
+        assertEquals(1, errors)
         scans[1].onServiceFound(service("a"))
         lookups[0].second.onServiceResolved(room("a"))
         assertEquals(listOf("a"), names())

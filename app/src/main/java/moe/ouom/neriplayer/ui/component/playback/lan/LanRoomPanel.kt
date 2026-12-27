@@ -106,7 +106,7 @@ private fun LanSheet(dismiss: () -> Unit) {
     }
 }
 @Composable
-private fun JoinControls(manager: LanSessionManager, error: String?) {
+private fun JoinControls(manager: LanSessionManager) {
     var name by rememberSaveable { mutableStateOf(Build.MODEL.take(24)) }
     var address by rememberSaveable { mutableStateOf("") }
     var manual by rememberSaveable { mutableStateOf(false) }
@@ -126,7 +126,7 @@ private fun JoinControls(manager: LanSessionManager, error: String?) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(stringResource(CoreR.string.lan_nearby), style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.weight(1f))
-            IconButton(onClick = { refreshNearby(manager, error) }, modifier = Modifier.size(32.dp)) {
+            IconButton(onClick = { refreshNearby(manager) }, modifier = Modifier.size(32.dp)) {
                 Icon(Icons.Outlined.Refresh, contentDescription = stringResource(CoreR.string.action_refresh),
                     modifier = Modifier.size(20.dp))
             }
@@ -159,10 +159,10 @@ private fun JoinControls(manager: LanSessionManager, error: String?) {
     }
 }
 
-private fun refreshNearby(manager: LanSessionManager, error: String?) {
-    // 上次寻找失败的提示随刷新作废，仍然失败会重新报出
-    if (error == "DISCOVERY") manager.clearError()
+private fun refreshNearby(manager: LanSessionManager) {
     manager.discovery.stop()
+    // 停下之后旧扫描不会再报错，上次失败的提示可以放心清掉；仍然失败会重新报出
+    if (manager.state.value.error == "DISCOVERY") manager.clearError()
     manager.discovery.discover { manager.reportError("DISCOVERY") }
 }
 
@@ -448,7 +448,7 @@ internal fun LanRoomPanelContent(manager: LanSessionManager, state: LanSessionSt
             if (showDevices) LanDeviceVolumes(manager, state)
             else if (state.active) RoomControls(manager, state) { deviceVolumes = true }
             else {
-                JoinControls(manager, state.error)
+                JoinControls(manager)
             }
         }
     }

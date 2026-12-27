@@ -138,7 +138,7 @@ class LanRoomPanelLayoutTest {
         assertEquals(listOf("stop", "discover"), callsAfterRefresh(LanSessionState()))
 
     @Test fun refreshDropsTheNoticeOfAFailedSearch() =
-        assertEquals(listOf("clearError", "stop", "discover"), callsAfterRefresh(LanSessionState(error = "DISCOVERY")))
+        assertEquals(listOf("stop", "clearError", "discover"), callsAfterRefresh(LanSessionState(error = "DISCOVERY")))
 
     @Test fun refreshKeepsErrorsThatAreNotAboutTheSearch() =
         assertEquals(listOf("stop", "discover"), callsAfterRefresh(LanSessionState(error = "NETWORK")))
@@ -147,6 +147,7 @@ class LanRoomPanelLayoutTest {
         val manager = mock(LanSessionManager::class.java)
         val discovery = mock(LanDiscovery::class.java)
         `when`(manager.discovery).thenReturn(discovery)
+        `when`(manager.state).thenReturn(MutableStateFlow(state))
         `when`(discovery.nearby).thenReturn(MutableStateFlow(emptyList<LanDiscoveredRoom>()))
         compose.setContent {
             NeriTheme(false, false, false, "6750A4", uiStyle = UiStyle.Material, animateColors = false) {
@@ -159,7 +160,7 @@ class LanRoomPanelLayoutTest {
         }
         val refresh = compose.onNodeWithContentDescription(compose.activity.getString(R.string.action_refresh))
         refresh.performScrollTo().assertIsDisplayed()
-        capture(UiStyle.Material, false, "nearby")
+        capture(UiStyle.Material, false, listOfNotNull("nearby", state.error?.lowercase()).joinToString("-"))
         refresh.performClick()
         return compose.runOnIdle {
             listOf(manager, discovery).flatMap { mockingDetails(it).invocations }.sortedBy { it.sequenceNumber }
