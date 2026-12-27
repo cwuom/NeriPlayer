@@ -146,7 +146,7 @@ struct NowPlayingView: View {
     /// 歌词还没取到就不备：没人看时不为它去取，底下也不用一直转圈
     private var hasLyricsReady: Bool {
         guard let lyricsReadyFor, lyricsReadyFor == app.player.song?.key else { return false }
-        return app.lyrics.state.value?.lines.isEmpty == false
+        return app.lyrics.hasCurrent
     }
 
     // MARK: 横屏

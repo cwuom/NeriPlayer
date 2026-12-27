@@ -133,8 +133,10 @@ final class FluidView: UIView {
             follow(frames: min(8, max(1, Int((elapsed * 60).rounded()))))
         }
         let isFading = previous != nil && now - changedAt < Self.fade
+        // 先看画完没有，再看有没有画成。反过来的话，正好在中间没画成的那一次会漏掉，画面就一直停在旧的
+        let isBusy = brush.isBusy.load(ordering: .acquiring)
         if brush.missed.exchange(false, ordering: .acquiring) { needsDraw = true }
-        guard isMoving || isFading || needsDraw || brush.isBusy.load(ordering: .acquiring) else {
+        guard isMoving || isFading || needsDraw || isBusy else {
             previous = nil
             link?.isPaused = true
             lastFrame = 0

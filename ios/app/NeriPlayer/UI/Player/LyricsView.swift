@@ -57,7 +57,9 @@ struct LyricsView: View {
         .onChange(of: isShown, initial: true) { was, isShown in
             if isShown {
                 keepAwake(app.settings.keepScreenOn)
-                if isBrowsing { scheduleResume() }
+                // 刚关掉又马上打开时还没来得及收，这里收掉，不然会一直停在选句的样子
+                resumeTask?.cancel()
+                (pick, isBrowsing) = (nil, false)
             } else if was {
                 keepAwake(false)
                 // 下次打开从正在唱的那句看起，不停在刚才翻到的地方。等淡出去了再动，不然会看见它跳

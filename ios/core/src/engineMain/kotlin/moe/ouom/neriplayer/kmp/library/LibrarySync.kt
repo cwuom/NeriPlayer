@@ -192,16 +192,19 @@ internal class LibrarySync(
             true
         }
         if (!applied) return false
-        onPlaylistsApplied()
-        // 统计的合并只取较大值，写到一半中断也没关系，下次接着合并
-        if (dataset.playbackOffersMoods || !dataset.playbackMatchesCaptured) {
-            dataset.playback.openTracks().forEachPage { page -> if (database.transaction { modifies { mergeTracks(page) } }) isChanged = true }
+        try {
+            onPlaylistsApplied()
+            // 统计的合并只取较大值，写到一半中断也没关系，下次接着合并
+            if (dataset.playbackOffersMoods || !dataset.playbackMatchesCaptured) {
+                dataset.playback.openTracks().forEachPage { page -> if (database.transaction { modifies { mergeTracks(page) } }) isChanged = true }
+            }
+            if (!dataset.playbackMatchesCaptured) {
+                dataset.playback.openBuckets().forEachPage { page -> if (database.transaction { modifies { mergeDays(page) } }) isChanged = true }
+            }
+        } finally {
+            // 大多数时候两边本来就一样，不用让每个页面都重读一遍。写进去的要当场说，后面出了错也一样：下次同步已经没有东西要写了
+            if (isChanged) context.notifyChanged()
         }
-        if (!dataset.playbackMatchesCaptured) {
-            dataset.playback.openBuckets().forEachPage { page -> if (database.transaction { modifies { mergeDays(page) } }) isChanged = true }
-        }
-        // 大多数时候两边本来就一样，不用让每个页面都重读一遍
-        if (isChanged) context.notifyChanged()
         return true
     }
 
@@ -228,8 +231,8 @@ internal class LibrarySync(
         val plays: List<Pair<SyncRecentPlay, Song>>,
         /** [plays] 里要写的 */
         val changedPlays: Set<String>,
-        /** 在别的设备上从历史里删掉的，和删掉的时间 */
-        val forgottenPlays: List<Pair<String, Long>>,
+        /** 可能在别的设备上从历史里删掉了的，写完再核对 */
+        val forgottenPlays: Set<String>,
         val lyricOverrides: List<Pair<SyncSong, Song>>,
         val carried: ByteArray?,
         /** 本机现有的歌曲改动 */
@@ -257,7 +260,7 @@ internal class LibrarySync(
         writePlaylists(data, changes)
         dropCollectionsExcept(data.favoritePlaylists)
         putSavedCollections(changes.collections)
-        writeHistory(changes)
+        writeHistory(changes, data.recentPlayDeletions)
         adoptEdits(changes.lyricOverrides, onlyMissing = true, changes.edits)
         replaceSyncRows(SyncRowKind.SONG_DELETION, SyncPlaylistSongDeletion.serializer(), data.playlistSongDeletions, SyncPlaylistSongDeletion::rowKey)
         replaceSyncRows(SyncRowKind.PLAY_DELETION, SyncRecentPlayDeletion.serializer(), data.recentPlayDeletions, SyncRecentPlayDeletion::stableKey)
@@ -354,17 +357,16 @@ internal class LibrarySync(
             ?.single()?.contentEquals(SyncSong.serializer().pack(play.song)) == true
     }.mapTo(HashSet()) { it.second.key }
 
-    private fun Database.Session.forgottenPlays(plays: List<Pair<SyncRecentPlay, Song>>, deletions: List<SyncRecentPlayDeletion>): List<Pair<String, Long>> {
+    private fun Database.Session.forgottenPlays(plays: List<Pair<SyncRecentPlay, Song>>, deletions: List<SyncRecentPlayDeletion>): Set<String> {
         val deletedAt = deletions.associate { it.stableKey() to it.deletedAt }
-        val latest = deletedAt.values.maxOrNull() ?: return emptyList()
+        val latest = deletedAt.values.maxOrNull() ?: return emptySet()
         val own = query("SELECT song_key FROM history WHERE last_played_at <= ?", latest) { it.getText(0) }.map { key ->
             key to queryOne("SELECT s.payload, h.sync FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) { listOf(it.syncIdentity(1)) }?.single()?.stableKey()
         }
-        // 写进去以后留下的是两边里时间新的那份，所以时间等删的时候再比
-        return (own + plays.map { (play, song) -> song.key to play.song.stableKey() }).mapNotNull { (key, identity) -> deletedAt[identity]?.let { key to it } }
+        return (own + plays.map { (play, song) -> song.key to play.song.stableKey() }).filter { (_, identity) -> identity in deletedAt }.mapTo(HashSet()) { it.first }
     }
 
-    private fun Database.Session.writeHistory(changes: Changes) {
+    private fun Database.Session.writeHistory(changes: Changes, deletions: List<SyncRecentPlayDeletion>) {
         val changed = changes.changedPlays + adoptEdits(changes.plays.map { (play, song) -> play.song to song }, onlyMissing = true, changes.edits)
         val written = changes.plays.filter { it.second.key in changed }
         addMissingSongs(written.map { it.second })
@@ -375,7 +377,14 @@ internal class LibrarySync(
                 "WHERE excluded.last_played_at >= history.last_played_at",
             written
         ) { (play, song) -> arrayOf(song.key, play.playedAt, play.resumePositionMs, SyncSong.serializer().pack(play.song)) }
-        executeEach("DELETE FROM history WHERE song_key = ? AND last_played_at <= ?", changes.forgottenPlays) { (key, deletedAt) -> arrayOf(key, deletedAt) }
+        // 同一个视频可能有两种编号，两边又只留时间新的那份，所以删的是不是它，要看最后留下的那行
+        val deletedAt = deletions.associate { it.stableKey() to it.deletedAt }
+        val gone = changes.forgottenPlays.filter { key ->
+            queryOne("SELECT s.payload, h.sync, h.last_played_at FROM history h JOIN songs s ON s.song_key = h.song_key WHERE h.song_key = ?", key) {
+                (deletedAt[it.syncIdentity(1)?.stableKey()] ?: Long.MIN_VALUE) >= it.getLong(2)
+            } == true
+        }
+        executeEach("DELETE FROM history WHERE song_key = ?", gone) { arrayOf(it) }
     }
 
     /** 打开次数和歌单播放次数在同步期间也可能增加，和最新的本机数据再合并一次 */

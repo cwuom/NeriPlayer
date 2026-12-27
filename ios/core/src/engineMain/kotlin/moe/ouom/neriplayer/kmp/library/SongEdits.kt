@@ -118,15 +118,25 @@ internal class SongEditStore(private val context: LibraryContext) {
     /** 改过歌名、歌手或封面的歌。平台列表里点播放时要换成改过的样子，所以常驻内存，歌词不在里面 */
     val renamed = MutableStateFlow<Map<String, SongEdit>>(emptyMap())
 
-    /** 改过歌词的一千首就有好几兆，所以只挑出这三项，也不让别的读取等着 */
+    /** 每记一次改动加一 */
+    private val changes = MutableStateFlow(0)
+
+    /** 改过歌词的一千首就有好几兆，所以只挑出这三项，也不让别的读取等着。读的时候用户又改了歌，读到的就可能是旧的，要再读一次 */
     suspend fun loadRenamed() {
-        renamed.value = context.database.readAside {
-            query(
-                "SELECT song_key, json_extract(payload, '$.edit.title'), json_extract(payload, '$.edit.artist'), json_extract(payload, '$.edit.coverUrl') " +
-                    "FROM song_edits WHERE json_valid(payload)"
-            ) { row -> row.getText(0) to SongEdit(row.textOrNull(1), row.textOrNull(2), row.textOrNull(3)) }
-        }.value.filter { it.second.hasInfo }.toMap()
+        while (true) {
+            val before = changes.value
+            val known = renamed.value
+            val stored = readRenamed()
+            if (changes.value == before && renamed.compareAndSet(known, stored)) return
+        }
     }
+
+    private suspend fun readRenamed(): Map<String, SongEdit> = context.database.readAside {
+        query(
+            "SELECT song_key, json_extract(payload, '$.edit.title'), json_extract(payload, '$.edit.artist'), json_extract(payload, '$.edit.coverUrl') " +
+                "FROM song_edits WHERE json_valid(payload)"
+        ) { row -> row.getText(0) to SongEdit(row.textOrNull(1), row.textOrNull(2), row.textOrNull(3)) }
+    }.value.filter { it.second.hasInfo }.toMap()
 
     private fun SQLiteStatement.textOrNull(index: Int): String? = if (isNull(index)) null else getText(index)
 
@@ -198,8 +208,11 @@ internal class SongEditStore(private val context: LibraryContext) {
     }
 
     /** 只动了歌词的不用管，动了也只换这几首：整张歌单一起补时，每首都重读全部歌词太慢 */
-    private fun remember(edits: Map<String, SongEdit>) = renamed.update { known ->
-        known - edits.keys + edits.filterValues { it.hasInfo }.mapValues { (_, edit) -> SongEdit(edit.title, edit.artist, edit.coverUrl) }
+    private fun remember(edits: Map<String, SongEdit>) {
+        changes.update { it + 1 }
+        renamed.update { known ->
+            known - edits.keys + edits.filterValues { it.hasInfo }.mapValues { (_, edit) -> SongEdit(edit.title, edit.artist, edit.coverUrl) }
+        }
     }
 }
 

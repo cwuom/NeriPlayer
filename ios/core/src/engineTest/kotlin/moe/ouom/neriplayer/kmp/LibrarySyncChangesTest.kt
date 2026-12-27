@@ -4,18 +4,24 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlay
 import moe.ouom.neriplayer.data.model.sync.SyncRecentPlayDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncSong
+import moe.ouom.neriplayer.data.sync.engine.BiliVideoIds
+import moe.ouom.neriplayer.data.sync.identity.identity
+import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
+import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackSource
 import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
 import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
@@ -133,7 +139,54 @@ class LibrarySyncChangesTest {
             data.copy(recentPlays = data.recentPlays.filter { it.song.id == 1001L }, recentPlayDeletions = List(2) { SyncRecentPlayDeletion(data.recentPlays.first { play -> play.song.id == 1000L + it }.song.id, "netease", null, 5_000, "平板") })
         }
         val identities = phone.sync.snapshot().use { data -> data.data.recentPlays.map { it.song.id } }
-        assertTrue(1001L in identities, "又听过的要留着")
+        assertEquals(setOf(1001L, 1002L), identities.toSet(), "又听过的和没删过的要留着")
+    }
+
+    /** 同一个视频在两份记录里编号写法不同，删掉的是其中一份。留下的那份没被删过，就不能跟着没了 */
+    @Test
+    fun aPlayUnderAnotherIdentityIsNotForgotten() = runTest {
+        val phone = device("手机")
+        val old = SyncSong(id = 170_001, name = "视频", artist = "甲", album = "Bilibili||", channelId = "bilibili", audioId = "170001")
+        val new = old.copy(audioId = BiliVideoIds.toBvid(170_001))
+        assertNotEquals(old.stableKey(), new.stableKey())
+        phone.write { it.copy(recentPlays = listOf(SyncRecentPlay(old.id, old, 1_000, "平板", 0L))) }
+        val gone = old.identity()
+        phone.write { it.copy(recentPlays = listOf(SyncRecentPlay(new.id, new, 2_000, "平板", 30L)), recentPlayDeletions = listOf(SyncRecentPlayDeletion(gone.id, gone.album, gone.mediaUri, 5_000, "平板"))) }
+        assertEquals(listOf(2_000L), phone.sync.snapshot().use { data -> data.data.recentPlays.map { it.playedAt } })
+        phone.write { it.copy(recentPlays = emptyList(), recentPlayDeletions = listOf(SyncRecentPlayDeletion(new.identity().id, new.identity().album, new.identity().mediaUri, 5_000, "平板"))) }
+        assertEquals(emptyList(), phone.sync.snapshot().use { it.data.recentPlays })
+    }
+
+    /** 歌单已经写进去了，后面的统计才出错。下次同步没有东西要写，这次不说的话页面一直是旧的 */
+    @Test
+    fun pagesHearAboutPlaylistsEvenWhenTheStatisticsFail() = runTest {
+        val phone = device("手机")
+        val before = phone.context.revision.value
+        val own = phone.sync.snapshot()
+        val broken = object : SyncPlaybackSource by own.playback {
+            override fun openTracks(): Nothing = error("读不了")
+        }
+        val changed = own.data.copy(playlists = own.data.playlists + SyncPlaylist(id = 7, name = "跑步", songs = List(2, ::track), createdAt = 7, modifiedAt = 7))
+        SyncDataset(changed, broken).use { assertTrue(runCatching { phone.sync.apply(it, true, phone.sync.mutationVersion()) }.isFailure) }
+        assertEquals(listOf("我喜欢的音乐", "跑步"), phone.names())
+        assertEquals(before + 1, phone.context.revision.value)
+    }
+
+    /** 同步完重读改过的歌名时，用户正好又改了一首，不能被读到的旧名字盖回去 */
+    @Test
+    fun aNameChangedWhileReloadingIsKept() = runBlocking<Unit> {
+        val phone = device("手机")
+        val edits = SongEditStore(phone.context)
+        val songs = songs(400)
+        phone.library.addToPlaylist(FAVORITES_ID, songs)
+        edits.saveAll(songs) { _, _ -> SongEdit(title = "旧", lyric = "词".repeat(2_000)) }
+        repeat(40) { round ->
+            val loading = async { edits.loadRenamed() }
+            repeat(round % 8) { yield() }
+            edits.save(songs[round], SongEdit(title = "新 $round"))
+            loading.await()
+            assertEquals("新 $round", edits.decorate(songs[round]).title)
+        }
     }
 
     /** 从结果里少一首，别的设备会当成是在这台上删掉的 */

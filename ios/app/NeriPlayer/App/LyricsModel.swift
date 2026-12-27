@@ -59,6 +59,9 @@ final class LyricsModel {
         if player.song?.key != loadedKey { reload() }
     }
 
+    /// 正在放的这首的歌词已经在手上。没人看歌词时换了歌，留着的还是上一首的
+    var hasCurrent: Bool { player.song?.key == loadedKey && state.value?.lines.isEmpty == false }
+
     func reload() {
         loading?.cancel()
         let song = player.song
