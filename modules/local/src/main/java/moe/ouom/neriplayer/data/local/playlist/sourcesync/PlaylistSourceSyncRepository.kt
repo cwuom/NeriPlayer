@@ -65,19 +65,26 @@ class PlaylistSourceSyncRepository(
     internal suspend fun getInterruptedSourceKeys(playlistId: Long): Set<String> =
         dao.getSourceKeysWithTrackState(playlistId, PlaylistSyncTrackState.ADDING.name).toSet()
 
-    /** [shownSourceKeys] 是用户开始选择时已绑定的来源，期间解绑掉的不会因为还勾着就绑回来 */
+    /**
+     * [shownSourceKeys] 是用户开始选择时已绑定的来源，只有和它不同的地方才算用户的改动：
+     * 期间解绑掉的不会因为还勾着就绑回来，期间新绑定的也不会因为没勾就被解绑。
+     * 为 null 时 [candidates] 就是全部来源。
+     */
     suspend fun saveConfigAndSources(
         playlistId: Long,
         autoSyncEnabled: Boolean,
         candidates: List<PlaylistSyncSourceCandidate>,
-        shownSourceKeys: Set<String> = emptySet(),
+        shownSourceKeys: Set<String>? = null,
         now: Long = System.currentTimeMillis()
     ): PlaylistSyncConfig? {
         val existingConfig = dao.getConfig(playlistId)
         val existingSources = dao.getSourcesForPlaylist(playlistId).associateBy { it.sourceKey }
         val distinctCandidates = candidates.distinctBy { it.sourceKey }
-            .filter { it.sourceKey in existingSources || it.sourceKey !in shownSourceKeys }
-        if (distinctCandidates.isEmpty()) {
+            .filter { it.sourceKey in existingSources || it.sourceKey !in shownSourceKeys.orEmpty() }
+        val selectedKeys = distinctCandidates.mapTo(HashSet()) { it.sourceKey }
+        val linkedMeanwhile = existingSources.values
+            .filter { shownSourceKeys != null && it.sourceKey !in shownSourceKeys && it.sourceKey !in selectedKeys }
+        if (distinctCandidates.isEmpty() && linkedMeanwhile.isEmpty()) {
             dao.deleteConfig(playlistId)
             return null
         }
@@ -105,7 +112,7 @@ class PlaylistSourceSyncRepository(
                 lastStatus = previous?.lastStatus ?: PlaylistSyncSourceStatus.IDLE.name,
                 lastErrorMessage = previous?.lastErrorMessage
             )
-        }
+        } + linkedMeanwhile.mapIndexed { index, source -> source.copy(sortOrder = distinctCandidates.size + index) }
         dao.saveConfigAndSources(configEntity, sourceEntities)
         return configEntity.toDomain(sourceEntities)
     }
@@ -238,9 +245,11 @@ private fun trackEntity(
 /** 认不出的状态当作归用户，宁可不删；[currentTokens] 为空表示这首歌现在不在歌单里 */
 private fun LocalPlaylistSyncManagedTrackEntity.trackState(currentTokens: List<String>?): PlaylistSyncTrackState {
     val stored = PlaylistSyncTrackState.entries.firstOrNull { it.name == state } ?: PlaylistSyncTrackState.DETACHED
-    val addedAgainByUser = stored == PlaylistSyncTrackState.SYNCED && currentTokens != null &&
-        membershipToken != null && membershipToken !in currentTokens
-    return if (addedAgainByUser) PlaylistSyncTrackState.DETACHED else stored
+    if (currentTokens == null) return stored
+    val addedAgain = stored == PlaylistSyncTrackState.SYNCED && membershipToken != null &&
+        membershipToken !in currentTokens
+    // 多出来的标识来自云同步合并：用户在另一台设备上也加过这首歌
+    return if (addedAgain || currentTokens.size > 1) PlaylistSyncTrackState.DETACHED else stored
 }
 
 /** 每次加进歌单都会得到新的成员标识 */

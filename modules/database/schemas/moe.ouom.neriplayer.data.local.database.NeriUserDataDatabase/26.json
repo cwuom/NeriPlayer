@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 26,
-    "identityHash": "04d0aacc6a1d4b6295a956f5cb4a8ade",
+    "identityHash": "a75ecdd2e9556e58c46a3945d392d772",
     "entities": [
       {
         "tableName": "local_playlist",
@@ -4339,7 +4339,7 @@
       },
       {
         "tableName": "local_playlist_sync_managed_track",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`playlist_id` INTEGER NOT NULL, `source_key` TEXT NOT NULL, `identity_key` TEXT NOT NULL, `state` TEXT NOT NULL, PRIMARY KEY(`playlist_id`, `source_key`, `identity_key`), FOREIGN KEY(`playlist_id`, `source_key`) REFERENCES `local_playlist_sync_source`(`playlist_id`, `source_key`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`playlist_id` INTEGER NOT NULL, `source_key` TEXT NOT NULL, `identity_key` TEXT NOT NULL, `state` TEXT NOT NULL, `membership_token` TEXT, PRIMARY KEY(`playlist_id`, `source_key`, `identity_key`), FOREIGN KEY(`playlist_id`, `source_key`) REFERENCES `local_playlist_sync_source`(`playlist_id`, `source_key`) ON UPDATE NO ACTION ON DELETE CASCADE )",
         "fields": [
           {
             "fieldPath": "playlistId",
@@ -4364,6 +4364,11 @@
             "columnName": "state",
             "affinity": "TEXT",
             "notNull": true
+          },
+          {
+            "fieldPath": "membershipToken",
+            "columnName": "membership_token",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -4405,7 +4410,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '04d0aacc6a1d4b6295a956f5cb4a8ade')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a75ecdd2e9556e58c46a3945d392d772')"
     ]
   }
 }

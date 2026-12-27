@@ -174,7 +174,7 @@ class PlaylistSourceSyncManager internal constructor(
         playlistId: Long,
         autoSyncEnabled: Boolean,
         candidates: List<PlaylistSyncSourceCandidate>,
-        shownSourceKeys: Set<String> = emptySet(),
+        shownSourceKeys: Set<String>? = null,
         triggerImmediateSync: Boolean = true
     ): PlaylistSourceSyncResult? = runDetached {
         val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }

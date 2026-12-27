@@ -152,7 +152,7 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
 
         val listing = gateway.getAllFavFolderItems(mediaId, firstPage)
         if (listing.missingPages > 0) return incomplete(mediaId, "missingPages=${listing.missingPages}")
-        val hidden = findHiddenItems(mediaId, firstPage.info.count, listing.items)
+        val hidden = findHiddenItems(mediaId, firstPage, listing.items)
         if (listing.items.isEmpty() && hidden.songs.isEmpty() && !hidden.accountsForAll) {
             return incomplete(mediaId, "items=0/${firstPage.info.count}")
         }
@@ -182,22 +182,25 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
     /** 列表会略过一部分失效视频，数量对不上时查出略过了哪些，免得把它们当成已移出收藏夹 */
     private suspend fun findHiddenItems(
         mediaId: Long,
-        expectedCount: Int,
+        firstPage: FavResourcePage,
         listed: List<FavResourceItem>
     ): BiliHiddenItems {
+        val expectedCount = firstPage.info.count
         val listedIds = listed.mapTo(HashSet()) { FavResourceId(it.type, it.id) }
-        if (expectedCount > 0 && listedIds.size >= expectedCount) {
+        // 首页就够了总数、平台却说还有下一页时，总数不可信
+        val countTrusted = expectedCount > 0 && !(firstPage.hasMore && firstPage.items.size >= expectedCount)
+        if (countTrusted && listedIds.size >= expectedCount) {
             return BiliHiddenItems(emptyList(), accountsForAll = true)
         }
         val allIds = runCatchingNonCancellation { gateway.getFavFolderResourceIds(mediaId) }
             .onFailure { NPLogger.w(TAG, "Failed to look up hidden Bili fav items: mediaId=$mediaId", it) }
             .getOrNull()
         val hiddenIds = allIds.orEmpty().filterTo(LinkedHashSet()) { it !in listedIds }
-        // 平台没给总数时也是 0，两个接口都说没有才算真的空了
-        val coversExpected = if (expectedCount > 0) {
-            listedIds.size + hiddenIds.size >= expectedCount
-        } else {
-            allIds != null && allIds.isEmpty() && listedIds.isEmpty()
+        val coversExpected = when {
+            allIds == null -> false
+            expectedCount > 0 -> listedIds.size + hiddenIds.size >= expectedCount
+            // 平台没给总数时也是 0，两个接口都说没有才算真的空了
+            else -> allIds.isEmpty() && listedIds.isEmpty()
         }
         return BiliHiddenItems(
             songs = hiddenIds.filter { it.type == BILI_RESOURCE_TYPE_VIDEO }.map { biliPlaceholderSong(it.id) },
@@ -254,7 +257,7 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
             missingPages += collection?.missingPages ?: 0
             // 平台偶尔回一个成功但没有内容的合集，不能当成合集已经清空
             val expectedTotal = collection?.expectedTotal ?: 0
-            if (expectedTotal <= 0 || archives.size < expectedTotal) complete = false
+            if (expectedTotal <= 0 || archives.distinctBy { it.aid }.size < expectedTotal) complete = false
             archivesBySeason[item.id] = archives
         }
         return BiliExpandedCollections(archivesBySeason, missingPages, complete)

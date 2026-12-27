@@ -81,11 +81,21 @@ class BiliFavoriteFolderSourceFetcherTest {
         assertEquals(listOf(11L), updated.songs.map { it.id })
         assertFalse(updated.complete)
 
-        val stillHasItems = FakeBiliGateway(folder(emptyList()), ids = listOf(FavResourceId(2, 11L)))
+        val hiddenOnly = FakeBiliGateway(folder(emptyList()), ids = listOf(FavResourceId(2, 11L))).fetch().updated()
+        assertEquals(listOf(11L), hiddenOnly.unavailableSongs.map { it.id })
+        assertFalse(hiddenOnly.complete)
+
         val lookupFailed = FakeBiliGateway(folder(emptyList()), idsError = IOException("timeout"))
-        listOf(stillHasItems, lookupFailed).forEach { gateway ->
-            assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, gateway.fetch().failedStatus())
-        }
+        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, lookupFailed.fetch().failedStatus())
+    }
+
+    @Test
+    fun `a total that contradicts the next page flag is checked against the id list`() = runTest {
+        val page = folder(listOf(video(11L))).copy(hasMore = true)
+        val updated = FakeBiliGateway(page, ids = listOf(FavResourceId(2, 11L), FavResourceId(2, 12L))).fetch().updated()
+        assertEquals(listOf(12L), updated.unavailableSongs.map { it.id })
+
+        assertFalse(FakeBiliGateway(page, idsError = IOException("timeout")).fetch().updated().complete)
     }
 
     @Test
@@ -172,7 +182,11 @@ class BiliFavoriteFolderSourceFetcherTest {
             page,
             collections = mapOf(500L to { BiliCollectionSnapshot(emptyList(), expectedTotal = 0) })
         )
-        listOf(deleted, shortened, blankResponse).forEach { gateway ->
+        val repeatedVideo = FakeBiliGateway(
+            page,
+            collections = mapOf(500L to { BiliCollectionSnapshot(listOf(archive(1L), archive(1L)), expectedTotal = 2) })
+        )
+        listOf(deleted, shortened, blankResponse, repeatedVideo).forEach { gateway ->
             val updated = gateway.fetch().updated()
             assertEquals(listOf(1L), updated.songs.map { it.id })
             assertFalse(updated.complete)

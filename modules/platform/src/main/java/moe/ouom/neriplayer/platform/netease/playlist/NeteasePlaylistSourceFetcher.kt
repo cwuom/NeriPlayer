@@ -149,25 +149,22 @@ class NeteasePlaylistSourceFetcher internal constructor(
     ): PlaylistSourceFetchResult {
         val songsById = resolveTracks(parsed, orderedIds, readCachedSongsById(playlistId))
         val songs = orderedIds.mapNotNull { songsById[it] }
-        // 下架的歌平台一直不给详情，不能让它们挡住整个歌单，只有一首都拿不到才算失败
+        // 下架的歌平台一直不给详情，不能让它们挡住整个歌单；一首都拿不到多半是接口出错，下次同步就再试
         val unresolvedIds = orderedIds.filterNot { it in songsById }
+        val nothingResolved = songs.isEmpty() && unresolvedIds.isNotEmpty()
         if (unresolvedIds.isNotEmpty()) {
             NPLogger.w(TAG, "NetEase song details missing: playlistId=$playlistId, resolved=${songs.size}/${orderedIds.size}")
-            if (songs.isEmpty()) {
-                return PlaylistSourceFetchResult.Failed(
-                    status = PlaylistSyncSourceStatus.INCOMPLETE,
-                    message = "unresolvedTracks=${unresolvedIds.size}"
-                )
-            }
         } else {
             gateway.saveCache(buildNeteaseCache(playlistId, parsed, orderedIds, songs, startedAtMs))
         }
+        val triedAtMs = if (nothingResolved) 0L else startedAtMs
         return PlaylistSourceFetchResult.Updated(
             songs = songs,
-            snapshotSignature = if (unresolvedIds.isEmpty()) signature else "$signature$UNRESOLVED_MARKER$startedAtMs",
+            snapshotSignature = if (unresolvedIds.isEmpty()) signature else "$signature$UNRESOLVED_MARKER$triedAtMs",
             displayName = parsed.nonBlankName,
             coverUrl = parsed.nonBlankCoverUrl,
-            unavailableSongs = unresolvedIds.map(::neteasePlaceholderSong)
+            unavailableSongs = unresolvedIds.map(::neteasePlaceholderSong),
+            complete = !nothingResolved
         )
     }
 
@@ -334,7 +331,7 @@ private fun parseNeteaseTrackIdsArray(trackIds: JSONArray?): List<Long> {
     val ids = ArrayList<Long>(trackIds.length())
     for (i in 0 until trackIds.length()) {
         val id = trackIds.optJSONObject(i)?.optLong("id", 0L) ?: 0L
-        if (id != 0L) ids.add(id)
+        if (id > 0L) ids.add(id)
     }
     return ids
 }
@@ -432,7 +429,7 @@ private fun buildNeteaseCache(
     savedAtMs: Long
 ): CachedNeteasePlaylistDetail {
     val recentSig = buildString {
-        append(parsed.expectedTrackCount)
+        append(parsed.trackCount)
         append('#')
         orderedIds.take(NETEASE_RECENT_SIGNATURE_LIMIT).forEachIndexed { index, id ->
             append(index)
@@ -448,7 +445,7 @@ private fun buildNeteaseCache(
             name = parsed.name,
             coverUrl = parsed.coverUrl,
             playCount = parsed.playCount,
-            trackCount = parsed.expectedTrackCount
+            trackCount = parsed.trackCount
         ),
         recentTrackSignature = recentSig,
         tracks = tracks.map { song ->

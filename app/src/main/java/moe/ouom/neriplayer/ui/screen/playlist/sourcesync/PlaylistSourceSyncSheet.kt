@@ -85,7 +85,7 @@ internal fun PlaylistSourceSyncSheet(
     val config = loadedConfig?.config
     val runtimeStates by manager.runtimeStates.collectAsStateWithLifecycle()
     val syncing = runtimeStates[playlistId]?.syncing == true
-    // 打开选择面板时绑定着哪些来源，不为空就是面板开着；期间解绑掉的不会因为还勾着就绑回来
+    // 打开选择面板时绑定着哪些来源，不为空就是面板开着；保存时只算和它不同的地方
     var pickerSources by remember { mutableStateOf<List<PlaylistSyncSource>?>(null) }
     // 面板盖住了页面底部的提示条，结果直接写在面板里
     var resultMessage by remember { mutableStateOf<String?>(null) }

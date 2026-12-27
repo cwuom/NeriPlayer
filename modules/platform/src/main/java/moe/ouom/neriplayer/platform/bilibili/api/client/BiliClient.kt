@@ -817,10 +817,10 @@ class BiliClient(
 
     /** 获取收藏夹内全部条目的编号, 不分页, 平台最多给前 1000 个 */
     suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId> = withContext(Dispatchers.IO) {
-        val data = getJson(
-            FAV_RESOURCE_IDS,
-            mapOf("media_id" to mediaId.toString(), "platform" to "web")
-        ).requireSuccessfulArray("favorite folder resource ids")
+        val response = getJson(FAV_RESOURCE_IDS, mapOf("media_id" to mediaId.toString(), "platform" to "web"))
+        val data = response.requireSuccessfulArray("favorite folder resource ids")
+        // 空收藏夹会明确给出空数组，没给就是没查到
+        if (response.optJSONArray("data") == null) throw IOException("Bili favorite folder resource ids missing")
         (0 until data.length()).mapNotNull { index ->
             data.optJSONObject(index)?.let { FavResourceId(type = it.optInt("type"), id = it.optLong("id")) }
                 ?.takeIf { it.type > 0 && it.id > 0L }

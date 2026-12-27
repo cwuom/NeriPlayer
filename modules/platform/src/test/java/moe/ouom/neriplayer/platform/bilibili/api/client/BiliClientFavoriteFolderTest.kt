@@ -24,8 +24,13 @@ class BiliClientFavoriteFolderTest {
             assertEquals(listOf(FavResourceId(2, 11L), FavResourceId(21, 500L)), client.getFavFolderResourceIds(100L))
             assertEquals("100", http.requestsTo("/x/v3/fav/resource/ids").single().url.queryParameter("media_id"))
         }
-        biliClientTest(route = { json("""{"code":-403,"message":"访问权限不足"}""") }) { _, client ->
-            assertTrue(runCatching { client.getFavFolderResourceIds(100L) }.exceptionOrNull() is IOException)
+        biliClientTest(route = { json("""{"code":0,"data":[]}""") }) { _, client ->
+            assertTrue(client.getFavFolderResourceIds(100L).isEmpty())
+        }
+        listOf("""{"code":-403,"message":"访问权限不足"}""", """{"code":0,"data":null}""").forEach { failure ->
+            biliClientTest(route = { json(failure) }) { _, client ->
+                assertTrue(runCatching { client.getFavFolderResourceIds(100L) }.exceptionOrNull() is IOException)
+            }
         }
     }
 

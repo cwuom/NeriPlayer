@@ -544,6 +544,24 @@ class PlaylistSourceSyncManagerTest {
     }
 
     @Test
+    fun `song the user also added on another device is theirs`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1, netease2), "n1"))
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate))
+        // 云同步合并后，两台设备各自加进来的标识都留在这首歌上
+        val (first, second) = targetStore.findPlaylist(10L)!!.songs
+        val merged = first.syncMembershipTokens.orEmpty() + SyncCausalToken("tablet", 3L)
+        targetStore.setSongs(10L, first.copy(syncMembershipTokens = merged), second)
+
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(emptyList(), "n2")
+        assertEquals(1, manager.syncPlaylist(10L).removedCount)
+        assertEquals(setOf(first.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
     fun `unlinking with songs leaves a song the user added again`() = runTest {
         val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
         val gateway = FakeRemoteGateway(
@@ -628,6 +646,28 @@ class PlaylistSourceSyncManagerTest {
         )
 
         assertEquals(listOf(second, third).map { it.sourceKey }, syncRepo.getConfig(10L)!!.sources.map { it.sourceKey })
+    }
+
+    @Test
+    fun `saving an old selection keeps a source that was linked meanwhile`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val manager = manager(targetStore, FakeRemoteGateway(mutableMapOf()))
+        val second = neteaseCandidate.copy(remoteId = 51L)
+        val third = neteaseCandidate.copy(remoteId = 52L)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate, second), triggerImmediateSync = false)
+
+        // 打开面板时只看到第一个来源，这次取消了它，另选了第三个
+        manager.saveConfigAndSync(
+            playlistId = 10L,
+            autoSyncEnabled = true,
+            candidates = listOf(third),
+            shownSourceKeys = setOf(NETEASE_KEY),
+            triggerImmediateSync = false
+        )
+        assertEquals(listOf(third, second).map { it.sourceKey }, syncRepo.getConfig(10L)!!.sources.map { it.sourceKey })
+
+        manager.saveConfigAndSync(10L, true, emptyList(), setOf(third.sourceKey), triggerImmediateSync = false)
+        assertEquals(listOf(second.sourceKey), syncRepo.getConfig(10L)!!.sources.map { it.sourceKey })
     }
 
     private val neteaseCandidate =
