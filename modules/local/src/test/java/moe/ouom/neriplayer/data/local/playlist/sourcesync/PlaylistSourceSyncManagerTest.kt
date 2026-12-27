@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.local.playlist.sourcesync
 
 import android.content.Context
+import android.database.sqlite.SQLiteException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -13,7 +14,9 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
@@ -21,6 +24,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
+import moe.ouom.neriplayer.data.local.database.dao.PlaylistSourceSyncDao
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -421,6 +425,26 @@ class PlaylistSourceSyncManagerTest {
         targetStore.deletePlaylist(10L)
         manager.refreshPeriodicSchedule()
         assertEquals(false, scheduler.lastScheduled)
+    }
+
+    @Test
+    fun `config that cannot be read is read again instead of failing the screen`() = runTest {
+        syncRepo.saveConfigAndSources(10L, autoSyncEnabled = true, candidates = listOf(neteaseCandidate))
+        val dao = database.playlistSourceSyncDao()
+        var failuresLeft = 0
+        fun <T> failingFirst(source: Flow<T>): Flow<T> = flow {
+            if (failuresLeft-- > 0) throw SQLiteException("disk I/O error")
+            emitAll(source)
+        }
+        val unreliable = PlaylistSourceSyncRepository(object : PlaylistSourceSyncDao by dao {
+            override fun observeConfigs() = failingFirst(dao.observeConfigs())
+            override fun observeSourcesForPlaylist(playlistId: Long) = failingFirst(dao.observeSourcesForPlaylist(playlistId))
+        })
+
+        failuresLeft = 2
+        assertEquals(listOf(10L), unreliable.observeConfigs().first().map { it.playlistId })
+        failuresLeft = 2
+        assertEquals(listOf(NETEASE_KEY), unreliable.observeConfig(10L).first()!!.sources.map { it.sourceKey })
     }
 
     @Test

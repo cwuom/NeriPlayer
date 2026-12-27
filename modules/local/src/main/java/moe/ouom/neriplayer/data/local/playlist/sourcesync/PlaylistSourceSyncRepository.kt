@@ -1,7 +1,10 @@
 package moe.ouom.neriplayer.data.local.playlist.sourcesync
 
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.retryWhen
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.dao.PlaylistSourceSyncDao
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncConfigEntity
@@ -26,14 +29,14 @@ class PlaylistSourceSyncRepository(
         configs.map { config ->
             config.toDomain(grouped[config.playlistId].orEmpty())
         }
-    }
+    }.readAgainOnFailure()
 
     fun observeConfig(playlistId: Long): Flow<PlaylistSyncConfig?> = combine(
         dao.observeConfig(playlistId),
         dao.observeSourcesForPlaylist(playlistId)
     ) { config, sources ->
         config?.toDomain(sources)
-    }
+    }.readAgainOnFailure()
 
     suspend fun getConfigs(): List<PlaylistSyncConfig> {
         val configs = dao.getConfigs()
@@ -226,6 +229,18 @@ class PlaylistSourceSyncRepository(
     suspend fun hasAnyAutoSyncEnabled(existingPlaylistIds: Set<Long>): Boolean = getConfigs().any { config ->
         config.playlistId in existingPlaylistIds && config.autoSyncEnabled && config.enabledSources.isNotEmpty()
     }
+}
+
+private const val TAG = "PlaylistSourceSyncRepo"
+private const val READ_RETRY_BASE_MS = 1_000L
+private const val MAX_READ_RETRY_SHIFT = 6L
+
+/** 界面直接订阅这些数据，异常传过去会让整个界面停掉；读不出来就先保持原样，过一会儿再读 */
+private fun <T> Flow<T>.readAgainOnFailure(): Flow<T> = retryWhen { error, attempt ->
+    val delayMs = READ_RETRY_BASE_MS shl attempt.coerceAtMost(MAX_READ_RETRY_SHIFT).toInt()
+    NPLogger.w(TAG, "Failed to read playlist sync config, retrying in $delayMs ms", error)
+    delay(delayMs)
+    true
 }
 
 private fun trackEntity(
