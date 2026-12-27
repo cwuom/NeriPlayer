@@ -207,7 +207,7 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
             coroutineScope {
                 val created = async { gateway.getUserCreatedFavFolders(mid) }
                 val collected = async {
-                    runCatching { gateway.getUserCollectedFavFolders(mid) }
+                    runCatchingNonCancellation { gateway.getUserCollectedFavFolders(mid) }
                         .onFailure { NPLogger.w(TAG, "Failed to load collected Bili fav folders", it) }
                         .getOrDefault(emptyList())
                 }
