@@ -138,7 +138,7 @@ class ScoreTest(unittest.TestCase):
     def test_every_measure_belongs_to_one_dimension(self):
         self.assertEqual(sorted(self.measures()), sorted(one for parts in MEASURES.values() for one in parts))
 
-    def test_reference_measures_score_the_share_of_debt_that_is_gone(self):
+    def test_reference_dimensions_score_the_share_of_debt_that_is_gone(self):
         measures = self.measures(godObjectCoupling=1, internalReach=2, testReflection=1)
         self.assertEqual((75.0, 0.0, 50.0),
                          (measures["godObjects"], measures["internalReach"], measures["testIsolation"]))
@@ -216,10 +216,13 @@ class CheckTest(unittest.TestCase):
     def test_measures_every_signal(self):
         self.configure()
         result = check(self.root)
-        self.assertEqual((1, 1, 1), (result.signals.godObjectCoupling, result.signals.internalReach,
-                                     result.signals.testReflection))
-        self.assertEqual((75.0, 50.0, 50.0), (result.measures["godObjects"], result.measures["internalReach"],
-                                              result.measures["testIsolation"]))
+        self.assertEqual(1, result.signals.godObjectCoupling)
+        self.assertEqual(1, result.signals.internalReach)
+        self.assertEqual(1, result.signals.testReflection)
+        self.assertEqual(75.0, result.measures["godObjects"])
+        self.assertEqual(50.0, result.measures["internalReach"])
+        self.assertEqual(50.0, result.measures["testIsolation"])
+        self.assertEqual(100.0, result.measures["fileSize"])
         self.assertEqual(6, result.signals.total.lines)
         self.assertEqual(1, result.signals.total.parameters)
         self.assertEqual((100.0, 75.0, 25.0),
@@ -259,7 +262,7 @@ class CheckTest(unittest.TestCase):
         self.assertEqual([], found.offenders["complexity"] + found.offenders["size"])
         self.assertEqual(0, found.total.functionLines)
 
-    def test_each_dimension_has_its_own_floor_and_the_message_hides_the_moving_score(self):
+    def test_fails_only_beyond_the_tolerance_and_never_reports_the_moving_score(self):
         self.configure(floors={"testability": 25.4, "size": 90})
         self.assertEqual([], check(self.root).errors)
         self.configure(floors={"testability": 26.0, "size": 90})
@@ -274,7 +277,7 @@ class CheckTest(unittest.TestCase):
             check(self.root).errors,
         )
 
-    def test_tighten_raises_every_floor_that_can_rise_and_never_lowers_one(self):
+    def test_tighten_raises_the_floor_but_never_lowers_it(self):
         self.configure(floors={"testability": 25.4, "size": 90})
         check(self.root, tighten=True)
         floors = {name: entry["floor"] for name, entry in load_config(self.root)["dimensions"].items()}
