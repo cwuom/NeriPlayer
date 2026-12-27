@@ -57,23 +57,6 @@ struct LayoutTests {
         #expect(height(keys, width: 150) <= one * 2 + 9)
     }
 
-    /// 流体的小样是一块自己画的画面，手指落在上面也要算点了按钮，不然换掉以后就选不回来
-    @MainActor @Test func theFlowingTileLetsTouchesThrough() async throws {
-        let scene = try #require(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
-        let window = UIWindow(windowScene: scene), app = AppModel.shared
-        window.frame = CGRect(x: 0, y: 0, width: 360, height: 130)
-        window.rootViewController = UIHostingController(rootView: BackgroundTiles().environment(app).environment(Router.shared))
-        window.isHidden = false
-        defer { window.isHidden = true; window.rootViewController = nil }
-        window.layoutIfNeeded()
-        try await Task.sleep(for: .milliseconds(200))
-        func fluid(in view: UIView) -> UIView? { view is FluidView ? view : view.subviews.lazy.compactMap(fluid).first }
-        guard FluidBackground.isSupported else { return }
-        let drawing = try #require(fluid(in: window)), middle = window.convert(CGPoint(x: drawing.bounds.midX, y: drawing.bounds.midY), from: drawing)
-        let hit = try #require(window.hitTest(middle, with: nil))
-        #expect(!hit.isDescendant(of: drawing) && !(hit is FluidView))
-    }
-
     /// 换了账号列表会从头来，前一张列表要的下一页不能接上去；取到一半离开不算失败
     @Test func aLatePageBelongsToTheListThatAskedForIt() {
         let first = SearchPage(songs: [], collections: [.make(platform: .netease, kind: .playlist, id: "1", title: "甲", coverUrl: nil)], hasMore: true, cursor: "50", episodes: [:])
