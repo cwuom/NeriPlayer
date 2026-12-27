@@ -327,13 +327,17 @@ struct NowPlayingView: View {
     private func paneButton(_ target: Pane, isWide: Bool, symbol: String, label: LocalizedStringResource) -> some View {
         let isOn = pane == target || (isWide && target == .lyrics && pane == .cover)
         return Button { pane = isOn ? (isWide ? .lyrics : .cover) : target } label: {
-            Image(systemName: symbol)
-                .symbolVariant(isOn ? .fill : .none)
-                .modifier(ToolFont())
-                .foregroundStyle(.white.opacity(isOn ? 1 : 0.6))
-                .frame(width: 44, height: 40)
-                .background { Capsule().fill(.white.opacity(isOn ? 0.16 : 0)) }
-                .contentShape(.rect)
+            // 空心和实心各放一个，淡入淡出。同一个图标换颜色、换实心的话，系统每一帧都要用显卡重画它，
+            // 主线程还得等上一帧显示出去，点封面的动画一开头就会顿一下
+            ZStack {
+                Image(systemName: symbol).opacity(isOn ? 0 : 0.6)
+                Image(systemName: symbol).symbolVariant(.fill).opacity(isOn ? 1 : 0)
+            }
+            .modifier(ToolFont())
+            .foregroundStyle(.white)
+            .frame(width: 44, height: 40)
+            .background { Capsule().fill(.white.opacity(isOn ? 0.16 : 0)) }
+            .contentShape(.rect)
         }
         .animation(Motion.snappy, value: pane)
         .accessibilityLabel(Text(label))
