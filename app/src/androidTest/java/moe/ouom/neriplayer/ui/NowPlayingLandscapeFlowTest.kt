@@ -100,7 +100,6 @@ import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.theme.NeriMotionStyle
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.testutil.grantRuntimePermissions
-import moe.ouom.neriplayer.testutil.performNativeBack
 import moe.ouom.neriplayer.testutil.performNativeClick
 import moe.ouom.neriplayer.testutil.playbackRuntimePermissions
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
@@ -582,7 +581,7 @@ class NowPlayingLandscapeFlowTest {
             scrollPausedOptionIntoView(summary).assertIsDisplayed()
             val scales = runBlocking { settings.lyricFontScalesFlow.first() }
             expected.forEach { (target, value) -> assertEquals("字号不能写入另一页面: $target", value, scales.scaleFor(target), 0.001f) }
-            composeRule.onNodeWithText(fontTitle).performNativeBack()
+            Espresso.pressBack()
             advanceNativeAnimation(scenario, 512L)
             composeRule.onNodeWithText(fontTitle).assertDoesNotExist()
             composeRule.onNodeWithTag("nowPlayingLandscapeCoverPage", useUnmergedTree = true).assertIsDisplayed()
@@ -656,7 +655,7 @@ class NowPlayingLandscapeFlowTest {
         done.performClick()
         composeRule.mainClock.advanceTimeBy(512L)
         composeRule.onNodeWithText(translation).assertDoesNotExist()
-        composeRule.onNodeWithText(title).performNativeBack()
+        Espresso.pressBack()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
             composeRule.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty()
@@ -670,7 +669,7 @@ class NowPlayingLandscapeFlowTest {
             composeRule.onAllNodesWithText(doneText).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.mainClock.advanceTimeBy(500L)
-        composeRule.onNodeWithText(doneText).performNativeBack()
+        Espresso.pressBack()
         composeRule.mainClock.advanceTimeBy(512L)
         composeRule.onNodeWithText(translation).assertDoesNotExist()
         Espresso.pressBack()
