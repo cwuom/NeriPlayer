@@ -41,29 +41,26 @@ internal class PlaybackSongHydration(
     private val currentSongFlow get() = nowPlaying.currentSong
     private val playbackRequestToken get() = playbackAttempt.requestToken
 
-    fun hydrate(
-        index: Int,
-        song: SongItem,
-        requestToken: Long
-    ) {
-        if (PlaybackMediaItemFactory.isYouTubeSource(song) && song.coverUrl.isNullOrBlank() && song.customCoverUrl.isNullOrBlank()) {
-            val videoId = extractYouTubeMusicVideoId(song.mediaUri).orEmpty()
-            if (videoId.isNotBlank()) {
-                val thumbnailUrl = youtubeMusicThumbnailUrl(videoId)
-                metadataPublication.hydrateSongMetadataImpl(
-                    originalSong = song,
-                    updatedSong = song.copy(
-                        coverUrl = thumbnailUrl,
-                        originalCoverUrl = song.originalCoverUrl ?: thumbnailUrl
-                    )
-                )
-            }
-            return
+    fun hydrate(index: Int, song: SongItem, requestToken: Long) {
+        when {
+            lacksYouTubeCover(song) -> addYouTubeCover(song)
+            LocalSongSupport.isLocalSong(song, application) -> readLocalFile(index, song, requestToken)
         }
-        if (!LocalSongSupport.isLocalSong(song, application)) {
-            return
-        }
+    }
 
+    private fun lacksYouTubeCover(song: SongItem): Boolean =
+        PlaybackMediaItemFactory.isYouTubeSource(song) && song.coverUrl.isNullOrBlank() && song.customCoverUrl.isNullOrBlank()
+
+    private fun addYouTubeCover(song: SongItem) {
+        val videoId = extractYouTubeMusicVideoId(song.mediaUri)?.ifBlank { null } ?: return
+        val thumbnailUrl = youtubeMusicThumbnailUrl(videoId)
+        metadataPublication.hydrateSongMetadataImpl(
+            originalSong = song,
+            updatedSong = song.copy(coverUrl = thumbnailUrl, originalCoverUrl = song.originalCoverUrl ?: thumbnailUrl)
+        )
+    }
+
+    private fun readLocalFile(index: Int, song: SongItem, requestToken: Long) {
         val currentSongAtRequest = currentSongFlow.value?.takeIf { it.sameIdentityAs(song) }
         runtimeSession.ioScope.launch {
             val isPublishedManagedDownload = downloads().hasDownloadedSongCached(song)

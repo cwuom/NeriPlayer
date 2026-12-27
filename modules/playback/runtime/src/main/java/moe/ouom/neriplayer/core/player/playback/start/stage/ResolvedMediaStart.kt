@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.core.player.url.resolvePlaybackAudioInfoForListenToge
 import moe.ouom.neriplayer.data.ltw.playback.shouldShowListenTogetherPreviewClipNotice
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
+import moe.ouom.neriplayer.data.model.playback.PlaybackUrlCandidate
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
 
@@ -128,6 +129,14 @@ internal class ResolvedPlaybackCandidate(
     val allowsCustomCacheKey: Boolean,
 )
 
+/** 候选地址自己说明的为准，没说的沿用解析结果 */
+private class ChosenAddress(private val candidate: PlaybackUrlCandidate?, private val media: SongUrlResult.Success) {
+    val url: String get() = candidate?.url ?: media.url
+    val mimeType: String? get() = candidate?.mimeType ?: media.mimeType
+    val expectedContentLength: Long? get() = candidate?.expectedContentLength ?: media.expectedContentLength
+    val representationIdentity: String? get() = candidate?.representationIdentity ?: media.representationIdentity
+}
+
 internal class ResolvedMediaSelection(
     private val nowPlaying: NowPlayingStateOwner,
     private val playbackAttempt: PlaybackAttemptOwner,
@@ -147,9 +156,7 @@ internal class ResolvedMediaSelection(
     ): ResolvedPlaybackCandidate {
         playbackCandidates.configure(media, request.resumePositionMs, request.commandSource)
         val candidate = playbackAttempt.currentCandidate()
-        val url = candidate?.url ?: media.url
-        val mimeType = candidate?.mimeType ?: media.mimeType
-        val expectedContentLength = candidate?.expectedContentLength ?: media.expectedContentLength
+        val address = ChosenAddress(candidate, media)
         val audioInfo = resolvePlaybackAudioInfoForListenTogetherStreamCandidate(
             candidate = candidate,
             resolvedAudioInfo = media.audioInfo,
@@ -159,19 +166,19 @@ internal class ResolvedMediaSelection(
             cacheKey = cacheKey,
             ownerSong = request.song,
             audioInfo = audioInfo,
-            expectedContentLength = expectedContentLength,
-            representationIdentity = candidate?.representationIdentity ?: media.representationIdentity,
+            expectedContentLength = address.expectedContentLength,
+            representationIdentity = address.representationIdentity,
             shouldApplyMutation = mayApply
         )
         NPLogger.i(
             "NERI-PlayerManager",
             "playback media resolved: token=${request.requestToken}, id=${request.song.id}, song=${request.song.name}, " +
-                "audio=${playbackAudioDescription(audioInfo)}, mime=$mimeType, preview=${media.isPreviewClip}, " +
-                "candidates=${playbackAttempt.candidates.size}, contentLength=$expectedContentLength, " +
-                "cacheKey=$cacheKey, cacheSync=$cacheSynchronization, url=${playbackLogReference(url)}, " +
+                "audio=${playbackAudioDescription(audioInfo)}, mime=${address.mimeType}, preview=${media.isPreviewClip}, " +
+                "candidates=${playbackAttempt.candidates.size}, contentLength=${address.expectedContentLength}, " +
+                "cacheKey=$cacheKey, cacheSync=$cacheSynchronization, url=${playbackLogReference(address.url)}, " +
                 "elapsedMs=${SystemClock.elapsedRealtime() - request.startedAtMs}"
         )
-        return ResolvedPlaybackCandidate(url, mimeType, audioInfo, cacheSynchronization.allowsCustomCacheKey())
+        return ResolvedPlaybackCandidate(address.url, address.mimeType, audioInfo, cacheSynchronization.allowsCustomCacheKey())
     }
 
     fun mediaItem(song: SongItem, chosen: ResolvedPlaybackCandidate, cacheKey: String): MediaItem =

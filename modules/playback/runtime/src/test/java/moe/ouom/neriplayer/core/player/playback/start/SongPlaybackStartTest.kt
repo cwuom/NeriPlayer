@@ -66,6 +66,15 @@ class SongPlaybackStartTest {
     }
 
     @Test
+    fun `the room drops the quality label of the song before`() = started("room-next") {
+        nowPlaying.publishCurrentSong(song(2L))
+        currentMedia.publishAudioInfo(PlaybackAudioInfo(PlaybackAudioSource.NETEASE, qualityKey = "lossless"))
+        calls.clear()
+        play(source = PlaybackCommandSource.REMOTE_SYNC)
+        assertTrue("CurrentPlaybackMediaOwner.publishAudioInfo(null)" in calls.takeWhile { !it.startsWith("SongUrlResolver") })
+    }
+
+    @Test
     fun `the exclusive USB output fades the old song out in its own time`() = started("usb") {
         preferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = true) }
         answers["ExoPlayer.isPlaying"] = { true }
@@ -78,6 +87,13 @@ class SongPlaybackStartTest {
     fun `a YouTube song gets its cover and the next one is prepared`() = started("youtube", youtube(1L), youtube(2L)) {
         play()
         assertTrue(didCall("YouTubePrefetchOwner.prefetchQueueWindow"))
+    }
+
+    @Test
+    fun `behind the last YouTube song nothing is prepared`() = started("youtube-last", youtube(1L)) {
+        play()
+        assertTrue(didCall("ExoPlayer.setMediaItem"))
+        assertFalse(didCall("YouTubePrefetchOwner.prefetchQueueWindow"))
     }
 
     @Test

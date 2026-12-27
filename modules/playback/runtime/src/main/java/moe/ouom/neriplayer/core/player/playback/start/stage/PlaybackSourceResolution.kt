@@ -51,15 +51,14 @@ internal class PlaybackSourceResolution(
 
     suspend fun resolve(request: PlaybackStartRequest, scope: CoroutineScope): PlaybackSourceOutcome {
         val song = request.song
-        modGate.chooseQuality?.invoke(song, request.playsForUser && !listenTogetherGate.isActive())
+        modGate.chooseQuality?.invoke(song, playsAlone(request))
         val budget = SongUrlRetryBudget()
         val errors = ArrayList<() -> Unit>()
         val sideEffects = RefreshResolverSideEffects()
         val localResult = modGate.unlessRefused(song, { asksMods(request) }) {
             songUrlResolver.resolveSongUrl(
                 song = song,
-                deferNeteaseAutoBiliAlternates = playerPreferences.quality.neteaseAutoSourceSwitchEnabled &&
-                    request.playsForUser && !listenTogetherGate.isActive(),
+                deferNeteaseAutoBiliAlternates = playerPreferences.quality.neteaseAutoSourceSwitchEnabled && playsAlone(request),
                 playbackRequestTokenOverride = request.requestToken,
                 shouldApplyCacheMutation = { isCurrent(request, scope) },
                 sideEffects = if (modGate.asksWhenLimited) sideEffects.holdingErrors(errors) else sideEffects,
@@ -83,12 +82,13 @@ internal class PlaybackSourceResolution(
         }
         if (answer == ModLimitAnswer.Skip) return PlaybackSourceOutcome.Refused(limit)
         errors.forEach(sideEffects::emitError)
-        val stops = answer == ModLimitAnswer.Stop
-        return when {
-            result !is SongUrlResult.Success -> PlaybackSourceOutcome.Unplayable(result, limit, stops)
-            stops -> PlaybackSourceOutcome.Stopped(result)
-            else -> PlaybackSourceOutcome.Playable(result)
-        }
+        return outcomeOf(result, limit, stops = answer == ModLimitAnswer.Stop)
+    }
+
+    private fun outcomeOf(result: SongUrlResult, limit: PlaybackLimit?, stops: Boolean): PlaybackSourceOutcome = when {
+        result !is SongUrlResult.Success -> PlaybackSourceOutcome.Unplayable(result, limit, stops)
+        stops -> PlaybackSourceOutcome.Stopped(result)
+        else -> PlaybackSourceOutcome.Playable(result)
     }
 
     private fun isCurrent(request: PlaybackStartRequest, scope: CoroutineScope): Boolean =
@@ -96,5 +96,8 @@ internal class PlaybackSourceResolution(
 
     /** 和别人一起听时放什么是大家的事，不问模组 */
     private fun asksMods(request: PlaybackStartRequest): Boolean =
-        request.playsForUser && !LanPlaybackBinding.active && !listenTogetherGate.isActive()
+        !LanPlaybackBinding.active && playsAlone(request)
+
+    private fun playsAlone(request: PlaybackStartRequest): Boolean =
+        request.playsForUser && !listenTogetherGate.isActive()
 }

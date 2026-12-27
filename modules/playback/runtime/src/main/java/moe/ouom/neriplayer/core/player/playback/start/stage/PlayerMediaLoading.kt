@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackCandidateFailover
 import moe.ouom.neriplayer.core.player.playback.start.ManagedPlaybackStart
 import moe.ouom.neriplayer.core.player.playback.volume.PlaybackVolumeOwner
+import moe.ouom.neriplayer.core.player.policy.pending.PendingMediaLoadEntryAction
 import moe.ouom.neriplayer.core.player.policy.pending.resolvePendingMediaLoadEntryAction
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
@@ -40,12 +41,16 @@ internal class PendingMediaLoad(
         playbackAttempt.beginMediaLoad(action.positionMs)
         if (action.stopProgressUpdates) progressUpdates.stopProgressUpdatesImpl()
         playbackVolume.cancelVolumeFade(resetToFull = true)
-        if (action.stopPlayer) runCatching { engine.player.stop() }
-        if (action.clearMediaItems) runCatching { engine.player.clearMediaItems() }
+        emptyPlayer(action)
         playbackStatus.publishPlaying(PlaybackStatusWriter.PLAYBACK_CONTROL, action.isPlaying)
         nowPlaying.publishPlayWhenReady(action.playWhenReady)
         nowPlaying.publishPlayerPlaybackState(action.playbackState)
         playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, action.positionMs)
+    }
+
+    private fun emptyPlayer(action: PendingMediaLoadEntryAction) {
+        if (action.stopPlayer) runCatching { engine.player.stop() }
+        if (action.clearMediaItems) runCatching { engine.player.clearMediaItems() }
     }
 }
 
