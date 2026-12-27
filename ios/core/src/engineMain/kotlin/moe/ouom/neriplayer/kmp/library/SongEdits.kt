@@ -127,7 +127,10 @@ internal class SongEditStore(private val context: LibraryContext) {
             val before = changes.value
             val known = renamed.value
             val stored = readRenamed()
-            if (changes.value == before && renamed.compareAndSet(known, stored)) return
+            if (changes.value != before || !renamed.compareAndSet(known, stored)) continue
+            // 同步写完时已经通知过一次，那时名字还没换，开着的页面要再读一遍
+            if (stored != known) context.notifyChanged()
+            return
         }
     }
 
@@ -225,7 +228,7 @@ internal class SongEditStore(private val context: LibraryContext) {
         }
     }
 
-    private fun StoredEdit.withoutLyrics() = copy(edit = SongEdit(edit.title, edit.artist, edit.coverUrl))
+    private fun StoredEdit.withoutLyrics() = copy(edit = SongEdit(edit.title, edit.artist, edit.coverUrl), lyricRevision = 0)
 }
 
 private fun decodeEdit(text: String): StoredEdit? =

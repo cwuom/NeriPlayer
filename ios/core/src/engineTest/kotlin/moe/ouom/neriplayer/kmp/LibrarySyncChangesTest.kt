@@ -189,6 +189,35 @@ class LibrarySyncChangesTest {
         }
     }
 
+    /** 平台列表里的歌名从内存里取，它换新比同步的通知晚。换了不再说一次的话，开着的页面一直是旧名字 */
+    @Test
+    fun pagesHearAboutNamesChangedElsewhere() = runTest {
+        val phone = device("手机")
+        val edits = SongEditStore(phone.context)
+        phone.write { data -> data.copy(playlists = data.playlists.map { it.copy(songs = listOf(track(1).copy(customName = "新名字"))) }) }
+        val before = phone.context.revision.value
+        edits.loadRenamed()
+        assertEquals("新名字", edits.decorate(song("1001")).title)
+        assertEquals(before + 1, phone.context.revision.value)
+        edits.loadRenamed()
+        assertEquals(before + 1, phone.context.revision.value, "没变就不用说")
+        edits.save(song("1001"), SongEdit(title = "自己改的", lyric = "词"))
+        val own = phone.context.revision.value
+        edits.loadRenamed()
+        assertEquals(own, phone.context.revision.value, "自己刚改的也已经说过了")
+    }
+
+    /** 同一个视频两种编号的记录会归到同一首歌，只有较早的那份改过名字 */
+    @Test
+    fun aNameInTheOlderOfTwoPlaysIsShown() = runTest {
+        val phone = device("手机")
+        val old = SyncSong(id = 170_001, name = "视频", artist = "甲", album = "Bilibili||", channelId = "bilibili", audioId = "170001")
+        val new = old.copy(audioId = BiliVideoIds.toBvid(170_001))
+        val plays = listOf(SyncRecentPlay(new.id, new, 2_000, "平板", 0L), SyncRecentPlay(old.id, old.copy(customName = "新名字"), 1_000, "电脑", 0L))
+        phone.write { it.copy(recentPlays = plays) }
+        assertEquals(listOf("新名字" to 2_000L), phone.library.recentlyPlayed(5).map { it.song.title to it.lastPlayedAt })
+    }
+
     /** 从结果里少一首，别的设备会当成是在这台上删掉的 */
     @Test
     fun songsWithADamagedRecordAreStillSynced() = runTest {

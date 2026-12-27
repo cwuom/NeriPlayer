@@ -11,6 +11,7 @@ struct LyricsView: View {
 
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
+    @Environment(\.scenePhase) private var scenePhase
     @State private var active: Int?
     @State private var isBrowsing = false
     @State private var resumeTask: Task<Void, Never>?
@@ -53,7 +54,9 @@ struct LyricsView: View {
         }
         .task(id: app.player.song?.key) { model.need() }
         .task(id: BuildKey(song: app.player.song?.key, isReady: model.hasCurrent)) { await build() }
-        .task(id: FollowKey(model: AnyHashable(model.followKey), browsing: isBrowsing)) {
+        .task(id: FollowKey(model: AnyHashable(model.followKey), browsing: isBrowsing, asleep: !isShown && scenePhase == .background)) {
+            // 藏在底下又锁了屏，就不用跟着歌走了，回来时再对上
+            guard isShown || scenePhase != .background else { return }
             // 滚动动画需要时间，提前一点切，唱到时正好就位；歌词本来就提前显示时不用再加
             await model.follow(lead: lead) { if $0 != active { active = $0 } }
         }
@@ -81,7 +84,7 @@ struct LyricsView: View {
         UIApplication.shared.isIdleTimerDisabled = isReading || router.showsPlayer && app.settings.look.keepsPlayerAwake
     }
 
-    private struct FollowKey: Equatable { var model: AnyHashable; var browsing: Bool }
+    private struct FollowKey: Equatable { var model: AnyHashable; var browsing: Bool; var asleep: Bool }
 
     private var lead: Int64 { max(0, 220 - max(0, model.offsetMs)) }
 
@@ -142,16 +145,10 @@ struct LyricsView: View {
             .onScrollPhaseChange { _, phase in
                 if phase == .interacting || phase == .tracking { startBrowsing() } else if phase == .idle, isBrowsing { scheduleResume() }
             }
-            .onChange(of: active) { _, row in
-                guard let row, !isBrowsing else { return }
-                withAnimation(isShown ? Motion.lyric : nil) { scroller.scrollTo(row, anchor: Self.anchor) }
-            }
+            .onChange(of: active) { if synced { align(scroller, isShown ? Motion.lyric : nil) } }
             // 上面几行刚从占位换成真的，高度会变，重新对准一次
-            .onChange(of: built) { if synced, !isBrowsing, let active { scroller.scrollTo(active, anchor: Self.anchor) } }
-            .onChange(of: isBrowsing) { _, browsing in
-                guard !browsing, let active else { return }
-                withAnimation(isShown ? Motion.lyric : nil) { scroller.scrollTo(active, anchor: Self.anchor) }
-            }
+            .onChange(of: built) { if synced { align(scroller) } }
+            .onChange(of: isBrowsing) { if synced { align(scroller, isShown ? Motion.lyric : nil) } }
             .onAppear {
                 guard synced else { return }
                 active = model.row(at: model.positionMs + lead)
@@ -162,6 +159,12 @@ struct LyricsView: View {
         .haptic(.impact(weight: .medium), trigger: pick != nil) { _, new in new }
         .haptic(.selection, trigger: pick?.chosen) { old, new in old != nil && new != nil }
         .modTouches(.lyrics) { tapTask?.cancel() }
+    }
+
+    /// 对准正在唱的那句。第一句还没唱到时回到最上面，不然拖回开头以后还停在刚才的地方
+    private func align(_ scroller: ScrollViewProxy, _ animation: Animation? = nil) {
+        guard !isBrowsing, let row = active ?? model.rows.first?.id else { return }
+        withAnimation(animation) { scroller.scrollTo(row, anchor: Self.anchor) }
     }
 
     // MARK: 分几帧搭
@@ -445,7 +448,8 @@ private struct SungText: View {
         @State private var clock = LyricClock()
 
         var body: some View {
-            let _ = clock.beat
+            // 暂停时钟不走，拖了进度也要重画一次
+            let _ = (clock.beat, app.player.seeks)
             aligned(text.textRenderer(WordHighlighter(time: Double(app.lyrics.positionMs))))
                 .onChange(of: isRunning && scenePhase != .background, initial: true) { _, runs in clock.set(running: runs) }
                 .onDisappear { clock.set(running: false) }

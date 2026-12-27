@@ -120,7 +120,7 @@ internal class LibrarySync(
     }
 
     private fun Database.Session.syncSong(item: Item): SyncSong? =
-        (item.payload?.let { SyncSong.serializer().unpack(it) } ?: item.song?.let(SongMapping::toSync) ?: storedSong(item.key))?.copy(
+        (item.payload?.let { SyncSong.serializer().unpack(it) ?: storedSong(item.key) } ?: item.song?.let(SongMapping::toSync))?.copy(
             addedAt = item.addedAt, syncMembershipTokens = item.tokens.toMembershipTokens(), syncMetadataVersion = CURRENT_SYNC_METADATA_VERSION
         )
 
@@ -367,9 +367,10 @@ internal class LibrarySync(
     }
 
     private fun Database.Session.writeHistory(changes: Changes, deletions: List<SyncRecentPlayDeletion>) {
+        // 歌要先在曲库里，改过的名字才写得进去
+        addMissingSongs(changes.plays.filter { it.second.key in changes.changedPlays }.map { it.second })
         val changed = changes.changedPlays + adoptEdits(changes.plays.map { (play, song) -> play.song to song }, onlyMissing = true, changes.edits)
         val written = changes.plays.filter { it.second.key in changed }
-        addMissingSongs(written.map { it.second })
         executeEach(
             "INSERT INTO history(song_key, last_played_at, resume_ms, sync) VALUES (?, ?, ?, ?) " +
                 // 同步期间刚放过的歌，本机的时间更新，不能被盖回去

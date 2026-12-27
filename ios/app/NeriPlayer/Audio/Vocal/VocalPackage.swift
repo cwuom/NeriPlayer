@@ -59,7 +59,10 @@ private nonisolated enum VocalPackage {
         // 说太慢就要删掉下载好的文件。刚才也许正好有别的事占着，最快的那种芯片再量一次才算数
         if failure == nil, let known = best, known.cost >= limit {
             try Task.checkCancellation()
-            best?.cost = min(known.cost, (try? VocalSeparator(model: target, files: known).measure()) ?? known.cost)
+            do { best?.cost = min(known.cost, try VocalSeparator(model: target, files: known).measure()) } catch {
+                log.error("\(known.chip.rawValue, privacy: .public) failed: \(errorTrail(error), privacy: .public)")
+                failure = error
+            }
         }
         guard let best, best.cost < limit else {
             try? FileManager.default.removeItem(at: target)
