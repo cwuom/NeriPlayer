@@ -188,7 +188,7 @@ private fun HomeUiState.continuation(vm: HomeViewModel, shown: Boolean) = BigMor
 
 /** 有歌的本地歌单在前，再接本机专辑 */
 @Composable
-private fun rememberBigHomeLibrary(offline: Boolean): List<BigLibraryItem> {
+internal fun rememberBigHomeLibrary(offline: Boolean): List<BigLibraryItem> {
     val playlists = rememberBigLibraryContent(BigLibrarySection("home:playlists", BigLibraryTab.Playlists), offline).items
     val albums = rememberBigLibraryContent(BigLibrarySection("home:albums", BigLibraryTab.Albums), offline).items
     return (playlists.filter { it.subtitle != null } + albums).take(LibraryLimit)

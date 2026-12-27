@@ -66,10 +66,14 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.BigMessages
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageContent
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageEntry
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageHost
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigPageStates
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.bigscreen.shell.bigSectionOf
 import moe.ouom.neriplayer.ui.bigscreen.shell.rememberBigNavigator
 import moe.ouom.neriplayer.ui.bigscreen.shell.rememberBigPageStates
+import moe.ouom.neriplayer.ui.car.drive.CarDriveClosesPanels
+import moe.ouom.neriplayer.ui.car.drive.CarDriveShell
+import moe.ouom.neriplayer.ui.car.drive.rememberCarDriveMode
 import moe.ouom.neriplayer.ui.component.common.rememberPredictiveDismissState
 import moe.ouom.neriplayer.ui.screen.mod.page.LocalPageSongPlayer
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
@@ -81,7 +85,8 @@ internal enum class CarView { Pages, Lyrics, Queue }
  * 车机界面的根
  *
  * 播放器一直停在固定的位置，不管在翻什么，暂停和切歌都只要点一下。
- * 点歌之后停在原来的列表上，不跳到别的页面
+ * 点歌之后停在原来的列表上，不跳到别的页面。
+ * 驾驶模式只留最常用的几个大按钮，退出后原来的页面、歌词或队列还在
  */
 @Composable
 internal fun CarApp(
@@ -93,6 +98,9 @@ internal fun CarApp(
     val scope = rememberStorageSafeScope()
     val navigator = rememberBigNavigator()
     val panels = remember { BigPanelState() }
+    val drive = rememberCarDriveMode(watched = state.lifecycleResumed)
+    // 看歌词、看队列和驾驶时整页会被换掉，状态放在外面，回来时搜索词和位置都还在
+    val pages = rememberBigPageStates()
     var view by rememberSaveable { mutableStateOf(CarView.Pages) }
     val playback = rememberQuietPlayback(state.playback)
     val environment = remember(context, playback) { BigEnvironment(context, scope, navigator, panels, playback) { view = CarView.Lyrics } }
@@ -106,12 +114,13 @@ internal fun CarApp(
     LaunchedEffect(state.nowPlaying.show) {
         if (!state.nowPlaying.show) return@LaunchedEffect
         panels.close()
-        view = CarView.Lyrics
+        if (!drive.active) view = CarView.Lyrics
         state.nowPlaying.show = false
     }
+    CarDriveClosesPanels(drive.active, panels)
     BigModPages(environment) { view = CarView.Pages }
     NowPlayingPresentationEffects(
-        nowPlayingShown = { view == CarView.Lyrics },
+        nowPlayingShown = { drive.active || view == CarView.Lyrics },
         lifecycleResumed = state.lifecycleResumed,
         audioReactiveEnabled = false,
         keepScreenOn = state.keepScreenOn
@@ -121,10 +130,12 @@ internal fun CarApp(
         LocalPageSongPlayer provides remember(playback) { playback.pageSongs() }
     ) {
         BigPanelHost(panels, Modifier.fillMaxSize()) {
-            CarShell(state, environment, view, onView = { view = it }, wide = wide)
+            if (drive.active) CarDriveShell(state, drive, wide)
+            else CarShell(CarNavigation(state, environment, view, onView = { view = it }, drive::enter), pages, wide)
         }
         BigMessages()
-        dialogs()
+        // 流量提醒这类对话框等退出驾驶模式再问
+        if (!drive.active) dialogs()
     }
 }
 
@@ -158,14 +169,17 @@ internal fun CarCanvas(content: @Composable BoxScope.(wide: Boolean) -> Unit) = 
                 LocalBigSpace provides CarSpace,
                 LocalContentColor provides MaterialTheme.colorScheme.onBackground
             ) {
-                BigKeySoundHost { Box(Modifier.fillMaxSize()) { content(isWideCarScreen(size.width, size.height)) } }
+                val layout = remember { CarLayoutMemory() }
+                BigKeySoundHost { Box(Modifier.fillMaxSize()) { content(layout.next(size.width, size.height)) } }
             }
         }
     }
 }
 
 @Stable
-private class CarNavigation(val state: BigAppState, val environment: BigEnvironment, val view: CarView, val onView: (CarView) -> Unit) {
+private class CarNavigation(
+    val state: BigAppState, val environment: BigEnvironment, val view: CarView, val onView: (CarView) -> Unit, val onDrive: () -> Unit
+) {
     val canGoBack: Boolean get() = view != CarView.Pages || environment.navigator.canGoBack
 
     fun back() {
@@ -176,13 +190,12 @@ private class CarNavigation(val state: BigAppState, val environment: BigEnvironm
 }
 
 @Composable
-private fun CarShell(state: BigAppState, environment: BigEnvironment, view: CarView, onView: (CarView) -> Unit, wide: Boolean) {
-    val navigation = CarNavigation(state, environment, view, onView)
+private fun CarShell(navigation: CarNavigation, pages: BigPageStates, wide: Boolean) {
     val content = remember { FocusRequester() }
     val entry = remember { BigPageEntry() }
-    CarFrame(wide, content, page = { CarContent(navigation, entry, it) }) { modifier ->
+    CarFrame(wide, content, page = { CarContent(navigation, pages, entry, it) }) { modifier ->
         val player = modifier.onFocusChanged { entry.outside = it.hasFocus }
-        if (wide) CarPlayerPane(navigation.playerActions(), player.fillMaxHeight().width(carPlayerWidth()))
+        if (wide) CarPlayerPane(navigation.playerActions(), player.fillMaxHeight().width(carPlayerWidth(CarButtons, share = 0.36f, max = 340.dp)))
         else CarPlayerBar(navigation.playerActions(), player.fillMaxWidth().height(CarPlayerBarHeight).padding(start = 12.dp, end = 12.dp, bottom = 10.dp))
     }
 }
@@ -216,10 +229,11 @@ private fun CarNavigation.playerActions() = CarPlayerActions(
     onToggle = ::toggle
 )
 
+/** 左边的播放器占窗口的 [share]，再窄也放得下所有按钮 */
 @Composable
-private fun carPlayerWidth(): Dp {
+internal fun carPlayerWidth(buttons: CarButtonSizes, share: Float, max: Dp): Dp {
     val window = LocalWindowInfo.current.containerSize
-    return with(LocalDensity.current) { (window.width * 0.36f).toDp() }.coerceIn(236.dp, 340.dp)
+    return with(LocalDensity.current) { (window.width * share).toDp() }.coerceIn(buttons.paneWidth, max)
 }
 
 private val ViewShift = 36.dp
@@ -231,12 +245,10 @@ private fun CarLyrics(song: SongItem?, modifier: Modifier) =
 private const val LyricSizeSp = 30f
 
 @Composable
-private fun CarContent(navigation: CarNavigation, entry: BigPageEntry, modifier: Modifier) {
+private fun CarContent(navigation: CarNavigation, pages: BigPageStates, entry: BigPageEntry, modifier: Modifier) {
     val environment = navigation.environment
     val navigator = environment.navigator
     val bar = remember { FocusRequester() }
-    // 看歌词和队列时整页会被换掉，状态放在外面，回来时搜索词和位置都还在
-    val pages = rememberBigPageStates()
     BigBackHandler(enabled = !navigation.canGoBack && navigator.section != navigator.start) { navigator.select(navigator.start) }
     BigBackHandler(enabled = navigation.canGoBack, onBack = navigation::back)
     Column(modifier.onPreviewKeyEvent(entry::onKey)) {
@@ -250,6 +262,7 @@ private fun CarContent(navigation: CarNavigation, entry: BigPageEntry, modifier:
                 navigation.onView(CarView.Pages)
                 navigator.select(it)
             },
+            onDrive = navigation.onDrive,
             movedByUser = entry::barByUser,
             modifier = Modifier.onFocusChanged { entry.onBarFocus(it.hasFocus) }
         )

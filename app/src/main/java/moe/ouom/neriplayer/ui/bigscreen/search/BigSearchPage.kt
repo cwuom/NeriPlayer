@@ -134,14 +134,18 @@ internal fun BigSearchPage() {
             if (buttons.isNotEmpty()) BigModButtons(buttons, Modifier.padding(start = BigMetrics.edge, end = BigMetrics.edge, top = 20.dp))
             BigSearchHistory(history.words, onPick = ::submit, onClear = history.clear)
         } else {
-            val results = when (source) {
-                is SearchSource.Mod -> rememberBigModSearch(source.tab, query, attempt, screen.offlineMode)
-                SearchSource.MUSIC_SERVER -> rememberBigServerSearch(query, attempt, screen.offlineMode)
-                else -> platform
-            }
+            val results = rememberBigSearch(source, query, attempt, platform, screen.offlineMode)
             key(source.storageKey) { BigSearchResultList(results, source, onRetry = { attempt++ }) }
         }
     }
+}
+
+/** 模组和音乐服务器各有自己的搜法，其余的都在 [platform] 里 */
+@Composable
+internal fun rememberBigSearch(source: SearchSource, query: String, attempt: Int, platform: BigSearchState, offlineMode: Boolean): BigSearchState = when (source) {
+    is SearchSource.Mod -> rememberBigModSearch(source.tab, query, attempt, offlineMode)
+    SearchSource.MUSIC_SERVER -> rememberBigServerSearch(query, attempt, offlineMode)
+    else -> platform
 }
 
 /** 链接识别在电视上没有用处，不列出来 */
@@ -182,7 +186,7 @@ private fun BigSearchTabs(sources: List<SearchSource>, selected: SearchSource, o
 
 /** 内置平台的搜索。离线时一次请求都不发，连上以后再去搜 */
 @Composable
-private fun rememberBigPlatformSearch(source: SearchSource, query: String, attempt: Int, vm: ExploreViewModel, offlineMode: Boolean): BigSearchState {
+internal fun rememberBigPlatformSearch(source: SearchSource, query: String, attempt: Int, vm: ExploreViewModel, offlineMode: Boolean): BigSearchState {
     val ui by vm.uiState.collectAsStateWithLifecycle()
     var searched by rememberSaveable { mutableStateOf("") }
     val wanted = listOf(
