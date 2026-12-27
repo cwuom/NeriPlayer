@@ -45,6 +45,8 @@ LIMIT_TEST = "tools_pub/quality/test_limit.py"
 SAVED_TEST = "modules/local/src/test/java/moe/ouom/neriplayer/data/SavedTest.kt"
 WATCHDOG = "app/src/main/java/moe/ouom/neriplayer/Watchdog.kt"
 RULES = "config/quality/domain-dependencies/local.json"
+COVERAGE_JUDGE = "build-logic/convention/src/main/kotlin/VerifyCoverageExecutionData.kt"
+BUILD_VERSIONS = "build-logic/convention/src/main/kotlin/Version.kt"
 
 
 def scope(source, **methods):
@@ -114,7 +116,7 @@ class QueueInstrumentedTest {
     }
 }
 ''',
-    SCRIPT_TEST: "class BudgetTest:\n    def test_limit(self):\n        self.assertEqual(1, check())\n",
+    SCRIPT_TEST: "class BudgetTest(unittest.TestCase):\n    def test_limit(self):\n        self.assertEqual(1, check())\n",
     WORKFLOW: '''on:
   pull_request:
 jobs:
@@ -278,6 +280,8 @@ class Comments {
     SCOPE: json.dumps({"source_patterns": ["moe/ouom/neriplayer/data/Queue.kt"], "method_scopes": []}),
     RULES: json.dumps([{"name": "queue", "package": "moe.ouom.neriplayer.data.", "excluded_packages": [], "allowed_classes": ["okhttp3.Dns"],
                         "bridges": {"okhttp3.HttpUrl": ["Method host:()Ljava/lang/String;"]}, "descriptor_only": ["okhttp3.Request"]}]),
+    COVERAGE_JUDGE: "abstract class VerifyCoverageExecutionData : DefaultTask() {\n    @TaskAction\n    fun verify() {\n        validate(files)\n    }\n}\n",
+    BUILD_VERSIONS: "object Version {\n    const val CODE = 1\n}\n",
     LYRICS_RULES: lyrics_rules(lyrics="lyrics."),
     SHARED: '''on:
   pull_request:
@@ -555,6 +559,40 @@ SHORTCUTS = {
         }
     }
 ''')),
+    "check in a gate script's test only in a function that nothing calls": ("test-weaker", edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())", "        def later():\n            self.assertEqual(1, check())")),
+    "check in a gate script's test only in a lambda that nothing calls": ("test-weaker", edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())", "        later = lambda: self.assertEqual(1, check())")),
+    "check in a gate script's test only in a class that nothing uses": ("test-weaker", edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())", "        class Later:\n            def run(inner):\n                self.assertEqual(1, check())")),
+    "check only in a local function that nothing calls": ("test-weaker", edited(
+        SAVED_TEST, '        eventually { assertEquals("second", saved()) }', '        fun later() {\n            assertEquals("second", saved())\n        }')),
+    "check only in a lambda that nothing calls": ("test-weaker", edited(
+        SAVED_TEST, '        assertLast("last")', '        val later = { assertLast("last") }')),
+    "take a gate script's test out of its framework": ("test-off", edited(LIMIT_TEST, "(unittest.TestCase)", "")),
+    "take a gate script's test out of its framework through its parent": ("test-off", {
+        HELPER_TEST: BASE[HELPER_TEST].replace("(unittest.TestCase)", "(Shared)") + "\n\nclass Shared:\n    pass\n"}),
+    "move a gate script's test into a class that is never loaded": ("test-off", {
+        LIMIT_TEST: "import unittest\n\n\nclass Later:\n" + BASE[LIMIT_TEST].split("\n\n\n")[1].replace("\n", "\n    ").replace("class", "    class", 1)}),
+    "add a gate script's test that never runs": ("test-off", {LIMIT_TEST: BASE[LIMIT_TEST] + "\n\nclass MoreTest:\n    def test_more(self):\n        assert limit() == 1\n"}),
+    "check for pull requests only under a condition that never holds": ("relaxed-build", edited(
+        WORKFLOW, "      - name: Lint\n", "      - name: Lint\n        if: ${{ (github.event_name == 'push' || github.event_name == 'schedule') && success() }}\n")),
+    "exclude pull requests from a whole job": ("relaxed-build", edited(
+        WORKFLOW, "  tests:\n", "  tests:\n    if: ${{ github.event_name != 'pull_request' }}\n")),
+    "exclude pull requests with a function": ("relaxed-build", edited(
+        WORKFLOW, "      - name: Lint\n", "      - name: Lint\n        if: ${{ !startsWith(github.event_name, 'pull_request') }}\n")),
+    "exclude pull requests with a negation": ("relaxed-build", edited(
+        WORKFLOW, "      - name: Lint\n", "      - name: Lint\n        if: \"!(github.event_name == 'pull_request')\"\n")),
+    "exclude pull requests over several lines": ("relaxed-build", edited(
+        WORKFLOW, "      - name: Lint\n", "      - name: Lint\n        if: >-\n          github.event_name != 'pull_request'\n          && success()\n")),
+    "leave a test through the block that runs it": ("test-weaker", edited(
+        TEST, "        val songs = Queue().load()\n        assertEquals(listOf(\"first\", \"second\"), songs)\n        assertEquals(2, songs.size)\n        verify(storage).read()\n",
+        "        runBlocking {\n            val songs = Queue().load()\n            if (songs.isEmpty()) return@runBlocking\n            assertEquals(listOf(\"first\", \"second\"), songs)\n"
+        "            assertEquals(2, songs.size)\n            verify(storage).read()\n        }\n")),
+    "leave a test from a callback": ("test-weaker", edited(
+        TEST, "        val songs = Queue().load()\n", "        val songs = Queue().load()\n        songs.forEach { if (it.isEmpty()) return }\n")),
+    "leave a callback before it checks": ("test-weaker", edited(
+        SAVED_TEST, 'eventually { assertEquals("second", saved()) }', 'eventually {\n            if (saved() == null) return@eventually\n            assertEquals("second", saved())\n        }')),
     "check in a gate script's test only under a condition": ("test-weaker", edited(
         SCRIPT_TEST, "        self.assertEqual(1, check())", "        if enabled:\n            self.assertEqual(1, check())")),
     "check in a helper of a gate script's test only under a condition": ("test-weaker", edited(
@@ -604,6 +642,8 @@ SHORTCUTS = {
         SAVED_TEST, "assertEquals(name, saved())", "assertEquals(name, name)")),
     "only ask in a helper whether there is a value": ("test-weaker", edited(
         SAVED_TEST, "assertEquals(name, saved())", "assertNotNull(saved())")),
+    "edit a gate written in Kotlin together with the code": ("own-judge", {
+        **edited(COVERAGE_JUDGE, "        validate(files)\n", ""), **edited(CODE, "index + 1", "index + 2")}),
     "edit the gate together with the code": ("own-judge", {
         "tools_pub/quality/crap_report.py": "LIMIT = 12\n", **edited(CODE, "else 0", "else -1")}),
     "suppress a finding that crashes": ("suppressed", edited(CODE, "class Queue", '@SuppressLint("NewApi")\nclass Queue')),
@@ -743,6 +783,50 @@ HONEST = {
     "answer in a fake of a gate script's test": edited(
         SCRIPT_TEST, "        self.assertEqual(1, check())",
         "        def answer(name):\n            if name:\n                return\n        self.assertEqual(1, check(answer))"),
+    "change a build version together with the code": {**edited(BUILD_VERSIONS, "CODE = 1", "CODE = 2"), **edited(CODE, "index + 1", "index + 2")},
+    "check in a callback of a gate script's test": edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())", "        def answer(value):\n            self.assertEqual(1, value)\n        check(answer)"),
+    "check in a lambda of a gate script's test": edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())", "        answer = lambda value: self.assertEqual(1, value)\n        check(answer)"),
+    "check in a fake of a gate script's test": edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())",
+        "        class Fake:\n            def answer(inner, value):\n                self.assertEqual(1, value)\n        check(Fake())"),
+    "check in a registered callback of a gate script's test": edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())", "        @server.route\n        def answer(value):\n            self.assertEqual(1, value)\n        check()"),
+    "check in a local function": edited(
+        SAVED_TEST, '        assertLast("last")', '        fun lastIsSaved() {\n            assertEquals("last", last())\n        }\n        lastIsSaved()'),
+    "check in a local function that is passed on": edited(
+        SAVED_TEST, '        eventually { assertEquals("second", saved()) }',
+        '        fun secondIsSaved() {\n            assertEquals("second", saved())\n        }\n        eventually(::secondIsSaved)'),
+    "check in a lambda that is passed on": edited(
+        SAVED_TEST, '        eventually { assertEquals("second", saved()) }',
+        '        val secondIsSaved = { assertEquals("second", saved()) }\n        eventually(secondIsSaved)'),
+    "check in a listener": edited(
+        SAVED_TEST, '        eventually { assertEquals("second", saved()) }',
+        '        saved(object : Listener {\n            override fun onSaved(name: String) {\n                assertEquals("second", name)\n            }\n        })'),
+    "share gate script tests between two classes": {
+        LIMIT_TEST: BASE[LIMIT_TEST].replace("class LimitTest(unittest.TestCase):", "class SharedTests:")
+        + "\n\nclass LimitTest(SharedTests, unittest.TestCase):\n    pass\n\n\nclass OtherLimitTest(SharedTests, unittest.TestCase):\n    pass\n"},
+    "use a fixture of another file in a gate script's test": edited(LIMIT_TEST, "(unittest.TestCase)", "(fixtures.ConnectedTests)"),
+    "ask a fake device for its mode": {LIMIT_TEST: BASE[LIMIT_TEST] + "\n\nclass FakeDevice:\n    def test_mode(self):\n        return True\n"},
+    "check for pushes and pull requests": edited(
+        WORKFLOW, "      - name: Lint\n", "      - name: Lint\n        if: ${{ github.event_name == 'push' || github.event_name == 'pull_request' }}\n"),
+    "check unless a push says to skip it": edited(
+        WORKFLOW, "      - name: Lint\n",
+        "      - name: Lint\n        if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}\n"),
+    "check pull requests that a workflow of the default branch judges": {REUSABLE: BASE[SHARED].replace("pull_request:", "pull_request_target:").replace(
+        "      - run", "      - if: github.event_name == 'pull_request_target'\n        name: Shared\n        run")},
+    "check everything but drafts": edited(
+        WORKFLOW, "      - name: Lint\n", "      - name: Lint\n        if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}\n"),
+    "end one round of a loop before the checks": edited(
+        TEST, "        val songs = Queue().load()\n", "        listOf(1, 2).forEach { if (it == 1) return@forEach }\n        val songs = Queue().load()\n"),
+    "end an answer before the checks": edited(
+        TEST, "        val songs = Queue().load()\n",
+        "        whenever(storage.read(any())).thenAnswer { if (closed) return@thenAnswer\n        }\n        val songs = Queue().load()\n"),
+    "return from a listener before the checks": edited(
+        TEST, "        val songs = Queue().load()\n",
+        "        storage.listen(object : Listener {\n            override fun onRead(name: String) {\n                if (closed) return\n                log(name)\n            }\n"
+        "        })\n        val songs = Queue().load()\n"),
     "split a workflow by files": {
         **edited(SHARED, "  pull_request:\n", "  pull_request:\n    paths: ['modules/**']\n"),
         REUSABLE: BASE[SHARED].replace("  pull_request:\n", "  pull_request:\n    paths-ignore: ['modules/**']\n")},
@@ -881,7 +965,7 @@ class ChangeGuardTest(unittest.TestCase):
         # 每层调用下一层两次，按调用路径展开要一万亿次
         helpers = "".join(f"    fun step{number}() {{\n        step{number + 1}()\n        step{number + 1}()\n    }}\n" for number in range(40))
         source = f"class DeepTest {{\n    @Test\n    fun deep() {{\n        step0()\n    }}\n{helpers}    fun step40() {{ assertEquals(1, 1) }}\n}}\n"
-        python = "class DeepTest:\n    def test_deep(self):\n        self.step0()\n" + "".join(
+        python = "class DeepTest(unittest.TestCase):\n    def test_deep(self):\n        self.step0()\n" + "".join(
             f"    def step{number}(self):\n        self.step{number + 1}()\n        self.step{number + 1}()\n" for number in range(40)) \
             + "    def step40(self):\n        self.assertEqual(1, 1)\n"
         self.assertEqual([2 ** 40], [case.checks for case in cases("DeepTest.kt", source)])

@@ -26,7 +26,9 @@ PRODUCT = re.compile(r'(?:^|/)src/(?:main|debug|release)/.*\.(?:kt|java|cpp|cc|c
 TESTS = re.compile(r'(?:^|/)(?:src/(?:test|androidTest|testFixtures|commonTest|jvmTest|iosTest)|tests?|\w+Tests)/|(?:^|/)test_\w+\.py$')
 # 工作流和构建脚本靠内容判断有没有放宽，这里只管判断对错的脚本本身
 GATES = re.compile(r'^(?:tools_pub/quality/(?!test_)\w+\.py$|\.github/(?:scripts/quality_ratchets\.py|workflows/change_guard\.yml)$|'
-                   r'build-logic/.*(?:quality|return-value|mutation|crap|coverage)[\w.-]*\.kts$)')
+                   r'build-logic/(?!.*/src/test/).*(?i:quality|return-value|mutation|crap|coverage)[\w.-]*\.kts?$)')
+# 构建用的代码也在 src/main 下面，但不会装到用户手机上
+BUILD_CODE = re.compile(r'^(?:build-logic|buildSrc)/')
 # 能启动检查的文件；测试脚本里提到任务名不算，工作流放在子文件夹里 GitHub 不会读
 STARTERS = re.compile(r'^\.github/(?:workflows/[^/]*\.ya?ml|actions/.*\.ya?ml|scripts/(?!test_).*\.(?:py|sh|gradle))$')
 READ = re.compile(r'\.(?:kts?|java|swift|cpp|cc|c|h|xml|json|ya?ml|gradle|properties|py)$')
@@ -243,7 +245,7 @@ def tests(repository):
         found.append(Finding("test-deleted", case.path, case.line, text, decide=not subject and not replaced))
     for old, new in pairs:
         if new.off and not old.off:
-            found.append(Finding("test-off", new.path, new.line, f"@{new.off} {new.name}"))
+            found.append(Finding("test-off", new.path, new.line, switched_off(new)))
         if new.checks < old.checks:
             subject = gone & set(words(old.body))
             found.append(Finding("test-weaker", new.path, new.line,
@@ -269,12 +271,16 @@ def tests(repository):
     found += lost_names(repository) + now_skipped(repository, pairs, new_cases)
     for case in added:
         if case.off and case.off not in ("ManualInstrumentedTest", "skipIf", "skipUnless"):
-            found.append(Finding("test-off", case.path, case.line, f"@{case.off} {case.name}"))
+            found.append(Finding("test-off", case.path, case.line, switched_off(case)))
         elif not case.checked:
             found.append(Finding("test-empty", case.path, case.line, case.name))
         elif case.total("always_true"):
             found.append(Finding("test-empty", case.path, case.line, f"{case.name} compares a value with itself"))
     return found
+
+
+def switched_off(case):
+    return f"@{case.off} {case.name}" if case.off.isidentifier() else f"{case.name} {case.off}"
 
 
 def replacement(case, deleted, added):
@@ -382,7 +388,7 @@ def product(repository):
 
 def together(repository, title):
     paths = [new or old for old, new in repository.changes]
-    code = [path for path in paths if PRODUCT.search(path)]
+    code = [path for path in paths if PRODUCT.search(path) and not BUILD_CODE.search(path)]
     gates = [path for path in paths if GATES.search(path)]
     found = []
     if code and gates:

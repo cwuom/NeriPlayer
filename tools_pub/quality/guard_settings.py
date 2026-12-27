@@ -7,7 +7,7 @@ import json
 import re
 
 from function_length import mask, match_braces
-from guard_workflows import LEFT_OUT, checks_run, matches
+from guard_workflows import LEFT_OUT, checks_run, excludes_pull_requests, matches
 
 
 QUALITY = "config/quality/"
@@ -30,8 +30,9 @@ RELAXING = (
     (re.compile(r'--excluded(?:Classes|Methods)\b'), "leaves code out of mutation testing"),
     (re.compile(r'<issue\b[^>]*severity="(?:ignore|informational)"'), "switches lint findings off"),
 )
-NOT_FOR_PULL_REQUESTS = re.compile(r'^(?:- )?if:.*\bevent_name\s*(?:!=\s*["\']pull_request\b|==\s*["\'](?!pull_request))')
-STEP = re.compile(r'^\s*-?\s*name:\s*(.+?)\s*$', re.MULTILINE)
+CONDITION = re.compile(r'^(\s*(?:- )?)if:\s*(.*)')
+# 没写 name 的任务用它的键区分
+STEP = re.compile(r'^(?:\s*-?\s*name:\s*|  (?=[\w-]+:\s*$))(.+?):?\s*$', re.MULTILINE)
 NUMBER = re.compile(r'\b(minimumDetected|maxRetries|maxFailures|INSTRUMENTATION_FLAKY_RETRY_LIMIT)\b\D{0,8}(\d+)')
 HIGHER_IS_STRICTER = {"minimumDetected"}
 
@@ -479,6 +480,23 @@ def steps(text):
     return found
 
 
+def folded(text):
+    """Return a workflow with every if: on one line, also when its condition goes on below; the other lines keep their place."""
+    lines, start, column = text.splitlines(), None, 0
+    for number, line in enumerate(lines):
+        condition = CONDITION.match(line)
+        if condition:
+            start, column = number, len(condition[1])
+            lines[number] = condition[1] + "if: " + re.sub(r'^[>|][+-]?\s*$', "", condition[2])
+        elif start is not None and line.strip():
+            if len(line) - len(line.lstrip()) > column:
+                lines[start] += " " + line.strip()
+                lines[number] = ""
+            else:
+                start = None
+    return "\n".join(lines)
+
+
 def placed(text):
     """Return [(line number, step it belongs to, line with single spaces)]."""
     found, step = [], ""
@@ -500,6 +518,8 @@ def relaxed_build(path, before, after):
     script = path.endswith((".kts", ".gradle", ".kt"))
     if script:
         before, after = (text and statements(text) for text in (before, after))
+    elif path.endswith((".yml", ".yaml")):
+        before, after = (text and folded(text) for text in (before, after))
 
     def relaxing(text):
         return [(match[0], meaning) for pattern, meaning in RELAXING for match in pattern.finditer(text or "")]
@@ -527,7 +547,8 @@ def relaxed_build(path, before, after):
                 found.append((number, f"leaves out a Gradle task: {text[:160]}", decide))
         part, meaning = next((one for one in relaxing(text) if not script or fresh[one[0]] > 0), (None, None))
         fresh[part] -= 1
-        if step in checking and NOT_FOR_PULL_REQUESTS.search(text):
+        condition = CONDITION.match(text)
+        if not meaning and step in checking and condition and excludes_pull_requests(condition[2], after):
             meaning = "no longer runs a check for pull requests"
         if meaning:
             found.append((number, f"{meaning}: {text[:160]}", decide))

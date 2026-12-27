@@ -5,6 +5,7 @@ from bisect import bisect_left, bisect_right
 from collections import Counter
 from dataclasses import dataclass, field
 from difflib import SequenceMatcher
+from itertools import takewhile
 import re
 
 from function_length import FUN, declaration, mask, match_braces
@@ -36,7 +37,9 @@ CAUGHT = re.compile(r'\bcatch\s*\([^)]*:\s*(?:[\w.]*\.)?(?:AssertionError|Assert
 CONDITION = re.compile(r'\bif\s*(?=\()|\?\.(?:let|also|run|apply)\s*(?=\{)')
 ELSE = re.compile(r'\s*\belse\b\s*')
 SPACE = re.compile(r'\s*')
-LEAVES = re.compile(r'\breturn(?:@\w+)?\s*(?:[;}\n]|$)')
+LEAVES = re.compile(r'\breturn(?:@(\w+))?\s*(?:[;}\n]|$)')
+KEPT_LAMBDA = re.compile(r'\bva[lr]\s+(\w+)\s*(?::[^=\n]+)?=\s*\{')
+PASSED_ON = re.compile(r'::(\w+)\b(?!\s*\()')
 WRITTEN_NAME = re.compile(r'fun\s+(?:<[^>]*>\s*)?`([^`\n]+)`')
 # Swift 只核对测试名字有没有少、跳过有没有变多
 NAMED_TESTS = {
@@ -193,14 +196,69 @@ def counted(masked, body, end, skipped, known):
             "exact": len(EXACT.findall(source))}, [name for name, _ in calls], [name for name, offset in calls if not skipped[offset]]
 
 
-def early_leaves(source, checking, known):
-    """Count the places where a helper returns although it still has something to check.
+def early_leaves(masked, span, pairs, inner, checks):
+    """Count the places where a function returns although it still has something to check, at one of these offsets.
 
-    Returning as soon as the result is there, with a fail() for the case that it never comes, is a check.
+    A return in a callback ends only this call of it: what matters is what it still had to check itself.
     """
-    checks = [match.start() for match in written(CHECK, source, 0, len(source), known) if not match[0].startswith("fail")]
-    checks += [match.start() for match in CALL.finditer(source) if match[1] in checking]
-    return sum(match.start() < max(checks, default=0) for match in LEAVES.finditer(source))
+    body, end = span
+    return sum(any(match.end() <= offset < scope_end(masked, match, body, end, pairs, inner) for offset in checks)
+               for match in LEAVES.finditer(masked, body, end))
+
+
+def scope_end(masked, leaving, body, end, pairs, inner):
+    """Return where the code ends that a return leaves: a lambda for return@label, otherwise the innermost function."""
+    at, label = leaving.start(), leaving[1]
+    around = min((last for _, name, first, last in inner if first <= at < last and label in (None, name)), default=end)
+    if label:
+        braces = [brace for brace in pairs if body <= brace < at < pairs[brace]]
+        return next((pairs[brace] for brace in sorted(braces, reverse=True) if label_of(masked, brace) == label), around)
+    return around
+
+
+def label_of(masked, brace):
+    """Return the label of the lambda at this brace: written before it, or the function that it is passed to."""
+    before = masked[max(0, brace - 2000):brace].rstrip()
+    if before.endswith("@"):
+        return re.search(r'\w*@$', before)[0][:-1]
+    # f(x) { … }、f { … } 和 f(name = { … })
+    if before.endswith((")", "(", ",", "=")):
+        depth, at = 0, len(before) - before.endswith(")")
+        while at > 0:
+            at -= 1
+            depth += {")": 1, "(": -1}.get(before[at], 0)
+            if depth < 0:
+                break
+        before = before[:at]
+    named = re.search(r'(\w+)\s*(?:<[^()]*>)?\s*$', before)
+    return named[1] if named else ""
+
+
+def to_check(masked, span, skipped, known, checking, waits=False):
+    """Return the offsets where a function checks something, itself or in a helper.
+
+    A fail() without a condition stands for a result that never came: returning as soon as it is there is a check.
+    """
+    checks = [match.start() for match in written(CHECK, masked, *span, known) if not match[0].startswith("fail") or skipped[match.start()]]
+    checks += [match.start() for match in written(WAIT, masked, *span, known)] if waits else []
+    return checks + [match.start() for match in CALL.finditer(masked, *span) if match[1] in checking]
+
+
+def running(masked, span, inner, pairs, ends):
+    """Return the source with the code blanked that a function only declares, and the functions that it passes on.
+
+    A local function counts where it is called or passed on. One with override belongs to an object that something else calls.
+    """
+    body, end = span
+    hidden = [(start, last) for start, _, _, last in inner if not SET_UP.search(header_of(masked, ends, start))]
+    for match in KEPT_LAMBDA.finditer(masked, body, end):
+        brace = match.end() - 1
+        last = pairs.get(brace, brace) + 1
+        if not re.search(rf'\b{match[1]}\b', masked[body:match.start()] + masked[last:end]):
+            hidden.append((match.start(), last))
+    for start, last in hidden:
+        masked = masked[:start] + re.sub(r'[^\n]', " ", masked[start:last]) + masked[last:]
+    return masked, PASSED_ON.findall(masked, body, end)
 
 
 def functions(masked, pairs):
@@ -230,17 +288,23 @@ def cases(path, text):
     pairs = match_braces(masked)
     starts = [0] + [match.end() for match in re.finditer(r'\n', masked)]
     bodies = functions(masked, pairs)
+    bodies.sort()
+    ends = sorted(end for _, _, _, end in bodies)
+    inner = {start: list(takewhile(lambda other: other[0] < end, bodies[index + 1:])) for index, (start, _, _, end) in enumerate(bodies)}
+    # 每个函数各有一份源码：里面只声明、没有用到的代码被遮住
+    views = {start: running(masked, (body, end), inner[start], pairs, ends) for start, _, body, end in bodies}
     calls, always, waits, takes_code, skipped = {}, {}, set(), set(), conditional(masked)
     known = {name for _, name, _, _ in bodies}
     own = {kind: Counter() for kind in ("checks", "asserts", "sure", "loose", "exact")}
     for start, name, body, end in bodies:
-        source = masked[body:end]
-        counts, called, steady = counted(masked, body, end, skipped, known)
+        view, passed_on = views[start]
+        counts, called, steady = counted(view, body, end, skipped, known)
+        called, steady = called + passed_on, steady + passed_on
         for kind, count in counts.items():
             own[kind][name] += count
         calls.setdefault(name, []).extend(called)
         always.setdefault(name, []).extend(steady)
-        if written(WAIT, masked, body, end, known):
+        if written(WAIT, view, body, end, known):
             waits.add(name)
         if "->" in masked[start:body]:
             takes_code.add(name)
@@ -249,11 +313,13 @@ def cases(path, text):
     helpers = {kind: through_helpers({name: counts[name] for name in calls}, always if kind == "sure" else calls) for kind, counts in own.items()}
     checking = {name for name, count in helpers["checks"].items() if count}
     signs = {name: Counter() for name in calls}
-    for _, name, body, end in bodies:
-        source = masked[body:end]
+    for start, name, body, end in bodies:
+        view = views[start][0]
+        source = view[body:end]
         # 自己不检查、也不替别人运行代码的辅助函数，接住异常不影响断言
         signs[name].update(caught=len(CAUGHT.findall(source)) if name in checking | takes_code else 0,
-                           leaves=early_leaves(source, checking, known), always_true=len(ALWAYS_TRUE.findall(source)))
+                           leaves=early_leaves(view, (body, end), pairs, inner[start], to_check(view, (body, end), skipped, known, checking)),
+                           always_true=len(ALWAYS_TRUE.findall(source)))
     found = []
     class_off = {}
     for match in SWITCHED_OFF.finditer(masked):
@@ -262,26 +328,27 @@ def cases(path, text):
             brace = masked.find("{", after.end())
             if brace in pairs:
                 class_off[(brace, pairs[brace])] = match[1]
-    ends = sorted(end for _, _, _, end in bodies)
-    assumed = {name: sum(len(ASSUME.findall(masked[body:end])) for _, other, body, end in bodies if other == name) for name in calls}
+    assumed = {name: sum(len(ASSUME.findall(views[start][0], body, end)) for start, other, body, end in bodies if other == name) for name in calls}
     for start, name, body, end in bodies:
         header = header_of(masked, ends, start)
         if not TEST.search(header):
             continue
-        source = masked[body:end]
+        view, passed_on = views[start]
+        source = view[body:end]
         off = SWITCHED_OFF.search(header)
         enclosing = [reason for (first, last), reason in class_off.items() if first < start < last]
-        counts, *run = counted(masked, body, end, skipped, known)
-        called, steady = ([other for other in names if other in calls and other != name] for names in run)
+        counts, *run = counted(view, body, end, skipped, known)
+        called, steady = ([other for other in names + passed_on if other in calls and other != name] for names in run)
         counts = {kind: count + sum(helpers[kind][other] for other in (steady if kind == "sure" else called)) for kind, count in counts.items()}
         run_by_it = reached(called, calls) - {name}
         quoted = WRITTEN_NAME.match(text, start)
         found.append(Case(
             name=quoted[1] if quoted else name, path=path, line=line_of(starts, start), **counts,
-            checked=bool(counts["checks"] or written(WAIT, masked, body, end, known) or waits & reached(called, calls) or EXPECTED.search(header)),
+            checked=bool(counts["checks"] or written(WAIT, view, body, end, known) or waits & reached(called, calls) or EXPECTED.search(header)),
             assumptions=len(ASSUME.findall(source)) + sum(assumed[other] for other in run_by_it),
             throws=bool(EXPECTED.search(header)), helpers=run_by_it, file=signs,
-            signs={"caught": len(CAUGHT.findall(source)), "leaves": len(LEAVES.findall(source)), "always_true": len(ALWAYS_TRUE.findall(source))},
+            signs={"caught": len(CAUGHT.findall(source)), "always_true": len(ALWAYS_TRUE.findall(source)), "leaves": early_leaves(
+                view, (body, end), pairs, inner[start], to_check(view, (body, end), skipped, known, checking, waits=True))},
             off=off[1] if off else enclosing[0] if enclosing else "", body=text[body:end],
         ))
     return found
@@ -334,30 +401,78 @@ class PythonNames:
                         return found
         return None
 
-    def called(self, place, call):
-        """Return the key of the function that a call inside the function at place runs, or None if it is not in this file."""
-        name, outer = name_of(call.func), [place[:length] for length in range(len(place), -1, -1)]
+    def loaded(self, owner):
+        """Whether unittest runs the tests of a class: it stands at the top of the file and is a test case, or such a class extends it.
+
+        A base class from elsewhere may well be a test case.
+        """
+        def family(key, seen=()):
+            """Return (a class and those of this file that it extends, whether one of them extends something from elsewhere)."""
+            keys, outside = {key}, False
+            for base in self.classes[key].bases:
+                known = [other for other in self.classes if other[-1] == name_of(base) and other not in (*seen, key)]
+                outside |= not known and name_of(base) != "object"
+                for other in known:
+                    more, further = family(other, (*seen, key))
+                    keys, outside = keys | more, outside or further
+            return keys, outside
+
+        return any(owner in keys and outside for keys, outside in (family(key) for key in self.classes if len(key) == 1))
+
+    def only_declared(self, place):
+        """Return the ids of the inner code that a function declares but does not run where it stands.
+
+        An inner function counts where it is called or passed on. A lambda or class counts in place as soon as something uses it.
+        """
+        used = {node.id for node in ast.walk(self.functions[place]) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load)}
+        found, waiting = set(), [self.functions[place]]
+        while waiting:
+            node = waiting.pop()
+            for child in ast.iter_child_nodes(node):
+                if isinstance(child, PYTHON_FUNCTION):
+                    # 类里的方法跟着类走；带装饰器的多半是在那里登记给别人调用
+                    declared = not isinstance(node, ast.ClassDef) and not child.decorator_list
+                elif isinstance(child, ast.ClassDef):
+                    declared = child.name not in used and not child.decorator_list
+                else:
+                    declared = isinstance(child, ast.Assign) and isinstance(child.value, ast.Lambda) and all(
+                        isinstance(target, ast.Name) and target.id not in used for target in child.targets)
+                if declared:
+                    found.add(id(child))
+                else:
+                    waiting.append(child)
+        return found
+
+    def called(self, place, func):
+        """Return the key of the function that an expression inside the function at place names, or None if it is not in this file."""
+        name, outer = name_of(func), [place[:length] for length in range(len(place), -1, -1)]
         owner = next((key for key in outer if key in self.classes), None)
-        if isinstance(call.func, ast.Name):
+        if isinstance(func, ast.Name):
             return next(((*key, name) for key in outer if key not in self.classes and (*key, name) in self.functions), None)
-        value = getattr(call.func, "value", None)
+        value = getattr(func, "value", None)
         if owner and (name_of(value) in ("self", "cls") or isinstance(value, ast.Call) and name_of(value.func) == "super"):
             return self.method(owner, name)
         # 别的对象的方法只能按名字找；几个类都有时认不出是哪一个
         found = [key for key in self.functions if key[-1] == name and key[:-1] in self.classes]
         return found[0] if len(found) == 1 else None
 
-    def parts(self, place):
-        """Return (checks written in a function, {id of a call: function of this file that it runs})."""
-        checks, calls = [], {}
-        for node in ast.walk(self.functions[place]):
-            key = self.called(place, node) if isinstance(node, ast.Call) else None
+    def parts(self, place, declared):
+        """Return (checks written in a function, {id of a call: function of this file that it runs}) without what it only declares."""
+        checks, calls, nodes = [], {}, [self.functions[place]]
+        for node in nodes:
+            nodes += [child for child in ast.iter_child_nodes(node) if id(child) not in declared]
+            key = self.called(place, node.func) if isinstance(node, ast.Call) else None
             if key:
                 calls[id(node)] = key
             elif fails(node) or isinstance(node, ast.Assert) or isinstance(node, ast.Call) and name_of(node.func) not in FAILURE and (
                     # 看不到内容的函数只能按名字算；把测试自己交给它，多半是让它来判断
                     "assert" in name_of(node.func).lower() or any(name_of(argument) == "self" for argument in node.args)):
                 checks.append(node)
+        for node in nodes:
+            # 当作参数交出去的函数，由收到它的代码来调用
+            key = self.called(place, node) if isinstance(node, ast.Name) and isinstance(node.ctx, ast.Load) else None
+            if key and key not in calls.values():
+                calls[id(node)] = key
         return checks, calls
 
 
@@ -368,13 +483,13 @@ def fails(node):
     return isinstance(node, ast.Call) and name_of(node.func) == "fail"
 
 
-def certain(node, worth):
+def certain(node, worth, declared):
     """Return the ids of the checks and calls that run whenever this code runs; worth is {id of a check or call: how much it checks}.
 
-    As in conditional(), the shorter one of two sides counts.
+    As in conditional(), the shorter one of two sides counts. Code that is only declared does not run.
     """
     def run(nodes):
-        return [one for child in nodes for one in certain(child, worth)]
+        return [one for child in nodes if id(child) not in declared for one in certain(child, worth, declared)]
 
     if isinstance(node, ast.BoolOp):
         return run(node.values[:1])
@@ -457,13 +572,14 @@ def python_signs(function, checks, checking, is_test):
 
 def python_counts(names):
     """Return ({function: its counts with those of its helpers}, {function: functions it runs}, {function: signs})."""
-    parts = {place: names.parts(place) for place in names.functions}
+    declared = {place: names.only_declared(place) for place in names.functions}
+    parts = {place: names.parts(place, declared[place]) for place in names.functions}
     calls = {place: list(called.values()) for place, (_, called) in parts.items()}
     total = through_helpers({place: len(checks) for place, (checks, _) in parts.items()}, calls)
     own, always, signs = {kind: {} for kind in ("sure", "loose", "exact")}, {}, {}
     for place, (checks, called) in parts.items():
         worth = {**{id(node): 1 for node in checks}, **{call: total[key] for call, key in called.items()}}
-        steady = certain(names.functions[place], worth)
+        steady = certain(names.functions[place], worth, declared[place])
         always[place] = [called[one] for one in steady if one in called]
         # 和 Kotlin 一样，fail 不算“带条件才执行”
         own["sure"][place] = sum(fails(node) or id(node) in steady for node in checks)
@@ -496,7 +612,12 @@ def python_cases(path, text):
             continue
         setup = any(isinstance(other, PYTHON_FUNCTION) and other.name in ("setUp", "setUpClass", "asyncSetUp") and skips_itself(other)
                     for other in owner.body)
-        off = decorated_off(node) or ("skipTest" if skips_itself(node) else "") or decorated_off(owner) or ("skipTest" if setup else "") or file_off
+        loaded = names.loaded(place[:-1])
+        if not loaded and not counts[place]["checks"]:
+            # 替身里也可能有名字以 test 开头的方法
+            continue
+        off = "" if loaded else "is in a class that unittest does not run"
+        off = off or decorated_off(node) or ("skipTest" if skips_itself(node) else "") or decorated_off(owner) or ("skipTest" if setup else "") or file_off
         found.append(Case(name=node.name, path=path, line=node.lineno, **counts[place], checked=bool(counts[place]["checks"]), off=off,
                           body="".join(lines[node.lineno:node.end_lineno]), signs=signs[place], file=file,
                           helpers=frozenset(".".join(other) for other in reached(calls[place], calls) if other != place)))

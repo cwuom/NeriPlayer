@@ -182,6 +182,100 @@ def narrowed(before, after, reached):
     return found + [(f"after they are {in_words(event)}", True) for event in sorted(events)]
 
 
+UNKNOWN = object()
+EVENTS = ("pull_request", "pull_request_target")
+EXPRESSION = re.compile(r"\s*(?:'((?:[^']|'')*)'|(&&|\|\||[=!<>]=|[!<>(),\[\]])|([\w.*-]+))")
+TEXT_FUNCTIONS = {"contains": lambda text, part: part in text, "startswith": str.startswith, "endswith": str.endswith}
+
+
+def excludes_pull_requests(condition, workflow):
+    """Whether an if: of a workflow never holds for a pull request. What depends on anything but the event is not known."""
+    started = [event for event in EVENTS if re.search(rf'^\s*(?:-\s*)?{event}\s*(?::|$)|^on:.*\b{event}\b', workflow, re.MULTILINE)]
+    # 去掉 YAML 的注释和引号，再去掉 ${{ }}
+    text = re.sub(r'\s#.*$', "", condition).strip()
+    text = text[1:-1] if text[:1] == '"' == text[-1:] else text
+    text = re.sub(r'^\$\{\{(.*)\}\}$', r'\1', text.strip()).strip()
+    tokens = EXPRESSION.findall(text)
+    if not tokens or EXPRESSION.sub("", text).strip():
+        return False
+    try:
+        return all(truth(Condition(tokens, event).either()) is False for event in started or EVENTS[:1])
+    except (IndexError, RecursionError):
+        return False
+
+
+def truth(value):
+    return UNKNOWN if value is UNKNOWN else bool(value)
+
+
+class Condition:
+    """Evaluates a GitHub expression for one event, with UNKNOWN for everything else that it asks."""
+
+    def __init__(self, tokens, event):
+        self.tokens, self.event, self.at = tokens, event, 0
+
+    def take(self, *operators):
+        """Step over the next token if it is one of these operators."""
+        found = self.tokens[self.at][1] if self.at < len(self.tokens) else ""
+        self.at += found in operators
+        return found if found in operators else ""
+
+    def either(self):
+        value = self.both()
+        while self.take("||"):
+            other = self.both()
+            value = value if truth(value) is True else other if truth(value) is False or truth(other) is True else UNKNOWN
+        return value
+
+    def both(self):
+        value = self.compared()
+        while self.take("&&"):
+            other = self.compared()
+            value = value if truth(value) is False else other if truth(value) is True or truth(other) is False else UNKNOWN
+        return value
+
+    def compared(self):
+        value = self.single()
+        operator = self.take("==", "!=", "<", ">", "<=", ">=")
+        if not operator:
+            return value
+        other = self.single()
+        if UNKNOWN in (value, other) or operator not in ("==", "!="):
+            return UNKNOWN
+        return (value == other) == (operator == "==")
+
+    def single(self):
+        if self.take("!"):
+            value = truth(self.single())
+            return value if value is UNKNOWN else not value
+        if self.take("("):
+            value = self.either()
+            self.take(")")
+            return value
+        text, _, word = self.tokens[self.at]
+        self.at += 1
+        if not word:
+            # GitHub 比较文字时不分大小写
+            return text.lower()
+        word = word.lower()
+        if self.take("("):
+            return self.function(word)
+        value = {"true": True, "false": False, "null": "", "github.event_name": self.event}.get(word, UNKNOWN)
+        while self.take("["):
+            self.either()
+            self.take("]")
+            value = UNKNOWN
+        return float(word) if re.fullmatch(r'-?\d+(?:\.\d+)?', word) else value
+
+    def function(self, name):
+        values = []
+        while not self.take(")"):
+            values.append(self.either())
+            self.take(",")
+        known = name in TEXT_FUNCTIONS and len(values) == 2 and all(isinstance(value, str) for value in values)
+        return TEXT_FUNCTIONS[name](*values) if known else UNKNOWN
+
+
 def in_words(event):
     return "changed" if event == "synchronize" else event
 
