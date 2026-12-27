@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkVertically
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
@@ -27,9 +28,11 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import kotlin.math.abs
@@ -116,6 +119,14 @@ internal fun Modifier.suppressInactiveMiniPlayerScroll(blocked: Boolean): Modifi
     }
     return nestedScroll(connection)
 }
+
+/** 空列表、出错提示这类没有滚动内容的页面不产生嵌套滚动，卡片收起后向下拖动页面也要能找回它 */
+internal fun Modifier.revealMiniPlayerOnUnhandledDrag(state: MiniPlayerScrollVisibilityState): Modifier =
+    pointerInput(state) {
+        snapshotFlow { state.collapsed }.collectLatest { collapsed ->
+            if (collapsed) detectVerticalDragGestures { _, deltaY -> state.onUnhandledDrag(deltaY) }
+        }
+    }
 
 internal data class MiniPlayerScrollStepResult(
     val collapsed: Boolean,
@@ -234,17 +245,7 @@ internal class MiniPlayerScrollVisibilityState(
                 collapsed = collapsed,
                 userInput = userInput
             )
-            if (deltaY != 0f) {
-                val next = stepMiniPlayerScrollCollapse(
-                    collapsed = collapsed,
-                    accumulatedDeltaPx = accumulatedDeltaPx,
-                    deltaY = deltaY,
-                    collapseThresholdPx = collapseThresholdPx(),
-                    expandThresholdPx = expandThresholdPx()
-                )
-                collapsed = next.collapsed
-                accumulatedDeltaPx = next.accumulatedDeltaPx
-            }
+            if (deltaY != 0f) step(deltaY)
             return Offset.Zero
         }
 
@@ -252,6 +253,23 @@ internal class MiniPlayerScrollVisibilityState(
             accumulatedDeltaPx = 0f
             return Velocity.Zero
         }
+    }
+
+    private fun step(deltaY: Float) {
+        val next = stepMiniPlayerScrollCollapse(
+            collapsed = collapsed,
+            accumulatedDeltaPx = accumulatedDeltaPx,
+            deltaY = deltaY,
+            collapseThresholdPx = collapseThresholdPx(),
+            expandThresholdPx = expandThresholdPx()
+        )
+        collapsed = next.collapsed
+        accumulatedDeltaPx = next.accumulatedDeltaPx
+    }
+
+    /** 页面没有处理的纵向拖动，只用来找回已经收起的卡片 */
+    fun onUnhandledDrag(deltaY: Float) {
+        if (collapsed) step(deltaY)
     }
 
     fun suppressNextPostScroll() {

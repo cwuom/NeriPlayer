@@ -69,6 +69,7 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
     private var navigationKey by mutableStateOf<Any?>("entry-1")
     private var sceneBlocked by mutableStateOf(false)
     private var hostDetailSelected by mutableStateOf(false)
+    private var emptyPage by mutableStateOf(false)
     private var observedMiniPlayerHeight: Dp = 0.dp
     private var observedMiniPlayerBounds: Rect? = null
     private var observedTabBarBounds: Rect? = null
@@ -195,6 +196,32 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
     }
 
     @Test
+    fun draggingAnEmptyPageDownRestoresMiniPlayer() {
+        autoHideOnScroll = true
+        showScrollableScaffold()
+        scrollListDown()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsNotDisplayed()
+
+        // 同一页换成没有滚动内容的空状态，例如重新搜索后没有结果
+        composeRule.runOnIdle { emptyPage = true }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsNotDisplayed()
+
+        composeRule.onNodeWithTag("emptyPage").performTouchInput { swipeUp(startY = centerY, endY = top + 40f) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsNotDisplayed()
+
+        composeRule.onNodeWithTag("emptyPage").performTouchInput { swipeDown(startY = top + 40f, endY = centerY) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsDisplayed()
+
+        // 没有滚动内容的页面不会收起卡片
+        composeRule.onNodeWithTag("emptyPage").performTouchInput { swipeUp(startY = centerY, endY = top + 40f) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsDisplayed()
+    }
+
+    @Test
     fun navigationKeyAndHostTransitionRestoreMiniPlayerWhileBlockedSceneCannotCollapse() {
         autoHideOnScroll = true
         navigationKey = "mod_entry_1"
@@ -301,7 +328,9 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
                         revealAction = reveal
                         observedListState = listState
                     }
-                    LazyColumn(
+                    if (emptyPage) {
+                        Box(Modifier.fillMaxSize().testTag("emptyPage"))
+                    } else LazyColumn(
                         state = listState,
                         modifier = Modifier
                             .fillMaxSize()

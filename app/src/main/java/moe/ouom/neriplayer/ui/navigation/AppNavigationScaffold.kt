@@ -50,7 +50,6 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
@@ -101,9 +100,11 @@ import moe.ouom.neriplayer.ui.banner.managedProcessingRevealGesture
 import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollReveal
 import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollSceneSuppressor
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerScrollResetEffect
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerScrollVisibilityState
 import moe.ouom.neriplayer.ui.navigation.miniplayer.miniPlayerScrollRevealEnterTransition
 import moe.ouom.neriplayer.ui.navigation.miniplayer.miniPlayerScrollStowExitTransition
 import moe.ouom.neriplayer.ui.navigation.miniplayer.rememberMiniPlayerScrollVisibilityState
+import moe.ouom.neriplayer.ui.navigation.miniplayer.revealMiniPlayerOnUnhandledDrag
 import moe.ouom.neriplayer.util.platform.rememberLayoutUiMode
 
 internal data class AppBottomBarPresentation(
@@ -289,8 +290,7 @@ internal fun AppNavigationScaffold(
                         layoutInsets = layoutInsets,
                         miniPlayer = miniPlayer,
                         showNowPlaying = bottomBar.showNowPlaying,
-                        scrollCollapsed = { scrollVisibility.collapsed },
-                        miniPlayerScrollConnection = scrollVisibility.nestedScrollConnection,
+                        scrollVisibility = scrollVisibility,
                         offlineMode = bottomBar.offlineMode,
                         onExpandNowPlaying = onExpandNowPlaying,
                         onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
@@ -460,8 +460,7 @@ private fun AppManagedProcessingLayer(
     layoutInsets: BottomBarLayoutInsets,
     miniPlayer: () -> AppMiniPlayerPresentation,
     showNowPlaying: () -> Boolean,
-    scrollCollapsed: () -> Boolean,
-    miniPlayerScrollConnection: NestedScrollConnection,
+    scrollVisibility: MiniPlayerScrollVisibilityState,
     offlineMode: Boolean,
     onExpandNowPlaying: () -> Unit,
     onOpenCurrentPlaybackSource: (() -> Unit)?,
@@ -470,11 +469,14 @@ private fun AppManagedProcessingLayer(
 ) {
     val (owner, presentation) = rememberManagedProcessingBannerSession()
     val backdrops = LocalAdvancedGlassBackdrops.current
-    val contentCaptureModifier = (if (backdrops == null) {
+    val contentCaptureModifier = if (backdrops == null) {
         Modifier
     } else {
         Modifier.captureAdvancedGlassBackdrop(backdrops.content)
-    }).nestedScroll(miniPlayerScrollConnection)
+    }
+    val miniPlayerScrollModifier = Modifier
+        .nestedScroll(scrollVisibility.nestedScrollConnection)
+        .revealMiniPlayerOnUnhandledDrag(scrollVisibility)
     val edgePx = with(LocalDensity.current) { MANAGED_LIBRARY_PROCESSING_REVEAL_EDGE.toPx() }
     val thresholdPx = with(LocalDensity.current) { MANAGED_LIBRARY_PROCESSING_DRAG_THRESHOLD.toPx() }
     val barFocus = remember { FloatingBarFocus() }
@@ -493,13 +495,15 @@ private fun AppManagedProcessingLayer(
         AppManagedProcessingBanner(presentation, owner::collapse)
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
             // 页面和拖拽歌曲一起进入底栏模糊取样，播放器自身保持在取样层外
-            AppDragOverlayHost(modifier = barFocus.page.fillMaxSize().then(contentCaptureModifier)) {
+            AppDragOverlayHost(
+                modifier = barFocus.page.fillMaxSize().then(contentCaptureModifier).then(miniPlayerScrollModifier)
+            ) {
                 content(layoutInsets)
             }
             AppMiniPlayerOverlay(
                 miniPlayer = miniPlayer,
                 showNowPlaying = showNowPlaying,
-                scrollCollapsed = scrollCollapsed,
+                scrollCollapsed = { scrollVisibility.collapsed },
                 offlineMode = offlineMode,
                 bottomPadding = layoutInsets.miniPlayerBottomPadding,
                 onExpandNowPlaying = onExpandNowPlaying,
