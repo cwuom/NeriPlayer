@@ -188,6 +188,7 @@ struct CategoryPage: View {
         ScrollView {
             PagedContent(id: category.name, zoom: zoom) { page, _ in try await app.core.browse(category: category.name, page: page) }
         }
+        .buildsRowMenusAtRest()
         .navigationTitle(Text(category.title))
     }
 }
