@@ -19,8 +19,6 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
-import androidx.test.espresso.Espresso.closeSoftKeyboard
-import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.atomic.AtomicInteger
@@ -30,6 +28,8 @@ import moe.ouom.neriplayer.data.model.storage.PlayerCacheClearEstimate
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import moe.ouom.neriplayer.data.model.storage.StorageUsageSummary
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.testutil.closeKeyboardAndSettle
+import moe.ouom.neriplayer.testutil.performNativeBack
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.SettingsStorageControls
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.SettingsStorageDetailsController
 import moe.ouom.neriplayer.ui.screen.tab.settings.storage.rememberCleanupOptions
@@ -131,9 +131,10 @@ class SettingsStorageCacheSectionTest {
             )
         ).assertExists()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.settings_download_file_name_format)).performClick()
-        composeRule.onNode(hasSetTextAction()).performTextInput(" temporary")
-        closeSoftKeyboard()
-        pressBack()
+        val editor = composeRule.onNode(hasSetTextAction())
+        editor.performTextInput(" temporary")
+        composeRule.closeKeyboardAndSettle(editor)
+        editor.performNativeBack()
 
         composeRule.onNodeWithText(savedTemplate).assertExists()
         composeRule.runOnIdle {

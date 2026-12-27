@@ -44,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -55,6 +54,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScalePage
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.testutil.FittedTestViewport
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.testutil.performNativeBack
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsFontSettings
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsLyricContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheet
@@ -115,7 +115,7 @@ class NowPlayingLyricsToolbarBehaviorTest {
     fun narrowTabletMoreReturnsToMenuWithoutSwitchingPages() {
         render(wideLandscape = true, width = 400.dp, height = 300.dp)
         openLyricBehavior()
-        Espresso.pressBack()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.settings_show_lyric_translation)).performNativeBack()
         assertBackAtMenu()
     }
 
@@ -180,8 +180,8 @@ class NowPlayingLyricsToolbarBehaviorTest {
             composeRule.runOnIdle { sheetVisible.value = true }
             composeRule.onNodeWithText(context.getString(item.titleRes)).performScrollTo().performClick()
             composeRule.waitUntil(UiTimeoutMs) { !sheetVisible.value }
-            composeRule.onNodeWithText(context.getString(control)).assertIsDisplayed()
-            Espresso.pressBack()
+            // 更多面板和音效面板交接窗口焦点，返回键必须等音效面板自己拿到焦点再发
+            composeRule.onNodeWithText(context.getString(control)).assertIsDisplayed().performNativeBack()
             composeRule.waitForIdle()
             composeRule.onNodeWithText(context.getString(control)).assertDoesNotExist()
         }
@@ -296,8 +296,7 @@ class NowPlayingLyricsToolbarBehaviorTest {
     private fun assertBackAtMenu() {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.settings_show_lyric_translation)).assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior)).assertExists()
-        Espresso.pressBack()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior)).assertExists().performNativeBack()
         composeRule.waitUntil(UiTimeoutMs) { !sheetVisible.value }
         composeRule.runOnIdle {
             assertEquals(CoverPage, currentPage.intValue)

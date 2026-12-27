@@ -25,12 +25,12 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.espresso.Espresso.closeSoftKeyboard
-import androidx.test.espresso.Espresso.pressBack
 import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.naming.DEFAULT_DOWNLOAD_FILE_NAME_TEMPLATE
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.testutil.closeKeyboardAndSettle
+import moe.ouom.neriplayer.testutil.performNativeBack
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -174,8 +174,9 @@ class DownloadFileNameDialogTest {
         openEditor(saved = "%title% original")
         editTemplate("%artist% draft")
 
-        closeSoftKeyboard()
-        pressBack()
+        val editor = composeRule.onNode(hasSetTextAction())
+        composeRule.closeKeyboardAndSettle(editor)
+        editor.performNativeBack()
         settle()
 
         composeRule.onNode(hasSetTextAction()).assertDoesNotExist()

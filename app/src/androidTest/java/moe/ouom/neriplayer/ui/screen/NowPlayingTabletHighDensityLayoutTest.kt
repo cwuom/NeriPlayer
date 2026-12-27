@@ -24,7 +24,6 @@ import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.test.espresso.Espresso.pressBack
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
@@ -39,6 +38,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.testutil.FittedTestViewport
+import moe.ouom.neriplayer.testutil.performNativeBack
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.testing.TestComposeActivity
@@ -136,8 +136,9 @@ class NowPlayingTabletHighDensityLayoutTest {
 
             // 只打开并关闭定时器面板，不触发播放、队列或设置写入
             button(CoreCommonR.string.sleep_timer_short).performTouchInput { click() }
-            composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_title)).assertIsDisplayed()
-            pressBack()
+            // 弹窗显示后才会接过窗口焦点，返回键必须等弹窗自己的窗口拿到焦点再发
+            composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_title))
+                .assertIsDisplayed().performNativeBack()
             composeRule.waitUntil(5_000L) {
                 composeRule.onAllNodesWithText(label(CoreCommonR.string.sleep_timer_title)).fetchSemanticsNodes().isEmpty()
             }

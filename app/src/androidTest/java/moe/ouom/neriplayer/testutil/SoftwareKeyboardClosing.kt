@@ -1,0 +1,97 @@
+package moe.ouom.neriplayer.testutil
+
+import android.accessibilityservice.AccessibilityServiceInfo
+import android.graphics.Rect
+import android.os.Build
+import android.os.SystemClock
+import android.view.Choreographer
+import android.view.accessibility.AccessibilityWindowInfo
+import androidx.compose.ui.platform.ViewRootForTest
+import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.junit4.ComposeTestRule
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.test.espresso.Espresso.onView
+import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
+import androidx.test.espresso.matcher.RootMatchers.withDecorView
+import androidx.test.espresso.matcher.ViewMatchers.isRoot
+import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.atomic.AtomicInteger
+import org.hamcrest.Matchers.sameInstance
+
+private const val KeyboardClosedTimeoutMs = 15_000L
+
+// 键盘离开后浮窗还要重新排版，慢模拟器的一帧就可能超过固定时间，所以时间、采样次数和真实帧数都要满足
+private const val StableDurationMs = 150L
+private const val StableSteps = 3
+
+/**
+ * 收起节点所在窗口的键盘，等键盘窗口离开屏幕、节点也停下之后再返回
+ *
+ * Espresso 的 closeSoftKeyboard 收到输入法的答复后只再等 300 毫秒，慢模拟器上键盘窗口这时可能还在屏幕上，
+ * 紧接着的触摸会落到键盘上，返回键也可能被键盘接走
+ */
+internal fun ComposeTestRule.closeKeyboardAndSettle(node: SemanticsNodeInteraction) {
+    val window = checkNotNull(node.fetchSemanticsNode().root as? ViewRootForTest) { "收起键盘需要 Android Compose 宿主" }
+        .view.rootView
+    // 明确指定节点自己的窗口，默认规则会在弹窗拿到焦点之前选中背后的 Activity
+    onView(isRoot()).inRoot(withDecorView(sameInstance(window))).perform(closeSoftKeyboard())
+    awaitKeyboardClosed(node)
+}
+
+private fun ComposeTestRule.awaitKeyboardClosed(node: SemanticsNodeInteraction) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val automation = instrumentation.uiAutomation
+    val originalFlags = automation.serviceInfo.flags
+    var previous: Rect? = null
+    var stableSince = 0L
+    var stableSinceFrame = 0
+    var stableSamples = 0
+    var lastState = "尚未取得窗口坐标"
+    val frames = AtomicInteger()
+    val frameCounter = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            frames.incrementAndGet()
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
+    try {
+        instrumentation.runOnMainSync { Choreographer.getInstance().postFrameCallback(frameCounter) }
+        automation.serviceInfo = automation.serviceInfo.apply {
+            flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
+        }
+        waitUntil(conditionDescription = "Keyboard closed and node settled", timeoutMillis = KeyboardClosedTimeoutMs) {
+            val current = node.fetchSemanticsNode()
+            val view = (current.root as ViewRootForTest).view
+            val x = current.positionOnScreen.x.toInt()
+            val y = current.positionOnScreen.y.toInt()
+            val bounds = Rect(x, y, x + current.size.width, y + current.size.height)
+            val keyboardWindow = automation.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
+            // Android 10 及以下的 IME 可见性是推算值，只看实际的输入法窗口
+            val keyboardInsets = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+            val closed = !keyboardWindow && !keyboardInsets
+            val now = SystemClock.uptimeMillis()
+            val frame = frames.get()
+            if (previous == bounds) {
+                stableSamples++
+            } else {
+                stableSince = now
+                stableSinceFrame = frame
+                stableSamples = 0
+            }
+            // 键盘离开之前的坐标不能算进稳定时间，浮窗在键盘离开之后才移动
+            previous = bounds.takeIf { closed }
+            lastState = "screen=$bounds keyboardWindow=$keyboardWindow keyboardInsets=$keyboardInsets " +
+                "stableMs=${now - stableSince} stableFrames=${frame - stableSinceFrame} stableSamples=$stableSamples"
+            closed && now - stableSince >= StableDurationMs && stableSamples >= StableSteps &&
+                frame - stableSinceFrame >= StableSteps
+        }
+    } catch (e: ComposeTimeoutException) {
+        throw AssertionError("键盘没有收起或浮窗没有停下 ($lastState)", e)
+    } finally {
+        instrumentation.runOnMainSync { Choreographer.getInstance().removeFrameCallback(frameCounter) }
+        automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
+    }
+}
