@@ -13,13 +13,16 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.audio.HIGH_RATE_PCM_SAMPLE_RATE_HZ
 import java.nio.ByteBuffer
 
+/** 系统可能分不出这么大的缓冲，超过时值得用小一点的再试 */
+private const val LARGE_BUFFER_BYTES = 1_000_000
+
 internal class TimedHighRatePcmOutputProvider(
     delegate: AudioOutputProvider,
     private val onTrackPlayback: ((AudioTrack, Boolean) -> Unit)? = null
 ) :
     ForwardingAudioOutputProvider(delegate) {
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
-        val systemOutput = super.getAudioOutput(config)
+        val systemOutput = openOutput(config)
         val callback = onTrackPlayback
         val output = if (callback != null && systemOutput is AudioTrackAudioOutput) {
             RoutedAudioOutput(systemOutput, callback)
@@ -39,6 +42,24 @@ internal class TimedHighRatePcmOutputProvider(
             output
         }
     }
+
+    /** Media3 从 1.11 起减到一秒就不再减，高采样率的一秒已经超过 1 MB，分不到时像以前一样接着减半 */
+    private fun openOutput(config: AudioOutputProvider.OutputConfig): AudioOutput = try {
+        super.getAudioOutput(config)
+    } catch (failure: AudioOutputProvider.InitializationException) {
+        val smaller = config.halfOfOneSecond() ?: throw failure
+        runCatching { openOutput(smaller) }.getOrElse { retryFailure ->
+            failure.addSuppressed(retryFailure)
+            throw failure
+        }
+    }
+}
+
+private fun AudioOutputProvider.OutputConfig.halfOfOneSecond(): AudioOutputProvider.OutputConfig? {
+    if (!Util.isEncodingLinearPcm(encoding) || bufferSize <= LARGE_BUFFER_BYTES) return null
+    val frameSize = Util.getPcmFrameSize(encoding, Integer.bitCount(channelMask))
+    if (bufferSize > sampleRate * frameSize) return null
+    return buildUpon().setBufferSize(Util.ceilDivide(bufferSize / 2, frameSize) * frameSize).build()
 }
 
 private class RoutedAudioOutput(

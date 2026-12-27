@@ -36,7 +36,7 @@ class SuperLyricOutputTest {
         assertEquals(listOf("7", "Song", "Artist", "Album"), listOf(lyric.id, lyric.title, lyric.artist, lyric.album))
         assertEquals(60_000L, lyric.duration)
         assertEquals(
-            listOf(Line("first", 1_000, 2_000), Line("second", 2_000, 3_000, null, "translated", null)),
+            listOf(Line("first", 600, 1_600), Line("second", 1_600, 2_600, null, "translated", null)),
             lyric.lines,
         )
     }
@@ -69,7 +69,7 @@ class SuperLyricOutputTest {
         output.updateSong(song(), listOf(entry("first", 1_000).copy(words = words)), emptyMap(), 300L)
         runCurrent()
 
-        val expected = Line("first", 700, 1_700, listOf(Word("fi", 700, 1_100), Word("rst", 1_100, 1_700)), null, null)
+        val expected = Line("first", 300, 1_300, listOf(Word("fi", 300, 700), Word("rst", 700, 1_300)), null, null)
         assertEquals(listOf(expected), module.published.single().lines)
     }
 
@@ -81,7 +81,7 @@ class SuperLyricOutputTest {
             200L,
         )
 
-        assertEquals(listOf(Line("early", 0, 0), Line("late", 4_800, Long.MAX_VALUE)), lines)
+        assertEquals(listOf(Line("early", 0, 0), Line("late", 4_400, Long.MAX_VALUE)), lines)
     }
 
     @Test
@@ -108,7 +108,7 @@ class SuperLyricOutputTest {
         assertEquals(1, module.published.size)
         advanceUntilIdle()
 
-        assertEquals(listOf(1_000L, 500L), module.published.map { it.lines.first().start })
+        assertEquals(listOf(600L, 100L), module.published.map { it.lines.first().start })
     }
 
     @Test
@@ -158,6 +158,87 @@ class SuperLyricOutputTest {
 
         assertEquals(listOf("7", "8"), module.published.map { it.id })
         assertEquals(listOf("Renamed", "Someone"), module.published.last().let { listOf(it.title, it.artist) })
+    }
+
+    @Test
+    fun `lyrics of the previous song do not run along with the next one`() = runTest {
+        val output = output()
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        runCurrent()
+
+        output.updateSong(song().copy(id = 8), null, emptyMap(), 0L)
+        output.updateSong(song().copy(id = 8), null, emptyMap(), 0L)
+        runCurrent()
+
+        assertEquals(1, module.cleared)
+    }
+
+    @Test
+    fun `an older module keeps the last line until the next song has lyrics`() = runTest {
+        module.wholeSong = false
+        val output = output()
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        runCurrent()
+        output.updatePosition(1_000L)
+        runCurrent()
+
+        output.updateSong(song().copy(id = 8), null, emptyMap(), 0L)
+        runCurrent()
+
+        assertEquals(1, module.published.size)
+        assertEquals(0, module.cleared)
+    }
+
+    @Test
+    fun `the song is sent once the module comes back`() = runTest {
+        val output = output()
+        module.installed = false
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        runCurrent()
+        module.installed = true
+        module.results += PublishResult.SERVICE_UNAVAILABLE
+        repeat(3) {
+            output.updatePosition(1_000L)
+            runCurrent()
+        }
+        assertEquals("the module is not asked with every position", 0, module.published.size)
+
+        repeat(4) {
+            advanceTimeBy(5_001)
+            output.updatePosition(1_000L)
+            runCurrent()
+        }
+
+        assertEquals("one failed and one successful attempt", 2, module.published.size)
+    }
+
+    @Test
+    fun `nothing is asked while the music is paused`() = runTest {
+        module.installed = false
+        val output = output()
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        advanceUntilIdle()
+
+        assertEquals(1, module.asked)
+    }
+
+    @Test
+    fun `lyrics that are too large lose the words first and then the translation`() = runTest {
+        module.results += List(2) { PublishResult.PAYLOAD_TOO_LARGE }
+        val output = output()
+        val words = listOf(WordTiming(1_000, 2_000, 5))
+
+        output.updateSong(song(), listOf(entry("first", 1_000).copy(words = words)), mapOf(0 to entry("eins", 1_000)), 0L)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                Line("first", 600, 1_600, listOf(Word("first", 600, 1_600)), "eins", null),
+                Line("first", 600, 1_600, null, "eins", null),
+                Line("first", 600, 1_600),
+            ),
+            module.published.map { it.lines.single() },
+        )
     }
 
     @Test
@@ -226,8 +307,13 @@ class SuperLyricOutputTest {
         val results = ArrayDeque<PublishResult>()
         val published = mutableListOf<Lyric>()
         var cleared = 0
+        var asked = 0
 
-        override fun isInstalled() = installed
+        override fun isInstalled(): Boolean {
+            asked++
+            return installed
+        }
+
         override fun tracksWholeSong() = wholeSong
 
         override fun publish(lyric: Lyric): PublishResult {

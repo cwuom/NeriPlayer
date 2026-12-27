@@ -75,6 +75,18 @@ class SystemAudioTrackBufferSizeProviderTest {
     }
 
     @Test
+    fun `sizes stay the same as before media3 stopped looking at the device minimum`() {
+        // 期望值按 Media3 1.10.1 的公式算出
+        fun size(minimum: Int, frameSize: Int, sampleRate: Int) = SystemAudioTrackBufferSizeProvider.getBufferSizeInBytes(
+            minimum, C.ENCODING_PCM_16BIT, DefaultAudioSink.OUTPUT_MODE_PCM, frameSize, sampleRate, C.RATE_UNSET_INT, 1.0
+        )
+
+        assertEquals("above the budget", 4_608_000, size(1_152_000, 32, 192_000))
+        assertEquals("three quarters of a second is not a whole frame", 132_300, size(17_640, 4, 22_050))
+        assertEquals("small minimum", 176_400, size(3_528, 4, 44_100))
+    }
+
+    @Test
     fun `encoded output retains default sizing`() {
         val defaultProvider = DefaultAudioSink.AudioTrackBufferSizeProvider.DEFAULT
         assertEquals(
