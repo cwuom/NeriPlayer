@@ -43,11 +43,14 @@ internal class PlayerPreloadedInitializer(
     suspend fun initialize(beforeInitialize: suspend () -> Unit = {}): PlaybackPreferenceSnapshot {
         val startedAt = SystemClock.elapsedRealtime()
         val preferences = withContext(ioDispatcher) { readPreferences(app) }
-        // 已经在跑的播放器用不上整张队列的快照；万一这期间被释放，由初始化自己去读
-        val restoredState = if (playerReady()) RestoredPlayerStatePreload.NeedsFallback
-        else withContext(ioDispatcher) { preloadState(app, preferences) }
+        // 已经在跑的播放器用不上整张队列的快照
+        val preloaded = if (playerReady()) null else withContext(ioDispatcher) { preloadState(app, preferences) }
         val preloadedAt = SystemClock.elapsedRealtime()
         beforeInitialize()
+        // 等界面出帧时播放器可能被释放，这时补读一次，否则初始化会在主线程读整张队列
+        val restoredState = preloaded
+            ?: if (playerReady()) RestoredPlayerStatePreload.NeedsFallback
+            else withContext(ioDispatcher) { preloadState(app, preferences) }
         initializePlayer(app, preferences, restoredState)
         NPLogger.i("NERI-App", "Player initialized: preloadMs=${preloadedAt - startedAt}, totalMs=${SystemClock.elapsedRealtime() - startedAt}")
         return preferences

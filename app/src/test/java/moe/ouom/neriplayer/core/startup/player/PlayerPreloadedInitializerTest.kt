@@ -127,6 +127,38 @@ class PlayerPreloadedInitializerTest {
     }
 
     @Test
+    fun `a player released while waiting for the frame gets its queue read off the main thread`() = runTest {
+        val app = mock(Application::class.java)
+        val ioDispatcher = StandardTestDispatcher(testScheduler, name = "io")
+        val restored = RestoredPlayerStatePreload.Completed(restoredSnapshot())
+        val events = mutableListOf<String>()
+        var running = true
+        var initializedState: RestoredPlayerStatePreload? = null
+        val initializer = PlayerPreloadedInitializer(
+            app = app,
+            playerReady = { running },
+            ioDispatcher = ioDispatcher,
+            readPreferences = { PlaybackPreferenceSnapshot() },
+            preloadState = { _, _ ->
+                events += "preload@${currentDispatcherName(ioDispatcher)}"
+                restored
+            },
+            initializePlayer = { _, _, restoredState ->
+                events += "init"
+                initializedState = restoredState
+            }
+        )
+
+        initializer.initialize(beforeInitialize = {
+            events += "frame"
+            running = false
+        })
+
+        assertEquals(listOf("frame", "preload@io", "init"), events)
+        assertSame(restored, initializedState)
+    }
+
+    @Test
     fun `cancelled preload does not advance to the ui frame or initialize runtime`() = runTest {
         val app = mock(Application::class.java)
         val cancellation = CancellationException("cancel fixture")
