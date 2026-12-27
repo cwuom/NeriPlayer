@@ -55,6 +55,7 @@ internal class SuperLyricOutput(
     private class Current(val song: SongItem, val lyrics: List<LyricEntry>, val translations: Map<Int, LyricEntry>) {
         @Volatile
         var delivery = Delivery.PENDING
+        var positionMs = -1L
         var lineIndex = -1
     }
 
@@ -95,9 +96,15 @@ internal class SuperLyricOutput(
     @Synchronized
     fun updatePosition(displayPositionMs: Long) {
         val current = current ?: return
+        current.positionMs = displayPositionMs
         if (current.delivery == Delivery.PENDING && wholeSongJob?.isActive != true) publishWholeSong()
-        if (current.delivery != Delivery.LINE_BY_LINE) return
-        val index = current.lyrics.indexOfLast { it.startTimeMs <= displayPositionMs }
+        sendLineAtPosition(current)
+    }
+
+    @Synchronized
+    private fun sendLineAtPosition(current: Current) {
+        if (current !== this.current || current.delivery != Delivery.LINE_BY_LINE) return
+        val index = current.lyrics.indexOfLast { it.startTimeMs <= current.positionMs }
         // 避免同一句歌词被进度轮询重复发送
         if (index < 0 || index == current.lineIndex) return
         current.lineIndex = index
@@ -120,6 +127,8 @@ internal class SuperLyricOutput(
         wholeSongJob = scope.launch {
             delay(wait)
             current.delivery = deliver(current, offsetMs)
+            // 问模块的时候进度可能已经来过，暂停时不会再来第二次
+            sendLineAtPosition(current)
             // 等的时候任务还在，进度更新就不会接着再试
             if (current.delivery == Delivery.PENDING) delay(UNAVAILABLE_RETRY_DELAY)
         }

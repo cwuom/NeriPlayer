@@ -190,6 +190,18 @@ class SuperLyricOutputTest {
     }
 
     @Test
+    fun `an older module gets the line for a position that came before its answer`() = runTest {
+        module.wholeSong = false
+        val output = output()
+
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        output.updatePosition(2_500L)
+        advanceUntilIdle()
+
+        assertEquals("second", module.published.single().lines.single().text)
+    }
+
+    @Test
     fun `the song is sent once the module comes back`() = runTest {
         val output = output()
         module.installed = false

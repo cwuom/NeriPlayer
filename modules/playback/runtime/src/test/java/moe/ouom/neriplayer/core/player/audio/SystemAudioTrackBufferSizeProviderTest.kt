@@ -87,6 +87,17 @@ class SystemAudioTrackBufferSizeProviderTest {
     }
 
     @Test
+    fun `playing together keeps four times the device minimum between a quarter and three quarters of a second`() {
+        val sizes = listOf(8_192, 30_000, 60_000).map { minimum ->
+            bufferFollowingTheDevice.build().getBufferSizeInBytes(
+                minimum, C.ENCODING_PCM_16BIT, DefaultAudioSink.OUTPUT_MODE_PCM, 4, 48_000, C.RATE_UNSET_INT, 1.0
+            )
+        }
+
+        assertEquals(listOf(48_000, 120_000, 144_000), sizes)
+    }
+
+    @Test
     fun `encoded output retains default sizing`() {
         val defaultProvider = DefaultAudioSink.AudioTrackBufferSizeProvider.DEFAULT
         assertEquals(

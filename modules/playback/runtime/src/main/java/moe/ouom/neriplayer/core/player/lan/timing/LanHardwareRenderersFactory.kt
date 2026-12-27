@@ -13,6 +13,7 @@ import androidx.media3.exoplayer.audio.AudioTrackAudioOutputProvider
 import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import moe.ouom.neriplayer.core.player.audio.bufferFollowingTheDevice
 import java.nio.ByteBuffer
 
 internal class LanHardwareRenderersFactory(
@@ -24,7 +25,9 @@ internal class LanHardwareRenderersFactory(
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean
     ): AudioSink {
-        val system = AudioTrackAudioOutputProvider.Builder(context).build()
+        val system = AudioTrackAudioOutputProvider.Builder(context)
+            .setAudioTrackBufferSizeProvider(bufferFollowingTheDevice.build())
+            .build()
         val routes = context.getSystemService(AudioManager::class.java)
         var active: LanHardwareAudioOutput? = null
         val inputContext = LanPcmInputContext()

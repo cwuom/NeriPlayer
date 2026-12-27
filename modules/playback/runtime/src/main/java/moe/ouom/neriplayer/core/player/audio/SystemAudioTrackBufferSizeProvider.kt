@@ -16,7 +16,7 @@ private const val DEVICE_MINIMUM_FACTOR = 4
  * 设了倍数它才按原来的办法算
  */
 @Suppress("DEPRECATION")
-private val bufferFollowingTheDevice =
+internal val bufferFollowingTheDevice =
     DefaultAudioTrackBufferSizeProvider.Builder().setPcmBufferMultiplicationFactor(DEVICE_MINIMUM_FACTOR)
 
 internal object SystemAudioTrackBufferSizeProvider :
