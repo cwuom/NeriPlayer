@@ -36,8 +36,8 @@ kotlin {
             kotlin.srcDir(commonSharedSources)
             dependencies {
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.13.0")
             }
         }
         // 用到 JDK 类型的代码不能进 commonMain, 两个平台各编译一遍

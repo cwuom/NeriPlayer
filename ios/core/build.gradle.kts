@@ -38,8 +38,8 @@ kotlin {
                 implementation(project(":lan"))
                 implementation(project(":mods"))
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
-                implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.11.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
+                implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.13.0")
                 // 自带 SQLite: 系统驱动打开数据库时要开启"加载扩展", 新系统已去掉这个功能, 会直接失败
                 implementation("androidx.sqlite:sqlite-bundled:2.6.2")
             }
