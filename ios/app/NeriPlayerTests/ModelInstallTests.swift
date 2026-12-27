@@ -65,4 +65,22 @@ struct ModelInstallTests {
         #expect(installer.state == .ready && installer.model == 7)
         installer.remove()
     }
+
+    /// 装的时候应用被关掉，下次启动不能自己又从头跑一遍，点了安装才接着装
+    @Test(arguments: [false, true])
+    func anInterruptedSetupWaitsForTheUser(wasInterrupted: Bool) async throws {
+        let (installer, folder) = installer(["a.bin"])
+        defer { installer.remove() }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try Data(repeating: 1, count: 4).write(to: folder.appending(path: "a.bin"))
+        let mark = folder.appending(path: "unfinished")
+        if wasInterrupted { try Data().write(to: mark) }
+        installer.resume()
+        try await Task.sleep(for: .milliseconds(300))
+        #expect(installer.isInstalled == !wasInterrupted)
+        installer.install()
+        try await settle(installer)
+        #expect(installer.isInstalled)
+        #expect(!FileManager.default.fileExists(atPath: mark.path))
+    }
 }
