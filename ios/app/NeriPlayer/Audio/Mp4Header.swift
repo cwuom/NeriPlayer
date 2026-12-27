@@ -30,6 +30,46 @@ nonisolated enum Mp4Header {
         return found
     }
 
+    /// 有没有写明开头那段空白有多长。`read` 读不到时返回空
+    static func statesDelay(read: (_ offset: Int64, _ count: Int) -> Data?) -> Bool {
+        var offset: Int64 = 0
+        // 每个盒子开头是长度和名字，`moov` 可能在文件最后，挨个跳过去
+        while let mark = read(offset, 16), mark.count == 16 {
+            var size = number(mark, at: 0, bytes: 4)
+            if size == 1 { size = number(mark, at: 8, bytes: 8) }
+            // 坏文件里的长度可能大得离谱，加起来会越界
+            guard size >= 8, size < 1 << 40 else { return false }
+            if String(decoding: mark[mark.startIndex + 4..<mark.startIndex + 8], as: UTF8.self) == "moov" {
+                guard size <= 32 << 20, let movie = read(offset, size) else { return false }
+                return statesDelay(in: movie)
+            }
+            offset += Int64(size)
+        }
+        return false
+    }
+
+    /// 分段的文件写了系统也不看，照样按惯例去裁，不算写明
+    private static func statesDelay(in movie: Data) -> Bool {
+        guard let moov = child("moov", in: movie, from: 0..<movie.count), child("mvex", in: movie, from: moov) == nil else { return false }
+        if movie.range(of: Data("iTunSMPB".utf8)) != nil { return true }
+        var isStated = false
+        forEachBox(in: movie, moov) { type, body in
+            guard type == "trak", let edts = child("edts", in: movie, from: body), let list = child("elst", in: movie, from: edts), list.count >= 8 else { return }
+            // 版本与标志 4 字节、条数 4 字节，然后每条是时长、从哪里开始、速度
+            let width = movie[movie.startIndex + list.lowerBound] == 1 ? 8 : 4, row = width * 2 + 4
+            for start in stride(from: list.lowerBound + 8, through: list.upperBound - row, by: row) {
+                let from = number(movie, at: start + width, bytes: width)
+                // 全是 1 表示开头空着一段
+                if from > 0, width == 8 || from != 0xFFFF_FFFF { isStated = true }
+            }
+        }
+        return isStated
+    }
+
+    private static func number(_ data: Data, at offset: Int, bytes: Int) -> Int {
+        data[data.startIndex + offset..<data.startIndex + offset + bytes].reduce(0) { $0 << 8 | Int($1) }
+    }
+
     private static func child(_ name: String, in data: Data, from range: Range<Int>) -> Range<Int>? {
         var result: Range<Int>?
         forEachBox(in: data, range) { type, body in if type == name, result == nil { result = body } }

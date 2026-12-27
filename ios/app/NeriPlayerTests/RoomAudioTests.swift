@@ -24,6 +24,58 @@ struct AudioContainerTests {
     }
 }
 
+/// 苹果会替没写明的 AAC 多裁一段，别的设备不裁。裁了多少要说得准，写明了的不能再动
+struct GuessedTrimTests {
+    private final class Token {}
+    private let scratch = Scratch()
+
+    private func write(_ name: String, _ format: AudioFormatID) throws -> URL {
+        let url = scratch.folder.appending(path: name), sound = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
+        let file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: format, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2])
+        let silence = AVAudioPCMBuffer(pcmFormat: sound, frameCapacity: 88_200)!
+        silence.frameLength = silence.frameCapacity
+        try file.write(from: silence)
+        file.close()
+        return url
+    }
+
+    private nonisolated static func isStated(_ data: Data) -> Bool {
+        Mp4Header.statesDelay { offset, count in Int(offset) + count <= data.count ? data.subdata(in: Int(offset)..<Int(offset) + count) : nil }
+    }
+
+    private func trim(_ url: URL) async throws -> Double {
+        let data = try Data(contentsOf: url)
+        return await GuessedTrim.length(in: AVURLAsset(url: url)) { Self.isStated(data) }.seconds * 44_100
+    }
+
+    @Test func onlyAacWithoutANoteIsCutByGuessing() async throws {
+        let bare = try write("bare.aac", kAudioFormatMPEG4AAC), noted = try write("noted.m4a", kAudioFormatMPEG4AAC), wave = try write("wave.wav", kAudioFormatLinearPCM)
+        #expect(try await trim(bare).rounded() == 2_112)
+        #expect(try await trim(noted) == 0)
+        #expect(try await trim(wave) == 0)
+        // 分段的文件，B 站和 YouTube 给的就是这种
+        #expect(try await trim(#require(Bundle(for: Token.self).url(forResource: "fragments", withExtension: "m4a"))).rounded() == 2_112)
+    }
+
+    @Test(arguments: [(1_024, false, true), (1_024, true, true), (0, false, false), (0, true, false), (-1, false, false), (-1, true, false)])
+    func readsTheNote(from: Int, isLong: Bool, isStated: Bool) {
+        func big(_ value: Int, _ bytes: Int) -> Data { withUnsafeBytes(of: Int64(value).bigEndian) { Data($0.suffix(bytes)) } }
+        func box(_ name: String, _ body: Data) -> Data { big(body.count + 8, 4) + Data(name.utf8) + body }
+        let width = isLong ? 8 : 4
+        let list = box("elst", Data([isLong ? 1 : 0, 0, 0, 0]) + big(1, 4) + big(90_000, width) + big(from, width) + big(0x10000, 4))
+        let track = box("trak", box("edts", list)), sound = box("mdat", Data(count: 5_000))
+        // 目录在前在后都要找得到
+        #expect(Self.isStated(box("ftyp", Data(count: 12)) + box("moov", track) + sound) == isStated)
+        #expect(Self.isStated(box("ftyp", Data(count: 12)) + sound + box("moov", track)) == isStated)
+        // 分段的写了也不算
+        #expect(!Self.isStated(box("ftyp", Data(count: 12)) + box("moov", track + box("mvex", Data(count: 8))) + sound))
+        #expect(!Self.isStated(box("ftyp", Data(count: 12)) + sound))
+        #expect(!Self.isStated(Data([0xFF, 0xF1, 0x50, 0x80]) + Data(count: 500)))
+        // 坏文件里写着离谱的长度也不能崩
+        #expect(!Self.isStated(box("ftyp", Data(count: 12)) + big(1, 4) + Data("free".utf8) + big(.max, 8) + Data(count: 100)))
+    }
+}
+
 /// 真的按约好的时刻放本地生成的小文件，全程静音
 @MainActor @Suite(.serialized)
 struct RoomOutputTests {
@@ -47,21 +99,22 @@ struct RoomOutputTests {
         output.setGain(gain: 0)
     }
 
-    private func load(seconds: Double, at positionMs: Int64) async throws -> String? {
-        let url = scratch.folder.appending(path: "\(UUID().uuidString).wav")
+    private func load(seconds: Double, at positionMs: Int64, isAac: Bool = false) async throws -> String? {
+        let type = isAac ? "aac" : "wav", url = scratch.folder.appending(path: "\(UUID().uuidString).\(type)")
         let format = AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2)!
-        let file = try AVAudioFile(forWriting: url, settings: [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16])
+        let file = try AVAudioFile(forWriting: url, settings: isAac ? [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2]
+            : [AVFormatIDKey: kAudioFormatLinearPCM, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 2, AVLinearPCMBitDepthKey: 16])
         let silence = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(44_100 * seconds))!
         silence.frameLength = silence.frameCapacity
         try file.write(from: silence)
         // 收好尾，文件头里才有正确的长度
         file.close()
         let stream = ResolvedStream(
-            url: url.path, headers: [:], mimeType: nil, fileExtension: "wav", contentLength: 0, bitrateKbps: 0, cacheKey: url.path, isLocalFile: true, isKept: false, isPreview: false,
+            url: url.path, headers: [:], mimeType: nil, fileExtension: type, contentLength: 0, bitrateKbps: 0, cacheKey: url.path, isLocalFile: true, isKept: false, isPreview: false,
             quality: nil, levelId: nil, levelName: nil, resolvedAtMs: 0, videoId: nil, videoPart: 0, replacement: nil, roomUrl: nil, isLive: false
         )
         let audio = try await RoomAudioFile.open(stream, cache: cache, network: StreamNetwork(queue: cache.queue))
-        #expect(audio.mimeType == "audio/wav")
+        #expect(audio.mimeType == "audio/\(type)")
         #expect(audio.available(offset: 100) == audio.lengthBytes - 100)
         let sound = LanSound(mediaId: "test", mimeType: audio.mimeType, lengthBytes: audio.lengthBytes, url: "", token: "", file: audio)
         return await withCheckedContinuation { continuation in output.load(sound: sound, positionMs: positionMs) { continuation.resume(returning: $0) } }
@@ -81,6 +134,25 @@ struct RoomOutputTests {
         #expect(abs(output.exactPositionMs() - (5_000 + passed - 400)) < 30)
         output.pause()
         #expect(!output.isPlaying())
+        output.close()
+        #expect(listener.events.isEmpty)
+    }
+
+    /// 系统从这种文件的开头多裁了 48 毫秒，房间说的位置要把它算回来
+    @Test func countsWhatTheSystemCutByGuessing() async throws {
+        #expect(try await load(seconds: 20, at: 5_000, isAac: true) == nil)
+        #expect(abs(output.exactPositionMs() - 5_000) < 1)
+        #expect(abs(Double(output.durationMs()) - 20_048) < 60)
+        // 从头放时，被裁掉的那一段已经没有了，等它过去才出声，之后的进度照样对得上
+        let isReady = await withCheckedContinuation { continuation in output.cue(positionMs: 0) { continuation.resume(returning: $0.boolValue) } }
+        #expect(isReady)
+        #expect(abs(output.exactPositionMs() - 48) < 1)
+        let began = ContinuousClock.now
+        output.start(positionMs: 0, delayMs: 400)
+        try await Task.sleep(for: .milliseconds(1_400))
+        let passed = Double((ContinuousClock.now - began) / .milliseconds(1))
+        #expect(output.isPlaying())
+        #expect(abs(output.exactPositionMs() - (passed - 400)) < 30)
         output.close()
         #expect(listener.events.isEmpty)
     }

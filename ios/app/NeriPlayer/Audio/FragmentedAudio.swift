@@ -30,6 +30,8 @@ nonisolated struct FragmentedAudio {
     let frameCount: Int
     /// 目录，后面紧跟着所有的帧
     let index: Data
+    /// 目录里写明了开头那段空白有多长
+    let statesDelay: Bool
 
     var length: Int64 { Int64(index.count) + Int64(frameCount) * Int64(frameBytes) }
 
@@ -86,6 +88,7 @@ nonisolated struct FragmentedAudio {
     private init(fragments: [Fragment], track: Track, frameDuration: Int) {
         self.fragments = fragments
         frameBytes = track.frameBytes
+        statesDelay = track.delay > 0
         frameCount = fragments.last.map { $0.firstFrame + $0.frames } ?? 0
         index = track.index(frameCount: frameCount, frameDuration: frameDuration)
     }
@@ -123,7 +126,7 @@ nonisolated struct FragmentedAudio {
         let frameDuration: Int
         let frameBytes: Int
         private let samples: Data, handler: Data, source: Data
-        private let delay: Int
+        let delay: Int
 
         init?(_ head: Data, _ movie: Range<Int>) {
             let tracks = head.boxes(in: movie, named: "trak")

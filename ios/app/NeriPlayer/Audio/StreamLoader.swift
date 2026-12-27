@@ -111,6 +111,15 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
     }
 
+    /// 交给系统的那份有没有写明开头那段空白有多长
+    var statesDelay: Bool {
+        cache.queue.sync {
+            if case .indexed(let audio) = guise { return audio.statesDelay }
+            guard let entry else { return false }
+            return Mp4Header.statesDelay { bytes(entry, at: $0, count: $1) }
+        }
+    }
+
     private func isPlayerFetching(_ offset: Int64) -> Bool { jobs.values.contains { $0.task != nil && $0.writeOffset == offset } }
 
     private func fill(_ entry: CacheEntry, from: Int64, to: Int64) {

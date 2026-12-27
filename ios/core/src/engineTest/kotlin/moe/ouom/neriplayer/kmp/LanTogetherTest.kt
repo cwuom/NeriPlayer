@@ -572,6 +572,18 @@ class LanTogetherTest {
         assertInSync(host, guest)
     }
 
+    /** 只差十毫秒也要追平。以前不管，和另一台自己的误差加起来就听得出来 */
+    @Test
+    fun aSmallErrorIsCaughtUpToo() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        guest.output!!.startsLateMs = 10
+        host.act { host.player.next() }
+        guest.waitUntil("换歌") { guest.song == "3" }
+        assertInSync(host, guest)
+        guest.waitUntil("追到几毫秒以内") { abs((host.output?.zeroAt ?: 0.0) - (guest.output?.zeroAt ?: 1e9)) < 6.5 }
+    }
+
     @Test
     fun foreignFormatsAreFoundOnTheGuestsOwn() = rooms { host, guest ->
         host.mimeType = "audio/webm"

@@ -68,6 +68,30 @@ struct FragmentedAudioTests {
         #expect(Array(heard.prefix(wanted.count)) == wanted)
     }
 
+    /// 原来没写明开头的空白有多长，摊开后也不能写；一起听靠它算出系统多裁了多少
+    @Test func keepsWhatTheOriginalSaysAboutTheStart() async throws {
+        let original = try song(), audio = try reading(original), url = scratch.folder.appending(path: "indexed.m4a")
+        #expect(!audio.statesDelay)
+        try spread(audio, original).write(to: url)
+        #expect(await GuessedTrim.length(in: AVURLAsset(url: url)) { audio.statesDelay } == CMTime(value: 2_112, timescale: 44_100))
+    }
+
+    /// 从房主那里边下边放时，也要知道文件有没有写明
+    @Test @MainActor func theLoaderKnowsWhatTheFileSays() async throws {
+        let noted = scratch.folder.appending(path: "noted.m4a")
+        let file = try AVAudioFile(forWriting: noted, settings: [AVFormatIDKey: kAudioFormatMPEG4AAC, AVSampleRateKey: 44_100, AVNumberOfChannelsKey: 1])
+        let silence = AVAudioPCMBuffer(pcmFormat: file.processingFormat, frameCapacity: 441_000)!
+        silence.frameLength = silence.frameCapacity
+        try file.write(from: silence)
+        file.close()
+        for (body, trim) in [(try song(repeating: 20), 2_112.0), (try Data(contentsOf: noted), 0)] {
+            let server = try await RangeServer(body, type: "audio/mp4", pace: nil)
+            let cache = StreamCache(directory: scratch.folder.appending(path: "cache-\(UUID())"), limitBytes: 1 << 30)
+            let loader = StreamLoader(source: StreamSource(key: "song", url: server.url, fileExtension: "m4a"), cache: cache, network: StreamNetwork(queue: cache.queue, isLocal: true))
+            #expect(await GuessedTrim.length(in: loader.makeAsset()) { loader.statesDelay }.seconds * 44_100 == trim)
+        }
+    }
+
     /// 开头给得不够时说清楚还要多少，不能乱猜
     @Test func asksForTheRestOfTheHead() throws {
         let data = try song(repeating: 300), length = Int64(data.count)

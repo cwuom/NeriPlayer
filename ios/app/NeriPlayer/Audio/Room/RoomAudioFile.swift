@@ -54,5 +54,22 @@ nonisolated final class RoomAudioFile: LanAudioFile, @unchecked Sendable {
         }
     }
 
+    var statesDelay: Bool {
+        switch content {
+        case .file(let url): Self.statesDelay(url)
+        case .cached(let hold): Self.statesDelay(hold.url)
+        case .loading(let loader): loader.statesDelay
+        }
+    }
+
+    private static func statesDelay(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        return Mp4Header.statesDelay { offset, count in
+            try? handle.seek(toOffset: UInt64(offset))
+            return try? handle.read(upToCount: count)
+        }
+    }
+
     var failedOnNetwork: Bool { if case .loading(let loader) = content { loader.failedOnNetwork } else { false } }
 }
