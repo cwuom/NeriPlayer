@@ -52,9 +52,9 @@ Documentation conventions:
 | --- | --- |
 | Android Studio | Latest stable version |
 | JDK | Compile target 17; Android 16 JVM tests in `:app` and `:playback:runtime` need 21 |
-| Kotlin | 2.4.10, JVM target 17 |
-| AGP | 9.4.1 |
-| Gradle | 9.6.1 |
+| Kotlin | 2.5.0, JVM target 17 |
+| AGP | 9.5.3 |
+| Gradle | 9.9.4 |
 | compileSdk / targetSdk / minSdk | 37 / 36 / 28 |
 | NDK | `27.0.12077973` |
 | CMake | `3.22.1`, set by the Android build script |

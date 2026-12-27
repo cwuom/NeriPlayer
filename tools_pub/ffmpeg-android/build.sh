@@ -1,18 +1,19 @@
 #!/bin/bash
 # 重新编译 app/libs 里的 FFmpeg 解码库，在原来的解码器之外加上 APE
 # 用法: tools_pub/ffmpeg-android/build.sh <NDK r27 目录> [工作目录]
-# 只替换 AAR 里的 libffmpegJNI.so，Java 部分保持 Media3 1.8.0 原样
+# 整个 AAR 都从源码生成：Java 部分取自 Media3，native 部分加上精简过的 FFmpeg
 set -euo pipefail
 
 FFMPEG_TAG=n6.0.1
 # 6.0 的 APE 解码器会解错一部分 24 位文件，7.1 起修好，只把这一个文件换成新的
 APE_TAG=n7.1
-MEDIA3_TAG=1.8.0
+# 要和 gradle/libs.versions.toml 里的 Media3 一致，Java 部分直接继承它的类
+MEDIA3_TAG=1.11.2
 API=28
 DECODERS=(vorbis opus flac alac pcm_mulaw pcm_alaw mp3 amrnb amrwb aac ac3 eac3 dca truehd ape)
 
 HERE=$(cd "$(dirname "$0")" && pwd)
-AAR="$HERE/../../app/libs/lib-decoder-ffmpeg-media3-1.8.0-ffmpeg-6.0-api28-common-release.aar"
+AAR="$(cd "$HERE/../../app/libs" && pwd)/lib-decoder-ffmpeg-media3-$MEDIA3_TAG-ffmpeg-6.0-api28-common-release.aar"
 # 后面会换目录，相对路径先换成完整的
 NDK=$(cd "${1:?需要 NDK 目录}" && pwd)
 WORK=${2:-$(mktemp -d)}
@@ -20,6 +21,9 @@ mkdir -p "$WORK"
 WORK=$(cd "$WORK" && pwd)
 TOOLS=$(echo "$NDK"/toolchains/llvm/prebuilt/*/bin)
 JOBS=$(nproc 2>/dev/null || sysctl -n hw.ncpu)
+MEDIA3_SOURCE="https://raw.githubusercontent.com/androidx/media/$MEDIA3_TAG/libraries/decoder_ffmpeg"
+JAVAC=${JAVA_HOME:+$JAVA_HOME/bin/}javac
+JAR=${JAVA_HOME:+$JAVA_HOME/bin/}jar
 
 cd "$WORK"
 if [ ! -d ffmpeg ]; then
@@ -27,10 +31,52 @@ if [ ! -d ffmpeg ]; then
 fi
 git -C ffmpeg fetch -q --depth 1 origin tag "$APE_TAG"
 git -C ffmpeg checkout -q "$APE_TAG" -- libavcodec/apedec.c
-if [ ! -f ffmpeg_jni.cc ]; then
-  curl -fsSLo ffmpeg_jni.cc \
-    "https://raw.githubusercontent.com/androidx/media/$MEDIA3_TAG/libraries/decoder_ffmpeg/src/main/jni/ffmpeg_jni.cc"
-fi
+
+# 换了 Media3 版本后要重新下载，放在带版本号的目录里
+SOURCE="$WORK/media3-$MEDIA3_TAG"
+fetch() { [ -f "$2" ] || { mkdir -p "$(dirname "$2")"; curl -fsSLo "$2.part" "$1"; mv "$2.part" "$2"; }; }
+fetch "$MEDIA3_SOURCE/src/main/jni/ffmpeg_jni.cc" "$SOURCE/ffmpeg_jni.cc"
+fetch "$MEDIA3_SOURCE/proguard-rules.txt" "$SOURCE/proguard.txt"
+
+# 编译 Java 部分，只在编译时用到的库从 Maven 取
+compile_java() {
+  local package=androidx/media3/decoder/ffmpeg google=https://dl.google.com/dl/android/maven2 central=https://repo1.maven.org/maven2
+  local libs="$SOURCE/libs" name classpath=""
+  for name in ExperimentalFfmpegVideoRenderer FfmpegAudioDecoder FfmpegAudioRenderer FfmpegDecoderException FfmpegLibrary package-info; do
+    fetch "$MEDIA3_SOURCE/src/main/java/$package/$name.java" "$SOURCE/java/$package/$name.java"
+  done
+  for name in media3-common media3-decoder media3-exoplayer; do
+    fetch "$google/androidx/media3/$name/$MEDIA3_TAG/$name-$MEDIA3_TAG.aar" "$libs/$name.aar"
+    unzip -qo "$libs/$name.aar" classes.jar -d "$libs/$name"
+    classpath+=":$libs/$name/classes.jar"
+  done
+  fetch "$google/androidx/annotation/annotation-jvm/1.9.1/annotation-jvm-1.9.1.jar" "$libs/annotation.jar"
+  fetch "$google/androidx/annotation/annotation-experimental/1.4.1/annotation-experimental-1.4.1.aar" "$libs/annotation-experimental.aar"
+  unzip -qo "$libs/annotation-experimental.aar" classes.jar -d "$libs/annotation-experimental"
+  fetch "$central/com/google/guava/guava/33.4.8-android/guava-33.4.8-android.jar" "$libs/guava.jar"
+  fetch "$central/org/checkerframework/checker-qual/3.43.0/checker-qual-3.43.0.jar" "$libs/checker-qual.jar"
+  fetch "$central/org/jetbrains/kotlin/kotlin-annotations-jvm/1.9.0/kotlin-annotations-jvm-1.9.0.jar" "$libs/kotlin-annotations.jar"
+  classpath+=":$libs/annotation.jar:$libs/annotation-experimental/classes.jar:$libs/guava.jar:$libs/checker-qual.jar:$libs/kotlin-annotations.jar"
+  local android
+  android=$(ls -d "$NDK"/../../platforms/android-*/android.jar | sort -V | tail -1)
+  rm -rf "$SOURCE/classes"
+  mkdir -p "$SOURCE/classes"
+  "$JAVAC" -nowarn --release 8 -g:source,lines -proc:none -cp "$android$classpath" -d "$SOURCE/classes" "$SOURCE/java/$package"/*.java
+  "$JAR" --create --no-manifest --date 1980-02-01T00:00:00Z --file "$WORK/aar/classes.jar" -C "$SOURCE/classes" androidx
+}
+
+rm -rf "$WORK/aar"
+mkdir -p "$WORK/aar"
+compile_java
+cp "$SOURCE/proguard.txt" "$WORK/aar/proguard.txt"
+: > "$WORK/aar/R.txt"
+cat > "$WORK/aar/AndroidManifest.xml" <<XML
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="androidx.media3.decoder.ffmpeg" >
+    <uses-sdk android:minSdkVersion="$API" />
+</manifest>
+XML
 
 COMMON=(
   --target-os=android --enable-static --disable-shared --disable-doc --disable-programs --disable-everything
@@ -55,7 +101,7 @@ build() {
   # 64 位 ARM 的汇编用了只能指向库内的地址，见 google/ExoPlayer#9933
   [ "$abi" = arm64-v8a ] && link+=(-Wl,-Bsymbolic)
   "$TOOLS/$target$API-clang++" -std=c++17 -O2 -fPIC -shared -nostdlib++ -fno-exceptions -fno-rtti -Wno-deprecated-declarations \
-    -I "$WORK/ffmpeg" -I "$out/obj" "$WORK/ffmpeg_jni.cc" "$HERE/neri_ape_jni.cc" -o "$out/libffmpegJNI.so" \
+    -I "$WORK/ffmpeg" -I "$out/obj" "$SOURCE/ffmpeg_jni.cc" "$HERE/neri_ape_jni.cc" -o "$out/libffmpegJNI.so" \
     -Wl,-soname,libffmpegJNI.so -Wl,-z,max-page-size=16384 -Wl,-z,now -Wl,--build-id=sha1 -Wl,--no-undefined \
     ${link[@]+"${link[@]}"} \
     "$out/obj/libswresample/libswresample.a" "$out/obj/libavcodec/libavcodec.a" "$out/obj/libavutil/libavutil.a" \
@@ -74,5 +120,6 @@ build x86_64 x86_64-linux-android --arch=x86_64 --cpu=x86-64 --disable-asm & job
 for job in "${jobs[@]}"; do wait "$job"; done
 
 cd "$WORK/aar"
-zip -q -X "$AAR" jni/*/libffmpegJNI.so
-echo "已更新 $AAR"
+rm -f "$AAR"
+zip -q -X "$AAR" AndroidManifest.xml R.txt classes.jar proguard.txt jni/*/libffmpegJNI.so
+echo "已生成 $AAR"

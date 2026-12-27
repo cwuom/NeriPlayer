@@ -577,7 +577,7 @@ dependencies {
 
     implementation(libs.material.kolor)
 
-    implementation(files("libs/lib-decoder-ffmpeg-media3-1.8.0-ffmpeg-6.0-api28-common-release.aar"))
+    implementation(files("libs/lib-decoder-ffmpeg-media3-1.11.2-ffmpeg-6.0-api28-common-release.aar"))
 
     // Security - 加密存储
     implementation(libs.androidx.security.crypto)

@@ -11,8 +11,8 @@
 | :--- | :--- |
 | `compileSdk` / `targetSdk` / `minSdk` | `37` / `36` / `28` |
 | Java / Kotlin JVM | 17 |
-| Kotlin / KSP | `2.4.10` / `2.3.10` |
-| AGP / Gradle | `9.4.1` / `9.6.1` |
+| Kotlin / KSP | `2.5.0` / `2.3.16` |
+| AGP / Gradle | `9.5.3` / `9.9.4` |
 | NDK | `27.0.12077973` |
 | CMake | `3.22.1`，由 Android 构建脚本指定 |
 

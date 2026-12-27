@@ -52,9 +52,9 @@
 | --- | --- |
 | Android Studio | 最新稳定版 |
 | JDK | 编译目标 17；`:app` 与 `:playback:runtime` 的 Android 16 JVM 测试需 21 |
-| Kotlin | 2.4.10，JVM target 17 |
-| AGP | 9.4.1 |
-| Gradle | 9.6.1 |
+| Kotlin | 2.5.0，JVM target 17 |
+| AGP | 9.5.3 |
+| Gradle | 9.9.4 |
 | compileSdk / targetSdk / minSdk | 37 / 36 / 28 |
 | NDK | `27.0.12077973` |
 | CMake | `3.22.1`，由 Android 构建脚本指定 |

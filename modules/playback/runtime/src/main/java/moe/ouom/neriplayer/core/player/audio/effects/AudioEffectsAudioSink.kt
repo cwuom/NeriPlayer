@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.audio.effects
 
 import android.os.SystemClock
-import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
 import moe.ouom.neriplayer.core.player.audio.output.PcmFormat
@@ -48,14 +47,14 @@ internal class AudioEffectsAudioSink(
     private var lastReportKey: Triple<AudioEffectsInactiveReason?, Boolean, Long>? = null
     private val statsBuffer = LongArray(AUDIO_EFFECTS_STATS_LENGTH)
 
-    override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         clearPending()
-        format = PcmFormat.from(inputFormat, MAX_CHANNELS)
+        format = PcmFormat.from(audioSinkConfig.format, MAX_CHANNELS)
         failedGeneration = null
         engineConfigured = false
         engineRunning = false
         appliedGeneration = Long.MIN_VALUE
-        super.configure(inputFormat, specifiedBufferSize, outputChannels)
+        super.configure(audioSinkConfig)
     }
 
     override fun flush() {

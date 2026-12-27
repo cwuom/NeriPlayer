@@ -1,0 +1,253 @@
+package moe.ouom.neriplayer.lyrics.lyricon
+
+import com.hchen.superlyricapi.Publisher.PublishResult
+import com.hchen.superlyricapi.model.Line
+import com.hchen.superlyricapi.model.Lyric
+import com.hchen.superlyricapi.model.Word
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.lyrics.WordTiming
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SuperLyricOutputTest {
+    private val module = FakeModule()
+
+    @Test
+    fun `a module that follows the song gets every line once`() = runTest {
+        val output = output()
+
+        output.updateSong(song(), LINES, mapOf(1 to entry("translated", 2_000)), 0L)
+        runCurrent()
+        listOf(0L, 1_000L, 2_500L).forEach(output::updatePosition)
+        advanceUntilIdle()
+
+        val lyric = module.published.single()
+        assertEquals(listOf("7", "Song", "Artist", "Album"), listOf(lyric.id, lyric.title, lyric.artist, lyric.album))
+        assertEquals(60_000L, lyric.duration)
+        assertEquals(
+            listOf(Line("first", 1_000, 2_000), Line("second", 2_000, 3_000, null, "translated", null)),
+            lyric.lines,
+        )
+    }
+
+    @Test
+    fun `an older module gets one line at a time`() = runTest {
+        module.wholeSong = false
+        val output = output()
+
+        output.updateSong(song(), LINES, mapOf(1 to entry("translated", 2_000)), 0L)
+        runCurrent()
+        listOf(0L, 1_000L, 1_500L, 2_000L, 1_200L).forEach(output::updatePosition)
+        runCurrent()
+
+        assertEquals(
+            listOf(
+                listOf(Line("first", 1_000, 2_000)),
+                listOf(Line("second", 2_000, 3_000, null, "translated", null)),
+                listOf(Line("first", 1_000, 2_000)),
+            ),
+            module.published.map { it.lines },
+        )
+    }
+
+    @Test
+    fun `the lyric offset moves the lines for a module that follows the song`() = runTest {
+        val output = output()
+        val words = listOf(WordTiming(1_000, 1_400, 2), WordTiming(1_400, 2_000, 3))
+
+        output.updateSong(song(), listOf(entry("first", 1_000).copy(words = words)), emptyMap(), 300L)
+        runCurrent()
+
+        val expected = Line("first", 700, 1_700, listOf(Word("fi", 700, 1_100), Word("rst", 1_100, 1_700)), null, null)
+        assertEquals(listOf(expected), module.published.single().lines)
+    }
+
+    @Test
+    fun `lines never start before the song or end before they start`() {
+        val lines = superLyricLines(
+            listOf(entry("late", 5_000).copy(endTimeMs = Long.MAX_VALUE), entry("early", 100).copy(endTimeMs = 50)),
+            emptyMap(),
+            200L,
+        )
+
+        assertEquals(listOf(Line("early", 0, 0), Line("late", 4_800, Long.MAX_VALUE)), lines)
+    }
+
+    @Test
+    fun `words past the end of the line are left out`() {
+        val words = listOf(WordTiming(0, 10, 3), WordTiming(10, 20, 4), WordTiming(20, 30, 2))
+
+        assertEquals(
+            listOf(TimedLyricWord("fir", 0, 10), TimedLyricWord("st", 20, 30)),
+            entry("first", 0).copy(words = words).timedWords(),
+        )
+    }
+
+    @Test
+    fun `a changed offset is sent once the slider rests`() = runTest {
+        val output = output()
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        runCurrent()
+
+        output.setLyricOffset(0L)
+        listOf(100L, 200L, 500L).forEach { offset ->
+            output.setLyricOffset(offset)
+            advanceTimeBy(100)
+        }
+        assertEquals(1, module.published.size)
+        advanceUntilIdle()
+
+        assertEquals(listOf(1_000L, 500L), module.published.map { it.lines.first().start })
+    }
+
+    @Test
+    fun `an older module does not get the whole song when the offset changes`() = runTest {
+        module.wholeSong = false
+        val output = output()
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        runCurrent()
+
+        output.setLyricOffset(500L)
+        advanceUntilIdle()
+
+        assertTrue(module.published.isEmpty())
+    }
+
+    @Test
+    fun `the song is sent again until the media session shows it`() = runTest {
+        module.results += List(2) { PublishResult.REJECTED_TRACK_MISMATCH }
+        val output = output()
+
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        advanceUntilIdle()
+
+        assertEquals(3, module.published.size)
+    }
+
+    @Test
+    fun `a title that never matches is not sent forever`() = runTest {
+        module.results += List(50) { PublishResult.REJECTED_TRACK_MISMATCH }
+        val output = output()
+
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        advanceUntilIdle()
+
+        assertEquals(5, module.published.size)
+    }
+
+    @Test
+    fun `the next song stops the attempts for the previous one`() = runTest {
+        module.results += PublishResult.REJECTED_TRACK_MISMATCH
+        val output = output()
+
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        runCurrent()
+        output.updateSong(song().copy(id = 8, customName = "Renamed", customArtist = "Someone"), LINES, emptyMap(), 0L)
+        advanceUntilIdle()
+
+        assertEquals(listOf("7", "8"), module.published.map { it.id })
+        assertEquals(listOf("Renamed", "Someone"), module.published.last().let { listOf(it.title, it.artist) })
+    }
+
+    @Test
+    fun `nothing is sent without the module or without lyrics`() = runTest {
+        module.installed = false
+        val output = output()
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        output.updatePosition(1_500L)
+        advanceUntilIdle()
+        module.installed = true
+        output.updateSong(song(), null, emptyMap(), 0L)
+        output.updateSong(song(), emptyList(), emptyMap(), 0L)
+        output.setLyricOffset(100L)
+        output.release()
+        advanceUntilIdle()
+
+        assertTrue(module.published.isEmpty())
+        assertEquals(0, module.cleared)
+    }
+
+    @Test
+    fun `lyrics are cleared when they are gone or the output is switched off`() = runTest {
+        val output = output()
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        runCurrent()
+
+        output.updateSong(song(), null, emptyMap(), 0L)
+        runCurrent()
+        assertEquals("loading lyrics keep the shown ones", 0, module.cleared)
+        output.updateSong(song(), emptyList(), emptyMap(), 0L)
+        runCurrent()
+        assertEquals(1, module.cleared)
+
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        runCurrent()
+        output.release()
+        output.release()
+        runCurrent()
+        assertEquals(2, module.cleared)
+    }
+
+    @Test
+    fun `a module that throws does not break later songs`() = runTest {
+        val output = output()
+        module.failure = IllegalStateException("gone")
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        advanceUntilIdle()
+        module.failure = null
+        output.updateSong(song().copy(durationMs = -1), LINES, emptyMap(), 0L)
+        advanceUntilIdle()
+
+        assertEquals(0L, module.published.single().duration)
+    }
+
+    @Test
+    fun `a line without word times has no words`() {
+        assertNull(superLyricLines(LINES, emptyMap(), 0L).first().words)
+    }
+
+    private fun TestScope.output() = SuperLyricOutput(module, StandardTestDispatcher(testScheduler))
+
+    private class FakeModule : SuperLyricModule {
+        var installed = true
+        var wholeSong = true
+        var failure: Exception? = null
+        val results = ArrayDeque<PublishResult>()
+        val published = mutableListOf<Lyric>()
+        var cleared = 0
+
+        override fun isInstalled() = installed
+        override fun tracksWholeSong() = wholeSong
+
+        override fun publish(lyric: Lyric): PublishResult {
+            failure?.let { throw it }
+            published += lyric
+            return results.removeFirstOrNull() ?: PublishResult.OK
+        }
+
+        override fun clear() {
+            cleared++
+        }
+    }
+
+    private companion object {
+        val LINES = listOf(entry("first", 1_000), entry("second", 2_000))
+
+        fun entry(text: String, start: Long) = LyricEntry(text = text, startTimeMs = start, endTimeMs = start + 1_000)
+
+        fun song() = SongItem(
+            id = 7, name = "Song", artist = "Artist", album = "Album", albumId = 0, durationMs = 60_000, coverUrl = null,
+        )
+    }
+}

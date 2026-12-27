@@ -1,8 +1,8 @@
 # Rebuilding the FFmpeg decoder library
 
-The app uses `app/libs/lib-decoder-ffmpeg-media3-1.8.0-ffmpeg-6.0-api28-common-release.aar`: the FFmpeg extension of Media3 1.8.0 with a trimmed FFmpeg. The script here rebuilds its `libffmpegJNI.so` and leaves the rest of the AAR alone.
+The app uses `app/libs/lib-decoder-ffmpeg-media3-1.11.2-ffmpeg-6.0-api28-common-release.aar`: the FFmpeg extension of Media3 1.11.2 with a trimmed FFmpeg. Google does not publish this extension, so the script here builds the whole AAR from source. To move to a newer Media3, change `MEDIA3_TAG` in the script, run it again and update the places that name the file.
 
-It needs NDK r27 (27.0.12077973) and a network connection. All four processor types are built at the same time, which takes a few minutes:
+It needs JDK 17 or later, an Android SDK with a platform installed, NDK r27 (27.0.12077973) and a network connection. All four processor types are built at the same time, which takes a few minutes:
 
 ```bash
 tools_pub/ffmpeg-android/build.sh ~/Library/Android/sdk/ndk/27.0.12077973
@@ -14,7 +14,7 @@ A second argument sets the working directory. Running the script again there reu
 
 - FFmpeg 6.0.1 with the decoders listed as `DECODERS` in `build.sh`. The options are those of the script that comes with Media3. No GPL parts are enabled, so the license is LGPL 2.1 or later.
 - `libavcodec/apedec.c` comes from FFmpeg 7.1, because the one in 6.0 decodes some 24-bit APE files wrongly.
-- `ffmpeg_jni.cc` comes unchanged from Media3 1.8.0.
+- The Java classes and `ffmpeg_jni.cc` come unchanged from Media3 1.11.2.
 - `neri_ape_jni.cc` is the native part of `FfmpegApeDecoder`.
 
 ## Checks
