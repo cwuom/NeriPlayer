@@ -375,7 +375,12 @@ object AppContainer {
             context = application,
             playlists = playlistRepo.playlists,
             playlistsReady = playlistRepo.initializationReadyFlow,
-            scope = scope
+            scope = scope,
+            albumPlacements = moe.ouom.neriplayer.data.local.library.neteaseAlbumPlacementLookup(
+                context = application,
+                localOnly = settingsRepo.localOnlyModeFlow,
+                client = { neteaseClient }
+            )
         )
     }
     /** 本地库里认得出网易云来源的文件，界面把对应的歌曲当作已下载 */

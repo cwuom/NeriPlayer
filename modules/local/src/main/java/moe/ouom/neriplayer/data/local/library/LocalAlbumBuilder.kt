@@ -17,8 +17,9 @@ const val LOCAL_UNKNOWN_ALBUM_KEY = "unknown"
  * 只看专辑名会把不同歌手的同名专辑（各种《精选集》）并在一起，只看“专辑名 + 歌手”又会把
  * 合辑拆成一首一张。这里的口径是：
  * 1. 有专辑艺术家标签的，同名同专辑艺术家算一张
- * 2. 没有的，同名且在同一个目录下算一张（多碟专辑的 CD1/CD2 子目录算同一个目录）
- * 3. 同目录下如果出现了曲目号相同而歌手不同的歌，说明其实是两张专辑，按歌手拆开
+ * 2. 旧版本下载的合作曲，专辑艺术家只是照抄了单曲歌手，归到同目录里其中一位歌手的那张
+ * 3. 没有标签的，同名且在同一个目录下算一张（多碟专辑的 CD1/CD2 子目录算同一个目录）
+ * 4. 同目录下如果出现了曲目号相同而歌手不同的歌，说明其实是两张专辑，按歌手拆开
  *
  * 歌单的“专辑曲序”也用这里的结果，见 [localAlbumSortPositions]
  */
@@ -65,6 +66,8 @@ private class AlbumEntry(
     /** 专辑名其实是系统媒体库拿文件夹名顶替的，见 [isFolderNameStandIn] */
     val folderStandIn: Boolean,
     val albumArtist: String?,
+    /** 旧版本下载的合作曲，专辑艺术家只是照抄了这几位歌手；其余情况为空 */
+    val copiedArtists: List<String>,
     val primaryArtist: String?,
     val directory: String?,
     val discNumber: Int,
@@ -75,6 +78,10 @@ private class AlbumEntry(
     val albumArtistKey: String? = albumArtist?.let(::normalizedKey)
     val primaryArtistKey: String? = primaryArtist?.let(::normalizedKey)
     val position: Long? = trackNumber?.let { albumTrackPosition(discNumber, it) }
+
+    /** 这首歌归到 [ownerKey] 名下时，专辑艺术家该显示的名字 */
+    fun albumArtistOwnedBy(ownerKey: String?): String? =
+        if (albumArtistKey == ownerKey) albumArtist else copiedArtists.firstOrNull { normalizedKey(it) == ownerKey }
 
     /**
      * `Download`、`Recordings` 这样的“专辑”只会把专辑页弄乱，归到未知专辑里；
@@ -88,9 +95,9 @@ private class AlbumEntry(
 
 private fun List<AlbumEntry>.mostlyNumbered(): Boolean = count { it.trackNumber != null } * 2 >= size
 
-private class AlbumGroup(val discriminator: String, val entries: List<AlbumEntry>) {
+private class AlbumGroup(val discriminator: String, val ownerKey: String?, val entries: List<AlbumEntry>) {
     fun toSummary(key: String): LocalAlbumSummary {
-        val albumArtist = entries.mapNotNull { it.albumArtist }.mostFrequent()
+        val albumArtist = entries.mapNotNull { it.albumArtistOwnedBy(ownerKey) }.mostFrequent()
         val trackArtists = entries.mapNotNull { it.primaryArtist }.distinctBy(::normalizedKey)
         val various = albumArtist == null && trackArtists.size > 1
         return LocalAlbumSummary(
@@ -134,6 +141,7 @@ private fun albumEntry(
         titleKey = normalizedKey(title),
         folderStandIn = isFolderNameStandIn(song.album, title, tags, directory),
         albumArtist = tags?.albumArtist?.trim()?.takeIf { it.isNotEmpty() },
+        copiedArtists = copiedTrackArtists(song, tags),
         primaryArtist = primaryArtist,
         // 多碟专辑常见的 CD1、Disc 2 子目录不算独立位置，否则一张专辑会被拆成几张
         directory = if (discDirectory != null) directory.substringBeforeLast('/') else directory,
@@ -150,6 +158,26 @@ private fun isFolderNameStandIn(album: String, title: String, tags: LocalTrackTa
     if (title.isEmpty() || tags?.albumMissing != true || directory == null) return false
     val folder = directory.substringAfterLast('/')
     return title.equals(folder, ignoreCase = true) || album.trim().equals(folder, ignoreCase = true)
+}
+
+/**
+ * 旧版本下载的合作曲，专辑艺术家照抄了单曲的几位歌手时返回他们，否则返回空
+ *
+ * 这样的合作曲各写各的，不能拿来区分专辑。旧版本从不写曲目号，所以有曲目号的（文件自带、新版本写的、
+ * 平台上查到的）都照原样算；别处来的文件写着几位歌手，那多半也是专辑真正的署名
+ */
+private fun copiedTrackArtists(song: SongItem, tags: LocalTrackTags?): List<String> {
+    val albumArtist = tags?.albumArtist?.takeIf(String::isNotBlank)
+    if (albumArtist == null || tags.trackNumber != null || song.sourceStableKey.isNullOrBlank()) return emptyList()
+    if (!copiesTrackArtists(song, albumArtist)) return emptyList()
+    return splitLocalArtistNames(albumArtist, "").takeIf { it.size > 1 }.orEmpty()
+}
+
+/** [albumArtist] 就是这首歌自己的那几位歌手。在应用里改过歌手的歌，文件里写的可能还是原来的，所以几种写法都比 */
+internal fun copiesTrackArtists(song: SongItem, albumArtist: String): Boolean {
+    fun keysOf(artists: String) = splitLocalArtistNames(artists, "").mapTo(HashSet(), ::normalizedKey)
+    val named = keysOf(albumArtist)
+    return listOfNotNull(song.artist, song.originalArtist, song.customArtist).any { keysOf(it) == named }
 }
 
 /** 歌曲的第一位歌手，和“歌手”分类用同一套拆分规则；没有歌手信息时返回 null */
@@ -178,22 +206,23 @@ internal fun albumTrackPosition(disc: Int, track: Int?): Long =
 
 private fun splitSameTitleBucket(bucket: List<AlbumEntry>): List<AlbumGroup> {
     val (tagged, untagged) = bucket.partition { it.albumArtistKey != null }
-    val taggedGroups = tagged.groupByTo(LinkedHashMap()) { requireNotNull(it.albumArtistKey) }
+    val ownerKeys = albumOwnerKeys(tagged)
+    val taggedGroups = tagged.groupByTo(LinkedHashMap()) { ownerKeys.getValue(it) }
     val groups = LinkedHashMap<String, MutableList<AlbumEntry>>()
     taggedGroups.forEach { (artistKey, entries) -> groups["artist:$artistKey"] = entries.toMutableList() }
 
     // 同一张专辑里只有部分歌写了专辑艺术家时，其余的歌靠所在目录归回去
     val taggedArtistsByDirectory = HashMap<String, MutableSet<String>>()
     tagged.forEach { entry ->
-        entry.directory?.let { taggedArtistsByDirectory.getOrPut(it) { HashSet() } += requireNotNull(entry.albumArtistKey) }
+        entry.directory?.let { taggedArtistsByDirectory.getOrPut(it) { HashSet() } += ownerKeys.getValue(entry) }
     }
     untagged.groupByTo(LinkedHashMap()) { it.directory }.forEach { (directory, entries) ->
-        val owner = directory?.let { taggedArtistsByDirectory[it] }?.singleOrNull()
-            ?.let { groups.getValue("artist:$it") }
+        val ownerKey = directory?.let { taggedArtistsByDirectory[it] }?.singleOrNull()
+        val owner = ownerKey?.let { groups.getValue("artist:$it") }
         val byArtist = entries.groupBy { it.primaryArtistKey.orEmpty() }
         when {
             owner != null -> {
-                val outside = artistsOutsideOwner(owner.filter { it.directory == directory }, byArtist)
+                val outside = artistsOutsideOwner(ownerKey, owner.filter { it.directory == directory }, byArtist)
                 byArtist.forEach { (artistKey, split) ->
                     (if (artistKey in outside) groups.getOrPut("track-artist:$artistKey") { ArrayList() } else owner) += split
                 }
@@ -205,17 +234,49 @@ private fun splitSameTitleBucket(bucket: List<AlbumEntry>): List<AlbumGroup> {
             else -> groups["dir:$directory"] = entries.toMutableList()
         }
     }
-    return groups.map { (discriminator, entries) -> AlbumGroup(discriminator, entries) }
+    return groups.map { (discriminator, entries) ->
+        AlbumGroup(discriminator, entries.firstNotNullOfOrNull(ownerKeys::get), entries)
+    }
 }
 
 /**
- * [owner] 是目录里写了专辑艺术家的歌，[untagged] 是同目录里没写的、按歌手分好；返回不属于这张专辑的歌手
+ * [tagged] 里每首歌该算在哪位专辑艺术家名下
+ *
+ * 照抄单曲歌手的歌只在自己的目录里找主人：别处的同名专辑可能确实是另外几位合出的。
+ * 找不到时，全部写法一致的是真正的合作专辑，保持原样；写法不一的按第一位歌手归在一起
+ */
+private fun albumOwnerKeys(tagged: List<AlbumEntry>): Map<AlbumEntry, String> {
+    val ownerKeys = HashMap<AlbumEntry, String>()
+    tagged.groupBy { it.directory }.values.forEach { entries ->
+        val (copied, named) = entries.partition { it.copiedArtists.isNotEmpty() }
+        named.forEach { ownerKeys[it] = requireNotNull(it.albumArtistKey) }
+        val owners = named.mapTo(HashSet()) { requireNotNull(it.albumArtistKey) }
+        val ownerless = copied.filter { entry ->
+            val candidates = listOf(requireNotNull(entry.albumArtistKey)) + entry.copiedArtists.map(::normalizedKey)
+            val owner = candidates.firstOrNull(owners::contains)
+            if (owner != null) ownerKeys[entry] = owner
+            owner == null
+        }
+        ownerless.groupBy { normalizedKey(it.copiedArtists.first()) }.forEach { (primaryKey, group) ->
+            val shared = group.mapTo(HashSet()) { requireNotNull(it.albumArtistKey) }.singleOrNull()
+            group.forEach { ownerKeys[it] = shared ?: primaryKey }
+        }
+    }
+    return ownerKeys
+}
+
+/**
+ * [owner] 是目录里算在 [ownerKey] 名下的歌，[untagged] 是同目录里没写专辑艺术家的、按歌手分好；返回不属于这张专辑的歌手
  *
  * 必须在合并之前一次算完：边合并边判断的话，谁能并进去取决于歌单顺序。
  * 专辑艺术家自己的歌先归回去，其余歌手和专辑里的歌撞号、或者互相撞号，就都当成另外的同名专辑
  */
-private fun artistsOutsideOwner(owner: List<AlbumEntry>, untagged: Map<String, List<AlbumEntry>>): Set<String> {
-    val own = untagged.filterKeys { it == owner.first().albumArtistKey }
+private fun artistsOutsideOwner(
+    ownerKey: String,
+    owner: List<AlbumEntry>,
+    untagged: Map<String, List<AlbumEntry>>
+): Set<String> {
+    val own = untagged.filterKeys { it == ownerKey }
     val ownOutside = clashingArtists(owner, own)
     val settled = owner + (own - ownOutside).values.flatten()
     return ownOutside + clashingArtists(settled, untagged - own.keys)
