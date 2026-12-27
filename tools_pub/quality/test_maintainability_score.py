@@ -225,9 +225,9 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(100.0, result.measures["fileSize"])
         self.assertEqual(6, result.signals.total.lines)
         self.assertEqual(1, result.signals.total.parameters)
-        self.assertEqual((100.0, 75.0, 25.0),
+        self.assertEqual((100.0, 81.25, 25.0),
                          (result.scores["size"], round(result.scores["coupling"], 2), result.scores["testability"]))
-        self.assertEqual(83.33, result.total)
+        self.assertEqual(84.38, result.total)
 
     def test_finds_the_places_behind_the_numbers(self):
         long_list = ", ".join(f"a{index}: Int" for index in range(11))
@@ -280,10 +280,39 @@ class CheckTest(unittest.TestCase):
     def floors(self):
         return {name: entry["floor"] for name, entry in load_config(self.root)["dimensions"].items()}
 
+    def test_counts_singletons_that_hold_or_expose_changeable_state(self):
+        path = "modules/sample/src/main/java/moe/ouom/neriplayer/Session.kt"
+        self.write(path, textwrap.dedent('''\
+            object Rules {
+                const val LIMIT = 3
+                private val known = listOf("a")
+            }
+            internal object Session {
+                private var current: String? = null
+                @Volatile private var closed = false
+                fun open() {
+                    var retries = 0
+                }
+            }
+            object Cache {
+                val entries = MutableStateFlow(0)
+                private val lookups = MutableStateFlow(0)
+            }
+            class Holder {
+                var ordinary = 0
+                companion object { var shared = 0 }
+                object Nested { var inner = 0 }
+            }
+        '''))
+        self.configure()
+        found = check(self.root).signals
+        self.assertEqual([(1, f"{path}: Cache"), (2, f"{path}: Session")], sorted(found.offenders["state"]))
+        self.assertEqual((3, 1), (found.files[path].singletons, found.files[path].singletonsWithoutState))
+
     def test_tighten_raises_the_floor_but_never_lowers_it(self):
         self.configure(floors={"testability": 10, "size": 90})
         check(self.root, tighten=True)
-        self.assertEqual({"size": 100.0, "complexity": 100.0, "coupling": 75.0, "duplication": 100.0,
+        self.assertEqual({"size": 100.0, "complexity": 100.0, "coupling": 81.25, "duplication": 100.0,
                           "testability": 25.0, "safety": 100.0}, self.floors())
         self.configure(floors={"testability": 25.4})
         check(self.root, tighten=True)
@@ -292,8 +321,9 @@ class CheckTest(unittest.TestCase):
     def test_markdown_lists_every_dimension_and_module(self):
         self.configure()
         text = markdown(check(self.root), load_config(self.root))
-        self.assertIn("### Maintainability: 83.33 (target 90)", text)
-        self.assertIn("| coupling | 75.00 | 0.00 | 10 | godObjects 75.0, internalReach 50.0, parameterLists 100.0 |", text)
+        self.assertIn("### Maintainability: 84.38 (target 90)", text)
+        self.assertIn("| coupling | 81.25 | 0.00 | 10 | godObjects 75.0, internalReach 50.0, globalState 100.0, "
+                      "parameterLists 100.0 |", text)
         self.assertIn("| :sample | 6 | 100.0 |", text)
 
     def test_rejects_incomplete_config(self):

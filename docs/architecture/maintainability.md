@@ -26,6 +26,7 @@
 | `complexity` 复杂度 | 20 | `functionComplexity` | 函数代码行中，位于认知复杂度不超过 15 的函数里的比例 |
 | `coupling` 耦合 | 25 | `godObjects` | 已消除的上帝对象耦合占基准（1902）的比例。耦合 = `god-objects.json` 中每个对象的扩展成员数 + `var` 数 + 非私有可变容器数 |
 | | | `internalReach` | 已消除的“跨文件读内部”占基准（717）的比例：其他生产文件里 `对象.成员` 形式引用 `object` 单例的非公开属性或嵌套类型的次数。调用它的函数算正常 API，不计入；对象自己的文件和 `<对象名>*Port.kt`、`<对象名>*Wiring.kt` 适配器属于组装根，也不计入 |
+| | | `globalState` | 顶层 `object` 单例中，没有 `var`、也不对外暴露可变容器的比例。和 `godObjects` 不同，登记过没有的单例都算 |
 | | | `parameterLists` | 全部参数中，位于不超过 10 个参数的函数或构造函数里的比例。`data`、`enum`、`annotation`、`value` 类只装数据，不计入 |
 | `duplication` 重复 | 10 | `copiedCode` | 连续 12 行以上与别处相同的代码行占比，0% 得 100 分，5% 得 0 分。空格、注释、import 和只有括号的行不参与比较 |
 | `testability` 可测试 | 15 | `testIsolation` | 已消除的测试反射查找占基准（235）的比例 |
@@ -53,7 +54,7 @@ python3 -B tools_pub/quality/maintainability_score.py --tighten        # 分数�
 
 | 总分 | size | complexity | coupling | duplication | testability | safety |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 83.15 | 92.45 | 88.99 | 96.69 | 76.53 | 48.44 | 77.74 |
+| 82.67 | 92.45 | 88.99 | 94.77 | 76.53 | 48.44 | 77.74 |
 
 同一份代码按旧口径是 94.56。旧口径只看上帝对象、跨文件读内部、文件和函数长度、测试反射，前两项早已接近满分，再改代码分数也不动。新口径把真正剩下的问题露了出来：
 

@@ -17,6 +17,7 @@ is the average of its measures; the total is the weighted average of the dimensi
     file and its `<Name>*Port.kt` / `<Name>*Wiring.kt` adapter files form its composition root and do not count.
     A top-level property or function that only returns such a member (`val cancellation get() = Manager.cancellation`)
     is a service locator that hides the dependency from both readers and this count, so it fails the check outright.
+  - globalState: share of the top-level `object` singletons that hold no `var` and expose no mutable holder.
   - parameterLists: share of all parameters that sit in functions and constructors with at most `parameters` of them.
 - duplication
   - copiedCode: how far the share of code lines repeated elsewhere (`copiedLines` or more in a row) stays below
@@ -49,7 +50,7 @@ CRAP_SCOPE = Path("config/quality/crap-scope")
 MEASURES = {
     "size": ("fileSize", "functionSize"),
     "complexity": ("functionComplexity",),
-    "coupling": ("godObjects", "internalReach", "parameterLists"),
+    "coupling": ("godObjects", "internalReach", "globalState", "parameterLists"),
     "duplication": ("copiedCode",),
     "testability": ("testIsolation", "checkedLogic"),
     "safety": ("riskyConstructs",),
@@ -62,6 +63,8 @@ DECLARATION = re.compile(
     r'(?P<kind>fun\s+interface|fun|val|var|class|object|interface|typealias)\s+(?:<[^>\n]*>\s*)?'
     r'(?P<name>[A-Za-z_]\w*)'
 )
+
+SINGLETON = re.compile(r'^(?:@[\w.:]+(?:\([^()\n]*\))?\s+)*(?:(?:public|private|internal|data)\s+)*object\s+(?P<name>[A-Za-z_]\w*)', re.MULTILINE)
 
 # 顶层声明（不缩进）只返回某个注册对象的成员：服务定位器，把依赖藏在别名后面
 REEXPORT = re.compile(
@@ -84,6 +87,8 @@ class Tally:
     checkedLogicLines: int = 0
     parameters: int = 0
     parametersInShortLists: int = 0
+    singletons: int = 0
+    singletonsWithoutState: int = 0
     codeLines: int = 0
     copiedLines: int = 0
     risks: int = 0
@@ -201,7 +206,7 @@ def measure(root, limits, loaded=None):
         ),
         internalReach=internal_reach(sources, objects),
         testReflection=sum(reflection_budget.measure(root).values()),
-        offenders={name: [] for name in ("complexity", "size", "parameters", "copies", "risks")},
+        offenders={name: [] for name in ("complexity", "size", "parameters", "state", "copies", "risks")},
     )
     offenders = signals.offenders
     for path, masked in sources.items():
@@ -216,6 +221,12 @@ def measure(root, limits, loaded=None):
             offenders["copies"].append((tally.copiedLines, f"{path}:{min(copied[path])}"))
         if tally.risks:
             offenders["risks"].append((tally.risks, f"{path} ({', '.join(f'{k} {v}' for k, v in risks.items() if v)})"))
+        for match in SINGLETON.finditer(masked):
+            state = sum(god_objects.count_masked_state(masked, match["name"]))
+            tally.singletons += 1
+            tally.singletonsWithoutState += not state
+            if state:
+                offenders["state"].append((state, f"{path}: {match['name']}"))
         lists = [(f"{path}:{line}: {name}", count) for name, line, count in code_metrics.constructors(masked)]
         for function in code_metrics.functions(masked):
             place = f"{path}:{function.line}: {function.name}"
@@ -261,6 +272,7 @@ def measure_scores(tally, limits):
         "fileSize": share(tally.linesInSmallFiles, tally.lines),
         "functionSize": share(tally.functionLinesWithinSize, tally.functionLines),
         "functionComplexity": share(tally.functionLinesWithinComplexity, tally.functionLines),
+        "globalState": share(tally.singletonsWithoutState, tally.singletons),
         "parameterLists": share(tally.parametersInShortLists, tally.parameters),
         "copiedCode": removed_share(copied, limits["copiedShare"]),
         "checkedLogic": share(tally.checkedLogicLines, tally.logicLines),

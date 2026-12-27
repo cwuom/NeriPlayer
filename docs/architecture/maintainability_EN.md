@@ -26,6 +26,7 @@ The score of a dimension is the average of its measures, each 0-100:
 | `complexity` | 20 | `functionComplexity` | Share of function code lines in functions with a cognitive complexity of at most 15 |
 | `coupling` | 25 | `godObjects` | Share of the reference god object coupling (1902) that is gone. Coupling = extension members + `var` properties + non-private mutable holders of every object in `god-objects.json` |
 | | | `internalReach` | Share of the reference "reaching into internals" (717) that is gone: references of the form `Object.member` from other production files to a non-public property or nested type of a registered `object` singleton. Calling its functions is normal API use and does not count; the object's own file and its `<Name>*Port.kt` / `<Name>*Wiring.kt` adapters form its composition root and do not count either |
+| | | `globalState` | Share of the top-level `object` singletons that hold no `var` and expose no mutable holder. Unlike `godObjects`, every singleton counts, registered or not |
 | | | `parameterLists` | Share of all parameters that sit in functions and constructors with at most 10 of them. `data`, `enum`, `annotation` and `value` classes only carry data and do not count |
 | `duplication` | 10 | `copiedCode` | Share of code lines that repeat 12 or more lines in a row from elsewhere; 0% scores 100 and 5% scores 0. Spacing, comments, imports and lines with only brackets are not compared |
 | `testability` | 15 | `testIsolation` | Share of the reference reflective lookups in tests (235) that is gone |
@@ -53,7 +54,7 @@ Scores when the six dimensions were introduced on 27 December 2026:
 
 | Total | size | complexity | coupling | duplication | testability | safety |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 83.15 | 92.45 | 88.99 | 96.69 | 76.53 | 48.44 | 77.74 |
+| 82.67 | 92.45 | 88.99 | 94.77 | 76.53 | 48.44 | 77.74 |
 
 The same code scored 94.56 before. The old score only looked at god objects, reaching into internals, file and function length and test reflection. The first two were almost done, so improving the code hardly moved it. The new one shows what is really left:
 
