@@ -560,8 +560,9 @@ final class QueueEngine {
             }
             // 直播没有总时长，去读会一直等
             guard !current.isLive else { return }
-            Task { [weak self, asset = current.item.asset] in
-                guard let details = await AudioDetails.read(asset), let self, self.current?.token == token else { return }
+            Task { [weak self, asset = current.item.asset, unpacked = current.loader?.details] in
+                let details = if let unpacked { unpacked } else { await AudioDetails.read(asset) }
+                guard let details, let self, self.current?.token == token else { return }
                 self.delegate?.engine(self, token: token, didRead: details)
             }
         case .failed:

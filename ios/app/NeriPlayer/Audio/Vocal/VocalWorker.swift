@@ -341,14 +341,25 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         guard let probe = session.song.feed.takeProbe() else { return }
         patience = turn
         // 整首都用存下的结果时还没打开过解码器，照样要比
-        let decoder = try decoder(session, turn: turn)
-        let reach = 2205, count = VocalFeed.probeFrames + 2 * reach
-        var stereo = [Float](repeating: 0, count: count * 2)
-        _ = try stereo.withUnsafeMutableBufferPointer { try decoder.read(from: probe.frame - Int64(reach), count: count, into: $0.baseAddress!) }
-        let left = (0..<count).map { stereo[2 * $0] }
-        let shift = Self.offset(of: probe.samples, in: left).map { Int64($0 - reach) }
-        session.song.feed.settle(shift: shift)
-        if let shift, shift != 0 { Self.log.notice("player and decoder differ by \(shift) frames") }
+        let decoder = try decoder(session, turn: turn), feed = session.song.feed
+        guard Self.isLoud(probe.samples) else { return feed.settle(.quiet) }
+        // 先在附近找。长短不一的 MP3 跳转以后能差出大半秒，附近没有再找远一点
+        for reach in [2205, 2 * session.rate] {
+            let count = VocalFeed.probeFrames + 2 * reach
+            var stereo = [Float](repeating: 0, count: count * 2)
+            _ = try stereo.withUnsafeMutableBufferPointer { try decoder.read(from: probe.frame - Int64(reach), count: count, into: $0.baseAddress!) }
+            guard let place = Self.offset(of: probe.samples, in: (0..<count).map { stereo[2 * $0] }) else { continue }
+            if place != reach { Self.log.notice("player and decoder differ by \(place - reach) frames") }
+            return feed.settle(.shift(Int64(place - reach)))
+        }
+        Self.log.error("player and decoder do not match at frame \(probe.frame)")
+        feed.settle(.lost)
+    }
+
+    private static func isLoud(_ samples: [Float]) -> Bool {
+        var energy: Float = 0
+        vDSP_svesq(samples, 1, &energy, vDSP_Length(samples.count))
+        return energy > 1e-6 * Float(samples.count)
     }
 
     /// `part` 和 `whole` 里从哪里开始的一段一样。太安静或者对不上返回空
@@ -356,7 +367,7 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         let size = vDSP_Length(part.count), lags = whole.count - part.count + 1
         var energy: Float = 0
         vDSP_svesq(part, 1, &energy, size)
-        guard lags > 0, energy > 1e-6 * Float(part.count) else { return nil }
+        guard lags > 0, isLoud(part) else { return nil }
         var products = [Float](repeating: 0, count: lags)
         vDSP_conv(whole, 1, part, 1, &products, 1, vDSP_Length(lags), size)
         var running: Float = 0
@@ -389,7 +400,7 @@ nonisolated final class VocalWorker: @unchecked Sendable {
             next.reused = session.computed == 0 && end > first
             if feed.covers(now, seconds: 0.3) { next.phase = .active }
             else if ProcessInfo.processInfo.thermalState == .critical { next.phase = .blocked(.hot) }
-            else if session.computed > 0 { next.phase = .catchingUp }
+            else if session.computed > 0, !feed.isLostNow { next.phase = .catchingUp }
         }
         report(next)
     }

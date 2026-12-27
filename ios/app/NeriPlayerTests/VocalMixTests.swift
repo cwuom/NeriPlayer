@@ -33,12 +33,16 @@ struct VocalMixTests {
 
     /// 像播放时那样经过系统的解码和处理节点，从 `start` 秒起读到底
     private func render(_ gains: NeriVocalGains, from start: Double = 0, vocals: VocalStore, song: URL) async throws -> [[Float]] {
-        let asset = AVURLAsset(url: song, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
-        let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
         let target = VocalTarget()
         target.set(gains)
         let feed = VocalFeed(target: target)
         feed.attach(vocals)
+        return try await render(from: start, feed: feed, song: song)
+    }
+
+    private func render(from start: Double = 0, feed: VocalFeed, song: URL) async throws -> [[Float]] {
+        let asset = AVURLAsset(url: song, options: [AVURLAssetPreferPreciseDurationAndTimingKey: true])
+        let track = try #require(try await asset.loadTracks(withMediaType: .audio).first)
         let reader = try AVAssetReader(asset: asset)
         reader.timeRange = CMTimeRange(start: CMTime(seconds: start, preferredTimescale: Int32(Self.rate)), duration: .positiveInfinity)
         let output = AVAssetReaderAudioMixOutput(audioTracks: [track], audioSettings: [
@@ -117,6 +121,34 @@ struct VocalMixTests {
         #expect(error([Array(out[0].prefix(solo)), Array(out[1].prefix(solo))]) { Self.music($0, $1) } < -60)
         let late = 10 * Self.rate
         #expect(error([Array(out[0].dropFirst(late)), Array(out[1].dropFirst(late))], from: 10) { Self.vocal($0, $1) + Self.music($0, $1) } < -80)
+    }
+
+    /// 播放器放的和分离用的对不上时放原声，不去乱减；跳到别处以后重新来过
+    @Test func aMismatchKeepsTheOriginal() async throws {
+        let scratch = Scratch(), folder = scratch.folder
+        defer { withExtendedLifetime(scratch) {} }
+        let vocals = try store(in: folder), target = VocalTarget()
+        target.set(.init(enabled: true, vocal: 0, accompaniment: 1))
+        let feed = VocalFeed(target: target)
+        feed.attach(vocals)
+        #expect(feed.covers(0, seconds: 1))
+        feed.settle(.lost)
+        #expect(feed.isLostNow && !feed.covers(0, seconds: 1))
+        let out = try await render(feed: feed, song: song(in: folder))
+        #expect(error(out) { Self.vocal($0, $1) + Self.music($0, $1) } < -80)
+        feed.pin(3_000)
+        #expect(feed.covers(3_000, seconds: 1))
+        feed.settle(.lost)
+        feed.settle(.shift(12))
+        #expect(!feed.isLostNow)
+    }
+
+    /// 长短不一的 MP3 跳转以后能差出大半秒，也要找得回来
+    @Test func farOffPlacesAreFound() {
+        var state: UInt32 = 7
+        let whole = (0..<200_000).map { _ in state = state &* 1_664_525 &+ 1_013_904_223; return Float(Int32(bitPattern: state)) / 4_294_967_296 }
+        #expect(VocalWorker.offset(of: Array(whole[61_234..<61_234 + VocalFeed.probeFrames]), in: whole) == 61_234)
+        #expect(VocalWorker.offset(of: [Float](repeating: 0, count: 4_096), in: whole) == nil)
     }
 
     /// 换了采样率要另起一份，旧的那份可能还在音频线程上读着

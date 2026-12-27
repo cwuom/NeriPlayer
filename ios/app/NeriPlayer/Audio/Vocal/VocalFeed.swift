@@ -32,6 +32,17 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         var track = NeriVocalTrack()
         /// 分离用的文件和播放器各自解码，个别格式会差几个采样
         var shift: Int64 = 0
+        /// 播放器放的和分离用的对不上。硬减会留下原唱，还多出一个错开的人声，不如先放原声
+        var isLost = false
+        var misses = 0
+    }
+
+    /// 拿原声核对的结果
+    enum Match {
+        case shift(Int64)
+        /// 太安静，看不出来，再要一段
+        case quiet
+        case lost
     }
 
     private let target: VocalTarget
@@ -47,6 +58,7 @@ nonisolated final class VocalFeed: @unchecked Sendable {
     private var gains: NeriVocalGains
     private var track = NeriVocalTrack()
     private var shift: Int64 = 0
+    private var isLost = false
     private var rate = 48_000.0
     private var expected: Int64 = -1
     private let probe = UnsafeMutablePointer<Float>.allocate(capacity: probeFrames)
@@ -91,8 +103,8 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         if pinned >= 0, abs(pinned - now) < 1000 { pinnedMs.store(-1, ordering: .relaxed) }
         target.read(into: &gains)
         if gains.enabled { capture(channels[0], stride: stride, frames: frames, at: frame) }
-        if let latest = shared.withLockIfAvailableUnchecked({ ($0.track, $0.shift) }) { (track, shift) = latest }
-        guard track.count > 0 else {
+        if let latest = shared.withLockIfAvailableUnchecked({ ($0.track, $0.shift, $0.isLost) }) { (track, shift, isLost) = latest }
+        guard track.count > 0, !isLost else {
             var silent = NeriVocalTrack(samples: nil, done: nil, count: 0, window: 1, hop: 1, ratio: 1)
             _ = neri_vocal_mixer_process(mixer, &silent, -1, gains, channels, Int32(count), Int32(stride), Int32(frames))
             return
@@ -123,7 +135,11 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         return pinned >= 0 ? pinned : playheadMs.load(ordering: .relaxed)
     }
 
-    func pin(_ ms: Int64) { pinnedMs.store(max(0, ms), ordering: .relaxed) }
+    func pin(_ ms: Int64) {
+        pinnedMs.store(max(0, ms), ordering: .relaxed)
+        // 换了地方要重新核对，在那之前先当作对得上，不然会一直等人声
+        shared.withLockUnchecked { ($0.isLost, $0.misses) = (false, 0) }
+    }
 
     /// 跳转完成。还没放出声的话，位置就停在目标上
     func land() {
@@ -139,6 +155,7 @@ nonisolated final class VocalFeed: @unchecked Sendable {
             state.stores.append(store)
             state.track = store.track
             state.shift = 0
+            state.isLost = false
         }
         stage.store(ProbeStage.wanted, ordering: .relaxed)
     }
@@ -146,7 +163,7 @@ nonisolated final class VocalFeed: @unchecked Sendable {
     /// 从 `ms` 起的一小段人声是不是都有了
     func covers(_ ms: Int64, seconds: Double) -> Bool {
         shared.withLockUnchecked { state in
-            guard let store = state.stores.last else { return false }
+            guard let store = state.stores.last, !state.isLost else { return false }
             let rate = Double(store.layout.rate * store.layout.ratio)
             return neri_vocal_track_covers(&state.track, Int64(Double(ms) / 1000 * rate), Int64(seconds * rate))
         }
@@ -159,9 +176,22 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         return Probe(frame: probeFrame, samples: Array(UnsafeBufferPointer(start: probe, count: Self.probeFrames)))
     }
 
-    /// `shift` 为空表示这一段太安静，看不出来，再要一段
-    func settle(shift: Int64?) {
-        if let shift { shared.withLockUnchecked { $0.shift = shift } }
-        _ = stage.compareExchange(expected: ProbeStage.ready, desired: shift == nil ? ProbeStage.wanted : ProbeStage.settled, ordering: .relaxed)
+    var isLostNow: Bool { shared.withLockUnchecked { $0.isLost } }
+
+    func settle(_ match: Match) {
+        let isDone = shared.withLockUnchecked { state in
+            switch match {
+            case .shift(let shift):
+                (state.shift, state.isLost, state.misses) = (shift, false, 0)
+                return true
+            case .quiet: return false
+            case .lost:
+                state.isLost = true
+                state.misses += 1
+                // 试过几次都不行就等下一次跳转，不一直白算
+                return state.misses >= 3
+            }
+        }
+        _ = stage.compareExchange(expected: ProbeStage.ready, desired: isDone ? ProbeStage.settled : ProbeStage.wanted, ordering: .relaxed)
     }
 }
