@@ -1054,23 +1054,18 @@ class YouTubeEjsChallengeSolver(
     private class PendingScript(val result: Deferred<Result<String>>, var readers: Int = 0)
 
     private fun getPlayerScript(playerJsUrl: String): String =
-        loadPlayerScript(playerJsUrl) { pending -> runBlocking { pending.await() } }
+        cachedPlayerScript(playerJsUrl) ?: runBlocking { awaitPlayerScript(playerJsUrl) }
 
-    private suspend fun awaitPlayerScript(playerJsUrl: String): String =
-        loadPlayerScript(playerJsUrl) { it.await() }
+    private fun cachedPlayerScript(playerJsUrl: String): String? = synchronized(playerScriptCacheLock) {
+        playerScriptCache.remove(playerJsUrl)?.also { playerScriptCache[playerJsUrl] = it }
+    }
 
-    private inline fun loadPlayerScript(
-        playerJsUrl: String,
-        await: (Deferred<Result<String>>) -> Result<String>
-    ): String {
+    private suspend fun awaitPlayerScript(playerJsUrl: String): String {
         var retried = false
         while (true) {
             var owner = false
             val pending = synchronized(playerScriptCacheLock) {
-                playerScriptCache.remove(playerJsUrl)?.let { cached ->
-                    playerScriptCache[playerJsUrl] = cached
-                    return cached
-                }
+                cachedPlayerScript(playerJsUrl)?.let { return it }
                 pendingScripts.getOrPut(playerJsUrl) {
                     owner = true
                     // 下载由所有等待者共同持有，不能跟着最先到达的预热分支一起取消
@@ -1080,7 +1075,7 @@ class YouTubeEjsChallengeSolver(
                 }.also { it.readers++ }
             }
             val result = try {
-                await(pending.result)
+                pending.result.await()
             } finally {
                 releasePlayerScript(playerJsUrl, pending)
             }
