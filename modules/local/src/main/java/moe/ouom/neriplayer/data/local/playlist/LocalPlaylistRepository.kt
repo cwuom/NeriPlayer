@@ -446,9 +446,10 @@ class LocalPlaylistRepository private constructor(
     suspend fun syncSongsToNeteasePlaylist(
         client: NeteaseClient,
         targetPlaylistId: Long,
-        songs: List<SongItem>
+        songs: List<SongItem>,
+        exactIds: Boolean = false
     ): NeteaseLikeSyncResult {
-        val result = neteasePlaylistSync.syncSongsToNeteasePlaylist(client, targetPlaylistId, songs)
+        val result = neteasePlaylistSync.syncSongsToNeteasePlaylist(client, targetPlaylistId, songs, exactIds)
         if (result.added > 0) changedNeteasePlaylists.emit(targetPlaylistId)
         return result
     }

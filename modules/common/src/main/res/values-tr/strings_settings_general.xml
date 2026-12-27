@@ -71,7 +71,7 @@
     <string name="settings_home_radar_visible">Radar öğeleri</string>
     <string name="settings_home_recommended_visible">Önerilen liste öğeleri</string>
     <string name="settings_home_podcast_order">NetEase podcast alt bölümleri</string>
-    <string name="settings_home_podcast_order_desc">Önerilen ve popüler podcast\'ler</string>
+    <string name="settings_home_podcast_order_desc">Kategoriler, önerilen ve popüler podcast\'ler</string>
     <string name="settings_home_podcast_visible">NetEase podcast öğeleri</string>
     <string name="settings_home_sub_section_expand">%1$s alt bölümlerini genişlet</string>
     <string name="settings_home_sub_section_collapse">%1$s alt bölümlerini daralt</string>

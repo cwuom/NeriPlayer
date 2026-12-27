@@ -16,6 +16,7 @@
 - 数据默认保存在本地。
 - GitHub / WebDAV 同步为可选能力，同步歌单、收藏、最近播放和播放统计等元数据，不同步媒体文件。
 - 一起听服务端位于 `np-submodule/NeriPlayer-LTW`，基于 Cloudflare Workers 与 Durable Objects。
+- 与桌面端共用的部分在 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core)，本仓库以子模块 `np-submodule/NeriPlayer-Core` 引用：音效引擎、歌词对齐、人声分离的频谱部分、模组运行时脚本和示例、YouTube 解题脚本、同步字段编号，以及跨端测试样本。
 
 ---
 
@@ -64,11 +65,13 @@
 环境要点：
 
 - 仓库依赖 Git 子模块，克隆时使用 `--recursive`，或执行 `git submodule update --init --recursive`。
+- `np-submodule/NeriPlayer-Core` 里的内容要先在 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core) 提 PR，合并后再把子模块移到它的 `main` 上的新提交。本仓库的 PR 不能指向 Core 分支上的提交。`docs/mod` 链接到的文件有变化时 CI 会提示，运行 `python3 -B docs/mod/tools/core_links.py --write` 更新链接。
 - 构建脚本读取 Git 短提交生成版本名，需要本机安装 Git。
 - `build-logic` 的 Java / Kotlin 编译目标为 17，`ksp-annotations` 与 `ksp-processor` 使用 JDK 17 工具链，请保留 JDK 17。
 - `:app` 与 `:playback:runtime` 的 Android 16 Robolectric sandbox 需要 JDK 21。
 - 运行完整测试或 `verifyModularization` 时，将 Gradle JDK / `JAVA_HOME` 设为 21，并保留可被 Gradle 发现的 JDK 17；生产字节码目标仍为 17。
 - 依赖版本由 `gradle/libs.versions.toml` 与各模块 `build.gradle.kts` 管理。
+- 依赖更新由 Renovate 提出，规则在 `.github/renovate.json5`，三个仓库通用的部分和用法见 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core/blob/main/renovate/README_ZH.md)。新增的依赖如果必须和别的库同一版本，在规则里写明。
 - 应用保留 15 种语言的资源，见 `build-logic` 的 locale filter。`values/` 是英文，简体中文在 `values-zh/`。
 
 ---
@@ -173,6 +176,18 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
   ANDROID_SERIAL=emulator-5554 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest
   ```
 - CI 不运行生成和基准，Release 构建直接使用已提交的 profile。
+
+#### 发布前
+
+CI 插不了 DAC，也模拟不出厂商系统。下面的命令列出上个正式版以来改过、需要在真机上试的部分，附上要试的步骤和对应的 PR。发布工作流的摘要里也有同一份清单：
+
+```bash
+python3 -B tools_pub/quality/device_risks.py
+```
+
+- 范围和步骤写在 `config/quality/device-risks.json`。某个问题只有真机才暴露时，把对应的路径和步骤补进去
+- CI 还会装上最近的正式版，导入歌单，再升级到新包，检查每首歌都在、顺序没变，应用也还读得出来（`.github/scripts/release_upgrade_check.py`）
+- 命令用 `gh` 查最近发布的正式版，离线时用 `--base` 指定。发布工作流还会看这个提交的检查试过从哪个正式版升级：没试过，或者之后又发了新的正式版，就在清单里加一条
 
 #### 应用内更新与增量包
 
@@ -399,7 +414,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - `AudioEffectsAudioSink` 位于 USB / 系统输出 sink 之前，调用 `:native` 的 `dsp/` 引擎处理 16 / 24 / 32-bit 整数与 float PCM。
 - 中性或关闭时原样旁路并允许 offload。
 - USB 独占默认旁路以保持 bit-perfect。
-- 音效配置、内置音效、编解码与 DSP 参数映射位于 `:model` 的 `playback/effects`，参数下标与 `dsp/neri_dsp_params.h` 一致。
+- 音效配置、内置音效、编解码与 DSP 参数映射位于 `:model` 的 `playback/effects`，参数下标与 NeriPlayer-Core 的 `native/dsp/neri_dsp_params.h` 一致，`NeriDspParamsTest` 逐项核对。
 
 **`:playback:logic` 的 runtime 与音频处理**
 
@@ -536,8 +551,9 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 **`modules/native/src/main/cpp/`**
 
 - `crash/`：Native 崩溃处理。
-- `dsp/`：PCM 音效引擎，host 测试位于 `tests/dsp/`，单独运行，不属于 USB host 门禁。
-- `cmake/`：共享编译选项。
+- `dsp/`、`vocalsep/`、`lyricalign/`：只有 JNI。音效引擎、人声分离变换和歌词对齐的实现在 `np-submodule/NeriPlayer-Core/native`。
+- `tests/dsp/`：运行 Core 的 host 测试和崩溃信号测试，不属于 USB host 门禁。
+- `cmake/`：共享编译选项，以及引入 Core 的 `NeriCoreSources.cmake`。
 - `usb/` 按 `control/`、`exclusive/`、`feedback/`、`iso/`、`pcm/`、`uac1/`、`uac2/` 拆分，host 测试位于 `tests/usb/`。
 - `third_party/libusb/`：第三方 libusb 和 Android 配置。
 - CMake 目标按职责链接，`lib_neri.so` 由 `:native` AAR 提供。
@@ -745,8 +761,8 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 #### 5. 新增设置项
 
 1. 在 `data/settings/AutoSettingsSchema.kt` 登记 key、默认值、类型和展示元数据。
-2. 简单开关使用 KSP 生成的 `AutoSettingsRepository` 和 `AutoSettingsSwitchItems`。
-3. 有副作用、互斥逻辑、权限或启动快照需求的设置，使用手写 setter。
+2. 普通设置登记后就能直接用 `SettingsRepository.xxxFlow` 和 `setXxx(value)`，读写函数由 KSP 生成，不用再写转发。简单开关的界面用 `AutoSettingsSwitchItems`。
+3. 有副作用、互斥逻辑、权限或启动快照需求的设置，使用手写 setter。业务要换成自己的类型，或写入时还要做别的事的，登记时标 `access = SettingAccessMode.Wrapped`，再在 `SettingsRepository` 里包一层；完全自己读写的标 `KeyOnly`。
 4. 设置影响启动早期行为时，同步更新对应 snapshot：`BootstrapSettingsSnapshot`、`ThemePreferenceSnapshot` 或 `PlaybackPreferenceSnapshot`。
 5. UI 入口放在 `SettingsScreen.kt` 对应的 `SettingsPage` 或 `ui/screen/tab/settings/component/` 下。
 6. 设置页相关职责分布：
@@ -1056,7 +1072,7 @@ adb logcat | grep NeriPlayer
    ```
    - host gate 固定执行同一组 CTest。
    - Android 编译需确认 `arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64` 均生成非空 `lib_neri.so`。
-7. 修改 DSP 时，单独运行其 host 测试：
+7. 移动 Core 子模块或修改 DSP 的 JNI 时，单独运行 host 测试：
    ```bash
    cmake -S modules/native/src/main/cpp/tests/dsp -B .tmp/dsp-host -DCMAKE_BUILD_TYPE=Release
    cmake --build .tmp/dsp-host --parallel
@@ -1075,6 +1091,7 @@ adb logcat | grep NeriPlayer
 9. 测试放置位置：
    - 单元测试放在被测代码所在模块的 `src/test/`，宿主集成测试放在 `app/src/test/`。
    - 设备或 Compose UI 测试放在对应模块的 `src/androidTest/`，应用宿主集成测试放在 `app/src/androidTest/`。
+   - 想让审查的人看到页面前后的样子，在测试里调用 `PagePictures.save(名字, view)`。PR 的 CI 会和主线上一次的图片比较，有变化的页面列在运行摘要里，并排图片在 `page-pictures-changes` 附件里，不会因此失败。页面内容不能随时间或编译变化。
 10. 行为变更涉及 README、使用手册、设置文案、用户流程或同步格式时，同步更新文档。
 
 #### CRAP 质量门禁
@@ -1120,6 +1137,7 @@ adb logcat | grep NeriPlayer
 - [模块依赖图](docs/architecture/module-graph.md) 由 `python3 -B tools_pub/quality/module_graph.py --write` 生成，修改模块依赖或模块 README 第一段后需要重新生成，`verifyModuleBoundaries` 会检查是否过期。
 - 测试按名字查找非公开成员（`getDeclaredField`、`declaredMemberProperties` 等）的次数受 `config/quality/test-reflection-budget.json` 按模块约束，只减不增。测试需要替换全局状态时给被测类加 `@VisibleForTesting` 钩子，全局宿主已有 `replaceForTest`；反射减少后运行 `python3 -B tools_pub/quality/reflection_budget.py --tighten` 收紧预算。
 - `config/quality/`、`tools_pub/quality/` 的改动需要维护者审批（见 `.github/CODEOWNERS`）。
+- 推送前运行 `python3 -B tools_pub/quality/quick_check.py --tests`，它只跑改动碰到的部分。门禁变红时改代码，不要放宽门禁或削弱测试，见 [防止走捷径](tools_pub/quality/README.md#防止走捷径)。
 
 #### 拆分约定
 

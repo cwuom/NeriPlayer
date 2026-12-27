@@ -134,27 +134,25 @@ struct ListeningPage: View {
     private func artists(_ value: ListeningReport) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("歌手排行")
-            Rail(spacing: 16) {
-                ForEach(Array(value.artists.prefix(12).enumerated()), id: \.element.name) { index, artist in
-                    NavigationLink(value: Route.group(kind: .artist, name: artist.name, artist: "", includesHeard: true)) {
-                        VStack(spacing: 8) {
-                            CoverImage(reference: artist.coverUrl, size: 96, cornerRadius: 48, symbol: "music.microphone")
-                                .overlay(alignment: .bottomTrailing) {
-                                    Text(index + 1, format: .number)
-                                        .font(.caption.weight(.bold).monospacedDigit())
-                                        .frame(minWidth: 24, minHeight: 24)
-                                        .background(.background, in: .circle)
-                                }
-                            VStack(spacing: 2) {
-                                Text(artist.name).font(.footnote.weight(.medium))
-                                Text(listeningTime(artist.heardMs)).font(.caption).foregroundStyle(.secondary)
+            Rail(value.artists.prefix(12).enumerated(), id: \.element.name, spacing: 16) { index, artist in
+                NavigationLink(value: Route.group(kind: .artist, name: artist.name, artist: "", includesHeard: true)) {
+                    VStack(spacing: 8) {
+                        CoverImage(reference: artist.coverUrl, size: 96, cornerRadius: 48, symbol: "music.microphone")
+                            .overlay(alignment: .bottomTrailing) {
+                                Text(index + 1, format: .number)
+                                    .font(.caption.weight(.bold).monospacedDigit())
+                                    .frame(minWidth: 24, minHeight: 24)
+                                    .background(.background, in: .circle)
                             }
-                            .lineLimit(1)
+                        VStack(spacing: 2) {
+                            Text(artist.name).font(.footnote.weight(.medium))
+                            Text(listeningTime(artist.heardMs)).font(.caption).foregroundStyle(.secondary)
                         }
-                        .frame(width: 96)
+                        .lineLimit(1)
                     }
-                    .buttonStyle(.pressable(0.95))
+                    .frame(width: 96)
                 }
+                .buttonStyle(.pressable(0.95))
             }
         }
     }
@@ -162,21 +160,19 @@ struct ListeningPage: View {
     private func albums(_ value: ListeningReport) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             SectionTitle("专辑排行")
-            Rail(spacing: 14) {
-                ForEach(value.albums.prefix(12), id: \.self) { album in
-                    NavigationLink(value: Route.group(kind: .album, name: album.name, artist: album.artist, includesHeard: true)) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            CoverImage(reference: album.coverUrl, size: 118, cornerRadius: 12, symbol: "square.stack")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(album.name).font(.footnote.weight(.medium))
-                                Text(listeningTime(album.heardMs)).font(.caption).foregroundStyle(.secondary)
-                            }
-                            .lineLimit(1)
+            Rail(value.albums.prefix(12), id: \.self) { album in
+                NavigationLink(value: Route.group(kind: .album, name: album.name, artist: album.artist, includesHeard: true)) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        CoverImage(reference: album.coverUrl, size: 118, cornerRadius: 12, symbol: "square.stack")
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(album.name).font(.footnote.weight(.medium))
+                            Text(listeningTime(album.heardMs)).font(.caption).foregroundStyle(.secondary)
                         }
-                        .frame(width: 118, alignment: .leading)
+                        .lineLimit(1)
                     }
-                    .buttonStyle(.pressable(0.95))
+                    .frame(width: 118, alignment: .leading)
                 }
+                .buttonStyle(.pressable(0.95))
             }
         }
     }

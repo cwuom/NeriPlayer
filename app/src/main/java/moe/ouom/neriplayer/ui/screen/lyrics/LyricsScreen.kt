@@ -118,6 +118,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.rememberLocalOnlyNowPlayingFavor
 import moe.ouom.neriplayer.ui.screen.nowplaying.previewNoticeBottomPadding
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPreviewNotice
 import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.ui.component.common.appearLate
 import moe.ouom.neriplayer.ui.component.lyrics.AdvancedLyricsView
 import moe.ouom.neriplayer.ui.component.lyrics.resolveLyricEdgeFadeHeight
 import moe.ouom.neriplayer.ui.component.lyrics.SyncedLyricsView
@@ -899,6 +900,7 @@ internal fun LyricsContentPane(
         ) {
             Text(
                 stringResource(CoreCommonR.string.lyrics_no_lyrics),
+                modifier = Modifier.appearLate(playbackSessionKey),
                 style = MaterialTheme.typography.headlineSmall
             )
         }

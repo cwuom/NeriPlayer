@@ -19,6 +19,9 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 
 class SongCommentsTest {
+    /** 曲库里的歌带着专辑编号，不用先问是不是播客 */
+    private fun song(id: String, platform: Platform = Platform.NETEASE) = song(id, 200_000, platform).copy(albumId = "1")
+
     private fun comments(http: FakeHttp, bili: BiliApi = BiliApi(http)) = SongComments(NeteaseComments(NeteaseTransport(http)), BiliComments(bili))
 
     @Test
@@ -94,7 +97,7 @@ class SongCommentsTest {
         var asked = 0
         var token: String? = "checked"
         source.useGuard(object : NeteaseGuard {
-            override fun token(done: (String?) -> Unit) { asked++; done(token) }
+            override fun token(userAgent: String?, done: (String?) -> Unit) { asked++; done(token) }
         })
         assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.send(song("1"), "好听", null, null) }.kind)
         assertEquals(0, asked)

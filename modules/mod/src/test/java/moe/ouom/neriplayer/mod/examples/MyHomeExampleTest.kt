@@ -42,7 +42,7 @@ class MyHomeExampleTest {
         harness = ModTestHarness(folder.root)
         // 自带平台的封面不用申请联网就能显示
         harness.services.playlists.values.forEach { songs -> songs[0] = songs[0].copy(coverUrl = COVER) }
-        runBlocking { harness.install(File(System.getProperty("neri.mod.docs"), "examples/my-home.js").readText()) }
+        runBlocking { harness.install(File(System.getProperty("neri.mod.examples"), "my-home.js").readText()) }
     }
 
     @After

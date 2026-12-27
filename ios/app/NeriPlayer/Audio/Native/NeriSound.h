@@ -11,8 +11,8 @@ extern "C" {
 
 #pragma clang assume_nonnull begin
 
-/// 安卓那边 NeriDspParams 的参数个数
-enum { NeriSoundParamCount = 104 };
+/// 共用的 NeriDspParams 的参数个数，NeriSound.cpp 编译时会和引擎核对
+enum { NeriSoundParamCount = 107 };
 
 typedef struct {
     float rms;

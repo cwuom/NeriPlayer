@@ -401,14 +401,7 @@ internal class LocalPlaylistRoomMapper(
             NPLogger.w(TAG, "Skipping undecodable member $identityKey of playlist $playlistId")
             return null
         }
-        // 同一首歌常在多个歌单里，相同的歌词共用一份
         return payload.copy(
-            matchedLyric = SyncLyricTexts.share(payload.matchedLyric),
-            matchedTranslatedLyric = SyncLyricTexts.share(payload.matchedTranslatedLyric),
-            matchedRomanizedLyric = SyncLyricTexts.share(payload.matchedRomanizedLyric),
-            originalLyric = SyncLyricTexts.share(payload.originalLyric),
-            originalTranslatedLyric = SyncLyricTexts.share(payload.originalTranslatedLyric),
-            originalRomanizedLyric = SyncLyricTexts.share(payload.originalRomanizedLyric),
             addedAt = addedAt,
             playlistContextId = playlistContextId,
             syncMembershipTokens = tokens
@@ -427,10 +420,17 @@ internal class LocalPlaylistRoomMapper(
         )
     }
 
+    /** 同一首歌常在多个歌单里，相同的歌词解析出来就共用一份 */
     private fun decodeSong(payload: String): SongItem? {
-        return runCatching {
-            gson.fromJson(payload, SongItem::class.java)
-        }.getOrNull()
+        val song = runCatching { gson.fromJson(payload, SongItem::class.java) }.getOrNull() ?: return null
+        return song.copy(
+            matchedLyric = SyncLyricTexts.share(song.matchedLyric),
+            matchedTranslatedLyric = SyncLyricTexts.share(song.matchedTranslatedLyric),
+            matchedRomanizedLyric = SyncLyricTexts.share(song.matchedRomanizedLyric),
+            originalLyric = SyncLyricTexts.share(song.originalLyric),
+            originalTranslatedLyric = SyncLyricTexts.share(song.originalTranslatedLyric),
+            originalRomanizedLyric = SyncLyricTexts.share(song.originalRomanizedLyric)
+        )
     }
 
     private fun SongItem.withoutTransientDatabaseState(): SongItem {

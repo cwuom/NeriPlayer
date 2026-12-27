@@ -39,7 +39,7 @@ import org.robolectric.annotation.Config
 class ModReferenceBrowserTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
-    private val manual = ModAuthoring({ File("../modules/mod/src/main/assets/mod", it).readText() }, { "zh-CN" }).manual()
+    private val manual = ModAuthoring({ File("../np-submodule/NeriPlayer-Core/mod/assets/mod", it).readText() }, { "zh-CN" }).manual()
     private val state = ModReferenceState()
     private val used = mutableListOf<String>()
     private var closed = false

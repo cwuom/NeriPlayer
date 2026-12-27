@@ -49,6 +49,7 @@ internal class NeteaseApi(private val transport: NeteaseTransport) {
             SearchKind.ALBUMS -> 10
             SearchKind.ARTISTS -> 100
             SearchKind.PLAYLISTS -> 1000
+            SearchKind.PODCASTS -> 1009
         }
         val root = searchRaw(keyword, type, offset = page * PAGE_SIZE).requireNeteaseOk("search")
         val result = root["result"]
@@ -64,6 +65,10 @@ internal class NeteaseApi(private val transport: NeteaseTransport) {
             SearchKind.ARTISTS -> SearchPage(
                 collections = result.list("artists").mapNotNull { it.toNeteaseArtist() },
                 hasMore = hasMore(result.int("artistCount"), page)
+            )
+            SearchKind.PODCASTS -> SearchPage(
+                collections = result.list("djRadios").mapNotNull { it.toPodcast() },
+                hasMore = hasMore(result.int("djRadiosCount"), page)
             )
             SearchKind.PLAYLISTS -> SearchPage(
                 collections = result.list("playlists").mapNotNull { it.toNeteasePlaylist() },
@@ -168,10 +173,7 @@ internal class NeteaseApi(private val transport: NeteaseTransport) {
 
     suspend fun songDetails(ids: List<Long>): List<Song> {
         if (ids.isEmpty()) return emptyList()
-        return transport.weapi("/v3/song/detail") {
-            put("c", ids.joinToString(",", "[", "]") { """{"id":$it}""" })
-            put("ids", ids.joinToString(",", "[", "]"))
-        }.requireNeteaseOk("song detail").list("songs").mapNotNull { it.toNeteaseSong() }
+        return transport.songDetailRows(ids).mapNotNull { it.toNeteaseSong() }
     }
 
     suspend fun album(ref: CollectionRef): CollectionDetail {
@@ -322,6 +324,13 @@ private fun neteaseMimeType(type: String): String = when (type) {
     "m4a", "mp4", "aac" -> "audio/mp4"
     else -> "audio/mpeg"
 }
+
+/** 平台给的原始条目，查不到的歌不在里面 */
+internal suspend fun NeteaseTransport.songDetailRows(ids: List<Long>): List<JsonElement> =
+    weapi("/v3/song/detail") {
+        put("c", ids.joinToString(",", "[", "]") { """{"id":$it}""" })
+        put("ids", ids.joinToString(",", "[", "]"))
+    }.requireNeteaseOk("song detail").list("songs")
 
 /** 附加信息取不到时不影响主体内容，取消仍然照常向上传 */
 internal suspend fun <T : Any> runCatchingApi(block: suspend () -> T?): T? = try {

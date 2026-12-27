@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.settings.home.HomePodcastSubSectionIds
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRiskControlException
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
@@ -25,11 +26,16 @@ class HomePodcastFeedTest {
     private var signedIn = false
     private var answer: suspend (HomePodcastSource) -> List<Long> = { listOf(1L, 2L) }
 
+    private var categoryLoads = 0
+    private var categories: suspend () -> List<NeteasePodcastCategory> = { emptyList() }
+    private val shelves get() = shown.filterIsInstance<HomePodcastShelfState>()
+
     private fun TestScope.feed() = HomePodcastFeed(
-        backgroundScope, { signedIn }, { source -> loads += source; answer(source).map(FakePodcastRequests::radio) }
+        backgroundScope, { signedIn }, { source -> loads += source; answer(source).map(FakePodcastRequests::radio) },
+        { categoryLoads++; categories() }
     ) { shown = it }
 
-    private fun ids() = shown.associate { it.source to it.section.items.map { radio -> radio.id } }
+    private fun ids() = shelves.associate { it.source to it.section.items.map { radio -> radio.id } }
 
     @Test
     fun `nothing is requested before the home page loads or when the card is off`() = runTest {
@@ -50,17 +56,17 @@ class HomePodcastFeedTest {
         val feed = feed()
         feed.refresh()
         feed.show(listOf(HomePodcastSubSectionIds.HOT, "unknown"))
-        assertTrue(shown.single().section.loading)
+        assertTrue(shelves.single().section.loading)
         runCurrent()
         assertEquals(listOf(HOT), loads)
 
         feed.show(listOf(HomePodcastSubSectionIds.HOT, HomePodcastSubSectionIds.RECOMMENDED))
         runCurrent()
         assertEquals("the loaded one is not requested again", listOf(HOT, RECOMMENDED), loads)
-        assertEquals(listOf(HOT, RECOMMENDED), shown.map { it.source })
+        assertEquals(listOf(HOT, RECOMMENDED), shelves.map { it.source })
 
         feed.show(listOf(HomePodcastSubSectionIds.RECOMMENDED, HomePodcastSubSectionIds.HOT))
-        assertEquals(listOf(RECOMMENDED, HOT), shown.map { it.source })
+        assertEquals(listOf(RECOMMENDED, HOT), shelves.map { it.source })
         assertEquals(2, loads.size)
     }
 
@@ -71,8 +77,8 @@ class HomePodcastFeedTest {
         feed.show(HomePodcastSubSectionIds.DEFAULT_ORDER)
         feed.refresh()
         runCurrent()
-        assertEquals(listOf(1L), shown.first { it.source == RECOMMENDED }.section.items.map { it.id })
-        assertNotNull(shown.first { it.source == HOT }.section.error)
+        assertEquals(listOf(1L), shelves.first { it.source == RECOMMENDED }.section.items.map { it.id })
+        assertNotNull(shelves.first { it.source == HOT }.section.error)
     }
 
     @Test
@@ -87,7 +93,7 @@ class HomePodcastFeedTest {
         signedIn = true
         feed.refresh()
         runCurrent()
-        assertNotNull(shown.single().section.error)
+        assertNotNull(shelves.single().section.error)
     }
 
     @Test
@@ -100,12 +106,40 @@ class HomePodcastFeedTest {
         runCurrent()
         feed.cancel()
         assertEquals("what was loaded stays", mapOf(RECOMMENDED to listOf(1L)), ids())
-        assertTrue(shown.none { it.section.loading })
+        assertTrue(shelves.none { it.section.loading })
 
         slow.complete(Unit)
         feed.refresh()
         runCurrent()
         assertEquals(mapOf(RECOMMENDED to listOf(1L), HOT to listOf(1L)), ids())
+    }
+
+    @Test
+    fun `categories take their place only once they are there`() = runTest {
+        val feed = feed()
+        val slow = CompletableDeferred<Unit>()
+        val stories = NeteasePodcastCategory(3L, "Stories")
+        categories = { slow.await(); listOf(stories, stories) }
+        feed.show(listOf(HomePodcastSubSectionIds.HOT, HomePodcastSubSectionIds.CATEGORIES))
+        feed.refresh()
+        runCurrent()
+        assertEquals("no empty box while they load", listOf(HOT), shelves.map { it.source })
+        assertEquals(1, shown.size)
+        slow.complete(Unit)
+        runCurrent()
+        assertEquals(HomePodcastCategoriesState(listOf(stories)), shown.last())
+
+        categories = { throw IOException("offline") }
+        feed.refresh()
+        runCurrent()
+        assertEquals("a failed refresh keeps the old ones", HomePodcastCategoriesState(listOf(stories)), shown.last())
+
+        feed.show(listOf(HomePodcastSubSectionIds.HOT))
+        assertEquals(1, shown.size)
+        feed.show(HomePodcastSubSectionIds.DEFAULT_ORDER)
+        runCurrent()
+        assertEquals("hidden ones are asked for again and a failure takes no room", 3, categoryLoads)
+        assertEquals(2, shown.size)
     }
 
     @Test
@@ -124,5 +158,10 @@ class HomePodcastFeedTest {
         assertEquals(listOf(1L, 2L), RECOMMENDED.page(repository).items.map { it.id })
         assertFalse(RECOMMENDED.page(repository).hasMore)
         assertEquals(listOf("hot:all:30", "hot:all:0", "recommended", "recommended"), requests.calls)
+        requests.calls.clear()
+        val stories = PodcastCategorySource(NeteasePodcastCategory(3L, "Stories"))
+        assertEquals(listOf(1L, 2L), stories.page(repository, offset = 30).items.map { it.id })
+        assertEquals(listOf("hot:3:30"), requests.calls)
+        assertEquals("each list has its own page", 3, setOf(stories.key, HOT.key, RECOMMENDED.key).size)
     }
 }

@@ -55,7 +55,6 @@ reviews:
     - "!**/*.webp"
     - "!**/package-lock.json"
     - "!gradle/wrapper/gradle-wrapper.jar"
-    - "!app/src/main/assets/youtube/*.min.js"
     - "!np-submodule/miuix/**"
     - "!np-submodule/accompanist-lyrics-core/**"
     - "!np-submodule/accompanist-lyrics-ui/**"

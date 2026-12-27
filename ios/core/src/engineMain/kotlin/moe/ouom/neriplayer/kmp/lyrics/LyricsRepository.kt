@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.kmp.net.LenientJson
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.runCatchingApi
 import moe.ouom.neriplayer.lyrics.parser.hasRealLineTimes
+import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
 import moe.ouom.neriplayer.platform.completion.SongCompletionSources
 import moe.ouom.neriplayer.platform.search.api.SearchApi
@@ -64,14 +65,15 @@ internal class LyricsRepository(
     /** 刚找过但哪里都没有的歌，短时间内不再逐家去问 */
     private val missing = HashMap<String, Long>()
 
-    suspend fun load(song: Song, embedded: String?): Lyrics = withContext(Dispatchers.Default) {
-        val edit = edits.edit(song.key)
+    suspend fun load(song: Song, embedded: String?): Lyrics = withContext(Dispatchers.Default) { load(song, embedded, edits.edit(song.key)) }
+
+    private suspend fun load(song: Song, embedded: String?, edit: SongEdit?): Lyrics {
         val lyrics = edited(song, edit) ?: original(song, embedded).let { found ->
             // 只补了译文或音译的，原文仍用平台的
             if (edit == null || (edit.translation == null && edit.romanization == null) || found.lines.isEmpty()) found
             else LyricsAssembler.fromText(textOf(found) { it.text }, song.durationMs, edit.translation, edit.romanization).copy(source = found.source)
         }
-        lyrics.copy(offsetMs = edit?.lyricOffsetMs ?: 0)
+        return lyrics.copy(offsetMs = edit?.lyricOffsetMs ?: 0)
     }
 
     /** 不管用户改没改过，平台上原本的歌词 */
@@ -114,6 +116,15 @@ internal class LyricsRepository(
     /** 编辑器里的原文；已经改过的给改过的 */
     suspend fun texts(song: Song, embedded: String?): LyricTexts = withContext(Dispatchers.Default) {
         textsOf(load(song, embedded), edits.edit(song.key))
+    }
+
+    /** 给模组看的。用户填的音译没有时间时，给配好时间的那份，一行都没配上就是空的 */
+    suspend fun timedTexts(song: Song): LyricTexts = withContext(Dispatchers.Default) {
+        val edit = edits.edit(song.key)
+        val lyrics = load(song, null, edit)
+        val texts = textsOf(lyrics, edit)
+        val untimed = texts.romanization.isNotBlank() && parseNeteaseLyricsAuto(texts.romanization).isEmpty()
+        if (lyrics.isSynced && untimed) texts.copy(romanization = textOf(lyrics) { it.romanized }) else texts
     }
 
     private fun textsOf(lyrics: Lyrics, edit: SongEdit?) = LyricTexts(

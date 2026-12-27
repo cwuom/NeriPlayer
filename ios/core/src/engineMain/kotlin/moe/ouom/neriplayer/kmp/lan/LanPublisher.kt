@@ -164,10 +164,13 @@ internal fun Lyrics.toShared(names: LanSharedPresentation): LanSharedPresentatio
         LanSharedLyricLine(line.text, line.startMs, maxOf(line.startMs, line.endMs), line.words.takeIf { it.isNotEmpty() }?.map { LanSharedWordTiming(it.startMs, maxOf(it.startMs, it.endMs), it.text.length) })
     },
     translations = lines.mapNotNull { line -> line.translation?.let { LanSharedLyricLine(it, line.startMs, maxOf(line.startMs, line.endMs)) } },
-    romanized = lines.mapNotNull { line -> line.romanized?.let { LanSharedLyricLine(it, line.startMs, maxOf(line.startMs, line.endMs)) } }
+    // 收到的人要按时间重新找行。没有音译的行用占位符占住，后面那行的音译才不会放到它这里：
+    // 可能是它还没唱完下一行就开始了，也可能是两行同时开始
+    romanized = if (!hasRomanized) emptyList()
+    else lines.map { line -> LanSharedLyricLine(line.romanized ?: "//", line.startMs, maxOf(line.startMs, line.endMs), borrowsTime = true) }
 )
 
 internal fun LanSharedPresentation.toLyrics(): Lyrics? =
     if (lyrics.isEmpty()) null else LyricsAssembler.assemble(lyrics.map { it.toEntry() }, translations.map { it.toEntry() }, romanized.map { it.toEntry() }).copy(offsetMs = lyricOffsetMs, source = LyricSource.ROOM)
 
-private fun LanSharedLyricLine.toEntry() = LyricEntry(text, startTimeMs, endTimeMs, words?.map { WordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, translation)
+private fun LanSharedLyricLine.toEntry() = LyricEntry(text, startTimeMs, endTimeMs, words?.map { WordTiming(it.startTimeMs, it.endTimeMs, it.charCount) }, translation, borrowsTime)

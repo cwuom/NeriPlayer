@@ -25,7 +25,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// 播放器正好也要这一段，跟着一起收，不重复下载
     private var joined: [Job] = []
 
-    /// 分段的 MP4 怎么说给播放器听。文件头到齐后决定一次，之后不变
+    /// 分段的 MP4 和 FLAC 怎么说给播放器听。文件头到齐后决定一次，之后不变
     private var guise = Guise.undecided
     /// 最近用到的几段里每一帧在哪里。当前在放的和正要跳去的可能各看一段
     private var opened: [(index: Int, fragment: Mp4Fragment)] = []
@@ -36,6 +36,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         case undecided
         case original
         case indexed(FragmentedAudio)
+        case unpacked(FlacAudio)
     }
 
     /// 从网上收的和从缓存里给播放器的字节数，两者之差就是省下来的流量
@@ -109,6 +110,34 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             fill(entry, from: from, to: min(length, max(end, from + 2 << 20)))
             return nil
         }
+    }
+
+    /// 说给播放器听时拆开了的 FLAC，拆开以后有多长。别的文件是空的
+    var unpackedLength: Int64? { cache.queue.sync { if case .unpacked(let audio) = guise { audio.length } else { nil } } }
+
+    /// 和 `read` 一样，读的是拆开以后的样子，和播放器拿到的是同一份
+    func readUnpacked(at offset: Int64, count: Int, asks: Bool) -> Data? {
+        cache.queue.sync {
+            guard case .unpacked(let audio) = guise, let entry, let length = entry.info.contentLength else { return nil }
+            var result = Data(capacity: count)
+            if offset < audio.header.count { result = Data(audio.header.dropFirst(Int(offset)).prefix(count)) }
+            while result.count < count {
+                switch piece(of: audio, entry, from: offset + Int64(result.count), count: count - result.count) {
+                case .ready(let sound, _): result += sound
+                case .needs(let range, let isGuess):
+                    guard asks, filler == nil, !head.isWholeFile, !isPlayerFetching(range.lowerBound) else { return nil }
+                    fill(entry, from: range.lowerBound, to: isGuess ? range.upperBound : min(length, max(range.upperBound, range.lowerBound + 2 << 20)))
+                    return nil
+                case .damaged: return nil
+                }
+            }
+            return result
+        }
+    }
+
+    /// 拆开以前的文件是什么格式。播放器看到的是拆开以后的，不能拿去给人看
+    var details: AudioDetails? {
+        cache.queue.sync { if case .unpacked(let audio) = guise { AudioDetails(codec: "FLAC", sampleRate: Double(audio.sampleRate), bits: audio.bits, channels: audio.channels) } else { nil } }
     }
 
     private func isPlayerFetching(_ offset: Int64) -> Bool { jobs.values.contains { $0.task != nil && $0.writeOffset == offset } }
@@ -254,6 +283,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         switch guise {
         case .undecided: return decideGuise(for: job, entry, length: length)
         case .indexed(let audio): return advance(job, in: audio, entry)
+        case .unpacked(let audio): return advance(job, in: audio, entry)
         case .original: break
         }
         describe(job, length: length)
@@ -286,9 +316,9 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
     }
 
-    // MARK: 分段的 MP4
+    // MARK: 换个说法的文件
 
-    /// 系统要把每一段的开头都读一遍才肯播，等于先下完，见 `FragmentedAudio`
+    /// 分段的 MP4 系统要把每一段的开头都读一遍才肯播，等于先下完，见 `FragmentedAudio`；FLAC 会跳错地方，见 `FlacAudio`
     private func decideGuise(for job: Job, _ entry: CacheEntry, length: Int64) {
         let ready = entry.info.ranges.contiguousEnd(from: 0)
         var wanted = Head.bytes
@@ -297,18 +327,87 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
                 guise = .original
                 break
             }
-            switch FragmentedAudio.read(start, fileLength: length) {
-            case .ready(let audio): guise = .indexed(audio)
-            case .unsupported: guise = .original
-            case .needs(let end) where end <= wanted || end > 8 << 20 || fillFailures >= 3: guise = .original
-            case .needs(let end) where end <= ready: wanted = end
-            case .needs(let end):
+            let (seen, needed) = Self.look(at: start, length: length)
+            guise = seen
+            guard let needed else { break }
+            if needed <= wanted || needed > 8 << 20 || fillFailures >= 3 {
+                guise = .original
+            } else if needed <= ready {
+                wanted = needed
+            } else {
                 joined.append(job)
-                if filler == nil { fill(entry, from: ready, to: min(length, end + 32 << 10)) }
+                if filler == nil { fill(entry, from: ready, to: min(length, needed + 32 << 10)) }
                 return
             }
         }
         advance(job)
+    }
+
+    /// 开头还不够看时一起返回至少要到哪里
+    private static func look(at start: Data, length: Int64) -> (Guise, needed: Int64?) {
+        switch FlacAudio.read(start, fileLength: length) {
+        case .ready(let audio): return (.unpacked(audio), nil)
+        case .needs(let end): return (.undecided, end)
+        case .unsupported: break
+        }
+        switch FragmentedAudio.read(start, fileLength: length) {
+        case .ready(let audio): return (.indexed(audio), nil)
+        case .needs(let end): return (.undecided, end)
+        case .unsupported: return (.original, nil)
+        }
+    }
+
+    private enum Piece {
+        /// `raw` 是用掉了原文件里的多少字节
+        case ready(Data, raw: Int)
+        case needs(Range<Int64>, isGuess: Bool)
+        case damaged
+    }
+
+    /// 拆开以后从 `offset` 起的一段，已经下到的有多少给多少，最多 `count` 字节
+    private func piece(of audio: FlacAudio, _ entry: CacheEntry, from offset: Int64, count: Int) -> Piece {
+        var sound = Data(), raw = 0
+        while sound.count < count, offset + Int64(sound.count) < audio.length {
+            let (block, skipped) = Int(offset - Int64(audio.header.count) + Int64(sound.count)).quotientAndRemainder(dividingBy: audio.blockBytes)
+            var missing: (range: Range<Int64>, isGuess: Bool)?
+            switch audio.place(of: block, ready: { readyEnd(entry, from: $0) }, read: { bytes(entry, at: $0, count: $1) }) {
+            case .needs(let range, let isGuess): missing = (range, isGuess)
+            case .found(let range):
+                let ready = readyEnd(entry, from: range.lowerBound)
+                if ready < range.upperBound {
+                    missing = (ready..<range.upperBound, false)
+                } else {
+                    guard let packed = bytes(entry, at: range.lowerBound, count: range.count) else { return .damaged }
+                    guard let whole = audio.sound(of: block, packed) else { continue }
+                    sound += whole.dropFirst(skipped).prefix(count - sound.count)
+                    raw += range.count
+                }
+            }
+            guard let missing else { continue }
+            if !sound.isEmpty { break }
+            // 说缺的其实有，只能是缓存文件读不出来了
+            return readyEnd(entry, from: missing.range.lowerBound) > missing.range.lowerBound ? .damaged : .needs(missing.range, isGuess: missing.isGuess)
+        }
+        return .ready(sound, raw: raw)
+    }
+
+    private func advance(_ job: Job, in audio: FlacAudio, _ entry: CacheEntry) {
+        describe(job, length: audio.length)
+        let end = job.end(length: audio.length), first = Int64(audio.header.count)
+        guard job.position < end else { return finish(job, error: nil) }
+        if job.position < first { return hand(job, audio.header[Int(job.position)..<Int(min(first, end))]) }
+        // 一次只喂一小块，随时能取消，内存里也不会堆整首歌
+        switch piece(of: audio, entry, from: job.position, count: Int(min(end - job.position, 256 << 10))) {
+        case .ready(let sound, let raw):
+            servedFromDisk += Int64(raw)
+            hand(job, sound)
+        case .needs(let range, let isGuess):
+            // 正在往这里下，来一点喂一点
+            guard job.task == nil || job.writeOffset != range.lowerBound else { return }
+            job.task?.cancel()
+            obtain(job, entry, from: range.lowerBound, to: isGuess ? range.upperBound : max(range.upperBound, audio.fileEnd(for: end)))
+        case .damaged: finish(job, error: URLError(.cannotOpenFile))
+        }
     }
 
     private func advance(_ job: Job, in audio: FragmentedAudio, _ entry: CacheEntry) {
@@ -389,20 +488,20 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         return result
     }
 
-    private func keep(_ data: Data, at offset: Int64, for job: Job, in audio: FragmentedAudio) {
+    /// `playing` 是正在放的那一帧在原文件哪里
+    private func keep(_ data: Data, at offset: Int64, playing: Int64) {
         if spill.start + Int64(spill.data.count) != offset { spill = (offset, Data()) }
         spill.data.append(data)
         // 放过去的就不留了
-        let playing = audio.fragments[audio.fragment(holding: max(0, Int(job.position - Int64(audio.index.count))) / audio.frameBytes)].offset
         let passed = Int(min(Int64(spill.data.count), max(0, playing - spill.start)))
         if passed > 0 { spill = (spill.start + Int64(passed), Data(spill.data.dropFirst(passed))) }
     }
 
     private func describe(_ job: Job, length: Int64) {
         guard let information = job.request.contentInformationRequest, information.contentLength != length else { return }
-        information.contentType = Self.contentType(
-            mimeType: source.mimeType ?? entry?.info.mimeType, fileExtension: seenExtension ?? source.fileExtension
-        )
+        information.contentType = if case .unpacked = guise { "com.apple.coreaudio-format" } else {
+            Self.contentType(mimeType: source.mimeType ?? entry?.info.mimeType, fileExtension: seenExtension ?? source.fileExtension)
+        }
         information.contentLength = length
         information.isByteRangeAccessSupported = true
     }
@@ -636,10 +735,15 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         var isStored = true
         do { try write(data, to: entry, at: offset) } catch { isStored = false }
         job.writeOffset += Int64(data.count)
-        if case .indexed(let audio) = guise {
+        let playing: Int64? = switch guise {
+        case .indexed(let audio): audio.fragments[audio.fragment(holding: max(0, Int(job.position - Int64(audio.index.count))) / audio.frameBytes)].offset
+        case .unpacked(let audio): audio.fileStart(for: job.position)
+        case .original, .undecided: nil
+        }
+        if let playing {
             // 刚下载的也经过缓存再给出去，不能算成省下来的
             servedFromDisk -= Int64(data.count)
-            if !isStored { keep(data, at: offset, for: job, in: audio) }
+            if !isStored { keep(data, at: offset, playing: playing) }
             return advance(job)
         }
         guard job.position >= offset, job.position < job.writeOffset else { return }

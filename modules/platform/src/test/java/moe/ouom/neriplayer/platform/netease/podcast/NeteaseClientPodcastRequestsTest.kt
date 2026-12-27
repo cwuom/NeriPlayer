@@ -33,14 +33,18 @@ class NeteaseClientPodcastRequestsTest {
         requests.hot(categoryId = 3L, limit = 30, offset = 60)
         requests.radio(11L)
         requests.programs(11L, limit = 100, offset = 100, oldestFirst = true)
+        requests.recommendedIn(3L, limit = 30)
+        requests.hostRadios(77L)
         assertEquals(
             listOf(
                 "https://music.163.com/api/djradio/category/get {}",
                 "https://music.163.com/api/djradio/recommend/v1 {}",
-                "https://music.163.com/api/djradio/hot {limit=30, offset=0}",
+                "https://music.163.com/api/djradio/hot/v1 {limit=30, offset=0}",
                 "https://music.163.com/api/djradio/hot {cateId=3, limit=30, offset=60}",
                 "https://music.163.com/api/djradio/get {id=11}",
-                "https://music.163.com/api/dj/program/byradio {asc=true, limit=100, offset=100, radioId=11}"
+                "https://music.163.com/api/dj/program/byradio {asc=true, limit=100, offset=100, radioId=11}",
+                "https://music.163.com/api/djradio/recommend {cateId=3, limit=30, offset=0}",
+                "https://music.163.com/api/djradio/get/byuser {userId=77}"
             ),
             sent
         )

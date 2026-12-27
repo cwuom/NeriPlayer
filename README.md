@@ -27,8 +27,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="最新稳定版" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=%E7%A8%B3%E5%AE%9A%E7%89%88" /></a>
-  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="下载次数" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=%E4%B8%8B%E8%BD%BD" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="最新稳定版" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/stable-zh.svg" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="下载次数" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/downloads-zh.svg" /></a>
   <img alt="支持 Android 9 及以上" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
   <img alt="iOS 18 及以上，预览版" src="https://img.shields.io/badge/iOS-18%2B%20%E9%A2%84%E8%A7%88%E7%89%88-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram 频道" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
@@ -148,7 +148,7 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 | 很老的 32 位手机、不少电视和电视盒子 | `armeabi-v7a` |
 | 电脑上的安卓模拟器、Intel 处理器的 Chromebook | `x86_64`，还不行就换 `x86` |
 
-以后更新不用再来这里，在应用里打开「设置 → 关于 → 软件更新」就行。想抢先试新功能，可以看[其他版本](./docs/user-guide.md#安装与其他版本)。
+以后更新不用再来这里，在应用里打开「设置 → 关于 → 软件更新」就行；连不上 GitHub 时，可以在同一页开启第三方代理。想抢先试新功能，可以看[其他版本](./docs/user-guide.md#安装与其他版本)。
 
 **电脑上也能用。** Windows、macOS 和 Linux 请到 [NeriPlayer Desktop](https://github.com/cwuom/NeriPlayer-Desktop) 下载。
 
@@ -335,11 +335,13 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
 <img src="docs/images/readme/tv-zh.webp" width="100%" alt="电视界面。左边是播放页，大封面旁边的歌词逐字点亮，下面带翻译，遥控器停在暂停按钮上；右边是首页，上面是正在播放的歌，下面是媒体库里的专辑封面" />
 
 - **电视上，拿着遥控器就能用**：打开应用，光标就停在播放按钮上，按一下就有声音。选到哪里，哪里就亮起来，坐在沙发上也看得清
-- **登录不用打字**：登录网易云音乐和哔哩哔哩时，用手机扫一下电视上的二维码就行
+- **登录不用打字**：登录网易云音乐和哔哩哔哩时，用手机扫一下电视上的二维码就行。同步要填的令牌、服务器地址，也能扫码后在手机上输入
+- **一样能用模组和音源**：扫一下码，在手机上选好文件，电视就装上了，洛雪音源的脚本也行
 
 <img src="docs/images/readme/car-zh.webp" width="100%" alt="三种形状的车机屏幕。横屏左边是播放器，右边是逐字点亮的歌词；下面的超宽屏右边是媒体库；竖屏上面是专辑，播放器停在底部" />
 
-- **车机上，播放器一直在眼前**：翻歌单、看歌词的时候，切歌和暂停的按钮都不会消失。按钮和字都放大了，点一下就行
+- **车机上，播放器一直在眼前**：翻歌单、看歌词的时候，切歌和暂停的按钮都不会消失。按钮和字都放大了，点一下就行，自己装的音源也能用
+- **开车时换成驾驶模式**：只剩几个大按钮和点一下就放的歌单，想听什么也可以直接说
 - **横屏、竖屏、超宽屏都合适**：横着的屏幕，播放器停在左边；竖着的屏幕，播放器停在底部
 
 能不能在车机上装第三方应用，由车厂决定。应用认错了设备，可以在「设置」的「界面」里改回来。

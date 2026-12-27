@@ -36,10 +36,19 @@ interface NeteasePodcastRequests {
     fun categories(): String
     fun recommended(): String
     fun hot(categoryId: Long?, limit: Int, offset: Int): String
+
+    /** 一个分类的推荐，只有一页 */
+    fun recommendedIn(categoryId: Long, limit: Int): String
     fun radio(radioId: Long): String
+
+    /** 一个主播的全部播客 */
+    fun hostRadios(userId: Long): String
     fun programs(radioId: Long, limit: Int, offset: Int, oldestFirst: Boolean): String
     suspend fun searchRadios(keyword: String, limit: Int): String
     fun searchPrograms(keyword: String, limit: Int): String
+
+    /** 播客单集对应的歌曲带着主播的用户 id，普通歌曲没有 */
+    suspend fun songDetail(songId: Long): String
     suspend fun subscriptions(limit: Int, offset: Int): String
     fun setSubscribed(radioId: Long, subscribed: Boolean): String
 }
@@ -52,11 +61,17 @@ class NeteaseClientPodcastRequests(private val client: NeteaseClient) : NeteaseP
 
     override fun recommended(): String = api("/djradio/recommend/v1")
 
-    // `/djradio/hot/v1` 会忽略分类，只有这个旧接口认 cateId
+    // 旧接口不带 cateId 就回参数错误，`v1` 又会忽略分类，两个都要用
     override fun hot(categoryId: Long?, limit: Int, offset: Int): String =
-        api("/djradio/hot", page(limit, offset) + listOfNotNull(categoryId?.let { "cateId" to it.toString() }))
+        if (categoryId == null) api("/djradio/hot/v1", page(limit, offset))
+        else api("/djradio/hot", page(limit, offset) + ("cateId" to categoryId.toString()))
+
+    override fun recommendedIn(categoryId: Long, limit: Int): String =
+        api("/djradio/recommend", page(limit, 0) + ("cateId" to categoryId.toString()))
 
     override fun radio(radioId: Long): String = api("/djradio/get", mapOf("id" to radioId.toString()))
+
+    override fun hostRadios(userId: Long): String = api("/djradio/get/byuser", mapOf("userId" to userId.toString()))
 
     override fun programs(radioId: Long, limit: Int, offset: Int, oldestFirst: Boolean): String =
         api("/dj/program/byradio", page(limit, offset) + mapOf("radioId" to radioId.toString(), "asc" to oldestFirst.toString()))
@@ -67,6 +82,8 @@ class NeteaseClientPodcastRequests(private val client: NeteaseClient) : NeteaseP
     // cloudsearch 的单集类型（1008）现在总是返回空结果，官方客户端用的是这个
     override fun searchPrograms(keyword: String, limit: Int): String =
         api("/search/voice/get", page(limit, 0) + mapOf("keyword" to keyword, "scene" to "normal"))
+
+    override suspend fun songDetail(songId: Long): String = client.getSongDetailCancellable(listOf(songId))
 
     override suspend fun subscriptions(limit: Int, offset: Int): String =
         client.callWeApi("/djradio/get/subed", page(limit, offset) + ("total" to "true"))

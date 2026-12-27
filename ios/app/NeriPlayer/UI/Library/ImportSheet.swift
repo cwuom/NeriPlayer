@@ -283,7 +283,7 @@ private struct ImportReview: View {
                         Text(model.isMatching ? "正在匹配歌曲" : "匹配完成").font(.headline)
                         Spacer()
                         Text("\(model.items.count) / \(model.total)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText())
-                        if model.isMatching { Button("停止") { model.stop() }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small) }
+                        if model.isMatching { Button("停止") { model.stop() }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small).oneLine() }
                     }
                     ProgressView(value: Double(model.items.count), total: Double(max(model.total, 1)))
                 }

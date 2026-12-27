@@ -1,8 +1,11 @@
 package moe.ouom.neriplayer.ui.sync.upgrade
 
 import androidx.lifecycle.viewModelScope
+import java.io.EOFException
 import java.io.IOException
+import java.io.InterruptedIOException
 import java.net.ConnectException
+import java.net.ProtocolException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import javax.net.ssl.SSLHandshakeException
@@ -13,12 +16,14 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.api.sync.github.GitHubApiException
 import moe.ouom.neriplayer.api.sync.github.GitHubContentConflictException
+import moe.ouom.neriplayer.api.sync.github.GitHubRateLimitException
 import moe.ouom.neriplayer.api.sync.github.TokenExpiredException
 import moe.ouom.neriplayer.api.sync.webdav.WebDavAccessDeniedException
 import moe.ouom.neriplayer.api.sync.webdav.WebDavApiException
@@ -30,6 +35,9 @@ import moe.ouom.neriplayer.api.sync.webdav.WebDavMissingConcurrencyTokenExceptio
 import moe.ouom.neriplayer.api.sync.webdav.WebDavNotDirectoryException
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.sync.SyncResult
+import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
+import moe.ouom.neriplayer.data.sync.github.GitHubSyncInProgressException
+import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncInProgressException
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeChallenge
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeRequiredException
 import moe.ouom.neriplayer.data.sync.store.secure.SyncStorageUnavailableException
@@ -75,7 +83,14 @@ class SyncProtocolUpgradeFailureTest {
             UnknownHostException(sensitive) to SyncProtocolUpgradeError(AppR.string.comment_error_network),
             ConnectException(sensitive) to SyncProtocolUpgradeError(AppR.string.comment_error_network),
             SocketTimeoutException(sensitive) to SyncProtocolUpgradeError(AppR.string.comment_error_network),
-            SSLHandshakeException(sensitive) to SyncProtocolUpgradeError(AppR.string.comment_error_network)
+            SSLHandshakeException(sensitive) to SyncProtocolUpgradeError(AppR.string.comment_error_network),
+            InterruptedIOException(sensitive) to SyncProtocolUpgradeError(AppR.string.comment_error_network),
+            ProtocolException(sensitive) to SyncProtocolUpgradeError(AppR.string.comment_error_network),
+            IOException(sensitive, EOFException(sensitive)) to SyncProtocolUpgradeError(AppR.string.comment_error_network),
+            GitHubRateLimitException(403, 1L, false, sensitive) to
+                SyncProtocolUpgradeError(AppR.string.server_failure_rate_limited, 403),
+            GitHubSyncInProgressException(sensitive) to SyncProtocolUpgradeError(CoreCommonR.string.github_sync_in_progress),
+            WebDavSyncInProgressException(sensitive) to SyncProtocolUpgradeError(CoreCommonR.string.webdav_sync_in_progress)
         )
         for ((error, expected) in cases) {
             val logs = mutableListOf<String>()
@@ -94,6 +109,7 @@ class SyncProtocolUpgradeFailureTest {
             val expectedLog = expected.httpStatus?.let { "${error.javaClass.simpleName} (HTTP $it)" }
                 ?: error.javaClass.simpleName
             assertEquals(listOf(expectedLog), logs)
+            assertEquals(expected.httpStatus?.let { "HTTP $it" }, model.uiState.value.failureCode)
             assertFalse(model.uiState.value.toString().contains(sensitive))
         }
     }
@@ -114,6 +130,46 @@ class SyncProtocolUpgradeFailureTest {
         assertTrue(model.uiState.value.hasError)
         assertNull(model.uiState.value.errorDetail)
         assertEquals(listOf("IOException"), logs)
+        assertEquals("IOException", model.uiState.value.failureCode)
+        assertFalse(model.uiState.value.toString().contains("private response text"))
+    }
+
+    @Test
+    fun `truncated local files and archives are not blamed on the network`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val cases = listOf(EOFException("private"), IllegalStateException("private", EOFException("private")),
+            IOException("private", IllegalStateException("private", EOFException("private"))))
+        for (error in cases) {
+            val state = failedUpgrade { throw error }
+
+            assertNull(state.errorDetail)
+            assertEquals(error.javaClass.simpleName, state.failureCode)
+        }
+    }
+
+    @Test
+    fun `local data that keeps changing gets its own message`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val state = failedUpgrade {
+            Result.success(SyncResult(false, "private", messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING))
+        }
+
+        assertTrue(state.dialogRequested)
+        assertEquals(SyncProtocolUpgradeError(CoreCommonR.string.sync_local_changes_pending), state.errorDetail)
+        assertNull(state.failureCode)
+    }
+
+    private fun TestScope.failedUpgrade(sync: () -> Result<SyncResult>): SyncProtocolUpgradeUiState {
+        val model = SyncProtocolUpgradeViewModel(
+            flowOf(emptyList()), { _, _ -> }, startupTargetsFlow = flowOf(setOf(target)),
+            performImmediateSync = { _, _ -> sync() }, logFailure = {}
+        ).also(models::add)
+        runCurrent()
+        model.openConfirmation()
+        model.setAllDevicesUpdated(true)
+        model.confirm()
+        runCurrent()
+        return model.uiState.value
     }
 
     @Test

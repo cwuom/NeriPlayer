@@ -1,2 +1,2 @@
-// 直接编译安卓的频谱代码，两端是同一份
+// 直接编译共用的频谱代码，各端是同一份
 #include "vocalsep/neri_vocalsep_fft.cpp"

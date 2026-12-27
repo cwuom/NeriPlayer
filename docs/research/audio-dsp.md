@@ -9,7 +9,7 @@
 | 文档版本 | 1.0，2026-12-21 |
 | 首次实现 | 系统均衡器与响度增强：2026-03-24，提交 `26d3aca9d`。逐曲响度均衡：2026-07-14，提交 `4f423ee2d`。高解析输出：2026-07-15，提交 `34f58c622`。原生引擎：2026-10-07，[PR #502](https://github.com/cwuom/NeriPlayer/pull/502) 分支上的首个提交 `b6c9d940a`；该 PR 于 2026-10-08T14:33:07Z 以 squash 方式合并为 `285beb6b2`，分支提交因此不在 master 历史中。直接提交的日期按提交时区（UTC+8）记 |
 | 公开版本 | 原生引擎首见于 [NeriPlayer-285beb6b.10082255](https://github.com/cwuom/NeriPlayer/releases/tag/NeriPlayer-285beb6b.10082255)（2026-10-08）。本文所述行为全部包含在 [NeriPlayer-29bc2168b.12181817](https://github.com/cwuom/NeriPlayer/releases/tag/NeriPlayer-29bc2168b.12181817)（2026-12-18）中；截至 2026-12-21 的最新正式版 [NeriPlayer-3a1efb048.12210310](https://github.com/cwuom/NeriPlayer/releases/tag/NeriPlayer-3a1efb048.12210310)（2026-12-20）中，本文涉及的代码与之相同 |
-| 主要代码 | [`cpp/dsp`](../../modules/native/src/main/cpp/dsp)、[`audio/effects`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/effects)、[`audio/processing`](../../modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/processing)、[`audio/loudness`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/loudness) |
+| 主要代码 | [`cpp/dsp`](https://github.com/cwuom/NeriPlayer/tree/24621b0b3/modules/native/src/main/cpp/dsp)、[`audio/effects`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/effects)、[`audio/processing`](../../modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/processing)、[`audio/loudness`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/audio/loudness) |
 | 作者 | `cwuom`；按设备保存音效配置由 `WhiteZeek` 贡献（[PR #860](https://github.com/cwuom/NeriPlayer/pull/860)）；早期均衡器开关爆音修复由 `TheSmallHanCat` 提交（`872fc1536`） |
 | 本文对应的版本 | 参数布局第 1 版；代码为 master `24621b0b3`。本文涉及的音频代码自 `c20c97121` 起没有变化，第 6、7 节的复测即在该提交上进行 |
 
@@ -90,7 +90,7 @@ flowchart TD
 
 低音为衰减时，低音搁架移至增强限量器之前单独处理，高音衰减置于增强限量器之后，从而避免衰减被限量器抵消。没有任何提升时，增强限量器复位，下次启用时从增益 1 开始。
 
-引擎将时间划分为固定长度的逻辑块，省电（Eco）与均衡（Balanced）模式下每块 64 帧，高质量（High）模式下每块 32 帧。一帧指同一时刻各声道样本的集合。系统每次回调提供的帧数并不固定，一个逻辑块可能跨越多次回调，`blockOffset` 记录当前块内已处理的帧数。主循环对应 [`neri_dsp_engine.cpp`](../../modules/native/src/main/cpp/dsp/neri_dsp_engine.cpp) 中的 `process`，其流程如下。
+引擎将时间划分为固定长度的逻辑块，省电（Eco）与均衡（Balanced）模式下每块 64 帧，高质量（High）模式下每块 32 帧。一帧指同一时刻各声道样本的集合。系统每次回调提供的帧数并不固定，一个逻辑块可能跨越多次回调，`blockOffset` 记录当前块内已处理的帧数。主循环对应 [`neri_dsp_engine.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_engine.cpp) 中的 `process`，其流程如下。
 
 ```text
 process(input, output, bytes):
@@ -162,7 +162,7 @@ $$x_{k+1}=x_k+(x_{target}-x_k)\left(1-e^{-N/(0.025f_s)}\right) \tag{1}$$
 |---|---|---|
 | 时间常数 | 25 ms | `neri_dsp_engine.cpp` |
 | 块长 | 64 帧，高质量模式 32 帧；48 kHz 下分别为 1.33 ms 与 0.67 ms | 同上 |
-| 吸附阈值 | 相对值 $10^{-4}$ | [`neri_dsp_primitives.h`](../../modules/native/src/main/cpp/dsp/neri_dsp_primitives.h) |
+| 吸附阈值 | 相对值 $10^{-4}$ | [`neri_dsp_primitives.h`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_primitives.h) |
 
 算例：48 kHz、每块 64 帧，前级由 0 dB 改为 −12 dB，即线性增益由 1 变为 0.25119。平滑系数为 $1-e^{-64/1200}=0.05194$。
 
@@ -280,7 +280,7 @@ $G$ 由 0 增至 4 dB 时， $f_c$ 由 5 Hz 平滑移动至目标值，避免小
 | 25 Hz 高通 | −27.97 | −12.98 | −5.37 | −1.71 | −0.26 | −0.18 | −0.02 | 0 | 0 |
 | 合成（dB） | −21.97 | −6.98 | +0.62 | +4.24 | +5.36 | +5.28 | +2.98 | +0.38 | +0.01 |
 
-原生测试在 12 Hz 处测得 −6.98 dB，在 55 Hz 附近测得 5.28 dB，与上表计算值一致。该级每帧运行两个立体声 biquad，共 8 个状态量，实现位于 [`neri_dsp_filter_stages.cpp`](../../modules/native/src/main/cpp/dsp/neri_dsp_filter_stages.cpp)。
+原生测试在 12 Hz 处测得 −6.98 dB，在 55 Hz 附近测得 5.28 dB，与上表计算值一致。该级每帧运行两个立体声 biquad，共 8 个状态量，实现位于 [`neri_dsp_filter_stages.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_filter_stages.cpp)。
 
 #### 4.6.5 高音与虚拟低音
 
@@ -435,7 +435,7 @@ $$L'=L+g\left(\mathrm{LP}(R_{n-D})-\mathrm{LP}(L)\right) \tag{8}$$
 | $a=0.35$ | −0.05 dB | −0.41 dB | −0.89 dB | −1.39 dB | −0.28 dB | +0.21 dB |
 | $a=1$ | −0.13 dB | −1.10 dB | −2.65 dB | −4.73 dB | −0.50 dB | +0.61 dB |
 
-响应最低点位于 920 Hz 附近， $a=1$ 时为 −4.8 dB，人声会明显变薄。现有测试未检查这一点。状态为两条 16 帧的延迟环与 4 个低通状态值，每帧约 6 次乘法。实现位于 [`neri_dsp_space_stages.cpp`](../../modules/native/src/main/cpp/dsp/neri_dsp_space_stages.cpp)。
+响应最低点位于 920 Hz 附近， $a=1$ 时为 −4.8 dB，人声会明显变薄。现有测试未检查这一点。状态为两条 16 帧的延迟环与 4 个低通状态值，每帧约 6 次乘法。实现位于 [`neri_dsp_space_stages.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_space_stages.cpp)。
 
 #### 4.6.12 环绕
 
@@ -534,7 +534,7 @@ $$\Delta=\begin{cases}0 & L-T\le -W/2\cr \left(\frac1R-1\right)\frac{(L-T+W/2)^2
 
 引擎范围为门限 −60 至 0 dB、压缩比 1 至 20、起始 0.1 至 200 ms、恢复 5 至 2,000 ms、拐点 0 至 24 dB、补偿 0 至 24 dB。界面另提供单一的“强度” $s$，换算关系为 $T=-10-26s$、 $R=1.5+4.5s$、起始 $12-6s$ ms、恢复 180 ms、拐点 8 dB、补偿 $-0.5\thinspace T(1-1/R)$； $s=0.5$ 时分别为 −23 dB、3.75、9 ms 与 8.4 dB。
 
-检测器使用瞬时绝对值，未先计算 RMS；起始时间很短时，低频信号在一个周期内被反复压缩与释放，从而产生失真。每帧需一次对数与一次幂运算，是引擎中开销较大的一级；省电模式每 4 帧检测一次，时间常数按检测速率换算，其间增益保持不变。开关与补偿增益的改变没有平滑。实现位于 [`neri_dsp_dynamics_stages.cpp`](../../modules/native/src/main/cpp/dsp/neri_dsp_dynamics_stages.cpp)。
+检测器使用瞬时绝对值，未先计算 RMS；起始时间很短时，低频信号在一个周期内被反复压缩与释放，从而产生失真。每帧需一次对数与一次幂运算，是引擎中开销较大的一级；省电模式每 4 帧检测一次，时间常数按检测速率换算，其间增益保持不变。开关与补偿增益的改变没有平滑。实现位于 [`neri_dsp_dynamics_stages.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_dynamics_stages.cpp)。
 
 #### 4.6.16 输出增益、限幅与软削波
 
@@ -578,7 +578,7 @@ $$g^*=\min\left(1,\frac{C}{\max(|l|,|r|)}\right) \tag{11}$$
 | 91 至 97 | 压缩开关、门限、压缩比、起始、恢复、拐点、补偿 |
 | 98 至 103 | 扬声器优化开关、高通频率、谐波、响度、清晰度、扩宽 |
 
-C++ 以编译期断言固定参数总数与若干主要下标，Kotlin 在运行时检查数量；两侧的定义分别位于 [`neri_dsp_params.h`](../../modules/native/src/main/cpp/dsp/neri_dsp_params.h) 与 [`NeriDspParams.kt`](../../modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/effects/NeriDspParams.kt)。含非有限值或数量不符的参数整组拒绝。总开关关闭时下发中性参数，各级逐渐滑向中性值，同时总混合比淡出。
+C++ 以编译期断言固定参数总数与若干主要下标，Kotlin 在运行时检查数量；两侧的定义分别位于 [`neri_dsp_params.h`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/dsp/neri_dsp_params.h) 与 [`NeriDspParams.kt`](../../modules/model/src/main/java/moe/ouom/neriplayer/data/model/playback/effects/NeriDspParams.kt)。含非有限值或数量不符的参数整组拒绝。总开关关闭时下发中性参数，各级逐渐滑向中性值，同时总混合比淡出。
 
 引擎对象本身不加锁，约定仅由播放线程使用。风险在于释放环节。若 Kotlin 侧保存裸指针，释放后的误用将访问已回收的内存。现行实现中，Kotlin 持有一个递增的 64 位令牌（token），C++ 以一张加锁的表将令牌映射到 `shared_ptr`（PR #985），各操作如下。
 
@@ -827,8 +827,8 @@ $b$ 为每帧字节数； $T$ 在采样率不低于 176.4 kHz 时为 2 s，否�
 
 | 测试 | 检查内容 |
 |---|---|
-| [引擎测试](../../modules/native/src/main/cpp/tests/dsp/neri_dsp_engine_test.cpp)，29 项 | 关闭时逐位直通；中性链误差小于 $10^{-6}$；均衡增益误差不超过 0.6 dB；三种质量模式下将输入切成 1 至 97 帧不等的回调，与整段处理相差不超过 $2\times10^{-6}$；限幅不越过上限；扬声器高通、零宽度与单声道输入；整数格式往返；极端参数运行 5 s 后输出为有限值且不超过 1；关闭后回到空闲；第 7.1 节各项；拒绝已释放的句柄 |
-| [分配失败测试](../../modules/native/src/main/cpp/tests/dsp/neri_dsp_allocation_test.cpp) | 在首次配置的 42 处与改变采样率的 29 处内存分配上逐一注入失败，检查能否恢复；拒绝不完整的帧。分配处数随编译环境变化 |
+| [引擎测试](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/tests/dsp/neri_dsp_engine_test.cpp)，29 项 | 关闭时逐位直通；中性链误差小于 $10^{-6}$；均衡增益误差不超过 0.6 dB；三种质量模式下将输入切成 1 至 97 帧不等的回调，与整段处理相差不超过 $2\times10^{-6}$；限幅不越过上限；扬声器高通、零宽度与单声道输入；整数格式往返；极端参数运行 5 s 后输出为有限值且不超过 1；关闭后回到空闲；第 7.1 节各项；拒绝已释放的句柄 |
+| [分配失败测试](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/tests/dsp/neri_dsp_allocation_test.cpp) | 在首次配置的 42 处与改变采样率的 29 处内存分配上逐一注入失败，检查能否恢复；拒绝不完整的帧。分配处数随编译环境变化 |
 | [输出接收端测试](../../modules/playback/runtime/src/test/java/moe/ouom/neriplayer/core/player/audio/effects/AudioEffectsAudioSinkTest.kt)，15 项 | 以模拟的引擎与下游检查直通、部分消费、USB 比特完美、淡出到空闲、各类失败与重试 |
 | [响度均衡测试](../../modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/processing) | 增益上下限、峰值保护、记忆与标签的优先级、晚到的先验、格式切换、关闭时逐位一致 |
 | [缓冲大小测试](../../modules/playback/runtime/src/test/java/moe/ouom/neriplayer/core/player/audio/SystemAudioTrackBufferSizeProviderTest.kt)，6 项 | 第 4.10.2 节的上限、整帧取整、设备最小值与编码输出 |
@@ -907,6 +907,7 @@ PR 的日期为合并时间（UTC）；直接提交的日期为提交时间（UT
 | 2026-12-18 | 平滑与回调大小无关；失败后恢复 | #983，#985 |
 | 2026-12-18 | 正式版 NeriPlayer-29bc2168b.12181817 | 发布页 |
 | 2026-12-20 | 正式版 NeriPlayer-3a1efb048.12210310，本文涉及的代码无变化 | 发布页 |
+| 2026-12-27 | 引擎移到与桌面端共用的 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core)，参数布局第 3 版：末尾追加 2 项响度补偿和 1 项扬声器响度的平滑起步，手机端都保持 0；扬声器高通频率与压缩器补偿增益改为平滑过渡。稳态下的声音不变，本文正文仍对应第 1 版 | NeriPlayer-Core `761c1d9` |
 
 ## 12. 参考文献
 

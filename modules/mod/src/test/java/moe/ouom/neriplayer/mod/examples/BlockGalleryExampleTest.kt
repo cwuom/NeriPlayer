@@ -34,7 +34,7 @@ class BlockGalleryExampleTest {
     @Test
     fun everyPartIsReadAndAnswers() = runBlocking {
         ModTestHarness(folder.root).use { harness ->
-            val mod = harness.install(File(System.getProperty("neri.mod.docs"), "examples/block-gallery.js").readText())
+            val mod = harness.install(File(System.getProperty("neri.mod.examples"), "block-gallery.js").readText())
             val page = harness.manager.pages.open(mod.id, ModPageTarget("gallery"))
             page.load()
             assertEquals(listOf("hero", "chips", "pager"), page.state.value.blocks.map { it.type })

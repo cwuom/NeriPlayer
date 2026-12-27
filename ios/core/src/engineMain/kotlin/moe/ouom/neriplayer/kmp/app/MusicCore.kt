@@ -8,11 +8,15 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.MapSerializer
@@ -89,7 +93,9 @@ import moe.ouom.neriplayer.kmp.net.guarded
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseDiscovery
 import moe.ouom.neriplayer.kmp.netease.NeteaseEncyclopedia
+import moe.ouom.neriplayer.kmp.netease.NeteaseEpisodes
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteasePodcasts
 import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
 import moe.ouom.neriplayer.kmp.netease.NeteaseSongFacts
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
@@ -122,6 +128,20 @@ interface CredentialVault {
 
     /** 删掉这个应用存过的全部内容 */
     fun clear()
+}
+
+/** 凭据和 [save] 要存的账号信息要么都换掉，要么都不变，不然下次启动会把两个人的拼在一起 */
+internal inline fun CredentialVault.replace(key: String, secret: String?, save: () -> Unit) {
+    val old = read(key)
+    try {
+        write(key, secret)
+        // 钥匙串写不进去时不会报错，读回来看一眼
+        if (read(key) != secret) throw NeriException(ErrorKind.STORAGE, "the vault did not take the login")
+        save()
+    } catch (error: Throwable) {
+        write(key, old)
+        throw error
+    }
 }
 
 class CoreConfig(
@@ -178,6 +198,8 @@ class MusicCore internal constructor(
     private val netease = NeteaseApi(neteaseTransport)
     private val discovery = NeteaseDiscovery(neteaseTransport)
     private val neteaseLibrary = NeteaseLibrary(neteaseTransport)
+    private val episodes = NeteaseEpisodes(neteaseTransport) { edits.original(it) }
+    private val podcasts = NeteasePodcasts(neteaseTransport, episodes)
     private val bili = BiliApi(http)
     private val biliCollections = BiliCollections(bili)
     private val youtube = YouTubeApi(http).also { it.preferences = YouTubeRules { content } }
@@ -193,16 +215,14 @@ class MusicCore internal constructor(
     val servers: ServerLibrary = ServerLibrary(scope, subsonic, serverHttp)
     private val lyricsRepository = LyricsRepository(database, netease, bili, edits).also { it.serverLyrics = servers::lyrics }
     private val accounts = MutableStateFlow(AccountsState())
-    private val favorites = MutableStateFlow<Set<String>>(emptySet())
+    private val hearts = HeartKeeper(library, edits, likes = { likes }, isSignedIn = { neteaseTransport.isLoggedIn() }, hasAccount = { accounts.value.netease != null })
 
     /** 平台内容的偏好，界面改了设置就换一份 */
     @Volatile
     var content: ContentChoices = ContentChoices()
 
     /** 点网易云歌曲的红心时，收藏到哪里 */
-    val favoriteTarget: FavoriteTarget get() = favoriteTargetState
-
-    private var favoriteTargetState = FavoriteTarget.LOCAL
+    val favoriteTarget: FavoriteTarget get() = hearts.target
 
     /** 收藏或取消收藏网易云歌单时，是否同时更新网易云账号 */
     var syncsNeteasePlaylists: Boolean = false
@@ -246,7 +266,8 @@ class MusicCore internal constructor(
     val keptAudio: KeptAudio = KeptAudio(database, libraryContext.now)
 
     val catalog: Catalog = Catalog(
-        http, netease, neteaseLibrary, bili, youtubeCatalog, subsonic, library, firstServer = { accounts.value.servers.firstOrNull()?.id }
+        http, netease, neteaseLibrary, podcasts, bili, youtubeCatalog, subsonic, library,
+        neteaseLogin = { neteaseLogin.value }, firstServer = { accounts.value.servers.firstOrNull()?.id }
     )
 
     /** 听歌情绪与高潮 */
@@ -254,7 +275,8 @@ class MusicCore internal constructor(
         runCatchingApi { lyricsRepository.load(song, embedded) }?.takeIf { it.isSynced }?.lines.orEmpty().map { TimedLyric(it.startMs, it.text) }
     }
 
-    val comments: SongComments = SongComments(NeteaseComments(neteaseTransport), BiliComments(bili))
+    private val neteaseComments = NeteaseComments(neteaseTransport, episodes)
+    val comments: SongComments = SongComments(neteaseComments, BiliComments(bili))
 
     val lyrics: SongLyrics = SongLyrics(
         lyricsRepository, edits, fromRoom = { song -> withContext(mainDispatcher) { lan.lyrics(song) } }, change = { song, found -> mods.lyrics.changed(song, found) }
@@ -332,12 +354,12 @@ class MusicCore internal constructor(
 
     val likes: NeteaseLikes = NeteaseLikes(
         library, netease, neteaseLibrary, login = { neteaseLogin.value }, likedPlaylist = ::likedPlaylist
-    ) { showFavorites() }
+    ) { hearts.refresh() }
 
     /** “我喜欢的音乐”和音乐服务器上的星标互相同步 */
     val serverLikes: ServerLikes = ServerLikes.create(
         scope, libraryContext, library, servers, subsonic, { FilePreferences(File("${config.syncPath}/server-likes.json")) }
-    ) { showFavorites() }
+    ) { hearts.refresh() }
 
     val organizer: PlaylistOrganizer = PlaylistOrganizer(library)
 
@@ -351,18 +373,18 @@ class MusicCore internal constructor(
     /** 用户安装的模组和自带的模组，界面准备好以后调用 [Mods.start] */
     val mods: Mods = createMods(
         config.mods, vault, scope, mainDispatcher, player, library, statistics, collections, insights, netease,
-        lyricTexts = { lyricsRepository.texts(it, null) },
+        lyricTexts = { lyricsRepository.timedTexts(it) },
         edits = object : LibraryEdits {
-            override val syncsFavorites: Boolean get() = favoriteTargetState == FavoriteTarget.BOTH
+            override val syncsFavorites: Boolean get() = hearts.target == FavoriteTarget.BOTH
             override val syncsServerFavorites: Boolean get() = serverLikes.isOn
 
             override fun dressed(song: Song): Song = this@MusicCore.edits.decorate(song)
 
             override suspend fun setFavorite(song: Song, favorite: Boolean) {
-                if (!likesOnlyInCloud) return this@MusicCore.setFavorite(song, favorite)
+                if (!hearts.isCloudOnly) return this@MusicCore.setFavorite(song, favorite)
                 // 只收藏到网易云时，模组改的仍是本机的歌单，和安卓一样。动账号要另一项权限
                 library.setFavorite(song, favorite)
-                showFavorites()
+                hearts.refresh()
             }
 
             override suspend fun add(playlistId: Long, songs: List<Song>): Int = addToPlaylist(playlistId, songs)
@@ -386,28 +408,24 @@ class MusicCore internal constructor(
 
     /** 登录信息的备份，只写进加了密码的文件 */
     val logins: LoginArchive = LoginArchive(vault, library, sync) {
-        forgetShelves(*PERSONAL_SHELVES)
-        loadAccounts()
+        // 备份里可能是另外的账号，正在登录的那些也不算数了
+        Platform.entries.forEach(::abandonSignIn)
+        switchAccount {
+            forgetShelves(*PERSONAL_SHELVES, ShelfId.YOUTUBE_PICKS)
+            loadAccounts()
+        }
     }
-
-    /** 界面上该亮的红心。只收藏到网易云时，网易云歌曲看账号里的，其余的看本机 */
-    private suspend fun showFavorites() {
-        val local = library.favoriteKeys()
-        favorites.value = if (likesOnlyInCloud) local.filterTo(HashSet()) { !it.startsWith("netease:") } + likes.cloudKeys() else local
-    }
-
-    private val likesOnlyInCloud: Boolean get() = favoriteTargetState == FavoriteTarget.NETEASE && accounts.value.netease != null
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setFavoriteTarget(target: FavoriteTarget) = guarded {
-        if (target == favoriteTargetState) return@guarded
-        favoriteTargetState = target
-        showFavorites()
+        if (target == hearts.target) return@guarded
+        hearts.target = target
+        hearts.refresh()
     }
 
     /** 曲库被整批改写之后，常驻内存的几份名单跟着更新 */
     private suspend fun reloadLibrary() {
-        showFavorites()
+        hearts.refresh()
         edits.loadRenamed()
         dislikes.load()
     }
@@ -419,7 +437,7 @@ class MusicCore internal constructor(
         if (library.isNew()) vault.clear()
         library.ensureFavorites()
         loadAccounts()
-        showFavorites()
+        hearts.refresh()
         edits.loadRenamed()
         dislikes.load()
         // 播放状态只允许在主线程改
@@ -430,16 +448,17 @@ class MusicCore internal constructor(
     }
 
     private suspend fun loadAccounts() {
-        neteaseTransport.setCookies(readCookies(KEY_NETEASE))
-        bili.setCookies(readCookies(KEY_BILI))
+        val neteaseAccount = readAccount(KEY_NETEASE)
+        val biliAccount = readAccount(KEY_BILI)
+        neteaseTransport.setCookies(if (neteaseAccount == null) emptyMap() else readCookies(KEY_NETEASE))
+        bili.setCookies(if (biliAccount == null) emptyMap() else readCookies(KEY_BILI))
         youtubeAccount.restore(vault.read(KEY_YOUTUBE))
         val servers = readServers()
         useServers(servers)
-        val neteaseAccount = readAccount(KEY_NETEASE)
         rememberLogin(neteaseAccount)
         accounts.value = AccountsState(
             netease = neteaseAccount,
-            bilibili = readAccount(KEY_BILI),
+            bilibili = biliAccount,
             youtube = if (vault.read(KEY_YOUTUBE) == null) null else readProfile(KEY_YOUTUBE),
             servers = servers.map { it.toInfo() }
         )
@@ -453,8 +472,8 @@ class MusicCore internal constructor(
     fun observeAccounts(onChange: (AccountsState) -> Unit): Subscription =
         Subscription(scope.launch { accounts.collect { onChange(it) } })
 
-    fun observeFavorites(onChange: (Set<String>) -> Unit): Subscription =
-        Subscription(scope.launch { favorites.collect { onChange(it) } })
+    fun observeFavorites(onChange: (Hearts) -> Unit): Subscription =
+        Subscription(scope.launch { hearts.shown.collect { onChange(it) } })
 
     fun observeLibrary(onChange: (Long) -> Unit): Subscription =
         Subscription(scope.launch { libraryContext.revision.collect { onChange(it) } })
@@ -463,9 +482,10 @@ class MusicCore internal constructor(
 
     // region 发现与搜索
 
-    /** 上次成功载入的内容，打开应用时先用它，断网也有东西看 */
+    /** 上次成功载入的内容，打开应用时先用它，断网也有东西看。只要 [sinceMs] 之后载入的 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun cachedShelf(id: ShelfId): Shelf? = guarded {
+    suspend fun cachedShelf(id: ShelfId, sinceMs: Long): Shelf? = guarded {
+        if (sinceMs > (library.value("${shelfKey(id)}_at")?.toLongOrNull() ?: 0L)) return@guarded null
         library.value(shelfKey(id))?.let { text ->
             runCatching { LenientJson.decodeFromString(Shelf.serializer(), text) }.getOrNull()
         }
@@ -474,17 +494,29 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun shelf(id: ShelfId): Shelf = guarded {
         withContext(Dispatchers.Default) {
+            val turn = shelfGate.withLock { shelfTurn }
             loadShelf(id).also { shelf ->
                 // 随机歌曲每次都不同，存了反而像没刷新
                 if (id != ShelfId.SERVER_RANDOM && (shelf.songs.isNotEmpty() || shelf.collections.isNotEmpty())) {
-                    library.setValue(shelfKey(id), LenientJson.encodeToString(Shelf.serializer(), shelf))
+                    shelfGate.withLock {
+                        if (turn == shelfTurn) {
+                            library.setValue(shelfKey(id), LenientJson.encodeToString(Shelf.serializer(), shelf))
+                            library.setValue("${shelfKey(id)}_at", nowMs().toString())
+                        }
+                    }
                 }
             }
         }
     }
 
-    /** 换了账号，上一个人的推荐不能再拿出来 */
-    private suspend fun forgetShelves(vararg ids: ShelfId) = ids.forEach { library.setValue(shelfKey(it), null) }
+    private val shelfGate = Mutex()
+    private var shelfTurn = 0
+
+    /** 换了账号，上一个人的推荐不能再拿出来，还在路上的回来了也不存 */
+    private suspend fun forgetShelves(vararg ids: ShelfId) = shelfGate.withLock {
+        shelfTurn++
+        ids.forEach { library.setValue(shelfKey(it), null) }
+    }
 
     private fun shelfKey(id: ShelfId) = "shelf_${id.name}"
 
@@ -501,6 +533,8 @@ class MusicCore internal constructor(
             ShelfId.PRIVATE_RADAR -> Shelf(id, songs = netease.playlist(NeteaseLibrary.PRIVATE_RADAR).songs.take(SHELF_SONGS))
             ShelfId.RADAR_PLAYLISTS -> Shelf(id, collections = neteaseLibrary.radarPlaylists())
             ShelfId.SELECTED_PLAYLISTS -> Shelf(id, collections = neteaseLibrary.selectedPlaylists())
+            ShelfId.PODCASTS -> Shelf(id, collections = podcasts.recommended())
+            ShelfId.HOT_PODCASTS -> Shelf(id, collections = podcasts.hot())
             ShelfId.HOT_SONGS -> Shelf(id, songs = netease.playlist(NeteaseLibrary.HOT).songs.take(SHELF_SONGS))
             ShelfId.NEW_SONGS -> Shelf(id, songs = netease.playlist(NeteaseLibrary.NEW).songs.take(SHELF_SONGS))
             ShelfId.BILI_HOT -> Shelf(id, songs = bili.hotVideos())
@@ -539,6 +573,7 @@ class MusicCore internal constructor(
         val serverCover = if (reference.startsWith(SubsonicApi.COVER_SCHEME)) reference else servers.coverReference(reference)
         when {
             serverCover != null -> subsonic.coverUrl(serverCover, pixels)
+            !content.allowsCover(reference) -> null
             // 只有一行高的小图才问房主要，那边也只给这么大的
             pixels <= THUMBNAIL_PIXELS && lan.isActive -> withContext(mainDispatcher) { lan.thumbnail(reference) } ?: sized(reference, pixels)
             else -> sized(reference, pixels)
@@ -669,18 +704,39 @@ class MusicCore internal constructor(
         QrSignIn(scope, if (platform == Platform.NETEASE) NeteaseQrSource(http) else BiliQrSource(http)) { signIn(platform, PastedLogin(it)) }
 
     /** 用手机号登录网易云 */
-    val neteasePhone: NeteasePhoneSignIn = NeteasePhoneSignIn(http) { signIn(Platform.NETEASE, PastedLogin(it)) }
-
-    private suspend fun signIn(platform: Platform, login: PastedLogin): AccountInfo = when (platform) {
-        Platform.NETEASE -> signInNetease(login.cookies)
-        Platform.BILIBILI -> signInBilibili(login.cookies)
-        Platform.YOUTUBE -> signInYouTube(login)
-        else -> throw NeriException(ErrorKind.UNKNOWN, "no login for ${platform.name}")
+    val neteasePhone: NeteasePhoneSignIn = NeteasePhoneSignIn(http) {
+        val finish = beginSignIn(Platform.NETEASE)
+        ({ cookies -> finish(PastedLogin(cookies)) })
     }
 
-    private suspend fun neteaseProfile() = netease.profile()?.let { AccountInfo(it.userId.toString(), it.nickname, it.avatarUrl, nowMs()) }
+    private suspend fun signIn(platform: Platform, login: PastedLogin): AccountInfo = beginSignIn(platform)(login)
 
-    private suspend fun biliProfile() = bili.profile()?.let { AccountInfo(it.mid.toString(), it.name, it.avatarUrl, nowMs()) }
+    /** 去问平台之前就排好先后。平台回答之前点了取消、退出，或者登录了别的账号，这一次就不算了 */
+    private fun beginSignIn(platform: Platform): suspend (PastedLogin) -> AccountInfo {
+        val turn = nextSignIn(platform)
+        val confirm = { if (signInTurns.value[platform] != turn) throw CancellationException("a later choice replaced this ${platform.name} sign-in") }
+        return { login ->
+            when (platform) {
+                Platform.NETEASE -> signInNetease(login.cookies, confirm)
+                Platform.BILIBILI -> signInBilibili(login.cookies, confirm)
+                Platform.YOUTUBE -> signInYouTube(login, confirm)
+                else -> throw NeriException(ErrorKind.UNKNOWN, "no login for ${platform.name}")
+            }
+        }
+    }
+
+    private val signInTurns = MutableStateFlow(emptyMap<Platform, Int>())
+
+    private fun nextSignIn(platform: Platform): Int = signInTurns.updateAndGet { it + (platform to (it[platform] ?: 0) + 1) }.getValue(platform)
+
+    /** 关掉登录页以后，还没登录好的就算了。已经登录好的不受影响 */
+    fun abandonSignIn(platform: Platform) {
+        nextSignIn(platform)
+    }
+
+    private suspend fun neteaseProfile(api: NeteaseApi = netease) = api.profile()?.let { AccountInfo(it.userId.toString(), it.nickname, it.avatarUrl, nowMs()) }
+
+    private suspend fun biliProfile(api: BiliApi = bili) = api.profile()?.let { AccountInfo(it.mid.toString(), it.name, it.avatarUrl, nowMs()) }
 
     private suspend fun youtubeProfile(old: AccountInfo) =
         youtubeAccount.profile()?.let { (name, avatar) -> old.copy(name = name, avatarUrl = avatar ?: old.avatarUrl, savedAtMs = nowMs(), isExpired = false) } ?: old
@@ -713,53 +769,56 @@ class MusicCore internal constructor(
             if (error.kind == ErrorKind.LOGIN_REQUIRED) old.copy(isExpired = true) else return
         }
         // 问的这段时间里可能已经退出或换了账号
-        val shown = accounts.updateAndGet { state -> if (current(state) == old) put(state, info) else state }
-        if (current(shown) === info) saveProfile(key, info)
+        accountGate.withLock {
+            val shown = accounts.updateAndGet { state -> if (current(state) == old) put(state, info) else state }
+            if (current(shown) === info) saveProfile(key, info)
+        }
     }
 
-    private suspend fun signInNetease(cookies: Map<String, String>): AccountInfo {
+    /** 登录和退出排着队换，凭据、账号信息和存下来的总是同一个人的 */
+    private val accountGate = Mutex()
+
+    /** 开始换了就换完，不能停在一半 */
+    private suspend fun <T> switchAccount(change: suspend () -> T): T = accountGate.withLock { withContext(NonCancellable) { change() } }
+
+    private suspend fun signInNetease(cookies: Map<String, String>, confirm: () -> Unit): AccountInfo {
         if (cookies["MUSIC_U"].isNullOrBlank()) throw NeriException(ErrorKind.BAD_CREDENTIALS, "no netease login cookie")
-        val previous = readCookies(KEY_NETEASE)
-        neteaseTransport.setCookies(cookies)
-        val info = try {
-            neteaseProfile()
-                ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease did not accept the login")
-        } catch (error: Throwable) {
-            neteaseTransport.setCookies(previous)
-            rememberLogin(accounts.value.netease)
-            throw error
+        // 拿这份凭据单独去问，平台认了才换上。没认、超时或者中途取消，现在的登录都没动过
+        val info = neteaseProfile(NeteaseApi(NeteaseTransport(http).also { it.setCookies(cookies) }))
+            ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease did not accept the login")
+        return switchAccount {
+            confirm()
+            // 存不进去时什么都还没换
+            saveAccount(KEY_NETEASE, cookies, info)
+            neteaseTransport.setCookies(cookies)
+            forgetShelves(*PERSONAL_SHELVES)
+            rememberLogin(info)
+            accounts.update { it.copy(netease = info) }
+            info
         }
-        saveAccount(KEY_NETEASE, cookies, info)
-        forgetShelves(*PERSONAL_SHELVES)
-        rememberLogin(info)
-        accounts.value = accounts.value.copy(netease = info)
-        return info
     }
 
-    private suspend fun signInBilibili(cookies: Map<String, String>): AccountInfo {
+    private suspend fun signInBilibili(cookies: Map<String, String>, confirm: () -> Unit): AccountInfo {
         if (cookies["SESSDATA"].isNullOrBlank()) throw NeriException(ErrorKind.BAD_CREDENTIALS, "no bilibili login cookie")
-        val previous = readCookies(KEY_BILI)
-        bili.setCookies(cookies)
-        val info = try {
-            biliProfile()
-                ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "bilibili did not accept the login")
-        } catch (error: Throwable) {
-            bili.setCookies(previous)
-            throw error
+        val info = biliProfile(BiliApi(http).also { it.setCookies(cookies) })
+            ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "bilibili did not accept the login")
+        return switchAccount {
+            confirm()
+            saveAccount(KEY_BILI, cookies, info)
+            bili.setCookies(cookies)
+            accounts.update { it.copy(bilibili = info) }
+            info
         }
-        saveAccount(KEY_BILI, cookies, info)
-        accounts.value = accounts.value.copy(bilibili = info)
-        return info
     }
 
-    private suspend fun signInYouTube(login: PastedLogin): AccountInfo {
+    private suspend fun signInYouTube(login: PastedLogin, confirm: () -> Unit): AccountInfo {
         val now = Clock.System.now().toEpochMilliseconds()
-        val (name, avatar) = youtubeAccount.signIn(YouTubeLogin(login.cookies, login.authUser, login.userAgent, now))
+        val (name, avatar) = youtubeAccount.signIn(YouTubeLogin(login.cookies, login.authUser, login.userAgent, now), confirm)
         // 平台的账号菜单不给编号，用登录时间区分前后两个账号
         val info = AccountInfo(now.toString(), name, avatar, now)
         saveProfile(KEY_YOUTUBE, info)
         forgetShelves(ShelfId.YOUTUBE_PICKS)
-        accounts.value = accounts.value.copy(youtube = info)
+        accounts.update { it.copy(youtube = info) }
         return info
     }
 
@@ -795,28 +854,33 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun signOut(platform: Platform) = guarded {
+        abandonSignIn(platform)
+        switchAccount { leave(platform) }
+    }
+
+    private suspend fun leave(platform: Platform) {
         when (platform) {
             Platform.NETEASE -> {
+                saveAccount(KEY_NETEASE, emptyMap(), null)
                 neteaseTransport.setCookies(emptyMap())
                 rememberLogin(null)
-                saveAccount(KEY_NETEASE, emptyMap(), null)
                 forgetShelves(*PERSONAL_SHELVES)
                 // 漫游的状态只允许在主线程改
                 withContext(mainDispatcher) { roaming.stop() }
-                accounts.value = accounts.value.copy(netease = null)
+                accounts.update { it.copy(netease = null) }
                 // 只收藏到网易云时，红心要换回本机的
-                showFavorites()
+                hearts.refresh()
             }
             Platform.BILIBILI -> {
-                bili.setCookies(emptyMap())
                 saveAccount(KEY_BILI, emptyMap(), null)
-                accounts.value = accounts.value.copy(bilibili = null)
+                bili.setCookies(emptyMap())
+                accounts.update { it.copy(bilibili = null) }
             }
             Platform.YOUTUBE -> {
                 youtubeAccount.signOut()
                 saveProfile(KEY_YOUTUBE, null)
                 forgetShelves(ShelfId.YOUTUBE_PICKS)
-                accounts.value = accounts.value.copy(youtube = null)
+                accounts.update { it.copy(youtube = null) }
             }
             else -> Unit
         }
@@ -847,6 +911,20 @@ class MusicCore internal constructor(
                 else -> emptyList()
             }
         }
+    }
+
+    /** 网易云账号订阅的播客，没登录时为空 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun subscribedPodcasts(): List<CollectionRef> = guarded {
+        val login = neteaseLogin.value ?: return@guarded emptyList()
+        withContext(Dispatchers.Default) { podcasts.subscriptions(login.session) }
+    }
+
+    /** 直接改 [userId] 这个网易云账号里的订阅，界面上显示的就是它的。没登录或者已经换了账号会报错 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun setPodcastSubscribed(ref: CollectionRef, isOn: Boolean, userId: String) = guarded {
+        val login = neteaseLogin.value?.takeIf { it.userId.toString() == userId } ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "not signed in to this netease account")
+        withContext(Dispatchers.Default) { podcasts.setSubscribed(ref.id, isOn, login.session) }
     }
 
     /** 网易云或 YouTube Music 上关注的歌手 */
@@ -887,7 +965,7 @@ class MusicCore internal constructor(
         vault.write(KEY_SERVERS, encodeServers(servers))
         useServers(servers)
         forgetShelves(ShelfId.SERVER_RECENT)
-        accounts.value = accounts.value.copy(servers = servers.map { it.toInfo() })
+        accounts.update { state -> state.copy(servers = servers.map { it.toInfo() }) }
     }
 
     private suspend fun useServers(list: List<ServerAccount>) {
@@ -899,23 +977,25 @@ class MusicCore internal constructor(
 
     private fun ServerAccount.toInfo() = ServerInfo(id, name, baseUrl, username)
 
-    private fun readCookies(key: String): Map<String, String> = vault.read(key)?.let { text ->
+    private fun readSecret(key: String): Map<String, String> = vault.read(key)?.let { text ->
         runCatching { LenientJson.decodeFromString(cookieSerializer, text) }.getOrNull()
     }.orEmpty()
 
+    private fun readCookies(key: String): Map<String, String> = readSecret(key) - OWNER
+
+    /** 凭据里记着是谁的，和账号信息对不上就当没登录，不能拿一个人的登录去改另一个人的账号。旧版本存的没有记 */
     private suspend fun readAccount(key: String): AccountInfo? {
-        if (readCookies(key).isEmpty()) return null
-        return readProfile(key)
+        val secret = readSecret(key)
+        if (secret.isEmpty()) return null
+        return readProfile(key)?.takeIf { secret[OWNER] == null || secret[OWNER] == it.userId }
     }
 
     private suspend fun readProfile(key: String): AccountInfo? = library.value("account_$key")?.let { text ->
         runCatching { LenientJson.decodeFromString(AccountInfo.serializer(), text) }.getOrNull()
     }
 
-    private suspend fun saveAccount(key: String, cookies: Map<String, String>, info: AccountInfo?) {
-        vault.write(key, if (cookies.isEmpty()) null else LenientJson.encodeToString(cookieSerializer, cookies))
-        saveProfile(key, info)
-    }
+    private suspend fun saveAccount(key: String, cookies: Map<String, String>, info: AccountInfo?) =
+        vault.replace(key, info?.let { LenientJson.encodeToString(cookieSerializer, cookies + (OWNER to it.userId)) }) { saveProfile(key, info) }
 
     private suspend fun saveProfile(key: String, info: AccountInfo?) =
         library.setValue("account_$key", info?.let { LenientJson.encodeToString(AccountInfo.serializer(), it) })
@@ -931,21 +1011,7 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setFavorite(song: Song, favorite: Boolean) = guarded {
         if (song.isBorrowed) throw NeriException(ErrorKind.UNAVAILABLE, "the song lives on another device")
-        // 先改界面状态再落库，点红心立刻有反应；写失败时退回去
-        val before = favorites.value
-        favorites.value = if (favorite) before + song.key else before - song.key
-        val neteaseId = song.id.toLongOrNull().takeIf { song.platform == Platform.NETEASE && neteaseTransport.isLoggedIn() }
-        try {
-            if (likesOnlyInCloud && neteaseId != null) {
-                likes.setCloudOnly(neteaseId, favorite)
-                return@guarded
-            }
-            library.setFavorite(song, favorite)
-        } catch (error: Throwable) {
-            favorites.value = before
-            throw error
-        }
-        if (favoriteTargetState == FavoriteTarget.BOTH && neteaseId != null) likes.setLiked(neteaseId, favorite)
+        hearts.set(song, favorite)
     }
 
     @Throws(NeriException::class, CancellationException::class)
@@ -973,13 +1039,13 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun addToPlaylist(id: Long, songs: List<Song>): Int = guarded {
-        library.addToPlaylist(id, songs.filterNot { it.isBorrowed }).also { showFavorites() }
+        library.addToPlaylist(id, songs.filterNot { it.isBorrowed }).also { hearts.refresh() }
     }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun removeFromPlaylist(id: Long, keys: List<String>) = guarded {
         library.removeFromPlaylist(id, keys)
-        showFavorites()
+        hearts.refresh()
     }
 
     @Throws(NeriException::class, CancellationException::class)
@@ -1025,9 +1091,13 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun subscribe(ref: CollectionRef, saved: Boolean) = guarded {
         if (ref.platform == Platform.MOD) return@guarded mods.deeds.tellSaved(ref, saved)
-        if (!syncsNeteasePlaylists || ref.platform != Platform.NETEASE || ref.kind != CollectionKind.PLAYLIST || !neteaseTransport.isLoggedIn()) return@guarded
-        withContext(Dispatchers.Default) { neteaseLibrary.setSubscribed(ref.id, saved) }
+        withContext(Dispatchers.Default) { playlistSubscriptions.set(ref, saved) }
     }
+
+    private val playlistSubscriptions = PlaylistSubscriptions(
+        neteaseLibrary, session = { neteaseLogin.value?.session ?: neteaseTransport.pin() }, checkToken = neteaseComments::checkToken,
+        isWanted = { ref, saved -> syncsNeteasePlaylists && collections.isSaved(ref) == saved }
+    )
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun reorderCollections(keys: List<String>) = guarded { collections.reorder(keys) }
@@ -1099,7 +1169,7 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) = guarded {
         library.syncLocalFiles(changed, existingPaths)
-        showFavorites()
+        hearts.refresh()
     }
 
     /** 只从“本地文件”里移走，不删文件 */
@@ -1149,6 +1219,9 @@ class MusicCore internal constructor(
 
     internal companion object {
         const val KEY_NETEASE = "netease_cookies"
+
+        /** 和 Cookie 存在一起的账号编号，不发给平台 */
+        const val OWNER = "neri.owner"
         const val KEY_BILI = "bilibili_cookies"
         const val KEY_YOUTUBE = "youtube_login"
         const val KEY_SERVERS = "music_servers"

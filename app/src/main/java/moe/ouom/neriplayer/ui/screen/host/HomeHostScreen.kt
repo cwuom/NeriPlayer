@@ -64,6 +64,7 @@ import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.podcast.restorePodcastListSource
 import moe.ouom.neriplayer.ui.screen.podcast.restorePodcastRadio
 import moe.ouom.neriplayer.ui.screen.podcast.toSaveMap
 import moe.ouom.neriplayer.ui.screen.tab.home.BiliMusicHotDetailScreen
@@ -87,7 +88,7 @@ import moe.ouom.neriplayer.ui.navigation.clipMainTabDetailCloseRoot
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabSceneRestoredEntry
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressRestoredMainTabHostEntry
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomePlaylistSource
@@ -169,13 +170,13 @@ internal sealed class HomeSelectedItem {
             "source" to parentSource.name
         )
     }
-    /** 首页播客小模块的完整列表 */
-    data class PodcastSection(val source: HomePodcastSource) : HomeSelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "podcastSection", "source" to source.name)
+    /** 首页一排播客的完整列表，或者一个分区 */
+    data class PodcastSection(val source: PodcastListSource) : HomeSelectedItem() {
+        override fun saveState() = source.toSaveMap() + (SAVED_TYPE_KEY to "podcastSection")
     }
     /** 从完整列表点进来的，[parentSource] 记着是哪个列表，返回时先回到那里 */
-    data class Podcast(val radio: NeteasePodcastRadio, val parentSource: HomePodcastSource? = null) : HomeSelectedItem() {
-        override fun saveState() = hashMapOf(SAVED_TYPE_KEY to "podcast", "podcast" to radio.toSaveMap(), "source" to parentSource?.name)
+    data class Podcast(val radio: NeteasePodcastRadio, val parentSource: PodcastListSource? = null) : HomeSelectedItem() {
+        override fun saveState() = parentSource?.toSaveMap().orEmpty() + mapOf(SAVED_TYPE_KEY to "podcast", "podcast" to radio.toSaveMap())
     }
 }
 
@@ -229,7 +230,7 @@ class HomeHostRuntimeState {
     val playlistSectionGridStates = mutableMapOf<NeteaseHomePlaylistSource, LazyGridState>()
 
     /** 播客完整列表的滚动状态，理由同上 */
-    internal val podcastSectionGridStates = mutableMapOf<HomePodcastSource, LazyGridState>()
+    internal val podcastSectionGridStates = mutableMapOf<String, LazyGridState>()
 
     /** 模组换掉首页时用到的状态 */
     internal val stage = HomeStageState()
@@ -767,9 +768,9 @@ private val homeSelectedItemRestorers: Map<String, (Map<String, Any?>) -> HomeSe
             ?.let { name -> NeteaseHomePlaylistSource.entries.firstOrNull { it.name == name } }
             ?.let(HomeSelectedItem::NeteasePlaylistSection)
     },
-    "podcastSection" to { saved -> homePodcastSource(saved)?.let(HomeSelectedItem::PodcastSection) },
+    "podcastSection" to { saved -> restorePodcastListSource(saved)?.let(HomeSelectedItem::PodcastSection) },
     "podcast" to { saved ->
-        restorePodcastRadio(saved.savedMap("podcast"))?.let { HomeSelectedItem.Podcast(it, homePodcastSource(saved)) }
+        restorePodcastRadio(saved.savedMap("podcast"))?.let { HomeSelectedItem.Podcast(it, restorePodcastListSource(saved)) }
     },
     "neteasePlaylistSectionDetail" to { saved ->
         val playlist = restorePlaylistSummary(saved.savedMap("playlist"))
@@ -785,9 +786,6 @@ private val homeSelectedItemRestorers: Map<String, (Map<String, Any?>) -> HomeSe
         }
     }
 )
-
-private fun homePodcastSource(saved: Map<String, Any?>): HomePodcastSource? =
-    HomePodcastSource.entries.firstOrNull { it.name == saved["source"] }
 
 private fun biliMusicRankTypeOf(cacheKey: String): BiliMusicRankType =
     BiliMusicRankType.entries.firstOrNull { it.cacheKey == cacheKey } ?: BiliMusicRankType.HOT

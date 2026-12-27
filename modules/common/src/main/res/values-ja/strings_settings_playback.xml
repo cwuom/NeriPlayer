@@ -4,6 +4,8 @@
     <string name="notification_channel_live_lyrics_description">再生中の曲、歌詞、再生コントロール</string>
     <string name="settings_haptic">触覚フィードバック</string>
     <string name="settings_haptic_desc">ボタンを押すと振動します</string>
+    <string name="settings_tv_key_sound">操作音</string>
+    <string name="settings_tv_key_sound_desc">リモコンやノブで移動、決定、戻る操作をしたときに短い音を鳴らします</string>
     <string name="settings_audio_quality">音質と音源</string>
     <string name="settings_audio_quality_expand">サービスごとの音質、モバイルデータ、代替音源</string>
     <string name="settings_show_lyric_translation">翻訳を表示</string>

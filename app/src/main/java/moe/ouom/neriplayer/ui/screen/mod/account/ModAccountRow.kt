@@ -85,7 +85,7 @@ internal fun rememberLogout(mod: InstalledMod, vm: ModLoginViewModel): () -> Uni
 }
 
 @Composable
-private fun accountText(mod: InstalledMod, allowed: Boolean): String {
+internal fun accountText(mod: InstalledMod, allowed: Boolean): String {
     val account = mod.accountName
     return when {
         !allowed -> stringResource(CoreCommonR.string.mod_account_not_allowed)

@@ -71,7 +71,7 @@
     <string name="settings_home_radar_visible">Item radar</string>
     <string name="settings_home_recommended_visible">Item playlist rekomendasi</string>
     <string name="settings_home_podcast_order">Sub-bagian podcast NetEase</string>
-    <string name="settings_home_podcast_order_desc">Podcast rekomendasi dan populer</string>
+    <string name="settings_home_podcast_order_desc">Kategori, podcast rekomendasi, dan populer</string>
     <string name="settings_home_podcast_visible">Item podcast NetEase</string>
     <string name="settings_home_sub_section_expand">Perluas sub-bagian %1$s</string>
     <string name="settings_home_sub_section_collapse">Ciutkan sub-bagian %1$s</string>

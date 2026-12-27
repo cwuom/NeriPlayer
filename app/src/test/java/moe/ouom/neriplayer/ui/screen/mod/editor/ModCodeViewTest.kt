@@ -61,7 +61,7 @@ class ModCodeViewTest {
     private val view = ModCodeView(controller.get(), events).also { controller.get().setContentView(it) }
     private val input: EditText get() = (view.getChildAt(0) as ViewGroup).getChildAt(0) as EditText
     private val script = (1..4_000).joinToString("\n") { "const value$it = await request(\"https://example.com/$it\") // 第 $it 行" }
-    private val desk = ScriptDesk(ScriptApi.parse(File("../modules/mod/src/main/assets/mod/api.json").readText()), chinese = true, language = "zh")
+    private val desk = ScriptDesk(ScriptApi.parse(File("../np-submodule/NeriPlayer-Core/mod/assets/mod/api.json").readText()), chinese = true, language = "zh")
 
     @After
     fun tearDown() {

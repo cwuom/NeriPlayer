@@ -10,8 +10,11 @@ final class SystemSurfaces {
     private unowned let app: AppModel
     private var writing: Task<Void, Never>?
     private var shown: NowPlayingSnapshot?
+    /// 上次没写进去，小组件看到的还是旧的，下次不管变没变都要再写
+    private var isUnsaved = false
     private var coverKey: String?
     private var coverCount = 0
+    private let covers = OutsideCovers()
     private var activityId: String?
     /// 一次只发一条更新，免得后面的先到
     private var activityTask: Task<Void, Never>?
@@ -25,8 +28,9 @@ final class SystemSurfaces {
 
     init(app: AppModel) {
         self.app = app
-        // 上次被系统结束时留下的，已经没人更新了
-        send { await LyricActivities.endAll() }
+        AppLog.app.notice("widgets read from the \(SharedFiles.place, privacy: .public)")
+        // 上次被系统结束时留下的接着用：在灵动岛上按播放，系统会在后台把应用拉起来，那时不许新开一个
+        if app.settings.lyrics.showsLiveActivity { activityId = LyricActivities.left() } else { send { await LyricActivities.endAll() } }
         app.player.onStateChanged = { [weak self] in self?.changed() }
         app.player.onArtworkChanged = { [weak self] in self?.artworkChanged() }
         refreshWidgets()
@@ -66,28 +70,15 @@ final class SystemSurfaces {
     }
 
     private func artworkChanged() {
-        if let song = app.player.song, let artwork = app.player.artwork, let backdrop = NowPlayingSnapshot.backdrop {
-            for (side, file) in [(320, NowPlayingSnapshot.cover), (108, NowPlayingSnapshot.smallCover)] {
-                guard let file else { continue }
-                try? Self.square(artwork, side: side).jpegData(compressionQuality: 0.85)?.write(to: file, options: .atomic)
-            }
-            try? UIImage(cgImage: app.player.backdrop.base).pngData()?.write(to: backdrop, options: .atomic)
-            coverKey = song.key
+        coverKey = nil
+        guard SharedFiles.isUsable else { return changed() }
+        let song = app.player.song
+        covers.put(song == nil ? nil : app.player.artwork.map { ($0, app.player.backdrop.base) }) { [weak self] isKept in
+            guard let self else { return }
+            coverKey = isKept ? song?.key : nil
             coverCount += 1
             hasNewCover = true
-        } else { coverKey = nil }
-        changed()
-    }
-
-    /// 视频封面是横的，裁成中间一块
-    private static func square(_ image: UIImage, side: Int) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let length = CGFloat(side), scale = length / min(image.size.width, image.size.height)
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        return UIGraphicsImageRenderer(size: CGSize(width: length, height: length), format: format).image { _ in
-            image.draw(in: CGRect(x: (length - size.width) / 2, y: (length - size.height) / 2, width: size.width, height: size.height))
+            changed()
         }
     }
 
@@ -95,11 +86,13 @@ final class SystemSurfaces {
         if hasLyricWidget { app.lyrics.need() }
         let next = snapshot()
         // 位置每一刻都在变，只看推算出来的对不对得上
-        guard hasNewCover || next?.lasting != shown?.lasting || drifted(next) else { return }
+        guard hasNewCover || isUnsaved || next?.lasting != shown?.lasting || drifted(next) else { return }
         hasNewCover = false
-        let toggled = next?.isPlaying != shown?.isPlaying
+        let toggled = isUnsaved || next?.isPlaying != shown?.isPlaying
         shown = next
-        NowPlayingSnapshot.save(next)
+        isUnsaved = SharedFiles.isUsable && !NowPlayingSnapshot.save(next)
+        // 没写进去的话重画出来还是旧的
+        guard !isUnsaved else { return }
         WidgetCenter.shared.reloadAllTimelines()
         if toggled { ControlCenter.shared.reloadControls(ofKind: NowPlayingSnapshot.controlKind) }
     }
@@ -128,8 +121,7 @@ final class SystemSurfaces {
     /// 拖过进度或者卡过以后，小组件自己推算的会和实际差开
     private func drifted(_ next: NowPlayingSnapshot?) -> Bool {
         guard let next, let shown else { return false }
-        let expected = shown.isMoving ? shown.position + next.at.timeIntervalSince(shown.at) * shown.rate : shown.position
-        return abs(expected - next.position) > 1.5
+        return !shown.clock.agrees(with: next.clock)
     }
 
     // MARK: 灵动岛歌词
@@ -141,10 +133,19 @@ final class SystemSurfaces {
     }
 
     func updateActivity() {
-        guard app.settings.lyrics.showsLiveActivity, let song = app.player.song else { return endActivity() }
+        guard app.settings.lyrics.showsLiveActivity, app.startupFailure == nil else { return endActivity() }
+        guard let song = app.player.song else {
+            // 刚启动，上次的队列还没读出来，先不收
+            if app.isReady { endActivity() }
+            return
+        }
+        let player = app.player
+        var clock = SongClock(position: Double(player.positionMs) / 1000, duration: Double(player.durationMs) / 1000, rate: Double(player.rate), at: .now, isMoving: player.isAdvancing)
+        // 推算得出来的就不算变了，不然每次都要更新一遍
+        if let shown = activityState?.clock, shown.agrees(with: clock) { clock = shown }
         let state = LyricActivityAttributes.ContentState(
             title: song.title, artist: song.artist, line: line?.text, translation: app.settings.lyrics.showsTranslation ? line?.translation : nil, next: nextLine,
-            isPlaying: app.player.isPlaying, cover: coverCount
+            isPlaying: player.isPlaying, cover: coverCount, song: song.key, isFavorite: app.isFavorite(song), clock: clock
         )
         guard state != activityState else { return }
         if let activityId, LyricActivities.isRunning(activityId) {
@@ -185,11 +186,62 @@ final class SystemSurfaces {
     }
 }
 
+/// 应用外面用的三张封面图：小组件的大图和底，灵动岛的小图
+final class OutsideCovers {
+    typealias Picture = (artwork: UIImage, backdrop: CGImage)
+    typealias Write = @Sendable (Data?, SharedFiles.Name) -> Bool
+
+    private let write: Write
+    /// 一次只写一首的，免得前一首的后写完
+    private var writing: Task<Void, Never>?
+
+    init(write: @escaping Write = { SharedFiles.write($0, to: $1) }) { self.write = write }
+
+    /// 换成这一首的，没有封面就传空。写完告诉 `done` 现在有没有，中间又换了就不说
+    func put(_ picture: Picture?, done: @escaping (Bool) -> Void) {
+        let previous = writing, write = write
+        previous?.cancel()
+        writing = Task {
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            let isKept = await Self.save(picture, write)
+            if !Task.isCancelled { done(isKept) }
+        }
+    }
+
+    /// 三张要么都是这首歌的，要么都没有：没有封面或者有一张没写进去，就把上一首的删掉。
+    /// 压图和写文件要好几毫秒，换歌时界面正在动，不能占着主线程
+    @concurrent
+    private nonisolated static func save(_ picture: Picture?, _ write: Write) async -> Bool {
+        if let (artwork, backdrop) = picture {
+            func keep(_ data: Data?, _ name: SharedFiles.Name) -> Bool { data != nil && write(data, name) }
+            if keep(jpeg(artwork, side: 320), .cover), keep(jpeg(artwork, side: 108), .smallCover), keep(UIImage(cgImage: backdrop).pngData(), .backdrop) { return true }
+        }
+        for name in [SharedFiles.Name.cover, .smallCover, .backdrop] { _ = write(nil, name) }
+        return false
+    }
+
+    /// 视频封面是横的，裁成中间一块
+    private nonisolated static func jpeg(_ image: UIImage, side: Int) -> Data? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let length = CGFloat(side), scale = length / min(image.size.width, image.size.height)
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        return UIGraphicsImageRenderer(size: CGSize(width: length, height: length), format: format).image { _ in
+            image.draw(in: CGRect(x: (length - size.width) / 2, y: (length - size.height) / 2, width: size.width, height: size.height))
+        }.jpegData(compressionQuality: 0.85)
+    }
+}
+
 /// 系统的活动对象不能跨线程传，只按编号找
 nonisolated private enum LyricActivities {
     private typealias Item = Activity<LyricActivityAttributes>
 
     static func isRunning(_ id: String) -> Bool { Item.activities.contains { $0.id == id && ($0.activityState == .active || $0.activityState == .stale) } }
+
+    /// 上次留下来还开着的那一个
+    static func left() -> String? { Item.activities.first { isRunning($0.id) }?.id }
 
     static func start(_ state: LyricActivityAttributes.ContentState) -> String? {
         try? Item.request(attributes: LyricActivityAttributes(), content: ActivityContent(state: state, staleDate: nil)).id

@@ -50,6 +50,10 @@ enum SongOrder: String, CaseIterable, Identifiable {
 /// 后面还有没载入的歌，滑到底时接着取
 struct MoreSongs {
     var hasFailed = false
+    /// 取到第几页了。有的页一首新的都没有，光看歌数不知道又取了一页
+    var page: Int32 = 0
+    /// 连着好几页都是空的，要人点了才接着取
+    var isBarren = false
     let load: () -> Void
 }
 
@@ -73,6 +77,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         var playCount: Int64?
         /// 分批载入的列表一共有多少首，不知道时为 0
         var songCount = 0
+        /// 播客论期不论首
+        var listsEpisodes = false
     }
 
     /// 能改的列表才有：拖动排序、插到指定位置、从列表里移走
@@ -140,9 +146,12 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @State private var showsTitle = false
     @State private var showsDescription = false
     @State private var filter = ""
+    /// 筛选时从第几页开始往后找的
+    @State private var searchedFrom: Int32 = 0
     @State private var order = SongOrder.original
     /// 排好序的歌。几千首时每次重画都排一遍会卡
-    @State private var songs: [Song] = []
+    @State private var listing = Listing([])
+    private var songs: [Song] { listing.songs }
     /// 这一页自己的歌，换上了这台设备上改过的名字
     @State private var own: [Song] = []
     /// `own` 每变一次加一，模组据此重新整理
@@ -166,7 +175,10 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .animation(Motion.gentle, value: isPlayingHidden)
         .onChange(of: app.player.song?.key) { checkPlaying() }
         .onChange(of: songs.count) { checkPlaying() }
-        .onChange(of: filter) { checkPlaying() }
+        .onChange(of: filter) { old, _ in
+            if old.isEmpty { searchedFrom = more?.page ?? 0 }
+            checkPlaying()
+        }
     }
 
     private func locate(_ scroller: ScrollViewProxy) {
@@ -176,7 +188,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
 
     private func checkPlaying() {
         guard filter.isEmpty, let key = app.player.song?.key, !visible.keys.contains(key) else { return isPlayingHidden = false }
-        isPlayingHidden = songs.contains { $0.key == key }
+        isPlayingHidden = listing.lines.contains { $0.id == key }
     }
 
     /// 只有正在放的那一行进出屏幕时才要重看一遍
@@ -204,16 +216,17 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 SkeletonRows().listRowBackground(Color.clear)
             case .failed(let kind):
                 FailureView(kind: kind, source: source?.modSource, retry: retry).listRowSeparator(.hidden).listRowBackground(Color.clear)
-            case .ready(let list) where list.isEmpty:
+            case .ready(let list) where list.isEmpty && more == nil:
                 if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) }
             case .ready:
                 rows
-                if let more, filter.isEmpty { footer(more).listRowBackground(Color.clear) }
+                if let more { footer(more).listRowBackground(Color.clear) }
             }
             if !isSelecting, extraFollowsSongs { extra.listRowBackground(Color.clear) }
         }
         .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
         .listStyle(.plain)
+        .buildsRowMenusAtRest()
         .contentMargins(.bottom, isSelecting ? 84 : 24, for: .scrollContent)
         .background(alignment: .top) { glow }
         .scrollContentBackground(.hidden)
@@ -231,7 +244,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .overlay(alignment: .bottom) { if isSelecting { selectionBar } }
         .sheet(isPresented: .init(get: { inserting != nil }, set: { if !$0 { inserting = nil } })) {
             MoveSheet(songs: songs, picked: inserting ?? []) { position in
-                editing?.insert?(songs.map(\.key).filter { inserting?.contains($0) ?? false }, position)
+                editing?.insert?(listing.lines.map(\.id).filter { inserting?.contains($0) ?? false }, position)
                 stopSelecting()
             }
         }
@@ -240,16 +253,16 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         }
         .onChange(of: content.value, initial: true) { _, list in
             readContent()
-            songs = arranged
+            listing = Listing(arranged)
             curable = listsFiles ? CurableSongs(files: list ?? []) : CurableSongs(list ?? [])
             if songs.isEmpty { stopSelecting() }
         }
-        .onChange(of: order) { withAnimation(Motion.gentle) { songs = arranged } }
+        .onChange(of: order) { withAnimation(Motion.gentle) { listing = Listing(arranged) } }
         // 平台列表不会因为改了歌名就重新载入，存好或还原以后在这里跟着变
         .onChange(of: app.libraryRevision) {
             readContent()
             let next = arranged
-            if next != songs { withAnimation(Motion.gentle) { songs = next } }
+            if next != songs { withAnimation(Motion.gentle) { listing = Listing(next) } }
         }
         .task(id: Arrangement(edition: edition, revision: arranging)) { await askMods() }
         .task(id: header.covers.first) { await loadPalette() }
@@ -282,7 +295,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         guard !Task.isCancelled, answer != nil || modded != nil else { return }
         modded = answer
         let next = arranged
-        if next != songs { withAnimation(Motion.gentle) { songs = next } }
+        if next != songs { withAnimation(Motion.gentle) { listing = Listing(next) } }
     }
 
     // MARK: 顶部
@@ -341,9 +354,12 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private var chips: some View {
         HStack(spacing: 8) {
             if !songs.isEmpty {
-                if more == nil { chip("clock", Text(listeningTime(songs.reduce(0) { $0 + $1.durationMs }))) }
-                let count = more == nil ? songs.count : header.songCount
-                if count > 0 { chip("music.note", Text("\(count) 首")) }
+                if more == nil { chip("clock", Text(listeningTime(listing.durationMs))) }
+                // 播客有几期没有音频，列不出来，总数照平台说的写
+                let count = more == nil && (!header.listsEpisodes || header.songCount == 0) ? songs.count : header.songCount
+                if count > 0 { chip(header.listsEpisodes ? "mic" : "music.note", header.listsEpisodes ? Text("共 \(count) 期") : Text("\(count) 首")) }
+                // 播放和多选只算已经载入的，更新了很多年的播客差得多
+                if more != nil, header.listsEpisodes, count > songs.count { chip("arrow.down.to.line", Text("已载入 \(songs.count) 期")) }
             }
             if let count = header.playCount, count > 0 { chip("play.fill", Text(count == 1 ? "播放 1 次" : "播放 \(compactCount(count)) 次")) }
             if let sorting, let label = sorting.label { Button(action: sorting.open) { chip(sorting.isDescending ? "arrow.down" : "arrow.up", Text(label), isOn: true) }.buttonStyle(.plain) }
@@ -401,13 +417,13 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private var playButtons: some View {
         HStack(spacing: 10) {
             CircleButton("随机播放", symbol: "shuffle") { app.player.shuffle(songs, playlist: playlist, from: source) }
-            PillButton("全部播放", symbol: "play.fill", isProminent: true) { app.player.play(songs, playlist: playlist, from: source) }.frame(maxWidth: .infinity)
+            PillButton(more == nil ? "全部播放" : "播放", symbol: "play.fill", isProminent: true) { app.player.play(songs, playlist: playlist, from: source) }.frame(maxWidth: .infinity)
             if let sorting {
                 Button(action: sorting.open) { CircleGlyph(symbol: "arrow.up.arrow.down", isOn: sorting.label != nil) }
                     .buttonStyle(.pressable)
                     .accessibilityLabel("排序")
             } else {
-                let choices = SongOrder.allCases.filter { $0 != .file || songs.contains { $0.relativePath != nil } }
+                let choices = SongOrder.allCases.filter { $0 != .file || listing.hasFiles }
                 Menu {
                     Picker("排序", selection: $order) { ForEach(choices) { Text($0.title).tag($0) } }
                 } label: { CircleGlyph(symbol: "arrow.up.arrow.down", isOn: order != .original) }
@@ -415,14 +431,15 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             }
             CircleButton("多选", symbol: "checklist") {
                 // 筛选完接着多选时键盘会挡住下面的操作
-                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                UIApplication.shared.hideKeyboard()
                 withAnimation(Motion.snappy) { isSelecting = true }
             }
             Menu {
                 Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext(songs) }
                 Button("加到播放列表末尾", systemImage: "text.append") { app.enqueue(songs) }
-                Button("全部添加到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: songs) }
-                Button("全部下载", systemImage: "arrow.down.circle") { app.download(songs) }
+                // 后面还有没载入的，说清楚只算已经载入的这些
+                Button(more == nil ? "全部添加到歌单…" : "添加已载入的 \(songs.count) 首到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: songs) }
+                Button(more == nil ? "全部下载" : "下载已载入的 \(songs.count) 首", systemImage: "arrow.down.circle") { app.download(songs) }
                 actions
                 if app.mods.hasMenu { ModMenuSection(about: place?.about) }
             } label: { CircleGlyph(symbol: "ellipsis") }
@@ -445,43 +462,43 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @ViewBuilder
     private var rows: some View {
         let words = words
-        let shown = songs.enumerated().filter { isShown($0.element, words) }
+        let shown = words.isEmpty ? listing.lines : listing.lines.filter { isShown($0.song, words) }
         // 筛选、换了排序或者模组整理过时，行号和原列表对不上，不能拖动
         let move: ((IndexSet, Int) -> Void)? = words.isEmpty && order == .original && arranging == 0 && sorting?.label == nil && isSelecting && editing?.move != nil ? { source, target in
-            var keys = songs.map(\.key)
+            var keys = listing.lines.map(\.id)
             keys.move(fromOffsets: source, toOffset: target)
             editing?.move?(keys)
         } : nil
         if discs.count == songs.count, words.isEmpty, order == .original, arranging == 0 {
             ForEach(Array(Set(discs)).sorted(), id: \.self) { disc in
                 titleRow(.init(text: "第 \(disc) 碟")).listRowBackground(Color.clear)
-                ForEach(shown.filter { discs[$0.offset] == disc }, id: \.element.key) { index, song in row(song, at: index) }
+                ForEach(shown.filter { discs[$0.index] == disc }) { row($0) }
             }
         } else {
-            ForEach(shown, id: \.element.key) { index, song in row(song, at: index) }.onMove(perform: move)
+            ForEach(shown) { row($0) }.onMove(perform: move)
         }
-        if shown.isEmpty, !words.isEmpty { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden) }
+        if shown.isEmpty, !words.isEmpty, more == nil { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden) }
     }
 
-    private func row(_ song: Song, at index: Int) -> some View {
+    private func row(_ line: Listing.Line) -> some View {
         SongRow(
-            song: song, number: index + 1, showsCover: showsCovers, detail: details[song.key], showsDuration: true,
-            note: notes[song.key], isSelecting: isSelecting
+            song: line.song, number: line.index + 1, showsCover: showsCovers, detail: details[line.id], showsDuration: true,
+            isEpisode: header.listsEpisodes, note: notes[line.id], isSelecting: isSelecting
         ) {
-            app.player.play(songs, at: index, playlist: playlist, from: source)
+            app.player.play(songs, at: line.index, playlist: playlist, from: source)
         }
-        .onAppear { rowMoved(song.key, isVisible: true) }
-        .onDisappear { rowMoved(song.key, isVisible: false) }
+        .onAppear { rowMoved(line.id, isVisible: true) }
+        .onDisappear { rowMoved(line.id, isVisible: false) }
         .listRowInsets(.init(top: 7, leading: 14, bottom: 7, trailing: 8))
-        .listRowBackground(Rectangle().fill(isSelecting && selection.contains(song.key) ? AnyShapeStyle(.tint.opacity(0.12)) : AnyShapeStyle(.clear)))
+        .listRowBackground(Rectangle().fill(isSelecting && selection.contains(line.id) ? AnyShapeStyle(.tint.opacity(0.12)) : AnyShapeStyle(.clear)))
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
             // 不标成 destructive：那样系统会先把行抹掉，删文件还要确认一次，取消后行会跳回来
-            if let editing { Button(editing.removeTitle, systemImage: "minus.circle") { editing.remove([song]) }.tint(.red) }
+            if let editing { Button(editing.removeTitle, systemImage: "minus.circle") { editing.remove([line.song]) }.tint(.red) }
         }
     }
 
     private func titleRow(_ title: SongsTitle) -> some View {
-        SectionTitle(title.text) { if let all = title.all { Button("全部") { router.open(all) }.buttonStyle(.borderless) } }
+        SectionTitle(title.text) { if let all = title.all { Button("查看全部") { router.open(all) }.buttonStyle(.borderless) } }
             .listRowInsets(.init(top: 14, leading: 0, bottom: 6, trailing: 0))
             .listRowSeparator(.hidden)
             .selectionDisabled()
@@ -489,13 +506,27 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             .deleteDisabled(true)
     }
 
-    /// 露出来就取下一页；取完还露着，说明一屏没填满，接着取
+    /// 露出来就取下一页；取完还露着，说明一屏没填满，接着取。筛选时也往后找，找过十页先停下来，免得一口气把平台问烦了
     private func footer(_ more: MoreSongs) -> some View {
         Group {
             if more.hasFailed {
                 Button("后面的没有载入，点这里重试", action: more.load).font(.subheadline)
+            } else if more.isBarren || !words.isEmpty && more.page >= searchedFrom + 10 {
+                Button("已找过 \(songs.count) 条，继续往后找") {
+                    searchedFrom = more.page
+                    if more.isBarren { more.load() }
+                }
+                .font(.subheadline)
             } else {
-                ProgressView().task(id: content.value?.count) { more.load() }
+                HStack(spacing: 10) {
+                    ProgressView()
+                    if !words.isEmpty { Text("正在往后找，已找过 \(songs.count) 条").font(.footnote.monospacedDigit()).foregroundStyle(.secondary) }
+                }
+                .task(id: more.page) {
+                    // 有的模组当场就给下一页。同一帧里页码连变两次，系统会漏掉一次，就再也不往后取了
+                    guard (try? await Task.sleep(for: .milliseconds(20))) != nil else { return }
+                    more.load()
+                }
             }
         }
         .buttonStyle(.borderless)
@@ -517,7 +548,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private var selectionToolbar: some ToolbarContent {
         ToolbarItem(placement: .topBarLeading) {
             // 筛选过的列表只选看得见的，藏起来的不能跟着被移除
-            let words = words, shown = Set(songs.lazy.filter { isShown($0, words) }.map(\.key))
+            let words = words, shown = Set(listing.lines.lazy.filter { isShown($0.song, words) }.map(\.id))
             let isAll = !shown.isEmpty && shown.isSubset(of: selection)
             Button(isAll ? "取消全选" : "全选") { if isAll { selection.subtract(shown) } else { selection.formUnion(shown) } }.disabled(shown.isEmpty)
         }
@@ -525,7 +556,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     private var selectionBar: some View {
-        let picked = songs.filter { selection.contains($0.key) }
+        let picked = listing.lines.filter { selection.contains($0.id) }.map(\.song)
         return BatchBar(songs: picked, onDone: stopSelecting) {
             if editing?.insert != nil, arranging == 0, sorting?.label == nil, picked.count < songs.count {
                 BatchButton("插入到…", symbol: "arrow.up.and.down.text.horizontal") { inserting = selection }
@@ -576,6 +607,27 @@ extension TrackListPage where Actions == EmptyView, Extra == EmptyView {
             header: header, content: content, playlist: playlist, spot: spot, showsCovers: showsCovers, emptyText: emptyText, emptyAction: emptyAction, retry: retry,
             editing: editing, sorting: sorting, actions: { EmptyView() }, extra: { EmptyView() }
         )
+    }
+}
+
+/// 列着的歌，和每次重画都要用到的几样东西。这些要一首首去 Kotlin 那边取，几千首时取一遍就占掉好几毫秒，所以换了歌才取
+private struct Listing {
+    struct Line: Identifiable {
+        let id: String
+        let index: Int
+        let song: Song
+    }
+
+    let songs: [Song]
+    let lines: [Line]
+    let durationMs: Int64
+    let hasFiles: Bool
+
+    init(_ songs: [Song]) {
+        self.songs = songs
+        lines = songs.enumerated().map { Line(id: $1.key, index: $0, song: $1) }
+        durationMs = songs.reduce(0) { $0 + $1.durationMs }
+        hasFiles = songs.contains { $0.relativePath != nil }
     }
 }
 

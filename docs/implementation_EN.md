@@ -60,6 +60,7 @@ These build units are not counted among the 16 owned libraries:
 - `:accompanist-lyrics-core` / `:accompanist-lyrics-ui`: upstream lyric modules.
 - `:hidden-api`: compile-only API stubs for the playback runtime, not packaged in the app.
 - `build-logic`: build tooling.
+- `np-submodule/NeriPlayer-Core`: the C++ code, mod scripts, protocol and test vectors shared with iOS and the desktop app, see [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core).
 - `np-submodule/NeriPlayer-LTW`: the Listen Together Cloudflare Workers server.
 - `np-submodule/miuix`: vendored upstream source and docs, outside the app build graph.
 
@@ -195,28 +196,41 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 
 ### Three interfaces
 
-- `rememberAppInterface()` decides which one is drawn: phone and tablet (`ui/screen`), TV (`ui/tv`), or car (`ui/car`). "Interface" in the settings can fix one of them. The choice describes this device only and is left out of sync and backups.
+- `rememberAppInterface()` decides which one is drawn: phone and tablet (`ui/screen`), TV (`ui/tv`), or car (`ui/car`). `ui/AppBigScreenHost.kt` connects TV and car to the root of the app. "Interface" in the settings can fix one of them. The choice describes this device only and is left out of sync and backups.
 - Auto first looks at the TV mode, Leanback, and automotive features reported by the system. Many boxes and aftermarket head units report an ordinary tablet, so the hardware decides next: no touchscreen means a TV; a touchscreen mounted sideways without a battery means a car. Computers and ChromeOS are neither.
-- TV and car share the pages and controls in `ui/tv` and differ only in the frame, the player, and the sizing rules. Both share nothing with the touch interface except the playback, account, and download layers.
+- The code lives in three folders, so a change to one interface cannot reach the other:
+
+  | Folder | Contents |
+  | --- | --- |
+  | `ui/bigscreen` | Pages and controls shared by TV and car: Home, Library, Search, Settings, mods, lyrics, seek bar, panels, focus, and keyboard |
+  | `ui/tv` | TV only: canvas size, top bar, backdrop, the large block on Home, and the player page |
+  | `ui/car` | Car only: canvas size, the fixed player, the tab bar, and driving mode (`ui/car/drive`) |
+
+- `ui/tv` and `ui/car` never refer to each other, and `ui/bigscreen` refers to neither. The frames pass in what differs: `LocalBigSpace` gives the margins and the card size, and `homeHeader` of `BigPageContent` gives the block at the top of Home. `module_boundaries.py` checks this, so CI rejects a wrong reference.
+- Both share nothing with the touch interface except the playback, account, download, and mod layers.
 
 ### TV interface
 
 - The window is always laid out as 540dp high, whatever density the system reports, so 720p, 1080p, and 4K show the same amount of content. 4:3 and upright screens follow a minimum width instead. The interface is always dark and keeps clear of the edges a TV may cut off.
-- Focus rules: moving Left or Right in the top bar switches the page. The row that takes the focus moves to the top as a whole (`TvSectionSpec`). While a panel is open, the arrow keys stay inside it, and closing it returns to the previous item (`TvFocusTrail`). When the focused control of a page disappears by itself, focus returns to that page (`TvPageEntry`).
+- Focus rules: moving Left or Right in the top bar switches the page. The row that takes the focus moves to the top as a whole (`BigSectionSpec`). While a panel is open, the arrow keys stay inside it, and closing it returns to the previous item (`BigFocusTrail`). When the focused control of a page disappears by itself, focus returns to that page (`BigPageEntry`).
 - Back closes a panel, leaves a detail page, moves to the top bar, returns to Home, then exits.
 
 ### Car interface
 
 - On a landscape screen the player always stays on the left. On square and upright screens it stays at the bottom. No button of the player is smaller than 56dp.
-- `carDensity()` derives the size from the pixels of the screen and ignores the reported density. Aftermarket units report almost anything there, and buttons could end up twice as large on screens of the same size.
+- `carDensity()` derives the size from the pixels of the screen and ignores the reported density. Aftermarket units report almost anything there, and buttons could end up twice as large on screens of the same size. The size depends on width and height alone, so one more pixel changes a button only a little.
+- An aspect ratio of 1.2 decides whether the player goes to the left or to the bottom. `CarLayoutMemory` remembers the current layout and changes it only below 1.15 or above 1.25, so dragging a split screen does not make it flip back and forth. The player on the left is never narrower than its three playback buttons together.
+- Driving mode (`CarDriveShell`) keeps a player with large buttons, up to 12 lists that start with one tap, and song requests by voice. Lyrics, the progress bar, settings, sign-in, mods, and anything that needs typing are left out. Long titles wrap or are cut short instead of scrolling. The lists keep their places during one drive (`CarTileOrder`) and new ones go to the end, so tapping one does not move the rest. A list that comes in pages is loaded to the end before it plays; if a later page fails, or the rest takes more than 8 seconds after the first page, the songs that are there start. If something else is chosen while a list is still loading or speech is still being looked up, only the later choice plays (`BigEnvironment.requestPlay`). `CarDriveMode` holds the state: the user turns it on in the tab bar, and the choice stays on the device, outside sync and backups.
+- On Android Automotive (API 30 and later), `CarUxRestrictionsManager` reports whether interaction has to be reduced, without any permission. While it does, driving mode turns on by itself and the exit button is hidden. After the car stops, driving mode stays until the user leaves it, so the screen does not change twice at every red light. If the app is not on the screen at that moment, for example because the system covers it, it goes straight back to what the user had chosen. Most aftermarket units have no such signal, and the user turns driving mode on by hand.
+- The main activity does not declare `distractionOptimized`. Android Automotive covers apps without that declaration while the car is moving. This limit stays in place, and the media center of the car is the way to play music on the road.
 - Everything works by touch and by keys. The focus shows while arrow keys or a knob are used and hides on the first touch.
 - The media center of the car reads the library through `CarMediaBrowserService`. The root holds playlists, recent plays, local files, and the queue, which goes last while it is empty. The settings button there opens the settings of the app.
 
 ### Keyboard on TV and in the car
 
-- A text field is an ordinary button until it is pressed. Then `TvTextInput` takes its place and opens the keyboard. Done, Up, Down, Back, and closing the keyboard all finish the input, and the focus returns to that button.
-- The window neither resizes nor pans for the keyboard (`TvKeyboardHost`), and the input method is asked not to cover the whole screen. Only the column under the keyboard gives up height (`tvKeyboardPadding`).
-- Some cars hide the system bar while the keyboard is open, which changes the insets several times. `TvSteadyFrame` holds the interface at its previous place and size while typing.
+- A text field is an ordinary button until it is pressed. Then `BigTextInput` takes its place and opens the keyboard. Done, Up, Down, Back, and closing the keyboard all finish the input, and the focus returns to that button.
+- The window neither resizes nor pans for the keyboard (`BigKeyboardHost`), and the input method is asked not to cover the whole screen. Only the column under the keyboard gives up height (`bigKeyboardPadding`).
+- Some cars hide the system bar while the keyboard is open, which changes the insets several times. `BigSteadyFrame` holds the interface at its previous place and size while typing.
 
 ### Keys in the touch interface
 
@@ -316,6 +330,7 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - Separation slides over windows of about 6 seconds, works ahead of playback, and keeps the vocals. When it falls behind, the original plays without interruption.
 - Sources at 88.2 kHz and above are downsampled before separation. The accompaniment is the original samples minus the vocals, so high-frequency content is kept.
 - The manifest, model, and inference runtime are downloaded from a GitHub Release or imported from files. The runtime's SHA-256 is pinned in the app, and it is loaded only after it passes the check.
+- Once the user turns on the GitHub proxy, `ReleaseRoutes` sends the downloads of both features through the proxy first and falls back to a direct connection; switching routes continues with the part already downloaded. A manifest that came through a proxy must match the SHA-256 in the app, and the other files are checked against the manifest. When publishing new models, update `KARAOKE_MANIFEST_SHA256` and `LYRIC_ALIGN_MANIFEST_SHA256` together with the addresses.
 - Karaoke and lyric alignment share one runtime. If ARM64 CPU features are unavailable, lack `atomics`, or list `sme2` without `sme`, both use the separate `arm64-v8a-baseline` package from `vocal-separation-v4` and reuse the same models. If every core has `atomics` and `sme` and none has `sme2`, the `arm64-v8a-sme` package is preferred; an installed original package keeps working and is replaced with the next model download or import. If the accelerated package cannot be downloaded or fails verification, the installed original stays in use, or the original is installed instead. If its files are changed later, they are deleted before loading and the original is used. If intact files cannot be loaded, the device stops choosing that accelerated build; after an app restart it uses the original, which is downloaded if it is not installed. For offline import on those devices, select the [compatible runtime](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip) alongside the karaoke files or the lyric timing offline pack.
 - The performance mode is recommended from the processor and memory, then adjusted during playback from measured speed, temperature, and battery saver.
 
@@ -540,6 +555,8 @@ Recovery and cancellation:
 - SAF access is much slower than the app-private directory, so switch to a custom directory only when needed.
 - Changing the download folder copies and checks files one by one. Old files are deleted and the folder is switched only after every target has been checked. After a kill, the next start continues from the position recorded in the journal.
 - When an interrupted migration resumes, old files are checked once more before deletion. A source file another app changed after the copy stays in the old folder; the other files are still committed.
+- Changing only the folder, without moving files, first waits until the new folder is saved in the settings, then scans it. The old folder's permission is given back after the scan result is published. If saving fails, the old folder stays in use. Downloads requested during the change continue once it is over.
+- Android keeps one permission per folder, shared by downloads and the local music library. `DownloadDirectoryGrants` remembers which ones were requested only for downloads and gives back only those.
 - Commits of different file names in one folder can run in parallel. A name the storage may rewrite, or a write that must list the folder for reconciliation, still takes the whole folder.
 - `StorageUsageAnalyzer` groups usage into cleanable cache, downloaded content, diagnostics and app data.
 - Cache cleanup covers only regenerable cache and share staging. Download working files, recovery state and downloaded songs are untouched.

@@ -50,8 +50,8 @@ class BackupRestoreViewModel internal constructor(
 
     constructor() : this(DefaultPlaylistCountSourceFactory)
 
-    private val _uiState = MutableStateFlow(BackupRestoreUiState())
-    val uiState: StateFlow<BackupRestoreUiState> = _uiState
+    val uiState: StateFlow<BackupRestoreUiState>
+        field = MutableStateFlow(BackupRestoreUiState())
 
     private var backupManager: BackupManager? = null
     private var strings: BackupRestoreStrings? = null
@@ -79,7 +79,7 @@ class BackupRestoreViewModel internal constructor(
                     return@launch
                 }
                 source.playlistCount.collect { count ->
-                    _uiState.update { state ->
+                    uiState.update { state ->
                         state.copy(currentPlaylistCount = count)
                     }
                 }
@@ -98,7 +98,7 @@ class BackupRestoreViewModel internal constructor(
         val manager = backupManager ?: return
         val resources = strings ?: return
 
-        _uiState.value = _uiState.value.copy(
+        uiState.value = uiState.value.copy(
             isExporting = true,
             exportProgress = resources.exportProgress
         )
@@ -108,8 +108,8 @@ class BackupRestoreViewModel internal constructor(
 
             result.fold(
                 onSuccess = { fileName ->
-                    NPLogger.i("BackupRestoreViewModel", "Playlist export finished: playlists=${_uiState.value.currentPlaylistCount}")
-                    _uiState.value = _uiState.value.copy(
+                    NPLogger.i("BackupRestoreViewModel", "Playlist export finished: playlists=${uiState.value.currentPlaylistCount}")
+                    uiState.value = uiState.value.copy(
                         isExporting = false,
                         exportProgress = null,
                         lastExportSuccess = true,
@@ -117,7 +117,7 @@ class BackupRestoreViewModel internal constructor(
                     )
                 },
                 onFailure = { exception ->
-                    _uiState.value = _uiState.value.copy(
+                    uiState.value = uiState.value.copy(
                         isExporting = false,
                         exportProgress = null,
                         lastExportSuccess = false,
@@ -135,7 +135,7 @@ class BackupRestoreViewModel internal constructor(
         val manager = backupManager ?: return
         val resources = strings ?: return
 
-        _uiState.value = _uiState.value.copy(
+        uiState.value = uiState.value.copy(
             isImporting = true,
             importProgress = resources.importProgress
         )
@@ -147,7 +147,7 @@ class BackupRestoreViewModel internal constructor(
                 onSuccess = { importResult ->
                     NPLogger.i("BackupRestoreViewModel", "Playlist import finished: imported=${importResult.importedCount}, merged=${importResult.mergedCount}, " +
                         "skipped=${importResult.skippedCount}, dislikes=${importResult.dislikeCount}, backupDate=${importResult.backupDate}")
-                    _uiState.value = _uiState.value.copy(
+                    uiState.value = uiState.value.copy(
                         isImporting = false,
                         importProgress = null,
                         lastImportSuccess = true,
@@ -155,7 +155,7 @@ class BackupRestoreViewModel internal constructor(
                     )
                 },
                 onFailure = { exception ->
-                    _uiState.value = _uiState.value.copy(
+                    uiState.value = uiState.value.copy(
                         isImporting = false,
                         importProgress = null,
                         lastImportSuccess = false,
@@ -171,7 +171,7 @@ class BackupRestoreViewModel internal constructor(
      */
     fun clearExportStatus() {
         NPLogger.d("BackupRestoreViewModel", "clearExportStatus called")
-        _uiState.value = _uiState.value.copy(
+        uiState.value = uiState.value.copy(
             lastExportSuccess = null,
             lastExportMessage = null
         )
@@ -182,7 +182,7 @@ class BackupRestoreViewModel internal constructor(
      */
     fun clearImportStatus() {
         NPLogger.d("BackupRestoreViewModel", "clearImportStatus called")
-        _uiState.value = _uiState.value.copy(
+        uiState.value = uiState.value.copy(
             lastImportSuccess = null,
             lastImportMessage = null
         )

@@ -51,7 +51,7 @@ private fun songsOf(subject: ModSubject): List<SongItem> = (subject as? ModSubje
 
 /** 模组给 [subject] 加的操作，点了以后做什么由 [draw] 接到各自的菜单上 */
 @Composable
-private fun WithModMenu(subject: ModSubject, draw: @Composable (List<ModMenuEntry>, run: (ModMenuEntry) -> Unit) -> Unit) {
+internal fun WithModMenu(subject: ModSubject, draw: @Composable (List<ModMenuEntry>, run: (ModMenuEntry) -> Unit) -> Unit) {
     val owner = LocalSongMenuMods.current ?: return
     val mods by owner.manager.mods.collectAsStateWithLifecycle()
     val resources = LocalResources.current

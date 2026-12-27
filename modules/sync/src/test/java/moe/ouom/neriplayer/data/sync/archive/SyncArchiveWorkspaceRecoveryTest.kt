@@ -359,7 +359,7 @@ class SyncArchiveWorkspaceRecoveryTest {
     private fun stageDirectories(directory: File) = directory.listFiles().orEmpty()
         .filter { it.isDirectory && it.name.startsWith("sync-stage-") }
 
-    private fun fixture(name: String): ByteArray = requireNotNull(javaClass.getResourceAsStream("/sync/archive/v4-frozen/$name"))
+    private fun fixture(name: String): ByteArray = requireNotNull(javaClass.getResourceAsStream("/sync/v4-frozen/$name"))
         .use { it.readBytes() }
 
     private data class Child(val process: Process, val directory: File, val ready: File, val log: File)

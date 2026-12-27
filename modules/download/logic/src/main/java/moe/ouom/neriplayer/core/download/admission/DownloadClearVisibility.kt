@@ -78,14 +78,12 @@ class DownloadClearVisibility {
     }
 
     private val stateLock = Any()
-    private val _isClearing = MutableStateFlow(false)
-    val isClearing: StateFlow<Boolean> = _isClearing.asStateFlow()
-    private val _isTaskProgressClearing = MutableStateFlow(false)
-    val isTaskProgressClearing: StateFlow<Boolean> =
-        _isTaskProgressClearing.asStateFlow()
-    private val _isTaskPresentationCleared = MutableStateFlow(false)
-    val isTaskPresentationCleared: StateFlow<Boolean> =
-        _isTaskPresentationCleared.asStateFlow()
+    val isClearing: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+    val isTaskProgressClearing: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+    val isTaskPresentationCleared: StateFlow<Boolean>
+        field = MutableStateFlow(false)
     private val _progress = MutableStateFlow<ClearProgress?>(null)
     val progress: StateFlow<ClearProgress?> = _progress.asStateFlow()
     private var activeGeneration: Long? = null
@@ -100,16 +98,16 @@ class DownloadClearVisibility {
         synchronized(stateLock) {
             val isNewGeneration = activeGeneration != token.generation
             activeGeneration = token.generation
-            _isClearing.value = true
+            isClearing.value = true
             if (isNewGeneration || purpose == DownloadClearPurpose.FULL_LIBRARY_DELETE) {
                 activePurpose = purpose
             }
-            _isTaskProgressClearing.value =
+            isTaskProgressClearing.value =
                 activePurpose == DownloadClearPurpose.TASK_PROGRESS
             if (isNewGeneration) {
                 val normalizedAffectedItemCount = affectedItemCount.coerceAtLeast(0)
                 val normalizedTotalItemCount = totalItemCount.coerceAtLeast(0)
-                _isTaskPresentationCleared.value = false
+                isTaskPresentationCleared.value = false
                 _progress.value = ClearProgress(
                     phase = ClearPhase.PREPARING,
                     completedSteps = 0,
@@ -124,7 +122,7 @@ class DownloadClearVisibility {
     fun markFencePersisted(token: DownloadAdmissionGate.ClearToken) {
         synchronized(stateLock) {
             if (activeGeneration == token.generation) {
-                _isTaskPresentationCleared.value = true
+                isTaskPresentationCleared.value = true
                 updateProgressLocked(
                     phase = ClearPhase.CANCELLING,
                     completedSteps = 1,
@@ -137,7 +135,7 @@ class DownloadClearVisibility {
     fun restore(token: DownloadAdmissionGate.ClearToken, progress: ClearProgress) {
         synchronized(stateLock) {
             if (activeGeneration != token.generation) return
-            _isClearing.value = true
+            isClearing.value = true
             updateProgressLocked(
                 phase = progress.phase,
                 completedSteps = progress.completedSteps,
@@ -146,7 +144,7 @@ class DownloadClearVisibility {
                 completedItemCount = progress.completedItemCount,
                 totalItemCount = progress.totalItemCount
             )
-            _isTaskPresentationCleared.value =
+            isTaskPresentationCleared.value =
                 (_progress.value?.completedSteps ?: 0) > 0
         }
     }
@@ -184,9 +182,9 @@ class DownloadClearVisibility {
             if (activeGeneration == generation) {
                 activeGeneration = null
                 activePurpose = DownloadClearPurpose.TASK_PROGRESS
-                _isTaskPresentationCleared.value = false
-                _isClearing.value = false
-                _isTaskProgressClearing.value = false
+                isTaskPresentationCleared.value = false
+                isClearing.value = false
+                isTaskProgressClearing.value = false
                 _progress.value = null
             }
         }

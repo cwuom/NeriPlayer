@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.car
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
 import androidx.compose.material.icons.rounded.AccountCircle
 import androidx.compose.material.icons.rounded.Favorite
@@ -44,6 +47,8 @@ import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -55,32 +60,48 @@ import androidx.media3.common.Player
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
+import moe.ouom.neriplayer.ui.bigscreen.component.BigCover
+import moe.ouom.neriplayer.ui.bigscreen.component.BigIconButton
+import moe.ouom.neriplayer.ui.bigscreen.component.BigLine
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSurface
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSurfaceDefaults
+import moe.ouom.neriplayer.ui.bigscreen.component.BigSwap
+import moe.ouom.neriplayer.ui.bigscreen.component.BigText
+import moe.ouom.neriplayer.ui.bigscreen.home.rememberBigQuickPlay
+import moe.ouom.neriplayer.ui.bigscreen.library.BigScanButton
+import moe.ouom.neriplayer.ui.bigscreen.player.BigGlyphButton
+import moe.ouom.neriplayer.ui.bigscreen.player.BigSeekBar
+import moe.ouom.neriplayer.ui.bigscreen.player.bigRepeatLabel
+import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
+import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
+import moe.ouom.neriplayer.ui.component.common.CoverSwap
+import moe.ouom.neriplayer.ui.component.common.MorphIcon
+import moe.ouom.neriplayer.ui.screen.nowplaying.neteaseFavoriteFailureText
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberNowPlayingFavorite
-import moe.ouom.neriplayer.ui.tv.component.TvButton
-import moe.ouom.neriplayer.ui.tv.component.TvCover
-import moe.ouom.neriplayer.ui.tv.component.TvIconButton
-import moe.ouom.neriplayer.ui.tv.component.TvLine
-import moe.ouom.neriplayer.ui.tv.component.TvSurface
-import moe.ouom.neriplayer.ui.tv.component.TvSurfaceDefaults
-import moe.ouom.neriplayer.ui.tv.component.TvText
-import moe.ouom.neriplayer.ui.tv.home.rememberTvQuickPlay
-import moe.ouom.neriplayer.ui.tv.library.TvScanButton
-import moe.ouom.neriplayer.ui.tv.player.TvSeekBar
-import moe.ouom.neriplayer.ui.tv.player.tvRepeatLabel
-import moe.ouom.neriplayer.ui.tv.shell.LocalTv
-import moe.ouom.neriplayer.ui.tv.shell.TvSection
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 
 @Immutable
 internal class CarPlayerActions(val song: SongItem?, val coverUrl: String?, val view: CarView, val onToggle: (CarView) -> Unit)
 
 internal val CarPlayerBarHeight = 236.dp
 private val PlayerShape = RoundedCornerShape(24.dp)
-private val PlaySize = 80.dp
-private val SkipSize = 64.dp
-private val SideSize = 56.dp
+private val TransportGap = 10.dp
+private val PaneInset = 14.dp
+
+/** 播放器上三档按钮各有多大 */
+@Immutable
+internal class CarButtonSizes(val play: Dp, val skip: Dp, val side: Dp) {
+    /** 左边的播放器至少要这么宽，三个播放按钮才排得下。再窄的话最右边的“下一首”会被压扁 */
+    val paneWidth: Dp get() = play + skip * 2 + TransportGap * 2 + PaneInset * 2
+}
+
+internal val CarButtons = CarButtonSizes(play = 80.dp, skip = 64.dp, side = 56.dp)
+private val StartHeight = 64.dp
 
 /** 封面以外的内容要占这么高，剩下的都给封面 */
 private val PaneFixedHeight = 306.dp
@@ -91,7 +112,7 @@ private val MinCover = 84.dp
 internal fun CarPlayerPane(actions: CarPlayerActions, modifier: Modifier) = CarPlayerCard(modifier) {
     val song = actions.song ?: return@CarPlayerCard CarPlayerStart(stacked = true, Modifier.fillMaxSize().padding(16.dp))
     val play = remember { FocusRequester() }
-    BoxWithConstraints(Modifier.playFirst(play).fillMaxSize().padding(horizontal = 14.dp, vertical = 12.dp)) {
+    BoxWithConstraints(Modifier.playFirst(play).fillMaxSize().padding(horizontal = PaneInset, vertical = 12.dp)) {
         val cover = (maxHeight - PaneFixedHeight).coerceAtMost(maxWidth)
         Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
             Spacer(Modifier.weight(1f))
@@ -105,7 +126,7 @@ internal fun CarPlayerPane(actions: CarPlayerActions, modifier: Modifier) = CarP
                 }
             }
             Spacer(Modifier.weight(1f))
-            TvSeekBar(song, Modifier.fillMaxWidth(), stacked = true)
+            BigSeekBar(song, Modifier.fillMaxWidth(), stacked = true)
             CarTransport(play, Modifier.padding(top = 2.dp, bottom = 8.dp))
             CarSideButtons(actions, Modifier.fillMaxWidth())
         }
@@ -125,7 +146,7 @@ internal fun CarPlayerBar(actions: CarPlayerActions, modifier: Modifier) = CarPl
             CarViewButton(actions, CarView.Lyrics)
             CarViewButton(actions, CarView.Queue)
         }
-        TvSeekBar(song, Modifier.fillMaxWidth())
+        BigSeekBar(song, Modifier.fillMaxWidth())
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             CarShuffleButton()
             CarTransport(play, Modifier)
@@ -142,77 +163,89 @@ internal fun Modifier.playFirst(play: FocusRequester): Modifier = focusPropertie
 private val ArrowDirections = setOf(FocusDirection.Left, FocusDirection.Right, FocusDirection.Up, FocusDirection.Down)
 
 @Composable
-private fun CarPlayerCard(modifier: Modifier, content: @Composable () -> Unit) =
+internal fun CarPlayerCard(modifier: Modifier, content: @Composable () -> Unit) =
     Box(modifier.background(MaterialTheme.colorScheme.surfaceContainer, PlayerShape)) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface, content = content)
     }
 
-/** 还没有歌在放：能随机播放就给一个大按钮，点一下就有声音；什么歌都没有就直接带去登录或扫描 */
+/** 还没有歌在放：能随机播放就给一个大按钮，点一下就有声音；什么歌都没有就直接带去登录或扫描。有 [hint] 时只说这句话，行驶时不带人去设置 */
 @Composable
-private fun CarPlayerStart(stacked: Boolean, modifier: Modifier) {
-    val tv = LocalTv.current
-    val quick = rememberTvQuickPlay()
+internal fun CarPlayerStart(stacked: Boolean, modifier: Modifier, @StringRes hint: Int? = null) {
+    val screen = LocalBigScreen.current
+    val quick = rememberBigQuickPlay()
     Column(modifier, verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
         if (stacked) Icon(Icons.Rounded.MusicNote, contentDescription = null, modifier = Modifier.size(44.dp), tint = MaterialTheme.colorScheme.primary)
         Text(
-            stringResource(if (quick != null) AppR.string.tv_start_ready else AppR.string.tv_start_empty),
-            style = TvText.title, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(vertical = 14.dp)
+            stringResource(if (quick != null) AppR.string.tv_start_ready else hint ?: AppR.string.tv_start_empty),
+            style = BigText.title, textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.onSurface, modifier = Modifier.padding(vertical = 14.dp)
         )
         when {
-            quick != null -> TvButton(
-                stringResource(quick.labelRes), { tv.playShuffled(quick.songs) }, Modifier.fillMaxWidth().height(SkipSize), icon = Icons.Rounded.Shuffle
+            quick != null -> BigButton(
+                stringResource(quick.labelRes), { screen.playShuffled(quick.songs) }, Modifier.fillMaxWidth().height(StartHeight), icon = Icons.Rounded.Shuffle
             )
-            stacked -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { CarStartButtons(Modifier.fillMaxWidth().height(SkipSize)) }
-            else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { CarStartButtons(Modifier.weight(1f).height(SkipSize)) }
+            hint != null -> Unit
+            stacked -> Column(verticalArrangement = Arrangement.spacedBy(10.dp)) { CarStartButtons(Modifier.fillMaxWidth().height(StartHeight)) }
+            else -> Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { CarStartButtons(Modifier.weight(1f).height(StartHeight)) }
         }
     }
 }
 
 @Composable
 private fun CarStartButtons(modifier: Modifier) {
-    val tv = LocalTv.current
-    TvButton(stringResource(CoreCommonR.string.login_title), { tv.navigator.select(TvSection.Settings) }, modifier, icon = Icons.Rounded.AccountCircle)
-    TvScanButton("car/scan", modifier)
+    val screen = LocalBigScreen.current
+    BigButton(stringResource(CoreCommonR.string.login_title), { screen.navigator.select(BigSection.Settings) }, modifier, icon = Icons.Rounded.AccountCircle)
+    BigScanButton("car/scan", modifier)
 }
 
 /** 点封面和点歌词按钮一样 */
 @Composable
 private fun CarCover(actions: CarPlayerActions, size: Dp) {
     val label = stringResource(CoreCommonR.string.lyrics_title)
-    TvSurface(
+    val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
+    val scale = animateFloatAsState(if (playing) 1f else 0.92f, NeriMotion.smooth(), label = "car_cover")
+    BigSurface(
         onClick = { actions.onToggle(CarView.Lyrics) },
         shape = RoundedCornerShape(16.dp),
-        colors = TvSurfaceDefaults.card(),
+        colors = BigSurfaceDefaults.card(),
         focusedScale = 1.03f,
         modifier = Modifier.size(size).semantics { contentDescription = label }
-    ) { TvCover(actions.coverUrl, size, Modifier.fillMaxSize(), shape = RoundedCornerShape(16.dp)) }
+    ) {
+        CoverSwap(actions.coverUrl, Modifier.graphicsLayer {
+            scaleX = scale.value
+            scaleY = scale.value
+        }) { url -> BigCover(url, size, Modifier.size(size), shape = RoundedCornerShape(16.dp)) }
+    }
 }
 
 @Composable
-private fun CarSongText(song: SongItem, align: TextAlign) {
-    TvLine(song.displayName(), TvText.section, scrolling = true, textAlign = align)
-    TvLine(song.displayArtist(), TvText.body, alpha = 0.72f, textAlign = align)
-}
-
-@Composable
-private fun CarTransport(play: FocusRequester, modifier: Modifier) {
+private fun CarSongText(song: SongItem, align: TextAlign) = BigSwap(song, key = { it.stableKey() }) { shown ->
+    // 暂停以后字也停下，不然便宜的车机会一直在画
     val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
-    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        TvIconButton(Icons.Rounded.SkipPrevious, stringResource(CoreCommonR.string.player_previous), { PlayerManager.previous() }, size = SkipSize, colors = TvSurfaceDefaults.filled())
-        TvSurface(
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = if (align == TextAlign.Center) Alignment.CenterHorizontally else Alignment.Start) {
+        BigLine(shown.displayName(), BigText.section, scrolling = playing)
+        BigLine(shown.displayArtist(), BigText.body, alpha = 0.72f)
+    }
+}
+
+@Composable
+internal fun CarTransport(play: FocusRequester, modifier: Modifier, sizes: CarButtonSizes = CarButtons) {
+    val playing by PlayerManager.playbackControlPlayingFlow.collectAsStateWithLifecycle()
+    Row(modifier, verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(TransportGap)) {
+        BigGlyphButton(Icons.Rounded.SkipPrevious, stringResource(CoreCommonR.string.player_previous), { PlayerManager.previous() }, sizes.skip)
+        BigSurface(
             onClick = { PlayerManager.togglePlayPause() },
             shape = CircleShape,
-            colors = TvSurfaceDefaults.accent(),
+            colors = BigSurfaceDefaults.accent(),
             focusedScale = 1.06f,
-            modifier = Modifier.focusRequester(play).size(PlaySize)
+            modifier = Modifier.focusRequester(play).size(sizes.play)
         ) {
-            Icon(
-                imageVector = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                contentDescription = stringResource(if (playing) CoreCommonR.string.player_pause else CoreCommonR.string.player_play),
-                modifier = Modifier.size(44.dp)
+            MorphIcon(
+                icon = if (playing) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                size = sizes.play * 0.55f,
+                contentDescription = stringResource(if (playing) CoreCommonR.string.player_pause else CoreCommonR.string.player_play)
             )
         }
-        TvIconButton(Icons.Rounded.SkipNext, stringResource(CoreCommonR.string.player_next), { PlayerManager.next() }, size = SkipSize, colors = TvSurfaceDefaults.filled())
+        BigGlyphButton(Icons.Rounded.SkipNext, stringResource(CoreCommonR.string.player_next), { PlayerManager.next() }, sizes.skip)
     }
 }
 
@@ -225,57 +258,53 @@ private fun CarSideButtons(actions: CarPlayerActions, modifier: Modifier) = Row(
 }
 
 @Composable
-private fun CarViewButton(actions: CarPlayerActions, target: CarView) = TvIconButton(
+private fun CarViewButton(actions: CarPlayerActions, target: CarView) = BigIconButton(
     icon = if (target == CarView.Queue) Icons.AutoMirrored.Rounded.QueueMusic else Icons.Rounded.Lyrics,
     label = stringResource(if (target == CarView.Queue) CoreCommonR.string.playlist_queue else CoreCommonR.string.lyrics_title),
     onClick = { actions.onToggle(target) },
     active = actions.view == target,
-    size = SideSize
+    size = CarButtons.side
 )
 
 @Composable
-private fun CarFavoriteButton(song: SongItem?) {
-    val tv = LocalTv.current
+internal fun CarFavoriteButton(song: SongItem?, size: Dp = CarButtons.side) {
+    val screen = LocalBigScreen.current
     val playlists by PlayerManager.playlistsFlow.collectAsStateWithLifecycle()
     val ready by PlayerManager.localPlaylistsReadyFlow.collectAsStateWithLifecycle()
-    val failed = stringResource(AppR.string.tv_favorite_failed)
-    val favorite = rememberNowPlayingFavorite(song, playlists, ready, remoteActionsEnabled = !tv.offlineMode) { tv.tell(failed) }
-    TvIconButton(
+    val resources = LocalResources.current
+    val favorite = rememberNowPlayingFavorite(song, playlists, ready, remoteActionsEnabled = !screen.offlineMode) { reason ->
+        screen.tell(resources.neteaseFavoriteFailureText(reason))
+    }
+    BigGlyphButton(
         icon = if (favorite.liked) Icons.Rounded.Favorite else Icons.Rounded.FavoriteBorder,
         label = stringResource(if (favorite.liked) CoreCommonR.string.favorite_remove else CoreCommonR.string.favorite_add),
-        active = favorite.liked,
         enabled = favorite.enabled && song != null,
         onClick = { favorite.onRemoteClick?.invoke() ?: PlayerManager.toggleCurrentFavorite() },
-        size = SideSize
+        size = size
     )
 }
 
 @Composable
 private fun CarShuffleButton() {
     val shuffle by PlayerManager.shuffleModeFlow.collectAsStateWithLifecycle()
-    TvIconButton(
-        Icons.Rounded.Shuffle, stringResource(CoreCommonR.string.player_shuffle), { PlayerManager.setShuffle(!shuffle) },
-        active = shuffle, size = SideSize
-    )
+    BigGlyphButton(Icons.Rounded.Shuffle, stringResource(CoreCommonR.string.player_shuffle), { PlayerManager.setShuffle(!shuffle) }, CarButtons.side, on = shuffle)
 }
 
 @Composable
 private fun CarRepeatButton() {
     val repeat by PlayerManager.repeatModeFlow.collectAsStateWithLifecycle()
-    TvIconButton(
+    BigGlyphButton(
         icon = if (repeat == Player.REPEAT_MODE_ONE) Icons.Rounded.RepeatOne else Icons.Rounded.Repeat,
-        label = stringResource(tvRepeatLabel(repeat)),
-        active = repeat != Player.REPEAT_MODE_OFF,
+        label = stringResource(bigRepeatLabel(repeat)),
+        on = repeat != Player.REPEAT_MODE_OFF,
         onClick = { PlayerManager.cycleRepeatMode() },
-        size = SideSize
+        size = CarButtons.side
     )
 }
 
 /** 随机和循环合成一个按钮，横屏的播放器放不下五个大按钮；单曲循环最影响听歌，开着时优先显示 */
 internal enum class CarPlayMode {
     Plain, Shuffle, RepeatAll, RepeatOne;
-
-    val next: CarPlayMode get() = entries[(ordinal + 1) % entries.size]
 
     companion object {
         fun of(shuffle: Boolean, repeat: Int): CarPlayMode = when {
@@ -288,34 +317,31 @@ internal enum class CarPlayMode {
 }
 
 @Composable
-private fun CarPlayModeButton() {
-    val tv = LocalTv.current
+internal fun CarPlayModeButton(size: Dp = CarButtons.side) {
     val shuffle by PlayerManager.shuffleModeFlow.collectAsStateWithLifecycle()
     val repeat by PlayerManager.repeatModeFlow.collectAsStateWithLifecycle()
     val mode = CarPlayMode.of(shuffle, repeat)
-    val following = stringResource(mode.next.label)
-    TvIconButton(
+    BigGlyphButton(
         icon = when (mode) {
-            CarPlayMode.Plain, CarPlayMode.Shuffle -> Icons.Rounded.Shuffle
+            // 顺序播放有自己的图标，和随机一眼就能分开
+            CarPlayMode.Plain -> Icons.AutoMirrored.Rounded.PlaylistPlay
+            CarPlayMode.Shuffle -> Icons.Rounded.Shuffle
             CarPlayMode.RepeatAll -> Icons.Rounded.Repeat
             CarPlayMode.RepeatOne -> Icons.Rounded.RepeatOne
         },
         label = stringResource(mode.label),
-        active = mode != CarPlayMode.Plain,
-        onClick = {
-            stepPlayMode(shuffle, repeat, PlayerManager::setShuffle, PlayerManager::cycleRepeatMode)
-            tv.tell(following)
-        },
-        size = SideSize
+        on = mode != CarPlayMode.Plain,
+        onClick = { stepPlayMode(shuffle, repeat, PlayerManager::setShuffle, PlayerManager::cycleRepeatMode) },
+        size = size
     )
 }
 
 private val CarPlayMode.label: Int
     get() = when (this) {
-        CarPlayMode.Plain -> tvRepeatLabel(Player.REPEAT_MODE_OFF)
+        CarPlayMode.Plain -> bigRepeatLabel(Player.REPEAT_MODE_OFF)
         CarPlayMode.Shuffle -> CoreCommonR.string.player_shuffle
-        CarPlayMode.RepeatAll -> tvRepeatLabel(Player.REPEAT_MODE_ALL)
-        CarPlayMode.RepeatOne -> tvRepeatLabel(Player.REPEAT_MODE_ONE)
+        CarPlayMode.RepeatAll -> bigRepeatLabel(Player.REPEAT_MODE_ALL)
+        CarPlayMode.RepeatOne -> bigRepeatLabel(Player.REPEAT_MODE_ONE)
     }
 
 /** 循环方式只能一档一档换：关闭、全部、单曲 */

@@ -7,6 +7,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.kmp.app.SongLyrics
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
+import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.lyrics.LyricPreferences
 import moe.ouom.neriplayer.kmp.lyrics.LyricSource
@@ -22,9 +23,8 @@ class SongLyricsTest {
     }
     private val device = Device("手机") { 1_790_000_000_000L }
     private val edits = SongEditStore(device.context)
-    private val lyrics = SongLyrics(
-        LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), BiliApi(http), edits), edits
-    )
+    private val repository = LyricsRepository(device.context.database, NeteaseApi(NeteaseTransport(http)), BiliApi(http), edits)
+    private val lyrics = SongLyrics(repository, edits)
 
     @Test
     fun platformLyricsAreFetchedOnceAndRemembered() = runTest {
@@ -96,5 +96,47 @@ class SongLyricsTest {
         lyrics.save(song("1"), texts)
         val again = lyrics.load(song("1"), null)
         assertEquals(original.lines.map { listOf(it.text, it.translation, it.romanized, it.startMs) }, again.lines.map { listOf(it.text, it.translation, it.romanized, it.startMs) })
+    }
+
+    /** 网上的罗马音常常没有时间。显示时跟着原文走，编辑器里还是用户贴进去的样子 */
+    @Test
+    fun romajiWithoutTimesIsShownAndStaysAsTyped() = runTest {
+        val typed = "atama no naka\n\n seiri sareru "
+        val before = lyrics.texts(song("1"), null)
+        lyrics.save(song("1"), before.copy(romanization = typed))
+        val shown = lyrics.load(song("1"), null)
+        assertEquals(listOf("atama no naka", "seiri sareru"), shown.lines.map { it.romanized })
+        assertEquals(listOf("脑海里", null), shown.lines.map { it.translation })
+        assertEquals(listOf(1_000L, 4_500L), shown.lines.map { it.startMs })
+        val again = lyrics.texts(song("1"), null)
+        assertEquals(before.copy(romanization = typed), again)
+        lyrics.save(song("1"), again)
+        assertEquals(shown, lyrics.load(song("1"), null))
+        assertEquals(again, lyrics.texts(song("1"), null))
+        // 清空以后不再显示
+        lyrics.save(song("1"), again.copy(romanization = ""))
+        assertFalse(lyrics.load(song("1"), null).hasRomanized)
+        assertEquals("", lyrics.texts(song("1"), null).romanization)
+    }
+
+    /** 模组按时间读音译，没有时间的给配好的，配不上的不给 */
+    @Test
+    fun modsGetRomajiWithTimes() = runTest {
+        val before = lyrics.texts(song("1"), null)
+        for ((typed, given) in listOf(
+            "atama no naka\nseiri sareru" to "[00:01.00]atama no naka\n[00:04.50]seiri sareru",
+            "//\nseiri sareru" to "[00:04.50]seiri sareru", "//\n//" to "", "" to "", "[00:04.00]seiri sareru" to "[00:04.00]seiri sareru"
+        )) {
+            lyrics.save(song("1"), before.copy(romanization = typed))
+            assertEquals(before.copy(romanization = given), repository.timedTexts(song("1")), typed)
+        }
+    }
+
+    /** 电脑或安卓上只补了音译，原文仍用平台的 */
+    @Test
+    fun romajiWithoutTimesFollowsThePlatformsOriginal() = runTest {
+        edits.save(song("1"), SongEdit(romanization = "seiri sareru"))
+        assertEquals(listOf(null, "seiri sareru"), lyrics.load(song("1"), null).lines.map { it.romanized })
+        assertEquals("seiri sareru", lyrics.texts(song("1"), null).romanization)
     }
 }

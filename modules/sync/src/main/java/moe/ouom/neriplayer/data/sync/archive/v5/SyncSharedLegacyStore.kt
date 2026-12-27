@@ -30,7 +30,7 @@ internal class SyncSharedLegacy(
                 while (true) {
                     checkActive()
                     val length = readLength(input) ?: break
-                    target.add(ByteArray(length).also(input::readFully))
+                    val _ = target.add(ByteArray(length).also(input::readFully))
                 }
             }
         }

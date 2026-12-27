@@ -34,7 +34,7 @@
 
 ### YouTube
 
-- 脚本位于 `src/main/assets/youtube`
+- 解题脚本与桌面端共用，在子模块 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core/tree/main/youtube) 的 `youtube/assets`，构建时打进应用
 - `youtube/api/challenge` 管理 EJS 挑战、播放器脚本缓存、共享 JavaScriptSandbox 与本地 WebView 回退
 - `consumer-rules.pro` 保留 NewPipe 所需的 Rhino 反射入口
 - 凭据文件、键名和序列化名称须兼容已安装版本
@@ -101,7 +101,7 @@ Layers and dependencies:
 
 ### YouTube
 
-- Scripts are in `src/main/assets/youtube`
+- The solver scripts are shared with the desktop app and live in `youtube/assets` of the submodule [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core/tree/main/youtube); the build packs them into the app
 - `youtube/api/challenge` owns EJS challenges, player script caching, the shared JavaScriptSandbox, and the local WebView fallback
 - `consumer-rules.pro` keeps the Rhino reflection entry points NewPipe needs
 - Credential files, keys, and serialized names must stay compatible with installed versions

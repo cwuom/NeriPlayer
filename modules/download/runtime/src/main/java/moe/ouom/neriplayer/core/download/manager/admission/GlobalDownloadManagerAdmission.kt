@@ -13,6 +13,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.yield
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.DOWNLOAD_MANAGER_TAG as TAG
+import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.StagedPendingDownloadQueue
 import moe.ouom.neriplayer.core.download.admission.DownloadAdmissionGate
 import moe.ouom.neriplayer.core.download.catalog.PersistentDownloadedSongDeleteIntentStore
@@ -31,6 +32,7 @@ import moe.ouom.neriplayer.core.download.manager.state.DownloadCancellationState
 import moe.ouom.neriplayer.core.download.manager.state.DownloadNetworkPolicyState
 import moe.ouom.neriplayer.core.download.manager.state.DownloadStartupRecoveryState
 import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongDeleteState
+import moe.ouom.neriplayer.core.download.manager.state.PostponedArtifactRecovery
 import moe.ouom.neriplayer.core.download.policy.isWifiBoundNetworkPolicyObservationCurrent
 import moe.ouom.neriplayer.core.download.policy.nextDownloadOperationCreatedAtMs
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
@@ -207,7 +209,21 @@ internal class DownloadAdmission(
         return admitted && ranBlock
     }
 
-    fun scheduleStartupArtifactRecovery(context: Context) {
+    /** 启动时没等到的目录扫描终于发布，补上当时欠的收尾；期间换过目录或清空过下载就作废 */
+    fun schedulePostponedArtifactRecovery(context: Context, publishedRootKey: String?) {
+        val postponed = startupRecoveryState.postponedArtifactRecovery.current() ?: return
+        if (postponed.rootKey != publishedRootKey ||
+            !isDownloadAdmissionTicketCurrent(context, postponed.admissionTicket)
+        ) {
+            NPLogger.d(TAG, "启动扫描期间换过目录或清空过下载，不再补做 artifact 收尾")
+            startupRecoveryState.postponedArtifactRecovery.close()
+            return
+        }
+        NPLogger.i(TAG, "启动目录扫描已在后台发布，补做 artifact 收尾")
+        scheduleStartupArtifactRecovery(context, postponed)
+    }
+
+    fun scheduleStartupArtifactRecovery(context: Context, postponed: PostponedArtifactRecovery? = null) {
         val appContext = context.applicationContext
         if (!startupRecoveryState.startupArtifactRecovery.tryBegin()) {
             NPLogger.d(TAG, "跳过重复的启动 artifact 收尾调度")
@@ -217,7 +233,7 @@ internal class DownloadAdmission(
             try {
                 delay(STARTUP_ARTIFACT_RECOVERY_HANDOFF_DELAY_MS.milliseconds)
                 startupRecoveryState.startupRecoveryMutex.withLock {
-                    val admissionTicket = downloadAdmissionGate.openTicketOrNull()
+                    val admissionTicket = postponed?.admissionTicket ?: downloadAdmissionGate.openTicketOrNull()
                     if (
                         admissionTicket == null ||
                             isDownloadClearFenceActive(appContext) ||
@@ -240,11 +256,11 @@ internal class DownloadAdmission(
                                     !isDownloadAdmissionTicketCurrent(
                                         appContext,
                                         admissionTicket
-                                    )
+                                    ) || !claimPostponedRecovery(appContext, postponed)
                                 ) {
                                     NPLogger.d(
                                         TAG,
-                                        "下载清空栅栏在启动恢复取租约后生效，保留 artifact 凭据"
+                                        "启动恢复取租约后发现下载已清空、目录已更换或已经补做过，保留 artifact 凭据"
                                     )
                                 } else {
                                     port.recoverPendingAudioWritesFromRoot(
@@ -252,10 +268,12 @@ internal class DownloadAdmission(
                                         admissionTicket = admissionTicket
                                     )
                                     yield()
-                                    port.recoverUnfinalizedPublishedAudioFromRoot(
-                                        context = appContext,
-                                        admissionTicket = admissionTicket
-                                    )
+                                    if (isPostponedRootCurrent(appContext, postponed)) {
+                                        port.recoverUnfinalizedPublishedAudioFromRoot(
+                                            context = appContext,
+                                            admissionTicket = admissionTicket
+                                        )
+                                    }
                                 }
                             } finally {
                                 directoryMutationLease.close()
@@ -276,6 +294,13 @@ internal class DownloadAdmission(
             }
         }
     }
+
+    private suspend fun claimPostponedRecovery(context: Context, postponed: PostponedArtifactRecovery?): Boolean =
+        postponed == null || isPostponedRootCurrent(context, postponed) &&
+            startupRecoveryState.postponedArtifactRecovery.claim(postponed)
+
+    private suspend fun isPostponedRootCurrent(context: Context, postponed: PostponedArtifactRecovery?): Boolean =
+        postponed == null || postponed.rootKey == ManagedDownloadStorage.currentSnapshotRootKey(context)
 
     fun isWifiBoundNetworkPolicyStillRequired(
         context: Context,

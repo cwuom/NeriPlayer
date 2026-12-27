@@ -254,7 +254,7 @@ A failure at any step means "this mod has no answer". The player asks the next s
 ## 5. What protects mods from updates
 
 - Public names are listed in [`api-level-1.txt`](../../modules/mod/src/test/resources/api-level-1.txt). `ModApiSurfaceTest` compares the list with what the engine actually offers and fails if any name is missing.
-- [`docs/mod/examples`](../mod/examples) and all bundled mods run on the real engine in the tests of `:mod`. The tests compile the same C code for the computer. They do not simulate it.
+- [The example mods](https://github.com/cwuom/NeriPlayer-Core/tree/main/mod/examples) and all bundled mods run on the real engine in the tests of `:mod`. The tests compile the same C code for the computer. They do not simulate it.
 - A change in behaviour needs API level 2. `@neri` in the manifest decides which level a mod gets.
 
 ## 6. Measured cost

@@ -736,7 +736,7 @@ class ModExamplesTest {
 
     private companion object {
         val documentation = File(System.getProperty("neri.mod.docs"))
-        val examples = File(documentation, "examples")
+        val examples = File(System.getProperty("neri.mod.examples"))
 
         fun example(name: String): String = File(examples, name).readText()
 

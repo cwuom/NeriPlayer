@@ -177,11 +177,11 @@ struct FinishStep: View {
         Button { edit(step) } label: {
             VStack(alignment: .leading, spacing: 8) {
                 Image(systemName: symbol).font(.body.weight(.semibold)).foregroundStyle(.tint).frame(width: 34, height: 34).background(.tint.opacity(0.13), in: .circle)
-                Text(title).font(.caption).foregroundStyle(.secondary)
-                value.font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary)
+                // 有的语言这几个字很长。占两行，下面的几个选择仍然对齐
+                Text(title).font(.caption).foregroundStyle(.secondary).lineLimit(2).minimumScaleFactor(0.85).multilineTextAlignment(.leading)
+                Spacer(minLength: 0)
+                value.font(.subheadline.weight(.semibold)).foregroundStyle(Color.primary).lineLimit(1).minimumScaleFactor(0.7)
             }
-            .lineLimit(1)
-            .minimumScaleFactor(0.7)
             .padding(13)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 20, style: .continuous))

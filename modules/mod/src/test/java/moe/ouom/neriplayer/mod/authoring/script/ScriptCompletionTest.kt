@@ -206,7 +206,7 @@ class ScriptCompletionTest {
 
     @Test
     fun objectsMatchTheTypeDeclarations() {
-        val types = File(System.getProperty("neri.mod.docs"), "neri-mod.d.ts").readText()
+        val types = File(System.getProperty("neri.mod.assets"), "neri-mod.d.ts").readText()
         val names = listOf(
             "Song", "SongInput", "PlaylistInput", "Stream", "Lyrics", "LoginField", "Source", "PlayerState", "RequestOptions", "Response",
             "Background", "Effect", "ScheduledLook", "MenuItem", "Dialog", "DialogItem", "Theme", "Queue", "CurrentLyrics", "LibraryPlaylist", "Finished",

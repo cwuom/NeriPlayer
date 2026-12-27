@@ -89,7 +89,8 @@ abstract class DisplaySettingsSection protected constructor() {
         type = SettingValueType.String,
         defaultString = "",
         order = 41,
-        ui = SettingUiType.Custom
+        ui = SettingUiType.Custom,
+        access = SettingAccessMode.Wrapped
     )
     val nowPlayingToolbarItems = autoSetting(
         titleRes = CoreCommonR.string.settings_toolbar_items,
@@ -97,7 +98,7 @@ abstract class DisplaySettingsSection protected constructor() {
     )
 
     // 歌词图片的样式在制作图片时调整，设置页里没有入口
-    @AutoSetting(key = "lyric_card_style", type = SettingValueType.String, defaultString = "", order = 43)
+    @AutoSetting(key = "lyric_card_style", type = SettingValueType.String, defaultString = "", order = 43, access = SettingAccessMode.Wrapped)
     val lyricCardStyle = autoSetting()
 
     @AutoSetting(order = 42)

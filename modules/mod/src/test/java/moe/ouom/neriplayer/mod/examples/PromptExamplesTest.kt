@@ -31,7 +31,7 @@ class PromptExamplesTest {
 
     private fun example(run: suspend CoroutineScope.(ModTestHarness) -> Unit) = runBlocking {
         ModTestHarness(folder.root).use { harness ->
-            harness.install(File(System.getProperty("neri.mod.docs"), "examples/add-with-undo.js").readText())
+            harness.install(File(System.getProperty("neri.mod.examples"), "add-with-undo.js").readText())
             run(harness)
             assertTrue(harness.manager.logs.of(id).none { it.level == 'e' || it.level == 'w' })
         }

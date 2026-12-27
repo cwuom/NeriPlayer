@@ -47,6 +47,7 @@ struct PhoneLoginView: View {
                         }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)
+                        .oneLine()
                         .disabled(isBusy || wait > 0 || number.trimmed.isEmpty)
                             .confirmationDialog("确认发送验证码？", isPresented: $asksToSend, titleVisibility: .visible) {
                                 Button("发送验证码", action: sendCode)

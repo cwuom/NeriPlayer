@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.di
 
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.data.local.storage.source.lyricsCacheDirectory
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.local.playlist.MovedLocalSongsNotice
 import moe.ouom.neriplayer.data.local.playlist.NeteaseLibraryCopies
@@ -566,7 +567,10 @@ object AppContainer {
     }
 
     private val commentCache = CommentMemoryCache()
-    private val neteaseComments = NeteaseCommentRepository(commentCache) { neteaseClient }
+    private val neteaseComments = NeteaseCommentRepository(
+        commentCache,
+        episodeProgramId = { neteasePodcastRepo.programIdOf(it.resourceId, it.resourceTitle.orEmpty(), it.podcastName.orEmpty()) }
+    ) { neteaseClient }
     private val biliComments = BiliCommentRepository(commentCache) { biliClient }
     private val modComments by lazy { ModCommentRepository(mods.sources.comments) }
 
@@ -671,6 +675,9 @@ object AppContainer {
             amllTtmlClient = amllTtmlClient,
             youtubeMusicClient = youtubeMusicClient
         )
+    }
+    internal val libraryLyrics by lazy {
+        createLibraryLyrics(lyricsCacheDirectory(application), neteasePlaylistCacheRepo, qqMusicSearchApi)
     }
     val lanListenTogether by lazy { moe.ouom.neriplayer.core.di.lan.AppLanModule.create() }
     val listenTogetherApi by lazy { ListenTogetherApi(sharedOkHttpClient) }

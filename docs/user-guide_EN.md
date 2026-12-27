@@ -121,13 +121,17 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 ### 🗂️ Library and local management
 
-- **Add to NetEase playlists**: while playing from a NetEase Cloud Music source, open the top-right three-dot menu, choose “Add to NetEase playlist”, and pick one of your playlists.
+- **Add to NetEase playlists**: while playing a NetEase song, open the top-right three-dot menu, choose “Add to NetEase playlist”, and pick one of your playlists.
   - Requires sign-in and a network connection.
-  - The entry is hidden when playback falls back to Bilibili or local audio.
+  - It also works when the song falls back to Bilibili or local audio, and for songs downloaded from NetEase.
 - **Category browsing**: local, favorites, NetEase Cloud Music, YouTube Music, and Bilibili entries. YouTube Music can be disabled entirely, and Bilibili music can be hidden from the home page alone.
 - **NetEase podcasts**: they have their own tab in the library. **Subscribed** lists what the signed-in account follows and marks how many episodes are new. **Discover** lets you browse by category and search podcasts and episodes without signing in. Episodes play, download and go into playlists like any other song, and subscribing or unsubscribing also changes the NetEase account. Which updates you have already seen is kept on this device only.
 - **Home discovery**: the domestic home shows charts, daily picks, radar playlists, and NetEase podcasts. Parts you do not want can be turned off under **Home and library**. To choose which types of YouTube Music recommendations appear on the international home, open **Home and library → Your recommendations** and toggle tracks, playlists, albums, or artists. Each home keeps its own layout.
 - **Search**: per-platform search, with paging on NetEase Cloud Music, Bilibili, and YouTube Music.
+- **Find songs by lyrics**: type a line of lyrics into the search field under Library → Local → Playlists. Each result shows the matching line and the playlist it is in; tap one to play from there. Two Chinese characters or four letters are enough. Simplified and Traditional Chinese and letter case are treated as the same, and translations are searched too.
+  - Lyrics already on the device come first: the lyrics cache left by NetEase songs you have played, and lyrics saved with a song (matched or edited by you). Local playlists, favorite playlists, downloads, play history, and cached NetEase playlists are covered.
+  - When nothing on the device matches, the line is sent to NetEase Cloud Music, then to QQ Music if no certain match was found, and the song names they return are looked up in your playlists. Results whose lyrics could not be compared say so. When there are already results, or the words were typed in the artist, album, or folder view, this only happens after you tap “Look this lyric up online”. Fewer than four Chinese characters or eight letters are never sent, and nothing is sent in offline mode or with “Local music only” on.
+  - Lyrics inside audio file tags, and lyrics that exist only on YouTube Music, Bilibili, or a music server, are not searched on the device. Those songs can still be found by the name the online lookup returns.
 - **Link recognition**: paste a share text with a title or short link to resolve NetEase Cloud Music, Bilibili, and YouTube Music content.
 - **Import and batch artwork**: share import and folder scanning, plus one-tap batch matching and embedding of lyrics and artwork for local songs.
 - **Batch song completion**: an entry at the top of every playlist recognizes songs from Bilibili video titles and fills in the title, artist, cover, lyrics, and translation. It can also listen to the vocals to pick the matching lyrics and generate word timing. Every result can be checked before saving, and the original title and cover can be restored. Titles and covers saved for songs in platform playlists stay on the device and are not synced. While matching runs, songs are already sorted into ready, to check and the rest, and the number of songs handled at once can be changed.
@@ -163,8 +167,13 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Fluid background**: a cover-colored `RuntimeShader` background on the player page that reacts to audio (Android 13+).
 - **Desktop and car**: three widget sizes with standard and fully transparent variants; the mini player uses sharp artwork and bottom playback controls. Launcher shortcuts and Bluetooth car metadata are supported.
 - **Large screens**: tablet landscape pins a full lyrics column; phone landscape switches between cover and lyrics. On a half-folded foldable, the cover stays above the hinge with the title and controls right below it.
-- **TVs and TV boxes**: on Android TV, Google TV, and projectors the app switches to a separate TV interface, and the arrow, OK, and Back buttons reach everything. The app opens with the focus on the play button, so one press starts the music. Left and Right switch the pages at the top, and the common options are under Settings. Hold OK or press Menu for more actions on a song; the play, pause, skip, and fast-forward buttons control playback directly. To sign in to NetEase Cloud Music or Bilibili, scan the code on the TV with your phone
+- **TVs and TV boxes**: on Android TV, Google TV, and projectors the app switches to a separate TV interface, and the arrow, OK, and Back buttons reach everything. The app opens with the focus on the play button, so one press starts the music. Left and Right switch the pages at the top, and the common options are under Settings. Hold OK or press Menu for more actions on a song; the play, pause, skip, and fast-forward buttons control playback directly. To sign in to NetEase Cloud Music or Bilibili, scan the code on the TV with your phone. GitHub and WebDAV sync are under Settings too; for long entries such as a token or a server address, choose "Fill in on your phone", scan the code, and type there while both devices are on the same network. Moving and selecting with the remote plays a short key sound, which you can switch off under Settings → Interface
 - **Android head units**: cars get their own interface. The player always stays in view, buttons and text are larger, and one tap skips a song, opens the lyrics, or changes the list. Arrow keys and knobs work as well
+- **Driving mode**: tap the small car at the right end of the tab bar in the car interface. It keeps a player with large buttons and lists that start with one tap, and you can say the song you want if the unit has speech recognition. Lyrics, settings, sign-in, and typing are put away; tap Exit after parking to get the full interface back. The app opens the way you left it. Cars that run Android themselves turn it on while moving. Most aftermarket units do not tell apps whether the car is moving, so tap it yourself there
+
+  ![Driving mode on a wide and an upright screen](images/car-driving-mode.webp)
+
+- **Mods on the TV and in the car**: install and manage them under Settings → Mods, LX Music source scripts included. Choose "Send from your phone", scan the code, then pick a file or paste a link on the phone while both devices are on the same network. You can also type a link or pick a file on the device itself. The permissions are listed for you to confirm, as on the phone. To edit a mod or write your own, use the phone and send the finished file over. Buttons that mods put on Home and Explore appear in a row on Home and Search, and the pages they put in Library each get a section there
 - **Changing the interface**: the app picks the phone, TV, or car interface by itself. If it guesses wrong, or you want every option of the phone interface, change it under Settings → Theme and display → Interface. On a TV or in the car it is under Settings → Interface
 - **Auto-hide mini player on scroll**: enable “Auto-hide mini player on scroll” under Settings → Theme and display → Display (off by default). When enabled, scrolling down hides the bottom playback card, and scrolling up, switching pages, or jumping back to the top shows it again.
 - The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → Theme and display. If this option appears on a car display, leave it off to keep vehicle controls accessible.
@@ -198,8 +207,9 @@ See [Using mods](#using-mods) for how to use them and what to look out for.
 
 - **Offline mode**: detects network state and uses only local files and cache when offline.
 - **Safe mode**: after a JVM / Native crash or system ANR, enter safe mode to export logs.
-- **Developer mode**: tap the version number 7 times to enable debug probes and the log viewer.
+- **Developer mode**: tap the version number 7 times to enable debug probes and the log viewer. It can also show the TV and car interfaces on a phone.
 - **In-app updates**: check manually anytime in Settings → About → App updates and choose the Release, Nightly, or CI channel. Automatic checks are off by default; turn them on during setup or on that page. They apply to Release only. Delta packages are preferred, every package is verified with SHA-256 before installing, and a failed patch falls back to the full APK.
+- **When GitHub can't be reached**: the app first tries GitHub's other download address. If that fails too, it asks whether to turn on a GitHub proxy. The proxy is off by default. Once it is on, downloads may go through it or straight to GitHub, whichever works. It is only used for app updates and for the files that karaoke and word timing need, and is run by third parties who can see your IP address and the files you download. If one of those downloads fails because GitHub can't be reached, a button to turn on the proxy appears below the error. You can switch it on or off on the App updates page, or enter your own proxy address (https, the kind that goes in front of a GitHub link). On a TV, both are under Settings → About. No connection and a wrong device clock are reported separately, because a proxy cannot fix them.
   If installation stops, tap **Retry** to try opening the verified APK in the system installer. If that fails, open the release page and download the APK for your device’s architecture.
 
 ---
@@ -303,7 +313,7 @@ They come with the app. LX Music sources and Festivals are on by default, the ot
 
 **Installing a mod someone else wrote**
 
-1. Choose From a file or From a link.
+1. Choose From a file or From a link. On a TV or in the car you can scan a code and send it from your phone.
 2. The sheet lists every permission it asks for, every website it can reach and, for a ZIP, the files inside. Go through them and turn off what you do not want to give.
 3. Tap Install. You can change permissions, disable or uninstall the mod on its page at any time. Uninstalling also deletes its saved data, settings and sign-in. Songs from it stay in your playlists but can no longer play.
 
@@ -477,6 +487,7 @@ For the full protocol, event model, and deployment details, see [np-submodule/Ne
 - Choosing NetEase only or Local and NetEase lets the app read your signed-in NetEase account's favorite songs and send song changes to that account.
 - NetEase playlist sync is off by default. When enabled, it sends the playlist ID and your decision to add or remove it to the signed-in NetEase account. Configuration exports exclude this switch.
 - Audio cache, downloaded files, cookies, and playback tokens are never uploaded to the developer.
+- When a lyrics search in the library finds nothing on the device, the typed text is sent to NetEase Cloud Music and QQ Music without your account. Nothing is sent in offline mode or with “Local music only” on.
 - Playback history and stats are not sent to third-party platforms by default. Only after you enable listening history sync in Settings → Accounts are song / video IDs, listening time, and playback progress sent to NetEase Cloud Music or Bilibili under your account. NetEase also gets a playback device named after this phone (its device name in system settings, or the maker and model), whose ID is derived from the login and that name, not from hardware identifiers.
 - Configuration exports exclude login state by default; including it exports auth and sync credentials, so set a password and keep it private.
 - Android system cloud backup and device transfer are disabled by default.

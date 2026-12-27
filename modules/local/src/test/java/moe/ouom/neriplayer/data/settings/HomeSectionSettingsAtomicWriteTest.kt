@@ -76,7 +76,7 @@ class HomeSectionSettingsAtomicWriteTest {
 
             val reopened = SettingsRepository(context)
             assertEquals(
-                InternationalHomeLayout(listOf(ids.FEED, ids.SPOTLIGHT, ids.CONTINUE), setOf(ids.FEED, ids.SPOTLIGHT)),
+                InternationalHomeLayout(listOf(ids.SPOTLIGHT, ids.CONTINUE, ids.FEED), setOf(ids.FEED, ids.SPOTLIGHT)),
                 reopened.internationalHomeLayoutFlow.first()
             )
             assertFalse(reopened.homeCardContinueFlow.first())

@@ -325,3 +325,8 @@ test('标签配置的额外属性不能改变同步目标仓库', async () => {
   }, [{ name: 'P1', color: 'b60205', description: 'high', owner: 'other', repo: 'other' }]);
   assert.deepEqual(writes, [{ owner: 'o', repo: 'r', name: 'P1', color: 'b60205', description: 'high' }]);
 });
+
+test('机器人开的 Issue 不参与分诊', async () => {
+  const issue = { number: 12, title: 'Dependency Dashboard', user: { login: 'renovate[bot]', type: 'Bot' } };
+  assert.deepEqual(await applyIssueLabels({ context: { payload: { action: 'opened', issue } }, github: {}, core: {} }), []);
+});

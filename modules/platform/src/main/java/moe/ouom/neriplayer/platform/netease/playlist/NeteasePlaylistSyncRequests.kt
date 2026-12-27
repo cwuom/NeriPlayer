@@ -380,11 +380,13 @@ private fun retryNeteaseSessionRequest(
     }.getOrNull()
 }
 
+/** [exactIds] 为 true 时只有编号相同才算已存在，否则歌名、歌手和时长都相同的另一个版本也算 */
 internal fun buildNeteasePlaylistSyncPlan(
     client: NeteaseClient,
     targetPlaylistId: Long,
     totalSongs: Int,
     validatedSummary: NeteaseCandidateValidationResult,
+    exactIds: Boolean = false,
     allSyncedMessage: () -> String?
 ): NeteaseRemotePlaylistSyncPlan {
     val targetSnapshot = fetchNeteasePlaylistTrackSnapshot(client, targetPlaylistId)
@@ -404,7 +406,7 @@ internal fun buildNeteasePlaylistSyncPlan(
     var skippedExisting = validatedSummary.skippedExisting
     val pendingCandidates = ArrayList<NeteaseResolvedCandidate>(validatedSummary.candidates.size)
     validatedSummary.candidates.forEach { candidate ->
-        val fingerprint = candidate.song.toNeteaseFingerprint()
+        val fingerprint = if (exactIds) null else candidate.song.toNeteaseFingerprint()
         if (candidate.neteaseId in targetSnapshot.trackIds ||
             (fingerprint != null && fingerprint in targetSnapshot.fingerprints)
         ) {

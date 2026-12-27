@@ -112,6 +112,8 @@ internal class AndroidSyncLocalDataStore(
         throw error
     }
     override fun mutationVersion(): Long = storage.getSyncMutationVersion()
+    override suspend fun isPlaybackCurrent(dataset: SyncDataset): Boolean =
+        dataset.capturedPlaybackRevision?.let { playbackStatsRepo.checkCapturedRevision(it) } == true
     override suspend fun snapshot(): SyncDataset {
         SyncCoverUrlProjection.prepare()
         val captureStarted = System.nanoTime()

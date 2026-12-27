@@ -35,6 +35,16 @@ class SyncFeedbackLocaleTest {
     }
 
     @Test
+    fun `a device that still misses the merged data is told so before a rename decision`() {
+        val rename = SyncConflict(ConflictType.PLAYLIST_RENAMED_BOTH_SIDES, 4, "A", "A / B",
+            ConflictResolution.MANUAL_REQUIRED, "B")
+        val result = SyncResult(true, "pending", conflicts = listOf(rename), messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING)
+        val expected = feedbackText(CoreCommonR.string.sync_local_changes_pending)
+        assertEquals(expected, syncResultText(result, webDav = false))
+        assertEquals(expected, syncResultText(result, webDav = true))
+    }
+
+    @Test
     fun `a capacity failure explains itself instead of showing the internal error`() {
         assertEquals(feedbackText(CoreCommonR.string.sync_capacity_exceeded),
             syncFailureText(SyncArchiveCapacityException("internal"), CoreCommonR.string.github_sync_failed_message))
