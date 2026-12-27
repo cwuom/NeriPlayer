@@ -222,8 +222,7 @@ struct NowPlayingView: View {
     }
 
     private func cover(_ width: CGFloat) -> some View {
-        CoverPager(size: width) { pane = .lyrics } zoom: { zoom() }
-            .matchedGeometryEffect(id: "cover", in: shared)
+        FlyingCover(size: width, space: shared) { CoverPager(size: width) { pane = .lyrics } zoom: { zoom() } }
             // 暂停时缩小，播放时弹回来
             .scaleEffect(app.player.isPlaying ? 1 : 0.88)
             .shadow(color: .black.opacity(app.player.isPlaying ? 0.32 : 0.18), radius: app.player.isPlaying ? 26 : 12, y: app.player.isPlaying ? 14 : 6)
@@ -241,9 +240,7 @@ struct NowPlayingView: View {
 
     private var compactHeader: some View {
         HStack(spacing: 12) {
-            ArtworkView(size: 52, cornerRadius: 8)
-                .matchedGeometryEffect(id: "cover", in: shared)
-                .onTapGesture { pane = .cover }
+            FlyingCover(size: 52, space: shared) { ArtworkView(size: 52, cornerRadius: 8) }.onTapGesture { pane = .cover }
             titles(titleFont: .headline, artistFont: .subheadline)
             Spacer(minLength: 0)
             FavoriteButton().claimsTouches()
@@ -340,6 +337,20 @@ struct NowPlayingView: View {
         .animation(Motion.snappy, value: pane)
         .accessibilityLabel(Text(label))
         .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+}
+
+/// 大封面和歌词页上的小封面，切换时一边飞一边缩放成对方的大小。
+/// 封面里面是按固定大小排的，只配对位置的话，大的那张会原样滑出屏幕
+private struct FlyingCover<Cover: View>: View {
+    let size: CGFloat
+    let space: Namespace.ID
+    @ViewBuilder let cover: Cover
+
+    var body: some View {
+        GeometryReader { proxy in cover.scaleEffect(max(0.01, proxy.size.width / max(1, size)), anchor: .topLeading) }
+            .matchedGeometryEffect(id: "cover", in: space)
+            .frame(width: size, height: size)
     }
 }
 
