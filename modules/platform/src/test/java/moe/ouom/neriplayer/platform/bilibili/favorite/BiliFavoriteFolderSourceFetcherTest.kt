@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.platform.bilibili.favorite
 
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId
@@ -13,7 +12,6 @@ import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliPagedItems
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
-import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -89,7 +87,9 @@ class BiliFavoriteFolderSourceFetcherTest {
         assertEquals(listOf(12L, 13L), updated.unavailableSongs.map { it.id })
         assertTrue(updated.complete)
         // 占位的歌要和之前同步进来的那首认作同一首
-        assertEquals(song(12L).stableKey(), updated.unavailableSongs.first().stableKey())
+        val synced = FakeBiliGateway(folder(listOf(video(12L)))).fetch().updated().songs.single()
+        val hidden = updated.unavailableSongs.first()
+        assertEquals(synced.channelId to synced.audioId, hidden.channelId to hidden.audioId)
     }
 
     @Test
@@ -265,16 +265,6 @@ class BiliFavoriteFolderSourceFetcherTest {
         pubdate = null,
         play = null
     )
-
-    private fun song(id: Long) = BiliVideoItem(
-        id = id,
-        bvid = "BV$id",
-        title = "Song $id",
-        uploader = "UP",
-        uploaderMid = 9L,
-        coverUrl = "https://example.com/$id.jpg",
-        durationSec = 180
-    ).toCanonicalBiliSongItem()
 
     private class FakeBiliGateway(
         var folder: FavResourcePage,
