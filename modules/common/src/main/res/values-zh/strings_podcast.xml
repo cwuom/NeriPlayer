@@ -7,6 +7,7 @@
     <string name="podcast_search_hint">搜索播客和单集</string>
     <string name="podcast_search_empty">没有找到相关的播客或单集</string>
     <string name="podcast_all_categories">全部</string>
+    <string name="podcast_categories">播客分区</string>
     <string name="podcast_recommended">推荐播客</string>
     <string name="podcast_hot">热门播客</string>
     <string name="podcast_shows">播客</string>

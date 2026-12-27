@@ -30,6 +30,9 @@ internal data class NeteaseFavoriteChanges(
         removeRemote = removeRemote - skipped.removeRemote
     )
 
+    /** [ids] 的收藏只看本机：不往网易云加，在网易云取消了也不动本机 */
+    fun keptOnThisDevice(ids: Set<Long>) = copy(addRemote = addRemote - ids, removeLocal = removeLocal - ids)
+
     val requestedIds: Set<Long>
         get() = addLocal + addRemote + removeRemote
 

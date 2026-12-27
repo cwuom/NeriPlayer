@@ -31,6 +31,11 @@ class ModHomeSectionsTest {
         val saved = "bilibili,radar,continue"
         assertEquals(parseHomeSectionOrder(saved, defaults), parseHomeOrderWithMods(saved, defaults))
         assertEquals(defaults, parseHomeOrderWithMods(null, defaults))
+        assertEquals(
+            "a section added later does not push a mod section around",
+            listOf(daily, "continue", "radar", "trending", "podcast", "recommended", charts, "bilibili"),
+            parseHomeOrderWithMods("$daily,radar,trending,recommended,$charts,bilibili", defaults)
+        )
         assertEquals(defaults, homeOrderWithMods(parseHomeOrderWithMods("$daily,gone", defaults), emptyList()))
     }
 

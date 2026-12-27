@@ -610,7 +610,7 @@ object AutoSettingsSchema {
         @AutoSetting(
             key = "home_major_order",
             type = SettingValueType.String,
-            defaultString = "continue,radar,trending,recommended,podcast,bilibili",
+            defaultString = "continue,radar,trending,podcast,recommended,bilibili",
             order = 71,
             ui = SettingUiType.Custom,
             access = SettingAccessMode.Wrapped
@@ -698,7 +698,7 @@ object AutoSettingsSchema {
         @AutoSetting(
             key = "home_podcast_order",
             type = SettingValueType.String,
-            defaultString = "podcast_recommended,podcast_hot",
+            defaultString = "podcast_categories,podcast_recommended,podcast_hot",
             order = 82,
             ui = SettingUiType.Custom,
             access = SettingAccessMode.Wrapped

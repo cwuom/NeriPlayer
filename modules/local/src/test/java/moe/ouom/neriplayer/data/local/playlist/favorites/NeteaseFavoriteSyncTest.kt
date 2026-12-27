@@ -14,9 +14,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
+import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
@@ -873,6 +875,51 @@ class NeteaseFavoriteSyncTest {
         assertTrue(addRequests.isEmpty())
     }
 
+    @Test
+    fun `podcast episodes stay on this device`() = runBlocking {
+        songs.value = favorites(listOf(song(1L), episode(2L), downloadedEpisode(3L)))
+        val sync = sync()
+
+        assertEquals(NeteaseFavoriteSyncResult.Synced(), sync.refresh())
+
+        assertEquals(listOf(listOf(1L)), addRequests)
+        assertEquals(setOf(1L), remote)
+        assertEquals(setOf(1L), shared)
+        assertEquals(setOf(1L, 2L, 3L), localIds())
+    }
+
+    @Test
+    fun `an episode sent by an older version is only removed from NetEase together with its heart here`() = runBlocking {
+        songs.value = favorites(listOf(episode(2L), episode(3L)))
+        remote += 2L
+        // 3 以前也发过，后来在网易云取消了
+        shared = setOf(2L, 3L)
+        val sync = sync()
+
+        sync.refresh()
+        assertEquals(setOf(2L, 3L), localIds())
+        assertEquals(setOf(2L), remote)
+        assertEquals(emptyList<List<Long>>(), addRequests)
+        assertEquals(emptyList<Long>(), unlikeRequests)
+
+        songs.value = favorites(emptyList())
+        sync.refresh()
+        assertEquals(listOf(2L), unlikeRequests)
+        assertEquals(emptySet<Long>(), remote)
+        assertEquals(emptySet<Long>(), localIds())
+    }
+
+    @Test
+    fun `an episode is never sent as a tapped song`() = runBlocking {
+        songs.value = favorites(emptyList())
+
+        assertTrue(sync(FavoriteTarget.NETEASE).setLiked(episode(2L), like = true, expectedAccount = account) is NeteaseFavoriteWriteResult.Failed)
+
+        assertEquals(emptySet<Long>(), remote)
+        assertEquals(null, FavoritesPlaylist.originalNeteaseSongId(downloadedEpisode(3L)))
+        assertEquals(1L, FavoritesPlaylist.originalNeteaseSongId(song(1L)))
+    }
+
     private fun rejectSongs(vararg rejected: Long) {
         add = { ids ->
             val failed = ids.filter { it in rejected }.toSet()
@@ -977,6 +1024,14 @@ class NeteaseFavoriteSyncTest {
 
     private fun favorites(items: List<SongItem>) = listOf(
         LocalPlaylist(id = FavoritesPlaylist.SYSTEM_ID, name = "我喜欢的音乐", songs = items.toMutableList())
+    )
+
+    private fun episode(id: Long) = song(id).copy(artist = "Night Harbour", album = "NeteaseNight Harbour")
+
+    private fun downloadedEpisode(id: Long) = episode(id).copy(
+        id = 900L + id, album = "Night Harbour", channelId = "local", audioId = null,
+        mediaUri = "/music/$id.mp3", localFilePath = "/music/$id.mp3",
+        sourceStableKey = SongIdentity(id, "netease", null).stableKey()
     )
 
     private fun song(id: Long) = SongItem(

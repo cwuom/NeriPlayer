@@ -25,6 +25,7 @@ package moe.ouom.neriplayer.platform.netease.api.client
 
 import androidx.annotation.VisibleForTesting
 import moe.ouom.neriplayer.platform.netease.api.crypto.NeteaseCrypto
+import moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread
 import moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode
 import moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaArtistInfo
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteasePlaylistAddTracksParams
@@ -1227,12 +1228,14 @@ class NeteaseClient internal constructor(
     }
 
     // 最新排序必须使用上一页的游标，不能用 offset 替代时间边界
+    // 播客的评论接口相同，[thread] 决定前面的编号是歌曲、节目还是播客的
     suspend fun getSongCommentsCancellable(
         songId: Long,
         page: Int = 1,
         pageSize: Int = 20,
         sortType: Int = 2,
         cursor: String? = null,
+        thread: NeteaseCommentThread = NeteaseCommentThread.SONG,
     ): String {
         require(songId > 0L) { "songId 必须为正数" }
         require(page > 0 && pageSize in 1..100)
@@ -1247,7 +1250,7 @@ class NeteaseClient internal constructor(
         return requestCancellable(
             url = "https://music.163.com/api/v2/resource/comments",
             params = mapOf(
-                "threadId" to "R_SO_4_$songId",
+                "threadId" to thread.prefix + songId,
                 "pageNo" to page,
                 "pageSize" to pageSize,
                 "sortType" to sortType,
@@ -1258,7 +1261,12 @@ class NeteaseClient internal constructor(
         )
     }
 
-    suspend fun setSongCommentLiked(songId: Long, commentId: String, liked: Boolean): String {
+    suspend fun setSongCommentLiked(
+        songId: Long,
+        commentId: String,
+        liked: Boolean,
+        thread: NeteaseCommentThread = NeteaseCommentThread.SONG
+    ): String {
         require(songId > 0L && (commentId.toLongOrNull() ?: 0L) > 0L)
         val session = sessionStore.currentSession()
         if (!session.hasLogin()) return "{\"code\":301}"
@@ -1272,7 +1280,7 @@ class NeteaseClient internal constructor(
         return requestCancellable(
             url = "https://music.163.com/weapi/v1/comment/$action",
             params = mapOf(
-                "threadId" to "R_SO_4_$songId",
+                "threadId" to thread.prefix + songId,
                 "commentId" to commentId,
                 "like" to liked,
                 "checkToken" to checkToken,
@@ -1287,14 +1295,15 @@ class NeteaseClient internal constructor(
         songId: Long,
         rootId: String,
         pageSize: Int,
-        cursor: String?
+        cursor: String?,
+        thread: NeteaseCommentThread = NeteaseCommentThread.SONG
     ): String {
         require(songId > 0L && (rootId.toLongOrNull() ?: 0L) > 0L)
         require(pageSize in 1..100)
         return requestCancellable(
             url = "https://music.163.com/weapi/resource/comment/floor/get",
             params = mapOf(
-                "threadId" to "R_SO_4_$songId",
+                "threadId" to thread.prefix + songId,
                 "parentCommentId" to rootId,
                 "limit" to pageSize,
                 "time" to (cursor ?: "-1")
@@ -1302,7 +1311,12 @@ class NeteaseClient internal constructor(
         )
     }
 
-    suspend fun sendSongComment(songId: Long, content: String, replyToId: String? = null): String {
+    suspend fun sendSongComment(
+        songId: Long,
+        content: String,
+        replyToId: String? = null,
+        thread: NeteaseCommentThread = NeteaseCommentThread.SONG
+    ): String {
         require(songId > 0L && content.isNotBlank())
         require(replyToId == null || (replyToId.toLongOrNull() ?: 0L) > 0L)
         val session = sessionStore.currentSession()
@@ -1315,7 +1329,7 @@ class NeteaseClient internal constructor(
         check(checkToken.isNotBlank()) { "NetEase comment verification unavailable" }
         val path = if (replyToId == null) "resource/comments/add" else "v1/resource/comments/reply"
         val params = mutableMapOf<String, Any>(
-            "threadId" to "R_SO_4_$songId",
+            "threadId" to thread.prefix + songId,
             "content" to content,
             "checkToken" to checkToken,
             "csrf_token" to session.requestCookiesForUrl(neteaseMainUrl)["__csrf"].orEmpty()

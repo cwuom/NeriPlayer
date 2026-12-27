@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
 import moe.ouom.neriplayer.platform.netease.api.client.neteaseApiFailureOrNull
 import org.json.JSONArray
 import org.json.JSONException
@@ -36,6 +37,9 @@ import org.json.JSONObject
 private const val PODCAST_RADIO_COVER_SIZE = 600
 private const val PODCAST_COVER_SIZE = 300
 private const val PODCAST_LARGE_COVER_SIZE = 1024
+
+/** 歌曲详情里的主播。[userId] 是 0 时是普通歌曲。[episodeNumber] 是上传时的期数，不是每个主播都有 */
+internal data class NeteasePodcastHost(val userId: Long, val episodeNumber: Int? = null)
 
 /** 播客各接口响应的解析。业务码不是 200 或缺了该有的列表时抛出，不当成没有内容 */
 object NeteasePodcastMapping {
@@ -70,6 +74,15 @@ object NeteasePodcastMapping {
         val programs = (data.optJSONArray("resources") ?: JSONArray()).mapObjects { it.optJSONObject("baseInfo")?.let(::program) }
         return NeteasePodcastPage(programs, data.optBoolean("hasMore", false))
     }
+
+    /** 详情里没有这首歌或者没写主播时为 null，这时说不准是不是播客 */
+    internal fun songHost(raw: String, songId: Long): NeteasePodcastHost? = root(raw).list("songs").mapObjects { song ->
+        (song.opt("djId") as? Number)?.takeIf { song.optLong("id") == songId }?.let { NeteasePodcastHost(it.toLong(), episodeNumber(song)) }
+    }.firstOrNull()
+
+    /** 单集的专辑名像“[DJ节目]某某的DJ节目 第3108期” */
+    private fun episodeNumber(song: JSONObject): Int? =
+        song.nestedText("al", "name").substringAfterLast("第", "").removeSuffix("期").toIntOrNull()
 
     fun requireSuccess(raw: String) {
         root(raw)
@@ -154,7 +167,7 @@ object NeteasePodcastMapping {
     private fun https(url: String): String = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
 }
 
-/** 播客单集和网易云的歌走同一条播放、下载和统计的路 */
+/** 播客单集和网易云的歌走同一条播放、下载和统计的路。[neteasePodcastNameOrNull] 靠这里写进去的样子认出单集，要一起改 */
 fun NeteasePodcastProgram.toSongItem(): SongItem = SongItem(
     id = songId,
     name = name,

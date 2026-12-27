@@ -7,6 +7,7 @@
     <string name="podcast_search_hint">팟캐스트와 에피소드 검색</string>
     <string name="podcast_search_empty">일치하는 팟캐스트나 에피소드 없음</string>
     <string name="podcast_all_categories">전체</string>
+    <string name="podcast_categories">팟캐스트 카테고리</string>
     <string name="podcast_recommended">추천 팟캐스트</string>
     <string name="podcast_hot">인기 팟캐스트</string>
     <string name="podcast_shows">팟캐스트</string>

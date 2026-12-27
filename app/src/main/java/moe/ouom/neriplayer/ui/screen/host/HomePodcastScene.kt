@@ -18,13 +18,13 @@ internal fun HomePodcastEntries(modifier: Modifier, open: (HomeSelectedItem) -> 
     CompositionLocalProvider(
         LocalPodcastOpener provides PodcastOpener(
             open = { open(HomeSelectedItem.Podcast(it)) },
-            openSection = { open(HomeSelectedItem.PodcastSection(it)) }
+            openList = { open(HomeSelectedItem.PodcastSection(it)) }
         )
     ) {
         Box(modifier.fillMaxSize()) { content() }
     }
 
-/** 从首页打开的播客页面：小模块的完整列表，和一档播客的详情 */
+/** 从首页打开的播客页面：完整列表或分区，和一档播客的详情 */
 @Composable
 internal fun HomePodcastScene(
     page: HomeSelectedItem,
@@ -39,7 +39,7 @@ internal fun HomePodcastScene(
             source = page.source,
             onBack = onBack,
             onOpen = { open(HomeSelectedItem.Podcast(it, page.source)) },
-            gridState = runtimeState.podcastSectionGridStates.getOrPut(page.source) { LazyGridState() },
+            gridState = runtimeState.podcastSectionGridStates.getOrPut(page.source.key) { LazyGridState() },
             offlineMode = offlineMode
         )
         is HomeSelectedItem.Podcast -> PodcastDetailScreen(page.radio, onBack, onSongClick, offlineMode)

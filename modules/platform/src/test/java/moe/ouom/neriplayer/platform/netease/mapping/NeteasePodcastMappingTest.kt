@@ -1,15 +1,18 @@
 package moe.ouom.neriplayer.platform.netease.mapping
 
+import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRiskControlException
 import org.json.JSONException
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -185,5 +188,42 @@ class NeteasePodcastMappingTest {
         assertEquals("Night Harbour", song.artist)
         assertEquals("https://p1.example.test/501.jpg?param=300y300", song.coverUrl)
         assertEquals("https://p1.example.test/501.jpg?param=1024y1024", song.originalCoverUrl)
+    }
+
+    @Test
+    fun `an episode is recognised after it was saved as a song`() {
+        val episode = NeteasePodcastProgram(id = 501L, songId = 9001L, name = "The first ferry", radioName = "Night Harbour").toSongItem()
+        assertEquals("Night Harbour", episode.neteasePodcastNameOrNull())
+        assertEquals("renamed by hand", "Night Harbour", episode.copy(artist = "Me", originalArtist = "Night Harbour").neteasePodcastNameOrNull())
+
+        assertNull("a song from an album", episode.copy(albumId = 5L).neteasePodcastNameOrNull())
+        assertNull("an uploaded song without an album", episode.copy(artist = "Somebody").neteasePodcastNameOrNull())
+        assertNull("no show name", episode.copy(artist = "", album = SongSourceTags.NETEASE).neteasePodcastNameOrNull())
+        assertEquals("Night Harbour", episode.copy(channelId = null).neteasePodcastNameOrNull())
+        assertEquals("a file that lost the tag", "Night Harbour", episode.copy(album = "Night Harbour").neteasePodcastNameOrNull())
+        assertNull(
+            "a self titled album", episode.copy(neteaseArtists = listOf(NeteaseArtistSummary(6452L, "Night Harbour"))).neteasePodcastNameOrNull()
+        )
+        val sameAsTag = "${SongSourceTags.NETEASE} FM"
+        assertEquals(sameAsTag, episode.copy(artist = sameAsTag, album = sameAsTag).neteasePodcastNameOrNull())
+        assertEquals(sameAsTag, episode.copy(artist = sameAsTag, album = SongSourceTags.NETEASE + sameAsTag).neteasePodcastNameOrNull())
+        assertNull("nothing says where it is from", episode.copy(channelId = null, album = "Night Harbour").neteasePodcastNameOrNull())
+        assertNull("another platform", episode.copy(channelId = "bilibili").neteasePodcastNameOrNull())
+    }
+
+    /** 2026-12-27 的真实响应：《星の海》那一期的歌曲详情没有名字，普通歌曲的 djId 是 0 */
+    @Test
+    fun `the host is only there for episodes`() {
+        assertEquals(NeteasePodcastHost(303967572L), NeteasePodcastMapping.songHost("""{"songs":[{"name":"","id":1845046529,"al":{"id":0,"name":""},"djId":303967572}],"code":200}""", 1845046529L))
+        assertEquals(NeteasePodcastHost(0L), NeteasePodcastMapping.songHost("""{"songs":[{"id":186016,"djId":0}],"code":200}""", 186016L))
+        assertEquals(
+            NeteasePodcastHost(40274998L, episodeNumber = 3108),
+            NeteasePodcastMapping.songHost("""{"songs":[{"id":5,"djId":40274998,"al":{"id":0,"name":"[DJ节目]用户40274998的DJ节目 第3108期"}}],"code":200}""", 5L)
+        )
+        assertNull("not in the answer", NeteasePodcastMapping.songHost("""{"songs":[],"code":200}""", 186016L))
+        assertNull("another song", NeteasePodcastMapping.songHost("""{"songs":[{"id":1,"djId":0}],"code":200}""", 186016L))
+        assertNull("said nothing", NeteasePodcastMapping.songHost("""{"songs":[{"id":186016,"djId":null}],"code":200}""", 186016L))
+        assertNull("not said", NeteasePodcastMapping.songHost("""{"songs":[{"id":186016}],"code":200}""", 186016L))
+        assertThrows(NeteaseApiException::class.java) { NeteasePodcastMapping.songHost("""{"code":406}""", 186016L) }
     }
 }

@@ -567,7 +567,10 @@ object AppContainer {
     }
 
     private val commentCache = CommentMemoryCache()
-    private val neteaseComments = NeteaseCommentRepository(commentCache) { neteaseClient }
+    private val neteaseComments = NeteaseCommentRepository(
+        commentCache,
+        episodeProgramId = { neteasePodcastRepo.programIdOf(it.resourceId, it.resourceTitle.orEmpty(), it.podcastName.orEmpty()) }
+    ) { neteaseClient }
     private val biliComments = BiliCommentRepository(commentCache) { biliClient }
     private val modComments by lazy { ModCommentRepository(mods.sources.comments) }
 
