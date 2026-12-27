@@ -78,45 +78,10 @@ internal object ManagedLibraryItemRoomStore {
         database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
     ) {
         val libraryId = ManagedDownloadStorage.currentSnapshotCacheKey(context)
-        val stableKey = song.stableKey?.trim().takeIf { !it.isNullOrBlank() }
-            ?: return
-        val reference = song.mediaUri?.takeIf(String::isNotBlank)
-            ?: song.filePath.takeIf(String::isNotBlank)
-            ?: return
-        val preview = ManagedLibraryItemEntity(
-                rootKey = libraryId,
-                stableKey = stableKey,
-                youtubeContentLabel = song.youtubeContentLabel?.name,
-                artifactId = "managed:$libraryId:$stableKey",
-                state = state,
-                audioReference = reference,
-                audioName = song.resolvedLocalFileName(),
-                fileSize = song.fileSize,
-                updatedAtMs = metadataRevision,
-                needsReconcile = state != "FINALIZED",
-                metadataName = null,
-                locatorHint = reference,
-                titlePreview = song.displayName(),
-                artistPreview = song.displayArtist(),
-                downloadedAtMs = song.downloadTime.takeIf { it > 0L },
-                metadataRevision = metadataRevision
-            )
+        val preview = previewOf(song, libraryId, state, metadataRevision) ?: return
         database.withTransaction {
-            updateDeletedStableKeys(database, libraryId, restored = setOf(stableKey))
-            upsertPreviewInTransaction(
-                database = database,
-                item = preview,
-                audioReference = reference,
-                audioName = preview.audioName,
-                fileSize = song.fileSize.takeIf { it > 0L },
-                downloadedAtMs = song.downloadTime.takeIf { it > 0L },
-                metadataName = null,
-                locatorHint = reference,
-                titlePreview = song.displayName(),
-                artistPreview = song.displayArtist(),
-                coverKeyPreview = null,
-                metadataRevision = metadataRevision
-            )
+            updateDeletedStableKeys(database, libraryId, restored = setOf(preview.stableKey))
+            writePreview(database, preview)
         }
     }
 
@@ -193,45 +158,7 @@ internal object ManagedLibraryItemRoomStore {
             )
             removedStableKeys.forEach { stableKey -> dao.delete(libraryId, stableKey) }
             songs.forEach { song ->
-                val stableKey = song.stableKey?.trim().takeIf { !it.isNullOrBlank() }
-                    ?: return@forEach
-                val reference = song.mediaUri?.takeIf(String::isNotBlank)
-                    ?: song.filePath.takeIf(String::isNotBlank)
-                    ?: return@forEach
-                val audioName = song.resolvedLocalFileName()
-                val state = stateForSong(song)
-                val preview = ManagedLibraryItemEntity(
-                    rootKey = libraryId,
-                    stableKey = stableKey,
-                    youtubeContentLabel = song.youtubeContentLabel?.name,
-                    artifactId = "managed:$libraryId:$stableKey",
-                    state = state,
-                    audioReference = reference,
-                    audioName = audioName,
-                    fileSize = song.fileSize,
-                    updatedAtMs = metadataRevision,
-                    needsReconcile = state != "FINALIZED",
-                    metadataName = null,
-                    locatorHint = reference,
-                    titlePreview = song.displayName(),
-                    artistPreview = song.displayArtist(),
-                    downloadedAtMs = song.downloadTime.takeIf { it > 0L },
-                    metadataRevision = metadataRevision
-                )
-                upsertPreviewInTransaction(
-                    database = database,
-                    item = preview,
-                    audioReference = reference,
-                    audioName = audioName,
-                    fileSize = song.fileSize.takeIf { it > 0L },
-                    downloadedAtMs = song.downloadTime.takeIf { it > 0L },
-                    metadataName = null,
-                    locatorHint = reference,
-                    titlePreview = song.displayName(),
-                    artistPreview = song.displayArtist(),
-                    coverKeyPreview = null,
-                    metadataRevision = metadataRevision
-                )
+                previewOf(song, libraryId, stateForSong(song), metadataRevision)?.let { writePreview(database, it) }
             }
         }
     }
@@ -266,48 +193,57 @@ internal object ManagedLibraryItemRoomStore {
                 dao.delete(libraryId, stableKey)
             }
             upserts.forEach { song ->
-                val stableKey = song.stableKey?.trim().takeIf { !it.isNullOrBlank() }
-                    ?: return@forEach
-                val reference = song.mediaUri?.takeIf(String::isNotBlank)
-                    ?: song.filePath.takeIf(String::isNotBlank)
-                    ?: return@forEach
-                val audioName = song.resolvedLocalFileName()
-                val state = stateForSong(song)
-                val preview = ManagedLibraryItemEntity(
-                    rootKey = libraryId,
-                    stableKey = stableKey,
-                    youtubeContentLabel = song.youtubeContentLabel?.name,
-                    artifactId = "managed:$libraryId:$stableKey",
-                    state = state,
-                    audioReference = reference,
-                    audioName = audioName,
-                    fileSize = song.fileSize,
-                    updatedAtMs = metadataRevision,
-                    needsReconcile = state != "FINALIZED",
-                    metadataName = null,
-                    locatorHint = reference,
-                    titlePreview = song.displayName(),
-                    artistPreview = song.displayArtist(),
-                    downloadedAtMs = song.downloadTime.takeIf { it > 0L },
-                    metadataRevision = metadataRevision
-                )
-                upsertPreviewInTransaction(
-                    database = database,
-                    item = preview,
-                    audioReference = reference,
-                    audioName = audioName,
-                    fileSize = song.fileSize.takeIf { it > 0L },
-                    downloadedAtMs = song.downloadTime.takeIf { it > 0L },
-                    metadataName = null,
-                    locatorHint = reference,
-                    titlePreview = song.displayName(),
-                    artistPreview = song.displayArtist(),
-                    coverKeyPreview = null,
-                    metadataRevision = metadataRevision
-                )
+                previewOf(song, libraryId, stateForSong(song), metadataRevision)?.let { writePreview(database, it) }
             }
         }
     }
+
+    /** 没有稳定标识或没有文件位置的歌不写入，返回 null */
+    private fun previewOf(
+        song: DownloadedSong,
+        libraryId: String,
+        state: String,
+        metadataRevision: Long
+    ): ManagedLibraryItemEntity? {
+        val stableKey = song.stableKey?.trim().takeIf { !it.isNullOrBlank() } ?: return null
+        val reference = song.mediaUri?.takeIf(String::isNotBlank)
+            ?: song.filePath.takeIf(String::isNotBlank)
+            ?: return null
+        return ManagedLibraryItemEntity(
+            rootKey = libraryId,
+            stableKey = stableKey,
+            youtubeContentLabel = song.youtubeContentLabel?.name,
+            artifactId = "managed:$libraryId:$stableKey",
+            state = state,
+            audioReference = reference,
+            audioName = song.resolvedLocalFileName(),
+            fileSize = song.fileSize,
+            updatedAtMs = metadataRevision,
+            needsReconcile = state != "FINALIZED",
+            metadataName = null,
+            locatorHint = reference,
+            titlePreview = song.displayName(),
+            artistPreview = song.displayArtist(),
+            downloadedAtMs = song.downloadTime.takeIf { it > 0L },
+            metadataRevision = metadataRevision
+        )
+    }
+
+    private suspend fun writePreview(database: NeriUserDataDatabase, preview: ManagedLibraryItemEntity) =
+        upsertPreviewInTransaction(
+            database = database,
+            item = preview,
+            audioReference = preview.audioReference,
+            audioName = preview.audioName,
+            fileSize = preview.fileSize?.takeIf { it > 0L },
+            downloadedAtMs = preview.downloadedAtMs,
+            metadataName = null,
+            locatorHint = preview.locatorHint,
+            titlePreview = preview.titlePreview.orEmpty(),
+            artistPreview = preview.artistPreview.orEmpty(),
+            coverKeyPreview = null,
+            metadataRevision = preview.metadataRevision
+        )
 
     private suspend fun upsertPreviewInTransaction(
         database: NeriUserDataDatabase,

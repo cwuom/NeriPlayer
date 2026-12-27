@@ -18,7 +18,7 @@ class ManagedDownloadArtifactSourceRootContractTest {
 
         assertTrue(body.contains("rootKeyOverride: String? = null"))
         assertTrue(body.contains("rootKeyOverride"))
-        assertTrue(body.contains("currentSnapshotRootKey"))
+        assertTrue(source.substringAfter("suspend fun commitStoredAudio(").contains("currentSnapshotRootKey"))
     }
 
     @Test

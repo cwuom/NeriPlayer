@@ -21,14 +21,12 @@ class AudioDownloadManagerCancellationLeaseContractTest {
                 "ManagedDownloadStorage.cleanupCancelledPendingDownloadArtifacts("
             )
         )
-        assertEquals(
-            2,
-            (attemptFailureBody + cancellationBody).windowed(
-                "cleanupCancelledPendingArtifactsWithLease(".length,
-                1
-            ).count { window ->
-                window == "cleanupCancelledPendingArtifactsWithLease("
-            }
+        listOf(attemptFailureBody, cancellationBody).forEach { body ->
+            assertEquals(1, body.split("cleanUpCancelledPendingArtifacts(").size - 1)
+            assertFalse(body.contains("cleanupCancelledPendingArtifactsWithLease("))
+        }
+        assertTrue(
+            methodBody(source, "cleanUpCancelledPendingArtifacts").contains("cleanupCancelledPendingArtifactsWithLease(")
         )
         assertTrue(projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/DownloadExecutionAttemptState.kt").readText().contains("cancellationCleanupAttempted: Boolean = false"))
         assertTrue(cancellationBody.contains("if (!state.cancellationCleanupAttempted)"))

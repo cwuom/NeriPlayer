@@ -25,7 +25,7 @@ class ManagedDownloadMigrationCommitCallbackContractTest {
         assertTrue(callbackIndex > committedJournalIndex)
         assertTrue(
             migrationBody.substring(cleanupIndex, callbackIndex).contains(
-                "replacementJournal?.let { onReplacementJournalUpdated(it) }"
+                "replacementJournal?.let { checkpoints.onReplacementJournalUpdated(it) }"
             )
         )
     }

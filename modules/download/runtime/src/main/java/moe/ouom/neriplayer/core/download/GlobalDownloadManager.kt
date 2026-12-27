@@ -51,10 +51,6 @@ import moe.ouom.neriplayer.core.download.manager.catalog.GlobalDownloadManagerCa
 import moe.ouom.neriplayer.core.download.manager.catalog.metadata.DOWNLOADED_SONG_BUILD_PARALLELISM
 import moe.ouom.neriplayer.core.download.manager.catalog.metadata.resolveDurableMetadataPlaybackReferenceImpl
 import moe.ouom.neriplayer.core.download.manager.facade.*
-import moe.ouom.neriplayer.core.download.manager.facade.isBatchWaitingOperationReadableImpl
-import moe.ouom.neriplayer.core.download.manager.facade.matchesExpectedDownloadFileNameImpl
-import moe.ouom.neriplayer.core.download.manager.facade.resolveBatchWaitingOperationStableKeyImpl
-import moe.ouom.neriplayer.core.download.manager.facade.resolveSongLocationImpl
 import moe.ouom.neriplayer.core.download.manager.facade.shouldRestartPostCoreOperationForFreshTransferImpl
 import moe.ouom.neriplayer.core.download.manager.recovery.DownloadRecoveryLease
 import moe.ouom.neriplayer.core.download.manager.recovery.LegacyPreviewClips
@@ -108,7 +104,6 @@ import moe.ouom.neriplayer.data.model.download.DownloadStage
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import moe.ouom.neriplayer.data.model.download.DownloadTask
 import moe.ouom.neriplayer.data.model.download.DownloadTaskSummary
-import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteProgress
@@ -142,7 +137,6 @@ import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
  * File: moe.ouom.neriplayer.core.download/GlobalDownloadManager
  * Updated: 2026/3/24
  */
-
 
 internal const val DOWNLOAD_MANAGER_TAG = "GlobalDownloadManager"
 
@@ -462,22 +456,6 @@ object GlobalDownloadManager {
     ): Boolean =
         runtimeWiring.downloadRecoveryTriggers.onWifiBoundDownloadNetworkRestoredImpl(context, reason, networkGeneration)
 
-    /** 本批次刚写入的 request 尚未重新从 Room 解码时，仍可安全参与提升 */
-    internal fun resolveBatchWaitingOperationStableKey(
-        directRequest: DownloadExecutionRequest?,
-        metadataStableKey: String?,
-        identityStableKey: String?
-    ): String? =
-        resolveBatchWaitingOperationStableKeyImpl(directRequest, metadataStableKey, identityStableKey)
-
-    internal fun isBatchWaitingOperationReadable(
-        directRequest: DownloadExecutionRequest?,
-        metadataAvailable: Boolean,
-        stableKey: String?,
-        identityStableKey: String?
-    ): Boolean =
-        isBatchWaitingOperationReadableImpl(directRequest, metadataAvailable, stableKey, identityStableKey)
-
     internal fun launchDownloadRecovery(block: suspend CoroutineScope.() -> Unit): Job = scope.launch(block = block)
 
     internal suspend fun awaitStartupDownloadProgressRestore() = startupRecoveryState.awaitStartupProgressRestore()
@@ -518,10 +496,6 @@ object GlobalDownloadManager {
         transferOwnerToken: Long? = null
     ): Boolean =
         runtimeWiring.downloadRecoveryTriggers.wakeDownloadExecutionPumpAfterCoreCommitImpl(context, operationId, attemptId, transferOwnerToken)
-
-    /** transfer owner 争抢失败后立即让共享泵重新扫描，而不是等待退避窗口 */
-    internal fun wakeDownloadExecutionPumpAfterTransferAdmissionDeferred(context: Context) =
-        runtimeWiring.downloadRecoveryTriggers.wakeDownloadExecutionPumpAfterTransferAdmissionDeferredImpl(context)
 
     /** 并行数提高后立即让共享水泵补足空出的 transfer lane */
     internal fun wakeDownloadExecutionPumpAfterParallelismChanged(context: Context) =
@@ -571,9 +545,6 @@ object GlobalDownloadManager {
      */
     internal fun scheduleWifiRecoveryProbe(context: Context, reason: String) =
         runtimeWiring.downloadRecoveryTriggers.scheduleWifiRecoveryProbeImpl(context, reason)
-
-    fun hasPendingRecoveryCandidates(context: Context): Boolean =
-        runtimeDependencies.downloadRecoveryCandidates.hasPendingRecoveryCandidatesImpl(context)
 
     fun requestPendingDownloadRecoveryDecisionIfNeeded(
         context: Context,
@@ -661,63 +632,6 @@ object GlobalDownloadManager {
             RestorableMetadataClearPolicy()
     ): DownloadedSongMetadataSyncOutcome =
         catalogMetadata.syncDownloadedSongMetadataNowImpl(song, clearRestorableOverrides)
-
-    internal suspend fun buildDownloadedSong(
-        context: Context,
-        storedAudio: StoredEntry,
-        snapshot: DownloadLibrarySnapshot? = null,
-        existingDownloadTime: Long? = null,
-        loadLyricContents: Boolean = false,
-        resolveLyricFallbacks: Boolean = false,
-        allowSlowLocalInspection: Boolean = true,
-        verifySnapshotReferences: Boolean = true
-    ): DownloadedSong = downloadedSongBuilder.build(
-        context = context,
-        storedAudio = storedAudio,
-        snapshot = snapshot,
-        existingDownloadTime = existingDownloadTime,
-        loadLyricContents = loadLyricContents,
-        resolveLyricFallbacks = resolveLyricFallbacks,
-        allowSlowLocalInspection = allowSlowLocalInspection,
-        verifySnapshotReferences = verifySnapshotReferences
-    )
-
-    internal suspend fun persistDownloadedMetadata(
-        context: Context,
-        audio: StoredEntry,
-        song: SongItem,
-        sidecarReferences: DownloadedSidecarReferences? = null,
-        downloadFinalized: Boolean = true,
-        metadataEmbeddingState: DownloadedAudioEmbeddingState? = null,
-        resolveExistingSidecars: Boolean = true,
-        artifactStateOverride: String? = null,
-        operationId: String? = null,
-        clearRestorableOverrides: RestorableMetadataClearPolicy =
-            RestorableMetadataClearPolicy(),
-        existingMetadataHint: DownloadedAudioMetadata? = null
-    ): Boolean = downloadedAudioMetadataStore.persist(
-        context = context,
-        audio = audio,
-        song = song,
-        sidecarReferences = sidecarReferences,
-        downloadFinalized = downloadFinalized,
-        metadataEmbeddingState = metadataEmbeddingState,
-        resolveExistingSidecars = resolveExistingSidecars,
-        artifactStateOverride = artifactStateOverride,
-        operationId = operationId,
-        clearRestorableOverrides = clearRestorableOverrides,
-        existingMetadataHint = existingMetadataHint
-    )
-
-    internal suspend fun readDownloadedMetadata(
-        context: Context,
-        audio: StoredEntry,
-        metadataEntry: StoredEntry? = null
-    ): DownloadedAudioMetadata? = downloadedAudioMetadataStore.read(
-        context = context,
-        audio = audio,
-        metadataEntry = metadataEntry
-    )
 
     internal fun trustedManagedMetadataReference(
         reference: String?,
@@ -921,20 +835,6 @@ object GlobalDownloadManager {
         sidecarReferences: DownloadedSidecarReferences? = null
     ): DownloadedSong =
         runtimeDependencies.downloadOptimisticCatalogEntry.buildOptimisticDownloadedSongImpl(song, storedAudio, sidecarReferences)
-
-    internal fun resolveSongLocation(song: SongItem): String? =
-        resolveSongLocationImpl(song)
-
-    internal fun inspectDownloadedAudioDetails(
-        context: Context,
-        storedAudio: StoredEntry
-    ) = downloadedSongBuilder.inspectAudioDetails(context, storedAudio)
-
-    internal fun matchesExpectedDownloadFileName(
-        song: SongItem,
-        audio: StoredEntry
-    ): Boolean =
-        matchesExpectedDownloadFileNameImpl(song, audio)
 
     internal suspend fun cleanupUnfinalizedDownloadForRetry(
         context: Context,
