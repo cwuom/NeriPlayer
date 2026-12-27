@@ -47,18 +47,22 @@ internal object SyncSongDetails {
         for ((identity, own) in firstCopies(local.songs)) {
             val other = others[identity]?.takeIf { disputed(own, it) } ?: continue
             val key = keyOf(identity)
-            val theirs = fingerprint(other)
-            val order = SyncPayloadOrder.details.compare(own, other)
-            // 远端正是本机上传过的样子：那次其实成功了，本机和它不同就是后来又改过，听本机的。
-            // 这里不看歌单时间，别的设备收到以后只要拖动过歌单，时间就会更晚
-            val received = theirs in publishing?.get(key).orEmpty()
-            if (!received && takesRemote(fingerprint(own), theirs, recorded[key].orEmpty(), later, order)) {
+            if (remoteWins(own, other, recorded[key], publishing?.get(key), later)) {
                 fromRemote[identity] = other
             } else {
                 fromLocal[identity] = own
             }
         }
         return local.withDetails(fromRemote) to remote.withDetails(fromLocal)
+    }
+
+    // 远端正是本机上传过的样子：那次其实成功了，本机和它不同就是后来又改过，听本机的。
+    // 这里不看歌单时间，别的设备收到以后只要拖动过歌单，时间就会更晚
+    private fun remoteWins(own: SyncSong, other: SyncSong, versions: List<String>?, sent: List<String>?, later: Int): Boolean {
+        val theirs = fingerprint(other)
+        if (theirs in sent.orEmpty()) return false
+        val order = SyncPayloadOrder.details.compare(own, other)
+        return takesRemote(fingerprint(own), theirs, versions.orEmpty(), later, order)
     }
 
     // 旧版写出的歌曲没有这些字段，空着不等于去掉，留给补全旧字段的规则
