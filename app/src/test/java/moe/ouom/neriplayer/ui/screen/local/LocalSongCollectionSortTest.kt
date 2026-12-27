@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -11,17 +12,24 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.library.buildLocalAlbums
 import moe.ouom.neriplayer.data.local.library.buildLocalFolderTree
@@ -36,6 +44,7 @@ import moe.ouom.neriplayer.data.playlist.sort.LocalLibrarySortRepository
 import moe.ouom.neriplayer.ui.screen.host.LibrarySelectedItem
 import moe.ouom.neriplayer.ui.screen.playlist.insert.createPlaylistInsertPreview
 import moe.ouom.neriplayer.ui.screen.playlist.sort.PlaylistSortablePlaybackBar
+import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -47,6 +56,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -113,19 +123,29 @@ class LocalSongCollectionSortTest {
         composeRule.runOnIdle { checkNotNull(snackbar.currentSnackbarData).performAction() }
     }
 
+    private fun withSearchClock(test: () -> Unit) {
+        // 让索引和排名也跟着组合的虚拟时钟走，读完最后一个词条时结果还没交给界面
+        val worker = StandardTestDispatcher(composeRule.mainClock.scheduler)
+        Mockito.mockStatic(Dispatchers::class.java, Mockito.CALLS_REAL_METHODS).use { dispatchers ->
+            dispatchers.`when`<CoroutineDispatcher> { Dispatchers.Default }.thenReturn(worker)
+            test()
+        }
+    }
+
     @Test
-    fun `closed search skips indexing reorders and restored queries follow the latest order`() {
+    fun `closed search skips indexing reorders and restored queries follow the latest order`() = withSearchClock {
         val original = List(5_000) { song("/m/Rock/$it.mp3", if (it < 2) "Match" else "Other") }
         var songs by mutableStateOf(original)
         var visible by mutableStateOf(false)
         var query by mutableStateOf("")
         val reads = AtomicInteger()
-        var result = emptyList<SongItem>()
+        var result: List<SongItem>? = null
         composeRule.setContent {
-            result = rememberLocalCollectionSearchResults(visible, query, songs) {
+            val matches = rememberLocalCollectionSearchResults(visible, query, songs) {
                 reads.incrementAndGet()
                 listOf(it.name)
             }
+            SideEffect { result = matches }
         }
         repeat(5) {
             composeRule.runOnIdle { songs = songs.reversed() }
@@ -136,21 +156,74 @@ class LocalSongCollectionSortTest {
         }
 
         composeRule.runOnIdle { visible = true }
-        waitFor { reads.get() >= original.size }
+        composeRule.runOnIdle { assertEquals(original.size, reads.get()) }
         composeRule.runOnIdle { query = "Match" }
-        waitFor { result == listOf(original[1], original[0]) }
+        composeRule.runOnIdle { assertEquals(listOf(original[1], original[0]), result) }
         assertEquals(original.size, reads.get())
 
         composeRule.runOnIdle { visible = false; query = "" }
         composeRule.runOnIdle {
             assertSame(songs, result)
+            visible = true
+        }
+        composeRule.runOnIdle {
+            assertEquals(original.size, reads.get())
+            visible = false
+        }
+        composeRule.runOnIdle {
             songs = original
+        }
+        composeRule.runOnIdle {
+            assertSame(original, result)
+            assertEquals(original.size, reads.get())
             query = "Match"
         }
-        waitFor { result == listOf(original[0], original[1]) }
+        composeRule.runOnIdle { assertEquals(listOf(original[0], original[1]), result) }
         composeRule.runOnIdle { songs = songs.reversed() }
-        waitFor { result == listOf(original[1], original[0]) }
+        composeRule.runOnIdle { assertEquals(listOf(original[1], original[0]), result) }
         assertEquals(3 * original.size, reads.get())
+    }
+
+    @Test
+    fun `reopening search reuses the index and only a finished query can report no matches`() = withSearchClock {
+        var visible by mutableStateOf(true)
+        var query by mutableStateOf("Apple")
+        val frames = mutableListOf<List<SongItem>?>()
+        val reads = AtomicInteger()
+        composeRule.setContent {
+            val matches = rememberLocalCollectionSearchResults(visible, query, rock) {
+                reads.incrementAndGet()
+                listOf(it.name)
+            }
+            SideEffect { frames.add(matches) }
+        }
+        composeRule.runOnIdle {
+            assertNull(frames.first())
+            assertFalse(frames.any { it != null && it.isEmpty() })
+            assertEquals(listOf(two), frames.last())
+            assertEquals(rock.size, reads.get())
+            visible = false
+            query = ""
+        }
+        composeRule.runOnIdle {
+            assertSame(rock, frames.last())
+            frames.clear()
+            visible = true
+            query = "missing"
+        }
+        composeRule.runOnIdle {
+            assertNull(frames.first())
+            assertEquals(emptyList<SongItem>(), frames.last())
+            assertEquals(rock.size, reads.get())
+            frames.clear()
+            query = "Banana"
+        }
+        composeRule.runOnIdle {
+            assertNull(frames.first())
+            assertFalse(frames.any { it != null && it.isEmpty() })
+            assertEquals(listOf(ten), frames.last())
+            assertEquals(rock.size, reads.get())
+        }
     }
 
     @Test
@@ -283,6 +356,43 @@ class LocalSongCollectionSortTest {
     }
 
     @Test
+    @Config(application = PlaylistHostTestApplication::class, qualifiers = "w390dp-h800dp-mdpi")
+    fun `showing a dragged order outside search does not read through the playback queue`() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val process = app.applicationInfo.processName
+        app.applicationInfo.processName = Application.getProcessName()
+        try {
+            if (!AppContainer.isInitialized()) AppContainer.initialize(app)
+            val original = folder(listOf(one, two, ten))
+            val moved = original.reordered(listOf(ten, one, two).map { it.stableKey() })
+            var tailReads = 0
+            val queue = object : AbstractList<SongItem>() {
+                override val size = moved.songs.size
+                override fun get(index: Int): SongItem {
+                    if (index == lastIndex) tailReads++
+                    return moved.songs[index]
+                }
+            }
+            val page = LocalSongCollection(
+                key = moved.key, coverKey = moved.coverKey, coverSongs = emptyList(),
+                title = moved.title, subtitle = "", metaItems = emptyList(),
+                songs = queue, entries = moved.entries, searchPlaceholder = "", emptyText = ""
+            )
+            val navigation = LocalSongCollectionNavigation({}, {}, {}, {}, { _, _ -> })
+            tailReads = 0
+            composeRule.setContent {
+                MaterialTheme {
+                    LocalSongCollectionScreen(page, { LocalSongDestinations() }, navigation, offlineMode = true)
+                }
+            }
+            composeRule.onNodeWithText(ten.name).assertExists()
+            assertEquals(0, tailReads)
+        } finally {
+            app.applicationInfo.processName = process
+        }
+    }
+
+    @Test
     fun `pending order ignores obsolete and repeated keys without losing later songs`() {
         val source = folder(rock)
         val moved = source.reordered(listOf("removed", ten.stableKey(), ten.stableKey(), one.stableKey()))
@@ -315,6 +425,31 @@ class LocalSongCollectionSortTest {
         waitFor { saved() == LocalLibrarySort() }
         composeRule.waitForIdle()
         assertEquals(listOf(added, renamed, two, ten, live), sort().collection.songs)
+    }
+
+    @Test
+    fun `reading back a saved drag publishes just one custom page`() {
+        val original = folder(rock)
+        val store = object : DataStore<Preferences> {
+            override val data = MutableStateFlow(emptyPreferences())
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences =
+                transform(data.value).also { data.value = it }
+        }
+        val sortRepository = LocalLibrarySortRepository(store)
+        val customPages = mutableSetOf<LocalSongCollection>()
+        composeRule.setContent {
+            editor = rememberLocalCollectionOrderEditor(original.sort?.key, snackbar, sortRepository)
+            val shown = checkNotNull(rememberLocalCollectionSort(original, emptyList(), editor))
+            if (shown.binding.order.isCustomOrder) SideEffect { customPages.add(shown.collection) }
+        }
+        composeRule.runOnIdle {
+            editor.move(ten.stableKey(), one.stableKey())
+            editor.endDrag()
+        }
+        composeRule.waitForIdle()
+        assertNull(editor.pendingKeys)
+        assertEquals(1, customPages.size)
+        assertEquals(listOf(ten, one, two, live), customPages.single().songs)
     }
 
     @Test

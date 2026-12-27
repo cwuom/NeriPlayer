@@ -115,12 +115,13 @@ internal fun rememberLocalCollectionSort(
     val page = remember(source, defaultOrder, sorted.songs) {
         if (defaultOrder) source else source.sortedAs(sorted.songs)
     }
-    val collection = remember(page, pendingKeys) {
-        if (pendingKeys == null) page else page.reordered(pendingKeys)
+    val appliedKeys = pendingKeys?.takeIf { order.isCustomOrder && saved.customKeys == it }
+    val collection = if (pendingKeys == null || appliedKeys != null) page else remember(page, pendingKeys) {
+        page.reordered(pendingKeys)
     }
     val canReorder = order.isCustomOrder || (order == profile.default && !source.grouped)
     val saveReady = pendingKeys == null && stats.current && sorted.canSaveAs(effective, base)
-    SideEffect { editor.update(LocalCollectionPage(profile, saved, collection, canReorder)) }
+    SideEffect { editor.update(LocalCollectionPage(profile, saved, collection, canReorder), appliedKeys) }
     return LocalCollectionSort(
         collection = collection,
         customSongs = customSongs,
@@ -189,11 +190,10 @@ internal class LocalCollectionOrderEditor(
     private var page: LocalCollectionPage? = null
     private var keysBeforeDrag: List<String>? = null
 
-    fun update(page: LocalCollectionPage) {
+    fun update(page: LocalCollectionPage, appliedKeys: List<String>?) {
         this.page = page
-        // 写进去的顺序已经读回来，之后以存下来的为准
-        val order = page.saved.order
-        if (order?.isCustomOrder == true && page.saved.customKeys == pendingKeys) pendingKeys = null
+        // 组合期间如果又拖了一次，不能清掉后来的顺序
+        if (appliedKeys != null && pendingKeys === appliedKeys) pendingKeys = null
     }
 
     fun canDragOver(key: Any?): Boolean = page?.let { it.canReorder && key in it.collection.listedKeys } == true
