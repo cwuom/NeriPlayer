@@ -136,9 +136,9 @@ class NowPlayingTabletHighDensityLayoutTest {
 
             // 只打开并关闭定时器面板，不触发播放、队列或设置写入
             button(CoreCommonR.string.sleep_timer_short).performTouchInput { click() }
+            composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_title)).assertIsDisplayed()
             // 弹窗显示后才会接过窗口焦点，返回键必须等弹窗自己的窗口拿到焦点再发
-            composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_title))
-                .assertIsDisplayed().performNativeBack()
+            composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_title)).performNativeBack()
             composeRule.waitUntil(5_000L) {
                 composeRule.onAllNodesWithText(label(CoreCommonR.string.sleep_timer_title)).fetchSemanticsNodes().isEmpty()
             }
