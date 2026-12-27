@@ -291,15 +291,23 @@ internal class DownloadProgressProjection(
         if (tasks.isEmpty() || latestProgress.isEmpty()) {
             return tasks
         }
-        return tasks.map { task ->
+        // 大多数任务没有在传输，先按 attempt 排除，不必为每个任务都翻一遍进度
+        val attemptIds = latestProgress.values.mapTo(HashSet()) { progress -> progress.attemptId }
+        val hasUnownedProgress = null in attemptIds
+        var changed = false
+        val overlaidTasks = tasks.map { task ->
+            if (!hasUnownedProgress && task.attemptId !in attemptIds) return@map task
             val matchingProgress = latestProgressForTask(task, latestProgress)
                 ?: return@map task
             val mergedProgress = AudioDownloadProgressPolicy.mergeLatestProgress(
                 task.progress,
                 matchingProgress
             )
-            if (mergedProgress == task.progress) task else task.copy(progress = mergedProgress)
+            if (mergedProgress == task.progress) return@map task
+            changed = true
+            task.copy(progress = mergedProgress)
         }
+        return if (changed) overlaidTasks else tasks
     }
 
     fun latestProgressForTask(
