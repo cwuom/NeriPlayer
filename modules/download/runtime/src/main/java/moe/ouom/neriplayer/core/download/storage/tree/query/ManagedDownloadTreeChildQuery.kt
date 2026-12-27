@@ -118,9 +118,8 @@ internal object ManagedDownloadTreeChildQuery {
                         val childDocumentId = cursor.getString(idIndex)
                         val childName = cursor.getString(nameIndex)
                         val childMimeType = cursor.getString(mimeTypeIndex).orEmpty()
-                        if (childDocumentId.isNullOrBlank() || childName.isNullOrBlank() || childMimeType.isBlank()) {
-                            hasUnidentifiedChildren = true
-                        }
+                        val isIdentified = !childDocumentId.isNullOrBlank() && !childName.isNullOrBlank() && childMimeType.isNotBlank()
+                        if (!isIdentified) hasUnidentifiedChildren = true
                         if (childDocumentId == null || childName == null) continue
                         val childUri = DocumentsContract.buildDocumentUriUsingTree(parentUri, childDocumentId)
                         add(
@@ -137,7 +136,8 @@ internal object ManagedDownloadTreeChildQuery {
                                 } else {
                                     0L
                                 },
-                                isDirectory = childMimeType == DocumentsContract.Document.MIME_TYPE_DIR
+                                isDirectory = childMimeType == DocumentsContract.Document.MIME_TYPE_DIR,
+                                isIdentified = isIdentified
                             )
                         )
                     }

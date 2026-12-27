@@ -147,6 +147,21 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
     }
 
     @Test
+    fun `migration removes its own files next to one the provider does not describe`() {
+        val card = PieDocumentsProvider.insert(File(context.cacheDir, "card"))
+        val tree = ManagedDownloadRootHandle.TreeRoot(requireNotNull(DocumentFile.fromTreeUri(context, card.tree)))
+        val directory = card.file(".tmp").apply { mkdirs() }
+        val pending = File(directory, "song.mp3.npdl_pending.7").apply { writeText("pending") }
+        val undescribed = File(directory, "other.mp3.npdl_pending.8").apply { writeText("unknown") }
+        card.withoutType = setOf(undescribed.name)
+
+        assertTrue(storage.migrationScanForTest().discardMigrationTemporaryDirectory(context, tree))
+
+        assertFalse(pending.exists())
+        assertEquals("unknown", undescribed.readText())
+    }
+
+    @Test
     fun `facade dispatches operations with the assembled file root`() = runTest {
         val song = SongItem(1L, "Facade smoke", "Artist", "Album", 0L, 0L, null)
         val missing = entry("Facade smoke.mp3")

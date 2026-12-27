@@ -377,6 +377,36 @@ class DownloadExecutionRoomOperationTransitionTest {
     }
 
     @Test
+    fun `one record that cannot be written does not keep the rest of its page without attempts`() = runTest {
+        val songs = (1L..3L).map { testSong(it) }
+        songs.forEach { fixture.upsert(request(it), "QUEUED") }
+        val entries = store.listProgressEntriesAnyLibrary(context, database)
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse_second BEFORE UPDATE ON download_operation WHEN OLD.operation_id = 'op-2' " +
+                "BEGIN SELECT RAISE(ABORT, 'disk'); END"
+        )
+
+        store.ensureAttemptIds(context, entries, songs.associate { it.stableKey() to it.id }, database) { true }
+
+        assertEquals(listOf(1L, null, 3L), songs.map { fixture.read("op-${it.id}")?.attemptId })
+    }
+
+    @Test
+    fun `clearing stops the retry of single records`() = runTest {
+        val songs = (1L..3L).map { testSong(it) }
+        songs.forEach { fixture.upsert(request(it), "QUEUED") }
+        val entries = store.listProgressEntriesAnyLibrary(context, database)
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse_all BEFORE UPDATE ON download_operation BEGIN SELECT RAISE(ABORT, 'disk'); END"
+        )
+        var checks = 0
+
+        store.ensureAttemptIds(context, entries, songs.associate { it.stableKey() to it.id }, database) { ++checks < 3 }
+
+        assertEquals("the page, the first record, then clearing", 3, checks)
+    }
+
+    @Test
     fun `core commit marking is idempotent once committed`() = runTest {
         fixture.upsert(request(testSong(1L)), "COMMITTING")
         fixture.upsert(request(testSong(2L)), "QUEUED")

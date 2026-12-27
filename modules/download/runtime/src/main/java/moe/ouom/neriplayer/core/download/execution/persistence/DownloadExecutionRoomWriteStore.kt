@@ -740,19 +740,25 @@ internal class DownloadExecutionRoomWriteStore(
     ) {
         val pending = entries.filter { it.request.attemptId == null }
         for (page in pending.chunked(access.OPERATION_QUERY_PAGE_SIZE)) {
-            try {
-                val current = database.withTransaction {
-                    if (!isCurrent()) return@withTransaction false
-                    bindAttemptPage(database, page, attemptIds)
-                    true
-                }
-                if (!current) return
-            } catch (error: kotlinx.coroutines.CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                NPLogger.w(TAG, "补写下载 attemptId 失败，保留本页卡片恢复: count=${page.size}", error)
-            }
+            if (!tryBindAttempts(database, page, attemptIds, isCurrent)) return
         }
+    }
+
+    /** 整页一个事务，出错时逐条重试，一条坏记录不会连累同页的其他下载；返回 false 表示清空已经开始 */
+    private suspend fun tryBindAttempts(
+        database: NeriUserDataDatabase,
+        page: List<ProgressEntry>,
+        attemptIds: Map<String, Long>,
+        isCurrent: () -> Boolean
+    ): Boolean = try {
+        database.withTransaction {
+            isCurrent().also { current -> if (current) bindAttemptPage(database, page, attemptIds) }
+        }
+    } catch (error: kotlinx.coroutines.CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        NPLogger.w(TAG, "补写下载 attemptId 失败，保留卡片恢复: count=${page.size}", error)
+        page.size == 1 || page.all { tryBindAttempts(database, listOf(it), attemptIds, isCurrent) }
     }
 
     private suspend fun bindAttemptPage(

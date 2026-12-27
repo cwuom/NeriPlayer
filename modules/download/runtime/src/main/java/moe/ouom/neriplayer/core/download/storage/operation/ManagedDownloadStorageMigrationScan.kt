@@ -248,10 +248,10 @@ internal class ManagedDownloadStorageMigrationScan(
         if (listing == null || !listing.isComplete) {
             throw ManagedDownloadMigrationException.transient("迁移前无法完整枚举 .tmp")
         }
-        if (listing.hasUnidentifiedChildren) return
-        var retained = false
+        if (listing.hasUnidentifiedChildren) NPLogger.w(TAG, "迁移前 .tmp 有认不出来源的条目，保留它们和目录")
+        var retained = listing.hasUnidentifiedChildren
         for (file in listing.children) {
-            if (!file.isDirectory && isManagedTemporaryFileName(file.name)) {
+            if (file.isIdentified && !file.isDirectory && isManagedTemporaryFileName(file.name)) {
                 deleteTemporaryDocument(context, file.documentUri, deleted)
             } else {
                 retained = true
