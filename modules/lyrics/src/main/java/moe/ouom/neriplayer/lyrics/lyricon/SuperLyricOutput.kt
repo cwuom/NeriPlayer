@@ -23,9 +23,6 @@ private const val TAG = "SuperLyricOutput"
 private const val TRACK_MISMATCH_ATTEMPTS = 5
 private val TRACK_MISMATCH_RETRY_DELAY = 1.seconds
 
-/** 模块没装或刚好在重启，播放中隔这么久再问一次 */
-private val UNAVAILABLE_RETRY_DELAY = 5.seconds
-
 /** 拖动偏移滑块时会连着变很多次，停下来再发 */
 private val OFFSET_SETTLE_DELAY = 300.milliseconds
 
@@ -54,12 +51,10 @@ internal class SuperLyricOutput(
 ) {
     private class Current(val song: SongItem, val lyrics: List<LyricEntry>, val translations: Map<Int, LyricEntry>) {
         @Volatile
-        var delivery = Delivery.PENDING
+        var lineByLine = false
         var positionMs = -1L
         var lineIndex = -1
     }
-
-    private enum class Delivery { PENDING, LINE_BY_LINE, SETTLED }
 
     /** 模块里还留着的歌词 */
     private class Shown(val song: SongItem, val wholeSong: Boolean)
@@ -89,7 +84,7 @@ internal class SuperLyricOutput(
     fun setLyricOffset(lyricOffsetMs: Long) {
         if (offsetMs == lyricOffsetMs) return
         offsetMs = lyricOffsetMs
-        if (current?.delivery != Delivery.LINE_BY_LINE) publishWholeSong(OFFSET_SETTLE_DELAY)
+        if (current?.lineByLine != true) publishWholeSong(OFFSET_SETTLE_DELAY)
     }
 
     /** [displayPositionMs] 已经算上歌词偏移和提前量，只有 3.x 模块需要 */
@@ -97,13 +92,12 @@ internal class SuperLyricOutput(
     fun updatePosition(displayPositionMs: Long) {
         val current = current ?: return
         current.positionMs = displayPositionMs
-        if (current.delivery == Delivery.PENDING && wholeSongJob?.isActive != true) publishWholeSong()
         sendLineAtPosition(current)
     }
 
     @Synchronized
     private fun sendLineAtPosition(current: Current) {
-        if (current !== this.current || current.delivery != Delivery.LINE_BY_LINE) return
+        if (current !== this.current || !current.lineByLine) return
         val index = current.lyrics.indexOfLast { it.startTimeMs <= current.positionMs }
         // 避免同一句歌词被进度轮询重复发送
         if (index < 0 || index == current.lineIndex) return
@@ -126,33 +120,21 @@ internal class SuperLyricOutput(
         wholeSongJob?.cancel()
         wholeSongJob = scope.launch {
             delay(wait)
-            current.delivery = deliver(current, offsetMs)
+            // 模块跟着系统一起启动，这首歌没有它，播放中也不会冒出来，下一首再问
+            val tracksWholeSong = runCatching { if (module.isInstalled()) module.tracksWholeSong() else null }.getOrNull()
+            current.lineByLine = tracksWholeSong == false
             // 问模块的时候进度可能已经来过，暂停时不会再来第二次
             sendLineAtPosition(current)
-            // 等的时候任务还在，进度更新就不会接着再试
-            if (current.delivery == Delivery.PENDING) delay(UNAVAILABLE_RETRY_DELAY)
-        }
-    }
-
-    private suspend fun deliver(current: Current, offsetMs: Long): Delivery {
-        val tracksWholeSong = runCatching { if (module.isInstalled()) module.tracksWholeSong() else null }.getOrNull()
-        return when (tracksWholeSong) {
-            null -> Delivery.PENDING
-            false -> Delivery.LINE_BY_LINE
-            true -> when (publishFitting(current.song, superLyricLines(current.lyrics, current.translations, offsetMs))) {
-                null, PublishResult.SERVICE_UNAVAILABLE -> Delivery.PENDING
-                else -> Delivery.SETTLED
-            }
+            if (tracksWholeSong == true) publishFitting(current.song, superLyricLines(current.lyrics, current.translations, offsetMs))
         }
     }
 
     /** 模块一次最多收 512 KiB。很长的内容先去掉逐字时间，再去掉翻译，至少留下歌词 */
-    private suspend fun publishFitting(song: SongItem, lines: List<Line>): PublishResult? {
-        val result = publishUntilSessionCatchesUp(song, lines)
-        if (result != PublishResult.PAYLOAD_TOO_LARGE) return result
-        val withoutWords = publishUntilSessionCatchesUp(song, lines.map { Line(it.text, it.start, it.end, null, it.translation, null) })
-        if (withoutWords != PublishResult.PAYLOAD_TOO_LARGE) return withoutWords
-        return publishUntilSessionCatchesUp(song, lines.map { Line(it.text, it.start, it.end) })
+    private suspend fun publishFitting(song: SongItem, lines: List<Line>) {
+        if (publishUntilSessionCatchesUp(song, lines) != PublishResult.PAYLOAD_TOO_LARGE) return
+        val withoutWords = lines.map { Line(it.text, it.start, it.end, null, it.translation, null) }
+        if (publishUntilSessionCatchesUp(song, withoutWords) != PublishResult.PAYLOAD_TOO_LARGE) return
+        publishUntilSessionCatchesUp(song, lines.map { Line(it.text, it.start, it.end) })
     }
 
     /** 模块会核对媒体会话里的歌名，刚切歌时会话可能还停在上一首 */

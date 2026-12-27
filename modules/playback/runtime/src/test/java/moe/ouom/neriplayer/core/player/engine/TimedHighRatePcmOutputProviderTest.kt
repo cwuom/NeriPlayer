@@ -32,13 +32,21 @@ class TimedHighRatePcmOutputProviderTest {
         assertEquals(listOf(1_536_000, 768_000), tried)
     }
 
+    /** Media3 1.11 只会试到 768 000 */
     @Test
-    fun `longer buffers are left to the player`() {
-        assertThrows(InitializationException::class.java) {
-            provider(largestPossible = 0).getAudioOutput(config(192_000, C.ENCODING_PCM_FLOAT, 3_072_000))
-        }
+    fun `a buffer longer than a second is halved right away`() {
+        provider(largestPossible = 600_000).getAudioOutput(config(96_000, C.ENCODING_PCM_FLOAT, 1_152_000))
 
-        assertEquals(listOf(3_072_000), tried)
+        assertEquals(listOf(1_152_000, 576_000), tried)
+    }
+
+    @Test
+    fun `halved buffers hold whole frames`() {
+        val config = config(192_000, C.ENCODING_PCM_24BIT, 1_000_026, AudioFormat.CHANNEL_OUT_5POINT1)
+
+        provider(largestPossible = 600_000).getAudioOutput(config)
+
+        assertEquals(listOf(1_000_026, 500_022), tried)
     }
 
     @Test
@@ -75,7 +83,6 @@ class TimedHighRatePcmOutputProviderTest {
         return TimedHighRatePcmOutputProvider(system)
     }
 
-    private fun config(sampleRate: Int, encoding: Int, bufferSize: Int) = OutputConfig.Builder()
-        .setSampleRate(sampleRate).setEncoding(encoding)
-        .setChannelMask(AudioFormat.CHANNEL_OUT_STEREO).setBufferSize(bufferSize).build()
+    private fun config(sampleRate: Int, encoding: Int, bufferSize: Int, channels: Int = AudioFormat.CHANNEL_OUT_STEREO) =
+        OutputConfig.Builder().setSampleRate(sampleRate).setEncoding(encoding).setChannelMask(channels).setBufferSize(bufferSize).build()
 }

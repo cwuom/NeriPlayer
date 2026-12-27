@@ -202,36 +202,20 @@ class SuperLyricOutputTest {
     }
 
     @Test
-    fun `the song is sent once the module comes back`() = runTest {
-        val output = output()
+    fun `a missing module is asked once per song`() = runTest {
         module.installed = false
+        val output = output()
         output.updateSong(song(), LINES, emptyMap(), 0L)
-        runCurrent()
-        module.installed = true
-        module.results += PublishResult.SERVICE_UNAVAILABLE
-        repeat(3) {
-            output.updatePosition(1_000L)
-            runCurrent()
-        }
-        assertEquals("the module is not asked with every position", 0, module.published.size)
-
-        repeat(4) {
+        repeat(5) {
             advanceTimeBy(5_001)
             output.updatePosition(1_000L)
-            runCurrent()
         }
-
-        assertEquals("one failed and one successful attempt", 2, module.published.size)
-    }
-
-    @Test
-    fun `nothing is asked while the music is paused`() = runTest {
-        module.installed = false
-        val output = output()
-        output.updateSong(song(), LINES, emptyMap(), 0L)
         advanceUntilIdle()
-
         assertEquals(1, module.asked)
+
+        output.updateSong(song().copy(id = 8), LINES, emptyMap(), 0L)
+        advanceUntilIdle()
+        assertEquals(2, module.asked)
     }
 
     @Test

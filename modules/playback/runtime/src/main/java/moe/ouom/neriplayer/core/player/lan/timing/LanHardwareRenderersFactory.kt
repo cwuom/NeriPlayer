@@ -14,6 +14,7 @@ import androidx.media3.exoplayer.audio.DefaultAudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import moe.ouom.neriplayer.core.player.audio.bufferFollowingTheDevice
+import moe.ouom.neriplayer.core.player.engine.openHalvingPcmBuffer
 import java.nio.ByteBuffer
 
 internal class LanHardwareRenderersFactory(
@@ -32,8 +33,9 @@ internal class LanHardwareRenderersFactory(
         var active: LanHardwareAudioOutput? = null
         val inputContext = LanPcmInputContext()
         val outputs = object : ForwardingAudioOutputProvider(system) {
-            override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput =
-                LanHardwareAudioOutput(system.getAudioOutput(config), config, routes, clock, inputContext).also { active = it }
+            override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput = openHalvingPcmBuffer(config) {
+                LanHardwareAudioOutput(system.getAudioOutput(it), it, routes, clock, inputContext).also { output -> active = output }
+            }
         }
         val sink = DefaultAudioSink.Builder(context)
             .setAudioOutputProvider(outputs)
