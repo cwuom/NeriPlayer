@@ -178,7 +178,6 @@ internal class ServerMediaPrefetcher(
     /** 走播放缓存写入，取消、让路或超时都会关闭 worker */
     private suspend fun prefetchServerIntoPlayerCache(url: String, cacheKey: String, targetBytes: Long,
                                                       configurationValid: () -> Boolean): Long {
-        if (targetBytes <= 0L) return 0L
         // 投机读取只用当前可写的空间，不为它回收其他缓存。看磁盘可能要等，网络放在它后面看
         if (StatFs(port.context().cacheDir.absolutePath).availableBytes < targetBytes + 1024 * 1024L) return 0L
         if (!canStartServerPrefetch(cacheKey)) return 0L
