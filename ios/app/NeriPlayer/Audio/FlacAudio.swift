@@ -160,10 +160,28 @@ nonisolated final class FlacAudio {
         if block > low || block + 1 == blockCount { return nil }
         let needed = min(fileEnd, start + 2 * longest + 32)
         if end < needed { return end..<needed }
-        // 中间坏了一截，跳到后面认得出来的那一帧，缺的几帧没有声音
-        let later = next(in: data, from: 8, where: { $0 > low + 1 && $0 - low < 1_000 })
-        for block in low + 1..<(later?.block ?? blockCount) { places[block] = later.map { start + Int64($0.at) } ?? fileEnd }
-        if let later { places[later.block] = start + Int64(later.at) }
+        return skipDamage(after: low, ready: ready, read: read)
+    }
+
+    /// 中间坏了一截，往后找到认得出来的那一帧为止，缺的几帧没有声音。下到的这些里还没有时返回还缺哪一段
+    private func skipDamage(after low: Int, ready: (Int64) -> Int64, read: (_ at: Int64, _ count: Int) -> Data?) -> Range<Int64>? {
+        let high = places[(low + 1)...].firstIndex { $0 >= 0 } ?? blockCount
+        let start = places[low], limit = places[high]
+        var from = min(limit, start + 8), later = (block: high, at: limit)
+        while from < limit {
+            let end = min(limit, from + 256 << 10, ready(from))
+            // 一帧的开头可能正好被切成两半，所以每段多看一点前面的
+            guard end == limit || end - from > 32 else { return end..<min(limit, end + max(2 * longest + 32, end - start)) }
+            guard let data = read(from, Int(end - from)) else { return from..<min(limit, from + 2 * longest + 32) }
+            if let found = next(in: data, where: { $0 > low && $0 < high }) {
+                later = (found.block, from + Int64(found.at))
+                break
+            }
+            if end == limit { break }
+            from = end - 32
+        }
+        for block in low + 1..<later.block { places[block] = later.at }
+        places[later.block] = later.at
         return nil
     }
 

@@ -138,6 +138,23 @@ struct FlacAudioTests {
         #expect(fetch(200, audio, data, &have).sound == Data(count: audio.blockBytes))
     }
 
+    /// 边下边放时坏掉的一段比已经下到的还长，后面没坏的照样要有声音
+    @Test func aLongDamagedPartDoesNotSilenceTheRest() throws {
+        var (data, sound) = try song()
+        let whole = try reading(data)
+        func place(_ block: Int) throws -> Range<Int64> {
+            guard case .found(let range) = whole.place(of: block, ready: { _ in Int64(data.count) }, read: { Data(data[Int($0)..<Int($0) + $1]) }) else { throw StreamError.damaged }
+            return range
+        }
+        let damaged = Int(try place(300).lowerBound)..<Int(try place(360).lowerBound)
+        data.replaceSubrange(damaged, with: Data(count: damaged.count))
+        let audio = try reading(data)
+        var have = IndexSet()
+        for block in [290, 298, 299, 300, 330] { _ = fetch(block, audio, data, &have) }
+        for block in [298, 360, 361, 400, audio.blockCount - 1, 100] { #expect(fetch(block, audio, data, &have).sound == wanted(sound, audio, block)) }
+        #expect(fetch(330, audio, data, &have).sound == Data(count: audio.blockBytes))
+    }
+
     @Test func leavesOtherFilesAlone() throws {
         let (data, _) = try song()
         func isRefused(_ data: Data) -> Bool { if case .unsupported = FlacAudio.read(data, fileLength: Int64(data.count)) { true } else { false } }
