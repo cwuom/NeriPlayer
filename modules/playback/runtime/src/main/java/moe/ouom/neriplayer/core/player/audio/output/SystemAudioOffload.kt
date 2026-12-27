@@ -29,8 +29,12 @@ internal class SystemAudioOffload(
     private val requiresPcm: () -> Boolean,
     private val route: () -> AudioOutputRoute = { AudioEffectsRuntimeState.current().route },
     private val sdk: Int = Build.VERSION.SDK_INT,
-    private val model: String? = Build.MODEL
+    manufacturer: String? = Build.MANUFACTURER
 ) {
+    // vivo 和 iQOO 已有多款机型反馈放不出 AAC 或 MP3（#433 的 V2505A 没有声音，#449 的 V1838A 一直卡在加载）。
+    // 只是没有声音、进度照走时看门狗发现不了，按型号逐个排除总会漏掉下一款，所以整个品牌都由应用解码
+    private val brokenVendor = manufacturer?.trim().equals("vivo", ignoreCase = true)
+
     private data class Output(val route: AudioOutputRoute, val mime: String?)
 
     private val failed = ConcurrentHashMap.newKeySet<Output>()
@@ -46,12 +50,12 @@ internal class SystemAudioOffload(
     internal fun currentRoute(): AudioOutputRoute = route()
 
     fun supportFor(format: Format, sink: AudioSink): AudioOffloadSupport {
-        if (sdk < 29 || requiresPcm() || !format.blocksPassthrough()) return AudioOffloadSupport.DEFAULT_UNSUPPORTED
+        if (sdk < 29 || brokenVendor || requiresPcm() || !format.blocksPassthrough()) return AudioOffloadSupport.DEFAULT_UNSUPPORTED
         if (format.sampleRate <= 0 || format.channelCount !in 1..2 || format.cryptoType != C.CRYPTO_TYPE_NONE) {
             return AudioOffloadSupport.DEFAULT_UNSUPPORTED
         }
         val output = Output(route(), format.sampleMimeType)
-        if (excluded(output)) return AudioOffloadSupport.DEFAULT_UNSUPPORTED
+        if (output in failed) return AudioOffloadSupport.DEFAULT_UNSUPPORTED
         return try {
             val support = sink.getFormatOffloadSupport(format)
             val needsTrimming = format.encoderDelay != 0 || format.encoderPadding != 0
@@ -66,20 +70,8 @@ internal class SystemAudioOffload(
     internal fun exclusionsChanged(previous: AudioOutputRoute): Boolean {
         val current = route()
         if (current == previous) return false
-        fun changed(mime: String) = excluded(Output(previous, mime)) != excluded(Output(current, mime))
+        fun changed(mime: String) = (Output(previous, mime) in failed) != (Output(current, mime) in failed)
         return changed(MimeTypes.AUDIO_AAC) || changed(MimeTypes.AUDIO_MPEG)
-    }
-
-    private fun excluded(output: Output): Boolean = output in failed || knownFailure(output)
-
-    // 只保留 #433 和 #449 中有实际故障报告的型号、编码和扬声器组合
-    private fun knownFailure(output: Output): Boolean {
-        if (output.route != AudioOutputRoute.SPEAKER) return false
-        return when (model?.trim()?.uppercase()) {
-            "V2505A", "IQOO 15" -> output.mime == MimeTypes.AUDIO_AAC
-            "V1838A", "VIVO V1838A" -> output.mime == MimeTypes.AUDIO_MPEG
-            else -> false
-        }
     }
 
     // 只在失败时查询音轨，避免正常写入频繁跨进程读取系统路由

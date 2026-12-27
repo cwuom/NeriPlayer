@@ -22,7 +22,7 @@ final class LyricsModel {
     @ObservationIgnored private var original: Lyrics?
     private(set) var isRetimed = false
     /// 每换一份内容加一，跟随的任务据此重新对一次
-    private var version = 0
+    private(set) var version = 0
 
     @ObservationIgnored private let core: MusicCore
     @ObservationIgnored private let player: PlayerModel
@@ -58,6 +58,9 @@ final class LyricsModel {
     func need() {
         if player.song?.key != loadedKey { reload() }
     }
+
+    /// 正在放的这首的歌词已经在手上。没人看歌词时换了歌，留着的还是上一首的
+    var hasCurrent: Bool { player.song?.key == loadedKey && state.value?.lines.isEmpty == false }
 
     func reload() {
         loading?.cancel()

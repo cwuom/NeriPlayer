@@ -10,7 +10,7 @@
 
 | `PlayerManager` 上的引用 | 类型（包） | 负责 |
 | --- | --- | --- |
-| `engine` | `PlayerEngineHandles`（`lifecycle/runtime`） | `application`、`player`、播放缓存与条件 HTTP 工厂、初始化门控、状态文件、缓存上限、offload 启动回退标记和按输出类别、编码记录的卸载故障 |
+| `engine` | `PlayerEngineHandles`（`lifecycle/runtime`） | `application`、`player`、播放缓存与条件 HTTP 工厂、初始化门控、状态文件、缓存上限、offload 启动回退标记、系统解码器跟不上时改用内置 FFmpeg 的标记和按输出类别、编码记录的卸载故障 |
 | `runtimeSession` | `PlayerRuntimeSession`（`lifecycle/runtime`） | `ioScope` / `mainScope` 与每次初始化重建的 owner（统计、USB 路由与存活、音频设备路由、音效、传输、睡眠定时器），重建时带入上一轮的 USB 状态 |
 | `initialization` | `PlayerInitialization`（`lifecycle`） | 串联会话准备、偏好恢复、引擎初始化、设置订阅和失败回滚 |
 | `initialization` 的协作者 | `PlayerStartupPreferences` / `PlaybackEngineFactory` / `PlayerSettingsObservers` | 应用启动偏好、装配 Media3 引擎和数据源、订阅播放设置与已提交的歌词覆盖 |
@@ -36,6 +36,7 @@
 | `playbackMediaItems` / `playbackUrlCache` | `PlaybackMediaItems` / `PlaybackUrlCache` | 媒体项和缓存键、离线缓存校验与失效处理 |
 | `urlRefresher` | `PlaybackUrlRefresher` | 发起地址刷新、应用结果和恢复播放 |
 | 每次引擎初始化时装配 | `PlaybackPlayerListener` / `PlaybackPlayerErrorHandling` | 同步处理 Media3 回调并按顺序尝试播放错误恢复 |
+| 每次引擎初始化时装配 | `DecoderStarvationFallback` | 歌已缓冲好却一直断音、进度也落后时，改用内置 FFmpeg 解码 |
 | `playbackDemand`、`mediaPrefetcher`、`youtubePrefetch`、`genericUrlPrefetch` | `prefetch` 包 | 播放需求优先、写入播放缓存、YouTube 窗口与预热、下一首通用预取 |
 | `externalLyricOutput` | `ExternalLyricOutputOwner`（`lyrics/output`） | 蓝牙/灵动岛/悬浮歌词行、ColorOS 时间轴、小米超级岛与实况通知、Lyricon |
 | `lyricsCaches` | `PlayerLyricsCaches`（`metadata`） | 网易云与 YouTube Music 歌词 LRU |

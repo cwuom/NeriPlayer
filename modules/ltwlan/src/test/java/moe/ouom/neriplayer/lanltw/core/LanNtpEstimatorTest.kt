@@ -52,7 +52,7 @@ class LanNtpEstimatorTest {
     }
 
     private fun fixture(name: String): List<String> {
-        val stream = checkNotNull(javaClass.getResourceAsStream("/beatsync/$name"))
+        val stream = checkNotNull(javaClass.getResourceAsStream("/clock/$name"))
         return stream.bufferedReader().use { it.readLines() }.drop(1)
     }
 

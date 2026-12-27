@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.lan
 
 import androidx.media3.common.Format
+import moe.ouom.neriplayer.core.player.engine.ape.ApeExtractor
 import moe.ouom.neriplayer.core.player.url.buildListenTogetherFallbackAudioInfo
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.isModSong
@@ -31,10 +32,12 @@ internal fun lanStreamingAudioMetadata(
     val source = lanAudioSource(channelId)
     val base = qualityKey?.let { buildListenTogetherFallbackAudioInfo(source, it, localized) }
         ?: PlaybackAudioInfo(source)
+    // APE 读文件时就解成了 PCM，要看文件本身的格式
+    val mimeType = format.containerMimeType.takeIf { it == ApeExtractor.MIME_TYPE } ?: format.sampleMimeType
     return base.copy(
         qualityOptions = emptyList(),
-        codecLabel = deriveCodecLabel(format.sampleMimeType),
-        mimeType = format.sampleMimeType,
+        codecLabel = deriveCodecLabel(mimeType),
+        mimeType = mimeType,
         bitrateKbps = format.bitrate.takeIf { it > 0 }?.div(1_000),
         sampleRateHz = format.sampleRate.takeIf { it > 0 },
         channelCount = format.channelCount.takeIf { it > 0 },

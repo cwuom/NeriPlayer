@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.core.player.service.car.library.CarMediaLibrary
 import moe.ouom.neriplayer.core.player.service.car.library.CarPlaybackSelection
 
 private const val TAG = "NERI-MediaSession"
+private const val SEEK_KEY_STEP_MS = 10_000L
 
 internal interface CarMediaSessionControlPort {
     fun runWhenReady(source: String, action: () -> Unit)
@@ -22,6 +23,7 @@ internal interface CarMediaSessionControlPort {
     fun next()
     fun previous()
     fun seek(positionMs: Long)
+    fun seekBy(deltaMs: Long)
     fun customAction(action: String, extras: Bundle?)
     fun changePlaybackMode(command: CarPlaybackModeCommand)
     /** 与通知栏播放按钮一致的"正在播放"判定，线控单击据此切换播放/暂停 */
@@ -48,7 +50,19 @@ internal class CarMediaSessionCallback(
     }
 
     internal fun handleMediaButtonKey(keyCode: Int, action: Int, repeatCount: Int): Boolean =
-        multiClick.onKey(keyCode, action, repeatCount) || handleStopKey(keyCode, action, repeatCount)
+        multiClick.onKey(keyCode, action, repeatCount) || handleStopKey(keyCode, action, repeatCount) ||
+            handleSeekKey(keyCode, action)
+
+    /** 电视遥控器和部分方向盘上的快进快退键；按住时系统会连发，就一直往前或往后走 */
+    private fun handleSeekKey(keyCode: Int, action: Int): Boolean {
+        val delta = when (keyCode) {
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_SKIP_FORWARD, KeyEvent.KEYCODE_MEDIA_STEP_FORWARD -> SEEK_KEY_STEP_MS
+            KeyEvent.KEYCODE_MEDIA_REWIND, KeyEvent.KEYCODE_MEDIA_SKIP_BACKWARD, KeyEvent.KEYCODE_MEDIA_STEP_BACKWARD -> -SEEK_KEY_STEP_MS
+            else -> return false
+        }
+        if (action == KeyEvent.ACTION_DOWN) dispatch("seek_key") { port.seekBy(delta) }
+        return true
+    }
 
     /**
      * 车机切换音源或熄火时经蓝牙 AVRCP 发来的停止键，系统转成 KEYCODE_MEDIA_STOP 投给会话。

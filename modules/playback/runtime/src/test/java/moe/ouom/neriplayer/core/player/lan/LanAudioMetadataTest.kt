@@ -22,6 +22,12 @@ class LanAudioMetadataTest {
         assertTrue(member.qualityOptions.isEmpty())
         assertFalse(member.isNeteaseLocalFallback)
     }
+    @Test fun aFileDecodedWhileReadingShowsItsOwnFormat() {
+        val ape = format.buildUpon().setSampleMimeType("audio/raw").setContainerMimeType("audio/x-ape").build()
+        assertEquals("APE", lanStreamingAudioMetadata("subsonic", null, ape, Int::toString).codecLabel)
+        val mp4 = format.buildUpon().setSampleMimeType("audio/mp4a-latm").setContainerMimeType("audio/mp4").build()
+        assertEquals("audio/mp4a-latm", lanStreamingAudioMetadata("subsonic", null, mp4, Int::toString).mimeType)
+    }
     @Test fun switchingPlatformsDoesNotRetainPreviousSourceOrQuality() {
         assertEquals(PlaybackAudioSource.BILIBILI, lanStreamingAudioMetadata("bilibili", "high", format, Int::toString).source)
         val netease = lanStreamingAudioMetadata("netease", null, format, Int::toString)

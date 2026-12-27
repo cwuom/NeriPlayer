@@ -2,7 +2,6 @@
 
 package moe.ouom.neriplayer.kmp.mod
 
-import java.io.IOException
 import java.net.SocketTimeoutException
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.convert
@@ -43,7 +42,8 @@ fun Mods.openMedia(url: String, headers: Map<String, String>, reader: ModMediaRe
                 ModMediaEnd.COMPLETE
             } catch (_: SocketTimeoutException) {
                 ModMediaEnd.TIMED_OUT
-            } catch (_: IOException) {
+            } catch (_: Exception) {
+                // 内容是别人给的，怎么坏的都有。这里没有上一层了，漏出去整个应用都会退出
                 ModMediaEnd.BROKEN
             }
         )

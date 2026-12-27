@@ -110,6 +110,8 @@
     <string name="player_playback_invalid_url">Lien expiré. Reconnectez-vous ou changez la qualité.</string>
     <string name="player_playback_network_error">Connexion impossible. Vérifiez le réseau et réessayez.</string>
     <string name="player_playback_waiting_for_network">Hors ligne. La lecture reprendra à la reconnexion.</string>
+    <string name="player_playback_waiting_for_storage">Stockage déconnecté. La lecture reprendra si vous le reconnectez dans les 30 minutes.</string>
+    <string name="player_playback_local_file_unavailable">Impossible d\'ouvrir le fichier de ce titre. Il a peut-être été déplacé ou supprimé, ou le stockage est déconnecté.</string>
     <string name="player_playback_failed_with_code">Échec de la lecture : %1$s</string>
     <string name="player_playback_login_required">Connexion requise pour lire ce titre.</string>
     <string name="player_netease_preview_only">Seul un extrait est disponible sur cette plateforme</string>
@@ -187,4 +189,10 @@
     <string name="dlna_device_options">Options de l’appareil</string>
     <string name="dlna_remove_manual_device">Retirer l’appareil ajouté</string>
     <string name="player_queue_refused_by_mod">Un mod a refusé tous les titres de la file</string>
+    <string name="no_sound_title">Pas de son ?</string>
+    <string name="no_sound_offer">Cet appareil a peut-être un problème de compatibilité avec le décodage audio du système. Vous pouvez essayer la lecture compatible, qui décode les titres dans l\'application et peut consommer un peu plus de batterie.</string>
+    <string name="no_sound_try">Essayer la lecture compatible</string>
+    <string name="no_sound_already_on">La lecture compatible est activée. S\'il n\'y a toujours pas de son, vérifiez le volume multimédia et l\'appareil de sortie, ou essayez un autre titre.</string>
+    <string name="no_sound_turn_off">Désactiver la lecture compatible</string>
+    <string name="no_sound_no_effect">La lecture compatible ne change rien à la lecture en cours. Vérifiez le volume multimédia et l\'appareil de sortie.</string>
 </resources>

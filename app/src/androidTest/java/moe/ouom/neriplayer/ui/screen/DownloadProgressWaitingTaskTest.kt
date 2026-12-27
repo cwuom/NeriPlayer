@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
@@ -50,8 +51,8 @@ class DownloadProgressWaitingTaskTest {
             composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.download_cancel_download))
                 .assertIsDisplayed()
             // 歌名不会随任务状态变更，等到新阶段真正显示再检查同一行的操作
-            fun awaitStatus(label: Int) {
-                val status = composeRule.onNodeWithText(context.getString(label))
+            fun awaitStatus(vararg labels: Int) {
+                val status = composeRule.onNode(labels.map { hasText(context.getString(it)) }.reduce { a, b -> a or b })
                 composeRule.waitUntil(timeoutMillis = 10_000L) { status.isDisplayed() }
                 status.assertIsDisplayed()
             }
@@ -78,7 +79,10 @@ class DownloadProgressWaitingTaskTest {
                 }
                 store.applyWaitingNetworkStatus(listOf(task))
             }
-            awaitStatus(CoreCommonR.string.download_waiting_network_recovery)
+            // 模拟器有时只连着移动数据，这时同一个状态写的是等待 Wi-Fi
+            awaitStatus(
+                CoreCommonR.string.download_waiting_network_recovery, CoreCommonR.string.download_waiting_wifi
+            )
             composeRule.onNodeWithText(track.name).assertIsDisplayed()
             composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.download_resume))
                 .assertIsDisplayed()

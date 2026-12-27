@@ -18,4 +18,6 @@ internal object PlayerManagerOutputSettingsObserversPort : OutputSettingsObserve
 
     override fun applyAudioFocusPolicy() =
         PlayerManager.applyAudioFocusPolicy()
+
+    override fun applyCompatiblePlayback() = PlayerManager.applyCompatiblePlayback()
 }

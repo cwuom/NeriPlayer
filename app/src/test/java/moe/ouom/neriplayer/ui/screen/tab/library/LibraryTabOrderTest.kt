@@ -200,4 +200,16 @@ class LibraryTabOrderTest {
 
         assertEquals(listOf(setOf(NETEASE, PODCAST, BILI), setOf(BILI)), states)
     }
+
+    @Test
+    fun `local music only keeps the tabs that do not belong to a platform`() {
+        for (international in listOf(false, true)) {
+            assertEquals(
+                listOf(LibraryTab.LOCAL, LibraryTab.FAVORITE, LibraryTab.MY_MUSIC, LibraryTab.Mod("lab")),
+                libraryTabDisplayOrder(
+                    isInternational = international, youtubeEnabled = false, modTabs = listOf("lab"), localOnly = true
+                )
+            )
+        }
+    }
 }

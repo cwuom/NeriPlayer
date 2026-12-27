@@ -16,12 +16,13 @@ class CarMediaLibraryTest {
         val library = CarMediaLibrary(CarLibrarySnapshot(), CarLibraryLabels(queue = "Queue"))
         val items = library.children(CarMediaIds.ROOT)
 
-        assertEquals(listOf(CarMediaIds.QUEUE, CarMediaIds.PLAYLISTS, CarMediaIds.HISTORY, CarMediaIds.OFFLINE),
+        // 车机默认打开第一栏，没有队列时不能让人对着空白页
+        assertEquals(listOf(CarMediaIds.PLAYLISTS, CarMediaIds.HISTORY, CarMediaIds.OFFLINE, CarMediaIds.QUEUE),
             items.map { it.mediaId })
         assertTrue(items.all { it.isBrowsable && !it.isPlayable })
-        assertEquals("Queue", items.first().title)
+        assertEquals("Queue", items.last().title)
         assertEquals("NeriPlayer", library.getItem(CarMediaIds.ROOT)?.title)
-        assertEquals(items.first(), library.getItem(CarMediaIds.QUEUE))
+        assertEquals(items.last(), library.getItem(CarMediaIds.QUEUE))
         assertTrue(library.children(CarMediaIds.QUEUE).isEmpty())
         assertNull(library.resolveId(CarMediaIds.QUEUE))
     }

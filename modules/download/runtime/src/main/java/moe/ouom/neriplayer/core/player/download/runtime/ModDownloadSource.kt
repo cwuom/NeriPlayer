@@ -32,11 +32,12 @@ internal suspend fun resolveModSong(
     throw DownloadSourceUnavailableException(error.message.orEmpty(), userMessage = error.userMessage)
 }
 
-/** 和播放同一套规则：用户让模组优先时先问模组，平台给不出时再问一次 */
+/** 和播放同一套规则：用户让模组优先时先问模组，平台给不出时再问一次；平台明确拒绝、模组也没有时才用 [alternate] */
 internal suspend fun resolvePlatformSongWithMods(
     song: SongItem,
     quality: String,
     mods: ModAudioProvider? = DownloadHosts.sources.modAudio,
+    alternate: suspend () -> ResolvedDownloadSource? = { null },
     platform: suspend () -> ResolvedDownloadSource?
 ): ResolvedDownloadSource? {
     suspend fun replacement(unavailable: Boolean): ResolvedDownloadSource? = mods
@@ -52,8 +53,8 @@ internal suspend fun resolvePlatformSongWithMods(
         error
     }
     replacement(unavailable = true)?.let { return it }
-    refusal?.let { throw it }
-    return null
+    if (refusal == null) return null
+    return alternate() ?: throw refusal
 }
 
 /** 有整个文件的地址就不用播放列表；只有播放列表时按分片下载，和 YouTube 的分片走同一条路 */

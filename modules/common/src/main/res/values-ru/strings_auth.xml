@@ -40,7 +40,7 @@
     <string name="auth_cookie_invalid">Действительные cookie не найдены</string>
     <string name="auth_cookie_empty">Cookie пуст</string>
     <string name="settings_netease_auto_source_switch">Автозамена источника NetEase</string>
-    <string name="settings_netease_auto_source_switch_desc">Брать трек из Bilibili, если в NetEase нет полной версии</string>
+    <string name="settings_netease_auto_source_switch_desc">Слушать и скачивать трек из Bilibili, если в NetEase нет полной версии</string>
     <string name="settings_netease_local_source_fallback">Локальный файл как замена</string>
     <string name="settings_netease_local_source_fallback_desc">Брать подходящий файл на устройстве, если в NetEase нет полной версии</string>
     <string name="settings_youtube_playback_source">Источник YouTube</string>

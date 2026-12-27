@@ -20,9 +20,18 @@ class LanPresentationCodecTest {
         val line = LanSharedLyricLine("custom lyric", 100, 500,
             listOf(LanSharedWordTiming(100, 500, 12)), "translation")
         val value = LanSharedPresentation("Custom title", "Custom artist", "Album", -120,
-            listOf(line), listOf(line.copy(text = "translation")), listOf(line.copy(text = "romanized")))
+            listOf(line), listOf(line.copy(text = "translation")), listOf(line.copy(text = "romanized", borrowsTime = true)))
         assertEquals(value, LanPresentationCodec.decode(LanPresentationCodec.encode(value)))
     }
+
+    @Test fun lyricsFromAnOlderVersionHaveNoBorrowedTimes() {
+        val old = """{"name":"Song","artist":"Artist","album":"Album","romanized":[{"text":"sora","startTimeMs":0,"endTimeMs":900}]}"""
+        val value = LanPresentationCodec.decode(old.toByteArray())
+        assertEquals(listOf(LanSharedLyricLine("sora", 0, 900)), value.romanized)
+        assertFalse(value.romanized.single().borrowsTime)
+        assertFalse(LanPresentationCodec.encode(value).toString(Charsets.UTF_8).contains("borrowsTime"))
+    }
+
     @Test fun malformedTimingsAndOversizedResourceAreRejected() {
         for (value in listOf(
             LanSharedPresentation("Title", "Artist", "Album", lyrics = listOf(LanSharedLyricLine("bad", 500, 10))),

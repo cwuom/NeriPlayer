@@ -40,7 +40,7 @@
     <string name="auth_cookie_invalid">Kein gültiger Cookie gefunden</string>
     <string name="auth_cookie_empty">Cookie ist leer</string>
     <string name="settings_netease_auto_source_switch">NetEase: Quelle automatisch wechseln</string>
-    <string name="settings_netease_auto_source_switch_desc">Spielt den Song von Bilibili, wenn NetEase keine Vollversion hat</string>
+    <string name="settings_netease_auto_source_switch_desc">Spielt und lädt den Song von Bilibili, wenn NetEase keine Vollversion hat</string>
     <string name="settings_netease_local_source_fallback">Lokale Audiodatei als Ersatz</string>
     <string name="settings_netease_local_source_fallback_desc">Passende Datei auf dem Gerät bevorzugen, wenn NetEase keine Vollversion hat</string>
     <string name="settings_youtube_playback_source">YouTube-Wiedergabequelle</string>

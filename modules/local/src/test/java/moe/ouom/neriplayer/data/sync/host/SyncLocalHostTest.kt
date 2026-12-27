@@ -337,6 +337,22 @@ class SyncLocalHostTest {
     }
 
     @Test
+    fun `a snapshot is out of date once the statistics move past its revision`() = runTest {
+        val fixture = Fixture()
+        fixture.configureReady()
+        fixture.configureSealedPlaybackCapture()
+        `when`(fixture.stats.checkCapturedRevision(3L)).thenReturn(true, false)
+
+        fixture.store.snapshot().use { dataset ->
+            assertTrue(fixture.store.isPlaybackCurrent(dataset))
+            assertFalse(fixture.store.isPlaybackCurrent(dataset))
+            assertFalse(fixture.store.isPlaybackCurrent(SyncDataset(dataset.data, dataset.playback, null)))
+        }
+
+        verify(fixture.stats, times(2)).checkCapturedRevision(3L)
+    }
+
+    @Test
     fun `dislike DTOs survive snapshot and apply with display fields and tombstones`() = runTest {
         val fixture = Fixture()
         fixture.configureReady()

@@ -21,6 +21,9 @@ internal class FakePodcastRequests(override var account: String? = null) : Netea
     override fun categories() = replyNow("categories")
     override fun recommended() = replyNow("recommended")
     override fun hot(categoryId: Long?, limit: Int, offset: Int) = replyNow("hot:${categoryId ?: "all"}:$offset")
+    override fun recommendedIn(categoryId: Long, limit: Int) = replyNow("recommended:$categoryId")
+    override fun hostRadios(userId: Long) = replyNow("host:$userId")
+    override suspend fun songDetail(songId: Long) = reply("song:$songId")
     override fun radio(radioId: Long) = replyNow("radio:$radioId")
     override fun programs(radioId: Long, limit: Int, offset: Int, oldestFirst: Boolean) =
         replyNow("programs:$radioId:$offset:${if (oldestFirst) "oldest" else "newest"}")
@@ -39,6 +42,9 @@ internal class FakePodcastRequests(override var account: String? = null) : Netea
             JSONObject().put("code", 200).put("hasMore", more).put("djRadios", JSONArray(radios.map(::json))).toString()
 
         fun radio(id: Long, episodes: Int = 10) = NeteasePodcastRadio(id, "Podcast $id", creatorName = "Host $id", programCount = episodes)
+
+        fun categories(vararg ids: Long): String = JSONObject().put("code", 200)
+            .put("categories", JSONArray(ids.map { JSONObject().put("id", it).put("name", "Category $it") })).toString()
 
         fun detail(radio: NeteasePodcastRadio): String = JSONObject().put("code", 200).put("djRadio", json(radio)).toString()
 

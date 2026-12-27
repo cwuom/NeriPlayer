@@ -14,6 +14,8 @@
     <string name="crash_log_no_file">Aucun rapport de plantage</string>
     <string name="crash_log_hint">Un rapport est enregistré quand l’appli plante</string>
     <string name="crash_log_clear_confirm">Effacer les plantages ?</string>
+    <string name="memory_snapshot_export_title">Exporter la copie de la mémoire ?</string>
+    <string name="memory_snapshot_export_message">Ce fichier est une copie de la mémoire de l\'application et peut contenir des données de connexion. Ne le donnez qu\'à une personne de confiance.</string>
     <string name="startup_crash_report_title">Arrêt anormal détecté</string>
     <string name="startup_crash_report_title_jvm">Plantage JVM précédent détecté</string>
     <string name="startup_crash_report_title_native">Plantage natif précédent détecté</string>

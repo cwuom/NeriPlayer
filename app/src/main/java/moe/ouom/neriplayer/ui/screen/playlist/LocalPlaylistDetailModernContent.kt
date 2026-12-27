@@ -835,7 +835,7 @@ internal fun LocalPlaylistDetailModernContent(
                             )
                         },
                         text = {
-                            Text(
+                            DialogMessage(
                                 if (deletesDownloadedSongs) {
                                     deleteDownloadedSongsMessage(count - importedSongsToRemove.size, importedSongsToRemove.size)
                                 } else {
@@ -1249,7 +1249,7 @@ private fun PendingNeteaseRemoteSyncDialog(
             Text(stringResource(CoreCommonR.string.local_playlist_sync_netease_partial_confirm_title))
         },
         text = {
-            Text(
+            DialogMessage(
                 "${
                     pluralStringResource(
                         AppR.plurals.local_playlist_sync_netease_partial_confirm_unsupported,

@@ -23,7 +23,6 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.extractor.DefaultExtractorsFactory
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -68,7 +67,13 @@ class LocalAudioPlaybackInstrumentedTest {
         assertLocalPlayback()
     }
 
-    private fun assertLocalPlayback(defaultAsset: String? = null) {
+    /** APE 在读文件时就解成了 PCM，播放器不再需要解码器 */
+    @Test(timeout = 90_000L)
+    fun apeReachesAudioTrackAsPcm() {
+        assertLocalPlayback(defaultAsset = "ape-mono.ape", decodedByExtractor = true)
+    }
+
+    private fun assertLocalPlayback(defaultAsset: String? = null, decodedByExtractor: Boolean = false) {
         val arguments = InstrumentationRegistry.getArguments()
         val source = arguments.getString("localAudioSamplePath")?.takeIf { it.isNotBlank() }?.let(::File)
         assumeTrue("localAudioSamplePath is required", source != null || defaultAsset != null)
@@ -114,7 +119,7 @@ class LocalAudioPlaybackInstrumentedTest {
         assertNull("Playback failed: $diagnostic", result.failure)
         assertNull("Audio sink reported an error: $diagnostic", result.lastSinkError)
         assertTrue("Player never reached READY: $diagnostic", result.readySeen)
-        assertTrue("Audio decoder was bypassed: $diagnostic", !result.decoderName.isNullOrBlank())
+        if (!decodedByExtractor) assertTrue("Audio decoder was bypassed: $diagnostic", !result.decoderName.isNullOrBlank())
         assertTrue("Audio input format was not reported: $diagnostic", !result.inputMimeType.isNullOrBlank())
         if (expectedMimeType != null) {
             assertEquals("Unexpected audio input format: $diagnostic", expectedMimeType, result.inputMimeType)
@@ -224,7 +229,7 @@ private class LocalAudioPlaybackProbe(private val targetPositionMs: Long) :
                     .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
                 val mediaSources = DefaultMediaSourceFactory(
                     DefaultDataSource.Factory(context),
-                    DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+                    PlaybackExtractorsFactory()
                 )
                 val exoPlayer = ExoPlayer.Builder(context, renderers)
                     .setMediaSourceFactory(mediaSources)

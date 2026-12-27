@@ -4,6 +4,7 @@ enum class LauncherShortcutAction {
     ContinuePlayback,
     OpenExplore,
     OpenLibrary,
+    OpenSettings,
     ShuffleFavorites
 }
 

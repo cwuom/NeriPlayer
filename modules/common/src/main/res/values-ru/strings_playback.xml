@@ -112,6 +112,8 @@
     <string name="player_playback_invalid_url">Ссылка устарела. Войдите снова или смените качество.</string>
     <string name="player_playback_network_error">Нет соединения. Проверьте сеть и повторите.</string>
     <string name="player_playback_waiting_for_network">Нет сети. Воспроизведение продолжится после подключения.</string>
+    <string name="player_playback_waiting_for_storage">Накопитель отключён. Воспроизведение продолжится, если подключить его снова в течение 30 минут.</string>
+    <string name="player_playback_local_file_unavailable">Не удаётся открыть файл этой песни. Возможно, он перемещён или удалён, либо накопитель отключён.</string>
     <string name="player_playback_failed_with_code">Ошибка воспроизведения: %1$s</string>
     <string name="player_playback_login_required">Чтобы слушать этот трек, нужно войти.</string>
     <string name="player_netease_preview_only">На этой платформе доступен только отрывок</string>
@@ -189,4 +191,10 @@
     <string name="dlna_device_options">Параметры устройства</string>
     <string name="dlna_remove_manual_device">Удалить добавленное вручную</string>
     <string name="player_queue_refused_by_mod">Мод не дал включить ни один трек из очереди</string>
+    <string name="no_sound_title">Нет звука?</string>
+    <string name="no_sound_offer">Возможно, на этом устройстве есть проблема с системным декодированием звука. Попробуйте совместимое воспроизведение: треки декодирует само приложение, расход заряда может немного увеличиться.</string>
+    <string name="no_sound_try">Включить совместимый режим</string>
+    <string name="no_sound_already_on">Совместимое воспроизведение включено. Если звука всё равно нет, проверьте громкость мультимедиа и устройство вывода или попробуйте другой трек.</string>
+    <string name="no_sound_turn_off">Выключить совместимый режим</string>
+    <string name="no_sound_no_effect">Совместимое воспроизведение ничего не изменит для того, что играет сейчас. Проверьте громкость мультимедиа и устройство вывода.</string>
 </resources>

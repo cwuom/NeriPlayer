@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.mod.workshop
 
-import java.io.File
 import java.util.Base64
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
@@ -44,8 +43,7 @@ class WorkshopPackageTest {
     fun setUp() {
         HostEngine.require()
         harness = ModTestHarness(folder.root)
-        val declarations = File(System.getProperty("neri.mod.docs"), "neri-mod.d.ts")
-        val authoring = ModAuthoring({ if (it == declarations.name) declarations.readText() else HostEngine.runtimeScript(it) }, { "en" })
+        val authoring = ModAuthoring(HostEngine::runtimeScript, { "en" })
         workshop = ModWorkshop(manager, authoring, ModTrials(manager, WorkshopToolsTest.FakeStage()), 0L)
         tools = WorkshopTools(workshop)
     }

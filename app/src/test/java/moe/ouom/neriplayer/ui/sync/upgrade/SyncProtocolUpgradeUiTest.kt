@@ -18,6 +18,7 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.sync.SyncProvider
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeChallenge
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -44,13 +45,15 @@ class SyncProtocolUpgradeUiTest {
     @Test
     fun `dialog confirms only after all devices are updated and reports failures and progress`() {
         var state by mutableStateOf(pending)
+        var provider by mutableStateOf<SyncProvider?>(null)
         composeRule.setContent {
             MaterialTheme {
                 SyncProtocolUpgradeDialog(
                     state = state,
                     onAllDevicesUpdatedChange = { events += "allDevices:$it" },
                     onConfirm = { events += "confirm" },
-                    onDefer = { events += "defer" }
+                    onDefer = { events += "defer" },
+                    provider = provider
                 )
             }
         }
@@ -74,8 +77,15 @@ class SyncProtocolUpgradeUiTest {
         composeRule.onNodeWithText(string(CoreCommonR.string.sync_upgrade_required)).assertExists()
         composeRule.onNodeWithText("HTTP 409").assertDoesNotExist()
 
-        state = pending.copy(hasError = true)
+        state = pending.copy(hasError = true, unknownErrorType = "IOException")
         composeRule.onNodeWithText(string(CoreCommonR.string.sync_upgrade_attempt_failed)).assertExists()
+        composeRule.onNodeWithText("IOException").assertExists()
+
+        composeRule.onNodeWithText(string(CoreCommonR.string.settings_backup_webdav_section)).assertDoesNotExist()
+        provider = SyncProvider.WEBDAV
+        composeRule.onNodeWithText(string(CoreCommonR.string.settings_backup_webdav_section)).assertExists()
+        provider = SyncProvider.GITHUB
+        composeRule.onNodeWithText(string(CoreCommonR.string.settings_backup_github_section)).assertExists()
 
         state = pending.copy(allDevicesUpdated = true, isSaving = true, isSyncing = true)
         composeRule.onNodeWithText(string(CoreCommonR.string.sync_upgrade_syncing)).assertExists()

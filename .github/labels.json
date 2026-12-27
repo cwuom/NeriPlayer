@@ -34,6 +34,7 @@
   { "name": "platform: bilibili", "color": "fbca04", "description": "Bilibili integration" },
   { "name": "platform: netease", "color": "d73a4a", "description": "NetEase Cloud Music integration" },
   { "name": "platform: youtube", "color": "b60205", "description": "YouTube Music integration" },
+  { "name": "dependencies", "color": "0366d6", "description": "依赖更新，由 Renovate 或 Dependabot 提交" },
   { "name": "ios", "color": "bfd4f2", "description": "iPhone 和 iPad 预览版" },
   { "name": "status: confirmed", "color": "0e8a16", "description": "Reproduced or otherwise confirmed" },
   { "name": "status: needs-info", "color": "d4c5f9", "description": "More reporter information is needed" },

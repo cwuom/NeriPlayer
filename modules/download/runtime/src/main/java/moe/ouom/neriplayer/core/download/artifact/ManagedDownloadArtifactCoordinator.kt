@@ -234,7 +234,8 @@ internal class ManagedDownloadArtifactCoordinator {
     suspend fun reconcileCatalog(
         context: Context,
         songs: Collection<DownloadedSong>,
-        database: NeriUserDataDatabase? = null
+        database: NeriUserDataDatabase? = null,
+        scannedRootKey: String? = null
     ) {
         val normalizedSongs = songs.mapNotNull { song ->
             val stableKey = song.stableKey?.trim()?.takeIf(String::isNotBlank)
@@ -243,7 +244,7 @@ internal class ManagedDownloadArtifactCoordinator {
         }
         if (normalizedSongs.isEmpty()) return
         val appContext = context.applicationContext
-        val rootKey = ManagedDownloadStorage.currentSnapshotRootKey(appContext)
+        val rootKey = scannedRootKey ?: ManagedDownloadStorage.currentSnapshotRootKey(appContext)
         val resolvedDatabase = database ?: database(appContext)
         val nowMs = System.currentTimeMillis()
         val observedKeys = normalizedSongs.mapTo(linkedSetOf()) { (stableKey, _) -> stableKey }

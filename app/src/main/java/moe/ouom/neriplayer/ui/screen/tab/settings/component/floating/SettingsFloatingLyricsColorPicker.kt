@@ -81,7 +81,8 @@ internal fun FloatingLyricsColorPicker(
                 FloatingLyricsColorOptions.chunked(5).forEach { rowOptions ->
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        // 间隔留得小，颜色名才有地方写
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
                     ) {
                         rowOptions.forEach { option ->
                             FloatingLyricsColorSwatch(
@@ -142,6 +143,7 @@ private fun FloatingLyricsColorSwatch(
         Text(
             text = stringResource(option.labelRes),
             style = MaterialTheme.typography.labelSmall,
+            letterSpacing = 0.sp,
             autoSize = TextAutoSize.StepBased(minFontSize = 8.sp, maxFontSize = MaterialTheme.typography.labelSmall.fontSize),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

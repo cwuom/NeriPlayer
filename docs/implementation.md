@@ -60,6 +60,7 @@
 - `:accompanist-lyrics-core` / `:accompanist-lyrics-ui`：上游歌词子模块。
 - `:hidden-api`：播放运行模块的编译期接口桩，不随应用打包。
 - `build-logic`：构建逻辑。
+- `np-submodule/NeriPlayer-Core`：与 iOS、桌面端共用的 C++ 实现、模组脚本、协议和测试样本，见 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core)。
 - `np-submodule/NeriPlayer-LTW`：一起听 Cloudflare Workers 服务端。
 - `np-submodule/miuix`：上游源码与文档树，不参与主应用构建。
 
@@ -123,6 +124,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 - 独立门禁与聚合门禁范围和阈值相同，受检方法 CRAP 大于 9 即失败。
 - 库源码文件少于 2000 行，每个生产目录最多 16 个直接 Kotlin/Java 文件。
 - FFmpeg AAR 由应用打包，`lib_neri.so` 由 `:native` AAR 提供并随 app 打包。
+- FFmpeg AAR 里的 native 库用 [`tools_pub/ffmpeg-android`](../tools_pub/ffmpeg-android/README.md) 重新编译。
 - 播放服务和 Kotlin 实现由 `:playback:runtime` 维护，app 通过 `core/di/player`、`core/di/ltw` 等接口组装。
 
 扩展规则见 [贡献指南](../CONTRIBUTING.md#项目结构与当前实现--project-layout) 与 [质量说明](../tools_pub/quality/README.md)。
@@ -192,6 +194,50 @@ python3 -B tools_pub/quality/module_boundaries.py
 - 横屏播放页使用宽松双栏，并固定显示完整歌词分栏，不通过横滑切换歌词样式。
 - 音质、倍速、解码格式和音源规格（位深、采样率、码率）按各自设置显示在进度条下方的同一行。
 
+### 三套界面
+
+- `rememberAppInterface()` 决定画哪一套：手机和平板（`ui/screen`）、电视（`ui/tv`）、车机（`ui/car`）；电视和车机由 `ui/AppBigScreenHost.kt` 接到应用根部。用户可以在设置的“界面”里固定选一套，选择只存在这台设备上，不进同步和备份。
+- 自动时先看系统上报的电视模式、Leanback 和车载特性。很多盒子和后装车机只上报普通平板，再按硬件认：没有触摸屏的算电视，横着装、能触摸、没有电池的算车机；电脑和 ChromeOS 不算。
+- 代码按下面三块放，改一边不会碰到另一边：
+
+  | 目录 | 放什么 |
+  | --- | --- |
+  | `ui/bigscreen` | 电视和车机共用的页面和控件：首页、媒体库、搜索、设置、模组、歌词、进度条、面板、焦点和键盘 |
+  | `ui/tv` | 只有电视有的：画布大小、顶部导航、背景、首页大图、播放页 |
+  | `ui/car` | 只有车机有的：画布大小、固定的播放器、标签栏、驾驶模式（`ui/car/drive`） |
+
+- `ui/tv` 和 `ui/car` 互不引用，`ui/bigscreen` 也不引用这两边；两边不同的地方由外框传进来（`LocalBigSpace` 给留白和卡片大小，`BigPageContent` 的 `homeHeader` 给首页顶上那一块）。`module_boundaries.py` 会检查，写错了过不了 CI。
+- 和触屏界面只共用播放、账号、下载、模组这些数据层。
+
+### 电视界面
+
+- 窗口高度固定按 540dp 排布，不看系统上报的密度，720p、1080p 和 4K 看到的内容一样多；4:3 和竖屏按最小宽度另算。始终用深色，四周留出可能被电视裁掉的边。
+- 焦点规则：左右键停到哪个栏目就换到哪一页；焦点进到哪一排，那一排就整排推到最上面（`BigSectionSpec`）；浮层打开时方向键只在浮层里走，关闭后回到原来那一项（`BigFocusTrail`）；页面里正聚焦的控件自己消失时，焦点回到这一页（`BigPageEntry`）。
+- 返回键依次是：关浮层、退出详情、回到顶部导航、回到首页、退出应用。
+
+### 车机界面
+
+- 横屏时播放器一直停在左边，方屏和竖屏时停在下面；播放器上的按钮不小于 56dp。
+- `carDensity()` 按屏幕像素算大小，不看系统上报的密度：后装车机的密度大多是随便填的，同样大的屏幕按钮能差一倍。大小只跟宽高走，窗口差一个像素，按钮也只差一点点。
+- 播放器放左边还是放下面，以宽高比 1.2 为界；`CarLayoutMemory` 记住现在的排法，要到 1.15 以下或 1.25 以上才换，拖动分屏时不会来回跳。左边的播放器再窄也不小于三个播放按钮加起来的宽度。
+- 驾驶模式（`CarDriveShell`）只留大按钮的播放器、最多 12 个点一下就放的歌单和语音点歌，不放歌词、进度条、设置、登录、模组和要打字的地方，长歌名换行或省略，不自己滚动。歌单的顺序在一次驾驶里不变（`CarTileOrder`），新出现的接在后面，刚点完一个不会让整列挪动。分页的歌单会把后面的页也取完再放；后面的页没取到，或者第一页到了 8 秒还没取完，就先放已经取到的。歌单还在取、或者语音还在找的时候又点了别的，只放后点的（`BigEnvironment.requestPlay`）。`CarDriveMode` 管开关：用户在标签栏打开，选择存在本机，不参与同步和备份。
+- 原生车机系统（Android Automotive，API 30 起）通过 `CarUxRestrictionsManager` 报告要不要减少操作，不需要权限。报告行驶时自动进入驾驶模式并且收起退出按钮；停下来以后留在驾驶模式里等用户退出，免得每个红灯换两次界面；停下时应用没显示在屏幕上（例如被系统盖住），就直接换回用户原来选的样子。大多数后装车机没有这个信号，只能手动打开。
+- 主界面没有声明 `distractionOptimized`：原生车机系统在行驶时本来就会盖住没有声明的应用，这条限制保留，行驶时用系统的媒体中心。
+- 点选和按键两种操作都能走完：用方向键或旋钮时显示焦点，手指一点就收起。
+- 车机媒体中心通过 `CarMediaBrowserService` 读取曲库，根目录是歌单、最近播放、本地文件和播放列表，播放列表空着时排在最后；中心里的设置按钮会打开应用的设置页。
+
+### 电视和车机上的键盘
+
+- 输入框平时是普通按钮，按下后才换成 `BigTextInput` 并弹出键盘；完成、上下键、返回、收起键盘都算输完，焦点回到原来那个按钮。
+- 键盘弹出时窗口不缩放也不平移（`BigKeyboardHost`），并要求输入法不铺满全屏。只有被键盘盖住的那一栏让出高度（`bigKeyboardPadding`）。
+- 有的车机弹键盘时会收起系统底栏，留白跟着变好几次，`BigSteadyFrame` 在输入期间把界面钉在原来的位置和大小上。
+
+### 触屏界面的按键操作
+
+- 横着装的屏幕不锁竖屏，由 `isLandscapeDevice()` 看屏幕不旋转时的形状来判断。
+- 按键操作时由 `focusRing()` 画出焦点框，手指一点就收起；单行输入框里按上下键会走到旁边的控件（`singleLineFieldFocus`）。
+- 其他标签页留在内存里，但不参与焦点查找（`rememberPageInputMode`）；播放页打开时接住焦点，关闭后还给下面的页面（`focusOverlay`、`focusUnderlay`）。
+
 ### 折叠屏
 
 - 内屏全部展开时按平板布局，外屏按手机布局，开合后保留当前标签页和已打开的播放页。
@@ -223,6 +269,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 ### 播放核心
 
 - 播放核心基于 Media3 ExoPlayer，由 `PlayerManager` 统一管理。
+- `PlaybackExtractorsFactory` 在 Media3 能读的格式之外加上 Monkey's Audio（.ape，3.81 及以后的版本，单声道或立体声，8、16、24 位）。`ApeExtractor` 边读边用内置 FFmpeg 解成 PCM：一帧 APE 最长有二十几秒，交给播放器的解码环节就要整帧排队，占用上百 MB 内存。跳转从所在帧的开头解起，丢掉目标位置之前的部分；坏掉的一帧用静音补齐。
 - `AudioPlayerService` 提供前台播放服务、媒体通知、MediaSession 和基础传输控制。
 - 播放器按 `playback/`、`url/`、`resolver/`、`service/`、`effects/`、`lifecycle/`、`watchdog/`、`usb/`、`dlna/` 等职责分包。
 - 共享歌曲与播放状态契约由 `:model` 维护。
@@ -275,6 +322,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 
 - 无权限、无可用播放结果或试听片段时自动降级音质。
 - 仍不可播时，按设置自动匹配 Bilibili 音源或本地音频。
+- 下载被平台拒绝时，同一个设置也会改存匹配到的 Bilibili 音源；时长对不上的片段和合集不存。
 
 ### 卡拉 OK
 
@@ -282,6 +330,7 @@ python3 -B tools_pub/quality/module_boundaries.py
 - 分离按约 6 秒的窗口滑动进行，提前处理一段并保存人声。来不及处理时播放原声，不中断播放。
 - 88.2 kHz 及以上的音源先降采样再分离，伴奏由原始采样减去人声得到，高频内容保持不变。
 - 模型清单、模型和推理运行库从 GitHub Release 下载或从文件导入。运行库的 SHA-256 写在应用内，校验通过后才加载。
+- 用户开启 GitHub 代理后，两个功能的下载都由 `ReleaseRoutes` 先走代理，不通再直接连，换线路时接着已有的部分下载。经代理取到的清单要与应用内的 SHA-256 一致，其余文件再按清单校验；发布新模型时，`KARAOKE_MANIFEST_SHA256` 和 `LYRIC_ALIGN_MANIFEST_SHA256` 要和地址一起更新。
 - 卡拉 OK 与逐词歌词共用运行库。ARM64 设备的 CPU 特性缺少 `atomics`、无法读取或只报告 `sme2` 而没有 `sme` 时，两者都从 `vocal-separation-v4` 选择 `arm64-v8a-baseline` 包；每个核心都有 `atomics` 和 `sme` 且没有 `sme2` 时，优先选 `arm64-v8a-sme` 加速包，已装好的原版照样可用，随下一次模型下载或导入换成加速包。加速包下载失败或校验不过时，接着用已装的原版，没有就改装原版；加速包的文件后来被改过时，载入前会删掉它并换用原版。文件没问题却载入失败时，这台设备以后不再选这份加速包，重启应用后用原版，没装原版就重新下载。各版本单独存放，沿用原来的模型。
 - 性能档位依据处理器和内存给出建议，播放中按实测速度、温度和省电模式调整。
 
@@ -527,6 +576,8 @@ USB 设备插入响应由设置控制，关闭后 Activity alias 和播放服务
 - SAF 访问明显慢于应用私有目录，仅在需要外部目录时切换。
 - 更换下载目录时逐个复制并核对文件，全部目标通过核对后才删除旧文件、切换目录。中途被杀后，下次启动从日志记录的位置继续。
 - 继续被中断的迁移时，删除旧文件前再核对一次：复制之后被其他应用改过的源文件留在旧目录，不影响其余文件提交。
+- 只更换目录、不搬文件时，先等新目录存进设置再扫描，扫描结果发布后才放弃旧目录的权限。没存下来就继续用旧目录。更换期间提交的下载在更换结束后继续。
+- 系统给每个目录只记一份权限，下载和本地音乐库共用。`DownloadDirectoryGrants` 记着哪些权限是只为下载要来的，只归还这些。
 - 同目录内不同文件名的提交可以并行；文件名可能被存储改写，或需要列目录对账时，仍独占整个目录。
 - `StorageUsageAnalyzer` 按可清理缓存、下载内容、诊断文件和应用数据分组统计占用。
 - 清理缓存只覆盖可再生成的缓存和分享暂存，下载工作文件、恢复凭据和已下载歌曲不受影响。

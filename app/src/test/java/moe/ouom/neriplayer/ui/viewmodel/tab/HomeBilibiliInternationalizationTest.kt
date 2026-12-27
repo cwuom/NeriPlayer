@@ -49,6 +49,7 @@ import moe.ouom.neriplayer.platform.youtube.auth.YouTubeAuthRepository
 import moe.ouom.neriplayer.platform.youtube.api.client.YouTubeMusicClient
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastShelfState
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.bili.BiliMusicHomeRepository
 import org.junit.After
@@ -130,7 +131,7 @@ class HomeBilibiliInternationalizationTest {
         `when`(settingsRepo.homeRecommendedHiddenFlow).thenReturn(MutableStateFlow(emptySet<String>()))
         `when`(settingsRepo.homeCardPodcastFlow).thenReturn(savedPodcastEnabled)
         `when`(settingsRepo.homePodcastOrderFlow).thenReturn(MutableStateFlow(HomePodcastSubSectionIds.DEFAULT_ORDER))
-        `when`(settingsRepo.homePodcastHiddenFlow).thenReturn(MutableStateFlow(setOf(HomePodcastSubSectionIds.RECOMMENDED)))
+        `when`(settingsRepo.homePodcastHiddenFlow).thenReturn(MutableStateFlow(setOf(HomePodcastSubSectionIds.RECOMMENDED, HomePodcastSubSectionIds.CATEGORIES)))
         val youtubeAuthRepo = mock(YouTubeAuthRepository::class.java)
         `when`(youtubeAuthRepo.getAuthOnce()).thenAnswer { youtubeAuth.value }
         `when`(youtubeAuthRepo.authFlow).thenReturn(youtubeAuth)
@@ -176,7 +177,7 @@ class HomeBilibiliInternationalizationTest {
         savedPodcastEnabled.value = true
         runCurrent()
         assertEquals("the hidden section is not requested", listOf("hot:all:0"), podcastRequests.calls)
-        val shown = vm.uiState.value.podcastSections.single()
+        val shown = vm.uiState.value.podcastSections.single() as HomePodcastShelfState
         assertEquals(HomePodcastSource.HOT to listOf(1L), shown.source to shown.section.items.map { it.id })
 
         internationalEnabled.value = true

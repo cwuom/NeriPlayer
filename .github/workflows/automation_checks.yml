@@ -40,6 +40,7 @@ jobs:
 
       - name: Check workflow syntax
         env:
+          # renovate: datasource=github-releases depName=rhysd/actionlint extractVersion=^v(?<version>.+)$
           ACTIONLINT_VERSION: 1.7.12
         run: |
           set -euo pipefail

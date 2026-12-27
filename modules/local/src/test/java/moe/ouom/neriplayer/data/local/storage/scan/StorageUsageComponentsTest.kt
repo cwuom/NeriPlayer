@@ -245,6 +245,24 @@ class StorageUsageComponentsTest {
     }
 
     @Test
+    fun crashLogCleanupCountsSystemRecordsThatAreDeletedTogetherWithTheLogs() = runBlocking {
+        val locations = locations()
+        write(locations.crashDir, "crash.log", 7)
+        write(locations.systemRecordDir, "memory", 11)
+        val files = object : StorageCacheFileAccess {
+            override fun stats(file: File) = statsOf(file)
+            override suspend fun clear(file: File, kind: StorageCacheKind): Boolean =
+                locations.crashDir.deleteRecursively() && locations.systemRecordDir.deleteRecursively()
+        }
+
+        val result = StorageCacheCleaner(locations, files, TestPlatformCaches()).clear(
+            StorageCacheClearOptions(audioCache = false, imageCache = false, crashLogs = true)
+        )
+
+        assertEquals(ExtraCacheClearResult(true, 18, 0, 2), result)
+    }
+
+    @Test
     fun otherCacheScanAndCleanupUseTheSameAllowlist() = runBlocking {
         val locations = locations()
         val shareCard = write(File(locations.cacheDir, "lyric_share_cards"), "card.png", 7)

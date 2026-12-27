@@ -26,6 +26,28 @@ enum PlayerSample {
 
     static var duration: Double { lineSeconds * Double(lines.count) }
 
+    /// 预览放到哪里了。唱完从头再来，时间一直往前走，这样换到第一句时也是接着往上滚
+    struct Clock: Equatable {
+        private var began = Date.now
+        private var held: Double?
+
+        var isPlaying: Bool { held == nil }
+
+        func elapsed(_ date: Date) -> Double { held ?? max(0, date.timeIntervalSince(began)) }
+
+        func position(_ date: Date) -> Double { elapsed(date).truncatingRemainder(dividingBy: PlayerSample.duration) }
+
+        /// 从开始数起的第几句
+        func turn(_ date: Date) -> Int { Int(elapsed(date) / PlayerSample.lineSeconds) }
+
+        mutating func toggle() {
+            let now = Date.now, reached = elapsed(now)
+            if held == nil { held = reached } else { (began, held) = (now.addingTimeInterval(-reached), nil) }
+        }
+    }
+
+    static func line(_ turn: Int) -> Line { lines[turn % lines.count] }
+
     /// 每个字平分这一句，句尾留一点停顿
     static func text(_ line: Line) -> Text {
         let word = lineSeconds * 0.82 / Double(line.text.count)
@@ -41,11 +63,10 @@ struct PlayerPreview: View {
     let showsLyrics: Bool
     @Environment(AppModel.self) private var app
     @Namespace private var shared
-    @State private var began = Date.now
-    @State private var isPlaying = true
+    @State private var clock = PlayerSample.Clock()
 
     var body: some View {
-        let look = app.settings.look, scale = (showsLyrics ? look.lyricControlSize : look.controlSize).scale
+        let look = app.settings.look, scale = (showsLyrics ? look.lyricControlSize : look.controlSize).scale, isPlaying = clock.isPlaying
         VStack(spacing: 14) {
             if showsLyrics {
                 HStack(spacing: 12) {
@@ -53,7 +74,7 @@ struct PlayerPreview: View {
                     titles(font: .subheadline.weight(.semibold))
                     Spacer(minLength: 0)
                 }
-                SampleLyrics(began: began, isPlaying: isPlaying).frame(height: 210).transition(.opacity.combined(with: .offset(y: 20)))
+                SampleLyrics(clock: clock).transition(.opacity.combined(with: .offset(y: 20)))
             } else {
                 cover(148).padding(.top, 6)
                 HStack {
@@ -61,19 +82,18 @@ struct PlayerPreview: View {
                     Spacer(minLength: 0)
                     Image(systemName: "heart").font(.title3)
                 }
-                if app.settings.lyrics.showsOnCover { SampleLine(began: began, isPlaying: isPlaying) }
+                if app.settings.lyrics.showsOnCover { SampleLine(clock: clock) }
             }
             VStack(spacing: 6) {
                 Ticking(every: 0.1, isRunning: isPlaying) { date in
-                    let part = min(1, max(0, position(date) / PlayerSample.duration))
-                    SampleTrack(fraction: part, isPlaying: isPlaying).frame(height: 18)
+                    SampleTrack(fraction: clock.position(date) / PlayerSample.duration, isPlaying: isPlaying).frame(height: 18)
                 }
                 HStack(spacing: 0) {
                     small("shuffle", scale)
                     Spacer(minLength: 0)
                     TransportGlyph(symbol: "backward.fill", scale: scale)
                     Spacer(minLength: 0)
-                    Button { isPlaying.toggle() } label: {
+                    Button { clock.toggle() } label: {
                         PlayGlyph(isPlaying: isPlaying, isBuffering: false, size: 36 * scale).frame(width: 64 * scale, height: 60 * scale).contentShape(.rect)
                     }
                     .buttonStyle(.pressable(0.84))
@@ -96,21 +116,9 @@ struct PlayerPreview: View {
         .animation(Motion.cover, value: showsLyrics)
         .animation(Motion.cover, value: scale)
         .animation(Motion.gentle, value: app.settings.lyrics)
-        .onChange(of: isPlaying) { _, isPlaying in
-            // 暂停时记住放到哪里，接着放时从那里走
-            if isPlaying { began = Date.now.addingTimeInterval(-held) } else { held = elapsed(.now) }
-        }
         .accessibilityElement(children: .contain)
         .accessibilityLabel("实机预览")
     }
-
-    @State private var held = 0.0
-
-    private func position(_ date: Date) -> Double {
-        isPlaying ? elapsed(date) : held
-    }
-
-    private func elapsed(_ date: Date) -> Double { date.timeIntervalSince(began).truncatingRemainder(dividingBy: PlayerSample.duration) }
 
     private func cover(_ side: CGFloat) -> some View {
         Image(uiImage: PlayerSample.artwork ?? UIImage()).resizable().scaledToFit()
@@ -136,57 +144,53 @@ struct PlayerPreview: View {
 
 /// 封面下面正在唱的一句
 private struct SampleLine: View {
-    let began: Date
-    let isPlaying: Bool
+    let clock: PlayerSample.Clock
 
     var body: some View {
-        Ticking(every: 0.2, isRunning: isPlaying) { date in
-            let line = PlayerSample.lines[SampleLyrics.index(at: date, since: began)]
-            Text(verbatim: line.text).id(line.id).transition(.blurReplace).frame(maxWidth: .infinity, alignment: .leading)
+        Ticking(every: 0.2, isRunning: clock.isPlaying) { date in
+            let turn = clock.turn(date)
+            Text(verbatim: PlayerSample.line(turn).text).id(turn).transition(.blurReplace).frame(maxWidth: .infinity, alignment: .leading)
                 .font(.subheadline.weight(.medium)).foregroundStyle(.white.opacity(0.8)).lineLimit(1)
-                .animation(Motion.gentle, value: line.id)
+                .animation(Motion.gentle, value: turn)
         }
         .frame(height: 22)
     }
 }
 
-/// 三句歌词跟着时间走，正在唱的逐字亮起来
+/// 几句歌词跟着时间走，正在唱的逐字亮起来。翻译有长有短，窗口的高度不跟着变，放不下的在底下淡出去
 private struct SampleLyrics: View {
-    let began: Date
-    let isPlaying: Bool
+    let clock: PlayerSample.Clock
     @Environment(AppModel.self) private var app
 
-    static func index(at date: Date, since began: Date) -> Int {
-        let time = max(0, date.timeIntervalSince(began)).truncatingRemainder(dividingBy: PlayerSample.duration)
-        return min(PlayerSample.lines.count - 1, Int(time / PlayerSample.lineSeconds))
+    var body: some View {
+        Color.clear
+            .frame(height: 206)
+            .overlay(alignment: .topLeading) {
+                Ticking(isRunning: clock.isPlaying) { lines(turn: clock.turn($0), time: clock.position($0)) }.padding(.top, 8)
+            }
+            .mask { EdgeFade(top: 8, bottom: 40) }
+            .accessibilityHidden(true)
     }
 
-    var body: some View {
+    private func lines(turn: Int, time: Double) -> some View {
         let settings = app.settings.lyrics
-        Ticking(isRunning: isPlaying) { date in
-            let current = Self.index(at: date, since: began)
-            let time = max(0, date.timeIntervalSince(began)).truncatingRemainder(dividingBy: PlayerSample.duration)
-            VStack(alignment: .leading, spacing: 16 * settings.lineSpacing) {
-                ForEach(PlayerSample.lines.filter { (current...current + 2).contains($0.id) }) { line in
-                    let isCurrent = line.id == current
-                    VStack(alignment: .leading, spacing: 5 * settings.lineSpacing) {
-                        PlayerSample.text(line).font(.system(size: 27 * settings.scale, weight: .bold))
-                            .textRenderer(WordHighlighter(time: isCurrent ? time : -1))
-                        if settings.showsTranslation {
-                            Text(verbatim: line.translation).font(.system(size: 17 * settings.scale * settings.translationScale, weight: .medium)).opacity(0.72)
-                        }
+        return VStack(alignment: .leading, spacing: 16 * settings.lineSpacing) {
+            ForEach(turn..<turn + 4, id: \.self) { index in
+                let line = PlayerSample.line(index), isCurrent = index == turn
+                VStack(alignment: .leading, spacing: 5 * settings.lineSpacing) {
+                    PlayerSample.text(line).font(.system(size: 27 * settings.scale, weight: .bold))
+                        .textRenderer(WordHighlighter(time: isCurrent ? time : -1))
+                    if settings.showsTranslation {
+                        Text(verbatim: line.translation).font(.system(size: 17 * settings.scale * settings.translationScale, weight: .medium)).opacity(0.72)
                     }
-                    .fixedSize(horizontal: false, vertical: true)
-                    .opacity(isCurrent ? 1 : 0.6)
-                    .blur(radius: isCurrent ? 0 : min(1.6, settings.blur * 0.4))
-                    .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .move(edge: .top))))
                 }
+                .fixedSize(horizontal: false, vertical: true)
+                .opacity(isCurrent ? 1 : 0.6)
+                .blur(radius: isCurrent ? 0 : min(1.6, settings.blur * 0.4))
+                .transition(.asymmetric(insertion: .opacity, removal: .opacity.combined(with: .move(edge: .top))))
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .animation(Motion.lyric, value: current)
         }
-        .clipped()
-        .accessibilityHidden(true)
+        .animation(Motion.lyric, value: turn)
     }
 }
 

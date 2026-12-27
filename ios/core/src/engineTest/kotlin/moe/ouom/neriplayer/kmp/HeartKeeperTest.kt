@@ -1,0 +1,162 @@
+package moe.ouom.neriplayer.kmp
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
+import moe.ouom.neriplayer.kmp.app.HeartKeeper
+import moe.ouom.neriplayer.kmp.app.NeteaseLikes
+import moe.ouom.neriplayer.kmp.library.Database
+import moe.ouom.neriplayer.kmp.library.LibraryContext
+import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.library.SongEdit
+import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
+import moe.ouom.neriplayer.kmp.library.createSqliteDriver
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.netease.NeteaseApi
+import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
+import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
+
+class HeartKeeperTest {
+    private var clock = 1_790_000_000_000L
+    private val context = LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher())) { clock++ }
+    private val store = LibraryStore(context)
+    private val edits = SongEditStore(context)
+    private var liked = emptyList<Int>()
+    private var likeCode = 200
+    private val http = FakeHttp { request ->
+        if ("/song/like/get" in request.url) """{"code":200,"ids":$liked}""" else """{"code":$likeCode}"""
+    }
+    private val transport = NeteaseTransport(http)
+    private val login = runBlocking {
+        transport.setCookies(mapOf("MUSIC_U" to "account", "__csrf" to "0"))
+        NeteaseLogin(7, checkNotNull(transport.pin()))
+    }
+    private val likes: NeteaseLikes =
+        NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }) { hearts.refresh() }
+    private val hearts: HeartKeeper = HeartKeeper(store, edits, { likes }, isSignedIn = { true }, hasAccount = { true })
+
+    private fun isLit(song: Song) = hearts.shown.value.contains(song)
+    private fun likeRequests() = http.requests.count { "/radio/like" in it.url }
+
+    private suspend fun choose(target: FavoriteTarget) {
+        store.ensureFavorites()
+        hearts.target = target
+        if (target == FavoriteTarget.NETEASE) likes.loadCloud() else hearts.refresh()
+    }
+
+    @Test
+    fun episodeHeartsNeverLeaveTheDevice() = runTest {
+        val renamed = edits.save(episode(4), SongEdit(artist = "我起的名字"))
+        for (target in FavoriteTarget.entries) {
+            choose(target)
+            // 每首点两遍：第一遍取消时留下的记号，不能让第二遍以为网易云有它
+            for (song in listOf(episode(3), renamed, episode(3), renamed)) {
+                hearts.set(song, true)
+                assertTrue(isLit(song), "$target")
+                assertTrue(song.key in store.favoriteKeys(), "$target")
+                hearts.refresh()
+                assertTrue(isLit(song), "$target，重新读过以后")
+                hearts.set(song, false)
+                assertFalse(isLit(song), "$target")
+                assertFalse(song.key in store.favoriteKeys(), "$target")
+            }
+        }
+        assertEquals(0, likeRequests())
+    }
+
+    /** 以前只收藏到网易云，单集只存在账号里。不去动它，红心也不看它 */
+    @Test
+    fun anEpisodeInTheAccountDoesNotLightTheHeart() = runTest {
+        liked = listOf(1, 2)
+        choose(FavoriteTarget.NETEASE)
+        assertTrue(isLit(song("1")))
+        assertFalse(isLit(episode(2)))
+
+        hearts.set(episode(2), true)
+        assertTrue(isLit(episode(2)))
+        assertEquals(0, likeRequests())
+
+        hearts.set(episode(2), false)
+        assertFalse(isLit(episode(2)))
+        assertEquals(1, likeRequests(), "账号里那份跟着取消")
+        assertTrue(isLit(song("1")))
+        hearts.set(episode(2), true)
+        hearts.set(episode(2), false)
+        assertEquals(1, likeRequests(), "已经取消过了")
+    }
+
+    /** 改过播客名字以后样子像普通歌曲，规则还是单集的：第一下点的是点亮，不能去动账号里那份 */
+    @Test
+    fun aRenamedEpisodeInTheAccountIsStillAnEpisode() = runTest {
+        liked = listOf(1, 2)
+        choose(FavoriteTarget.NETEASE)
+        val renamed = edits.save(episode(2), SongEdit(artist = "我起的名字"))
+        assertFalse(renamed.isEpisode)
+        assertFalse(isLit(renamed), "红心读过以后才改的名")
+
+        hearts.set(renamed, true)
+        assertEquals(setOf(episode(2).key) to 0, store.favoriteKeys() to likeRequests())
+        val restored = edits.save(renamed, SongEdit())
+        assertTrue(isLit(renamed) && isLit(restored), "名字改回去，红心还亮着")
+        hearts.set(restored, false)
+        assertFalse(isLit(renamed) || isLit(restored))
+        assertEquals(emptySet<String>() to 1, store.favoriteKeys() to likeRequests())
+
+        // 重新打开应用，改过的名字从数据库里读
+        val reopened = SongEditStore(context)
+        val saved = edits.save(episode(3), SongEdit(title = "新标题", artist = "我起的名字"))
+        assertFalse(reopened.isEpisode(saved))
+        reopened.loadRenamed()
+        assertTrue(reopened.isEpisode(saved))
+        assertEquals(saved, reopened.decorate(episode(3)))
+    }
+
+    /** 两边同步过的旧单集。从别的页面点进来时，歌的样子可能认不出是单集 */
+    @Test
+    fun removingAnOldHeartReachesTheAccount() = runTest {
+        choose(FavoriteTarget.BOTH)
+        store.setFavorite(episode(2), true)
+        liked = listOf(2)
+        likes.sync(retrySkipped = false)
+        likeCode = 500
+        assertFailsWith<NeriException> { hearts.set(song("2").copy(albumId = "5", album = "专辑"), false) }
+        assertFalse(isLit(episode(2)), "本机已经取消，不退回去")
+        assertEquals(emptySet(), store.favoriteKeys())
+        likeCode = 200
+        assertEquals(1, likes.sync(retrySkipped = false).removed)
+        assertEquals(emptySet(), store.favoriteKeys())
+    }
+
+    @Test
+    fun ordinarySongsFollowTheChosenPlace() = runTest {
+        val video = song("BV1", platform = Platform.BILIBILI)
+        choose(FavoriteTarget.LOCAL)
+        hearts.set(song("1"), true)
+        assertEquals(setOf("netease:1") to 0, store.favoriteKeys() to likeRequests())
+
+        choose(FavoriteTarget.BOTH)
+        hearts.set(song("5"), true)
+        assertEquals(setOf("netease:1", "netease:5") to 1, store.favoriteKeys() to likeRequests())
+        hearts.set(song("5"), false)
+        assertEquals(setOf("netease:1") to 2, store.favoriteKeys() to likeRequests())
+
+        choose(FavoriteTarget.NETEASE)
+        assertFalse(isLit(song("1")), "只看账号里的")
+        hearts.set(song("6"), true)
+        hearts.set(video, true)
+        assertTrue(isLit(song("6")) && isLit(video))
+        assertEquals(setOf("netease:1", video.key) to 3, store.favoriteKeys() to likeRequests())
+        likeCode = 500
+        assertFailsWith<NeriException> { hearts.set(song("6"), false) }
+        assertTrue(isLit(song("6")), "没取消成，红心退回去")
+    }
+}

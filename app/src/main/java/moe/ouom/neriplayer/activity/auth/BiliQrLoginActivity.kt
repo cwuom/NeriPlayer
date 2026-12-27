@@ -226,6 +226,7 @@ class BiliQrLoginActivity : ComponentActivity() {
             insetBottom = 0
             backgroundTintList = ColorStateList.valueOf(BILI_PINK)
             setTextColor(onPrimary)
+            outlineWhenFocused(onSurface)
             setOnClickListener { startQrLogin() }
         }
         webFallbackButton = MaterialButton(this).apply {
@@ -234,9 +235,9 @@ class BiliQrLoginActivity : ComponentActivity() {
             minHeight = 50.dp()
             insetTop = 0
             insetBottom = 0
-            strokeWidth = 0
             backgroundTintList = ColorStateList.valueOf(ColorUtils.blendARGB(surface, BILI_PINK, 0.10f))
             setTextColor(BILI_PINK)
+            outlineWhenFocused(onSurface)
             setOnClickListener { openWebFallback() }
         }
 

@@ -9,9 +9,9 @@ import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.netease.podcast.NETEASE_PODCAST_RADIO_PAGE_SIZE
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 
-/** 首页播客小模块的完整列表。从一档播客里退回来时，翻到的几页还在 */
+/** 首页一排播客的完整列表，或者一个分区。从一档播客里退回来时，翻到的几页还在 */
 class HomePodcastListViewModel(
-    private val source: HomePodcastSource,
+    private val source: PodcastListSource,
     private val repository: NeteasePodcastRepository = AppContainer.neteasePodcastRepo,
     private val now: () -> Long = SystemClock::elapsedRealtime
 ) : ViewModel() {

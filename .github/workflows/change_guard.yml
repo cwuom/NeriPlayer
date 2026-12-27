@@ -1,0 +1,45 @@
+name: Change guard
+
+# 裁判用默认分支上的脚本，PR 改不了它；PR 的内容只当数据读，不检出、不执行
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  guard:
+    name: Change guard
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - name: Checkout the default branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.repository.default_branch }}
+          persist-credentials: false
+
+      - name: Fetch both sides of the change
+        id: sides
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          merge_base="$(gh api "repos/$REPO/compare/$BASE_SHA...$HEAD_SHA?per_page=1" --jq .merge_base_commit.sha)"
+          git fetch --quiet --no-tags --depth=1 origin "$merge_base" "$HEAD_SHA"
+          echo "merge_base=$merge_base" >> "$GITHUB_OUTPUT"
+
+      - name: Look for relaxed checks
+        env:
+          MERGE_BASE: ${{ steps.sides.outputs.merge_base }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: python3 -B tools_pub/quality/change_guard.py --merge-base "$MERGE_BASE" --head "$HEAD_SHA"

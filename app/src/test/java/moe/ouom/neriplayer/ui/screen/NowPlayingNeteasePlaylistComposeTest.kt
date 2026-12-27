@@ -134,18 +134,22 @@ class NowPlayingNeteasePlaylistComposeTest {
     }
 
     @Test
-    fun `fallback removes the action and an open picker`() {
+    fun `a switched source keeps the action and an open picker`() {
         var source by mutableStateOf(PlaybackAudioSource.NETEASE)
+        var current by mutableStateOf(song)
+        val submissions = mutableListOf<SongItem>()
         composeRule.setContent {
             val scope = rememberCoroutineScope()
             val owner = remember {
-                NowPlayingNeteasePlaylistOwner(scope, { true }, { listOf(playlist) },
-                    { _, _ -> error("must not submit") }, {})
+                NowPlayingNeteasePlaylistOwner(scope, { true }, { listOf(playlist) }, { _, track ->
+                    submissions += track
+                    NeteaseLikeSyncResult(1, 1, 0, 0, 1, 0)
+                }, {})
             }
             NeriTheme(followSystemDark = false, forceDark = false, dynamicColor = false,
                 seedColorHex = "885522", animateColors = false) {
                 Surface {
-                    NeteasePlaylistCollectionAction(owner, song, PlaybackAudioInfo(source), false, false) {}
+                    NeteasePlaylistCollectionAction(owner, current, PlaybackAudioInfo(source), false, false) {}
                 }
             }
         }
@@ -153,11 +157,14 @@ class NowPlayingNeteasePlaylistComposeTest {
         composeRule.onNodeWithText(label).performClick()
         composeRule.onNodeWithText(playlist.name).assertIsDisplayed()
         composeRule.runOnIdle { source = PlaybackAudioSource.BILIBILI }
-        composeRule.onNodeWithText(label).assertDoesNotExist()
-        composeRule.onNodeWithText(playlist.name).assertDoesNotExist()
-        composeRule.runOnIdle { source = PlaybackAudioSource.NETEASE }
         composeRule.onNodeWithText(label).assertIsDisplayed()
+        composeRule.onNodeWithText(playlist.name).performClick()
         composeRule.onNodeWithText(playlist.name).assertDoesNotExist()
+        composeRule.runOnIdle {
+            assertEquals(listOf(song), submissions)
+            current = song.copy(channelId = "bilibili", album = "Bilibili|1")
+        }
+        composeRule.onNodeWithText(label).assertDoesNotExist()
     }
 
     @Test

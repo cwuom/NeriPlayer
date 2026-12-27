@@ -20,7 +20,7 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ModCreateViewModelTest {
-    private val authoring = ModAuthoring({ File("../modules/mod/src/main/assets/mod", it).readText() }, { "zh-CN" })
+    private val authoring = ModAuthoring({ File("../np-submodule/NeriPlayer-Core/mod/assets/mod", it).readText() }, { "zh-CN" })
     private val create = ModCreateViewModel(authoring, Dispatchers.Unconfined) { 1_800_000_000_000 }
 
     @Before

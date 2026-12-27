@@ -44,6 +44,7 @@ internal class YouTubeCatalog(private val api: YouTubeApi) {
                 community.copy(collections = (featured.collections + community.collections).distinctBy { it.key })
             }
         }
+        SearchKind.PODCASTS -> SearchPage()
     }
 
     private suspend fun find(keyword: String, filter: YouTubeMusicSearchFilter, cursor: String?): String = api.music("search") {

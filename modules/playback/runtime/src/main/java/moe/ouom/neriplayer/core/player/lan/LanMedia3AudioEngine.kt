@@ -17,7 +17,6 @@ import androidx.media3.exoplayer.DefaultRenderersFactory
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.source.ProgressiveMediaSource
-import androidx.media3.extractor.DefaultExtractorsFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -29,6 +28,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.engine.PlaybackExtractorsFactory
 import moe.ouom.neriplayer.core.player.lan.timing.LanHardwareRenderersFactory
 import moe.ouom.neriplayer.core.player.lan.timing.LanPrerollMediaAnchor
 import moe.ouom.neriplayer.core.player.lan.timing.LanRoomOutputTiming
@@ -266,8 +266,7 @@ internal class LanMedia3AudioEngine(
                 reportedAudioFormat = null
                 val item = MediaItem.Builder().setMediaId(id).setUri(uri).setMimeType(mime).build()
                 calls.replaceLoading {
-                    val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
-                    val source = ProgressiveMediaSource.Factory(sourceFactory, extractors).createMediaSource(item)
+                    val source = ProgressiveMediaSource.Factory(sourceFactory, PlaybackExtractorsFactory()).createMediaSource(item)
                     player.setMediaSource(source, positionMs)
                     player.prepare()
                 }

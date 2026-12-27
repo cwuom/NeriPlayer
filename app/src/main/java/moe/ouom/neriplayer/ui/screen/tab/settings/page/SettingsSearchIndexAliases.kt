@@ -129,6 +129,7 @@ private val SettingSearchAliases = mapOf(
         "navigation bar", "system bar", "landscape", "daohanglan", "导航栏", "系统栏", "横屏", "车机"
     ),
     "always_record_logs_enabled" to listOf("log", "crash", "diagnostic", "rizhi"),
+    "local_only_mode" to listOf("offline", "local player", "no network", "bendi", "lixian", "离线", "本地播放器", "纯本地"),
     "youtube_enabled" to listOf("yt", "ytm", "hide youtube", "disable youtube"),
     "audio_quality" to listOf("netease", "wy", "wyy", "lossless", "hires", "wusun"),
     "youtube_audio_quality" to listOf("yt", "ytm", "very high", "bitrate"),
@@ -314,6 +315,7 @@ private val SettingSearchAliases = mapOf(
     "kugou_lyric_default_offset_ms" to listOf("kugou lyrics offset", "kugou geci pianyi"),
     "lrclib_lyric_default_offset_ms" to listOf("lrclib lyrics offset"),
     "amll_ttml_lyric_default_offset_ms" to listOf("amll ttml lyrics offset"),
+    "app_update_github_proxy_enabled" to listOf("mirror", "ghproxy", "gh-proxy", "daili", "镜像", "反代", "加速"),
     "bypass_proxy" to listOf("proxy", "vpn", "direct", "daili"),
     "listening_mcp_mods" to listOf("mcp", "ai", "llm", "mod", "claude", "cursor", "mozu"),
     "listening_mcp_usb_only" to listOf("mcp", "usb", "adb", "localhost"),
@@ -349,6 +351,9 @@ private val SettingSearchAliases = mapOf(
     "playback_volume_normalization_enabled" to listOf("normalization", "loudness", "yinliang yizhi"),
     "playback_loudness_max_boost_db" to listOf("replaygain", "loudness", "boost", "zuida tisheng"),
     "playback_high_resolution_output_enabled" to listOf("32 bit", "float", "hires", "gao jiexi"),
+    "compatible_playback_enabled" to listOf(
+        "no sound", "silent", "compatibility", "ffmpeg", "没有声音", "无声", "解码", "meiyou shengyin", "jianrong"
+    ),
     "playback_volume_balance" to listOf("balance", "left right", "shengdao"),
     "keep_last_playback_progress" to listOf("resume", "progress", "jindu"),
     "remember_long_form_playback_progress" to listOf("podcast", "audiobook", "long form", "changyinpin"),

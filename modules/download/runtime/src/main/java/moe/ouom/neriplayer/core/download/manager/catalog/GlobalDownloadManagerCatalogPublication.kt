@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.core.download.manager.state.DownloadCatalogPersistenc
 import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongCatalogState
 import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongDeleteState
 import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
+import moe.ouom.neriplayer.data.local.storage.LocalStorageRootGeneration
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 
 internal const val DOWNLOAD_CATALOG_PERSIST_DEBOUNCE_MS = 1_200L
@@ -108,11 +109,13 @@ internal class DownloadCatalogPublication(
         songs: List<DownloadedSong>,
         scanRootKey: String?,
         expectedCatalogRevision: Long,
-        expectedMetadataRevision: Long
+        expectedMetadataRevision: Long,
+        isFolderCurrent: () -> Boolean = { true }
     ): Boolean {
         synchronized(downloadedSongCatalog.mutationLock) {
             if (
-                downloadedSongCatalog.persistenceRevision() != expectedCatalogRevision ||
+                !isFolderCurrent() ||
+                    downloadedSongCatalog.persistenceRevision() != expectedCatalogRevision ||
                     downloadedSongCatalog.metadataRevision() != expectedMetadataRevision
             ) {
                 return false
@@ -129,6 +132,7 @@ internal class DownloadCatalogPublication(
     ) {
         val appContext = context.applicationContext
         val expectedRevision = downloadedSongCatalog.persistenceRevision()
+        val folderGeneration = LocalStorageRootGeneration.current()
         synchronized(catalogPersistence.lock) {
             catalogPersistence.accumulateDelta(delta, DOWNLOAD_CATALOG_DELTA_MAX_ENTRIES)
             val generation = catalogPersistence.nextPersistGeneration()
@@ -141,7 +145,7 @@ internal class DownloadCatalogPublication(
             catalogPersistence.attachPersistJob(scope.launch {
                 delay(delayMs.milliseconds)
                 catalogPersistence.mutex.withLock {
-                    val (request, songs) = takePersistRequest(generation, expectedRevision)
+                    val (request, songs) = takePersistRequest(generation, expectedRevision, folderGeneration)
                         ?: return@withLock
                     persistCatalogRequest(appContext, request, songs)
                     scheduleDeferredCatalogBackup(appContext)
@@ -153,14 +157,19 @@ internal class DownloadCatalogPublication(
     /** 拿到写入权后才取走增量，排队期间被新任务取代时增量会留给新任务 */
     private fun takePersistRequest(
         generation: Long,
-        expectedRevision: Long
+        expectedRevision: Long,
+        folderGeneration: Long
     ): Pair<PendingCatalogPersistRequest, List<DownloadedSong>>? {
         synchronized(downloadedSongCatalog.mutationLock) {
             synchronized(catalogPersistence.lock) {
                 if (catalogPersistence.persistGeneration() != generation) return null
                 val drained = catalogPersistence.drainPendingDelta()
-                if (downloadedSongCatalog.persistenceRevision() != expectedRevision) {
+                if (
+                    downloadedSongCatalog.persistenceRevision() != expectedRevision ||
+                        LocalStorageRootGeneration.current() != folderGeneration
+                ) {
                     // 这批增量随旧修订作废，不能让完整备份继续推迟
+                    // 等待期间换了目录也一样：保存时认的是当前目录，旧目录的歌会存到新目录名下
                     downloadedSongCatalogStore.requireFullBackup()
                     return null
                 }

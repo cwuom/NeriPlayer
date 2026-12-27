@@ -275,6 +275,9 @@ internal object ManagedDownloadDirectoryMutationFence {
 
     suspend fun closeAndDrain(): AutoCloseable = gate.closeAndDrain()
 
+    /** 有人正等着换目录，可做可不做的长任务应当尽早让开 */
+    fun isChangeRequested(): Boolean = gate.isClosed()
+
     /**
      * 让破坏性库删除和目录迁移互斥执行
      */

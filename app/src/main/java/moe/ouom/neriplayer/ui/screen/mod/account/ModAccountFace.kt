@@ -85,7 +85,7 @@ internal fun ModAccountFacts(card: ModAccountCard) {
 
 internal fun modSyncs(mod: InstalledMod): List<ModSync> = ModSync.entries.filter { it.offeredBy(mod) }
 
-private class ModSyncLook(@StringRes val title: Int, @StringRes val about: Int, val icon: ImageVector) {
+internal class ModSyncLook(@StringRes val title: Int, @StringRes val about: Int, val icon: ImageVector) {
     companion object {
         fun of(sync: ModSync) = when (sync) {
             ModSync.Likes -> ModSyncLook(CoreCommonR.string.mod_sync_likes, CoreCommonR.string.mod_sync_likes_about, Icons.Outlined.FavoriteBorder)

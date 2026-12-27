@@ -34,6 +34,8 @@ import moe.ouom.neriplayer.kmp.net.parseJsonObject
 import moe.ouom.neriplayer.kmp.net.string
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
+import moe.ouom.neriplayer.kmp.netease.NeteasePodcasts
 import moe.ouom.neriplayer.kmp.netease.runCatchingApi
 import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
 import moe.ouom.neriplayer.kmp.youtube.YouTubeCatalog
@@ -51,10 +53,12 @@ class Catalog internal constructor(
     private val http: HttpTransport,
     private val netease: NeteaseApi,
     private val neteaseLibrary: NeteaseLibrary,
+    private val podcasts: NeteasePodcasts,
     private val bili: BiliApi,
     private val youtube: YouTubeCatalog,
     private val subsonic: SubsonicApi,
     private val library: LibraryStore,
+    private val neteaseLogin: () -> NeteaseLogin?,
     private val firstServer: () -> String?
 ) {
     /** 模组系统创建得晚一些，建好以后接上 */
@@ -104,7 +108,8 @@ class Catalog internal constructor(
             Platform.NETEASE -> when (ref.kind) {
                 CollectionKind.ALBUM -> netease.album(ref)
                 CollectionKind.ARTIST -> netease.artist(ref)
-                CollectionKind.CLOUD_DRIVE -> neteaseLibrary.cloudDrive(ref)
+                CollectionKind.CLOUD_DRIVE -> neteaseLibrary.cloudDrive(ref, ownerSession(ref))
+                CollectionKind.PODCAST -> podcasts.detail(ref)
                 else -> netease.playlist(ref)
             }
             Platform.BILIBILI -> when (ref.kind) {
@@ -121,6 +126,10 @@ class Catalog internal constructor(
         }
     }
 
+    /** 云盘的编号就是账号，现在登录的不是这个人时不能拿别人的顶上 */
+    private fun ownerSession(ref: CollectionRef): Any =
+        neteaseLogin()?.takeIf { it.userId.toString() == ref.id }?.session ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "not signed in to the account of this cloud drive")
+
     /**
      * 详情页的下一页，[cursor] 是上一页给的；
      * [CollectionKind.CREATOR_ITEMS] 没有详情，第一页也从这里取，此时 [cursor] 为空
@@ -129,7 +138,13 @@ class Catalog internal constructor(
     suspend fun more(ref: CollectionRef, cursor: String?): SearchPage = guarded {
         val isItems = ref.kind == CollectionKind.CREATOR_ITEMS
         when (ref.platform) {
-            Platform.NETEASE -> (cursor?.toIntOrNull() ?: 0).let { if (isItems) netease.artistAlbums(ref.id, it) else netease.artistSongs(ref.id, it) }
+            Platform.NETEASE -> (cursor?.toIntOrNull() ?: 0).let {
+                when {
+                    ref.kind == CollectionKind.PODCAST -> podcasts.programs(ref.id, it)
+                    isItems -> netease.artistAlbums(ref.id, it)
+                    else -> netease.artistSongs(ref.id, it)
+                }
+            }
             Platform.BILIBILI -> (cursor?.toIntOrNull() ?: 1).let { if (isItems) creators.contents(ref, it) else creators.videos(ref, it) }
             Platform.YOUTUBE -> youtube.more(ref, cursor)
             Platform.MOD -> mods.more(ref, cursor)

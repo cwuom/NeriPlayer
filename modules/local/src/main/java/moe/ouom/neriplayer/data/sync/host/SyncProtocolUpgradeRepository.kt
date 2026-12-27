@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.api.sync.webdav.WebDavApiClient
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.model.sync.SyncProvider
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeChallenge
 import moe.ouom.neriplayer.data.sync.runtime.SyncProtocolUpgradeRequiredException
 import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
@@ -344,19 +345,22 @@ class SyncProtocolUpgradeRepository(
         private const val ApprovalPrefix = "approved_legacy_"
         private const val ObservedProtocolPrefix = "observed_protocol_"
 
-        fun configuredTargetIds(context: Context): Set<String> =
-            configuredTargetIds(SecureTokenStorage(context), WebDavStorage(context))
+        fun configuredTargetIds(context: Context): Set<String> = configuredTargets(context).keys
 
-        internal fun configuredTargetIds(github: SecureTokenStorage, webDav: WebDavStorage): Set<String> = buildSet {
+        /** 已配置的同步目标和它所属的服务 */
+        fun configuredTargets(context: Context): Map<String, SyncProvider> =
+            configuredTargets(SecureTokenStorage(context), WebDavStorage(context))
+
+        internal fun configuredTargets(github: SecureTokenStorage, webDav: WebDavStorage): Map<String, SyncProvider> = buildMap {
             // 降级的内存存储读不到已保存的地址，登记结果会被持久化，不能把它当成“未配置”
             if (!github.isPersistent || !webDav.isPersistent) throw SyncStorageUnavailableException()
             if (github.isConfigured()) {
                 val configuration = github.snapshot()
-                add(githubTargetHash(configuration.repoOwner, configuration.repoName))
+                put(githubTargetHash(configuration.repoOwner, configuration.repoName), SyncProvider.GITHUB)
             }
             if (webDav.isConfigured()) {
                 val configuration = webDav.snapshot()
-                add(webDavTargetHash(configuration.serverUrl, configuration.basePath, configuration.username))
+                put(webDavTargetHash(configuration.serverUrl, configuration.basePath, configuration.username), SyncProvider.WEBDAV)
             }
         }
 

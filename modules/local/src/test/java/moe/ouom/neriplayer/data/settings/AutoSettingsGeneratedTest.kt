@@ -42,6 +42,13 @@ class AutoSettingsGeneratedTest {
     }
 
     @Test
+    fun gitHubProxyConsentStaysOnThisDevice() {
+        assertFalse(AutoSettingsBackupKeys.booleanKeys.any { it.name == "app_update_github_proxy_enabled" })
+        assertFalse(AutoSettingsBackupKeys.stringKeys.any { it.name == "app_update_github_proxy_address" })
+        assertTrue(AutoSettingsBackupKeys.stringKeys.any { it.name == "app_update_channel" })
+    }
+
+    @Test
     fun homeBilibiliVisibilityIsRegisteredForPersistenceAndBackup() {
         val setting = AutoSettingsMetadata.setting("home_card_bilibili")
         assertEquals(AutoSettingsSections.personalization, setting?.section)
@@ -300,6 +307,10 @@ class AutoSettingsGeneratedTest {
         assertTrue(
             "high resolution output should be exportable",
             "playback_high_resolution_output_enabled" in booleanKeyNames
+        )
+        assertTrue(
+            "compatible playback should be exportable",
+            "compatible_playback_enabled" in booleanKeyNames
         )
         listOf(
             "playback_loudness_max_boost_db",
@@ -605,8 +616,8 @@ class AutoSettingsGeneratedTest {
     fun inheritedPlaybackSectionKeepsEveryGeneratedSetting() {
         val settings = AutoSettingsMetadata.settingsIn(AutoSettingsSections.playback)
 
-        assertEquals(58, settings.size)
-        assertEquals(58, settings.map { it.keyName }.toSet().size)
+        assertEquals(59, settings.size)
+        assertEquals(59, settings.map { it.keyName }.toSet().size)
         assertEquals(
             SettingUiType.Custom,
             AutoSettingsMetadata.requireSetting(SettingsKeys.PLAYBACK_LOUDNESS_MAX_BOOST_DB).ui

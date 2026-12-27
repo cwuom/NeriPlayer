@@ -7,7 +7,7 @@ on:
     paths:
       - 'ios/**'
       - 'modules/**/*.kt'
-      - 'modules/native/src/main/cpp/**'
+      - 'np-submodule/NeriPlayer-Core'
       - 'app/src/main/java/**/*.kt'
       - '.github/workflows/ios_ipa.yml'
       - '.github/actions/ios-ipa/**'
@@ -15,6 +15,7 @@ on:
   pull_request:
     paths:
       - 'ios/**'
+      - 'np-submodule/NeriPlayer-Core'
       - '.github/workflows/ios_ipa.yml'
       - '.github/actions/ios-ipa/**'
       - '.github/scripts/ios_ipa.py'

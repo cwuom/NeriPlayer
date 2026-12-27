@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -20,11 +19,11 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.data.settings.appearance.UiDensityScalePreference
 import moe.ouom.neriplayer.ui.component.control.Slider
 import moe.ouom.neriplayer.ui.haptic.HapticOutlinedButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.about.icon.AppIconQuickPicker
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.ThemeModeActionButton
+import moe.ouom.neriplayer.ui.settings.rememberUiDensityScaleRange
 
 @Composable
 internal fun StartupPersonalizeStepBody(
@@ -44,8 +43,7 @@ internal fun StartupPersonalizeStepBody(
     onThemeToggleRequest: (Offset, Float) -> Unit
 ) {
     val colors = MaterialTheme.colorScheme
-    val configuration = LocalConfiguration.current
-    val uiScaleRange = UiDensityScalePreference.forDevice(configuration.smallestScreenWidthDp, configuration.uiMode)
+    val uiScaleRange = rememberUiDensityScaleRange()
     Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
         StartupThemeModeCard(isDarkTheme, onThemeToggleRequest)
         HintCard(

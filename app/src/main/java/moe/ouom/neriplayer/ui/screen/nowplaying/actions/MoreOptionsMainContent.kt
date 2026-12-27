@@ -115,9 +115,10 @@ import moe.ouom.neriplayer.ui.screen.mod.ModMenuActions
 import moe.ouom.neriplayer.ui.screen.mod.source.ModRadioAction
 import moe.ouom.neriplayer.ui.screen.nowplaying.isNeteaseExclusiveFeatureAvailable
 import moe.ouom.neriplayer.ui.screen.nowplaying.shouldHideDownloadActionForSong
+import moe.ouom.neriplayer.ui.screen.nowplaying.sound.NoSoundAction
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import moe.ouom.neriplayer.ui.viewmodel.nowplaying.NowPlayingNeteasePlaylistOwner
-import moe.ouom.neriplayer.ui.viewmodel.nowplaying.canCollectToNeteasePlaylist
+import moe.ouom.neriplayer.ui.viewmodel.nowplaying.neteaseCollectionSongId
 import moe.ouom.neriplayer.ui.component.playlist.NeteaseRemotePlaylistPickerDialog
 import moe.ouom.neriplayer.ui.viewmodel.album.isNeteaseAlbumNavigationSource
 import moe.ouom.neriplayer.ui.viewmodel.album.neteaseAlbumDisplayName
@@ -244,6 +245,7 @@ internal fun MoreOptionsMainContent(
                 DislikeSongAction(originalSong)
                 DislikeArtistAction(originalSong)
             }
+            NoSoundAction(currentPlaybackAudioInfo)
         }
         ModMenuActions(originalSong, onDismissSheet)
         ModCards(ModCardPlaces.PLAYER, Modifier.padding(horizontal = 16.dp, vertical = 8.dp), ModSubject.Song(originalSong), offlineMode)
@@ -277,7 +279,7 @@ internal fun NeteasePlaylistCollectionAction(
     val state by owner.state.collectAsStateWithLifecycle()
     LaunchedEffect(owner, song, audioInfo) { owner.updatePlayback(song, audioInfo) }
     DisposableEffect(owner) { onDispose { owner.dismiss() } }
-    if (!canCollectToNeteasePlaylist(song, audioInfo)) return
+    if (neteaseCollectionSongId(song, audioInfo) == null) return
     MoreOptionsItem(
         title = stringResource(CoreCommonR.string.nowplaying_netease_playlist_collect),
         icon = Icons.AutoMirrored.Outlined.PlaylistAdd,

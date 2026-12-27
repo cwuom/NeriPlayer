@@ -8,7 +8,6 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliBvidOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliCidOrNull
@@ -46,9 +45,8 @@ object BiliVideoSkipPlaybackController {
     private var targetLoadJob: Job? = null
     private var activeTrack: ActiveTrack? = null
     private var latestPlaybackRequest: PlaybackRequest? = null
-    private val _activeTrackGeneration = MutableStateFlow(0L)
-
-    val activeTrackGeneration: StateFlow<Long> = _activeTrackGeneration.asStateFlow()
+    val activeTrackGeneration: StateFlow<Long>
+        field = MutableStateFlow(0L)
 
     fun onPlaybackRequestStarted(song: SongItem, requestToken: Long) {
         synchronized(lock) {
@@ -217,10 +215,10 @@ object BiliVideoSkipPlaybackController {
     }
 
     private fun notifyActiveTrackChangedLocked() {
-        _activeTrackGeneration.value = if (_activeTrackGeneration.value == Long.MAX_VALUE) {
+        activeTrackGeneration.value = if (activeTrackGeneration.value == Long.MAX_VALUE) {
             0L
         } else {
-            _activeTrackGeneration.value + 1L
+            activeTrackGeneration.value + 1L
         }
     }
 

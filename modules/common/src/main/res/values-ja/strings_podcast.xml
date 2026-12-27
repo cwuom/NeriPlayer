@@ -7,6 +7,7 @@
     <string name="podcast_search_hint">番組とエピソードを検索</string>
     <string name="podcast_search_empty">一致する番組やエピソードはありません</string>
     <string name="podcast_all_categories">すべて</string>
+    <string name="podcast_categories">ポッドキャストのカテゴリー</string>
     <string name="podcast_recommended">おすすめのポッドキャスト</string>
     <string name="podcast_hot">人気のポッドキャスト</string>
     <string name="podcast_shows">ポッドキャスト</string>

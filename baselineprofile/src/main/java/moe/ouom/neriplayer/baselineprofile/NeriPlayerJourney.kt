@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Rect
 import android.os.SystemClock
+import android.view.KeyEvent
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.uiautomator.By
@@ -28,18 +29,25 @@ private const val FIXTURE_RETRY_DELAY_MS = 500L
 
 // 导航文案从被测包读取，应用只提供中英文资源，两种语言都要能匹配
 private val navigationLabelNames = listOf("nav_home", "nav_explore", "nav_library", "nav_settings")
-private val navigationLabels: List<Pattern> by lazy {
+private val navigationLabels: List<Pattern> by lazy { navigationLabelNames.map { localizedLabel(it) } }
+
+// 设置首页上几个控件种类最全的入口
+private val settingsPageLabels: List<Pattern> by lazy {
+    listOf("settings_page_now_playing", "settings_page_home_start", "settings_page_accounts").map { localizedLabel(it) }
+}
+
+private val settingsSearchLabel: Pattern by lazy { localizedLabel("settings_search_hint") }
+
+private fun localizedLabel(vararg names: String): Pattern {
     val instrumentationContext = InstrumentationRegistry.getInstrumentation().context
     val packageContext = instrumentationContext.createPackageContext(targetPackage, 0)
-    val localizedContexts = listOf(Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH).map { locale ->
-        packageContext.createConfigurationContext(
+    val labels = listOf(Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH).flatMap { locale ->
+        val localized = packageContext.createConfigurationContext(
             Configuration(packageContext.resources.configuration).apply { setLocale(locale) }
         )
-    }
-    navigationLabelNames.map { name ->
-        val labels = localizedContexts.map { it.string(name) }.distinct()
-        Pattern.compile(labels.joinToString("|") { Pattern.quote(it) })
-    }
+        names.map { localized.string(it) }
+    }.distinct()
+    return Pattern.compile(labels.joinToString("|") { Pattern.quote(it) })
 }
 
 private fun Context.string(name: String): String {
@@ -99,6 +107,38 @@ internal fun MacrobenchmarkScope.browseMainTabs() {
     }
 }
 
+/** 依次打开几个设置页并上下滑动。 */
+internal fun MacrobenchmarkScope.browseSettingsPages() {
+    // 选中的标签只剩文字、没有描述，找不到说明已经停在设置页
+    device.findObject(By.desc(navigationLabels[3]))?.click()
+    device.waitForIdle()
+    var opened = 0
+    settingsPageLabels.forEach { label ->
+        // 入口可能在首屏之外或随版本调整，找不到就跳过
+        val entry = device.findObject(By.text(label)) ?: return@forEach
+        entry.click()
+        device.waitForIdle()
+        fling(Direction.DOWN)
+        fling(Direction.UP)
+        // 宽屏把设置首页一直放在旁边，它的搜索框还看得见，这时再按返回会离开设置
+        if (!device.hasObject(By.text(settingsSearchLabel))) device.pressBack()
+        check(device.wait(Until.hasObject(By.text(label)), UI_TIMEOUT_MS)) { "settings home did not return" }
+        device.waitForIdle()
+        opened++
+    }
+    check(opened > 0) { "no settings page could be opened" }
+}
+
+/** 停在歌单里滑动并连着切歌：列表行、迷你播放器和换歌后的主题取色都在这条路径上。 */
+internal fun MacrobenchmarkScope.scrollAndSkipInPlaylist() {
+    repeat(SKIP_ROUNDS) {
+        fling(Direction.DOWN)
+        device.pressKeyCode(KeyEvent.KEYCODE_MEDIA_NEXT)
+        Thread.sleep(SKIP_SETTLE_MS)
+    }
+    repeat(SKIP_ROUNDS) { fling(Direction.UP) }
+}
+
 /** 生成 benchmark 歌单（2000 首本地歌、8 张大封面、逐行歌词），已存在时复用。 */
 internal fun MacrobenchmarkScope.preparePlaybackFixture() {
     val command = "am broadcast -a $PLAYBACK_FIXTURE_ACTION -n $targetPackage/$FIXTURE_RECEIVER"
@@ -146,6 +186,9 @@ internal fun MacrobenchmarkScope.playSongAndOpenNowPlaying(index: Int) {
 private const val PLAYBACK_FIXTURE_ACTION = "moe.ouom.neriplayer.benchmark.PREPARE_PLAYBACK"
 private const val BENCHMARK_PLAYLIST_NAME = "NeriBench"
 private const val NOW_PLAYING_SETTLE_MS = 1_500L
+private const val SKIP_ROUNDS = 2
+// 留出封面取色和主题切换的时间
+private const val SKIP_SETTLE_MS = 1_500L
 private const val PLAYLIST_OPEN_ATTEMPTS = 2
 
 private val benchmarkTrackTitle: Pattern = Pattern.compile("track-\\d{4}")
@@ -230,15 +273,7 @@ private fun MacrobenchmarkScope.awaitTrackRows(prepareViewport: Boolean = false)
 
 // 播放页标题栏的收藏按钮只在播放页出现；循环按钮平板横屏的迷你播放器上也有，返回后仍可见，不能用来判断开合
 private val nowPlayingFavoriteLabel: Pattern by lazy {
-    val instrumentationContext = InstrumentationRegistry.getInstrumentation().context
-    val packageContext = instrumentationContext.createPackageContext(targetPackage, 0)
-    val labels = listOf(Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH).flatMap { locale ->
-        val localized = packageContext.createConfigurationContext(
-            Configuration(packageContext.resources.configuration).apply { setLocale(locale) }
-        )
-        listOf("nowplaying_favorite", "nowplaying_favorited").map { localized.string(it) }
-    }.distinct()
-    Pattern.compile(labels.joinToString("|") { Pattern.quote(it) })
+    localizedLabel("nowplaying_favorite", "nowplaying_favorited")
 }
 
 private fun MacrobenchmarkScope.fling(direction: Direction) {

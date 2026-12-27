@@ -115,6 +115,8 @@
     <string name="player_playback_invalid_url">This link expired. Sign in again or change the audio quality.</string>
     <string name="player_playback_network_error">Can\'t connect. Check your network and try again.</string>
     <string name="player_playback_waiting_for_network">You\'re offline. Playback resumes when you reconnect.</string>
+    <string name="player_playback_waiting_for_storage">The storage device was disconnected. Playback resumes if you reconnect it within 30 minutes.</string>
+    <string name="player_playback_local_file_unavailable">Can\'t open this song\'s file. It may have been moved or deleted, or its storage is disconnected.</string>
     <string name="player_playback_failed_with_code">Playback failed: %1$s</string>
     <string name="player_playback_login_required">Sign-in is required before this track can be played.</string>
     <string name="player_netease_preview_only">Only a preview is available on this platform</string>
@@ -195,4 +197,10 @@
     <string name="dlna_device_options">Open device options</string>
     <string name="dlna_remove_manual_device">Remove manual device</string>
     <string name="player_queue_refused_by_mod">A mod refused every song in the queue</string>
+    <string name="no_sound_title">No sound?</string>
+    <string name="no_sound_offer">This phone may have a problem with system audio decoding. You can try compatible playback, which decodes songs in the app and may use slightly more battery.</string>
+    <string name="no_sound_try">Try compatible playback</string>
+    <string name="no_sound_already_on">Compatible playback is on. If there is still no sound, check the media volume and the output device, or try another song.</string>
+    <string name="no_sound_turn_off">Turn off compatible playback</string>
+    <string name="no_sound_no_effect">Compatible playback makes no difference to what is playing now. Check the media volume and the output device.</string>
 </resources>

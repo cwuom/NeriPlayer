@@ -20,6 +20,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -30,7 +31,7 @@ class LibraryYouTubeRefreshOwnerTest {
     @Test
     fun `catalog changes replace old library requests while playlist suggestion changes do not`() = runTest {
         val prefs = MutableStateFlow(YouTubeContentPreferences())
-        val auth = MutableStateFlow(YouTubeAuthBundle(cookies = mapOf("LOGIN_INFO" to "test-account")))
+        val auth = MutableStateFlow(YouTubeAuthBundle(cookies = mapOf("SAPISID" to "test-account")))
         val feature = MutableStateFlow(true)
         withFixture {
             val observer = backgroundScope.launch {
@@ -60,6 +61,23 @@ class LibraryYouTubeRefreshOwnerTest {
             assertEquals(settings.size + 1, requests.size)
             observer.cancel()
         }
+    }
+
+    @Test
+    fun `cookies of a visitor who is not signed in do not ask for playlists`() = runTest {
+        val auth = MutableStateFlow(YouTubeAuthBundle(cookies = mapOf("VISITOR_INFO1_LIVE" to "visitor", "PREF" to "f6=8")))
+        val seen = mutableListOf<LibraryYouTubeCatalog>()
+        val observer = backgroundScope.launch {
+            libraryYouTubeCatalog(auth, MutableStateFlow(true), MutableStateFlow(YouTubeContentPreferences())) { Locale.US }
+                .collect(seen::add)
+        }
+        testScheduler.runCurrent()
+        assertNull(seen.single().account)
+
+        auth.value = YouTubeAuthBundle(cookies = mapOf("SAPISID" to "test-account"))
+        testScheduler.runCurrent()
+        assertNotNull(seen.last().account)
+        observer.cancel()
     }
 
     @Test

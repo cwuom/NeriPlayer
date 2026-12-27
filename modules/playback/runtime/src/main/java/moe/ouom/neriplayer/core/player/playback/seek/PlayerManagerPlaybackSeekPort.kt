@@ -4,6 +4,7 @@ package moe.ouom.neriplayer.core.player.playback.seek
 
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
+import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 
@@ -16,6 +17,9 @@ internal object PlayerManagerPlaybackSeekPort : PlaybackSeekPort {
 
     override fun debugStackHint(): String =
         PlayerManager.debugStackHint(skipFrames = 2, maxFrames = 6)
+
+    override fun moveRetryPosition(song: SongItem, positionMs: Long) =
+        PlayerManager.urlRefresh.moveServerRecoveryPosition(AppQueueSongIdentity.stableKey(song), positionMs)
 
     override fun persistLongFormPlaybackProgress(song: SongItem?, positionMs: Long, durationMs: Long) =
         PlayerManager.persistLongFormPlaybackProgress(song, positionMs, durationMs)

@@ -123,9 +123,10 @@ class CarMediaBrowserIntegrationTest {
 
         val categories = children(connected, CarMediaIds.CATALOGUE)
         assertEquals(
-            listOf(CarMediaIds.QUEUE, CarMediaIds.PLAYLISTS, CarMediaIds.HISTORY, CarMediaIds.OFFLINE),
-            categories.map { it.mediaId },
+            setOf(CarMediaIds.QUEUE, CarMediaIds.PLAYLISTS, CarMediaIds.HISTORY, CarMediaIds.OFFLINE),
+            categories.map { it.mediaId }.toSet(),
         )
+        assertEquals(4, categories.size)
         assertTrue("下钻必须保留四个可浏览分类", categories.all { it.isBrowsable && !it.isPlayable })
         assertFalse("分组浏览不能开始播放", hasActivePlayback())
         assertFalse(AudioPlayerService.isForegroundActiveForDiagnostics())

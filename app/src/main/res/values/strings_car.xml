@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_drive">Driving mode</string>
+    <string name="car_drive_leave">Exit</string>
+    <string name="car_drive_say">Say a song</string>
+    <string name="car_drive_empty">When parked, exit driving mode to sign in or scan for music</string>
+    <string name="car_drive_pick">Pick a playlist to start</string>
+</resources>

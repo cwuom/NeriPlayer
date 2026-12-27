@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui
 
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.Stable
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.TrafficRiskDownloadRequest
 import android.content.Context
@@ -38,6 +40,7 @@ import moe.ouom.neriplayer.ui.navigation.localPlaylistSourceRoute
 import moe.ouom.neriplayer.ui.navigation.playbackSourceNavigationAction
 import moe.ouom.neriplayer.ui.navigation.rememberStartupNavigationRoutes
 import moe.ouom.neriplayer.ui.navigation.resolveMainStartDestination
+import moe.ouom.neriplayer.ui.navigation.shownMainTabRoute
 import moe.ouom.neriplayer.ui.screen.host.rememberHomeHostRuntimeState
 import moe.ouom.neriplayer.ui.navigation.rememberSettingsShortcut
 import kotlin.random.Random
@@ -46,14 +49,14 @@ import moe.ouom.neriplayer.R as AppR
 
 private const val LAUNCHER_SHORTCUT_PLAYLIST_READY_TIMEOUT_MS = 5000L
 
-/** 主题、取色与玻璃效果在场景里的呈现参数 */
+/** 主题与玻璃效果在场景里的呈现参数；不含随歌曲变化的取色，否则换歌会带着所有标签页一起重组 */
+@Stable
 internal data class AppSceneTheme(
     val isDark: Boolean,
     val themeMode: ThemeMode,
     val themeModeRequester: AppThemeModeRequester,
     val themeReveal: AppThemeRevealState,
     val effectiveBackgroundImageAlpha: Float,
-    val activeCoverSeedHex: String?,
     val palette: AppThemePalette,
     val glass: AppGlassEffects,
     val sharedCoverFlight: SharedCoverFlightState
@@ -68,6 +71,7 @@ internal data class AppGlobalDialogs(
 )
 
 /** 启动时同步读到的快照，只用作首帧和设置页的初值 */
+@Immutable
 internal data class AppStartupSnapshots(
     val theme: ThemePreferenceSnapshot,
     val startDestination: StartDestinationSnapshot?,
@@ -85,7 +89,7 @@ internal fun NeriAppNavigationHost(
     home: AppHomeAvailability,
     nowPlaying: AppNowPlayingState,
     playback: AppPlaybackActions,
-    visual: AppPlaybackVisual,
+    visuals: AppPlaybackVisuals,
     sceneTheme: AppSceneTheme,
     startup: AppStartupSnapshots,
     globalDialogs: AppGlobalDialogs,
@@ -107,8 +111,9 @@ internal fun NeriAppNavigationHost(
     val coherentFeedbackEnabled = prefs.coherentFeedbackEnabled
     val showHomeTab = home.showHomeTab
     // 恢复导航栈时保留原起点，避免启动页偏好变化后 popUpTo 找不到栈内目标
-    val routes = rememberStartupNavigationRoutes(prefs.defaultStartDestination, startup.startDestination, home.available, prefs.devModeEnabled)
-        ?: return
+    val routes = rememberStartupNavigationRoutes(
+        prefs.defaultStartDestination, startup.startDestination, home.available, prefs.devModeEnabled, home.showExploreTab
+    ) ?: return
     val navHostStartDestination = routes.graphRoot
     val currentDefaultStartDestination = routes.preferred
     val navController = rememberNavController()
@@ -122,15 +127,20 @@ internal fun NeriAppNavigationHost(
     val effectiveStartDestination = remember(
         currentDefaultStartDestination,
         showHomeTab,
+        home.showExploreTab,
         prefs.devModeEnabled
     ) {
         resolveMainStartDestination(
             preferredRoute = currentDefaultStartDestination,
             showHomeTab = showHomeTab,
-            devModeEnabled = prefs.devModeEnabled
+            devModeEnabled = prefs.devModeEnabled,
+            showExploreTab = home.showExploreTab
         )
     }
     val mainTabs = rememberAppMainTabNavigator(navController, navHostStartDestination, currentRoute)
+    val openMainTab: (String) -> Unit = {
+        mainTabs.navigate(shownMainTabRoute(it, home.showExploreTab, effectiveStartDestination))
+    }
     val activeAdvancedGlassOwners = remember(navigationVisibility, mainTabs) {
         derivedStateOf(structuralEqualityPolicy()) {
             navigationVisibility.value.owners +
@@ -145,7 +155,7 @@ internal fun NeriAppNavigationHost(
         playback = playback,
         context = context,
         composeResources = composeResources,
-        navigateToMainTab = mainTabs::navigate,
+        navigateToMainTab = openMainTab,
         onRequestConsumed = onLauncherShortcutRequestConsumed
     )
     val detail = remember(navController, nowPlaying) {
@@ -153,12 +163,14 @@ internal fun NeriAppNavigationHost(
     }
     LyricsAlbumReturnEffect(currentRoute, nowPlaying)
     PageTraceEffect(currentRoute, mainTabs, nowPlaying, offlineMode)
-    val bottomBarItems = remember(showHomeTab, prefs.devModeEnabled) {
-        appMainTabItems(showHomeTab, prefs.devModeEnabled)
+    val bottomBarItems = remember(showHomeTab, home.showExploreTab, prefs.devModeEnabled) {
+        appMainTabItems(showHomeTab, prefs.devModeEnabled, home.showExploreTab)
     }
 
     val snackbarHostState = remember { SnackbarHostState() }
     val homeHostRuntimeState = rememberHomeHostRuntimeState()
+    // 首页没有留在后面时也要停，它的数据比页面活得久
+    LaunchedEffect(showHomeTab) { if (!showHomeTab) homeHostRuntimeState.stage.pause() }
     val settingsShortcut = rememberSettingsShortcut()
 
     val navigationSceneRenderer = remember(
@@ -204,7 +216,7 @@ internal fun NeriAppNavigationHost(
         prefs = prefs,
         style = style,
         nowPlaying = nowPlaying,
-        visual = visual,
+        visuals = visuals,
         sceneTheme = sceneTheme,
         globalDialogs = globalDialogs,
         playback = playback,
@@ -255,7 +267,7 @@ internal fun NeriAppNavigationHost(
             scope = scope,
             context = context,
             composeResources = composeResources,
-            navigateToMainTab = mainTabs::navigate,
+            navigateToMainTab = openMainTab,
             onBackgroundImageAlphaPreview = onBackgroundImageAlphaPreview,
             onLanguageChanged = onLanguageChanged
         )
@@ -308,6 +320,8 @@ internal fun AppLauncherShortcutEffect(
 
         NPLogger.i("NERI-App", "Handling launcher shortcut: action=${request.action}, hasItems=${PlayerManager.hasItems()}")
         launcherShortcutMainTabRoute(request.action)?.let { route ->
+            // 播放页盖着时不收起来，就看不到要打开的那一页
+            nowPlaying.show = false
             latestNavigateToMainTab(route)
             latestOnLauncherShortcutRequestConsumed(request)
             return@LaunchedEffect
@@ -361,7 +375,8 @@ internal fun AppLauncherShortcutEffect(
                 }
             }
             LauncherShortcutAction.OpenExplore,
-            LauncherShortcutAction.OpenLibrary -> Unit
+            LauncherShortcutAction.OpenLibrary,
+            LauncherShortcutAction.OpenSettings -> Unit
         }
 
         latestOnLauncherShortcutRequestConsumed(request)

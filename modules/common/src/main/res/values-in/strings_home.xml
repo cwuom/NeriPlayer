@@ -14,6 +14,8 @@
     <string name="content_region_international">Internasional</string>
     <string name="settings_youtube_enabled">Aktifkan YouTube</string>
     <string name="settings_youtube_enabled_desc">Sembunyikan YouTube dan hentikan permintaan terkait</string>
+    <string name="settings_local_only_mode">Hanya musik lokal</string>
+    <string name="settings_local_only_mode_desc">Hanya menyisakan Koleksi dan Pengaturan, dengan musik di perangkat ini. Beranda, Jelajahi, YouTube, dan tab koleksi platform lain disembunyikan, dan rekomendasi tidak dimuat</string>
     <string name="home_netease_daily_songs">Pilihan Harian</string>
     <string name="home_netease_private_fm">Radio Pribadi</string>
     <string name="home_daily_card_subtitle">%1$d lagu untuk Anda · Diperbarui tiap pukul 6.00</string>

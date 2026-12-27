@@ -35,7 +35,6 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -63,34 +62,34 @@ class YouTubeApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     private val client = AppContainer.youtubeMusicClient
     private val preferredLocale = YouTubeMusicLocaleResolver.preferred()
 
-    private val _ui = MutableStateFlow(
-        YouTubeApiProbeUiState(
-            authSummary = buildAuthSummary(),
-            status = string(AppR.string.debug_youtube_probe_status_idle),
-            hl = preferredLocale.hl,
-            gl = preferredLocale.gl
+    val ui: StateFlow<YouTubeApiProbeUiState>
+        field = MutableStateFlow(
+            YouTubeApiProbeUiState(
+                authSummary = buildAuthSummary(),
+                status = string(AppR.string.debug_youtube_probe_status_idle),
+                hl = preferredLocale.hl,
+                gl = preferredLocale.gl
+            )
         )
-    )
-    val ui: StateFlow<YouTubeApiProbeUiState> = _ui.asStateFlow()
 
     fun onVideoIdChange(value: String) {
-        _ui.value = _ui.value.copy(videoId = value.trim())
+        ui.value = ui.value.copy(videoId = value.trim())
     }
 
     fun onBrowseIdChange(value: String) {
-        _ui.value = _ui.value.copy(browseId = value.trim())
+        ui.value = ui.value.copy(browseId = value.trim())
     }
 
     fun onHlChange(value: String) {
-        _ui.value = _ui.value.copy(hl = value.trim())
+        ui.value = ui.value.copy(hl = value.trim())
     }
 
     fun onGlChange(value: String) {
-        _ui.value = _ui.value.copy(gl = value.trim().uppercase())
+        ui.value = ui.value.copy(gl = value.trim().uppercase())
     }
 
     fun onForceRefreshChange(enabled: Boolean) {
-        _ui.value = _ui.value.copy(forceRefresh = enabled)
+        ui.value = ui.value.copy(forceRefresh = enabled)
     }
 
     fun probeBootstrap() {
@@ -126,7 +125,7 @@ class YouTubeApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     fun probeBrowse() {
         val browseId = ui.value.browseId
         if (browseId.isBlank()) {
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 status = string(
                     AppR.string.debug_youtube_probe_status_failed_generic,
                     string(AppR.string.debug_youtube_probe_action_browse),
@@ -148,7 +147,7 @@ class YouTubeApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     fun probePlayer() {
         val videoId = ui.value.videoId
         if (videoId.isBlank()) {
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 status = string(
                     AppR.string.debug_youtube_probe_status_failed_generic,
                     string(AppR.string.debug_youtube_probe_action_player),
@@ -170,7 +169,7 @@ class YouTubeApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     fun probeLyrics() {
         val videoId = ui.value.videoId
         if (videoId.isBlank()) {
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 status = string(
                     AppR.string.debug_youtube_probe_status_failed_generic,
                     string(AppR.string.debug_youtube_probe_action_lyrics),
@@ -194,11 +193,11 @@ class YouTubeApiProbeViewModel(app: Application) : AndroidViewModel(app) {
             try {
                 AppContainer.changeYouTubeAuth { authRepo.clear() }
             } catch (_: IOException) {
-                _ui.value = _ui.value.copy(status = string(CoreCommonR.string.auth_storage_clear_failed))
+                ui.value = ui.value.copy(status = string(CoreCommonR.string.auth_storage_clear_failed))
                 return@launch
             }
             client.clearBootstrapCache()
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 running = false,
                 authSummary = buildAuthSummary(),
                 status = string(AppR.string.debug_youtube_probe_status_auth_cleared),
@@ -209,7 +208,7 @@ class YouTubeApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     }
 
     fun clearPreview() {
-        _ui.value = _ui.value.copy(
+        ui.value = ui.value.copy(
             summary = "",
             rawJson = ""
         )
@@ -225,7 +224,7 @@ class YouTubeApiProbeViewModel(app: Application) : AndroidViewModel(app) {
         clipboard.setPrimaryClip(
             ClipData.newPlainText("youtube_api_probe_raw_json", rawJson)
         )
-        _ui.value = _ui.value.copy(
+        ui.value = ui.value.copy(
             status = string(AppR.string.debug_youtube_probe_status_copied_raw)
         )
     }
@@ -249,7 +248,7 @@ class YouTubeApiProbeViewModel(app: Application) : AndroidViewModel(app) {
     ) {
         viewModelScope.launch {
             val actionLabel = string(actionRes)
-            _ui.value = _ui.value.copy(
+            ui.value = ui.value.copy(
                 running = true,
                 authSummary = buildAuthSummary(),
                 status = string(AppR.string.debug_youtube_probe_status_loading_generic, actionLabel),
@@ -258,7 +257,7 @@ class YouTubeApiProbeViewModel(app: Application) : AndroidViewModel(app) {
             )
             try {
                 val result = withContext(Dispatchers.IO) { block() }
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     authSummary = buildAuthSummary(),
                     status = string(
@@ -270,7 +269,7 @@ class YouTubeApiProbeViewModel(app: Application) : AndroidViewModel(app) {
                     rawJson = result.rawJson
                 )
             } catch (error: Exception) {
-                _ui.value = _ui.value.copy(
+                ui.value = ui.value.copy(
                     running = false,
                     authSummary = buildAuthSummary(),
                     status = string(

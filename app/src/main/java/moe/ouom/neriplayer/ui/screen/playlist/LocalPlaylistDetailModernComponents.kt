@@ -258,8 +258,7 @@ internal fun PlaylistModernHeroHeader(
                     placeholderColor = coverPlaceholderColor,
                     coverRequest = heroCoverRequest,
                     coverContentDescription = coverContentDescription,
-                    coverSize = PlaylistPaneCoverSize
-                        .coerceAtMost((configuration.screenHeightDp * PlaylistPaneCoverMaxHeightFraction).dp),
+                    coverSize = LocalPlaylistPaneCoverSize.current,
                     materialCover = !clean
                 )
             } else if (clean) {

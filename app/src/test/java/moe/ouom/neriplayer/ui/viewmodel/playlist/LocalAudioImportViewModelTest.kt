@@ -143,6 +143,40 @@ class LocalAudioImportViewModelTest {
         assertEquals(LocalAudioImportUiResult(importedCount = 0, failedCount = 2), imports[2])
     }
 
+    @Test
+    fun `importing the whole device finishes without the page that started it`() = runTest {
+        val songs = listOf(song(1), song(2))
+        `when`(repository.addScannedSongsToLocalFilesPlaylistWithResult(songs)).thenReturn(LocalPlaylistSongAddResult(songs))
+        val imports = mutableListOf<LocalAudioImportUiResult>()
+
+        viewModel.importDevice({ results += it }) { imports += it }
+        viewModel.importDevice({ results += it }) { imports += it }
+        assertTrue(viewModel.importingDevice.value)
+        assertEquals(1, scanner.scanned.size)
+
+        finishScan(songs)
+        viewModel.importingDevice.first { !it }
+
+        assertEquals(1, results.size)
+        assertEquals(2, imports.single().importedCount)
+        assertEquals(LocalScanPreviewState(), viewModel.previewState.value)
+    }
+
+    @Test
+    fun `the device can be scanned again after nothing was found or the scan was stopped`() = runTest {
+        viewModel.importDevice({ results += it }) {}
+        finishScan(emptyList())
+        viewModel.importingDevice.first { !it }
+
+        viewModel.importDevice({ results += it }) {}
+        viewModel.clearPreview()
+        viewModel.importingDevice.first { !it }
+
+        viewModel.importDevice({ results += it }) {}
+        assertTrue(viewModel.importingDevice.value)
+        assertEquals(3, scanner.scanned.size)
+    }
+
     private class FakeScanner : LocalAudioScanner {
         val scanned = mutableListOf<Uri?>()
         val pending = mutableListOf<CompletableDeferred<LocalAudioImportResult>>()

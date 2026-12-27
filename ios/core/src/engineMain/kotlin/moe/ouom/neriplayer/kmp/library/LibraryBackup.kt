@@ -87,11 +87,12 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         if (content.version !in SUPPORTED) return null
         val report = context.edit {
             val before = playlistStates()
-            val report = addPlaylists(content.playlists.filterNot { it.isDeleted || it.id == LOCAL_FILES_ID })
+            val edits = storedEdits()
+            val report = addPlaylists(content.playlists.filterNot { it.isDeleted || it.id == LOCAL_FILES_ID }, edits)
             recordChange(before, playlistStates(), context.now(), PlaylistAction.IMPORT)
             addSavedCollections(content.favoritePlaylists.filterNot { it.isDeleted })
             addHistory(content.recentPlays)
-            adoptEdits((content.lyricOverrides + content.legacyLyricCandidates).map { it to SongMapping.toSong(it) }, onlyMissing = true)
+            adoptEdits((content.lyricOverrides + content.legacyLyricCandidates).map { it to SongMapping.toSong(it) }, onlyMissing = true, edits)
             saveDislikeBook(dislikeBook().merging(content.dislikeEntries, content.dislikeDeletions, context.now()))
             report
         }
@@ -112,14 +113,14 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         })
     }
 
-    private fun Database.Session.addPlaylists(playlists: List<SyncPlaylist>): RestoreReport {
+    private fun Database.Session.addPlaylists(playlists: List<SyncPlaylist>, edits: MutableMap<String, StoredEdit>): RestoreReport {
         var created = 0
         var merged = 0
         var songs = 0
         for (playlist in playlists) {
             val target = existing(playlist)
             val id = target ?: insertPlaylist(freePlaylistName(playlist.name), context.now()).also { created++ }
-            val added = addSongs(id, playlist.normalizedForDisplayOrder().songs)
+            val added = addSongs(id, playlist.normalizedForDisplayOrder().songs, edits)
             if (target != null && added > 0) merged++
             songs += added
         }
@@ -133,13 +134,13 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
             ?: queryOne("SELECT id FROM playlists WHERE name = ? AND is_favorites = 0 ORDER BY id LIMIT 1", playlist.name) { it.getLong(0) }
     }
 
-    private fun Database.Session.addSongs(id: Long, songs: List<SyncSong>): Int {
+    private fun Database.Session.addSongs(id: Long, songs: List<SyncSong>, edits: MutableMap<String, StoredEdit>): Int {
         val records = songs.map { SongMapping.toSong(it) to it }.distinctBy { it.first.key }
         addMissingSongs(records.map { it.first })
         // 新加进来的才算，已经在歌单里的歌保持原来的位置
         val payloads = records.associate { (song, sync) -> song.key to SyncSong.serializer().pack(sync) }
         val added = insertOnTop(id, records.map { it.first }, context.now(), payloads)
-        adoptEdits(records.map { (song, sync) -> sync to song }, onlyMissing = true)
+        adoptEdits(records.map { (song, sync) -> sync to song }, onlyMissing = true, edits)
         return added
     }
 

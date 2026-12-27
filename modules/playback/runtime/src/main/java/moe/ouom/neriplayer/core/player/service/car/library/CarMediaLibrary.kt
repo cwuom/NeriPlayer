@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 
 class CarMediaLibrary(
     snapshot: CarLibrarySnapshot,
@@ -70,9 +71,7 @@ class CarMediaLibrary(
         if (end - start > CarLibraryPaging.PAGE_SIZE) return CarLibraryPaging.pages(directory.mediaId, start, end)
         return when (directory.kind) {
             CarDirectoryKind.ROOT, CarDirectoryKind.CATALOGUE -> rootItems().subList(start, end)
-            CarDirectoryKind.PLAYLISTS -> playlists.subList(start, end).map { playlist ->
-                CarLibraryItem(CarMediaIds.playlist(playlist.id), playlist.name)
-            }
+            CarDirectoryKind.PLAYLISTS -> playlists.subList(start, end).map(::playlistItem)
             else -> directorySongs(directory).subList(start, end).mapIndexed { index, song ->
                 songItem(directory, start + index, song)
             }
@@ -110,19 +109,24 @@ class CarMediaLibrary(
             song = song
         )
 
+    private fun playlistItem(playlist: LocalPlaylist): CarLibraryItem =
+        CarLibraryItem(CarMediaIds.playlist(playlist.id), playlist.name, coverSong = playlist.songs.firstOrNull())
+
     private fun directoryItem(directory: CarMediaRoute.Directory): CarLibraryItem? = when (directory.kind) {
         CarDirectoryKind.ROOT, CarDirectoryKind.CATALOGUE -> CarLibraryItem(directory.mediaId, labels.root)
-        CarDirectoryKind.PLAYLIST -> playlists.firstOrNull { it.id == directory.playlistId }?.let {
-            CarLibraryItem(directory.mediaId, it.name)
-        }
+        CarDirectoryKind.PLAYLIST -> playlists.firstOrNull { it.id == directory.playlistId }?.let(::playlistItem)
         CarDirectoryKind.SEARCH -> CarLibraryItem(directory.mediaId, directory.query.orEmpty())
         else -> rootItems().firstOrNull { it.mediaId == directory.mediaId }
     }
 
-    private fun rootItems(): List<CarLibraryItem> = listOf(
-        CarLibraryItem(CarMediaIds.QUEUE, labels.queue),
-        CarLibraryItem(CarMediaIds.PLAYLISTS, labels.playlists),
-        CarLibraryItem(CarMediaIds.HISTORY, labels.history),
-        CarLibraryItem(CarMediaIds.OFFLINE, labels.offline)
-    )
+    /** 车机默认打开第一栏，刚上车还没有队列时先给歌单，不让人对着空白页 */
+    private fun rootItems(): List<CarLibraryItem> {
+        val queueItem = CarLibraryItem(CarMediaIds.QUEUE, labels.queue)
+        val saved = listOf(
+            CarLibraryItem(CarMediaIds.PLAYLISTS, labels.playlists),
+            CarLibraryItem(CarMediaIds.HISTORY, labels.history),
+            CarLibraryItem(CarMediaIds.OFFLINE, labels.offline)
+        )
+        return if (queue.isEmpty()) saved + queueItem else listOf(queueItem) + saved
+    }
 }

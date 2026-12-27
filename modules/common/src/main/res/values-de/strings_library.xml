@@ -30,7 +30,7 @@
     <string name="library_favorite_source_artist">Künstler</string>
     <string name="library_local_artist_empty">Keine lokalen Künstler</string>
     <string name="library_local_artist_hint">Füge Musik unter „Ordner“ hinzu, um Künstler zu sehen</string>
-    <string name="library_local_playlist_search_hint">Lokale Playlists / Songs suchen</string>
+    <string name="library_local_playlist_search_hint">Playlists / Songs / Songtexte suchen</string>
     <string name="library_local_artist_search_hint">Lokale Künstler / Songs suchen</string>
     <string name="library_local_search_empty">Keine passenden lokalen Inhalte</string>
     <string name="library_local_search_empty_hint">Versuch Playlist-, Künstler- oder Songnamen</string>

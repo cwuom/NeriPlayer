@@ -7,6 +7,7 @@
     <string name="podcast_search_hint">搜尋 Podcast 和單集</string>
     <string name="podcast_search_empty">沒有找到相關的 Podcast 或單集</string>
     <string name="podcast_all_categories">全部</string>
+    <string name="podcast_categories">Podcast 分類</string>
     <string name="podcast_recommended">推薦 Podcast</string>
     <string name="podcast_hot">熱門 Podcast</string>
     <string name="podcast_shows">Podcast</string>

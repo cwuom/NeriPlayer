@@ -4,6 +4,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
+import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_SONG_ALREADY_LIKED_CODE
 import moe.ouom.neriplayer.common.logging.NPLogger
 import java.util.LinkedHashSet
 
@@ -200,6 +201,7 @@ internal fun addNeteaseLikedSong(
     } else {
         raw
     }
+    if (parseNeteaseCode(response) == NETEASE_SONG_ALREADY_LIKED_CODE) return NeteasePlaylistAddOutcome.Ok
     val outcome = parseNeteasePlaylistAddOutcome(response)
     if (outcome != NeteasePlaylistAddOutcome.Ok) {
         NPLogger.w("LocalPlaylistRepo", "likeSong returned $outcome for songId=$songId")
@@ -378,11 +380,13 @@ private fun retryNeteaseSessionRequest(
     }.getOrNull()
 }
 
+/** [exactIds] 为 true 时只有编号相同才算已存在，否则歌名、歌手和时长都相同的另一个版本也算 */
 internal fun buildNeteasePlaylistSyncPlan(
     client: NeteaseClient,
     targetPlaylistId: Long,
     totalSongs: Int,
     validatedSummary: NeteaseCandidateValidationResult,
+    exactIds: Boolean = false,
     allSyncedMessage: () -> String?
 ): NeteaseRemotePlaylistSyncPlan {
     val targetSnapshot = fetchNeteasePlaylistTrackSnapshot(client, targetPlaylistId)
@@ -402,7 +406,7 @@ internal fun buildNeteasePlaylistSyncPlan(
     var skippedExisting = validatedSummary.skippedExisting
     val pendingCandidates = ArrayList<NeteaseResolvedCandidate>(validatedSummary.candidates.size)
     validatedSummary.candidates.forEach { candidate ->
-        val fingerprint = candidate.song.toNeteaseFingerprint()
+        val fingerprint = if (exactIds) null else candidate.song.toNeteaseFingerprint()
         if (candidate.neteaseId in targetSnapshot.trackIds ||
             (fingerprint != null && fingerprint in targetSnapshot.fingerprints)
         ) {

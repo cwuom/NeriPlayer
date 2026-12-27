@@ -2,6 +2,7 @@ import com.android.build.api.dsl.LibraryExtension
 
 plugins {
     id("build-logic.android.feature-library")
+    id("build-logic.android.return-value-checks")
     alias(libs.plugins.ksp)
 }
 

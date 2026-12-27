@@ -149,15 +149,63 @@ class NeteasePodcastRepositoryTest {
         assertEquals(emptyList<Any>(), requests.changes)
     }
 
+    @Test
+    fun `a category with hardly anything popular is filled with its recommendations`() = runTest(dispatcher) {
+        requests.hot = { category, offset -> if (offset == 0) page(1L..2L, more = category == 3L) else page(5L..5L) }
+        requests.recommendedIn = { page(2L..4L, more = true) }
+        val filled = repository.hot(categoryId = 4L)
+        assertEquals(listOf(1L, 2L, 3L, 4L), filled.items.map { it.id })
+        assertFalse("there is nothing after it", filled.hasMore)
+
+        requests.recommendedIn = { error("not needed") }
+        assertTrue(repository.hot(categoryId = 3L).hasMore)
+        assertEquals("the end of a full category", listOf(5L), repository.hot(categoryId = 3L, offset = 30).items.map { it.id })
+        assertEquals("no category", 2, repository.hot().items.size)
+    }
+
+    @Test
+    fun `a category shows whichever list answered`() = runTest(dispatcher) {
+        requests.hot = { _, _ -> """{"code":406}""" }
+        requests.recommendedIn = { page(2L..3L) }
+        assertEquals(listOf(2L, 3L), repository.hot(categoryId = 4L).items.map { it.id })
+
+        requests.recommendedIn = { """{"code":400}""" }
+        val refused = runCatching { repository.hot(categoryId = 4L) }.exceptionOrNull()
+        assertEquals("the popular list says why", 406, (refused as NeteaseApiException).code)
+
+        requests.hot = { _, _ -> page(1L..1L) }
+        assertEquals(listOf(1L), repository.hot(categoryId = 4L).items.map { it.id })
+        requests.hot = { _, _ -> page(LongRange.EMPTY) }
+        val unknown = runCatching { repository.hot(categoryId = 4L) }.exceptionOrNull()
+        assertEquals("the page keeps what it shows", 400, (unknown as NeteaseApiException).code)
+        requests.recommendedIn = { page(LongRange.EMPTY) }
+        assertEquals("nothing at all is not an error", emptyList<Any>(), repository.hot(categoryId = 4L).items)
+    }
+
+    @Test
+    fun `episodes that were listed or found keep their own number`() = runTest(dispatcher) {
+        val listed = """{"code":200,"programs":[{"id":501,"name":"A","mainTrackId":9001}]}"""
+        requests.programs = listed
+        requests.foundPrograms = """{"code":200,"data":{"resources":[{"baseInfo":{"id":502,"name":"B","mainTrackId":9002}}]}}"""
+        repository.programs(11L)
+        repository.searchPrograms("B")
+        assertEquals(501L, repository.programIdOf(9001L, "A", "Podcast"))
+        assertEquals(502L, repository.programIdOf(9002L, "B", "Podcast"))
+    }
+
     private fun ids() = repository.subscriptions.value?.map { it.id }
 
     private fun page(ids: LongRange, more: Boolean = false) =
         """{"code":200,"hasMore":$more,"djRadios":[${ids.joinToString { """{"id":$it,"name":"Podcast $it"}""" }}]}"""
 
-    /** 只有订阅相关的会被用到 */
+    /** 没有设置的都不该被用到 */
     private class Requests : NeteasePodcastRequests {
         override var account: String? = null
         var subscriptions: suspend (offset: Int) -> String = { error("not expected") }
+        var hot: (category: Long?, offset: Int) -> String = { _, _ -> error("not expected") }
+        var recommendedIn: (category: Long) -> String = { error("not expected") }
+        var programs: String? = null
+        var foundPrograms: String? = null
         var changeResult = """{"code":200}"""
         val changes = ArrayList<Pair<Long, Boolean>>()
 
@@ -166,10 +214,13 @@ class NeteasePodcastRepositoryTest {
 
         override fun categories(): String = error("not expected")
         override fun recommended(): String = error("not expected")
-        override fun hot(categoryId: Long?, limit: Int, offset: Int): String = error("not expected")
+        override fun hot(categoryId: Long?, limit: Int, offset: Int): String = hot.invoke(categoryId, offset)
+        override fun recommendedIn(categoryId: Long, limit: Int): String = recommendedIn.invoke(categoryId)
         override fun radio(radioId: Long): String = error("not expected")
-        override fun programs(radioId: Long, limit: Int, offset: Int, oldestFirst: Boolean): String = error("not expected")
+        override fun hostRadios(userId: Long): String = error("not expected")
+        override fun programs(radioId: Long, limit: Int, offset: Int, oldestFirst: Boolean): String = programs ?: error("not expected")
+        override suspend fun songDetail(songId: Long): String = error("not expected")
         override suspend fun searchRadios(keyword: String, limit: Int): String = error("not expected")
-        override fun searchPrograms(keyword: String, limit: Int): String = error("not expected")
+        override fun searchPrograms(keyword: String, limit: Int): String = foundPrograms ?: error("not expected")
     }
 }

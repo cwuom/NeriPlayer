@@ -18,7 +18,7 @@ import moe.ouom.neriplayer.core.player.debug.debugStackHint
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
-import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResume
+import moe.ouom.neriplayer.core.player.hold.PlaybackSourceHold
 import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
@@ -84,7 +84,7 @@ internal class PlaybackUrlRefresher(
     private val playbackCandidates: PlaybackCandidateFailover,
     private val playbackStartupWatchdog: PlaybackStartupWatchdog,
     private val neteaseFallbackResolver: NeteaseFallbackResolver,
-    private val networkResume: PlaybackNetworkResume,
+    private val sourceHold: PlaybackSourceHold,
     private val statePersistence: PlayerStatePersistence,
     private val queueStore: PlayerQueueStateStore,
     private val downloads: () -> PlayerDownloadAccess,
@@ -242,11 +242,11 @@ internal class PlaybackUrlRefresher(
                 runtimeSession.mainScope.launch {
                     gate.runMutation {
                         playbackProgressOwner.clearPendingSeekPosition()
-                        if (resumePlaybackAfterRefresh && networkResume.holdPlaybackForNetworkIfOffline("refresh_cooldown")) {
+                        if (resumePlaybackAfterRefresh && sourceHold.holdIfSourceLost("refresh_cooldown")) {
                             return@runMutation
                         }
                         playbackAttempt.recordPlayFailure()
-                        events.postPlayerEvent(PlayerEvent.ShowError(events.getLocalizedString(CoreCommonR.string.player_playback_network_error)))
+                        events.postPlayerEvent(PlayerEvent.ShowError(refreshFailureMessage(song)))
                         if (!resumePlaybackAfterRefresh || !playbackResume.resumeRequested ||
                             playbackAttempt.consecutivePlayFailures >= MAX_CONSECUTIVE_FAILURES
                         ) {
@@ -303,7 +303,8 @@ internal class PlaybackUrlRefresher(
                 )
             }
             deferred.complete(result)
-            handleRefreshResult(request, song, result, explained = budget.limit != null)
+            // 本地歌曲的解析失败时已经提示过文件打不开
+            handleRefreshResult(request, song, result, explained = budget.limit != null || isLocalSong(song))
         } catch (error: CancellationException) {
             RefreshDeferredCompletion(deferred).cancel(error)
             throw error
@@ -412,10 +413,10 @@ internal class PlaybackUrlRefresher(
                 if (!action.emitFailureError) return
                 val gate = refreshSideEffectGate(request, song)
                 if (!gate.runMutation { playbackProgressOwner.clearPendingSeekPosition() }) return
-                if (semantics.resumePlaybackAfterRefresh && heldForNetwork(request, song)) return
+                if (semantics.resumePlaybackAfterRefresh && heldForLostSource(request, song)) return
                 // 来源说过为什么的，已经提示过了
                 if (!explained && !gate.runMutation {
-                        events.postPlayerEvent(PlayerEvent.ShowError(events.getLocalizedString(CoreCommonR.string.player_playback_network_error)))
+                        events.postPlayerEvent(PlayerEvent.ShowError(refreshFailureMessage(song)))
                     }
                 ) return
                 withContext(Dispatchers.Main) {
@@ -427,16 +428,27 @@ internal class PlaybackUrlRefresher(
         }
     }
 
-    /** 断网时先停着，网络回来再接着放 */
-    private suspend fun heldForNetwork(request: RefreshRequestHandle, song: SongItem): Boolean {
+    private fun isLocalSong(song: SongItem): Boolean = LocalSongSupport.isLocalSong(song, engine.application)
+
+    /** 本地文件打不开和网络没有关系，不能提示成网络错误 */
+    private fun refreshFailureMessage(song: SongItem): String = events.getLocalizedString(
+        if (isLocalSong(song)) {
+            CoreCommonR.string.player_playback_local_file_unavailable
+        } else {
+            CoreCommonR.string.player_playback_network_error
+        }
+    )
+
+    /** 断网或者存储卡被拔掉时先停着，回来再接着放 */
+    private suspend fun heldForLostSource(request: RefreshRequestHandle, song: SongItem): Boolean {
         val reason = request.semantics.reason
         var held = false
         withContext(Dispatchers.Main) {
             refreshSideEffectGate(request, song).runMutation {
-                held = networkResume.holdPlaybackForNetworkIfOffline("refresh_failed:$reason")
+                held = sourceHold.holdIfSourceLost("refresh_failed:$reason")
             }
         }
-        if (held) NPLogger.d("NERI-PlayerManager", "refresh failed while offline, waiting for network: reason=$reason")
+        if (held) NPLogger.d("NERI-PlayerManager", "refresh failed because the source is gone, waiting for it: reason=$reason")
         return held
     }
 

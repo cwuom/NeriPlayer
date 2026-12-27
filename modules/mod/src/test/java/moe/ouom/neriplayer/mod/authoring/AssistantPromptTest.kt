@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.mod.authoring
 
-import java.io.File
 import moe.ouom.neriplayer.mod.HostEngine
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import org.junit.Assert.assertEquals
@@ -10,11 +9,9 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class AssistantPromptTest {
-    private val declarations = File(System.getProperty("neri.mod.docs"), "neri-mod.d.ts").readText()
+    private val declarations = HostEngine.runtimeScript("neri-mod.d.ts")
 
-    private fun prompt(chinese: Boolean) = ModAuthoring(
-        { if (it == "neri-mod.d.ts") declarations else HostEngine.runtimeScript(it) }, { if (chinese) "zh" else "en" }
-    ).prompt()
+    private fun prompt(chinese: Boolean) = ModAuthoring(HostEngine::runtimeScript, { if (chinese) "zh" else "en" }).prompt()
 
     @Test
     fun carriesEverythingAnAssistantNeeds() {

@@ -5,6 +5,8 @@
     <!-- Settings / Playback & Lyrics -->
     <string name="settings_haptic">Haptic feedback</string>
     <string name="settings_haptic_desc">Vibrate on button press</string>
+    <string name="settings_tv_key_sound">Key sounds</string>
+    <string name="settings_tv_key_sound_desc">Play a short sound when you move, select or go back with a remote or knob</string>
     <string name="settings_audio_quality">Quality and sources</string>
     <string name="settings_audio_quality_expand">Quality for each platform, mobile data and fallback sources</string>
     <string name="settings_show_lyric_translation">Show translation</string>

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.navigation
 
+import moe.ouom.neriplayer.ui.component.focus.FloatingBarFocus
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -95,6 +96,7 @@ import moe.ouom.neriplayer.ui.banner.OfflineModeBottomBanner
 import moe.ouom.neriplayer.ui.banner.AppManagedProcessingBannerOwner
 import moe.ouom.neriplayer.ui.banner.AppManagedProcessingBannerPresentation
 import moe.ouom.neriplayer.ui.banner.managedProcessingRevealGesture
+import moe.ouom.neriplayer.util.platform.rememberLayoutUiMode
 
 internal data class AppBottomBarPresentation(
     val items: List<Pair<Destinations, ImageVector>>,
@@ -151,10 +153,11 @@ internal fun appSnackbarStartInset(useNavigationRail: Boolean, playbackOverlayVi
 private fun positiveBottomBarHeight(nextHeight: Int, previousHeight: Int): Int =
     if (nextHeight > 0) nextHeight else previousHeight
 
+/** [miniPlayer] 每换一首歌要变几次，只在迷你播放器里读，页面内容不跟着重组 */
 @Composable
 internal fun AppNavigationScaffold(
     bottomBar: AppBottomBarPresentation,
-    miniPlayer: AppMiniPlayerPresentation,
+    miniPlayer: () -> AppMiniPlayerPresentation,
     baseBlurRequested: Boolean,
     snackbarHostState: SnackbarHostState,
     onMainTabSelected: (String) -> Unit,
@@ -163,13 +166,16 @@ internal fun AppNavigationScaffold(
     content: @Composable (BottomBarLayoutInsets) -> Unit
 ) {
     val configuration = LocalConfiguration.current
+    val uiMode = rememberLayoutUiMode()
     val dragBoundsOwner = remember { AppDragBoundsOwner() }
     val yieldsToIme = cleanFloatingChromeYieldsToIme()
-    val miniPlayerReservesSpace = miniPlayer.hasSong && !yieldsToIme
+    val latestMiniPlayer by rememberUpdatedState(miniPlayer)
+    val hasSong by remember { derivedStateOf { latestMiniPlayer().hasSong } }
+    val miniPlayerReservesSpace = hasSong && !yieldsToIme
     AppFeedbackHostEffect(snackbarHostState)
-    BoxWithConstraints(Modifier.fillMaxSize().carNavigationInsets(configuration.uiMode, WindowInsets.safeDrawing)) {
+    BoxWithConstraints(Modifier.fillMaxSize().carNavigationInsets(uiMode, WindowInsets.safeDrawing)) {
         val useNavigationRail = shouldUseAppNavigationRail(
-            configuration.smallestScreenWidthDp, maxWidth, configuration.uiMode, maxHeight
+            configuration.smallestScreenWidthDp, maxWidth, uiMode, maxHeight
         )
         Scaffold(
             containerColor = Color.Transparent,
@@ -221,7 +227,6 @@ internal fun AppNavigationScaffold(
                 covered = bottomBar.showNowPlaying
             )
             // 让拖拽手势按需读取坐标，避免底栏进出场时逐帧重组歌单
-            val hasSong by rememberUpdatedState(miniPlayer.hasSong)
             val imeHidesControls by rememberUpdatedState(yieldsToIme)
             val showNowPlaying by rememberUpdatedState(bottomBar.showNowPlaying)
             val dragBounds = remember(dragBoundsOwner, useNavigationRail) {
@@ -393,7 +398,7 @@ private fun rememberManagedProcessingBannerSession(): Pair<
 @Composable
 private fun AppManagedProcessingLayer(
     layoutInsets: BottomBarLayoutInsets,
-    miniPlayer: AppMiniPlayerPresentation,
+    miniPlayer: () -> AppMiniPlayerPresentation,
     showNowPlaying: () -> Boolean,
     offlineMode: Boolean,
     onExpandNowPlaying: () -> Unit,
@@ -410,6 +415,7 @@ private fun AppManagedProcessingLayer(
     }
     val edgePx = with(LocalDensity.current) { MANAGED_LIBRARY_PROCESSING_REVEAL_EDGE.toPx() }
     val thresholdPx = with(LocalDensity.current) { MANAGED_LIBRARY_PROCESSING_DRAG_THRESHOLD.toPx() }
+    val barFocus = remember { FloatingBarFocus() }
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -425,7 +431,7 @@ private fun AppManagedProcessingLayer(
         AppManagedProcessingBanner(presentation, owner::collapse)
         Box(modifier = Modifier.fillMaxSize().clipToBounds()) {
             // 页面和拖拽歌曲一起进入底栏模糊取样，播放器自身保持在取样层外
-            AppDragOverlayHost(modifier = Modifier.fillMaxSize().then(contentCaptureModifier)) {
+            AppDragOverlayHost(modifier = barFocus.page.fillMaxSize().then(contentCaptureModifier)) {
                 content(layoutInsets)
             }
             AppMiniPlayerOverlay(
@@ -435,7 +441,8 @@ private fun AppManagedProcessingLayer(
                 bottomPadding = layoutInsets.miniPlayerBottomPadding,
                 onExpandNowPlaying = onExpandNowPlaying,
                 onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
-                onBoundsChanged = onMiniPlayerBoundsChanged
+                onBoundsChanged = onMiniPlayerBoundsChanged,
+                modifier = barFocus.bar
             )
         }
     }
@@ -527,19 +534,21 @@ private fun rememberAdaptiveMiniPlayerActions(
 
 @Composable
 private fun AppMiniPlayerOverlay(
-    miniPlayer: AppMiniPlayerPresentation,
+    miniPlayer: () -> AppMiniPlayerPresentation,
     showNowPlaying: () -> Boolean,
     offlineMode: Boolean,
     bottomPadding: Dp,
     onExpandNowPlaying: () -> Unit,
     onOpenCurrentPlaybackSource: (() -> Unit)?,
-    onBoundsChanged: (Rect) -> Unit
+    onBoundsChanged: (Rect) -> Unit,
+    modifier: Modifier = Modifier
 ) {
+    val presentation = miniPlayer()
     val controls = rememberMiniPlayerPlaybackControls()
     val lanControls = moe.ouom.neriplayer.ui.component.playback.lan.rememberLanPlaybackControls()
     val resources = LocalResources.current
     val miniPlayerVisible = floatingPlaybackChromeVisible(
-        requested = shouldShowMiniPlayer(miniPlayer.hasSong, showNowPlaying())
+        requested = shouldShowMiniPlayer(presentation.hasSong, showNowPlaying())
     )
     val tabletControls = rememberAdaptiveMiniPlayerActions(
         visible = miniPlayerVisible,
@@ -549,7 +558,7 @@ private fun AppMiniPlayerOverlay(
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = miniPlayerVisible,
-            modifier = Modifier
+            modifier = modifier
                 .align(Alignment.BottomStart)
                 .padding(bottom = bottomPadding)
                 .zIndex(MINI_PLAYER_OVERLAY_Z_INDEX),
@@ -563,14 +572,14 @@ private fun AppMiniPlayerOverlay(
             ) + fadeOut(animationSpec = tween(durationMillis = 120))
         ) {
             NeriMiniPlayer(
-                title = miniPlayer.title(resources),
-                artist = miniPlayer.artist(),
-                coverUrl = miniPlayer.coverUrl,
-                visualCoverUrl = miniPlayer.visualCoverUrl,
-                coverIdentityKey = miniPlayer.songVisualKey,
-                visualCoverIdentityKey = miniPlayer.visualCoverSongKey,
-                hasCurrentSong = miniPlayer.hasSong,
-                clearCover = miniPlayer.song.hasKnownEmptyLocalCover(),
+                title = presentation.title(resources),
+                artist = presentation.artist(),
+                coverUrl = presentation.coverUrl,
+                visualCoverUrl = presentation.visualCoverUrl,
+                coverIdentityKey = presentation.songVisualKey,
+                visualCoverIdentityKey = presentation.visualCoverSongKey,
+                hasCurrentSong = presentation.hasSong,
+                clearCover = presentation.song.hasKnownEmptyLocalCover(),
                 isPlaying = controls.playbackRequested,
                 playPauseEnabled = !controls.usbPreparing && lanControls.permissions.playPause,
                 skipEnabled = lanControls.permissions.seek,
@@ -582,7 +591,7 @@ private fun AppMiniPlayerOverlay(
                 onPrevious = { PlayerManager.previous() },
                 onNext = { PlayerManager.next() },
                 onExpand = onExpandNowPlaying,
-                enableBlur = miniPlayer.enableBlur,
+                enableBlur = presentation.enableBlur,
                 offlineMode = offlineMode,
                 isPlaybackWaiting = resolvePlaybackWaiting(
                     playbackRequested = controls.playbackRequested,

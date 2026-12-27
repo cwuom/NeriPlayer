@@ -29,11 +29,15 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
+import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.netease.mapping.NeteasePodcastMapping
+
+private const val TAG = "NeteasePodcast"
 
 /** 发现页、搜索和首页每页取的电台数 */
 const val NETEASE_PODCAST_RADIO_PAGE_SIZE = 30
@@ -59,6 +63,8 @@ class NeteasePodcastRepository(
     @Volatile
     private var owner: String? = null
 
+    private val episodes = NeteasePodcastEpisodes(requests)
+
     // 刷新和订阅排队进行，刷新晚回来时不会把刚订阅的盖掉
     private val subscriptionLock = Mutex()
 
@@ -71,12 +77,25 @@ class NeteasePodcastRepository(
 
     suspend fun recommended(): List<NeteasePodcastRadio> = io { NeteasePodcastMapping.radios(requests.recommended()).items }
 
-    /** [categoryId] 为 null 时不分类 */
+    /** [categoryId] 为 null 时不分类。有几个分类的热门只有零到三档，后面接上这个分类的推荐 */
     suspend fun hot(
         categoryId: Long? = null,
         offset: Int = 0,
         limit: Int = NETEASE_PODCAST_RADIO_PAGE_SIZE
-    ): NeteasePodcastPage<NeteasePodcastRadio> = io { NeteasePodcastMapping.radios(requests.hot(categoryId, limit, offset), offset) }
+    ): NeteasePodcastPage<NeteasePodcastRadio> = io {
+        if (categoryId == null || offset > 0) return@io popular(categoryId, limit, offset)
+        val popular = runCatchingNonCancellation { popular(categoryId, limit, offset) }
+        if (popular.getOrNull()?.hasMore == true) return@io popular.getOrThrow()
+        val recommended = runCatchingNonCancellation { NeteasePodcastMapping.radios(requests.recommendedIn(categoryId, limit)).items }
+            .logFailure(TAG) { "recommendations of category $categoryId failed" }
+        val items = (popular.getOrNull()?.items.orEmpty() + recommended.getOrNull().orEmpty()).distinctBy { it.id }
+        // 两边只要有一边取到内容就能看。都没有时要报错，不然刷新会把原来的内容清空
+        if (items.isEmpty()) listOf(popular, recommended).forEach { it.getOrThrow() }
+        NeteasePodcastPage(items)
+    }
+
+    private fun popular(categoryId: Long?, limit: Int, offset: Int): NeteasePodcastPage<NeteasePodcastRadio> =
+        NeteasePodcastMapping.radios(requests.hot(categoryId, limit, offset), offset)
 
     suspend fun radio(radioId: Long): NeteasePodcastRadio = io { NeteasePodcastMapping.radioDetail(requests.radio(radioId)) }
 
@@ -86,6 +105,7 @@ class NeteasePodcastRepository(
         oldestFirst: Boolean = false
     ): NeteasePodcastPage<NeteasePodcastProgram> = io {
         NeteasePodcastMapping.programs(requests.programs(radioId, NETEASE_PODCAST_PROGRAM_PAGE_SIZE, offset, oldestFirst), offset)
+            .also { episodes.remember(it.items) }
     }
 
     suspend fun searchRadios(keyword: String): List<NeteasePodcastRadio> = io {
@@ -94,7 +114,11 @@ class NeteasePodcastRepository(
 
     suspend fun searchPrograms(keyword: String): List<NeteasePodcastProgram> = io {
         NeteasePodcastMapping.searchedPrograms(requests.searchPrograms(keyword, NETEASE_PODCAST_RADIO_PAGE_SIZE)).items
+            .also(episodes::remember)
     }
+
+    /** 歌曲 [songId] 是哪一期，评论要用节目 id。不是播客的歌返回 null，找不到时抛出 404 */
+    suspend fun programIdOf(songId: Long, title: String, podcastName: String): Long? = io { episodes.programId(songId, title, podcastName) }
 
     /** 重新取全部订阅。中途换了账号时结果作废，没登录时清空 */
     suspend fun refreshSubscriptions() = subscriptionLock.withLock {

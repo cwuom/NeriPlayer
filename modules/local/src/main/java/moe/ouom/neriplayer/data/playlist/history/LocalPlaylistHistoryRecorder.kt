@@ -45,10 +45,10 @@ class LocalPlaylistHistoryRecorder internal constructor(
     private class ReorderWindow(val entryId: Long, val playlistId: Long, val originalKeys: List<String>, val time: Long)
 
     private val commands = Channel<Command>(Channel.UNLIMITED)
-    private val _summaries = MutableStateFlow<List<LocalPlaylistHistorySummary>>(emptyList())
-
     /** 最新的在前 */
-    val summaries: StateFlow<List<LocalPlaylistHistorySummary>> = _summaries
+    val summaries: StateFlow<List<LocalPlaylistHistorySummary>>
+        field = MutableStateFlow<List<LocalPlaylistHistorySummary>>(emptyList())
+
     private val nextId = AtomicLong(0L)
     private val batchIds = AtomicLong(0L)
     private var reorderWindow: ReorderWindow? = null
@@ -66,7 +66,7 @@ class LocalPlaylistHistoryRecorder internal constructor(
                             val playlistId = command.playlistId
                             if (playlistId == null) {
                                 store.clear()
-                                _summaries.value = emptyList()
+                                summaries.value = emptyList()
                             } else {
                                 clearPlaylist(playlistId)
                             }
@@ -109,7 +109,7 @@ class LocalPlaylistHistoryRecorder internal constructor(
     /** 当前最新一条记录的 id；修改前取一次，修改后据此确认记录确实是这次写入的 */
     suspend fun latestEntryId(): Long? {
         awaitIdle()
-        return _summaries.value.maxOfOrNull { it.id }
+        return summaries.value.maxOfOrNull { it.id }
     }
 
     /**
@@ -119,7 +119,7 @@ class LocalPlaylistHistoryRecorder internal constructor(
      */
     suspend fun entryRecordedAfter(boundary: Long?, action: LocalPlaylistHistoryAction, playlistId: Long): Long? {
         awaitIdle()
-        return _summaries.value.firstOrNull {
+        return summaries.value.firstOrNull {
             (boundary == null || it.id > boundary) && it.action == action && playlistId in it.playlistIds
         }?.id
     }
@@ -141,7 +141,7 @@ class LocalPlaylistHistoryRecorder internal constructor(
      * 只去掉这个歌单的部分，其余歌单仍能从记录里撤销
      */
     private fun clearPlaylist(playlistId: Long) {
-        var next = _summaries.value
+        var next = summaries.value
         val removedIds = ArrayList<Long>()
         next.filter { playlistId in it.playlistIds }.forEach { summary ->
             val remaining = summary.playlistIds.filterNot { it == playlistId }
@@ -165,7 +165,7 @@ class LocalPlaylistHistoryRecorder internal constructor(
         }
         // 先提交索引再删文件：索引失败时被删记录仍完整可用，多余文件下次启动按孤儿清理
         store.writeIndex(next)
-        _summaries.value = next
+        summaries.value = next
         removedIds.forEach(store::deleteEntry)
     }
 
@@ -179,7 +179,7 @@ class LocalPlaylistHistoryRecorder internal constructor(
         runCatching { store.deleteOrphans(kept.mapTo(HashSet()) { it.id }) }
         if (rebuilt || kept.size != loaded.size) runCatching { store.writeIndex(kept) }.logFailure(TAG) { "Failed to rewrite playlist history index" }
         NPLogger.d(TAG, "playlist history loaded: entries=${kept.size}, pruned=${loaded.size - kept.size}, rebuilt=$rebuilt")
-        _summaries.value = kept
+        summaries.value = kept
         nextId.set(maxOf(kept.maxOfOrNull { it.id } ?: 0L, clock()))
     }
 
@@ -238,7 +238,7 @@ class LocalPlaylistHistoryRecorder internal constructor(
     ): Boolean {
         val window = reorderWindow ?: return false
         val change = changes.singleOrNull() ?: return false
-        val latest = _summaries.value.firstOrNull() ?: return false
+        val latest = summaries.value.firstOrNull() ?: return false
         if (change.playlistId != window.playlistId || latest.id != window.entryId || latest.revertedBy != null) return false
         if (now - window.time > REORDER_MERGE_WINDOW_MS || change.added.isNotEmpty() || change.removed.isNotEmpty()) return false
         val after = command.after.firstOrNull { it.id == window.playlistId } ?: return false
@@ -265,7 +265,7 @@ class LocalPlaylistHistoryRecorder internal constructor(
     private fun persist(entry: LocalPlaylistHistoryEntry, replacing: Long?) {
         val size = store.writeEntry(entry)
         val summary = entry.toSummary(size)
-        var next = _summaries.value.filterNot { it.id == replacing }
+        var next = summaries.value.filterNot { it.id == replacing }
         if (entry.revertOf.isNotEmpty()) {
             val reverted = entry.revertOf.toHashSet()
             next = next.map { if (it.id in reverted) it.markRevertedBy(entry.id, entry.revertScope) else it }
@@ -275,14 +275,14 @@ class LocalPlaylistHistoryRecorder internal constructor(
         val keptIds = kept.mapTo(HashSet()) { it.id }
         next.filterNot { it.id in keptIds }.forEach { store.deleteEntry(it.id) }
         store.writeIndex(kept)
-        _summaries.value = kept
+        summaries.value = kept
     }
 
     private fun removeEntry(id: Long) {
-        val next = _summaries.value.filterNot { it.id == id }
+        val next = summaries.value.filterNot { it.id == id }
         store.writeIndex(next)
         store.deleteEntry(id)
-        _summaries.value = next
+        summaries.value = next
     }
 
     private fun nextEntryId(now: Long): Long = nextId.updateAndGet { previous -> maxOf(previous + 1, now) }

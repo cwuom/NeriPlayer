@@ -68,13 +68,13 @@ import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
-private data class StartupPrivacyPrinciple(
+internal data class StartupPrivacyPrinciple(
     val icon: ImageVector,
     val titleRes: Int,
     val bodyRes: Int
 )
 
-private val StartupPrivacyPrinciples = listOf(
+internal val StartupPrivacyPrinciples = listOf(
     StartupPrivacyPrinciple(Icons.Rounded.LibraryMusic, AppR.string.disclaimer_summary_content_title, AppR.string.disclaimer_summary_content_body),
     StartupPrivacyPrinciple(Icons.Rounded.PhonelinkLock, AppR.string.disclaimer_summary_data_title, AppR.string.disclaimer_summary_data_body),
     StartupPrivacyPrinciple(Icons.Rounded.CloudSync, AppR.string.disclaimer_summary_sync_title, AppR.string.disclaimer_summary_sync_body),
@@ -240,9 +240,9 @@ private fun StartupPrivacyPolicyCard(onClick: () -> Unit, modifier: Modifier = M
     }
 }
 
-private data class StartupPolicySection(val titleRes: Int, val lineRes: List<Int>)
+internal data class StartupPolicySection(val titleRes: Int, val lineRes: List<Int>)
 
-private val StartupPolicySections = listOf(
+internal val StartupPolicySections = listOf(
     StartupPolicySection(AppR.string.disclaimer_section1_title, listOf(AppR.string.disclaimer_section1_body)),
     StartupPolicySection(
         AppR.string.disclaimer_section2_title,

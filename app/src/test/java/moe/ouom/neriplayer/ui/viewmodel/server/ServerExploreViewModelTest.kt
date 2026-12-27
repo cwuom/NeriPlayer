@@ -4,12 +4,14 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
@@ -24,6 +26,7 @@ import org.junit.After
 import org.junit.Assert.*
 import org.junit.Before
 import org.junit.Test
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import kotlin.coroutines.Continuation
@@ -40,12 +43,15 @@ class ServerExploreViewModelTest {
     private data class Request(val key: ServerBrowseKey, val force: Boolean, val result: Continuation<ServerBrowsePage>)
     private val requests = mutableListOf<Request>()
     private lateinit var vm: ServerExploreViewModel
+    private lateinit var repository: SubsonicRepository
+    private var accountsFail = false
 
     @Before fun setUp() {
         Dispatchers.setMain(dispatcher)
         val accounts = mock(SubsonicAccounts::class.java)
         `when`(accounts.profiles).thenReturn(profiles)
-        val repository = mock(SubsonicRepository::class.java) { call ->
+        runBlocking { doAnswer { if (accountsFail) throw IllegalStateException("unavailable") }.`when`(accounts).load() }
+        repository = mock(SubsonicRepository::class.java) { call ->
             when (call.method.name) {
                 "getAccounts" -> accounts
                 "browse" -> {
@@ -100,6 +106,31 @@ class ServerExploreViewModelTest {
         val all = vm.state.value.sections.flatMap { it.page.songs }
         assertEquals(2, all.size)
         assertNotEquals(all[0].audioId, all[1].audioId)
+    }
+
+    @Test fun `retry loads the accounts again after they failed and the servers otherwise`() = runTest(dispatcher) {
+        accountsFail = true
+        vm.viewModelScope.cancel()
+        vm = ServerExploreViewModel(repository)
+        vm.setContext("", true); runCurrent()
+        assertEquals(CoreCommonR.string.server_error_load_accounts, vm.state.value.accountsError)
+        assertTrue(vm.state.value.sections.isEmpty())
+        vm.retry(); runCurrent()
+        assertNotNull(vm.state.value.accountsError)
+        assertTrue(requests.isEmpty())
+
+        accountsFail = false
+        vm.retry(); runCurrent()
+        assertNull(vm.state.value.accountsError)
+        assertFalse(vm.state.value.accountsLoading)
+        assertEquals(listOf(first.id, second.id), requests.map { it.key.profileId })
+
+        requests[0].result.resumeWithException(java.io.IOException()); requests[1].result.resume(ServerBrowsePage())
+        runCurrent()
+        assertNotNull(vm.state.value.sections[0].error)
+        vm.retry(); runCurrent()
+        assertEquals(4, requests.size)
+        assertTrue(requests.drop(2).all { it.force })
     }
 
     @Test fun `pagination failure retries the same server offset and deduplicates only within it`() = runTest(dispatcher) {

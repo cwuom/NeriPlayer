@@ -7,6 +7,7 @@
     <string name="podcast_search_hint">Поиск подкастов и выпусков</string>
     <string name="podcast_search_empty">Подкасты и выпуски не найдены</string>
     <string name="podcast_all_categories">Все</string>
+    <string name="podcast_categories">Категории подкастов</string>
     <string name="podcast_recommended">Рекомендуемые подкасты</string>
     <string name="podcast_hot">Популярные подкасты</string>
     <string name="podcast_shows">Подкасты</string>

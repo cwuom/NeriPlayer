@@ -740,6 +740,10 @@ class AudioPlayerService : Service() {
             updateNotification()
             updatePlaybackWidget(force = true)
         }
+        override fun seekBy(deltaMs: Long) {
+            val duration = playerHost.currentSongFlow.value?.durationMs?.takeIf { it > 0L } ?: Long.MAX_VALUE
+            seek((playerHost.playbackPositionFlow.value + deltaMs).coerceIn(0L, duration))
+        }
         override fun customAction(action: String, extras: Bundle?) = handleMediaSessionCustomAction(action, extras)
         override fun changePlaybackMode(command: CarPlaybackModeCommand) = command.applyTo(playerHost).also { updateAll() }
         // 读取播放快照会触发同步初始化，运行时就绪前按未播放处理，由 onPlay 排队

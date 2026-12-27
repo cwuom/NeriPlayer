@@ -229,10 +229,10 @@ class AppNavigationScaffoldImeLayoutTest {
                                         { home },
                                         { false }, false, true, null
                                     ),
-                                    miniPlayer = AppMiniPlayerPresentation(
+                                    miniPlayer = { AppMiniPlayerPresentation(
                                         SongItem(17L, SongTitle, "Fixture artist", "", 0L, 120_000L, null),
                                         null, null, null, null, false
-                                    ),
+                                    ) },
                                     baseBlurRequested = baseBlurRequested,
                                     snackbarHostState = remember { SnackbarHostState() },
                                     onMainTabSelected = selectedRoutes::add,

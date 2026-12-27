@@ -54,6 +54,20 @@ class UsbPlaybackRoutePolicyTest {
     }
 
     @Test
+    fun `a rate the dac clock refuses is not tried again while the system plays`() {
+        listOf(
+            "sample_rate_negotiation_failed:uac2_sample_rate_unsupported_by_range",
+            "sample_rate_negotiation_failed:uac2_fixed_sample_rate_mismatch_requested=44100/actual=48000",
+            "sample_rate_negotiation_failed:uac2_read_only_sample_rate_mismatch_requested=44100/actual=48000",
+            "no_compatible_usb_audio_format:uac1={} uac2={}"
+        ).forEach { reason -> assertFalse(reason, reason.isRecoverableFallback()) }
+        listOf(
+            "sample_rate_negotiation_failed:uac2_sample_rate_set_cur_failed:LIBUSB_ERROR_TIMEOUT",
+            "sample_rate_negotiation_failed:sample_rate_readback_mismatch_requested=96000/actual=48000"
+        ).forEach { reason -> assertTrue(reason, reason.isRecoverableFallback()) }
+    }
+
+    @Test
     fun `transfer failures distinguish retryable errors from detached devices`() {
         assertTrue("event_loop_first_completion_timeout".isFirstCompletionTimeout())
         assertTrue("native_transport_failed".isRecoverableTransferFailure())

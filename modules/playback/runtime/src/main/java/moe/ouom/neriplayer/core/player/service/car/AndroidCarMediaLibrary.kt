@@ -1,10 +1,13 @@
 package moe.ouom.neriplayer.core.player.service.car
 
+import android.content.ContentResolver
 import android.content.Context
 import android.media.MediaDescription
 import android.media.browse.MediaBrowser
 import android.media.session.MediaSession
+import android.net.Uri
 import android.os.Bundle
+import androidx.annotation.DrawableRes
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.service.car.artwork.CarArtworkProvider
@@ -16,6 +19,7 @@ import moe.ouom.neriplayer.core.player.service.car.library.CarMediaLibrary
 import moe.ouom.neriplayer.data.history.toSongItem
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.system.SystemLocalPlaylists
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.data.local.media.displayName
@@ -38,11 +42,18 @@ internal fun androidCarMediaLibrary(context: Context): CarMediaLibrary {
         PlayerDependencies.downloads.downloadedSongs()
     return CarMediaLibrary(CarLibrarySnapshot(
         queue = PlayerManager.currentQueueFlow.value,
-        playlists = playlists,
+        // 系统歌单按当前语言显示，存下来的名字是建歌单那时的语言
+        playlists = playlists.map { playlist ->
+            SystemLocalPlaylists.displayName(playlist.id, playlist.name, localizedContext)?.let { playlist.copy(name = it) } ?: playlist
+        },
         history = PlayerDependencies.repositories.playHistoryRepo.historyFlow.value.map { it.toSongItem() },
         offlineSongs = offline.distinctBy { it.stableKey() },
     ), labels)
 }
+
+/** 按说出来的话在自己的曲库里找歌，和车机媒体中心的语音搜索同一套规则。曲库大时要一会儿，不要在主线程上找 */
+fun findCarLibrarySongs(context: Context, words: String): List<SongItem> =
+    androidCarMediaLibrary(context).resolveSearch(words)?.songs.orEmpty()
 
 internal fun CarLibraryItem.toAndroidMediaItem(context: Context): MediaBrowser.MediaItem {
     return MediaBrowser.MediaItem(
@@ -50,6 +61,23 @@ internal fun CarLibraryItem.toAndroidMediaItem(context: Context): MediaBrowser.M
         if (isPlayable) MediaBrowser.MediaItem.FLAG_PLAYABLE else MediaBrowser.MediaItem.FLAG_BROWSABLE,
     )
 }
+
+/** 车机把最外层的几栏画成标签，要求单色矢量图 */
+@DrawableRes
+internal fun carTabIcon(mediaId: String): Int? = when (mediaId) {
+    CarMediaIds.QUEUE -> CoreCommonR.drawable.ic_car_tab_queue
+    CarMediaIds.PLAYLISTS -> CoreCommonR.drawable.ic_car_tab_playlists
+    CarMediaIds.HISTORY -> CoreCommonR.drawable.ic_car_tab_recent
+    CarMediaIds.OFFLINE -> CoreCommonR.drawable.ic_car_tab_files
+    else -> null
+}
+
+private fun carResourceUri(context: Context, @DrawableRes id: Int): Uri = Uri.Builder()
+    .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
+    .authority(context.packageName)
+    .appendPath(context.resources.getResourceTypeName(id))
+    .appendPath(context.resources.getResourceEntryName(id))
+    .build()
 
 private fun CarLibraryItem.toMediaDescription(
     context: Context,
@@ -64,7 +92,9 @@ private fun CarLibraryItem.toMediaDescription(
             putInt("android.media.browse.CONTENT_STYLE_PLAYABLE_HINT", 1)
             putInt("android.media.browse.CONTENT_STYLE_BROWSABLE_HINT", 1)
         })
-    song?.let { builder.setIconUri(CarArtworkProvider.uriFor(context, it)) }
+    val tabIcon = carTabIcon(mediaId)
+    if (tabIcon != null) builder.setIconUri(carResourceUri(context, tabIcon))
+    else coverSong?.let { builder.setIconUri(CarArtworkProvider.uriFor(context, it)) }
     return builder.build()
 }
 

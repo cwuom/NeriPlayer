@@ -40,6 +40,9 @@
             tools:targetApi="31" />
         <meta-data android:name="com.google.android.gms.car.application"
             android:resource="@xml/automotive_app_desc" />
+        <!-- 直接装在车机系统（Android Automotive）上时读这一份 -->
+        <meta-data android:name="com.android.automotive"
+            android:resource="@xml/automotive_app_desc" />
         <!-- 系统媒体控制器与 Android Auto 使用不同权限，onGetRoot 按真实 UID 和签名校验调用方 -->
         <service
             android:name="moe.ouom.neriplayer.core.player.service.car.CarMediaBrowserService"

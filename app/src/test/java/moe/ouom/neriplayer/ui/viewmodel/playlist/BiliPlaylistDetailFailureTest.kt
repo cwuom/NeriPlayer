@@ -140,6 +140,55 @@ class BiliPlaylistDetailFailureTest {
     }
 
     @Test
+    fun `retrying the next page asks for that page only and keeps the loaded videos`() = runBlocking {
+        var fail = true
+        val vm = viewModel { request ->
+            when {
+                request.url.queryParameter("page_num") != "2" -> 200 to archivePage(1L)
+                fail -> 412 to HTML
+                else -> 200 to archivePage(2L)
+            }
+        }
+        vm.start(playlist())
+        awaitStopped(vm)
+        awaitJobs(vm)
+        vm.loadMoreVideos()
+        assertNotNull(withTimeout(5_000L) { vm.uiState.first { !it.loadingMore } }.error)
+        awaitJobs(vm)
+        requests.clear()
+
+        fail = false
+        vm.retryMoreVideos()
+        awaitJobs(vm)
+
+        assertNull(vm.uiState.value.error)
+        assertEquals(listOf(1L, 2L), vm.uiState.value.videos.map { it.id })
+        assertEquals(listOf("2"), contentRequests().map { it.url.queryParameter("page_num") })
+    }
+
+    @Test
+    fun `retrying more videos after a failed refresh starts over`() = runBlocking {
+        var fail = false
+        val vm = viewModel { if (fail) 412 to HTML else 200 to archivePage(1L) }
+        vm.start(playlist())
+        awaitStopped(vm)
+        awaitJobs(vm)
+        fail = true
+        vm.refresh()
+        assertNotNull(awaitStopped(vm).error)
+        awaitJobs(vm)
+        requests.clear()
+
+        fail = false
+        vm.retryMoreVideos()
+        awaitStopped(vm)
+        awaitJobs(vm)
+
+        assertNull(vm.uiState.value.error)
+        assertEquals(listOf("1"), contentRequests().map { it.url.queryParameter("page_num") })
+    }
+
+    @Test
     fun `cached favorites do not hide a failed authoritative request`() = runBlocking {
         favoriteStore.values[41L] = BiliFavoriteFolderContentCache(
             mediaId = 41L, latestPageSignature = "cached", totalCount = 1,

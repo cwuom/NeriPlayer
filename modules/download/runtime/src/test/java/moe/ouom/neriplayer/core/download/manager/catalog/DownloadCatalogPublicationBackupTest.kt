@@ -13,6 +13,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.CatalogPublishMode
+import moe.ouom.neriplayer.core.download.FastIndexPersistenceRequest
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogBackupPace
 import moe.ouom.neriplayer.core.download.catalog.DownloadedSongCatalogDelta
@@ -42,11 +43,12 @@ class DownloadCatalogPublicationBackupTest {
     private val store = catalogStore(
         DownloadedSongCatalogBackupPace(minIntervalMs = INTERVAL_MS, nowMs = clockMs::get)
     )
+    private val persistence = DownloadCatalogPersistenceState<FastIndexPersistenceRequest>()
     private val publication = DownloadCatalogPublication(
         scope = scope,
         downloadedSongCatalog = DownloadedSongCatalogState(),
         downloadedSongDeletes = DownloadedSongDeleteState(),
-        catalogPersistence = DownloadCatalogPersistenceState(),
+        catalogPersistence = persistence,
         downloadedSongCatalogStore = store,
         port = object : DownloadCatalogPublicationPort {
             override suspend fun awaitAllDownloadedSongDeletions(): Boolean = true
@@ -110,6 +112,22 @@ class DownloadCatalogPublicationBackupTest {
         assertEquals(listOf(1L), restored.map(DownloadedSong::id))
     }
 
+    @Test
+    fun `songs still waiting to be saved are not saved for a folder chosen meanwhile`() = runBlocking {
+        publish(song(1L))
+        try {
+            ManagedDownloadStorage.updateConfiguredTreeUri(OTHER_FOLDER)
+
+            persistence.persistJob?.join()
+
+            assertNull(backupIds())
+            val folderKey = ManagedDownloadStorage.currentSnapshotCacheKey(context)
+            assertEquals(0, fixture.database.managedLibraryItemDao().findAll(folderKey).size)
+        } finally {
+            ManagedDownloadStorage.updateConfiguredTreeUri(null)
+        }
+    }
+
     /** 整份备份写到一半失败，之后恢复正常 */
     private fun failingFirstRead(song: DownloadedSong) = object : AbstractList<DownloadedSong>() {
         private var failed = false
@@ -166,5 +184,6 @@ class DownloadCatalogPublicationBackupTest {
     private companion object {
         const val CACHE_FILE_NAME = "catalog-backup-pace-test.json"
         const val INTERVAL_MS = 200L
+        const val OTHER_FOLDER = "content://com.android.externalstorage.documents/tree/0000-0000%3AMusic"
     }
 }

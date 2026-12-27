@@ -31,6 +31,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
@@ -47,8 +48,12 @@ import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.fo
 import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.radio
 import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.radios
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastListViewModel
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastCategoriesState
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSectionState
+import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastShelfState
 import moe.ouom.neriplayer.ui.viewmodel.podcast.HomePodcastSource
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastCategorySource
+import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListSource
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDiscoverViewModel
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastLibraryViewModel
@@ -74,7 +79,7 @@ class PodcastScreensTest {
     private val repository = NeteasePodcastRepository(requests, Dispatchers.Unconfined)
     private val readState = PodcastReadStateRepository(context.getSharedPreferences("podcast-ui-test", Context.MODE_PRIVATE))
     private val opened = ArrayList<Long>()
-    private val sections = ArrayList<HomePodcastSource>()
+    private val sections = ArrayList<PodcastListSource>()
     private val played = ArrayList<Pair<List<Long>, Int>>()
     private val opener = PodcastOpener({ opened += it.id }, { songs, index -> played += songs.map { it.id } to index }, { sections += it })
 
@@ -102,6 +107,7 @@ class PodcastScreensTest {
         when {
             call == "categories" -> """{"code":200,"categories":[{"id":3,"name":"Stories"}]}"""
             call == "recommended" -> radios(8L)
+            call == "recommended:3" -> radios(6L)
             call.startsWith("hot:3") -> radios(4L)
             call.startsWith("hot") -> radios(1L)
             call.startsWith("search radios") -> found(9L)
@@ -182,6 +188,7 @@ class PodcastScreensTest {
         tap("Stories")
         assertEquals(0, count(text(CoreCommonR.string.podcast_recommended)))
         assertEquals(0, count("Podcast 1"))
+        assertEquals("the recommendations of the category follow", 1, count("Podcast 6"))
         tap("Podcast 4")
         assertEquals(listOf(4L), opened)
     }
@@ -340,8 +347,8 @@ class PodcastScreensTest {
 
     @Test
     fun theHomeShelfOpensAPodcastOrTheFullList() {
-        val hot = HomePodcastSectionState(HomePodcastSource.HOT, HomeSectionState(listOf(radio(1L))))
-        val recommended = HomePodcastSectionState(HomePodcastSource.RECOMMENDED, HomeSectionState(loading = true))
+        val hot = HomePodcastShelfState(HomePodcastSource.HOT, HomeSectionState(listOf(radio(1L))))
+        val recommended = HomePodcastShelfState(HomePodcastSource.RECOMMENDED, HomeSectionState(loading = true))
         val env = mutableStateOf(homeEnv(hot, recommended))
         show { LazyVerticalGrid(GridCells.Fixed(2)) { addHomePodcastBlock(env.value) } }
         rule.onNodeWithText("Podcast 1", useUnmergedTree = true).performClick()
@@ -355,7 +362,25 @@ class PodcastScreensTest {
         assertEquals("offline there is nothing to open", 0, count(text(CoreCommonR.string.podcast_hot)))
     }
 
-    private fun showHomeList(source: HomePodcastSource, offline: MutableState<Boolean> = mutableStateOf(false)) {
+    @Test
+    fun tappingACategoryOnTheHomePageOpensItsList() {
+        val stories = NeteasePodcastCategory(3L, "Stories")
+        show { LazyVerticalGrid(GridCells.Fixed(2)) { addHomePodcastBlock(homeEnv(HomePodcastCategoriesState(listOf(stories)))) } }
+        rule.onNodeWithText(text(CoreCommonR.string.podcast_categories)).assertIsDisplayed()
+        tap("Stories")
+        assertEquals(listOf(PodcastCategorySource(stories)), sections)
+    }
+
+    @Test
+    fun aCategoryPageIsNamedAfterItAndOpensAPodcast() {
+        requests.answer = browse
+        showHomeList(PodcastCategorySource(NeteasePodcastCategory(3L, "Stories")))
+        rule.onNodeWithText("Stories").assertIsDisplayed()
+        rule.onNodeWithText("Podcast 4", useUnmergedTree = true).performClick()
+        assertEquals(listOf(4L), opened)
+    }
+
+    private fun showHomeList(source: PodcastListSource, offline: MutableState<Boolean> = mutableStateOf(false)) {
         val vm = HomePodcastListViewModel(source, repository) { 0L }
         show {
             val grid = remember { LazyGridState() }

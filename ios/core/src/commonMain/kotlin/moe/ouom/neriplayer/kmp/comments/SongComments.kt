@@ -10,12 +10,12 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.guarded
 
 /**
- * 网易云发评论和点赞时要带的校验码，由官网自己的脚本算出来。
+ * 网易云发评论、点赞和收藏歌单时要带的校验码，由官网自己的脚本算出来。
  *
- * 核心里没有网页环境，由系统那边打开网页取；取不到就交回 null
+ * 核心里没有网页环境，由系统那边打开网页取；取不到就交回 null。[userAgent] 不是 null 时网页要用它打开，和带着校验码的请求对得上
  */
 interface NeteaseGuard {
-    fun token(done: (String?) -> Unit)
+    fun token(userAgent: String?, done: (String?) -> Unit)
 }
 
 /** 歌曲评论：网易云、B 站和给得出评论的模组音源都能看，登录后还能点赞、回复和发言 */
@@ -43,7 +43,7 @@ class SongComments internal constructor(private val netease: NeteaseComments, pr
     @Throws(NeriException::class, CancellationException::class)
     suspend fun page(song: Song, sort: CommentSort, page: Int, cursor: String?): CommentPage = load(song) {
         when (song.platform) {
-            Platform.NETEASE -> netease.page(song.id, sort, page, cursor)
+            Platform.NETEASE -> netease.page(song, sort, page, cursor)
             Platform.MOD -> desk().page(song, sort, page)
             else -> bili.page(song.id, sort, page)
         }
@@ -52,7 +52,7 @@ class SongComments internal constructor(private val netease: NeteaseComments, pr
     @Throws(NeriException::class, CancellationException::class)
     suspend fun replies(song: Song, rootId: String, page: Int, cursor: String?): CommentPage = load(song) {
         when (song.platform) {
-            Platform.NETEASE -> netease.replies(song.id, rootId, cursor)
+            Platform.NETEASE -> netease.replies(song, rootId, cursor)
             Platform.MOD -> desk().page(song, CommentSort.HOT, page, parent = rootId)
             else -> bili.replies(song.id, rootId, page)
         }
@@ -61,7 +61,7 @@ class SongComments internal constructor(private val netease: NeteaseComments, pr
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setLiked(song: Song, commentId: String, liked: Boolean) = load(song) {
         when (song.platform) {
-            Platform.NETEASE -> netease.setLiked(song.id, commentId, liked)
+            Platform.NETEASE -> netease.setLiked(song, commentId, liked)
             Platform.MOD -> desk().setLiked(song, commentId, liked)
             else -> bili.setLiked(song.id, commentId, liked)
         }
@@ -71,7 +71,7 @@ class SongComments internal constructor(private val netease: NeteaseComments, pr
     @Throws(NeriException::class, CancellationException::class)
     suspend fun send(song: Song, text: String, rootId: String?, parentId: String?): SongComment? = load(song) {
         when (song.platform) {
-            Platform.NETEASE -> netease.send(song.id, text, parentId ?: rootId)
+            Platform.NETEASE -> netease.send(song, text, parentId ?: rootId)
             Platform.MOD -> {
                 desk().send(song, text, parentId ?: rootId)
                 null

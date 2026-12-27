@@ -79,7 +79,8 @@ internal object OwnedMainSourceScope {
     // 第三方 libusb 不受此限，只检查自有 native 目录
     val NATIVE_DIRECTORIES = listOf(
         "modules/native/src/main/cpp/usb/exclusive",
-        "modules/native/src/main/cpp/dsp"
+        "modules/native/src/main/cpp/dsp",
+        "np-submodule/NeriPlayer-Core/native/dsp"
     )
 
     fun scope(projectRoot: File): LocalManagementFileScope {

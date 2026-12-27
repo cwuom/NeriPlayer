@@ -30,7 +30,7 @@ NeriPlayer builds on or learns from the open-source projects below. Thanks to th
 ## Playback and audio
 
 - [AndroidX Media3](https://github.com/androidx/media): the playback core, which also provides progressive playback and pitch-preserving speed correction for LAN Listen Together
-- [FFmpeg](https://github.com/FFmpeg/FFmpeg): preferred decoder for FLAC and ALAC, through the Media3 extension
+- [FFmpeg](https://github.com/FFmpeg/FFmpeg): preferred decoder for FLAC and ALAC, through the Media3 extension, and the decoder for APE
 - [libusb](https://github.com/libusb/libusb): device access for USB exclusive output
 - [TagLib](https://github.com/taglib/taglib) and [Kyant0/taglib](https://github.com/Kyant0/taglib): read and write audio tags and cover art; the latter is the Android wrapper
 - [ExecuTorch](https://github.com/pytorch/executorch): runs the karaoke vocal separation and lyric alignment models on the device

@@ -1,8 +1,11 @@
 package moe.ouom.neriplayer.ui.playback.visual
 
+import androidx.compose.ui.input.InputMode
+import androidx.compose.ui.platform.LocalInputModeManager
+import moe.ouom.neriplayer.ui.component.focus.focusOverlay
+import moe.ouom.neriplayer.ui.component.focus.rememberPageInputMode
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.FastOutLinearInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -17,8 +20,10 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusManager
 import androidx.compose.ui.graphics.ImageBitmap
@@ -44,6 +49,7 @@ import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.animation.PreparedContentHost
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.colorOver
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.mod.manifest.ModEffect
@@ -111,12 +117,12 @@ internal data class NowPlayingOverlayBackground(
 )
 
 internal fun releaseNowPlayingInputSession(
-    focusManager: FocusManager,
+    focusManager: FocusManager?,
     textToolbar: TextToolbar,
     keyboardController: SoftwareKeyboardController?
 ) {
     // 先结束底层输入会话，再关闭独立的系统选择菜单和键盘
-    focusManager.clearFocus(force = true)
+    focusManager?.clearFocus(force = true)
     textToolbar.hide()
     keyboardController?.hide()
 }
@@ -147,6 +153,24 @@ internal class NowPlayingPreparation(
 
 private const val NOW_PLAYING_PREPARE_DELAY_MS = 900L
 
+// 平板的整页很高，起步要快、收尾要慢，手指一松就看得到它在走
+private const val TabletOpenMillis = 350
+private const val TabletCloseMillis = 250
+
+/**
+ * 手机和平板的播放页用不同的外壳做开关动画。换外壳会重建整个播放页，打开的面板和正在编辑的内容都会丢，
+ * 所以折叠或展开屏幕时先沿用原来的外壳，等播放页关闭、动画放完再换
+ */
+private class NowPlayingHostChoice(private var containerMorph: Boolean) {
+    /** 播放页还在画面上，包括正在放关闭动画 */
+    var drawn by mutableStateOf(false)
+
+    fun resolve(wantsContainerMorph: Boolean): Boolean {
+        if (containerMorph != wantsContainerMorph && !drawn) containerMorph = wantsContainerMorph
+        return containerMorph
+    }
+}
+
 @Composable
 internal fun AppNowPlayingOverlay(
     shown: () -> Boolean,
@@ -163,17 +187,22 @@ internal fun AppNowPlayingOverlay(
     val visible = shown()
     val latestOnVisibilityChanged by rememberUpdatedState(onVisibilityChanged)
     val focusManager = LocalFocusManager.current
+    val inputModeManager = LocalInputModeManager.current
     val textToolbar = LocalTextToolbar.current
     val keyboardController = LocalSoftwareKeyboardController.current
     LaunchedEffect(visible) {
         if (visible) {
             dismissState.reset()
-            releaseNowPlayingInputSession(focusManager, textToolbar, keyboardController)
+            // 用旋钮或键盘操作时焦点直接交给播放页，先清掉的话关闭后回不到原来那一项
+            val touching = inputModeManager.inputMode == InputMode.Touch
+            releaseNowPlayingInputSession(focusManager.takeIf { touching }, textToolbar, keyboardController)
         }
     }
-    val useContainerMorph = shouldUseNowPlayingContainerMorph(
+    val wantsContainerMorph = shouldUseNowPlayingContainerMorph(
         smallestScreenWidthDp = LocalConfiguration.current.smallestScreenWidthDp
     )
+    val hostChoice = remember { NowPlayingHostChoice(wantsContainerMorph) }
+    val useContainerMorph = hostChoice.resolve(wantsContainerMorph)
     val sharedCoverFlight = LocalSharedCoverFlight.current
     val overlayBody: @Composable () -> Unit = {
         DisposableEffect(Unit) {
@@ -203,6 +232,7 @@ internal fun AppNowPlayingOverlay(
                     .fillMaxSize()
                     // phone morphs own the back preview, while tablets keep the default transform
                     .then(if (useContainerMorph) Modifier else Modifier.predictiveDismissTransform(dismissState))
+                    .focusOverlay(visible)
                     .blockUnderlyingTouches()
             ) {
                 NowPlayingBackdrop(
@@ -210,7 +240,10 @@ internal fun AppNowPlayingOverlay(
                 )
                 ModPlayerLayers(ModEffect.SLOT_BACKDROP)
 
-                CompositionLocalProvider(LocalMiniPlayerHeight provides 0.dp) {
+                CompositionLocalProvider(
+                    LocalMiniPlayerHeight provides 0.dp,
+                    LocalInputModeManager provides rememberPageInputMode { !shown() }
+                ) {
                     content()
                 }
                 ModPlayerLayers(ModEffect.SLOT_OVERLAY)
@@ -229,6 +262,10 @@ internal fun AppNowPlayingOverlay(
                 } else 0f
             }
         )
+        DisposableEffect(morph.mounted) {
+            hostChoice.drawn = morph.mounted
+            onDispose { hostChoice.drawn = false }
+        }
         PreparedContentHost(
             shown = { morph.mounted },
             prepares = preparation.enabled,
@@ -251,14 +288,18 @@ internal fun AppNowPlayingOverlay(
     AnimatedVisibility(
         visible = visible,
         enter = slideInVertically(
-            animationSpec = tween(durationMillis = 300, easing = FastOutSlowInEasing),
+            animationSpec = tween(TabletOpenMillis, easing = NeriMotion.EmphasizedDecelerate),
             initialOffsetY = { fullHeight -> fullHeight }
         ) + fadeIn(animationSpec = tween(durationMillis = 150)),
         exit = slideOutVertically(
-            animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing),
+            animationSpec = tween(TabletCloseMillis, easing = NeriMotion.EmphasizedAccelerateSoft),
             targetOffsetY = { fullHeight -> fullHeight }
         ) + fadeOut(animationSpec = tween(durationMillis = 150))
     ) {
+        DisposableEffect(Unit) {
+            hostChoice.drawn = true
+            onDispose { hostChoice.drawn = false }
+        }
         overlayBody()
     }
 }
