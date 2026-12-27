@@ -1253,6 +1253,12 @@ jobs:
           # 发布串行但不保证按提交先后完成：已发布的构建更新时，不让旧构建把渠道拉回去
           current_dir="${RUNNER_TEMP}/ci-channel-current"
           if gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$current_dir" --pattern build-metadata.json 2>/dev/null; then
+            # 重新运行旧提交的 CI 会得到新的构建时间，时间比较拦不住，所以先看提交的先后
+            current_sha="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["target_sha"])' "$current_dir/build-metadata.json")"
+            if [[ "$(gh api "repos/${REPO}/compare/${current_sha}...${TARGET_SHA}" --jq .status)" == behind ]]; then
+              echo "::notice::ci-build already serves a newer commit (${current_sha}); skipping ${version}."
+              exit 0
+            fi
             if ! python3 - "$current_dir/build-metadata.json" build-metadata.json <<'PY'
           import json, sys
           current, candidate = (json.load(open(path))["build_timestamp"] for path in sys.argv[1:3])
