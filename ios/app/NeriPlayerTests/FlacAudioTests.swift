@@ -64,6 +64,8 @@ struct FlacAudioTests {
                 asks += 1
             case .found(let range):
                 #expect(ready(range.lowerBound) >= range.lowerBound)
+                // 照着这一段去等、去读，写错的定位表不能让它变成整个文件
+                #expect(range.count <= 2 * audio.blockBytes + 256)
                 if let sound = audio.sound(of: block, Data(data[Int(range.lowerBound)..<Int(range.upperBound)])) { return (sound, asks) }
             }
         }
@@ -125,6 +127,27 @@ struct FlacAudioTests {
         }
     }
 
+    /// 只有一格写错，指到了文件末尾。放前一帧时不能去等整个文件
+    @Test func aWrongEntryDoesNotAskForTheWholeFile() throws {
+        let (data, sound) = try song(), whole = try reading(data)
+        let marked = tabled(data, whole, step: 1) { $0 == 1 ? Int64(data.count) - 60_000 : 0 }, audio = try reading(marked)
+        var have = IndexSet()
+        for block in 0..<4 { #expect(fetch(block, audio, marked, &have).sound == wanted(sound, audio, block)) }
+        #expect(have.count < 2 << 20)
+    }
+
+    /// 有的文件最后跟着歌曲信息和封面，能有好几兆，不能算进最后一帧，也不能怪定位表
+    @Test func whatFollowsTheSoundIsLeftOut() throws {
+        let (data, sound) = try song(), whole = try reading(data), plain = tabled(data, whole) { _ in 0 }
+        for tail in [Data("TAG".utf8) + Data(count: 125), Data((0..<5 << 20).map { UInt8(truncatingIfNeeded: $0 &* 31 ^ $0 >> 7) })] {
+            let marked = plain + tail, audio = try reading(marked), middle = audio.blockCount / 2 / 20 * 20
+            var have = IndexSet()
+            #expect(fetch(audio.blockCount - 1, audio, marked, &have).sound == wanted(sound, audio, audio.blockCount - 1))
+            let (made, asks) = fetch(middle, audio, marked, &have)
+            #expect(made == wanted(sound, audio, middle) && asks <= 2)
+        }
+    }
+
     /// 坏了一截的，坏的地方没有声音，别的地方照样准
     @Test func aDamagedPartStaysSilent() throws {
         var (data, _) = try song()
@@ -133,8 +156,7 @@ struct FlacAudioTests {
         data.replaceSubrange(Int(range.lowerBound)..<Int(range.upperBound), with: Data(count: range.count))
         let audio = try reading(data)
         var have = IndexSet(integersIn: 0..<data.count)
-        // 坏的前一帧看不出在哪里结束，也没有声音
-        for block in [198, 201, 250, audio.blockCount - 1] { #expect(fetch(block, audio, data, &have).sound == wanted(sound, audio, block)) }
+        for block in [198, 199, 201, 250, audio.blockCount - 1] { #expect(fetch(block, audio, data, &have).sound == wanted(sound, audio, block)) }
         #expect(fetch(200, audio, data, &have).sound == Data(count: audio.blockBytes))
     }
 

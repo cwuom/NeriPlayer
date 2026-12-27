@@ -120,9 +120,12 @@ nonisolated final class FlacAudio {
         var guesses = 0
         while true {
             if places[block] >= 0, places[block + 1] >= 0 {
-                if places[block] <= places[block + 1] { return .found(places[block]..<places[block + 1]) }
-                // 后一帧不会在前一帧前面。是定位表写错了就自己重新找，不是的话这一帧没有声音
-                guard distrustTable() else { return .found(places[block]..<places[block]) }
+                let start = places[block], end = places[block + 1], widest = start + 2 * longest + 32
+                if start <= end, end <= widest { return .found(start..<end) }
+                // 后一帧不会在前一帧前面，一帧也不会这么长。是定位表写错了就自己重新找
+                if block + 1 < blockCount, distrustTable() { continue }
+                // 不是的话，要么后面坏了一截，要么声音完了还跟着歌曲信息和封面。这一帧只在开头那一点里
+                return .found(start..<max(start, min(end, widest)))
             }
             var low = block, high = block + 1
             while places[low] < 0 { low -= 1 }
@@ -250,12 +253,28 @@ nonisolated final class FlacAudio {
     /// 解出第 `block` 帧。坏掉的一帧没有声音，时间照样对得上。返回空表示位置找错了，要再找一次
     func sound(of block: Int, _ raw: Data) -> Data? {
         if let last, last.block == block { return last.sound }
-        let known = Self.block(in: raw, at: 0, like: self) == block ? decoder.decode(raw, frames: frames(in: block)) : nil
+        let count = frames(in: block)
+        var known: Data?
+        if Self.block(in: raw, at: 0, like: self) == block {
+            known = decoder.decode(raw, frames: count) ?? Self.ends(of: raw).lazy.compactMap { [decoder] in decoder.decode(raw.prefix($0), frames: count) }.first
+        }
         // 多半是定位表写错了
         if known == nil, distrustTable() { return nil }
-        let sound = known ?? Data(count: frames(in: block) * bytesPerFrame)
+        let sound = known ?? Data(count: count * bytesPerFrame)
         last = (block, sound)
         return sound
+    }
+
+    /// 后面坏了一截，或者声音完了还跟着歌曲信息和封面时，连着它们一起是解不出来的。
+    /// 每一帧最后两个字节是校验，从头算到真正的结尾正好是零。碰巧也是零的很少，前几个里就有
+    private static func ends(of raw: Data) -> [Int] {
+        var check: UInt16 = 0, ends: [Int] = []
+        for (index, byte) in raw.enumerated() where ends.count < 8 {
+            check ^= UInt16(byte) << 8
+            for _ in 0..<8 { check = check & 0x8000 != 0 ? check << 1 ^ 0x8005 : check << 1 }
+            if check == 0, index > 8 { ends.append(index + 1) }
+        }
+        return ends
     }
 
     /// 不再信文件自带的定位表，已经找到的也不要了，全部自己找。早就不信了的话返回 false

@@ -19,7 +19,7 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         var files: VocalModelFiles
     }
 
-    enum Blocker: Sendable { case format, load, storage, hot }
+    enum Blocker: Sendable { case format, load, storage, hot, mismatch }
 
     enum Phase: Equatable, Sendable { case off, preparing, active, catchingUp, blocked(Blocker) }
 
@@ -403,6 +403,7 @@ nonisolated final class VocalWorker: @unchecked Sendable {
             next.ahead = end > first ? max(0, Double((end == layout.count ? layout.startMs(end - 1) + Int64(layout.window * 1000 / layout.rate) : layout.startMs(end)) - now) / 1000) : 0
             next.reused = session.computed == 0 && end > first
             if feed.covers(now, seconds: 0.3) { next.phase = .active }
+            else if feed.hasGivenUp { next.phase = .blocked(.mismatch) }
             else if ProcessInfo.processInfo.thermalState == .critical { next.phase = .blocked(.hot) }
             else if session.computed > 0, !feed.isLostNow { next.phase = .catchingUp }
         }

@@ -21961,6 +21961,94 @@
         }
       }
     },
+    "人声和这首歌对不齐，正在播放原声，跳到别处会再试": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The vocals don’t line up with this song. Playing the original, skip to another part to try again"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "人聲和這首歌對不齊，正在播放原聲，跳到別處會再試"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ボーカルの位置が曲と合わないため、原曲を再生しています。別の位置へ移動すると再試行します"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "보컬 위치가 곡과 맞지 않아 원곡을 재생합니다. 다른 위치로 이동하면 다시 시도합니다"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voz no encaja con la canción; suena el original. Salta a otra parte para reintentar"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "A voz não bate com a música; tocando o original. Pule para outro ponto para tentar de novo"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voix n’est pas alignée sur ce titre, lecture de l’original. Changez de position pour réessayer"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesang passt nicht genau zum Song, das Original läuft. Zum erneuten Versuch an eine andere Stelle springen"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "La voce non è allineata al brano, suona l'originale. Spostati in un altro punto per riprovare"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Вокал не совпадает с треком, играет оригинал. Перейдите к другому месту, чтобы повторить"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vokal şarkıyla hizalanmadı, özgün hali çalıyor. Yeniden denemek için başka bir yere atlayın"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vokal tidak selaras dengan lagu ini, memutar versi asli. Lompat ke bagian lain untuk mencoba lagi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Giọng hát không khớp với bài này, đang phát bản gốc. Tua đến chỗ khác để thử lại"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เสียงร้องไม่ตรงกับเพลงนี้ กำลังเล่นต้นฉบับ ข้ามไปช่วงอื่นเพื่อลองใหม่"
+          }
+        }
+      }
+    },
     "什么时候听": {
       "localizations": {
         "en": {

@@ -25,7 +25,9 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         var samples: [Float]
     }
 
-    private enum ProbeStage { static let wanted = 0, filling = 1, ready = 2, settled = 3 }
+    private enum ProbeStage { static let wanted = 0, filling = 1, ready = 2, copying = 3, settled = 4 }
+    /// 取到哪一步，和这是第几次换地方以后取的，写在一个数里一起比较，这样旧的结果动不了后来取的那一段
+    private static func mark(_ turn: Int, _ stage: Int) -> Int { turn << 3 | stage }
     static let probeFrames = 4096
 
     private struct Shared {
@@ -34,12 +36,14 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         var track = NeriVocalTrack()
         /// 分离用的文件和播放器各自解码，个别格式会差几个采样
         var shift: Int64 = 0
-        /// 播放器放的和分离用的对不上。硬减会留下原唱，还多出一个错开的人声，不如先放原声
-        var isLost = false
-        var misses = 0
+        /// 在第几次换地方以后对不上，连着几次了。又换了地方就不算数
+        var misses = (turn: -1, count: 0)
 
-        mutating func covers(_ ms: Int64, seconds: Double) -> Bool {
-            guard let store = stores.last, !isLost else { return false }
+        /// 播放器放的和分离用的对不上。硬减会留下原唱，还多出一个错开的人声，不如先放原声
+        func isLost(in turn: Int) -> Bool { misses.turn == turn && misses.count > 0 }
+
+        mutating func covers(_ ms: Int64, seconds: Double, in turn: Int) -> Bool {
+            guard let store = stores.last, !isLost(in: turn) else { return false }
             let rate = Double(store.layout.rate * store.layout.ratio)
             return neri_vocal_track_covers(&track, Int64(Double(ms) / 1000 * rate), Int64(seconds * rate))
         }
@@ -59,7 +63,8 @@ nonisolated final class VocalFeed: @unchecked Sendable {
     /// 刚要求跳到的位置。真正跳过去之前，按它而不是旧位置准备
     private let pinnedMs = Atomic<Int64>(-1)
     private let tapRate = Atomic<Int64>(0)
-    private let stage = Atomic<Int>(ProbeStage.wanted)
+    private let stage = Atomic<Int>(mark(0, ProbeStage.wanted))
+    /// 换过几次地方：要求跳转、声音真的跳了、换了人声文件，都要重新核对
     private let turns = Atomic<Int>(0)
 
     // 下面这些只在音频线程上用；探针的内容在交接之后归分离线程
@@ -71,7 +76,6 @@ nonisolated final class VocalFeed: @unchecked Sendable {
     private var rate = 48_000.0
     private var expected: Int64 = -1
     private let probe = UnsafeMutablePointer<Float>.allocate(capacity: probeFrames)
-    private var probeTurn = 0
     private var probeFrame: Int64 = 0
     private var probeCount = 0
 
@@ -104,7 +108,6 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         if expected < 0 || abs(measured - expected) > Int64(rate / 500) {
             expected = measured
             turns.wrappingAdd(1, ordering: .relaxed)
-            stage.store(ProbeStage.wanted, ordering: .relaxed)
         }
         let frame = expected
         expected += Int64(frames)
@@ -114,7 +117,7 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         if pinned >= 0, abs(pinned - now) < 1000 { pinnedMs.store(-1, ordering: .relaxed) }
         target.read(into: &gains)
         if gains.enabled { capture(channels[0], stride: stride, frames: frames, at: frame) }
-        if let latest = shared.withLockIfAvailableUnchecked({ ($0.track, $0.shift, $0.isLost) }) { (track, shift, isLost) = latest }
+        if let latest = shared.withLockIfAvailableUnchecked({ ($0.track, $0.shift, $0.isLost(in: turn)) }) { (track, shift, isLost) = latest }
         guard track.count > 0, !isLost else {
             var silent = NeriVocalTrack(samples: nil, done: nil, count: 0, window: 1, hop: 1, ratio: 1)
             _ = neri_vocal_mixer_process(mixer, &silent, -1, gains, channels, Int32(count), Int32(stride), Int32(frames))
@@ -124,19 +127,18 @@ nonisolated final class VocalFeed: @unchecked Sendable {
     }
 
     private func capture(_ samples: UnsafeMutablePointer<Float>, stride: Int, frames: Int, at frame: Int64) {
+        let turn = turn, filling = Self.mark(turn, ProbeStage.filling)
         var now = stage.load(ordering: .relaxed)
-        if now == ProbeStage.wanted {
-            probeTurn = turn
-            probeFrame = frame
-            probeCount = 0
-            now = ProbeStage.filling
-            stage.store(now, ordering: .relaxed)
+        if now >> 3 != turn || now == Self.mark(turn, ProbeStage.wanted) {
+            // 分离线程正在抄上一段，不能边抄边改，等下一次再开始取
+            guard now & 7 != ProbeStage.copying, stage.compareExchange(expected: now, desired: filling, ordering: .acquiring).exchanged else { return }
+            (probeFrame, probeCount, now) = (frame, 0, filling)
         }
-        guard now == ProbeStage.filling else { return }
+        guard now == filling else { return }
         let count = min(frames, Self.probeFrames - probeCount)
         for index in 0..<count { probe[probeCount + index] = samples[index * stride] }
         probeCount += count
-        if probeCount == Self.probeFrames { stage.store(ProbeStage.ready, ordering: .releasing) }
+        if probeCount == Self.probeFrames { stage.store(Self.mark(turn, ProbeStage.ready), ordering: .releasing) }
     }
 
     // MARK: 其他线程
@@ -150,10 +152,7 @@ nonisolated final class VocalFeed: @unchecked Sendable {
     func pin(_ ms: Int64) {
         pinnedMs.store(max(0, ms), ordering: .relaxed)
         // 换了地方要重新核对，在那之前先当作对得上，不然会一直等人声
-        shared.withLockUnchecked { state in
-            (state.isLost, state.misses) = (false, 0)
-            turns.wrappingAdd(1, ordering: .relaxed)
-        }
+        turns.wrappingAdd(1, ordering: .relaxed)
     }
 
     /// 跳转完成。还没放出声的话，位置就停在目标上
@@ -169,30 +168,31 @@ nonisolated final class VocalFeed: @unchecked Sendable {
         shared.withLockUnchecked { state in
             state.stores.append(store)
             state.track = store.track
-            (state.shift, state.isLost, state.misses) = (0, false, 0)
+            state.shift = 0
+            turns.wrappingAdd(1, ordering: .relaxed)
         }
-        stage.store(ProbeStage.wanted, ordering: .relaxed)
     }
 
     /// 从 `ms` 起的一小段人声是不是都有了
-    func covers(_ ms: Int64, seconds: Double) -> Bool { shared.withLockUnchecked { $0.covers(ms, seconds: seconds) } }
+    func covers(_ ms: Int64, seconds: Double) -> Bool { shared.withLockUnchecked { $0.covers(ms, seconds: seconds, in: turn) } }
 
     /// 从 `ms` 起的人声还没算好，值得等一等。对不上的等也没用，不算
-    func lacks(_ ms: Int64, seconds: Double) -> Bool { shared.withLockUnchecked { !$0.isLost && !$0.covers(ms, seconds: seconds) } }
+    func lacks(_ ms: Int64, seconds: Double) -> Bool { shared.withLockUnchecked { !$0.isLost(in: turn) && !$0.covers(ms, seconds: seconds, in: turn) } }
 
-    var needsProbe: Bool { stage.load(ordering: .relaxed) != ProbeStage.settled }
+    var needsProbe: Bool { stage.load(ordering: .relaxed) != Self.mark(turn, ProbeStage.settled) }
 
+    /// 跳走以前取的不给，核对它只会耽误新的地方。没核对完就被打断的话可以再拿一次
     func takeProbe() -> Probe? {
-        guard stage.load(ordering: .acquiring) == ProbeStage.ready else { return nil }
-        // 跳走以前取的，核对它只会耽误新的地方，还可能要等原来那里下载
-        guard probeTurn == turn else {
-            _ = stage.compareExchange(expected: ProbeStage.ready, desired: ProbeStage.wanted, ordering: .relaxed)
-            return nil
-        }
-        return Probe(turn: probeTurn, frame: probeFrame, samples: Array(UnsafeBufferPointer(start: probe, count: Self.probeFrames)))
+        let turn = turn, ready = Self.mark(turn, ProbeStage.ready)
+        guard stage.compareExchange(expected: ready, desired: Self.mark(turn, ProbeStage.copying), ordering: .acquiring).exchanged else { return nil }
+        defer { stage.store(ready, ordering: .releasing) }
+        return Probe(turn: turn, frame: probeFrame, samples: Array(UnsafeBufferPointer(start: probe, count: Self.probeFrames)))
     }
 
-    var isLostNow: Bool { shared.withLockUnchecked { $0.isLost } }
+    var isLostNow: Bool { shared.withLockUnchecked { $0.isLost(in: turn) } }
+
+    /// 试了几次都对不上，换地方以前不再试了
+    var hasGivenUp: Bool { isLostNow && !needsProbe }
 
     /// 换过几次地方了
     var turn: Int { turns.load(ordering: .relaxed) }
@@ -203,17 +203,16 @@ nonisolated final class VocalFeed: @unchecked Sendable {
             guard turn == self.turn else { return nil }
             switch match {
             case .shift(let shift):
-                (state.shift, state.isLost, state.misses) = (shift, false, 0)
+                (state.shift, state.misses) = (shift, (turn, 0))
                 return true
             case .quiet: return false
             case .lost:
-                state.isLost = true
-                state.misses += 1
+                state.misses = (turn, state.isLost(in: turn) ? state.misses.count + 1 : 1)
                 // 试过几次都不行就等下一次跳转，不一直白算
-                return state.misses >= 3
+                return state.misses.count >= 3
             }
         }
         guard let isDone else { return }
-        _ = stage.compareExchange(expected: ProbeStage.ready, desired: isDone ? ProbeStage.settled : ProbeStage.wanted, ordering: .relaxed)
+        _ = stage.compareExchange(expected: Self.mark(turn, ProbeStage.ready), desired: Self.mark(turn, isDone ? ProbeStage.settled : ProbeStage.wanted), ordering: .releasing)
     }
 }
