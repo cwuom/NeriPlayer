@@ -1251,11 +1251,27 @@ jobs:
             exit 0
           fi
           # 发布串行但不保证按提交先后完成：已发布的构建更新时，不让旧构建把渠道拉回去
+          # 查不到先后时重试，还不行就停下，不能冒险用旧构建盖掉新的
+          retry() {
+            local attempt output
+            for attempt in 1 2 3; do
+              if output="$("$@")"; then
+                printf '%s\n' "$output"
+                return 0
+              fi
+              sleep $((attempt * 5))
+            done
+            echo "::error::Cannot tell whether ci-build already serves a newer build: ${*:1:3} keeps failing." >&2
+            return 1
+          }
+          previous_assets="$(retry gh release view "$CHANNEL_TAG" --repo "$REPO" --json assets --jq '.assets[].name')"
           current_dir="${RUNNER_TEMP}/ci-channel-current"
-          if gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$current_dir" --pattern build-metadata.json 2>/dev/null; then
+          if grep -qxF build-metadata.json <<< "$previous_assets"; then
+            retry gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$current_dir" --pattern build-metadata.json --clobber
             # 重新运行旧提交的 CI 会得到新的构建时间，时间比较拦不住，所以先看提交的先后
             current_sha="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["target_sha"])' "$current_dir/build-metadata.json")"
-            if [[ "$(gh api "repos/${REPO}/compare/${current_sha}...${TARGET_SHA}" --jq .status)" == behind ]]; then
+            order="$(retry gh api "repos/${REPO}/compare/${current_sha}...${TARGET_SHA}" --jq .status)"
+            if [[ "$order" == behind ]]; then
               echo "::notice::ci-build already serves a newer commit (${current_sha}); skipping ${version}."
               exit 0
             fi
@@ -1269,7 +1285,6 @@ jobs:
               exit 0
             fi
           fi
-          previous_assets="$(gh release view "$CHANNEL_TAG" --repo "$REPO" --json assets --jq '.assets[].name')"
           # APK 和补丁文件名都带版本号，先传；固定名的元数据最后覆盖，保证元数据指向的文件始终存在
           gh release upload "$CHANNEL_TAG" ./*.apk ./*.npdelta --repo "$REPO" --clobber
           metadata_files=(SHA256SUMS.txt build-metadata.txt)
