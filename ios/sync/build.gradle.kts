@@ -35,6 +35,8 @@ kotlin {
         commonMain {
             kotlin.srcDir(commonSharedSources)
             dependencies {
+                // SQLite 也带着这个库，同名的替身会让苹果平台链接失败
+                api("androidx.annotation:annotation:1.9.1")
                 implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
                 implementation("org.jetbrains.kotlinx:kotlinx-serialization-protobuf:1.13.0")
