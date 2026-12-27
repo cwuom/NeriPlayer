@@ -100,6 +100,87 @@ jobs:
         id: metadata
         run: python3 .github/scripts/release_artifacts.py prepare --github-output "$GITHUB_OUTPUT"
 
+  # 先跑改动碰到的那部分测试，不等别的作业；完整测试照样全跑
+  # 推送时也要有这个作业：它要是跳过，依赖它的发布作业会跟着跳过
+  quick-check:
+    name: Quick check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    outputs:
+      # 编译或测试没过才为 true；前面装工具失败不算
+      broken: ${{ steps.tests.outcome == 'failure' }}
+    steps:
+      - name: Checkout
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@v5
+        with:
+          # 合并提交和它的两个父提交就够对比了
+          fetch-depth: 2
+          submodules: recursive
+
+      - name: Choose the tests of this change
+        id: affected
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          tasks="$(python3 -B tools_pub/quality/quick_check.py --base HEAD^1 --print-tasks)"
+          echo "$tasks"
+          if [[ -n "$tasks" ]]; then echo "tests=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Set up JDK 21
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle cache
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+      - name: Cache Robolectric Android SDKs
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-sdks-v1-${{ hashFiles('gradle/libs.versions.toml', 'build-logic/convention/src/main/kotlin/Version.kt', '**/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-android-sdks-v1-
+
+      - name: Prepare CI Gradle wrapper and repositories
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        run: |
+          chmod +x gradlew
+          install -Dm644 .github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
+
+      - name: Install Android NDK
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: ./.github/actions/android-ndk
+
+      - name: Compile and test what this change touches
+        id: tests
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        env:
+          ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
+        run: >-
+          python3 -B tools_pub/quality/quick_check.py --only-tests --base HEAD^1 --
+          --init-script .github/scripts/jvm_test_diagnostics.init.gradle
+          --init-script .github/scripts/jvm_test_retry.init.gradle
+
+      - name: Upload quick check reports
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: quick-check-reports
+          path: |
+            build/reports/quick-check/**
+            **/build/reports/tests/**
+            **/build/test-results/**/*.xml
+            **/build/reports/crap/*.md
+          if-no-files-found: ignore
+
   gradle-tests:
     name: Gradle tests
     needs: ci-tooling
@@ -151,14 +232,18 @@ jobs:
         env:
           ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
         run: >-
-          python3 -B .github/scripts/retry_on_network_failure.py --
-          ./gradlew :playback:logic:verifyCrap :playback:runtime:verifyCrap
+          python3 -B .github/scripts/retry_on_network_failure.py --log build/ci/gradle-tests.log --
+          ./gradlew --continue :playback:logic:verifyCrap :playback:runtime:verifyCrap
           :lyrics:verifyCrap :platform:verifyCrap :platform:verifyDomainDependencies :sync:verifyCrap :sync:verifyDomainDependencies
           :local:verifySyncIntegrationCrap :download:logic:verifyCrap :download:runtime:verifyCrap
           :listentogether:verifyCrap :listentogether:verifyDomainDependencies :ltwlan:verifyCrap :mod:verifyCrap
           verifyModularization -x verifyLint --init-script .github/scripts/jvm_test_diagnostics.init.gradle
           --init-script .github/scripts/jvm_test_retry.init.gradle
           --warning-mode all --stacktrace
+
+      - name: List all failures
+        if: ${{ !cancelled() }}
+        run: python3 -B .github/scripts/ci_failures.py --log build/ci/gradle-tests.log --output build/ci/failures.json
 
       - name: Upload Gradle test reports
         if: always()
@@ -171,6 +256,7 @@ jobs:
             **/build/reports/crap/**
             **/build/reports/domain-dependencies/**
             **/build/reports/problems/**
+            build/ci/failures.json
           if-no-files-found: ignore
 
       # 测试全部通过时图片才完整；只有默认分支的图片会被拿来比较
@@ -244,24 +330,33 @@ jobs:
 
       - name: Run lint
         run: >-
-          python3 -B .github/scripts/retry_on_network_failure.py --
-          ./gradlew verifyLint --warning-mode all --stacktrace
+          python3 -B .github/scripts/retry_on_network_failure.py --log build/ci/lint.log --
+          ./gradlew --continue verifyLint --warning-mode all --stacktrace
+
+      - name: List all failures
+        if: ${{ !cancelled() }}
+        run: python3 -B .github/scripts/ci_failures.py --log build/ci/lint.log --output build/ci/failures.json
 
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: gradle-lint-reports
-          path: '**/build/reports/lint-results-debug.html'
+          path: |
+            **/build/reports/lint-results-debug.html
+            build/ci/failures.json
           if-no-files-found: ignore
 
   android-instrumented-tests:
     name: Android instrumented tests (${{ matrix.test_group }})
-    needs: ci-tooling
+    # 占用机器最多的一组，快速检查的测试没过就不启动；它因为环境问题没跑成时照常启动
+    needs: [ci-tooling, quick-check]
     runs-on: ubuntu-latest
     # 预留首轮失败后在新模拟器上整道重跑一次的时间
     timeout-minutes: 110
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    if: >-
+      ${{ !cancelled() && needs.ci-tooling.result == 'success' && needs.quick-check.outputs.broken != 'true'
+      && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]')) }}
     env:
       ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
       ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
@@ -563,10 +658,13 @@ jobs:
 
   android-compatibility-tests:
     name: Android compatibility (${{ matrix.lane }})
-    needs: ci-tooling
+    # 占用机器最多的一组，快速检查的测试没过就不启动；它因为环境问题没跑成时照常启动
+    needs: [ci-tooling, quick-check]
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    if: >-
+      ${{ !cancelled() && needs.ci-tooling.result == 'success' && needs.quick-check.outputs.broken != 'true'
+      && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]')) }}
     env:
       ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
       ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}

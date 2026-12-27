@@ -35,23 +35,17 @@ A single entry page for maintainers and AI agents: where a change goes, which ch
 ## 2. Checks, fastest first
 
 ```bash
-# seconds: structure, function length, allowlist budget, stale dependency graph
-python3 -B tools_pub/quality/module_boundaries.py
-python3 -B tools_pub/quality/function_length.py
-python3 -B tools_pub/quality/domain_dependency_budget.py
-python3 -B tools_pub/quality/god_objects.py
-python3 -B tools_pub/quality/reflection_budget.py
-python3 -B tools_pub/quality/maintainability_score.py
-python3 -B tools_pub/quality/module_graph.py
-# relaxed gates and weakened tests, committed changes only
-python3 -B tools_pub/quality/change_guard.py --title "fix: the planned pull request title"
+# seconds: every structure check, plus relaxed gates and weakened tests (committed changes only)
+python3 -B tools_pub/quality/quick_check.py --title "fix: the planned pull request title"
 
-# minutes: affected modules
-./gradlew :<module>:testDebugUnitTest :<module>:verifyCrap
+# minutes: also compile and run the modules and tests this change touches
+python3 -B tools_pub/quality/quick_check.py --tests
 
-# ten minutes or more: before submitting
+# ten minutes or more: everything, which CI runs as well
 ./gradlew verifyModularization
 ```
+
+Run the first two before you push. The Quick check job in CI runs the same tests; when it fails, fix it right away instead of waiting for the emulators and the full tests. A failed job lists all of its problems at once in the summary, with file, line and what to do.
 
 When a gate is red:
 
