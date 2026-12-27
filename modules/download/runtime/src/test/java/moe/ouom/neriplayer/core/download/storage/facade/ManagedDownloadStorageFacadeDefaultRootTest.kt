@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.storage.facade
 
 import android.content.Context
+import android.content.Intent
 import androidx.documentfile.provider.DocumentFile
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -111,6 +112,9 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
     @Test
     fun `a whole move succeeds in both directions while unrelated temporary files stay`() = runTest {
         val card = PieDocumentsProvider.insert(File(context.cacheDir, "card"))
+        context.contentResolver.takePersistableUriPermission(
+            card.tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        )
         fun fill(folder: File): Pair<File, File> {
             File(folder, "Song.mp3").writeText("audio")
             val unrelated = File(folder, ".tmp/nested/deep/unfinished.part").apply { parentFile?.mkdirs() }
