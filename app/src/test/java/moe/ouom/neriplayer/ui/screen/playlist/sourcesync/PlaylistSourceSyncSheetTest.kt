@@ -2,11 +2,18 @@ package moe.ouom.neriplayer.ui.screen.playlist.sourcesync
 
 import android.app.Application
 import android.content.Context
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.R as AppR
@@ -177,6 +184,37 @@ class PlaylistSourceSyncSheetTest {
         composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_picker_confirm, 7)).performClick()
 
         assertEquals(listOf(2L, 3L, 4L, 5L, 6L, 9L, 8L).map { "netease:playlist:$it" }, confirmed)
+    }
+
+    @Test
+    fun `picker keeps the save button on screen in a short window`() {
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.size(width = 320.dp, height = 320.dp)) {
+                    PlaylistSourcePickerContent(
+                        selectedTab = PlaylistSyncSourceType.NETEASE_PLAYLIST,
+                        onSelectTab = {},
+                        searchQuery = "",
+                        onSearchQueryChange = {},
+                        offlineMode = false,
+                        loggedIn = true,
+                        loading = false,
+                        errorMessage = null,
+                        candidates = (1L..30L).map(::candidate),
+                        selectedKeys = emptySet(),
+                        onToggleCandidate = {},
+                        onRefresh = {},
+                        onConfirm = {},
+                        onCancel = {}
+                    )
+                }
+            }
+        }
+
+        val save = composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_picker_confirm, 0))
+        save.assertIsDisplayed()
+        save.assertHeightIsAtLeast(20.dp)
+        assertTrue(save.getUnclippedBoundsInRoot().bottom <= 320.dp)
     }
 
     @Test
