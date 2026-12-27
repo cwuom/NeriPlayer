@@ -259,16 +259,16 @@ class FocusRingTest {
         val list = LazyListState()
         show {
             LazyColumn(Modifier.padding(start = 10.dp).height(300.dp), list) {
-                item { SelectableText { Box(Modifier.size(200.dp, 40.dp)) } }
+                item { SelectableText(Modifier.padding(top = 20.dp)) { Box(Modifier.size(200.dp, 40.dp)) } }
                 items(100) { Box(Modifier.size(200.dp, 100.dp)) }
             }
         }
         rule.runOnUiThread { focus.moveFocus(FocusDirection.Next) }
-        assertRingAround(10f, 0f, 210f, 40f)
+        assertRingAround(10f, 20f, 210f, 60f)
         rule.runOnIdle { list.requestScrollToItem(60) }
         assertNull(ring())
         rule.runOnIdle { list.requestScrollToItem(0) }
-        assertRingAround(10f, 0f, 210f, 40f)
+        assertRingAround(10f, 20f, 210f, 60f)
     }
 
     /** 收起以后不能还抓着原来那一页的控件；换一页、换一项都要重新认 */
