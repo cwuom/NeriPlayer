@@ -78,7 +78,7 @@ class SettingsDownloadDirectoryApplyOwnerTest {
         fixture.owner.apply("content://new", "New", "content://old", true)
 
         assertEquals(
-            listOf("lease", "configure:content://new:New", "callback:content://new:New", "refresh",
+            listOf("lease", "configure:content://new:New", "save:content://new:New", "refresh",
                 "release:content://old", "message:selected", "complete:operation"),
             fixture.gateway.events
         )
@@ -93,7 +93,7 @@ class SettingsDownloadDirectoryApplyOwnerTest {
         fixture.owner.apply(null, "Default", "content://old", false)
 
         assertEquals(
-            listOf("lease", "configure:null:null", "callback:null:null", "refresh",
+            listOf("lease", "configure:null:null", "save:null:null", "refresh",
                 "message:reset", "complete:operation"),
             fixture.gateway.events
         )
@@ -110,7 +110,7 @@ class SettingsDownloadDirectoryApplyOwnerTest {
 
         assertEquals(true, completed)
         assertEquals(
-            listOf("lease", "configure:content://new:New", "callback:content://new:New", "refresh",
+            listOf("lease", "configure:content://new:New", "save:content://new:New", "refresh",
                 "waiting:operation", "message:retry"),
             fixture.gateway.events
         )
@@ -127,7 +127,7 @@ class SettingsDownloadDirectoryApplyOwnerTest {
         fixture.owner.apply("content://new", "New", null, false)
 
         assertEquals(
-            listOf("lease", "configure:content://new:New", "callback:content://new:New", "refresh",
+            listOf("lease", "configure:content://new:New", "save:content://new:New", "refresh",
                 "message:selected", "complete:operation"),
             fixture.gateway.events
         )
@@ -271,8 +271,55 @@ class SettingsDownloadDirectoryApplyOwnerTest {
         assertEquals(listOf("message:retry", "waiting:operation"), fixture.gateway.events.takeLast(2))
     }
 
+    @Test
+    fun `a folder that cannot be saved is not used and ends the change`() = runTest {
+        val fixture = Fixture(backgroundScope).apply { saveError = IllegalStateException("disk full") }
+
+        val failure = runCatching { fixture.owner.apply("content://new", "New", "content://old", true) }
+            .exceptionOrNull()
+
+        assertEquals("disk full", failure?.message)
+        assertEquals(
+            listOf("lease", "configure:content://new:New", "save:content://new:New",
+                "configure:content://old:null", "complete:operation"),
+            fixture.gateway.events.take(5)
+        )
+        assertFalse(fixture.gateway.events.any { it == "refresh" || it.startsWith("release:") })
+        assertTrue(fixture.permissionLost.value)
+    }
+
+    @Test
+    fun `a change that cannot be ended either is left for a later scan`() = runTest {
+        val fixture = Fixture(backgroundScope).apply {
+            saveError = IllegalStateException("disk full")
+            gateway.completeError = IllegalStateException("still full")
+        }
+
+        val failure = runCatching { fixture.owner.apply("content://new", "New", "content://old", true) }
+            .exceptionOrNull()
+
+        assertEquals("disk full", failure?.message)
+        assertEquals(listOf("complete:operation", "waiting:operation"), fixture.gateway.events.takeLast(2))
+    }
+
+    @Test
+    fun `leaving the page while the folder is being saved still starts its scan`() = runTest {
+        val fixture = Fixture(backgroundScope).apply { saveDelayMs = 1_000L }
+        val caller = launch { fixture.owner.apply("content://new", "New", "content://old", true) }
+        runCurrent()
+
+        caller.cancelAndJoin()
+        runCurrent()
+
+        assertEquals(listOf("release:content://old", "message:selected", "complete:operation"),
+            fixture.gateway.events.takeLast(3))
+        assertEquals(1, fixture.gateway.events.count { it == "refresh" })
+    }
+
     private class Fixture(scope: CoroutineScope) {
         val gateway = FakeGateway(scope)
+        var saveDelayMs = 0L
+        var saveError: Exception? = null
         val preparing = mutableStateOf(true)
         val permissionLost = mutableStateOf(true)
         private val resources = mock(Resources::class.java).apply {
@@ -283,7 +330,11 @@ class SettingsDownloadDirectoryApplyOwnerTest {
         val owner = DownloadDirectoryApplyOwner(
             gateway = gateway,
             resources = resources,
-            onDirectoryUriChange = { uri, label -> gateway.events += "callback:$uri:$label" },
+            saveDirectory = { uri, label ->
+                gateway.events += "save:$uri:$label"
+                delay(saveDelayMs.milliseconds)
+                saveError?.let { throw it }
+            },
             onInlineMessageChange = { message -> gateway.events += "message:$message" },
             isPreparingState = preparing,
             permissionLostState = permissionLost

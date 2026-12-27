@@ -974,7 +974,7 @@ jobs:
     name: Release package starts
     needs: release-build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - name: Checkout
         uses: actions/checkout@v5
@@ -988,6 +988,17 @@ jobs:
           name: release-apk-candidate
           path: build/release-artifacts
 
+      # 只要最近的正式版：用户就是从它升级上来的；模型也用正式版发布，按标签名排除
+      - name: Download the last published release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release list --repo cwuom/NeriPlayer --exclude-drafts --exclude-pre-releases --limit 50 --json tagName \
+            --jq '[.[].tagName | select(startswith("NeriPlayer-"))][0] // empty')"
+          echo "Last release: ${tag:?no published release was found}"
+          gh release download "$tag" --repo cwuom/NeriPlayer --dir build/previous-release --pattern '*-arm64-v8a.apk'
+
       - name: Enable KVM
         run: |
           sudo sh -c 'echo "KERNEL==\"kvm\", GROUP=\"kvm\", MODE=\"0666\", OPTIONS+=\"static_node=kvm\"" > /etc/udev/rules.d/99-kvm4all.rules'
@@ -1000,7 +1011,7 @@ jobs:
           echo "ANDROID_SDK_ROOT=${ANDROID_HOME:?ANDROID_HOME must select an Android SDK}" >> "$GITHUB_ENV"
           python3 -B .github/scripts/prepare_android_emulator.py
 
-      - name: Install and start the release package
+      - name: Start the release package, then update the last release to it
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_SERIAL: emulator-5554
@@ -1013,14 +1024,19 @@ jobs:
           emulator-boot-timeout: 900
           pre-emulator-launch-script: python3 -B .github/scripts/prepare_android_emulator.py
           emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
-          script: python3 -B .github/scripts/release_start_check.py --apk-dir build/release-artifacts --output build/reports/release-start
+          script: >-
+            python3 -B .github/scripts/release_start_check.py --apk-dir build/release-artifacts --output build/reports/release-start &&
+            python3 -B .github/scripts/release_upgrade_check.py --previous-dir build/previous-release
+            --apk-dir build/release-artifacts --output build/reports/release-upgrade
 
       - name: Upload start reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: release-start-reports
-          path: build/reports/release-start/**
+          path: |
+            build/reports/release-start/**
+            build/reports/release-upgrade/**
           if-no-files-found: warn
 
   build:

@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.bigscreen.shell
 import android.content.Context
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -40,6 +41,10 @@ internal class BigEnvironment(
     var offlineMode by mutableStateOf(false)
     private val partLookup = BigPartLookup(scope)
 
+    /** 每次要放新的东西都会变。歌单和语音要先取一会儿，取完发现它变了，就是用户后来又点了别的 */
+    var playRequest by mutableIntStateOf(0)
+        private set
+
     fun open(collection: BigCollection) {
         recordBigOpen(collection)
         navigator.open(BigPage.Songs(collection))
@@ -47,9 +52,15 @@ internal class BigEnvironment(
 
     fun openArtist(name: String) = navigator.open(BigPage.Songs(BigCollection.LocalArtist(name)))
 
-    /** 播放都从这里走：又点了别的，前一个还没查完分段的视频就不再播放，也不再弹面板 */
-    private fun playNow(start: AppPlaybackActions.() -> Unit) {
+    /** 用户点了要放的：前一个还没查完分段的视频就不再播放，也不再弹面板 */
+    fun requestPlay(): Int {
         partLookup.cancel()
+        return ++playRequest
+    }
+
+    /** 播放都从这里走 */
+    private fun playNow(start: AppPlaybackActions.() -> Unit) {
+        requestPlay()
         playback.start()
     }
 

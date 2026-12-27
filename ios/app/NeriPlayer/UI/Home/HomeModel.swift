@@ -13,6 +13,15 @@ final class HomeModel {
     @ObservationIgnored private var running: [ShelfId: Task<Void, Never>] = [:]
     /// 该换新的却没取到，页面上还是旧的那几排
     @ObservationIgnored private var stale: Set<ShelfId> = []
+    /// 上次什么也没有的几排，比如所在地区看不到的。不给它们留位置，不然每次打开都先占着又收起来
+    private var blank: Set<String>
+    @ObservationIgnored private let defaults: UserDefaults
+    private static let blankKey = "home.blank"
+
+    init(defaults: UserDefaults = .standard) {
+        self.defaults = defaults
+        blank = Set(defaults.stringArray(forKey: Self.blankKey) ?? [])
+    }
 
     func state(_ id: ShelfId) -> Loadable<Shelf> {
         let own = shelves[id] ?? .loading
@@ -21,6 +30,13 @@ final class HomeModel {
     }
 
     func failure(_ id: ShelfId) -> ErrorKind? { if case .failed(let kind) = shelves[id] { kind } else { nil } }
+
+    func isBlank(_ id: ShelfId) -> Bool { blank.contains(id.name) }
+
+    /// 上次是空的几排不在页面上，自己不会去取。由这里替它们看看现在有没有
+    func check(_ shown: [ShelfId], token: String, from core: MusicCore) {
+        for id in shown where isBlank(id) { Task { await load(id, token: token, from: core) } }
+    }
 
     /// 没取到的几排一起重试。`shown` 是现在用得上的，关掉了的、退出登录以后没有的都不再去要
     func retry(_ shown: [ShelfId], token: String, from core: MusicCore) {
@@ -71,14 +87,31 @@ final class HomeModel {
         }
         do {
             let fresh = try await core.shelf(id: id)
-            stale.remove(id)
-            guard fresh != shelves[id]?.value else { return }
-            withAnimation(Motion.gentle) { shelves[id] = .ready(fresh) }
-            ask(id, core.mods.lists)
+            if take(fresh, as: id) { ask(id, core.mods.lists) }
         } catch {
             guard !error.isCancellation else { return tokens[id] = nil }
             if shelves[id]?.value == nil { withAnimation(Motion.gentle) { shelves[id] = .failed(error.kind) } } else { stale.insert(id) }
         }
+    }
+}
+
+extension HomeModel {
+    /// 换上刚取到的内容，和原来一样时不动
+    @discardableResult
+    func take(_ fresh: Shelf, as id: ShelfId) -> Bool {
+        stale.remove(id)
+        let isNew = fresh != shelves[id]?.value
+        withAnimation(Motion.gentle) {
+            remember(id, isBlank: fresh.songs.isEmpty && fresh.collections.isEmpty)
+            if isNew { shelves[id] = .ready(fresh) }
+        }
+        return isNew
+    }
+
+    private func remember(_ id: ShelfId, isBlank: Bool) {
+        guard isBlank != self.isBlank(id) else { return }
+        if isBlank { blank.insert(id.name) } else { blank.remove(id.name) }
+        defaults.set(blank.sorted(), forKey: Self.blankKey)
     }
 }
 

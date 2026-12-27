@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_drive">駕駛模式</string>
+    <string name="car_drive_leave">退出</string>
+    <string name="car_drive_say">說出想聽的歌</string>
+    <string name="car_drive_empty">停車後退出駕駛模式，就能登入帳號或掃描音樂</string>
+    <string name="car_drive_pick">點一個歌單就開始放</string>
+</resources>

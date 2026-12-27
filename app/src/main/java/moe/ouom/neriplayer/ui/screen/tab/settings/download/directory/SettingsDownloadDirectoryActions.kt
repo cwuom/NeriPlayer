@@ -32,7 +32,7 @@ internal class DownloadDirectoryActions(
     private val localState: DownloadDirectoryLocalState,
     private val migrationRecovery: DownloadDirectoryMigrationRecoveryController,
     private val libraryProcessingState: State<ManagedLibraryProcessingState>,
-    onDirectoryUriChange: (String?, String?) -> Unit,
+    saveDirectory: suspend (String?, String?) -> Unit,
     onInlineMessageChange: (String?) -> Unit,
     onShowMessage: (String) -> Unit
 ) {
@@ -52,7 +52,7 @@ internal class DownloadDirectoryActions(
     private val applyOwner = DownloadDirectoryApplyOwner(
         gateway = AndroidDownloadDirectoryApplyGateway(context),
         resources = resources,
-        onDirectoryUriChange = onDirectoryUriChange,
+        saveDirectory = saveDirectory,
         onInlineMessageChange = onInlineMessageChange,
         isPreparingState = localState.isPreparing,
         permissionLostState = localState.permissionLost

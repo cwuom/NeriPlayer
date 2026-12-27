@@ -9,7 +9,6 @@ import androidx.compose.runtime.State
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.settings.home.ContentRegion
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
@@ -413,13 +412,8 @@ internal class AppStorageSettingsActions(
             scope.launch { repo.setBypassProxy(enabled) }
         }
 
-    val onDownloadDirectoryUriChange: (String?, String?) -> Unit = { uri, label ->
-            scope.launch {
-                repo.setDownloadDirectory(uri, label)
-                ManagedDownloadStorage.updateConfiguredTreeUri(uri)
-                ManagedDownloadStorage.updateCustomDirectoryLabel(label)
-            }
-        }
+    /** 存好才返回，存不下会抛出：换目录的收尾要等它 */
+    val saveDownloadDirectory: suspend (String?, String?) -> Unit = repo::setDownloadDirectory
 
     val onDownloadFileNameTemplateChange: (String?) -> Unit = { template ->
             scope.launch { repo.setDownloadFileNameTemplate(template) }

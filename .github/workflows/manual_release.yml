@@ -87,6 +87,41 @@ jobs:
         id: identity
         run: python3 -B .release-tooling/.github/scripts/release_artifacts.py prepare --github-output "$GITHUB_OUTPUT"
 
+  # 只写进摘要给发版的人看；没有作业依赖它，列不出来也不挡发布
+  phone-checklist:
+    name: What to try on a real phone
+    needs: prepare
+    if: ${{ inputs.target_ref }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # 看这个提交的检查试过从哪个正式版升级
+      actions: read
+    steps:
+      - name: Checkout the release commit with its history
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ needs.prepare.outputs.target_sha }}
+          persist-credentials: false
+          fetch-depth: 0
+          filter: blob:none
+
+      - name: Checkout release tooling
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.workflow_sha }}
+          path: .release-tooling
+          persist-credentials: false
+          sparse-checkout: |
+            tools_pub/quality
+            config/quality
+
+      - name: List what changed since the last release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B .release-tooling/tools_pub/quality/device_risks.py --root . --update-check
+
   ios:
     name: iOS preview
     needs: prepare

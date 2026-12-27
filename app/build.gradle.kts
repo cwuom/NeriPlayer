@@ -72,6 +72,8 @@ fun ApplicationBuildType.useBenchmarkIdentity(debugSigning: ApkSigningConfig) {
 
 android {
     namespace = "moe.ouom.neriplayer"
+    // 原生车机系统自带的类库，用来知道车有没有在动。不会打进安装包，别的设备上没有
+    useLibrary("android.car")
     val suppliedBuildUuid = providers.gradleProperty("buildUuid")
         .orElse(providers.environmentVariable("NERI_BUILD_UUID")).orNull
     val buildUUID = suppliedBuildUuid?.let { value ->
