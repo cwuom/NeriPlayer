@@ -131,7 +131,8 @@ struct Controls: View {
 
     var body: some View {
         HStack(spacing: 0) {
-            CommandButton(command: .favorite, symbol: isFavorite ? "heart.fill" : "heart", title: "喜欢", song: song)
+            // 上个版本留下的灵动岛没写是哪首歌，按下去可能收藏错
+            if let song { CommandButton(command: .favorite, symbol: isFavorite ? "heart.fill" : "heart", title: "喜欢", song: song) }
             CommandButton(command: .previous, symbol: "backward.fill", title: "上一首")
             CommandButton(command: .toggle, symbol: isPlaying ? "pause.fill" : "play.fill", title: isPlaying ? "暂停" : "播放", size: isTight ? 25 : 20, isMain: !isTight)
             CommandButton(command: .next, symbol: "forward.fill", title: "下一首")

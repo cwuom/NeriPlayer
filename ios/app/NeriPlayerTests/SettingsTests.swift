@@ -1,6 +1,8 @@
 import Foundation
 import NeriCore
+import Synchronization
 import Testing
+import UIKit
 @testable import NeriPlayer
 
 struct SettingsTests {
@@ -252,6 +254,75 @@ struct SettingsTests {
         #expect(drawer.read("cover.jpg") == nil)
         // 本来就没有的，删了也算成
         #expect(drawer.write(nil, to: "cover.jpg"))
+    }
+
+    /// 换到没有封面的歌，或者有一张没写进去，桌面和灵动岛上都不能还是上一首的图
+    @Test func outsideCoversBelongToOneSong() async throws {
+        let shelf = Shelf(), covers = OutsideCovers { shelf.write($0, to: $1) }, names: Set = [SharedFiles.Name.cover, .smallCover, .backdrop]
+        let image = UIGraphicsImageRenderer(size: CGSize(width: 16, height: 9)).image { $0.fill(CGRect(x: 0, y: 0, width: 16, height: 9)) }
+        let picture = (artwork: image, backdrop: try #require(image.cgImage))
+        func put(_ picture: OutsideCovers.Picture?) async -> Bool { await withCheckedContinuation { done in covers.put(picture) { done.resume(returning: $0) } } }
+        for name in names {
+            #expect(await put(picture) && shelf.names == names)
+            shelf.refuse(name)
+            #expect(await !put(picture) && shelf.names.isEmpty)
+            shelf.refuse(nil)
+        }
+        #expect(await put(picture) && shelf.names == names)
+        #expect(await !put(nil) && shelf.names.isEmpty)
+        // 前一首的正写到一半，换到了没有封面的歌
+        let before = shelf.count
+        shelf.isHeld.store(true, ordering: .relaxed)
+        covers.put(picture) { _ in Issue.record("已经换歌了") }
+        for _ in 0..<500 where shelf.names.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(shelf.names == [.cover])
+        let isKept = await withCheckedContinuation { done in
+            covers.put(nil) { done.resume(returning: $0) }
+            shelf.gate.signal()
+        }
+        // 前一首的三张也都写完了再看，后写的不能把它们又放回来
+        for _ in 0..<500 where shelf.count < before + 6 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(!isKept && shelf.count == before + 6 && shelf.names.isEmpty)
+    }
+
+    /// 代替共用文件夹
+    private nonisolated final class Shelf: Sendable {
+        private let files = Mutex((data: [SharedFiles.Name: Data](), refused: SharedFiles.Name?.none, count: 0))
+        /// 下一次写完先停住，等放行
+        let isHeld = Atomic(false), gate = DispatchSemaphore(value: 0)
+
+        var names: Set<SharedFiles.Name> { files.withLock { Set($0.data.keys) } }
+        var count: Int { files.withLock { $0.count } }
+        func refuse(_ name: SharedFiles.Name?) { files.withLock { $0.refused = name } }
+
+        func write(_ data: Data?, to name: SharedFiles.Name) -> Bool {
+            let isWritten = files.withLock { files in
+                files.count += 1
+                if data != nil, name == files.refused { return false }
+                files.data[name] = data
+                return true
+            }
+            if isHeld.exchange(false, ordering: .relaxed) { _ = gate.wait(timeout: .now() + 10) }
+            return isWritten
+        }
+    }
+
+    /// 刚开机没解锁时钥匙串只是暂时打不开，不能一直当成没有
+    @Test func aLockedDrawerIsTriedAgain() {
+        var search = SharedDrawer.Search.notNow, tries = 0
+        func get(_ status: OSStatus) -> SharedDrawer.Search {
+            search.get {
+                tries += 1
+                return status == errSecSuccess ? .found(SharedDrawer(group: nil)) : .init(status)
+            }
+        }
+        if case .notNow = get(errSecInteractionNotAllowed) {} else { Issue.record("没解锁只是暂时的") }
+        if case .found = get(errSecSuccess) {} else { Issue.record("解锁以后要能找到") }
+        if case .found = get(errSecMissingEntitlement) {} else { Issue.record("找到了就不用再找") }
+        #expect(tries == 2)
+        search = .notNow
+        for _ in 0..<2 { if case .refused = get(errSecMissingEntitlement) {} else { Issue.record("签名不让用，再试也没用") } }
+        #expect(tries == 3)
     }
 
     /// 上个版本开着的歌词卡片没有后来加的几项，也要读得出来，不然收不掉

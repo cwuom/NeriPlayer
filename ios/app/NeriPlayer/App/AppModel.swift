@@ -182,6 +182,7 @@ final class AppModel {
         } catch {
             startupFailure = error.kind
             AppLog.app.error("start failed: \(error.localizedDescription, privacy: .public)")
+            surfaces?.updateActivity()
             return
         }
         servers.setSyncsLikes(settings.syncsServerLikes)

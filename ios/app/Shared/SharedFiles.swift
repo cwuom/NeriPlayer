@@ -1,5 +1,6 @@
 import Foundation
 import Security
+import Synchronization
 
 /// 应用写、小组件读的几份小文件。平时放在两边共用的文件夹里；
 /// 有的签名没有这项权限（比如用免费的苹果账号自己签），就放进两边都能读的钥匙串，不然小组件一直是空的
@@ -19,11 +20,18 @@ nonisolated enum SharedFiles {
         let renamed = Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String] ?? []
         return ([group] + renamed).lazy.compactMap { FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: $0) }.first
     }()
-    private static let drawer = folder == nil ? SharedDrawer.find() : nil
+    private static let found = Mutex(SharedDrawer.Search.notNow)
+    private static var search: SharedDrawer.Search { found.withLock { $0.get(SharedDrawer.find) } }
+    private static var drawer: SharedDrawer? { if case .found(let drawer) = search { drawer } else { nil } }
 
     /// 数据放在哪里，写进日志，小组件不显示时一看就知道
     static var place: String { folder != nil ? "folder" : drawer != nil ? "keychain" : "nowhere" }
-    static var isUsable: Bool { folder != nil || drawer != nil }
+    /// 暂时打不开的也算能用，下次再写
+    static var isUsable: Bool {
+        if folder != nil { return true }
+        if case .refused = search { return false }
+        return true
+    }
 
     static func read(_ name: Name) -> Data? {
         if let folder { return try? Data(contentsOf: folder.appending(path: name.rawValue)) }
@@ -49,8 +57,19 @@ nonisolated struct SharedDrawer {
     /// 空着就放在自己的那一格，只有测试这么用
     let group: String?
 
-    /// 这份签名不让共用时返回空
-    static func find() -> SharedDrawer? {
+    /// 找到了，或者确定这份签名不让用，才记住。刚开机还没解锁时只是暂时打不开，下次用到再找
+    enum Search {
+        case found(SharedDrawer), refused, notNow
+
+        init(_ failure: OSStatus) { self = failure == errSecMissingEntitlement ? .refused : .notNow }
+
+        mutating func get(_ find: () -> Search) -> Search {
+            if case .notNow = self { self = find() }
+            return self
+        }
+    }
+
+    static func find() -> Search {
         // 组名前面要带签名用的团队编号，加一条再读回来才知道是哪个
         let probe: [CFString: Any] = [kSecClass: kSecClassGenericPassword, kSecAttrService: "moe.ouom.neriplayer.team", kSecAttrAccount: "team"]
         var query = probe, result: CFTypeRef?
@@ -58,16 +77,13 @@ nonisolated struct SharedDrawer {
         if SecItemCopyMatching(query as CFDictionary, &result) != errSecSuccess {
             query[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
             query[kSecValueData] = Data()
-            guard SecItemAdd(query as CFDictionary, &result) == errSecSuccess else { return nil }
+            let status = SecItemAdd(query as CFDictionary, &result)
+            guard status == errSecSuccess else { return Search(status) }
         }
-        guard let own = (result as? [CFString: Any])?[kSecAttrAccessGroup] as? String, let team = own.split(separator: ".").first else { return nil }
+        guard let own = (result as? [CFString: Any])?[kSecAttrAccessGroup] as? String, let team = own.split(separator: ".").first else { return .refused }
         let drawer = SharedDrawer(group: "\(team).moe.ouom.neriplayer.shared")
-        return drawer.isAllowed ? drawer : nil
-    }
-
-    private var isAllowed: Bool {
-        let status = SecItemCopyMatching(item("now-playing.json") as CFDictionary, nil)
-        return status == errSecSuccess || status == errSecItemNotFound
+        let status = SecItemCopyMatching(drawer.item("now-playing.json") as CFDictionary, nil)
+        return status == errSecSuccess || status == errSecItemNotFound ? .found(drawer) : Search(status)
     }
 
     func read(_ name: String) -> Data? {

@@ -14,8 +14,7 @@ final class SystemSurfaces {
     private var isUnsaved = false
     private var coverKey: String?
     private var coverCount = 0
-    /// 正在压封面，一次只写一首的，免得后面的先写完
-    private var painting: Task<Void, Never>?
+    private let covers = OutsideCovers()
     private var activityId: String?
     /// 一次只发一条更新，免得后面的先到
     private var activityTask: Task<Void, Never>?
@@ -72,38 +71,14 @@ final class SystemSurfaces {
 
     private func artworkChanged() {
         coverKey = nil
-        // 换不出新封面时也要停下，不然旧的那张压完又会被当成现在的
-        painting?.cancel()
-        guard let song = app.player.song, let artwork = app.player.artwork, SharedFiles.isUsable else { return changed() }
-        let previous = painting, base = app.player.backdrop.base
-        painting = Task {
-            await previous?.value
-            guard !Task.isCancelled else { return }
-            await Self.paint(artwork, backdrop: base)
-            guard !Task.isCancelled else { return }
-            coverKey = song.key
+        guard SharedFiles.isUsable else { return changed() }
+        let song = app.player.song
+        covers.put(song == nil ? nil : app.player.artwork.map { ($0, app.player.backdrop.base) }) { [weak self] isKept in
+            guard let self else { return }
+            coverKey = isKept ? song?.key : nil
             coverCount += 1
             hasNewCover = true
             changed()
-        }
-    }
-
-    /// 压图和写文件要好几毫秒，换歌时界面正在动，不能占着主线程
-    @concurrent
-    private nonisolated static func paint(_ artwork: UIImage, backdrop: CGImage) async {
-        for (side, name) in [(320, SharedFiles.Name.cover), (108, .smallCover)] { SharedFiles.write(square(artwork, side: side).jpegData(compressionQuality: 0.85), to: name) }
-        SharedFiles.write(UIImage(cgImage: backdrop).pngData(), to: .backdrop)
-    }
-
-    /// 视频封面是横的，裁成中间一块
-    private nonisolated static func square(_ image: UIImage, side: Int) -> UIImage {
-        let format = UIGraphicsImageRendererFormat()
-        format.scale = 1
-        format.opaque = true
-        let length = CGFloat(side), scale = length / min(image.size.width, image.size.height)
-        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
-        return UIGraphicsImageRenderer(size: CGSize(width: length, height: length), format: format).image { _ in
-            image.draw(in: CGRect(x: (length - size.width) / 2, y: (length - size.height) / 2, width: size.width, height: size.height))
         }
     }
 
@@ -116,6 +91,8 @@ final class SystemSurfaces {
         let toggled = isUnsaved || next?.isPlaying != shown?.isPlaying
         shown = next
         isUnsaved = SharedFiles.isUsable && !NowPlayingSnapshot.save(next)
+        // 没写进去的话重画出来还是旧的
+        guard !isUnsaved else { return }
         WidgetCenter.shared.reloadAllTimelines()
         if toggled { ControlCenter.shared.reloadControls(ofKind: NowPlayingSnapshot.controlKind) }
     }
@@ -156,9 +133,10 @@ final class SystemSurfaces {
     }
 
     func updateActivity() {
-        guard app.settings.lyrics.showsLiveActivity, let song = app.player.song else {
+        guard app.settings.lyrics.showsLiveActivity, app.startupFailure == nil else { return endActivity() }
+        guard let song = app.player.song else {
             // 刚启动，上次的队列还没读出来，先不收
-            if app.isReady || !app.settings.lyrics.showsLiveActivity { endActivity() }
+            if app.isReady { endActivity() }
             return
         }
         let player = app.player
@@ -205,6 +183,54 @@ final class SystemSurfaces {
             await previous?.value
             await work()
         }
+    }
+}
+
+/// 应用外面用的三张封面图：小组件的大图和底，灵动岛的小图
+final class OutsideCovers {
+    typealias Picture = (artwork: UIImage, backdrop: CGImage)
+    typealias Write = @Sendable (Data?, SharedFiles.Name) -> Bool
+
+    private let write: Write
+    /// 一次只写一首的，免得前一首的后写完
+    private var writing: Task<Void, Never>?
+
+    init(write: @escaping Write = { SharedFiles.write($0, to: $1) }) { self.write = write }
+
+    /// 换成这一首的，没有封面就传空。写完告诉 `done` 现在有没有，中间又换了就不说
+    func put(_ picture: Picture?, done: @escaping (Bool) -> Void) {
+        let previous = writing, write = write
+        previous?.cancel()
+        writing = Task {
+            await previous?.value
+            guard !Task.isCancelled else { return }
+            let isKept = await Self.save(picture, write)
+            if !Task.isCancelled { done(isKept) }
+        }
+    }
+
+    /// 三张要么都是这首歌的，要么都没有：没有封面或者有一张没写进去，就把上一首的删掉。
+    /// 压图和写文件要好几毫秒，换歌时界面正在动，不能占着主线程
+    @concurrent
+    private nonisolated static func save(_ picture: Picture?, _ write: Write) async -> Bool {
+        if let (artwork, backdrop) = picture {
+            func keep(_ data: Data?, _ name: SharedFiles.Name) -> Bool { data != nil && write(data, name) }
+            if keep(jpeg(artwork, side: 320), .cover), keep(jpeg(artwork, side: 108), .smallCover), keep(UIImage(cgImage: backdrop).pngData(), .backdrop) { return true }
+        }
+        for name in [SharedFiles.Name.cover, .smallCover, .backdrop] { _ = write(nil, name) }
+        return false
+    }
+
+    /// 视频封面是横的，裁成中间一块
+    private nonisolated static func jpeg(_ image: UIImage, side: Int) -> Data? {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let length = CGFloat(side), scale = length / min(image.size.width, image.size.height)
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        return UIGraphicsImageRenderer(size: CGSize(width: length, height: length), format: format).image { _ in
+            image.draw(in: CGRect(x: (length - size.width) / 2, y: (length - size.height) / 2, width: size.width, height: size.height))
+        }.jpegData(compressionQuality: 0.85)
     }
 }
 
