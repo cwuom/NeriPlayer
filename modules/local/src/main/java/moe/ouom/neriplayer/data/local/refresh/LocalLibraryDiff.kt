@@ -1,7 +1,9 @@
 package moe.ouom.neriplayer.data.local.refresh
 
+import kotlin.math.abs
 import moe.ouom.neriplayer.data.local.audioimport.ScannedSongSelection
 import moe.ouom.neriplayer.data.local.audioimport.withMatchedLyricsOf
+import moe.ouom.neriplayer.data.local.playlist.editing.ReusedMediaReferences
 import moe.ouom.neriplayer.data.model.SongItem
 
 private const val MILLIS_PER_SECOND = 1_000L
@@ -62,18 +64,18 @@ internal data class LocalLibraryDiff(
  * 条目的媒体库编号这次归了另一个文件时，按路径给出它现在的编号。
  *
  * 编号只是失效时不改：播放会退回到文件路径，而换了引用，自定义排序和播放统计就对不上了。
+ * 几个来源先后扫描，中途重新编号会让两个文件报出同一个编号，分不清归谁，留给下次刷新。
  */
-internal fun reusedReferences(entries: Collection<SongItem>, references: Map<String, String>): Map<String, String> {
-    if (references.isEmpty()) return emptyMap()
-    val owners = references.entries.associate { (path, uri) -> uri to path }
-    return buildMap {
-        for (entry in entries) {
-            val path = entry.localFilePath ?: continue
-            val owner = owners[entry.mediaUri] ?: continue
-            val current = references[path] ?: continue
-            if (owner != path) put(path, current)
-        }
+internal fun reusedReferences(entries: Collection<SongItem>, references: Map<String, String>): ReusedMediaReferences {
+    val inUse = HashSet<String>(references.size * 2)
+    val contested = references.values.filterNotTo(HashSet(), inUse::add)
+    val current = ReusedMediaReferences(references, inUse)
+    val byPath = HashMap<String, String>()
+    entries.forEach { entry ->
+        val reference = current.replacementFor(entry)?.takeIf { it !in contested } ?: return@forEach
+        entry.localFilePath?.let { byPath[it] = reference }
     }
+    return ReusedMediaReferences(byPath, inUse)
 }
 
 /**
@@ -100,6 +102,8 @@ internal fun diffLocalLibrary(
     val successors = HashSet<String>()
     val relocated = relocatedEntries(baseline, observed, scannedSongs, entriesByContent)
     val left = relocated.values.mapNotNullTo(HashSet(), ::localLibraryFilePath)
+    // 修改时间没变的文件不会出现在 scannedSongs 里
+    left.filterTo(successors) { it in observed && it !in relocated }
     scannedSongs.distinctBy(::localLibraryFileKey).forEach { song ->
         val key = localLibraryFileKey(song) ?: return@forEach
         val path = localLibraryFilePath(song)
@@ -129,6 +133,7 @@ internal fun diffLocalLibrary(
  * 旧路径已经换成别的文件时，找出带着原来的编号搬走的条目，以新位置的文件键索引。
  *
  * 编号重新分配时文件都没动，旧路径的修改时间不变；搬走的文件则把修改时间带到了新路径。
+ * 顶替的文件也可能带着相同的修改时间，这时要歌名和时长都对得上才算搬走。
  */
 private fun relocatedEntries(
     baseline: LocalLibraryFiles,
@@ -142,9 +147,13 @@ private fun relocatedEntries(
         val old = localLibraryFilePath(entry)?.takeIf { it != key } ?: continue
         val recordedAt = baseline[old]?.takeIf { it > 0L } ?: continue
         val arrived = observed[key] == recordedAt && baseline[key] != recordedAt
-        if (arrived && (old !in observed || isModified(recordedAt, observed[old]))) put(key, entry)
+        if (arrived && (old !in observed || isModified(recordedAt, observed[old]) || entry.soundsLike(song))) put(key, entry)
     }
 }
+
+private fun SongItem.soundsLike(other: SongItem): Boolean =
+    durationMs > 0L && abs(durationMs - other.durationMs) < MILLIS_PER_SECOND &&
+        (originalName ?: name).equals(other.originalName ?: other.name, ignoreCase = true)
 
 /** 移动或改名后沿用条目上的自定义信息，扫描结果只带文件自身的标签 */
 internal fun LocalLibraryMove.scannedWithUserEdits(): SongItem {

@@ -215,7 +215,7 @@ class LocalLibraryRefresher internal constructor(
         if (state.sources.none { it.treeUri == treeUri }) return emptySet()
         val known = state.knownFiles(treeUri)
         val modified = diffLocalLibrary(known, observer.files, scannedSongs, libraryEntries()).modified
-        val reused = reusedReferences(modified.values, observer.mediaReferences)
+        val reused = reusedReferences(modified.values, observer.mediaReferences).byPath
         val (readable, unreadable) = modified.entries.partition { (_, entry) ->
             // 旧编号已经指向另一首歌，先更正引用，下一轮再用新地址读标签
             entry.localFilePath !in reused && probe.isReadable(entry)
@@ -263,8 +263,9 @@ class LocalLibraryRefresher internal constructor(
         // 由歌单在提交时合并用户的最新编辑，这里读到的条目可能已经过时
         playlists().applySongMetadataUpdates(diff.moves.map(::moveUpdate))
         // 没读到标签的文件保留旧的修改时间，等着编号空出来的文件不记，下次仍会重试
-        val unsettled = unread + waiting.mapNotNull(::localLibraryFileKey) + diff.successors
-        val vacated = diff.moves.flatMapTo(HashSet()) { libraryKeysOf(it.entry) } - (observed.keys - diff.successors)
+        val successors = diff.successors + diff.successors.mapNotNull(observer.mediaReferences::get)
+        val unsettled = unread + waiting.mapNotNull(::localLibraryFileKey) + successors
+        val vacated = diff.moves.flatMapTo(HashSet()) { libraryKeysOf(it.entry) } - (observed.keys - successors)
         val recorded = state.withoutFiles(vacated)
             .let { it.withSource(LocalLibrarySource(treeUri, it.filesOf(treeUri) + (observed - unsettled))) }
         if (recorded != state) snapshot.write(recorded)

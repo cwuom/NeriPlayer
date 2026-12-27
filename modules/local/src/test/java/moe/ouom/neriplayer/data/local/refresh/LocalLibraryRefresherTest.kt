@@ -473,6 +473,45 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `a moved file keeps its edits when its replacement has the same timestamp`() = runTest {
+        val old = fileSong("$MUSIC/01.mp3", mediaUri = mediaStoreUri(7)).copy(customName = "mine")
+        onDisk[null] = mutableListOf(old)
+        scanAndImport(old)
+        val successor = fileSong("$MUSIC/01.mp3", mediaUri = mediaStoreUri(8), name = "other")
+        onDisk[null] = mutableListOf(successor, fileSong("$MUSIC/album/01.mp3", mediaUri = mediaStoreUri(7)))
+
+        assertEquals(LocalLibraryRefreshResult(updated = 1), refresher.refresh())
+        assertEquals(LocalLibraryRefreshResult(added = 1), refresher.refresh())
+
+        val entries = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs
+        assertEquals(
+            mapOf("$MUSIC/album/01.mp3" to ("mine" to mediaStoreUri(7)), "$MUSIC/01.mp3" to (null to mediaStoreUri(8))),
+            entries.associate { it.localFilePath to (it.customName to it.mediaUri) }
+        )
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+    }
+
+    @Test
+    fun `an entry whose old id only disappeared keeps its identity`() = runTest {
+        val old = fileSong("$MUSIC/old.mp3", mediaUri = mediaStoreUri(7))
+        onDisk[null] = mutableListOf(old)
+        scanAndImport(old)
+        val listed = old.copy(mediaUri = mediaStoreUri(6), id = computeStableSongId(mediaStoreUri(6)))
+        val playlist = repository.createPlaylistWithSongs("mine", listOf(listed))
+        onDisk[null] = mutableListOf(
+            fileSong("$MUSIC/old.mp3", mediaUri = mediaStoreUri(8)), fileSong("$MUSIC/new.mp3", mediaUri = mediaStoreUri(7))
+        )
+        fun entryIn(id: Long) = repository.playlists.value.first { it.id == id }.songs.first { it.localFilePath == old.localFilePath }
+        val before = entryIn(playlist.id)
+        assertEquals(mediaStoreUri(6), before.mediaUri)
+
+        refresher.refresh()
+
+        assertEquals(mediaStoreUri(8), entryIn(LocalFilesPlaylist.SYSTEM_ID).mediaUri)
+        assertEquals(before, entryIn(playlist.id))
+    }
+
+    @Test
     fun `two files that swap names keep their own edits`() = runTest {
         val first = fileSong("$MUSIC/01.mp3", mediaUri = mediaStoreUri(1), modifiedAtMs = 1_000_000L).copy(customName = "first")
         val second = fileSong("$MUSIC/02.mp3", mediaUri = mediaStoreUri(2), modifiedAtMs = 2_000_000L).copy(customName = "second")

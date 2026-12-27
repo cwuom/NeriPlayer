@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.playlist
 
+import moe.ouom.neriplayer.data.local.playlist.editing.ReusedMediaReferences
 import moe.ouom.neriplayer.data.local.playlist.editing.hasRestoreConflict
 import moe.ouom.neriplayer.data.local.playlist.editing.mergeRestoredSongs
 import moe.ouom.neriplayer.data.local.playlist.editing.resolvePlaylistSongAddedAt
@@ -21,6 +22,7 @@ import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.data.model.sync.SyncSong
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.anyList
@@ -489,8 +491,32 @@ class LocalPlaylistRepositoryGroup2Test : LocalPlaylistRepositoryTestSupport() {
             LocalPlaylist(1L, "one", (swapped + chained).toMutableList()), LocalPlaylist(2L, "two", mutableListOf(swapped[0]))
         )
 
-        assertEquals(mapOf("/a" to "2", "/b" to "1"), withoutTakenReferences(changes, playlists))
-        assertEquals(changes, withoutTakenReferences(changes, listOf(playlists[0].copy(songs = (swapped + chained.dropLast(1)).toMutableList()))))
+        val reused = ReusedMediaReferences(changes, inUse = setOf("1", "2", "3", "4", "5"))
+        assertEquals(mapOf("/a" to "2", "/b" to "1"), withoutTakenReferences(reused, playlists))
+        assertEquals(changes, withoutTakenReferences(reused, listOf(playlists[0].copy(songs = (swapped + chained.dropLast(1)).toMutableList()))))
+    }
+
+    @Test
+    fun `a stale media id of the same file stays and keeps others from taking it`() {
+        fun entry(path: String, reference: String) = localSong(1).copy(localFilePath = path, mediaUri = reference)
+        val lost = entry("/a", "9")
+        val reused = ReusedMediaReferences(mapOf("/a" to "2", "/b" to "9"), inUse = setOf("1", "2", "3", "9"))
+        val stale = ReusedMediaReferences(mapOf("/a" to "2"), inUse = setOf("1", "2"))
+        val playlists = listOf(LocalPlaylist(1L, "one", mutableListOf(entry("/a", "1"), entry("/b", "3"))))
+        val current = LocalPlaylist(2L, "two", mutableListOf(entry("/a", "2")))
+
+        assertEquals("2", stale.replacementFor(entry("/a", "1")))
+        assertNull(stale.replacementFor(lost))
+        assertNull(stale.replacementFor(entry("/a", "2")))
+        // 编号 9 也被别的文件用了，两条都改
+        assertEquals("2", reused.replacementFor(lost))
+        assertEquals(reused.byPath, withoutTakenReferences(reused, playlists + LocalPlaylist(2L, "two", mutableListOf(lost))))
+        // 同一个文件的另一条已经是新编号，不妨碍更新
+        assertEquals(reused.byPath, withoutTakenReferences(reused, playlists + current))
+        // 失效的编号留在原来的条目上，别的路径就不能用它
+        val waiting = ReusedMediaReferences(mapOf("/a" to "2", "/b" to "8"), inUse = setOf("1", "2", "3"))
+        val holder = LocalPlaylist(2L, "two", mutableListOf(entry("/a", "8")))
+        assertEquals(mapOf("/a" to "2"), withoutTakenReferences(waiting, playlists + holder))
     }
 
     @Test

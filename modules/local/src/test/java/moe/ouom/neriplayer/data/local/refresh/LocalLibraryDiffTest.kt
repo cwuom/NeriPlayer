@@ -56,6 +56,31 @@ class LocalLibraryDiffTest {
     }
 
     @Test
+    fun `a moved file is followed when its replacement has the same timestamp`() {
+        val entry = kept.copy(mediaUri = mediaStoreUri(7), customName = "mine")
+        val moved = fileSong("$MUSIC/album/kept.mp3", mediaUri = mediaStoreUri(7))
+        val successor = fileSong("$MUSIC/kept.mp3", mediaUri = mediaStoreUri(8), name = "other")
+        val baseline = libraryFilesOf(listOf(entry))
+        fun changes(moved: SongItem): LocalLibraryDiff {
+            val observer = LocalLibraryScanObserver(baseline)
+            val selected = observer.select(listOf(successor, moved))
+            assertEquals(listOf(moved), selected)
+            return diffLocalLibrary(baseline, observer.files, selected, listOf(entry))
+        }
+
+        val followed = changes(moved)
+        assertEquals(LocalLibraryMove(entry, moved), followed.moves.single())
+        assertEquals(setOf("$MUSIC/kept.mp3"), followed.successors)
+        assertTrue(followed.additions.isEmpty() && followed.modified.isEmpty())
+        // 歌名或时长对不上，就是编号换给了另一首歌
+        for (other in listOf(moved.copy(name = "fresh"), moved.copy(durationMs = 200_000L), moved.copy(durationMs = 0L))) {
+            val added = changes(other)
+            assertEquals(listOf(other), added.additions)
+            assertTrue(added.moves.isEmpty() && added.successors.isEmpty())
+        }
+    }
+
+    @Test
     fun `files renamed onto each other keep their own entries`() {
         val first = fileSong("$MUSIC/01.mp3", mediaUri = mediaStoreUri(1), modifiedAtMs = 1_000_000L)
         val second = fileSong("$MUSIC/02.mp3", mediaUri = mediaStoreUri(2), modifiedAtMs = 2_000_000L)
@@ -83,8 +108,21 @@ class LocalLibraryDiffTest {
             "$MUSIC/new.mp3" to mediaStoreUri(2), "$MUSIC/other.mp3" to mediaStoreUri(3)
         )
 
-        assertEquals(mapOf("$MUSIC/taken.mp3" to mediaStoreUri(12)), reusedReferences(listOf(lost, taken, unseen), references))
-        assertTrue(reusedReferences(listOf(taken), emptyMap()).isEmpty())
+        assertEquals(mapOf("$MUSIC/taken.mp3" to mediaStoreUri(12)), reusedReferences(listOf(lost, taken, unseen), references).byPath)
+        assertTrue(reusedReferences(listOf(taken), emptyMap()).byPath.isEmpty())
+    }
+
+    @Test
+    fun `an id reported for two files is given to neither`() {
+        val first = fileSong("$MUSIC/first.mp3", mediaUri = mediaStoreUri(1))
+        val second = fileSong("$MUSIC/second.mp3", mediaUri = mediaStoreUri(2))
+        // 扫完 first 所在的来源之后媒体库重新编号，9 又给了 fresh
+        val references = mapOf(
+            "$MUSIC/first.mp3" to mediaStoreUri(9), "$MUSIC/fresh.mp3" to mediaStoreUri(9),
+            "$MUSIC/second.mp3" to mediaStoreUri(1), "$MUSIC/other.mp3" to mediaStoreUri(2)
+        )
+
+        assertEquals(mapOf("$MUSIC/second.mp3" to mediaStoreUri(1)), reusedReferences(listOf(first, second), references).byPath)
     }
 
     @Test
