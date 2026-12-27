@@ -8,17 +8,25 @@ on:
       - 'ios/**'
       - 'modules/**/*.kt'
       - 'app/src/*/java/**/*.kt'
+      - 'modules/mod/src/main/cpp/**'
       - 'np-submodule/**'
+      - '.gitmodules'
       - '.github/workflows/ios_core.yml'
       - '.github/scripts/ios_scope.py'
+      - '.github/scripts/maven-central-mirror.init.gradle'
+      - '.github/scripts/retry_on_network_failure.py'
   pull_request:
     paths:
       - 'ios/**'
       - 'modules/**/*.kt'
       - 'app/src/*/java/**/*.kt'
+      - 'modules/mod/src/main/cpp/**'
       - 'np-submodule/**'
+      - '.gitmodules'
       - '.github/workflows/ios_core.yml'
       - '.github/scripts/ios_scope.py'
+      - '.github/scripts/maven-central-mirror.init.gradle'
+      - '.github/scripts/retry_on_network_failure.py'
   workflow_dispatch:
 
 permissions:
@@ -43,15 +51,17 @@ jobs:
         id: scope
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
-        run: python3 -B .github/scripts/ios_scope.py --base "$BASE" >> "$GITHUB_OUTPUT"
+          BRANCH: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
+        run: python3 -B .github/scripts/ios_scope.py --base "$BASE" --branch "$BRANCH" >> "$GITHUB_OUTPUT"
 
   jvm:
     name: Shared core on the JVM
     needs: scope
-    if: ${{ needs.scope.outputs.needed == 'true' }}
+    # 判断本身失败时照常构建，只有明确说了不用才跳过
+    if: ${{ !cancelled() && needs.scope.outputs.needed != 'false' }}
     # 分组写在这里而不是整个工作流上：不用构建的提交不能取消前一个提交正在进行的构建
     concurrency:
-      group: ${{ github.workflow }}-${{ needs.scope.outputs.needed == 'true' && (github.event.pull_request.number || github.ref) || github.run_id }}
+      group: ${{ github.workflow }}-${{ needs.scope.outputs.needed != 'false' && (github.event.pull_request.number || github.ref) || github.run_id }}
       cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 40

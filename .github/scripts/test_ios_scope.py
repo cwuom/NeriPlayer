@@ -44,10 +44,11 @@ class IosScopeTest(unittest.TestCase):
         self.git("commit", "-qm", "change")
         return self.git("rev-parse", "HEAD")
 
-    def needed(self, base=None):
+    def needed(self, base=None, branch=None):
         output = io.StringIO()
         with redirect_stdout(output), redirect_stderr(io.StringIO()):
-            self.assertEqual(0, ios_scope.main(["--base", self.base if base is None else base], self.root))
+            self.assertEqual(0, ios_scope.main(
+                ["--base", self.base if base is None else base, *(["--branch", branch] if branch else [])], self.root))
         return output.getvalue()
 
     def test_android_only_changes_do_not_need_an_iphone_build(self):
@@ -58,7 +59,8 @@ class IosScopeTest(unittest.TestCase):
 
     def test_every_input_of_the_ios_build_needs_one(self):
         for path in (SHARED, LISTED, "ios/app/NeriPlayer/App.swift", "modules/mod/src/main/cpp/engine.c",
-                     "np-submodule/NeriPlayer-Core", "np-submodule/accompanist-lyrics-core", ".github/workflows/ios_ipa.yml", ".github/actions/ios-ipa/action.yml",
+                     "np-submodule/NeriPlayer-Core", "np-submodule/accompanist-lyrics-core", ".github/workflows/ios_ipa.yml",
+                     ".github/actions/ios-ipa/action.yml",
                      ".github/scripts/ios_ipa.py", ".github/scripts/release_artifacts.py", ".gitmodules"):
             with self.subTest(path):
                 self.git("reset", "-q", "--hard", self.base)
@@ -87,6 +89,45 @@ class IosScopeTest(unittest.TestCase):
         for base in ("", "0" * 40, "f" * 40):
             with self.subTest(base):
                 self.assertEqual("needed=true\n", self.needed(base))
+
+    def test_parts_only_android_or_apple_tests_use_do_not_need_a_build(self):
+        self.write("ios/lan/shared-tests.txt", "modules/lan/src/test/java/**/*.kt\n")
+        base = self.commit()
+        for path in ("np-submodule/miuix", "np-submodule/accompanist-lyrics-ui", "modules/lan/src/test/java/lan/RoomTest.kt"):
+            self.write(path, "two")
+        self.commit()
+        self.assertEqual("needed=false\n", self.needed(base))
+
+    def test_a_newer_push_builds_the_changes_of_an_older_one(self):
+        self.git("remote", "add", "origin", str(self.root))
+        self.git("branch", "-M", "master")
+        self.write(SHARED, "two")
+        older = self.commit()
+        self.assertEqual("needed=true\n", self.needed(branch="refs/heads/master"))
+        self.write("app/src/main/java/Screen.kt", "two")
+        self.commit()
+        self.git("checkout", "-q", older)
+        # 新提交和 iOS 无关，它自己不会构建，所以旧的这次不能让
+        self.assertEqual("needed=true\n", self.needed(branch="refs/heads/master"))
+        self.git("checkout", "-q", "master")
+        self.write(SHARED, "three")
+        self.commit()
+        self.git("checkout", "-q", older)
+        self.assertEqual("needed=false\n", self.needed(branch="refs/heads/master"))
+        self.assertEqual("needed=true\n", self.needed(branch="refs/heads/gone"))
+
+    def test_a_pull_request_with_a_newer_commit_leaves_the_build_to_it(self):
+        self.git("remote", "add", "origin", str(self.root))
+        self.git("branch", "-M", "master")
+        self.git("checkout", "-qb", "change")
+        self.write(SHARED, "two")
+        head = self.commit()
+        self.git("checkout", "-q", "master")
+        self.git("merge", "-q", "--no-ff", "-m", "merge", "change")
+        self.git("update-ref", "refs/pull/7/head", head)
+        self.assertEqual("needed=true\n", self.needed("HEAD^1", "refs/pull/7/head"))
+        self.git("update-ref", "refs/pull/7/head", self.base)
+        self.assertEqual("needed=false\n", self.needed("HEAD^1", "refs/pull/7/head"))
 
     def test_a_missing_list_builds_the_app(self):
         self.git("rm", "-qr", "ios")
@@ -128,6 +169,23 @@ class RealListsTest(unittest.TestCase):
         self.assertIn("modules/mod/src/main/cpp", outside)
         for path in outside:
             self.assertIsNotNone(ios_scope.first_used(ROOT, [f"{path}/file"]), path)
+
+    def test_the_workflows_start_for_everything_the_script_looks_for(self):
+        files = subprocess.run(["git", "ls-files"], cwd=ROOT, check=True, capture_output=True, text=True).stdout.splitlines()
+        used = [path for path in files if not path.startswith(".github/") and ios_scope.first_used(ROOT, [path])]
+        self.assertGreater(len(used), 500)
+        helpers = {f".github/scripts/{name}" for name in (
+            "ios_scope.py", "retry_on_network_failure.py", "maven-central-mirror.init.gradle")}
+        own = {"ios_core.yml": helpers, "ios_ipa.yml": helpers | {
+            ".github/scripts/ios_ipa.py", ".github/scripts/release_artifacts.py", ".github/actions/ios-ipa/action.yml"}}
+        for name, extra in own.items():
+            text = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8").partition("\npermissions:")[0]
+            for event in ("push", "pull_request"):
+                section = re.split(r"\n  (?=\w)", text.partition(f"\n  {event}:")[2])[0]
+                started = [ios_scope.pattern(one) for one in re.findall(r"- '([^']+)'", section)]
+                missed = [path for path in [*used, *extra, f".github/workflows/{name}"]
+                          if not any(one.fullmatch(path) for one in started)]
+                self.assertEqual([], missed[:5], (name, event))
 
 
 if __name__ == "__main__":
