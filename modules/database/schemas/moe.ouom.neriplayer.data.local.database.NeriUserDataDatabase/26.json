@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 26,
-    "identityHash": "32100243a1f5d0a3532bad2e73f77e49",
+    "identityHash": "04d0aacc6a1d4b6295a956f5cb4a8ade",
     "entities": [
       {
         "tableName": "local_playlist",
@@ -4405,7 +4405,7 @@
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '32100243a1f5d0a3532bad2e73f77e49')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '04d0aacc6a1d4b6295a956f5cb4a8ade')"
     ]
   }
 }
