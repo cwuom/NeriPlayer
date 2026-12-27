@@ -230,12 +230,16 @@ def skip_balanced(masked, index, opening, closing):
     return index
 
 
+COMPARES = re.compile(r'<\s*[=\d]')
+INTERFACE = re.compile(r'interface\b')
+
+
 def outside_brackets(text):
-    """Yield (index, character) of what no bracket surrounds. A `<` after a space compares two values."""
+    """Yield (index, character) of what no bracket surrounds. A `<` after a space or before a number compares."""
     around = []
     for index, character in enumerate(text):
         before = text[index - 1:index]
-        if character in "([{" or character == "<" and not before.isspace():
+        if character in "([{" or character == "<" and not before.isspace() and not COMPARES.match(text, index):
             around.append(character)
         elif character in ")]}":
             while around and around.pop() == "<":
@@ -289,7 +293,7 @@ def header(masked, start):
     index = start + 3
     while index < len(masked) and masked[index].isspace():
         index += 1
-    if masked.startswith("interface", index):
+    if INTERFACE.match(masked, index):
         return None
     if masked[index:index + 1] == "<":
         index = skip_balanced(masked, index, "<", ">")

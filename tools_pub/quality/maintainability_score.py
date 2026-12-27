@@ -314,7 +314,7 @@ def load_config(root):
                        and isinstance(entry["floor"], numbers) and entry["floor"] >= 0
                        for entry in dimensions.values())
             or not positive(config.get("limits"), LIMITS)
-            or not isinstance(config["limits"]["copiedLines"], int)
+            or type(config["limits"]["copiedLines"]) is not int
             or not isinstance(reference, dict) or set(reference) != set(REFERENCES)
             or not all(isinstance(value, int) and value >= 0 for value in reference.values())
             or not all(isinstance(config.get(key), numbers) and config[key] >= 0 for key in ("target", "tolerance"))):

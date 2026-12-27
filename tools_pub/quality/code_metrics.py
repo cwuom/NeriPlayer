@@ -12,8 +12,11 @@ import re
 from function_length import FUN, NON_SPACE, header, match_braces, next_significant, parse, skip_balanced, split_top_level
 
 
-DECISION = re.compile(r'\b(?P<word>if|else|for|while|when|catch|do)\b|(?P<operator>&&|\|\|)|[{};,]|(?<![=!<>])=(?!=)|\breturn\b')
+DECISION = re.compile(r'\b(?P<word>if|else|for|while|when|catch|do)\b|(?P<operator>&&|\|\|)|[{};]')
 ELSE_IF = re.compile(r'\s*if\b')
+CONTINUES = re.compile(r'\s*(?:[.)\]]|\?[.:])')
+# 括号后面紧跟着单词就是另一句了，例如 if (a && b) check(c && d)
+NEXT_STATEMENT = re.compile(r'(?<=\))\s*[A-Za-z_]|->|\breturn\b')
 CLASS = re.compile(r'\bclass\s+(?P<name>[A-Za-z_]\w*)')
 # 纯数据的载体有几个字段就有几个参数，不代表依赖多
 DATA_CARRIER = re.compile(r'\b(?:data|annotation|enum|value)\s+(?:[a-z]+\s+)*$')
@@ -57,8 +60,12 @@ def same_expression(between):
     """Tell whether the text between two logical operators stays inside one expression."""
     depth = 0
     for index, character in enumerate(between):
-        depth += {"(": 1, "[": 1, ")": -1, "]": -1}.get(character, 0)
-        if depth <= 0 and (character == "\n" or between.startswith("->", index)):
+        if character in "([{":
+            depth += 1
+        elif character in ")]}":
+            depth -= 1
+        elif depth <= 0 and (character in ",;" or character == "\n" and not CONTINUES.match(between, index)
+                             or NEXT_STATEMENT.match(between, index)):
             return False
     return True
 
@@ -70,7 +77,7 @@ def complexity(masked, start, end, pairs, skipped=()):
     are free: the `when` itself was counted. A decision only surrounds others when it has braces. Ranges in
     skipped, the named functions inside this one, are left out because they are measured on their own.
     """
-    score, around, last, free_ifs, loop_ends = 0, [], None, set(), set()
+    score, around, last, paused, free_ifs, loop_ends = 0, [], None, [], set(), set()
     for match in DECISION.finditer(masked, start, end):
         position, word = match.start(), match["word"]
         if any(first <= position < last for first, last in skipped):
@@ -81,7 +88,10 @@ def complexity(masked, start, end, pairs, skipped=()):
             score += not (last and last[0] == match[0] and same_expression(masked[last.end():position].strip()))
             last = match
             continue
-        last = None
+        if match[0] == "{":
+            paused.append(last)
+        # 夹在中间的 lambda 不打断外面这一串
+        last = paused.pop() if match[0] == "}" and paused else None
         if word is None or position in loop_ends:
             continue
         if word == "else":

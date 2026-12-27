@@ -16,7 +16,7 @@
     },
     "complexity": {
       "weight": 20,
-      "floor": 89.16
+      "floor": 89.18
     },
     "coupling": {
       "weight": 25,

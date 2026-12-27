@@ -84,6 +84,13 @@ class ComplexityTest(unittest.TestCase):
         self.assertEqual(2, complexity("run(a && b, c && d)\n"))
         self.assertEqual(1, complexity("return a &&\n    b(\n        1\n    )\n    && c\n"))
 
+    def test_a_call_inside_a_run_does_not_split_it(self):
+        self.assertEqual(1, complexity("return a && same(b, name = c) && list.any { it == d } && e\n"))
+        self.assertEqual(1, complexity("return a && b\n    .isEmpty() && c\n"))
+        self.assertEqual(3, complexity("if (a && b) check(c && d)\n"))
+        self.assertEqual(4, complexity("return if (a && b) c else run { d && e }\n"))
+        self.assertEqual(4, complexity("if (a && b) { run() }\nif (c && d) run()\n"))
+
     def test_logical_operators_of_separate_expressions_cost_one_each(self):
         self.assertEqual(3, complexity("check(a || b)\ncheck(c || d)\ncheck(e || f)\n"))
         self.assertEqual(3, complexity("return when (kind) {\n    1 -> a || b\n    else -> c || d\n}\n"))
@@ -123,6 +130,9 @@ class ParameterTest(unittest.TestCase):
 
     def test_a_comparison_in_a_default_value_does_not_hide_the_parameters_after_it(self):
         self.assertEqual({"show": 4}, parameters("fun show(a: Int, b: Boolean = a > 0, c: Boolean = a < 0, d: List<Int>) = Unit\n"))
+
+    def test_a_comparison_without_spaces_hides_nothing_either(self):
+        self.assertEqual({"f": 3}, parameters("fun f(a: Boolean = b<0, c: Boolean = d<=1, e: Map<Int, List<Int>>) = 0\n"))
 
     def test_functions_without_a_body_and_secondary_constructors_count(self):
         self.assertEqual({"find": 3, "Store": 1, "constructor": 2}, parameters('''\
