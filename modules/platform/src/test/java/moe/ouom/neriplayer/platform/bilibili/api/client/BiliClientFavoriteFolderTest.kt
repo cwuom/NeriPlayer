@@ -79,6 +79,29 @@ class BiliClientFavoriteFolderTest {
     }
 
     @Test
+    fun `created folders ignore refused page data and only risk control stops later batches`() = biliClientTest(
+        route = { request ->
+            when (request.url.encodedPath) {
+                CREATED_LIST_ALL_PATH -> json("""{"code":0,"data":{"count":80,"list":[$FULL_FOLDER]}}""")
+                CREATED_LIST_PATH -> {
+                    val page = request.url.queryParameter("pn")
+                    val refusal = if (request.url.queryParameter("up_mid") == "42") -412 else -403
+                    val code = if (page == "2") refusal else 0
+                    json("""{"code":$code,"data":{"list":[{"id":$page,"title":"page $page"}]}}""")
+                }
+                else -> null
+            }
+        }
+    ) { http, client ->
+        for ((mid, lastPage) in listOf(42L to 3, 43L to 4)) {
+            val folders = client.getUserCreatedFavFolders(mid)
+            val pages = http.requestsTo(CREATED_LIST_PATH).filter { it.url.queryParameter("up_mid") == mid.toString() }
+            assertEquals((1..lastPage).toList(), pages.map { checkNotNull(it.url.queryParameter("pn")).toInt() }.sorted())
+            assertEquals(listOf(1001L) + ((1L..lastPage.toLong()).toList() - 2L), folders.map { it.mediaId })
+        }
+    }
+
+    @Test
     fun `collected folders page until the reported count and map collections`() = biliClientTest(
         route = { request ->
             if (request.url.encodedPath != COLLECTED_LIST_PATH) {

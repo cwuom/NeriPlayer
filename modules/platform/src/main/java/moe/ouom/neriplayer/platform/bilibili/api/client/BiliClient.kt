@@ -647,23 +647,17 @@ class BiliClient(
 
     /** 获取指定用户创建的所有收藏夹 (公开 + 登录可见私密) */
     suspend fun getUserCreatedFavFolders(upMid: Long): List<FavFolder> =
+        getUserCreatedFavFoldersResult(upMid).items
+
+    internal suspend fun getUserCreatedFavFoldersResult(upMid: Long): BiliPagedItems<FavFolder> =
         withContext(Dispatchers.IO) {
             val listAll = fetchCreatedFavFoldersListAll(upMid)
             if (listAll.count <= listAll.folders.size) {
-                return@withContext listAll.folders
+                return@withContext BiliPagedItems(listAll.folders)
             }
 
-            val paged = runCatching { fetchCreatedFavFoldersByPage(upMid, listAll.count) }
-                .onFailure { error ->
-                    NPLogger.w(
-                        TAG,
-                        "Paged created fav folder fallback failed, use list-all result: mid=$upMid",
-                        error
-                    )
-                }
-                .getOrDefault(emptyList())
-
-            mergeFavFolders(listAll.folders, paged)
+            val paged = fetchCreatedFavFoldersByPage(upMid, listAll.count)
+            paged.copy(items = mergeFavFolders(listAll.folders, paged.items))
         }
 
     /**
@@ -979,7 +973,7 @@ class BiliClient(
     private suspend fun fetchCreatedFavFoldersByPage(
         upMid: Long,
         expectedCount: Int
-    ): List<FavFolder> {
+    ): BiliPagedItems<FavFolder> {
         val totalPages = max(1, (expectedCount + FAV_FOLDER_PAGE_SIZE - 1) / FAV_FOLDER_PAGE_SIZE)
         return fetchPagesInChunks(1..totalPages) { page ->
             val jo = getJson(
@@ -991,8 +985,8 @@ class BiliClient(
                     "web_location" to "333.1387"
                 )
             )
-            parseFavFolderListResult(jo.optJSONObject("data") ?: JSONObject()).folders
-        }.items
+            parseFavFolderListResult(jo.requireSuccessfulData("created folders")).folders
+        }
     }
 
     private suspend fun fetchCollectedFavFoldersByPage(upMid: Long, requireAll: Boolean): List<FavFolder> {

@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Response
@@ -32,6 +33,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mockConstruction
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -53,12 +56,46 @@ class YouTubeEjsWebViewFallbackSolverTest {
     }
 
     @Test
+    fun `without a WebView provider neither fallback warmup nor solving downloads a script`() = runTest {
+        val requests = ScriptRequests()
+        try {
+            ShadowWebView.setCurrentWebViewPackage(null)
+            requests.release.countDown()
+            assertFalse(requests.solver.warmPlayerScriptAsync(PLAYER_JS_URL))
+            assertEquals(0, requests.gets.get())
+            val result = requests.solver.solveDetailedAsync(PLAYER_JS_URL, "sig")
+            assertEquals(YouTubeJsChallengeSolveStatus.SCRIPT_EVALUATION_FAILED, result.status)
+            assertEquals(0, requests.gets.get())
+        } finally {
+            requests.close()
+        }
+    }
+
+    @Test
+    fun `cancelling the only script loader cancels its call and permits a fresh GET`() = runTest {
+        val url = PLAYER_JS_URL.replace("/test/", "/cancel/")
+        val requests = ScriptRequests(url)
+        val owner = async { requests.solver.warmPlayerScriptAsync(url) }
+        try {
+            val call = requests.entered.await()
+            owner.cancelAndJoin()
+            assertTrue(call.isCanceled())
+            assertEquals(1, requests.gets.get())
+            val result = requests.solver.solveDetailedAsync(url, "sig")
+            assertEquals(2, requests.gets.get())
+            assertEquals("WebView reached", result.cause?.message)
+        } finally {
+            requests.close()
+        }
+    }
+
+    @Test
     fun `warmup and solving share one GET across cancellation while another version loads`() = runTest {
         val requests = ScriptRequests()
         val solver = requests.solver
         val warmup = async { solver.warmPlayerScriptAsync(PLAYER_JS_URL) }
         try {
-            requests.entered.await()
+            val call = requests.entered.await()
             withContext(Dispatchers.IO) {
                 // 在同一个 IO 调度器上直接执行到挂起点，确保等待方已进入脚本读取
                 val cancelled = async(start = CoroutineStart.UNDISPATCHED) { solver.solveDetailedAsync(PLAYER_JS_URL, "sig") }
@@ -69,15 +106,18 @@ class YouTubeEjsWebViewFallbackSolverTest {
                 val other = solver.solveDetailedAsync(PLAYER_JS_URL.replace("/test/", "/other/"), "sig")
                 assertEquals(YouTubeJsChallengeSolveStatus.SCRIPT_EVALUATION_FAILED, other.status)
                 assertEquals(1, requests.otherGets.get())
-                warmup.cancel()
+                warmup.cancelAndJoin()
+                assertFalse(call.isCanceled())
                 requests.release.countDown()
-                assertEquals(YouTubeJsChallengeSolveStatus.SCRIPT_EVALUATION_FAILED, waiter.await().status)
+                val result = waiter.await()
+                assertEquals(YouTubeJsChallengeSolveStatus.SCRIPT_EVALUATION_FAILED, result.status)
+                assertEquals("WebView reached", result.cause?.message)
             }
             warmup.join()
             assertTrue(warmup.isCancelled)
             assertEquals(1, requests.gets.get())
         } finally {
-            requests.release.countDown()
+            requests.close()
         }
     }
 
@@ -102,12 +142,12 @@ class YouTubeEjsWebViewFallbackSolverTest {
             assertEquals(3, requests.gets.get())
             assertTrue(YouTubePlayerScriptStore(RuntimeEnvironment.getApplication()).read(url) != null)
         } finally {
-            requests.release.countDown()
+            requests.close()
         }
     }
 
     private class ScriptRequests(url: String = PLAYER_JS_URL, failures: Int = 0) {
-        val entered = CompletableDeferred<Unit>()
+        val entered = CompletableDeferred<Call>()
         val release = CountDownLatch(1)
         val gets = AtomicInteger()
         val otherGets = AtomicInteger()
@@ -116,7 +156,7 @@ class YouTubeEjsWebViewFallbackSolverTest {
             val sameVersion = request.url.toString() == url
             val attempt = (if (sameVersion) gets else otherGets).incrementAndGet()
             if (sameVersion && attempt == 1) {
-                entered.complete(Unit)
+                entered.complete(chain.call())
                 check(release.await(5, TimeUnit.SECONDS))
             }
             val code = if (attempt <= failures) 503 else 200
@@ -124,9 +164,19 @@ class YouTubeEjsWebViewFallbackSolverTest {
                 .body("var player = {};".padEnd(PLAYER_SCRIPT_MIN_LENGTH).toResponseBody()).build()
         }.build()
         val solver = YouTubeEjsChallengeSolver(RuntimeEnvironment.getApplication(), http)
+        private val views = mockConstruction(WebView::class.java) { view, _ ->
+            `when`(view.settings).thenThrow(IllegalStateException("WebView reached"))
+        }
 
         init {
-            ShadowWebView.setCurrentWebViewPackage(null)
+            ShadowWebView.setCurrentWebViewPackage(PackageInfo().apply { setLongVersionCode(5111_000_00L) })
+        }
+
+        fun close() {
+            release.countDown()
+            views.close()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
         }
     }
 

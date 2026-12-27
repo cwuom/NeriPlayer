@@ -217,12 +217,8 @@ class NeteaseCollectionDetailViewModel internal constructor(
             radarCacheContext = preparePlaylistRequest(playlist.id)
             if (!isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) return
             val (raw, radarHeader) = coroutineScope {
-                val detailRequest = async {
-                    client.getPlaylistDetailCancellable(playlist.id)
-                }
-                val radarHeaderRequest = async {
-                    loadRadarPlaylistHeader(playlist)
-                }
+                val detailRequest = async { client.getPlaylistDetailCancellable(playlist.id) }
+                val radarHeaderRequest = async { loadRadarPlaylistHeader(playlist) }
                 detailRequest.await() to radarHeaderRequest.await()
             }
             if (!isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) return
@@ -233,7 +229,11 @@ class NeteaseCollectionDetailViewModel internal constructor(
             }
             NPLogger.d(TAG_PD, "NetEase playlist detail received: playlistId=${playlist.id}, length=${raw.length}, head=${raw.take(200)}")
 
-            val parsed = parseNeteasePlaylistDetailResponse(raw, responseErrors)
+            // 首次详情就可能包含整张歌单的曲目和编号
+            val parsed = withContext(Dispatchers.Default) {
+                parseNeteasePlaylistDetailResponse(raw, responseErrors)
+            }
+            if (!isCurrentPlaylistLoad(playlist, loadGeneration, radarCacheContext)) return
             val displayHeader = resolveNeteasePlaylistDisplayHeader(
                 playlist = playlist,
                 detailHeader = parsed.header,
@@ -413,9 +413,9 @@ class NeteaseCollectionDetailViewModel internal constructor(
         if (!isNeteaseRadarPlaylist(playlist.id)) return null
         return try {
             val raw = client.getRadarPlaylistMetadataCancellable(playlist.id)
-            parseNeteasePlaylistDetailSummaryOrNull(raw)?.takeIf { header ->
-                header.id == playlist.id
-            }
+            withContext(Dispatchers.Default) {
+                parseNeteasePlaylistDetailSummaryOrNull(raw)
+            }?.takeIf { header -> header.id == playlist.id }
         } catch (error: CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -607,11 +607,13 @@ class NeteaseCollectionDetailViewModel internal constructor(
                 if (!isCurrentCollectionLoad(albumId, loadGeneration)) return@launch
                 NPLogger.d(TAG_PD, "NetEase album detail received: albumId=$albumId, length=${raw.length}, head=${raw.take(200)}")
 
-                val (header, tracks) = parseNeteaseAlbumDetailResponse(
-                    raw = raw,
-                    coverFallback = album.picUrl,
-                    errors = responseErrors
-                )
+                val (header, tracks) = withContext(Dispatchers.Default) {
+                    parseNeteaseAlbumDetailResponse(
+                        raw = raw,
+                        coverFallback = album.picUrl,
+                        errors = responseErrors
+                    )
+                }
                 if (!isCurrentCollectionLoad(albumId, loadGeneration)) return@launch
 
                 uiState.value = NeteaseCollectionDetailUiState(

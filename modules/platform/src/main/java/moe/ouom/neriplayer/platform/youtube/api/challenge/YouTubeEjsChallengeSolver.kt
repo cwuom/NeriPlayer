@@ -37,18 +37,22 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.network.http.awaitResponse
 import moe.ouom.neriplayer.platform.youtube.api.transport.YOUTUBE_TEXT_RESPONSE_MAX_BYTES
 import moe.ouom.neriplayer.platform.youtube.api.transport.readTextWithLimit
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -467,7 +471,7 @@ class YouTubeEjsChallengeSolver(
     private val playerScriptCacheLock = Any()
     private val challengeCacheLock = Any()
     private val playerScriptCache = linkedMapOf<String, String>()
-    private val pendingScripts = mutableMapOf<String, CompletableDeferred<Result<String>>>()
+    private val pendingScripts = mutableMapOf<String, PendingScript>()
     private val playerScriptStore = runCatching { YouTubePlayerScriptStore(appContext) }.getOrNull()
     private val webViewFallbackSolver by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         YouTubeEjsWebViewFallbackSolver(appContext)
@@ -784,7 +788,6 @@ class YouTubeEjsChallengeSolver(
                     runCatching {
                         solverLock.withTicket {
                             val sandbox = runInterruptible { warmupSandbox() } ?: return@withTicket false
-                            // 下载也可能供 WebView 使用，只有沙箱自己的操作随分支取消而中断
                             val script = awaitPlayerScript(resolvedPlayerJsUrl)
                             runInterruptible { warmPlayerSession(sandbox, resolvedPlayerJsUrl, script) }
                         }
@@ -923,9 +926,13 @@ class YouTubeEjsChallengeSolver(
         }
     }
 
+    private suspend fun webViewPlayerScript(playerJsUrl: String): String? = withContext(Dispatchers.IO) {
+        if (webViewFallbackSolver.isAvailable()) awaitPlayerScript(playerJsUrl) else null
+    }
+
     private suspend fun warmWebViewFallbackPlayerSession(playerJsUrl: String): Boolean {
         val playerScript = try {
-            withContext(Dispatchers.IO) { awaitPlayerScript(playerJsUrl) }
+            webViewPlayerScript(playerJsUrl) ?: return false
         } catch (error: Throwable) {
             propagateYouTubeJsChallengeCancellation(error)
             NPLogger.w(TAG, "Warm EJS WebView player script failed", error)
@@ -1010,7 +1017,10 @@ class YouTubeEjsChallengeSolver(
         throttlingParameter: String?
     ): YouTubeJsChallengeSolveResult {
         val playerScript = try {
-            withContext(Dispatchers.IO) { awaitPlayerScript(playerJsUrl) }
+            webViewPlayerScript(playerJsUrl) ?: return YouTubeJsChallengeSolveResult(
+                status = YouTubeJsChallengeSolveStatus.SCRIPT_EVALUATION_FAILED,
+                detail = "local WebView EJS fallback failed"
+            )
         } catch (error: Throwable) {
             propagateYouTubeJsChallengeCancellation(error)
             return YouTubeJsChallengeSolveResult(
@@ -1041,7 +1051,8 @@ class YouTubeEjsChallengeSolver(
         return result.also { NPLogger.d(TAG, "WebView EJS fallback finished: ${it.summary()}") }
     }
 
-    // 同步入口只在已有调用线程上等，加载方直接读盘和请求，不向同一线程池另派任务
+    private class PendingScript(val result: Deferred<Result<String>>, var readers: Int = 0)
+
     private fun getPlayerScript(playerJsUrl: String): String =
         loadPlayerScript(playerJsUrl) { pending -> runBlocking { pending.await() } }
 
@@ -1050,7 +1061,7 @@ class YouTubeEjsChallengeSolver(
 
     private inline fun loadPlayerScript(
         playerJsUrl: String,
-        await: (CompletableDeferred<Result<String>>) -> Result<String>
+        await: (Deferred<Result<String>>) -> Result<String>
     ): String {
         var retried = false
         while (true) {
@@ -1062,23 +1073,35 @@ class YouTubeEjsChallengeSolver(
                 }
                 pendingScripts.getOrPut(playerJsUrl) {
                     owner = true
-                    CompletableDeferred()
-                }
+                    // 下载由所有等待者共同持有，不能跟着最先到达的预热分支一起取消
+                    PendingScript(CoroutineScope(Dispatchers.IO).async(start = CoroutineStart.LAZY) {
+                        runCatching { readPlayerScript(playerJsUrl) }
+                    })
+                }.also { it.readers++ }
             }
-            if (owner) {
-                val result = runCatching { readPlayerScript(playerJsUrl) }
-                // 先移除再唤醒，等待方才不会重试同一次失败
-                synchronized(playerScriptCacheLock) { pendingScripts.remove(playerJsUrl) }
-                pending.complete(result)
-                return result.getOrThrow()
+            val result = try {
+                await(pending.result)
+            } finally {
+                releasePlayerScript(playerJsUrl, pending)
             }
-            val result = await(pending)
-            if (result.isSuccess || retried) return result.getOrThrow()
+            if (owner || result.isSuccess || retried) return result.getOrThrow()
             retried = true
         }
     }
 
-    private fun readPlayerScript(playerJsUrl: String): String {
+    private fun releasePlayerScript(playerJsUrl: String, pending: PendingScript) {
+        val lastReader = synchronized(playerScriptCacheLock) {
+            pending.readers--
+            // 失败后的重试可能已经登记了同一地址的新请求
+            if ((pending.readers == 0 || pending.result.isCompleted) && pendingScripts[playerJsUrl] === pending) {
+                pendingScripts.remove(playerJsUrl)
+            }
+            pending.readers == 0
+        }
+        if (lastReader) pending.result.cancel()
+    }
+
+    private suspend fun readPlayerScript(playerJsUrl: String): String {
         // 存档读取与网络请求都放在锁外, 不阻塞 sig/n 的缓存命中
         playerScriptStore?.read(playerJsUrl)?.let { persisted ->
             synchronized(playerScriptCacheLock) {
@@ -1090,7 +1113,8 @@ class YouTubeEjsChallengeSolver(
             .url(playerJsUrl)
             .header("User-Agent", "Mozilla/5.0")
             .build()
-        val script = okHttpClient.newCall(request).execute().use { response ->
+        currentCoroutineContext().ensureActive()
+        val script = okHttpClient.newCall(request).awaitResponse { response ->
             if (!response.isSuccessful) {
                 throw IOException("Failed to fetch player JS: ${response.code}")
             }

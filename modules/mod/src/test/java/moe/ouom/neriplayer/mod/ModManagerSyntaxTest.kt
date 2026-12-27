@@ -14,7 +14,6 @@ import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
 import moe.ouom.neriplayer.mod.sandbox.Sandbox
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Rule
 import org.junit.Test
@@ -27,11 +26,11 @@ class ModManagerSyntaxTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun syntaxCheckSendsTheWholePackageOnceOffTheCallerThread() = runTest {
-        val caller = Thread.currentThread()
-        val starts = mutableListOf<Pair<Thread, IsolateBoot>>()
+        val caller = ThreadLocal<Boolean>().apply { set(true) }
+        val starts = mutableListOf<Pair<Boolean?, IsolateBoot>>()
         val sandbox = object : Sandbox {
             override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
-                starts += Thread.currentThread() to boot
+                starts += caller.get() to boot
                 inbox.message("checked", null)
             }
 
@@ -57,8 +56,9 @@ class ModManagerSyntaxTest {
         } finally {
             Dispatchers.resetMain()
         }
-        val (thread, boot) = starts.single()
-        assertNotSame(caller, thread)
+        val (onCallerThread, boot) = starts.single()
+        assertEquals(true, caller.get())
+        assertNull(onCallerThread)
         assertEquals(files, boot.files)
     }
 }

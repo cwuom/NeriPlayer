@@ -128,6 +128,9 @@ internal class YouTubeEjsWebViewFallbackSolver(
         .build()
     private var session: Session? = null
 
+    // 旧版 WebView 也能回退，系统组件可能在两次尝试之间装好
+    fun isAvailable(): Boolean = runCatching { hasWebViewProvider() }.getOrDefault(false)
+
     suspend fun warm(playerJsUrl: String, playerScript: String): Boolean = sessionLock.withLock {
         obtainSession(playerJsUrl, playerScript) != null
     }
@@ -184,8 +187,7 @@ internal class YouTubeEjsWebViewFallbackSolver(
     }
 
     private suspend fun obtainSession(playerJsUrl: String, playerScript: String): Session? {
-        // 旧版 WebView 也能回退，系统组件可能在两次尝试之间装好
-        if (!runCatching { hasWebViewProvider() }.getOrDefault(false)) return null
+        if (!isAvailable()) return null
         session?.takeIf { it.playerJsUrl == playerJsUrl && !it.rendererDead.get() }?.let {
             return it
         }

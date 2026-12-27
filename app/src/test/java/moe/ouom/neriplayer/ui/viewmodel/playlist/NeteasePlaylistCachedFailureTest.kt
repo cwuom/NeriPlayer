@@ -33,6 +33,8 @@ import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
+import moe.ouom.neriplayer.ui.viewmodel.tab.NETEASE_FAN_RADAR_PLAYLIST_ID
+import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -44,6 +46,7 @@ import org.junit.runner.RunWith
 import org.mockito.Answers
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockConstruction
 import org.mockito.Mockito.never
 import org.mockito.Mockito.times
 import org.mockito.Mockito.verify
@@ -86,6 +89,41 @@ class NeteasePlaylistCachedFailureTest {
             }
         } finally {
             Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `playlist radar and album details parse off main and publish the original track order`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val radarId = NETEASE_FAN_RADAR_PLAYLIST_ID
+        val songs = """[{"id":9,"name":"First"},{"id":3,"name":"Second"}]"""
+        `when`(client.getPlaylistDetailCancellable(radarId)).thenReturn(
+            """{"code":200,"playlist":{"id":$radarId,"name":"Detail","tracks":$songs}}"""
+        )
+        `when`(client.getRadarPlaylistMetadataCancellable(radarId)).thenReturn(
+            """{"code":200,"playlist":{"id":$radarId,"name":"Fresh radar"}}"""
+        )
+        `when`(client.getAlbumDetail(41L)).thenReturn(
+            """{"code":200,"album":{"id":41,"name":"Fresh album"},"songs":$songs}"""
+        )
+        val vm = NeteaseCollectionDetailViewModel(application, client, cookieRepo, cacheRepo, playlistChanges)
+        try {
+            // 构造拦截只作用于测试主线程，后台仍用真实的 JSON 解析器
+            mockConstruction(JSONObject::class.java).use { mainJson ->
+                vm.startPlaylist(playlist().copy(id = radarId))
+                val radar = vm.uiState.first { !it.loading }
+                assertEquals(0, mainJson.constructed().size)
+                assertEquals("Fresh radar", radar.header?.name)
+                assertEquals(listOf(9L, 3L), radar.tracks.map { it.id })
+
+                vm.startAlbum(AlbumSummary(41L, "Album", "", 2))
+                val album = vm.uiState.first { !it.loading }
+                assertEquals(0, mainJson.constructed().size)
+                assertEquals("Fresh album", album.header?.name)
+                assertEquals(listOf(9L, 3L), album.tracks.map { it.id })
+            }
+        } finally {
+            vm.viewModelScope.coroutineContext[Job]?.cancelAndJoin()
         }
     }
 
