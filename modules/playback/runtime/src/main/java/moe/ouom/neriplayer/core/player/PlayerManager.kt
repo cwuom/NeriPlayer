@@ -186,7 +186,7 @@ object PlayerManager {
     const val NETEASE_SOURCE_TAG = moe.ouom.neriplayer.data.model.SongSourceTags.NETEASE
 
     internal val engine = PlayerEngineHandles(mediaCacheMigrationScope = { ioScope })
-    internal val initialized: Boolean get() = engine.initialized
+    val initialized: Boolean get() = engine.initialized
     internal val initializationInProgress: Boolean get() = engine.initializationInProgress
     internal val application: Application get() = engine.application
     internal val player: ExoPlayer get() = engine.player

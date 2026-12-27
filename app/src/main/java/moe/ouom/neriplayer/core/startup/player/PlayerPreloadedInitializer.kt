@@ -37,12 +37,15 @@ internal class PlayerPreloadedInitializer(
                 startupPlaybackPreferences = preferences,
                 restorationPreload = restoredState
             )
-        }
+        },
+    private val playerReady: () -> Boolean = { PlayerManager.initialized }
 ) {
     suspend fun initialize(beforeInitialize: suspend () -> Unit = {}): PlaybackPreferenceSnapshot {
         val startedAt = SystemClock.elapsedRealtime()
         val preferences = withContext(ioDispatcher) { readPreferences(app) }
-        val restoredState = withContext(ioDispatcher) { preloadState(app, preferences) }
+        // 已经在跑的播放器用不上整张队列的快照；万一这期间被释放，由初始化自己去读
+        val restoredState = if (playerReady()) RestoredPlayerStatePreload.NeedsFallback
+        else withContext(ioDispatcher) { preloadState(app, preferences) }
         val preloadedAt = SystemClock.elapsedRealtime()
         beforeInitialize()
         initializePlayer(app, preferences, restoredState)

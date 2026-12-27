@@ -31,6 +31,7 @@ class PlayerPreloadedInitializerTest {
         var initializedWith: Triple<Application, PlaybackPreferenceSnapshot, RestoredPlayerStatePreload>? = null
         val initializer = PlayerPreloadedInitializer(
             app = app,
+            playerReady = { false },
             ioDispatcher = ioDispatcher,
             readPreferences = { application ->
                 assertSame(app, application)
@@ -68,6 +69,7 @@ class PlayerPreloadedInitializerTest {
         var initCalls = 0
         val initializer = PlayerPreloadedInitializer(
             app = app,
+            playerReady = { false },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             readPreferences = { PlaybackPreferenceSnapshot() },
             preloadState = { _, _ -> completedEmpty },
@@ -89,6 +91,7 @@ class PlayerPreloadedInitializerTest {
         var initializedState: RestoredPlayerStatePreload? = null
         val initializer = PlayerPreloadedInitializer(
             app = app,
+            playerReady = { false },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             readPreferences = { PlaybackPreferenceSnapshot() },
             preloadState = { _, _ -> RestoredPlayerStatePreload.NeedsFallback },
@@ -101,12 +104,36 @@ class PlayerPreloadedInitializerTest {
     }
 
     @Test
+    fun `a running player is not asked to read its queue again`() = runTest {
+        val app = mock(Application::class.java)
+        var preloads = 0
+        var initializedState: RestoredPlayerStatePreload? = null
+        val initializer = PlayerPreloadedInitializer(
+            app = app,
+            playerReady = { true },
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            readPreferences = { PlaybackPreferenceSnapshot() },
+            preloadState = { _, _ ->
+                preloads += 1
+                RestoredPlayerStatePreload.Completed(null)
+            },
+            initializePlayer = { _, _, restoredState -> initializedState = restoredState }
+        )
+
+        initializer.initialize()
+
+        assertEquals(0, preloads)
+        assertSame(RestoredPlayerStatePreload.NeedsFallback, initializedState)
+    }
+
+    @Test
     fun `cancelled preload does not advance to the ui frame or initialize runtime`() = runTest {
         val app = mock(Application::class.java)
         val cancellation = CancellationException("cancel fixture")
         val events = mutableListOf<String>()
         val initializer = PlayerPreloadedInitializer(
             app = app,
+            playerReady = { false },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             readPreferences = { PlaybackPreferenceSnapshot() },
             preloadState = { _, _ -> throw cancellation },
