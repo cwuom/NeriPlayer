@@ -5,6 +5,10 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.ltw.playback.ListenTogetherPlayerStateApplier
+import moe.ouom.neriplayer.data.ltw.session.connection.ListenTogetherSocketHealthOwner
+import moe.ouom.neriplayer.data.ltw.session.connection.ListenTogetherSocketHealthPort
+import moe.ouom.neriplayer.data.ltw.testing.testApplierConfig
 import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherConnectionState
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
@@ -17,9 +21,50 @@ import moe.ouom.neriplayer.data.ltw.testing.testRoom
 import moe.ouom.neriplayer.data.ltw.testing.testSong
 import moe.ouom.neriplayer.data.ltw.testing.testTrack
 import org.junit.Test
+import org.mockito.Mockito.mock
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListenTogetherListenerWatchdogOwnerTest {
+    @Test
+    fun `watchdog ignores wall clock jumps across a repeat but seeks for real drift`() = runTest {
+        for (jump in listOf(10_000L, -10_000L)) {
+            val start = testScheduler.currentTime
+            val elapsed = { 1_000L + testScheduler.currentTime - start }
+            var wall = 100_000L
+            val clock = ListenTogetherSocketHealthOwner(this, mock(ListenTogetherSocketHealthPort::class.java), elapsed) { wall }
+            clock.onPong(99_950L, 900L)
+            val player = FakeListenTogetherPlaybackHost().apply {
+                currentSongFlow.value = testSong()
+                currentQueueFlow.value = listOf(testSong())
+                playerPlaybackStateFlow.value = Player.STATE_READY
+                isPlayingFlow.value = true
+            }
+            val playing = testRoom(playing = true, position = 176_000L)
+            val port = FakePort().apply {
+                room = playing.copy(playback = playing.playback.copy(baseTimestampMs = 100_000L, repeatMode = 1))
+                serverNow = clock::serverNowMs
+                applier = ListenTogetherPlayerStateApplier(player, TestSongMapper, testApplierConfig,
+                    { room }, { false }, serverNow, elapsed)
+            }
+            val owner = ListenTogetherListenerWatchdogOwner(this, player, TestSongMapper, port, 600L, elapsed)
+            owner.start()
+            wall += 8_000L + jump
+            player.playbackPositionFlow.value = 4_000L
+            advanceTimeBy(8_000L)
+            runCurrent()
+            assertTrue(port.appliedCauses.isEmpty())
+            assertTrue(player.calls.none { it.startsWith("seek:") })
+
+            wall += 8_000L
+            player.playbackPositionFlow.value = 8_000L
+            advanceTimeBy(8_000L)
+            runCurrent()
+            assertEquals(listOf("WATCHDOG"), port.appliedCauses)
+            assertEquals(listOf("seek:12000"), player.calls.filter { it.startsWith("seek:") })
+            owner.stop()
+        }
+    }
+
     @Test
     fun `watchdog repairs silent listener at most once per cooldown`() = runTest {
         val port = FakePort()
@@ -176,6 +221,8 @@ class ListenTogetherListenerWatchdogOwnerTest {
             connectionState = ListenTogetherConnectionState.CONNECTED
         )
         var room: ListenTogetherRoomState? = null
+        var serverNow: () -> Long = System::currentTimeMillis
+        var applier: ListenTogetherPlayerStateApplier? = null
         var controller = false
         var pendingRepairVersion = -1L
         var lastMessageAtElapsedMs = 0L
@@ -191,7 +238,7 @@ class ListenTogetherListenerWatchdogOwnerTest {
         override fun snapshot(): ListenTogetherListenerWatchdogSnapshot {
             snapshots++
             return ListenTogetherListenerWatchdogSnapshot(
-                sessionState, room, controller, pendingRepairVersion, lastMessageAtElapsedMs, 0L
+                sessionState, room, controller, pendingRepairVersion, lastMessageAtElapsedMs, serverNow()
             )
         }
         override fun isControllerNow(): Boolean = controller
@@ -200,6 +247,7 @@ class ListenTogetherListenerWatchdogOwnerTest {
         }
         override fun applyRoomStateToPlayer(room: ListenTogetherRoomState, cause: String, expectedPositionMs: Long) {
             appliedCauses += cause
+            applier?.apply(room, cause, expectedPositionMs)
         }
         override fun requestControllerLink(room: ListenTogetherRoomState, cause: String, force: Boolean) {
             linkCauses += cause

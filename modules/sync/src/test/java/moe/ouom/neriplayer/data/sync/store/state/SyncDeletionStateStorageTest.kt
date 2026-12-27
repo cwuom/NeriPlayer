@@ -183,6 +183,20 @@ class SyncDeletionStateStorageTest {
     }
 
     @Test
+    fun `replaying a playlist deletion keeps its original time and legacy ids use local time`() {
+        fun delete(at: Long) = store.applyPlaylistSyncMutation(
+            emptyList(), emptyList(), listOf(7, 8), emptyList(), emptySet(), mapOf(7L to at)
+        )
+        val before = System.currentTimeMillis()
+        delete(500L)
+        val first = store.getDeletedPlaylistTimestamps()
+        assertEquals(500L, first.getValue(7L))
+        assertTrue(first.getValue(8L) >= before)
+        delete(600L)
+        assertEquals(first, store.getDeletedPlaylistTimestamps())
+    }
+
+    @Test
     fun `playlist transaction adds clears restores and bumps one durable epoch`() {
         store.addDeletedPlaylistId(99)
         store.setPlaylistSongDeletions(listOf(song(7, 1), song(8, 2)))

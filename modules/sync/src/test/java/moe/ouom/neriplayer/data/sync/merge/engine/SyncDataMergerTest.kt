@@ -297,6 +297,50 @@ class SyncDataMergerTest {
     }
 
     @Test
+    fun `favorite song order settles across three rounds with new and local first peers`() {
+        val old = SyncFavoritePlaylist(id = 1, source = "netease", modifiedAt = 100, trackCount = 2,
+            songs = listOf(song(1), song(2)))
+        val recent = old.copy(modifiedAt = 200, trackCount = 3, songs = listOf(song(3)) + old.songs)
+        for (legacyPeer in listOf(false, true)) {
+            var remote = snapshot().copy(favoritePlaylists = listOf(old))
+            var a = remote.copy(favoritePlaylists = listOf(recent))
+            var b = remote
+            var uploads = 0
+            fun sync(local: SyncData, localFirst: Boolean): SyncData {
+                val merged = merger.merge(local, remote, 100L).mergedData
+                val result = if (localFirst) {
+                    val songs = local.favoritePlaylists.single().songs + remote.favoritePlaylists.single().songs
+                    val favorite = merged.favoritePlaylists.single().copy(songs = songs.distinctBy { it.identity() })
+                    merged.copy(favoritePlaylists = listOf(favorite))
+                } else merged
+                if (SyncDataChangeDetector.hasDataChanged(remote, result)) {
+                    remote = result
+                    uploads++
+                }
+                return result
+            }
+            repeat(3) {
+                a = sync(a, false)
+                b = sync(b, legacyPeer)
+                assertEquals(if (legacyPeer) 2 else 1, uploads)
+            }
+            val expected = if (legacyPeer) listOf(1L, 2L, 3L) else listOf(3L, 1L, 2L)
+            for (data in listOf(a, b, remote)) assertEquals(expected, data.favoritePlaylists.single().songs.map { it.id })
+        }
+    }
+
+    @Test
+    fun `duplicate favorites in one snapshot follow the last tied song order`() {
+        val first = SyncFavoritePlaylist(id = 1, modifiedAt = 20, songs = listOf(song(1), song(2)))
+        val last = first.copy(songs = listOf(song(3), song(1)))
+        val duplicates = snapshot().copy(favoritePlaylists = listOf(first, last))
+        for ((local, remote) in listOf(duplicates to snapshot(), snapshot() to duplicates)) {
+            val merged = merger.merge(local, remote, 100L).mergedData
+            assertEquals(listOf(3L, 1L, 2L), merged.favoritePlaylists.single().songs.map { it.id })
+        }
+    }
+
+    @Test
     fun `favorite playlists merge by platform and retain sort order`() {
         val local = snapshot().copy(favoritePlaylists = listOf(
             SyncFavoritePlaylist(id = 1L, source = "netease", name = "old", modifiedAt = 100L, sortOrder = 2L),

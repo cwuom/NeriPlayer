@@ -28,7 +28,7 @@ internal object SyncFavoritePlaylistMergePolicy {
         }
         if (newer.isDeleted) return newer.copy(songs = emptyList(), trackCount = 0, sortOrder = maxOf(left.sortOrder, right.sortOrder))
         return newer.copy(
-            songs = (left.songs + right.songs).distinctBy { it.identity() },
+            songs = mergeSongs(left, right),
             trackCount = maxOf(left.trackCount, right.trackCount, left.songs.size, right.songs.size),
             sortOrder = effectiveSortOrder(newer, older)
         )
@@ -38,7 +38,7 @@ internal object SyncFavoritePlaylistMergePolicy {
         left: SyncFavoritePlaylist, right: SyncFavoritePlaylist,
         newer: SyncFavoritePlaylist, older: SyncFavoritePlaylist
     ): SyncFavoritePlaylist {
-        val songs = (left.songs + right.songs).distinctBy { it.identity() }
+        val songs = mergeSongs(left, right)
         return newer.copy(
             coverUrl = newer.coverUrl ?: older.coverUrl, songs = songs,
             trackCount = maxOf(left.trackCount, right.trackCount, songs.size),
@@ -46,6 +46,11 @@ internal object SyncFavoritePlaylistMergePolicy {
             sortOrder = effectiveSortOrder(newer, older), isDeleted = false
         )
     }
+
+    private fun mergeSongs(left: SyncFavoritePlaylist, right: SyncFavoritePlaylist) =
+        // 同时修改时跟随远端顺序，避免与本机优先的旧客户端轮流上传
+        (if (left.modifiedAt > right.modifiedAt) left.songs + right.songs else right.songs + left.songs)
+            .distinctBy { it.identity() }
 
     private fun effectiveSortOrder(newer: SyncFavoritePlaylist, older: SyncFavoritePlaylist): Long =
         if (newer.sortOrder > 0L) newer.sortOrder else older.sortOrder

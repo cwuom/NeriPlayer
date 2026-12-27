@@ -32,6 +32,18 @@ class LocalPlaylistSyncMutationDecoderTest {
         assertEquals(LocalPlaylistSyncMutationOutbox(), decodeLocalPlaylistSyncMutationOutbox("{\"mutations\":[]}"))
     }
 
+    @Test fun `playlist deletion times survive outbox replay and old entries need no timestamps`() {
+        val timed = mutation.copy(deletedPlaylistTimestamps = mapOf(11L to 500L))
+        val chain = LocalPlaylistSyncMutationOutbox(listOf(timed))
+        assertEquals(chain, decodeLocalPlaylistSyncMutationOutbox(gson.toJson(chain)))
+        val fields = JsonParser.parseString(gson.toJson(timed)).asJsonObject
+        fields.remove("deletedPlaylistTimestamps")
+        assertEquals(mutation, decodeLocalPlaylistSyncMutation(fields.toString()))
+        for (invalid in listOf("null", "[]", """{"11":1.5}""", """{"11":0}""", """{"bad":10}""")) {
+            assertInvalidField("deletedPlaylistTimestamps", invalid)
+        }
+    }
+
     @Test fun `older single mutation without restoration or token proof remains readable`() {
         val fields = JsonParser.parseString(gson.toJson(mutation)).asJsonObject
         fields.remove("restoredPlaylistIds")
