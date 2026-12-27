@@ -25,13 +25,13 @@ class NeteaseAlbumPlacementTest {
     }
 
     @Test
-    fun `several album artists are kept together and a lone one is the fallback`() {
-        val several = """{"name":"合辑","artists":[{"name":"华语群星"},{"name":"群星"}]}"""
-        val lone = """{"name":"合辑","artist":{"name":"群星"},"artists":[]}"""
-        val nobody = """{"name":"合辑","artist":{"name":null}}"""
-        val found = placements(song(1, """"no":1""", several), song(2, """"no":2""", lone), song(3, """"no":3""", nobody))
+    fun `several album artists are kept together and blank ones are left out`() {
+        val several = """{"name":"合辑","artists":[{"name":"华语群星"},null,{"name":" "},{"name":"群星"}]}"""
+        val blank = """{"name":"合辑","artists":[{"name":null}]}"""
+        val nobody = """{"name":"合辑","artist":{"name":""}}"""
+        val found = placements(song(1, """"no":1""", several), song(2, """"no":2""", blank), song(3, """"no":3""", nobody))
 
-        assertEquals(listOf("华语群星 / 群星", "群星", null), found.values.map { it.albumArtist })
+        assertEquals(listOf("华语群星 / 群星", null, null), found.values.map { it.albumArtist })
     }
 
     @Test
@@ -39,17 +39,17 @@ class NeteaseAlbumPlacementTest {
         val album = """{"name":"A"}"""
         val found = placements(
             song(1, """"no":0,"disc":"Chapter 3"""", album), song(2, """"no":2,"disc":"2/3"""", album),
-            song(3, """"no":3,"disc":null,"cd":"02"""", album), song(4, """"no":4,"disc":""""", album)
+            song(3, """"no":3,"disc":null""", album), song(4, """"no":4,"disc":""""", album)
         )
 
         assertEquals(listOf(null, 2, 3, 4), found.values.map { it.trackNumber })
-        assertEquals(listOf(null, 2, 2, null), found.values.map { it.discNumber })
+        assertEquals(listOf(null, 2, null, null), found.values.map { it.discNumber })
     }
 
     @Test
     fun `unknown songs are missing while a refused request is an error`() {
         assertTrue(placements().isEmpty())
-        assertTrue(placements("""{"id":0,"album":{"name":"A"}}""", """{"id":5}""").isEmpty())
+        assertTrue(placements("""{"id":0,"album":{"name":"A"}}""", """{"id":5}""", "null").isEmpty())
         assertThrows(NeteaseApiException::class.java) { parseNeteaseAlbumPlacements("""{"code":-460}""") }
         assertThrows(JSONException::class.java) { parseNeteaseAlbumPlacements("""{"code":200}""") }
     }

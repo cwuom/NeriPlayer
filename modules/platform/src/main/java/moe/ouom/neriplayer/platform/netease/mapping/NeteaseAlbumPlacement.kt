@@ -31,7 +31,7 @@ fun parseNeteaseAlbumPlacements(raw: String): Map<Long, NeteaseAlbumPlacement> {
     neteaseApiFailureOrNull(root)?.let { throw it }
     return root.getJSONArray("songs").mapObjectsNotNull { song ->
         val songId = song.optLong("id").takeIf { it > 0L } ?: return@mapObjectsNotNull null
-        val album = song.optJSONObject("album") ?: song.optJSONObject("al") ?: return@mapObjectsNotNull null
+        val album = song.optJSONObject("album") ?: return@mapObjectsNotNull null
         songId to NeteaseAlbumPlacement(
             album = album.text("name"),
             albumArtist = albumArtistOf(album),
@@ -41,17 +41,16 @@ fun parseNeteaseAlbumPlacements(raw: String): Map<Long, NeteaseAlbumPlacement> {
     }.toMap()
 }
 
-/** `artist` 里的名字常常是空的，`artists` 才有；署了几位的专辑每首歌写法一致，不会把它拆开 */
+/** 旁边的 `artist` 里名字总是空的，只有 `artists` 能用；署了几位的专辑每首歌写法一致，不会把它拆开 */
 private fun albumArtistOf(album: JSONObject): String? =
     album.optJSONArray("artists").orEmpty()
         .mapObjectsNotNull { artist -> artist.text("name").takeIf(String::isNotEmpty) }
         .joinToString(" / ")
-        .ifEmpty { album.optJSONObject("artist")?.text("name").orEmpty() }
         .takeIf(String::isNotEmpty)
 
 /** 碟号有 `1`、`01` 和 `1/2` 几种写法，也有 `Chapter 3` 这样认不出来的 */
 private fun discNumberOf(song: JSONObject): Int? =
-    song.text("disc").ifEmpty { song.text("cd") }.takeWhile(Char::isDigit).toIntOrNull()?.takeIf { it > 0 }
+    song.text("disc").takeWhile(Char::isDigit).toIntOrNull()?.takeIf { it > 0 }
 
 private fun JSONObject.text(name: String): String = if (isNull(name)) "" else optString(name).trim()
 
