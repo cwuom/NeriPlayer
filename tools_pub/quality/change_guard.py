@@ -17,7 +17,7 @@ import sys
 
 from function_length import mask
 from guard_settings import BUILD_FILES, QUALITY, lost_mutations, mutation_scope, relaxed_build, relaxed_config
-from guard_tests import SIGNS, cases, declared_names, gained, named_tests, pair, skips, words
+from guard_tests import SIGNS, cases, declared_names, gained, named_tests, pair, shared_skips, words
 from guard_workflows import checks_run, lost_checks
 
 
@@ -266,7 +266,7 @@ def tests(repository):
             found.append(Finding("test-weaker", new.path, new.line, f"{new.name} now checks only when a condition holds"))
         if old.throws and not new.throws and new.checks <= old.checks:
             found.append(Finding("test-weaker", new.path, new.line, f"{new.name} no longer expects the exception"))
-    found += lost_names(repository) + now_skipped(repository, pairs, old_cases, new_cases)
+    found += lost_names(repository) + now_skipped(repository, pairs, new_cases)
     for case in added:
         if case.off and case.off not in ("ManualInstrumentedTest", "skipIf", "skipUnless"):
             found.append(Finding("test-off", case.path, case.line, f"@{case.off} {case.name}"))
@@ -286,14 +286,10 @@ def replacement(case, deleted, added):
     return checks and len(subject & known) >= SAME_SUBJECT * len(subject)
 
 
-def now_skipped(repository, pairs, old_cases, new_cases):
-    """Conditions inside a test skip that test; those outside, for example in @Before, skip every test of the file."""
-    def outside(commit, all_cases, path):
-        inside = sum(case.assumptions for case in all_cases if case.path == path)
-        return skips(path, repository.read(commit, path) or "") - inside
-
-    was = {old: outside(repository.base, old_cases, old) for old, _ in repository.changes if old and TESTS.search(old)}
-    now = {new: outside(repository.head, new_cases, new) for _, new in repository.changes if new and TESTS.search(new)}
+def now_skipped(repository, pairs, new_cases):
+    """Conditions of a test or of the helpers it calls skip that test; those of the setup skip every test of the file."""
+    was = {old: shared_skips(old, repository.read(repository.base, old) or "") for old, _ in repository.changes if old and TESTS.search(old)}
+    now = {new: shared_skips(new, repository.read(repository.head, new) or "") for _, new in repository.changes if new and TESTS.search(new)}
     # 没有用例的文件可能是别的测试类的父类，单独比
     files = {new for old, new in repository.changes if old in was and new in now and now[new] > was[old]
              and not any(case.path == new for case in new_cases)}

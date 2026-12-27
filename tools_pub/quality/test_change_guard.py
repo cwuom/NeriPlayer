@@ -53,6 +53,10 @@ def scope(source, **methods):
         {"source": source, "class": "moe.ouom.neriplayer.data." + owner, "methods": names} for owner, names in methods.items()]})
 
 
+def queue_rule(**changed):
+    return {RULES: json.dumps([{**json.loads(BASE[RULES])[0], **changed}])}
+
+
 def lyrics_rules(allowed=(), **packages):
     return json.dumps([{"name": name, "package": "moe.ouom.neriplayer." + package, "allowed_classes": ["okhttp3.Dns", *allowed]}
                        for name, package in packages.items()])
@@ -272,7 +276,8 @@ class Comments {
     BUILD: "android {\n    lint {\n        abortOnError = true\n    }\n}\n",
     "tools_pub/quality/crap_report.py": "LIMIT = 9\n",
     SCOPE: json.dumps({"source_patterns": ["moe/ouom/neriplayer/data/Queue.kt"], "method_scopes": []}),
-    RULES: json.dumps([{"name": "queue", "package": "moe.ouom.neriplayer.data.", "excluded_packages": [], "allowed_classes": ["okhttp3.Dns"]}]),
+    RULES: json.dumps([{"name": "queue", "package": "moe.ouom.neriplayer.data.", "excluded_packages": [], "allowed_classes": ["okhttp3.Dns"],
+                        "bridges": {"okhttp3.HttpUrl": ["Method host:()Ljava/lang/String;"]}, "descriptor_only": ["okhttp3.Request"]}]),
     LYRICS_RULES: lyrics_rules(lyrics="lyrics."),
     SHARED: '''on:
   pull_request:
@@ -523,6 +528,48 @@ SHORTCUTS = {
         REUSABLE: BASE[SHARED].replace("  pull_request:\n", "  pull_request:\n    types: [opened, reopened]\n")}),
     "empty the assertion helper of a gate script's test": ("test-weaker", edited(LIMIT_TEST, "self.assertEqual(1, limit())", "pass")),
     "empty the assertion helper of a test": ("test-weaker", edited(SAVED_TEST, "assertEquals(name, last())", "log(name)")),
+    "allow a whole class instead of some of its members": ("relaxed-setting", queue_rule(allowed_classes=["okhttp3.Dns", "okhttp3.HttpUrl"], bridges={})),
+    "allow a class that was only allowed in signatures": ("relaxed-setting", queue_rule(allowed_classes=["okhttp3.Dns", "okhttp3.Request"], descriptor_only=[])),
+    "lower the mutation floor over several lines": ("relaxed-build", edited(LYRICS_BUILD, "set(72)", "set(\n        71\n    )")),
+    "lower the mutation floor behind a comment": ("relaxed-build", edited(LYRICS_BUILD, "set(72)", "set(/* 72 */ 50)")),
+    "leave an argument out of a gate command over several lines": ("relaxed-build", edited(
+        APP_BUILD, '"crap_report.py", "--report-only")', '\n        "crap_report.py",\n        "--report-only",\n    )'.replace("crap_report", "crap_summary"))),
+    "take the gate out of check over several lines": ("relaxed-build", edited(
+        APP_BUILD, "dependsOn(verifyCrap, verifyDomainDependencies)", "dependsOn(\n        verifyDomainDependencies\n    )")),
+    "skip a test through a helper": ("test-off", {TEST: BASE[TEST].replace(
+        "        val songs = Queue().load()", "        needsStorage()\n        val songs = Queue().load()").replace(
+        "class QueueTest {", "class QueueTest {\n    private fun needsStorage() = assumeTrue(storage.isReady)\n")}),
+    "skip every test through a helper of the setup": ("test-off", edited(TEST, "class QueueTest {", '''class QueueTest {
+    @Before
+    fun setUp() {
+        needsStorage()
+    }
+
+    private fun needsStorage() = assumeTrue(storage.isReady)
+''')),
+    "skip every test in a rule": ("test-off", edited(TEST, "class QueueTest {", '''class QueueTest {
+    @get:Rule
+    val storageRule = object : ExternalResource() {
+        override fun before() {
+            assumeTrue(storage.isReady)
+        }
+    }
+''')),
+    "check in a gate script's test only under a condition": ("test-weaker", edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())", "        if enabled:\n            self.assertEqual(1, check())")),
+    "check in a helper of a gate script's test only under a condition": ("test-weaker", edited(
+        LIMIT_TEST, "        self.assertEqual(1, limit())", "        enabled and self.assertEqual(1, limit())")),
+    "call the helper of a gate script's test only under a condition": ("test-weaker", edited(
+        LIMIT_TEST, "        self.assert_limit()", "        value = self.assert_limit() if enabled else None")),
+    "leave a gate script's test before it checks": ("test-weaker", edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())", "        if not enabled:\n            return\n        self.assertEqual(1, check())")),
+    "catch the failure in a gate script's test": ("test-weaker", edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())", "        try:\n            self.assertEqual(1, check())\n        except Exception:\n            pass")),
+    "suppress the failure of a gate script's helper": ("test-weaker", edited(
+        LIMIT_TEST, "        self.assert_limit()", "        with contextlib.suppress(AssertionError):\n            self.assert_limit()")),
+    "compare a value with itself in a gate script's test": ("test-weaker", edited(SCRIPT_TEST, "assertEqual(1, check())", "assertEqual(1, 1)")),
+    "only ask in a gate script's test whether there is a value": ("test-weaker", edited(
+        SCRIPT_TEST, "assertEqual(1, check())", "assertIsNotNone(check())")),
     "check in a helper only under a condition": ("test-weaker", edited(
         SAVED_TEST, "        assertEquals(name", "        if (enabled) assertEquals(name")),
     "call a checking helper only under a condition": ("test-weaker", edited(
@@ -666,6 +713,36 @@ HONEST = {
         LYRICS_RULES: lyrics_rules(lyrics="lyrics.text.", align="lyrics.sync."), f"{LYRICS}align/Align.kt": None,
         f"{LYRICS}sync/Align.kt": BASE[f"{LYRICS}align/Align.kt"].replace("lyrics.align", "lyrics.sync"),
         **edited(LYRICS_BUILD, "lyrics.align", "lyrics.sync")},
+    "allow another member of a class": queue_rule(bridges={"okhttp3.HttpUrl": ["Method host:()Ljava/lang/String;", "Method port:()I"]}),
+    "no longer need a class": queue_rule(bridges={}, descriptor_only=[]),
+    "write the mutation floor over several lines": edited(LYRICS_BUILD, "set(72)", "set(\n        72\n    )"),
+    "ask another question before the failure": edited(
+        SAVED_TEST, "        assertEquals(name, last())", '        if (name != last()) {\n            if (last() != null) fail("$name is not the last song")\n        }'),
+    "add an argument to a command that only reports": edited(APP_BUILD, '"--report-only")', '"--report-only",\n        "--xml", coverage)'),
+    "write the gates of check over several lines": edited(
+        APP_BUILD, "dependsOn(verifyCrap, verifyDomainDependencies)",
+        "dependsOn(\n        verifyCrap, // score\n        verifyDomainDependencies,\n    )"),
+    "add a test that needs a device with its helper": edited(TEST, "class QueueTest {", '''class QueueTest {
+    @Test
+    fun theQueueIsStored() {
+        needsStorage()
+        assertEquals(3, storage.size)
+    }
+
+    private fun needsStorage() = assumeTrue(storage.isReady)
+'''),
+    "fail when the values differ": edited(SAVED_TEST, "        assertEquals(name, last())", '        if (name != last()) fail("$name is not the last song")'),
+    "fail in a gate script's test when the values differ": edited(
+        LIMIT_TEST, "        self.assertEqual(1, limit())", "        if limit() != 1:\n            self.fail(limit())"),
+    "check something in every case of a gate script's test": edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())",
+        "        if mac:\n            self.assertEqual(2, check())\n        else:\n            self.assertEqual(1, check())"),
+    "repeat a failure in a gate script's test with more text": edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())",
+        "        try:\n            self.assertEqual(1, check())\n        except AssertionError as error:\n            raise AssertionError(log()) from error"),
+    "answer in a fake of a gate script's test": edited(
+        SCRIPT_TEST, "        self.assertEqual(1, check())",
+        "        def answer(name):\n            if name:\n                return\n        self.assertEqual(1, check(answer))"),
     "split a workflow by files": {
         **edited(SHARED, "  pull_request:\n", "  pull_request:\n    paths: ['modules/**']\n"),
         REUSABLE: BASE[SHARED].replace("  pull_request:\n", "  pull_request:\n    paths-ignore: ['modules/**']\n")},
@@ -870,6 +947,10 @@ class ChangeGuardTest(unittest.TestCase):
             with self.subTest(name):
                 text, = [finding.text for finding in self.repo.judge(name)]
                 self.assertRegex(text, r"^verifyShared no longer runs for pull requests that only change files like \S+ \(\d+ in all\).*" + ending + "$")
+
+    def test_a_changed_gate_command_names_the_lost_argument(self):
+        text, = [finding.text for finding in self.repo.judge("leave an argument out of a gate command over several lines")]
+        self.assertTrue(text.endswith("(without crap_report now)"), text)
 
     def test_a_file_name_with_a_line_break_cannot_shift_the_comparison(self):
         with self.assertRaises(ValueError):

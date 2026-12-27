@@ -163,9 +163,9 @@ python3 -B tools_pub/quality/change_guard.py --title "fix: the planned pull requ
 
 | Stopped | Examples |
 | --- | --- |
-| Relaxed limits | Raising a budget or length limit, leaving the CRAP scope (also with only some methods still listed, or without one of several coroutines of the same name), deleting a dependency rule, letting it cover fewer classes or moving it into a subfolder that is never read, allowing a whole library, lowering the score floor |
+| Relaxed limits | Raising a budget or length limit, leaving the CRAP scope (also with only some methods still listed, or without one of several coroutines of the same name), deleting a dependency rule, letting it cover fewer classes, allowing a whole class instead of some of its members or moving it into a subfolder that is never read, allowing a whole library, lowering the score floor |
 | Checks that can no longer fail | `continue-on-error`, `\|\| true`, `-x` tasks, lint baselines, a check dropped from a workflow or for one module, a check moved to a workflow that pull requests do not start, narrower `paths`/`branches`/`types` that leave some pull requests unchecked, fewer classes in mutation testing, a changed threshold or command of a gate |
-| Weakened tests | Deleting, `@Ignore`, `assume` (also in `@Before`), losing more than half of the assertions, only checking "not null" or a range, checking only `if` a condition holds, no longer expecting an exception, no longer waiting for the result, catching the failed assertion, new tests without an assertion; also inside a helper of the same file |
+| Weakened tests | Deleting, `@Ignore`, `assume` (also in `@Before`), losing more than half of the assertions, only checking "not null" or a range, checking only `if` a condition holds, no longer expecting an exception, no longer waiting for the result, catching the failed assertion, new tests without an assertion; also inside a helper of the same file and in the Python tests of the gate scripts |
 | Hidden problems | Suppressed lint findings that crash, also widened from a method to its class, an empty `catch`, production code that asks whether it runs in a test |
 | A gate edited to fit the code | One pull request changes gate scripts and product code |
 | Fixes without a test | The title says `fix` and no test changed |
@@ -179,6 +179,7 @@ What it cannot see:
 
 - An assertion of the same form with an unrelated expected value (listed under "Worth a look")
 - Assertions in a helper of another file that became weaker there
+- Another condition around `if (a != b) fail(…)`
 - Complex logic moved to a new file outside the CRAP scope
 - A check that is still there but runs less often because of another new `if` (only conditions that exclude pull requests by `event_name` are recognized)
 - Relaxing and using it in two pull requests; the one that relaxes still turns red

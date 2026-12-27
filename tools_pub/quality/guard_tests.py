@@ -21,6 +21,8 @@ CHECK = re.compile(
 WAIT = re.compile(r'\b(?:await\w*|waitUntil\w*|waitFor\w*|withTimeout|throwOnFailure|receive)\s*(?:<[^>()]*>)?\s*[({]')
 EXPECTED = re.compile(r'\bexpected\s*=')
 ASSUME = re.compile(r'\bassume(?:True|False|NoException|NotNull|That)\s*\(')
+# 测试框架自己会调用的函数
+SET_UP = re.compile(r'@Before\w*|\boverride\s+(?:\w+\s+)*$')
 ALWAYS_TRUE = re.compile(r'\bassert(?:True\s*\(\s*true|False\s*\(\s*false|Null\s*\(\s*null|Equals\s*\(\s*(\w+)\s*,\s*\1)\s*\)')
 # 只说明“有东西”“不等于某个值”或“在某个范围里”的断言，比写明期望值的断言宽得多
 LOOSE = re.compile(
@@ -46,6 +48,9 @@ SKIPPED = {
 }
 PYTHON_OFF = re.compile(r'\b(skip\w*|SkipTest|expectedFailure)\b')
 PYTHON_FUNCTION = (ast.FunctionDef, ast.AsyncFunctionDef)
+FAILURE = ("AssertionError", "failureException")
+EXACT_NAME = re.compile(r'assert(?!Not|Almost|Greater|Less)\w*Equals?$|assertIs(?:None)?$|assertRaises(?:Regex)?$')
+LOOSE_NAME = re.compile(r'assert(?:IsNotNone|NotEquals?|IsNot|Greater(?:Equal)?|Less(?:Equal)?)$')
 DECLARED = re.compile(
     r'^ {0,8}(?:(?:public|private|internal|protected|open|final|abstract|sealed|data|enum|value|inline|suspend|'
     r'override|operator|infix|const|lateinit|tailrec|static)\s+)*'
@@ -181,8 +186,10 @@ def counted(masked, body, end, skipped, known):
     source, checks = masked[body:end], written(CHECK, masked, body, end, known)
     # require 和 check 多半是在核对辅助代码收到的参数，不是测试的断言
     asserts = [match.start() for match in checks if not match[0].startswith(("require", "check"))]
+    # if (a != b) fail(…) 连同条件才是一个断言，所以 fail 不算“带条件才执行”
+    sure = sum(match[0].startswith("fail") or not skipped[match.start()] for match in checks if match.start() in set(asserts))
     calls = [(match[1], match.start()) for match in CALL.finditer(masked, body, end)]
-    return {"checks": len(checks), "asserts": len(asserts), "sure": sum(not skipped[offset] for offset in asserts), "loose": len(LOOSE.findall(source)),
+    return {"checks": len(checks), "asserts": len(asserts), "sure": sure, "loose": len(LOOSE.findall(source)),
             "exact": len(EXACT.findall(source))}, [name for name, _ in calls], [name for name, offset in calls if not skipped[offset]]
 
 
@@ -196,6 +203,23 @@ def early_leaves(source, checking, known):
     return sum(match.start() < max(checks, default=0) for match in LEAVES.finditer(source))
 
 
+def functions(masked, pairs):
+    """Return [(start, name, start of the body, end)] for the functions of a Kotlin source."""
+    found = []
+    for match in FUN.finditer(masked):
+        parsed = declaration(masked, match.start(), pairs)
+        if parsed:
+            found.append((match.start(), parsed[0].strip("`"), parsed[2], parsed[3]))
+    return found
+
+
+def header_of(masked, ends, start):
+    """Return the annotations and modifiers before a function; ends are the sorted ends of all functions."""
+    # 上一个函数可能是没有花括号的单行写法，注解只从它后面开始算
+    previous = ends[bisect_right(ends, start) - 1] if ends[0] <= start else -1
+    return masked[max(previous, *(masked.rfind(character, 0, start) for character in "{};")) + 1:start]
+
+
 def cases(path, text):
     """Return the test methods of a Kotlin source; helpers of the same file that check something count as checks."""
     if path.endswith(".py"):
@@ -205,11 +229,7 @@ def cases(path, text):
     masked = mask(text)
     pairs = match_braces(masked)
     starts = [0] + [match.end() for match in re.finditer(r'\n', masked)]
-    bodies = []
-    for match in FUN.finditer(masked):
-        parsed = declaration(masked, match.start(), pairs)
-        if parsed:
-            bodies.append((match.start(), parsed[0].strip("`"), parsed[2], parsed[3]))
+    bodies = functions(masked, pairs)
     calls, always, waits, takes_code, skipped = {}, {}, set(), set(), conditional(masked)
     known = {name for _, name, _, _ in bodies}
     own = {kind: Counter() for kind in ("checks", "asserts", "sure", "loose", "exact")}
@@ -243,10 +263,9 @@ def cases(path, text):
             if brace in pairs:
                 class_off[(brace, pairs[brace])] = match[1]
     ends = sorted(end for _, _, _, end in bodies)
+    assumed = {name: sum(len(ASSUME.findall(masked[body:end])) for _, other, body, end in bodies if other == name) for name in calls}
     for start, name, body, end in bodies:
-        # 上一个函数可能是没有花括号的单行写法，注解只从它后面开始算
-        previous = ends[bisect_right(ends, start) - 1] if ends[0] <= start else -1
-        header = masked[max(previous, *(masked.rfind(character, 0, start) for character in "{};")) + 1:start]
+        header = header_of(masked, ends, start)
         if not TEST.search(header):
             continue
         source = masked[body:end]
@@ -255,11 +274,13 @@ def cases(path, text):
         counts, *run = counted(masked, body, end, skipped, known)
         called, steady = ([other for other in names if other in calls and other != name] for names in run)
         counts = {kind: count + sum(helpers[kind][other] for other in (steady if kind == "sure" else called)) for kind, count in counts.items()}
+        run_by_it = reached(called, calls) - {name}
         quoted = WRITTEN_NAME.match(text, start)
         found.append(Case(
             name=quoted[1] if quoted else name, path=path, line=line_of(starts, start), **counts,
             checked=bool(counts["checks"] or written(WAIT, masked, body, end, known) or waits & reached(called, calls) or EXPECTED.search(header)),
-            assumptions=len(ASSUME.findall(source)), throws=bool(EXPECTED.search(header)), helpers=reached(called, calls) - {name}, file=signs,
+            assumptions=len(ASSUME.findall(source)) + sum(assumed[other] for other in run_by_it),
+            throws=bool(EXPECTED.search(header)), helpers=run_by_it, file=signs,
             signs={"caught": len(CAUGHT.findall(source)), "leaves": len(LEAVES.findall(source)), "always_true": len(ALWAYS_TRUE.findall(source))},
             off=off[1] if off else enclosing[0] if enclosing else "", body=text[body:end],
         ))
@@ -326,16 +347,132 @@ class PythonNames:
         found = [key for key in self.functions if key[-1] == name and key[:-1] in self.classes]
         return found[0] if len(found) == 1 else None
 
-    def checks(self, place):
-        """Return (checks written in a function, functions of this file that it calls)."""
-        node = self.functions[place]
-        calls = [(child, self.called(place, child)) for child in ast.walk(node) if isinstance(child, ast.Call)]
-        own = sum(isinstance(child, ast.Assert) or isinstance(child, ast.Raise) and child.exc is not None
-                  and any(name_of(part) in ("AssertionError", "failureException") for part in ast.walk(child.exc)) for child in ast.walk(node))
-        # 看不到内容的函数只能按名字算；把测试自己交给它，多半是让它来判断
-        return own + sum("assert" in name_of(call.func).lower() or name_of(call.func) == "fail"
-                         or any(name_of(argument) == "self" for argument in call.args) for call, key in calls if not key), \
-            [key for _, key in calls if key]
+    def parts(self, place):
+        """Return (checks written in a function, {id of a call: function of this file that it runs})."""
+        checks, calls = [], {}
+        for node in ast.walk(self.functions[place]):
+            key = self.called(place, node) if isinstance(node, ast.Call) else None
+            if key:
+                calls[id(node)] = key
+            elif fails(node) or isinstance(node, ast.Assert) or isinstance(node, ast.Call) and name_of(node.func) not in FAILURE and (
+                    # 看不到内容的函数只能按名字算；把测试自己交给它，多半是让它来判断
+                    "assert" in name_of(node.func).lower() or any(name_of(argument) == "self" for argument in node.args)):
+                checks.append(node)
+        return checks, calls
+
+
+def fails(node):
+    """Whether this code lets the test fail in any case, unlike a check that compares something."""
+    if isinstance(node, ast.Raise):
+        return node.exc is not None and any(name_of(part) in FAILURE for part in ast.walk(node.exc))
+    return isinstance(node, ast.Call) and name_of(node.func) == "fail"
+
+
+def certain(node, worth):
+    """Return the ids of the checks and calls that run whenever this code runs; worth is {id of a check or call: how much it checks}.
+
+    As in conditional(), the shorter one of two sides counts.
+    """
+    def run(nodes):
+        return [one for child in nodes for one in certain(child, worth)]
+
+    if isinstance(node, ast.BoolOp):
+        return run(node.values[:1])
+    if isinstance(node, ast.Try):
+        return run([*node.body, *node.orelse, *node.finalbody])
+    if isinstance(node, ast.If):
+        first, sides = [node.test], [run(node.body), run(node.orelse)]
+    elif isinstance(node, ast.IfExp):
+        first, sides = [node.test], [run([node.body]), run([node.orelse])]
+    elif isinstance(node, getattr(ast, "Match", ())):
+        first, sides = [node.subject], [run(case.body) for case in node.cases]
+    else:
+        return [id(node)] * (id(node) in worth) + run(ast.iter_child_nodes(node))
+    return run(first) + min(sides, key=lambda side: sum(worth[one] for one in side))
+
+
+def strictness(node):
+    """Return "exact" for a check that names the expected value, "loose" for one that is content with almost any."""
+    name = name_of(node.func) if isinstance(node, ast.Call) else ""
+    asked = node.test if isinstance(node, ast.Assert) else node.args[0] if name in ("assertTrue", "assertFalse") and node.args else None
+    if EXACT_NAME.match(name):
+        return "exact"
+    if LOOSE_NAME.match(name) or isinstance(asked, (ast.Name, ast.Attribute, ast.Subscript)):
+        return "loose"
+    if isinstance(asked, ast.Compare):
+        equal = all(isinstance(operator, (ast.Eq, ast.Is)) for operator in asked.ops)
+        return "exact" if equal and name != "assertFalse" else "" if equal or isinstance(asked.ops[0], (ast.In, ast.NotIn)) else "loose"
+    return ""
+
+
+def always_true(node):
+    """Whether a check cannot fail because it compares a value with itself or asks a constant."""
+    if isinstance(node, ast.Assert):
+        test = node.test
+        if isinstance(test, ast.Compare):
+            return len(test.comparators) == 1 and isinstance(test.ops[0], (ast.Eq, ast.Is)) and same(test.left, test.comparators[0])
+        return isinstance(test, ast.Constant) and bool(test.value) or isinstance(test, ast.Tuple) and bool(test.elts)
+    name, values = name_of(getattr(node, "func", None)), getattr(node, "args", [])
+    if name in ("assertTrue", "assertFalse", "assertIsNone"):
+        return bool(values) and isinstance(values[0], ast.Constant) and \
+            (values[0].value is None if name == "assertIsNone" else bool(values[0].value) == (name == "assertTrue"))
+    return bool(EXACT_NAME.match(name)) and len(values) > 1 and same(*values[:2])
+
+
+def same(left, right):
+    """Whether two expressions are written alike and call nothing: calling something twice may well be the point of a test."""
+    return ast.dump(left) == ast.dump(right) and not any(isinstance(part, ast.Call) for part in ast.walk(left))
+
+
+def swallowed(node, checking):
+    """Whether this code catches the failure of a check in it and carries on."""
+    def broad(raised):
+        return raised is None or any(name_of(part) in (*FAILURE, "Exception", "BaseException") for part in ast.walk(raised))
+
+    def inside(statements, wanted):
+        return any(wanted(part) for statement in statements for part in ast.walk(statement))
+
+    if isinstance(node, ast.Try):
+        # 再抛一次，或者接住以后接着核对，就没有把失败吞掉
+        return inside(node.body, lambda part: id(part) in checking) and any(
+            broad(handler.type) and not inside(handler.body, lambda part: isinstance(part, ast.Raise) or id(part) in checking) for handler in node.handlers)
+    return isinstance(node, (ast.With, ast.AsyncWith)) and inside(node.body, lambda part: id(part) in checking) and any(
+        isinstance(item.context_expr, ast.Call) and name_of(item.context_expr.func) == "suppress"
+        and any(broad(raised) for raised in item.context_expr.args) for item in node.items)
+
+
+def python_signs(function, checks, checking, is_test):
+    """Count what makes the checks of a function void, like the signs of a Kotlin test; checking holds the ids of checks and of calls that check."""
+    own, waiting = [], list(ast.iter_child_nodes(function))
+    while waiting:
+        node = waiting.pop()
+        own.append(node)
+        # 里面的函数有自己的 return
+        if not isinstance(node, (*PYTHON_FUNCTION, ast.Lambda, ast.ClassDef)):
+            waiting += ast.iter_child_nodes(node)
+    last = max(((node.lineno, node.col_offset) for node in own if id(node) in checking and not fails(node)), default=(0, 0))
+    leaves = [node for node in own if isinstance(node, ast.Return) and (is_test or node.value is None) and (node.lineno, node.col_offset) < last]
+    return Counter(caught=sum(swallowed(node, checking) for node in own), leaves=len(leaves), always_true=sum(always_true(node) for node in checks))
+
+
+def python_counts(names):
+    """Return ({function: its counts with those of its helpers}, {function: functions it runs}, {function: signs})."""
+    parts = {place: names.parts(place) for place in names.functions}
+    calls = {place: list(called.values()) for place, (_, called) in parts.items()}
+    total = through_helpers({place: len(checks) for place, (checks, _) in parts.items()}, calls)
+    own, always, signs = {kind: {} for kind in ("sure", "loose", "exact")}, {}, {}
+    for place, (checks, called) in parts.items():
+        worth = {**{id(node): 1 for node in checks}, **{call: total[key] for call, key in called.items()}}
+        steady = certain(names.functions[place], worth)
+        always[place] = [called[one] for one in steady if one in called]
+        # 和 Kotlin 一样，fail 不算“带条件才执行”
+        own["sure"][place] = sum(fails(node) or id(node) in steady for node in checks)
+        kinds = Counter(strictness(node) for node in checks)
+        own["loose"][place], own["exact"][place] = kinds["loose"], kinds["exact"]
+        signs[place] = python_signs(names.functions[place], checks, {one for one, count in worth.items() if count}, place[-1].startswith("test"))
+    counts = {kind: through_helpers(values, always if kind == "sure" else calls) for kind, values in own.items()}
+    return {place: {"checks": total[place], "asserts": total[place], **{kind: values[place] for kind, values in counts.items()}} for place in parts}, \
+        calls, signs
 
 
 def python_cases(path, text):
@@ -343,14 +480,14 @@ def python_cases(path, text):
     try:
         tree = ast.parse(text)
         names = PythonNames(tree)
-        checks = {key: names.checks(key) for key in names.functions}
-        helpers = through_helpers({key: written for key, (written, _) in checks.items()}, {key: called for key, (_, called) in checks.items()})
+        counts, calls, signs = python_counts(names)
         # 整个文件在导入或 setUpModule 时跳过
         file_off = "SkipTest" if any(skips_itself(node) for node in tree.body if not isinstance(node, (ast.ClassDef, *PYTHON_FUNCTION))
                                      or getattr(node, "name", "") == "setUpModule") else ""
     except (SyntaxError, ValueError, RecursionError, MemoryError):
         return []
     lines = text.splitlines(keepends=True)
+    file = {".".join(place): count for place, count in signs.items()}
     found = []
     # unittest 只跑类里的方法，文件顶层的 test_ 函数是辅助函数
     for place, node in sorted(names.functions.items(), key=lambda item: item[1].lineno):
@@ -360,10 +497,9 @@ def python_cases(path, text):
         setup = any(isinstance(other, PYTHON_FUNCTION) and other.name in ("setUp", "setUpClass", "asyncSetUp") and skips_itself(other)
                     for other in owner.body)
         off = decorated_off(node) or ("skipTest" if skips_itself(node) else "") or decorated_off(owner) or ("skipTest" if setup else "") or file_off
-        own, called = checks[place]
-        total = own + sum(helpers[key] for key in called if key != place)
-        found.append(Case(name=node.name, path=path, line=node.lineno, checks=total, checked=bool(total), off=off,
-                          body="".join(lines[node.lineno:node.end_lineno])))
+        found.append(Case(name=node.name, path=path, line=node.lineno, **counts[place], checked=bool(counts[place]["checks"]), off=off,
+                          body="".join(lines[node.lineno:node.end_lineno]), signs=signs[place], file=file,
+                          helpers=frozenset(".".join(other) for other in reached(calls[place], calls) if other != place)))
     return found
 
 
@@ -371,6 +507,34 @@ def skips(path, text):
     """Conditions that can switch tests off, also those outside a test, for example in @Before."""
     pattern = SKIPPED.get(path[path.rfind("."):])
     return len(pattern.findall(mask(text) if path.endswith((".kt", ".java")) else text)) if pattern else 0
+
+
+def shared_skips(path, text):
+    """Count the conditions that can skip every test of a file: in its setup, rules and properties, and in the functions these call.
+
+    A function that only tests of this file call skips no other test. One that nothing here calls may be for a class that extends this one.
+    """
+    total = skips(path, text)
+    if not total or not path.endswith(".kt"):
+        return total
+    masked = mask(text)
+    bodies = functions(masked, match_braces(masked))
+    ends = sorted(end for _, _, _, end in bodies)
+    outer, tests, shared, calls, own = masked, set(), set(), {}, Counter()
+    for start, name, body, end in bodies:
+        outer = outer[:body] + " " * (end - body) + outer[end:]
+        calls.setdefault(name, []).extend(CALL.findall(masked, body, end))
+        own[name] += len(ASSUME.findall(masked, body, end))
+        header = header_of(masked, ends, start)
+        if TEST.search(header):
+            tests.add(name)
+        elif SET_UP.search(header):
+            shared.add(name)
+    called = {other for name, names in calls.items() for other in names if other != name}
+    # 函数声明本身也长得像调用，去掉 fun 后面的名字
+    shared |= {match[1] for match in CALL.finditer(outer) if not re.search(r'\bfun\s+(?:<[^>]*>\s*)?(?:[\w.<>?]+\.)?$', outer[:match.start()][-120:])}
+    shared |= set(calls) - tests - called
+    return len(ASSUME.findall(outer)) + sum(own[name] for name in reached(shared & set(calls), calls) - tests)
 
 
 def named_tests(path, text):

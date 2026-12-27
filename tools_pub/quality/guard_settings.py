@@ -42,19 +42,47 @@ GATE_LINE = re.compile(r'minimumDetected|(?:commandLine|dependsOn|finalizedBy)\(
                        r'\b(?:verify|crap|mutation)\w*\b.*\b(?:commandLine|dependsOn|finalizedBy|args|threshold|floor)\b', re.IGNORECASE)
 
 
+def statements(text):
+    """Return a Gradle script without comments and with every statement on the line where it starts.
+
+    Wrapping a statement or adding a trailing comma changes nothing here. Code in braces keeps its own lines.
+    """
+    masked = mask(text)
+    # mask 把注释变成空格、把字符串内容变成下划线；这里只去掉注释
+    plain = "".join(" " if shown == " " else character for character, shown in zip(text, masked))
+    found, brackets, start = [], [], None
+    for number, (line, shown) in enumerate(zip(plain.split("\n"), masked.split("\n"))):
+        line = line.strip()
+        joined = start is not None and (brackets and brackets[-1] != "{" or found[start].endswith("=") or line.startswith((".", "?.")))
+        found.append("" if joined else line)
+        if joined:
+            found[start] += " " + line
+        elif line:
+            start = number
+        for bracket in re.findall(r'[(){}\[\]]', shown):
+            if bracket in "({[":
+                brackets.append(bracket)
+            elif brackets:
+                brackets.pop()
+    return "\n".join(re.sub(r',(?=[)\]])', "", re.sub(r'(?<=[(\[]) | (?=[)\].]|\?\.)', "", " ".join(line.split()))) for line in found)
+
+
 def rewired(before, after):
-    """Return lines of a build script that decide how a check runs and that lost a part; additions are fine."""
+    """Return statements of a build script that decide how a check runs and that lost a part; additions are fine."""
     def lines(text):
-        return [re.sub(r' //.*', "", " ".join(line.split())) for line in (text or "").splitlines()
-                if GATE_LINE.search(line) and not line.strip().startswith(("//", "*"))]
+        return [line for line in text.splitlines() if GATE_LINE.search(line)]
 
     def words(line):
         # 数值变大变小由 loosened 判断，这里只看写法有没有变
         return re.findall(r'\w+', NUMBER.sub(r'\1 NUMBER', line))
 
-    now = [words(line) for line in lines(after)]
-    return [line for line in dict.fromkeys(lines(before))
-            if (words(line) not in now if NUMBER.search(line) else not any(set(words(line)) <= set(other) for other in now))]
+    now, found = [words(line) for line in lines(after)], []
+    for line in dict.fromkeys(lines(before)):
+        lost = min((set(words(line)) - set(other) for other in now), key=len, default=set())
+        if words(line) not in now if NUMBER.search(line) else lost or not now:
+            # 长命令会被截断，单独写出少了什么
+            found.append(f"{line[:160]}{f' (without {chr(44).join(sorted(lost)[:4])} now)' if 0 < len(lost) <= 4 else ''}")
+    return found
 
 
 def loosened(before, after):
@@ -332,14 +360,22 @@ def excluded(name, rule):
         or any(name.startswith(prefix) for prefix in rule.get("excluded_packages", ()))
 
 
+def opened(name, old, new):
+    """Return classes of which only some members, or only their use in signatures, were allowed and now everything is."""
+    limited = ({*rule.get("bridges", ()), *rule.get("descriptor_only", ())} for rule in (old, new))
+    was, still = limited
+    return [f"dependency rules of {name} now allow all of {owner}, not only some members or signatures" for owner in sorted(was - still)
+            if any(fnmatchcase(owner, pattern) for pattern in new.get("allowed_classes", ()))]
+
+
 def widened(name, old, new):
     """Return what a rule allows as a whole although its earlier version, or the rule that it was split from, did not."""
+    found = opened(name, old, new)
     if old["name"] != name:
         # 拆出来的规则有自己的依赖，只看有没有借机放行整个第三方库
-        return [f"dependency rules of {name}, split from {old['name']}, allow everything in {added}"
+        return found + [f"dependency rules of {name}, split from {old['name']}, allow everything in {added}"
                 for added in sorted(set(new.get("allowed_classes", [])) - set(old.get("allowed_classes", [])))
                 if "*" in added and not added.startswith(("moe.ouom.neriplayer.", *STANDARD))]
-    found = []
     for key in sorted(key for key in new if key.startswith("allowed")):
         known = set(old.get(key, []))
         # 新放行自己的一个包是正常拆分；放行整个第三方库，或者把原来的一个类换成一整包，才是放宽
@@ -461,6 +497,15 @@ def relaxed_build(path, before, after):
     if not BUILD_FILES.search(path):
         return []
     # 按步骤比较：前面多出一个同样写法的新步骤，不能让后面原有的一行变成“新增”
+    script = path.endswith((".kts", ".gradle", ".kt"))
+    if script:
+        before, after = (text and statements(text) for text in (before, after))
+
+    def relaxing(text):
+        return [(match[0], meaning) for pattern, meaning in RELAXING for match in pattern.finditer(text or "")]
+
+    # 脚本里一条语句可能很长，改了别处不能让里面原有的写法变成“新增”
+    fresh = Counter(part for part, _ in relaxing(after)) - Counter(part for part, _ in relaxing(before))
     known = Counter((step, text) for _, step, text in placed(before))
     old_steps = set(STEP.findall(before or ""))
     # 给步骤改个名字不能让它变成“新步骤”：里面跑着检查就按原有步骤算
@@ -480,11 +525,12 @@ def relaxed_build(path, before, after):
             if left_out[task] > 0:
                 left_out[task] -= 1
                 found.append((number, f"leaves out a Gradle task: {text[:160]}", decide))
-        meaning = next((meaning for pattern, meaning in RELAXING if pattern.search(text)), None)
+        part, meaning = next((one for one in relaxing(text) if not script or fresh[one[0]] > 0), (None, None))
+        fresh[part] -= 1
         if step in checking and NOT_FOR_PULL_REQUESTS.search(text):
             meaning = "no longer runs a check for pull requests"
         if meaning:
             found.append((number, f"{meaning}: {text[:160]}", decide))
     if path.endswith((".kts", ".gradle")) and before and after:
-        found += [(0, f"changed how a check runs: {line[:160]}", True) for line in rewired(before, after)]
+        found += [(0, f"changed how a check runs: {line}", True) for line in rewired(before, after)]
     return found + [(0, problem, True) for problem in loosened(before, after)]
