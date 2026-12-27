@@ -28,6 +28,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
+import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -52,26 +53,23 @@ class SettingsDownloadDirectoryRecoveryWaitTest {
         DownloadDirectoryApplyOwner(
             gateway = gateway,
             resources = context.resources,
-            onDirectoryUriChange = { uri, _ -> savedFolders += uri },
+            saveDirectory = { uri, _ -> savedFolders += uri },
             onInlineMessageChange = {},
             isPreparingState = mutableStateOf(false),
             permissionLostState = mutableStateOf(false)
         )
     }
 
+    @get:Rule
+    val downloadManager = DownloadManagerRule()
+
     @Before
     fun setUp() = runBlocking {
-        releaseProcessing()
-        ManagedDownloadStorage.updateConfiguredTreeUri(null)
         recovery = checkNotNull(ManagedDownloadDirectoryMutationFence.acquireRecoveryLeaseOrNull(context))
     }
 
     @After
-    fun tearDown() = runBlocking {
-        recovery.close()
-        ManagedDownloadStorage.updateConfiguredTreeUri(null)
-        releaseProcessing()
-    }
+    fun tearDown() = recovery.close()
 
     @Test
     fun `the folder changes only after a running recovery is done`() = runBlocking {
@@ -124,12 +122,6 @@ class SettingsDownloadDirectoryRecoveryWaitTest {
     }
 
     private suspend fun currentFolder(): String = ManagedDownloadStorage.currentSnapshotRootKey(context)
-
-    private suspend fun releaseProcessing() {
-        ManagedLibraryProcessingCoordinator.restore(context).operationId?.let { operationId ->
-            ManagedLibraryProcessingCoordinator.complete(context, operationId)
-        }
-    }
 
     private companion object {
         const val NEW_FOLDER = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
