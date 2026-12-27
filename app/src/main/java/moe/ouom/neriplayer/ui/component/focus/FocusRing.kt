@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.component.focus
 
-import android.view.View
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -114,7 +113,8 @@ private class FocusRingNode(private var shown: Boolean, private var color: Color
 
     private fun bounds(): Rect? {
         val view = requireView()
-        if (!shown || !hasFocus || view.isTypingInside()) return clip.forget()
+        // 嵌在页面里的系统控件（例如代码编辑器）自己有光标，焦点在它那里时不用再套一圈
+        if (!shown || !hasFocus || !view.isFocused) return clip.forget()
         val here = requireLayoutCoordinates()
         return clip.visiblePart(view.focusedBoundsIn(here), here) { (view as? RootForTest)?.focusedItem() }
     }
@@ -126,9 +126,6 @@ private class FocusRingNode(private var shown: Boolean, private var color: Color
         if (!active) ring = clip.forget()
     }
 }
-
-/** 嵌在页面里的系统控件（例如代码编辑器）自己有光标，不用再套一圈 */
-private fun View.isTypingInside(): Boolean = findFocus().let { it != null && it !== this }
 
 private fun RootForTest.focusedItem(): LayoutInfo? = semanticsOwner.unmergedRootSemanticsNode.findFocused()?.layoutInfo
 
