@@ -55,6 +55,21 @@ class PlayerPcmTransferTest {
     }
 
     @Test
+    fun `a full queue and a failing transport are logged apart`() {
+        native.accepts = 0
+        native.report = FULL_QUEUE
+        repeat(2) { write() }
+        assertFalse(reports.takeBackpressureLogTurn(nowMs))
+        assertTrue(reports.takeShortWriteLogTurn(nowMs))
+
+        nowMs += 5_000L
+        native.report = FAILED
+        repeat(2) { write() }
+        assertFalse(reports.takeShortWriteLogTurn(nowMs))
+        assertTrue(reports.takeBackpressureLogTurn(nowMs))
+    }
+
+    @Test
     fun `nothing is written while the gate is closed or another session is open`() {
         assertEquals(0, transfer.write(HANDLE + 1, buffer, 0, SIZE, 1f))
         assertFalse(transfer.drain(HANDLE + 1))
@@ -151,5 +166,6 @@ class PlayerPcmTransferTest {
         const val SIZE = 1_024
         const val RUNNING = "source=player_pcm pcmLevel=1000/288000 running=true transportFailed=false lastError=none"
         const val FULL_QUEUE = "source=player_pcm pcmLevel=288000/288000 running=true transportFailed=false lastError=none"
+        const val FAILED = "source=player_pcm pcmLevel=288000/288000 running=true transportFailed=true lastError=transfer_status=5"
     }
 }
