@@ -452,6 +452,27 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `a moved file keeps its edits when another file took its place`() = runTest {
+        val old = fileSong("$MUSIC/01.mp3", mediaUri = mediaStoreUri(7)).copy(customName = "mine")
+        onDisk[null] = mutableListOf(old)
+        scanAndImport(old)
+        val moved = fileSong("$MUSIC/album/01.mp3", mediaUri = mediaStoreUri(7))
+        val successor = fileSong("$MUSIC/01.mp3", mediaUri = mediaStoreUri(8), modifiedAtMs = 8_000_000L)
+        onDisk[null] = mutableListOf(successor, moved)
+
+        assertEquals(LocalLibraryRefreshResult(updated = 1), refresher.refresh())
+        assertEquals(LocalLibraryRefreshResult(added = 1), refresher.refresh())
+
+        val entries = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs
+        assertEquals(
+            mapOf("$MUSIC/album/01.mp3" to "mine", "$MUSIC/01.mp3" to null),
+            entries.associate { it.localFilePath to it.customName }
+        )
+        assertEquals(mediaStoreUri(7), entries.single { it.customName == "mine" }.mediaUri)
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+    }
+
+    @Test
     fun `retagged files are read again once`() = runTest {
         scanAndImport(put("a"))
         onDisk.getValue(null).clear()

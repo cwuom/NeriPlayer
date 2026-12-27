@@ -42,6 +42,20 @@ class LocalLibraryDiffTest {
     }
 
     @Test
+    fun `a moved file is followed even when another file took its place`() {
+        val entry = kept.copy(mediaUri = mediaStoreUri(7))
+        val moved = fileSong("$MUSIC/album/kept.mp3", mediaUri = mediaStoreUri(7))
+        val successor = fileSong("$MUSIC/kept.mp3", mediaUri = mediaStoreUri(8), modifiedAtMs = 8_000_000L)
+
+        for (scanned in listOf(listOf(moved, successor), listOf(successor, moved))) {
+            val changes = diff(listOf(entry), scanned, listOf(entry))
+            assertEquals(LocalLibraryMove(entry, moved), changes.moves.single())
+            assertEquals(libraryKeysOf(successor).toSet(), changes.successors)
+            assertTrue(changes.additions.isEmpty() && changes.modified.isEmpty())
+        }
+    }
+
+    @Test
     fun `only references taken over by another file are replaced`() {
         val lost = fileSong("$MUSIC/lost.mp3", mediaUri = mediaStoreUri(1))
         val taken = fileSong("$MUSIC/taken.mp3", mediaUri = mediaStoreUri(2))

@@ -252,7 +252,8 @@ class LocalLibraryRefresher internal constructor(
         val diff = diffLocalLibrary(state.knownFiles(treeUri), observed, scannedSongs, entries)
         // 先释放复用的编号，否则导入判重会把新文件合并到旧条目
         snapshot.pendingReferences.keys.removeAll(observer.mediaReferences.keys)
-        val held = updateReferences(entries, observer.mediaReferences)
+        val moving = diff.moves.mapNotNullTo(HashSet()) { it.entry.localFilePath }
+        val held = updateReferences(entries.filterNot { it.localFilePath in moving }, observer.mediaReferences)
         // 应用自己的下载由下载管理负责，不作为新增文件混进本地歌单
         val (waiting, additions) = diff.additions.partition { it.mediaUri in held }
         val incoming = state.withoutRemovedFolders(additions.filterNot(isManagedDownload))
@@ -262,8 +263,8 @@ class LocalLibraryRefresher internal constructor(
         // 由歌单在提交时合并用户的最新编辑，这里读到的条目可能已经过时
         playlists().applySongMetadataUpdates(diff.moves.map(::moveUpdate))
         // 没读到标签的文件保留旧的修改时间，等着编号空出来的文件不记，下次仍会重试
-        val unsettled = unread + waiting.mapNotNull(::localLibraryFileKey)
-        val vacated = diff.moves.flatMapTo(HashSet()) { libraryKeysOf(it.entry) } - observed.keys
+        val unsettled = unread + waiting.mapNotNull(::localLibraryFileKey) + diff.successors
+        val vacated = diff.moves.flatMapTo(HashSet()) { libraryKeysOf(it.entry) } - (observed.keys - diff.successors)
         val recorded = state.withoutFiles(vacated)
             .let { it.withSource(LocalLibrarySource(treeUri, it.filesOf(treeUri) + (observed - unsettled))) }
         if (recorded != state) snapshot.write(recorded)

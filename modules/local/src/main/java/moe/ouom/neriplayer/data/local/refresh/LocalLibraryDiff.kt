@@ -53,7 +53,9 @@ internal data class LocalLibraryDiff(
     val additions: List<SongItem>,
     val moves: List<LocalLibraryMove>,
     /** 文件在上次扫描之后改动过的歌单条目，以扫描得到的文件键索引 */
-    val modified: Map<String, SongItem>
+    val modified: Map<String, SongItem>,
+    /** 占了搬走的歌原来位置的文件，等条目跟过去之后，下次刷新再加进来 */
+    val successors: Set<String> = emptySet()
 )
 
 /**
@@ -95,6 +97,10 @@ internal fun diffLocalLibrary(
     val additions = mutableListOf<SongItem>()
     val moves = mutableListOf<LocalLibraryMove>()
     val modified = LinkedHashMap<String, SongItem>()
+    val successors = HashSet<String>()
+    val left = scannedSongs.mapNotNullTo(HashSet()) { song ->
+        pathLeftBy(song, baseline, observed, entriesByContent).takeIf { localLibraryFilePath(song) !in entriesByPath }
+    }
     scannedSongs.distinctBy(::localLibraryFileKey).forEach { song ->
         val key = localLibraryFileKey(song) ?: return@forEach
         val path = localLibraryFilePath(song)
@@ -102,6 +108,7 @@ internal fun diffLocalLibrary(
         val entryAtPath = path?.let(entriesByPath::get)
         val entryByContent = localLibraryContentReference(song)?.let(entriesByContent::get)
         when {
+            path in left -> successors += libraryKeysOf(song)
             entryAtPath != null || entryByContent.isSameFileAs(path) -> {
                 val observedAt = libraryKeysOf(song).firstNotNullOfOrNull(observed::get)
                 if (known != null && isModified(known, observedAt)) {
@@ -109,13 +116,30 @@ internal fun diffLocalLibrary(
                 }
             }
             key in baseline -> Unit
-            entryByContent != null && localLibraryFilePath(entryByContent) in observed -> additions += song
+            entryByContent != null && localLibraryFilePath(entryByContent).let { it in observed && it !in left } -> additions += song
             entryByContent != null -> moves += LocalLibraryMove(entry = entryByContent, scanned = song)
             baseline.hasUnchangedContentOf(song, observed[key]) -> Unit
             else -> additions += song
         }
     }
-    return LocalLibraryDiff(additions, moves, modified)
+    return LocalLibraryDiff(additions, moves, modified, successors)
+}
+
+/**
+ * [song] 带着原来的编号从别处搬来、旧路径又换成了别的文件时，返回那个旧路径。
+ *
+ * 编号重新分配时旧路径上还是原来的文件，修改时间不变；搬走的文件则把修改时间带到了新路径。
+ */
+private fun pathLeftBy(
+    song: SongItem,
+    baseline: LocalLibraryFiles,
+    observed: LocalLibraryFiles,
+    entriesByContent: Map<String, SongItem>
+): String? {
+    val key = localLibraryFileKey(song)?.takeIf { it !in baseline } ?: return null
+    val old = localLibraryContentReference(song)?.let(entriesByContent::get)?.let(::localLibraryFilePath) ?: return null
+    val recordedAt = baseline[old] ?: return null
+    return old.takeIf { isModified(recordedAt, observed[old]) && observed[key] == recordedAt }
 }
 
 /** 移动或改名后沿用条目上的自定义信息，扫描结果只带文件自身的标签 */
