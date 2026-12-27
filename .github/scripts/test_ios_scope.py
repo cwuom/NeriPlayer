@@ -44,11 +44,10 @@ class IosScopeTest(unittest.TestCase):
         self.git("commit", "-qm", "change")
         return self.git("rev-parse", "HEAD")
 
-    def needed(self, base=None, branch=None):
+    def needed(self, base=None):
         output = io.StringIO()
         with redirect_stdout(output), redirect_stderr(io.StringIO()):
-            self.assertEqual(0, ios_scope.main(
-                ["--base", self.base if base is None else base, *(["--branch", branch] if branch else [])], self.root))
+            self.assertEqual(0, ios_scope.main(["--base", self.base if base is None else base], self.root))
         return output.getvalue()
 
     def test_android_only_changes_do_not_need_an_iphone_build(self):
@@ -90,44 +89,15 @@ class IosScopeTest(unittest.TestCase):
             with self.subTest(base):
                 self.assertEqual("needed=true\n", self.needed(base))
 
-    def test_parts_only_android_or_apple_tests_use_do_not_need_a_build(self):
+    def test_parts_neither_workflow_uses_do_not_need_a_build(self):
         self.write("ios/lan/shared-tests.txt", "modules/lan/src/test/java/**/*.kt\n")
         base = self.commit()
-        for path in ("np-submodule/miuix", "np-submodule/accompanist-lyrics-ui", "modules/lan/src/test/java/lan/RoomTest.kt"):
+        for path in ("np-submodule/miuix", "np-submodule/accompanist-lyrics-ui", "np-submodule/NeriPlayer-LTW",
+                     "modules/lan/src/test/java/lan/RoomTest.kt", "ios/README.md", "ios/README_EN.md", "ios/tools/room.mjs",
+                     "ios/lan/shared-tests.txt", "ios/core/src/appleTest/kotlin/ShaderTest.kt", "ios/app/NeriPlayerTests/AppTests.swift"):
             self.write(path, "two")
         self.commit()
         self.assertEqual("needed=false\n", self.needed(base))
-
-    def test_a_newer_push_builds_the_changes_of_an_older_one(self):
-        self.git("remote", "add", "origin", str(self.root))
-        self.git("branch", "-M", "master")
-        self.write(SHARED, "two")
-        older = self.commit()
-        self.assertEqual("needed=true\n", self.needed(branch="refs/heads/master"))
-        self.write("app/src/main/java/Screen.kt", "two")
-        self.commit()
-        self.git("checkout", "-q", older)
-        # 新提交和 iOS 无关，它自己不会构建，所以旧的这次不能让
-        self.assertEqual("needed=true\n", self.needed(branch="refs/heads/master"))
-        self.git("checkout", "-q", "master")
-        self.write(SHARED, "three")
-        self.commit()
-        self.git("checkout", "-q", older)
-        self.assertEqual("needed=false\n", self.needed(branch="refs/heads/master"))
-        self.assertEqual("needed=true\n", self.needed(branch="refs/heads/gone"))
-
-    def test_a_pull_request_with_a_newer_commit_leaves_the_build_to_it(self):
-        self.git("remote", "add", "origin", str(self.root))
-        self.git("branch", "-M", "master")
-        self.git("checkout", "-qb", "change")
-        self.write(SHARED, "two")
-        head = self.commit()
-        self.git("checkout", "-q", "master")
-        self.git("merge", "-q", "--no-ff", "-m", "merge", "change")
-        self.git("update-ref", "refs/pull/7/head", head)
-        self.assertEqual("needed=true\n", self.needed("HEAD^1", "refs/pull/7/head"))
-        self.git("update-ref", "refs/pull/7/head", self.base)
-        self.assertEqual("needed=false\n", self.needed("HEAD^1", "refs/pull/7/head"))
 
     def test_a_missing_list_builds_the_app(self):
         self.git("rm", "-qr", "ios")

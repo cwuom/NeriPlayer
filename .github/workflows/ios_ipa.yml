@@ -57,8 +57,7 @@ jobs:
         id: scope
         env:
           BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
-          BRANCH: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.pull_request.number) || github.ref }}
-        run: python3 -B .github/scripts/ios_scope.py --base "$BASE" --branch "$BRANCH" >> "$GITHUB_OUTPUT"
+        run: python3 -B .github/scripts/ios_scope.py --base "$BASE" >> "$GITHUB_OUTPUT"
 
   ipa:
     name: Build IPA
