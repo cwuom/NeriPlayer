@@ -63,7 +63,8 @@ def closing_while(masked, index, end):
         depth += bool(match["open"]) - bool(match["close"])
         if depth < 0:
             break
-        if match["word"] and depth == 0:
+        # 条件后面紧跟着大括号的是循环体里的普通 while
+        if depth == 0 and (match["word"] == "do" or match["word"] and block_after(masked, match.end()) is None):
             loops += 1 if match["word"] == "do" else -1
             if loops == 0:
                 return match.start()
@@ -189,8 +190,8 @@ def code(masked, text):
     String contents are put back, so tables that only look alike once masked are not copies of each other.
     """
     lines = enumerate(zip(masked.split("\n"), text.split("\n")), 1)
-    return [(number, said) for number, (line, original) in lines
-            if not IMPORT.match(line) and WORD.search(said := compact(line, original))]
+    return [(number, compact(line, original)) for number, (line, original) in lines
+            if WORD.search(line) and not IMPORT.match(line)]
 
 
 def copied(sources, window):

@@ -83,6 +83,8 @@ class ComplexityTest(unittest.TestCase):
         self.assertEqual(2, complexity("do do tick() while (busy) while (open)\n"))
         self.assertEqual(2, complexity("do items.forEach { while (it.busy) wait() } while (open)\n"))
         self.assertEqual(2, complexity("do tick() while (busy)\nwhile (open) wait()\n"))
+        self.assertEqual(1 + 1 + 1 + 2, complexity(
+            "do for (x in all) while (x.busy) {\n    if (open) tick()\n} while (busy)\n"))
 
     def test_a_run_of_one_operator_costs_one(self):
         self.assertEqual(1, complexity("return a == 1 && b == 2 && c == 3\n"))
@@ -140,10 +142,13 @@ class ParameterTest(unittest.TestCase):
 
     def test_a_comparison_without_spaces_hides_nothing_either(self):
         self.assertEqual({"f": 3}, parameters("fun f(a: Boolean = b<0, c: Boolean = d<=1, e: Map<Int, List<Int>>) = 0\n"))
+        self.assertEqual({"f": 4}, parameters("fun f(a: Boolean = b<c, d: Boolean = e<-1, g: List<Int> = h, i: Boolean = b<c && c>e) = 0\n"))
 
     def test_a_space_before_type_arguments_does_not_split_them(self):
         self.assertEqual({"f": 1}, parameters("fun f(a: Map <String, Int>) = 0\n"))
         self.assertEqual({"f": 3}, parameters("fun f(a: Map <String, Int> = emptyMap(), b: Boolean = c < d, e: Map <Int, Int>) = 0\n"))
+        self.assertEqual({"f": 3}, parameters("fun f(a: Any = emptyMap <Int, Int>(), b: Boolean = a is Map <*, *>, c: Int) = 0\n"))
+        self.assertEqual({"f": 2}, parameters("fun f(a: Map<T & Any, (Int) -> Unit>, b: Int) = 0\n"))
 
     def test_functions_without_a_body_and_secondary_constructors_count(self):
         self.assertEqual({"find": 3, "Store": 1, "constructor": 2}, parameters('''\
@@ -235,6 +240,10 @@ class CopyTest(unittest.TestCase):
         self.assertEqual({}, self.copied(one=first, two=first.replace("a b", "ab")))
         self.assertEqual({}, self.copied(one=first, two=first.replace("a b", "a  b")))
         self.assertEqual({"one": {1, 2, 3, 4}, "two": {1, 2, 3, 4}}, self.copied(one=first, two=first.replace(", ", ",")))
+
+    def test_a_string_of_punctuation_says_something_too(self):
+        first = '"a",\n"b",\n", ",\n"c",\n"d",\n'
+        self.assertEqual({}, self.copied(one=first, two=first.replace('", "', '","')))
 
 
 if __name__ == "__main__":

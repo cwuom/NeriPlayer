@@ -24,7 +24,7 @@
     },
     "duplication": {
       "weight": 10,
-      "floor": 77.82
+      "floor": 77.74
     },
     "testability": {
       "weight": 15,
@@ -32,7 +32,7 @@
     },
     "safety": {
       "weight": 10,
-      "floor": 79.77
+      "floor": 79.78
     }
   },
   "reference": {

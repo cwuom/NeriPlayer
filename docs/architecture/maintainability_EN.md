@@ -54,7 +54,7 @@ Scores when the six dimensions were introduced on 27 December 2026:
 
 | Total | size | complexity | coupling | duplication | testability | safety |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 83.09 | 92.59 | 89.18 | 94.82 | 77.82 | 48.48 | 79.77 |
+| 83.08 | 92.59 | 89.18 | 94.82 | 77.74 | 48.48 | 79.78 |
 
 The same code scored 94.56 before. The old score only looked at god objects, reaching into internals, file and function length and test reflection. The first two were almost done, so improving the code hardly moved it. The new one shows what is really left:
 

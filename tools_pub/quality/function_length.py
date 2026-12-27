@@ -230,29 +230,38 @@ def skip_balanced(masked, index, opening, closing):
     return index
 
 
-COMPARES = re.compile(r'<\s*[=\d]')
 INTERFACE = re.compile(r'interface\b')
+# 类型参数里不会出现的符号；类型里只有单个 &（T & Any）
+NOT_A_TYPE = re.compile(r'&&|[=|{};]')
+
+
+def opens_type_arguments(text, index):
+    """Tell whether the `<` at index has its `>` before anything no type contains; otherwise it compares."""
+    depth = 0
+    for position in range(index, len(text)):
+        if text[position] == "<":
+            depth += 1
+        elif text[position] == ">" and text[position - 1] != "-":
+            depth -= 1
+            if depth == 0:
+                return True
+        elif NOT_A_TYPE.match(text, position):
+            return False
+    return False
 
 
 def outside_brackets(text):
-    """Yield (index, character) of what no bracket surrounds in a parameter list.
-
-    A `<` opens type arguments, except in a default value: there one after a space or before a number compares.
-    """
-    around, default = [], False
+    """Yield (index, character) of what no bracket surrounds in a parameter list."""
+    around = []
     for index, character in enumerate(text):
-        before = text[index - 1:index]
-        compares = default and (before.isspace() or COMPARES.match(text, index))
-        if character in "([{" or character == "<" and not compares:
+        if character in "([{" or character == "<" and opens_type_arguments(text, index):
             around.append(character)
         elif character in ")]}":
             while around and around.pop() == "<":
                 pass
-        elif character == ">" and before != "-" and around[-1:] == ["<"]:
+        elif character == ">" and text[index - 1:index] != "-" and around[-1:] == ["<"]:
             around.pop()
         elif not around:
-            if character in "=,":
-                default = character == "="
             yield index, character
 
 
