@@ -7,12 +7,12 @@ import AVFoundation
 nonisolated enum GuessedTrim {
     private static let aac: Set<AudioFormatID> = [kAudioFormatMPEG4AAC, kAudioFormatMPEG4AAC_HE, kAudioFormatMPEG4AAC_HE_V2]
 
-    /// `isStated` 说文件有没有写明，只有 AAC 才会去问
-    static func length(in asset: AVAsset, isStated: @Sendable () -> Bool) async -> CMTime {
+    /// `isStated` 说文件有没有写明，只有 AAC 才会去问。看不出来就当写明了，宁可不动
+    static func length(in asset: AVAsset, isStated: @Sendable () -> Bool?) async -> CMTime {
         guard let track = try? await asset.loadTracks(withMediaType: .audio).first,
               let (segments, formats) = try? await track.load(.segments, .formatDescriptions),
               let start = segments.first?.timeMapping.source.start, start.isNumeric, start > .zero,
-              let format = formats.first, aac.contains(format.mediaSubType.rawValue), !isStated() else { return .zero }
+              let format = formats.first, aac.contains(format.mediaSubType.rawValue), isStated() == false else { return .zero }
         return start
     }
 }

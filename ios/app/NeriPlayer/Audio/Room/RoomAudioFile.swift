@@ -54,7 +54,8 @@ nonisolated final class RoomAudioFile: LanAudioFile, @unchecked Sendable {
         }
     }
 
-    var statesDelay: Bool {
+    /// 有没有写明开头那段空白有多长，看不出来时为空
+    var statesDelay: Bool? {
         switch content {
         case .file(let url): Self.statesDelay(url)
         case .cached(let hold): Self.statesDelay(hold.url)
@@ -62,11 +63,11 @@ nonisolated final class RoomAudioFile: LanAudioFile, @unchecked Sendable {
         }
     }
 
-    private static func statesDelay(_ url: URL) -> Bool {
-        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+    private static func statesDelay(_ url: URL) -> Bool? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
         defer { try? handle.close() }
         return Mp4Header.statesDelay { offset, count in
-            try? handle.seek(toOffset: UInt64(offset))
+            guard (try? handle.seek(toOffset: UInt64(offset))) != nil else { return nil }
             return try? handle.read(upToCount: count)
         }
     }

@@ -111,12 +111,11 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
     }
 
-    /// 交给系统的那份有没有写明开头那段空白有多长
-    var statesDelay: Bool {
-        cache.queue.sync {
-            if case .indexed(let audio) = guise { return audio.statesDelay }
-            guard let entry else { return false }
-            return Mp4Header.statesDelay { bytes(entry, at: $0, count: $1) }
+    /// 交给系统的那份有没有写明开头那段空白有多长，看不出来时为空。队列是大家共用的，每次只占着读一小块
+    var statesDelay: Bool? {
+        if case .indexed(let audio) = cache.queue.sync(execute: { guise }) { return audio.statesDelay }
+        return Mp4Header.statesDelay { offset, count in
+            cache.queue.sync { entry.flatMap { bytes($0, at: offset, count: count) } }
         }
     }
 
