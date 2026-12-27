@@ -180,7 +180,7 @@ internal class SongEditStore(private val context: LibraryContext) {
             lyricRevision = if (changesLyrics) nextLyricSyncRevision(before?.lyricRevision ?: 0L, context.now()) else before?.lyricRevision ?: 0L
         )
         putEdit(song.key, stored)
-        saveSongs(listOf(stored.applyTo(song)))
+        saveSongUpdates(listOf(stored.applyTo(song)))
         writeEditToRows(song.key, stored)
         return stored
     }

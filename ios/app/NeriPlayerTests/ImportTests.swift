@@ -1,4 +1,5 @@
 import Foundation
+import NeriCore
 import Testing
 @testable import NeriPlayer
 
@@ -45,6 +46,66 @@ struct ImportTests {
         try Data("changed".utf8).write(to: album.appending(path: "Track.lrc"))
         #expect(try await LocalScanner.copy(album, into: library) == ["专辑/Track.mp3"])
         #expect(read("专辑/Track.lrc") == "words", "已经有的歌词不覆盖")
+    }
+
+    private final class SilentEngine: AudioEngine {
+        var item: EngineItem?
+        func prepareForLoad() {}
+        func load(item: EngineItem, startMs: Int64, autoplay: Bool) { self.item = item }
+        func enqueueNext(item: EngineItem?) {}
+        func skipToEnqueued() {}
+        func play() {}
+        func pause() {}
+        func stop() {}
+        func seek(positionMs: Int64) {}
+        func setRate(rate: Float) {}
+        func positionMs() -> Int64 { 0 }
+    }
+
+    @MainActor
+    @Test func deletingFromAnOldQueueUsesOnlyRegisteredPaths() async throws {
+        let folder = scratch.folder
+        let core = MusicCore(
+            config: CoreConfig(
+                databasePath: folder.appending(path: "library.db").path, documentsPath: library.path, downloadsPath: folder.path,
+                syncPath: folder.path, syncCachePath: folder.path, deviceName: "test", mods: .app(support: folder)
+            ),
+            vault: KeychainVault()
+        )
+        func file(_ path: String, size: Int64) -> LocalFile {
+            let song = Song(
+                platform: .local, id: path, title: path, artist: "", album: "", durationMs: 60_000, coverUrl: nil, artists: [], albumId: nil,
+                partId: 0, relativePath: path, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+            )
+            return LocalFile(song: song, relativePath: path, sizeBytes: size, modifiedAt: 1, albumArtist: "", year: 0)
+        }
+        let original = file("A.mp3", size: 1)
+        try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
+        _ = try album("library", ["A.mp3": "BB", "A.lrc": "B", "hidden.mp3": "C", "hidden.lrc": "C"])
+        _ = try album("library/sub", ["A.mp3": "A", "A.lrc": "A"])
+        let hidden = file("hidden.mp3", size: 1)
+        try await core.syncLocalFiles(
+            changed: [file("sub/A.mp3", size: 1), file("A.mp3", size: 2), hidden],
+            existingPaths: ["A.mp3", "sub/A.mp3", "hidden.mp3"]
+        )
+        _ = try await core.hideLocalSongs(keys: [hidden.song.key])
+        let engine = SilentEngine()
+        core.player.attach(engine: engine)
+        core.player.play(songs: [original.song], startIndex: 0, shuffle: false, playlistId: 0, source: nil, positionMs: 0)
+        for _ in 0..<100 where engine.item == nil { try await Task.sleep(for: .milliseconds(10)) }
+        let item = try #require(engine.item)
+        #expect(item.stream.url.hasSuffix("/sub/A.mp3"))
+        core.player.onPlaybackChanged(token: item.token, playing: true, buffering: false)
+        for second in 1...11 {
+            core.player.onProgress(token: item.token, positionMs: Int64(second * 1000), durationMs: 60_000)
+        }
+        var played: PlayedSong?
+        for _ in 0..<100 where played == nil { played = try await core.recentlyPlayed(limit: 1).first }
+        #expect(played?.song.relativePath == "sub/A.mp3")
+        try await LocalLibrary(core: core).deleteFiles([hidden.song, original.song], in: library)
+        #expect(read("sub/A.mp3") == nil && read("sub/A.lrc") == nil)
+        #expect(read("A.mp3") == "BB" && read("A.lrc") == "B")
+        #expect(read("hidden.mp3") == "C" && read("hidden.lrc") == "C")
     }
 
     @Test func lyricsGoAwayWithTheirSong() async throws {

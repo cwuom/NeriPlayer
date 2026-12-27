@@ -61,12 +61,19 @@ final class LocalLibrary {
     }
 
     func delete(_ songs: [Song]) async throws {
-        for path in songs.compactMap(\.relativePath) {
-            try LocalScanner.remove(Self.documents.appending(path: path))
-        }
+        // 文件可能刚被移动，先等正在进行的扫描登记新路径
+        _ = try? await scanTask?.value
+        try await deleteFiles(songs, in: Self.documents)
         // 正在跑的扫描开头就列好了清单，会把刚删的又写回来，等它结束再扫
         _ = try? await scanTask?.value
         try await scan()
+    }
+
+    func deleteFiles(_ songs: [Song], in folder: URL) async throws {
+        for song in songs {
+            guard let path = try? await core.localPath(key: song.key), !path.isEmpty else { continue }
+            try LocalScanner.remove(folder.appending(path: path))
+        }
     }
 
     nonisolated static func coverURL(_ reference: String) -> URL? {

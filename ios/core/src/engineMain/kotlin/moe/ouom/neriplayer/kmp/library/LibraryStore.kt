@@ -60,6 +60,20 @@ data class LocalFile(
 
 data class PlayedSong(val song: Song, val playCount: Int, val lastPlayedAt: Long)
 
+private fun Database.Session.registeredPath(key: String): String? =
+    queryOne("SELECT relative_path FROM local_songs WHERE song_key = ?", key) { it.getText(0) }
+
+/** 只有扫描能更新路径。只从列表隐藏的歌没有登记行，路径还留在歌曲信息里 */
+internal fun Database.Session.saveSongUpdates(songs: List<Song>) {
+    if (songs.none { it.platform == Platform.LOCAL }) return saveSongs(songs)
+    saveSongs(songs.map { song ->
+        if (song.platform != Platform.LOCAL) return@map song
+        val path = registeredPath(song.key)
+            ?: queryOne("SELECT payload FROM songs WHERE song_key = ?", song.key) { it.getText(0) }?.let(::decodeSong)?.relativePath
+        if (path == null || path == song.relativePath) song else song.copy(relativePath = path)
+    })
+}
+
 internal class LibraryStore(private val context: LibraryContext) {
     private val database get() = context.database
     private fun now() = context.now()
@@ -237,7 +251,7 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     /** [playedAt] 是什么时候放的，为 null 时是刚刚放的，一定排在最前面 */
     suspend fun recordPlay(song: Song, playedAt: Long? = null): Unit = context.change {
-        saveSongs(listOf(song))
+        saveSongUpdates(listOf(song))
         val keys = SongMapping.toSync(song)?.deletionKeys().orEmpty()
         // 只清掉本机的删除记录不够，云端那条可能已经传上去了，所以时间要排到它后面
         val deletedAt = keys.mapNotNull { syncRow(SyncRowKind.PLAY_DELETION, it, SyncRecentPlayDeletion.serializer())?.deletedAt }.maxOrNull()
@@ -326,9 +340,7 @@ internal class LibraryStore(private val context: LibraryContext) {
         query(LOCAL_SONGS, map = ::readSong).filterNotNull()
     }
 
-    suspend fun localPath(key: String): String? = database.use {
-        queryOne("SELECT relative_path FROM local_songs WHERE song_key = ?", key) { it.getText(0) }
-    }
+    suspend fun localPath(key: String): String? = database.use { registeredPath(key) }
 
     /** 相对路径对应的修改时间和大小，扫描时跳过没变的文件 */
     suspend fun localFileStamps(): Map<String, String> = database.use { stamps(null) + hiddenFiles() }
@@ -483,7 +495,7 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     suspend fun saveDownload(record: DownloadRecord) {
         context.change {
-            saveSongs(listOf(record.song))
+            saveSongUpdates(listOf(record.song))
             execute(
                 "INSERT OR REPLACE INTO downloads(song_key, file_name, size_bytes, mime_type, quality, completed_at) " +
                     "VALUES (?, ?, ?, ?, ?, ?)",

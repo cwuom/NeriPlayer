@@ -1164,6 +1164,9 @@ class MusicCore internal constructor(
     suspend fun localSongs(): List<Song> = guarded { library.localSongs() }
 
     @Throws(NeriException::class, CancellationException::class)
+    suspend fun localPath(key: String): String? = guarded { library.localPath(key) }
+
+    @Throws(NeriException::class, CancellationException::class)
     suspend fun localFileStamps(): Map<String, String> = guarded { library.localFileStamps() }
 
     @Throws(NeriException::class, CancellationException::class)

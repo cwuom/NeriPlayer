@@ -113,6 +113,7 @@ class PlayerController internal constructor(
     private var loadJob: Job? = null
     private var prefetchJob: Job? = null
     private var sleepJob: Job? = null
+    private var pausedByInterruption = false
     private var saveJob: Job? = null
 
     /** 恢复上次会话后还没真正加载，第一次点播放时从这里开始 */
@@ -265,8 +266,23 @@ class PlayerController internal constructor(
         tell(LocalAction.PLAY)
     }
 
-    /** 来电结束后系统让接着放 */
-    fun resumeAfterInterruption() = director?.recover() ?: resume()
+    /** 系统可能先停住引擎才通知来电，是否在播放由停住前的状态决定 */
+    fun beginInterruption(wasPlaying: Boolean) {
+        val shouldResume = pausedByInterruption || wasPlaying
+        interruptPlayback()
+        // 中断本身也会调用 pause，只有之后的暂停才应该取消恢复
+        pausedByInterruption = shouldResume
+    }
+
+    fun cancelInterruptionResume() {
+        pausedByInterruption = false
+    }
+
+    fun resumeAfterInterruption() {
+        if (!pausedByInterruption) return
+        cancelInterruptionResume()
+        director?.recover() ?: resume()
+    }
 
     private fun resumeNow() {
         val state = current
@@ -283,6 +299,7 @@ class PlayerController internal constructor(
     }
 
     fun pause() {
+        cancelInterruptionResume()
         director?.let { return it.pause() }
         if (!mayControl()) return
         pauseNow()
@@ -461,6 +478,7 @@ class PlayerController internal constructor(
         // 房间里总得有歌在放，清空只能由离开房间来做
         director?.let { return it.remove(current.queue.songs.mapNotNullTo(HashSet()) { song -> song.key.takeIf { it != current.song?.key } }) }
         if (activeRoom != null) return change { it.keepOnlyCurrent() }
+        cancelInterruptionResume()
         stopWaitingForNetwork()
         leaveCurrent()
         loadJob?.cancel()
@@ -535,6 +553,7 @@ class PlayerController internal constructor(
             delay(waitMs)
             // 到点时已经停着，没有哪一首可以等
             if (finishesSong && current.wantsToPlay) return@launch sleepAtTrackEnd()
+            cancelInterruptionResume()
             cancelSleep()
             director?.sleep() ?: pauseHere()
         }
@@ -1047,7 +1066,10 @@ class PlayerController internal constructor(
         val finishedStream = current.stream
         finishCurrent()
         val sleeps = stopsAfterCurrent
-        if (sleeps) update { it.copy(sleepAtTrackEnd = false, sleepAtQueueEnd = false) }
+        if (sleeps) {
+            cancelInterruptionResume()
+            update { it.copy(sleepAtTrackEnd = false, sleepAtQueueEnd = false) }
+        }
         val queue = current.queue.advance()
         if (sleeps && queue != null) {
             update { it.copy(queue = queue) }
@@ -1081,6 +1103,7 @@ class PlayerController internal constructor(
         finishCurrent()
         val state = current
         val sleeps = stopsAfterCurrent
+        if (sleeps) cancelInterruptionResume()
         engine?.pause()
         update { it.copy(status = PlaybackStatus.PAUSED, sleepAtTrackEnd = it.sleepAtTrackEnd && !sleeps, sleepAtQueueEnd = it.sleepAtQueueEnd && !sleeps) }
         if (sleeps && !room.isController) return room.onSafetyPause()
@@ -1149,7 +1172,15 @@ class PlayerController internal constructor(
         }
     }
 
-    override fun onInterrupted() {
+    override fun onInterrupted() = beginInterruption(current.wantsToPlay || director != null)
+
+    fun onOutputDisconnected() {
+        cancelInterruptionResume()
+        interruptPlayback()
+    }
+
+    private fun interruptPlayback() {
+        if (waitsForNetwork) stopWaitingForNetwork()
         if (current.wantsToPlay || director != null) pauseHere()
     }
 

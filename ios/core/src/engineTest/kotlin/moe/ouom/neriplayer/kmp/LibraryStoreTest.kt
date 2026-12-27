@@ -12,7 +12,10 @@ import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.DownloadRecord
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryStore
+import moe.ouom.neriplayer.kmp.library.ListeningStore
 import moe.ouom.neriplayer.kmp.library.LocalFile
+import moe.ouom.neriplayer.kmp.library.SongEdit
+import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.library.LibraryShelves
@@ -22,6 +25,7 @@ import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.playback.ListeningSession
 
 class LibraryStoreTest {
     private var clock = 1_000L
@@ -136,7 +140,8 @@ class LibraryStoreTest {
 
     @Test
     fun movedOrRenamedFilesAreStillTheSameSong() = runTest {
-        val store = store()
+        val context = LibraryContext(open()) { clock++ }
+        val store = LibraryStore(context)
         fun file(path: String, size: Long, seconds: Int) = LocalFile(
             song("hash-$path", platform = Platform.LOCAL).copy(title = path, relativePath = path, durationMs = seconds * 1000L), path, size, 1
         )
@@ -146,7 +151,8 @@ class LibraryStoreTest {
         assertFalse(store.isNew())
         store.syncLocalFiles(listOf(file("a.mp3", 10, 100), file("b.mp3", 20, 200)), setOf("a.mp3", "b.mp3"))
         val before = keys()
-        store.setFavorite(store.localSongs().first { it.relativePath == "a.mp3" }, true)
+        val queued = store.localSongs().first { it.relativePath == "a.mp3" }
+        store.setFavorite(queued, true)
 
         // 挪进文件夹，原来的位置又放了一首别的
         store.syncLocalFiles(listOf(file("日语/a.mp3", 10, 100), file("a.mp3", 30, 300)), setOf("日语/a.mp3", "a.mp3", "b.mp3"))
@@ -154,6 +160,26 @@ class LibraryStoreTest {
         assertEquals(setOf(before["a.mp3"]), store.favoriteKeys())
         assertEquals("日语/a.mp3", store.localPath(before.getValue("a.mp3")))
         assertEquals(3, keys().values.toSet().size, "新来的那首要有自己的标识")
+
+        val scanned = keys()
+        store.recordPlay(queued.copy(artist = "更新的歌手"))
+        assertEquals(scanned, keys())
+        assertEquals("更新的歌手", store.recentlyPlayed(1).single().song.artist)
+        ListeningStore(context).record(queued, 30_000, ListeningSession())
+        assertEquals(scanned, keys())
+        assertEquals(1, store.recentlyPlayed(1).single().playCount)
+        store.addToPlaylist(store.createPlaylist("队列"), listOf(queued))
+        assertEquals(scanned, keys())
+        SongEditStore(context).save(queued, SongEdit(title = "自定义标题"))
+        assertEquals(scanned, keys())
+        val hidden = store.hideLocalSongs(listOf(queued.key))
+        assertNull(store.localPath(queued.key))
+        store.recordPlay(queued)
+        assertEquals("日语/a.mp3", store.recentlyPlayed(1).single().song.relativePath)
+        assertEquals("自定义标题", store.recentlyPlayed(1).single().song.title)
+        store.unhideLocalSongs(hidden)
+        assertEquals(scanned, keys())
+        assertEquals(setOf(queued.key), store.favoriteKeys())
 
         // 两个文件对调名字
         val middle = keys()
@@ -165,7 +191,12 @@ class LibraryStoreTest {
         store.syncLocalFiles(listOf(file("b.mp3", 31, 300)), setOf("日语/a.mp3", "a.mp3", "b.mp3"))
         assertEquals(swapped, keys())
 
-        store.syncLocalFiles(emptyList(), setOf("a.mp3", "b.mp3"))
+        store.recordPlay(queued)
+        val deleted = assertNotNull(store.localPath(queued.key))
+        store.syncLocalFiles(emptyList(), setOf("日语/a.mp3", "a.mp3", "b.mp3") - deleted)
+        assertNull(store.localPath(queued.key))
+        assertEquals(middle["a.mp3"], keys()["b.mp3"])
+        assertTrue(store.recentlyPlayed(1).isEmpty())
         assertTrue(store.favoriteKeys().isEmpty())
         assertEquals(2, store.localSongs().size)
     }
