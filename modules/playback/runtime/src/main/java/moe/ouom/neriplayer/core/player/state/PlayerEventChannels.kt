@@ -22,7 +22,8 @@ internal class PlayerEventChannels {
     private val controlVersion = MutableStateFlow(0L)
     val localControlVersion = controlVersion.asStateFlow()
 
-    // 自动切歌也会发出 NEXT，只在用户操作进入门面时同步标记，避免等待中的播放抢先提交
+    // 自动切歌也会发出 NEXT，只在用户操作进入门面时同步标记，避免等待中的播放抢先提交。
+    // 车机和语音选歌不经过界面，换队列的入口也要算进来
     inline fun transportControl(source: PlaybackCommandSource = PlaybackCommandSource.LOCAL, action: () -> Unit) {
         if (source == PlaybackCommandSource.LOCAL) controlVersion.value++
         action()

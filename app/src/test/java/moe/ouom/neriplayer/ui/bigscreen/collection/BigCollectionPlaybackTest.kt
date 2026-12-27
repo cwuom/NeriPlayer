@@ -196,7 +196,9 @@ class BigCollectionPlaybackTest {
     fun localPlayerControlsSupersedeWaitingPlaybackWithoutAnotherScreenRequest() {
         val controls = listOf<() -> Unit>(
             { PlayerManager.togglePlayPause() }, { PlayerManager.pause() },
-            { PlayerManager.previous() }, { PlayerManager.next() }, { PlayerManager.playFromQueue(1) }
+            { PlayerManager.previous() }, { PlayerManager.next() }, { PlayerManager.playFromQueue(1) },
+            // 车机媒体浏览器和系统语音选歌直接换队列
+            { PlayerManager.playPlaylist(emptyList(), 0) }, { PlayerManager.playLocalPlaylist(1L, emptyList(), 0) }
         )
         for (control in controls) {
             change { programs = PodcastListState(first, hasMore = true) }

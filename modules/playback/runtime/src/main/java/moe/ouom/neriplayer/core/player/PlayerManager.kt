@@ -1239,7 +1239,7 @@ object PlayerManager {
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) {
+    ) = eventChannels.transportControl(commandSource) {
         playbackStartCommands.playPlaylistImpl(songs.withSavedInfo(), startIndex, commandSource)
     }
 
@@ -1248,12 +1248,12 @@ object PlayerManager {
         songs: List<SongItem>,
         startIndex: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) {
+    ) = eventChannels.transportControl(commandSource) {
         playbackStartCommands.playPlaylistImpl(songs, startIndex, commandSource, localPlaylistId = playlistId)
     }
 
     fun playBiliVideoParts(videoInfo: VideoBasicInfo, startIndex: Int, coverUrl: String) =
-        playbackStartCommands.playBiliVideoPartsImpl(videoInfo, startIndex, coverUrl)
+        eventChannels.transportControl { playbackStartCommands.playBiliVideoPartsImpl(videoInfo, startIndex, coverUrl) }
 
     internal fun pauseImpl(
         forcePersist: Boolean = false,
