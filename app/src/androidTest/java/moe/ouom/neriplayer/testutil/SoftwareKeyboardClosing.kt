@@ -64,16 +64,19 @@ private fun ComposeTestRule.awaitKeyboardClosed(node: SemanticsNodeInteraction, 
         }
         waitUntil(conditionDescription = "Keyboard closed and node settled", timeoutMillis = KeyboardClosedTimeoutMs) {
             val current = node.fetchSemanticsNode()
-            val view = (current.root as ViewRootForTest).view
-            // 每次取节点都会重新查找，窗口换了就不能沿用原来的结论
-            check(view.rootView === window) { "收起键盘时节点换到了另一个窗口" }
-            val x = current.positionOnScreen.x.toInt()
-            val y = current.positionOnScreen.y.toInt()
-            val bounds = Rect(x, y, x + current.size.width, y + current.size.height)
+            // 坐标和键盘状态在主线程一次读完，避免和正在进行的排版拼成半帧结果
+            val (bounds, keyboardInsets) = runOnUiThread {
+                val view = (current.root as ViewRootForTest).view
+                // 每次取节点都会重新查找，窗口换了就不能沿用原来的结论
+                check(view.rootView === window) { "收起键盘时节点换到了另一个窗口" }
+                val x = current.positionOnScreen.x.toInt()
+                val y = current.positionOnScreen.y.toInt()
+                // Android 10 及以下的 IME 可见性是推算值，只看实际的输入法窗口
+                Rect(x, y, x + current.size.width, y + current.size.height) to
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+                        ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true)
+            }
             val keyboardWindow = automation.windows.any { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
-            // Android 10 及以下的 IME 可见性是推算值，只看实际的输入法窗口
-            val keyboardInsets = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
-                ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
             val closed = !keyboardWindow && !keyboardInsets
             val now = SystemClock.uptimeMillis()
             val frame = frames.get()

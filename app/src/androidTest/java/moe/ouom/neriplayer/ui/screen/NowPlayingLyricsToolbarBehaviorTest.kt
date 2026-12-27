@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen
 
 import android.view.KeyEvent
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -36,7 +37,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -74,7 +75,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NowPlayingLyricsToolbarBehaviorTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -185,6 +186,8 @@ class NowPlayingLyricsToolbarBehaviorTest {
             composeRule.onNodeWithText(context.getString(control)).performNativeBack()
             composeRule.waitForIdle()
             composeRule.onNodeWithText(context.getString(control)).assertDoesNotExist()
+            // 宿主页面跟着退出时面板同样会消失，要分开检查
+            assertFalse("返回键只应关闭音效面板", composeRule.activity.isFinishing)
         }
         composeRule.runOnIdle {
             assertEquals(CoverPage, currentPage.intValue)
