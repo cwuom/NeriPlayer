@@ -90,10 +90,11 @@ class BiliFavoriteFolderSourceFetcherTest {
     }
 
     @Test
-    fun `a total that contradicts the next page flag is checked against the id list`() = runTest {
+    fun `a total that contradicts the next page flag never proves the folder is fully listed`() = runTest {
         val page = folder(listOf(video(11L))).copy(hasMore = true)
         val updated = FakeBiliGateway(page, ids = listOf(FavResourceId(2, 11L), FavResourceId(2, 12L))).fetch().updated()
         assertEquals(listOf(12L), updated.unavailableSongs.map { it.id })
+        assertFalse(updated.complete)
 
         assertFalse(FakeBiliGateway(page, idsError = IOException("timeout")).fetch().updated().complete)
     }

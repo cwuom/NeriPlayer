@@ -11,6 +11,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -422,6 +424,22 @@ class PlaylistSourceSyncManagerTest {
     }
 
     @Test
+    fun `background sync stops with a deleted playlist and comes back when it is restored`() = runTest {
+        val playlist = LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf())
+        val targetStore = FakeTargetStore(playlist)
+        val scheduler = FakeScheduler()
+        val manager = manager(targetStore, FakeRemoteGateway(mutableMapOf()), scheduler)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        val following = launch { manager.keepPeriodicScheduleUpdated() }
+
+        targetStore.deletePlaylist(10L)
+        scheduler.awaitScheduled(false)
+        targetStore.restorePlaylist(playlist)
+        scheduler.awaitScheduled(true)
+        following.cancelAndJoin()
+    }
+
+    @Test
     fun `song deleted by the user stays deleted while the source keeps changing`() = runTest {
         val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
         val gateway = FakeRemoteGateway(
@@ -703,6 +721,7 @@ class PlaylistSourceSyncManagerTest {
         private val map = initial.associateBy { it.id }.toMutableMap()
         var initialized: suspend () -> Boolean = { true }
         private var insertCounter = 0L
+        private val playlistIds = MutableStateFlow(map.keys.toSet())
 
         fun setSongs(playlistId: Long, vararg songs: SongItem) {
             map[playlistId] = map.getValue(playlistId).copy(songs = songs.toMutableList())
@@ -713,11 +732,18 @@ class PlaylistSourceSyncManagerTest {
 
         fun deletePlaylist(playlistId: Long) {
             map.remove(playlistId)
+            playlistIds.value = map.keys.toSet()
+        }
+
+        fun restorePlaylist(playlist: LocalPlaylist) {
+            map[playlist.id] = playlist
+            playlistIds.value = map.keys.toSet()
         }
 
         override suspend fun awaitInitialized(): Boolean = initialized()
         override fun findPlaylist(playlistId: Long): LocalPlaylist? = map[playlistId]
         override fun allPlaylistIds(): Set<Long> = map.keys.toSet()
+        override fun observePlaylistIds(): Flow<Set<Long>> = playlistIds
 
         override suspend fun <T> commitSyncedPlaylistUpdate(
             playlistId: Long,
@@ -761,9 +787,19 @@ class PlaylistSourceSyncManagerTest {
     }
 
     private class FakeScheduler : PlaylistSourceSyncScheduler {
-        var lastScheduled: Boolean? = null
+        private val scheduled = MutableStateFlow<Boolean?>(null)
+        var lastScheduled: Boolean?
+            get() = scheduled.value
+            set(value) {
+                scheduled.value = value
+            }
+
         override fun updatePeriodicSchedule(enabled: Boolean) {
             lastScheduled = enabled
+        }
+
+        suspend fun awaitScheduled(enabled: Boolean) = withContext(Dispatchers.IO) {
+            withTimeout(10_000L) { scheduled.first { it == enabled } }
         }
     }
 

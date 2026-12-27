@@ -797,7 +797,7 @@ object AppContainer {
         mods.start()
         AudioDownloadManager.initialize(app)
         warmLocalPlaylistRepository()
-        scope.launch { playlistSourceSyncManager.refreshPeriodicSchedule() }
+        scope.launch { playlistSourceSyncManager.keepPeriodicScheduleUpdated() }
         // 打开歌单和开始播放时直接就要用，先读进来
         onlineSongInfo
         warmBiliVideoSkipRepository()

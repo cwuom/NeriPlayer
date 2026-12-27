@@ -55,15 +55,17 @@ internal fun applyNeteaseCookiesAndHasLogin(
     cookies: Map<String, String>
 ): Boolean {
     client.setPersistedCookies(cookies)
-    return !cookies["MUSIC_U"].isNullOrBlank()
+    return cookies.hasNeteaseLogin()
 }
+
+private fun Map<String, String>.hasNeteaseLogin(): Boolean = !this["MUSIC_U"].isNullOrBlank()
 
 private class ClientNeteasePlaylistSourceGateway(
     private val client: NeteaseClient,
     private val cookieRepo: NeteaseCookieRepository,
     private val cacheRepo: NeteasePlaylistCacheRepository?
 ) : NeteasePlaylistSourceGateway {
-    override fun hasLogin(): Boolean = !cookieRepo.getCookiesOnce()["MUSIC_U"].isNullOrBlank()
+    override fun hasLogin(): Boolean = cookieRepo.getCookiesOnce().hasNeteaseLogin()
 
     override fun syncCookiesAndHasLogin(): Boolean = cookieRepo.withCurrentCookies { cookies ->
         applyNeteaseCookiesAndHasLogin(client, cookies)
@@ -149,22 +151,20 @@ class NeteasePlaylistSourceFetcher internal constructor(
     ): PlaylistSourceFetchResult {
         val songsById = resolveTracks(parsed, orderedIds, readCachedSongsById(playlistId))
         val songs = orderedIds.mapNotNull { songsById[it] }
-        // 下架的歌平台一直不给详情，不能让它们挡住整个歌单；一首都拿不到多半是接口出错，下次同步就再试
+        // 下架的歌平台一直不给详情，不能让它们挡住整个歌单
         val unresolvedIds = orderedIds.filterNot { it in songsById }
-        val nothingResolved = songs.isEmpty() && unresolvedIds.isNotEmpty()
         if (unresolvedIds.isNotEmpty()) {
             NPLogger.w(TAG, "NetEase song details missing: playlistId=$playlistId, resolved=${songs.size}/${orderedIds.size}")
         } else {
             gateway.saveCache(buildNeteaseCache(playlistId, parsed, orderedIds, songs, startedAtMs))
         }
-        val triedAtMs = if (nothingResolved) 0L else startedAtMs
         return PlaylistSourceFetchResult.Updated(
             songs = songs,
-            snapshotSignature = if (unresolvedIds.isEmpty()) signature else "$signature$UNRESOLVED_MARKER$triedAtMs",
+            snapshotSignature = resolvedSignature(signature, songs, unresolvedIds, startedAtMs),
             displayName = parsed.nonBlankName,
             coverUrl = parsed.nonBlankCoverUrl,
             unavailableSongs = unresolvedIds.map(::neteasePlaceholderSong),
-            complete = !nothingResolved
+            complete = !nothingResolved(songs, unresolvedIds)
         )
     }
 
@@ -259,12 +259,26 @@ private fun extractCompleteTrackIdsOrNull(
     return orderedIds
 }
 
+/** 一首详情都没拿到，多半是接口出错 */
+private fun nothingResolved(songs: List<SongItem>, unresolvedIds: List<Long>): Boolean =
+    songs.isEmpty() && unresolvedIds.isNotEmpty()
+
+/** 有歌没拿到详情时带上试过的时间，过一阵再试；一首都没拿到的下次同步就再试 */
+private fun resolvedSignature(
+    signature: String,
+    songs: List<SongItem>,
+    unresolvedIds: List<Long>,
+    triedAtMs: Long
+): String = when {
+    unresolvedIds.isEmpty() -> signature
+    nothingResolved(songs, unresolvedIds) -> "$signature${UNRESOLVED_MARKER}0"
+    else -> "$signature$UNRESOLVED_MARKER$triedAtMs"
+}
+
 /** 曲目没变就算没变化；有歌没拿到详情时，隔一段时间再试一次 */
 private fun String.stillCovers(signature: String, nowMs: Long): Boolean {
-    if (!startsWith(signature)) return false
-    val marker = removePrefix(signature)
-    if (marker.isEmpty()) return true
-    val triedAtMs = marker.removePrefix(UNRESOLVED_MARKER).toLongOrNull() ?: return false
+    if (this == signature) return true
+    val triedAtMs = removePrefix("$signature$UNRESOLVED_MARKER").toLongOrNull() ?: return false
     return nowMs - triedAtMs in 0L until NETEASE_UNRESOLVED_RETRY_MS
 }
 

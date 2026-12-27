@@ -11,6 +11,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -82,6 +84,7 @@ interface PlaylistSourceTargetStore {
     suspend fun awaitInitialized(): Boolean
     fun findPlaylist(playlistId: Long): LocalPlaylist?
     fun allPlaylistIds(): Set<Long>
+    fun observePlaylistIds(): Flow<Set<Long>>
     suspend fun <T> commitSyncedPlaylistUpdate(
         playlistId: Long,
         block: suspend (
@@ -101,6 +104,10 @@ class LocalPlaylistRepositorySourceTargetStore(
 
     override fun allPlaylistIds(): Set<Long> =
         repository().playlists.value.mapTo(HashSet()) { it.id }
+
+    override fun observePlaylistIds(): Flow<Set<Long>> = repository().playlists
+        .map { playlists -> playlists.mapTo(HashSet()) { it.id } }
+        .distinctUntilChanged()
 
     override suspend fun <T> commitSyncedPlaylistUpdate(
         playlistId: Long,
@@ -164,6 +171,12 @@ class PlaylistSourceSyncManager internal constructor(
             }
         }.onFailure { error -> NPLogger.w(TAG, "Failed to refresh periodic source sync schedule", error) }
         Unit
+    }
+
+    /** 歌单被删掉或撤销删除时，后台任务跟着停掉或恢复 */
+    suspend fun keepPeriodicScheduleUpdated() {
+        runCatchingNonCancellation { targetStore.observePlaylistIds().collect { refreshPeriodicSchedule() } }
+            .onFailure { error -> NPLogger.w(TAG, "Failed to follow playlist changes for periodic source sync", error) }
     }
 
     /** 用户点下的操作在应用范围里做完，面板关掉只是不再等结果 */

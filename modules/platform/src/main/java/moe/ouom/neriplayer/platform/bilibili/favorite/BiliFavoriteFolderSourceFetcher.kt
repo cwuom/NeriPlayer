@@ -187,9 +187,9 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
     ): BiliHiddenItems {
         val expectedCount = firstPage.info.count
         val listedIds = listed.mapTo(HashSet()) { FavResourceId(it.type, it.id) }
-        // 首页就够了总数、平台却说还有下一页时，总数不可信
-        val countTrusted = expectedCount > 0 && !(firstPage.hasMore && firstPage.items.size >= expectedCount)
-        if (countTrusted && listedIds.size >= expectedCount) {
+        // 首页就够了总数、平台却说还有下一页时，总数不可信；编号接口最多给 1000 个，也证明不了已经列全
+        val countContradicted = firstPage.hasMore && firstPage.items.size >= expectedCount
+        if (expectedCount > 0 && !countContradicted && listedIds.size >= expectedCount) {
             return BiliHiddenItems(emptyList(), accountsForAll = true)
         }
         val allIds = runCatchingNonCancellation { gateway.getFavFolderResourceIds(mediaId) }
@@ -197,7 +197,7 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
             .getOrNull()
         val hiddenIds = allIds.orEmpty().filterTo(LinkedHashSet()) { it !in listedIds }
         val coversExpected = when {
-            allIds == null -> false
+            allIds == null || countContradicted -> false
             expectedCount > 0 -> listedIds.size + hiddenIds.size >= expectedCount
             // 平台没给总数时也是 0，两个接口都说没有才算真的空了
             else -> allIds.isEmpty() && listedIds.isEmpty()
