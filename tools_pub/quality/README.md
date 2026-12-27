@@ -20,6 +20,7 @@
 | `verifyMaintainabilityScore` | 可维护性评分（0–100）不得低于已收紧的下限，见 [可维护性评分](../../docs/architecture/maintainability.md) |
 | `mutationTest` | 逐处改动正式代码，列出单元测试没有发现的改动，每周运行一次，见 [变异测试](#变异测试) |
 | `change_guard.py` | 找出让检查变绿、代码却没有变好的改动，见 [防止走捷径](#防止走捷径) |
+| `behavior_evidence.py` | 新旧代码和测试交叉运行，证明修复有测试守着、重构没有改变行为 |
 | `quick_check.py` | 几秒到几分钟内给出结果的检查，推送前和 CI 里用同一条命令 |
 
 ## 运行
@@ -191,6 +192,17 @@ python3 -B tools_pub/quality/quick_check.py --tests
 - 把复杂逻辑搬到 CRAP 范围以外的新文件
 - 把放宽和使用拆成两个 PR；放宽的那个仍然会变红
 - 标题没有写 `fix` 的修复
+
+`behavior_evidence.py` 在每个同时改了代码和单元测试的 PR 上运行，标题决定哪些情况变红：
+
+```bash
+python3 -B tools_pub/quality/behavior_evidence.py --title "fix: 打算用的 PR 标题"
+```
+
+- **新测试配旧代码**：至少一个失败，修复才算有测试守着；全部通过时 `fix` 变红
+- **旧测试配新代码**：失败的都是变了的行为；`refactor` 出现这种情况时变红，被删掉的测试现在会失败时，不管标题是什么都变红
+- 用到新类或新方法的测试在旧代码上编译不过，会列为“无法证明”，不变红
+- 运行时会替换工作区里的文件，结束后还原，所以要求工作区没有未提交的改动
 
 ## 变异测试
 
