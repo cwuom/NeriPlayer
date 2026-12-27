@@ -242,4 +242,15 @@ class ModFilesTest {
         assertTrue(reading.await() is IOException)
         assertNull(runCatching { fetch.open() }.getOrNull())
     }
+
+    /** 播放器常在两次读取之间取消，这时没有哪次读取正等着被打断 */
+    @Test
+    fun readingOnAfterClosingIsAnOrdinaryFailure() = runBlocking<Unit> {
+        answer("/a.mp3", Random(2).nextBytes(2_000_000))
+        val fetch = files.fetch(stream("'$base/a.mp3'").url, emptyMap())
+        fetch.open()
+        assertTrue(fetch.read(ByteArray(1000)) > 0)
+        fetch.close()
+        assertFailsWith<IOException> { fetch.readAll() }
+    }
 }

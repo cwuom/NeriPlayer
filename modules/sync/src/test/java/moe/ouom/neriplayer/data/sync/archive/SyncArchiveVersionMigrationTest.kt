@@ -24,8 +24,8 @@ class SyncArchiveVersionMigrationTest {
     @Test fun frozenV4FixturePreservesTheSchemaAndEveryHistoricalLyricVariant() = verifyFrozenArchive("v4-frozen")
 
     private fun verifyFrozenArchive(name: String) = runBlocking {
-        val fixture = File(checkNotNull(javaClass.getResource("/sync/archive/$name")).toURI())
-        val oldFixture = File(checkNotNull(javaClass.getResource("/sync/archive/v3-frozen")).toURI())
+        val fixture = File(checkNotNull(javaClass.getResource("/sync/$name")).toURI())
+        val oldFixture = File(checkNotNull(javaClass.getResource("/sync/v3-frozen")).toURI())
         val old = SyncDataSerializer.deserialize(File(oldFixture, "legacy.bin").readBytes())
         val expected = SyncSongLyricMergePolicy.prepareLegacy(old)
         val retained = mutableListOf<moe.ouom.neriplayer.data.model.sync.SyncSong>()

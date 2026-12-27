@@ -203,8 +203,7 @@ private fun rememberFittingLabelStyle(labels: List<String>, maxWidth: Dp): TextS
 }
 
 @Composable
-internal fun rememberWidestLabel(labels: List<String>): Dp {
-    val style = MaterialTheme.typography.labelLarge
+internal fun rememberWidestLabel(labels: List<String>, style: TextStyle = MaterialTheme.typography.labelLarge): Dp {
     val density = LocalDensity.current
     val textMeasurer = rememberTextMeasurer()
     return remember(labels, style, density, textMeasurer) {

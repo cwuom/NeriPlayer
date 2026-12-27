@@ -53,12 +53,16 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
     fun afterPublication(
         local: List<SyncPlaylist>,
         published: List<SyncPlaylist>,
+        result: SyncResult,
         details: (known: Map<String, List<String>>?, local: List<SyncSong>, published: List<SyncSong>) -> Map<String, List<String>>
     ): String? {
+        val pending = result.pendingRenames.mapTo(mutableSetOf()) { it.playlistId }
         val digest = MessageDigest.getInstance("SHA-256")
         return updated(local, published) { previous, original, playlist ->
-            val confirmed = if (playlist.name == original.name) {
-                Snapshot(digest.fingerprint(playlist.name), members = previous?.members)
+            // 第一次建检查点时，已判给云端的改名记下本机旧名，否则下一轮找不到依据会当成两边都改过
+            val renamedRemotely = snapshots == null && playlist.id !in pending
+            val confirmed = if (playlist.name == original.name || renamedRemotely) {
+                Snapshot(digest.fingerprint(original.name), members = previous?.members)
             } else {
                 // 本机还是原来的名称，先记下两边各自叫什么，和待定的改名一样
                 previous ?: Snapshot(digest.fingerprint(original.name), digest.fingerprint(playlist.name))
@@ -89,8 +93,8 @@ class SyncPlaylistBaseline(val remoteVersionKnown: Boolean = false, checkpoint: 
         return (digest.members(local) != previous) to (digest.members(remote) != previous)
     }
 
-    /** 这个同步目标上次成功同步后的歌单先后，没有检查点时为 null */
-    val playlistOrder: List<Long>? get() = snapshots?.keys?.toList()
+    /** 这个同步目标上次成功同步后的歌单先后，没有检查点时为 null；只确认过名称的还没写回本机，先后不算数 */
+    val playlistOrder: List<Long>? get() = snapshots?.filterValues { it.members != null }?.keys?.toList()
 
     companion object {
         private const val SHORT_DIGEST_LENGTH = 12

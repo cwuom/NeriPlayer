@@ -17,6 +17,8 @@ android {
     defaultConfig.testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 }
 
+neriCoreTestResources("fixtures")
+
 mutationTesting {
     targetClasses.set(
         listOf(

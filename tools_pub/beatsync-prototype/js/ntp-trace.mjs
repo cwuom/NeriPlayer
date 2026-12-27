@@ -4,7 +4,7 @@ import {readFile, writeFile} from 'node:fs/promises';
 import vm from 'node:vm';
 
 const reference = new URL('./reference/', import.meta.url);
-const fixtures = new URL('../../../modules/ltwlan/src/test/resources/beatsync/', import.meta.url);
+const fixtures = new URL('../../../np-submodule/NeriPlayer-Core/fixtures/clock/', import.meta.url);
 const manifest = JSON.parse(await readFile(new URL('UPSTREAM.json', reference), 'utf8'));
 const script = await readFile(new URL('core.js', reference));
 assert.equal(manifest.commit, '94c38ab16ec861835ce0b4bc3a7db82dabbb9b88');

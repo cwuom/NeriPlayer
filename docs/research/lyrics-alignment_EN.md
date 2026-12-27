@@ -10,7 +10,7 @@
 | First implementation | Commit `912dc4023` (the C++ aligner) on 2026-12-19, merged with [#1038](https://github.com/cwuom/NeriPlayer/pull/1038) on 2026-12-20; [#1051](https://github.com/cwuom/NeriPlayer/pull/1051), merged on 2026-12-21, switched the app's download address to version 3 |
 | Public release | [`lyric-alignment-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3): the first model `nla-t-v3`, the second model `nla-c-v3`, and the pronunciation table `nla-pron-v3` (Mandarin, Cantonese, English, Japanese). The earlier release [`lyric-alignment-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) is retained for older app versions; the model it contains is `nla-t-v2` |
 | Training and evaluation code | [cwuom/neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment), GPL-3.0, covering data preparation, training, evaluation, export and the C++ aligner used by the app. Version 3.0.0 is archived on Zenodo, [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416) (all versions: [doi:10.5281/zenodo.25461415](https://doi.org/10.5281/zenodo.25461415)) [22] |
-| Main code | [`lyricalign/`](../../modules/native/src/main/cpp/lyricalign) (C++), [the `align` package of `:lyrics`](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align), [the `align` package of `:playback:runtime`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/align) |
+| Main code | [`lyricalign/`](https://github.com/cwuom/NeriPlayer/tree/24621b0b3/modules/native/src/main/cpp/lyricalign) (C++), [the `align` package of `:lyrics`](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align), [the `align` package of `:playback:runtime`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/align) |
 | Author | [cwuom](https://github.com/cwuom) |
 | Versions described | Code: master `24621b0b3`, alignment rule revision 10; between `569c649ed` and `24621b0b3` the lyric-alignment code changed only in runtime selection during installation ([#1052](https://github.com/cwuom/NeriPlayer/pull/1052), Section 5.13). Models: `nla-t-v1`, `nla-t-v2`, `nla-t-v3`, `nla-c-v3`. Pronunciation tables: `nla-pron-v1`, `nla-pron-v3` |
 
@@ -119,7 +119,7 @@ The cost of the acoustic part grows linearly with duration, that of the alignmen
 
 ### 5.1 Front end
 
-Code: [`neri_lyricalign_resampler.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_resampler.cpp), [`neri_lyricalign_mel.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_mel.cpp).
+Code: [`neri_lyricalign_resampler.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_resampler.cpp), [`neri_lyricalign_mel.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_mel.cpp).
 
 The network input is a log-mel spectrogram: the signal is divided into short frames, the power spectrum of each frame is computed, the bins are merged into 80 bands on the mel scale, and the logarithm is taken. The front end must match the implementation used in training; otherwise the network encounters an input distribution absent from training. Training uses a Python resampling library and the PyTorch spectrogram, while the phone uses a C++ implementation written for this project, so all constants below are taken from the training side.
 
@@ -141,7 +141,7 @@ Here $x$ is measured in source samples, $w_\beta$ is a Kaiser window with $\beta
 
 Computed from these constants (not measured): at 44.1 kHz, $U/D=160/441$, the cutoff is 7,600 Hz, each output sample uses 192 coefficients, and there are 160 phases with 30,720 coefficients; at 48 kHz, $U/D=1/3$, with 208 coefficients and a single phase. The Kaiser design formula gives a stopband attenuation of about 81 dB and a transition band from about 7.0 to 8.2 kHz. The mel spectrogram extends only to 7.8 kHz, so the transition band affects only the top two or three bands.
 
-The native test [`neri_lyricalign_test.cpp`](../../modules/native/src/main/cpp/tests/dsp/neri_lyricalign_test.cpp) feeds sines of 200, 3,000 and 6,800 Hz at 7 source rates from 22.05 to 192 kHz (including the unusual 44,056 Hz) and requires an amplitude error below 1%; at source rates of 44.1 kHz and above it also feeds a 9 kHz sine and requires a residue below $10^{-3}$. It further checks that feeding 1, 577 or 44,100 samples at a time yields bit-identical results. No sample-by-sample comparison with the training resampler was made.
+The native test [`neri_lyricalign_test.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/tests/dsp/neri_lyricalign_test.cpp) feeds sines of 200, 3,000 and 6,800 Hz at 7 source rates from 22.05 to 192 kHz (including the unusual 44,056 Hz) and requires an amplitude error below 1%; at source rates of 44.1 kHz and above it also feeds a 9 kHz sine and requires a residue below $10^{-3}$. It further checks that feeding 1, 577 or 44,100 samples at a time yields bit-identical results. No sample-by-sample comparison with the training resampler was made.
 
 #### Mel spectrogram
 
@@ -222,7 +222,7 @@ where $y_{t,q}$ is the head's score for class $q$ at frame $t$. The blank symbol
 
 ### 5.3 Windowing and storage of posteriors
 
-Code: [`neri_lyricalign_session.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_session.cpp).
+Code: [`neri_lyricalign_session.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_session.cpp).
 
 The network input length is fixed at 20 s. Slots at the edge of a window lack context on one side, so only the middle 16 s of each window's output is retained and the 2 s on either side serve only as context. Window $j$ covers seconds $[16j-2,\ 16j+18)$ and retains $[16j,\ 16j+16)$. The outputs of successive windows are concatenated without cross-fading. A 240 s song requires $\lceil 240/16\rceil=15$ windows, so the network processes 300 s of input.
 
@@ -248,7 +248,7 @@ Tests with constructed posteriors verify the following behaviour: 37 s of audio 
 
 ### 5.4 From text to phonetic symbols
 
-Code: [`neri_lyricalign_pron.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_pron.cpp), [`LyricUnits.kt`](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align/LyricUnits.kt), [`LyricAlignPlan.kt`](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align/LyricAlignPlan.kt).
+Code: [`neri_lyricalign_pron.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_pron.cpp), [`LyricUnits.kt`](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align/LyricUnits.kt), [`LyricAlignPlan.kt`](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align/LyricAlignPlan.kt).
 
 The aligner operates on phonetic symbols only, so every unit of text is first converted into one or more symbols. The device has neither a tokeniser nor a grapheme-to-phoneme model; all conversion relies on a binary pronunciation table that is downloaded on demand. The examples in this section use invented phrases, and their pronunciations were looked up in the public `nla-pron-v3.bin`. Because the teacher model writes aspiration and retroflex affricates as two symbols, `tʰ` and `ʈʂ` count as two symbols each in the examples.
 
@@ -349,7 +349,7 @@ The tests cover small examples of each rule: longest match, suffix readings, par
 
 ### 5.5 Whole-song alignment
 
-Code: [`neri_lyricalign_ctc.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_ctc.cpp).
+Code: [`neri_lyricalign_ctc.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_ctc.cpp).
 
 #### Rationale for whole-song decoding
 
@@ -456,7 +456,7 @@ The cap of 10 corresponds to roughly two or three symbols with high posterior. A
 | In-line pause | 0.1, 35 frames, 0.5 | Selected on 94 songs of the MUSDB18 training split (E56): correct-display rate 77.8% → 82.0%, display-error rate 14.2% → 10.3%. A wide neighbourhood of values performs similarly, and a mild setting was chosen; from 0.3 upwards, the test sets with line timestamps become 0.4 to 1 percentage point worse |
 | Line-timestamp tolerance, slope and cap | 15 frames, 0.5, 10 | Caps of 15, 20 and 40 were tested: a higher cap is better when all line timestamps are correct, but with 8% erroneous line timestamps mixed in, the number of misaligned lines increases |
 
-These constants are defined at the top of [`neri_lyricalign_ctc.h`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_ctc.h) and `neri_lyricalign_ctc.cpp`.
+These constants are defined at the top of [`neri_lyricalign_ctc.h`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_ctc.h) and `neri_lyricalign_ctc.cpp`.
 
 #### Worked example
 
@@ -517,7 +517,7 @@ The tests use a synthetic singer: 12 symbols, 0.3 s per word, and network poster
 
 ### 5.6 Global offset
 
-Code: `voteOffset` in [`neri_lyricalign_song.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_song.cpp).
+Code: `voteOffset` in [`neri_lyricalign_song.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_song.cpp).
 
 Downloaded lyrics are frequently early or late as a whole, because they were timed against a different release of the recording. Using such line timestamps directly as hints would pull every line in the wrong direction. The first pass therefore ignores line timestamps and aligns on acoustic evidence alone; the difference between the aligned time and the written time is then computed for each line. When most lines are aligned correctly these differences cluster, whereas misaligned lines deviate independently of one another and scatter widely.
 
@@ -550,7 +550,7 @@ The tests apply offsets of −2,700, 0 and 1,900 ms to the synthetic singer, tog
 
 ### 5.7 Line confidence and display rules
 
-Code: [`neri_lyricalign_song.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_song.cpp).
+Code: [`neri_lyricalign_song.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_song.cpp).
 
 Dynamic programming returns a path for any input, including lyrics that belong to a different song. The stage described in this section therefore decides which lines are displayed with word-level timing. The complete procedure for one song is given below.
 
@@ -658,7 +658,7 @@ Most parameters were selected on the tuning set. The threshold 0.08 was chosen b
 
 ### 5.8 Posterior re-placement within a line
 
-Code: [`neri_lyricalign_words.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_words.cpp).
+Code: [`neri_lyricalign_words.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_words.cpp).
 
 The best path represents a single alignment. Under loud accompaniment several alignments have similar probability, and an isolated spike can pull a word away from its true position, displacing the subsequent words as well. Once the position of a line is fixed, a different quantity can be computed: the posterior distribution of each word's start frame, marginalised over all alignments of that line.
 
@@ -1412,7 +1412,7 @@ cmake --build build/lyricalign-tests --target neri_lyricalign_test
 ctest --test-dir build/lyricalign-tests -R neri_lyricalign_test --output-on-failure
 ```
 
-Adding `-DDSP_TEST_SANITIZER=asan-ubsan` also checks for memory errors. There are 60 tests, in [`neri_lyricalign_test.cpp`](../../modules/native/src/main/cpp/tests/dsp/neri_lyricalign_test.cpp). To assess the tests themselves, 11 rules were deliberately broken during development and the tests detected 10; the undetected one was the omission of the line-time discount in the backward pass of the posterior re-placement within a line, which affects only normalisation. The Kotlin tests are in the `align` packages of `:lyrics` and `:playback:runtime`. The end-to-end test is [`LyricAlignDeviceTest.kt`](../../modules/playback/runtime/src/androidTest/java/moe/ouom/neriplayer/core/player/lyrics/align/LyricAlignDeviceTest.kt); it requires songs, annotations and the release files supplied by the user, and without them it skips itself without reporting an error.
+Adding `-DDSP_TEST_SANITIZER=asan-ubsan` also checks for memory errors. There are 60 tests, in [`neri_lyricalign_test.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/tests/dsp/neri_lyricalign_test.cpp). To assess the tests themselves, 11 rules were deliberately broken during development and the tests detected 10; the undetected one was the omission of the line-time discount in the backward pass of the posterior re-placement within a line, which affects only normalisation. The Kotlin tests are in the `align` packages of `:lyrics` and `:playback:runtime`. The end-to-end test is [`LyricAlignDeviceTest.kt`](../../modules/playback/runtime/src/androidTest/java/moe/ouom/neriplayer/core/player/lyrics/align/LyricAlignDeviceTest.kt); it requires songs, annotations and the release files supplied by the user, and without them it skips itself without reporting an error.
 
 Public material alone suffices to verify all inference steps of Section 5 and the example of Section 5.5, which can be verified by hand. Provided that the MUSDB18 and JamendoLyrics datasets and their word-level annotations are obtained, the evaluation scripts of the public repository and the public models also reproduce the English numbers on these two datasets in Sections 8.1 and 8.4. The checks that need no data run with `python -m pytest`.
 

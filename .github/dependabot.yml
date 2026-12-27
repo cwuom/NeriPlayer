@@ -1,0 +1,12 @@
+# 共用仓库 main 上有新提交时，自动开一个移动子模块的 PR，由这里的 CI 判断能不能用
+version: 2
+updates:
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: daily
+    allow:
+      - dependency-name: np-submodule/NeriPlayer-Core
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: chore

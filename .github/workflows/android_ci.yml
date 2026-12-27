@@ -18,6 +18,8 @@ on:
       - '.github/workflows/mutation_tests.yml'
       - '.github/workflows/nightly_release.yml'
       - '.github/workflows/recover_keystore.yml'
+      - '.github/renovate.json5'
+      - '.github/workflows/renovate_config.yml'
   pull_request:
     paths-ignore:
       - '**/*.md'
@@ -33,6 +35,8 @@ on:
       - '.github/workflows/mutation_tests.yml'
       - '.github/workflows/nightly_release.yml'
       - '.github/workflows/recover_keystore.yml'
+      - '.github/renovate.json5'
+      - '.github/workflows/renovate_config.yml'
   workflow_dispatch:
 
 permissions:
@@ -61,6 +65,10 @@ jobs:
         with:
           # PR 合并提交的第一个父提交是基线，ratchet 需要它区分本 PR 引入的违规
           fetch-depth: 2
+
+      # 打包脚本的测试会检查共用仓库里的示例模组
+      - name: Fetch the shared core
+        run: git submodule update --init np-submodule/NeriPlayer-Core
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v5
@@ -847,7 +855,8 @@ jobs:
       - release-start
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: always()
+    # A failed gate must still be reported here; a run replaced by a newer push must not show up as a failure
+    if: ${{ !cancelled() }}
     steps:
       - name: Require every CI gate to pass
         shell: python

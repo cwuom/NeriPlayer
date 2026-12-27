@@ -1,8 +1,8 @@
 package moe.ouom.neriplayer.data.model.playback.effects
 
-/** 与 native dsp/neri_dsp_params.h 逐项对应，改动下标时两边同步修改 */
+/** 下标以 NeriPlayer-Core 的 native/dsp/neri_dsp_params.h 为准，NeriDspParamsTest 逐项核对 */
 object NeriDspParams {
-    const val COUNT = 104
+    const val COUNT = 107
     const val GRAPHIC_BAND_COUNT = 10
     const val PARAMETRIC_BAND_COUNT = 10
     const val PARAMETRIC_BAND_STRIDE = 5
@@ -58,6 +58,13 @@ object NeriDspParams {
     const val SPEAKER_LOUDNESS = BASS_GAIN_DB + 31
     const val SPEAKER_CLARITY = BASS_GAIN_DB + 32
     const val SPEAKER_STEREO_EXPAND = BASS_GAIN_DB + 33
+
+    /** 随播放器音量补偿低频和高频，目前只有桌面端会用，这里保持 0 */
+    const val LOUDNESS_BASS_DB = BASS_GAIN_DB + 34
+    const val LOUDNESS_TREBLE_DB = BASS_GAIN_DB + 35
+
+    /** 桌面端让扬声器响度从零平滑起步；这里保持 0，也就是手机一直以来的强度 */
+    const val SPEAKER_LOUDNESS_SOFT_START = BASS_GAIN_DB + 36
 }
 
 data class AudioEffectsRuntimeContext(
@@ -125,12 +132,15 @@ fun neutralDspParams(): FloatArray = FloatArray(NeriDspParams.COUNT).also { para
     params[NeriDspParams.SPEAKER_HIGH_PASS_HZ] = SpeakerSize.PHONE.protectionHz
 }
 
+/** 引擎还能再低，给电脑用；手机一直只降到这里，更低的话同样的设置会比以前小声 */
+private const val MIN_TOTAL_PREAMP_DB = -24f
+
 private fun FloatArray.flag(index: Int, value: Boolean) {
     this[index] = if (value) 1f else 0f
 }
 
 private fun FloatArray.writeSound(sound: AudioEffectsSound, headroomDb: Float) {
-    this[NeriDspParams.PREAMP_DB] = sound.preampDb - headroomDb
+    this[NeriDspParams.PREAMP_DB] = (sound.preampDb - headroomDb).coerceAtLeast(MIN_TOTAL_PREAMP_DB)
     this[NeriDspParams.OUTPUT_GAIN_DB] = sound.outputGainDb
     flag(NeriDspParams.LIMITER_ENABLED, sound.limiterEnabled)
     this[NeriDspParams.LIMITER_CEILING_DB] = sound.limiterCeilingDb

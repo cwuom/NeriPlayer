@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.manager.catalog.metadata
 
 import android.content.Context
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.execution.clear.endDownloadDirectoryChange
 
 internal object GlobalDownloadManagerCatalogScanPort : DownloadCatalogScanPort {
     override suspend fun awaitAllDownloadedSongDeletions(): Boolean =
@@ -19,4 +20,7 @@ internal object GlobalDownloadManagerCatalogScanPort : DownloadCatalogScanPort {
     // 与门面既有同步入口使用同一把锁
     override fun <T> withCatalogRefreshMonitor(block: () -> T): T =
         synchronized(GlobalDownloadManager, block)
+
+    override suspend fun endDirectoryChange(context: Context, operationId: String) =
+        endDownloadDirectoryChange(context, operationId)
 }

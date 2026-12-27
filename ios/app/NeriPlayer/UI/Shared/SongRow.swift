@@ -5,10 +5,14 @@ import SwiftUI
 struct SongRow: View {
     let song: Song
     var number: Int?
+    /// 编号是名次，前三名用主题色
+    var isRanked = false
     /// 专辑里每首封面都一样，只显示序号
     var showsCover = true
     var detail: String?
     var showsDuration = false
+    /// 播客的一期：标题都长，占两行，时长挪到第二行小字里
+    var isEpisode = false
     /// 第三行小字，例如每日推荐的理由
     var note: String?
     /// 多选时整行只负责勾选，不播放也不出菜单
@@ -27,7 +31,7 @@ struct SongRow: View {
             titles(isCurrent)
             Spacer(minLength: 0)
             DownloadIndicator(song: song)
-            if showsDuration, song.durationMs > 0 {
+            if showsDuration, !isEpisode, song.durationMs > 0 {
                 Text(clock(song.durationMs)).font(.footnote.monospacedDigit()).foregroundStyle(.tertiary)
             }
         }
@@ -63,13 +67,14 @@ struct SongRow: View {
     }
 
     private func titles(_ isCurrent: Bool) -> some View {
-        let line = song.blockedReason ?? detail ?? song.artistLine
+        let length = isEpisode && song.durationMs > 0 ? clock(song.durationMs) : ""
+        let line = song.blockedReason ?? [length, detail ?? song.artistLine].filter { !$0.isEmpty }.joined(separator: " · ")
         let isDownloaded = app.downloads.isDownloaded(song)
         return VStack(alignment: .leading, spacing: 3) {
             Text(song.title)
                 .font(.body)
                 .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                .lineLimit(1)
+                .lineLimit(isEpisode ? 2 : 1)
             // 没有标签的本机文件不知道歌手，歌名要居中，不能空出一行
             if isDownloaded || song.requiresMembership || !line.isEmpty || !song.badges.isEmpty {
                 HStack(spacing: 5) {
@@ -100,8 +105,8 @@ struct SongRow: View {
                     PlayingBars(isActive: app.player.isAdvancing, color: app.accentColor)
                 } else {
                     Text(number, format: .number.grouping(.never))
-                        .font(.footnote.monospacedDigit())
-                        .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                        .font(isRanked ? .subheadline.weight(.bold).monospacedDigit() : .footnote.monospacedDigit())
+                        .foregroundStyle(isCurrent || isRanked && number <= 3 ? AnyShapeStyle(.tint) : isRanked ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
                 }

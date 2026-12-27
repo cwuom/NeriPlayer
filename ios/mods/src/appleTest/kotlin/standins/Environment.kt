@@ -20,6 +20,7 @@ private val engineDirectory: String by lazy {
 fun System.getProperty(name: String): String = when (name) {
     "neri.mod.hostEngineDirectory" -> engineDirectory
     "neri.mod.assets" -> checkNotNull(System.getenv("NERI_MOD_ASSETS"))
+    "neri.mod.examples" -> checkNotNull(System.getenv("NERI_MOD_EXAMPLES"))
     "neri.mod.docs" -> checkNotNull(System.getenv("NERI_MOD_DOCS"))
     else -> error("unknown property $name")
 }

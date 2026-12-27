@@ -96,15 +96,25 @@ final class PlayerModel {
 
     func isCurrent(_ other: Song) -> Bool { song?.key == other.key }
 
+    /// 用户选了几次要放什么。要先联网取歌的，取回来时看看是不是已经点了别的
+    @ObservationIgnored private(set) var choices = 0
+
+    func choose() -> Int {
+        choices += 1
+        return choices
+    }
+
     /// `playlist` 是歌所在的本地歌单，只用来给歌单计播放次数
     /// `source` 是平台上的歌单或专辑，队列里点一下能回到那一页
     func play(_ songs: [Song], at index: Int = 0, playlist: Int64 = 0, from source: CollectionRef? = nil, startMs: Int64 = 0) {
+        choices += 1
         toldFailure = nil
         if let reason = songs.refusal { return onRefused?(reason) ?? () }
         controller.play(songs: songs, startIndex: Int32(index), shuffle: false, playlistId: playlist, source: source, positionMs: startMs)
     }
 
     func shuffle(_ songs: [Song], playlist: Int64 = 0, from source: CollectionRef? = nil) {
+        choices += 1
         toldFailure = nil
         if let reason = songs.refusal { return onRefused?(reason) ?? () }
         controller.play(songs: songs, startIndex: -1, shuffle: true, playlistId: playlist, source: source, positionMs: 0)

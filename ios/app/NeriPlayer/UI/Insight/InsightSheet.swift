@@ -86,6 +86,7 @@ struct InsightSheet: View {
                             .font(.footnote.weight(.semibold))
                             .buttonStyle(.bordered)
                             .buttonBorderShape(.capsule)
+                            .oneLine()
                     }
                 }
             }

@@ -169,13 +169,14 @@ enum HomeBlock: Hashable, Identifiable {
 
     static let addedPrefix = "mod:"
 
-    static let standard: [HomeBlock] = [.opened, .recent, .shelf(.dailySongs), .roaming, .artists] + [
-        ShelfId.privateRadar, .dailyPlaylists, .latestSongs, .soaringSongs, .hotSongs, .theNewSongs, .charts, .radarPlaylists, .recommendedPlaylists,
-        .selectedPlaylists, .latestAlbums, .hotArtists, .serverRecent, .serverRandom, .biliHot, .biliCharts, .youtubePicks
+    /// 和安卓同样的先后：自己的和今天的在前，再是私人雷达、榜单、歌单，最后是别的平台
+    static let standard: [HomeBlock] = [.opened, .shelf(.dailySongs), .roaming, .recent, .shelf(.privateRadar), .shelf(.radarPlaylists), .artists] + [
+        ShelfId.soaringSongs, .latestSongs, .hotSongs, .theNewSongs, .charts, .recommendedPlaylists, .dailyPlaylists,
+        .selectedPlaylists, .latestAlbums, .hotArtists, .podcasts, .hotPodcasts, .serverRecent, .serverRandom, .biliCharts, .biliHot, .youtubePicks
     ].map(HomeBlock.shelf)
 
     /// 海外用户先看 YouTube 的推荐
-    static let international: [HomeBlock] = [.opened, .recent, .shelf(.youtubePicks)] + standard.filter { ![.opened, .recent, .shelf(.youtubePicks)].contains($0) }
+    static let international: [HomeBlock] = [.opened, .shelf(.youtubePicks), .recent] + standard.filter { ![.opened, .recent, .shelf(.youtubePicks)].contains($0) }
 }
 
 extension ShelfId {
@@ -195,10 +196,10 @@ struct HomeLayout: Codable, Equatable {
     var order: [String] = []
     var hidden: Set<String> = []
 
-    /// 新版本多出来的块插在它默认的前一块后面。`added` 是模组现在放进来的，没排过时接在继续播放和最近播放后面
+    /// 新版本多出来的块插在它默认的前一块后面。`added` 是模组现在放进来的，没排过时接在继续播放后面
     func blocks(isInternational: Bool, added: [HomeBlock] = []) -> [HomeBlock] {
         var standard = isInternational ? HomeBlock.international : HomeBlock.standard
-        standard.insert(contentsOf: added, at: 2)
+        standard.insert(contentsOf: added, at: 1)
         var result = order.compactMap { id in standard.first { $0.id == id } }
         guard !result.isEmpty else { return standard }
         for (index, block) in standard.enumerated() where !result.contains(block) {

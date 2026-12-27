@@ -10,7 +10,7 @@
 | 首次实现 | 2026-12-19 提交 `912dc4023`（C++ 对齐器），随 [#1038](https://github.com/cwuom/NeriPlayer/pull/1038) 于 2026-12-20 合并；[#1051](https://github.com/cwuom/NeriPlayer/pull/1051) 于 2026-12-21 合并，将应用的下载地址切换至第 3 版 |
 | 公开发布 | [`lyric-alignment-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3)：第一个模型 `nla-t-v3`、第二个模型 `nla-c-v3`、读音表 `nla-pron-v3`（普通话、粤语、英语、日语）。旧发布页 [`lyric-alignment-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v1) 保留，供旧版应用下载，其中的模型为 `nla-t-v2` |
 | 训练与评测代码 | [cwuom/neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment)，GPL-3.0，包含数据准备、训练、评测、导出以及应用所用的 C++ 对齐器。版本 3.0.0 存档于 Zenodo，[doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)（全部版本：[doi:10.5281/zenodo.25461415](https://doi.org/10.5281/zenodo.25461415)）[22] |
-| 主要代码 | [`lyricalign/`](../../modules/native/src/main/cpp/lyricalign)（C++）、[`:lyrics` 的 `align` 包](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align)、[`:playback:runtime` 的 `align` 包](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/align) |
+| 主要代码 | [`lyricalign/`](https://github.com/cwuom/NeriPlayer/tree/24621b0b3/modules/native/src/main/cpp/lyricalign)（C++）、[`:lyrics` 的 `align` 包](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align)、[`:playback:runtime` 的 `align` 包](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lyrics/align) |
 | 作者 | [cwuom](https://github.com/cwuom) |
 | 本文对应版本 | 代码：master `24621b0b3`，对齐规则修订号 10；`569c649ed` 至 `24621b0b3` 之间，歌词对齐相关代码仅在安装阶段的运行时选择上有改动（[#1052](https://github.com/cwuom/NeriPlayer/pull/1052)，见第 5.13 节）。模型：`nla-t-v1`、`nla-t-v2`、`nla-t-v3`、`nla-c-v3`；读音表：`nla-pron-v1`、`nla-pron-v3` |
 
@@ -119,7 +119,7 @@ flowchart LR
 
 ### 5.1 前端
 
-代码：[`neri_lyricalign_resampler.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_resampler.cpp)、[`neri_lyricalign_mel.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_mel.cpp)。
+代码：[`neri_lyricalign_resampler.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_resampler.cpp)、[`neri_lyricalign_mel.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_mel.cpp)。
 
 网络的输入是对数梅尔谱（log-mel spectrogram）：将信号切分为短帧，逐帧计算功率谱，按梅尔尺度合并为 80 个频带，再取对数。前端必须与训练时的实现一致，否则网络在推理时会遇到训练中未出现过的输入分布。训练一侧使用 Python 的重采样库和 PyTorch 的频谱实现，手机端使用本项目编写的 C++ 实现，因此下列常数均取自训练一侧。
 
@@ -141,7 +141,7 @@ $$h(x)=c\thinspace\mathrm{sinc}(c\thinspace x)\thinspace w_\beta(x/H),\qquad c=0
 
 按上述常数计算（非测量）：44.1 kHz 时 $U/D=160/441$，截止频率 7,600 Hz，每个输出样本使用 192 个系数，共 160 相、30,720 个系数；48 kHz 时 $U/D=1/3$，使用 208 个系数，仅一相。按 Kaiser 窗设计公式，阻带衰减约 81 dB，过渡带约为 7.0 至 8.2 kHz。梅尔谱的上限为 7.8 kHz，因此过渡带仅影响最高的两三个频带。
 
-原生测试 [`neri_lyricalign_test.cpp`](../../modules/native/src/main/cpp/tests/dsp/neri_lyricalign_test.cpp) 在 22.05 至 192 kHz 的 7 种源采样率（含非常规的 44,056 Hz）下分别输入 200、3,000、6,800 Hz 的正弦信号，要求幅度误差小于 1%；源采样率不低于 44.1 kHz 时另输入 9 kHz 正弦，要求残留小于 $10^{-3}$。测试还检查每次送入 1、577 或 44,100 个样本时结果逐位相同。本项目未与训练所用的重采样库做逐样本比较。
+原生测试 [`neri_lyricalign_test.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/tests/dsp/neri_lyricalign_test.cpp) 在 22.05 至 192 kHz 的 7 种源采样率（含非常规的 44,056 Hz）下分别输入 200、3,000、6,800 Hz 的正弦信号，要求幅度误差小于 1%；源采样率不低于 44.1 kHz 时另输入 9 kHz 正弦，要求残留小于 $10^{-3}$。测试还检查每次送入 1、577 或 44,100 个样本时结果逐位相同。本项目未与训练所用的重采样库做逐样本比较。
 
 #### 梅尔谱
 
@@ -222,7 +222,7 @@ $$v_t = \ln\sum_{q\neq \text{静音}} e^{y_{t,q}} - y_{t,\text{静音}}$$
 
 ### 5.3 分窗与后验概率的存储
 
-代码：[`neri_lyricalign_session.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_session.cpp)。
+代码：[`neri_lyricalign_session.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_session.cpp)。
 
 网络的输入长度固定为 20 s。窗口边缘的时间格缺少一侧的上下文，因此每个窗口只保留中间 16 s 的输出，前后各 2 s 仅作为上下文输入。第 $j$ 个窗口覆盖 $[16j-2,\ 16j+18)$ 秒，保留 $[16j,\ 16j+16)$ 秒。各窗口的输出首尾拼接，不做交叉淡化。240 s 的歌曲需要 $\lceil 240/16\rceil=15$ 个窗口，网络实际处理 300 s 的输入。
 
@@ -248,7 +248,7 @@ function compute_posteriors(audio, models):
 
 ### 5.4 从文本到音标符号
 
-代码：[`neri_lyricalign_pron.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_pron.cpp)、[`LyricUnits.kt`](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align/LyricUnits.kt)、[`LyricAlignPlan.kt`](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align/LyricAlignPlan.kt)。
+代码：[`neri_lyricalign_pron.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_pron.cpp)、[`LyricUnits.kt`](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align/LyricUnits.kt)、[`LyricAlignPlan.kt`](../../modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/align/LyricAlignPlan.kt)。
 
 对齐器只处理音标符号，因此每个文本单位须先转换为一个或多个符号。设备端既没有分词器，也没有字形到音素（grapheme-to-phoneme）的模型，全部转换依赖一个按需下载的二进制读音表。本节的例子均为自编短语，读音由公开的 `nla-pron-v3.bin` 查得。教师模型把送气音和卷舌塞擦音记为两个符号，故例子中的 `tʰ`、`ʈʂ` 各计两个符号。
 
@@ -349,7 +349,7 @@ $$\frac1N\sum_{l=1}^{N}\ln\max(c_l, 10^{-3})$$
 
 ### 5.5 整首对齐
 
-代码：[`neri_lyricalign_ctc.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_ctc.cpp)。
+代码：[`neri_lyricalign_ctc.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_ctc.cpp)。
 
 #### 整首联合求解的依据
 
@@ -456,7 +456,7 @@ $$h_t = \min\left(0.5\cdot\max(\min_j|t-\tau_j|-15,\thinspace0),\ 10\right)$$
 | 行内停顿 | 0.1，35 帧，0.5 | 在 MUSDB18 训练部分 94 首上选定（E56）：正确显示率 77.8% → 82.0%，显示错误率 14.2% → 10.3%。附近较大范围的取值效果相近，选取其中较轻的一个；取 0.3 及以上时，带行时间的测试集变差 0.4 至 1 个百分点 |
 | 行时间的容差、斜率、上限 | 15 帧，0.5，10 | 上限测试过 15、20、40：行时间全部正确时上限越高越好，但混入 8% 错误行时间后，错位行增多 |
 
-这些常数定义在 [`neri_lyricalign_ctc.h`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_ctc.h) 和 `neri_lyricalign_ctc.cpp` 的开头。
+这些常数定义在 [`neri_lyricalign_ctc.h`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_ctc.h) 和 `neri_lyricalign_ctc.cpp` 的开头。
 
 #### 可手工验算的例子
 
@@ -517,7 +517,7 @@ function best_path(posteriors, chain):
 
 ### 5.6 整体偏移
 
-代码：[`neri_lyricalign_song.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_song.cpp) 的 `voteOffset`。
+代码：[`neri_lyricalign_song.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_song.cpp) 的 `voteOffset`。
 
 下载的歌词常常整体偏早或偏晚，原因是其时间按另一个版本的录音标注。若直接以这样的行时间作为提示，所有行都会被拉向错误的方向。因此第一遍对齐不使用行时间，只依据声学证据；随后逐行计算对齐时间与歌词标注时间之差。多数行对齐正确时，这些差值聚集在一起；错位行的偏差彼此独立，分布分散。
 
@@ -550,7 +550,7 @@ function estimate_offset(differences, L):
 
 ### 5.7 逐行可信度与显示规则
 
-代码：[`neri_lyricalign_song.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_song.cpp)。
+代码：[`neri_lyricalign_song.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_song.cpp)。
 
 动态规划对任何输入都会返回一条路径，即使歌词属于另一首歌。因此，本节所述的步骤负责决定哪些行以逐字时间显示。一首歌的完整处理流程如下。
 
@@ -658,7 +658,7 @@ $$R_{\text{正}}-R_{\text{倒}}\ \ge\ \ln 1.35=0.300$$
 
 ### 5.8 行内后验重定位
 
-代码：[`neri_lyricalign_words.cpp`](../../modules/native/src/main/cpp/lyricalign/neri_lyricalign_words.cpp)。
+代码：[`neri_lyricalign_words.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/lyricalign/neri_lyricalign_words.cpp)。
 
 最优路径只代表一种对齐方式。伴奏较响时，几种对齐方式的概率相近，一个孤立的尖峰就可能把某个字拉离正确位置，其后的字也随之偏移。一行的位置确定之后，可以计算另一个量：对该行所有可能的对齐方式求边缘化后，每个字起始帧的后验分布。
 
@@ -1412,7 +1412,7 @@ cmake --build build/lyricalign-tests --target neri_lyricalign_test
 ctest --test-dir build/lyricalign-tests -R neri_lyricalign_test --output-on-failure
 ```
 
-加上 `-DDSP_TEST_SANITIZER=asan-ubsan` 可同时检查内存错误。测试共 60 项，源码为 [`neri_lyricalign_test.cpp`](../../modules/native/src/main/cpp/tests/dsp/neri_lyricalign_test.cpp)。为检验测试本身的有效性，开发期间曾有意改坏 11 处规则，其中 10 处被测试发现；未被发现的一处是行内后验重定位的后向一遍漏掉了行时间折扣，它只影响归一化。Kotlin 侧的测试位于 `:lyrics` 和 `:playback:runtime` 各自的 `align` 包。端到端测试为 [`LyricAlignDeviceTest.kt`](../../modules/playback/runtime/src/androidTest/java/moe/ouom/neriplayer/core/player/lyrics/align/LyricAlignDeviceTest.kt)，需要自行准备歌曲、标注和发布页的文件；缺少这些文件时测试自动跳过，不报告错误。
+加上 `-DDSP_TEST_SANITIZER=asan-ubsan` 可同时检查内存错误。测试共 60 项，源码为 [`neri_lyricalign_test.cpp`](https://github.com/cwuom/NeriPlayer/blob/24621b0b3/modules/native/src/main/cpp/tests/dsp/neri_lyricalign_test.cpp)。为检验测试本身的有效性，开发期间曾有意改坏 11 处规则，其中 10 处被测试发现；未被发现的一处是行内后验重定位的后向一遍漏掉了行时间折扣，它只影响归一化。Kotlin 侧的测试位于 `:lyrics` 和 `:playback:runtime` 各自的 `align` 包。端到端测试为 [`LyricAlignDeviceTest.kt`](../../modules/playback/runtime/src/androidTest/java/moe/ouom/neriplayer/core/player/lyrics/align/LyricAlignDeviceTest.kt)，需要自行准备歌曲、标注和发布页的文件；缺少这些文件时测试自动跳过，不报告错误。
 
 仅使用公开材料即可复查第 5 节的全部推理步骤和第 5.5 节可手工验算的例子。在自行取得 MUSDB18 和 JamendoLyrics 两个数据集及其逐词标注的前提下，还可以用公开仓库的评测脚本和公开模型重算第 8.1 节和第 8.4 节中这两个数据集上的英文数字。不需要数据的检查用 `python -m pytest` 运行。
 

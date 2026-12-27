@@ -262,7 +262,7 @@ internal class SyncSimulation(deviceCount: Int, targetCount: Int = 1) {
             if (!merger.changed(current, merged.publication, requiresMigration = false)) return
             val published = merged.publication.readForTest()
             remote.replace(published)
-            baseline.afterPublication(data.playlists, published.playlists, SyncSongDetails::confirm)?.let { save(it, state) }
+            baseline.afterPublication(data.playlists, published.playlists, merged.syncResult, SyncSongDetails::confirm)?.let { save(it, state) }
         }
 
         private fun save(checkpoint: String, state: TargetState) {

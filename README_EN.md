@@ -344,6 +344,7 @@ It is the same file to install. When the app finds itself on a TV or an Android 
 <img src="docs/images/readme/car-en.webp" width="100%" alt="Car screens in three shapes. The wide one has the player on the left and lyrics lighting up word by word on the right, the ultra-wide one below shows the library on the right, and the upright one shows albums with the player along the bottom" />
 
 - **In the car, the player stays in view**: skip and pause are always there while you browse playlists or read the lyrics. Buttons and text are larger, one tap is enough, and the sources you installed work here as well
+- **Driving mode for the road**: a few large buttons and lists that start with one tap, or just say what you want to hear
 - **Wide, upright, and ultra-wide screens all fit**: the player sits on the left of a wide screen and along the bottom of an upright one
 
 Whether a car lets you install other apps is up to its maker. If the app guesses the device wrong, change it under Interface in Settings.

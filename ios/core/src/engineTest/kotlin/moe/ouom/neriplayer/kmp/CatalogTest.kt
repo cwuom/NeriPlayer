@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.kmp.net.HttpResponse
 import moe.ouom.neriplayer.kmp.net.HttpTransport
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseLibrary
+import moe.ouom.neriplayer.kmp.netease.NeteasePodcasts
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
 import moe.ouom.neriplayer.kmp.youtube.YouTubeApi
@@ -37,8 +38,8 @@ class CatalogTest {
     private val context = LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher()))
     private val netease = NeteaseTransport(http)
     private val catalog = Catalog(
-        http, NeteaseApi(netease), NeteaseLibrary(netease), BiliApi(http), YouTubeCatalog(YouTubeApi(http)), SubsonicApi(http),
-        LibraryStore(context), firstServer = { null }
+        http, NeteaseApi(netease), NeteaseLibrary(netease), NeteasePodcasts(netease), BiliApi(http), YouTubeCatalog(YouTubeApi(http)), SubsonicApi(http),
+        LibraryStore(context), neteaseLogin = { null }, firstServer = { null }
     )
 
     private suspend fun target(text: String) = catalog.openLink(text)?.collection?.key

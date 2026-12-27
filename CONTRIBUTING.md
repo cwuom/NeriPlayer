@@ -16,6 +16,7 @@
 - 数据默认保存在本地。
 - GitHub / WebDAV 同步为可选能力，同步歌单、收藏、最近播放和播放统计等元数据，不同步媒体文件。
 - 一起听服务端位于 `np-submodule/NeriPlayer-LTW`，基于 Cloudflare Workers 与 Durable Objects。
+- 与桌面端共用的部分在 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core)，本仓库以子模块 `np-submodule/NeriPlayer-Core` 引用：音效引擎、歌词对齐、人声分离的频谱部分、模组运行时脚本和示例、YouTube 解题脚本、同步字段编号，以及跨端测试样本。
 
 ---
 
@@ -64,11 +65,13 @@
 环境要点：
 
 - 仓库依赖 Git 子模块，克隆时使用 `--recursive`，或执行 `git submodule update --init --recursive`。
+- `np-submodule/NeriPlayer-Core` 里的内容要先在 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core) 提 PR，合并后再把子模块移到它的 `main` 上的新提交。本仓库的 PR 不能指向 Core 分支上的提交。`docs/mod` 链接到的文件有变化时 CI 会提示，运行 `python3 -B docs/mod/tools/core_links.py --write` 更新链接。
 - 构建脚本读取 Git 短提交生成版本名，需要本机安装 Git。
 - `build-logic` 的 Java / Kotlin 编译目标为 17，`ksp-annotations` 与 `ksp-processor` 使用 JDK 17 工具链，请保留 JDK 17。
 - `:app` 与 `:playback:runtime` 的 Android 16 Robolectric sandbox 需要 JDK 21。
 - 运行完整测试或 `verifyModularization` 时，将 Gradle JDK / `JAVA_HOME` 设为 21，并保留可被 Gradle 发现的 JDK 17；生产字节码目标仍为 17。
 - 依赖版本由 `gradle/libs.versions.toml` 与各模块 `build.gradle.kts` 管理。
+- 依赖更新由 Renovate 提出，规则在 `.github/renovate.json5`，三个仓库通用的部分和用法见 [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core/blob/main/renovate/README_ZH.md)。新增的依赖如果必须和别的库同一版本，在规则里写明。
 - 应用保留 15 种语言的资源，见 `build-logic` 的 locale filter。`values/` 是英文，简体中文在 `values-zh/`。
 
 ---
@@ -399,7 +402,7 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 - `AudioEffectsAudioSink` 位于 USB / 系统输出 sink 之前，调用 `:native` 的 `dsp/` 引擎处理 16 / 24 / 32-bit 整数与 float PCM。
 - 中性或关闭时原样旁路并允许 offload。
 - USB 独占默认旁路以保持 bit-perfect。
-- 音效配置、内置音效、编解码与 DSP 参数映射位于 `:model` 的 `playback/effects`，参数下标与 `dsp/neri_dsp_params.h` 一致。
+- 音效配置、内置音效、编解码与 DSP 参数映射位于 `:model` 的 `playback/effects`，参数下标与 NeriPlayer-Core 的 `native/dsp/neri_dsp_params.h` 一致，`NeriDspParamsTest` 逐项核对。
 
 **`:playback:logic` 的 runtime 与音频处理**
 
@@ -536,8 +539,9 @@ Release 包内置 `app/src/release/generated/baselineProfiles/` 下的 baseline 
 **`modules/native/src/main/cpp/`**
 
 - `crash/`：Native 崩溃处理。
-- `dsp/`：PCM 音效引擎，host 测试位于 `tests/dsp/`，单独运行，不属于 USB host 门禁。
-- `cmake/`：共享编译选项。
+- `dsp/`、`vocalsep/`、`lyricalign/`：只有 JNI。音效引擎、人声分离变换和歌词对齐的实现在 `np-submodule/NeriPlayer-Core/native`。
+- `tests/dsp/`：运行 Core 的 host 测试和崩溃信号测试，不属于 USB host 门禁。
+- `cmake/`：共享编译选项，以及引入 Core 的 `NeriCoreSources.cmake`。
 - `usb/` 按 `control/`、`exclusive/`、`feedback/`、`iso/`、`pcm/`、`uac1/`、`uac2/` 拆分，host 测试位于 `tests/usb/`。
 - `third_party/libusb/`：第三方 libusb 和 Android 配置。
 - CMake 目标按职责链接，`lib_neri.so` 由 `:native` AAR 提供。
@@ -1056,7 +1060,7 @@ adb logcat | grep NeriPlayer
    ```
    - host gate 固定执行同一组 CTest。
    - Android 编译需确认 `arm64-v8a`、`armeabi-v7a`、`x86`、`x86_64` 均生成非空 `lib_neri.so`。
-7. 修改 DSP 时，单独运行其 host 测试：
+7. 移动 Core 子模块或修改 DSP 的 JNI 时，单独运行 host 测试：
    ```bash
    cmake -S modules/native/src/main/cpp/tests/dsp -B .tmp/dsp-host -DCMAKE_BUILD_TYPE=Release
    cmake --build .tmp/dsp-host --parallel

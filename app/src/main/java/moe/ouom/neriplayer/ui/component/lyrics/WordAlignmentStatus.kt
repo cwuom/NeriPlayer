@@ -5,6 +5,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -48,6 +49,7 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricAlignSetup
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallFailure
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
+import moe.ouom.neriplayer.ui.component.common.RestingBaselines
 import moe.ouom.neriplayer.ui.component.common.RollingText
 import moe.ouom.neriplayer.ui.component.common.swapText
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
@@ -251,14 +253,17 @@ internal fun WordAlignmentStatusContent(status: WordAlignmentStatus, onAction: (
 /** 换一种状态时切换文字；同一种状态里只有数字在滚 */
 @Composable
 internal fun WordAlignmentStatusText(status: WordAlignmentStatus, style: TextStyle, color: Color) {
+    val baselines = remember { RestingBaselines() }
     AnimatedContent(
         targetState = status,
+        modifier = with(baselines) { Modifier.report() },
         contentKey = { it.text },
         transitionSpec = { swapText() },
         label = "wordAlignmentStatus"
     ) { shown ->
         val text = stringResource(shown.text, *shown.arguments.toTypedArray())
-        if (shown.progress == null) Text(text, style = style, color = color) else RollingText(text, style, color = color)
+        val modifier = with(baselines) { Modifier.record(staying = transition.targetState == EnterExitState.Visible) }
+        if (shown.progress == null) Text(text, modifier, color, style = style) else RollingText(text, style, modifier, color)
     }
 }
 

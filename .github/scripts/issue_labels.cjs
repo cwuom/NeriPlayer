@@ -189,6 +189,8 @@ function collectIssueLabels(issue) {
 async function applyIssueLabels({ github, context, core }) {
   const { action, issue } = context.payload;
   if (action !== 'opened' || !issue || issue.pull_request) return [];
+  // 机器人开的 Issue 是依赖更新看板这类长期页面，不需要分诊
+  if (issue.user?.type === 'Bot') return [];
   const target = { ...context.repo, issue_number: issue.number };
   // 读取当前标签，避免排队期间已完成的人工分诊被旧事件覆盖
   const { data: latest } = await github.rest.issues.get(target);

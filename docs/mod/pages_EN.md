@@ -59,7 +59,7 @@ The content keeps 16 from both sides of the screen, like the lists of the app. T
 
 A page can be opened without a button: **Settings → Mods**, your mod, then **Pages** lists all of them.
 
-[listening-page.js](./examples/listening-page.js) is a complete example. It remembers what was played and shows how long and whom you listened to.
+[listening-page.js](https://github.com/cwuom/NeriPlayer-Core/blob/b5959638a95b844e120ef656d436ac1b55d33b0b/mod/examples/listening-page.js) is a complete example. It remembers what was played and shows how long and whom you listened to.
 
 ## 2. Blocks
 
