@@ -91,6 +91,7 @@ enum Loadable<Value> {
     case failed(ErrorKind)
 
     var value: Value? { if case .ready(let value) = self { value } else { nil } }
+    var isLoading: Bool { if case .loading = self { true } else { false } }
 
     func map<Other>(_ change: (Value) -> Other) -> Loadable<Other> {
         switch self {
