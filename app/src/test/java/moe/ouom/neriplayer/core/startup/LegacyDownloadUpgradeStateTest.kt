@@ -2,9 +2,12 @@ package moe.ouom.neriplayer.core.startup
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
 import androidx.room.Room
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -110,43 +113,32 @@ class LegacyDownloadUpgradeStateTest {
 
     @Test
     fun `a quarantined song is retried on the next start and not after every scan`() = runBlocking {
-        val audio = StoredEntry(
-            name = "song.mp3",
-            reference = "content://current/song.mp3",
-            mediaUri = "content://current/song.mp3",
-            localFilePath = null,
-            sizeBytes = 64L,
-            lastModifiedMs = 1L
-        )
-        val metadata = DownloadedAudioMetadata(stableKey = "42|netease|", audioFileName = audio.name)
-        val scanned = DownloadLibrarySnapshot(
-            audioEntries = listOf(audio),
-            audioEntriesByLookupKey = emptyMap(),
-            metadataEntriesByAudioName = emptyMap(),
-            metadataByAudioName = mapOf(audio.name to metadata),
-            audioEntriesWithoutMetadata = emptyList(),
-            audioEntriesByStableKey = mapOf("42|netease|" to listOf(audio)),
-            audioEntriesBySongId = emptyMap(),
-            audioEntriesByMediaUri = emptyMap(),
-            audioEntriesByRemoteTrackKey = emptyMap(),
-            coverEntriesByName = emptyMap(),
-            lyricEntriesByName = emptyMap(),
-            knownReferences = setOf(audio.reference)
-        )
         insertLegacyRow("legacy:song", """{"stableKey":"legacy:song","audioFileName":"song.mp3"}""")
         assertEquals(1, coordinator.execute().rowsQuarantined)
 
         listOf("launch-1", "launch-2").forEach { launch ->
             val thisStart = LegacyDownloadUpgradeCoordinator(context, database, LegacyUpgradeLaunchCounter(launch))
-            assertEquals(1, thisStart.requeueResolvableQuarantinedRows(scanned))
+            assertEquals(1, thisStart.requeueResolvableQuarantinedRows(scannedSong()))
             // 真正的下载目录里没有这个文件，升级时又会隔离
             assertEquals(1, LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, thisStart).rowsQuarantined)
-            assertEquals("the next scan of this start", 0, thisStart.requeueResolvableQuarantinedRows(scanned))
+            assertEquals("the next scan of this start", 0, thisStart.requeueResolvableQuarantinedRows(scannedSong()))
         }
 
         val laterStart = LegacyDownloadUpgradeCoordinator(context, database, LegacyUpgradeLaunchCounter("launch-3"))
-        assertEquals(0, laterStart.requeueResolvableQuarantinedRows(scanned))
+        assertEquals(0, laterStart.requeueResolvableQuarantinedRows(scannedSong()))
         assertFalse(laterStart.hasRowsToUpgrade())
+    }
+
+    @Test
+    fun `two quarantined rows of one song stay ambiguous after one of them used up its retries`() = runBlocking {
+        insertLegacyRow("legacy:a", """{"stableKey":"legacy:a","audioFileName":"song.mp3"}""")
+        insertLegacyRow(
+            "legacy:b",
+            """{"stableKey":"legacy:b","audioFileName":"song.mp3","legacyQuarantineRequeueLaunches":"2|earlier"}"""
+        )
+        assertEquals(2, coordinator.execute().rowsQuarantined)
+
+        assertEquals(0, coordinator.requeueResolvableQuarantinedRows(scannedSong()))
     }
 
     /** 数据库被占住时检查横幅，这段时间越长用户越容易看到它，退出也会把状态留给下次启动 */
@@ -161,8 +153,9 @@ class LegacyDownloadUpgradeStateTest {
         }
         assertTrue(writing.await(10, TimeUnit.SECONDS))
 
+        val stateWrites = StateWrites(context)
         val upgrade = async(Dispatchers.IO) {
-            LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(context, coordinator)
+            LegacyJsonCleanupScheduler.runDownloadUpgradeOnce(stateWrites, coordinator)
         }
         try {
             delay(BUSY_DATABASE_MS)
@@ -176,7 +169,34 @@ class LegacyDownloadUpgradeStateTest {
         val result = upgrade.await()
         writer.join(TimeUnit.SECONDS.toMillis(10))
         assertEquals(ManagedLibraryProcessingState.Idle, state)
+        assertEquals(0, stateWrites.count.get())
         result
+    }
+
+    private fun scannedSong(): DownloadLibrarySnapshot {
+        val audio = StoredEntry(
+            name = "song.mp3",
+            reference = "content://current/song.mp3",
+            mediaUri = "content://current/song.mp3",
+            localFilePath = null,
+            sizeBytes = 64L,
+            lastModifiedMs = 1L
+        )
+        val metadata = DownloadedAudioMetadata(stableKey = "42|netease|", audioFileName = audio.name)
+        return DownloadLibrarySnapshot(
+            audioEntries = listOf(audio),
+            audioEntriesByLookupKey = emptyMap(),
+            metadataEntriesByAudioName = emptyMap(),
+            metadataByAudioName = mapOf(audio.name to metadata),
+            audioEntriesWithoutMetadata = emptyList(),
+            audioEntriesByStableKey = mapOf("42|netease|" to listOf(audio)),
+            audioEntriesBySongId = emptyMap(),
+            audioEntriesByMediaUri = emptyMap(),
+            audioEntriesByRemoteTrackKey = emptyMap(),
+            coverEntriesByName = emptyMap(),
+            lyricEntriesByName = emptyMap(),
+            knownReferences = setOf(audio.reference)
+        )
     }
 
     private fun insertLegacyRow(
@@ -204,6 +224,24 @@ class LegacyDownloadUpgradeStateTest {
 
     private fun processingPreferences() =
         context.getSharedPreferences("managed_library_processing", Context.MODE_PRIVATE)
+
+    /** 写入后立刻清掉也算一次，用户恰好在那时退出，状态照样会留给下次启动 */
+    private class StateWrites(base: Context) : ContextWrapper(base) {
+        val count = AtomicInteger()
+
+        override fun getApplicationContext(): Context = this
+
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            val preferences = super.getSharedPreferences(name, mode)
+            if (name != "managed_library_processing") return preferences
+            return object : SharedPreferences by preferences {
+                override fun edit(): SharedPreferences.Editor {
+                    count.incrementAndGet()
+                    return preferences.edit()
+                }
+            }
+        }
+    }
 
     private companion object {
         const val BUSY_DATABASE_MS = 500L

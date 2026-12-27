@@ -30,6 +30,7 @@ class LegacyDownloadIndexRebuildTest {
     private val preferences = mock(SharedPreferences::class.java)
     private val context = mock(Context::class.java)
     private val coordinator = ManagedLibraryProcessingCoordinator
+    private val calls = mutableListOf<String>()
     private val attempts = linkedMapOf<String, MigrationMetadataEntity>()
     private val dao = mock(SyncMetadataDao::class.java) { call ->
         when (call.method.name) {
@@ -71,11 +72,10 @@ class LegacyDownloadIndexRebuildTest {
         }
 
         var stateDuringScan: ManagedLibraryProcessingState? = null
-        rebuild("launch-3", rescan = { stateDuringScan = coordinator.state.value; published }) {
-            // 状态放开后用户能换目录，会改文件的恢复不能再跑
-            throw AssertionError("the recovery must not touch files without the upgrade state")
-        }
+        rebuild("launch-3", rescan = { stateDuringScan = coordinator.state.value; published })
 
+        // 状态放开后用户能换目录，会改文件的恢复不能再跑
+        assertEquals(listOf("recover", "recover", "scan"), calls)
         assertEquals("the index is still scanned, only without the banner", ManagedLibraryProcessingState.Idle, stateDuringScan)
         assertTrue(attempts.isEmpty())
     }
@@ -106,6 +106,7 @@ class LegacyDownloadIndexRebuildTest {
             published
         }
 
+        assertEquals(listOf("recover", "recover"), calls)
         assertEquals(ManagedLibraryProcessingState.Idle, coordinator.state.value)
         assertTrue(attempts.isEmpty())
     }
@@ -147,14 +148,14 @@ class LegacyDownloadIndexRebuildTest {
     private suspend fun rebuild(
         launch: String,
         state: ManagedLibraryProcessingState = coordinator.state.value,
-        rescan: suspend () -> ManagedLibraryRefreshOutcome = { throw AssertionError("only the last start scans") },
+        rescan: suspend () -> ManagedLibraryRefreshOutcome = { published },
         reconcile: suspend () -> ManagedLibraryRefreshOutcome = { published }
     ) =
         LegacyDownloadIndexRebuild(
             context = context,
             budget = LegacyDownloadRebuildBudget(dao, LegacyUpgradeLaunchCounter(launch)),
-            reconcile = { reconcile() },
-            rescan = { rescan() }
+            reconcile = { calls += "recover"; reconcile() },
+            rescan = { calls += "scan"; rescan() }
         ).run(state)
 
     private suspend fun clearState() {

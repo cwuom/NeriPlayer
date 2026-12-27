@@ -638,6 +638,15 @@ internal class LegacyDownloadUpgradeCoordinator(
             ?: "row:$fallbackIndex"
     }
 
+    /** 救回后又被隔离多半还是同样结果，每次扫描完都重排会让横幅反复弹出；存储也可能只是暂时读不到，换次启动再试 */
+    private fun QuarantineRequeueCandidate.countedForThisLaunch(): QuarantineRequeueCandidate? {
+        val payload = JSONObject(canonicalPayloadJson)
+        val earlier = payload.optString(REQUEUE_LAUNCHES_KEY)
+        if (launchCounter.failedLaunchesBeforeThisProcess(earlier) >= MAX_REQUEUE_LAUNCHES) return null
+        val requeues = launchCounter.recordFailure(earlier) ?: return null
+        return copy(canonicalPayloadJson = payload.put(REQUEUE_LAUNCHES_KEY, requeues).toString())
+    }
+
     suspend fun requeueResolvableQuarantinedRows(
         snapshot: DownloadLibrarySnapshot
     ): Int = withContext(Dispatchers.IO) {
@@ -650,13 +659,6 @@ internal class LegacyDownloadUpgradeCoordinator(
             if (payload.optJSONArray("legacyConflicts")?.length()?.let { it > 0 } == true) {
                 return@mapNotNull null
             }
-            // 救回后又被隔离多半还是同样结果，每次扫描完都重排会让升级横幅反复弹出；
-            // 存储也可能只是暂时读不到，所以换几次启动再试
-            val earlierRequeues = payload.optString(REQUEUE_LAUNCHES_KEY)
-            if (launchCounter.failedLaunchesBeforeThisProcess(earlierRequeues) >= MAX_REQUEUE_LAUNCHES) {
-                return@mapNotNull null
-            }
-            val requeues = launchCounter.recordFailure(earlierRequeues) ?: return@mapNotNull null
             val audio = lookup.resolveAudio(payload) ?: return@mapNotNull null
             val metadata = snapshot.metadataByAudioName[audio.logicalName]
                 ?: return@mapNotNull null
@@ -684,7 +686,6 @@ internal class LegacyDownloadUpgradeCoordinator(
             }
             val canonicalPayload = JSONObject(payload.toString()).apply {
                 put("legacyQuarantineStableKey", row.stableKey)
-                put(REQUEUE_LAUNCHES_KEY, requeues)
                 put("stableKey", canonicalStableKey)
             }.toString()
             QuarantineRequeueCandidate(
@@ -696,7 +697,7 @@ internal class LegacyDownloadUpgradeCoordinator(
         }
         val uniqueCandidates = candidates.groupBy(QuarantineRequeueCandidate::canonicalStableKey)
             .values
-            .mapNotNull { matches -> matches.singleOrNull() }
+            .mapNotNull { matches -> matches.singleOrNull()?.countedForThisLaunch() }
         if (uniqueCandidates.isEmpty()) return@withContext 0
 
         createPayloadTable(sqliteDatabase)
