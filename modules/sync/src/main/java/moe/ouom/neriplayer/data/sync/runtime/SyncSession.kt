@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
 import moe.ouom.neriplayer.data.model.sync.SyncUploadResolution
 import moe.ouom.neriplayer.data.sync.SyncCoordinator
 import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
+import moe.ouom.neriplayer.data.sync.merge.song.SyncSongDetails
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistBaseline
 import moe.ouom.neriplayer.data.sync.retry.LocalSyncMutationConflictException
 import moe.ouom.neriplayer.data.sync.retry.SyncUploadRetryExecutor
@@ -36,13 +37,25 @@ class SyncSession(
         val firstSync = backend.isFirstSync
         val time = backend.lastSyncTime
         val playlists = backend.playlistCheckpoint()
+        private var saved = playlists
+
+        fun recordUpload(local: SyncDataset, merged: SyncDatasetMergeResult) = save(
+            SyncPlaylistBaseline(checkpoint = saved)
+                .beforePublication(local.data.playlists, merged.publication.data.playlists, SyncSongDetails::publishing)
+        )
 
         fun recordPublication(local: SyncDataset, resolution: SyncUploadResolution<SyncDatasetMergeResult, *>) {
             if (!resolution.uploadPerformed) return
             val published = resolution.merged.publication.data.playlists
-            SyncPlaylistBaseline(checkpoint = playlists)
-                .afterPublication(local.data.playlists, published, resolution.merged.syncResult)
-                ?.let(backend::savePlaylistCheckpoint)
+            save(
+                SyncPlaylistBaseline(checkpoint = saved)
+                    .afterPublication(local.data.playlists, published, resolution.merged.syncResult, SyncSongDetails::confirm)
+            )
+        }
+
+        private fun save(checkpoint: String?) {
+            backend.savePlaylistCheckpoint(checkpoint ?: return)
+            saved = checkpoint
         }
     }
 
@@ -163,6 +176,7 @@ class SyncSession(
                 // 确认过的升级不能一直等不到安静的时刻，新的播放记录留给下一轮。
                 // 歌单和删除记录变了仍要重来：刚撤销的删除一旦发布，云端独有的歌就找不回来
                 if (capture.isCurrent || migrating && capture.onlyPlaybackChanged()) {
+                    checkpoint.recordUpload(capture.dataset, merged)
                     backend.upload(merged.publication, version)
                 } else {
                     Result.failure(LocalSyncMutationConflictException(backend.mutationConflictMessage))
