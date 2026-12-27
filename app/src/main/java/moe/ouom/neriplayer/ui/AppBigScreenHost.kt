@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import kotlinx.coroutines.CoroutineScope
@@ -14,14 +16,27 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.BigAppState
 import moe.ouom.neriplayer.ui.car.CarApp
 import moe.ouom.neriplayer.ui.car.CarCanvas
 import moe.ouom.neriplayer.ui.car.drive.CarDriveMode
+import moe.ouom.neriplayer.ui.car.drive.rememberCarDriveMode
 import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
 import moe.ouom.neriplayer.ui.tv.shell.TvApp
 import moe.ouom.neriplayer.ui.tv.shell.TvCanvas
 
+/** 大屏界面里整个应用都要知道的状态。应用根部只问能不能弹提醒，不用认识车机 */
+@Stable
+internal class AppBigScreenState(val drive: CarDriveMode?) {
+    val holdsPrompts: () -> Boolean = { drive?.active == true }
+}
+
+@Composable
+internal fun rememberAppBigScreenState(car: Boolean, watched: Boolean): AppBigScreenState {
+    val drive = if (car) rememberCarDriveMode(watched) else null
+    return remember(drive) { AppBigScreenState(drive) }
+}
+
 /** 把应用根部的状态接到电视或车机界面上，对应手机的 NeriAppNavigationHost。只有这个文件同时认识两边 */
 @Composable
 internal fun AppBigScreenHost(
-    drive: CarDriveMode?,
+    screen: AppBigScreenState,
     prefs: NeriAppPreferences,
     home: AppHomeAvailability,
     nowPlaying: AppNowPlayingState,
@@ -69,7 +84,7 @@ internal fun AppBigScreenHost(
             )
         }
         val dialogs = @Composable { NeriAppGlobalDialogs(globalDialogs, context, scope, repo) }
-        if (drive != null) CarApp(state, shortcuts, dialogs, drive) else TvApp(state, shortcuts, dialogs)
+        if (screen.drive != null) CarApp(state, shortcuts, dialogs, screen.drive) else TvApp(state, shortcuts, dialogs)
     }
 }
 

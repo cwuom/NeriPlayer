@@ -4,7 +4,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -14,8 +13,6 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelState
 import moe.ouom.neriplayer.util.platform.DeviceInterface
-
-internal val LocalCarDriveMode = compositionLocalOf<CarDriveMode?> { null }
 
 /**
  * 驾驶模式开没开
@@ -60,10 +57,6 @@ internal class CarDriveMode(chosen: Boolean, private val save: (Boolean) -> Unit
         save(on)
     }
 }
-
-@Composable
-internal fun rememberAppDriveMode(car: Boolean, watched: Boolean): CarDriveMode? =
-    if (car) rememberCarDriveMode(watched) else null
 
 @Composable
 internal fun rememberCarDriveMode(watched: Boolean): CarDriveMode {

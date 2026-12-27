@@ -13,6 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -38,7 +39,6 @@ import moe.ouom.neriplayer.core.update.candidate
 import moe.ouom.neriplayer.core.update.endsOffer
 import moe.ouom.neriplayer.core.update.isBlockedFromGitHub
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
-import moe.ouom.neriplayer.ui.car.drive.LocalCarDriveMode
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
@@ -54,9 +54,11 @@ import moe.ouom.neriplayer.ui.util.saveSafely
 import moe.ouom.neriplayer.util.platform.tryLaunch
 import moe.ouom.neriplayer.util.platform.tryStartActivity
 
+/** 现在不该弹出提醒，比如正在开车 */
+internal val LocalPromptsHeldBack = compositionLocalOf<() -> Boolean> { { false } }
+
 @Composable
-internal fun appUpdatePresentationAllowed(isResumed: Boolean): Boolean =
-    isResumed && LocalCarDriveMode.current?.active != true
+internal fun appUpdatePresentationAllowed(isResumed: Boolean): Boolean = isResumed && !LocalPromptsHeldBack.current()
 
 /**
  * 启动时的正式版更新提醒。只有开启更新检测、选择正式版通道且未跳过该版本时才会出现；
@@ -166,12 +168,12 @@ internal fun AppUpdateConfirmationEffect(
         }
     } else null
     val allowed = appUpdatePresentationAllowed(isResumed)
-    val drive = LocalCarDriveMode.current
+    val heldBack = LocalPromptsHeldBack.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
-    LaunchedEffect(confirmation, allowed, drive, lifecycle) {
+    LaunchedEffect(confirmation, allowed, heldBack, lifecycle) {
         val intent = confirmation ?: return@LaunchedEffect
         // 消费后无法放回，启动前再确认这一帧里没有进入驾驶模式或退到后台
-        if (!allowed || drive?.active == true || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
+        if (!allowed || heldBack() || !lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) return@LaunchedEffect
         val launched = when (onConsumed(intent)) {
             AppUpdateConfirmation.Session -> host.tryStartActivity(intent)
             AppUpdateConfirmation.Apk -> openApk?.tryLaunch(intent) == true

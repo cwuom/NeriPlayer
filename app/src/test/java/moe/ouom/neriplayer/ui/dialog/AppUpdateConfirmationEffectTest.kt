@@ -18,8 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.core.update.AppUpdateConfirmation
+import moe.ouom.neriplayer.ui.AppBigScreenState
 import moe.ouom.neriplayer.ui.car.drive.CarDriveMode
-import moe.ouom.neriplayer.ui.car.drive.LocalCarDriveMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -126,7 +126,7 @@ class AppUpdateConfirmationEffectTest {
         var resumed by mutableStateOf(true)
         var offerVisible = false
         composeRule.setContent {
-            CompositionLocalProvider(LocalCarDriveMode provides drive) {
+            CompositionLocalProvider(LocalPromptsHeldBack provides AppBigScreenState(drive).holdsPrompts) {
                 offerVisible = appUpdatePresentationAllowed(resumed)
                 AppUpdateConfirmationEffect(
                     confirmation = pending,
