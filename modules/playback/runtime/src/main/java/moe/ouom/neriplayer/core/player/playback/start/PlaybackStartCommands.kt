@@ -62,6 +62,7 @@ internal class PlaybackStartCommands(
         continueFromMs: Long? = null,
         onStarting: () -> Unit = {}
     ): Boolean {
+        eventChannels.noteControl(commandSource)
         lifecycle.ensureInitialized()
         if (!playerReadyForCommand()) return false
         if (songs.isEmpty()) {
