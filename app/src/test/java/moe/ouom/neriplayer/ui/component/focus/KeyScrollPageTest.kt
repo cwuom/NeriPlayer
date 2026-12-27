@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.component.focus
 
 import android.app.Application
-import androidx.activity.ComponentActivity
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ScrollState
@@ -32,7 +31,6 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
@@ -40,12 +38,10 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -56,15 +52,12 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [35], qualifiers = "w960dp-h540dp-land")
 class KeyScrollPageTest {
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createRemoteControlRule()
 
     private val page = ScrollState(0)
     private var linkShown by mutableStateOf(false)
     private lateinit var scope: CoroutineScope
     private lateinit var input: InputModeManager
-
-    @Before
-    fun useARemote() = InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
 
     private fun show(first: Boolean = false, content: @Composable () -> Unit) {
         rule.setContent {

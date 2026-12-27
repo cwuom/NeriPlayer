@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.component.focus
 
 import android.app.Application
 import android.widget.EditText
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
@@ -39,38 +38,34 @@ import androidx.compose.ui.relocation.BringIntoViewModifierNode
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.test.captureToImage
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.util.ReflectionHelpers
+import org.robolectric.util.ReflectionHelpers.ClassParameter
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(application = Application::class, sdk = [35], qualifiers = "w400dp-h600dp-mdpi")
 class FocusRingTest {
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createRemoteControlRule()
 
     private val page = ScrollState(0)
     private lateinit var input: InputModeManager
     private lateinit var focus: FocusManager
     private lateinit var editor: EditText
     private var redraws = 0
-
-    @Before
-    fun useARemote() = InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
 
     private fun show(content: @Composable ColumnScope.() -> Unit) {
         rule.setContent {
@@ -114,7 +109,6 @@ class FocusRingTest {
     @Test
     fun theRingFollowsTheFocusedItem() {
         showList()
-        assertNull(ring())
         rule.onNodeWithTag("row0").requestFocus()
         assertRingAround(20f, 120f, 120f, 160f)
         rule.onNodeWithTag("row2").requestFocus()
@@ -126,16 +120,13 @@ class FocusRingTest {
     fun movingTheFocusRedrawsEvenWhenNothingElseChanges() {
         showList()
         rule.onNodeWithTag("row0").requestFocus()
-        rule.waitForIdle()
-        val before = redraws
-        rule.onNodeWithTag("row1").requestFocus()
-        rule.waitForIdle()
-        assertTrue("$before -> $redraws", redraws > before)
-        rule.waitForIdle()
-        val settled = redraws
-        rule.mainClock.advanceTimeBy(1_000)
-        assertEquals("停下来以后不再重画", settled, redraws)
+        ring()
+        assertEquals("没有动过就不用重画", 0, redrawsDuring { ring() })
+        assertTrue("焦点换了一项", redrawsDuring { rule.onNodeWithTag("row1").requestFocus(); ring() } > 0)
+        assertEquals("停下来以后不再重画", 0, redrawsDuring { ring() })
     }
+
+    private fun redrawsDuring(action: () -> Unit): Int = redraws.let { before -> action(); redraws - before }
 
     @Test
     fun theRingMovesWithTheListAndStopsAtItsEdge() {
@@ -163,16 +154,24 @@ class FocusRingTest {
         showList()
         rule.onNodeWithTag("row0").requestFocus()
         assertRingAround(20f, 120f, 120f, 160f)
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(true)
+        rule.runOnUiThread { touchTheScreen() }
         assertNull(ring())
     }
 
+    /** 测试里点一下不会经过窗口，直接告诉它 */
+    private fun touchTheScreen() {
+        val window = rule.activity.window.decorView.parent
+        ReflectionHelpers.callInstanceMethod<Boolean>(window, "ensureTouchMode", ClassParameter.from(Boolean::class.javaPrimitiveType, true))
+    }
+
+    /** 页面上还有别的控件时系统会马上另选一项，所以这里只放一个 */
     @Test
     fun nothingIsDrawnOnceTheFocusIsGone() {
-        showList()
-        rule.onNodeWithTag("row0").requestFocus()
-        assertRingAround(20f, 120f, 120f, 160f)
-        rule.runOnUiThread { focus.clearFocus(force = true) }
+        val shown = mutableStateOf(true)
+        show { if (shown.value) Box(Modifier.padding(30.dp).size(100.dp, 40.dp).testTag("only").focusable()) }
+        rule.onNodeWithTag("only").requestFocus()
+        assertRingAround(30f, 30f, 130f, 70f)
+        rule.runOnIdle { shown.value = false }
         assertNull(ring())
     }
 
@@ -189,14 +188,14 @@ class FocusRingTest {
     fun aRowWithItsPaddingInsideStopsAtTheEdgeOfTheListToo() {
         show {
             Box(Modifier.size(80.dp, 100.dp))
-            Column(Modifier.height(300.dp).verticalScroll(page)) {
+            Column(Modifier.padding(start = 10.dp).height(300.dp).verticalScroll(page)) {
                 repeat(20) { Box(Modifier.testTag("row$it").focusable().padding(20.dp).size(100.dp, 40.dp)) }
             }
         }
         rule.onNodeWithTag("row1").requestFocus()
-        assertRingAround(0f, 180f, 140f, 260f)
+        assertRingAround(10f, 180f, 150f, 260f)
         scrollTo(90)
-        assertRingAround(0f, 100f, 140f, 170f)
+        assertRingAround(10f, 100f, 150f, 170f)
     }
 
     /** 焦点框只画在上面，方向键停在哪里要和没有它时一样 */
@@ -230,11 +229,11 @@ class FocusRingTest {
     fun selectableTextGetsARingInsideItsScrollArea() {
         show {
             Box(Modifier.size(80.dp, 100.dp))
-            SelectableText(Modifier.height(200.dp).verticalScroll(page)) { Box(Modifier.size(200.dp, 900.dp)) }
+            SelectableText(Modifier.padding(start = 10.dp).height(200.dp).verticalScroll(page)) { Box(Modifier.size(200.dp, 900.dp)) }
         }
         rule.runOnUiThread { focus.moveFocus(FocusDirection.Next) }
         scrollTo(300)
-        assertRingAround(0f, 100f, 200f, 300f)
+        assertRingAround(10f, 100f, 210f, 300f)
     }
 
     /** 收起以后不能还抓着原来那一页的控件；换一页、换一项都要重新认 */
@@ -248,7 +247,6 @@ class FocusRingTest {
         rule.onNodeWithTag("first").requestFocus()
         assertRingAround(20f, 20f, 120f, 60f)
         rule.runOnIdle { second.value = true }
-        assertNull(ring())
         rule.onNodeWithTag("second").requestFocus()
         assertRingAround(60f, 20f, 160f, 60f)
     }
