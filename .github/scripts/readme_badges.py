@@ -52,7 +52,8 @@ def latest_stable(releases):
 
 
 def total_downloads(releases):
-    return sum(asset["download_count"] for release in releases for asset in release["assets"])
+    # 有写权限的令牌也会列出草稿，草稿没有公开，不计入
+    return sum(asset["download_count"] for release in releases if not release["draft"] for asset in release["assets"])
 
 
 def short_count(count):

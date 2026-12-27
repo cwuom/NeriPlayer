@@ -23,7 +23,7 @@ def release(tag, published_at, downloads=(), prerelease=False, draft=False):
 
 RELEASES = [
     release("ci-build", "2026-12-28T12:00:00Z", [5], prerelease=True),
-    release("NeriPlayer-ffffffff.12280000", None, draft=True),
+    release("NeriPlayer-ffffffff.12280000", None, [9000], draft=True),
     release("vocal-separation-v4", "2026-12-27T20:00:00Z", [500]),
     release("NeriPlayer-6b7718877.12250204", "2026-12-24T20:11:01Z", [1000, 40]),
     release("NeriPlayer-6a810de1f.12271707", "2026-12-27T11:41:19Z", [700]),
@@ -38,7 +38,7 @@ class ReadmeBadgesTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             readme_badges.latest_stable(RELEASES[:3])
 
-    def test_downloads_count_every_file(self):
+    def test_downloads_count_every_public_file(self):
         self.assertEqual(2245, readme_badges.total_downloads(RELEASES))
 
     def test_short_count(self):
