@@ -797,7 +797,7 @@ object AppContainer {
         mods.start()
         AudioDownloadManager.initialize(app)
         warmLocalPlaylistRepository()
-        scope.launch { playlistSourceSyncManager.keepPeriodicScheduleUpdated() }
+        launchPlaylistSourceSync { keepPeriodicScheduleUpdated() }
         // 打开歌单和开始播放时直接就要用，先读进来
         onlineSongInfo
         warmBiliVideoSkipRepository()
@@ -820,6 +820,15 @@ object AppContainer {
                 }
             }.onFailure { error ->
                 NPLogger.e("AppContainer", "Failed to preload local playlists", error)
+            }
+        }
+    }
+
+    /** 取管理器时会打开数据库，打不开只记日志，不能带着应用一起崩 */
+    fun launchPlaylistSourceSync(block: suspend PlaylistSourceSyncManager.() -> Unit) {
+        scope.launch {
+            runCatching { playlistSourceSyncManager.block() }.onFailure { error ->
+                NPLogger.e("AppContainer", "Playlist source sync task failed", error)
             }
         }
     }
@@ -876,7 +885,7 @@ object AppContainer {
                     NPLogger.d("AppContainer", "NetEase cookies applied: loggedIn=${neteaseClient.hasLogin()}, sameSession=${favoriteSession?.isCurrent == true}")
                     if (neteaseClient.hasLogin() && favoriteSession?.isCurrent != true) {
                         scope.launch { neteaseFavoriteSync.refresh() }
-                        scope.launch { playlistSourceSyncManager.onPlatformAuthChanged(PlaylistSyncSourceType.NETEASE_PLAYLIST) }
+                        launchPlaylistSourceSync { onPlatformAuthChanged(PlaylistSyncSourceType.NETEASE_PLAYLIST) }
                     }
                 }
             }
@@ -889,7 +898,7 @@ object AppContainer {
             .distinctUntilChanged()
             .onEach { session ->
                 if (session.isNotBlank()) {
-                    playlistSourceSyncManager.onPlatformAuthChanged(PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER)
+                    launchPlaylistSourceSync { onPlatformAuthChanged(PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER) }
                 }
             }
             .collect()

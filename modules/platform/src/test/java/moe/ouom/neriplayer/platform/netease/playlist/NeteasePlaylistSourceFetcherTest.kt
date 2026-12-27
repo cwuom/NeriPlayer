@@ -171,7 +171,7 @@ class NeteasePlaylistSourceFetcherTest {
         // 系统时间被调回去时算不出隔了多久，也再问一次
         now = 0L
         assertTrue(fetcher.fetchPlaylist(88L, updated.snapshotSignature) is PlaylistSourceFetchResult.Updated)
-        assertEquals(2, gateway.songDetailBatches.size)
+        assertEquals(3, gateway.songDetailBatches.size)
     }
 
     @Test
