@@ -34,6 +34,8 @@ LINT_ACTION = ".github/actions/lint/action.yml"
 WRITE_TEST = "modules/local/src/test/java/moe/ouom/neriplayer/data/WriteTest.kt"
 LINUX_TEST = "modules/local/src/test/java/moe/ouom/neriplayer/data/LinuxTest.kt"
 HELPER_TEST = "tools_pub/quality/test_helpers.py"
+IOS_TESTS = [f"ios/core/src/{folder}/kotlin/moe/ouom/neriplayer/kmp/LyricsTest.kt" for folder in ("engineTest", "appleTest")]
+IOS_CODE = "ios/core/src/engineMain/kotlin/moe/ouom/neriplayer/kmp/Lyrics.kt"
 COMMENTS = "modules/network/src/main/java/moe/ouom/neriplayer/data/Comments.kt"
 COMMENT_SCOPE = "config/quality/crap-scope/network.json"
 CLOCK = "modules/local/src/main/java/moe/ouom/neriplayer/clock/Clock.java"
@@ -71,6 +73,9 @@ def comment_scope(**changed):
 
 
 BASE = {
+    IOS_CODE: "class Lyrics {\n    fun line(index: Int): Int = index\n}\n",
+    **{path: "class LyricsTest {\n    @Test\n    fun theFirstLineIsShown() {\n        assertEquals(0, Lyrics().line(0))\n    }\n}\n"
+       for path in IOS_TESTS},
     CODE: '''package moe.ouom.neriplayer.data
 
 class Queue {
@@ -926,6 +931,10 @@ class ChangeGuardTest(unittest.TestCase):
                         ".github/scripts/lint.py": "run(['./gradlew', 'verifyLint'])\n"},
             RETRY: edited(SAVED_TEST, '        savedIs("first")', '        eventually { savedIs("first") }'),
             LINE_BREAK: {"modules/local/src/main/java/a\nb.kt": "class A\n"},
+            **{f"delete {path}": {path: None} for path in IOS_TESTS},
+            **{f"fix with {path}": {**edited(IOS_CODE, "= index", "= index + 1"), **edited(path, "assertEquals(0,", "assertEquals(1, Lyrics().line(0))\n        assertEquals(1,")}
+               for path in IOS_TESTS},
+            IOS_CODE: edited(IOS_CODE, "= index", "= index + 1"),
         })
         cls.addClassCleanup(cls.repo.directory.cleanup)
 
@@ -947,6 +956,14 @@ class ChangeGuardTest(unittest.TestCase):
         self.assertEqual(["fix-without-test"], [finding.rule for finding in self.repo.judge(NEXT_SONG, "fix(queue): wrong song")])
         self.assertEqual([], self.repo.judge(NEXT_SONG, "fix(lint): unused code"))
         self.assertEqual([], self.repo.judge(NEXT_SONG))
+
+    def test_the_test_folders_of_ios_count_as_tests(self):
+        self.assertEqual(["fix-without-test"], [finding.rule for finding in self.repo.judge(IOS_CODE, "fix(ios): wrong line")])
+        for path in IOS_TESTS:
+            with self.subTest(path):
+                self.assertIn("test-deleted", {finding.rule for finding in self.repo.judge(f"delete {path}")})
+                self.assertNotIn("fix-without-test",
+                                 {finding.rule for finding in self.repo.judge(f"fix with {path}", "fix(ios): wrong line")})
 
     def test_new_expected_results_are_listed_but_do_not_fail(self):
         self.assertEqual([("test-replaced", False, "the last song is followed by the first")],

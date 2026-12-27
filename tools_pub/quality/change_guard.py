@@ -23,7 +23,7 @@ from guard_workflows import checks_run, lost_checks
 
 SOURCE = re.compile(r'\.(?:kt|java)$')
 PRODUCT = re.compile(r'(?:^|/)src/(?:main|debug|release)/.*\.(?:kt|java|cpp|cc|c|h|xml)$|^ios/(?!.*Tests?/).*\.(?:kt|swift)$')
-TESTS = re.compile(r'(?:^|/)(?:src/(?:test|androidTest|testFixtures|commonTest|jvmTest|iosTest)|tests?|\w+Tests)/|(?:^|/)test_\w+\.py$')
+TESTS = re.compile(r'(?:^|/)(?:src/(?:test|androidTest|testFixtures|commonTest|jvmTest|iosTest|appleTest|engineTest)|tests?|\w+Tests)/|(?:^|/)test_\w+\.py$')
 # 工作流和构建脚本靠内容判断有没有放宽，这里只管判断对错的脚本本身
 GATES = re.compile(r'^(?:tools_pub/quality/(?!test_)\w+\.py$|\.github/(?:scripts/quality_ratchets\.py|workflows/change_guard\.yml)$|'
                    r'build-logic/(?!.*/src/test/).*(?i:quality|return-value|mutation|crap|coverage)[\w.-]*\.kts?$)')
