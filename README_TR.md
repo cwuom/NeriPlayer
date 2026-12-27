@@ -27,8 +27,8 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
 </p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Son kararlı sürüm" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=Kararl%C4%B1" /></a>
-  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="İndirme sayısı" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=%C4%B0ndirme" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Son kararlı sürüm" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/stable-tr.svg" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="İndirme sayısı" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/downloads-tr.svg" /></a>
   <img alt="Android 9 ve üzeri" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
   <img alt="iOS 18 ve üzeri, önizleme" src="https://img.shields.io/badge/iOS-18%2B%20%C3%B6nizleme-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram kanalı" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>

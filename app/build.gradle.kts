@@ -15,7 +15,7 @@ plugins {
     id("build-logic.android.compose")
     alias(libs.plugins.kotlin.serialization)
     id("kotlin-parcelize")
-    id("jacoco")
+    id("build-logic.coverage")
     alias(libs.plugins.androidx.baselineprofile)
 }
 

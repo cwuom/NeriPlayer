@@ -255,6 +255,7 @@ python3 -B tools_pub/quality/behavior_evidence.py --title "fix: 打算用的 PR 
 - 用 `javap` 校验桥接成员的完整 JVM 签名
 - 平台协议不得反向读取账号仓库、Room 或播放器
 - 播放与下载规则、同步计算、歌词解析、本地存储计算各自维护允许列表
+- 编译器自己加的辅助类列在 `domain_dependencies.py` 的 `COMPILER_HELPERS` 里，所有域共用。升级 Kotlin 后多出这样的类才加，别把源码里写得出来的依赖放进去
 
 ### 域配置与检查边界
 
