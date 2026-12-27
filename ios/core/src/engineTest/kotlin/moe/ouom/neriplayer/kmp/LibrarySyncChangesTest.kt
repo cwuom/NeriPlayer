@@ -216,6 +216,9 @@ class LibrarySyncChangesTest {
         val plays = listOf(SyncRecentPlay(new.id, new, 2_000, "平板", 0L), SyncRecentPlay(old.id, old.copy(customName = "新名字"), 1_000, "电脑", 0L))
         phone.write { it.copy(recentPlays = plays) }
         assertEquals(listOf("新名字" to 2_000L), phone.library.recentlyPlayed(5).map { it.song.title to it.lastPlayedAt })
+        val before = phone.context.revision.value
+        phone.write { it.copy(recentPlays = plays) }
+        assertEquals(before, phone.context.revision.value, "两份都没变，不用再写一遍")
     }
 
     /** 从结果里少一首，别的设备会当成是在这台上删掉的 */

@@ -22,7 +22,7 @@ final class LyricsModel {
     @ObservationIgnored private var original: Lyrics?
     private(set) var isRetimed = false
     /// 每换一份内容加一，跟随的任务据此重新对一次
-    private var version = 0
+    private(set) var version = 0
 
     @ObservationIgnored private let core: MusicCore
     @ObservationIgnored private let player: PlayerModel

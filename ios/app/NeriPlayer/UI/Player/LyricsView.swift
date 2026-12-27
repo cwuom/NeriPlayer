@@ -147,8 +147,13 @@ struct LyricsView: View {
             }
             .onChange(of: active) { if synced { align(scroller, isShown ? Motion.lyric : nil) } }
             // 上面几行刚从占位换成真的，高度会变，重新对准一次
-            .onChange(of: built) { if synced { align(scroller) } }
+            .onChange(of: built) { if synced, active != nil { align(scroller) } }
             .onChange(of: isBrowsing) { if synced { align(scroller, isShown ? Motion.lyric : nil) } }
+            // 换成没有时间的歌词时可能翻到了别处，再换回来，唱到的还是同一句也要对准
+            .onChange(of: model.version) {
+                active = synced ? model.row(at: model.positionMs + lead) : nil
+                if synced { align(scroller, isShown ? Motion.lyric : nil) }
+            }
             .onAppear {
                 guard synced else { return }
                 active = model.row(at: model.positionMs + lead)

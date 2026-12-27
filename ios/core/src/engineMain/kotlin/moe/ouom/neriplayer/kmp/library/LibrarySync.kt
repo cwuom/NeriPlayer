@@ -352,7 +352,10 @@ internal class LibrarySync(
         return followers[null].orEmpty() + merged.flatMap { listOf(it) + followers[it.key].orEmpty() }
     }
 
-    private fun Database.Session.changedPlays(plays: List<Pair<SyncRecentPlay, Song>>): Set<String> = plays.filterNot { (play, song) ->
+    /** 同一个视频有两种编号时会来两份，留下的是时间新的那份，只拿它来比 */
+    private fun Database.Session.changedPlays(plays: List<Pair<SyncRecentPlay, Song>>): Set<String> = plays.groupBy { it.second.key }.values.map { copies ->
+        copies.reduce { kept, next -> if (next.first.playedAt >= kept.first.playedAt) next else kept }
+    }.filterNot { (play, song) ->
         queryOne("SELECT sync FROM history WHERE song_key = ? AND last_played_at = ? AND resume_ms = ?", song.key, play.playedAt, play.resumePositionMs) { listOf(it.blobOrNull(0)) }
             ?.single()?.contentEquals(SyncSong.serializer().pack(play.song)) == true
     }.mapTo(HashSet()) { it.second.key }
