@@ -65,7 +65,7 @@ private val LeaveMinWidth = 112.dp
 internal fun CarDrivePage(lists: List<BigLibraryItem>, playing: Boolean, mode: CarDriveMode, modifier: Modifier) {
     val screen = LocalBigScreen.current
     var question by remember { mutableStateOf<CarVoiceQuestion?>(null) }
-    val listen = rememberBigVoice { question = CarVoiceQuestion(it, screen.requestPlay()) }
+    val listen = rememberBigVoice { question = CarVoiceQuestion(it, CollectionPlayRequest(screen)) }
     val asked = question
     BigBackHandler(enabled = asked != null) { question = null }
     Column(modifier.padding(horizontal = 12.dp)) {

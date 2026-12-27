@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionContent
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionSource
+import moe.ouom.neriplayer.ui.bigscreen.collection.CollectionPlayRequest
 import moe.ouom.neriplayer.ui.bigscreen.home.BigQuickPlay
 import moe.ouom.neriplayer.ui.bigscreen.library.BigLibraryItem
 import moe.ouom.neriplayer.ui.car.CarTestEnvironment
@@ -181,6 +182,19 @@ class CarDrivePageTest {
     /** 语音还在找的时候按了随机播放，找到的只列出来 */
     @Test
     fun aSlowAnswerDoesNotReplaceWhatWasChosenLater() {
+        answerAfter { environment.screen.play(others, 0) }
+        verify(environment.playback).playSongsAndOpenNowPlaying(others, 0, null)
+        verifyNoMoreInteractions(environment.playback)
+    }
+
+    /** 媒体键和模组换歌不经过界面 */
+    @Test
+    fun aSlowAnswerDoesNotReplaceASongChangedElsewhere() {
+        answerAfter { PlayerManager.next() }
+        verifyNoInteractions(environment.playback)
+    }
+
+    private fun answerAfter(action: () -> Unit) {
         val found = CountDownLatch(1)
         val question = ask("song")
         var answer = CarVoiceAnswer()
@@ -192,15 +206,13 @@ class CarDrivePageTest {
                 }
             }
         }
-        rule.runOnIdle { environment.screen.play(others, 0) }
+        rule.runOnIdle(action)
         found.countDown()
         rule.waitUntil(5_000) { answer.songs == songs }
         settle()
-        verify(environment.playback).playSongsAndOpenNowPlaying(others, 0, null)
-        verifyNoMoreInteractions(environment.playback)
     }
 
-    private fun ask(words: String) = CarVoiceQuestion(words, environment.screen.requestPlay())
+    private fun ask(words: String) = CarVoiceQuestion(words, CollectionPlayRequest(environment.screen))
 
     @Test
     fun nothingIsSearchedOnlineWhileOffline() {
