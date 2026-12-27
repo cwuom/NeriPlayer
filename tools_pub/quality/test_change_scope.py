@@ -68,6 +68,34 @@ class ScopeTest(unittest.TestCase):
         self.assertEqual([":local:verifyCrap", ":local:verifySyncIntegrationCrap", ":network:testDebugUnitTest",
                           ":app:compileDebugKotlin"], self.tasks("modules/local/src/testFixtures/java/Songs.kt"))
 
+    def test_a_file_that_moves_between_modules_runs_the_tests_of_both(self):
+        tasks = quick_check.gradle_tasks(self.root, [("modules/network/src/main/java/A.kt", "modules/local/src/main/java/A.kt")])[0]
+        self.assertEqual([":local:verifyCrap", ":local:verifySyncIntegrationCrap", ":network:testDebugUnitTest", ":app:compileDebugKotlin"], tasks)
+
+    def test_app_tests_still_have_to_compile_when_code_or_a_test_helper_leaves_the_app(self):
+        helper = "app/src/test/java/Helper.kt"
+        for change in ((CODE, None), (helper, None), (helper, "modules/local/src/testFixtures/java/Helper.kt")):
+            with self.subTest(change):
+                (self.root / change[0]).unlink(missing_ok=True)
+                self.assertIn(":app:compileDebugUnitTestKotlin", quick_check.gradle_tasks(self.root, [change])[0])
+
+    def test_code_that_only_debug_builds_contain_is_compiled_too(self):
+        activity = "app/src/debug/java/moe/ouom/neriplayer/testing/TestComposeActivity.kt"
+        self.write(activity, "class TestComposeActivity\n")
+        self.assertEqual([":app:compileDebugKotlin"], self.tasks(activity))
+        self.write("app/src/test/java/ComposeTest.kt", "class ComposeTest {\n    @Test fun a() { launch<TestComposeActivity>() }\n}\n")
+        self.assertEqual([":app:testDebugUnitTest", "--tests", "ComposeTest"], self.tasks(activity))
+
+    def test_java_tests_are_found_too(self):
+        self.write("app/src/test/java/moe/ouom/neriplayer/ui/TitleJavaTest.java", """package moe.ouom.neriplayer.ui;
+
+public class TitleJavaTest {
+    @Test
+    public void title() { assertEquals("", QueueSheetKt.queueSheetTitle()); }
+}
+""")
+        self.assertIn("moe.ouom.neriplayer.ui.TitleJavaTest", self.tasks(CODE))
+
     def test_changes_outside_the_modules_need_no_gradle(self):
         self.assertEqual([], self.tasks("README.md", ".github/workflows/android_ci.yml", "ios/core/A.kt"))
 

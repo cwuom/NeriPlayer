@@ -15,7 +15,7 @@ import subprocess
 import sys
 import time
 
-from change_scope import SHIPPED, TEST_SOURCE, changed_files, merge_base, module_of, modules, related_tests
+from change_scope import COMPILED, TEST_SOURCE, changed_files, merge_base, module_of, modules, related_tests
 
 
 STRUCTURE = ("module_boundaries.py", "function_length.py", "domain_dependency_budget.py", "god_objects.py",
@@ -51,11 +51,12 @@ def gradle_tasks(root, changes):
     """Return (tasks, notes) for the modules a change touches."""
     known = modules(root)
     touched = {}
-    for old, new in changes:
-        path = new or old
-        module = module_of(path, known)
-        if module and (SHIPPED.search(path) or TEST_SOURCE.search(path)):
-            touched.setdefault(module, set()).add(path)
+    for change in changes:
+        # 挪走文件时，原来的模块也可能编译不过
+        for path in filter(None, change):
+            module = module_of(path, known)
+            if module and (COMPILED.search(path) or TEST_SOURCE.search(path)):
+                touched.setdefault(module, set()).add(path)
     if not touched:
         return [], ["No module sources changed; there are no unit tests to run early."]
     # 测试夹具供别的模块使用，它们的测试也要跑
@@ -77,8 +78,8 @@ def gradle_tasks(root, changes):
         tasks.append(":app:testDebugUnitTest")
         for name in sorted(classes):
             tasks += ["--tests", name]
-    elif ":app" in touched and any(TEST_SOURCE.search(new or old) for old, new in changes):
-        notes.append("No app test mentions the changed test files; only checking that all tests still compile.")
+    elif any(TEST_SOURCE.search(path) or not (root / path).is_file() for path in touched.get(":app", ())):
+        notes.append("No app test mentions what changed, but tests or code left or changed; only checking that all tests still compile.")
         tasks.append(":app:compileDebugUnitTestKotlin")
     else:
         # 库的接口变了，应用可能编译不过
@@ -107,6 +108,8 @@ def run_tests(root, changes, extra):
             code = subprocess.run(command, cwd=root, stdin=subprocess.DEVNULL, stdout=output, stderr=subprocess.STDOUT).returncode
     subprocess.run([sys.executable, "-B", str(root / ".github/scripts/ci_failures.py"), "--root", str(root), "--log", str(log),
                     "--since", str(started)])
+    if code:
+        print(f"Full log: {log}")
     return code
 
 

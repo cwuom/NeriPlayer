@@ -164,7 +164,7 @@ python3 -B tools_pub/quality/quick_check.py --tests
 ```
 
 - 改到的库模块跑整套测试和 CRAP；app 只跑改到的测试和提到改动代码的测试，最多 80 个测试类
-- CI 的 Quick check 作业不等其他作业，直接跑同样的测试；它失败时模拟器作业不启动
+- CI 的 Quick check 作业不等其他作业，直接跑同样的测试；测试没过时模拟器作业不启动
 - 不能代替全量测试、lint 和模拟器，这些照常全部运行
 - `.github/scripts/ci_failures.py` 把一次构建的全部失败整理成一张表。重跑才通过的测试单独列为不稳定
 
