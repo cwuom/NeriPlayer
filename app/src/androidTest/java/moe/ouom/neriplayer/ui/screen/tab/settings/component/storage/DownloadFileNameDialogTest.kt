@@ -4,12 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -22,7 +20,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
-import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.espresso.Espresso.closeSoftKeyboard
@@ -32,7 +29,9 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.naming.DEFAULT_DOWNLOAD_FILE_NAME_TEMPLATE
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.testutil.SoftwareKeyboardRule
-import moe.ouom.neriplayer.testutil.awaitKeyboardSettled
+import moe.ouom.neriplayer.testutil.SystemFontScale
+import moe.ouom.neriplayer.testutil.SystemFontScaleRule
+import moe.ouom.neriplayer.testutil.awaitAboveKeyboard
 import moe.ouom.neriplayer.testutil.performNativeClick
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
@@ -44,10 +43,13 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DownloadFileNameDialogTest {
-    @get:Rule
+    @get:Rule(order = 0)
     val keyboard: TestRule = SoftwareKeyboardRule()
 
-    @get:Rule
+    @get:Rule(order = 1)
+    val fontScale: TestRule = SystemFontScaleRule()
+
+    @get:Rule(order = 2)
     val composeRule = createComposeRule()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
@@ -65,32 +67,29 @@ class DownloadFileNameDialogTest {
         // 弹窗拿到窗口焦点之前请求键盘可能没有结果，真实点击会先等焦点
         composeRule.onNode(hasSetTextAction()).performNativeClick().performTextReplacement(text)
         settle()
-        // 键盘比文字晚出现，会让弹窗移动几帧，按移动前的坐标点击会落在按钮外面
-        composeRule.awaitKeyboardSettled(composeRule.onNodeWithText(string(CoreCommonR.string.action_apply)))
+        // 键盘比文字晚出现，等弹窗给它让完位置再点，按钮这时要完整露在键盘上面
+        composeRule.awaitAboveKeyboard(composeRule.onNodeWithText(string(CoreCommonR.string.action_apply)))
     }
 
-    private fun openEditor(saved: String? = null, fontScale: Float = 1f) {
+    private fun openEditor(saved: String? = null) {
         currentTemplate = saved
         composeRule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale)) {
-                NeriTheme(
-                    followSystemDark = false,
-                    forceDark = false,
-                    dynamicColor = false,
-                    seedColorHex = "885522",
-                    uiStyle = UiStyle.Clean,
-                    animateColors = false
-                ) {
-                    Box(Modifier.fillMaxSize()) {
-                        DownloadFileNameSetting(
-                            savedTemplate = currentTemplate,
-                            onTemplateChange = {
-                                currentTemplate = it
-                                savedTemplates += it
-                            }
-                        )
-                    }
+            NeriTheme(
+                followSystemDark = false,
+                forceDark = false,
+                dynamicColor = false,
+                seedColorHex = "885522",
+                uiStyle = UiStyle.Clean,
+                animateColors = false
+            ) {
+                Box(Modifier.fillMaxSize()) {
+                    DownloadFileNameSetting(
+                        savedTemplate = currentTemplate,
+                        onTemplateChange = {
+                            currentTemplate = it
+                            savedTemplates += it
+                        }
+                    )
                 }
             }
         }
@@ -167,14 +166,17 @@ class DownloadFileNameDialogTest {
     }
 
     @Test
+    @SystemFontScale(1.3f)
     fun placeholdersRemainReachableWithLargerText() {
-        openEditor(fontScale = 1.3f)
+        openEditor()
         editTemplate("%title%")
 
         composeRule.onNodeWithText("%hash%").performScrollTo().performClick()
         settle()
 
-        composeRule.onNodeWithText(string(CoreCommonR.string.action_apply)).assertIsDisplayed().performClick()
+        val apply = composeRule.onNodeWithText(string(CoreCommonR.string.action_apply))
+        composeRule.awaitAboveKeyboard(apply)
+        apply.assertIsDisplayed().performClick()
         settle()
         composeRule.runOnIdle { assertEquals(listOf("%title%%hash%"), savedTemplates) }
     }

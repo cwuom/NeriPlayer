@@ -4,11 +4,12 @@ import android.graphics.Bitmap
 import android.util.Log
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -113,7 +114,8 @@ class CleanAlertDialogMultiActionTouchTest {
     }
 
     private fun assertSeparateActionBounds(style: UiStyle) {
-        val dialog = composeRule.onNode(isDialog()).fetchSemanticsNode().boundsInRoot
+        // 弹窗的窗口占满高度，看得见的卡片是带面板标题的那一层
+        val dialog = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)).fetchSemanticsNode().boundsInRoot
         val bounds = listOf(writeLabel, appOnlyLabel, cancelLabel).map { label ->
             action(label).assertIsDisplayed().assertIsEnabled().fetchSemanticsNode().boundsInRoot.also {
                 assertTrue("$label must have a complete hit target inside its dialog: action=$it dialog=$dialog",
