@@ -12,6 +12,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.local.audioimport.computeStableSongId
 import moe.ouom.neriplayer.data.local.library.localTreeDirectory
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
@@ -28,12 +29,16 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongAddResult
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.spy
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -58,6 +63,8 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
         songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
     )
     private val storeFile by lazy { File(tempFolder.root, "library.json") }
+    private val refreshStore by lazy { spy(LocalLibraryRefreshStore(storeFile)) }
+    private var repositoryLookups = 0
     private val repository by lazy {
         val file = File(tempFolder.root, "playlists.json")
         file.writeText(Gson().toJson(listOf(emptyLocalFiles)))
@@ -66,8 +73,11 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     private val refresher by lazy {
         LocalLibraryRefresher(
             context = context,
-            playlists = { repository },
-            store = LocalLibraryRefreshStore(storeFile),
+            playlists = {
+                repositoryLookups++
+                repository
+            },
+            store = refreshStore,
             storage = storage,
             sourceScan = LocalLibrarySourceScan { treeUri, selection ->
                 scans += treeUri
@@ -126,6 +136,71 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
 
     private fun songsOf(playlistId: Long): List<String> =
         repository.playlists.value.first { it.id == playlistId }.songs.map { it.name }
+
+    @Test
+    fun `twenty unchanged sources share one manifest read and skip per source playlist indexing`() = runTest {
+        val sources = (1..20).map { source ->
+            val tree = "content://tree/$source"
+            storage.readableTrees += tree
+            val songs = MutableList(5_000) { fileSong("$MUSIC/$source/$it.flac") }
+            onDisk[tree] = songs
+            LocalLibrarySource(tree, libraryFilesOf(songs))
+        }
+        refreshStore.write(LocalLibraryRefreshState(sources, storage.mountedVolumes()))
+        repository.seedCachedPlaylistsForTest(listOf(emptyLocalFiles.copy(songs = onDisk.values.flatten().toMutableList())))
+
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+
+        assertEquals(sources.map { it.treeUri }, scans)
+        verify(refreshStore, times(1)).read()
+        assertEquals(2, repositoryLookups)
+        assertEquals(100_000, localFiles().size)
+    }
+
+    @Test
+    fun `a concurrent import and folder undo invalidate the scan baseline before commit`() = runTest {
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
+        storage.readableTrees += tree
+        diskDirectory = musicDirectory
+        val kept = put("kept", tree)
+        scanAndImport(kept, treeUri = tree)
+        val excluded = put("excluded", tree)
+        duringScan = {
+            refresher.forgetFolder(musicDirectory)()
+            scanAndImport(put("manual", tree), treeUri = tree)
+        }
+
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        duringScan = {}
+        val state = LocalLibraryRefreshStore(storeFile).read()
+        assertTrue(excluded.localFilePath in state.filesOf(tree))
+        assertTrue(state.removedFolders.isEmpty())
+        assertEquals(setOf("kept", "manual"), localFiles().toSet())
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+    }
+
+    @Test
+    fun `a manual import invalidates media ids observed by an earlier source`() = runTest {
+        val stale = fileSong("$MUSIC/same.mp3", mediaUri = mediaStoreUri(7))
+        val manual = stale.copy(mediaUri = mediaStoreUri(8))
+        onDisk[null] = mutableListOf(stale)
+        importSongs(emptyList()) { LocalPlaylistSongAddResult(emptyList()) }
+        val tree = "content://tree/other"
+        storage.readableTrees += tree
+        scanAndImport(put("other", tree), treeUri = tree)
+        duringScan = {
+            if (scans.last() == tree) {
+                refresher.importScan(null, listOf(manual), listOf(manual)) {
+                    repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(manual))
+                }
+            }
+        }
+
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        val entries = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs
+        assertEquals(manual.mediaUri, entries.single { it.localFilePath == manual.localFilePath }.mediaUri)
+        assertTrue(manual.mediaUri in refreshStore.read().filesOf(null))
+    }
 
     @Test
     fun `nothing is scanned before the user scans once`() = runTest {
@@ -280,6 +355,55 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
         scanFailure = null
         assertEquals(1, refresher.refresh().added)
         assertEquals(setOf("a", "b"), localFiles().toSet())
+    }
+
+    @Test
+    fun `reassigned media ids keep edits on the original path and import the new file separately`() = runTest {
+        val oldId = computeStableSongId(mediaStoreUri(7))
+        val old = fileSong("$MUSIC/old.mp3", mediaUri = mediaStoreUri(7)).copy(
+            id = oldId, audioId = oldId.toString(),
+            customName = "mine", customCoverUrl = "/covers/mine.jpg", userLyricOffsetMs = 250L,
+            matchedLyric = "edited", lyricSyncEdited = true
+        )
+        onDisk[null] = mutableListOf(old)
+        scanAndImport(old)
+        val reindexed = fileSong("$MUSIC/old.mp3", mediaUri = mediaStoreUri(8))
+        val fresh = fileSong("$MUSIC/new.mp3", mediaUri = mediaStoreUri(7))
+        onDisk[null] = mutableListOf(fresh, reindexed)
+
+        assertEquals(1, refresher.refresh().added)
+        val entries = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs
+        assertEquals(2, entries.size)
+        val kept = entries.single { it.localFilePath == old.localFilePath }
+        assertEquals(reindexed.mediaUri, kept.mediaUri)
+        assertEquals(reindexed.mediaUri, kept.explicitLocalSourceReference)
+        assertEquals(computeStableSongId(mediaStoreUri(8)), kept.id)
+        assertEquals(kept.id.toString(), kept.audioId)
+        assertEquals("mine", kept.customName)
+        assertEquals("/covers/mine.jpg", kept.customCoverUrl)
+        assertEquals(250L, kept.userLyricOffsetMs)
+        assertEquals("edited", kept.matchedLyric)
+        val added = entries.single { it.localFilePath == fresh.localFilePath }
+        assertEquals(fresh.mediaUri, added.mediaUri)
+        assertNull(added.customName)
+        assertNull(added.customCoverUrl)
+        assertNull(added.matchedLyric)
+        assertEquals(0L, added.userLyricOffsetMs)
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+    }
+
+    @Test
+    fun `renumbering without other changes updates paths even when all songs were filtered`() = runTest {
+        val first = fileSong("$MUSIC/one.mp3", mediaUri = mediaStoreUri(1))
+        val second = fileSong("$MUSIC/two.mp3", mediaUri = mediaStoreUri(2))
+        onDisk[null] = mutableListOf(first, second)
+        scanAndImport(first, second)
+        onDisk[null] = mutableListOf(first.copy(mediaUri = second.mediaUri), second.copy(mediaUri = first.mediaUri))
+
+        refresher.refresh()
+
+        val entries = repository.playlists.value.first { it.id == LocalFilesPlaylist.SYSTEM_ID }.songs
+        assertEquals(onDisk.getValue(null).associate { it.name to it.mediaUri }, entries.associate { it.name to it.mediaUri })
     }
 
     @Test

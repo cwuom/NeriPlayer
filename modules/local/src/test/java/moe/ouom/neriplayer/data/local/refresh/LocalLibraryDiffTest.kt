@@ -14,6 +14,34 @@ class LocalLibraryDiffTest {
         diffLocalLibrary(libraryFilesOf(baseline), libraryFilesOf(scanned), scanned, entries)
 
     @Test
+    fun `an empty candidate list never reads playlist members`() {
+        var reads = 0
+        val entries = object : AbstractList<SongItem>() {
+            override val size = 100_000
+            override fun get(index: Int) = kept.also { reads++ }
+        }
+        assertEquals(LocalLibraryDiff(emptyList(), emptyList(), emptyMap()), diff(emptyList(), emptyList(), entries))
+        assertEquals(0, reads)
+    }
+
+    @Test
+    fun `an observed old path prevents a move even when the reused id has the same timestamp`() {
+        val original = kept.copy(mediaUri = mediaStoreUri(7))
+        val reindexed = original.copy(mediaUri = mediaStoreUri(8))
+        val fresh = fileSong("$MUSIC/fresh.mp3", mediaUri = mediaStoreUri(7))
+        val baseline = libraryFilesOf(listOf(original))
+        val observer = LocalLibraryScanObserver(baseline)
+        val selected = observer.select(listOf(fresh, reindexed))
+
+        assertEquals(listOf(fresh), selected)
+        assertEquals(mediaStoreUri(8), observer.mediaReferences[kept.localFilePath])
+        val changes = diffLocalLibrary(baseline, observer.files, selected, listOf(original))
+        assertEquals(listOf(fresh), changes.additions)
+        assertTrue(changes.moves.isEmpty())
+        assertTrue(changes.modified.isEmpty())
+    }
+
+    @Test
     fun `an unchanged library produces no changes`() {
         assertEquals(
             LocalLibraryDiff(additions = emptyList(), moves = emptyList(), modified = emptyMap()),

@@ -493,8 +493,8 @@ class LocalPlaylistRepository private constructor(
             playlistId, songs, hydrateLocalMetadata, preserveScannedSourceAddedAt = preserveScannedSourceAddedAt
         )
 
-    internal suspend fun applySongMetadataUpdates(updates: List<SongMetadataUpdate>) =
-        metadata.applySongMetadataUpdates(updates)
+    internal suspend fun applySongMetadataUpdates(updates: List<SongMetadataUpdate>) = metadata.applySongMetadataUpdates(updates)
+    internal suspend fun updateMediaStoreReferences(byPath: Map<String, String>) = metadata.updateMediaStoreReferences(byPath)
 
     @VisibleForTesting
     internal suspend fun applySongDurationUpdatesForTest(updates: List<Pair<SongItem, SongItem>>) =

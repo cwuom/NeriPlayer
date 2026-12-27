@@ -20,17 +20,29 @@ internal fun libraryFilesOf(songs: List<SongItem>): LocalLibraryFiles {
 }
 
 /** 记下扫描列出的全部文件，只放行上次扫描之后新增或改动过的，其余的不再读取标签 */
-internal class LocalLibraryScanObserver(private val baseline: LocalLibraryFiles) : ScannedSongSelection {
+internal class LocalLibraryScanObserver(
+    private val baseline: LocalLibraryFiles,
+    private val shared: LocalLibraryFiles = emptyMap(),
+    val scanVersion: Long = 0L
+) : ScannedSongSelection {
     private val observed = HashMap<String, Long>()
+    private val mediaByPath = HashMap<String, String>()
 
     val files: LocalLibraryFiles get() = observed
+    val mediaReferences: Map<String, String> get() = mediaByPath
 
     override fun select(songs: List<SongItem>): List<SongItem> {
         libraryFilesOf(songs).forEach { (key, modified) -> observed.merge(key, modified, ::maxOf) }
         return songs.filter { song ->
+            // 路径和时间都没变的文件也可能被媒体库重新编号
+            val key = localLibraryFileKey(song)
+            val uri = song.mediaUri
+            if (key != null && key.startsWith('/') && uri != null && uri.startsWith("content://media/")) {
+                mediaByPath[key] = uri
+            }
             // 只认得编号、不认得路径的是移动过的文件，要放行才能更新条目
-            val known = baseline[localLibraryFileKey(song)] ?: return@filter true
-            isModified(known, observed[localLibraryFileKey(song)])
+            val known = baseline[key] ?: shared[key] ?: return@filter true
+            isModified(known, observed[key])
         }
     }
 }
@@ -55,6 +67,7 @@ internal fun diffLocalLibrary(
     scannedSongs: List<SongItem>,
     libraryEntries: List<SongItem>
 ): LocalLibraryDiff {
+    if (scannedSongs.isEmpty()) return LocalLibraryDiff(emptyList(), emptyList(), emptyMap())
     val entriesByPath = HashMap<String, SongItem>(libraryEntries.size * 2)
     val entriesByContent = HashMap<String, SongItem>()
     libraryEntries.forEach { entry ->
@@ -78,6 +91,7 @@ internal fun diffLocalLibrary(
                 }
             }
             key in baseline -> Unit
+            entryByContent != null && localLibraryFilePath(entryByContent) in observed -> additions += song
             entryByContent != null -> moves += LocalLibraryMove(entry = entryByContent, scanned = song)
             baseline.hasUnchangedContentOf(song, observed[key]) -> Unit
             else -> additions += song
