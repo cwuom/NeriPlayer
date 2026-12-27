@@ -22,8 +22,19 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
 
     fun select(index: Int) {
         synchronized(lock) {
-            publishLocked(current.copy(queue = current.queue.selecting(index)))
+            val queue = current.queue.selecting(index)
+            val restore = if (queue.currentIndex == current.queue.currentIndex) current.shuffleRestore else restoreFor(queue)
+            publishLocked(current.copy(queue = queue, shuffleRestore = restore))
         }
+    }
+
+    /** 换到同一首歌的另一份之后，开始随机时记下的位置就不可信了，退回按歌查找 */
+    private fun restoreFor(queue: PlayerQueueSnapshot): PlayerQueueSnapshot? {
+        val restore = current.shuffleRestore ?: return null
+        val song = queue.playlist.getOrNull(queue.currentIndex) ?: return restore
+        val recorded = restore.playlist.getOrNull(restore.currentIndex) ?: return restore
+        if (!identity.sameIdentity(recorded, song)) return restore
+        return restore.selecting(restore.playlist.indexOfFirst { identity.sameIdentity(it, song) })
     }
 
     fun publish(playlist: List<SongItem>, currentIndex: Int): PlayerQueueSnapshot =

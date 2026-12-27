@@ -64,6 +64,24 @@ class PlayerQueueSessionTest {
     }
 
     @Test
+    fun `restore forgets the recorded copy once another copy was chosen`() {
+        val store = PlayerQueueStateStore(TestQueueSongIdentity)
+        val repeated = listOf(songs[0], songs[1], songs[0], songs[2])
+        store.publish(repeated, 2)
+        store.setLocalShuffle(true, songs[0]) { }
+        assertEquals(listOf(1L, 1L, 2L, 3L), store.snapshot().playlist.map { it.id })
+
+        store.select(0)
+        assertEquals(2, store.sessionSnapshot().shuffleRestore?.currentIndex)
+        store.select(1)
+        assertEquals(0, store.sessionSnapshot().shuffleRestore?.currentIndex)
+        store.setLocalShuffle(false, songs[0])
+
+        assertEquals(repeated, store.snapshot().playlist)
+        assertEquals(0, store.snapshot().currentIndex)
+    }
+
+    @Test
     fun `failed restore consumes only the obsolete snapshot and preserves the edited queue`() {
         val store = store()
         store.setLocalShuffle(true, songs[1]) { it.reverse() }
