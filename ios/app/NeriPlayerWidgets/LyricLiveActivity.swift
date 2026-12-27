@@ -11,27 +11,26 @@ struct LyricLiveActivity: Widget {
                 .widgetURL(URL(string: "neriplayer://page/lyrics"))
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) { ActivityCover(size: 44).padding(.leading, 6).padding(.top, 4) }
-                DynamicIslandExpandedRegion(.trailing) {
-                    Button(intent: PlaybackCommandIntent(.toggle)) { Image(systemName: context.state.isPlaying ? "pause.fill" : "play.fill").font(.title3).frame(width: 44, height: 44).contentShape(.rect) }
-                        .buttonStyle(.plain)
-                        .padding(.top, 4)
-                        .accessibilityLabel(context.state.isPlaying ? "暂停" : "播放")
-                }
+                // 展开以后最高 160 点，多出来的会被切掉，最先没的就是按键。中间这块又从摄像头下面才开始，所以歌名只占一行
+                DynamicIslandExpandedRegion(.leading) { ActivityCover(size: 40).padding(.leading, 6) }
                 DynamicIslandExpandedRegion(.center) {
-                    VStack(alignment: .leading, spacing: 1) {
-                        Text(context.state.title).font(.subheadline.weight(.semibold))
-                        Text(context.state.artist).font(.caption).foregroundStyle(.secondary)
-                    }
-                    .lineLimit(1)
-                    .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                    .padding(.top, 4)
+                    Text("\(Text(verbatim: context.state.title).fontWeight(.semibold))\(Text(verbatim: context.state.artist.isEmpty ? "" : "  \(context.state.artist)").foregroundStyle(.secondary))")
+                        .font(.footnote)
+                        .lineLimit(1)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
-                DynamicIslandExpandedRegion(.bottom) { LyricLines(state: context.state).padding(.horizontal, 6).padding(.top, 2) }
+                DynamicIslandExpandedRegion(.bottom) {
+                    VStack(spacing: 5) {
+                        LyricLines(state: context.state, isTight: true)
+                        if let clock = context.state.clock { SongProgress(clock: clock).tint(.white).background { Capsule().fill(.white.opacity(0.22)).frame(height: 4) } }
+                        Controls(isPlaying: context.state.isPlaying, isFavorite: context.state.isFavorite == true, isTight: true).frame(height: 32)
+                    }
+                    .padding(.horizontal, 6)
+                }
             } compactLeading: {
                 ActivityCover(size: 22)
             } compactTrailing: {
-                CompactLine(text: context.state.line)
+                CompactLine(state: context.state)
             } minimal: { ActivityCover(size: 22) }
             .widgetURL(URL(string: "neriplayer://page/lyrics"))
         }
@@ -43,7 +42,7 @@ private struct ActivityCover: View {
 
     var body: some View {
         Group {
-            if let image = NowPlayingSnapshot.smallCover.flatMap({ UIImage(contentsOfFile: $0.path) }) { Image(uiImage: image).resizable().scaledToFill() } else {
+            if let image = SharedFiles.read(.smallCover).flatMap(UIImage.init(data:)) { Image(uiImage: image).resizable().scaledToFill() } else {
                 Image(systemName: "music.note").font(.system(size: size * 0.55))
             }
         }
@@ -55,13 +54,14 @@ private struct ActivityCover: View {
 
 /// 灵动岛两侧很窄，放得下才写歌词。系统的播放器也占着时只剩一个图标的宽度
 private struct CompactLine: View {
-    let text: String?
+    let state: LyricActivityAttributes.ContentState
 
     var body: some View {
+        let text = state.isPlaying ? state.line : nil
         ViewThatFits(in: .horizontal) {
             if let text { Text(text).font(.caption2.weight(.semibold)).lineLimit(1) }
             if let text, text.count > 5 { Text(text).font(.caption2.weight(.semibold)).lineLimit(1).frame(width: 64) }
-            Image(systemName: "quote.bubble.fill").font(.caption)
+            Image(systemName: state.isPlaying ? "quote.bubble.fill" : "pause.fill").font(.caption)
         }
         .frame(maxWidth: 76)
     }
@@ -69,11 +69,13 @@ private struct CompactLine: View {
 
 private struct LyricLines: View {
     let state: LyricActivityAttributes.ContentState
+    /// 灵动岛最高只有这么高，下面还要放进度和按键，一句只占一行
+    var isTight = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(state.line ?? "♪").font(.headline).lineLimit(2).id(state.line).transition(.push(from: .bottom))
-            if let second = state.translation ?? state.next { Text(second).font(.subheadline).opacity(0.6).lineLimit(1) }
+        VStack(alignment: .leading, spacing: isTight ? 1 : 3) {
+            Text(state.line ?? "♪").font(isTight ? .subheadline.weight(.semibold) : .headline).lineLimit(isTight ? 1 : 2).id(state.line).transition(.push(from: .bottom))
+            if let second = state.translation ?? state.next { Text(second).font(isTight ? .caption : .subheadline).opacity(0.6).lineLimit(1) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

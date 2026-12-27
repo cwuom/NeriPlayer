@@ -49,8 +49,8 @@ private struct NowPlayingWidgetView: View {
         if let song {
             VStack(spacing: 10) {
                 header(song, cover: 54)
-                SongProgress(song: song).tint(.white).background { Capsule().fill(.white.opacity(0.22)).frame(height: 4) }
-                Controls(song: song).frame(maxHeight: 44)
+                SongProgress(clock: song.clock).tint(.white).background { Capsule().fill(.white.opacity(0.22)).frame(height: 4) }
+                Controls(isPlaying: song.isPlaying, isFavorite: song.isFavorite).frame(maxHeight: 44)
             }
         } else { empty }
     }
@@ -60,8 +60,8 @@ private struct NowPlayingWidgetView: View {
         if let song {
             VStack(alignment: .leading, spacing: 14) {
                 header(song, cover: 84)
-                SongProgress(song: song).tint(.white).background { Capsule().fill(.white.opacity(0.22)).frame(height: 4) }
-                Controls(song: song).frame(height: 44)
+                SongProgress(clock: song.clock).tint(.white).background { Capsule().fill(.white.opacity(0.22)).frame(height: 4) }
+                Controls(isPlaying: song.isPlaying, isFavorite: song.isFavorite).frame(height: 44)
                 // 各种机型的高度不一样，放得下几首就写几首
                 ViewThatFits(in: .vertical) {
                     upcoming(song, count: 4)
@@ -124,7 +124,7 @@ private struct NowPlayingWidgetView: View {
             if let song {
                 Button(intent: PlaybackCommandIntent(.toggle)) {
                     ZStack {
-                        SongProgress(song: song).progressViewStyle(.circular)
+                        SongProgress(clock: song.clock).progressViewStyle(.circular)
                         Image(systemName: song.isPlaying ? "pause.fill" : "play.fill").font(.title3)
                     }
                     .contentShape(.circle)
@@ -140,7 +140,7 @@ private struct NowPlayingWidgetView: View {
             Text(song?.title ?? String(localized: "还没有播放的歌")).font(.headline).widgetAccentable()
             if let song {
                 Text(song.artist).foregroundStyle(.secondary)
-                SongProgress(song: song)
+                SongProgress(clock: song.clock)
             }
         }
         .lineLimit(1)

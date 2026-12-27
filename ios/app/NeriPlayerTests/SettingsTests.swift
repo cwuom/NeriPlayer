@@ -215,13 +215,48 @@ struct SettingsTests {
         var song = NowPlayingSnapshot(
             key: "a", title: "", artist: "", isPlaying: true, isMoving: true, isFavorite: false, position: 30, duration: 100, rate: 2, at: now, hasCover: false
         )
-        let interval = try #require(song.interval)
+        let interval = try #require(song.clock.interval)
         #expect(abs(interval.lowerBound.timeIntervalSince(now) + 15) < 0.01)
         #expect(abs(interval.upperBound.timeIntervalSince(now) - 35) < 0.01)
         #expect(abs(song.date(of: 50).timeIntervalSince(now) - 10) < 0.01)
         song.isMoving = false
-        #expect(song.interval == nil)
+        #expect(song.clock.interval == nil)
         #expect(try JSONDecoder().decode(NowPlayingSnapshot.self, from: JSONEncoder().encode(song)) == song)
+    }
+
+    /// 能推算出来的不用重发，拖过进度、停下、变速才要
+    @Test func theClockOnlyChangesWhenItMust() {
+        let now = Date.now, clock = SongClock(position: 30, duration: 100, rate: 1, at: now, isMoving: true)
+        func later(_ seconds: Double, _ position: Double, rate: Double = 1, isMoving: Bool = true) -> SongClock {
+            SongClock(position: position, duration: 100, rate: rate, at: now.addingTimeInterval(seconds), isMoving: isMoving)
+        }
+        #expect(clock.agrees(with: later(20, 50.4)))
+        #expect(!clock.agrees(with: later(20, 70)))
+        #expect(!clock.agrees(with: later(20, 50, isMoving: false)))
+        #expect(!clock.agrees(with: later(20, 50, rate: 2)))
+        let paused = SongClock(position: 30, duration: 100, rate: 1, at: now, isMoving: false)
+        #expect(paused.agrees(with: later(600, 30, isMoving: false)))
+    }
+
+    /// 签名没带共用文件夹时小组件靠它读数据
+    @Test func theSharedDrawerKeepsWhatWasWritten() throws {
+        let drawer = SharedDrawer(service: "test.shared.\(UUID())", group: nil), big = Data((0..<60_000).map { UInt8(truncatingIfNeeded: $0 &* 7) })
+        defer { for name in SharedFiles.Name.allCases { drawer.write(nil, to: name.rawValue) } }
+        #expect(drawer.read("cover.jpg") == nil)
+        drawer.write(big, to: "cover.jpg")
+        drawer.write(Data("a".utf8), to: "now-playing.json")
+        #expect(drawer.read("cover.jpg") == big)
+        drawer.write(Data("b".utf8), to: "cover.jpg")
+        #expect(drawer.read("cover.jpg") == Data("b".utf8) && drawer.read("now-playing.json") == Data("a".utf8))
+        drawer.write(nil, to: "cover.jpg")
+        #expect(drawer.read("cover.jpg") == nil)
+    }
+
+    /// 上个版本开着的歌词卡片没有后来加的几项，也要读得出来，不然收不掉
+    @Test func olderLyricCardsCanStillBeRead() throws {
+        let old = Data(#"{"title":"a","artist":"b","isPlaying":true,"cover":3}"#.utf8)
+        let state = try JSONDecoder().decode(LyricActivityAttributes.ContentState.self, from: old)
+        #expect(state.clock == nil && state.isFavorite == nil && state.cover == 3)
     }
 
     /// 每一类只算一次，加起来就是文件夹里的全部
