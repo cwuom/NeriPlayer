@@ -163,7 +163,7 @@ python3 -B tools_pub/quality/quick_check.py --tests
 ```
 
 - Changed library modules run all of their tests with CRAP; app runs the changed tests and those that mention changed code, at most 80 test classes
-- The Quick check job in CI waits for no other job and runs the same tests; when it fails, the emulator jobs do not start
+- The Quick check job in CI waits for no other job and runs the same tests; when its tests fail, the emulator jobs do not start
 - It does not replace the full tests, lint and emulators, which all still run
 - `.github/scripts/ci_failures.py` turns all failures of a build into one list. Tests that only passed on the second try are listed as unstable
 

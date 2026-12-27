@@ -107,6 +107,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    outputs:
+      # 编译或测试没过才为 true；前面装工具失败不算
+      broken: ${{ steps.tests.outcome == 'failure' }}
     steps:
       - name: Checkout
         if: ${{ github.event_name == 'pull_request' }}
@@ -157,6 +160,7 @@ jobs:
         uses: ./.github/actions/android-ndk
 
       - name: Compile and test what this change touches
+        id: tests
         if: ${{ steps.affected.outputs.tests == 'true' }}
         env:
           ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
@@ -331,24 +335,28 @@ jobs:
 
       - name: List all failures
         if: ${{ !cancelled() }}
-        run: python3 -B .github/scripts/ci_failures.py --log build/ci/lint.log
+        run: python3 -B .github/scripts/ci_failures.py --log build/ci/lint.log --output build/ci/failures.json
 
       - name: Upload lint reports
         if: always()
         uses: actions/upload-artifact@v6
         with:
           name: gradle-lint-reports
-          path: '**/build/reports/lint-results-debug.html'
+          path: |
+            **/build/reports/lint-results-debug.html
+            build/ci/failures.json
           if-no-files-found: ignore
 
   android-instrumented-tests:
     name: Android instrumented tests (${{ matrix.test_group }})
-    # 占用机器最多的一组，快速检查没过就不启动
+    # 占用机器最多的一组，快速检查的测试没过就不启动；它因为环境问题没跑成时照常启动
     needs: [ci-tooling, quick-check]
     runs-on: ubuntu-latest
     # 预留首轮失败后在新模拟器上整道重跑一次的时间
     timeout-minutes: 110
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    if: >-
+      ${{ !cancelled() && needs.ci-tooling.result == 'success' && needs.quick-check.outputs.broken != 'true'
+      && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]')) }}
     env:
       ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
       ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
@@ -650,11 +658,13 @@ jobs:
 
   android-compatibility-tests:
     name: Android compatibility (${{ matrix.lane }})
-    # 占用机器最多的一组，快速检查没过就不启动
+    # 占用机器最多的一组，快速检查的测试没过就不启动；它因为环境问题没跑成时照常启动
     needs: [ci-tooling, quick-check]
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    if: >-
+      ${{ !cancelled() && needs.ci-tooling.result == 'success' && needs.quick-check.outputs.broken != 'true'
+      && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]')) }}
     env:
       ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
       ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
@@ -941,7 +951,6 @@ jobs:
       - android-compatibility-tests
       - release-build
       - release-start
-      - quick-check
     runs-on: ubuntu-latest
     timeout-minutes: 5
     # A failed gate must still be reported here; a run replaced by a newer push must not show up as a failure

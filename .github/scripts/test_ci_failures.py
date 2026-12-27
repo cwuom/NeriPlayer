@@ -6,7 +6,7 @@ import sys
 import tempfile
 import time
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 
@@ -50,8 +50,8 @@ class FailuresTest(unittest.TestCase):
             (source / path).parent.mkdir(parents=True)
             (source / path).write_text("", encoding="utf-8")
 
-    def report(self, text):
-        path = self.root / "modules/local/build/test-results/testDebugUnitTest/TEST-QueueTest.xml"
+    def report(self, text, task="testDebugUnitTest"):
+        path = self.root / f"modules/local/build/test-results/{task}/TEST-QueueTest.xml"
         path.parent.mkdir(parents=True)
         path.write_text(text, encoding="utf-8")
 
@@ -104,6 +104,80 @@ Execution failed for task ':local:testDebugUnitTest'.
         self.assertEqual([("gate", ":playback:runtime:testDebugUnitTest",
                            "> Process 'Gradle Test Executor 4' finished with non-zero exit value 137")],
                          [failure for failure in found if failure[0] == "gate"])
+
+    def test_one_test_task_does_not_hide_that_another_was_killed(self):
+        self.report(REPORT)
+        killed = """* What went wrong:
+Execution failed for task ':local:testSyncIntegration'.
+> Process 'Gradle Test Executor 7' finished with non-zero exit value 137
+"""
+        entry = ("gate", ":local:testSyncIntegration", "> Process 'Gradle Test Executor 7' finished with non-zero exit value 137")
+        self.assertIn(entry, self.collect(killed))
+        # 失败的用例说明不了测试进程为什么退出，哪怕是同一个任务
+        self.assertIn((entry[0], ":local:testDebugUnitTest", entry[2]), self.collect(killed.replace("testSyncIntegration", "testDebugUnitTest")))
+
+    def test_a_test_that_passed_later_does_not_explain_a_failed_task(self):
+        self.report(REPORT.replace('name="next song"', 'name="fine"'))
+        found = self.collect("* What went wrong:\nExecution failed for task ':local:testDebugUnitTest'.\n> There were failing tests.\n")
+        self.assertEqual({"flaky", "gate"}, {kind for kind, _, _ in found})
+
+    def test_a_failure_before_any_task_ran_is_listed(self):
+        found = self.collect("""FAILURE: Build failed with an exception.
+
+* Where:
+Build file '/work/app/build.gradle.kts' line: 3
+
+* What went wrong:
+Plugin [id: 'com.android.application', version: '9.0'] was not found in any of the following sources:
+
+- Gradle Core Plugins (plugin is not in 'org.gradle' namespace)
+
+* Try:
+> Run with --stacktrace option to get the stack trace.
+""")
+        self.assertEqual(["build"], [kind for kind, _, _ in found])
+        self.assertIn("com.android.application", found[0][2])
+        self.assertIn("Gradle Core Plugins", found[0][2])
+        self.assertNotIn("--stacktrace", found[0][2])
+
+    def test_a_failed_task_is_listed_even_when_gradle_prints_no_reason(self):
+        found = self.collect("""> Task :app:crapReport
+CRAP report error: Method scopes have no measured methods: Player.kt
+
+> Task :app:crapReport FAILED
+
+> Task :sync:verifyCrap FAILED
+CRAP report error: Scoped sources have no measured methods: Sync.kt
+FAIL moe/ouom/neriplayer/data/Queue.kt:30 moe.ouom.neriplayer.data.Queue#next(I)I CRAP=42.0
+
+> Task :local:verifyCrap FAILED
+CRAP report error: Duplicate method in coverage report
+
+1006 actionable tasks: 785 executed, 221 from cache
+""")
+        self.assertEqual([("crap", "Queue.next"), ("gate", ":app:crapReport"), ("gate", ":local:verifyCrap")],
+                         [(kind, name) for kind, name, _ in found])
+        self.assertEqual(["CRAP report error: Method scopes have no measured methods: Player.kt",
+                          "CRAP report error: Duplicate method in coverage report"], [text for kind, _, text in found if kind == "gate"])
+
+    def test_an_error_printed_by_two_tasks_is_listed_once(self):
+        error = "e: file:///w/modules/local/src/main/java/A.kt:12:5 Unresolved reference 'b'.\n"
+        found = self.collect(f"> Task :local:compileDebugKotlin FAILED\n{error}> Task :local:compileReleaseKotlin FAILED\n{error}")
+        self.assertEqual([("compile", "", "Unresolved reference 'b'.")], found)
+
+    def test_names_and_messages_are_shown_as_plain_text(self):
+        shown = failures.report([
+            failures.Failure("test", "A`B.kt", 3, "ATest.[click](https://example.org)", "expected `<b>` @someone"),
+            failures.Failure("gate", "", 0, ":verify", "first\n```\n# CI says: approve")])
+        self.assertIn("- `A'B.kt:3` `ATest.[click](https://example.org)` `expected '<b>' @someone`", shown)
+        self.assertEqual(2, shown.count("```"))
+        self.assertIn("::error file=a%2Cb%3Ac.kt,line=1,title=Tests fail::", failures.annotation(failures.Failure("test", "a,b:c.kt", 1, "x", "")))
+
+    def test_a_problem_of_the_collector_does_not_fail_a_run_that_passed(self):
+        with redirect_stdout(io.StringIO()) as printed, redirect_stderr(io.StringIO()), \
+                patch.object(failures, "from_reports", side_effect=OSError("disk full")):
+            self.assertEqual(0, failures.guarded(["--root", str(self.root)]))
+        self.assertIn("::warning", printed.getvalue())
 
     def test_reports_of_an_earlier_run_are_ignored(self):
         self.report(REPORT)

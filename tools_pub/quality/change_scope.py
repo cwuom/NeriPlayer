@@ -11,6 +11,8 @@ from guard_tests import TEST
 TEST_SOURCE = re.compile(r'(?:^|/)src/(?:test|testFixtures)/')
 UNIT_TEST = re.compile(r'(?:^|/)src/test/.*\.(?:kt|java)$')
 SHIPPED = re.compile(r'(?:^|/)src/main/')
+# 单元测试跑的是 debug 构建，只有它才有的代码也会编译进去
+COMPILED = re.compile(r'(?:^|/)src/(?:main|debug)/')
 PACKAGE = re.compile(r'^\s*package\s+([\w.`]+)', re.MULTILINE)
 TOP_LEVEL = re.compile(
     r'^(?:(?:public|internal|private|open|final|abstract|sealed|data|enum|value|inline|suspend|operator|infix|const|'
@@ -117,10 +119,10 @@ def related_tests(root, changes, module, directory):
             chosen.add(new)
         elif path.startswith(directory + "/src/test/"):
             resources.add(path)
-        elif (SHIPPED.search(path) or "/src/testFixtures/" in path) and path.endswith((".kt", ".java")) and new and (root / new).is_file():
+        elif (COMPILED.search(path) or "/src/testFixtures/" in path) and path.endswith((".kt", ".java")) and new and (root / new).is_file():
             names |= declared(new, (root / new).read_text(encoding="utf-8"))
     sources = {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
-               for path in (root / directory / "src/test").rglob("*.kt")}
+               for path in (root / directory / "src/test").rglob("*") if path.suffix in (".kt", ".java")}
     if names:
         word = re.compile(r'\w+')
         mentions = {}
