@@ -19,7 +19,7 @@ import tempfile
 import xml.etree.ElementTree as ET
 
 from change_scope import SHIPPED, TEST_SOURCE, UNIT_TEST, changed_files, git, merge_base, module_of, modules, \
-    test_classes, test_scopes
+    test_classes, test_scopes, users_in_module
 from change_guard import FIX
 from guard_tests import cases, pair
 
@@ -33,6 +33,8 @@ OWN_FRAME = re.compile(r'\n\s*at (?:\S+/)?moe\.ouom\.[^(\n]+\(([\w$-]+\.(?:kt|ja
 # 除了产品代码，还有这些也会改变测试跑出来的结果
 BUILD_INPUT = re.compile(r'(?:^|/)(?:src/debug|build-logic)/|^gradle/|\.gradle(?:\.kts)?$|(?:^|/)gradle\.properties$')
 ROUNDS = 5
+# 有的辅助文件被两百多个测试类用到，全跑两遍太久，Windows 的命令行也放不下；没跑的会写进结果
+HELPER_LIMIT = 60
 # 不能放进工作区：对比时会检查工作区是否干净
 LOGS = Path(os.environ["RUNNER_TEMP"]) / "behavior-evidence" if os.environ.get("RUNNER_TEMP") \
     else Path(tempfile.gettempdir()) / f"behavior-evidence-{os.getpid()}"
@@ -43,6 +45,8 @@ class Outcome:
     passed: list = field(default_factory=list)
     failed: dict = field(default_factory=dict)
     unusable: list = field(default_factory=list)
+    # 不同模块里会有同名的测试类
+    failed_in: set = field(default_factory=set)
     problem: str = ""
 
     @property
@@ -88,6 +92,7 @@ def results(root, directories, test_files):
                     outcome.unusable.append(name)
                 else:
                     outcome.failed[name] = (problem.get("message") or problem.get("type") or "").strip().split("\n")[0][:200]
+                    outcome.failed_in.add((directory, name))
     return outcome
 
 
@@ -154,14 +159,23 @@ def run_gradle(root, selected, extra):
     return code, log.read_text(encoding="utf-8", errors="replace")
 
 
-def selection(root, paths, known):
+def selection(root, paths, known, without=()):
+    """Return ({module: test classes}, classes left out) for these files and for the tests that use their helpers.
+
+    Tests in the files of `without` are not chosen: only their version from the other commit fits this code.
+    """
     selected = {}
     for path in sorted(paths):
         module = module_of(path, known)
         source = root / path
         if module and UNIT_TEST.search(path) and source.is_file():
-            selected.setdefault(module, []).extend(test_classes(source.read_text(encoding="utf-8")))
-    return {module: sorted(set(classes)) for module, classes in selected.items() if classes}
+            selected.setdefault(module, set()).update(test_classes(source.read_text(encoding="utf-8")))
+    # 断言可能写在辅助文件里，改了它，用到它的测试就都变了
+    users = sorted((module, name) for module in known for path, text in users_in_module(root, module, known, paths).items()
+                   if path not in without for name in test_classes(text) if name not in selected.get(module, ()))
+    for module, name in users[:HELPER_LIMIT]:
+        selected.setdefault(module, set()).add(name)
+    return {module: sorted(classes) for module, classes in selected.items() if classes}, [name for _, name in users[HELPER_LIMIT:]]
 
 
 def uncompiled(root, output):
@@ -187,7 +201,7 @@ def experiment(workspace, tests, known, other, extra, gradle=run_gradle, say=pri
     test_files = {Path(path).name for commit in ("HEAD", other) for path in tracked(root, commit) if TEST_SOURCE.search(path)}
     remaining, replaced, unusable, outcome = set(tests), set(), [], Outcome()
     for _ in range(ROUNDS):
-        selected = selection(root, remaining, known)
+        selected, left_out = selection(root, remaining, known, unusable)
         if not selected:
             return Outcome(unusable=unusable)
         directories = [known[module] for module in selected]
@@ -207,6 +221,8 @@ def experiment(workspace, tests, known, other, extra, gradle=run_gradle, say=pri
                 outcome.problem = "Gradle failed before any test ran\n" + "\n".join(output.splitlines()[-30:])
             elif missing:
                 outcome.problem = f"{len(missing)} test classes gave no result, for example {missing[0]}"
+            elif left_out:
+                outcome.problem = f"{len(left_out)} more test classes use a changed test helper and were not run, for example {left_out[0]}"
             break
         workspace.swap(ours & remaining, other)
         workspace.swap(ours & replaced, None)
@@ -290,8 +306,8 @@ def source_cases(path, text):
     return cases(path, text)
 
 
-def deleted_tests(root, tests, base):
-    """Return a pattern for each test that no longer exists; a renamed or moved test still does."""
+def deleted_tests(root, tests, base, known):
+    """Return (module directory, pattern) for each test that no longer exists; a renamed or moved test still does."""
     sides = []
     for commit, paths in ((base, [old for old, _ in tests]), ("HEAD", [new for _, new in tests])):
         found = []
@@ -300,19 +316,20 @@ def deleted_tests(root, tests, base):
                 text = git(root, "show", f"{commit}:{path}")
                 scopes = test_scopes(text)
                 # 文件名不一定是类名；写在抽象类里的用例由子类来跑，没有自己的类名
-                found += [(next((name for name, first, last in scopes if first <= case.line <= last), None), case)
+                directory = known.get(module_of(path, known))
+                found += [((directory, next((name for name, first, last in scopes if first <= case.line <= last), None)), case)
                           for case in source_cases(path, text)]
         sides.append(found)
     # 同一个类里同名的先对上，别的类里也叫这个名字时才不会认错
-    before, after = ([(owner, case) for owner, case in side if (owner, case.name) not in {(name, other.name) for name, other in others if name}]
+    before, after = ([(owner, case) for owner, case in side if (owner, case.name) not in {(name, other.name) for name, other in others if name[1]}]
                      for side, others in (sides, sides[::-1]))
     owners = {id(case): owner for owner, case in before}
     patterns = []
     for case in pair([case for _, case in before], [case for _, case in after])[1]:
-        owner = owners[id(case)]
+        directory, owner = owners[id(case)]
         prefix = rf"^{re.escape(owner)}(?:\$[^.]+)?\." if owner else r"\."
         # 参数化用例的名字后面带着 [0]
-        patterns.append(re.compile(rf"{prefix}{re.escape(case.name)}(?:\[|$)"))
+        patterns.append((directory, re.compile(rf"{prefix}{re.escape(case.name)}(?:\[|$)")))
     return patterns
 
 
@@ -365,11 +382,13 @@ def main(argv=None, gradle=run_gradle):
     shipped = [(old, new) for old, new in changes if SHIPPED.search(new or old)]
     tests = [(old, new) for old, new in changes if TEST_SOURCE.search(new or old)]
     if arguments.plan:
-        print(f"compare={'true' if shipped and any(UNIT_TEST.search(new or old) for old, new in tests) else 'false'}")
+        ours = any(UNIT_TEST.search(new or old) for old, new in tests) or selection(root, {new for _, new in tests if new}, known)[0]
+        print(f"compare={'true' if shipped and ours else 'false'}")
         return 0
     unsaved = git(root, "status", "--porcelain", "--untracked-files=no").strip() or "\n".join(in_the_way(root, flat(changes)))
     if unsaved:
-        print(f"Commit or move your own changes first; this check swaps files of the working tree:\n{unsaved}")
+        print("Commit or move your own changes first; this check swaps files of the working tree. If an earlier run was "
+              f"killed, these may be its leftovers: `git restore .` puts tracked files back, the others can go.\n{unsaved}")
         return 2
     new_tests = {new for _, new in tests if new}
     old_tests = {old for old, _ in tests if old}
@@ -392,9 +411,9 @@ def main(argv=None, gradle=run_gradle):
             # 新加的测试文件也拿掉，否则它们和旧的辅助代码一起编译不过
             workspace.swap(flat(tests), base)
             old_on_new = run(old_tests, "HEAD")
-            gone = deleted_tests(root, tests, base)
+            gone = deleted_tests(root, tests, base, known)
             for name in list(old_on_new.failed):
-                if any(pattern.search(name) for pattern in gone):
+                if any(pattern.search(name) and (directory, name) in old_on_new.failed_in for directory, pattern in gone):
                     deleted_failures.append(f"{name}: {old_on_new.failed.pop(name)}")
     finally:
         workspace.restore()

@@ -204,8 +204,9 @@ python3 -B tools_pub/quality/behavior_evidence.py --title "fix: the planned pull
 - Tests that need a new class or method do not compile on the old code; they are listed as not provable and do not turn red. Old tests that no longer fit the new code are listed the same way
 - A class or method that is missing while the app runs counts as a failure; when the test itself looks it up by name, it counts as not comparable
 - When the tests of a `fix` pass on the old code and library versions or the build changed too, it tries once more with the old versions; it cannot put a moved submodule back and says so
-- The title counts as it was when the job started; run the job again after you change it to `fix` or `refactor`
-- It swaps files of the working tree and puts them back, so it needs a tree without uncommitted changes
+- When only a test helper, test fixture or test resource changed, the tests that use it run; at most 60 classes are added this way, and the result says how many were left out
+- The title counts as it is when the job runs; run the job again after you change it to `fix` or `refactor`
+- It swaps files of the working tree and puts them back, so it needs a tree without uncommitted changes; after a forced kill, run `git restore .` and delete the old files that are left over
 
 ## Mutation testing
 

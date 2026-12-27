@@ -186,6 +186,10 @@ jobs:
     name: Old and new behavior
     needs: quick-check
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # 标题决定哪些结果变红，重跑时要读到改过的标题
+      pull-requests: read
     timeout-minutes: 90
     # 推送时也要跑完：被跳过的任务会让后面的发布任务跟着跳过
     # 快速检查的测试没过就先不比；它因为环境问题没跑成时照常比
@@ -240,9 +244,15 @@ jobs:
       - name: Run the changed tests against the other version
         if: ${{ steps.plan.outputs.compare == 'true' }}
         env:
-          PR_TITLE: ${{ github.event.pull_request.title }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_TITLE: ${{ github.event.pull_request.title }}
           ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
-        run: python3 -B tools_pub/quality/behavior_evidence.py --base HEAD^1 --output build/ci/behavior.json
+        run: |
+          # 重跑作业时事件里还是旧标题，所以现查一次
+          PR_TITLE="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title)" || PR_TITLE="$EVENT_TITLE"
+          export PR_TITLE
+          python3 -B tools_pub/quality/behavior_evidence.py --base HEAD^1 --output build/ci/behavior.json
 
       - name: Upload the comparison
         if: ${{ !cancelled() }}

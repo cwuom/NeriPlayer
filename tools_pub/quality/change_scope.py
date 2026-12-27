@@ -114,6 +114,26 @@ def users_of_helpers(sources, helpers, resources):
     return chosen
 
 
+def users_in_module(root, module, known, changed):
+    """Return {path: text} of the test files of a module that use these changed helpers, test fixtures or test files.
+
+    Everything is read from the checkout, which may hold another version of the changed files than HEAD.
+    """
+    def script_uses(other):
+        script = root / known[module] / "build.gradle.kts"
+        return script.is_file() and f'testFixtures(project("{other}"))' in script.read_text(encoding="utf-8")
+
+    visible = [known[module] + "/src/test", *(directory + "/src/testFixtures" for other, directory in known.items()
+                                              if other == module or script_uses(other))]
+    ours = {path for path in changed if path.startswith(tuple(directory + "/" for directory in visible)) and (root / path).is_file()}
+    if not ours:
+        return {}
+    sources = {path.relative_to(root).as_posix(): path.read_text(encoding="utf-8")
+               for directory in visible for path in (root / directory).rglob("*") if path.suffix in (".kt", ".java")}
+    helpers = {path for path in ours if path in sources and not TEST.search(sources[path])}
+    return {path: sources[path] for path in users_of_helpers(sources, helpers, ours - set(sources))}
+
+
 def related_tests(root, changes, module, directory):
     """Return the unit test classes of one module that are part of the change or mention what it touches."""
     names, chosen, helpers, resources = set(), set(), set(), set()

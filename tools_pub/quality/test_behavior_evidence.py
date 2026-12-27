@@ -8,6 +8,7 @@ import shutil
 import subprocess
 import tempfile
 import unittest
+from unittest.mock import patch
 
 import behavior_evidence
 
@@ -22,6 +23,15 @@ def test_class(name, *expected):
     """A fake test: it passes when the source contains every expected text, and does not compile without `needs`."""
     lines = "\n".join(f"    @Test fun t{index}() {{ check(\"{text}\") }}" for index, text in enumerate(expected))
     return f"class {name} {{\n{lines}\n}}\n"
+
+
+def helper(name, expected):
+    """A fake helper that holds the assertion of the tests that call it."""
+    return f'fun {name}() = check("{expected}")\n'
+
+
+def calling(name, called):
+    return f"class {name} {{\n    @Test fun t() {{ {called}() }}\n}}\n"
 
 
 class EvidenceTest(unittest.TestCase):
@@ -85,10 +95,13 @@ class EvidenceTest(unittest.TestCase):
                 continue
             reports = directory / "build/test-results/testDebugUnitTest"
             reports.mkdir(parents=True, exist_ok=True)
+            shared = dict(re.findall(r'^fun (\w+)\(\) = check\("([^"]+)"\)', "\n".join(
+                path.read_text(encoding="utf-8") for path in sorted(root.glob("modules/*/src/test*/java/*.kt"))), re.MULTILINE))
             for name in names:
                 source = next(text.split(f"class {name} ")[1].split("\nclass ")[0] for text in sources.values() if f"class {name} " in text)
                 cases = []
-                for test, text in re.findall(r'(?:fun|void) (\w+)\(\) \{ check\("([^"]+)"\)', source):
+                for test, text, called in re.findall(r'(?:fun|void) (\w+)\(\) \{ (?:check\("([^"]+)"\)|(\w+)\(\))', source):
+                    text = text or shared[called]
                     failed |= text not in code
                     problem = "" if text in code else f'<failure message="missing {text}" type="AssertionError">at x</failure>'
                     cases.append(f'<testcase classname="{name}" name="{test}">{problem}</testcase>')
@@ -222,12 +235,70 @@ class EvidenceTest(unittest.TestCase):
         code, found = self.judge("feat: keep less", {CODE: "next = wrong\nkeep = no\n", TESTS + "OldTest.kt": test_class("KeepTest", "keep = no")})
         self.assertEqual((0, ["Covered", "Behavior that changed"]), (code, found))
 
+    def test_a_deleted_test_is_not_mistaken_for_one_of_another_module(self):
+        other = "modules/sync/src/test/java/"
+        self.base({TESTS + "OldTest.kt": test_class("SameTest", "next = wrong"), other + "SameTest.kt": test_class("SameTest", "keep = yes")})
+        code, found = self.judge("feat: keep less", {CODE: "next = wrong\nkeep = no\n", TESTS + "OldTest.kt": None,
+                                                     other + "SameTest.kt": test_class("SameTest", "keep = no")})
+        self.assertEqual((0, ["Covered", "Behavior that changed"]), (code, found))
+
+    def test_a_deleted_test_is_not_excused_by_one_of_another_module(self):
+        other = "modules/sync/src/test/java/"
+        self.base({TESTS + "OldTest.kt": test_class("SameTest", "keep = yes"), other + "SameTest.kt": test_class("SameTest", "next = ")})
+        code, found = self.judge("feat: keep less", {CODE: "next = wrong\nkeep = no\n", TESTS + "OldTest.kt": None,
+                                                     other + "SameTest.kt": test_class("SameTest", "next = wrong")})
+        self.assertEqual((1, True), (code, "Deleted tests that would fail now" in found))
+
     def test_a_deleted_java_test_is_found_too(self):
         java = "class JavaTest {\n    @Test\n    public void keeps() { check(\"keep = yes\"); }\n%s}\n"
         self.base({TESTS + "JavaTest.java": java % "    @Test public void next() throws Exception { }\n"})
         code, found = self.judge("feat: keep less", {CODE: "next = wrong\nkeep = no\n", TESTS + "JavaTest.java": (
             "class JavaTest {\n    @Test public void next() throws Exception { }\n}\n")})
         self.assertEqual((1, True), (code, "Deleted tests that would fail now" in found))
+
+    def test_the_tests_that_use_a_changed_helper_are_compared(self):
+        self.base({TESTS + "Helper.kt": helper("expectSong", "keep = yes"), TESTS + "OldTest.kt": calling("OldTest", "expectSong")})
+        self.assertEqual((1, ["Covered", "Behavior that changed"]), self.judge("refactor: tidy up", {
+            CODE: "next = wrong\nkeep = no\n", TESTS + "Helper.kt": helper("expectSong", "keep = no")}))
+
+    def test_a_fix_is_not_covered_by_a_helper_whose_tests_also_pass_without_it(self):
+        self.base({TESTS + "Helper.kt": helper("expectSong", "keep = yes"), TESTS + "OldTest.kt": calling("OldTest", "expectSong")})
+        self.assertEqual((1, ["The changed tests also pass without the change"]), self.judge("fix: next song", {
+            CODE: "next = right\nkeep = yes\n", TESTS + "Helper.kt": helper("expectSong", "keep = yes") + "// same\n"}))
+
+    def test_helpers_reach_tests_through_other_helpers_and_other_modules(self):
+        fixture = "modules/local/src/testFixtures/java/Fixture.kt"
+        self.base({fixture: helper("expectSong", "keep = yes"), TESTS + "OldTest.kt": calling("OldTest", "expectSong"),
+                   "modules/sync/build.gradle.kts": 'testImplementation(testFixtures(project(":local")))\n',
+                   "modules/sync/src/test/java/Wrapper.kt": "// expectSong\nclass Wrapper\n",
+                   "modules/sync/src/test/java/SyncTest.kt": calling("SyncTest", "expectSong"),
+                   "modules/sync/src/test/java/WrapperTest.kt": test_class("WrapperTest", "keep = ") + "// Wrapper\n",
+                   "modules/sync/src/test/java/PlainTest.kt": test_class("PlainTest", "keep = ")})
+        self.write({CODE: "next = wrong\nkeep = no\n", fixture: helper("expectSong", "keep = no")})
+        self.assertEqual((1, ["Covered", "Behavior that changed"]), self.judge("refactor: tidy up", {}))
+        self.assertEqual({":local": ["OldTest"], ":sync": ["SyncTest", "WrapperTest"]}, self.runs[0])
+
+    def test_the_tests_that_read_a_changed_test_file_are_compared(self):
+        songs = "modules/local/src/test/resources/songs.json"
+        self.base({songs: "[]\n", TESTS + "OldTest.kt": test_class("OldTest", "keep = yes") + '// read("songs.json")\n'})
+        self.judge("feat: more songs", {CODE: "next = right\nkeep = yes\n", songs: "[1]\n"})
+        self.assertEqual([{":local": ["OldTest"]}] * 2, self.runs)
+
+    def test_a_helper_that_does_not_fit_the_other_code_leaves_its_tests_out(self):
+        self.base({TESTS + "Helper.kt": helper("expectSong", "keep = yes"), TESTS + "OldTest.kt": calling("OldTest", "expectSong")})
+        code, found = self.judge("fix: next song", {
+            CODE: "next = right\nkeep = yes\nfun newName\n", TESTS + "Helper.kt": helper("expectSong", "next = right") + "// uses newName\n"})
+        self.assertEqual((0, ["Not provable with these tests"]), (code, found))
+        self.assertIn("Helper.kt", self.printed)
+
+    def test_too_many_users_of_a_helper_are_cut_and_mentioned(self):
+        self.base({TESTS + "Helper.kt": helper("expectSong", "keep = yes"),
+                   **{TESTS + f"A{number}Test.kt": calling(f"A{number}Test", "expectSong") for number in range(3)}})
+        with patch.object(behavior_evidence, "HELPER_LIMIT", 2):
+            code, found = self.judge("fix: next song", {
+                CODE: "next = right\nkeep = yes\n", TESTS + "Helper.kt": helper("expectSong", "keep = yes") + "// same\n"})
+        self.assertEqual((0, ["Not provable with these tests", "The old tests could not all be compared"]), (code, found))
+        self.assertIn("1 more test classes use a changed test helper", self.printed)
 
     def failures(self, kind, frame, name="t"):
         """Read one report whose only test failed with this error at this place."""
@@ -337,6 +408,11 @@ class EvidenceTest(unittest.TestCase):
         self.commit()
         self.assertEqual("compare=false", plan())
         self.write({TESTS + "NewTest.kt": test_class("NewTest", "next = right")})
+        self.commit()
+        self.assertEqual("compare=true", plan())
+        songs = "modules/local/src/test/resources/songs.json"
+        self.base({songs: "[]\n", TESTS + "OldTest.kt": test_class("OldTest", "keep = yes") + '// read("songs.json")\n'})
+        self.write({CODE: "next = right\n", songs: "[1]\n"})
         self.commit()
         self.assertEqual("compare=true", plan())
 
