@@ -26,7 +26,7 @@ class PlayerQueueStateStoreTest {
         val songs = List(10_000) { song(it.toLong(), "Track").copy(localFilePath = "/music/$it.flac") }
         val before = store.publish(songs, songs.lastIndex)
         repeat(3) {
-            assertFalse(store.updateQueuedDurationIfUnknown(songs.last().copy(durationMs = 0L), 200_000L))
+            assertFalse(store.fillDuration(songs.last().copy(durationMs = 0L), 200_000L))
         }
         assertEquals(3, comparisons)
         assertSame(before, store.snapshot())
@@ -39,15 +39,15 @@ class PlayerQueueStateStoreTest {
         val unknown = first.copy(durationMs = 0L)
         val other = song(2, "Other").copy(durationMs = -1L)
         store.publish(listOf(unknown, other, unknown), 2)
-        assertTrue(store.updateQueuedDurationIfUnknown(first, 100L))
+        assertTrue(store.fillDuration(first, 100L))
         store.select(0)
-        assertTrue(store.updateQueuedDurationIfUnknown(other, 200L))
+        assertTrue(store.fillDuration(other, 200L))
         assertEquals(listOf(0L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
         store.select(-1)
-        assertTrue(store.updateQueuedDurationIfUnknown(first, 300L))
+        assertTrue(store.fillDuration(first, 300L))
         assertEquals(listOf(300L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
-        assertFalse(store.updateQueuedDurationIfUnknown(first, 400L))
-        assertFalse(store.updateQueuedDurationIfUnknown(song(3, "Gone"), 400L))
+        assertFalse(store.fillDuration(first, 400L))
+        assertFalse(store.fillDuration(song(3, "Gone"), 400L))
     }
 
     @Test
@@ -166,4 +166,7 @@ class PlayerQueueStateStoreTest {
         durationMs = 180_000L,
         coverUrl = null
     )
+
+    private fun PlayerQueueStateStore.fillDuration(song: SongItem, durationMs: Long): Boolean =
+        updatePlayingOrFirst(song) { if (it.durationMs <= 0L) it.copy(durationMs = durationMs) else null } != null
 }
