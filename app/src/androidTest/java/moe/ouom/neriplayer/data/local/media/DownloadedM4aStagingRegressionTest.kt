@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.*
 import org.junit.Test
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.platform.netease.mapping.NeteaseAlbumPlacement
 
 class DownloadedM4aStagingRegressionTest {
     @Test fun fixtureIsAndroidParseable() = fixture(false) { file ->
@@ -208,7 +209,7 @@ class DownloadedM4aStagingRegressionTest {
             file.copyTo(seed)
             ParcelFileDescriptor.open(seed, ParcelFileDescriptor.MODE_READ_WRITE).use { fd ->
                 val props = requireNotNull(TagLib.getMetadata(fd.dup().detachFd(), false)).propertyMap
-                props["TRACKNUMBER"] = arrayOf("7")
+                props["TRACKNUMBER"] = arrayOf("7/12")
                 props["COMMENT"] = arrayOf("keep comment")
                 props["NERI_TEST_UNKNOWN"] = arrayOf("keep unknown")
                 assertTrue(TagLib.savePropertyMap(fd.dup().detachFd(), props))
@@ -228,7 +229,7 @@ class DownloadedM4aStagingRegressionTest {
             DownloadedAudioTagWriter.write(
                 InstrumentationRegistry.getInstrumentation().targetContext,
                 StoredEntry(file.name, uri, uri, if (pipe) null else file.absolutePath, file.length(), file.lastModified()),
-                SongItem(id = 123L, name = "stage title", artist = "stage artist", album = "stage album",
+                SongItem(id = 123L, name = "stage title", artist = "stage artist / guest", album = "stage album",
                     albumId = 0L, durationMs = 1000L, coverUrl = null, mediaUri = uri,
                     matchedLyric = "[00:00.00]original", matchedTranslatedLyric = "[00:00.00]translation",
                     matchedRomanizedLyric = "[00:00.00]romanized"),
@@ -238,7 +239,8 @@ class DownloadedM4aStagingRegressionTest {
                     lyricContent = "[00:00.00]new original",
                     translatedLyricContent = "[00:00.00]new translation",
                     romanizedLyricContent = "[00:00.00]new romanized"
-                ), true
+                ), true,
+                NeteaseAlbumPlacement("stage album", "stage artist", trackNumber = 7, discNumber = 2)
             )
         }
         assertEquals(DownloadedAudioTagWriteOutcome.SUCCESS, outcome)
@@ -253,7 +255,10 @@ class DownloadedM4aStagingRegressionTest {
             requireNotNull(TagLib.getMetadata(it.dup().detachFd(), false)).propertyMap
         }
         assertEquals("stage title", properties["TITLE"]?.firstOrNull())
-        assertEquals("stage artist", properties["ARTIST"]?.firstOrNull())
+        assertEquals("stage artist / guest", properties["ARTIST"]?.firstOrNull())
+        assertEquals("stage artist", properties["ALBUMARTIST"]?.firstOrNull())
+        assertEquals(if (seedTags) "7/12" else "7", properties["TRACKNUMBER"]?.firstOrNull())
+        assertEquals("2", properties["DISCNUMBER"]?.firstOrNull())
         assertTrue(properties.values.any { values -> values.any { it.contains("new original") } })
         assertTrue(properties.values.any { values -> values.any { it.contains("new translation") } })
         assertTrue(properties.values.any { values -> values.any { it.contains("new romanized") } })
@@ -261,7 +266,6 @@ class DownloadedM4aStagingRegressionTest {
             assertTrue(TagLib.getPictures(it.dup().detachFd()).any { picture -> picture.data.contentEquals(cover.readBytes()) })
         }
         if (seedTags) {
-            assertEquals("7", properties["TRACKNUMBER"]?.firstOrNull())
             assertEquals("keep comment", properties["COMMENT"]?.firstOrNull())
             assertEquals("keep unknown", properties["NERI_TEST_UNKNOWN"]?.firstOrNull())
         }
