@@ -7,28 +7,52 @@ on:
     paths:
       - 'ios/**'
       - 'modules/**/*.kt'
-      - 'app/src/main/java/**/*.kt'
-      - 'np-submodule/NeriPlayer-Core'
+      - 'app/src/*/java/**/*.kt'
+      - 'np-submodule/**'
       - '.github/workflows/ios_core.yml'
+      - '.github/scripts/ios_scope.py'
   pull_request:
     paths:
       - 'ios/**'
       - 'modules/**/*.kt'
-      - 'app/src/main/java/**/*.kt'
-      - 'np-submodule/NeriPlayer-Core'
+      - 'app/src/*/java/**/*.kt'
+      - 'np-submodule/**'
       - '.github/workflows/ios_core.yml'
+      - '.github/scripts/ios_scope.py'
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
-
 jobs:
+  scope:
+    name: Does this change the iOS app
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      needed: ${{ steps.scope.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      # 上面的 paths 只能按文件夹筛，安卓代码里真正和 iOS 共用的只有清单里的那些
+      - name: Look for files the iOS app is built from
+        id: scope
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+        run: python3 -B .github/scripts/ios_scope.py --base "$BASE" >> "$GITHUB_OUTPUT"
+
   jvm:
     name: Shared core on the JVM
+    needs: scope
+    if: ${{ needs.scope.outputs.needed == 'true' }}
+    # 分组写在这里而不是整个工作流上：不用构建的提交不能取消前一个提交正在进行的构建
+    concurrency:
+      group: ${{ github.workflow }}-${{ needs.scope.outputs.needed == 'true' && (github.event.pull_request.number || github.ref) || github.run_id }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 40
     steps:
