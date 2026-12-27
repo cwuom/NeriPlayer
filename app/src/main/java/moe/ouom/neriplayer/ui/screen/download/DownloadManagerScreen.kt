@@ -659,7 +659,7 @@ private fun DownloadMultiDeleteDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
         text = {
-            Text(
+            DialogMessage(
                 pluralStringResource(
                     AppR.plurals.download_delete_selected_confirm,
                     songCount,

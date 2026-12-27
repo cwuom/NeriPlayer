@@ -948,6 +948,30 @@ class ModuleBoundariesTest(unittest.TestCase):
         ))
         self.assertTrue(any("forbidden package dependency" in error for error in verify(self.root)))
 
+    def interface_source(self, path, reference):
+        if not self.modules:
+            self.module(":model")
+        source = self.root / "app/src/main/java/moe/ouom/neriplayer/ui" / path
+        source.parent.mkdir(parents=True, exist_ok=True)
+        package = ".".join(("moe.ouom.neriplayer.ui", *Path(path).parent.parts))
+        source.write_text(f"package {package}\nimport moe.ouom.neriplayer.ui.{reference}\nclass Sample\n")
+
+    def test_tv_and_car_may_share_bigscreen(self):
+        self.interface_source("tv/shell/TvApp.kt", "bigscreen.component.BigButton")
+        self.interface_source("car/CarApp.kt", "bigscreen.component.BigButton")
+        self.interface_source("AppBigScreenHost.kt", "tv.shell.TvApp")
+        self.interface_source("tv/player/TvPlayerPage.kt", "tv.shell.TvCanvas")
+        self.assertEqual([], verify(self.root))
+
+    def test_device_interfaces_stay_apart(self):
+        for path, reference in (("tv/shell/TvApp.kt", "car.CarApp"), ("car/CarApp.kt", "tv.shell.TvApp"),
+                                ("bigscreen/shell/BigPageHost.kt", "tv.shell.TvApp"),
+                                ("bigscreen/shell/BigPageHost.kt", "car.CarApp"), ("NeriApp.kt", "tv.shell.TvApp")):
+            with self.subTest(path=path, reference=reference):
+                self.interface_source(path, reference)
+                self.assertTrue(any(f"ui/{path}: only ui/AppBigScreenHost.kt" in error for error in verify(self.root)))
+                (self.root / "app/src/main/java/moe/ouom/neriplayer/ui" / path).unlink()
+
 
 if __name__ == "__main__":
     unittest.main()

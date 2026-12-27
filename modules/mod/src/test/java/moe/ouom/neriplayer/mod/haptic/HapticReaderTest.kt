@@ -92,11 +92,11 @@ class HapticReaderTest {
 
     @Test
     fun everyNameIsDocumentedAndFits() {
-        val api = ScriptApi.parse(File("src/main/assets/mod/api.json").readText())
+        val api = ScriptApi.parse(File(System.getProperty("neri.mod.assets"), "api.json").readText())
         assertEquals(HapticReader.names, api.words("#vibrations").map(ApiEntry::name))
         HapticReader.names.forEach { read("\"$it\"") }
         HapticFeel.entries.forEach { feel -> assertTrue(feel.id, feel.steps.all { it in 0f..1f } && feel.peak >= 0.25f) }
-        val types = File(System.getProperty("neri.mod.docs"), "neri-mod.d.ts").readText().substringAfter("  type Feel =").substringBefore("\n\n")
+        val types = File(System.getProperty("neri.mod.assets"), "neri-mod.d.ts").readText().substringAfter("  type Feel =").substringBefore("\n\n")
         assertEquals(HapticReader.names, Regex("'(\\w+)'").findAll(types).map { it.groupValues[1] }.toList())
     }
 }

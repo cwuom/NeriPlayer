@@ -77,6 +77,7 @@ struct SleepTimerSheet: View {
                 Button("取消定时器", role: .destructive) { withAnimation(Motion.gentle) { app.core.player.cancelSleep() } }
                     .buttonStyle(.bordered)
                     .buttonBorderShape(.capsule)
+                    .oneLine()
             }
         }
     }

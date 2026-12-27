@@ -43,7 +43,7 @@ class ModCreateFlowTest {
     @get:Rule
     val rule = createAndroidComposeRule<ComponentActivity>()
 
-    private val create = ModCreateViewModel(ModAuthoring({ File("../modules/mod/src/main/assets/mod", it).readText() }, { "zh-CN" }))
+    private val create = ModCreateViewModel(ModAuthoring({ File("../np-submodule/NeriPlayer-Core/mod/assets/mod", it).readText() }, { "zh-CN" }))
     private var written: String? = null
 
     private fun show(starter: String) {

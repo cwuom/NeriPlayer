@@ -7,6 +7,7 @@
     <string name="podcast_search_hint">Cari podcast dan episode</string>
     <string name="podcast_search_empty">Tidak ada podcast atau episode yang cocok</string>
     <string name="podcast_all_categories">Semua</string>
+    <string name="podcast_categories">Kategori podcast</string>
     <string name="podcast_recommended">Podcast rekomendasi</string>
     <string name="podcast_hot">Podcast populer</string>
     <string name="podcast_shows">Podcast</string>

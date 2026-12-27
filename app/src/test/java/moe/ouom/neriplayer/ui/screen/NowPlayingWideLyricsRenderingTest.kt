@@ -170,6 +170,7 @@ class NowPlayingWideLyricsRenderingTest {
                         compactHeight = phone,
                         phoneLandscape = phone,
                         availableWidth = width,
+                        settles = !phone,
                         content = NowPlayingWideLyricsContent(
                             lyrics = lyrics,
                             translatedLyrics = emptyList(),

@@ -1,7 +1,8 @@
 package moe.ouom.neriplayer.ui.component.playback
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -13,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.automirrored.outlined.VolumeUp
@@ -25,6 +25,9 @@ import androidx.compose.material.icons.outlined.Repeat
 import androidx.compose.material.icons.outlined.Shuffle
 import androidx.compose.material.icons.outlined.SkipNext
 import androidx.compose.material.icons.outlined.SkipPrevious
+import androidx.compose.ui.draw.drawBehind
+import moe.ouom.neriplayer.ui.component.common.MorphIcon
+import moe.ouom.neriplayer.ui.component.common.settleOnChange
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -62,6 +65,7 @@ import moe.ouom.neriplayer.data.model.insight.TrackInsight
 import moe.ouom.neriplayer.ui.component.playback.progress.SeekTrackInk
 import moe.ouom.neriplayer.ui.component.playback.progress.rememberChorusAccent
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
+import moe.ouom.neriplayer.ui.theme.NeriMotion
 import moe.ouom.neriplayer.util.format.formatDuration
 
 data class MiniPlayerTabletControls(
@@ -127,7 +131,7 @@ internal fun TabletMiniPlayerContent(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     cover()
-                    metadata(Modifier.weight(1f).testTag("miniPlayerMetadata"))
+                    metadata(Modifier.weight(1f).testTag("miniPlayerMetadata").settleOnChange(controls.trackKey))
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     if (layout == TabletMiniPlayerLayout.Full) {
@@ -153,8 +157,12 @@ internal fun TabletMiniPlayerContent(
                         enabled = playPauseEnabled,
                         modifier = Modifier.size(48.dp).testTag("miniPlayerPlayPause")
                     ) {
+                        val key by animateColorAsState(
+                            if (playPauseEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .12f),
+                            NeriMotion.smooth(), label = "mini-play"
+                        )
                         Box(
-                            Modifier.size(40.dp).background(if (playPauseEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .12f), CircleShape),
+                            Modifier.size(40.dp).drawBehind { drawCircle(key) },
                             contentAlignment = Alignment.Center
                         ) { playPauseIcon() }
                     }
@@ -240,14 +248,11 @@ private fun TabletMiniPlayerAction(
     active: Boolean = false,
     enabled: Boolean = true
 ) {
+    val tint = if (!enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+        else if (active) MaterialTheme.colorScheme.primary
+        else MaterialTheme.colorScheme.onSecondaryContainer
     HapticIconButton(onClick = onClick, enabled = enabled, modifier = Modifier.size(48.dp).testTag(tag)) {
-        Icon(
-            imageVector = icon,
-            contentDescription = stringResource(label),
-            tint = if (!enabled) MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
-                else if (active) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSecondaryContainer
-        )
+        MorphIcon(icon, 24.dp, stringResource(label), animateColorAsState(tint, NeriMotion.smooth(), label = "mini-action").value)
     }
 }
 
@@ -327,6 +332,11 @@ private fun TabletMiniPlayerProgress(controls: MiniPlayerTabletControls) {
     val color = if (enabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
     val track = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.18f)
     val description = stringResource(CoreCommonR.string.mini_player_progress)
+    // 拖动时向下加粗代替圆点，加粗和收回都慢慢来
+    val thickness by animateDpAsState(
+        if (preview != null) NeriMiniPlayerDefaults.TabletProgressDragThickness else NeriMiniPlayerDefaults.TabletProgressThickness,
+        NeriMotion.snappy(), label = "mini-progress"
+    )
     val chorus = rememberChorusAccent(
         controls.trackKey, controls.durationMs, color, MaterialTheme.colorScheme.onSecondaryContainer, enabled,
         controls.insight
@@ -367,12 +377,7 @@ private fun TabletMiniPlayerProgress(controls: MiniPlayerTabletControls) {
                 )
             }
     ) {
-        // 进度线贴住迷你播放器顶边, 下方剩余高度只作触控区; 拖动时向下加粗代替圆点, 避免圆点被顶边裁半
-        val thickness = if (preview != null) {
-            NeriMiniPlayerDefaults.TabletProgressDragThickness
-        } else {
-            NeriMiniPlayerDefaults.TabletProgressThickness
-        }
+        // 进度线贴住迷你播放器顶边, 下方剩余高度只作触控区; 圆点会被顶边裁半, 所以只加粗线
         val strokeWidth = thickness.toPx().coerceAtMost(size.height)
         val y = strokeWidth / 2f
         val x = progress() * size.width

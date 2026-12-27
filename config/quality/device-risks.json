@@ -1,0 +1,52 @@
+[
+  {
+    "area": "USB DAC",
+    "paths": ["/core/player/(service/)?usb/", "^modules/native/src/main/cpp/usb/"],
+    "try": "Turn on USB exclusive with a DAC, play, change the volume, unplug it, plug it in again"
+  },
+  {
+    "area": "Sound output",
+    "paths": ["/core/player/(audio|engine|effects|loudness)/", "^modules/native/src/main/cpp/dsp/"],
+    "try": "Play a lossless and a compressed song through the speaker and Bluetooth, with and without effects, screen off for five minutes"
+  },
+  {
+    "area": "Other apps and calls",
+    "paths": ["/core/player/audio/focus/", "/core/player/watchdog/"],
+    "try": "Start a video in another app and take a call while a song plays; on ColorOS also with several apps playing at once"
+  },
+  {
+    "area": "Background playback and notification",
+    "paths": ["/core/player/(service|session|lifecycle)/", "/neriplayer/widget/", "AndroidManifest\\.xml$"],
+    "try": "Lock the phone for ten minutes, then use the notification, the lock screen and the widget"
+  },
+  {
+    "area": "Data of the previous version",
+    "paths": ["^modules/database/src/main/", "/data/settings/.*(Schema|Migration)", "/data/backup/"],
+    "try": "Update a phone that has playlists and history; check them, the settings and the queue"
+  },
+  {
+    "area": "Sync between devices",
+    "paths": ["^modules/sync/src/main/", "/ui/sync/"],
+    "try": "Sync a phone and the desktop app, one of them still on the previous release"
+  },
+  {
+    "area": "Downloads and folders",
+    "paths": ["^modules/download/", "/data/local/(media|storage|library)/"],
+    "try": "Download a playlist to a folder picked with the system dialog and to an SD card, close the app halfway, open it again"
+  },
+  {
+    "area": "Casting",
+    "paths": ["/core/player/dlna/"],
+    "try": "Cast to a speaker or TV, pause, skip and change the volume from the phone"
+  },
+  {
+    "area": "Tablet, foldable, TV and car",
+    "paths": ["/ui/(tv|car|bigscreen)/", "/ui/AppBigScreenHost\\.kt$", "/core/player/service/car/", "/ui/screen/nowplaying/"],
+    "try": "Open the player folded and unfolded; use the TV layout with the remote only"
+  },
+  {
+    "area": "On-device models",
+    "paths": ["/core/player/(inference|karaoke|insight)/", "^modules/native/src/main/cpp/(vocalsep|lyricalign)/"],
+    "try": "Separate the vocals of one song and make word-timed lyrics; watch heat and memory"
+  }
+]

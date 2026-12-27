@@ -130,7 +130,8 @@ class NeteasePlaylistSync(
     suspend fun prepareNeteasePlaylistSyncPlan(
         client: NeteaseClient,
         targetPlaylistId: Long,
-        songs: List<SongItem>
+        songs: List<SongItem>,
+        exactIds: Boolean = false
     ): NeteaseLikeSyncPlan {
         return withContext(Dispatchers.IO) {
             if (targetPlaylistId <= 0L) {
@@ -203,6 +204,7 @@ class NeteasePlaylistSync(
                 targetPlaylistId = targetPlaylistId,
                 totalSongs = songs.size,
                 validatedSummary = validatedSummary,
+                exactIds = exactIds,
                 allSyncedMessage = { message(NeteasePlaylistSyncMessage.ALL_SYNCED) }
             ).toLikeSyncPlan()
         }
@@ -240,15 +242,17 @@ class NeteasePlaylistSync(
         }
     }
 
+    /** 用户指定要加入某一首时把 [exactIds] 设为 true，歌单里有同名的另一个版本也照样加入 */
     suspend fun syncSongsToNeteasePlaylist(
         client: NeteaseClient,
         targetPlaylistId: Long,
-        songs: List<SongItem>
+        songs: List<SongItem>,
+        exactIds: Boolean = false
     ): NeteaseLikeSyncResult {
         return withContext(Dispatchers.IO) {
             // 比对以前就定下是哪个账号，比对的时候换了账号就写不进去
             val session = if (once) client.openFavoriteSession(once = true) ?: throw IOException(message(NeteasePlaylistSyncMessage.LOGIN_REQUIRED)) else null
-            val plan = prepareNeteasePlaylistSyncPlan(client, targetPlaylistId, songs)
+            val plan = prepareNeteasePlaylistSyncPlan(client, targetPlaylistId, songs, exactIds)
             if (songs.isEmpty()) {
                 return@withContext plan.toLikeSyncResult(targetPlaylistId)
             }

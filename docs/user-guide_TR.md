@@ -114,9 +114,9 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 ### 🗂️ Kütüphane ve yerel yönetim
 
-- **NetEase çalma listelerine ekleme**: Bir NetEase Cloud Music kaynağından çalarken sağ üstteki üç nokta menüsünü açın, “Add to NetEase playlist” (NetEase çalma listesine ekle) seçeneğini seçin ve çalma listelerinizden birini belirleyin.
+- **NetEase çalma listelerine ekleme**: Bir NetEase şarkısı çalarken sağ üstteki üç nokta menüsünü açın, “NetEase listesine ekle” seçeneğini seçin ve çalma listelerinizden birini belirleyin.
   - Oturum açma ve ağ bağlantısı gerektirir.
-  - Oynatma Bilibili veya yerel sese düştüğünde bu seçenek gizlenir.
+  - Şarkı Bilibili'ye veya yerel sese geçtiğinde ve NetEase'ten indirilen şarkılarda da kullanılabilir.
 - **Kategoriye göre gezinme**: Yerel, favoriler, NetEase Cloud Music, YouTube Music ve Bilibili girişleri. YouTube Music tamamen devre dışı bırakılabilir ve Bilibili müzikleri yalnızca ana sayfadan gizlenebilir.
 - **NetEase podcast'leri**: Kitaplıkta kendi sekmeleri vardır. **Abonelikler**, oturum açılan hesabın takip ettiklerini gösterir ve kaç yeni bölüm olduğunu belirtir. **Keşfet** bölümünde oturum açmadan kategorilere göz atabilir, podcast ve bölüm arayabilirsiniz. Bölümler diğer şarkılar gibi çalınır, indirilir ve çalma listelerine eklenir. Abone olmak veya abonelikten çıkmak NetEase hesabını da değiştirir. Hangi yenilikleri gördüğünüz yalnızca bu cihazda tutulur.
 - **Ana sayfa keşfi**: Yerel ana sayfa listeleri, günlük seçimleri, radar çalma listelerini ve NetEase podcast'lerini gösterir. İstemediğiniz bölümleri **Ana sayfa ve kitaplık** altında kapatabilirsiniz. Uluslararası ana sayfada hangi tür YouTube Music önerilerinin görüneceğini seçmek için **Ana sayfa ve kitaplık → Size özel öneriler** bölümünü açın ve parçaları, çalma listelerini, albümleri veya sanatçıları açıp kapatın. Her ana sayfa kendi düzenini korur.
@@ -154,8 +154,13 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 - **Akışkan arka plan**: Oynatıcı sayfasında sese tepki veren, kapak renkli bir `RuntimeShader` arka planı (Android 13+).
 - **Masaüstü ve araç**: Üç widget boyutu, başlatıcı kısayolları ve Bluetooth araç meta verileri.
 - **Büyük ekranlar**: Tablet yatay modunda tam bir şarkı sözü sütunu sabitlenir; telefon yatay modunda kapak ve şarkı sözleri arasında geçiş yapılır.
-- **TV ve TV kutuları**: Android TV, Google TV ve projektörlerde uygulama ayrı bir TV arayüzüne geçer; yön, OK ve geri tuşlarıyla her yere ulaşılır. Uygulama açıldığında oynat düğmesi seçilidir, tek basışla müzik başlar. Sol ve sağ tuşlar üstteki sayfaları değiştirir. Bir şarkının diğer işlemleri için OK tuşunu basılı tutun veya menü tuşuna basın.
+- **TV ve TV kutuları**: Android TV, Google TV ve projektörlerde uygulama ayrı bir TV arayüzüne geçer; yön, OK ve geri tuşlarıyla her yere ulaşılır. Uygulama açıldığında oynat düğmesi seçilidir, tek basışla müzik başlar. Sol ve sağ tuşlar üstteki sayfaları değiştirir. Bir şarkının diğer işlemleri için OK tuşunu basılı tutun veya menü tuşuna basın. GitHub ve WebDAV eşitlemesi de ayarlardadır; belirteç veya sunucu adresi gibi uzun metinler için “Telefonda doldur” seçeneğini seçip kodu tarayarak telefonunuzda yazabilirsiniz (iki cihaz aynı ağda olmalıdır). Kumandayla gezinirken çalan kısa tuş sesi, ayarların Arayüz bölümünden kapatılabilir.
 - **Android araç ekranları**: Araçlar için ayrı bir arayüz vardır. Oynatıcı hep görünür, düğmeler ve yazılar daha büyüktür; tek dokunuşla şarkı değişir, sözler veya liste açılır. Yön tuşları ve düğme de çalışır.
+- **Sürüş modu**: Araç arayüzünde sekme çubuğunun sağ ucundaki küçük araba simgesine dokunun. Yalnızca büyük düğmeli oynatıcı ve tek dokunuşla başlayan listeler kalır; ünitede ses tanıma varsa istediğiniz şarkının adını söyleyebilirsiniz. Sözler, ayarlar, oturum açma ve yazı yazma kaldırılır; park ettikten sonra “Çık” ile tam arayüze dönersiniz. Uygulama bıraktığınız gibi açılır. Kendisi Android çalıştıran araçlar hareket halindeyken bu modu kendiliğinden açar. Sonradan takılan ünitelerin çoğu aracın hareket ettiğini bildirmez, orada kendiniz açın.
+
+  ![Yatay ve dikey ekranda sürüş modu](images/car-driving-mode.webp)
+
+- **TV ve araçta modlar**: Ayarların Modlar bölümünden kurulur ve yönetilir; LX Music kaynak betikleri de buradan kurulur. “Telefondan gönder” seçeneğini seçip kodu tarayın, ardından telefonunuzda dosyayı seçin veya bağlantıyı yapıştırın (iki cihaz aynı ağda olmalıdır). Kurulumdan önce izinler yine tek tek gösterilir. Modların Ana Sayfa ve Keşfet için eklediği düğmeler büyük ekranda Ana Sayfa ve Ara sayfalarında bir sıra olarak görünür; Kitaplık için ekledikleri sayfaların her biri orada ayrı bir bölüm olur.
 - **Arayüzü değiştirme**: Uygulama telefon, TV veya araç arayüzünü kendisi seçer. Yanlış seçerse tema ve görünüm ayarlarındaki Arayüz seçeneğinden, TV ve araç arayüzünde ise ayarların Arayüz bölümünden değiştirebilirsiniz.
 
 ### 👥 Birlikte Dinle
@@ -187,7 +192,7 @@ Kullanımı ve dikkat edilecekler: [Modları kullanma](#modları-kullanma).
 
 - **Çevrimdışı mod**: Ağ durumunu algılar ve çevrimdışıyken yalnızca yerel dosyaları ve önbelleği kullanır.
 - **Güvenli mod**: Bir JVM / Native çökmesi veya sistem ANR'sinden sonra günlükleri dışa aktarmak için güvenli moda girin.
-- **Geliştirici modu**: Hata ayıklama problarını ve günlük görüntüleyiciyi etkinleştirmek için sürüm numarasına 7 kez dokunun.
+- **Geliştirici modu**: Hata ayıklama problarını ve günlük görüntüleyiciyi etkinleştirmek için sürüm numarasına 7 kez dokunun. TV ve araç arayüzlerini telefonda da gösterebilir.
 
 ---
 

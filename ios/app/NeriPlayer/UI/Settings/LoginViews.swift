@@ -117,6 +117,8 @@ struct SignInSheet: View {
         .interactiveDismissDisabled(isBusy)
         // 平板上网页是电脑版，默认的小窗口放不下
         .presentationSizing(.page)
+        // 取消以后平台才回答的，不能再把账号换掉
+        .onDisappear { app.core.abandonSignIn(platform: site.platform) }
     }
 
     private func welcome(_ info: AccountInfo) {
@@ -145,7 +147,7 @@ private struct WebLoginView: View {
                     HStack(spacing: 12) {
                         Label(String(localized: unfinished.reason.text), systemImage: unfinished.reason.symbol).font(.subheadline)
                         Spacer(minLength: 0)
-                        Button("重试") { signIn(unfinished.cookies) }.fontWeight(.semibold)
+                        Button("重试") { signIn(unfinished.cookies) }.fontWeight(.semibold).oneLine()
                     }
                     .padding(16)
                     .background(.regularMaterial, in: .rect(cornerRadius: 16, style: .continuous))

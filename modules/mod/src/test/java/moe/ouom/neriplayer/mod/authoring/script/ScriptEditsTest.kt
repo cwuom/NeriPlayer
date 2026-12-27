@@ -188,7 +188,7 @@ class ScriptEditsTest {
 
     @Test
     fun aLineStillBeingWrittenDoesNotSwallowTheNext() {
-        val api = ScriptApi.parse(java.io.File("src/main/assets/mod/api.json").readText())
+        val api = ScriptApi.parse(java.io.File(System.getProperty("neri.mod.assets"), "api.json").readText())
         val desk = ScriptDesk(api, chinese = true, language = "zh")
         assertEquals(emptyList<ScriptMention>(), desk.glance("neri.storage.\nawait load()").reading.unknown)
         assertEquals(listOf("gte"), desk.glance("neri.storage\n  .gte('a')").reading.unknown.map(ScriptMention::name))
@@ -212,7 +212,7 @@ class ScriptEditsTest {
     @Test
     fun pastedPunctuationIsFixedAtOnce() {
         val text = "const a = “文本，内容”；\nneri.ui（{ a }）； // 注释，不动\nconst b = '，'"
-        val api = ScriptApi.parse(java.io.File("src/main/assets/mod/api.json").readText())
+        val api = ScriptApi.parse(java.io.File(System.getProperty("neri.mod.assets"), "api.json").readText())
         val desk = ScriptDesk(api, chinese = true, language = "zh")
         val problem = desk.review(desk.glance(text)).problems.first()
         assertEquals(ScriptProblemKind.WidePunctuation, problem.kind)

@@ -4,6 +4,8 @@ modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricParser.kt
 modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricPhoneticParser.kt
 modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricTimestampNormalizer.kt
 modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/LyricTranslationMatcher.kt
+modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/PhoneticLinePairing.kt
+modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/PhoneticTimeline.kt
 modules/lyrics/src/main/java/moe/ouom/neriplayer/lyrics/parser/PlainLyrics.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/lyrics/LyricEntry.kt
 np-submodule/accompanist-lyrics-core/src/commonMain/kotlin/**/*.kt

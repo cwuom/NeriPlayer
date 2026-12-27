@@ -69,7 +69,7 @@ struct ToastView: View {
             }
             if let action = toast.action {
                 Button(action: action.run) {
-                    Text(action.title).fontWeight(.semibold).foregroundStyle(.tint).padding(.horizontal, 12).padding(.vertical, 6).background(.tint.opacity(0.16), in: .capsule).padding(8).contentShape(.rect)
+                    Text(action.title).fontWeight(.semibold).lineLimit(1).foregroundStyle(.tint).padding(.horizontal, 12).padding(.vertical, 6).background(.tint.opacity(0.16), in: .capsule).padding(8).contentShape(.rect)
                 }
                 .buttonStyle(.pressable)
                 .padding(.vertical, -12)
@@ -91,6 +91,7 @@ enum Loadable<Value> {
     case failed(ErrorKind)
 
     var value: Value? { if case .ready(let value) = self { value } else { nil } }
+    var isLoading: Bool { if case .loading = self { true } else { false } }
 
     func map<Other>(_ change: (Value) -> Other) -> Loadable<Other> {
         switch self {

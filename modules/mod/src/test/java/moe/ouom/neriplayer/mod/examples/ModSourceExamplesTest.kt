@@ -100,7 +100,7 @@ class ModSourceExamplesTest {
     }
 
     private suspend fun install(name: String, vararg hosts: String): InstalledMod {
-        val script = hosts.fold(File(System.getProperty("neri.mod.docs"), "examples/$name").readText()) { text, original ->
+        val script = hosts.fold(File(System.getProperty("neri.mod.examples"), name).readText()) { text, original ->
             text.replace("https://$original", "http://$host").replace("@permission network $original", "@permission network $host")
         }
         // 正式的模组访问公网，测试里换成本机，所以要多给一项局域网权限
@@ -454,7 +454,7 @@ class ModSourceExamplesTest {
             }
             """<?xml version="1.0"?><D:multistatus xmlns:D="DAV:">$entries</D:multistatus>"""
         }
-        val mod = harness.install(File(System.getProperty("neri.mod.docs"), "examples/webdav.js").readText())
+        val mod = harness.install(File(System.getProperty("neri.mod.examples"), "webdav.js").readText())
         assertTrue(mod.manifest.networkHosts.isEmpty())
         val form = mapOf("server" to "http://$host/music", "user" to "u", "password" to "p")
         assertThrows(IOException::class.java) { runBlocking { harness.manager.accounts.login(mod.id, form, emptyList()) } }
@@ -491,7 +491,7 @@ class ModSourceExamplesTest {
     @Test
     fun lxExamplePlaysThroughTheCompatibilityLayer() = runBlocking {
         serve { request -> if (request.url.encodedPath == "/wy/url") """{"url":"https://cdn.example.com/a.mp3"}""" else null }
-        val text = File(System.getProperty("neri.mod.docs"), "examples/lx-source.js").readText()
+        val text = File(System.getProperty("neri.mod.examples"), "lx-source.js").readText()
         // 洛雪脚本不能申请局域网，测试经由可以解析到本机的域名也会被拒绝，这里确认确实如此
         val mod = harness.install(text.replace("https://api.example.com", "http://$host"))
         assertEquals(setOf("wy", "tx"), mod.contributions.lxSources.keys)

@@ -75,7 +75,7 @@ class ModApiSurfaceTest {
 
     @Test
     fun typeDeclarationsMentionEveryPublishedName() {
-        val types = File(System.getProperty("neri.mod.docs"), "neri-mod.d.ts").readText()
+        val types = File(System.getProperty("neri.mod.assets"), "neri-mod.d.ts").readText()
         val words = published.map { it.removePrefix("neri.").substringAfterLast('.').substringAfterLast(' ') } +
             published.filter { it.startsWith("feature ") }.map { it.removePrefix("feature ") }
         words.distinct().filterNot { Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(types) }
@@ -84,7 +84,7 @@ class ModApiSurfaceTest {
 
     @Test
     fun typeDeclarationsUseNoTypeThatIsNotDeclared() {
-        val types = File(System.getProperty("neri.mod.docs"), "neri-mod.d.ts").readText()
+        val types = File(System.getProperty("neri.mod.assets"), "neri-mod.d.ts").readText()
             .replace(Regex("(?s)/\\*.*?\\*/|//[^\n]*|'[^'\n]*'"), "")
         val declared = Regex("\\b(?:interface|type|class|namespace)\\s+(\\w+)").findAll(types).map { it.groupValues[1] } +
             Regex("<([A-Z]\\w*)(?:\\s+extends|\\s*=|>)").findAll(types).map { it.groupValues[1] }.filter { it.length == 1 }

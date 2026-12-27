@@ -18,6 +18,8 @@ on:
       - '.github/workflows/mutation_tests.yml'
       - '.github/workflows/nightly_release.yml'
       - '.github/workflows/recover_keystore.yml'
+      - '.github/renovate.json5'
+      - '.github/workflows/renovate_config.yml'
   pull_request:
     paths-ignore:
       - '**/*.md'
@@ -33,6 +35,8 @@ on:
       - '.github/workflows/mutation_tests.yml'
       - '.github/workflows/nightly_release.yml'
       - '.github/workflows/recover_keystore.yml'
+      - '.github/renovate.json5'
+      - '.github/workflows/renovate_config.yml'
   workflow_dispatch:
 
 permissions:
@@ -61,6 +65,10 @@ jobs:
         with:
           # PR 合并提交的第一个父提交是基线，ratchet 需要它区分本 PR 引入的违规
           fetch-depth: 2
+
+      # 打包脚本的测试会检查共用仓库里的示例模组
+      - name: Fetch the shared core
+        run: git submodule update --init np-submodule/NeriPlayer-Core
 
       - name: Set up Node.js 22
         uses: actions/setup-node@v5
@@ -92,10 +100,178 @@ jobs:
         id: metadata
         run: python3 .github/scripts/release_artifacts.py prepare --github-output "$GITHUB_OUTPUT"
 
+  # 先跑改动碰到的那部分测试，不等别的作业；完整测试照样全跑
+  # 推送时也要有这个作业：它要是跳过，依赖它的发布作业会跟着跳过
+  quick-check:
+    name: Quick check
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    outputs:
+      # 编译或测试没过才为 true；前面装工具失败不算
+      broken: ${{ steps.tests.outcome == 'failure' }}
+    steps:
+      - name: Checkout
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@v5
+        with:
+          # 合并提交和它的两个父提交就够对比了
+          fetch-depth: 2
+          submodules: recursive
+
+      - name: Choose the tests of this change
+        id: affected
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        run: |
+          tasks="$(python3 -B tools_pub/quality/quick_check.py --base HEAD^1 --print-tasks)"
+          echo "$tasks"
+          if [[ -n "$tasks" ]]; then echo "tests=true" >> "$GITHUB_OUTPUT"; fi
+
+      - name: Set up JDK 21
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle cache
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+      - name: Cache Robolectric Android SDKs
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-sdks-v1-${{ hashFiles('gradle/libs.versions.toml', 'build-logic/convention/src/main/kotlin/Version.kt', '**/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-android-sdks-v1-
+
+      - name: Prepare CI Gradle wrapper and repositories
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        run: |
+          chmod +x gradlew
+          install -Dm644 .github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
+
+      - name: Install Android NDK
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        uses: ./.github/actions/android-ndk
+
+      - name: Compile and test what this change touches
+        id: tests
+        if: ${{ steps.affected.outputs.tests == 'true' }}
+        env:
+          ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
+        run: >-
+          python3 -B tools_pub/quality/quick_check.py --only-tests --base HEAD^1 --
+          --init-script .github/scripts/jvm_test_diagnostics.init.gradle
+          --init-script .github/scripts/jvm_test_retry.init.gradle
+
+      - name: Upload quick check reports
+        if: ${{ failure() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: quick-check-reports
+          path: |
+            build/reports/quick-check/**
+            **/build/reports/tests/**
+            **/build/test-results/**/*.xml
+            **/build/reports/crap/*.md
+          if-no-files-found: ignore
+
+  # 修复：新测试在旧代码上必须失败；重构：旧测试在新代码上必须照样通过；其他 PR 列出改变了哪些行为
+  old-and-new-behavior:
+    name: Old and new behavior
+    needs: quick-check
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # 标题决定哪些结果变红，重跑时要读到改过的标题
+      pull-requests: read
+    timeout-minutes: 90
+    # 推送时也要跑完：被跳过的任务会让后面的发布任务跟着跳过
+    # 快速检查的测试没过就先不比；它因为环境问题没跑成时照常比
+    if: >-
+      ${{ !cancelled() && needs.quick-check.outputs.broken != 'true'
+      && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]')) }}
+    steps:
+      - name: Checkout
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 2
+          submodules: recursive
+
+      - name: Check whether there is something to compare
+        id: plan
+        if: ${{ github.event_name == 'pull_request' }}
+        shell: bash
+        run: python3 -B tools_pub/quality/behavior_evidence.py --base HEAD^1 --plan | tee -a "$GITHUB_OUTPUT"
+
+      - name: Set up JDK 21
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle cache
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+      - name: Cache Robolectric Android SDKs
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        uses: actions/cache@v5
+        with:
+          path: ~/.m2/repository/org/robolectric/android-all-instrumented
+          key: robolectric-android-sdks-v1-${{ hashFiles('gradle/libs.versions.toml', 'build-logic/convention/src/main/kotlin/Version.kt', '**/src/test/resources/robolectric.properties') }}
+          restore-keys: robolectric-android-sdks-v1-
+
+      - name: Prepare CI Gradle wrapper and repositories
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        run: |
+          chmod +x gradlew
+          install -Dm644 .github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
+
+      - name: Install Android NDK
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        uses: ./.github/actions/android-ndk
+
+      - name: Run the changed tests against the other version
+        if: ${{ steps.plan.outputs.compare == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          EVENT_TITLE: ${{ github.event.pull_request.title }}
+          ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
+        run: |
+          # 重跑作业时事件里还是旧标题，所以现查一次
+          PR_TITLE="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title)" || PR_TITLE="$EVENT_TITLE"
+          export PR_TITLE
+          python3 -B tools_pub/quality/behavior_evidence.py --base HEAD^1 --output build/ci/behavior.json
+
+      - name: Upload the comparison
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v6
+        with:
+          name: old-and-new-behavior
+          path: |
+            build/ci/behavior.json
+            ${{ runner.temp }}/behavior-evidence/**
+          if-no-files-found: ignore
+
   gradle-tests:
     name: Gradle tests
     needs: ci-tooling
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # 下载主线上一次的页面图片
+      actions: read
     timeout-minutes: 90
     if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
     env:
@@ -135,18 +311,22 @@ jobs:
       - name: Install Android NDK
         uses: ./.github/actions/android-ndk
 
-      - name: Run unit tests, CRAP gate and lint
+      - name: Run unit tests and CRAP gate
         env:
           ROBOLECTRIC_DEPENDENCY_REPO_URL: https://maven-central.storage-download.googleapis.com/maven2/
         run: >-
-          python3 -B .github/scripts/retry_on_network_failure.py --
-          ./gradlew :playback:logic:verifyCrap :playback:runtime:verifyCrap
+          python3 -B .github/scripts/retry_on_network_failure.py --log build/ci/gradle-tests.log --
+          ./gradlew --continue :playback:logic:verifyCrap :playback:runtime:verifyCrap
           :lyrics:verifyCrap :platform:verifyCrap :platform:verifyDomainDependencies :sync:verifyCrap :sync:verifyDomainDependencies
           :local:verifySyncIntegrationCrap :download:logic:verifyCrap :download:runtime:verifyCrap
           :listentogether:verifyCrap :listentogether:verifyDomainDependencies :ltwlan:verifyCrap :mod:verifyCrap
-          verifyModularization --init-script .github/scripts/jvm_test_diagnostics.init.gradle
+          verifyModularization -x verifyLint --init-script .github/scripts/jvm_test_diagnostics.init.gradle
           --init-script .github/scripts/jvm_test_retry.init.gradle
           --warning-mode all --stacktrace
+
+      - name: List all failures
+        if: ${{ !cancelled() }}
+        run: python3 -B .github/scripts/ci_failures.py --log build/ci/gradle-tests.log --output build/ci/failures.json
 
       - name: Upload Gradle test reports
         if: always()
@@ -156,19 +336,110 @@ jobs:
           path: |
             **/build/reports/tests/**
             **/build/test-results/**/*.xml
-            **/build/reports/lint-results-debug.html
             **/build/reports/crap/**
             **/build/reports/domain-dependencies/**
             **/build/reports/problems/**
+            build/ci/failures.json
+          if-no-files-found: ignore
+
+      # 测试全部通过时图片才完整；只有默认分支的图片会被拿来比较
+      - name: Upload page pictures
+        if: ${{ github.event_name != 'pull_request' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: page-pictures
+          path: app/build/outputs/page-pictures/*.png
+          if-no-files-found: ignore
+
+      # 只把有变化的页面列给审查的人看，不拦截合并
+      - name: Compare page pictures with the default branch
+        if: ${{ github.event_name == 'pull_request' }}
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+        run: >-
+          python3 -B .github/scripts/page_pictures.py
+          --after app/build/outputs/page-pictures --output build/reports/page-pictures
+
+      - name: Upload changed page pictures
+        if: ${{ github.event_name == 'pull_request' }}
+        continue-on-error: true
+        uses: actions/upload-artifact@v6
+        with:
+          name: page-pictures-changes
+          path: build/reports/page-pictures
+          if-no-files-found: ignore
+
+  # 和单元测试分开跑：两边的失败都能看到，也缩短最慢的一项
+  gradle-lint:
+    name: Lint
+    needs: ci-tooling
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    env:
+      ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
+      ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
+      ORG_GRADLE_PROJECT_buildVersionTimestamp: ${{ needs.ci-tooling.outputs.build_version_timestamp }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          submodules: recursive
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Set up Gradle cache
+        uses: gradle/actions/setup-gradle@v5
+        with:
+          cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) }}
+
+      - name: Prepare CI Gradle wrapper and repositories
+        run: |
+          chmod +x gradlew
+          install -Dm644 .github/scripts/maven-central-mirror.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/maven-central-mirror.init.gradle"
+
+      - name: Install Android NDK
+        uses: ./.github/actions/android-ndk
+
+      - name: Run lint
+        run: >-
+          python3 -B .github/scripts/retry_on_network_failure.py --log build/ci/lint.log --
+          ./gradlew --continue verifyLint --warning-mode all --stacktrace
+
+      - name: List all failures
+        if: ${{ !cancelled() }}
+        run: python3 -B .github/scripts/ci_failures.py --log build/ci/lint.log --output build/ci/failures.json
+
+      - name: Upload lint reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: gradle-lint-reports
+          path: |
+            **/build/reports/lint-results-debug.html
+            build/ci/failures.json
           if-no-files-found: ignore
 
   android-instrumented-tests:
     name: Android instrumented tests (${{ matrix.test_group }})
-    needs: ci-tooling
+    # 占用机器最多的一组，快速检查的测试没过就不启动；它因为环境问题没跑成时照常启动
+    needs: [ci-tooling, quick-check]
     runs-on: ubuntu-latest
     # 预留首轮失败后在新模拟器上整道重跑一次的时间
     timeout-minutes: 110
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    if: >-
+      ${{ !cancelled() && needs.ci-tooling.result == 'success' && needs.quick-check.outputs.broken != 'true'
+      && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]')) }}
     env:
       ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
       ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
@@ -470,10 +741,13 @@ jobs:
 
   android-compatibility-tests:
     name: Android compatibility (${{ matrix.lane }})
-    needs: ci-tooling
+    # 占用机器最多的一组，快速检查的测试没过就不启动；它因为环境问题没跑成时照常启动
+    needs: [ci-tooling, quick-check]
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    if: ${{ github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]') }}
+    if: >-
+      ${{ !cancelled() && needs.ci-tooling.result == 'success' && needs.quick-check.outputs.broken != 'true'
+      && (github.event_name != 'push' || !startsWith(github.event.head_commit.message, '[skip ci]')) }}
     env:
       ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
       ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
@@ -695,18 +969,92 @@ jobs:
         if: ${{ always() && env.NERI_SIGNING_MODE == 'signed' }}
         run: rm -f app/neri.jks
 
+  # 单元测试和模拟器测试用的都是没压缩过的包，这里把候选发布包装上去真正启动一次
+  release-start:
+    name: Release package starts
+    needs: release-build
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+
+      - name: Download APK candidate
+        uses: actions/download-artifact@v7
+        with:
+          name: release-apk-candidate
+          path: build/release-artifacts
+
+      # 只要最近的正式版：用户就是从它升级上来的；模型也用正式版发布，按标签名排除
+      - name: Download the last published release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="$(gh release list --repo cwuom/NeriPlayer --exclude-drafts --exclude-pre-releases --limit 50 --json tagName \
+            --jq '[.[].tagName | select(startswith("NeriPlayer-"))][0] // empty')"
+          echo "Last release: ${tag:?no published release was found}"
+          gh release download "$tag" --repo cwuom/NeriPlayer --dir build/previous-release --pattern '*-arm64-v8a.apk'
+
+      - name: Enable KVM
+        run: |
+          sudo sh -c 'echo "KERNEL==\"kvm\", GROUP=\"kvm\", MODE=\"0666\", OPTIONS+=\"static_node=kvm\"" > /etc/udev/rules.d/99-kvm4all.rules'
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Verify Android emulator SDK payload
+        shell: bash
+        run: |
+          echo "ANDROID_SDK_ROOT=${ANDROID_HOME:?ANDROID_HOME must select an Android SDK}" >> "$GITHUB_ENV"
+          python3 -B .github/scripts/prepare_android_emulator.py
+
+      - name: Start the release package, then update the last release to it
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_SERIAL: emulator-5554
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          disable-animations: true
+          emulator-boot-timeout: 900
+          pre-emulator-launch-script: python3 -B .github/scripts/prepare_android_emulator.py
+          emulator-options: -no-window -gpu swiftshader -no-snapshot -noaudio -no-boot-anim
+          script: >-
+            python3 -B .github/scripts/release_start_check.py --apk-dir build/release-artifacts --output build/reports/release-start &&
+            python3 -B .github/scripts/release_upgrade_check.py --previous-dir build/previous-release
+            --apk-dir build/release-artifacts --output build/reports/release-upgrade
+
+      - name: Upload start reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: release-start-reports
+          path: |
+            build/reports/release-start/**
+            build/reports/release-upgrade/**
+          if-no-files-found: warn
+
   build:
     name: Verify and publish APK
     needs:
       - ci-tooling
       - gradle-tests
+      - gradle-lint
       - worker-check
       - android-instrumented-tests
       - android-compatibility-tests
       - release-build
+      - release-start
+      - old-and-new-behavior
     runs-on: ubuntu-latest
     timeout-minutes: 5
-    if: always()
+    # A failed gate must still be reported here; a run replaced by a newer push must not show up as a failure
+    if: ${{ !cancelled() }}
     steps:
       - name: Require every CI gate to pass
         shell: python

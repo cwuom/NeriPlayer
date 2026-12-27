@@ -31,7 +31,7 @@ internal class SyncArchiveWireCursor(private val bytes: ByteArray, private val e
     private fun readBody() {
         if (wire == 0) {
             bodyStart = position
-            number()
+            val _ = number()
             bodyEnd = position
             return
         }

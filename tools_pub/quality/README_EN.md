@@ -19,6 +19,9 @@ These tools check method complexity, source ownership, and dependency boundaries
 | `verifyTestReflectionBudget` | Keeps each module's test lookups of non-public members by name from growing |
 | `verifyMaintainabilityScore` | Keeps the maintainability score (0-100) from dropping below its ratcheted floor; see [Maintainability score](../../docs/architecture/maintainability_EN.md) |
 | `mutationTest` | Changes production code one spot at a time and lists the changes no unit test noticed; runs weekly, see [Mutation testing](#mutation-testing) |
+| `change_guard.py` | Points out edits that turn checks green without making the code better; see [No shortcuts](#no-shortcuts) |
+| `behavior_evidence.py` | Runs both versions of code and tests against each other, to show that a fix is covered and a refactor changed nothing |
+| `quick_check.py` | Every check that answers within seconds or minutes; the same command before a push and in CI |
 
 ## Commands
 
@@ -33,6 +36,7 @@ Run from the repository root:
 | Task | Scope and behavior |
 | --- | --- |
 | `verifyModularization` | Aggregates all checks; see the list below |
+| `verifyLint` | Runs only lint for `app` and every owned library; CI runs it as a separate job |
 | `:app:check` | Includes CRAP and domain dependency checks |
 | `:app:crapReport` | Validates inputs and generates the report; over-threshold scores do not fail |
 | `:sync:verifyCrap` | Combines coverage of `:sync` and the sync models in `:model` |
@@ -150,6 +154,63 @@ Each `methods.json` entry has the signature, location, complexity, coverage, sco
 - Independent CRAP reports are in each module's `build/reports/crap/`
 - Local sync adapter reports are in `modules/local/build/reports/sync-crap/`
 
+## Quick check
+
+```bash
+# Seconds: structure checks and change_guard, no Android SDK needed
+python3 -B tools_pub/quality/quick_check.py --title "fix: the planned pull request title"
+# Minutes: also compile and run the affected tests
+python3 -B tools_pub/quality/quick_check.py --tests
+```
+
+- Changed library modules run all of their tests with CRAP; app runs the changed tests and those that mention changed code, at most 80 test classes
+- The Quick check job in CI waits for no other job and runs the same tests; when its tests fail, the emulator jobs do not start
+- It does not replace the full tests, lint and emulators, which all still run
+- `.github/scripts/ci_failures.py` turns all failures of a build into one list. Tests that only passed on the second try are listed as unstable
+
+## No shortcuts
+
+`change_guard.py` compares the commits before and after a change. It only reads files and never runs code of the pull request.
+
+| Stopped | Examples |
+| --- | --- |
+| Relaxed limits | Raising a budget or length limit, leaving the CRAP scope (also with only some methods still listed, or without one of several coroutines of the same name), deleting a dependency rule, letting it cover fewer classes, allowing a whole class instead of some of its members or moving it into a subfolder that is never read, allowing a whole library, lowering the score floor |
+| Checks that can no longer fail | `continue-on-error`, `\|\| true`, `-x` tasks, lint baselines, a check dropped from a workflow or for one module, a check moved to a workflow that pull requests do not start, narrower `paths`/`branches`/`types` that leave some pull requests unchecked, fewer classes in mutation testing, a changed threshold or command of a gate |
+| Weakened tests | Deleting, `@Ignore`, `assume` (also in `@Before`), losing more than half of the assertions, only checking "not null" or a range, checking only `if` a condition holds, no longer expecting an exception, no longer waiting for the result, catching the failed assertion, assertions in a function that nothing calls, a test class that no longer extends `TestCase`, new tests without an assertion; also inside a helper of the same file and in the Python tests of the gate scripts |
+| Hidden problems | Suppressed lint findings that crash, also widened from a method to its class, an empty `catch`, production code that asks whether it runs in a test |
+| A gate edited to fit the code | One pull request changes gate scripts and product code |
+| Fixes without a test | The title says `fix` and no test changed |
+
+- [change_guard.yml](../../.github/workflows/change_guard.yml) judges pull requests with the scripts of the default branch, so editing the scripts in a pull request does not change its own result
+- Red means that the maintainer should look; it does not block the merge. "Worth a look" is only a list
+- Tests removed together with their feature, renamed or moved tests, assertions moved into a helper, and assertions on both sides of an `if` are not reported
+- Every shortcut has a case in `test_change_guard.py`. When you find a new way around, add a failing case there first
+
+What it cannot see:
+
+- An assertion of the same form with an unrelated expected value (listed under "Worth a look")
+- Assertions in a helper of another file that became weaker there
+- Another condition around `if (a != b) fail(…)`
+- Complex logic moved to a new file outside the CRAP scope
+- A check that is still there but runs less often because of another new `if` (only conditions that exclude pull requests by `event_name` are recognized)
+- Relaxing and using it in two pull requests; the one that relaxes still turns red
+- A fix whose title does not say `fix`
+
+`behavior_evidence.py` runs on every pull request that changes both code and unit tests; the title decides what turns red:
+
+```bash
+python3 -B tools_pub/quality/behavior_evidence.py --title "fix: the planned pull request title"
+```
+
+- **New tests on the old code**: at least one has to fail, otherwise nothing guards the fix; when all pass, a `fix` turns red
+- **Old tests on the new code**: every failure is behavior that changed; red for a `refactor`, and with any title when a deleted test would fail now
+- Tests that need a new class or method do not compile on the old code; they are listed as not provable and do not turn red. Old tests that no longer fit the new code are listed the same way
+- A class or method that is missing while the app runs counts as a failure; when the test itself looks it up by name, it counts as not comparable
+- When the tests of a `fix` pass on the old code and library versions or the build changed too, it tries once more with the old versions; it cannot put a moved submodule back and says so
+- When only a test helper, test fixture or test resource changed, the tests that use it run; at most 60 classes are added this way, and the result says how many were left out
+- The title counts as it is when the job runs; run the job again after you change it to `fix` or `refactor`
+- It swaps files of the working tree and puts them back, so it needs a tree without uncommitted changes; after a forced kill, run `git restore .` and delete the old files that are left over
+
 ## Mutation testing
 
 Mutation testing changes one spot of the production code at a time, for example `<` to `<=`, a negated condition, or an empty return value, and then runs the unit tests that cover it. If no test fails, a mistake in that spot would go unnoticed.
@@ -183,6 +244,7 @@ Entry point: `module_boundaries.py`, which runs without the Android SDK.
 - `:model` cannot depend on project implementations
 - Libraries cannot depend on `app`, and protected production packages cannot move back into `app`
 - Library production files stay under 2000 lines
+- TV (`ui/tv`) and car (`ui/car`) never refer to each other. What they share lives in `ui/bigscreen`, and only `ui/AppBigScreenHost.kt` knows both
 - Library production directories and `APP_FAMILIES` directories allow at most 16 direct Kotlin/Java files
 
 ### Bytecode domain dependencies

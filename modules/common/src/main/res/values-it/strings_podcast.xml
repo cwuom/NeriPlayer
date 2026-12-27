@@ -7,6 +7,7 @@
     <string name="podcast_search_hint">Cerca podcast ed episodi</string>
     <string name="podcast_search_empty">Nessun podcast o episodio trovato</string>
     <string name="podcast_all_categories">Tutti</string>
+    <string name="podcast_categories">Categorie di podcast</string>
     <string name="podcast_recommended">Podcast consigliati</string>
     <string name="podcast_hot">Podcast popolari</string>
     <string name="podcast_shows">Podcast</string>

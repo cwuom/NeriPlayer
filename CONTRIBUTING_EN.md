@@ -16,6 +16,7 @@ Thank you for contributing to NeriPlayer. This document describes the current An
 - Data is stored locally by default.
 - GitHub / WebDAV sync is optional. It syncs metadata such as playlists, favorites, recent plays, and playback stats, not media files.
 - The Listen Together server lives in `np-submodule/NeriPlayer-LTW`, built on Cloudflare Workers and Durable Objects.
+- What the desktop app shares is in [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core), included here as the submodule `np-submodule/NeriPlayer-Core`: the sound engine, lyric alignment, the spectrogram part of vocal separation, mod runtime scripts and examples, the YouTube solver scripts, the field numbers of sync, and the test vectors.
 
 ---
 
@@ -64,11 +65,13 @@ Documentation conventions:
 Environment notes:
 
 - The repository uses Git submodules. Clone with `--recursive`, or run `git submodule update --init --recursive`.
+- Changes to `np-submodule/NeriPlayer-Core` start as a pull request in [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core). After the merge, move the submodule to the new commit on its `main`. A pull request here must not point to a commit on a Core branch. When a file linked from `docs/mod` has changed, CI says so; run `python3 -B docs/mod/tools/core_links.py --write` to update the links.
 - The build script reads the Git short commit hash for the version name, so Git must be installed.
 - `build-logic` targets Java / Kotlin 17. `ksp-annotations` and `ksp-processor` use JDK 17 toolchains, so keep JDK 17 installed.
 - The Android 16 Robolectric sandbox in `:app` and `:playback:runtime` needs JDK 21.
 - For the full test suite or `verifyModularization`, set the Gradle JDK / `JAVA_HOME` to 21 and keep a Gradle-discoverable JDK 17. Production bytecode still targets 17.
 - Dependency versions are managed in `gradle/libs.versions.toml` and each module's `build.gradle.kts`.
+- Renovate proposes dependency updates. The rules are in `.github/renovate.json5`; the part shared by the three repositories and how to use it are described in [NeriPlayer-Core](https://github.com/cwuom/NeriPlayer-Core/blob/main/renovate/README.md). When a new dependency has to stay on the same version as another library, say so in the rules.
 - The app keeps resources for 15 languages, via the locale filter in `build-logic`. `values/` is English and Simplified Chinese is in `values-zh/`.
 
 ---
@@ -173,6 +176,18 @@ Release builds ship the baseline / startup profiles in `app/src/release/generate
   ANDROID_SERIAL=emulator-5554 ./gradlew :baselineprofile:connectedBenchmarkReleaseAndroidTest
   ```
 - CI does not run generation or benchmarks; release builds use the committed profiles.
+
+#### Before a release
+
+CI cannot plug in a DAC or behave like a vendor's system. This command lists what has changed since the last release and needs a real phone, with the steps to try and the pull requests behind it. The release workflow writes the same list to its summary:
+
+```bash
+python3 -B tools_pub/quality/device_risks.py
+```
+
+- Areas and steps are in `config/quality/device-risks.json`. After a problem that only a real device showed, add its path and step there
+- CI also installs the last published release, imports playlists, updates to the new package and checks that every song is still there in the same order and that the app can still read it (`.github/scripts/release_upgrade_check.py`)
+- The command asks `gh` for the last published release; use `--base` when offline. The release workflow also looks at which release the checks of this commit were updated from. When they tried none, or another release was published since, the list says so
 
 #### In-app updates and delta packages
 
@@ -399,7 +414,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - `AudioEffectsAudioSink` sits in front of the USB / system output sink and runs the `dsp/` engine of `:native` on 16 / 24 / 32-bit integer and float PCM.
 - When neutral or off, audio passes through unchanged and offload stays allowed.
 - USB exclusive output bypasses it by default to stay bit-perfect.
-- Effect configuration, built-in presets, codecs, and DSP parameter mapping live in `playback/effects` of `:model`. Parameter indices match `dsp/neri_dsp_params.h`.
+- Effect configuration, built-in presets, codecs, and DSP parameter mapping live in `playback/effects` of `:model`. Parameter indices match `native/dsp/neri_dsp_params.h` of NeriPlayer-Core, and `NeriDspParamsTest` compares them one by one.
 
 **Runtime and audio processing in `:playback:logic`**
 
@@ -536,8 +551,9 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 **`modules/native/src/main/cpp/`**
 
 - `crash/`: native crash handling.
-- `dsp/`: PCM effects engine. Its host tests live in `tests/dsp/` and run separately from the USB host gate.
-- `cmake/`: shared compile options.
+- `dsp/`, `vocalsep/`, `lyricalign/`: JNI only. The effects engine, the transforms of vocal separation and lyric alignment are implemented in `np-submodule/NeriPlayer-Core/native`.
+- `tests/dsp/`: runs the host tests of Core and the crash signal test, separately from the USB host gate.
+- `cmake/`: shared compile options, and `NeriCoreSources.cmake`, which brings in Core.
 - `usb/` is split into `control/`, `exclusive/`, `feedback/`, `iso/`, `pcm/`, `uac1/`, and `uac2/`, with host tests in `tests/usb/`.
 - `third_party/libusb/`: third-party libusb and its Android configuration.
 - CMake targets link by responsibility, and the `:native` AAR supplies `lib_neri.so`.
@@ -745,8 +761,8 @@ Use this for cover, lyrics, and track info completion.
 #### 5. Add a setting
 
 1. Register the key, default value, type, and UI metadata in `data/settings/AutoSettingsSchema.kt`.
-2. Simple switches use the KSP-generated `AutoSettingsRepository` and `AutoSettingsSwitchItems`.
-3. Settings with side effects, mutual exclusion, permissions, or startup snapshot needs use a handwritten setter.
+2. A plain setting is ready to use as `SettingsRepository.xxxFlow` and `setXxx(value)` once it is registered. KSP generates both, so do not write functions that only pass the call on. The UI of simple switches uses `AutoSettingsSwitchItems`.
+3. Settings with side effects, mutual exclusion, permissions, or startup snapshot needs use a handwritten setter. Register a setting with `access = SettingAccessMode.Wrapped` and wrap it in `SettingsRepository` when the app uses its own type for it or does more on save. Use `KeyOnly` when all reading and writing is handwritten.
 4. When a setting affects early startup, update the matching snapshot: `BootstrapSettingsSnapshot`, `ThemePreferenceSnapshot`, or `PlaybackPreferenceSnapshot`.
 5. Put the UI entry in the matching `SettingsPage` in `SettingsScreen.kt` or under `ui/screen/tab/settings/component/`.
 6. Settings page responsibilities:
@@ -1056,7 +1072,7 @@ Complete at least the following checks before submitting.
    ```
    - The host gate runs one fixed CTest set.
    - The Android build must produce a non-empty `lib_neri.so` for each of `arm64-v8a`, `armeabi-v7a`, `x86`, and `x86_64`.
-7. For DSP changes, run its host tests separately:
+7. After moving the Core submodule or changing the JNI of the DSP, run the host tests separately:
    ```bash
    cmake -S modules/native/src/main/cpp/tests/dsp -B .tmp/dsp-host -DCMAKE_BUILD_TYPE=Release
    cmake --build .tmp/dsp-host --parallel
@@ -1074,6 +1090,7 @@ Complete at least the following checks before submitting.
    - Protocol or room-state changes also need real create / join / ws flow verification.
 9. Where tests go:
    - Unit tests go in `src/test/` of the module under test, and host integration tests in `app/src/test/`.
+   - To show reviewers a page before and after a change, call `PagePictures.save(name, view)` in a test. CI on a pull request compares the pictures with the latest ones from the default branch, lists the pages that look different in the run summary, and puts them side by side in the `page-pictures-changes` artifact. It never fails the build. The page must not change with time or with each build.
    - Device or Compose UI tests go in `src/androidTest/` of the matching module, and app-host integration tests in `app/src/androidTest/`.
 10. When a behavior change touches the README, the user guide, settings copy, user flows, or sync formats, update the docs too.
 
@@ -1120,6 +1137,7 @@ Function length and allowlists:
 - The [module graph](docs/architecture/module-graph.md) is generated by `python3 -B tools_pub/quality/module_graph.py --write`. Regenerate it after changing module dependencies or the first paragraph of a module README; `verifyModuleBoundaries` fails when it is stale.
 - Test lookups of non-public members by name (`getDeclaredField`, `declaredMemberProperties`, ...) are capped per module by `config/quality/test-reflection-budget.json` and may only decrease. When a test needs to swap global state, give the class under test a `@VisibleForTesting` hook; the global hosts already have `replaceForTest`. After removing reflection, run `python3 -B tools_pub/quality/reflection_budget.py --tighten`.
 - Changes to `config/quality/` and `tools_pub/quality/` need maintainer approval (see `.github/CODEOWNERS`).
+- Before you push, run `python3 -B tools_pub/quality/quick_check.py --tests`, which covers only what the change touches. When a gate is red, change the code; do not relax the gate or weaken a test. See [No shortcuts](tools_pub/quality/README_EN.md#no-shortcuts).
 
 #### Splitting conventions
 

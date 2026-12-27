@@ -24,7 +24,7 @@ internal class SyncLegacyLyricOptimizationStore(
         }
         if (!committed) {
             // commit 失败也可能修改内存，回退选择后才能让其它持有方继续读取
-            committed { preferences.commitEdit { putBoolean(KEY, previous) } }
+            val _ = committed { preferences.commitEdit { putBoolean(KEY, previous) } }
             error("Failed to persist legacy lyric optimization preference")
         }
     }

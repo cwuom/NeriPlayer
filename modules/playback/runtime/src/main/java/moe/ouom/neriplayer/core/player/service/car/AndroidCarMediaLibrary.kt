@@ -51,6 +51,10 @@ internal fun androidCarMediaLibrary(context: Context): CarMediaLibrary {
     ), labels)
 }
 
+/** 按说出来的话在自己的曲库里找歌，和车机媒体中心的语音搜索同一套规则。曲库大时要一会儿，不要在主线程上找 */
+fun findCarLibrarySongs(context: Context, words: String): List<SongItem> =
+    androidCarMediaLibrary(context).resolveSearch(words)?.songs.orEmpty()
+
 internal fun CarLibraryItem.toAndroidMediaItem(context: Context): MediaBrowser.MediaItem {
     return MediaBrowser.MediaItem(
         toMediaDescription(LanguageManager.applyLanguage(context)),

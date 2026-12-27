@@ -14,6 +14,7 @@ set(CMAKE_CXX_VISIBILITY_PRESET hidden)
 set(CMAKE_VISIBILITY_INLINES_HIDDEN ON)
 
 include(cmake/NeriNativeCompileOptions.cmake)
+include(cmake/NeriCoreSources.cmake)
 add_subdirectory(third_party/libusb)
 add_subdirectory(usb)
 add_subdirectory(crash)

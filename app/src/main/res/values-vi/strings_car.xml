@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="car_drive">Chế độ lái xe</string>
+    <string name="car_drive_leave">Thoát</string>
+    <string name="car_drive_say">Nói tên bài hát</string>
+    <string name="car_drive_empty">Khi đã đỗ xe, thoát chế độ lái xe để đăng nhập hoặc quét nhạc</string>
+    <string name="car_drive_pick">Chạm vào một danh sách phát để bắt đầu</string>
+</resources>

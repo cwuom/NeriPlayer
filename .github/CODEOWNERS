@@ -2,4 +2,6 @@
 # 只有在分支保护里开启 "Require review from Code Owners" 后才会强制生效
 /config/quality/ @cwuom
 /tools_pub/quality/ @cwuom
+/.github/workflows/change_guard.yml @cwuom
+/.github/scripts/quality_ratchets.py @cwuom
 /.github/CODEOWNERS @cwuom

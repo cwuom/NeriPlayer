@@ -280,6 +280,14 @@ class PhoneticTimelineTest {
     }
 
     @Test
+    fun `the line number tells apart lines that start together`() {
+        val lines = listOf("你" to 1L, "きみ" to 1L, "さよなら" to 4L, "そら" to 4L, "夢" to 7L)
+            .map { (text, second) -> LyricEntry(text, second * 1_000L, second * 1_000L + 2_000L) }
+        assertEquals(listOf(1 to "kimi", 2 to "sayonara", 4 to "yume"), pairPlainPhonetic("kimi\nsayonara\n//\nyume", lines))
+        assertTrue(pairPlainPhonetic("[00:01.00]kimi", lines).isEmpty())
+    }
+
+    @Test
     fun `a mark for an empty line keeps its place`() {
         val poem = listOf("春眠不觉晓", "处处闻啼鸟", "夜来风雨声", "花落知多少")
         assertEquals(mapOf("chù chù wén tí niǎo" to poem[1], "yè lái fēng yǔ shēng" to poem[2], "huā luò zhī duō shǎo" to poem[3]),

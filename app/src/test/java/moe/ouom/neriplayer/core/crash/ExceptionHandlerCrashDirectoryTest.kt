@@ -55,8 +55,11 @@ class ExceptionHandlerCrashDirectoryTest {
         File(crashDirectory, "native/tombstone.txt").writeText("dump")
         File(crashDirectory, "pending_startup_crash.flag").writeText("jvm\ncrash_1.log")
 
-        assertTrue(ExceptionHandler.clearCrashLogs(context(external, filesDir = null)))
-        assertEquals(emptyList<String>(), crashDirectory.list()!!.toList())
+        val records = File(temporaryFolder.newFolder("internal"), "system_records").apply { mkdirs() }
+        File(records, "memory_snapshot_1.perfetto-java-heap-dump").writeText("heap")
+
+        assertTrue(ExceptionHandler.clearCrashLogs(context(external, filesDir = records.parentFile)))
+        assertEquals(emptyList<String>(), crashDirectory.list()!!.toList() + records.list()!!)
     }
 
     @Test

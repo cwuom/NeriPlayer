@@ -128,8 +128,8 @@ private class SamePlaybackRecords<T>(left: () -> SyncPlaybackCursor<T>, right: (
 
     suspend fun takeSame() {
         check(same) { "Playback proof requires matching decoded records" }
-        first.take()
-        second.take()
+        val _ = first.take()
+        val _ = second.take()
     }
 
     override fun close() { first.use { second.close() } }

@@ -98,7 +98,7 @@ class ModExamplesPackageTest {
         assertEquals("every example needs its own id", ids.size, ids.toSet().size)
         for (document in listOf("README.md", "README_EN.md", "packages.md", "packages_EN.md")) {
             val text = File(documentation, document).readText()
-            for (example in folders) assertTrue("${example.name} is missing in $document", "](./examples/${example.name})" in text)
+            for (example in folders) assertTrue("${example.name} is missing in $document", "/mod/examples/${example.name})" in text)
         }
     }
 
@@ -223,7 +223,7 @@ class ModExamplesPackageTest {
 
     private companion object {
         val documentation = File(System.getProperty("neri.mod.docs"))
-        val examples = File(documentation, "examples")
+        val examples = File(System.getProperty("neri.mod.examples"))
         val folders = checkNotNull(examples.listFiles(File::isDirectory)).sortedBy(File::getName)
 
         fun packed(name: String): ModPackage {

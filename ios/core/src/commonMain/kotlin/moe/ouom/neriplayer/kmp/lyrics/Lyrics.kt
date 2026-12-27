@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.kmp.netease.NeteaseRawLyrics
 import moe.ouom.neriplayer.lyrics.parser.convertPlainLyricsToEntries
 import moe.ouom.neriplayer.lyrics.parser.matchTranslationsToLineIndices
+import moe.ouom.neriplayer.lyrics.parser.pairPlainPhonetic
 import moe.ouom.neriplayer.lyrics.parser.parseEmbeddedPhoneticLyrics
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 
@@ -100,21 +101,36 @@ internal object LyricsAssembler {
 
     /** 译文和音译都可以没有 */
     fun fromText(text: String, durationMs: Long, translation: String? = null, romanized: String? = null): Lyrics {
+        val reading = romanized?.takeIf(String::isNotBlank)
         if (timestamp.containsMatchIn(text) || text.contains("<tt") || wordTimes.containsMatchIn(text)) {
+            val source = parseNeteaseLyricsAuto(text)
             return assemble(
-                parseNeteaseLyricsAuto(text), translation?.let(::parseNeteaseLyricsAuto).orEmpty(),
-                romanized?.takeIf(String::isNotBlank)?.let(::parseNeteaseLyricsAuto) ?: parseEmbeddedPhoneticLyrics(text)
+                source, pairedByTime(translation?.let(::parseNeteaseLyricsAuto).orEmpty(), source),
+                reading?.let { readingsOf(it, source) } ?: pairedByTime(parseEmbeddedPhoneticLyrics(text), source)
             )
         }
-        val lines = convertPlainLyricsToEntries(text.withoutJsonCredits(), durationMs).map { it.toLine(null, null) }
-        return Lyrics(lines, isSynced = false)
+        val lines = convertPlainLyricsToEntries(text.withoutJsonCredits(), durationMs)
+        // 原文也没有时间，用行号代替。均分出来的时间不能用，不知道歌有多长时它们全是零
+        val numbered = lines.mapIndexed { index, line -> line.copy(startTimeMs = index.toLong(), endTimeMs = index + 1L) }
+        val readings = reading?.let { pairPlainPhonetic(it, numbered) }.orEmpty().toMap()
+        return Lyrics(lines.mapIndexed { index, line -> line.toLine(null, readings[index]) }, isSynced = false)
     }
 
-    fun assemble(source: List<LyricEntry>, translations: List<LyricEntry>, romanized: List<LyricEntry> = emptyList()): Lyrics {
+    /** 网上的罗马音常常只有文字，和安卓一样按元音找到原文的那一行 */
+    private fun readingsOf(text: String, source: List<LyricEntry>): Map<Int, String> =
+        parseNeteaseLyricsAuto(text).takeIf { it.isNotEmpty() }?.let { pairedByTime(it, source) } ?: pairPlainPhonetic(text, source).toMap()
+
+    /** 译文和带着时间的音译按时间找到原文的那一行，键是行号 */
+    fun pairedByTime(texts: List<LyricEntry>, source: List<LyricEntry>): Map<Int, String> =
+        matchTranslationsToLineIndices(source, texts).mapValues { it.value.text }
+
+    fun assemble(source: List<LyricEntry>, translations: List<LyricEntry>, romanized: List<LyricEntry> = emptyList()): Lyrics =
+        assemble(source, pairedByTime(translations, source), pairedByTime(romanized, source))
+
+    /** 译文和音译已经知道各是哪一行的，键是行号 */
+    fun assemble(source: List<LyricEntry>, translations: Map<Int, String>, readings: Map<Int, String>): Lyrics {
         if (source.isEmpty()) return Lyrics.EMPTY
-        val matches = matchTranslationsToLineIndices(source, translations)
-        val readings = matchTranslationsToLineIndices(source, romanized)
-        val lines = source.mapIndexed { index, entry -> entry.toLine(matches[index]?.text ?: entry.translation, readings[index]?.text) }
+        val lines = source.mapIndexed { index, entry -> entry.toLine(translations[index] ?: entry.translation, readings[index]) }
         return Lyrics(lines, isSynced = true)
     }
 

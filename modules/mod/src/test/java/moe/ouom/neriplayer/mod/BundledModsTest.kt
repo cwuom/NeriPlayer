@@ -233,8 +233,8 @@ class BundledModsTest {
     /** 新建模组用的模板和文档里的那一份必须是同一个文件，否则两边会慢慢走样 */
     @Test
     fun newModsStartFromTheDocumentedTemplate() {
-        val template = File("src/main/assets/mod/template.js").readText()
-        assertEquals(File("../../docs/mod/examples/safe-template.js").readText(), template)
+        val template = File(System.getProperty("neri.mod.assets"), "template.js").readText()
+        assertEquals(File(System.getProperty("neri.mod.examples"), "safe-template.js").readText(), template)
         assertEquals("com.example.safe-template", ModManifestParser.parse(template).id)
     }
 

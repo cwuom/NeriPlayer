@@ -27,8 +27,8 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 </p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=Stable" /></a>
-  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=Downloads" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Latest stable release" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/stable-en.svg" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="Downloads" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/downloads-en.svg" /></a>
   <img alt="Android 9 and newer" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
   <img alt="iOS 18 and newer, preview" src="https://img.shields.io/badge/iOS-18%2B%20preview-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram channel" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
@@ -338,11 +338,13 @@ It is the same file to install. When the app finds itself on a TV or an Android 
 <img src="docs/images/readme/tv-en.webp" width="100%" alt="The TV interface. Left: the player with a large cover, lyrics lighting up word by word with the translation below, and the pause button selected. Right: the home page with the playing song at the top and albums from the library below" />
 
 - **On the TV, the remote is all you need**: the app opens with the play button selected, so one press starts the music. Whatever you select lights up, easy to see from the sofa
-- **Sign in without typing**: for NetEase Cloud Music and Bilibili, scan the code on the TV with your phone
+- **Sign in without typing**: for NetEase Cloud Music and Bilibili, scan the code on the TV with your phone. Tokens and server addresses for sync can be typed on the phone the same way
+- **Mods and sources work here too**: scan a code, pick the file on your phone, and the TV installs it. LX Music source scripts work as well
 
 <img src="docs/images/readme/car-en.webp" width="100%" alt="Car screens in three shapes. The wide one has the player on the left and lyrics lighting up word by word on the right, the ultra-wide one below shows the library on the right, and the upright one shows albums with the player along the bottom" />
 
-- **In the car, the player stays in view**: skip and pause are always there while you browse playlists or read the lyrics. Buttons and text are larger, and one tap is enough
+- **In the car, the player stays in view**: skip and pause are always there while you browse playlists or read the lyrics. Buttons and text are larger, one tap is enough, and the sources you installed work here as well
+- **Driving mode for the road**: a few large buttons and lists that start with one tap, or just say what you want to hear
 - **Wide, upright, and ultra-wide screens all fit**: the player sits on the left of a wide screen and along the bottom of an upright one
 
 Whether a car lets you install other apps is up to its maker. If the app guesses the device wrong, change it under Interface in Settings.

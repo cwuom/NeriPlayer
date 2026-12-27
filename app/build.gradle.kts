@@ -72,6 +72,8 @@ fun ApplicationBuildType.useBenchmarkIdentity(debugSigning: ApkSigningConfig) {
 
 android {
     namespace = "moe.ouom.neriplayer"
+    // 原生车机系统自带的类库，用来知道车有没有在动。不会打进安装包，别的设备上没有
+    useLibrary("android.car")
     val suppliedBuildUuid = providers.gradleProperty("buildUuid")
         .orElse(providers.environmentVariable("NERI_BUILD_UUID")).orNull
     val buildUUID = suppliedBuildUuid?.let { value ->
@@ -86,6 +88,10 @@ android {
         value.toLongOrNull()?.takeIf { it > 0L }
             ?: throw GradleException("buildTimestamp must be positive epoch milliseconds")
     } ?: System.currentTimeMillis()
+    // CI 和发布会指定编号，这里只管自己在电脑上编译的调试包
+    val localIdentity = Common.localIdentity().takeIf {
+        suppliedBuildUuid == null && suppliedBuildTimestamp == null && !project.hasProperty("buildVersionTimestamp")
+    }
     val buildAllReleaseAbis = (project.findProperty("buildAllReleaseAbis") as String?)?.toBoolean() == true
     val defaultReleaseAbiFilters = listOf("arm64-v8a")
     val allReleaseAbiFilters = listOf("arm64-v8a", "armeabi-v7a", "x86", "x86_64")
@@ -110,7 +116,7 @@ android {
             "    \\/_/\\/_/\\/____/ \\/_/   \\/_/\\/_/   \\/____/\\/__/\\/_/ `/___/> \\/____/ \\/_/ \n" +
             "                                                          /\\___/            \n" +
             "                                                          \\/__/             ")
-    println("buildUUID: $buildUUID")
+    println("buildUUID: $buildUUID" + localIdentity?.let { ", debug: ${it.uuid}" }.orEmpty())
 
     defaultConfig {
         applicationId = "moe.ouom.neriplayer"
@@ -135,6 +141,13 @@ android {
             manifestPlaceholders["listenTogetherInviteScheme"] = inviteScheme
             buildConfigField("String", "LISTEN_TOGETHER_INVITE_SCHEME", "\"$inviteScheme\"")
             enableUnitTestCoverage = true
+            localIdentity?.let { identity ->
+                buildConfigField("String", "BUILD_UUID", "\"${identity.uuid}\"")
+                buildConfigField("long", "BUILD_TIMESTAMP", "${identity.timestamp}L")
+                androidComponents.onVariants(androidComponents.selector().withBuildType("debug")) { variant ->
+                    variant.outputs.forEach { it.versionName.set(identity.versionName) }
+                }
+            }
         }
 
         release {
@@ -283,6 +296,13 @@ tasks.withType<Test>().configureEach {
         excludes = listOf("jdk.internal.*")
     }
     maxHeapSize = "3g"
+    if (name == "testDebugUnitTest") {
+        // 测试画出来的页面图片，声明后从缓存恢复时也会一起回来
+        val pagePictures = layout.buildDirectory.dir("outputs/page-pictures")
+        outputs.dir(pagePictures)
+        // Gradle 不会清这里，页面改名或删掉后旧图片会一直留着
+        doFirst { pagePictures.get().asFile.deleteRecursively() }
+    }
     // Android 单元测试中的 Context 可能没有真实文件目录，临时文件统一放到任务临时目录
     systemProperty("java.io.tmpdir", temporaryDir.absolutePath)
     systemProperty(

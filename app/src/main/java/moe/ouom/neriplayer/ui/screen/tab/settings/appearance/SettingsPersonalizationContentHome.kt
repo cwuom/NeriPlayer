@@ -275,6 +275,7 @@ private val homeSubSectionTitles = mapOf(
     HomeRecommendedSubSectionIds.HIGH_QUALITY to CoreCommonR.string.home_netease_high_quality_playlists,
     HomeRecommendedSubSectionIds.HOT_PLAYLISTS to CoreCommonR.string.home_netease_hot_playlists,
     HomeRecommendedSubSectionIds.ACG_PLAYLISTS to CoreCommonR.string.home_netease_acg_playlists,
+    HomePodcastSubSectionIds.CATEGORIES to CoreCommonR.string.podcast_categories,
     HomePodcastSubSectionIds.RECOMMENDED to CoreCommonR.string.podcast_recommended,
     HomePodcastSubSectionIds.HOT to CoreCommonR.string.podcast_hot
 )

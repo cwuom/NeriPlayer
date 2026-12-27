@@ -37,7 +37,7 @@ class RemoteControlExampleTest {
         ModTestHarness(folder.root).use { harness ->
             harness.keepServers()
             val port = freePort()
-            harness.install(File(System.getProperty("neri.mod.docs"), "examples/remote-control.js").readText())
+            harness.install(File(System.getProperty("neri.mod.examples"), "remote-control.js").readText())
             harness.manager.setSetting(id, "port", JsonPrimitive("$port"))
             withTimeout(10_000) { harness.manager.servers.states.first { it[id]?.spec?.port == port } }
             val key = checkNotNull(harness.manager.servers.address(id)).local.substringAfter("key=")

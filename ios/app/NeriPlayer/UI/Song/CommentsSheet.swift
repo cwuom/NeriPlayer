@@ -206,7 +206,7 @@ private struct CommentList<Header: View>: View {
         HStack(spacing: 12) {
             Text(song.platform == .bilibili ? "登录后能看到全部评论，也能点赞和回复" : "登录后可以点赞和评论").font(.subheadline).foregroundStyle(.secondary)
             Spacer(minLength: 0)
-            Button("登录") { if let id = song.modId { modLogin = .init(id: id) } else { login = LoginSite(song.platform) } }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule)
+            Button("登录") { if let id = song.modId { modLogin = .init(id: id) } else { login = LoginSite(song.platform) } }.buttonStyle(.borderedProminent).buttonBorderShape(.capsule).oneLine()
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 10)

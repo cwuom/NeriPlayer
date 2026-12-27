@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.data.model.server.ServerSongRef
  */
 
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
 import moe.ouom.neriplayer.data.sync.identity.normalizedChannelId
 import moe.ouom.neriplayer.data.sync.identity.normalizedSubAudioId
 import moe.ouom.neriplayer.data.sync.identity.stableRemoteIdentityId
@@ -216,7 +217,8 @@ fun SongItem.toSyncableRemoteSongOrNull(context: Context? = null): SongItem? {
 
     return copy(
         id = source.id,
-        album = sourceIdentity.album,
+        // 播客单集靠专辑名认出来，换掉以后就找不到它的评论了。扫描进来的文件渠道是 local，按原来的渠道认
+        album = if (copy(channelId = source.channel).neteasePodcastNameOrNull() == null) sourceIdentity.album else album,
         albumId = 0L,
         mediaUri = sourceIdentity.mediaUri,
         localFileName = null,

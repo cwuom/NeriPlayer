@@ -7,6 +7,7 @@
     <string name="podcast_search_hint">Buscar pódcast y episodios</string>
     <string name="podcast_search_empty">No hay pódcast ni episodios coincidentes</string>
     <string name="podcast_all_categories">Todos</string>
+    <string name="podcast_categories">Categorías de pódcast</string>
     <string name="podcast_recommended">Pódcast recomendados</string>
     <string name="podcast_hot">Pódcast populares</string>
     <string name="podcast_shows">Pódcast</string>

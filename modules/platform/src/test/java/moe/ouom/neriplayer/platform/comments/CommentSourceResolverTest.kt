@@ -1,5 +1,10 @@
 package moe.ouom.neriplayer.platform.comments
 
+import moe.ouom.neriplayer.data.model.comments.CommentSource
+import moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread
+import moe.ouom.neriplayer.data.model.comments.podcastCommentSource
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
+import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
 import moe.ouom.neriplayer.data.model.comments.CommentPlatform
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
@@ -259,5 +264,31 @@ class CommentSourceResolverTest {
 
         assertEquals("NETEASE:123", netease?.key)
         assertEquals("BILIBILI:123", bili?.key)
+    }
+
+    /**
+     * 播客的一期按播客的名字和这一期的标题去找节目，歌曲 id 仍留着给播放记录用。
+     */
+    @Test
+    fun `a podcast episode asks for its own comments`() {
+        val episode = NeteasePodcastProgram(id = 501L, songId = 9001L, name = "The first ferry", radioName = "Night Harbour").toSongItem()
+        val source = resolveCommentSource(episode.copy(customName = "Mine"))
+        assertEquals(
+            CommentSource(
+                CommentPlatform.NETEASE, 9001L, resourceTitle = "The first ferry",
+                neteaseThread = NeteaseCommentThread.PODCAST_EPISODE, podcastName = "Night Harbour"
+            ),
+            source
+        )
+        assertEquals("The first ferry", resolveCommentSource(episode.copy(name = "Mine", originalName = "The first ferry"))?.resourceTitle)
+        assertEquals("from the playback statistics", source, resolveCommentSource(episode.copy(channelId = null, audioId = null)))
+        assertEquals(NeteaseCommentThread.SONG, resolveCommentSource(episode.copy(albumId = 5L))?.neteaseThread)
+    }
+
+    @Test
+    fun `a podcast and a song with the same number do not share comments`() {
+        val podcast = podcastCommentSource(123L)
+        assertEquals(NeteaseCommentThread.PODCAST, podcast.neteaseThread)
+        assertEquals("NETEASE_PODCAST:123", podcast.key)
     }
 }

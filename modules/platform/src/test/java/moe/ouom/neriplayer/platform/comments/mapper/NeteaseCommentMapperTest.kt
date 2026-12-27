@@ -290,6 +290,7 @@ class NeteaseCommentMapperTest {
         assertEquals(CommentError.PERMISSION, neteaseCommentError(403))
         assertEquals(CommentError.PERMISSION, neteaseCommentError(-460))
         assertEquals(CommentError.NOT_FOUND, neteaseCommentError(404))
+        listOf(405, 406, 408, 415, 416).forEach { assertEquals(CommentError.THROTTLED, neteaseCommentError(it)) }
         assertEquals(CommentError.SERVER, neteaseCommentError(500))
         assertEquals(CommentError.SERVER, neteaseCommentError(599))
         assertEquals(CommentError.API, neteaseCommentError(0))

@@ -27,8 +27,8 @@ Proje adı ve simgesi, 星空鉄道とシロの旅 eserindeki Kazamata Neri kara
 </p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Son kararlı sürüm" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=Kararl%C4%B1" /></a>
-  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="İndirme sayısı" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=%C4%B0ndirme" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Son kararlı sürüm" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/stable-tr.svg" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="İndirme sayısı" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/downloads-tr.svg" /></a>
   <img alt="Android 9 ve üzeri" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
   <img alt="iOS 18 ve üzeri, önizleme" src="https://img.shields.io/badge/iOS-18%2B%20%C3%B6nizleme-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram kanalı" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>
@@ -325,11 +325,13 @@ Kurulan dosya aynıdır. Uygulama televizyonda veya Android araç ekranında ça
 <img src="docs/images/readme/tv-en.webp" width="100%" alt="TV arayüzü. Solda büyük kapağın yanında sözlerin kelime kelime aydınlandığı, altında çevirisi olan oynatıcı, duraklatma düğmesi seçili. Sağda üstte çalan şarkıyı, altta kütüphanedeki albümleri gösteren ana sayfa" />
 
 - **Televizyonda kumanda yeter**: uygulama açıldığında oynat düğmesi seçilidir, tek basışla müzik başlar. Seçtiğiniz yer aydınlanır, koltuktan rahatça görünür
-- **Yazmadan giriş yapın**: NetEase Cloud Music ve Bilibili için televizyondaki kodu telefonunuzla okutmanız yeterlidir
+- **Yazmadan giriş yapın**: NetEase Cloud Music ve Bilibili için televizyondaki kodu telefonunuzla okutmanız yeterlidir. Eşitleme için gereken belirteç ve sunucu adresleri de aynı şekilde telefonda yazılabilir
+- **Modlar ve kaynaklar burada da çalışır**: kodu okutun, dosyayı telefonunuzda seçin, televizyon kursun. LX Music kaynak betikleri de olur
 
 <img src="docs/images/readme/car-en.webp" width="100%" alt="Üç farklı biçimde araç ekranı. Yatay ekranda solda oynatıcı, sağda kelime kelime aydınlanan sözler; alttaki çok geniş ekranda sağda kütüphane; dikey ekranda albümler ve altta oynatıcı" />
 
-- **Araçta oynatıcı hep görünür**: listelere bakarken veya sözleri okurken şarkı geçme ve duraklatma düğmeleri kaybolmaz. Düğmeler ve yazılar daha büyüktür, tek dokunuş yeter
+- **Araçta oynatıcı hep görünür**: listelere bakarken veya sözleri okurken şarkı geçme ve duraklatma düğmeleri kaybolmaz. Düğmeler ve yazılar daha büyüktür, tek dokunuş yeter; kurduğunuz kaynaklar burada da çalışır
+- **Yolda sürüş modu**: birkaç büyük düğme ve tek dokunuşla başlayan listeler kalır, isterseniz dinlemek istediğinizi söyleyebilirsiniz
 - **Yatay, dikey ve çok geniş ekranlara uyar**: oynatıcı yatay ekranda solda, dikey ekranda altta durur
 
 Araca başka uygulama kurulup kurulamayacağına üretici karar verir. Uygulama cihazı yanlış tanırsa ayarlardaki Arayüz bölümünden değiştirebilirsiniz.

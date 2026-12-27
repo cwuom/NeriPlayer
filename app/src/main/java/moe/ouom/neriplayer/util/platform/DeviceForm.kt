@@ -127,6 +127,7 @@ internal enum class InterfaceChoice(val storageKey: String, private val forced: 
 internal object DeviceInterface {
     private const val PREFS = "device_interface"
     private const val KEY_CHOICE = "interface"
+    private const val KEY_DRIVING = "driving"
 
     private val choiceState = MutableStateFlow<InterfaceChoice?>(null)
 
@@ -135,10 +136,17 @@ internal object DeviceInterface {
         return choiceState.asStateFlow()
     }
 
+    fun chosen(context: Context): InterfaceChoice = choice(context).value ?: InterfaceChoice.Auto
+
     fun choose(context: Context, choice: InterfaceChoice) {
         prefs(context).edit { putString(KEY_CHOICE, choice.storageKey) }
         choiceState.value = choice
     }
+
+    /** 用户自己打开了车机界面的驾驶模式 */
+    fun drivesByChoice(context: Context): Boolean = prefs(context).getBoolean(KEY_DRIVING, false)
+
+    fun chooseDriving(context: Context, on: Boolean) = prefs(context).edit { putBoolean(KEY_DRIVING, on) }
 
     private fun read(context: Context) = InterfaceChoice.fromStorage(prefs(context).getString(KEY_CHOICE, null))
 
