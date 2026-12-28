@@ -451,7 +451,7 @@ private struct ImportDone: View {
                 router.open(.playlist(id: id, name: name))
             }
             .buttonStyle(.borderedProminent)
-            Button("继续导入") { model.restart() }.buttonStyle(.bordered)
+            Button("再导入一个") { model.restart() }.buttonStyle(.bordered)
         }
         .buttonBorderShape(.capsule)
         .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
