@@ -636,6 +636,8 @@ MP3 与 AAC 编码器会在录音之前加入一小段空白，长度从几百�
 
 失败后本机立即将音量置 0 并暂停。播放中的检查每 200 ms 运行一次。若失败原因为缓冲不足，成员发送 `SYNC`，房主令全员停止并从当前位置重新准备；其他原因则报告 `LAN_LOAD_FAILED`，房间进入暂停，等待用户再次触发播放。二者区别处理的原因在于，缓冲不足通常补足数据即可恢复，而路由变化或时间戳异常可能反复出现。
 
+有一种情形需要再看一次。来电或其他应用抢走音频焦点时，Media3 会在自己的播放线程上先暂停 AudioTrack，原因随后才到达主线程。因此检查可能先看到输出已暂停，却还不知道缘由，主线程繁忙时尤其如此。若输出由播放器自行暂停，检查会先等播放线程与主线程处理完各自已排队的消息（通常几毫秒，最多 1 s），此时原因必已送达，然后再看一次：失去音频焦点属于中断，只停下该成员，房间继续播放；缓冲耗尽则发送 `SYNC`；仍无说明的暂停才判为失败。其余失败不等待，立即上报。
+
 5 ms 的相位检查仅在首帧播出之前有效，首帧呈现之后参考点改为滚动窗口。否则输出时钟与系统时钟之间正常的速率差累积到 5 ms 时，正常播放会被误判为失败；#781 的说明记录了这一修正。测试中有一例令输出时钟慢 100 ppm 并连续播放 80 s，要求不得判为失败。
 
 [`LanPrerollTimestampWindowTest.kt`](../../modules/playback/runtime/src/test/java/moe/ouom/neriplayer/core/player/lan/timing/LanPrerollTimestampWindowTest.kt)、`LanPrerollFramePlanTest.kt`、`LanPrerollMediaAnchorTest.kt` 与 `LanPrerollClockTest.kt` 覆盖上述公式与失败条件。例如时间戳为第 48000 帧对应 1000 ms、截止时刻为 2000 ms 时，首帧必须为 96000；截止时刻为 1000.01 ms 时，首帧必须为 48001。模拟器测试 [`LanPrerollPlaybackInstrumentedTest.kt`](../../modules/playback/runtime/src/androidTest/java/moe/ouom/neriplayer/core/player/lan/LanPrerollPlaybackInstrumentedTest.kt) 在真实的 Media3 管线上确认：截止时刻之前没有写入任何音乐字节，迟到的提交被拒绝，取消之后输出保持静音。上述测试均未检验扬声器的实际出声时刻。
