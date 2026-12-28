@@ -9,6 +9,7 @@ struct CommentsSheet: View {
     @State private var sort = CommentSort.hot
     @State private var feed = CommentFeed()
     @State private var path: [CommentThread] = []
+    @State private var likes = CommentLikes()
 
     var body: some View {
         NavigationStack(path: $path) {
@@ -27,12 +28,16 @@ struct CommentsSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
             .navigationDestination(for: CommentThread.self) { CommentThreadPage(song: song, root: $0.root) }
         }
-        .task(id: sort) {
+        .environment(likes)
+        // 登录以后看得到的多一些，也才有自己点过的赞
+        .task(id: Query(sort: sort, reader: app.commenter(on: song))) {
             let core = app.core, song = song, sort = sort
             await feed.restart { try await core.comments.page(song: song, sort: sort, page: $0, cursor: $1) }
         }
         .presentationDetents([.medium, .large])
     }
+
+    private struct Query: Equatable { let sort: CommentSort; let reader: String }
 
     /// 刚发出去的排在“最新”里
     private func showNewest() {
@@ -50,6 +55,8 @@ private struct CommentThreadPage: View {
     let root: SongComment
     @Environment(AppModel.self) private var app
     @State private var feed = CommentFeed()
+    /// 读这些回复时登录的是谁
+    @State private var reader: String?
 
     var body: some View {
         CommentList(song: song, feed: feed, replyingTo: root, reload: { Task { await feed.again() } }) {
@@ -57,12 +64,19 @@ private struct CommentThreadPage: View {
         }
         .navigationTitle("回复")
         .navigationBarTitleDisplayMode(.inline)
-        .task {
-            guard feed.comments.isEmpty else { return }
+        .task(id: app.commenter(on: song)) {
+            guard feed.comments.isEmpty || reader != app.commenter(on: song) else { return }
+            reader = app.commenter(on: song)
             let core = app.core, song = song, id = root.id
             await feed.restart { try await core.comments.replies(song: song, rootId: id, page: $0, cursor: $1) }
         }
     }
+}
+
+/// 在这里点过的赞，按评论记着：列表里点了，进到回复页顶上那条也是点过的
+@Observable
+private final class CommentLikes {
+    var marks: [String: Bool] = [:]
 }
 
 /// 一页接一页往下读
@@ -72,6 +86,8 @@ private final class CommentFeed {
 
     private(set) var comments: [SongComment] = []
     private(set) var total: Int64 = 0
+    /// 在列表里直接回复了谁几条，平台给的回复数还没算上
+    private(set) var replied: [String: Int] = [:]
     private(set) var hasMore = false
     private(set) var isLoading = true
     private(set) var failure: ErrorKind?
@@ -84,7 +100,7 @@ private final class CommentFeed {
     func restart(_ fetch: @escaping Fetch) async {
         self.fetch = fetch
         turn += 1
-        (comments, page, cursor, hasMore, failure) = ([], 0, nil, false, nil)
+        (comments, replied, page, cursor, hasMore, failure) = ([], [:], 0, nil, false, nil)
         await load()
     }
 
@@ -102,6 +118,8 @@ private final class CommentFeed {
         withAnimation(Motion.gentle) { comments.insert(comment, at: 0) }
         total += 1
     }
+
+    func addReply(to id: String) { withAnimation(Motion.gentle) { replied[id, default: 0] += 1 } }
 
     private func load() async {
         guard let fetch else { return }
@@ -155,7 +173,7 @@ private struct CommentList<Header: View>: View {
         List {
             header.listRowSeparator(.hidden)
             ForEach(feed.comments, id: \.id) { comment in
-                CommentRow(song: song, comment: comment, open: open.map { open in { open(comment) } }, reply: canWrite ? { begin(comment) } : nil)
+                CommentRow(song: song, comment: comment, replies: Int(comment.replyCount) + (feed.replied[comment.id] ?? 0), open: open.map { open in { open(comment) } }, reply: canWrite ? { begin(comment) } : nil)
                     .onAppear { if comment.id == feed.comments.last?.id { Task { await feed.more() } } }
                     .alignmentGuide(.listRowSeparatorLeading) { _ in 52 }
             }
@@ -269,6 +287,7 @@ private struct CommentList<Header: View>: View {
                 let isListed = replyingTo != nil || addressee == nil
                 if isListed, let sent { feed.insert(sent) } else { app.show("已发送") }
                 if isListed, sent == nil { reload() }
+                if !isListed, let addressee { feed.addReply(to: addressee.id) }
                 // 等的时候又写了别的，那是下一条的，不能一起清掉
                 guard drafts[place].trimmed == text else { return }
                 (drafts[place].text, drafts[place].target) = ("", nil)
@@ -306,12 +325,12 @@ final class CommentDrafts {
 private struct CommentRow: View {
     let song: Song
     let comment: SongComment
+    var replies = 0
     var open: (() -> Void)?
     var reply: (() -> Void)?
 
     @Environment(AppModel.self) private var app
-    /// 点赞先变样子，接口失败再退回去
-    @State private var liked: Bool?
+    @Environment(CommentLikes.self) private var marks
     @State private var isLiking = false
 
     var body: some View {
@@ -331,7 +350,7 @@ private struct CommentRow: View {
                 }
                 if !comment.pictures.isEmpty { CommentPictures(pictures: comment.pictures) }
                 actions
-                if let open, comment.replyCount > 0 { thread(open) }
+                if let open, replies > 0 { thread(open) }
             }
         }
         .padding(.vertical, 6)
@@ -344,7 +363,7 @@ private struct CommentRow: View {
     }
 
     private var actions: some View {
-        let isLiked = liked ?? comment.isLiked
+        let isLiked = marks.marks[comment.id] ?? comment.isLiked
         let likes = comment.likes + (isLiked == comment.isLiked ? 0 : isLiked ? 1 : -1)
         let rights = app.commentRights(for: song), canLike = rights.canLike && !rights.needsSignIn
         return HStack(spacing: 6) {
@@ -357,12 +376,13 @@ private struct CommentRow: View {
             }
             Button {
                 let wanted = !isLiked
-                liked = wanted
+                // 先变样子，接口失败再退回去
+                marks.marks[comment.id] = wanted
                 isLiking = true
                 Task {
                     defer { isLiking = false }
                     do { try await app.core.comments.setLiked(song: song, commentId: comment.id, liked: wanted) } catch {
-                        liked = !wanted
+                        marks.marks[comment.id] = !wanted
                         app.report(error)
                     }
                 }
@@ -389,7 +409,7 @@ private struct CommentRow: View {
                 ForEach(comment.previews.prefix(2), id: \.id) { item in
                     Text("\(Text(item.userName).foregroundStyle(.secondary))：\(item.text)").lineLimit(2)
                 }
-                Text("\(comment.replyCount) 条回复").foregroundStyle(.tint)
+                Text("\(replies) 条回复").foregroundStyle(.tint)
             }
             .font(.footnote)
             .padding(10)

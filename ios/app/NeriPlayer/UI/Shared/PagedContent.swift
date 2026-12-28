@@ -120,6 +120,11 @@ struct PagedContent: View {
                 ProgressView().padding(.top, 140).frame(maxWidth: .infinity)
             case .failed(let kind):
                 FailureView(kind: kind) { attempt += 1 }.padding(.top, 80)
+            // 前几页可能全被来源过滤掉了，后面还有就接着找
+            case .ready(let value) where value.isEmpty && (value.isLoadingMore || value.goesOn):
+                ProgressView().padding(.top, 140).frame(maxWidth: .infinity)
+            case .ready(let value) where value.isEmpty && value.hasFailed:
+                FailureView(kind: value.failure ?? .unknown) { loadMore() }.padding(.top, 80)
             case .ready(let value) where value.isEmpty:
                 ContentUnavailableView(emptyText, systemImage: "music.note.list").padding(.top, 80)
             case .ready(let value):
@@ -156,7 +161,9 @@ struct PagedContent: View {
             let first = try await load(0, nil)
             guard !Task.isCancelled else { return }
             loaded = id
-            withAnimation(Motion.gentle) { results = .ready(PagedResults(first)) }
+            let fresh = PagedResults(first)
+            withAnimation(Motion.gentle) { results = .ready(fresh) }
+            if fresh.goesOn { loadMore() }
         } catch { if !Task.isCancelled, !error.isCancellation { results = .failed(error.kind) } }
     }
 
@@ -174,6 +181,7 @@ struct PagedContent: View {
             case .failure(let error): value.fail(error.kind)
             }
             results = .ready(value)
+            if value.goesOn { loadMore() }
         }
     }
 }
