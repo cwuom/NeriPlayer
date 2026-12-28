@@ -780,8 +780,10 @@ class SyncBackendTransportTest {
                 }
                 path.endsWith("/git/ref/heads/main") -> response(request, 200, headBody.toByteArray())
                 path.endsWith("/branches/main") -> {
-                    val head = JSONObject(headBody).getJSONObject("object").getString("sha")
-                    response(request, 200, """{"name":"main","commit":{"sha":"$head","commit":{"tree":{"sha":"${"5".repeat(40)}"}}}}""".toByteArray())
+                    val head = JSONObject(headBody).optJSONObject("object")?.getString("sha")
+                    val branch = """{"name":"main","commit":{"sha":"$head","commit":{"tree":{"sha":"${"5".repeat(40)}"}}}}"""
+                    // 没有提交号就照样回一份残缺的分支信息，不能让夹具自己先出错
+                    response(request, 200, (if (head == null) headBody else branch).toByteArray())
                 }
                 path.contains("/git/commits/") -> response(request, 200, """{"tree":{"sha":"${"5".repeat(40)}"}}""".toByteArray())
                 path.endsWith("/git/trees/${"5".repeat(40)}") && request.method == "GET" -> {

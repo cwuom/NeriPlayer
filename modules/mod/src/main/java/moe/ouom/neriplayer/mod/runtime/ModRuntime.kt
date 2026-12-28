@@ -258,7 +258,14 @@ internal class ModRuntime(
         return session
     }
 
-    private suspend fun connected(): Sandbox = sandbox ?: connector.connect(::onSandboxDied).also { sandbox = it }
+    private suspend fun connected(): Sandbox {
+        sandbox?.let { return it }
+        var opened: Sandbox? = null
+        return connector.connect { running -> onSandboxDied(running) { opened } }.also {
+            opened = it
+            sandbox = it
+        }
+    }
 
     private fun watchIdle() {
         if (reaper?.isActive != true) reaper = scope.launch { reapIdleSessions() }
@@ -307,17 +314,22 @@ internal class ModRuntime(
         sandbox = null
     }
 
-    private fun onSandboxDied(running: Set<String>) {
+    /** [died] 是没了的那一个，要拿到锁以后再看：连上的那一刻就断开时，它还没有记下来 */
+    private fun onSandboxDied(running: Set<String>, died: () -> Sandbox?) {
         scope.launch {
             lifecycle.withLock {
+                // 等锁的时候它可能已经没人用、换成新的了，新的进程和里面的会话都和这次无关
+                if (died() !== sandbox) return@withLock
                 // 只记正在执行代码的，闲着的和在等应用回话的不会让它出事。几个同时在运行时说不清是谁，这次就都不记
                 val culprit = running.singleOrNull()?.takeIf(sessions::containsKey)
-                sessions.values.forEach { it.close(ModStoppedException("mod sandbox died")) }
+                val ended = ArrayList(sessions.values)
                 sessions.clear()
                 sandbox?.close()
                 sandbox = null
-                // 收拾完再说：知道以后马上又调用它的，用的就已经是新的进程
+                // 摘干净再说：知道以后马上又调用它的，用的就已经是新的进程
                 culprit?.let { events.onFault(it, ScriptFailure.Crashed, "the script process crashed while this mod was running") }
+                // 最后才告诉正在等的人，他们一收到就会接着叫：不能又碰到已经关掉的，也不能抢在停用之前把它再启动起来
+                ended.forEach { it.close(ModStoppedException("mod sandbox died")) }
             }
         }
     }

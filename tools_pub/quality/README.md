@@ -17,7 +17,7 @@
 | `verifyFunctionLength` | 新增 Kotlin 函数不得超过行数上限，基线中的超长函数只能变短 |
 | `verifyDomainDependencyBudget` | 字节码依赖白名单中没有理由的条目只减不增 |
 | `verifyTestReflectionBudget` | 各模块测试里按名字查找非公开成员的次数只减不增 |
-| `verifyMaintainabilityScore` | 可维护性评分（0–100）不得低于已收紧的下限，见 [可维护性评分](../../docs/architecture/maintainability.md) |
+| `verifyMaintainabilityScore` | 可维护性评分的六个维度（0–100）都不得低于各自已收紧的下限，见 [可维护性评分](../../docs/architecture/maintainability.md) |
 | `mutationTest` | 逐处改动正式代码，列出单元测试没有发现的改动，每周运行一次，见 [变异测试](#变异测试) |
 | [NeriGuard](https://github.com/cwuom/NeriGuard) `check` | 找出让检查变绿、代码却没有变好的改动，见 [防止走捷径](#防止走捷径) |
 | NeriGuard `verify` | 新旧代码和测试交叉运行，证明修复有测试守着、重构没有改变行为 |
@@ -299,9 +299,10 @@ python3 -B -m unittest discover -s tools_pub/quality -p 'test_*.py'
 - `god_objects.py --tighten`：`config/quality/god-objects.json` 登记的上帝对象（`PlayerManager`、下载管理器、本地媒体与歌单单例等，`object` 和 `class` 都可登记）变小后降低预算，不会放宽。指标：对象体和主构造函数里的 `var` 数、非私有可变容器（`MutableStateFlow`、`ConcurrentHashMap` 等）数、以它为接收者的扩展函数/属性所在文件数与个数、文件行数
 - `reflection_budget.py --tighten`：测试里的反射减少后降低 `config/quality/test-reflection-budget.json` 的模块预算，降到 0 的模块从配置中删除，不会放宽。统计 `src/test`、`src/androidTest`、`src/testFixtures` 下 Kotlin/Java 代码中的 `getDeclaredField`/`getDeclaredMethod`/`getDeclaredConstructor`（含复数形式）与 `declaredFields`、`declaredMemberProperties` 等调用，注释和字符串内容不计，Kotlin 字符串模板 `${...}` 里的代码照常计入；未登记的模块预算为 0。被测类需要在测试中替换状态时，给它加 `@VisibleForTesting` 钩子（例如全局宿主的 `replaceForTest`），不要放宽预算
 - `maintainability_score.py` 还会拒绝顶层重导出：`val x get() = 对象.成员`、`val x = 对象.成员` 或无参 `fun x() = 对象.成员` 只是把注册对象的成员换个名字暴露出去，等于服务定位器，报错给出文件和行号
-- `maintainability_score.py --tighten`：评分上升后把 `config/quality/maintainability.json` 的 `floor` 提到当前分数，不会降低。分数比下限低出 `tolerance`（0.2 分）以上才失败，功能开发带来的小幅波动不会阻塞；重构 PR 合入前应收紧一次
+- `maintainability_score.py --tighten`：某个维度的分数上升后，把它在 `config/quality/maintainability.json` 里的 `floor` 提到当前分数，不会降低；检查没通过时一个都不改。某个维度比下限低出 `tolerance`（0.5 分）以上才失败，功能开发带来的小幅波动不会阻塞；重构 PR 合入前应收紧一次
+- `maintainability_score.py --worst 20`：列出每类问题最严重的 20 处（文件、行号、函数名），决定先改哪里时用
 - `module_graph.py --write`：重新生成模块依赖图
 
-CI 通过 `.github/scripts/quality_ratchets.py` 运行这六个 ratchet。推送到 master 时必须全部通过；PR 上若某个 ratchet 失败，会在基线提交上重跑，只有 PR 新增或加重的违规才会失败，基线已有的相同违规只给出警告，需另行修复基线。两侧的可维护性评分都比下限低出容差以上（评分门禁本身失败）时，会用 PR 的质量工具和 `maintainability.json` 给基线重新打分，PR 的分数更低也算加重；分数仍在容差之内时不比较。
+CI 通过 `.github/scripts/quality_ratchets.py` 运行这六个 ratchet。推送到 master 时必须全部通过；PR 上若某个 ratchet 失败，会在基线提交上重跑，只有 PR 新增或加重的违规才会失败，基线已有的相同违规只给出警告，需另行修复基线。可维护性评分的某个维度在两侧都比下限低出容差以上时，会用 PR 的质量工具和 `maintainability.json` 给基线重新打分，PR 在这个维度上更低也算加重；仍在容差之内的维度不比较。各维度和各模块的分数会写到运行摘要页。
 
 域依赖测试用 `javac --release 17` 编译隔离夹具，再运行真实 `jdeps` 和 `javap`，验证非法类依赖、桥接成员、嵌套类与新增文件会被拒绝。它们验证门禁工具，不替代业务测试。
