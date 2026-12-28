@@ -121,9 +121,11 @@ nonisolated enum AudioTags {
             }
         case .mp3:
             guard head.starts(with: Data("ID3".utf8)), head[3] >= 3, head[5] & 0xc0 == 0 else { break }
-            for frame in allID3Frames(try read(file, 10, synchsafe(head[6..<10])), version: head[3]) ?? [] where frame.name == "TXXX" {
-                guard let (name, value, encoding) = titledText(frame.body) else { continue }
-                add(name, value, encoding)
+            for frame in allID3Frames(try read(file, 10, synchsafe(head[6..<10])), version: head[3]) ?? [] {
+                // 歌词那一项在编码后面多三个字母的语言，翻译靠名字和原文分开
+                let isLyrics = frame.name == "USLT"
+                guard isLyrics || frame.name == "TXXX", let (name, value, encoding) = titledText(isLyrics ? frame.body.prefix(1) + frame.body.dropFirst(4) : frame.body) else { continue }
+                add(isLyrics ? "LYRICS:\(name)" : name, value, encoding)
             }
         case .mp4:
             for item in try movie(file)?.items ?? [] where item.type == "----" {
