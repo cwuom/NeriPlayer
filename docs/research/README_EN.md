@@ -59,7 +59,7 @@ Commit or merge dates in UTC+8.
 | 2026-12-22 | Ultra model `nvs-p-v5` published, with fewer weakened and fluttering sustained notes ([`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)) |
 | 2026-12-22 | Training, evaluation, export and runtime code of vocal separation published ([neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation), GPL-3.0); version 5.0.0 archived on Zenodo, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) |
 | 2026-12-27 | Checks for weakened tests and unproven fixes merged ([#1224](https://github.com/cwuom/NeriPlayer/pull/1224), [#1227](https://github.com/cwuom/NeriPlayer/pull/1227)) |
-| 2026-12-28 | Their general part published as [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0, GPL-3.0 |
+| 2026-12-28 | Their general part published as [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0, GPL-3.0; the CI of this repository changed to it ([#1280](https://github.com/cwuom/NeriPlayer/pull/1280)) |
 
 ## Authors and contributions
 

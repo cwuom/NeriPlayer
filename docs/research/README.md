@@ -59,7 +59,7 @@
 | 2026-12-22 | 极致模型 `nvs-p-v5` 公开，压低和发颤的乐器长音减少（[`vocal-separation-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4)） |
 | 2026-12-22 | 人声分离的训练、评测、导出和运行库代码公开（[neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)，GPL-3.0），版本 5.0.0 存档于 Zenodo，[doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) |
 | 2026-12-27 | 检查测试是否变弱、修复是否有证据的门禁合并（[#1224](https://github.com/cwuom/NeriPlayer/pull/1224)、[#1227](https://github.com/cwuom/NeriPlayer/pull/1227)） |
-| 2026-12-28 | 其中通用的部分独立为 [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0，GPL-3.0 |
+| 2026-12-28 | 其中通用的部分独立为 [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0，GPL-3.0；本仓库的 CI 改用它（[#1280](https://github.com/cwuom/NeriPlayer/pull/1280)） |
 
 ## 作者与贡献
 

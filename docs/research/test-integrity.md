@@ -9,7 +9,7 @@
 | 文档版本 | 1.0，2026-12-28 |
 | 对应代码 | 本仓库 master `55b2f804c`；NeriGuard 1.0.0 |
 | 首次实现 | 2026-12-27，[#1224](https://github.com/cwuom/NeriPlayer/pull/1224)（文本检查）、[#1227](https://github.com/cwuom/NeriPlayer/pull/1227)（交叉运行）；更早的门禁见第 7 节 |
-| 主要代码 | [`tools_pub/quality/change_guard.py`](../../tools_pub/quality/change_guard.py)、[`behavior_evidence.py`](../../tools_pub/quality/behavior_evidence.py)；通用版本在 [NeriGuard](https://github.com/cwuom/NeriGuard)。第 3、4 节写的是 NeriGuard 1.0.0 的行为，本仓库的脚本比它少什么见第 4.6 节 |
+| 主要代码 | [NeriGuard](https://github.com/cwuom/NeriGuard)，本仓库的设置在 [`neriguard.toml`](../../neriguard.toml)；它判断不了的五种限制由 [`tools_pub/quality/project_guard.py`](../../tools_pub/quality/project_guard.py) 检查。原来的脚本 `change_guard.py` 和 `behavior_evidence.py` 可以在提交 `55b2f804c` 里看到，与 NeriGuard 的差别见第 4.6 节 |
 | 作者 | cwuom |
 
 ## 摘要
@@ -219,13 +219,13 @@ def total(prices, discount):
 
 替换用 `git restore` 从另一个版本取出文件，结束时（包括出错或被中断时）恢复原状。工作区有未提交的改动会被覆盖时拒绝开始。运行期间如果这次改动涉及的文件被别的程序改了，就作废这次的结论，因为不知道测试看到的是哪个版本；恢复时要覆盖它的话，先把那份内容另存。
 
-在 NeriPlayer 的 CI 里，只运行这次改动涉及的模块和测试类，并只读地使用平时构建留下的缓存。44 次运行里有 23 次在两分钟内结束，这里把它们算作没有可比较的内容（记录里没有直接写）；其余 21 次的中位数是 5.4 分钟。
+在 NeriPlayer 的 CI 里，只运行这次改动涉及的模块和测试类，并只读地使用平时构建留下的缓存。耗时只有换成 NeriGuard 之前、用原来的脚本时的记录：44 次运行里有 23 次在两分钟内结束，这里把它们算作没有可比较的内容（记录里没有直接写）；其余 21 次的中位数是 5.4 分钟。
 
-### 4.6 本仓库的脚本与 NeriGuard 的差别
+### 4.6 本仓库从自己的脚本换到 NeriGuard
 
-NeriGuard 是从本仓库的脚本里抽出来的，抽取时补了一些判断。本仓库的 CI 目前仍用自己的脚本，两者有这些差别：
+NeriGuard 是从本仓库的脚本里抽出来的，抽取时补了一些判断。本仓库的 CI 原来用自己的脚本，[#1280](https://github.com/cwuom/NeriPlayer/pull/1280) 换成了 NeriGuard 1.0.0，版本固定到一个提交。第 6.1 至 6.3 节的结果来自 NeriGuard，第 6.4 节的 CI 耗时来自原来的脚本。两者有这些差别：
 
-| | 本仓库 `behavior_evidence.py`（`55b2f804c`） | NeriGuard 1.0.0 |
+| | 原来的 `behavior_evidence.py`（`55b2f804c`） | NeriGuard 1.0.0 |
 |---|---|---|
 | 失败后在本来该通过的地方再跑一次 | 没有，在旧代码上失败就算证据 | 有 |
 | 被跳过的测试 | 忽略，其余全部通过时仍可能说“修复没有证据” | 记为无法证明 |
@@ -233,7 +233,7 @@ NeriGuard 是从本仓库的脚本里抽出来的，抽取时补了一些判断�
 | 运行期间文件被别的程序改动 | 直接恢复成提交里的内容，不备份 | 作废结论，要覆盖时先另存 |
 | 编译不过、没有结果、依赖改动 | 都处理 | 都处理，规则更细 |
 
-因此在工作站上运行本仓库的脚本时，要用一个单独的工作区，运行期间不要编辑其中的文件。
+有五种限制 NeriGuard 判断不了，仍由本仓库的 `project_guard.py` 检查。CRAP 的检查范围、依赖规则、上帝对象的预算和变异测试的范围要对照本项目的源码；函数长度的豁免名单要按函数比较，只改说明文字不算放宽。旧门禁的测试里有一张用例表，把它放到新门禁上跑：151 种捷径全部拦下，84 种正常改动全部放行。
 
 ## 5. 验证设置
 
@@ -359,7 +359,7 @@ NeriGuard 是从本仓库的脚本里抽出来的，抽取时补了一些判断�
 | 文本检查 | 67 | 0.2 分钟 | 0.2 分钟 | 2.8 分钟 |
 | 交叉运行 | 44 | 0.4 分钟 | 7.1 分钟 | 9.5 分钟 |
 
-第 6.2、6.3 节的实验没有现成的构建缓存，每个 PR 的中位数是 4.3 分钟，最长 14 分钟。上表来自本仓库 2026-12-27 和 28 日的 CI 记录。在 27 次一直跑到最后一个作业、没有失败的运行中，交叉运行占机器时间的 0.8%；这些运行的中位数是 333 机器分钟，主要花在模拟器上。CI 本来只要五分钟的项目，加上这一步时间可能翻倍。
+第 6.2、6.3 节的实验没有现成的构建缓存，每个 PR 的中位数是 4.3 分钟，最长 14 分钟。上表来自本仓库 2026-12-27 和 28 日的 CI 记录，那时用的还是原来的脚本。在 27 次一直跑到最后一个作业、没有失败的运行中，交叉运行占机器时间的 0.8%；这些运行的中位数是 333 机器分钟，主要花在模拟器上。CI 本来只要五分钟的项目，加上这一步时间可能翻倍。
 
 ## 7. 规则是怎么来的
 
@@ -420,7 +420,7 @@ python3 study/replay.py ../NeriPlayer ../replay.jsonl --jobs 8
 | 2026-09-28 | 文件行数和复杂度的上限 |
 | 2026-12-03 | 只减不增的预算（[#839](https://github.com/cwuom/NeriPlayer/pull/839) 补上五个绕过它的写法） |
 | 2026-12-27 | 变异测试；文本检查（[#1224](https://github.com/cwuom/NeriPlayer/pull/1224)）与交叉运行（[#1227](https://github.com/cwuom/NeriPlayer/pull/1227)）；文章《防止 AI 制造技术债》 |
-| 2026-12-28 | 通用部分独立为 [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0 |
+| 2026-12-28 | 通用部分独立为 [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0；本仓库的 CI 改用它（[#1280](https://github.com/cwuom/NeriPlayer/pull/1280)） |
 
 ## 参考文献
 

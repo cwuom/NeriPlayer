@@ -9,7 +9,7 @@
 | Document version | 1.0, 2026-12-28 |
 | Code | master `55b2f804c` of this repository; NeriGuard 1.0.0 |
 | First implemented | 2026-12-27, [#1224](https://github.com/cwuom/NeriPlayer/pull/1224) (text check), [#1227](https://github.com/cwuom/NeriPlayer/pull/1227) (crosswise runs); see Section 7 for the earlier gates |
-| Main code | [`tools_pub/quality/change_guard.py`](../../tools_pub/quality/change_guard.py), [`behavior_evidence.py`](../../tools_pub/quality/behavior_evidence.py); the general version is in [NeriGuard](https://github.com/cwuom/NeriGuard). Sections 3 and 4 describe NeriGuard 1.0.0; Section 4.6 says what the scripts of this repository do not do |
+| Main code | [NeriGuard](https://github.com/cwuom/NeriGuard), with the settings of this repository in [`neriguard.toml`](../../neriguard.toml); [`tools_pub/quality/project_guard.py`](../../tools_pub/quality/project_guard.py) checks five limits that NeriGuard cannot judge. The earlier scripts, `change_guard.py` and `behavior_evidence.py`, can be read in commit `55b2f804c`; Section 4.6 compares them with NeriGuard |
 | Author | cwuom |
 
 ## Abstract
@@ -219,13 +219,13 @@ The weakness is obvious: whoever writes the title chooses the rule, and a fix ca
 
 Files are taken from the other version with `git restore`, and the original state is put back at the end, also after an error or an interrupt. The run refuses to start when it would overwrite work that is not committed. If another program edits a file of the change during the run, the conclusion is withdrawn, because nobody knows which version the tests saw; when that file has to be overwritten to restore it, its content is saved elsewhere first.
 
-In the CI of NeriPlayer only the modules and test classes of the change run, with read-only use of the cache that the usual build leaves behind. 23 of 44 runs ended within two minutes, which is taken here as "nothing to compare" (the records do not say it); the other 21 took 5.4 minutes in the median.
+In the CI of NeriPlayer only the modules and test classes of the change run, with read-only use of the cache that the usual build leaves behind. Times are only known for the earlier scripts, before the change to NeriGuard: 23 of 44 runs ended within two minutes, which is taken here as "nothing to compare" (the records do not say it); the other 21 took 5.4 minutes in the median.
 
-### 4.6 The scripts of this repository and NeriGuard
+### 4.6 From the scripts of this repository to NeriGuard
 
-NeriGuard was taken out of the scripts of this repository, and some judgments were added on the way. The CI of this repository still uses its own scripts. The differences:
+NeriGuard was taken out of the scripts of this repository, and some judgments were added on the way. The CI of this repository first used its own scripts; [#1280](https://github.com/cwuom/NeriPlayer/pull/1280) replaced them with NeriGuard 1.0.0, pinned to one commit. The results in Sections 6.1 to 6.3 come from NeriGuard, the CI times in Section 6.4 from the earlier scripts. The differences:
 
-| | `behavior_evidence.py` here (`55b2f804c`) | NeriGuard 1.0.0 |
+| | The earlier `behavior_evidence.py` (`55b2f804c`) | NeriGuard 1.0.0 |
 |---|---|---|
 | A failure is repeated where the test should pass | no, a failure on the old code is evidence | yes |
 | Skipped tests | ignored; when all others pass, it may still say that the fix has no evidence | not provable |
@@ -233,7 +233,7 @@ NeriGuard was taken out of the scripts of this repository, and some judgments we
 | Another program edits a file during the run | the committed content is put back, without a copy | the conclusion is withdrawn, and a copy is kept before anything is overwritten |
 | Code that does not compile, tests without a result, changed dependencies | handled | handled, with finer rules |
 
-So on a workstation, run the scripts of this repository in a worktree of its own and do not edit files there meanwhile.
+NeriGuard cannot judge five limits, so `project_guard.py` of this repository still checks them. The scope of the CRAP score, the dependency rules, the budgets of the god objects and the scope of mutation testing have to be compared with the sources of this project. The list of functions that are exempt from the length limit has to be compared function by function, because a new wording of a reason relaxes nothing. The tests of the old gate contain a table of cases, which was run on the new gate: all 151 shortcuts were stopped, and all 84 honest changes passed.
 
 ## 5. How it was validated
 
@@ -359,7 +359,7 @@ So the experiment asked the right question and found nothing bad in this sample.
 | Text check | 67 | 0.2 min | 0.2 min | 2.8 min |
 | Crosswise runs | 44 | 0.4 min | 7.1 min | 9.5 min |
 
-The experiments of Sections 6.2 and 6.3 had no build cache to start from; a pull request took 4.3 minutes in the median and 14 at most. The table is from the CI records of this repository, 2026-12-27 and 28. In the 27 runs that went through to the last job without a failure, the crosswise job took 0.8% of the machine time; the median of these runs is 333 machine minutes, mostly for emulators. In a project whose CI takes five minutes, this step could double the time.
+The experiments of Sections 6.2 and 6.3 had no build cache to start from; a pull request took 4.3 minutes in the median and 14 at most. The table is from the CI records of this repository, 2026-12-27 and 28, when the earlier scripts were still in use. In the 27 runs that went through to the last job without a failure, the crosswise job took 0.8% of the machine time; the median of these runs is 333 machine minutes, mostly for emulators. In a project whose CI takes five minutes, this step could double the time.
 
 ## 7. Where the rules come from
 
@@ -420,7 +420,7 @@ python3 study/replay.py ../NeriPlayer ../replay.jsonl --jobs 8
 | 2026-09-28 | Limits on lines per file and on complexity |
 | 2026-12-03 | Budgets that may only shrink ([#839](https://github.com/cwuom/NeriPlayer/pull/839) closed five ways around them) |
 | 2026-12-27 | Mutation tests; text check ([#1224](https://github.com/cwuom/NeriPlayer/pull/1224)) and crosswise runs ([#1227](https://github.com/cwuom/NeriPlayer/pull/1227)); the article on technical debt |
-| 2026-12-28 | The general part becomes [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0 |
+| 2026-12-28 | The general part becomes [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0; the CI of this repository changes to it ([#1280](https://github.com/cwuom/NeriPlayer/pull/1280)) |
 
 ## References
 
