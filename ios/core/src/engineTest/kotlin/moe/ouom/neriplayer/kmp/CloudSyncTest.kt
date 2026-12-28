@@ -243,6 +243,34 @@ class CloudSyncTest {
         phone.close()
     }
 
+    /** 登录失效以后断开，再从备份里恢复一个能用的，不用重启应用也要接着自动同步 */
+    @Test
+    fun aRestoredConnectionIsTriedAgain() = runTest {
+        val phone = Phone("手机")
+        val calls = mutableListOf<SyncTarget>()
+        var isExpired = true
+        val sync = phone.automatic(this) { target ->
+            calls += target
+            if (target == SyncTarget.GITHUB && isExpired) Result.failure(SyncFailure(SyncProblem.SIGN_IN_FAILED, "expired")) else Result.success(SyncResult(true, "ok"))
+        }
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        isExpired = false
+        for (disconnects in listOf(true, false)) {
+            if (disconnects) sync.disconnect(SyncTarget.GITHUB)
+            sync.restoreTargets(SavedTargets(github = listOf("owner", "repo", "new")))
+            calls.clear()
+            phone.library.createPlaylist("又改了")
+            sync.syncEdits()
+            assertTrue(SyncTarget.GITHUB in calls, "断开过：$disconnects")
+            isExpired = true
+            phone.library.createPlaylist("失效了")
+            sync.syncEdits()
+            isExpired = false
+        }
+        phone.close()
+    }
+
     /** 自己点的同步要一直做到两边一样，自动的那种可以留到下一次 */
     @Test
     fun onlySyncsTheUserAskedForAreMarkedAsRequested() = runTest {
