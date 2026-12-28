@@ -3,7 +3,6 @@
     <string name="download_title">Downloads</string>
     <string name="download_manager">Gerenciador de downloads</string>
     <string name="download_to_local">Baixar</string>
-    <string name="download_selected_videos">Baixar selecionados</string>
     <string name="download_progress">Progresso do download</string>
     <string name="download_failed">Falha no download</string>
     <string name="download_failed_tasks_summary">Estes downloads pararam. Toque no botão ao lado da música para repetir.</string>

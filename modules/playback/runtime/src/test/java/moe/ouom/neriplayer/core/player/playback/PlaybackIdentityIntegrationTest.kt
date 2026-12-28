@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.playback
 
+import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressPort
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsTracker
@@ -12,6 +13,30 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class PlaybackIdentityIntegrationTest {
+    @Test
+    fun `ready duration updates the display without writing an earlier duplicate when selection is known`() {
+        val selected = remoteSong()
+        val earlier = selected.copy(durationMs = 0L)
+        val store = PlayerManager.queueStore
+        val before = store.sessionSnapshot()
+        var saves = 0
+        val port = object : PlaybackProgressPort by PlayerManagerPlaybackProgressPort {
+            override fun currentSong() = selected
+            override fun playerDurationMs() = 61_000L
+            override fun scheduleImmediateStatePersist() { saves++ }
+        }
+        val owner = PlaybackProgressOwner(port, AppQueueSongIdentity::sameIdentity) { 0L }
+        try {
+            store.publish(listOf(earlier, selected), 1)
+            repeat(3) { owner.maybeBackfillCurrentSongDurationFromPlayer() }
+            assertEquals(61_000L, owner.duration.value)
+            assertEquals(0, saves)
+            assertEquals(listOf(earlier, selected), store.snapshot().playlist)
+        } finally {
+            store.restoreSession(before.queue, before.shuffleEnabled, before.shuffleRestore)
+        }
+    }
+
     @Test
     fun `app identity preserves listened time when a downloaded copy replaces the remote song`() {
         val remote = remoteSong()

@@ -40,4 +40,30 @@ class VideoTitleTextTest {
         assertFalse("千千阕歌".almost("千千阙歌再见"))
         assertFalse("千山万水".almost("千千阙歌"))
     }
+
+    @Test
+    fun `eleven characters can still be a name`() {
+        assertFalse("一二三四五六七八九十甲".looksLikeLyric())
+        assertTrue("一二三四五六七八九十甲乙".looksLikeLyric())
+    }
+
+    @Test
+    fun `a leading number without a dot may be the name`() {
+        assertEquals("01", uncertainNumber("01 - 女王蜂"))
+        assertEquals("01", uncertainNumber("０１ 女王蜂"))
+        assertEquals(null, uncertainNumber("女王蜂"))
+        assertEquals(null, uncertainNumber("01. 女王蜂"))
+    }
+
+    @Test
+    fun `a name stands alone at either end and where the writing changes`() {
+        assertTrue("晴天".standsAlone("晴天"))
+        assertTrue("晴天Live".standsAlone("晴天"))
+        assertTrue("MV晴天".standsAlone("晴天"))
+        assertTrue("周杰伦 晴天".standsAlone("晴天"))
+        assertFalse("大晴天".standsAlone("晴天"))
+        assertFalse("晴天霹雳".standsAlone("晴天"))
+        assertFalse("one more character is enough", "晴天霹".standsAlone("晴天"))
+        assertFalse("晴天".standsAlone(" "))
+    }
 }

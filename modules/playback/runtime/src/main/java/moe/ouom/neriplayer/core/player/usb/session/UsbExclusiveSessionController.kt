@@ -5,14 +5,12 @@ import android.hardware.usb.UsbDevice
 import android.os.SystemClock
 import java.nio.ByteBuffer
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicReference
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import moe.ouom.neriplayer.core.player.debug.UsbExclusiveDiagnostics
-import moe.ouom.neriplayer.core.player.policy.usb.UsbExclusiveRuntimeReportSamplingPolicy
 import moe.ouom.neriplayer.core.player.policy.usb.isNativeCloseInFlightUsbExclusiveOpenGate
 import moe.ouom.neriplayer.core.player.policy.usb.usbExclusiveTransferWindowDurationMs
 import moe.ouom.neriplayer.core.player.usb.PlayerManagerUsbExclusiveHostPort
@@ -26,8 +24,6 @@ import moe.ouom.neriplayer.core.player.usb.transport.UsbExclusiveNativeBridge
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveNativeState
 import moe.ouom.neriplayer.data.model.playback.usb.UsbExclusiveRecoveryActionAckStatus
 import moe.ouom.neriplayer.core.player.usb.transport.booleanField
-import moe.ouom.neriplayer.core.player.usb.transport.isBenignBackpressure
-import moe.ouom.neriplayer.core.player.usb.transport.usbRuntimeMetrics
 import moe.ouom.neriplayer.data.model.settings.usb.normalizeUsbExclusiveBackgroundBufferMs
 import moe.ouom.neriplayer.data.model.settings.usb.normalizeUsbExclusiveForegroundBufferMs
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -55,22 +51,7 @@ object UsbExclusiveSessionController {
     private var pendingPlayerPcmStopReason: String? = null
     @Volatile
     private var pendingPlayerPcmStopShouldBlockOpen = true
-    @Volatile
-    private var lastPlayerPcmWriteIssueLogAtMs = 0L
-    @Volatile
-    private var lastPlayerPcmBackpressureLogAtMs = 0L
-    @Volatile
-    private var lastPlayerPcmStateEmitAtMs = 0L
-    @Volatile
-    private var lastPlayerPcmRuntimeReportSampleAtMs = 0L
-    private val latestPlayerPcmRuntime = AtomicReference(PlayerPcmRuntimeCache())
-    private const val PCM_STATE_EMIT_INTERVAL_MS = 500L
-    private const val PCM_RUNTIME_REPORT_SAMPLE_INTERVAL_MS = 2_000L
-
-    private data class PlayerPcmRuntimeCache(
-        val handle: Long = 0L,
-        val report: String = "idle"
-    )
+    private val playerPcmReports = PlayerPcmReports(SystemClock::elapsedRealtime)
 
     private val _state = MutableStateFlow(
         UsbExclusiveNativeState(
@@ -78,6 +59,9 @@ object UsbExclusiveSessionController {
         )
     )
     val state: StateFlow<UsbExclusiveNativeState> = _state.asStateFlow()
+    private val playerPcmTransfer = PlayerPcmTransfer(
+        _state, ioGate, playerPcmReports, BridgePlayerPcmNative, SystemClock::elapsedRealtime
+    )
 
     fun nativeCloseInFlightCount(): Int = resources.nativeCloseInFlightCount
 
@@ -265,9 +249,9 @@ object UsbExclusiveSessionController {
                 }
             }
             if (current.source == "player_pcm" && current.handle != 0L) {
-                rememberPlayerPcmRuntimeReport(current.handle, runtimeReport)
+                playerPcmReports.remember(current.handle, runtimeReport)
             } else {
-                clearPlayerPcmRuntimeReport()
+                playerPcmReports.clear()
             }
             val lastError = if (current.handle != 0L) {
                 current.lastError
@@ -649,7 +633,7 @@ object UsbExclusiveSessionController {
             inputEncoding = request.inputEncoding,
             appInForeground = host.appInForeground
         ) ?: return 0L
-        rememberPlayerPcmRuntimeReport(current.handle, report)
+        playerPcmReports.remember(current.handle, report)
         _state.value = current.withReusedOutput(
             request.inputFormat,
             request.preferredOutput,
@@ -888,7 +872,7 @@ object UsbExclusiveSessionController {
         focusMute.reapply(handle)
         openGate.markOpened()
         val report = UsbExclusiveNativeBridge.runtimeReport(handle)
-        rememberPlayerPcmRuntimeReport(handle, report)
+        playerPcmReports.remember(handle, report)
         _state.value = openedPlayerPcmState(
             handle,
             openedDevice.displayName,
@@ -1039,7 +1023,7 @@ object UsbExclusiveSessionController {
             appInForeground
         )
         val report = UsbExclusiveNativeBridge.runtimeReport(current.handle)
-        rememberPlayerPcmRuntimeReport(current.handle, report)
+        playerPcmReports.remember(current.handle, report)
         if (!configured) return rejectPlayerBufferDuration(current, durationMs, report)
         _state.value = current.copy(bufferDurationMs = durationMs, lastError = null)
             .withRuntimeReport(report)
@@ -1084,7 +1068,7 @@ object UsbExclusiveSessionController {
                 normalizedDurationMs
             )
             val runtimeReport = UsbExclusiveNativeBridge.runtimeReport(current.handle)
-            rememberPlayerPcmRuntimeReport(current.handle, runtimeReport)
+            playerPcmReports.remember(current.handle, runtimeReport)
             _state.value = if (configured) {
                 current.copy(lastError = null).withRuntimeReport(runtimeReport)
             } else {
@@ -1114,113 +1098,12 @@ object UsbExclusiveSessionController {
         offset: Int,
         size: Int,
         volume: Float
-    ): Int {
-        if (!ioGate.tryEnterWrite()) return 0
-        try {
-            val current = _state.value
-            if (!current.isOpenPlayerPcm(handle)) return 0
-            val written = UsbExclusiveNativeBridge.writePlayerPcm(
-                handle = handle,
-                buffer = buffer,
-                offset = offset,
-                size = size,
-                volume = volume
-            )
-            if (written <= 0 || written < size) {
-                val nowMs = SystemClock.elapsedRealtime()
-                val report = UsbExclusiveNativeBridge.runtimeReport(handle)
-                rememberPlayerPcmRuntimeReport(handle, report)
-                lastPlayerPcmRuntimeReportSampleAtMs = nowMs
-                val metrics = report.usbRuntimeMetrics()
-                val completed = UsbExclusiveNativeBridge.completedAudioFrames(handle)
-                val queued = UsbExclusiveNativeBridge.queuedPlayerFrames(handle)
-                _state.publishPlayerPcmProgress(handle) {
-                    it.copy(completedAudioFrames = completed, queuedAudioFrames = queued).withRuntimeReport(report)
-                }
-                if (metrics.isBenignBackpressure) {
-                    if (nowMs - lastPlayerPcmBackpressureLogAtMs >= 5_000L) {
-                        lastPlayerPcmBackpressureLogAtMs = nowMs
-                        NPLogger.d(
-                            TAG,
-                            "writePlayerPcm(): native queue backpressure handle=$handle " +
-                                "requested=$size written=$written report=$report"
-                        )
-                    }
-                } else if (nowMs - lastPlayerPcmWriteIssueLogAtMs >= 1_000L) {
-                    lastPlayerPcmWriteIssueLogAtMs = nowMs
-                    NPLogger.w(
-                        TAG,
-                        "writePlayerPcm(): short write handle=$handle requested=$size " +
-                            "written=$written report=$report"
-                    )
-                }
-            } else {
-                val nowMs = SystemClock.elapsedRealtime()
-                val shouldEmitState = nowMs - lastPlayerPcmStateEmitAtMs >=
-                    PCM_STATE_EMIT_INTERVAL_MS
-                val shouldSampleReport =
-                    UsbExclusiveRuntimeReportSamplingPolicy.shouldSampleFullRuntimeReport(
-                        nowMs = nowMs,
-                        lastSampleAtMs = lastPlayerPcmRuntimeReportSampleAtMs,
-                        intervalMs = PCM_RUNTIME_REPORT_SAMPLE_INTERVAL_MS
-                    )
-                if (shouldEmitState || shouldSampleReport) {
-                    val completed = UsbExclusiveNativeBridge.completedAudioFrames(handle)
-                    val queued = UsbExclusiveNativeBridge.queuedPlayerFrames(handle)
-                    val freeBytes = UsbExclusiveNativeBridge.playerPcmFreeBytes(handle)
-                    val report = if (shouldSampleReport) UsbExclusiveNativeBridge.runtimeReport(handle) else null
-                    if (report != null) {
-                        rememberPlayerPcmRuntimeReport(handle, report)
-                        lastPlayerPcmRuntimeReportSampleAtMs = nowMs
-                    }
-                    _state.publishPlayerPcmProgress(handle) { latest ->
-                        val updated = latest.copy(completedAudioFrames = completed, queuedAudioFrames = queued)
-                            .withLivePlayerPcmFreeBytes(freeBytes)
-                        if (report == null) updated else updated.withRuntimeReport(report)
-                    }
-                }
-                if (shouldEmitState) {
-                    lastPlayerPcmStateEmitAtMs = nowMs
-                }
-            }
-            return written
-        } finally {
-            ioGate.exitWrite()
-        }
-    }
+    ): Int = playerPcmTransfer.write(handle, buffer, offset, size, volume)
 
     /** 输入结束时把重采样器压着的尾部写进原生队列；队列放不下时返回 false，可以稍后重试 */
-    fun drainPlayerPcm(handle: Long): Boolean {
-        if (!ioGate.tryEnterWrite()) return false
-        try {
-            val current = _state.value
-            if (!current.isOpenPlayerPcm(handle)) return false
-            return UsbExclusiveNativeBridge.drainPlayerPcm(handle)
-        } finally {
-            ioGate.exitWrite()
-        }
-    }
+    fun drainPlayerPcm(handle: Long): Boolean = playerPcmTransfer.drain(handle)
 
-    fun runtimeReportForWritePlanning(handle: Long): String {
-        val current = _state.value
-        if (!current.isOpenPlayerPcm(handle)) return current.runtimeReport
-        val latest = latestPlayerPcmRuntime.get()
-        return if (latest.handle == handle && latest.report.isNotBlank()) {
-            latest.report
-        } else {
-            current.runtimeReport
-        }
-    }
-
-    private fun rememberPlayerPcmRuntimeReport(handle: Long, report: String) {
-        if (handle == 0L || report.isBlank()) return
-        latestPlayerPcmRuntime.set(PlayerPcmRuntimeCache(handle, report))
-        lastPlayerPcmRuntimeReportSampleAtMs = SystemClock.elapsedRealtime()
-    }
-
-    private fun clearPlayerPcmRuntimeReport() {
-        latestPlayerPcmRuntime.set(PlayerPcmRuntimeCache())
-    }
+    fun runtimeReportForWritePlanning(handle: Long): String = playerPcmTransfer.reportForWritePlanning(handle)
 
     private fun tryBeginPlayerTransportCommand(command: String, handle: Long): Boolean {
         if (!playerTransportCommandGate.tryAcquire()) {
@@ -1283,7 +1166,7 @@ object UsbExclusiveSessionController {
                 val current = _state.value
                 val matchesActiveSession = current.matchesPlayerSession(handle)
                 if (matchesActiveSession) {
-                    rememberPlayerPcmRuntimeReport(handle, report)
+                    playerPcmReports.remember(handle, report)
                     _state.value = current.copy(
                         streaming = started,
                         paused = false,
@@ -1342,7 +1225,7 @@ object UsbExclusiveSessionController {
                 val current = _state.value
                 val matchesActiveSession = current.matchesPlayerSession(handle)
                 if (matchesActiveSession) {
-                    rememberPlayerPcmRuntimeReport(handle, report)
+                    playerPcmReports.remember(handle, report)
                     _state.value = current.copy(
                         streaming = if (paused) {
                             false
@@ -1443,7 +1326,7 @@ object UsbExclusiveSessionController {
         rearm: UsbExclusiveSessionResources.RearmResult
     ): Boolean {
         if (!latest.matchesPlayerSession(handle)) return false
-        rememberPlayerPcmRuntimeReport(handle, rearm.report)
+        playerPcmReports.remember(handle, rearm.report)
         _state.value = latest.withRearmedOutput(
             outputFormat,
             describeUsbInputFormat(inputSampleRate, inputChannelCount, inputEncoding),
@@ -1510,7 +1393,7 @@ object UsbExclusiveSessionController {
                 val current = _state.value
                 val matchesActiveSession = current.matchesPlayerSession(handle)
                 if (matchesActiveSession) {
-                    rememberPlayerPcmRuntimeReport(handle, report)
+                    playerPcmReports.remember(handle, report)
                     _state.value = current.copy(
                         streaming = report.booleanField("running") ?: if (flushed) {
                             false
@@ -1553,23 +1436,11 @@ object UsbExclusiveSessionController {
         return UsbExclusiveNativeBridge.setPlayerVolume(handle, volume)
     }
 
-    fun completedAudioFrames(handle: Long): Long {
-        val current = _state.value
-        if (current.handle != handle || current.source != "player_pcm") return 0L
-        return UsbExclusiveNativeBridge.completedAudioFrames(handle)
-    }
+    fun completedAudioFrames(handle: Long): Long = playerPcmTransfer.completedFrames(handle)
 
-    fun queuedPlayerFrames(handle: Long): Long {
-        val current = _state.value
-        if (current.handle != handle || current.source != "player_pcm") return 0L
-        return UsbExclusiveNativeBridge.queuedPlayerFrames(handle)
-    }
+    fun queuedPlayerFrames(handle: Long): Long = playerPcmTransfer.queuedFrames(handle)
 
-    fun playerPcmFreeBytes(handle: Long): Long? {
-        val current = _state.value
-        if (!current.isOpenPlayerPcm(handle)) return null
-        return UsbExclusiveNativeBridge.playerPcmFreeBytes(handle)
-    }
+    fun playerPcmFreeBytes(handle: Long): Long? = playerPcmTransfer.freeBytes(handle)
 
     fun acknowledgeRecoveryAction(
         handle: Long,
@@ -1700,7 +1571,7 @@ object UsbExclusiveSessionController {
             if (current.handle != handle) return
             val runtimeReport = UsbExclusiveNativeBridge.runtimeReport(handle)
             if (current.source == "player_pcm") {
-                rememberPlayerPcmRuntimeReport(handle, runtimeReport)
+                playerPcmReports.remember(handle, runtimeReport)
             }
             _state.value = current.copy(
                 completedAudioFrames = UsbExclusiveNativeBridge.completedAudioFrames(handle),
@@ -1727,7 +1598,7 @@ object UsbExclusiveSessionController {
             appInForeground = host.appInForeground,
             focusSuppressed = focusMute.suppressed,
             shouldRetry = ::shouldRetryAlternativePlayerPcmReconfigure,
-            onRuntimeReport = { report -> rememberPlayerPcmRuntimeReport(current.handle, report) }
+            onRuntimeReport = { report -> playerPcmReports.remember(current.handle, report) }
         )
         if (!result.complete) return publishFailedPlayerReconfigure(current, result.report)
         val output = result.requireOutputFormat()
@@ -1774,7 +1645,7 @@ object UsbExclusiveSessionController {
         resources.stopNativeHandle(current, reason)
         resources.clearActiveDeviceIdentity()
         _state.value = _state.value.afterNativeStop(terminalError)
-        clearPlayerPcmRuntimeReport()
+        playerPcmReports.clear()
         if (current.handle == 0L) {
             resources.closeIdleConnection(connection)
             UsbExclusiveWakeLock.release(reason)

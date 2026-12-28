@@ -9,17 +9,46 @@ import android.view.Window
 import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.util.platform.AppInterface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 import org.robolectric.Robolectric
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
 class WindowSystemBarPolicyTest {
+    @Test
+    fun tvReappliesImmersiveBarsAndLeavingRestoresTheNavigationPreference() {
+        val controller = mock(WindowInsetsControllerCompat::class.java)
+        var previous = AppInterface.Touch
+        fun apply(current: AppInterface, hideTablet: Boolean = false): Boolean {
+            val hidden = controller.applyMainSystemBars(current, previous, hideTablet)
+            previous = current
+            return hidden
+        }
+
+        repeat(3) { assertTrue(apply(AppInterface.Tv)) }
+        verify(controller, times(3)).hide(WindowInsetsCompat.Type.systemBars())
+        verify(controller, times(3)).systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        assertFalse(apply(AppInterface.Car))
+        verify(controller).show(WindowInsetsCompat.Type.navigationBars())
+        assertTrue(apply(AppInterface.Tv))
+        assertTrue(apply(AppInterface.Touch, hideTablet = true))
+        verify(controller, times(2)).show(WindowInsetsCompat.Type.systemBars() and WindowInsetsCompat.Type.navigationBars().inv())
+        verify(controller, times(2)).systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
+        verify(controller).hide(WindowInsetsCompat.Type.navigationBars())
+    }
+
     @Test
     @Config(sdk = [29, 31, 35])
     fun configurationChangesKeepSystemBarContrastScrimsDisabled() {

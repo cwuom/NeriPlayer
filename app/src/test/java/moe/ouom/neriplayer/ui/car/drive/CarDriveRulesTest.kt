@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.ui.car.drive
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionContent
+import moe.ouom.neriplayer.ui.bigscreen.collection.CollectionStart as CarStart
+import moe.ouom.neriplayer.ui.bigscreen.collection.collectionStartOf as carStartOf
 import moe.ouom.neriplayer.ui.bigscreen.library.BigLibraryItem
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary

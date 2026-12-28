@@ -250,6 +250,30 @@ class UsbExclusiveSessionResourcesTest {
     }
 
     @Test
+    fun `a legacy path accepts the resolved unnamed DAC but not a new connection with the same ids`() {
+        val context = mock(Context::class.java)
+        val device = mock(UsbDevice::class.java)
+        val connection = mock(UsbDeviceConnection::class.java)
+        `when`(device.vendorId).thenReturn(7)
+        `when`(device.productId).thenReturn(8)
+        `when`(device.deviceId).thenReturn(42)
+        `when`(device.deviceName).thenReturn("/dev/bus/usb/001/003")
+        val gate = UsbExclusiveIoGate()
+        val resources = usbResources(gate, device, connection)
+        val old = "usb:7:8:dev_bus_usb_001_002"
+        val expected = UsbSessionDevice(42, "/dev/bus/usb/001/003", "usb:7:8:@vidpid")
+        assertEquals(connection, resources.openDevice(context, old, expected)?.connection)
+        assertEquals(expected, resources.sessionDevice)
+        resources.endDeviceSession()
+        resources.closeIdleConnection(connection)
+
+        `when`(device.deviceId).thenReturn(43)
+        `when`(device.deviceName).thenReturn("/dev/bus/usb/001/004")
+        assertEquals(null, resources.openDevice(context, old, expected))
+        assertFalse(gate.isOpen())
+    }
+
+    @Test
     fun repluggedDacWithTheSameKeyCannotClaimTheResolvedSession() {
         val context = mock(Context::class.java)
         val device = mock(UsbDevice::class.java)

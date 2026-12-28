@@ -10,6 +10,7 @@ import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
+import moe.ouom.neriplayer.core.player.debug.UsbPermissionRequests
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -82,6 +83,44 @@ class UsbExclusivePermittedDeviceAccessTest {
         assertSame(connection, opened?.second)
         assertNull(absent)
         verify(usbManager, never()).openDevice(first)
+    }
+
+    @Test
+    fun `saved unnamed DAC keys require a unique host even before permission is granted`() {
+        val old = "usb:4660:22136:dev_bus_usb_001_002"
+        val first = usbDevice("/dev/bus/usb/001/002", null, streamingInterface())
+        val replugged = usbDevice("/dev/bus/usb/001/003", null, streamingInterface())
+        val keys = listOf(old, first.usbExclusiveDeviceKey())
+        val port = audioOutput(4, AudioDeviceInfo.TYPE_USB_DEVICE, "USB-Audio - USB Device 0x1234:0x5678")
+        val context = context(usbManager, audioManager(port))
+        val permissions = UsbPermissionRequests({ old }) { error("unexpected retry") }
+        attach(first, replugged)
+        assertFalse(permissions.ensure(context, "ambiguous"))
+        verify(usbManager, never()).requestPermission(any<UsbDevice>(), any())
+        attach(replugged)
+        for (key in keys) {
+            assertTrue(replugged.matchesUsbExclusiveDeviceKey(key))
+            assertNull(openPermittedUsbAudioDevice(context, key))
+        }
+        grant(replugged)
+        assertTrue(permissions.ensure(context, "reconnected"))
+        `when`(usbManager.openDevice(replugged)).thenReturn(connection)
+        for (key in keys) {
+            assertSame(replugged, openPermittedUsbAudioDevice(context, key)?.first)
+            assertSame(port, systemUsbAudioOutput(context, key))
+        }
+        attach(first, replugged)
+        for (key in keys) {
+            assertEquals(UsbExclusiveDeviceSelectionOutcome.AMBIGUOUS, selectPermittedUsbAudioDevice(usbManager, key).outcome)
+            assertNull(openPermittedUsbAudioDevice(context, key))
+        }
+        grant(first)
+        for (key in keys) assertNull(openPermittedUsbAudioDevice(context, key))
+        `when`(first.productName).thenReturn("Named")
+        for (key in keys) assertNull(openPermittedUsbAudioDevice(context, key))
+        assertSame(first, selectPermittedUsbAudioDevice(usbManager, "usb:4660:22136:named").device)
+        verify(usbManager, never()).openDevice(first)
+        verify(usbManager, org.mockito.Mockito.times(2)).openDevice(replugged)
     }
 
     @Test

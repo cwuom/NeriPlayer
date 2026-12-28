@@ -281,7 +281,7 @@ class YouTubeMusicPlaylistDetailViewModel internal constructor(
                         publishRemotePlaylist(
                             detail = preview,
                             fallback = playlist,
-                            loading = false,
+                            loading = true,
                             prefetchSource = "yt_playlist_detail_preview"
                         )
                         previewPublished = true

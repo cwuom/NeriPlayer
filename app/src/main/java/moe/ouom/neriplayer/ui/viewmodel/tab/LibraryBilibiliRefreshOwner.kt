@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.platform.bilibili.api.auth.biliLoginAccountMid
 
 internal sealed interface LibraryBilibiliLoadResult {
     data class Loaded(val playlists: List<BiliPlaylist>) : LibraryBilibiliLoadResult
@@ -37,14 +38,24 @@ internal class LibraryBilibiliRefreshOwner(
         val nextJob = scope.launch(start = CoroutineStart.LAZY) { loadAndPublish(cookies) }
         refreshCookies = cookies
         refreshJob = nextJob
-        state.update { it.copy(biliRefreshing = true) }
+        val accountMid = biliLoginAccountMid(cookies)
+        state.update { it.startingRefresh(accountMid) }
         nextJob.start()
+    }
+
+    private fun LibraryUiState.startingRefresh(accountMid: Long?): LibraryUiState {
+        // 账号和收藏夹一起更新，避免新账号短暂看到上一个账号的列表
+        return if (biliAccountMid != null && biliAccountMid != accountMid) {
+            copy(biliAccountMid = accountMid, biliPlaylists = emptyList(), biliError = null, biliRefreshing = true)
+        } else {
+            copy(biliAccountMid = accountMid, biliRefreshing = true)
+        }
     }
 
     fun clear() {
         cancelRefresh()
         state.update {
-            it.copy(biliPlaylists = emptyList(), biliError = null, biliRefreshing = false)
+            it.copy(biliAccountMid = null, biliPlaylists = emptyList(), biliError = null, biliRefreshing = false)
         }
     }
 

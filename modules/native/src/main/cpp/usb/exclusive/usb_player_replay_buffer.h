@@ -13,7 +13,8 @@ namespace neri::usb {
 
 class PlayerReplayBuffer final {
 public:
-    bool push(uint64_t sequence, const uint8_t* data, size_t bytes) noexcept {
+    // gain 是这些样本已经乘过的最大增益，重放时据此判断还要不要再调低
+    bool push(uint64_t sequence, const uint8_t* data, size_t bytes, float gain) noexcept {
         if (sequence == 0 || data == nullptr || bytes == 0) {
             return false;
         }
@@ -22,7 +23,7 @@ public:
             std::lock_guard<std::mutex> guard(lock_);
             const auto [entry, inserted] = chunks_.emplace(
                 sequence,
-                Chunk { std::move(copy), 0 }
+                Chunk { std::move(copy), 0, gain }
             );
             if (!inserted) {
                 return false;
@@ -34,7 +35,8 @@ public:
         }
     }
 
-    size_t read(uint8_t* output, size_t bytes) noexcept {
+    size_t read(uint8_t* output, size_t bytes, float& gain) noexcept {
+        gain = 0.0f;
         if (output == nullptr || bytes == 0) {
             return 0;
         }
@@ -47,6 +49,7 @@ public:
             const size_t requested = std::min(bytes - copied, available);
             std::memcpy(output + copied, chunk.bytes.data() + chunk.offset, requested);
             copied += requested;
+            gain = std::max(gain, chunk.gain);
             chunk.offset += requested;
             queuedBytes_ -= requested;
             if (chunk.offset == chunk.bytes.size()) {
@@ -71,6 +74,7 @@ private:
     struct Chunk final {
         std::vector<uint8_t> bytes;
         size_t offset = 0;
+        float gain = 1.0f;
     };
 
     mutable std::mutex lock_;

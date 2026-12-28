@@ -10,6 +10,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
@@ -21,10 +22,17 @@ import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeletePhase
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteProgress
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeleteResult
+import moe.ouom.neriplayer.ui.component.playlist.selection.SELECTION_TRAY_TAG
+import moe.ouom.neriplayer.core.crash.ExceptionHandler
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
+import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -40,6 +48,14 @@ class DownloadManagerContentTest {
     val composeRule = createComposeRule()
 
     private val context: Context = ApplicationProvider.getApplicationContext()
+
+    /** 选中的歌会在托盘上露出封面 */
+    @Before
+    fun bindCovers() = LocalMediaHostAccess.bind(
+        downloads = AndroidLocalMediaDownloads,
+        covers = AndroidLocalMediaCovers,
+        crashLogs = CrashLogCleanup(ExceptionHandler::clearCrashLogs)
+    )
 
     private val alpha = downloadedSong(1, name = "Alpha Track", artist = "Aurora", album = "Northern")
     private val beta = downloadedSong(2, name = "Beta Track", artist = "Basil", album = "Southern")
@@ -239,6 +255,20 @@ class DownloadManagerContentTest {
     }
 
     @Test
+    fun `chosen downloads can go to the play queue`() {
+        setContent(songs = listOf(alpha, beta))
+        composeRule.onNodeWithTag(SELECTION_TRAY_TAG).assertDoesNotExist()
+
+        composeRule.onNodeWithText("Beta Track").performTouchInput { longClick() }
+
+        composeRule.onNodeWithTag(SELECTION_TRAY_TAG).assertIsDisplayed()
+        composeRule.onNodeWithText(string(AppR.string.selection_queue_next)).assertIsDisplayed()
+        composeRule.onNodeWithText(string(AppR.string.selection_queue_end)).assertIsDisplayed()
+        composeRule.onNodeWithText("Beta Track").performClick()
+        composeRule.onNodeWithTag(SELECTION_TRAY_TAG).assertDoesNotExist()
+    }
+
+    @Test
     fun `cancelling multi delete keeps the selection`() {
         val callbacks = setContent(songs = listOf(alpha, beta))
 
@@ -360,6 +390,34 @@ class DownloadManagerContentTest {
         state.sanitize(emptyList())
         assertFalse(state.selectionMode)
         assertTrue(state.selectedSongKeys.isEmpty())
+    }
+
+    @Test
+    fun `a song that finished downloading after select all is not deleted with the rest`() {
+        fun deletesEverything(select: DownloadManagerSelectionState.() -> Unit): Boolean {
+            var everything: Boolean? = null
+            DownloadManagerSelectionState().apply {
+                enterSelectionMode()
+                toggleSelectAll(listOf(alpha, beta))
+                select()
+                confirmMultiDelete { songs, all ->
+                    assertEquals(listOf(alpha, beta), songs)
+                    everything = all
+                }
+            }
+            return requireNotNull(everything)
+        }
+
+        assertTrue("nothing changed", deletesEverything { requestDeleteSelected(listOf(alpha, beta)) })
+        assertFalse("before the question", deletesEverything {
+            sanitize(listOf(alpha, beta, gamma))
+            requestDeleteSelected(listOf(alpha, beta, gamma))
+        })
+        assertFalse("before the page noticed", deletesEverything { requestDeleteSelected(listOf(alpha, beta, gamma)) })
+        assertFalse("while the question was open", deletesEverything {
+            requestDeleteSelected(listOf(alpha, beta))
+            sanitize(listOf(alpha, beta, gamma))
+        })
     }
 
     @Test

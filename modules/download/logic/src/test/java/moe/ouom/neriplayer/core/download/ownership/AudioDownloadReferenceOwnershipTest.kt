@@ -78,4 +78,18 @@ class AudioDownloadReferenceOwnershipTest {
 
         assertTrue(ownership.allows("song"))
     }
+
+    @Test
+    fun `a new lease of the same operation takes over its attempt and keeps the known one otherwise`() {
+        val ownership = AudioDownloadReferenceOwnership()
+        ownership.begin("song", "operation", attemptId = 1L)
+
+        ownership.begin("song", "operation", attemptId = null)
+        assertTrue(ownership.allows("song", "operation", attemptId = 1L))
+        assertFalse(ownership.allows("song", "operation", attemptId = 2L))
+
+        ownership.begin("song", "operation", attemptId = 2L)
+        assertTrue(ownership.allows("song", "operation", attemptId = 2L))
+        assertFalse(ownership.allows("song", "operation", attemptId = 1L))
+    }
 }
