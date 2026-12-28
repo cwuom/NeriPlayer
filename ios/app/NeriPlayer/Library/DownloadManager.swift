@@ -292,13 +292,7 @@ final class DownloadManager {
     func delete(_ song: Song) async throws {
         let record = try await core.downloads().first { $0.song.key == song.key }
         if let record {
-            let file = Self.folder.appending(path: record.fileName), bytes = Self.size(of: file)
-            // 在“文件”里被换成了别的，先不删。记下现在的大小，用户看过还想删，再删一次就行
-            if bytes > 0, bytes != record.sizeBytes {
-                try await core.setDownloadSize(key: song.key, bytes: bytes)
-                throw CocoaError(.fileReadCorruptFile)
-            }
-            try LocalScanner.remove(file)
+            try LocalScanner.remove(Self.folder.appending(path: record.fileName))
         }
         try await core.removeDownload(key: song.key)
         downloadedKeys.remove(song.key)

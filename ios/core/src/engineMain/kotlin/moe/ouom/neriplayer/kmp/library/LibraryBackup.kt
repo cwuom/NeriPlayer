@@ -88,13 +88,14 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         val report = context.edit {
             val before = playlistStates()
             val edits = storedEdits()
-            val report = addPlaylists(content.playlists.filterNot { it.isDeleted || it.id == LOCAL_FILES_ID }, edits)
-            recordChange(before, playlistStates(), context.now(), PlaylistAction.IMPORT)
+            val adopted = HashSet<Long>()
+            val report = addPlaylists(content.playlists.filterNot { it.isDeleted || it.id == LOCAL_FILES_ID }, edits, adopted)
+            recordChange(before, playlistStates(), context.now(), PlaylistAction.IMPORT, adopted = adopted)
             addSavedCollections(content.favoritePlaylists.filterNot { it.isDeleted })
             addHistory(content.recentPlays)
             adoptEdits((content.lyricOverrides + content.legacyLyricCandidates).map { it to SongMapping.toSong(it) }, onlyMissing = true, edits)
             // 备份里取消过的，不能把现在还不喜欢的也取消掉
-            saveDislikeBook(dislikeBook().merging(content.dislikeEntries, emptyList(), context.now()))
+            saveDislikeBook(dislikeBook().adding(content.dislikeEntries, context.now()))
             report
         }
         sync.restoreStatistics(content.playbackStats, content.playbackStatBuckets, content.playbackStatsClearedAt)
@@ -114,13 +115,18 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         })
     }
 
-    private fun Database.Session.addPlaylists(playlists: List<SyncPlaylist>, edits: MutableMap<String, StoredEdit>): RestoreReport {
+    private fun Database.Session.addPlaylists(playlists: List<SyncPlaylist>, edits: MutableMap<String, StoredEdit>, adopted: MutableSet<Long>): RestoreReport {
         var created = 0
         var merged = 0
         var songs = 0
         for (playlist in playlists) {
             val target = existing(playlist)
-            val id = target ?: insertPlaylist(freePlaylistName(playlist.name), context.now(), knownId = playlist.id).also { created++ }
+            // 空的当成新建的一张：接着用原来的编号，同步时会被当成在这里清空了
+            val knownId = if (playlist.songs.isEmpty()) 0L else playlist.id
+            val id = target ?: insertPlaylist(freePlaylistName(playlist.name), context.now(), knownId).also {
+                created++
+                if (it == knownId) adopted += it
+            }
             val added = addSongs(id, playlist.normalizedForDisplayOrder().songs, edits)
             if (target != null && added > 0) merged++
             songs += added

@@ -92,6 +92,9 @@ final class ImportModel {
         isMatching = false
     }
 
+    /// 都补齐了，正在写进歌单。一口气写完，这时不能再放弃
+    var isWriting: Bool { saved.map { $0 >= picks.count } ?? false }
+
     /// 正在补封面和歌名时也不再往歌单里写
     func abandon() {
         isAbandoned = true
@@ -167,6 +170,7 @@ struct ImportSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     if model.step != .done {
                         Button("取消") { if model.step == .review { confirmsLeave = true } else { dismiss() } }
+                            .disabled(model.isWriting)
                             .confirmationDialog("放弃本次导入？", isPresented: $confirmsLeave, titleVisibility: .visible) {
                                 Button("放弃", role: .destructive) {
                                     model.abandon()

@@ -248,6 +248,12 @@ internal data class DislikeBook(
         return DislikeBook(kept, pruneDislikeDeletions(all, kept.map { it.toSyncDislikeEntry() }))
     }
 
+    /** 只添上这里没有的。已经在名单里的照现在的规则，不能被备份里限时的换掉 */
+    fun adding(saved: List<SyncDislikeEntry>, now: Long): DislikeBook {
+        val own = entries.mapTo(HashSet()) { it.ref }
+        return merging(saved.filter { it.toDislikeEntry().ref !in own }, emptyList(), now)
+    }
+
     /** 别的设备的改动并进来；封面和失效时刻是本机的，要留着 */
     fun merging(remote: List<SyncDislikeEntry>, removed: List<SyncDislikeDeletion>, now: Long): DislikeBook {
         val merged = SyncDislikeMergePolicy.mergeSections(entries.map { it.toSyncDislikeEntry() }, remote, deletions, removed)

@@ -14,8 +14,8 @@ import moe.ouom.neriplayer.kmp.subsonic.ServerAccount
 @Serializable
 internal class SavedTargets(
     val github: List<String> = emptyList(), val webDav: List<String> = emptyList(),
-    /** 关掉了自动同步的那几个 */
-    val manual: List<String> = emptyList()
+    /** 关掉了自动同步的那几个。为 null 是以前导出的，没有记 */
+    val manual: List<String>? = null
 )
 
 @Serializable
@@ -55,8 +55,7 @@ class LoginArchive internal constructor(
     /** 文件里没有的账号保持现状 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun restore(text: String) = guarded {
-        val saved = runCatching { LenientJson.decodeFromString(SavedLogins.serializer(), text) }
-            .getOrElse { throw NeriException(ErrorKind.BAD_RESPONSE, "unreadable login backup") }
+        val saved = decode(text)
         try {
             for (key in KEYS) {
                 val secret = saved.secrets[key]?.let { if (key == MusicCore.KEY_SERVERS) withSavedServers(it) else it } ?: continue
@@ -68,23 +67,28 @@ class LoginArchive internal constructor(
         }
     }
 
-    /** 回到 [text] 导出时的样子，之后才有的账号、服务器和同步连接都去掉 */
+    /** 导入 [imported] 以后又不要了，回到 [text] 导出时的样子。导入没有碰过的都不动 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun rewind(text: String) = guarded {
-        val saved = runCatching { LenientJson.decodeFromString(SavedLogins.serializer(), text) }
-            .getOrElse { throw NeriException(ErrorKind.BAD_RESPONSE, "unreadable login backup") }
+    suspend fun rewind(text: String, imported: String) = guarded {
+        val saved = decode(text)
+        val given = decode(imported)
         try {
-            for (key in KEYS) vault.replace(key, saved.secrets[key]) { library.setValue(profileKey(key), saved.profiles[key]) }
+            for (key in given.secrets.keys.filter { it in KEYS }) vault.replace(key, saved.secrets[key]) { library.setValue(profileKey(key), saved.profiles[key]) }
             // 已经连着的导入时没有动过，只有新连上的要断开
-            for ((target, before) in listOf(SyncTarget.GITHUB to saved.sync.github, SyncTarget.WEBDAV to saved.sync.webDav)) {
-                if (before.isNotEmpty()) continue
+            for ((target, before, after) in listOf(
+                Triple(SyncTarget.GITHUB, saved.sync.github, given.sync.github), Triple(SyncTarget.WEBDAV, saved.sync.webDav, given.sync.webDav)
+            )) {
+                if (before.isNotEmpty() || after.isEmpty()) continue
                 sync.disconnect(target)
-                sync.setAutomatic(target, target.name !in saved.sync.manual)
+                sync.setAutomatic(target, target.name !in saved.sync.manual.orEmpty())
             }
         } finally {
             onRestored()
         }
     }
+
+    private fun decode(text: String): SavedLogins = runCatching { LenientJson.decodeFromString(SavedLogins.serializer(), text) }
+        .getOrElse { throw NeriException(ErrorKind.BAD_RESPONSE, "unreadable login backup") }
 
     /** 服务器全存在一条里，导出之后才添加的要留着 */
     private fun withSavedServers(secret: String): String? {

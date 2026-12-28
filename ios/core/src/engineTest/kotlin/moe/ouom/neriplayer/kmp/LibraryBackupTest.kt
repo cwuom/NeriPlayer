@@ -14,9 +14,13 @@ import moe.ouom.neriplayer.data.sync.engine.SyncSystemPlaylists
 import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
+import moe.ouom.neriplayer.kmp.library.DislikeRule
 import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.library.LibraryBackup
+import moe.ouom.neriplayer.kmp.library.PlaylistAction
+import moe.ouom.neriplayer.kmp.library.PlaylistHistory
 import moe.ouom.neriplayer.kmp.library.RestoreReport
+import moe.ouom.neriplayer.kmp.library.RevertOutcome
 import moe.ouom.neriplayer.kmp.library.dislikeBook
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
@@ -99,6 +103,53 @@ class LibraryBackupTest {
         phone.backup().write(path)
         tablet.backup().restore(path)
         assertEquals(1, tablet.context.database.use { dislikeBook() }.entries.size)
+    }
+
+    /** 恢复错了再撤销，只该从这台设备拿掉。留下删除记录的话，同步时别的设备上的原件也会被删 */
+    @Test
+    fun undoingARestoreLeavesTheOriginalAlone() = runTest {
+        val phone = Device("手机", clock).also { it.fill() }
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        phone.backup().write(path)
+        tablet.backup().restore(path)
+        val history = PlaylistHistory(tablet.context)
+        assertEquals(RevertOutcome.DONE, history.undo(history.list(0).first { it.action == PlaylistAction.IMPORT }.id, 0))
+        assertEquals(listOf("我喜欢的音乐"), tablet.names())
+        tablet.passHistoryTo(phone)
+        assertEquals(listOf("1", "2", "3"), phone.songsOf("跑步"))
+        phone.passHistoryTo(tablet)
+        assertEquals(listOf("1", "2", "3"), tablet.songsOf("跑步"))
+    }
+
+    /** 备份时还是空的，后来在手机上加了歌。平板恢复了空的那张再同步，不能把手机上的清空 */
+    @Test
+    fun anEmptyPlaylistInTheBackupDoesNotEmptyTheRealOne() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        val list = phone.library.createPlaylist("新歌")
+        phone.backup().write(path)
+        phone.library.addToPlaylist(list, songs(2))
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        tablet.backup().restore(path)
+        tablet.passHistoryTo(phone)
+        assertEquals(listOf("1", "2"), phone.library.playlistSongs(list).map { it.id })
+    }
+
+    /** 现在是永久的，备份里那条限时的就算改得更晚也不能换掉它 */
+    @Test
+    fun aPermanentDislikeIsNotLoosenedByABackup() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        val (mine, saved) = listOf(tablet, phone).map { Dislikes(it.context, CoroutineScope(coroutineContext)) }
+        mine.toggle(song("1"))
+        saved.setDefaultRule(DislikeRule(false, 0, 7))
+        saved.toggle(song("1"))
+        saved.toggle(song("2"))
+        phone.backup().write(path)
+        tablet.backup().restore(path)
+        val entries = tablet.context.database.use { dislikeBook() }.entries.associateBy { it.key }
+        assertEquals(setOf(song("1").key, song("2").key), entries.keys)
+        assertNull(assertNotNull(entries[song("1").key]).blockUntilMs)
+        assertNotNull(assertNotNull(entries[song("2").key]).blockUntilMs)
     }
 
     @Test

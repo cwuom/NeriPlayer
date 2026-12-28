@@ -233,6 +233,22 @@ class CloudSyncTest {
         assertEquals(setOf("我喜欢的音乐", "平板上建的"), phone.names())
     }
 
+    /** 自动同步的开关跟着文件里的来；以前导出的没有记，就保持现状 */
+    @Test
+    fun theAutomaticSwitchComesWithTheConnection() = runBlocking {
+        val github = listOf("someone", "neri-sync", "token")
+        val phone = Phone("新手机")
+        phone.open()
+        phone.sync.setAutomatic(SyncTarget.GITHUB, false)
+        phone.sync.restoreTargets(SavedTargets(github = github))
+        assertEquals(listOf("GITHUB"), phone.sync.savedTargets().manual)
+        phone.sync.disconnect(SyncTarget.GITHUB)
+        phone.sync.setAutomatic(SyncTarget.GITHUB, false)
+        phone.sync.restoreTargets(SavedTargets(github = github, manual = emptyList()))
+        assertEquals(emptyList<String>(), phone.sync.savedTargets().manual)
+        phone.close()
+    }
+
     @Test
     fun loginsMoveToANewDeviceAndLeaveTheRestAlone() = runBlocking {
         val old = Phone("旧手机")
@@ -253,7 +269,8 @@ class CloudSyncTest {
         old.sync.restoreTargets(SavedTargets(webDav = listOf("https://example.test", "sync", "user", "secret"), manual = listOf("WEBDAV")))
         val before = new.logins().export()
         var restored = 0
-        new.logins { restored++ }.restore(old.logins().export())
+        val imported = old.logins().export()
+        new.logins { restored++ }.restore(imported)
         assertEquals(listOf("WEBDAV"), new.sync.savedTargets().manual, "新连上的照原来的开关，已经连着的不动")
 
         assertEquals("{\"MUSIC_U\":\"old\"}", new.vault.read(MusicCore.KEY_NETEASE))
@@ -268,11 +285,17 @@ class CloudSyncTest {
         assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { new.logins().restore("not json") }.kind)
 
         // 撤销以后和导入之前一模一样
-        new.logins().rewind(before)
+        new.logins().rewind(before, imported)
         assertEquals(before, new.logins().export())
         assertNull(new.vault.read(MusicCore.KEY_NETEASE))
         assertEquals("旧的", decodeServers(new.vault.read(MusicCore.KEY_SERVERS)).first { it.id == "a" }.password)
         assertTrue(new.sync.savedTargets().webDav.isEmpty())
+
+        // 导入以后才登录的账号，撤销时不能跟着没了
+        new.logins().restore(imported)
+        new.vault.write(MusicCore.KEY_BILI, "{\"SESSDATA\":\"later\"}")
+        new.logins().rewind(before, imported)
+        assertEquals("{\"SESSDATA\":\"later\"}", new.vault.read(MusicCore.KEY_BILI))
         old.close()
         new.close()
     }

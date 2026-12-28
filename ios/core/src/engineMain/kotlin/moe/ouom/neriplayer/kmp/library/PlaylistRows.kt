@@ -45,8 +45,11 @@ internal fun Database.Session.deletePlaylistRows(ids: List<Long>, now: Long) {
             "VALUES (?, MAX(?, COALESCE((SELECT updated_at FROM playlists WHERE id = ?), 0), " +
             "COALESCE((SELECT deleted_at FROM playlist_deletions WHERE playlist_id = ?), 0)))", ids
     ) { arrayOf(it, now, it, it) }
-    executeEach("DELETE FROM playlists WHERE id = ?", ids) { arrayOf(it) }
+    forgetPlaylists(ids)
 }
+
+/** 只从这台设备拿掉，云端还有的话下次同步会回来 */
+internal fun Database.Session.forgetPlaylists(ids: List<Long>) = executeEach("DELETE FROM playlists WHERE id = ?", ids) { arrayOf(it) }
 
 /** 参数是现在的时间。本机时钟比别的设备慢时，改动也要排在同步来的版本后面，否则会被旧版本盖掉 */
 internal const val NEXT_VERSION = "updated_at = MAX(updated_at + 1, ?)"

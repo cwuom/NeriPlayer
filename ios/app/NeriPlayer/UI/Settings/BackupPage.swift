@@ -111,20 +111,27 @@ struct BackupPage: View {
         work {
             let opened = try await Self.unseal(data, password: password)
             let settings = (try? JSONSerialization.jsonObject(with: opened.settings) as? [String: Any]) ?? [:]
-            let before = opened.logins == nil ? nil : try await app.core.logins.export()
-            if let logins = opened.logins { try await app.core.logins.restore(text: logins) }
-            apply(.init(settings: settings), logins: before)
+            guard let logins = opened.logins else { return apply(.init(settings: settings)) }
+            let before = try await app.core.logins.export()
+            app.holdLikes()
+            do { try await app.core.logins.restore(text: logins) } catch {
+                // 只换了一半的账号比没换更糟，全部换回来
+                try? await app.core.logins.rewind(text: before, imported: logins)
+                throw error
+            }
+            apply(.init(settings: settings)) { try await app.core.logins.rewind(text: before, imported: logins) }
         }
     }
 
-    /// `logins` 是导入之前的登录信息，文件里没有账号时不用管
-    private func apply(_ content: SettingsFile.Content, logins: String? = nil) {
+    /// 文件里有账号时，`rewind` 把登录信息换回导入之前的
+    private func apply(_ content: SettingsFile.Content, rewind: (() async throws -> Void)? = nil) {
         let before = app.settings.copy()
+        app.holdLikes()
         app.settings.restore(content.settings)
         app.settingsRestored()
         app.show("设置已导入", action: .init(title: "撤销") {
             app.perform {
-                if let logins { try await app.core.logins.rewind(text: logins) }
+                try await rewind?()
                 app.settings.take(from: before)
                 app.settingsRestored()
                 app.show("已换回原来的设置", symbol: "arrow.uturn.backward")

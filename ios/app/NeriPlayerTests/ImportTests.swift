@@ -73,7 +73,7 @@ struct ImportTests {
         let manager = FileManager.default
         try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
         defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
-        #expect(await LocalScanner.scan(root: library, covers: covers, known: known).paths.isSuperset(of: ["专辑/a.mp3", "b.mp3"]))
+        #expect(await LocalScanner.scan(root: library, covers: covers, known: known).paths == ["专辑/a.mp3", "b.mp3"], "别的文件夹读得到，里面删掉的要认")
     }
 
     @Test func importingAgainOnlyAddsMissingLyrics() async throws {

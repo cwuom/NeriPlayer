@@ -114,7 +114,9 @@ nonisolated final class CurationRunner: CurationFiles, @unchecked Sendable {
     /// 只留第一次的那张，后来再换都是自己选的。返回 false 表示没留成，这时不能盖掉它
     private static func keepOriginalCover(of key: String, from url: URL) async -> Bool {
         let file = LocalLibrary.covers.appending(path: LocalLibrary.originalCover(of: key) + ".jpg")
-        guard !FileManager.default.fileExists(atPath: file.path), let data = await LocalScanner.artwork(at: url) else { return true }
+        guard !FileManager.default.fileExists(atPath: file.path) else { return true }
+        // 文件里明明有一张却没读出来，换掉就再也找不回了
+        guard let data = await LocalScanner.artwork(at: url) else { return (try? AudioTags.embedded(in: url)?.coverBytes ?? 0) == 0 }
         do {
             try FileManager.default.createDirectory(at: LocalLibrary.covers, withIntermediateDirectories: true)
             try data.write(to: file, options: .atomic)

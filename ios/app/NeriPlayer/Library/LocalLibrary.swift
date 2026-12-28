@@ -172,9 +172,12 @@ nonisolated enum LocalScanner {
         var result = Result()
         var pending: [(url: URL, path: String, size: Int64, modified: Int64)] = []
         let base = root.standardizedFileURL.path + "/"
-        let (files, isComplete) = audioFiles(under: root)
+        let (files, unread) = audioFiles(under: root)
         // 有文件夹没读到时，不能把里面的歌都当成删掉了
-        if !isComplete { result.paths.formUnion(known.keys) }
+        for folder in unread {
+            let path = folder.standardizedFileURL.path + "/"
+            result.paths.formUnion(path.hasPrefix(base) && path != base ? known.keys.filter { (base + $0 + "/").hasPrefix(path) } : Array(known.keys))
+        }
         for url in files {
             let path = url.standardizedFileURL.path
             guard path.hasPrefix(base) else { continue }
@@ -212,19 +215,19 @@ nonisolated enum LocalScanner {
         return result
     }
 
-    /// `isComplete` 为假表示有的文件夹读不了，里面有什么不知道
-    private static func audioFiles(under root: URL) -> (files: [URL], isComplete: Bool) {
-        var isComplete = true
+    /// `unread` 是读不了的文件夹，里面有什么不知道
+    private static func audioFiles(under root: URL) -> (files: [URL], unread: [URL]) {
+        var unread: [URL] = []
         guard let walker = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
             options: [.skipsHiddenFiles, .skipsPackageDescendants],
-            errorHandler: { _, _ in
-                isComplete = false
+            errorHandler: { url, _ in
+                unread.append(url)
                 return true
             }
-        ) else { return ([], false) }
+        ) else { return ([], [root]) }
         let files = walker.compactMap { $0 as? URL }.filter { extensions.contains($0.pathExtension.lowercased()) }
-        return (files, isComplete)
+        return (files, unread)
     }
 
     /// 删掉一首歌和旁边的歌词。歌词靠文件名认歌，留着会被以后同名的歌拿去用；还有别的同名音频时留给它。
@@ -259,7 +262,7 @@ nonisolated enum LocalScanner {
         NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { source in
             do {
                 let isDirectory = (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-                let files = isDirectory ? audioFiles(under: source).files : [source]
+                let (files, unread) = isDirectory ? audioFiles(under: source) : ([source], [])
                 let parent = isDirectory ? folder.appending(path: source.lastPathComponent, directoryHint: .isDirectory) : folder
                 try manager.createDirectory(at: parent, withIntermediateDirectories: true)
                 for file in files {
@@ -267,6 +270,8 @@ nonisolated enum LocalScanner {
                     let name = try place(file, lyric: manager.fileExists(atPath: lyric.path) ? lyric : nil, in: parent)
                     placed.append(isDirectory ? "\(parent.lastPathComponent)/\(name)" : name)
                 }
+                // 读得到的都拷进来了，但要让人知道还缺一部分
+                if !unread.isEmpty { failure = CocoaError(.fileReadUnknown) }
             } catch { failure = error }
         }
         if let error = coordinationError ?? failure { throw error }

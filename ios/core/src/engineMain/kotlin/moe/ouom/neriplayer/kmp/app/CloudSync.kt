@@ -152,13 +152,14 @@ class CloudSync internal constructor(
     internal suspend fun restoreTargets(saved: SavedTargets) {
         lock.withLock {
             withContext(Dispatchers.Default) {
-                if (saved.github.size == 3 && engine.github.getRepoName().isNullOrBlank()) {
+                // 换手机以后地址可能跟着系统备份过来了，令牌和密码没有，这样不算连着
+                if (saved.github.size == 3 && (engine.github.getRepoName().isNullOrBlank() || engine.github.getToken().isNullOrBlank())) {
                     saved.github.let { (owner, name, token) -> engine.github.save(owner, name, token) }
-                    if (SyncTarget.GITHUB.name in saved.manual) engine.github.setAutoSyncEnabled(false)
+                    saved.manual?.let { engine.github.setAutoSyncEnabled(SyncTarget.GITHUB.name !in it) }
                 }
-                if (saved.webDav.size == 4 && engine.webDav.getServerUrl().isNullOrBlank()) {
+                if (saved.webDav.size == 4 && (engine.webDav.getServerUrl().isNullOrBlank() || engine.webDav.getPassword().isNullOrBlank())) {
                     saved.webDav.let { (server, path, user, password) -> engine.webDav.save(server, path, user, password) }
-                    if (SyncTarget.WEBDAV.name in saved.manual) engine.webDav.setAutoSyncEnabled(false)
+                    saved.manual?.let { engine.webDav.setAutoSyncEnabled(SyncTarget.WEBDAV.name !in it) }
                 }
             }
         }

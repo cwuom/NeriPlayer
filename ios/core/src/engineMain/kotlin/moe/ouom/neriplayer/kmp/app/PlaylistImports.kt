@@ -143,6 +143,8 @@ class PlaylistImports internal constructor(
                 }
             }.awaitAll().filterNotNull()
         }
+        // 歌名补齐到动手写之间也可能放弃
+        if (!onProgress(finished)) throw CancellationException("the import was given up")
         val (id, added) = library.importInto(name, picks.map { it.choice.song })
         renamed.forEach { (song, names) ->
             edits.save(song, SongEdit(title = names.title.ifBlank { null }, artist = names.artist.ifBlank { null }, coverUrl = names.coverUrl))
