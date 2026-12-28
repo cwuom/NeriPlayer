@@ -134,9 +134,11 @@ struct ModPage: View {
 
     /// 存好了才划掉。没存成的下次点按钮时再存，不然按钮用的还是旧的
     private func keepDrafts() async throws {
-        let unsaved = drafts
+        let unsaved = drafts.keys
         guard !unsaved.isEmpty else { return }
-        for (key, text) in unsaved {
+        for key in unsaved {
+            // 等前面几条写完的工夫可能又改了，照这一刻的写，免得旧的排在新的后面
+            guard let text = drafts[key] else { continue }
             try await app.mods.core.setText(id: id, key: key, value: text)
             if drafts[key] == text { drafts[key] = nil }
         }

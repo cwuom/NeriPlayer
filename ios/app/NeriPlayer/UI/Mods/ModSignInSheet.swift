@@ -314,6 +314,8 @@ final class ModWebReader: NSObject, WKNavigationDelegate, WKHTTPCookieStoreObser
 
     fileprivate func reload() {
         guard let view, let url = URL(string: page.url) else { return }
+        // 上次改用 https 没连上的地址，重新来过时还要再试
+        secured = []
         view.load(URLRequest(url: url))
     }
 
