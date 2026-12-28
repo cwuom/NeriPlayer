@@ -26,17 +26,17 @@ internal class ServerLibraryActions(
     private val editor: SubsonicLibraryEditor,
     private val showMessage: suspend (String) -> Unit
 ) {
-    fun create(profileId: String, name: String, songs: List<SongItem> = emptyList()) =
-        run("createServerPlaylist", { resources.getString(CoreCommonR.string.server_playlist_saved) }) {
+    fun create(profileId: String, name: String, songs: List<SongItem> = emptyList(), onDone: () -> Unit = {}) =
+        run("createServerPlaylist", { resources.getString(CoreCommonR.string.server_playlist_saved) }, onDone) {
             editor.createPlaylist(profileId, name, songs)
         }
 
-    fun add(playlist: ServerAlbum, songs: List<SongItem>) = run("addToServerPlaylist", { added ->
+    fun add(playlist: ServerAlbum, songs: List<SongItem>, onDone: () -> Unit = {}) = run("addToServerPlaylist", { added ->
         resources.getString(
             if (added > 0) CoreCommonR.string.server_playlist_added else CoreCommonR.string.server_playlist_already_added,
             playlist.name
         )
-    }) { editor.addToPlaylist(playlist, songs) }
+    }, onDone) { editor.addToPlaylist(playlist, songs) }
 
     fun remove(playlist: ServerAlbum, songs: List<SongItem>) =
         run("removeFromServerPlaylist", { resources.getString(CoreCommonR.string.server_playlist_removed) }) {

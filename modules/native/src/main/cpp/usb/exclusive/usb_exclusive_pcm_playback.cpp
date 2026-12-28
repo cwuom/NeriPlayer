@@ -78,7 +78,8 @@ bool preserveCancelledPlayerFrames(
         (replayBytes > 0 && !handle->player.playerReplayBuffer.push(
             userData->playerSequence,
             payload + replayOffset,
-            replayBytes
+            replayBytes,
+            userData->playerGain
         ))) {
         handle->player.playerReplayFailed.store(true);
         return false;
@@ -148,15 +149,17 @@ bool fillPlayerTransfer(
     const bool renderPlayerPcm = handle->player.playbackEnabled.load() &&
         handle->recovery.deviceOnline.load() &&
         !handle->player.focusMuted.load();
+    float gain = 0.0f;
     const size_t replayBytes = renderPlayerPcm
-        ? handle->player.playerReplayBuffer.read(buffer, transferSize)
+        ? handle->player.playerReplayBuffer.read(buffer, transferSize, gain)
         : 0;
-    const size_t pipelineBytes = handle->player.pcmPipeline.fill(
-        buffer + replayBytes,
-        transferSize - replayBytes,
+    const size_t playerBytes = handle->player.pcmPipeline.fillWithReplay(
+        buffer,
+        transferSize,
+        replayBytes,
+        gain,
         renderPlayerPcm
     );
-    const size_t playerBytes = replayBytes + pipelineBytes;
     if (playerBytes > 0) {
         handle->player.pcmPipeline.applyTransportStartRamp(buffer, playerBytes);
         // 重放缓冲和新取的 PCM 都不能越过失败的硬件音量写入
@@ -167,6 +170,7 @@ bool fillPlayerTransfer(
             playerBytes / static_cast<size_t>(std::max(1, frameBytes))
         );
         userData->queuedPlayerFrames = queuedFrames;
+        userData->playerGain = gain;
         userData->playerSequence = queuedFrames > 0
             ? handle->player.nextPlayerSequence.fetch_add(1)
             : 0;

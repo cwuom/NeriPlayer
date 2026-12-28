@@ -41,7 +41,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
@@ -49,7 +48,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
@@ -59,7 +57,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -94,7 +91,9 @@ import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
-import moe.ouom.neriplayer.ui.component.sheet.bottomSheetScrollGuard
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -227,7 +226,6 @@ fun BiliPlaylistDetailScreen(
     }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
     val scope = rememberStorageSafeScope()
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
@@ -291,6 +289,21 @@ fun BiliPlaylistDetailScreen(
         },
         buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery), extra = savedSongInfo
     )
+
+    fun selectedPartSongs(): List<SongItem> = partsInfo?.let { info ->
+        val cover = displayedVideos.find { it.bvid == info.bvid }?.coverUrl.orEmpty()
+        info.pages.filter { it.page in selectedParts }.map { page -> vm.toSongItem(page, info, cover) }
+    }.orEmpty()
+
+    fun hidePartsSheet() {
+        scope.launch { partsSheetState.hide() }.invokeOnCompletion {
+            if (!partsSheetState.isVisible) showPartsSheet = false
+        }
+    }
+    fun downloadSelected(songs: List<SongItem>, onStarted: () -> Unit) {
+        showDownloadManager = true
+        GlobalDownloadManager.startBatchDownload(context, songs, onStarted)
+    }
     val displayHeader = ui.header ?: playlist
     val displayHeaderCoverUrl = remember(displayHeader.coverUrl) {
         buildBiliPlaylistHeroCoverUrl(displayHeader.coverUrl)
@@ -336,9 +349,11 @@ fun BiliPlaylistDetailScreen(
             fadeOut() + slideOutVertically { it / 6 }
         }
     ) {
-        Surface(
-            modifier = Modifier.fillMaxSize(),
-            color = Color.Transparent
+        SelectionTrayHost(
+            selectionMode, { ui.videos.filter { it.bvid in selectedIds }.map { it.toSongItem() } },
+            ::exitSelection,
+            SelectionTools(onDownload = ::downloadSelected),
+            Modifier.fillMaxSize()
         ) {
             val miniPlayerHeight = LocalMiniPlayerHeight.current
             Column {
@@ -431,28 +446,11 @@ fun BiliPlaylistDetailScreen(
                             }
                         },
                         actions = {
-                            HapticIconButton(
-                                onClick = {
-                                    if (selectedIds.isNotEmpty()) {
-                                        val selectedSongs = ui.videos
-                                            .filter { it.bvid in selectedIds }
-                                            .map { it.toSongItem() }
-
-                                        showDownloadManager = true
-                                        GlobalDownloadManager.startBatchDownload(context, selectedSongs)
-                                        exitSelection()
-                                    }
-                                },
-                                enabled = selectedIds.isNotEmpty()
-                            ) {
-                                Icon(Icons.Outlined.Download, contentDescription = stringResource(CoreCommonR.string.download_selected_videos))
-                            }
                             PlaylistSelectionActions(
                                 allSelected = allSelected,
                                 onToggleSelectAll = {
                                     if (allSelected) clearSelection() else selectAll()
                                 },
-                                canExport = selectedIds.isNotEmpty(), onExport = { showExportSheet = true },
                                 selectedSongs = { ui.videos.filter { it.bvid in selectedIds }.map { it.toSongItem() } }
                             )
                         },
@@ -570,7 +568,7 @@ fun BiliPlaylistDetailScreen(
                         ) {
                         LazyColumn(
                             state = listState,
-                            contentPadding = PaddingValues(bottom = 24.dp + miniPlayerHeight),
+                            contentPadding = PaddingValues(bottom = 24.dp + miniPlayerHeight).aboveSelectionTray(listState),
                             modifier = Modifier.fillMaxSize()
                         ) {
                             item {
@@ -742,65 +740,6 @@ fun BiliPlaylistDetailScreen(
                 }
             }
 
-            if (showExportSheet) {
-                PlaylistExportSheet(
-                    title = stringResource(CoreCommonR.string.playlist_export_to_local),
-                    playlists = allLocalPlaylists.filterNot {
-                        LocalFilesPlaylist.isSystemPlaylist(it, context)
-                    },
-                    selectedCount = if (partsSelectionMode) selectedParts.size else selectedIds.size,
-                    onDismissRequest = { showExportSheet = false },
-                    onCreateAndExport = { name ->
-                        val songs = if (partsSelectionMode && partsInfo != null) {
-                            val originalVideoItem = displayedVideos.find { it.bvid == partsInfo!!.bvid }
-                            partsInfo!!.pages
-                                .filter { selectedParts.contains(it.page) }
-                                .map { page ->
-                                    vm.toSongItem(page, partsInfo!!, originalVideoItem?.coverUrl ?: "")
-                                }
-                        } else {
-                            ui.videos
-                                .filter { selectedIds.contains(it.bvid) }
-                                .map { it.toSongItem() }
-                        }
-                        scope.launchExportToNewLocalPlaylist(
-                            operation = "createPlaylistFromBili",
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = repo,
-                            name = name,
-                            songs = songs
-                        )
-                        exitSelection()
-                        exitPartsSelection()
-                    },
-                    onExportToPlaylist = { playlist ->
-                        val songs = if (partsSelectionMode && partsInfo != null) {
-                            val originalVideoItem = displayedVideos.find { it.bvid == partsInfo!!.bvid }
-                            partsInfo!!.pages
-                                .filter { selectedParts.contains(it.page) }
-                                .map { page ->
-                                    vm.toSongItem(page, partsInfo!!, originalVideoItem?.coverUrl ?: "")
-                                }
-                        } else {
-                            ui.videos
-                                .filter { selectedIds.contains(it.bvid) }
-                                .map { it.toSongItem() }
-                        }
-                        scope.launchExportToLocalPlaylist(
-                            operation = "exportSongsFromBili",
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = repo,
-                            target = playlist,
-                            songs = songs
-                        )
-                        exitSelection()
-                        exitPartsSelection()
-                    }
-                )
-            }
-
             if (showExportAllSheet) {
                 PlaylistExportSheet(
                     title = stringResource(CoreCommonR.string.playlist_export_to_local),
@@ -856,10 +795,11 @@ fun BiliPlaylistDetailScreen(
                     sheetState = partsSheetState,
                     sheetGesturesEnabled = false
                 ) {
-                    Column(
-                        Modifier
-                            .bottomSheetScrollGuard()
-                            .padding(bottom = 12.dp)
+                    BiliVideoPartsSelection(
+                        selecting = partsSelectionMode,
+                        songs = { selectedPartSongs() },
+                        onDone = { exitPartsSelection(); hidePartsSheet() },
+                        tools = SelectionTools(onDownload = ::downloadSelected)
                     ) {
                         AnimatedVisibility(visible = partsSelectionMode) {
                             val allSelected = selectedParts.size == currentPartsInfo.pages.size
@@ -891,21 +831,6 @@ fun BiliPlaylistDetailScreen(
                                             contentDescription = if (allSelected) stringResource(CoreCommonR.string.action_deselect_all) else stringResource(CoreCommonR.string.action_select_all)
                                         )
                                     }
-                                    HapticIconButton(
-                                        onClick = {
-                                            if (selectedParts.isNotEmpty()) {
-                                                scope.launch { partsSheetState.hide() }.invokeOnCompletion {
-                                                    if (!partsSheetState.isVisible) {
-                                                        showPartsSheet = false
-                                                        showExportSheet = true
-                                                    }
-                                                }
-                                            }
-                                        },
-                                        enabled = selectedParts.isNotEmpty()
-                                    ) {
-                                        Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, contentDescription = stringResource(AppR.string.explore_export_to_playlist))
-                                    }
                                 },
                                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
                             )
@@ -936,9 +861,7 @@ fun BiliPlaylistDetailScreen(
                             onPlayPart = { index ->
                                 val originalVideoItem = displayedVideos.find { it.bvid == currentPartsInfo.bvid }
                                 onPlayParts(currentPartsInfo, index, originalVideoItem?.coverUrl.orEmpty())
-                                scope.launch { partsSheetState.hide() }.invokeOnCompletion {
-                                    if (!partsSheetState.isVisible) showPartsSheet = false
-                                }
+                                hidePartsSheet()
                             }
                         )
                     }

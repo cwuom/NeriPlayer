@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.core.download.manager.state.DownloadCancellationState
 import moe.ouom.neriplayer.core.download.manager.state.DownloadExecutionState
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
 import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioTagWriter
+import moe.ouom.neriplayer.core.download.metadata.findAlbumPlacement
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTrace
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTracePhase
 import moe.ouom.neriplayer.core.download.observability.DownloadOperationTraceToken
@@ -691,6 +692,7 @@ internal class DownloadEnrichment(
         )
         try {
             val taggedSong = taggedByMods(song)
+            val placement = if (DownloadedAudioTagWriter.supportsEmbeddedTags(audio.logicalName)) findAlbumPlacement(song) else null
             repeat(METADATA_POST_PROCESSING_MAX_ATTEMPTS) { attempt ->
                 if (downloadCancellation.isCancelled(songKey)) {
                     return MetadataPostProcessingResult.RETRYABLE_FAILURE
@@ -704,7 +706,8 @@ internal class DownloadEnrichment(
                             audio = audio,
                             song = taggedSong,
                             sidecarReferences = sidecarReferences,
-                            standardizedLyricEmbeddingEnabled = standardizedLyricEmbeddingEnabled
+                            standardizedLyricEmbeddingEnabled = standardizedLyricEmbeddingEnabled,
+                            placement = placement
                         )
                     }
                 }

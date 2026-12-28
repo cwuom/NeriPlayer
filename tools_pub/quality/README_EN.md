@@ -255,6 +255,7 @@ Entry point: `verifyDomainDependencies`.
 - Uses `javap` to verify full JVM signatures of host bridge members
 - Platform protocols must not read account repositories, Room, or player state
 - Playback/download rules, sync calculations, lyric parsing, and local storage calculations each keep their own allowlists
+- Helper classes that the compiler adds by itself are in `COMPILER_HELPERS` of `domain_dependencies.py` and shared by all domains. Extend it only when a Kotlin upgrade brings a new one, never for something the source can refer to
 
 ### Domain configuration and scope
 

@@ -36,24 +36,29 @@ internal class YouTubeJsSolveQueue {
         }
     }
 
-    suspend fun <T> withNewestFirstCancellable(block: () -> T): T {
+    // 预热等另一引擎的脚本时只需保留票据，不必占着可中断区的线程
+    suspend fun <T> withTicket(block: suspend (Long) -> T): T {
         val ticket = acquireCancellable()
         try {
-            return runInterruptible(Dispatchers.IO) {
-                val previousTicket = heldTicket.get()
-                heldTicket.set(ticket)
-                try {
-                    block()
-                } finally {
-                    if (previousTicket == null) {
-                        heldTicket.remove()
-                    } else {
-                        heldTicket.set(previousTicket)
-                    }
-                }
-            }
+            return block(ticket)
         } finally {
             release(ticket)
+        }
+    }
+
+    suspend fun <T> withNewestFirstCancellable(block: () -> T): T = withTicket { ticket ->
+        runInterruptible(Dispatchers.IO) {
+            val previousTicket = heldTicket.get()
+            heldTicket.set(ticket)
+            try {
+                block()
+            } finally {
+                if (previousTicket == null) {
+                    heldTicket.remove()
+                } else {
+                    heldTicket.set(previousTicket)
+                }
+            }
         }
     }
 

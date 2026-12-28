@@ -60,6 +60,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.testing.TestComposeActivity
+import moe.ouom.neriplayer.testutil.SoftwareKeyboardPreference
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.testutil.performNativeClick
@@ -321,21 +322,9 @@ class AppNavigationScaffoldImeLayoutTest {
     }
 
     private fun withSoftwareKeyboard(test: () -> Unit) {
-        val previous = shell("settings get secure show_ime_with_hard_keyboard")
-        check(previous in setOf("null", "0", "1")) { "未知的软键盘设置，不能安全恢复: $previous" }
-        originalKeyboardPreference = previous
-        try {
-            // 这里只验证真实键盘出现后的布局，模拟器的硬件键盘策略不属于被测行为
-            shell("settings put secure show_ime_with_hard_keyboard 1")
-            assertEquals("软键盘测试前置必须生效，原值=$previous", "1",
-                shell("settings get secure show_ime_with_hard_keyboard"))
-            test()
-        } finally {
-            if (previous == "null") shell("settings delete secure show_ime_with_hard_keyboard")
-            else shell("settings put secure show_ime_with_hard_keyboard $previous")
-            assertEquals("软键盘设置必须恢复原值", previous,
-                shell("settings get secure show_ime_with_hard_keyboard"))
-        }
+        // 这里只验证真实键盘出现后的布局，模拟器的硬件键盘策略不属于被测行为
+        originalKeyboardPreference = SoftwareKeyboardPreference.enableForRun()
+        test()
     }
 
     private fun shell(command: String): String = ParcelFileDescriptor.AutoCloseInputStream(

@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.random.Random
 import kotlinx.coroutines.launch
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -37,6 +38,9 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
 import moe.ouom.neriplayer.ui.component.local.LocalSongDetailsDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
@@ -107,7 +111,8 @@ internal fun LocalSongCollectionScreen(
     val canReorder = ordering.canReorder && !searching
     var selectionMode by remember(location) { mutableStateOf(false) }
     var selectedKeys by remember(location) { mutableStateOf(emptySet<String>()) }
-    var exportSongs by remember(location) { mutableStateOf<List<SongItem>?>(null) }
+    var exportSongs by remember(location) { mutableStateOf<SongsToAdd?>(null) }
+    var removingSongs by remember(location) { mutableStateOf<List<SongItem>?>(null) }
     var detailSong by remember(location) { mutableStateOf<SongItem?>(null) }
     var removingFolder by remember(location) { mutableStateOf(false) }
     val favorites = remember(playlists, context) {
@@ -173,7 +178,7 @@ internal fun LocalSongCollectionScreen(
                     destinations = { destinationsOf(song) },
                     onOpenArtist = navigation.onOpenArtist,
                     onFavorite = { songActions.toggleFavorite(song) },
-                    onAddToPlaylist = { exportSongs = listOf(song) },
+                    onAddToPlaylist = { exportSongs = SongsToAdd(listOf(song)) },
                     onOpenDetails = { detailSong = song },
                     onShare = { songActions.share(song) }
                 )
@@ -195,7 +200,13 @@ internal fun LocalSongCollectionScreen(
         listState = listState, listModifier = Modifier.localPlaylistReorderable(ordering.reorderState),
         snackbarHostState = snackbar, onBack = ::back,
         selectionCount = if (selectionMode) selectedKeys.size else null,
+        selectedSongs = { collection.selectedSongs(selectedKeys) },
         onExitSelection = ::exitSelection,
+        selectionTools = SelectionTools(
+            onAddToPlaylist = { exportSongs = it },
+            canDownload = false,
+            removal = SelectionRemoval(AppR.string.local_library_remove) { removingSongs = collection.selectedSongs(selectedKeys) }
+        ),
         onLocatePlaying = if (playingRow >= 0) {
             { scope.launch { listState.animateScrollToItem(playingRow + COLLECTION_LEADING_ITEMS) } }
         } else null,
@@ -210,11 +221,10 @@ internal fun LocalSongCollectionScreen(
                 onToggleSelectAll = {
                     selectedKeys = if (selectedKeys.containsAll(visibleKeys)) selectedKeys - visibleKeys else selectedKeys + visibleKeys
                 },
-                canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs }, selectedSongs = { selectedSongs },
+                selectedSongs = { selectedSongs },
                 canInsert = collection.canMove(selectedSongs),
                 onInsert = if (canReorder) { { ordering.showInsertDialog = true } } else null
             )
-            LocalLibraryRemovalAction(collection, selectedSongs, repository, scope, onConfirmed = ::exitSelection)
         },
         playbackActions = {
             LocalCollectionPlaybackBar(ordering) { sortAction ->
@@ -223,7 +233,7 @@ internal fun LocalSongCollectionScreen(
                     onPlayInOrder = { play(false) }, onShufflePlay = { play(true) },
                     onToggleShuffle = { PlayerManager.setShuffle(!shuffle) },
                     onCycleRepeatMode = { PlayerManager.cycleRepeatMode() },
-                    onExportToLocalPlaylist = { exportSongs = allSongs },
+                    onExportToLocalPlaylist = { exportSongs = SongsToAdd(allSongs) },
                     onEnterSelection = { selectionMode = true },
                     sortAction = sortAction,
                     onRemoveFromLibrary = collection.folderPath?.let { { removingFolder = true } }
@@ -242,8 +252,15 @@ internal fun LocalSongCollectionScreen(
             )
         },
         overlays = {
-            exportSongs?.takeIf { it.isNotEmpty() }?.let { snapshot ->
-                ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, scope, onDismiss = { exportSongs = null })
+            exportSongs?.takeIf { it.songs.isNotEmpty() }?.let { request ->
+                ServerAlbumExportSheet(
+                    request, playlists, repository, snackbar, scope, onDismiss = { exportSongs = null }
+                )
+            }
+            removingSongs?.let { songs ->
+                LocalLibraryRemovalDialog(
+                    collection, songs, repository, scope, onDismiss = { removingSongs = null }, onConfirmed = ::exitSelection
+                )
             }
             detailSong?.let { song -> LocalSongDetailsDialog(song = song, onDismiss = { detailSong = null }) }
             collection.folderPath?.takeIf { removingFolder }?.let { path ->

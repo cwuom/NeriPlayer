@@ -207,6 +207,7 @@ class BiliClient(
 
         /** B 站风控拦截请求时返回的 HTTP 状态码 */
         private const val HTTP_RISK_CONTROL = 412
+        private const val BUSINESS_RISK_CONTROL = -412
 
         /** WebTicket HMAC key */
         private const val WEB_TICKET_KEY = "XgwSnGZ1p"
@@ -648,23 +649,17 @@ class BiliClient(
 
     /** 获取指定用户创建的所有收藏夹 (公开 + 登录可见私密) */
     suspend fun getUserCreatedFavFolders(upMid: Long): List<FavFolder> =
+        getUserCreatedFavFoldersResult(upMid).items
+
+    internal suspend fun getUserCreatedFavFoldersResult(upMid: Long): BiliPagedItems<FavFolder> =
         withContext(Dispatchers.IO) {
             val listAll = fetchCreatedFavFoldersListAll(upMid)
             if (listAll.count <= listAll.folders.size) {
-                return@withContext listAll.folders
+                return@withContext BiliPagedItems(listAll.folders)
             }
 
-            val paged = runCatching { fetchCreatedFavFoldersByPage(upMid, listAll.count) }
-                .onFailure { error ->
-                    NPLogger.w(
-                        TAG,
-                        "Paged created fav folder fallback failed, use list-all result: mid=$upMid",
-                        error
-                    )
-                }
-                .getOrDefault(emptyList())
-
-            mergeFavFolders(listAll.folders, paged)
+            val paged = fetchCreatedFavFoldersByPage(upMid, listAll.count)
+            paged.copy(items = mergeFavFolders(listAll.folders, paged.items))
         }
 
     /**
@@ -998,14 +993,13 @@ class BiliClient(
                 "web_location" to "333.1387"
             )
         )
-        val data = jo.optJSONObject("data") ?: JSONObject()
-        return parseFavFolderListResult(data)
+        return parseFavFolderListResult(jo.requireSuccessfulData("created folders"))
     }
 
     private suspend fun fetchCreatedFavFoldersByPage(
         upMid: Long,
         expectedCount: Int
-    ): List<FavFolder> {
+    ): BiliPagedItems<FavFolder> {
         val totalPages = max(1, (expectedCount + FAV_FOLDER_PAGE_SIZE - 1) / FAV_FOLDER_PAGE_SIZE)
         return fetchPagesInChunks(1..totalPages) { page ->
             val jo = getJson(
@@ -1017,8 +1011,8 @@ class BiliClient(
                     "web_location" to "333.1387"
                 )
             )
-            parseFavFolderListResult(jo.optJSONObject("data") ?: JSONObject()).folders
-        }.items
+            parseFavFolderListResult(jo.requireSuccessfulData("created folders")).folders
+        }
     }
 
     private suspend fun fetchCollectedFavFoldersByPage(upMid: Long, requireAll: Boolean): List<FavFolder> {
@@ -1131,7 +1125,8 @@ class BiliClient(
         }
 
     private fun Throwable?.isRiskControl(): Boolean =
-        this is BiliHttpStatusException && statusCode == HTTP_RISK_CONTROL
+        (this is BiliHttpStatusException && statusCode == HTTP_RISK_CONTROL) ||
+            (this is BiliBusinessException && code == BUSINESS_RISK_CONTROL)
 
     private fun MutableMap<String, String>.putCommonParams(opts: PlayOptions) {
         opts.qn?.let { put("qn", it.toString()) }
@@ -1291,11 +1286,13 @@ class BiliClient(
         return JSONObject(text)
     }
 
+    private class BiliBusinessException(val code: Int, message: String) : IOException(message)
+
     private fun JSONObject.requireSuccessfulData(endpoint: String): JSONObject {
         val code = optInt("code", -1)
         if (code != 0) {
             val message = optString("message").ifBlank { optString("msg") }
-            throw IOException("Bili $endpoint failed: code=$code, message=$message")
+            throw BiliBusinessException(code, "Bili $endpoint failed: code=$code, message=$message")
         }
         return optJSONObject("data") ?: JSONObject()
     }

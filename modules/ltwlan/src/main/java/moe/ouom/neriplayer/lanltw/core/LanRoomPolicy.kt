@@ -8,6 +8,8 @@ internal const val LAN_AUDIO_NOT_SEEKABLE = "AUDIO_NOT_SEEKABLE"
 
 /** Input authorization and media identity rules, independent of room mutation. */
 object LanRoomPolicy {
+    /** 房间队列最多这么多首 */
+    const val MAX_QUEUE_SONGS = 2_000
     private val channels = setOf("netease", "bilibili", "youtubeMusic", "local", "subsonic")
     private val subsonicAlias = Regex("[a-f0-9]{64}")
     data class PlayDecision(val track: ListenTogetherTrack? = null, val position: Double = 0.0, val error: String? = null)

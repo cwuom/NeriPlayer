@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 26,
-    "identityHash": "a75ecdd2e9556e58c46a3945d392d772",
+    "identityHash": "c08c16c464edc83f3c6aa9f82de38b97",
     "entities": [
       {
         "tableName": "local_playlist",
@@ -2826,7 +2826,7 @@
       },
       {
         "tableName": "playback_queue_state",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `current_index` INTEGER NOT NULL, `media_url` TEXT, `position_ms` INTEGER NOT NULL, `should_resume_playback` INTEGER NOT NULL, `repeat_mode` INTEGER, `shuffle_enabled` INTEGER, `shuffle_restore_index` INTEGER, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER NOT NULL, `current_index` INTEGER NOT NULL, `media_url` TEXT, `position_ms` INTEGER NOT NULL, `should_resume_playback` INTEGER NOT NULL, `repeat_mode` INTEGER, `shuffle_enabled` INTEGER, `shuffle_restore_index` INTEGER, `updated_at` INTEGER NOT NULL, `heartbeat_mode` INTEGER, `heartbeat_inserted_keys_json` TEXT, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -2877,6 +2877,16 @@
             "columnName": "updated_at",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "heartbeatMode",
+            "columnName": "heartbeat_mode",
+            "affinity": "INTEGER"
+          },
+          {
+            "fieldPath": "heartbeatInsertedKeysJson",
+            "columnName": "heartbeat_inserted_keys_json",
+            "affinity": "TEXT"
           }
         ],
         "primaryKey": {
@@ -4181,236 +4191,11 @@
             ]
           }
         ]
-      },
-      {
-        "tableName": "local_playlist_sync_config",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`playlist_id` INTEGER NOT NULL, `auto_sync_enabled` INTEGER NOT NULL, `last_synced_at` INTEGER NOT NULL, `updated_at` INTEGER NOT NULL, PRIMARY KEY(`playlist_id`))",
-        "fields": [
-          {
-            "fieldPath": "playlistId",
-            "columnName": "playlist_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "autoSyncEnabled",
-            "columnName": "auto_sync_enabled",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "lastSyncedAt",
-            "columnName": "last_synced_at",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "updatedAt",
-            "columnName": "updated_at",
-            "affinity": "INTEGER",
-            "notNull": true
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "playlist_id"
-          ]
-        }
-      },
-      {
-        "tableName": "local_playlist_sync_source",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`playlist_id` INTEGER NOT NULL, `source_key` TEXT NOT NULL, `source_type` TEXT NOT NULL, `remote_id` INTEGER NOT NULL, `remote_sub_id` INTEGER NOT NULL, `display_name` TEXT NOT NULL, `cover_url` TEXT, `enabled` INTEGER NOT NULL, `sort_order` INTEGER NOT NULL, `last_synced_at` INTEGER NOT NULL, `last_snapshot_signature` TEXT, `last_track_count` INTEGER NOT NULL, `last_status` TEXT NOT NULL, `last_error_message` TEXT, PRIMARY KEY(`playlist_id`, `source_key`), FOREIGN KEY(`playlist_id`) REFERENCES `local_playlist_sync_config`(`playlist_id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "playlistId",
-            "columnName": "playlist_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "sourceKey",
-            "columnName": "source_key",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "sourceType",
-            "columnName": "source_type",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "remoteId",
-            "columnName": "remote_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "remoteSubId",
-            "columnName": "remote_sub_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "displayName",
-            "columnName": "display_name",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "coverUrl",
-            "columnName": "cover_url",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "enabled",
-            "columnName": "enabled",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "sortOrder",
-            "columnName": "sort_order",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "lastSyncedAt",
-            "columnName": "last_synced_at",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "lastSnapshotSignature",
-            "columnName": "last_snapshot_signature",
-            "affinity": "TEXT"
-          },
-          {
-            "fieldPath": "lastTrackCount",
-            "columnName": "last_track_count",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "lastStatus",
-            "columnName": "last_status",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "lastErrorMessage",
-            "columnName": "last_error_message",
-            "affinity": "TEXT"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "playlist_id",
-            "source_key"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_local_playlist_sync_source_order",
-            "unique": false,
-            "columnNames": [
-              "playlist_id",
-              "sort_order"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_playlist_sync_source_order` ON `${TABLE_NAME}` (`playlist_id`, `sort_order`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "local_playlist_sync_config",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "playlist_id"
-            ],
-            "referencedColumns": [
-              "playlist_id"
-            ]
-          }
-        ]
-      },
-      {
-        "tableName": "local_playlist_sync_managed_track",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`playlist_id` INTEGER NOT NULL, `source_key` TEXT NOT NULL, `identity_key` TEXT NOT NULL, `state` TEXT NOT NULL, `membership_token` TEXT, PRIMARY KEY(`playlist_id`, `source_key`, `identity_key`), FOREIGN KEY(`playlist_id`, `source_key`) REFERENCES `local_playlist_sync_source`(`playlist_id`, `source_key`) ON UPDATE NO ACTION ON DELETE CASCADE )",
-        "fields": [
-          {
-            "fieldPath": "playlistId",
-            "columnName": "playlist_id",
-            "affinity": "INTEGER",
-            "notNull": true
-          },
-          {
-            "fieldPath": "sourceKey",
-            "columnName": "source_key",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "identityKey",
-            "columnName": "identity_key",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "state",
-            "columnName": "state",
-            "affinity": "TEXT",
-            "notNull": true
-          },
-          {
-            "fieldPath": "membershipToken",
-            "columnName": "membership_token",
-            "affinity": "TEXT"
-          }
-        ],
-        "primaryKey": {
-          "autoGenerate": false,
-          "columnNames": [
-            "playlist_id",
-            "source_key",
-            "identity_key"
-          ]
-        },
-        "indices": [
-          {
-            "name": "index_local_playlist_sync_managed_track_identity",
-            "unique": false,
-            "columnNames": [
-              "playlist_id",
-              "identity_key"
-            ],
-            "orders": [],
-            "createSql": "CREATE INDEX IF NOT EXISTS `index_local_playlist_sync_managed_track_identity` ON `${TABLE_NAME}` (`playlist_id`, `identity_key`)"
-          }
-        ],
-        "foreignKeys": [
-          {
-            "table": "local_playlist_sync_source",
-            "onDelete": "CASCADE",
-            "onUpdate": "NO ACTION",
-            "columns": [
-              "playlist_id",
-              "source_key"
-            ],
-            "referencedColumns": [
-              "playlist_id",
-              "source_key"
-            ]
-          }
-        ]
       }
     ],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'a75ecdd2e9556e58c46a3945d392d772')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'c08c16c464edc83f3c6aa9f82de38b97')"
     ]
   }
 }

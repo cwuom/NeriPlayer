@@ -13,7 +13,6 @@ import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistEntity
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncConfigEntity
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncManagedTrackEntity
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncSourceEntity
-import moe.ouom.neriplayer.data.local.database.migration.library.PlaylistSourceSyncMigration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
@@ -40,14 +39,14 @@ class PlaylistSourceSyncMigrationTest {
         val helper = FrameworkSQLiteOpenHelperFactory().create(
             SupportSQLiteOpenHelper.Configuration.builder(context)
                 .name(null)
-                .callback(object : SupportSQLiteOpenHelper.Callback(25) {
+                .callback(object : SupportSQLiteOpenHelper.Callback(26) {
                     override fun onCreate(db: SupportSQLiteDatabase) = Unit
                     override fun onUpgrade(db: SupportSQLiteDatabase, oldVersion: Int, newVersion: Int) = Unit
                 })
                 .build()
         )
         helper.use {
-            PlaylistSourceSyncMigration.migrate(it.writableDatabase)
+            NeriUserDataDatabase.allMigrations().single { step -> step.startVersion == 26 }.migrate(it.writableDatabase)
             tables.forEach { table ->
                 assertEquals(
                     "Schema mismatch for $table",

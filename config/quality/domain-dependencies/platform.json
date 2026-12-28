@@ -418,6 +418,7 @@
       "moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchPage",
       "moe.ouom.neriplayer.network.weblogin.WebViewNetworkRoute",
       "android.content.Context",
+      "android.content.pm.PackageInfo",
       "android.content.res.AssetManager",
       "android.net.Uri",
       "android.os.Handler",
@@ -697,6 +698,7 @@
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
+      "android.content.pm.PackageInfo": "查询 WebView 提供程序会返回这个类型，缺少组件时跳过回退页面的生成",
       "android.os.Handler": "The PO token WebView is never attached to a window, so View.post would never run its destroy block; a main-looper Handler has to run it instead.",
       "okhttp3.OkHttpClient$Builder": "Page redirects are followed hop by hop so their cookies reach the next request, which needs a client with automatic redirects off.",
       "moe.ouom.neriplayer.network.http.NonReplayableRequestBodyKt": "改动账号内容的请求断线后不能自动重发，否则会加两次"

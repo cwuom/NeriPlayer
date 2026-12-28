@@ -36,6 +36,7 @@ struct TransferUserData {
     int slot = -1;
     int64_t queuedPlayerFrames = 0;
     uint64_t playerSequence = 0;
+    float playerGain = 0.0f;
     // 随传输提交一次发布，直到取消排空后才释放
     uint64_t generation = 0;
     bool forceSilence = false;

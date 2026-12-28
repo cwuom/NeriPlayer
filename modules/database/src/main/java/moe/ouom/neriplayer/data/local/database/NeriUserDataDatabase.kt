@@ -90,6 +90,7 @@ import moe.ouom.neriplayer.data.local.database.migration.library.PlaybackStatsMi
 import moe.ouom.neriplayer.data.local.database.migration.library.FavoritePlaylistMigration
 import moe.ouom.neriplayer.data.local.database.migration.library.TrafficStatsMigration
 import moe.ouom.neriplayer.data.local.database.migration.library.PlaybackQueueMigration
+import moe.ouom.neriplayer.data.local.database.migration.library.PlaybackHeartbeatMigration
 import moe.ouom.neriplayer.data.local.database.migration.platform.BiliVideoSkipMigration
 import moe.ouom.neriplayer.data.local.database.migration.download.DownloadQueueMigration
 import moe.ouom.neriplayer.data.local.database.migration.download.DownloadedSongCatalogMigration
@@ -103,7 +104,7 @@ import moe.ouom.neriplayer.data.local.database.migration.download.DownloadRecove
 import moe.ouom.neriplayer.data.local.database.migration.library.TrackInsightMigration
 import moe.ouom.neriplayer.data.local.database.migration.library.PlaylistSourceSyncMigration
 
-private const val NERI_USER_DATA_FINAL_VERSION = 26
+private const val NERI_USER_DATA_FINAL_VERSION = 27
 
 @TypeConverters(PlaybackHourTotalsCodec::class)
 @Database(
@@ -268,7 +269,8 @@ abstract class NeriUserDataDatabase : RoomDatabase() {
             MIGRATION_22_23,
             MIGRATION_23_24,
             MIGRATION_24_25,
-            MIGRATION_25_26
+            MIGRATION_25_26,
+            MIGRATION_26_27
         )
 
         private fun checkMainProcess(context: Context) {
@@ -304,7 +306,8 @@ abstract class NeriUserDataDatabase : RoomDatabase() {
         val MIGRATION_22_23: Migration = PlaybackListeningIntervalMigration
         val MIGRATION_23_24: Migration = PlaybackHourTotalsMigration
         val MIGRATION_24_25: Migration = TrackInsightMigration
-        val MIGRATION_25_26: Migration = PlaylistSourceSyncMigration
+        val MIGRATION_25_26: Migration = PlaybackHeartbeatMigration
+        val MIGRATION_26_27: Migration = PlaylistSourceSyncMigration
 
         const val FINAL_DB_VERSION = NERI_USER_DATA_FINAL_VERSION
     }

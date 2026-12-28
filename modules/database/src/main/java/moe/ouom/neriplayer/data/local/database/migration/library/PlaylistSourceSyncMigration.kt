@@ -4,7 +4,7 @@ import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
 /** 新增本地歌单多源自动同步配置、来源状态与托管曲目表，不改动已有表。 */
-internal object PlaylistSourceSyncMigration : Migration(25, 26) {
+internal object PlaylistSourceSyncMigration : Migration(26, 27) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(
             "CREATE TABLE IF NOT EXISTS `local_playlist_sync_config` (" +
