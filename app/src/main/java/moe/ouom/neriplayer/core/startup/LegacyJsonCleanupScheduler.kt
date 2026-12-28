@@ -131,7 +131,7 @@ internal object LegacyJsonCleanupScheduler {
                             appContext
                         )
                     }
-                    val plan = coordinator.buildPlan()
+                    val plan = storageStepOrNull { coordinator.buildPlan() } ?: continue
                     if (plan.targets.none { it.exists }) {
                         if (upgradeFinished) {
                             return@launchBackgroundIo
@@ -139,7 +139,7 @@ internal object LegacyJsonCleanupScheduler {
                         continue
                     }
 
-                    lastResult = coordinator.execute(plan, confirmed = true)
+                    lastResult = storageStepOrNull { coordinator.execute(plan, confirmed = true) } ?: continue
                     if (
                         lastResult.status == LegacyJsonCleanupStatus.COMPLETED &&
                         upgradeFinished
@@ -195,6 +195,20 @@ internal object LegacyJsonCleanupScheduler {
                 }
             }
         }
+    }
+
+    /**
+     * 数据库读写失败时返回 null，留到下一次再清理
+     *
+     * 后台协程里的异常没有别人接，磁盘写满或者数据库读不了时会让应用在启动时闪退
+     */
+    internal suspend fun <T : Any> storageStepOrNull(step: suspend () -> T): T? = try {
+        step()
+    } catch (error: CancellationException) {
+        throw error
+    } catch (error: Throwable) {
+        NPLogger.w(TAG, "Legacy JSON cleanup step pending", error)
+        null
     }
 
     private fun describeUpgradeResult(reason: String, result: LegacyDownloadUpgradeResult): String =
