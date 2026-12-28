@@ -164,8 +164,11 @@ class SecureTokenStorage internal constructor(
         removedSongDeletions: List<Pair<Long, Collection<SongIdentity>>>,
         deletedPlaylistIds: List<Long>,
         clearedPlaylistDeletionIds: List<Long>,
-        restoredPlaylistIds: Set<Long>
-    ): Long = playlistMutation.applyPlaylistSyncMutation(addedSongDeletions, removedSongDeletions, deletedPlaylistIds, clearedPlaylistDeletionIds, restoredPlaylistIds)
+        restoredPlaylistIds: Set<Long>,
+        deletedPlaylistTimestamps: Map<Long, Long> = emptyMap()
+    ): Long = playlistMutation.applyPlaylistSyncMutation(
+        addedSongDeletions, removedSongDeletions, deletedPlaylistIds, clearedPlaylistDeletionIds, restoredPlaylistIds, deletedPlaylistTimestamps
+    )
 
     fun getRecentPlayDeletions(): List<SyncRecentPlayDeletion> = recent.getRecentPlayDeletions()
 

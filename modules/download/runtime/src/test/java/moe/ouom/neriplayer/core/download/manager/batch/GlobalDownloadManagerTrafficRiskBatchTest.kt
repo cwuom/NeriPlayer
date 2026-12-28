@@ -12,11 +12,13 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import java.io.File
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.runBlocking
@@ -1135,6 +1137,21 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
     }
 
     @Test
+    fun `the page hears that a batch started only after the user agreed to use mobile data`() = runBlocking {
+        useNetwork(TrafficNetworkType.MOBILE)
+        val started = AtomicInteger()
+        val request = awaitBatchConfirmation(listOf(testSong(91_001L), testSong(91_002L)), onStarted = started::incrementAndGet)
+        assertEquals("the user can still say no", 0, started.get())
+
+        withTimeout(10_000L) {
+            runtimeWiring.downloadUserRequests.confirmTrafficRiskDownloadImpl(context, request)
+            while (started.get() == 0) delay(10L)
+        }
+        assertEquals(1, fixture.batchDao.findOpenBatches().size)
+        assertEquals(1, started.get())
+    }
+
+    @Test
     fun `wifi admission retains wifi policy when the network changes before staging`() = runBlocking {
         useNetwork(TrafficNetworkType.MOBILE)
         val wifi = mock(NetworkCapabilities::class.java)
@@ -1231,7 +1248,8 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
 
     private suspend fun awaitBatchConfirmation(
         songs: List<SongItem>,
-        timeoutMs: Long = 10_000L
+        timeoutMs: Long = 10_000L,
+        onStarted: () -> Unit = {}
     ): TrafficRiskDownloadRequest =
         withTimeout(timeoutMs) {
             val confirmation = async(start = CoroutineStart.UNDISPATCHED) {
@@ -1240,7 +1258,8 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
             val startup = checkNotNull(runtimeWiring.downloadBatchStartup.startBatchDownload(
                 context = context,
                 songs = songs,
-                skipTrafficRiskPrompt = false
+                skipTrafficRiskPrompt = false,
+                onStarted = onStarted
             ))
             val request = confirmation.await()
             startup.join()

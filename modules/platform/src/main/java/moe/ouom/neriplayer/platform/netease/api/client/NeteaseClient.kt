@@ -248,14 +248,17 @@ class NeteaseClient internal constructor(
                 ensureWeapiSessionIfNeeded(session, mode, usePersistedCookies)
             }
         }
-        val request = buildRequest(
-            url = url,
-            params = params,
-            mode = mode,
-            method = method,
-            usePersistedCookies = usePersistedCookies,
-            session = session
-        )
+        // 预热结束会回到调用线程，加密和表单构造也要避开主线程
+        val request = withContext(Dispatchers.Default) {
+            buildRequest(
+                url = url,
+                params = params,
+                mode = mode,
+                method = method,
+                usePersistedCookies = usePersistedCookies,
+                session = session
+            )
+        }
         return try {
             executeRequestCancellable(if (once) session.onceClient else session.okHttpClient, request)
         } catch (error: IOException) {
@@ -579,17 +582,14 @@ class NeteaseClient internal constructor(
     suspend fun getSongDetailCancellable(ids: List<Long>): String {
         require(ids.isNotEmpty()) { "ids must not be empty" }
         val url = "https://music.163.com/weapi/v3/song/detail"
-        val idsParam = ids.joinToString(",")
-        val detailParam = ids.joinToString(
-            separator = ",",
-            prefix = "[",
-            postfix = "]"
-        ) { id -> """{"id":$id}""" }
-        val params = mapOf(
-            "c" to detailParam,
-            "ids" to "[$idsParam]"
-        )
-        return requestCancellable(url, params, CryptoMode.WEAPI, "POST", usePersistedCookies = true)
+        // 拼接大批量参数期间可能切换账号，请求仍归发起时的会话
+        val session = sessionStore.currentSession()
+        val params = withContext(Dispatchers.Default) {
+            val idsParam = ids.joinToString(",")
+            val detailParam = ids.joinToString(",", "[", "]") { id -> """{"id":$id}""" }
+            mapOf("c" to detailParam, "ids" to "[$idsParam]")
+        }
+        return requestCancellable(url, params, session = session)
     }
 
     @Throws(IOException::class)

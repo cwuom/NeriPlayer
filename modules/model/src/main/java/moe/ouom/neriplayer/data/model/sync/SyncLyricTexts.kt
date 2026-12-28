@@ -8,7 +8,7 @@ import java.util.WeakHashMap
  * 这里让它们共用一个字符串实例，大曲库同步时内存只随不重复的正文增长。
  */
 object SyncLyricTexts {
-    private const val MIN_SHARED_LENGTH = 64
+    internal const val MIN_SHARED_LENGTH = 64
     private val texts = WeakHashMap<String, WeakReference<String>>()
 
     fun share(text: String?): String? {

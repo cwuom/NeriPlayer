@@ -141,7 +141,7 @@ class ModPlacesTest {
         install(ModContributions(menu = listOf(ModMenuItem("m", "算一算", targets = listOf("songs")))))
         show {
             PlaylistSelectionActions(
-                allSelected = false, onToggleSelectAll = {}, canExport = false, onExport = {}, selectedSongs = { picked }
+                allSelected = false, onToggleSelectAll = {}, selectedSongs = { picked }
             )
         }
         more().assertIsNotEnabled()
@@ -159,7 +159,7 @@ class ModPlacesTest {
         fake.installed.value = emptyList()
         show {
             PlaylistSelectionActions(
-                allSelected = false, onToggleSelectAll = {}, canExport = false, onExport = {}, selectedSongs = { error("nobody asked") }
+                allSelected = false, onToggleSelectAll = {}, selectedSongs = { error("nobody asked") }
             )
             ModMoreButton { error("nobody asked") }
         }

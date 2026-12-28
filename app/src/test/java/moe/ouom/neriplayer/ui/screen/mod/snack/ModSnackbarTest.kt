@@ -75,12 +75,13 @@ class ModSnackbarTest {
     private var dialogOpen by mutableStateOf(false)
     private var question by mutableStateOf<ModConsentAsk?>(null)
     private var playing by mutableStateOf(false)
+    private var tray by mutableStateOf(0.dp)
 
     private fun show() {
         rule.setContent {
             MaterialTheme {
                 Box(Modifier.fillMaxSize()) {
-                    SnackbarChrome(bottom = 140.dp, start = 0.dp) { playing }
+                    SnackbarChrome(bottom = 140.dp, start = 0.dp, tray = { tray }) { playing }
                     NeriSnackbarHost(native, Modifier.align(Alignment.BottomCenter), bottomPadding = 140.dp)
                 }
                 ModSnackbarLayer(snackbars)
@@ -142,6 +143,11 @@ class ModSnackbarTest {
         show()
         send(ModSnackbar("模组的"))
         assertEquals("just above the mini player, the padding of the card included", 152f, lift(MOD_SNACKBAR_TAG), 1.5f)
+        tray = 68.dp
+        rule.waitForIdle()
+        assertEquals("above the tray of a selection", 220f, lift(MOD_SNACKBAR_TAG), 1.5f)
+        tray = 0.dp
+        rule.waitForIdle()
         val shown = GlobalScope.launch(start = CoroutineStart.UNDISPATCHED) { native.showSnackbar("应用的", duration = SnackbarDuration.Indefinite) }
         rule.waitForIdle()
         rule.onNodeWithText("应用的").assertIsDisplayed()

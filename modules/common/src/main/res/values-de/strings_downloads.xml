@@ -3,7 +3,6 @@
     <string name="download_title">Downloads</string>
     <string name="download_manager">Download-Manager</string>
     <string name="download_to_local">Herunterladen</string>
-    <string name="download_selected_videos">Auswahl herunterladen</string>
     <string name="download_progress">Download-Fortschritt</string>
     <string name="download_failed">Download fehlgeschlagen</string>
     <string name="download_failed_tasks_summary">Diese Downloads wurden gestoppt. Zum Wiederholen die Taste neben dem Song antippen.</string>

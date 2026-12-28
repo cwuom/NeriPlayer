@@ -201,6 +201,7 @@ class PlaybackNotificationWidgetPresentationTest {
 
     private fun widgetInputs(song: SongItem?, artwork: PlaybackArtworkSnapshot) = ServiceWidgetInputs(
         song = song,
+        playbackSpeed = 1f,
         playerSongPresent = false,
         playerPositionMs = 2_000L,
         roomPositionMs = 8_000L,
@@ -223,6 +224,7 @@ class PlaybackNotificationWidgetPresentationTest {
         playbackControlPlaying: Boolean = this.playbackControlPlaying,
     ) = ServiceWidgetInputs(
         song = song,
+        playbackSpeed = playbackSpeed,
         playerSongPresent = playerSongPresent,
         playerPositionMs = playerPositionMs,
         roomPositionMs = roomPositionMs,

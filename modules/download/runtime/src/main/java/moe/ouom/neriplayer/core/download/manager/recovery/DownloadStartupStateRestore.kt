@@ -477,28 +477,13 @@ internal class DownloadStartupStateRestore(
                         }
                     }.toMap()
                 )
-                restorableEntries.forEach { entry ->
-                    if (entry.request.attemptId == null) {
-                        val attemptId = effectiveAttemptIds[entry.request.song.stableKey()]
-                        if (attemptId != null) {
-                            runCatching {
-                                DownloadExecutionRoomStore.ensureAttemptId(
-                                    context = context,
-                                    operationId = entry.request.operationId,
-                                    stableKey = entry.request.song.stableKey(),
-                                    attemptId = attemptId
-                                )
-                            }.onFailure { error ->
-                                NPLogger.w(
-                                    TAG,
-                                    "补写旧下载 operation attemptId 失败，保留本次卡片恢复: " +
-                                        "operationId=${entry.request.operationId}, " +
-                                        "error=${error.message}",
-                                    error
-                                )
-                            }
-                        }
-                    }
+                DownloadExecutionRoomStore.ensureAttemptIds(context, restorableEntries, effectiveAttemptIds) {
+                    admission.isDownloadAdmissionTicketCurrent(context, capturedAdmissionTicket)
+                }
+                // 清空可能在分页补写期间开始，旧快照不能重新发布进度
+                if (!admission.isDownloadAdmissionTicketCurrent(context, capturedAdmissionTicket)) {
+                    blockedByDurableClear = true
+                    return@admission
                 }
                 val restoredProgresses = buildRestoredDownloadProgresses(
                     restorableEntries, presentationsByEntry, effectiveAttemptIds, pendingWorkingProgressSnapshot

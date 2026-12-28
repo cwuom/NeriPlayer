@@ -107,6 +107,7 @@ private fun buildYouTubeEjsWebViewSessionResultScript(): String {
 
 internal class YouTubeEjsWebViewFallbackSolver(
     context: Context,
+    private val hasWebViewProvider: () -> Boolean = { WebView.getCurrentWebViewPackage() != null },
     private val webViewFactory: (Context) -> WebView = { WebView(it) }
 ) {
     private data class Session(
@@ -127,10 +128,11 @@ internal class YouTubeEjsWebViewFallbackSolver(
         .build()
     private var session: Session? = null
 
-    suspend fun warm(playerJsUrl: String, playerScript: String) {
-        sessionLock.withLock {
-            obtainSession(playerJsUrl, playerScript)
-        }
+    // 旧版 WebView 也能回退，系统组件可能在两次尝试之间装好
+    fun isAvailable(): Boolean = runCatching { hasWebViewProvider() }.getOrDefault(false)
+
+    suspend fun warm(playerJsUrl: String, playerScript: String): Boolean = sessionLock.withLock {
+        obtainSession(playerJsUrl, playerScript) != null
     }
 
     suspend fun discardSessionForPlayerJsUrl(playerJsUrl: String) {
@@ -155,6 +157,10 @@ internal class YouTubeEjsWebViewFallbackSolver(
         }
         try {
             val activeSession = obtainSession(playerJsUrl, playerScript)
+                ?: return@withLock YouTubeJsChallengeSolveResult(
+                    status = YouTubeJsChallengeSolveStatus.SCRIPT_EVALUATION_FAILED,
+                    detail = "local WebView EJS fallback failed"
+                )
             val responseJson = evaluateJavascript(
                 activeSession,
                 buildYouTubeEjsLoadedPlayerSolveScript(
@@ -180,7 +186,8 @@ internal class YouTubeEjsWebViewFallbackSolver(
         }
     }
 
-    private suspend fun obtainSession(playerJsUrl: String, playerScript: String): Session {
+    private suspend fun obtainSession(playerJsUrl: String, playerScript: String): Session? {
+        if (!isAvailable()) return null
         session?.takeIf { it.playerJsUrl == playerJsUrl && !it.rendererDead.get() }?.let {
             return it
         }

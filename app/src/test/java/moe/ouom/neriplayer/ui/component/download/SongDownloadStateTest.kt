@@ -17,18 +17,20 @@ import org.robolectric.RobolectricTestRunner
 class SongDownloadStateTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val requested = mutableListOf<List<SongItem>>()
+    private var started = 0
     private val copies = NeteaseLibraryCopies.of(
         listOf(LocalPlaylist(LocalFilesPlaylist.SYSTEM_ID, "Local Files", mutableListOf(importedFile(neteaseId = 5))))
     )
 
     private fun download(vararg songs: SongItem) =
-        startMissingSongDownloads(context, songs.toList(), copies) { _, missing -> requested += missing }
+        startMissingSongDownloads(context, songs.toList(), { started++ }, copies) { _, missing, onStarted -> requested += missing; onStarted() }
 
     @Test
     fun `songs already imported are left out of a batch download`() {
         assertTrue(download(netease(5), netease(6)))
 
         assertEquals(listOf(listOf(netease(6))), requested)
+        assertEquals("the page hears when the download starts", 1, started)
     }
 
     @Test
@@ -37,6 +39,7 @@ class SongDownloadStateTest {
         assertFalse(download())
 
         assertTrue(requested.isEmpty())
+        assertEquals(0, started)
     }
 
     private fun netease(id: Long) = SongItem(

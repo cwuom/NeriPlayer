@@ -189,10 +189,6 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         // Bilibili
         viewModelScope.launch {
             biliCookieRepo.cookieFlow.collect { cookies ->
-                val accountMid = biliLoginAccountMid(cookies)
-                if (uiState.value.biliAccountMid != accountMid) {
-                    uiState.update { it.copy(biliAccountMid = accountMid) }
-                }
                 if (!cookies["SESSDATA"].isNullOrBlank()) {
                     refreshBilibili()
                 } else {

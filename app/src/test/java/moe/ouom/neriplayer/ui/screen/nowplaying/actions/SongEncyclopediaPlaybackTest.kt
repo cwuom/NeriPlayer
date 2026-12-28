@@ -44,6 +44,7 @@ class SongEncyclopediaPlaybackTest {
     private val queueOwner = PlayerQueueEditOwner(object : QueueSongIdentity {
         override fun stableKey(song: SongItem) = song.id.toString()
         override fun sameIdentity(song: SongItem, other: SongItem?) = song.id == other?.id
+        override fun matchKeys(song: SongItem) = setOf(stableKey(song))
     })
 
     @Before

@@ -33,6 +33,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
@@ -87,8 +88,8 @@ class PlaylistModernDetailFrameTest {
                                 false, headerFocus, { headerFocus = it }, dockedFocus, { dockedFocus = it }
                             ),
                             listState = rememberLazyListState(), snackbarHostState = remember { SnackbarHostState() },
-                            onBack = {}, selectionCount = if (selected) 1 else null,
-                            onExitSelection = { selected = false }, onLocatePlaying = null,
+                            onBack = {}, selectionCount = if (selected) 1 else null, selectedSongs = { listOf(local) },
+                            onExitSelection = { selected = false }, selectionTools = SelectionTools(), onLocatePlaying = null,
                             playbackActions = {
                                 PlaylistModernPlaybackActions(
                                     1, false, 0, onPlayInOrder = {}, onShufflePlay = {},

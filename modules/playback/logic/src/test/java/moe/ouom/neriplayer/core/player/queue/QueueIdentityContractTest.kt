@@ -20,6 +20,7 @@ class QueueIdentityContractTest {
             override fun stableKey(song: SongItem): String = song.id.toString()
             override fun sameIdentity(song: SongItem, other: SongItem?): Boolean =
                 other != null && song.albumId == other.albumId
+            override fun matchKeys(song: SongItem): Set<String> = setOf("album:${song.albumId}")
         }
         val store = PlayerQueueStateStore(identity).also { it.publish(listOf(first), 0) }
         store.updateSongMatching(alias) { it.copy(name = "Updated") }
@@ -29,6 +30,10 @@ class QueueIdentityContractTest {
         )
         assertEquals(listOf(alias), inserted?.queue?.playlist)
         assertEquals(0, inserted?.queue?.currentIndex)
+        val other = first.copy(id = 3L, albumId = 3L)
+        assertEquals(listOf(first, other), PlayerQueueEditOwner(identity).insertAll(
+            PlayerQueueSnapshot.from(listOf(first), 0), listOf(alias, other), first, QueueInsertPlacement.END
+        )?.queue?.playlist)
         assertEquals(1, resolvePlayerQueueRestoreOrder(listOf(first.copy(albumId = 99L), first), alias, 0, identity)?.currentIndex)
     }
 
@@ -38,11 +43,15 @@ class QueueIdentityContractTest {
         val identity = object : QueueSongIdentity {
             override fun stableKey(song: SongItem): String = "shared-key"
             override fun sameIdentity(song: SongItem, other: SongItem?): Boolean = song.id == other?.id
+            override fun matchKeys(song: SongItem): Set<String> = setOf("id:${song.id}")
         }
         val inserted = PlayerQueueEditOwner(identity).insert(
             PlayerQueueSnapshot.from(listOf(first), 0), second, first, QueueInsertPlacement.END
         )
         assertEquals(listOf(first, second), inserted?.queue?.playlist)
+        assertEquals(listOf(first, second), PlayerQueueEditOwner(identity).insertAll(
+            PlayerQueueSnapshot.from(listOf(first), 0), listOf(second), first, QueueInsertPlacement.END
+        )?.queue?.playlist)
         assertEquals(listOf(second, first), reorderQueueSongsPreservingLatestMetadata(
             listOf(first, second), listOf(second, first), identity
         ))

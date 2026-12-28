@@ -11,8 +11,83 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.util.concurrent.CyclicBarrier
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.locks.ReentrantLock
+import kotlin.concurrent.withLock
 
 class AppContainerBootstrapTest {
+
+    @Test
+    fun `first empty cookie emission can race client construction`() {
+        checkFirstCookieEmission(emptyMap())
+    }
+
+    @Test
+    fun `first signed in emission applies the current cookies under lock`() {
+        checkFirstCookieEmission(mapOf("MUSIC_U" to "account"))
+    }
+
+    @Test
+    fun `logout during first client construction invalidates the pending emission`() {
+        checkFirstCookieEmission(mapOf("MUSIC_U" to "account"), logout = true)
+    }
+
+    private fun checkFirstCookieEmission(emitted: Map<String, String>, logout: Boolean = false) {
+        val mutationLock = ReentrantLock()
+        var current = emitted
+        val firstAccess = CyclicBarrier(2)
+        val client = lazy {
+            // 构造线程已持有 lazy 锁，等观察器也要取客户端时再读账号
+            firstAccess.await(5, TimeUnit.SECONDS)
+            if (!mutationLock.tryLock(2, TimeUnit.SECONDS)) return@lazy null
+            try {
+                if (logout) current = emptyMap()
+                current
+            } finally {
+                mutationLock.unlock()
+            }
+        }
+        val favorites = Any()
+        val applied = mutableListOf<Map<String, String>>()
+        val workers = Executors.newFixedThreadPool(2)
+        try {
+            val construction = workers.submit<Map<String, String>?> { client.value }
+            val observation = workers.submit<Unit> {
+                applyObservedNeteaseCookies(
+                    cookies = emitted,
+                    getClient = {
+                        firstAccess.await(5, TimeUnit.SECONDS)
+                        client.value
+                    },
+                    getFavoriteSync = {
+                        assertFalse(mutationLock.isHeldByCurrentThread)
+                        favorites
+                    },
+                    withCurrentCookiesIfMatches = { expected, action ->
+                        mutationLock.withLock {
+                            if (expected != current) return@withLock false
+                            action(current)
+                            true
+                        }
+                    }
+                ) { initialCookies, sync, cookies ->
+                    assertTrue(mutationLock.isHeldByCurrentThread)
+                    assertSame(current, initialCookies)
+                    assertSame(favorites, sync)
+                    applied += cookies
+                }
+            }
+            val expected = if (logout) emptyMap<String, String>() else emitted
+            assertEquals("client could not read the current account", expected, construction.get(10, TimeUnit.SECONDS))
+            observation.get(10, TimeUnit.SECONDS)
+            if (logout) assertTrue(applied.isEmpty()) else assertEquals(listOf(emitted), applied)
+        } finally {
+            workers.shutdownNow()
+            assertTrue(workers.awaitTermination(5, TimeUnit.SECONDS))
+        }
+    }
 
     @Test
     fun `resolveInitialBypassProxy prefers persisted setting`() {

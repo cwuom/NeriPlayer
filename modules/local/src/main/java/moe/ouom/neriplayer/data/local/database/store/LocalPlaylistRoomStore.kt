@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxStatus
 import moe.ouom.neriplayer.data.local.database.entity.TrackEntity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongTextPool
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutationOutbox
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
@@ -164,17 +165,22 @@ internal class LocalPlaylistRoomStore(
     suspend fun readPlaylists(): List<LocalPlaylist> {
         return database.withTransaction {
             val dao = database.localPlaylistDao()
-            dao.getPlaylists().map { readPlaylist(dao, it) }
+            val texts = SongTextPool()
+            dao.getPlaylists().map { readPlaylist(dao, it, texts) }
         }
     }
 
     /** 一次只读一个歌单里的一页；成员行自带整首歌，读不懂的那几行才去查歌曲表 */
-    private suspend fun readPlaylist(dao: LocalPlaylistDao, playlist: LocalPlaylistEntity): LocalPlaylist {
+    private suspend fun readPlaylist(
+        dao: LocalPlaylistDao,
+        playlist: LocalPlaylistEntity,
+        texts: SongTextPool
+    ): LocalPlaylist {
         val members = ArrayList<PlaylistMemberEntity>()
         val songs = HashMap<String, SongItem>()
         do {
             val page = dao.getMemberPage(playlist.playlistId, members.lastOrNull()?.identityKey.orEmpty(), PLAYLIST_READ_PAGE_SIZE)
-            songs.putAll(mapper.decodeMembers(page))
+            songs.putAll(mapper.decodeMembers(page, texts))
             // 原文解析完就放掉，几千首歌的原文同时留着比歌单本身还大
             page.mapTo(members) { it.copy(memberPayloadJson = "") }
         } while (page.size == PLAYLIST_READ_PAGE_SIZE)
@@ -186,7 +192,8 @@ internal class LocalPlaylistRoomStore(
             members = members,
             songs = songs,
             tracks = tracks.associateBy(TrackEntity::identityKey),
-            memberTokens = dao.getMemberTokensForPlaylist(playlist.playlistId)
+            memberTokens = dao.getMemberTokensForPlaylist(playlist.playlistId),
+            texts = texts
         )
     }
 
@@ -203,7 +210,7 @@ internal class LocalPlaylistRoomStore(
             val dao = database.localPlaylistDao()
             val playlist = dao.getPlaylist(playlistId)
                 ?: return@withTransaction LocalPlaylistPreviewAuthority.RoomPrimary(null)
-            LocalPlaylistPreviewAuthority.RoomPrimary(readPlaylist(dao, playlist))
+            LocalPlaylistPreviewAuthority.RoomPrimary(readPlaylist(dao, playlist, SongTextPool()))
         }
     }
 

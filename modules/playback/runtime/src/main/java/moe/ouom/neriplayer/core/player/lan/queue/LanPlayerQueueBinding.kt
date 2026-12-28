@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.model.lan.LanQueueEditResult
 import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
 import java.util.IdentityHashMap
 import java.util.UUID
 
@@ -157,6 +158,20 @@ internal object LanPlayerQueueBinding {
     fun insert(song: SongItem, placement: String): Boolean = consume(PlaybackCommandSource.LOCAL) {
         remember(listOf(song))
         track(song)?.let { LanQueueEdit("INSERT", tracks = listOf(it), placement = placement) }
+    }
+
+    /** 一次放进很多首歌，正在播放的歌留在原处。不在房间里时返回 null */
+    fun insertAll(requested: List<SongItem>, placement: String): QueueBatchResult? {
+        if (!LanPlaybackBinding.active) return null
+        val queue = projectedState ?: return QueueBatchResult(0, refusedByRoom = requested.size)
+        val offer = LanQueueBatch(requested, queue)
+        if (offer.songs.isNotEmpty()) {
+            remember(offer.songs)
+            NPLogger.d(TAG, "stage=edit type=INSERT placement=$placement tracks=${offer.songs.size}/${requested.size} " +
+                "batch=${queue.acceptsBatch} revision=${queue.revision}")
+            offer.edits(placement).forEach { onCommand?.invoke(it) }
+        }
+        return QueueBatchResult(offer.songs.size, requested.size - offer.songs.size)
     }
 
     fun replaceCurrent(song: SongItem, source: PlaybackCommandSource): Boolean = consume(source) {
