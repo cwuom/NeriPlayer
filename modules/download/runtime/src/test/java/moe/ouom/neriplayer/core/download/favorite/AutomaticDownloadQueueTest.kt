@@ -18,8 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.PreparedConfirmedDownload
+import moe.ouom.neriplayer.core.download.TestBackgroundWork
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
@@ -86,16 +86,14 @@ class AutomaticDownloadQueueTest {
     private val capabilities = mock(NetworkCapabilities::class.java)
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
-    private var previousManagerJobs = emptySet<Job>()
-    private var previousSnapshotJobs = emptySet<Job>()
+    private lateinit var backgroundWork: TestBackgroundWork
     private var onNetworkCheck: () -> Unit = {}
     private lateinit var context: Context
     private val transfers by lazy { ConfirmedDownloadTestSupport(context) }
 
     @Before
     fun prepareFixture() {
-        previousManagerJobs = managerJobs()
-        previousSnapshotJobs = ManagedDownloadStorage.snapshotJobsForTest()
+        backgroundWork = TestBackgroundWork()
         previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         val connectivity = mobileConnectivity()
         val files = directory.newFolder("files")
@@ -127,11 +125,7 @@ class AutomaticDownloadQueueTest {
     @After
     fun closeFixture() = runBlocking {
         try {
-            withTimeout(5_000L) {
-                managerJobs().filterNot { it in previousManagerJobs }.forEach { it.cancelAndJoin() }
-                ManagedDownloadStorage.snapshotJobsForTest()
-                    .filterNot { it in previousSnapshotJobs }.toList().forEach { it.cancelAndJoin() }
-            }
+            backgroundWork.cancelNew()
             val tasks = manager.taskStore.currentTasks().associate { it.song.stableKey() to it.attemptId }
             manager.taskStore.removeDownloadTasks(tasks)
             tasks.keys.forEach(manager.executionState::dropArtifactLeaseForTest)

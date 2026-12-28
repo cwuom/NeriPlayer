@@ -1,9 +1,8 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.TestBackgroundWork
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
 import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
@@ -56,7 +55,7 @@ class GlobalDownloadManagerServerFailureTest {
     }
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
-    private var previousJobs = emptySet<Job>()
+    private lateinit var backgroundWork: TestBackgroundWork
     private val song = ServerSongRef("00000000-0000-0000-0000-000000000019", "manager-failure").let { ref ->
         SongItem(ref.numericId, "Server", "Artist", "Album", 0L, 1000L, null,
             channelId = ServerSongRef.CHANNEL, audioId = ref.audioId, mediaUri = ref.mediaUri)
@@ -64,7 +63,7 @@ class GlobalDownloadManagerServerFailureTest {
 
     @Before
     fun installFixture() {
-        previousJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
+        backgroundWork = TestBackgroundWork()
         previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         val environment = mock(DownloadEnvironment::class.java)
         `when`(environment.applicationContext).thenReturn(fixture.context)
@@ -80,8 +79,7 @@ class GlobalDownloadManagerServerFailureTest {
     @After
     fun restoreFixture() = runBlocking<Unit> {
         try {
-            checkNotNull(manager.scope.coroutineContext[Job]).children.filterNot { it in previousJobs }
-                .toList().forEach { it.cancelAndJoin() }
+            backgroundWork.cancelNew()
             manager.taskStore.findTask(song.stableKey())?.let { task ->
                 manager.taskStore.removeDownloadTasks(mapOf(song.stableKey() to task.attemptId))
             }

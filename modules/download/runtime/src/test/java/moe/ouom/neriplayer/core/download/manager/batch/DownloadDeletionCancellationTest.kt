@@ -1,21 +1,26 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
 import java.io.File
-import kotlin.time.Duration.Companion.seconds
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.DownloadTaskCancellationEntry
 import moe.ouom.neriplayer.core.download.DownloadedSongDeleteSession
 import moe.ouom.neriplayer.core.download.cleanup.DownloadedSongDeleteVisibility
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
+import moe.ouom.neriplayer.core.download.manager.batch.cancellation.DownloadCancellationRecovery
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadCatalogPublication
 import moe.ouom.neriplayer.core.download.manager.catalog.delete.DownloadCatalogDeleteFiles
 import moe.ouom.neriplayer.core.download.manager.catalog.delete.DownloadCatalogDeletion
+import moe.ouom.neriplayer.core.download.manager.runtime.DownloadScheduling
+import moe.ouom.neriplayer.core.download.manager.state.DownloadCancellationState
 import moe.ouom.neriplayer.core.download.manager.wiring.buildDownloadTaskCancellation
 import moe.ouom.neriplayer.core.download.ownership.AudioDownloadOperationRegistry
 import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
@@ -24,6 +29,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.download.DownloadedSongDeletePhase
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -89,31 +95,69 @@ class DownloadDeletionCancellationTest {
     }
 
     @Test
-    fun `durable cancellation waits for at most four operation snapshots at once`() = runTest(timeout = 10.seconds) {
+    fun `a settled cancellation wakes the queue only once even while still current`() = runTest {
+        val key = testSong(94_201L).stableKey()
+        val generation = 1L
+        val state = DownloadCancellationState()
+        state.markCancelled(key)
+        state.markSnapshotResolved(key)
+        // 已确认没有旧操作，清理结束后取消请求仍然有效
+        val recovery = mock(DownloadCancellationRecovery::class.java)
+        `when`(recovery.isCancellationCleanupStillCurrent(key, generation)).thenReturn(true)
+        `when`(recovery.hasCancellationSnapshotBoundary(key)).thenReturn(true)
+        `when`(recovery.captureCancellationOperationIds(harness.context, key)).thenReturn(emptySet())
+        val scheduling = mock(DownloadScheduling::class.java)
+        val audio = buildAudioDownloadCollaborators()
+        val cancellation = DownloadTaskCancellation(
+            manager.batchPresentation, recovery, manager.catalogArtifacts, manager.clearCoordinator,
+            manager.commitArtifacts, state, manager.downloadRuntime, manager.downloadedSongDeletes,
+            manager.requestGenerationTracker, scheduling, this, manager.taskStore,
+            audio.cancellation, audio.operationRegistry
+        )
+
+        val job = launch { cancellation.runCancellationConvergence(harness.context, key, generation, emptySet()) }
+        try {
+            testScheduler.runCurrent()
+            assertFalse(state.isCancelled(key))
+            verify(scheduling).wakeDownloadExecutionPump(harness.context, "single_cancel_converged")
+            assertTrue(job.isCompleted)
+            assertFalse(job.isCancelled)
+        } finally {
+            job.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `durable cancellation waits for at most four operation snapshots at once`() = runBlocking {
         val cancellation = buildDownloadTaskCancellation(
             buildAudioDownloadCollaborators(), manager.catalogArtifacts, manager.clearCoordinator, manager.commitArtifacts
         )
         val entries = (1..9).map { DownloadTaskCancellationEntry("${directory.root.name}-$it", null, null) }
         val release = entries.associate { it.songKey to CompletableDeferred<Set<String>>() }
-        val replacementStarted = CompletableDeferred<Unit>()
+        val started = Channel<String>(Channel.UNLIMITED)
+        val waiting = AtomicInteger()
+        val mostWaiting = AtomicInteger()
         // 延迟启动的快照只有在清理协程等待它时才会开始
-        val snapshots = entries.associate { entry ->
-            entry.songKey to async(start = CoroutineStart.LAZY) {
-                if (release.values.any { it.isCompleted }) replacementStarted.complete(Unit)
-                release.getValue(entry.songKey).await()
+        val snapshots = release.mapValues { (key, result) ->
+            async(start = CoroutineStart.LAZY) {
+                mostWaiting.accumulateAndGet(waiting.incrementAndGet(), ::maxOf)
+                started.send(key)
+                result.await().also { waiting.decrementAndGet() }
             }
         }
         val state = manager.downloadCancellation
+        snapshots.forEach { (key, snapshot) -> check(state.putSnapshotJobIfAbsent(key, snapshot) == null) }
         val job = launch { cancellation.cancelDownloadTasksDurably(harness.context, entries) }
         try {
-            snapshots.forEach { (key, snapshot) -> check(state.putSnapshotJobIfAbsent(key, snapshot) == null) }
-            testScheduler.runCurrent()
-            val first = snapshots.filterValues { it.isActive }.keys
-            assertEquals(4, first.size)
-            release.getValue(first.first()).complete(emptySet())
-            replacementStarted.await()
-            testScheduler.runCurrent()
-            assertEquals(4, snapshots.values.count { it.isActive })
+            withTimeout(10_000L) {
+                val queue = ArrayDeque(List(4) { started.receive() })
+                // 每放行一个，才轮到下一个
+                repeat(entries.size - 4) {
+                    release.getValue(queue.removeFirst()).complete(emptySet())
+                    queue.add(started.receive())
+                }
+            }
+            assertEquals(4, mostWaiting.get())
         } finally {
             job.cancelAndJoin()
             snapshots.forEach { (key, snapshot) ->

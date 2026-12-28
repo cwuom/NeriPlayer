@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.runtime
 
+import moe.ouom.neriplayer.core.download.TestBackgroundWork
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
 import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
@@ -11,7 +12,6 @@ import android.net.NetworkCapabilities
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
@@ -94,7 +94,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
     private val callback by lazy { CoreCommitTestSupport(fixture.context, transfer, directory.newFile("Song.mp3")) }
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
-    private var previousJobs = emptySet<Job>()
+    private lateinit var backgroundWork: TestBackgroundWork
 
     @Test
     fun `finalization prefers the queued song alias over an older copy on disk`() = runBlocking<Unit> {
@@ -136,7 +136,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
 
     @Before
     fun installFixture() {
-        previousJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
+        backgroundWork = TestBackgroundWork()
         previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         val environment = mock(DownloadEnvironment::class.java)
         `when`(environment.applicationContext).thenReturn(fixture.context)
@@ -151,8 +151,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
     fun restoreFixture() = runBlocking<Unit> {
         try {
             manager.assetEnrichmentCoordinator.cancelAndJoin(setOf(operationId), "test cleanup", 5_000L)
-            checkNotNull(manager.scope.coroutineContext[Job]).children.filterNot { it in previousJobs }
-                .toList().forEach { it.cancelAndJoin() }
+            backgroundWork.cancelNew()
             manager.progressCheckpoints.latestProgressStore.remove(operationId)
             manager.taskStore.removeDownloadTask(song.stableKey())
             AudioDownloadManager.operationRegistry.clearCoreCommitted(operationId)

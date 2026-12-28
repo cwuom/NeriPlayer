@@ -1,13 +1,16 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.DownloadClearSettlement
+import moe.ouom.neriplayer.core.download.admission.DownloadAdmissionGate
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility.ClearPhase
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility.ClearProgress
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadClearOwnership
@@ -39,6 +42,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.doThrow
 import org.mockito.Mockito.mock
 import org.mockito.stubbing.Answer
 import org.robolectric.RobolectricTestRunner
@@ -70,21 +74,57 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
         harness.tearDown()
     }
 
+    private fun CoroutineScope.clearWithoutTransfers(
+        state: DownloadClearState<DownloadClearSettlement>,
+        tasks: DownloadTaskStore,
+        publication: DownloadCatalogPublication
+    ): DownloadTaskClear {
+        val admission = DownloadAdmissionGate()
+        val fence = DownloadClearFence(manager.clearCoordinator, admission, state, tasks)
+        return DownloadTaskClear(
+            DownloadBatchPresentationRegistry(), publication,
+            manager.clearCoordinator, fence, DownloadClearProgress(state) { context },
+            mock(DownloadClearRecovery::class.java), admission, state,
+            DownloadNetworkPolicyState(), DownloadProgressCheckpointState(),
+            mock(DownloadScheduling::class.java), this, tasks,
+            mock(DownloadTaskClearConvergence::class.java, Answer { false })
+        )
+    }
+
+    @Test
+    fun `cancellation after fence release ends the clearing banner and lets the same song appear again`() = runBlocking {
+        val song = testSong(94_101L)
+        val tasks = DownloadTaskStore(manager.scope, 0L)
+        val state = DownloadClearState<DownloadClearSettlement>(this)
+        val publication = mock(DownloadCatalogPublication::class.java)
+        // 栅栏释放后才取消，仍有持久清空任务时横幅本就应该保留
+        doThrow(CancellationException("reconcile cancelled")).`when`(publication)
+            .scheduleCatalogReconcile(context, forceRefresh = true)
+        val clear = clearWithoutTransfers(state, tasks, publication)
+        val previous = requireNotNull(tasks.prepareDownloadTask(song))
+
+        val job = clear.requestAllDownloadTaskCancellation(forceConvergence = true)
+        assertTrue(state.visibility.isClearing.value)
+        assertTrue(tasks.currentTasks().isEmpty())
+        job.join()
+
+        assertTrue(job.isCancelled)
+        assertFalse(PersistentDownloadClearFenceStore.isTaskProgressActive(context))
+        assertFalse(state.visibility.isClearing.value)
+        assertNull(state.visibility.progress.value)
+        val next = requireNotNull(tasks.prepareDownloadTask(song))
+        assertTrue(next > previous)
+        assertEquals(next, tasks.findTask(song.stableKey())?.attemptId)
+    }
+
     @Test
     fun `global clear keeps its fence until the batch cancellation commits`() = runBlocking {
         val fixture = harness.fixture
         val song = testSong(94_100L)
         val batch = fixture.createBatch(listOf(song))
         val sql = fixture.database.openHelper.writableDatabase
-        val state = DownloadClearState<DownloadClearSettlement>(this)
-        // 没有传输需要停止，只让批次终态写入失败
-        val clear = DownloadTaskClear(
-            DownloadBatchPresentationRegistry(), mock(DownloadCatalogPublication::class.java),
-            manager.clearCoordinator, manager.clearFence, DownloadClearProgress(state) { context },
-            mock(DownloadClearRecovery::class.java), gate, state,
-            DownloadNetworkPolicyState(), DownloadProgressCheckpointState(),
-            mock(DownloadScheduling::class.java), this, DownloadTaskStore(manager.scope, 1L),
-            mock(DownloadTaskClearConvergence::class.java, Answer { false })
+        val clear = clearWithoutTransfers(
+            DownloadClearState(this), DownloadTaskStore(manager.scope, 1L), mock(DownloadCatalogPublication::class.java)
         )
         sql.execSQL(
             "CREATE TRIGGER block_cancel BEFORE UPDATE OF state_bits ON download_batch " +

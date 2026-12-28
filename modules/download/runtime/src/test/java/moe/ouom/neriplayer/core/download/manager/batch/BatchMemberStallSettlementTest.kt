@@ -1,10 +1,10 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.TestBackgroundWork
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
 import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIdentity
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -52,12 +52,12 @@ class BatchMemberStallSettlementTest {
     }
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
-    private var previousJobs = emptySet<Job>()
+    private lateinit var backgroundWork: TestBackgroundWork
     private val createdSongs = mutableListOf<SongItem>()
 
     @Before
     fun installFixture() {
-        previousJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
+        backgroundWork = TestBackgroundWork()
         previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         val environment = mock(DownloadEnvironment::class.java)
         `when`(environment.applicationContext).thenReturn(fixture.context)
@@ -72,8 +72,7 @@ class BatchMemberStallSettlementTest {
     @After
     fun restoreFixture() = runBlocking<Unit> {
         try {
-            checkNotNull(manager.scope.coroutineContext[Job]).children.filterNot { it in previousJobs }
-                .toList().forEach { it.cancelAndJoin() }
+            backgroundWork.cancelNew()
             manager.taskStore.removeDownloadTasks(
                 manager.taskStore.currentTasks()
                     .filter { task -> createdSongs.any { it.stableKey() == task.song.stableKey() } }

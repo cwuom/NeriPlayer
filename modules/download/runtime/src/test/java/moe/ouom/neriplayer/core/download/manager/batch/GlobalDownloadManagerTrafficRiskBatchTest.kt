@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import moe.ouom.neriplayer.core.download.TestBackgroundWork
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
 import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
 import moe.ouom.neriplayer.core.download.manager.catalog.delete.DOWNLOADED_SONG_DELETE_BARRIER_TIMEOUT_MS
@@ -42,7 +43,9 @@ import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
 import moe.ouom.neriplayer.core.download.manager.admission.BATCH_OPERATION_STAGE_PAGE_SIZE
 import moe.ouom.neriplayer.core.download.manager.admission.resolveOperationRequestsForBatchBinding
+import moe.ouom.neriplayer.core.download.manager.batch.prepare.DownloadBatchArtifactPreparation
 import moe.ouom.neriplayer.core.download.manager.batch.presentation.DownloadBatchMemberPersistence
+import moe.ouom.neriplayer.core.download.manager.batch.recovery.DownloadBatchFinalizationLookup
 import moe.ouom.neriplayer.core.download.manager.catalog.delete.DownloadDeleteWaitingTasks
 import moe.ouom.neriplayer.core.download.manager.commit.DownloadFinalization
 import moe.ouom.neriplayer.core.download.manager.facade.DownloadTaskPresentationUpdates
@@ -104,9 +107,8 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
     }
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
-    private var previousManagerJobs = emptySet<Job>()
+    private lateinit var backgroundWork: TestBackgroundWork
     private lateinit var restoreScheduledWork: () -> Unit
-    private var previousSnapshotJobs = emptySet<Job>()
     private var previousTaskAttempts = emptyMap<String, Long>()
     private lateinit var context: Context
     private val connectivity = mock(ConnectivityManager::class.java)
@@ -826,6 +828,39 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
     }
 
     @Test
+    fun `unfinished batch finalization returns false and keeps the recovered task pending`() = runBlocking {
+        val song = testSong(96_005L)
+        val key = song.stableKey()
+        val session = sessionFor(listOf(song), state = "CORE_COMMITTED")
+        assertTrue(runtimeWiring.downloadBatchPreparation.prepareBatchDownloadTasks(session, listOf(song)))
+        val task = requireNotNull(manager.taskStore.findTask(key))
+        val audio = session.captureCommittedAudio(song)
+        val prepared = runtimeWiring.downloadBatchRecovery.claimAndPrepareBatchArtifact(session, song)
+        assertEquals(DownloadStatus.QUEUED, task.status)
+        assertEquals(task.attemptId, prepared.attemptId)
+        // 收尾只启动了资源补全，音频尚未完成发布
+        val finalization = mock(DownloadFinalization::class.java) {
+            runBlocking { fixture.rewrite(prepared.operationId) { it.copy(state = "ASSETS_ENRICHING") } }
+            Unit
+        }
+        val preparation = DownloadBatchArtifactPreparation(
+            manager.admission, manager.batchPresentation, manager.catalogArtifacts,
+            manager.downloadedAudioMetadataStore, finalization, coordinator, manager.requestGenerationTracker,
+            manager.taskStore, runtimeWiring.downloadBatchRecovery, runtimeWiring.downloadExistingAudio,
+            mock(DownloadBatchFinalizationLookup::class.java, Answer { audio }),
+            runtimeWiring.downloadPostCoreOperationRecovery
+        )
+
+        assertFalse(preparation.tryFinalizePreparedBatchArtifact(session, song, prepared))
+
+        assertEquals("ASSETS_ENRICHING", fixture.state(prepared.operationId))
+        assertEquals("CORE_COMMITTED", artifacts.findAllByStableKey(key).single().state)
+        assertEquals(task, manager.taskStore.findTask(key))
+        val member = fixture.member(requireNotNull(session.durableBatchIdentity), song)
+        assertEquals(DownloadBatchMemberTerminal.NONE, member.terminalBits)
+    }
+
+    @Test
     fun `a recovered task stays unfinished while its audio still needs enrichment`() = runBlocking {
         val song = testSong(96_004L)
         val request = request(song, attemptId = 71L, requiresWifiNetwork = false)
@@ -871,8 +906,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
     @Before
     fun prepareFixture() {
         restoreScheduledWork = manager.catalogPersistence.captureScheduledWorkForTest()
-        previousManagerJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
-        previousSnapshotJobs = ManagedDownloadStorage.snapshotJobsForTest()
+        backgroundWork = TestBackgroundWork()
         previousTaskAttempts = manager.taskStore.currentTasks().associate { it.song.stableKey() to it.attemptId }
         previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         `when`(connectivity.activeNetwork).thenReturn(network)
@@ -909,12 +943,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
     @After
     fun closeFixture() = runBlocking {
         try {
-            withTimeout(5_000L) {
-                checkNotNull(manager.scope.coroutineContext[Job]).children
-                    .filterNot { it in previousManagerJobs }.toList().forEach { it.cancelAndJoin() }
-                ManagedDownloadStorage.snapshotJobsForTest()
-                    .filterNot { it in previousSnapshotJobs }.toList().forEach { it.cancelAndJoin() }
-            }
+            backgroundWork.cancelNew()
             val createdTasks = manager.taskStore.currentTasks().filter { task ->
                 previousTaskAttempts[task.song.stableKey()] != task.attemptId
             }.associate { it.song.stableKey() to it.attemptId }

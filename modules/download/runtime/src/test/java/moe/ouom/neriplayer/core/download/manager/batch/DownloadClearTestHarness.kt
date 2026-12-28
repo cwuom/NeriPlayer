@@ -4,12 +4,9 @@ import android.content.Context
 import android.content.ContextWrapper
 import android.content.SharedPreferences
 import java.io.File
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.TestBackgroundWork
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
@@ -44,12 +41,10 @@ internal class DownloadClearTestHarness(
 
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
-    private var previousManagerJobs = emptySet<Job>()
-    private var previousSnapshotJobs = emptySet<Job>()
+    private lateinit var backgroundWork: TestBackgroundWork
 
     fun setUp() {
-        previousManagerJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
-        previousSnapshotJobs = ManagedDownloadStorage.snapshotJobsForTest()
+        backgroundWork = TestBackgroundWork()
         previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         val files = directory.newFolder("files")
         val external = directory.newFolder("external")
@@ -83,11 +78,7 @@ internal class DownloadClearTestHarness(
 
     fun tearDown() = runBlocking {
         try {
-            withTimeout(5_000L) {
-                checkNotNull(manager.scope.coroutineContext[Job]).children
-                    .filterNot { it in previousManagerJobs }.toList().forEach { it.cancelAndJoin() }
-                (ManagedDownloadStorage.snapshotJobsForTest() - previousSnapshotJobs).forEach { it.cancelAndJoin() }
-            }
+            backgroundWork.cancelNew()
             manager.downloadClear.providerCleanupCoordinator.activeOrNull()
                 ?.let(manager.downloadClear.providerCleanupCoordinator::acknowledge)
             resetClearState()
