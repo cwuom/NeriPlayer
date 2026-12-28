@@ -149,8 +149,6 @@ struct QueueView: View {
             Button("反选") { selection = Set(queue.map(\.key)).subtracting(selection) }.font(.subheadline.weight(.medium))
             Text(picked.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.5))
         }
-        .lineLimit(1)
-        .fixedSize()
         let deeds = Group {
             Group {
                 Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") {
@@ -169,28 +167,33 @@ struct QueueView: View {
             .labelStyle(QueueIconStyle())
             .disabled(picked.isEmpty)
             .opacity(picked.isEmpty ? 0.4 : 1)
-            Button("完成") { isSelecting = false }.font(.subheadline.weight(.semibold)).lineLimit(1).fixedSize()
+            Button("完成") { isSelecting = false }.font(.subheadline.weight(.semibold))
         }
+        let fixedChoices = choices.lineLimit(1).fixedSize(), fixedDeeds = deeds.lineLimit(1).fixedSize()
         func line(_ gap: CGFloat) -> some View {
             HStack(spacing: gap) {
-                choices
+                fixedChoices
                 Spacer(minLength: 0)
-                deeds
+                fixedDeeds
             }
         }
-        // 窄屏先收紧间距，字很大时再分成两行
+        // 窄屏先收紧间距，字很大时再分成两行；有的语言字特别长，两行也放不下，就放得下几个放几个
         return ViewThatFits(in: .horizontal) {
             line(16)
             line(7)
             VStack(spacing: 2) {
                 HStack(spacing: 16) {
-                    choices
+                    fixedChoices
                     Spacer(minLength: 0)
                 }
                 HStack(spacing: 7) {
                     Spacer(minLength: 0)
-                    deeds
+                    fixedDeeds
                 }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                FlowLayout(spacing: 16) { choices }
+                FlowLayout(spacing: 7) { deeds }
             }
         }
         .buttonStyle(.pressable)
