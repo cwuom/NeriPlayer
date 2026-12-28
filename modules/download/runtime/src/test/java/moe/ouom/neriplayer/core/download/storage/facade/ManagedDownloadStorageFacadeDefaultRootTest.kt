@@ -7,7 +7,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.io.IOException
-import java.io.OutputStream
+import kotlin.coroutines.Continuation
+import kotlin.coroutines.intrinsics.startCoroutineUninterceptedOrReturn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
@@ -18,32 +19,13 @@ import moe.ouom.neriplayer.core.download.ManagedDownloadStartupRecovery
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.MigrationResult
 import moe.ouom.neriplayer.core.download.StartupRecoveryResult
+import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
 import moe.ouom.neriplayer.core.download.resource.DownloadStorageSpaceException
+import moe.ouom.neriplayer.core.download.storage.backend.FileStorageBackend
 import moe.ouom.neriplayer.core.download.storage.backend.ManagedTemporaryWriteCleanupResult
 import moe.ouom.neriplayer.core.download.storage.backend.ManagedTemporaryWriteCleanupSkipReason
 import moe.ouom.neriplayer.core.download.storage.backend.PieDocumentsProvider
-import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
-import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootProbeResult
-import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootResolver
-import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
-import moe.ouom.neriplayer.data.model.download.storage.StorageConfidence
-import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
-import org.json.JSONObject
-import org.junit.After
-import org.junit.Assert.assertArrayEquals
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Before
-import org.junit.Test
-import org.junit.runner.RunWith
-import org.robolectric.shadows.ShadowStatFs
-import moe.ouom.neriplayer.core.download.StoredEntry
-import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
-import moe.ouom.neriplayer.core.download.storage.backend.FileStorageBackend
-import moe.ouom.neriplayer.core.download.storage.backend.StorageBackend
 import moe.ouom.neriplayer.core.download.storage.commit.ManagedDownloadStorageCommitWriter
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadMetadataCodec
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationRequest
@@ -61,13 +43,29 @@ import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDown
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageTerminalCleanup
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.canReuseCachedDownloadedMetadata
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.terminalTemporaryWriteCleanupExternalSignalRequiredCount
+import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
+import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootProbeResult
+import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootResolver
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadTreeDirectoryLocks
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
-import moe.ouom.neriplayer.data.model.download.storage.StorageTarget
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.data.model.download.storage.StorageConfidence
+import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
 import moe.ouom.neriplayer.data.model.download.storage.StorageWriteResult
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
+import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
 import org.mockito.ArgumentCaptor
 import org.mockito.Mockito.any
 import org.mockito.Mockito.atLeastOnce
@@ -76,6 +74,7 @@ import org.mockito.Mockito.spy
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
+import org.robolectric.shadows.ShadowStatFs
 
 @RunWith(AndroidJUnit4::class)
 class ManagedDownloadStorageFacadeDefaultRootTest {
@@ -554,15 +553,12 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
             var writes = 0
             val commit = audioCommit { folder ->
                 val files = FileStorageBackend(folder)
-                object : StorageBackend by files {
-                    override suspend fun writeRecoverable(
-                        target: StorageTarget,
-                        writer: suspend (OutputStream) -> Unit
-                    ): StorageWriteResult {
+                mock(FileStorageBackend::class.java) { call ->
+                    suspend {
                         writes++
                         release.await()
-                        return files.writeRecoverable(target, writer)
-                    }
+                        files.writeRecoverable(call.getArgument(0), call.getArgument<Long?>(1), call.getArgument(2))
+                    }.startCoroutineUninterceptedOrReturn(call.getArgument<Continuation<StorageWriteResult>>(3))
                 }
             }
             fun submit(name: String) = async(start = CoroutineStart.UNDISPATCHED) {
@@ -589,7 +585,7 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
         }
     }
 
-    private fun audioCommit(backend: (File) -> StorageBackend): ManagedDownloadStorageAudioCommit {
+    private fun audioCommit(backend: (File) -> FileStorageBackend): ManagedDownloadStorageAudioCommit {
         val cache = storage.snapshotCacheStoreForTest()
         val registry = storage.treeChildRegistryForTest()
         val directories = storage.treeDirectoriesForTest()
