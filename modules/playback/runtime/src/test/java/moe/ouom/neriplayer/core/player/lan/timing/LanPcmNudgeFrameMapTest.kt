@@ -156,4 +156,25 @@ class LanPcmNudgeFrameMapTest {
         assertEquals(0L, map.netFrames)
         assertEquals(120_000L, map.musicPositionUs(120_000))
     }
+
+    @Test fun nudgesReachExactlyTwoSecondsInBothDirections() {
+        val map = LanPcmNudgeFrameMap(48_000, 0, 0)
+        assertFalse(map.request(2_001))
+        assertFalse(map.request(-2_001))
+        assertTrue(map.request(2_000))
+        assertTrue(map.request(-2_000))
+        assertEquals(96_000, map.framesToInsert(Int.MAX_VALUE))
+        map.recordInsertion(0, 96_000)
+        assertEquals(-96_000L, map.netFrames)
+        assertEquals(0, map.framesToInsert(Int.MAX_VALUE))
+    }
+    @Test fun anEmptyBufferIsAllowedAndChangesNothing() {
+        val map = LanPcmNudgeFrameMap(48_000, 0, 0)
+        map.request(20)
+        assertEquals(0, map.framesToDrop(0))
+        assertEquals(0, map.framesToInsert(0))
+        map.recordDrop(0, 0)
+        map.recordInsertion(0, 0)
+        assertEquals(0L, map.netFrames)
+    }
 }
