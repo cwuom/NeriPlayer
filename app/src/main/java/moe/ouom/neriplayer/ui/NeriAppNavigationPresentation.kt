@@ -24,7 +24,9 @@ internal data class AppNavigationVisibility(
     val destination: NavDestination?,
     val currentRoute: String?,
     val routes: Set<String?>,
-    val owners: Set<Any>
+    val owners: Set<Any>,
+    /** 用 singleTop 换参数时条目 id 不变，比较条目本身才看得出换了一页 */
+    val currentEntry: NavBackStackEntry? = null
 )
 
 /** 以 State 返回：切换页面时只有真正读取它的地方重组，而不是整个导航宿主 */
@@ -56,7 +58,7 @@ internal fun resolveAppNavigationVisibility(
     }
     val routes = visibleEntries.mapTo(linkedSetOf()) { it.destination.route }
     routes.add(currentRoute)
-    return AppNavigationVisibility(destination, currentRoute, routes, owners)
+    return AppNavigationVisibility(destination, currentRoute, routes, owners, backEntry)
 }
 
 internal fun appMainTabItems(

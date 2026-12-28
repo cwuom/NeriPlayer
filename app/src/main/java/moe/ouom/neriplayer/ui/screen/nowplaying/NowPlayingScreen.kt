@@ -129,7 +129,9 @@ import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 import moe.ouom.neriplayer.ui.component.local.LocalSongDetailsDialog
 import moe.ouom.neriplayer.ui.component.local.LocalSongSyncConfirmDialog
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLrcExporter
 import moe.ouom.neriplayer.ui.component.lyrics.SavedStyleLyricShareSheet
+import moe.ouom.neriplayer.ui.component.lyrics.rememberSnackbarLyricLrcExporter
 import moe.ouom.neriplayer.ui.component.comment.CommentSheet
 import moe.ouom.neriplayer.ui.component.comment.clampCommentTimestampPosition
 import moe.ouom.neriplayer.ui.component.comment.rememberCommentSource
@@ -1059,21 +1061,19 @@ fun NowPlayingScreen(
         )
     }
 
+    val lyricLrcExporter = rememberSnackbarLyricLrcExporter(snackbarHostState, screenScope)
     lyricShareInitialLine?.let { initialLine ->
         val song = currentSong
         if (song != null) {
             SavedStyleLyricShareSheet(
                 song = song,
-                lyrics = plainLyrics,
-                translatedLyrics = plainTranslatedLyrics,
+                lyrics = plainLyrics, exportLyrics = loadedLyricsState.originalLyrics,
+                translatedLyrics = plainTranslatedLyrics, lyricOffsetMs = totalOffset,
                 initialLine = initialLine,
                 queue = displayedQueue,
                 onDismiss = { lyricShareInitialLine = null },
-                onShowMessage = { message ->
-                    screenScope.launch {
-                        snackbarHostState.showNeriSnackbar(message)
-                    }
-                }
+                onShowMessage = { message -> screenScope.launch { snackbarHostState.showNeriSnackbar(message) } },
+                lrcExporter = lyricLrcExporter
             )
         }
     }
@@ -1095,6 +1095,7 @@ fun NowPlayingScreen(
             LocalNowPlayingPagePlayback provides pagePlayback,
             LocalNowPlayingAudioDevice provides rememberNowPlayingAudioOutput(),
             LocalAdvancedLyricsPreparationCache provides loadedLyricsState.advancedLyricsPreparation,
+            LocalLyricLrcExporter provides lyricLrcExporter,
             LocalShownLyrics provides ShownLyrics(loadedLyricsState, totalOffset, wordAlignment),
             LocalTrackInsight provides rememberTrackInsight(currentSong, durationMs)
         ) {

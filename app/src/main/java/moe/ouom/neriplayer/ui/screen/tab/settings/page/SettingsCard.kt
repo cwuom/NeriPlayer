@@ -127,7 +127,13 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
     ThemeMode(Theme, "manual:theme_mode"),
     ThemeColor(Theme, "dynamic_color", "manual:theme_seed_color"),
     ThemeBackground(Theme, "background_image_uri", "background_image_blur", "background_image_alpha"),
-    ThemeDisplay(Theme, "ui_density_scale", "prefer_high_refresh_rate", "hide_tablet_navigation_bar"),
+    ThemeDisplay(
+        Theme,
+        "ui_density_scale",
+        "prefer_high_refresh_rate",
+        "hide_tablet_navigation_bar",
+        "mini_player_auto_hide_on_scroll"
+    ),
     PaletteStyle(ThemePalette, "manual:theme_palette_style"),
     PaletteSpec(ThemePalette, "manual:theme_color_spec"),
 

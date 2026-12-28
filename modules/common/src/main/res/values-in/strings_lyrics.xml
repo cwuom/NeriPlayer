@@ -30,6 +30,9 @@
     <string name="lyrics_favorited">Difavoritkan</string>
     <string name="lyrics_favorite">Favoritkan</string>
     <string name="lyrics_more_options">Opsi lainnya</string>
+    <string name="lyric_export_lrc">Ekspor sebagai LRC</string>
+    <string name="lyric_export_success">LRC berhasil diekspor</string>
+    <string name="lyric_export_failed">Gagal mengekspor LRC</string>
     <string name="lyric_share_selected_lines">Baris dipilih: %1$d</string>
     <string name="lyric_share_character_count">Karakter: %1$d</string>
     <string name="lyric_share_copy_lyrics">Salin lirik</string>

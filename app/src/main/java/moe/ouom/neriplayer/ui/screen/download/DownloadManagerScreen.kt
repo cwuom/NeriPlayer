@@ -76,6 +76,7 @@ import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 
 internal const val DOWNLOAD_MANAGER_STATS_TAG = "downloadManagerStats"
 internal const val DOWNLOAD_MANAGER_LIST_TAG = "downloadManagerList"
@@ -613,6 +614,7 @@ private fun DownloadManagerSearchField(query: String, onQueryChange: (String) ->
         )
         return
     }
+    MiniPlayerRevealOnPageChange { query }
     OutlinedTextField(
         value = query,
         onValueChange = onQueryChange,

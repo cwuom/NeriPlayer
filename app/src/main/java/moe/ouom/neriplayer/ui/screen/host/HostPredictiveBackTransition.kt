@@ -23,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.effect.glass.IOS_PUSH_GESTURE_EASING
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import kotlinx.coroutines.coroutineScope
@@ -90,6 +91,7 @@ internal fun <S> rememberHostPredictiveBackTransition(
     val currentOnBack by rememberUpdatedState(onBack)
     val currentPreviewEasing by rememberUpdatedState(previewEasing)
     val currentOnPreviewAnimationActiveChanged by rememberUpdatedState(onPreviewAnimationActiveChanged)
+    MiniPlayerRevealOnPageChange { targetState }
 
     PredictiveBackHandler(enabled = backEnabled) { events ->
         val backTarget = currentBackTarget

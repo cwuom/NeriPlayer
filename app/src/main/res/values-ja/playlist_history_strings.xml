@@ -52,6 +52,7 @@
         <item quantity="other">スキャンした%1$d曲を追加</item>
     </plurals>
     <string name="playlist_history_action_import_backup">バックアップからインポート</string>
+    <string name="playlist_history_action_sync_sources">外部ソースを同期（+%1$d / -%2$d）</string>
     <string name="playlist_history_action_edit">プレイリストを編集</string>
     <string name="playlist_history_action_undo">操作を取り消し</string>
     <string name="playlist_history_action_undo_named">取り消し：%1$s</string>

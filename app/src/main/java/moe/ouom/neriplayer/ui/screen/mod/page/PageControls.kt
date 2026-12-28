@@ -56,6 +56,7 @@ import moe.ouom.neriplayer.ui.component.common.NeriSearchField
 import moe.ouom.neriplayer.ui.component.common.NeriSegmentedTabs
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.playback.visual.mod.OriginalAppText
 import moe.ouom.neriplayer.ui.screen.mod.ModIconTile
 import moe.ouom.neriplayer.ui.screen.mod.ModRow
@@ -159,6 +160,7 @@ internal fun PageTabs(block: TabsBlock, scene: PageScene) =
 
 @Composable
 internal fun PageTabRow(options: List<ModPageOption>, selected: Int, select: (Int) -> Unit) {
+    MiniPlayerRevealOnPageChange { selected }
     if (options.size <= MAX_SEGMENTS && options.sumOf { it.title.length } <= MAX_SEGMENT_CHARS) {
         NeriSegmentedTabs(options.map { it.title }, selected, select, Modifier.fillMaxWidth().padding(horizontal = LocalPageInset.current))
         return

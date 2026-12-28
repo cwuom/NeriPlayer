@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_source_sync_title">外部ソース自動同期</string>
+    <string name="playlist_source_sync_description">選択したNetEaseプレイリストとBilibiliお気に入りをこのローカルプレイリストへ自動同期します。手動追加した曲は保持されます。</string>
+    <string name="playlist_source_sync_platform_netease">NetEase Cloud Music</string>
+    <string name="playlist_source_sync_platform_bilibili">Bilibili お気に入り</string>
+    <string name="playlist_source_sync_status_idle">未同期</string>
+    <string name="playlist_source_sync_status_success">同期済み</string>
+    <string name="playlist_source_sync_status_auth_required">ログインが必要です</string>
+    <string name="playlist_source_sync_status_incomplete">取得が不完全（既存曲を保持）</string>
+    <string name="playlist_source_sync_status_not_found">ソースが利用できません</string>
+    <string name="playlist_source_sync_status_network_error">ネットワークエラー</string>
+    <string name="playlist_source_sync_status_failed">同期に失敗しました</string>
+    <string name="playlist_source_sync_offline_notice">オフラインです。オンライン時に再試行してください。</string>
+    <string name="playlist_source_sync_in_progress">同期を実行中です</string>
+    <string name="playlist_source_sync_result_failed">%1$d 件のソースで同期に失敗しました（既存曲を保持）</string>
+    <string name="playlist_source_sync_result_partial">+%1$d / -%2$d（%3$d 件のソースが失敗）</string>
+    <string name="playlist_source_sync_result_up_to_date">すでに最新です</string>
+    <string name="playlist_source_sync_result_updated">同期完了：+%1$d / -%2$d</string>
+    <string name="playlist_source_sync_banner_syncing_title">連携ソースを同期中…</string>
+    <string name="playlist_source_sync_banner_syncing_subtitle">%1$d 件のソースを確認しています</string>
+    <string name="playlist_source_sync_banner_error_title">%1$d 件のソースで同期エラー</string>
+    <string name="playlist_source_sync_banner_error_subtitle">既存の曲は保持されています。再試行または管理してください。</string>
+    <string name="playlist_source_sync_retry">再試行</string>
+    <string name="playlist_source_sync_manage_short">管理</string>
+    <string name="playlist_source_sync_picker_title">同期ソースを選択</string>
+    <string name="playlist_source_sync_search_hint">プレイリストやフォルダを検索</string>
+    <string name="playlist_source_sync_picker_confirm">保存 (%1$d)</string>
+    <string name="playlist_source_sync_login_required">このプラットフォームにログインしてから選択してください。</string>
+    <string name="playlist_source_sync_picker_empty">一致する項目がありません</string>
+    <string name="playlist_source_sync_add_sources">同期ソースを編集</string>
+    <string name="playlist_source_sync_syncing">同期中…</string>
+    <string name="playlist_source_sync_now">今すぐ同期</string>
+    <string name="playlist_source_sync_auto_toggle">自動同期</string>
+    <string name="playlist_source_sync_last_synced">最終同期：%1$s</string>
+    <string name="playlist_source_sync_never_synced">まだ同期されていません</string>
+    <string name="playlist_source_sync_empty_title">連携ソースがありません</string>
+    <string name="playlist_source_sync_empty_subtitle">NetEaseプレイリストとBilibiliお気に入りを連携して1つのローカルプレイリストに統合できます。</string>
+    <string name="playlist_source_sync_select_sources">ソースを選択</string>
+    <string name="playlist_source_sync_remove_source">連携を解除</string>
+    <string name="playlist_source_sync_remove_title">ソースの連携を解除しますか？</string>
+    <string name="playlist_source_sync_remove_message">「%1$s」の同期を停止します。このソースのみから同期された曲を残すか削除するか選んでください。</string>
+    <string name="playlist_source_sync_remove_keep_songs">曲を残して解除</string>
+    <string name="playlist_source_sync_remove_with_songs">曲も削除して解除</string>
+    <string name="playlist_source_sync_card_error">同期エラー</string>
+    <string name="playlist_source_sync_card_badge">自動同期 · %1$d</string>
+    <plurals name="playlist_source_sync_removed_songs">
+        <item quantity="other">このソースから同期された %1$d 曲を削除しました</item>
+    </plurals>
+</resources>

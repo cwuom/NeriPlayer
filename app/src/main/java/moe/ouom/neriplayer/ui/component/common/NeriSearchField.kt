@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.control.IconButton
 import moe.ouom.neriplayer.ui.component.control.OutlinedTextField
 import moe.ouom.neriplayer.ui.component.focus.singleLineFieldFocus
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriSearchFieldColors
 import moe.ouom.neriplayer.ui.theme.neriSearchFieldShape
@@ -39,6 +40,7 @@ internal fun NeriSearchField(
         CleanSearchField(query, onQueryChange, placeholder, modifier, onClear, onSearch)
         return
     }
+    MiniPlayerRevealOnPageChange { query }
     val focusManager = LocalFocusManager.current
     NeriSearchFieldGlass(modifier = modifier, shape = neriSearchFieldShape()) {
         OutlinedTextField(
