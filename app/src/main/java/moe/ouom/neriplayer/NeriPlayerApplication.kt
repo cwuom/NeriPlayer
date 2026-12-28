@@ -103,9 +103,11 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
             AndroidRuntimeCompatibility.installHiddenApiExemptions()
         }
         AppFeedback.initialize(this)
-        installPlayerDependencies(this)
-        // 冷启动首个播放点击可能早于 Compose 的 SideEffect, 先把 Application 绑给播放器
-        PlayerManager.bindApplication(this)
+        if (runningInMainProcess) {
+            installPlayerDependencies(this)
+            // 冷启动首个播放点击可能早于 Compose 的 SideEffect, 先把 Application 绑给播放器
+            PlayerManager.bindApplication(this)
+        }
         installPlaybackStatsCaptureBarrier(runningInMainProcess)
         configureWebViewDataDirectoryIfNeeded(runningInMainProcess)
 
