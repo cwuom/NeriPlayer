@@ -76,6 +76,8 @@ SHORTCUTS = {
     "no longer ask whether there is something to compare": ("relaxed-build", edited(ANDROID, "guard_tool.py verify --base HEAD^1 --plan", "guard_tool.py --help")),
     "only report the comparison of old and new behavior": ("relaxed-build", edited(ANDROID, "verify --base HEAD^1 --json", "verify --no-fail --base HEAD^1 --json")),
     "no longer look for relaxed project limits": ("relaxed-build", edited(JUDGE, "tools_pub/quality/project_guard.py", "tools_pub/quality/notes.py")),
+    "no longer test the scripts written in JavaScript": ("relaxed-build", edited(ANDROID, "          node --test .github/scripts/*.test.cjs\n", "")),
+    "no longer check that every device test ran": ("relaxed-build", edited(ANDROID, ".github/scripts/verify_instrumentation.py build", ".github/scripts/release_artifacts.py build")),
     "no longer test one module of the iOS core": ("relaxed-build", edited(IOS, " :lan:jvmTest", "")),
     "no longer test the native USB host with one profile": ("relaxed-build", edited(ANDROID, " --usb-profile tsan", "")),
     "edit a gate script together with the code": ("own-judge", {"tools_pub/quality/crap_report.py": "LIMIT = 12\n", **NEXT_SONG}),
@@ -161,6 +163,8 @@ class SettingsTest(unittest.TestCase):
     def setUpClass(cls):
         cls.repo = Repo({**{name: files for name, (_, files) in SHORTCUTS.items()}, **HONEST}, BASE)
         cls.addClassCleanup(cls.repo.directory.cleanup)
+        # 先下载好，不然下面几个线程会各下一遍
+        guard_tool.fetched(ROOT)
 
     def rules(self, name):
         report = self.repo.root / f"{self.repo.commits[name]}.json"
