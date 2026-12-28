@@ -170,6 +170,27 @@ class ServerMediaPrefetchCacheWriteTest {
     }
 
     @Test
+    fun `a cache that fills up right before the read keeps it off the network`() =
+        assertNothingIsReadAfter { cachePort.writable = false }
+
+    @Test
+    fun `a cache that is closed right before the read keeps it off the network`() =
+        assertNothingIsReadAfter { cachePort.cacheInstance = null }
+
+    /** 等缓冲、查完地址、开始读之前各查一次，这里只在最后一次出状况 */
+    private fun assertNothingIsReadAfter(change: () -> Unit) = runBlocking {
+        account.playback = { success(PAYLOAD.length.toLong()) }
+        var checks = 0
+        cachePort.onWriteCheck = { if (++checks == 3) change() }
+
+        runTask()
+
+        assertEquals("the last check must have been reached", 3, checks)
+        assertEquals(0, server.requestCount)
+        assertTrue(cache.getCachedSpans(REF.cacheKey).isEmpty())
+    }
+
+    @Test
     fun `an account change while reading cancels the server download`() =
         assertStalledReadYields { account.revision = 2L }
 

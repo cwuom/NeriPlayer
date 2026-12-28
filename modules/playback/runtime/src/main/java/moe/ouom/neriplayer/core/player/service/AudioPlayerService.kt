@@ -726,7 +726,8 @@ class AudioPlayerService : Service() {
         override fun resume() = resumeFromMediaSession()
         override fun playSelection(selection: CarPlaybackSelection) = playCarSelection(selection)
         override fun playQueueItem(id: Long) {
-            val index = carQueueIndex(playerHost.currentQueueFlow.value, id) ?: return
+            val queue = playerHost.currentQueueSnapshot()
+            val index = carQueueIndex(queue.playlist, id, queue.currentIndex) ?: return
             if (!promoteMediaSessionPlayback()) return
             playerHost.playFromQueue(index)
             updateAll()
