@@ -416,10 +416,11 @@ suspend fun SnackbarHostState.showNeriSnackbar(
         SnackbarDuration.Short
     } else {
         SnackbarDuration.Indefinite
-    }
+    },
+    allowRepeat: Boolean = false
 ): SnackbarResult {
     val text = message.trim()
-    if (text.isEmpty() || shouldSkipSnackbarDuplicate(this, text)) {
+    if (text.isEmpty() || (!allowRepeat && shouldSkipSnackbarDuplicate(this, text))) {
         return SnackbarResult.Dismissed
     }
     return showSnackbar(
@@ -485,7 +486,8 @@ fun AppFeedbackHostEffect(snackbarHostState: SnackbarHostState) {
                 message = message.text,
                 actionLabel = message.actionLabel,
                 withDismissAction = message.withDismissAction,
-                duration = message.duration
+                duration = message.duration,
+                allowRepeat = message.onActionPerformed != null
             )
             if (result == SnackbarResult.ActionPerformed) {
                 message.onActionPerformed?.invoke()
