@@ -49,6 +49,9 @@ class SongFilesTest {
         assertEquals("[00:01.00]新译", changed["LYRICS:TRANSLATION"])
         assertEquals("", changed["LYRICS_TRANSLATED"])
         assertEquals("ci", changed["NERI_LYRICS_ROMANIZED"])
+        // 安卓在 M4A 里只读得到另外两个名字
+        val m4a = editedLyricTags(LyricTexts("[00:01.00]词", "[00:01.00]新译"), null, isMp4 = true).associate { it.name to it.value }
+        assertEquals(listOf("[00:01.00]新译", "[00:01.00]新译"), listOf(m4a["LYRICS_TRANSLATED"], m4a["NERI_LYRICS_TRANSLATED"]))
     }
 
     @Test

@@ -144,6 +144,15 @@ final class LocalLibrary {
         return await LocalScanner.lyrics(at: url)
     }
 
+    /// 下载的歌的文件在哪里，由下载那边告诉
+    @ObservationIgnored var downloaded: ((Song) async -> URL?)?
+
+    /// 下载的歌文件里也带着歌词。平台上的更全，没找到时才用它，断着网、清过缓存也还看得到
+    func downloadedLyrics(for song: Song) async -> LyricTexts? {
+        guard song.isRemote, let url = await downloaded?(song) else { return nil }
+        return await LocalScanner.lyrics(at: url)
+    }
+
     /// 从“本地文件”里移走的歌还能在别的歌单里播放。只读歌词时用，改文件仍然要求有登记
     private func hiddenFile(for song: Song) async throws -> URL? {
         guard !song.isRemote, let hidden = try await core.hiddenFile(key: song.key) else { return nil }
@@ -315,6 +324,13 @@ nonisolated enum LocalScanner {
     static func artwork(at url: URL) async -> Data? {
         guard let metadata = try? await AVURLAsset(url: url).load(.metadata) else { return nil }
         return await artwork(in: metadata, of: url)
+    }
+
+    /// 文件里写着的歌名和歌手。有好几位歌手时只读得到第一位，和扫描时一样
+    @concurrent
+    static func labels(at url: URL) async -> (title: String?, artist: String?) {
+        guard let metadata = try? await AVURLAsset(url: url).load(.metadata) else { return (nil, nil) }
+        return (await text(.commonKeyTitle, in: metadata), await text(.commonKeyArtist, in: metadata))
     }
 
     /// 歌曲旁边的 .lrc

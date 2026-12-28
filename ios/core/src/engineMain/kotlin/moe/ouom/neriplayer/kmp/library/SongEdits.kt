@@ -119,6 +119,9 @@ internal data class StoredEdit(
     }
 }
 
+/** 用户能改的三样信息 */
+enum class SongLabel { TITLE, ARTIST, COVER }
+
 internal class SongEditStore(private val context: LibraryContext) {
     /** 改过歌名、歌手或封面的歌。平台列表里点播放时要换成改过的样子，所以常驻内存，歌词不在里面 */
     private val renamed = MutableStateFlow<Map<String, StoredEdit>>(emptyMap())
@@ -188,13 +191,18 @@ internal class SongEditStore(private val context: LibraryContext) {
         return ShownLabels.edited(shown, stored.applyTo(song))
     }
 
-    /** 只改歌名、歌手和封面。歌词照写的那一刻存着的来，编辑页开着的时候可能刚从别的设备同步来新的 */
-    suspend fun saveInfo(shown: Song, title: String?, artist: String?, coverUrl: String?): Song = saveAll(listOf(shown)) { _, before ->
-        ShownLabels.untouched(shown, (before?.edit ?: SongEdit()).copy(title = title, artist = artist, coverUrl = coverUrl))
+    /** 只改歌名、歌手和封面。歌词和 [kept] 里的照写的那一刻存着的来，编辑页开着的时候可能刚从别的设备同步来新的 */
+    suspend fun saveInfo(shown: Song, title: String?, artist: String?, coverUrl: String?, kept: Set<SongLabel> = emptySet()): Song = saveAll(listOf(shown)) { _, before ->
+        val stored = before?.edit ?: SongEdit()
+        val typed = ShownLabels.untouched(shown, SongEdit(title, artist, coverUrl))
+        stored.copy(
+            title = if (SongLabel.TITLE in kept) stored.title else typed.title, artist = if (SongLabel.ARTIST in kept) stored.artist else typed.artist,
+            coverUrl = if (SongLabel.COVER in kept) stored.coverUrl else typed.coverUrl
+        )
     }.single()
 
-    /** 一批歌一起写，全部写完界面才刷新一次。[change] 拿到的是写的那一刻存着的改动，没改过时为空 */
-    suspend fun saveAll(songs: List<Song>, change: (Song, StoredEdit?) -> SongEdit): List<Song> {
+    /** 一批歌一起写，全部写完界面才刷新一次，[isQuiet] 时不刷新。[change] 拿到的是写的那一刻存着的改动，没改过时为空 */
+    suspend fun saveAll(songs: List<Song>, isQuiet: Boolean = false, change: (Song, StoredEdit?) -> SongEdit): List<Song> {
         val saved = LinkedHashMap<String, StoredEdit>()
         val updated = context.editQuietly {
             songs.map { shown ->
@@ -207,7 +215,7 @@ internal class SongEditStore(private val context: LibraryContext) {
         }
         // 界面一刷新就会来问改过的歌名，要先记好
         remember(saved)
-        context.notifyChanged()
+        if (!isQuiet) context.notifyChanged()
         return updated
     }
 

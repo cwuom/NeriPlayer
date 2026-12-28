@@ -65,6 +65,13 @@ final class SoundModel {
         set { settings.effects.update(for: output) { $0.adjust(newValue) } }
     }
 
+    /// 撤销时用。提示还在的那几秒里可能已经换了耳机，要改回的是当时那一台的
+    func change(for output: SoundOutput, _ edit: (inout SoundShape) -> Void) {
+        var shape = settings.effects.profile(for: output).sound
+        edit(&shape)
+        settings.effects.update(for: output) { $0.adjust(shape) }
+    }
+
     func choose(_ id: String, _ shape: SoundShape) { profile.apply(preset: id, shape) }
 
     /// 自己存的连同耳机校正一起存着，要原样拿回来

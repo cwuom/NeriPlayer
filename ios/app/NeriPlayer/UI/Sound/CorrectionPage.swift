@@ -38,7 +38,7 @@ struct CorrectionPage: View {
                 }
                 if !bands.isEmpty {
                     Button("清空", systemImage: "trash", role: .destructive) {
-                        let before = sound.shape
+                        let before = sound.shape, output = sound.output
                         withAnimation(Motion.gentle) {
                             var shape = sound.shape
                             shape.parametricBands = []
@@ -47,9 +47,9 @@ struct CorrectionPage: View {
                         }
                         app.show("校正频段已清空", symbol: "trash", action: .init(title: "撤销") {
                             // 只还校正频段，这几秒里动过的别的声音设置不能跟着退回去
-                            var shape = app.sound.shape
-                            (shape.parametricBands, shape.parametricEnabled) = (before.parametricBands, before.parametricEnabled)
-                            withAnimation(Motion.gentle) { app.sound.shape = shape }
+                            withAnimation(Motion.gentle) {
+                                app.sound.change(for: output) { ($0.parametricBands, $0.parametricEnabled) = (before.parametricBands, before.parametricEnabled) }
+                            }
                         })
                     }
                 }

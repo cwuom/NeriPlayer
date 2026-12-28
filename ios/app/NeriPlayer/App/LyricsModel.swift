@@ -82,7 +82,8 @@ final class LyricsModel {
         loading = Task {
             do {
                 let embedded = await local.lyrics(for: song)
-                let lyrics = try await core.lyrics.load(song: song, embedded: embedded)
+                var lyrics = try await core.lyrics.load(song: song, embedded: embedded)
+                if lyrics.lines.isEmpty, !lyrics.isEdited, let kept = await local.downloadedLyrics(for: song) { lyrics = try await core.lyrics.load(song: song, embedded: kept) }
                 guard !Task.isCancelled else { return }
                 songOffsetMs = lyrics.offsetMs
                 original = lyrics

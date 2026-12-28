@@ -110,6 +110,23 @@ class SongCurationTest {
         curation.dismiss()
     }
 
+    /** 分析完还没确认的时候，用户自己给其中一首存了歌词，不能再拿找来的盖掉 */
+    @Test
+    fun lyricsSavedDuringTheReviewWin() = runTest {
+        curation.observe { states.trySend(it) }
+        assertTrue(curation.start(listOf(local("a.mp3"), local("b.mp3")), options))
+        until { it.stage == LocalCurationStage.REVIEW && it.rows.isNotEmpty() }
+        edits.save(local("a.mp3"), SongEdit(lyric = "[00:01.00]我自己写的"))
+        assertTrue(curation.apply())
+        until { it.stage == LocalCurationStage.FINISHED && it.applied == 2 }
+        val (tags, cover) = assertNotNull(files.written["a.mp3"])
+        assertTrue(tags.isEmpty(), tags.joinToString { it.name })
+        assertNotNull(cover)
+        assertTrue(assertNotNull(files.written["b.mp3"]).first.any { "第一句" in it.value })
+        assertEquals("[00:01.00]我自己写的", edits.edit("local:a.mp3")?.lyric)
+        curation.dismiss()
+    }
+
     @Test
     fun theLastChoicesAreRemembered() = runTest {
         assertFalse(curation.start(listOf(local("a.mp3")), options.copy(lyricMode = LocalCurationLyricMode.SKIP, coverMode = LocalCurationCoverMode.SKIP)))

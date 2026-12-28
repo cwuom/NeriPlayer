@@ -284,6 +284,32 @@ struct AudioTagsTests {
         #expect(try Data(contentsOf: ancient) == content)
     }
 
+    /// 安卓写的翻译和原文是同一种标签，靠名字区分。只换原文时翻译要留着
+    @Test func changingTheLyricsKeepsTheTranslation() async throws {
+        let frame = Data([0xff, 0xfb, 0x90, 0x64]) + Data(count: 413)
+        func words(_ name: String, _ text: String) -> Data {
+            let body = Data([3]) + Data("eng".utf8) + Data(name.utf8) + Data([0]) + Data(text.utf8)
+            return Data("USLT".utf8) + withUnsafeBytes(of: UInt32(body.count).bigEndian) { Data($0) } + Data([0, 0]) + body
+        }
+        let tags = words("", "old words") + words("TRANSLATION", "kept translation")
+        let url = folder.appending(path: "translated.mp3")
+        try (Data("ID3".utf8) + Data([3, 0, 0]) + Data([21, 14, 7, 0].map { UInt8(tags.count >> $0 & 0x7f) }) + tags + (0..<20).reduce(into: Data()) { data, _ in data += frame })
+            .write(to: url)
+        #expect(try AudioTags.write([.init(name: "LYRICS", value: "new words")], cover: nil, to: url, keepsRest: true))
+        let written = try Data(contentsOf: url)
+        #expect(written.range(of: Data("kept translation".utf8)) != nil && written.range(of: Data("old words".utf8)) == nil)
+        #expect(try AudioTags.write([.init(name: "LYRICS:TRANSLATION", value: "")], cover: nil, to: url, keepsRest: true))
+        #expect(try Data(contentsOf: url).range(of: Data("kept translation".utf8)) == nil)
+    }
+
+    /// 改名字之前先看文件里写着什么，没变的不写
+    @Test func labelsComeFromTheFile() async throws {
+        let url = try make("labels.m4a", kAudioFormatMPEG4AAC)
+        #expect(try AudioTags.write(fields, cover: nil, to: url))
+        let labels = await LocalScanner.labels(at: url)
+        #expect(labels.title == fields.first { $0.name == "TITLE" }?.value && labels.artist == fields.first { $0.name == "ARTIST" }?.value)
+    }
+
     /// 旧的 iTunes 写 2.4 版时长度还按老写法。读错长度会跳到别处，正好遇上 0 就像是标签完了，后面的全丢
     @Test func oldITunesSizesAreUnderstood() throws {
         func put(_ name: String, _ body: Data) -> Data {

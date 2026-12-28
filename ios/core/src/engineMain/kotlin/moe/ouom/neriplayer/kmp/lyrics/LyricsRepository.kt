@@ -115,7 +115,22 @@ internal class LyricsRepository(
 
     /** 编辑器里的原文；已经改过的给改过的 */
     suspend fun texts(song: Song, embedded: LyricTexts?): LyricTexts = withContext(Dispatchers.Default) {
-        textsOf(load(song, embedded), edits.edit(song.key))
+        val edit = edits.edit(song.key)
+        val lyrics = load(song, embedded, edit)
+        val texts = textsOf(lyrics, edit)
+        if (embedded == null || lyrics.source != LyricSource.FILE || lyrics.isEdited) texts else texts.keeping(embedded, edit, lyrics)
+    }
+
+    /** 显示用的那份去掉了制作信息和没对上的译文，时间也只留两位小数。没改过的几栏照文件里的给，写回去时才不会少东西 */
+    private fun LyricTexts.keeping(file: LyricTexts, edit: SongEdit?, lyrics: Lyrics): LyricTexts {
+        // 译文和音译夹在原文里的要分开给，这时原文不能照抄；TTML 也没法直接改
+        val isMixed = lyrics.hasTranslation && file.translation.isBlank() && edit?.translation == null ||
+            lyrics.hasRomanized && file.romanization.isBlank() && edit?.romanization == null
+        return copy(
+            lyric = if (isMixed || "<tt" in file.lyric) lyric else file.lyric,
+            translation = if (edit?.translation != null || file.translation.isBlank()) translation else file.translation,
+            romanization = if (edit?.romanization != null || file.romanization.isBlank()) romanization else file.romanization
+        )
     }
 
     /** 给模组看的。用户填的音译没有时间时，给配好时间的那份，一行都没配上就是空的 */

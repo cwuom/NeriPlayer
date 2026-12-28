@@ -12,6 +12,10 @@ struct EditSongSheet: View {
     @State private var title = ""
     @State private var artist = ""
     @State private var cover: String?
+    /// 打开时或者上次存好时的样子，没动过的那几样不写，别的设备可能刚改过
+    @State private var opened: (title: String, artist: String, cover: String?)?
+    /// 已经换上但没能写进文件的封面，再点保存时接着写
+    @State private var unwritten: String?
     @State private var picked: PhotosPickerItem?
     @State private var isAskingLink = false
     @State private var link = ""
@@ -141,14 +145,18 @@ struct EditSongSheet: View {
         return title != original.title || artist != original.artist || cover != original.coverUrl
     }
 
-    private var isDirty: Bool { title != shown.title || artist != shown.artist || cover != shown.coverUrl }
+    private var isDirty: Bool { opened.map { title != $0.title || artist != $0.artist || cover != $0.cover } ?? false || unwritten != nil }
 
     /// 有的列表给的是平台上的样子，之前改过的要先套上，不然只改歌手会把改过的歌名退回去
     private var shown: Song { app.core.asSaved(songs: [song]).first ?? song }
 
     private func load() async {
         // 重试时已经改过的字要留着
-        if failure == nil { (title, artist, cover) = (shown.title, shown.artist, shown.coverUrl) }
+        if failure == nil {
+            let shown = shown
+            (title, artist, cover) = (shown.title, shown.artist, shown.coverUrl)
+            opened = (title, artist, cover)
+        }
         do {
             original = try await app.core.details.original(song: song)
             failure = nil
@@ -164,14 +172,18 @@ struct EditSongSheet: View {
     }
 
     private func save(toFile: Bool) {
-        guard let original, !isSaving else { return }
+        guard let original, let opened, !isSaving else { return }
         let name = title.trimmed, singer = artist.trimmed, picture = cover
-        let newCover = cover == shown.coverUrl ? nil : cover
+        let newCover = picture == opened.cover && picture != unwritten ? nil : picture
+        var kept: Set<SongLabel> = []
+        if name == opened.title { kept.insert(.title) }
+        if singer == opened.artist { kept.insert(.artist) }
+        if picture == opened.cover { kept.insert(.cover) }
         isSaving = true
         app.perform {
             defer { isSaving = false }
             _ = try await app.core.details.save(
-                song: song, title: name == original.title ? nil : name, artist: singer == original.artist ? nil : singer, coverUrl: picture == original.coverUrl ? nil : picture
+                song: song, title: name == original.title ? nil : name, artist: singer == original.artist ? nil : singer, coverUrl: picture == original.coverUrl ? nil : picture, kept: kept
             )
             guard toFile else {
                 app.show("已保存")
@@ -179,7 +191,10 @@ struct EditSongSheet: View {
             }
             switch try? await writer.write(title: name, artist: singer, cover: newCover, of: song) {
             case .whole: app.show("已保存，也写进了文件")
-            case .withoutCover: app.show("已保存。歌名和歌手写进了文件，封面没取到，文件里还是原来那张", symbol: "exclamationmark.triangle")
+            case .withoutCover:
+                // 页面留着，联上网再点一次保存就能接着写
+                (self.opened, unwritten) = ((name, singer, picture), picture)
+                return app.show("已保存。歌名和歌手写进了文件，封面没取到，文件里还是原来那张", symbol: "exclamationmark.triangle")
             default: app.show("已保存。这个文件写不进去，只在应用里改了")
             }
             dismiss()

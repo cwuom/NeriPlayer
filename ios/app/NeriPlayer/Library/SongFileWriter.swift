@@ -29,15 +29,22 @@ struct SongFileWriter {
     func write(title: String, artist: String, cover: String?, of song: Song) async throws -> Outcome {
         var picture: Data?
         if let cover { picture = await ImagePipeline.shared.data(cover, pixels: 1080) }
-        guard let target = try await writableTarget(of: song),
-              try await write([.init(name: "TITLE", value: title), .init(name: "ARTIST", value: artist)], picture, song, target) else { return .refused }
+        guard let target = try await writableTarget(of: song) else { return .refused }
+        // 有的文件写着好几位歌手，读的时候只看得到第一位。没改的不写，免得把另外几位去掉
+        let current = await LocalScanner.labels(at: target.url)
+        var fields: [AudioTags.Field] = []
+        if title != current.title { fields.append(.init(name: "TITLE", value: title)) }
+        if artist != current.artist { fields.append(.init(name: "ARTIST", value: artist)) }
+        if !fields.isEmpty || picture != nil {
+            guard try await write(fields, picture, song, target) else { return .refused }
+        }
         return cover != nil && picture == nil ? .withoutCover : .whole
     }
 
     /// `opened` 是打开编辑器时读到的，用来分清哪些是用户自己删掉的
     func write(_ texts: LyricTexts, opened: LyricTexts?, as kind: Lyrics, of song: Song) async throws -> Bool {
         guard let target = try await writableTarget(of: song) else { return false }
-        let tags = core.files.lyricTags(texts: texts, opened: opened)
+        let tags = try await core.files.lyricTags(texts: texts, opened: opened, isMp4: ["m4a", "mp4"].contains(target.url.pathExtension.lowercased()))
         switch kind {
         case .embedded:
             return try await write(tags.map { .init(name: $0.name, value: $0.value) }, nil, song, target)

@@ -8,6 +8,7 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.library.SongLabel
 import moe.ouom.neriplayer.kmp.library.SongMapping
 import moe.ouom.neriplayer.kmp.library.adoptEdits
 
@@ -79,6 +80,19 @@ class SongEditsTest {
         assertEquals(SongEdit(title = "新名字", lyric = "[00:01.00]刚同步来的", lyricOffsetMs = 200), edits.edit(shown.key))
         assertEquals(revision, sent())
         assertEquals(shown.title, edits.saveInfo(shown, null, null, null).title)
+    }
+
+    /** 只改了歌手：之前自己改过的歌名、编辑页开着时别的设备改的封面，都要留着 */
+    @Test
+    fun savingOneLabelKeepsTheOthers() = runTest {
+        val phone = Device("手机", clock).withPlaylist()
+        val edits = SongEditStore(phone.context)
+        edits.save(phone.shown("跑步", "1"), SongEdit(title = "我起的名字"))
+        val shown = phone.shown("跑步", "1")
+        edits.save(shown, SongEdit(title = "我起的名字", coverUrl = "https://a/new.jpg"))
+        val updated = edits.saveInfo(shown, null, "我写的歌手", null, kept = setOf(SongLabel.TITLE, SongLabel.COVER))
+        assertEquals(listOf("我起的名字", "我写的歌手", "https://a/new.jpg"), listOf(updated.title, updated.artist, updated.coverUrl))
+        assertEquals(SongEdit(title = "我起的名字", artist = "我写的歌手", coverUrl = "https://a/new.jpg"), edits.edit(shown.key))
     }
 
     /** 不在歌单里、只在历史里的歌，别的设备后来换的歌词也要换过来，本机改的歌名和封面不动 */

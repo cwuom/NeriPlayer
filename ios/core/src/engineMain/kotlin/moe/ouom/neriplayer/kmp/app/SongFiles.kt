@@ -40,7 +40,9 @@ class SongFiles internal constructor(private val lyrics: LyricsRepository) {
     }
 
     /** 改过的歌词写回文件用，[opened] 是打开编辑器时的样子。第一项也可以单独存成 .lrc */
-    fun lyricTags(texts: LyricTexts, opened: LyricTexts?): List<FileTag> = editedLyricTags(texts, opened)
+    @Throws(CancellationException::class)
+    suspend fun lyricTags(texts: LyricTexts, opened: LyricTexts?, isMp4: Boolean): List<FileTag> =
+        withContext(Dispatchers.Default) { editedLyricTags(texts, opened, isMp4) }
 
     private fun text(shown: Song): DownloadText {
         val song = ShownLabels.original(shown)
@@ -56,16 +58,20 @@ class SongFiles internal constructor(private val lyrics: LyricsRepository) {
 }
 
 /**
- * 改过的歌词写回文件用。没有翻译或音译时那一项是空的，表示把文件里原来的去掉。
+ * 改过的歌词写回文件用。
  * 打开时就没读到的翻译和音译，用户没有删过，文件里就算有也不去动
  */
-internal fun editedLyricTags(texts: LyricTexts, opened: LyricTexts?): List<FileTag> {
-    // 安卓写的翻译还有另外两个名字，只留一份，免得改了这份还剩旧的
-    val copies = (translatedLyricsMetadataKeys - STANDARD_TRANSLATED_LYRICS_METADATA_KEY).map { it to "" }
+internal fun editedLyricTags(texts: LyricTexts, opened: LyricTexts?, isMp4: Boolean = false): List<FileTag> {
     val untouched = buildSet {
         if (texts.translation.isBlank() && opened?.translation.isNullOrBlank()) addAll(translatedLyricsMetadataKeys)
         if (texts.romanization.isBlank() && opened?.romanization.isNullOrBlank()) add(NERI_ROMANIZED_LYRICS_METADATA_KEY)
     }
-    return (DownloadFiles.lyricTags(texts.lyric, texts.translation, texts.romanization) + copies)
-        .filter { it.first !in untouched }.map { (name, value) -> FileTag(name, value) }
+    return allLyricTags(texts, isMp4).filter { it.name !in untouched }
+}
+
+/** 整份换掉。没有翻译或音译时那一项是空的，表示把文件里原来的去掉 */
+internal fun allLyricTags(texts: LyricTexts, isMp4: Boolean): List<FileTag> {
+    // 安卓写的翻译还有另外两个名字，只留一份，免得改了这份还剩旧的。M4A 里它读不到带冒号的那个名字，另外两个也要一起改
+    val copies = (translatedLyricsMetadataKeys - STANDARD_TRANSLATED_LYRICS_METADATA_KEY).map { it to if (isMp4) texts.translation else "" }
+    return (DownloadFiles.lyricTags(texts.lyric, texts.translation, texts.romanization) + copies).map { (name, value) -> FileTag(name, value) }
 }

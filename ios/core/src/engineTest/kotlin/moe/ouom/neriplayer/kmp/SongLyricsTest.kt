@@ -92,6 +92,43 @@ class SongLyricsTest {
         assertEquals(listOf(null, null, null), lyrics.load(file, null).lines.map { it.translation })
     }
 
+    /** 原文有时间、译文只有文字的，以前译文整份不见了 */
+    @Test
+    fun plainTranslationsAlsoFitTimedLyrics() = runTest {
+        val file = song("1", platform = Platform.LOCAL)
+        lyrics.save(file, LyricTexts("[00:01.00]一\n[00:02.00]二", "one\n\ntwo"))
+        assertEquals(listOf("one", "two"), lyrics.load(file, null).lines.map { it.translation })
+        lyrics.save(file, LyricTexts("[00:01.00]一\n[00:02.00]二", "one"))
+        assertEquals(listOf(null, null), lyrics.load(file, null).lines.map { it.translation })
+        lyrics.save(file, LyricTexts("[00:01.00]一\n[00:02.00]二", "[00:02.00]two"))
+        assertEquals(listOf(null, "two"), lyrics.load(file, null).lines.map { it.translation })
+    }
+
+    /** 编辑器开着的时候别的设备同步来了新译文，只改原文不能把旧译文又写回去 */
+    @Test
+    fun savingOneTextKeepsTheOthersThatArrivedMeanwhile() = runTest {
+        lyrics.save(song("1"), LyricTexts("[00:01.00]词", "[00:01.00]旧译文", "ci"))
+        val opened = lyrics.texts(song("1"), null)
+        lyrics.save(song("1"), opened.copy(translation = "[00:01.00]新译文"))
+        val saved = lyrics.save(song("1"), opened.copy(lyric = "[00:01.00]新词"), opened)
+        assertEquals(LyricTexts("[00:01.00]新词", "[00:01.00]新译文", "ci", saved.source), saved)
+        assertEquals("[00:01.00]新译文", edits.edit("netease:1")?.translation)
+        assertEquals("[00:01.00]新词", edits.edit("netease:1")?.lyric)
+    }
+
+    /** 写回文件的就是编辑器里的这几份，读出来时少了什么，文件里就会少什么 */
+    @Test
+    fun lyricsInAFileOpenAsTheyAre() = runTest {
+        val file = song("1", platform = Platform.LOCAL)
+        val embedded = LyricTexts("[ti:歌]\n[00:01.234]文件里的词\n[00:05.678]第二句", "[00:01.234]译\n[00:09.000]没有对应的一句", "")
+        val opened = lyrics.texts(file, embedded)
+        assertEquals(embedded.lyric, opened.lyric)
+        assertEquals(embedded.translation, opened.translation)
+        lyrics.save(file, opened.copy(romanization = "[00:01.234]wen jian"), opened)
+        assertEquals(embedded.lyric, lyrics.texts(file, embedded).lyric)
+        assertEquals("wen jian", lyrics.load(file, embedded).lines.first().romanized)
+    }
+
     @Test
     fun clearedLyricsStayEmpty() = runTest {
         lyrics.save(song("1"), LyricTexts("", "", ""))

@@ -304,11 +304,20 @@ nonisolated enum AudioTags {
 
     private static func isReplaced(_ frame: (name: String, body: Data), by fields: [Field]) -> Bool {
         switch frame.name {
-        case "USLT": fields.contains { $0.name == "LYRICS" }
+        case "USLT":
+            // 翻译单独占一项。没要改翻译时，换原文不能把它也去掉
+            if lyricTitle(frame.body)?.caseInsensitiveCompare("TRANSLATION") == .orderedSame {
+                fields.contains { $0.name == "LYRICS:TRANSLATION" }
+            } else {
+                fields.contains { $0.name == "LYRICS" }
+            }
         case "TXXX": fields.contains { frameTitle(frame.body)?.caseInsensitiveCompare($0.name) == .orderedSame }
         default: fields.contains { id3Frames[$0.name] == frame.name }
         }
     }
+
+    /// 歌词在编码后面还有三个字母的语言，再后面才是名字
+    private static func lyricTitle(_ body: Data) -> String? { body.count > 4 ? frameTitle(body.prefix(1) + body.dropFirst(4)) : nil }
 
     /// 自定义文字开头是它的名字，编码有四种
     private static func frameTitle(_ body: Data) -> String? { titledText(body)?.title }

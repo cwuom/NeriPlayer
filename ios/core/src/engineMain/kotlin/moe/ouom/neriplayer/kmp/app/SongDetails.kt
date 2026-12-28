@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.kmp.library.ListeningStore
 import moe.ouom.neriplayer.kmp.library.SongEditStore
+import moe.ouom.neriplayer.kmp.library.SongLabel
 import moe.ouom.neriplayer.kmp.library.SongRecord
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
@@ -37,9 +38,9 @@ class SongDetails internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun original(song: Song): Song = guarded { edits.original(song) }
 
-    /** 正在播放的队列、歌单和历史里的同一首歌一起改；全部传空就是恢复原样 */
+    /** 正在播放的队列、歌单和历史里的同一首歌一起改；全部传空就是恢复原样。[kept] 是用户没动过的，照存着的留着 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun save(song: Song, title: String?, artist: String?, coverUrl: String?): Song = guarded {
-        edits.saveInfo(song, title, artist, coverUrl).also { updated -> withContext(mainDispatcher) { player.updateSong(updated) } }
+    suspend fun save(song: Song, title: String?, artist: String?, coverUrl: String?, kept: Set<SongLabel> = emptySet()): Song = guarded {
+        edits.saveInfo(song, title, artist, coverUrl, kept).also { updated -> withContext(mainDispatcher) { player.updateSong(updated) } }
     }
 }

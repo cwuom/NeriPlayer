@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.kmp.app
 
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
@@ -21,11 +22,11 @@ import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricTimelineFit
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.engine.curation.CurationGroup
 import moe.ouom.neriplayer.engine.curation.CurationRules
-import moe.ouom.neriplayer.engine.download.DownloadFiles
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.lyrics.LyricSource
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
 import moe.ouom.neriplayer.kmp.lyrics.lyricSource
 import moe.ouom.neriplayer.kmp.model.Song
@@ -166,13 +167,24 @@ class SongCuration internal constructor(
     private var songs: Map<String, Song> = emptyMap()
     private var stored: LocalCurationOptions? = null
 
+    /** [lyricRevision] 是分析那时歌词改到第几版。写之前变了，就是用户自己刚改过 */
+    private class Seen(val lyricRevision: Long, val isMp4: Boolean)
+
+    private val seen = ConcurrentHashMap<String, Seen>()
+
+    private suspend fun lyricRevision(key: String): Long = edits.stored(listOf(key))[key]?.lyricRevision ?: 0L
+
     private val ports = object : LocalCurationPorts {
         override fun songKey(song: SongItem): String = song.mediaUri.orEmpty()
         override fun currentSongKey(): String? = playingKey()
         override suspend fun preferWordTimedLyrics(): Boolean = lyrics.preferences.prefersWordTimed
 
-        override suspend fun inspect(song: SongItem): LocalEmbeddedAssetState? = ask<EmbeddedAssets?>(null) { inspect(song.original(), it) }
-            ?.let { LocalEmbeddedAssetState(it.lyricBytes, it.coverBytes, it.fileBytes, it.fileExtension) }
+        override suspend fun inspect(song: SongItem): LocalEmbeddedAssetState? {
+            val revision = lyricRevision(songKey(song))
+            val found = ask<EmbeddedAssets?>(null) { inspect(song.original(), it) } ?: return null
+            seen[songKey(song)] = Seen(revision, found.fileExtension.lowercase() in MP4)
+            return LocalEmbeddedAssetState(found.lyricBytes, found.coverBytes, found.fileBytes, found.fileExtension)
+        }
 
         override suspend fun currentLyrics(song: SongItem): LocalCurrentLyrics? {
             val sidecar = ask<String?>(null) { sidecarLyrics(song.original(), it) }
@@ -193,9 +205,13 @@ class SongCuration internal constructor(
         override suspend fun discardCovers(references: Collection<String>) = Unit
 
         override suspend fun apply(song: SongItem, lyric: LocalCurationLyricProposal?, coverReference: String?): LocalCurationFailure? {
+            val key = songKey(song)
+            val seen = seen[key]
+            // 等着确认的时候用户自己存了歌词，以他的为准
+            if (lyric != null && lyricRevision(key) != (seen?.lyricRevision ?: 0L)) return if (coverReference == null) null else apply(song, null, coverReference)
             val target = song.original()
             val tags = lyric?.let {
-                DownloadFiles.lyricTags(it.lyrics, it.translatedLyrics.orEmpty(), it.romanizedLyrics.orEmpty()).map { (name, value) -> FileTag(name, value) }
+                allLyricTags(LyricTexts(it.lyrics, it.translatedLyrics.orEmpty(), it.romanizedLyrics.orEmpty()), isMp4 = seen?.isMp4 == true)
             }.orEmpty()
             if (!ask(false) { write(target, tags, coverReference, it) }) {
                 return when {
@@ -242,6 +258,7 @@ class SongCuration internal constructor(
     fun start(songs: List<Song>, options: LocalCurationOptions): Boolean {
         if (coordinator.isBusy) return false
         this.songs = songs.associateBy { it.key }
+        seen.clear()
         return coordinator.start(songs.map { it.toItem() }, options)
     }
 
@@ -271,12 +288,14 @@ class SongCuration internal constructor(
     /** 旁边的 .lrc 比文件里的优先，所以在线找来的同时记成这首歌自己的歌词，和手动换歌词一样 */
     private suspend fun remember(song: Song, lyric: LocalCurationLyricProposal) {
         val source = lyric.source?.lyricSource?.syncName
-        val before = edits.edit(song.key) ?: SongEdit()
-        val after = before.copy(
-            lyric = lyric.lyrics, translation = lyric.translatedLyrics.orEmpty(), romanization = lyric.romanizedLyrics?.ifBlank { null },
-            lyricSource = source, lyricSongId = lyric.candidateId?.takeIf { source != null }, lyricOrigin = lyric.source?.lyricSource?.name
-        )
-        if (after != before) runCatchingApi { edits.save(song, after, isQuiet = true) }
+        runCatchingApi {
+            edits.saveAll(listOf(song), isQuiet = true) { _, before ->
+                (before?.edit ?: SongEdit()).copy(
+                    lyric = lyric.lyrics, translation = lyric.translatedLyrics.orEmpty(), romanization = lyric.romanizedLyrics?.ifBlank { null },
+                    lyricSource = source, lyricSongId = lyric.candidateId?.takeIf { source != null }, lyricOrigin = lyric.source?.lyricSource?.name
+                )
+            }
+        }
     }
 
     private suspend fun <T> ask(missing: T, call: CurationFiles.((T) -> Unit) -> Unit): T {
@@ -291,6 +310,7 @@ class SongCuration internal constructor(
     )
 
     private companion object {
+        val MP4 = setOf("m4a", "mp4")
         const val OPTIONS = "curation_options"
         const val REDRAW_MS = 120L
     }
