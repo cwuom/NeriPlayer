@@ -156,16 +156,18 @@ extension ModInfo {
     var capabilities: [ModRightText] { rights.filter(\.isGranted).compactMap { ModRightText(rawValue: $0.id) }.filter(\.isCapability) }
 }
 
-/// 一行一个模组：点左边看详情，右边直接开关
-extension ModInfo {
-    /// 它带来的功能在 iOS 上一样也没接好，打开也不会有任何变化
+extension [ModRight] {
+    /// 带来的功能在 iOS 上一样也没接好，打开也不会有任何变化。只是读取东西的权限不算功能，能联网就可以把读到的发出去，算
     var isIdleHere: Bool {
-        let shown: Set<ModRightText> = [.volume, .page, .bar, .home, .gesture, .toast, .dialog, .sound, .vibrate, .server, .historyModify, .playerControl]
-        let gifts = rights.filter { ModRightText(rawValue: $0.id).map { $0.isCapability || shown.contains($0) } == true }
+        let shown: Set<ModRightText> = [
+            .volume, .network, .page, .bar, .home, .gesture, .toast, .dialog, .share, .sound, .vibrate, .server, .historyModify, .playerControl
+        ]
+        let gifts = filter { ModRightText(rawValue: $0.id).map { $0.isCapability || shown.contains($0) } == true }
         return !gifts.isEmpty && gifts.allSatisfy(\.isUnsupported)
     }
 }
 
+/// 一行一个模组：点左边看详情，右边直接开关
 struct ModRow: View {
     let mod: ModInfo
     @Environment(AppModel.self) private var app
@@ -179,7 +181,7 @@ struct ModRow: View {
                         Text(verbatim: mod.name)
                         if mod.haltReason != nil {
                             Text("多次出错，已自动停用").font(.footnote).foregroundStyle(.red)
-                        } else if mod.isIdleHere {
+                        } else if mod.rights.isIdleHere {
                             Text("它只能调手机的音量，iOS 不让应用这么做").font(.footnote).foregroundStyle(.secondary)
                         } else {
                             Text(verbatim: mod.isBundled ? mod.summary : mod.byline).font(.footnote).foregroundStyle(.secondary).lineLimit(2)
@@ -194,7 +196,7 @@ struct ModRow: View {
             Toggle(isOn: .init(get: { mod.isOn }, set: { app.mods.setOn(mod, $0) })) { Text(verbatim: mod.name) }
                 .labelsHidden()
                 // 已经开着的仍然可以关掉
-                .disabled(mod.isIdleHere && !mod.isOn)
+                .disabled(mod.rights.isIdleHere && !mod.isOn)
         }
     }
 

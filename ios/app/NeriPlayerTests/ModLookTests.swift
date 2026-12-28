@@ -35,7 +35,6 @@ struct ModLookTests {
         deck.release(velocity: velocity, width: 300)
     }
 
-    /// 拖得够远就去换歌；歌真的换过来以后，停着的那张换了序号，画面上没有动
     /// 摆的时候宽度收窄成最长的那一行，折成几行必须和量的时候一样，不然会压住下面的内容
     @Test func rowsBreakTheSameWayWhenTheWidthShrinksToTheLongestRow() {
         let widths: [CGFloat] = [59.7, 59.7, 76.3, 59.7, 59.7, 92.9, 59.7], gap: CGFloat = 8.1
@@ -55,6 +54,20 @@ struct ModLookTests {
         #expect([Song]().refusal == nil)
     }
 
+    /// 只能调音量的模组在 iOS 上没有用处。还能改分享文字、画页面，或者把播放状态告诉别的设备的就有，开关不能锁住
+    @Test func onlyModsWithNothingToOfferAreLocked() {
+        func rights(_ all: ModRightText...) -> [ModRight] {
+            all.map { ModRight(id: $0.rawValue, isGranted: false, isRisky: false, isNew: false, isUnsupported: $0 == .volume) }
+        }
+        #expect(rights(.volume).isIdleHere)
+        #expect(rights(.volume, .device, .playerRead).isIdleHere)
+        #expect(!rights(.volume, .share).isIdleHere)
+        #expect(!rights(.volume, .playerRead, .network).isIdleHere)
+        #expect(!rights(.volume, .page).isIdleHere)
+        #expect(!rights(.device).isIdleHere && !rights().isIdleHere)
+    }
+
+    /// 拖得够远就去换歌；歌真的换过来以后，停着的那张换了序号，画面上没有动
     @Test func aLongDragChangesTheSong() {
         let deck = deck(at: 2)
         var asked: [Bool] = []
