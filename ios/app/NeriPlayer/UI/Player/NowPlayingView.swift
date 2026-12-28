@@ -202,7 +202,7 @@ private struct TallPlayer: View {
                         TitleRow(shared: shared).frame(width: width).measured(.titles, in: $room).padding(.top, 24)
                         if hasLine { CoverLyricLine { stage.pane = .lyrics }.frame(width: width).padding(.top, 6) }
                     } else {
-                        CompactHeader(stage: stage, shared: shared).frame(width: width).padding(.top, 6).onGeometryChange(for: Double.self) { $0.size.height } action: { stage.headerHeight = $0 }
+                        CompactHeader(stage: stage, shared: shared).dynamicTypeSize(...DynamicTypeSize.accessibility1).frame(width: width).padding(.top, 6).onGeometryChange(for: Double.self) { $0.size.height } action: { stage.headerHeight = $0 }
                         if stage.pane == .queue {
                             QueueView(horizontalPadding: (size.width - width) / 2).claimsTouches()
                                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -555,6 +555,7 @@ private struct TopBar: View {
                 }
                 .font(.footnote.weight(.medium))
                 .foregroundStyle(.white.opacity(0.6))
+                .multilineTextAlignment(.center)
             }
             Spacer()
             if let song = app.player.song { ModBarButtons(bar: .player, about: app.mods.core.about(song: song), isLoose: true) }
@@ -595,6 +596,8 @@ private struct TopBar: View {
         }
         .buttonStyle(.pressable)
         .claimsTouches()
+        // 和系统的导航栏一样有个上限，不然一句来源能占三行，下面的歌词和队列就没有地方了
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
 
     private func setSpeed(_ value: Float) {

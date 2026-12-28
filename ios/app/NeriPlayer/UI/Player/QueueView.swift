@@ -39,6 +39,8 @@ struct QueueView: View {
                 Group {
                     if isSelecting { selectionBar } else { header { locate(scroller, animated: true) } }
                 }
+                // 这一条是工具栏，字再大就把下面的歌挤没了
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .frame(minHeight: 34)
                 .padding(.horizontal, horizontalPadding)
                 .padding(.top, 12)
