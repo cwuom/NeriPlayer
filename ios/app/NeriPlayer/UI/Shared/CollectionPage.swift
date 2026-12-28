@@ -103,10 +103,10 @@ struct CollectionPage: View {
 
     /// 歌单在这台设备上改过了，悄悄换成新的样子。这次没取到，下次回到这一页再取
     private func reloadEdited() async {
-        let edits = app.edits(of: ref)
+        let edits = app.edits(of: ref), asked = owner
         // 还在第一次取的时候改了，等取完再看，那时会从 load 里过来
         guard edits != loadedEdits, detail.value != nil else { return }
-        guard let value = try? await app.core.catalog.detail(ref: ref), !Task.isCancelled else { return }
+        guard let value = try? await app.core.catalog.detail(ref: ref), !Task.isCancelled, asked == owner else { return }
         loadedEdits = edits
         withAnimation(Motion.gentle) { (results.songs, detail) = (value.songs, .ready(value)) }
     }
