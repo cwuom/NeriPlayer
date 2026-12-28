@@ -637,14 +637,7 @@ private struct ManageCollectionsSheet: View {
                         withAnimation(Motion.gentle) { items.removeAll { selection.contains($0.key) } }
                         selection = []
                         app.show("已取消收藏 \(gone.count) 个", symbol: "star.slash", action: .init(title: "撤销") {
-                            // 取消之后又拖过顺序的话，照现在的来，只把拿掉的放回去
-                            let names = (before + others).map(\.key), back = Set(gone.map(\.key))
-                            let refs = Dictionary(before.map { ($0.key, $0) }) { first, _ in first }
-                            withAnimation(Motion.gentle) { items = items.map(\.key).restoring(back, from: names).compactMap { refs[$0] } }
-                            change {
-                                let now = try await app.core.savedCollections().map(\.key)
-                                try await app.core.setCollectionsSaved(refs: gone, saved: true, order: now.restoring(back, from: names))
-                            }
+                            bringBack(gone, before: before)
                         })
                         if items.isEmpty { dismiss() }
                     }
@@ -656,15 +649,27 @@ private struct ManageCollectionsSheet: View {
         .presentationDetents([.medium, .large])
     }
 
+    /// 取消之后又拖过顺序的话，照现在的来，只把拿掉的放回去。没写成时提示换掉了撤销，要能再试
+    private func bringBack(_ gone: [CollectionRef], before: [CollectionRef]) {
+        let names = (before + others).map(\.key), back = Set(gone.map(\.key))
+        let refs = Dictionary(before.map { ($0.key, $0) }) { first, _ in first }
+        withAnimation(Motion.gentle) { items = items.map(\.key).restoring(back, from: names).compactMap { refs[$0] } }
+        change(orElse: { app.show($0.words, symbol: $0.kind.symbol, action: .init(title: "重试") { bringBack(gone, before: before) }) }) {
+            let now = try await app.core.savedCollections().map(\.key)
+            try await app.core.setCollectionsSaved(refs: gone, saved: true, order: now.restoring(back, from: names))
+        }
+    }
+
     /// 没写成时照实际存着的来显示
-    private func change(_ work: @escaping () async throws -> Void) {
+    private func change(orElse: ((any Error) -> Void)? = nil, _ work: @escaping () async throws -> Void) {
         app.perform {
             do { try await work() } catch {
                 if let now = try? await app.core.savedCollections() {
                     let rest = Set(others.map(\.key))
                     withAnimation(Motion.gentle) { items = now.filter { !rest.contains($0.key) } }
                 }
-                throw error
+                guard let orElse else { throw error }
+                orElse(error)
             }
         }
     }

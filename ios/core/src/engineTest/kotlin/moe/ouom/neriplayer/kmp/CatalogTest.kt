@@ -6,6 +6,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
 import moe.ouom.neriplayer.kmp.app.Catalog
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.library.CollectionStore
@@ -14,6 +15,7 @@ import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
+import moe.ouom.neriplayer.kmp.library.unpack
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
@@ -117,6 +119,24 @@ class CatalogTest {
         assertEquals(emptyList(), store.saved())
         store.setSaved(lists, true, order = listOf(lists[1], lists[0], lists[2]).map { it.key })
         assertEquals(before, store.saved().map { it.id })
+    }
+
+    /** 撤销只动拿掉的那张。别的也写一遍的话，会比别的设备刚取消的还新，同步时又把它们收藏回来 */
+    @Test
+    fun undoingARemovalLeavesTheOthersAlone() = runTest {
+        var time = 1_790_000_000_000L
+        val library = LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher())) { time }
+        val store = CollectionStore(library)
+        val lists = listOf("1", "2", "3").map { CollectionRef(Platform.NETEASE, CollectionKind.PLAYLIST, it, "歌单") }
+        for (list in lists) { store.setSaved(list, true); time += 1_000 }
+        suspend fun changed() = library.database.use { query("SELECT payload FROM saved_collections ORDER BY id") { SyncFavoritePlaylist.serializer().unpack(it.getBlob(0))!!.modifiedAt } }
+        val before = store.saved().map { it.key }
+        val times = changed()
+        store.setSaved(listOf(lists[1]), false)
+        time += 1_000
+        store.setSaved(listOf(lists[1]), true, order = before)
+        assertEquals(before, store.saved().map { it.key })
+        assertEquals(listOf(times[0], time, times[2]), changed())
     }
 
     /** 取消收藏的歌只留一阵子。整理很多张带歌词的收藏，不能一直占着内存 */

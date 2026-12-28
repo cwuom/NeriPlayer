@@ -48,6 +48,7 @@ internal class CollectionStore(private val context: LibraryContext) {
 
     /** 几十张收藏带着歌和歌词有十几兆，而曲库一有变动界面就会来问一遍，所以记着 */
     suspend fun kept(): List<SavedCollection> = database.use {
+        forgetDropped()
         remembered(SAVED) {
             query("SELECT payload FROM saved_collections WHERE is_deleted = 0 ORDER BY sort_order DESC, id") {
                 Heading.serializer().unpack(it.getBlob(0))?.let { row -> row.full().toRef()?.let { ref -> SavedCollection(ref, row.addedTime) } }
@@ -93,14 +94,21 @@ internal class CollectionStore(private val context: LibraryContext) {
         val places = refs.mapNotNull { ref -> ref.place()?.let { ref to it } }
         if (places.isEmpty()) return
         context.edit {
-            for ((ref, place) in places) write(ref, place, saved, songs)
+            for ((ref, place) in places) write(ref, place, saved, songs, isReturning = order.isNotEmpty())
             if (order.isNotEmpty()) arrange(order)
         }
         // 已经还回去的不用再占着内存。等的时候可能又取消了，那就还要留着
         if (saved) database.use { for ((_, place) in places) if (row(place)?.isDeleted == false) dropped.remove(place.source to place.id) }
     }
 
-    private fun Database.Session.write(ref: CollectionRef, place: Place, saved: Boolean, songs: List<Song>?) {
+    /** 几十张带着歌词有十几兆，早就不会再撤销的不留着 */
+    private fun forgetDropped() {
+        val time = context.now()
+        dropped.entries.removeAll { time - it.value.time > DROPPED_TTL_MS }
+    }
+
+    /** [isReturning] 是撤销取消，还排在原来的地方；平时收藏排到最前 */
+    private fun Database.Session.write(ref: CollectionRef, place: Place, saved: Boolean, songs: List<Song>?, isReturning: Boolean) {
         val spot = place.source to place.id
         val old = row(place)
         if (!saved && (old == null || old.isDeleted)) return
@@ -108,15 +116,14 @@ internal class CollectionStore(private val context: LibraryContext) {
         // 用过也不拿掉：这一次可能没写成，再试时还要用
         val before = if (saved && (old == null || old.isDeleted)) dropped[spot]?.songs else null
         if (!saved && old != null) {
-            // 几十张带着歌词有十几兆，早就不会再撤销的不留着
-            dropped.entries.removeAll { time - it.value.time > DROPPED_TTL_MS }
+            forgetDropped()
             dropped[spot] = Dropped(time, old.songs)
         }
         put(
             if (saved) (old ?: SyncFavoritePlaylist(id = place.id, source = place.source, addedTime = time)).copy(
                 name = ref.title, coverUrl = ref.coverUrl?.takeIf { it.startsWith("http") } ?: old?.coverUrl,
                 trackCount = ref.trackCount.takeIf { it > 0 } ?: old?.trackCount ?: 0, browseId = place.browseId ?: old?.browseId,
-                playlistId = place.playlist ?: old?.playlistId, subtitle = ref.subtitle.ifBlank { old?.subtitle }, sortOrder = time, modifiedAt = time, isDeleted = false,
+                playlistId = place.playlist ?: old?.playlistId, subtitle = ref.subtitle.ifBlank { old?.subtitle }, sortOrder = old?.sortOrder?.takeIf { isReturning } ?: time, modifiedAt = time, isDeleted = false,
                 songs = songs?.mapNotNull(SongMapping::toSync) ?: old?.songs.orEmpty().ifEmpty { before.orEmpty() }
             )
             // 删掉的也要留一条记录，同步时别的设备才知道是删了
@@ -128,10 +135,13 @@ internal class CollectionStore(private val context: LibraryContext) {
     suspend fun reorder(keys: List<String>) = context.edit { arrange(keys) }
 
     private fun Database.Session.arrange(keys: List<String>) {
-        val rows = query("SELECT payload FROM saved_collections WHERE is_deleted = 0") { SyncFavoritePlaylist.serializer().unpack(it.getBlob(0)) }
+        val rows = query("SELECT payload FROM saved_collections WHERE is_deleted = 0 ORDER BY sort_order DESC, id") { SyncFavoritePlaylist.serializer().unpack(it.getBlob(0)) }
             .filterNotNull().associateBy { it.toRef()?.key }
         val time = context.now()
         val ordered = keys.mapNotNull(rows::get)
+        val listed = keys.toSet()
+        // 已经是这个顺序就不写。写了会比别的设备刚取消的还新，同步时又把它们收藏回来
+        if (ordered == rows.filterKeys { it in listed }.values.toList()) return
         ordered.forEachIndexed { index, item -> put(item.copy(sortOrder = time + ordered.size - index, modifiedAt = time)) }
     }
 
