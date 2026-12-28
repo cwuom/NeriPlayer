@@ -1,7 +1,11 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
+import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.core.download.execution.persistence.CancellationBoundary
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
@@ -294,6 +298,112 @@ class DownloadExecutionRoomOperationTransitionTest {
         assertTrue(store.ensureAttemptId(context, "op-2", attempted.stableKey(), 8L, database))
         assertFalse(store.ensureAttemptId(context, "op-2", attempted.stableKey(), 9L, database))
         assertEquals(8L, fixture.read("op-2")!!.attemptId)
+    }
+
+    @Test
+    fun `startup binds missing attempts with one header query per 64 rows and stops on clear`() = runTest {
+        val pages = AtomicInteger()
+        val updatesPerTransaction = ConcurrentLinkedQueue<Int>()
+        val transactionDepth = ThreadLocal<Int>()
+        val updates = ThreadLocal<Int>()
+        val counted = Room.inMemoryDatabaseBuilder(context, NeriUserDataDatabase::class.java)
+            .allowMainThreadQueries()
+            .setQueryCallback({ sql, _ ->
+                // Room 也会上报每条 UPDATE 的嵌套事务，同步回调按线程归到最外层事务
+                val depth = transactionDepth.get() ?: 0
+                when {
+                    sql.startsWith("BEGIN ") -> transactionDepth.set(depth + 1)
+                    sql == "END TRANSACTION" && depth > 1 -> transactionDepth.set(depth - 1)
+                    sql == "END TRANSACTION" -> {
+                        updates.get()?.let { updatesPerTransaction.add(it) }
+                        updates.remove()
+                        transactionDepth.remove()
+                    }
+                    sql.startsWith("UPDATE download_operation SET source_hint_json") -> {
+                        if (depth == 0) updatesPerTransaction.add(1)
+                        else updates.set((updates.get() ?: 0) + 1)
+                    }
+                    sql.startsWith("SELECT") && "FROM download_operation WHERE operation_id IN" in sql ->
+                        pages.incrementAndGet()
+                }
+            }, Runnable::run)
+            .build()
+        try {
+            val songs = (1L..129L).map { testSong(it) }
+            songs.forEach { song ->
+                store.upsert(context, request(song), "QUEUED", queueOrder = song.id.toInt(), database = counted)
+            }
+            val entries = store.listProgressEntriesAnyLibrary(context, counted)
+            val attempts = songs.associate { it.stableKey() to it.id }
+            assertEquals(129, entries.size)
+            pages.set(0)
+            updatesPerTransaction.clear()
+            store.ensureAttemptIds(context, entries, attempts, counted) { pages.get() == 0 }
+            assertEquals(1, pages.get())
+            assertEquals(listOf(64), updatesPerTransaction.toList())
+            assertEquals(64L, store.read(context, "op-64", counted)?.attemptId)
+            assertNull(store.read(context, "op-65", counted)?.attemptId)
+
+            pages.set(0)
+            updatesPerTransaction.clear()
+            store.ensureAttemptIds(context, entries, attempts, counted) { true }
+            assertEquals(3, pages.get())
+            assertEquals(listOf(64, 1), updatesPerTransaction.toList())
+            assertEquals(129L, store.read(context, "op-129", counted)?.attemptId)
+        } finally {
+            counted.close()
+        }
+    }
+
+    @Test
+    fun `startup skips replaced batches malformed payloads and attempts already bound by the pump`() = runTest {
+        val songs = (1L..5L).map { testSong(it) }
+        val batch = fixture.createBatch(songs)
+        fixture.enqueueBatchMembers(batch, songs)
+        val entries = store.listProgressEntriesAnyLibrary(context, database)
+        assertEquals(5, entries.size)
+        assertTrue(store.ensureAttemptId(context, "op-1", songs.first().stableKey(), 99L, database))
+        fixture.rewrite("op-2") { it.copy(sourceHintJson = "broken") }
+        fixture.rewrite("op-3") { it.copy(batchGeneration = batch.generation + 1L) }
+        fixture.rewrite("op-4") { it.copy(state = "CANCELLED") }
+
+        store.ensureAttemptIds(context, entries, songs.associate { it.stableKey() to it.id }, database) { true }
+
+        assertEquals(99L, fixture.read("op-1")?.attemptId)
+        assertEquals("broken", fixture.row("op-2").sourceHintJson)
+        assertNull(fixture.read("op-3")?.attemptId)
+        assertNull(fixture.read("op-4")?.attemptId)
+        assertEquals(5L, fixture.read("op-5")?.attemptId)
+    }
+
+    @Test
+    fun `one record that cannot be written does not keep the rest of its page without attempts`() = runTest {
+        val songs = (1L..3L).map { testSong(it) }
+        songs.forEach { fixture.upsert(request(it), "QUEUED") }
+        val entries = store.listProgressEntriesAnyLibrary(context, database)
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse_second BEFORE UPDATE ON download_operation WHEN OLD.operation_id = 'op-2' " +
+                "BEGIN SELECT RAISE(ABORT, 'disk'); END"
+        )
+
+        store.ensureAttemptIds(context, entries, songs.associate { it.stableKey() to it.id }, database) { true }
+
+        assertEquals(listOf(1L, null, 3L), songs.map { fixture.read("op-${it.id}")?.attemptId })
+    }
+
+    @Test
+    fun `clearing stops the retry of single records`() = runTest {
+        val songs = (1L..3L).map { testSong(it) }
+        songs.forEach { fixture.upsert(request(it), "QUEUED") }
+        val entries = store.listProgressEntriesAnyLibrary(context, database)
+        database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER refuse_all BEFORE UPDATE ON download_operation BEGIN SELECT RAISE(ABORT, 'disk'); END"
+        )
+        var checks = 0
+
+        store.ensureAttemptIds(context, entries, songs.associate { it.stableKey() to it.id }, database) { ++checks < 3 }
+
+        assertEquals("the page, the first record, then clearing", 3, checks)
     }
 
     @Test

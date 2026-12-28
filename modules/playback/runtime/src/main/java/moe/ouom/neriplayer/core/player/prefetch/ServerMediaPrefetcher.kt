@@ -14,6 +14,7 @@ import androidx.media3.datasource.cache.CacheDataSink
 import androidx.media3.datasource.cache.CacheDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
@@ -64,7 +65,8 @@ internal fun interface ServerPrefetchTask {
 internal class ServerMediaPrefetcher(
     private val port: ServerMediaPrefetchPort,
     private val cachePort: PrefetchCachePort,
-    private val demand: PlaybackDemandTracker
+    private val demand: PlaybackDemandTracker,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 ) {
     /** 缓存、仓库或账号不可用时返回 null，调用方不占用预取槽 */
     fun prepare(song: SongItem): ServerPrefetchTask? {
@@ -139,7 +141,13 @@ internal class ServerMediaPrefetcher(
         return cachePort.prepareForPrefetch(ref.cacheKey, mutationAllowed) == CachePrefetchReadiness.READY_FOR_PREFETCH
     }
 
-    suspend fun canStartServerPrefetch(cacheKey: String): Boolean = withContext(Dispatchers.Main.immediate) {
+    suspend fun canStartServerPrefetch(cacheKey: String): Boolean {
+        if (!playerAllowsPrefetch(cacheKey)) return false
+        // 可写性会读取磁盘余量，只有播放和网络条件都满足才在 IO 上查询。查询期间可能换到计流量的网络，所以网络最后再看一次
+        return withContext(ioDispatcher) { cachePort.isPlaybackCacheWritable() && port.context().isOnUnmeteredNetwork() }
+    }
+
+    private suspend fun playerAllowsPrefetch(cacheKey: String): Boolean = withContext(Dispatchers.Main.immediate) {
         if (!port.isPlayerInitialized() || demand.shouldYieldPrefetch(cacheKey)) return@withContext false
         val player = port.player()
         if (nextServerCacheKey(player.shuffleModeEnabled) != cacheKey) return@withContext false
@@ -159,7 +167,7 @@ internal class ServerMediaPrefetcher(
 
     private fun canPrefetchWithPlayerState(player: ExoPlayer): Boolean {
         val unmetered = port.context().isOnUnmeteredNetwork()
-        return canPrefetchServerMedia(cachePort.cache() != null && cachePort.isPlaybackCacheWritable(), unmetered,
+        return canPrefetchServerMedia(cachePort.cache() != null, unmetered,
             player.isPlaying, player.playbackState == Player.STATE_READY, player.totalBufferedDuration,
             remainingDurationMs(player))
     }
@@ -170,9 +178,9 @@ internal class ServerMediaPrefetcher(
     /** 走播放缓存写入，取消、让路或超时都会关闭 worker */
     private suspend fun prefetchServerIntoPlayerCache(url: String, cacheKey: String, targetBytes: Long,
                                                       configurationValid: () -> Boolean): Long {
-        if (targetBytes <= 0L || !canStartServerPrefetch(cacheKey)) return 0L
-        // 投机读取只用当前可写的空间，不为它回收其他缓存
+        // 投机读取只用当前可写的空间，不为它回收其他缓存。看磁盘可能要等，网络放在它后面看
         if (StatFs(port.context().cacheDir.absolutePath).availableBytes < targetBytes + 1024 * 1024L) return 0L
+        if (!canStartServerPrefetch(cacheKey)) return 0L
         val mediaCache = cachePort.cache() ?: return 0L
         return readIntoPlayerCache(mediaCache, url, cacheKey, targetBytes, configurationValid)
     }

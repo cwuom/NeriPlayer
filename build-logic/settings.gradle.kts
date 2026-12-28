@@ -10,5 +10,5 @@ dependencyResolutionManagement {
     }
 }
 
-include(":convention")
+include(":convention", ":jacoco-filters")
 rootProject.name = "build-logic"

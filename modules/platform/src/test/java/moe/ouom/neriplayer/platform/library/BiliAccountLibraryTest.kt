@@ -7,6 +7,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSource
@@ -66,6 +67,17 @@ class BiliAccountLibraryTest {
 
     private fun folderPage(total: Int, ids: IntRange) = """{"code":0,"data":{"info":{"id":1001,"title":"收藏","media_count":$total},"has_more":${ids.last < total},
         "medias":[${ids.joinToString(",") { """{"id":$it,"type":2,"bvid":"BV$it","title":"video $it","duration":200,"upper":{"name":"author"}}""" }}]}}"""
+
+    @Test
+    fun `a missing created folder page cannot become a complete account playlist list`() = runTest {
+        answers["folder/created/list-all"] = """{"code":0,"data":{"count":2,"list":[{"id":1,"title":"First"}]}}"""
+        answers["folder/created/list?pn=1"] = """{"code":-403}"""
+        val error = runCatching { library.playlists() }.exceptionOrNull()
+        assertTrue(error is IOException && "could not be read completely" in error.message.orEmpty())
+
+        answers["folder/created/list?pn=1"] = """{"code":0,"data":{"list":[{"id":2,"title":"Second"}]}}"""
+        assertEquals(listOf("1", "2"), library.playlists().map { it.id })
+    }
 
     @Test
     fun `a folder is read to its end or not at all`(): Unit = runBlocking {

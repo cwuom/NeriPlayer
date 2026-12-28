@@ -1,16 +1,15 @@
-"""Work out which modules and unit tests a change touches. Used by quick_check.py and behavior_evidence.py."""
+"""Work out which modules and unit tests a change touches. Used by quick_check.py and project_guard.py."""
 
 from pathlib import Path
 import re
 import subprocess
 
 from function_length import SCOPE, find_body, IDENTIFIER, mask, match_braces
-from guard_tests import TEST
 
 
+TEST = re.compile(r'@(?:Test|ParameterizedTest|RepeatedTest)\b')
 TEST_SOURCE = re.compile(r'(?:^|/)src/(?:test|testFixtures)/')
 UNIT_TEST = re.compile(r'(?:^|/)src/test/.*\.(?:kt|java)$')
-SHIPPED = re.compile(r'(?:^|/)src/main/')
 # 单元测试跑的是 debug 构建，只有它才有的代码也会编译进去
 COMPILED = re.compile(r'(?:^|/)src/(?:main|debug)/')
 PACKAGE = re.compile(r'^\s*package\s+([\w.`]+)', re.MULTILINE)
@@ -64,8 +63,8 @@ def module_of(path, known):
     return next((module for module, directory in known.items() if path.startswith(directory + "/src/")), None)
 
 
-def test_scopes(text):
-    """Return [(full class name, first line, last line)] of the classes in a source file that declare test methods."""
+def test_classes(text):
+    """Return the full names of the classes in a source file that declare test methods."""
     if not TEST.search(text):
         return []
     masked = mask(text)
@@ -83,12 +82,8 @@ def test_scopes(text):
             continue
         covered = pairs[body]
         if any(body < position < covered for position in tests):
-            found.append((prefix + name[1], masked.count("\n", 0, match.start()) + 1, masked.count("\n", 0, covered) + 1))
+            found.append(prefix + name[1])
     return found
-
-
-def test_classes(text):
-    return [name for name, _, _ in test_scopes(text)]
 
 
 def declared(path, text):

@@ -18,6 +18,7 @@ class LyricClockTest {
 
         assertEquals(11_500L, clock.positionAt(1_500L))
         assertEquals(1f, LyricClock().next(0L, playing = true, speed = Float.NaN, elapsedMs = 1L).speed)
+        assertEquals(1f, LyricClock().next(0L, playing = true, speed = 0f, elapsedMs = 1L).speed)
     }
 
     @Test

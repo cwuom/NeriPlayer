@@ -21,7 +21,6 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     private nonisolated let chains: ChainRoom
     private weak var controller: PlayerController?
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
-    private var pausedByInterruption = false
     private var isSessionActive = false
     private var activation = 0
     private var startedToken: Int64 = -1
@@ -55,7 +54,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     func skipToEnqueued() { engine.skipToEnqueued() }
 
     func play() {
-        pausedByInterruption = false
+        controller?.cancelInterruptionResume()
         activateSession()
         engine.play()
     }
@@ -66,6 +65,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     }
 
     func stop() {
+        controller?.cancelInterruptionResume()
         engine.stop()
         endBackgroundTask()
     }
@@ -200,7 +200,7 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         // 通话中系统会拒绝。这时停在原地，不能当成这首歌坏了一首首往后跳
         Self.log.error("audio session refused: \(refusal, privacy: .public)")
         isSessionActive = false
-        controller?.onInterrupted()
+        controller?.beginInterruption(wasPlaying: false)
         onBlocked?()
     }
 
@@ -226,9 +226,8 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
                 MainActor.assumeIsolated {
                     // 拔掉耳机或蓝牙断开时必须停，不能突然外放
                     if reason == .oldDeviceUnavailable {
-                        self?.pausedByInterruption = false
                         self?.engine.halt()
-                        self?.controller?.onInterrupted()
+                        self?.controller?.onOutputDisconnected()
                     }
                     self?.outputMayHaveChanged()
                 }
@@ -248,13 +247,13 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
         if type == .began {
             isSessionActive = false
             // 系统有时先把播放器停住才来通知，这时看到的已经是“暂停”，不能当成用户自己按的
-            pausedByInterruption = pausedByInterruption || controller.current.wantsToPlay || engine.wasJustStoppedBySystem
+            let wasPlaying = controller.current.wantsToPlay || engine.wasJustStoppedBySystem
             Self.log.notice("interrupted by the system")
             engine.halt()
-            controller.onInterrupted()
-        } else if type == .ended, pausedByInterruption {
-            pausedByInterruption = false
+            controller.beginInterruption(wasPlaying: wasPlaying)
+        } else if type == .ended {
             if options.contains(.shouldResume) { controller.resumeAfterInterruption() }
+            else { controller.cancelInterruptionResume() }
         }
     }
 

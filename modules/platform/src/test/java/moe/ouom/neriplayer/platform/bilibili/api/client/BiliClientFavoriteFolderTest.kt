@@ -16,6 +16,28 @@ import org.junit.Test
 
 class BiliClientFavoriteFolderTest {
     @Test
+    fun `created folders distinguish refusal from an empty account`() = biliClientTest(
+        route = { request ->
+            when (request.url.queryParameter("up_mid")) {
+                "1" -> json("""{"code":0,"data":{"count":1,"list":[$FULL_FOLDER]}}""")
+                "2" -> json("""{"code":-101}""")
+                "3" -> json("""{"code":-412}""")
+                "4" -> json("""{"code":0,"data":{"count":0,"list":[]}}""")
+                else -> json("""{"code":0}""")
+            }
+        }
+    ) { http, client ->
+        assertEquals(listOf(FULL_FOLDER_MODEL), client.getUserCreatedFavFolders(1L))
+        for ((mid, code) in listOf(2L to -101, 3L to -412)) {
+            val error = runCatching { client.getUserCreatedFavFolders(mid) }.exceptionOrNull()
+            assertTrue(error is IOException && "code=$code" in error.message.orEmpty())
+        }
+        assertTrue(client.getUserCreatedFavFolders(4L).isEmpty())
+        assertTrue(client.getUserCreatedFavFolders(5L).isEmpty())
+        assertTrue(http.requestsTo(CREATED_LIST_PATH).isEmpty())
+    }
+
+    @Test
     fun `created folders from a complete list-all response skip paged requests`() = biliClientTest(
         route = { request ->
             json("""{"code":0,"data":{"count":2,"list":[$FULL_FOLDER,{"id":1002,"title":"音乐"}]}}""")
@@ -54,6 +76,29 @@ class BiliClientFavoriteFolderTest {
         val paged = http.requestsTo(CREATED_LIST_PATH).single().url
         assertEquals("1", paged.queryParameter("pn"))
         assertEquals("20", paged.queryParameter("ps"))
+    }
+
+    @Test
+    fun `created folders ignore refused page data and only risk control stops later batches`() = biliClientTest(
+        route = { request ->
+            when (request.url.encodedPath) {
+                CREATED_LIST_ALL_PATH -> json("""{"code":0,"data":{"count":80,"list":[$FULL_FOLDER]}}""")
+                CREATED_LIST_PATH -> {
+                    val page = request.url.queryParameter("pn")
+                    val refusal = if (request.url.queryParameter("up_mid") == "42") -412 else -403
+                    val code = if (page == "2") refusal else 0
+                    json("""{"code":$code,"data":{"list":[{"id":$page,"title":"page $page"}]}}""")
+                }
+                else -> null
+            }
+        }
+    ) { http, client ->
+        for ((mid, lastPage) in listOf(42L to 3, 43L to 4)) {
+            val folders = client.getUserCreatedFavFolders(mid)
+            val pages = http.requestsTo(CREATED_LIST_PATH).filter { it.url.queryParameter("up_mid") == mid.toString() }
+            assertEquals((1..lastPage).toList(), pages.map { checkNotNull(it.url.queryParameter("pn")).toInt() }.sorted())
+            assertEquals(listOf(1001L) + ((1L..lastPage.toLong()).toList() - 2L), folders.map { it.mediaId })
+        }
     }
 
     @Test
@@ -198,6 +243,27 @@ class BiliClientFavoriteFolderTest {
             http.requestsTo(RESOURCE_LIST_PATH).mapNotNull { it.url.queryParameter("pn") }.sorted()
         )
         assertEquals(setOf("20"), http.requestsTo(RESOURCE_LIST_PATH).mapNotNull { it.url.queryParameter("ps") }.toSet())
+    }
+
+    @Test
+    fun `only business code minus 412 skips later folder batches`() = biliClientTest(
+        route = { request ->
+            val page = checkNotNull(request.url.queryParameter("pn")).toLong()
+            if (page == 3L) {
+                val code = if (request.url.queryParameter("media_id") == "1001") -412 else -403
+                json("""{"code":$code,"message":"refused"}""")
+            } else {
+                json(resourcePage(160, hasMore = true, page))
+            }
+        }
+    ) { http, client ->
+        for ((folder, lastPage) in listOf(1001L to 4, 1002L to 8)) {
+            val result = client.getAllFavFolderItemsResult(folder, client.getFavFolderContents(folder))
+            val pages = http.requestsTo(RESOURCE_LIST_PATH).filter { it.url.queryParameter("media_id") == folder.toString() }
+            assertEquals((1..lastPage).toList(), pages.map { checkNotNull(it.url.queryParameter("pn")).toInt() }.sorted())
+            assertEquals((1L..lastPage.toLong()).toList() - 3L, result.items.map { it.id })
+            assertEquals(1 + 8 - lastPage, result.missingPages)
+        }
     }
 
     @Test

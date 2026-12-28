@@ -63,6 +63,13 @@ class PlaybackProgressUpdatePolicyTest {
                 toleranceMs = 500L
             )
         )
+        assertFalse(
+            hasPlaybackProgressAdvancedSinceBaseline(
+                currentPositionMs = 30_500L,
+                baselinePositionMs = 30_000L,
+                toleranceMs = 500L
+            )
+        )
         assertTrue(
             hasPlaybackProgressAdvancedSinceBaseline(
                 currentPositionMs = 30_700L,
