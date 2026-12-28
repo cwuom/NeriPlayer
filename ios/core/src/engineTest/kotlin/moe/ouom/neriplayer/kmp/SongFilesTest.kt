@@ -33,4 +33,13 @@ class SongFilesTest {
         assertEquals("186016|叶惠美|", tags["NERI_STABLE_KEY"])
         assertFalse("NERI_LYRICS_ROMANIZED" in tags)
     }
+
+    @Test
+    fun albumArtistIsNotGuessedForDuets() {
+        assertEquals("周杰伦", DownloadFiles.tags(song, "", "", "").toMap()["ALBUMARTIST"])
+        val tags = DownloadFiles.tags(song.copy(artist = "周杰伦 / 杨瑞代"), "", "", "").toMap()
+        assertEquals("周杰伦 / 杨瑞代", tags["ARTIST"])
+        assertFalse("ALBUMARTIST" in tags)
+        assertFalse("ALBUMARTIST" in DownloadFiles.tags(song.copy(artist = ""), "", "", "").toMap())
+    }
 }

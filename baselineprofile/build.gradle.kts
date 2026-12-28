@@ -12,6 +12,9 @@ android {
     }
 
     targetProjectPath = ":app"
+
+    // com.android.test 把用例打进测试 APK，选择器测试也需要读取设备上的被测包
+    sourceSets.getByName("main").kotlin.directories.add("src/test/java")
 }
 
 baselineProfile {

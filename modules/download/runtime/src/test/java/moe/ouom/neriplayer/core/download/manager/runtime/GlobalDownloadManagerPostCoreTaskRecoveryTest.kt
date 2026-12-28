@@ -78,6 +78,7 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
             manager.assetEnrichmentCoordinator.cancelAndJoin(setOf(operationId), "test cleanup", 5_000L)
             checkNotNull(manager.scope.coroutineContext[Job]).children.filterNot { it in previousJobs }
                 .toList().forEach { it.cancelAndJoin() }
+            manager.progressCheckpoints.latestProgressStore.remove(operationId)
             manager.taskStore.removeDownloadTask(song.stableKey())
             manager.clearSongCancelled(song.stableKey())
             AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(setOf(song.stableKey()))

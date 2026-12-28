@@ -12,5 +12,9 @@ nonisolated struct LyricActivityAttributes: ActivityAttributes {
         var isPlaying: Bool
         /// 封面文件变了就换一个数，让系统重画
         var cover: Int
+        /// 后来加的几项。更新应用时上个版本开着的那张没有它们，读不出来就收不掉，所以可以为空
+        var song: String?
+        var isFavorite: Bool?
+        var clock: SongClock?
     }
 }

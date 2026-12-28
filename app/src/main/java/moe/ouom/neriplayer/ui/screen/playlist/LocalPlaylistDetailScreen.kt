@@ -131,6 +131,7 @@ import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
+import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistSongDeleteResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -235,25 +236,14 @@ internal fun <T> snapshotDisplayOrderList(items: List<T>): List<T> {
     return items.toList()
 }
 
-internal fun selectedStoredLocalSongsForExport(
-    storedSongs: List<SongItem>,
-    selectedKeys: Set<String>
-): List<SongItem> {
-    return storedSongs.filter { it.stableKey() in selectedKeys }
-}
-
 // 确认框会保存打开时的回调，提交时仍要读最新的可导出歌曲
 @Composable
 internal fun rememberPlaylistExportSongs(
     songs: List<SongItem>,
-    selectedKeys: Set<String>? = null,
     onEmpty: () -> Unit
 ): State<List<SongItem>> {
-    val available = remember(songs, selectedKeys) {
-        if (selectedKeys == null) songs else selectedStoredLocalSongsForExport(songs, selectedKeys)
-    }
-    if (available.isEmpty()) SideEffect(onEmpty)
-    return rememberUpdatedState(available)
+    if (songs.isEmpty()) SideEffect(onEmpty)
+    return rememberUpdatedState(songs)
 }
 
 internal fun normalizeLocalPlaylistHeaderCoverModel(headerCover: String?): String {
@@ -473,7 +463,7 @@ fun LocalPlaylistDetailScreen(
 
             var showDeletePlaylistConfirm by remember { mutableStateOf(false) }
             var showDeleteMultiConfirm by remember { mutableStateOf(false) }
-            var showExportSheet by remember { mutableStateOf(false) }
+            var exportRequest by remember { mutableStateOf<SongsToAdd?>(null) }
             var showExportAllSheet by remember { mutableStateOf(false) }
             var detailSong by remember { mutableStateOf<SongItem?>(null) }
             var pendingSyncConfirmAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -544,10 +534,7 @@ fun LocalPlaylistDetailScreen(
                     blockSync = false
                 } else return@LaunchedEffect
                 selectedKeysState.value = retainExistingSongSelectionKeys(playlist.songs, selectedKeysState.value)
-                if (selectedKeysState.value.isEmpty()) {
-                    showDeleteMultiConfirm = false
-                    showExportSheet = false
-                }
+                if (selectedKeysState.value.isEmpty()) showDeleteMultiConfirm = false
             }
 
             fun handleLocalSongDeleteResult(
@@ -1325,8 +1312,8 @@ fun LocalPlaylistDetailScreen(
                 showDeleteMultiConfirmState = LocalPlaylistDetailMutableValue(
                     { showDeleteMultiConfirm }, { showDeleteMultiConfirm = it }
                 ),
-                showExportSheetState = LocalPlaylistDetailMutableValue(
-                    { showExportSheet }, { showExportSheet = it }
+                exportRequestState = LocalPlaylistDetailMutableValue(
+                    { exportRequest }, { exportRequest = it }
                 ),
                 showExportAllSheetState = LocalPlaylistDetailMutableValue(
                     { showExportAllSheet }, { showExportAllSheet = it }

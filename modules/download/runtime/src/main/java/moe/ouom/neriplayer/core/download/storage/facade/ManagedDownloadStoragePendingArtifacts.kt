@@ -81,11 +81,11 @@ internal class ManagedDownloadStoragePendingArtifacts(
                 isComplete = false
             )
         }
-        val temporary = temporaryRoot.readTemporaryDirectoryEntries(
+        val temporary = temporaryRoot.readPendingRecoveryEntries(
             context = context,
             root = root,
             forceRefresh = forceRefresh,
-            rootAlreadyRefreshed = true
+            migrationSource = useDefaultRootWhenDirectoryUriMissing
         )
         if (!temporary.isComplete && forceRefresh) {
             NPLogger.w(TAG, "下载 .tmp 目录枚举不完整，跳过 pending 恢复")
@@ -128,11 +128,11 @@ internal class ManagedDownloadStoragePendingArtifacts(
         if (!refresh.isComplete) {
             return@withContext PendingArtifactScanResult(0, isComplete = false)
         }
-        val temporary = temporaryRoot.readTemporaryDirectoryEntries(
+        val temporary = temporaryRoot.readPendingRecoveryEntries(
             context = context,
             root = root,
             forceRefresh = true,
-            rootAlreadyRefreshed = true
+            migrationSource = useDefaultRootWhenDirectoryUriMissing
         )
         if (!temporary.isComplete) {
             return@withContext PendingArtifactScanResult(0, isComplete = false)

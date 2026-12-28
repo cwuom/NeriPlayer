@@ -12,7 +12,9 @@ data class LanQueueState(
     val entries: List<LanQueueEntry> = emptyList(),
     val currentId: String? = null,
     val repeatMode: Int = 0,
-    val shuffleEnabled: Boolean = false
+    val shuffleEnabled: Boolean = false,
+    /** 主控一次能收下很多首要插入的歌。旧版主控没有这一项，只能一首一首地发 */
+    val acceptsBatch: Boolean = false
 )
 
 @Serializable

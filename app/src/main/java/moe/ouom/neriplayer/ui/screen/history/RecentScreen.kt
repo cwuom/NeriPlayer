@@ -24,6 +24,10 @@ package moe.ouom.neriplayer.ui.screen.history
  */
 
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
@@ -36,6 +40,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -51,7 +56,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
@@ -62,7 +66,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.component.control.Checkbox
@@ -240,11 +243,12 @@ fun RecentScreen(
 
     // 清空确认
     var showClearConfirm by remember { mutableStateOf(false) }
-    var pendingDeleteSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
-    // 列表在后台生成，等它更新可能错过重播前的那次移除
-    LaunchedEffect(history) { pendingDeleteSongs = pendingDeleteSongs.stillInHistory(history) }
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val stillInHistory = remember(history) { { songs: List<SongItem> -> songs.stillInHistory(history) } }
+    RecentSelectionTray(
+        selectionMode, { displayedSongs.filter { it.stableKey() in selectedKeys } }, ::exitSelection,
+        onDelete = { repo.removeSongs(it.stillInHistory(repo.historyFlow.value)) }, stillThere = stillInHistory
+    ) {
         Scaffold(
             contentWindowInsets = NavigationHostPageContentWindowInsets,
             containerColor = Color.Transparent,
@@ -275,7 +279,6 @@ fun RecentScreen(
                         selectedKeys = selectedKeys,
                         onExitSelection = { exitSelection() },
                         onSelectedKeysChange = { selectedKeys = it },
-                        onRequestDelete = { pendingDeleteSongs = it.stillInHistory(repo.historyFlow.value) },
                         onPlaySelected = { songs ->
                             onSongClick(songs, 0)
                             exitSelection()
@@ -315,7 +318,7 @@ fun RecentScreen(
                 LazyColumn(
                     modifier = Modifier.fillMaxSize(),
                     state = listState,
-                    contentPadding = PaddingValues(bottom = 16.dp + mini)
+                    contentPadding = PaddingValues(bottom = 16.dp + mini).aboveSelectionTray(listState)
                 ) {
                     itemsIndexed(
                         items = displayed.rows,
@@ -448,43 +451,47 @@ fun RecentScreen(
         )
     }
 
-    // 删除确认弹窗 (单条/多选共用)
-    if (pendingDeleteSongs.isNotEmpty()) {
-        val deleteCount = pendingDeleteSongs.size
-        val deleteMessage = if (deleteCount <= 1) {
-            val songName = pendingDeleteSongs.firstOrNull()?.displayName().orEmpty()
-            stringResource(CoreCommonR.string.download_delete_confirm, songName)
+    // 多选优先返回退出
+    BackHandler(enabled = selectionMode) { exitSelection() }
+}
+
+/** 选中的播放记录还能从托盘上删除，先问一句再交给 [onDelete]。等回答时 [stillThere] 变了，已经不在的先去掉 */
+@Composable
+internal fun RecentSelectionTray(
+    selecting: Boolean,
+    songs: () -> List<SongItem>,
+    onDone: () -> Unit,
+    onDelete: (List<SongItem>) -> Unit,
+    stillThere: (List<SongItem>) -> List<SongItem> = { it },
+    content: @Composable BoxScope.() -> Unit
+) {
+    var deleting by remember { mutableStateOf<List<SongItem>>(emptyList()) }
+    // 同一首歌可能马上又播放一遍，拿掉的不能跟着回来
+    LaunchedEffect(stillThere) { deleting = stillThere(deleting) }
+    SelectionTrayHost(
+        selecting, songs, onDone, SelectionTools(removal = SelectionRemoval { deleting = stillThere(songs()) }), Modifier.fillMaxSize(),
+        content = content
+    )
+    deleting.takeIf { it.isNotEmpty() }?.let { chosen ->
+        val message = if (chosen.size <= 1) {
+            stringResource(CoreCommonR.string.download_delete_confirm, chosen.firstOrNull()?.displayName().orEmpty())
         } else {
-            pluralStringResource(
-                AppR.plurals.download_delete_selected_confirm,
-                deleteCount,
-                deleteCount
-            )
+            pluralStringResource(AppR.plurals.download_delete_selected_confirm, chosen.size, chosen.size)
         }
         AlertDialog(
-            onDismissRequest = { pendingDeleteSongs = emptyList() },
+            onDismissRequest = { deleting = emptyList() },
             title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
-            text = { DialogMessage(deleteMessage) },
+            text = { DialogMessage(message) },
             confirmButton = {
-                HapticTextButton(onClick = {
-                    val songs = pendingDeleteSongs.stillInHistory(repo.historyFlow.value)
-                    if (songs.isNotEmpty()) {
-                        repo.removeSongs(songs)
-                        if (selectionMode) exitSelection()
-                    }
-                    pendingDeleteSongs = emptyList()
-                }) { Text(stringResource(CoreCommonR.string.action_delete)) }
+                HapticTextButton(onClick = { onDelete(chosen); onDone(); deleting = emptyList() }) {
+                    Text(stringResource(CoreCommonR.string.action_delete))
+                }
             },
             dismissButton = {
-                HapticTextButton(onClick = { pendingDeleteSongs = emptyList() }) {
-                    Text(stringResource(CoreCommonR.string.action_cancel))
-                }
+                HapticTextButton(onClick = { deleting = emptyList() }) { Text(stringResource(CoreCommonR.string.action_cancel)) }
             }
         )
     }
-
-    // 多选优先返回退出
-    BackHandler(enabled = selectionMode) { exitSelection() }
 }
 
 // 同一视频的多条历史可能共用选中键，待删项要按仓库实际删除的身份逐条保留
@@ -589,7 +596,6 @@ internal fun RecentSelectionTopBar(
     selectedKeys: Set<String>,
     onExitSelection: () -> Unit,
     onSelectedKeysChange: (Set<String>) -> Unit,
-    onRequestDelete: (List<SongItem>) -> Unit,
     onPlaySelected: (List<SongItem>) -> Unit
 ) {
     val allSelected =
@@ -629,22 +635,6 @@ internal fun RecentSelectionTopBar(
                     } else {
                         stringResource(CoreCommonR.string.action_select_all)
                     }
-                )
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            HapticIconButton(
-                enabled = selectedKeys.isNotEmpty(),
-                onClick = {
-                    val selectedSongs =
-                        displayedSongs.filter { it.stableKey() in selectedKeys }
-                    if (selectedSongs.isNotEmpty()) onRequestDelete(selectedSongs)
-                }
-            ) {
-                Icon(
-                    Icons.Outlined.DeleteForever,
-                    contentDescription = stringResource(CoreCommonR.string.action_delete)
                 )
             }
 

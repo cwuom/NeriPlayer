@@ -18,11 +18,12 @@ internal fun createSqliteDriver(): SQLiteDriver = BundledSQLiteDriver()
 internal expect fun createDatabaseDispatcher(): CoroutineDispatcher
 
 /**
- * 全部访问都排在 [dispatcher] 这一条串行队列上，所以一个连接就够，也不会出现写锁竞争。
+ * 读写都排在 [dispatcher] 这一条串行队列上，所以一个连接就够，也不会出现写锁竞争。
+ * 只有同步这种要把整个曲库读一遍的才走 [readAside]，不让界面排在它后面。
  */
 internal class Database(
-    path: String,
-    driver: SQLiteDriver,
+    private val path: String,
+    private val driver: SQLiteDriver,
     private val dispatcher: CoroutineDispatcher
 ) {
     private val connection: SQLiteConnection by lazy {
@@ -38,7 +39,41 @@ internal class Database(
     @Volatile
     var onFavoritesChange: ((before: List<String>, after: List<String>, byUser: Boolean) -> Unit)? = null
 
+    private val memory = HashMap<String, Any>()
+    private val asideDispatcher by lazy(::createDatabaseDispatcher)
+
     suspend fun <T> use(block: Session.() -> T): T = withContext(dispatcher) { runBlock(block) }
+
+    /**
+     * 另开一个只读连接来读，期间别的读写照常进行。
+     *
+     * 看到的是排到队那一刻的样子，和用 [use] 读一样不会漏掉已经在排队的改动，之后的改动则看不到，见 [Aside.isCurrent]
+     */
+    suspend fun <T> readAside(block: Session.() -> T): Aside<T> {
+        var reader: SQLiteConnection? = null
+        var changeCount = 0L
+        try {
+            withContext(dispatcher) {
+                runBlock {
+                    changeCount = changeCount()
+                    val opened = driver.open(path).also { reader = it }
+                    opened.execSQL("PRAGMA query_only = ON")
+                    opened.execSQL("BEGIN")
+                    // 只有 BEGIN 还不算开始读，要真的读一次，看到的内容才定下来
+                    Session(opened, null, HashMap()).queryOne("SELECT COUNT(*) FROM sqlite_schema") { it.getLong(0) }
+                }
+            }
+            return withContext(asideDispatcher) { Aside(guarded { Session(checkNotNull(reader), null, HashMap()).block() }, changeCount) }
+        } finally {
+            reader?.close()
+        }
+    }
+
+    /** [readAside] 读到的结果 */
+    class Aside<T>(val value: T, private val changeCount: Long) {
+        /** 读完到现在，库里一行都没有变过 */
+        fun isCurrent(session: Session): Boolean = session.changeCount() == changeCount
+    }
 
     /** 中途失败整段回滚，歌单的顺序和内容不会只改一半 */
     suspend fun <T> transaction(block: Session.() -> T): T = withContext(dispatcher) {
@@ -48,13 +83,16 @@ internal class Database(
                 block().also { connection.execSQL("COMMIT") }
             } catch (error: Throwable) {
                 runCatching { connection.execSQL("ROLLBACK") }
+                memory.clear()
                 throw error
             }
         }
     }
 
-    private fun <T> runBlock(block: Session.() -> T): T = try {
-        Session(connection, onFavoritesChange).block()
+    private fun <T> runBlock(block: Session.() -> T): T = guarded { Session(connection, onFavoritesChange, memory).block() }
+
+    private inline fun <T> guarded(block: () -> T): T = try {
+        block()
     } catch (error: NeriException) {
         throw error
     } catch (error: Exception) {
@@ -62,7 +100,7 @@ internal class Database(
     }
 
     private fun migrate(connection: SQLiteConnection) {
-        val session = Session(connection, null)
+        val session = Session(connection, null, HashMap())
         val version = session.queryOne("PRAGMA user_version") { it.getLong(0).toInt() } ?: 0
         if (version > MIGRATIONS.size) {
             throw NeriException(ErrorKind.STORAGE, "database version $version is newer than this app")
@@ -81,8 +119,19 @@ internal class Database(
     }
 
     class Session(
-        private val connection: SQLiteConnection, internal val onFavoritesChange: ((List<String>, List<String>, Boolean) -> Unit)?
+        private val connection: SQLiteConnection,
+        internal val onFavoritesChange: ((List<String>, List<String>, Boolean) -> Unit)?,
+        private val memory: HashMap<String, Any>
     ) {
+        /** [read] 读一次就记着，直到 [forget]。只给界面反复来问、读起来又很重的用 */
+        @Suppress("UNCHECKED_CAST")
+        fun <T : Any> remembered(name: String, read: () -> T): T = memory.getOrPut(name, read) as T
+
+        /** 改了那张表的地方都要叫一声。回滚时会全部忘掉 */
+        fun forget(name: String) {
+            memory.remove(name)
+        }
+
         fun execute(sql: String, vararg args: Any?) {
             prepared(sql, args) { it.step() }
         }
@@ -111,6 +160,16 @@ internal class Database(
         }
 
         fun changes(): Int = queryOne("SELECT changes()") { it.getLong(0).toInt() } ?: 0
+
+        /** [block] 有没有真的改动哪一行 */
+        fun modifies(block: () -> Unit): Boolean {
+            val before = changeCount()
+            block()
+            return changeCount() != before
+        }
+
+        /** 打开以来一共改过多少行 */
+        fun changeCount(): Long = queryOne("SELECT total_changes()") { it.getLong(0) } ?: 0L
 
         private inline fun <T> prepared(sql: String, args: Array<out Any?>, block: (SQLiteStatement) -> T): T {
             val statement = connection.prepare(sql)

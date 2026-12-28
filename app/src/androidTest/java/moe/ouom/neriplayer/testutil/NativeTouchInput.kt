@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Rect
 import android.os.Build
 import android.os.SystemClock
+import android.view.Choreographer
 import android.view.InputDevice
 import android.view.KeyCharacterMap
 import android.view.KeyEvent
@@ -18,7 +19,16 @@ import androidx.compose.ui.unit.dp
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.platform.app.InstrumentationRegistry
+import java.util.concurrent.atomic.AtomicInteger
 import org.junit.Assert.assertTrue
+
+private const val WindowFocusTimeoutMs = 10_000L
+private const val KeyboardTimeoutMs = 15_000L
+
+// 键盘出现后浮窗要经过几轮排版才停下，每轮都需要一次测试时钟推进和一个真实帧
+// 慢模拟器的一帧就可能超过固定时间，所以时间、采样次数和真实帧数都要满足
+private const val StableDurationMs = 150L
+private const val StableSteps = 3
 
 internal fun SemanticsNodeInteraction.performNativeClick(): SemanticsNodeInteraction {
     val node = awaitFocusedNativeInputNode()
@@ -55,7 +65,7 @@ internal fun SemanticsNodeInteraction.performNativeBack(): SemanticsNodeInteract
 
 private fun SemanticsNodeInteraction.awaitFocusedNativeInputNode(input: String = "原生触摸"): SemanticsNode {
     val instrumentation = InstrumentationRegistry.getInstrumentation()
-    val deadline = SystemClock.uptimeMillis() + 5_000L
+    val deadline = SystemClock.uptimeMillis() + WindowFocusTimeoutMs
     var state = "not sampled"
     do {
         val node = fetchSemanticsNode()
@@ -84,17 +94,36 @@ internal fun sendNativeSoftKeyboardText(text: String) {
     }
 }
 
-internal fun ComposeTestRule.awaitAboveKeyboard(action: SemanticsNodeInteraction) {
-    val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
+/** 等键盘出现、浮窗停下，并且节点完整露在键盘上方 */
+internal fun ComposeTestRule.awaitAboveKeyboard(action: SemanticsNodeInteraction) =
+    awaitKeyboardSettled(action, fullyAboveKeyboard = true)
+
+/** 等键盘出现、浮窗停下，之后按节点坐标注入的触摸才不会落空 */
+internal fun ComposeTestRule.awaitKeyboardSettled(
+    action: SemanticsNodeInteraction,
+    fullyAboveKeyboard: Boolean = false
+) {
+    val instrumentation = InstrumentationRegistry.getInstrumentation()
+    val automation = instrumentation.uiAutomation
     val originalFlags = automation.serviceInfo.flags
     var previous: Rect? = null
     var stableSince = 0L
-    var lastGeometry = "尚未取得窗口坐标"
+    var stableSinceFrame = 0
+    var stableSamples = 0
+    var lastState = "尚未取得窗口坐标"
+    val frames = AtomicInteger()
+    val frameCounter = object : Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            frames.incrementAndGet()
+            Choreographer.getInstance().postFrameCallback(this)
+        }
+    }
     try {
+        instrumentation.runOnMainSync { Choreographer.getInstance().postFrameCallback(frameCounter) }
         automation.serviceInfo = automation.serviceInfo.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
         }
-        waitUntil(conditionDescription = "Touch target above the visible keyboard", timeoutMillis = 5_000) {
+        waitUntil(conditionDescription = "Touch target settled with the visible keyboard", timeoutMillis = KeyboardTimeoutMs) {
             val node = action.fetchSemanticsNode()
             val view = (node.root as ViewRootForTest).view
             val x = node.positionOnScreen.x.toInt()
@@ -102,22 +131,36 @@ internal fun ComposeTestRule.awaitAboveKeyboard(action: SemanticsNodeInteraction
             val button = Rect(x, y, x + node.size.width, y + node.size.height)
             val keyboard = automation.windows.firstOrNull { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
             val imeBounds = Rect().also { keyboard?.getBoundsInScreen(it) }
-            lastGeometry = "screen=$button clipped=${node.boundsInRoot} size=${node.size} ime=$imeBounds"
             // Android 10 及以下按窗口遮挡推算 IME，浮窗避开键盘后需读取实际输入法窗口
             val imeVisible = !imeBounds.isEmpty && (Build.VERSION.SDK_INT < Build.VERSION_CODES.R ||
                 ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true)
-            val ready = imeVisible && !button.isEmpty && button.bottom <= imeBounds.top &&
+            val fullyAbove = !button.isEmpty && button.bottom <= imeBounds.top &&
                 node.boundsInRoot.height >= with(density) { 32.dp.toPx() } &&
                 node.boundsInRoot.height + 1f >= node.size.height
+            val ready = imeVisible && (fullyAbove || !fullyAboveKeyboard)
             // 输入法出现时浮窗还会移动，待按钮的屏幕坐标稳定后再注入触摸
             val now = SystemClock.uptimeMillis()
-            if (!ready || previous != button) stableSince = now
-            previous = button
-            ready && now - stableSince >= 150
+            val frame = frames.get()
+            if (previous == button) {
+                stableSamples++
+            } else {
+                stableSince = now
+                stableSinceFrame = frame
+                stableSamples = 0
+            }
+            // 键盘就绪之前的坐标不能算进稳定时间，否则键盘刚出现、浮窗还没移动时就会放行
+            previous = button.takeIf { ready }
+            lastState = "screen=$button clipped=${node.boundsInRoot} size=${node.size} ime=$imeBounds " +
+                "imeVisible=$imeVisible stableMs=${now - stableSince} stableFrames=${frame - stableSinceFrame} " +
+                "stableSamples=$stableSamples frames=$frame"
+            ready && now - stableSince >= StableDurationMs && stableSamples >= StableSteps &&
+                frame - stableSinceFrame >= StableSteps
         }
     } catch (e: ComposeTimeoutException) {
-        throw AssertionError("键盘上方的触控区域未就绪 ($lastGeometry)", e)
+        val problem = if (fullyAboveKeyboard) "键盘上方的触控区域未就绪" else "键盘出现后浮窗没有停下"
+        throw AssertionError("$problem ($lastState)", e)
     } finally {
+        instrumentation.runOnMainSync { Choreographer.getInstance().removeFrameCallback(frameCounter) }
         automation.serviceInfo = automation.serviceInfo.apply { flags = originalFlags }
     }
 }

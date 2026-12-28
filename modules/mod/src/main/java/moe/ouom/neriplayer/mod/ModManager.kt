@@ -6,6 +6,7 @@ import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -481,7 +482,12 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
     suspend fun checkSyntax(script: String): String? = checkSyntax(ModPackage.ofScript(script))
 
     suspend fun checkSyntax(code: ModCode): String? = try {
-        runtime.check(withContext(Dispatchers.IO) { IsolateBoot("", listOf(IsolateScript(PackPaths.ENTRY, code.script)), code.importable()) })
+        // 启动检查时还要同步序列化依赖并写入共享内存
+        withContext(Dispatchers.IO) {
+            val boot = IsolateBoot("", listOf(IsolateScript(PackPaths.ENTRY, code.script)), code.importable())
+            ensureActive()
+            runtime.check(boot)
+        }
     } catch (error: IOException) {
         NPLogger.w("ModManager", "syntax could not be checked", error)
         null

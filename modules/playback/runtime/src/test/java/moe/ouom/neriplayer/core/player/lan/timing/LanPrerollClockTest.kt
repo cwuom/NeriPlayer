@@ -111,14 +111,14 @@ class LanPrerollClockTest {
         assertTrue(clock.prerollAudible(1, 2_037))
     }
 
-    @Test fun missingEarlierOrChangedStreamAnchorsCannotAuthorizeACommit() {
+    @Test fun missingFarEarlierOrChangedStreamAnchorsCannotAuthorizeACommit() {
         val clock = LanHardwareAudioClock()
         val output = clock.bindOutput()
         assertTrue(clock.armPreroll(1))
         makeReady(clock)
         assertNull(clock.freezePrerollMediaAnchor(1, 1_670))
         assertFalse(clock.requestPrerollCommit(1, 2_000.0, 1_100.0))
-        clock.observedSilentMediaPosition(output, 1_669_999, 0, 1_000_000_000)
+        clock.observedSilentMediaPosition(output, 1_670_000 - LanPrerollMediaAnchor.MAX_EARLY_US - 1, 0, 1_000_000_000)
         assertNull(clock.freezePrerollMediaAnchor(1, 1_670))
         clock.observedSilentMediaPosition(output, 1_706_666, 0, null)
         assertNull(clock.freezePrerollMediaAnchor(1, 1_670))

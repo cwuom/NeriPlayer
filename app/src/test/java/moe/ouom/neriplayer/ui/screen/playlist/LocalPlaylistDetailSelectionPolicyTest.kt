@@ -6,7 +6,6 @@ import android.app.Application
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.ui.test.assertIsEnabled
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -177,7 +176,7 @@ class LocalPlaylistDetailSelectionPolicyTest {
             .take(2)
             .mapTo(mutableSetOf()) { it.stableKey() }
 
-        val exportedSongs = selectedStoredLocalSongsForExport(storedSongs, selectedKeys)
+        val exportedSongs = selectedSongsInSourceOrder(storedSongs, selectedKeys)
 
         assertEquals(listOf("newest", "middle"), exportedSongs.map { it.name })
         assertEquals(listOf("newest", "middle"), snapshotDisplayOrderList(exportedSongs).map { it.name })
@@ -269,7 +268,7 @@ class LocalPlaylistDetailSelectionScreenTest {
     }
 
     @Test
-    fun `removing the last selection externally closes confirmation and disables deletion`() {
+    fun `removing the last selection externally closes confirmation and lowers the tray`() {
         select(first)
         count(1).assertExists()
         deleteButton().assertIsEnabled().performClick()
@@ -278,7 +277,7 @@ class LocalPlaylistDetailSelectionScreenTest {
 
         confirm(1).assertDoesNotExist()
         count(0).assertExists()
-        deleteButton().assertIsNotEnabled()
+        deleteButton().assertDoesNotExist()
         publish(first, second)
         count(0).assertExists()
         assertTrue(deletions.isEmpty())

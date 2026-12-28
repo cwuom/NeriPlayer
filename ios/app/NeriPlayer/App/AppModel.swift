@@ -4,6 +4,7 @@ import NeriCore
 import Observation
 import SwiftUI
 import UIKit
+import VisionKit
 
 /// 一条短暂的提示
 struct Toast: Equatable, Identifiable {
@@ -124,12 +125,13 @@ final class AppModel {
         )
         core = Self.sharedCore
         core.keptAudio.files = CachedAudio(cache)
-        downloads = DownloadManager(core: core, settings: settings, cache: cache)
+        // 读歌词和写文件要等同一次扫描登记完路径
         local = LocalLibrary(core: core)
+        downloads = DownloadManager(core: core, settings: settings, cache: cache, local: local)
         bridge = PlaybackBridge(cache: cache, controller: core.player)
         player = PlayerModel(controller: core.player)
-        insights = InsightRunner(core: core, player: player, cache: cache)
-        lyrics = LyricsModel(core: core, player: player, settings: settings)
+        insights = InsightRunner(core: core, player: player, cache: cache, local: local)
+        lyrics = LyricsModel(core: core, player: player, settings: settings, local: local)
         core.content = settings.content.choices
         core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
         core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
@@ -139,7 +141,7 @@ final class AppModel {
         sound = SoundModel(core: core, settings: settings, bridge: bridge)
         vocals = VocalModel(settings: settings, bridge: bridge)
         together = TogetherModel(core: core.together)
-        lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache), player: player)
+        lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache, local: local), player: player)
         mods = ModsModel(core: core.mods)
         servers = ServersModel(core: core)
         mods.app = self
@@ -152,7 +154,7 @@ final class AppModel {
         surfaces = SystemSurfaces(app: self)
         lyrics.onLine = { [weak self] line, next in self?.surfaces?.show(line: line, next: next) }
         lyrics.onLoaded = { [weak self] in self?.surfaces?.changed() }
-        PlaybackCenter.handler = { [weak self] command in await self?.run(command) }
+        PlaybackCenter.handler = { [weak self] command, song in await self?.run(command, song: song) }
     }
 
     /// 启动和“用 NeriPlayer 打开文件”可能同时到，只跑一遍，后来的等着
@@ -182,6 +184,7 @@ final class AppModel {
         } catch {
             startupFailure = error.kind
             AppLog.app.error("start failed: \(error.localizedDescription, privacy: .public)")
+            surfaces?.updateActivity()
             return
         }
         servers.setSyncsLikes(settings.syncsServerLikes)
@@ -189,6 +192,7 @@ final class AppModel {
         // 要在开始找房间之前读出来，不然上次调好的偏移会被当成零
         await lan.load()
         isReady = true
+        surfaces?.updateActivity()
         mods.reserve(port: settings.dataServer.port)
         mods.start(on: bridge)
         AppLog.app.notice("ready in \(Int(began.duration(to: .now) / .milliseconds(1))) ms")
@@ -204,6 +208,15 @@ final class AppModel {
             await Task.detached(priority: .utility) { AudioTags.removeLeftovers(under: LocalLibrary.documents) }.value
             _ = try? await local.scan()
         }
+        Task { await loadPickerParts() }
+    }
+
+    /// 播放页上的投放按钮第一次显示时，系统会现装一批识图用的库，装的时候整个应用都要等，
+    /// 播放页刚要升起来就停住四分之一秒。刚启动、还没有东西在动的时候先装好
+    private func loadPickerParts() async {
+        try? await Task.sleep(for: .milliseconds(800))
+        guard UIApplication.shared.applicationState == .active else { return }
+        await Task.detached(priority: .userInitiated) { _ = ImageAnalyzer.isSupported }.value
     }
 
     /// 离开应用的这段时间，用户可能在“文件”或电脑上增删、挪动过歌曲
@@ -216,8 +229,9 @@ final class AppModel {
         }
     }
 
-    /// 小组件、控制中心、快捷指令和桌面图标下的命令。应用可能是刚被系统在后台拉起来的
-    func run(_ command: PlaybackCommand) async {
+    /// 小组件、控制中心、快捷指令和桌面图标下的命令。应用可能是刚被系统在后台拉起来的。
+    /// `shown` 是按下时上面显示的歌，正好换了歌的话不能收藏错
+    func run(_ command: PlaybackCommand, song shown: String? = nil) async {
         await start()
         switch command {
         case .toggle: if player.hasSong { player.togglePlay() } else { await shuffleFavorites() }
@@ -225,7 +239,7 @@ final class AppModel {
         case .pause: if player.isPlaying { player.togglePlay() }
         case .next: player.next()
         case .previous: player.previous()
-        case .favorite: if let song = player.song { try? await setFavorite(song, !isFavorite(song)) }
+        case .favorite: if let song = player.song, shown == nil || shown == song.key { try? await setFavorite(song, !isFavorite(song)) }
         case .shuffleFavorites: await shuffleFavorites()
         }
         // 状态经过核心再回来要一小会儿

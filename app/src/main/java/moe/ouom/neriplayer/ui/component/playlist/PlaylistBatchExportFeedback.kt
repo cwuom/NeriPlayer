@@ -103,7 +103,8 @@ internal fun CoroutineScope.showPlaylistBatchExportFailure(
 ) {
     val message = context.getString(CoreCommonR.string.playlist_export_failed)
     if (snackbarHostState == null) {
-        AppFeedback.show(context, message)
+        // 没有写成时选歌的面板可能还开着，应用的提示条会被它挡住
+        AppFeedback.show(context, message, preferSnackbar = false)
     } else {
         launch { snackbarHostState.showNeriSnackbar(message) }
     }

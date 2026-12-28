@@ -37,13 +37,15 @@ class LocalLibraryRepository(
     playlistsReady: StateFlow<Boolean>,
     scope: CoroutineScope,
     private val tagStore: LocalTrackTagStore = LocalTrackTagStore(File(context.filesDir, TAG_STORE_FILE_NAME)),
-    readRecord: (SongItem) -> LocalTrackTagRecord? = { readLocalTrackTagRecord(context.applicationContext, it) }
+    readRecord: (SongItem) -> LocalTrackTagRecord? = { readLocalTrackTagRecord(context.applicationContext, it) },
+    albumPlacements: AlbumPlacementLookup? = null
 ) {
     private val appContext = context.applicationContext
     private val indexer = LocalTrackTagIndexer(
         store = tagStore,
         scope = scope,
-        readRecord = readRecord
+        readRecord = readRecord,
+        catalog = albumPlacements?.let { LocalTrackCatalogFiller(tagStore, it) }
     )
 
     val indexProgress: StateFlow<LocalTagIndexProgress> = indexer.progress
@@ -101,7 +103,7 @@ class LocalLibraryRepository(
         records: Map<String, LocalTrackTagRecord>
     ): LocalLibrarySnapshot {
         if (songs.isEmpty()) return LocalLibrarySnapshot.Empty
-        val tagsOf: (SongItem) -> LocalTrackTags? = { song -> localTrackTagKey(song)?.let { records[it]?.tags } }
+        val tagsOf: (SongItem) -> LocalTrackTags? = { song -> localTrackTagKey(song)?.let { records[it]?.tagsFor(song) } }
         val directories = HashMap<SongItem, String?>(songs.size)
         val directoryOf: (SongItem) -> String? = { song ->
             directories.getOrPut(song) { localSongDirectory(song, tagsOf(song)) }

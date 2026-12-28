@@ -49,4 +49,21 @@ class LanQueueSenderTest {
             assertTrue(sentAt.zipWithNext().all { (before, after) -> after - before >= 20_000_000L })
         } finally { sender.close(); wire.close() }
     }
+
+    @Test fun manySingleSongEditsAllLeaveOneByOneBelowTheHostsMessageLimit() = runBlocking {
+        val wire = Channel<LanMessage>(Channel.UNLIMITED)
+        val failures = mutableListOf<String>()
+        val sentAt = mutableListOf<Long>()
+        val sender = LanQueueSender(this, { sentAt += System.nanoTime(); wire.trySend(it).isSuccess }, { failures += it })
+        try {
+            val edits = (1..60).map { id ->
+                val track = ListenTogetherTrack("netease:$id", "netease", "$id", name = "Song $id", artist = "Artist")
+                LanMessage("LAN_QUEUE_EDIT", queueEdit = LanQueueEdit("INSERT", tracks = listOf(track), placement = "end"))
+            }
+            assertTrue(edits.all(sender::offer))
+            assertEquals(edits, edits.map { withTimeout(5000) { wire.receive() } })
+            assertTrue(failures.isEmpty())
+            assertTrue(sentAt.zipWithNext().all { (before, after) -> after - before >= 20_000_000L })
+        } finally { sender.close(); wire.close() }
+    }
 }

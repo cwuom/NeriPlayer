@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.io.ManagedDownloadAtomicFile
 import java.io.File
+import java.io.IOException
 import java.security.MessageDigest
 import moe.ouom.neriplayer.core.download.PendingResumableDownload
 import moe.ouom.neriplayer.core.download.StartupRecoveryResult
@@ -223,6 +224,29 @@ internal object ManagedDownloadWorkingStore {
             runCatching {
                 metadataFile.delete()
             }
+        }
+    }
+
+    fun deleteCommittedWorkingMetadata(workingFile: File, operationId: String) {
+        deleteWorkingResumeMetadata(workingFile)
+        val directory = workingFile.parentFile ?: return
+        if (directory.parentFile?.name != DOWNLOAD_STAGING_DIR_NAME ||
+            directory.name != safeOperationId(operationId.trim()) || isMigrationTemporary(directory.name)
+        ) return
+        // 重试可能已写入新文件，只尝试删除空目录
+        runCatching { directory.isDirectory && directory.delete() }
+    }
+
+    fun resetWorkingTransfer(workingFile: File, deleteArtifacts: (File) -> Unit) {
+        val metadata = buildWorkingResumeMetadataFile(workingFile)
+        val identity = metadata.takeIf(File::isFile)?.let {
+            ManagedDownloadStorageJsonCodec.mergeWorkingResumeFingerprint(it.readText(), null)
+        }
+        // 旧字节和校验符必须先失效，新响应的指纹写入失败时也不能再沿用
+        deleteArtifacts(workingFile)
+        if (workingFile.exists()) throw IOException("无法清除旧下载内容: ${workingFile.name}")
+        if (identity != null) {
+            ManagedDownloadAtomicFile.writeTextAtomically(metadata, identity.toString())
         }
     }
 
