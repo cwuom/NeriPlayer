@@ -150,6 +150,18 @@ struct ModLookTests {
         for size in [row, column, pile, flow] { #expect(abs(size.width - 100) < 0.5 && abs(size.height - 20) < 0.5, "\(row) \(column) \(pile) \(flow)") }
     }
 
+    /// 高度写死的一列里，写了占百分之几高的也只乘一次；拉伸只管宽，不能把高度弄丢
+    @Test(arguments: [ModAlign.start, .center, .stretch])
+    func tallSharesOfAColumnStayTheSame(align: ModAlign) {
+        let size = placed { probe in
+            ModLine(isRow: false, gap: 0, align: align, justify: .start, fill: [.horizontal, .vertical]) {
+                ModFrame(width: ModsViewSize(dp: 30, part: nil), height: ModsViewSize(dp: nil, part: 0.5), ratio: nil, fill: []) { probe }
+                Color.blue.frame(width: 10).layoutValue(key: ModWeight.self, value: 1)
+            }
+        }
+        #expect(abs(size.height - 50) < 0.5, "\(size)")
+    }
+
     /// 网页打不开时给重试；换地址、被规则拦下都不算出错
     @Test func onlyRealWebFailuresAreShown() {
         #expect(ModWebReader.trouble(URLError(.notConnectedToInternet)) == .offline)

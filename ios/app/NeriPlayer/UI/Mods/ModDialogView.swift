@@ -382,7 +382,13 @@ struct ModDialogSheet: View {
         // 横屏又弹着键盘时，标题跟着内容一起滚，给要选的那几行让地方
         let isTight = room > 0 && room - heights.top - heights.bottom < min(110, heights.middle - 12)
         ScrollView {
-            if isTight, state.query.trimmed.isEmpty { title.padding(.horizontal, 20).padding(.bottom, 14) }
+            if isTight {
+                // 搜的时候先看得到结果，但还是要写明是哪个模组在问
+                Group {
+                    if state.query.trimmed.isEmpty { title } else { ModByline(modName: state.question.modName, owner: state.question.owner, shown: nil).frame(maxWidth: .infinity, alignment: .leading) }
+                }
+                .padding(.horizontal, 20).padding(.bottom, 14)
+            }
             ModDialogRows(state: state, width: width, showsPicture: state.question.picture?.isWide == true)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { heights.middle = $0.height; width = $0.width }
                 .padding(.horizontal, 20)

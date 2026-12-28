@@ -203,6 +203,8 @@ struct ModFrontPage: View {
     /// 后面还有内容时从哪里接着取
     @State private var next: String?
     @State private var isLoadingMore = false
+    /// 每次从头取都是新的一张。等下一页时换过分类，哪怕又换了回来，取回来的也不能再接上去
+    @State private var list = UUID()
 
     private var key: String { "\(source.accountKey)-\(refreshes)-\(topic ?? "")" }
 
@@ -265,6 +267,7 @@ struct ModFrontPage: View {
         do {
             let page = try await app.mods.core.sources.explore(sourceId: source.id, topic: topic, cursor: nil)
             guard !Task.isCancelled else { return }
+            (list, isLoadingMore) = (UUID(), false)
             loaded = key
             next = page.next
             withAnimation(Motion.gentle) { sections = .ready(page.sections) }
@@ -276,14 +279,13 @@ struct ModFrontPage: View {
 
     private func more(_ cursor: String) {
         isLoadingMore = true
-        let asked = key
+        let asked = list
         app.perform {
-            defer { isLoadingMore = false }
+            defer { if asked == list { isLoadingMore = false } }
             let page = try await app.mods.core.sources.explore(sourceId: source.id, topic: topic, cursor: cursor)
-            // 等的时候可能已经换了分类，或者又从头取了一遍
-            guard asked == key, next == cursor, let list = sections.value else { return }
+            guard asked == list, let shown = sections.value else { return }
             next = page.next
-            withAnimation(Motion.gentle) { sections = .ready(list + page.sections) }
+            withAnimation(Motion.gentle) { sections = .ready(shown + page.sections) }
         }
     }
 }

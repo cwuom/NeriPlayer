@@ -110,8 +110,8 @@ struct ModPage: View {
         Section("模组设置") {
             ForEach(fields, id: \.key) { field in
                 ModFieldRow(field: field) { text in
-                    drafts[field.key] = nil
-                    save { try await app.mods.core.setText(id: id, key: field.key, value: text) }
+                    drafts[field.key] = text
+                    app.perform { try await keepDrafts() }
                 } onSwitch: { isOn in
                     save { try await app.mods.core.setSwitch(id: id, key: field.key, isOn: isOn) }
                 } onNumber: { number in
@@ -126,13 +126,21 @@ struct ModPage: View {
     }
 
     private func press(_ field: ModField) {
-        let unsaved = drafts
-        drafts = [:]
         app.perform {
-            for (key, text) in unsaved { try await app.mods.core.setText(id: id, key: key, value: text) }
-            if !unsaved.isEmpty { await loadFields() }
+            try await keepDrafts()
             app.mods.core.press(id: id, key: field.key)
         }
+    }
+
+    /// 存好了才划掉。没存成的下次点按钮时再存，不然按钮用的还是旧的
+    private func keepDrafts() async throws {
+        let unsaved = drafts
+        guard !unsaved.isEmpty else { return }
+        for (key, text) in unsaved {
+            try await app.mods.core.setText(id: id, key: key, value: text)
+            if drafts[key] == text { drafts[key] = nil }
+        }
+        await loadFields()
     }
 
     private func save(_ work: @escaping () async throws -> Void) {
