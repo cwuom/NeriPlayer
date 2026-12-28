@@ -70,11 +70,12 @@ internal fun Database.Session.checkedPlaylistName(name: String, exceptId: Long):
 }
 
 /** 太长会截短，重名会加上序号 */
-internal fun Database.Session.freePlaylistName(name: String, exceptId: Long = 0): String {
+/** [others] 是马上也要用的名字，编号时绕开它们 */
+internal fun Database.Session.freePlaylistName(name: String, exceptId: Long = 0, others: Set<String> = emptySet()): String {
     val base = name.trim().ifEmpty { "歌单" }
     return generateSequence(1) { it + 1 }
         .map { number -> if (number == 1) base.take(MAX_NAME_LENGTH) else "${base.take(MAX_NAME_LENGTH - number.toString().length - 1).trim()} $number" }
-        .first { !isNameTaken(it.trim(), exceptId) }.trim()
+        .withIndex().first { (index, title) -> (index == 0 || title.trim() !in others) && !isNameTaken(title.trim(), exceptId) }.value.trim()
 }
 
 internal fun Database.Session.playlistKeys(id: Long): List<String> =

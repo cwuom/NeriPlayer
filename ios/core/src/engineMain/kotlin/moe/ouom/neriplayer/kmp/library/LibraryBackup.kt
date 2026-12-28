@@ -124,11 +124,12 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         // 按名字只认恢复之前就有的，这次建的可能因为重名改过名，正好和备份里的另一张一样。编号对得上的也留给编号，一张只认一次
         val named = query("SELECT name, id FROM playlists WHERE is_favorites = 0 ORDER BY id DESC") { it.getText(0) to it.getLong(1) }
             .filter { it.second !in reserved }.toMap(HashMap())
+        val names = playlists.mapTo(HashSet()) { it.name.trim() }
         for (playlist in playlists) {
             val target = existing(playlist, named)
             // 空的当成新建的一张：接着用原来的编号，同步时会被当成在这里清空了
             val knownId = if (playlist.songs.isEmpty()) 0L else playlist.id
-            val id = target ?: insertPlaylist(freePlaylistName(playlist.name), context.now(), knownId, reserved).also {
+            val id = target ?: insertPlaylist(freePlaylistName(playlist.name, others = names), context.now(), knownId, reserved).also {
                 created++
                 if (it == knownId) adopted += it
             }

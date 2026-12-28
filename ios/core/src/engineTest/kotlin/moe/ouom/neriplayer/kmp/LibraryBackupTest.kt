@@ -186,6 +186,24 @@ class LibraryBackupTest {
         assertEquals(RestoreReport(0, 0, 0), tablet.backup().restore(path))
     }
 
+    /** 重名的那张改叫别的，不能正好用掉备份里下一张的名字，不然再恢复一次两张就混在一起了 */
+    @Test
+    fun restoringTwiceKeepsNumberedPlaylistsApart() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        phone.library.addToPlaylist(phone.library.createPlaylist("mix"), listOf(song("1")))
+        phone.library.addToPlaylist(phone.library.createPlaylist("mix 2"), listOf(song("2")))
+        phone.backup().write(path)
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        // 以前恢复过又删掉的，编号不能再用，只能靠名字认
+        assertNotNull(tablet.backup().restore(path))
+        tablet.library.deletePlaylists(tablet.library.playlists().filter { it.name in setOf("mix", "mix 2") }.map { it.id })
+        tablet.library.createPlaylist("Mix")
+        repeat(2) { assertNotNull(tablet.backup().restore(path)) }
+        val songs = tablet.names().filter { it.startsWith("mix", ignoreCase = true) }.map { tablet.songsOf(it) }
+        assertTrue(songs.all { it.size <= 1 }, songs.toString())
+        assertEquals(setOf("1", "2"), songs.flatten().toSet())
+    }
+
     /** 手机把“通勤”改名成“跑步”，又建了一张“通勤”。平板上还叫“通勤”的是改名前的那张，新的不能因为同名混进去 */
     @Test
     fun aRenamedPlaylistIsNotMistakenForTheNewOne() = runTest {
