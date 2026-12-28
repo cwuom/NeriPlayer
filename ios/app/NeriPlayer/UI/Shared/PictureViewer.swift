@@ -116,6 +116,8 @@ struct ZoomablePicture: View {
                 isEnabled: scale > 1
             )
             .onTapGesture(count: 2) { settle(scale > 1 ? 1 : 2.4, in: proxy.size) }
+            // 横过来以后能拖的范围变了。没放大的那几张别动，它们会把外面的“正在放大”关掉
+            .onChange(of: proxy.size) { _, room in if scale > 1 { settle(scale, in: room) } }
         }
     }
 

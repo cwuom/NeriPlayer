@@ -83,7 +83,11 @@ struct PhoneLoginView: View {
         }
     }
 
-    private var target: String { "+\(country.trimmed) \(number.trimmed)" }
+    /// 实际发给哪个号码。空格、横线和区号前的加号都不算，区号空着就是 86，和核心里认号码的办法一样
+    private var target: String {
+        let code = country.trimmed.drop { $0 == "+" }
+        return "+\(code.isEmpty ? "86" : code) \(number.filter { !$0.isWhitespace && $0 != "-" })"
+    }
     private var isWaiting: Bool { wait > 0 && sentTo == target }
     private var canSignIn: Bool { !isBusy && !number.trimmed.isEmpty && !secret.trimmed.isEmpty }
 

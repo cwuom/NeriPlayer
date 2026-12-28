@@ -119,8 +119,9 @@ struct InsightSheet: View {
             if let known = try await app.core.insights.stored(song: song, durationMs: durationMs) { state = .ready(known) } else { state = .loading }
             state = .ready(try await app.core.insights.lookUp(song: song, durationMs: durationMs))
         } catch {
-            // 平台没答上来时，本机已有的结论照样显示
-            if !error.isCancellation, state.value.flatMap({ $0 }) == nil { state = .failed(error.kind) }
+            guard !error.isCancellation else { return }
+            // 高潮和情绪是分开问的，可能只有一项没答上来。有的那些照样显示
+            if let known = try? await app.core.insights.stored(song: song, durationMs: durationMs) { state = .ready(known) } else { state = .failed(error.kind) }
         }
     }
 }

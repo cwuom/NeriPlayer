@@ -10,6 +10,8 @@ struct ListeningPage: View {
     @State private var report = Loadable<ListeningReport>.loading
     /// 页面上这份报告是哪一段的。换了时间以后，新的读出来之前还照旧的那一段来排
     @State private var shown = ListeningPeriod()
+    /// 每读一次加一。点了重试又换了时间，先问的那次后回来也不算数
+    @State private var turn = 0
     @State private var moods: MoodReport?
     @State private var lines: [String: SongMoodLine] = [:]
     @State private var showsAllSongs = false
@@ -31,7 +33,7 @@ struct ListeningPage: View {
                 case .loading:
                     ProgressView().frame(maxWidth: .infinity).padding(.top, 120)
                 case .failed(let kind):
-                    FailureView(kind: kind) { Task { await load() } }.padding(.top, 60)
+                    FailureView(kind: kind) { Task { report = .loading; await load() } }.padding(.top, 60)
                 case .ready(let value) where value.totalMs == 0 && value.playCount == 0:
                     ContentUnavailableView("这段时间还没有听歌", systemImage: "chart.bar", description: Text("放几首歌，这里就会有时长和排行")).padding(.top, 60)
                 case .ready(let value):
@@ -228,23 +230,25 @@ struct ListeningPage: View {
     }
 
     private func load() async {
+        turn += 1
+        let mine = turn
         do {
             let period = period
             async let feeling = app.core.insights.report(range: period.range)
             let value = try await app.core.listening(range: period.range, order: order, limit: 100)
-            guard !Task.isCancelled else { return }
+            guard mine == turn else { return }
             // 刚打开时先给出时长，换时间时等心情也好了一起换，不让两段日子的数字混在一页上
             if report.value == nil || shown == period {
                 shown = period
                 withAnimation(Motion.gentle) { report = .ready(value) }
             }
             let mood = try? await feeling
-            guard !Task.isCancelled else { return }
+            guard mine == turn else { return }
             withAnimation(Motion.gentle) { (shown, report, moods) = (period, .ready(value), mood) }
             let found = (try? await app.core.insights.lines(songs: value.songs.map(\.song))) ?? [:]
-            guard !Task.isCancelled else { return }
+            guard mine == turn else { return }
             withAnimation(Motion.gentle) { lines = found }
-        } catch { if !error.isCancellation { report = .failed(error.kind) } }
+        } catch { if !error.isCancellation, mine == turn { report = .failed(error.kind) } }
     }
 }
 

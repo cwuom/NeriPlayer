@@ -69,6 +69,8 @@ final class DownloadManager {
     @ObservationIgnored private var names: [String: String] = [:]
     /// 下好了，但标签和封面还没写进文件的歌
     @ObservationIgnored private var untagged: Set<String> { didSet { UserDefaults.standard.set(untagged.sorted(), forKey: Self.untaggedKey) } }
+    /// 写进标签和封面以后文件会变大。每变一次加一，显示占用的地方跟着重新算
+    private(set) var resizes = 0
     /// 一轮里没下成的歌，全部有结果后一起说
     @ObservationIgnored var onFailures: (([(song: Song, kind: ErrorKind)]) -> Void)?
 
@@ -564,7 +566,10 @@ final class DownloadManager {
             let fields = tags.map { AudioTags.Field(name: $0.name, value: $0.value) }
             let url = Self.folder.appending(path: fileName)
             do {
-                if let bytes = try await Self.tag(url, fields, cover) { try? await core.setDownloadSize(key: song.key, bytes: bytes) }
+                if let bytes = try await Self.tag(url, fields, cover) {
+                    try? await core.setDownloadSize(key: song.key, bytes: bytes)
+                    resizes += 1
+                }
             } catch AudioTags.Problem.damaged {
                 Self.log.error("could not write tags: the file is not readable")
             } catch {

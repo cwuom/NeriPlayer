@@ -57,7 +57,10 @@ struct StorageSettingsPage: View {
         } message: { songs in Text("“我喜欢的音乐”里还有 \(songs.count) 首没下载，要现在一起下载吗？") }
         .task { await measureCache() }
         // 停在这一页时又下好几首，数字跟着变
-        .task(id: app.downloads.downloadedKeys.count) { downloadBytes = ((try? await app.core.downloads()) ?? []).reduce(0) { $0 + $1.sizeBytes } }
+        .task(id: [app.downloads.downloadedKeys.count, app.downloads.resizes]) {
+            guard let files = try? await app.core.downloads(), !Task.isCancelled else { return }
+            downloadBytes = files.reduce(0) { $0 + $1.sizeBytes }
+        }
     }
 
     private func measureCache() async {

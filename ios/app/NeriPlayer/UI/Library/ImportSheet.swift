@@ -29,6 +29,8 @@ final class ImportModel {
     private(set) var picks: [Int32: ImportChoice] = [:]
     /// 用户自己换过的音源，取消勾选再勾上时还是它
     @ObservationIgnored private var chosen: [Int32: ImportChoice] = [:]
+    /// 每开始或停一次就加一。读链接时就关掉了页面，读出来以后不能再往下匹配
+    @ObservationIgnored private var turn = 0
     var name = ""
 
     private(set) var saved: Int?
@@ -57,11 +59,14 @@ final class ImportModel {
     func start() {
         guard !isOpening else { return }
         isOpening = true
+        turn += 1
+        let mine = turn
         failure = nil
         Task {
             defer { isOpening = false }
             do {
                 let session = try await app.core.imports.open(text: text, order: order, firstLineIsSong: firstLineIsSong)
+                guard mine == turn else { return }
                 guard session.total > 0 else {
                     return failure = session.failedLinks > 0 ? "链接读取失败，歌单可能未公开或链接已失效" : "未识别到可导入的歌曲"
                 }
@@ -77,8 +82,8 @@ final class ImportModel {
                 step = .review
                 matching = app.core.imports.match(
                     session: session,
-                    onItem: { item in MainActor.assumeIsolated { self.add(item) } },
-                    onEnd: { MainActor.assumeIsolated { self.isMatching = false } }
+                    onItem: { item in MainActor.assumeIsolated { if mine == self.turn { self.add(item) } } },
+                    onEnd: { MainActor.assumeIsolated { if mine == self.turn { self.isMatching = false } } }
                 )
             } catch { if !error.isCancellation { failure = error.kind.text } }
         }
@@ -91,6 +96,7 @@ final class ImportModel {
     }
 
     func stop() {
+        turn += 1
         matching?.cancel()
         matching = nil
         if isMatching { wasStopped = true }
@@ -102,7 +108,8 @@ final class ImportModel {
         if let choice { chosen[item.index] = choice }
     }
 
-    private func usual(_ item: ImportItem) -> ImportChoice? { chosen[item.index] ?? item.choices.first }
+    /// 勾上时会用哪一个。没勾上的那几行也照它显示
+    func usual(_ item: ImportItem) -> ImportChoice? { chosen[item.index] ?? item.choices.first }
 
     func toggle(_ item: ImportItem) { picks[item.index] = picks[item.index] == nil ? usual(item) : nil }
 
@@ -336,7 +343,7 @@ private struct ImportReview: View {
 
     private func row(_ item: ImportItem) -> some View {
         let choice = model.picks[item.index]
-        let song = (choice ?? item.choices.first)?.song
+        let song = (choice ?? model.usual(item))?.song
         return HStack(spacing: 12) {
             Button { withAnimation(Motion.snappy) { model.toggle(item) } } label: {
                 Image(systemName: choice == nil ? "circle" : "checkmark.circle.fill").font(.title3).foregroundStyle(choice == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint)).contentTransition(.symbolEffect(.replace))
