@@ -37,7 +37,7 @@ on:
       - '.github/workflows/recover_keystore.yml'
       - '.github/renovate.json5'
       - '.github/workflows/renovate_config.yml'
-      # Android 构建和它的脚本都不读 ios/，iOS 有自己的工作流
+      # Android 构建不读 ios/，iOS 有自己的工作流；核对 iOS 共用清单的脚本测试改由 automation_checks.yml 跑
       # 只在 PR 上跳过：签名发布要求主线上的那个提交有完整的 Android CI 记录
       - 'ios/**'
       - '.github/workflows/ios_*.yml'

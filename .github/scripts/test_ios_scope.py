@@ -1,4 +1,5 @@
 from contextlib import redirect_stderr, redirect_stdout
+import functools
 import importlib.util
 import io
 import os
@@ -181,13 +182,24 @@ class RealListsTest(unittest.TestCase):
         own = {"ios_core.yml": helpers, "ios_ipa.yml": helpers | {
             ".github/scripts/ios_ipa.py", ".github/scripts/release_artifacts.py", ".github/actions/ios-ipa/action.yml"}}
         for name, extra in own.items():
-            text = (ROOT / ".github/workflows" / name).read_text(encoding="utf-8").partition("\npermissions:")[0]
             for event in ("push", "pull_request"):
-                section = re.split(r"\n  (?=\w)", text.partition(f"\n  {event}:")[2])[0]
-                started = [ios_scope.pattern(one) for one in re.findall(r"- '([^']+)'", section)]
-                missed = [path for path in [*used, *extra, f".github/workflows/{name}"]
-                          if not any(one.fullmatch(path) for one in started)]
+                missed = [path for path in [*used, *extra, f".github/workflows/{name}"] if not self.starts(name, event, path)]
                 self.assertEqual([], missed[:5], (name, event))
+
+    def test_these_tests_run_when_only_ios_changes(self):
+        # android_ci.yml 跳过只改 iOS 的 PR，清单错了要在 PR 上就发现，不能等合并后
+        for path in ("ios/core/build.gradle.kts", "ios/core/shared-sources.txt", ".github/workflows/ios_core.yml"):
+            self.assertTrue(self.starts("automation_checks.yml", "pull_request", path), path)
+
+    def starts(self, workflow, event, path):
+        return any(one.fullmatch(path) for one in self.paths(workflow, event))
+
+    @staticmethod
+    @functools.cache
+    def paths(workflow, event):
+        text = (ROOT / ".github/workflows" / workflow).read_text(encoding="utf-8").partition("\npermissions:")[0]
+        section = re.split(r"\n  (?=\w)", text.partition(f"\n  {event}:")[2])[0]
+        return [ios_scope.pattern(one) for one in re.findall(r"- '([^']+)'", section)]
 
 
 if __name__ == "__main__":
