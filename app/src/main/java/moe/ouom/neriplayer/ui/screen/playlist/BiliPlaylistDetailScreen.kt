@@ -50,8 +50,6 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
-import moe.ouom.neriplayer.ui.component.playlist.selection.favoriteSelectedSongs
-import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionPlaylistSheet
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.*
@@ -227,7 +225,6 @@ fun BiliPlaylistDetailScreen(
     }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var partsToAdd by remember { mutableStateOf<List<SongItem>?>(null) }
     var showExportAllSheet by remember { mutableStateOf(false) }
     val scope = rememberStorageSafeScope()
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
@@ -297,17 +294,14 @@ fun BiliPlaylistDetailScreen(
         info.pages.filter { it.page in selectedParts }.map { page -> vm.toSongItem(page, info, cover) }
     }.orEmpty()
 
-    fun hidePartsSheet(then: () -> Unit = {}) {
+    fun hidePartsSheet() {
         scope.launch { partsSheetState.hide() }.invokeOnCompletion {
-            if (!partsSheetState.isVisible) {
-                showPartsSheet = false
-                then()
-            }
+            if (!partsSheetState.isVisible) showPartsSheet = false
         }
     }
-    fun downloadSelected(songs: List<SongItem>) {
+    fun downloadSelected(songs: List<SongItem>, onStarted: () -> Unit) {
         showDownloadManager = true
-        GlobalDownloadManager.startBatchDownload(context, songs)
+        GlobalDownloadManager.startBatchDownload(context, songs, onStarted)
     }
     val displayHeader = ui.header ?: playlist
     val displayHeaderCoverUrl = remember(displayHeader.coverUrl) {
@@ -745,13 +739,6 @@ fun BiliPlaylistDetailScreen(
                 }
             }
 
-            partsToAdd?.let { songs ->
-                SelectionPlaylistSheet(
-                    songs, scope, onDismiss = { partsToAdd = null }, onDone = {},
-                    onFavorite = { favoriteSelectedSongs(context, songs) }
-                )
-            }
-
             if (showExportAllSheet) {
                 PlaylistExportSheet(
                     title = stringResource(CoreCommonR.string.playlist_export_to_local),
@@ -811,10 +798,7 @@ fun BiliPlaylistDetailScreen(
                         selecting = partsSelectionMode,
                         songs = { selectedPartSongs() },
                         onDone = { exitPartsSelection(); hidePartsSheet() },
-                        tools = SelectionTools(
-                            onAddToPlaylist = { songs -> hidePartsSheet { exitPartsSelection(); partsToAdd = songs } },
-                            onDownload = ::downloadSelected
-                        )
+                        tools = SelectionTools(onDownload = ::downloadSelected)
                     ) {
                         AnimatedVisibility(visible = partsSelectionMode) {
                             val allSelected = selectedParts.size == currentPartsInfo.pages.size

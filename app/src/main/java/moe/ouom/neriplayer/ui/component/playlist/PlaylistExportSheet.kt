@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
-import androidx.compose.runtime.mutableIntStateOf
 import moe.ouom.neriplayer.ui.component.overlay.DialogButtonHeight
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.SheetHeader
@@ -95,10 +94,6 @@ internal fun PlaylistExportSheet(
     val resolvedCreateActionLabel =
         createActionLabel ?: stringResource(CoreCommonR.string.playlist_create_and_export)
 
-    // 选好歌单以后页面马上退出多选，面板收起的途中还是刚才那个数
-    var shownCount by remember { mutableIntStateOf(selectedCount) }
-    if (selectedCount > 0) shownCount = selectedCount
-
     fun clearPendingExport() {
         pendingExport = null
     }
@@ -133,8 +128,8 @@ internal fun PlaylistExportSheet(
                 title = title,
                 subtitle = pluralStringResource(
                     AppR.plurals.common_selected_count,
-                    shownCount,
-                    shownCount
+                    selectedCount,
+                    selectedCount
                 )
             )
             Column(

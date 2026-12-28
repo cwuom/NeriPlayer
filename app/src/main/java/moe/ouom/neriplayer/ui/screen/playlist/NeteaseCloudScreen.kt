@@ -105,6 +105,7 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -234,9 +235,8 @@ fun NeteaseCloudScreen(
     // 多选与导出到本地歌单
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
-    var showExportSheet by remember { mutableStateOf(false) }
     // 打开面板时快照待导出歌曲：刷新可能让列表退回前缀，导出范围必须稳定
-    var exportSelectedSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
+    var exportSelectedSongs by remember { mutableStateOf<SongsToAdd?>(null) }
     var showExportAllSheet by remember { mutableStateOf(false) }
     var showDownloadManager by remember { mutableStateOf(false) }
     val downloadTaskSummary by GlobalDownloadManager.downloadTaskSummary.collectAsState()
@@ -255,7 +255,7 @@ fun NeteaseCloudScreen(
         selectedIds = selectedIds.intersect(availableIds)
         if (availableIds.isEmpty()) {
             selectionMode = false
-            showExportSheet = false
+            exportSelectedSongs = null
             showExportAllSheet = false
         }
     }
@@ -424,11 +424,8 @@ fun NeteaseCloudScreen(
                     selectedSongs = { selectedSongs },
                     onExitSelection = { exitSelection() },
                     selectionTools = SelectionTools(
-                        onAddToPlaylist = {
-                            exportSelectedSongs = selectedSongs
-                            showExportSheet = true
-                        },
-                        onDownload = { showDownloadManager = startMissingSongDownloads(context, it) }
+                        onAddToPlaylist = { exportSelectedSongs = it },
+                        onDownload = { songs, onStarted -> showDownloadManager = startMissingSongDownloads(context, songs, onStarted) }
                     ),
                     onLocatePlaying = if (playingIndex >= 0) {
                         {
@@ -572,27 +569,24 @@ fun NeteaseCloudScreen(
                     },
                     overlays = {
                         BackHandler(enabled = selectionMode) { exitSelection() }
-                        if (showExportSheet) {
+                        exportSelectedSongs?.let { request ->
                             NeteaseCloudExportSheet(
-                                songs = exportSelectedSongs,
+                                songs = request.songs,
                                 playlists = playlists,
                                 repository = repo,
                                 snackbarHostState = snackbarHostState,
                                 scope = scope,
                                 // 快照里有歌已经不在当前列表时拒绝写入，避免只导出被截断的子集
                                 canWrite = {
-                                    exportSelectedSongs.all { song ->
+                                    request.songs.all { song ->
                                         tracks.any { it.id == song.id }
                                     }
                                 },
                                 blockedMessage = stringResource(
                                     CoreCommonR.string.netease_cloud_export_selection_stale
                                 ),
-                                onExported = ::exitSelection,
-                                onDismiss = {
-                                    showExportSheet = false
-                                    exportSelectedSongs = emptyList()
-                                }
+                                onExported = request.onAdded,
+                                onDismiss = { exportSelectedSongs = null }
                             )
                         }
                         if (showExportAllSheet) {
@@ -742,7 +736,7 @@ private fun NeteaseCloudLoadingMoreRow() {
     }
 }
 
-/** 云盘歌曲导出面板：全量导出与多选导出复用同一套本地歌单选择与反馈。 */
+/** 云盘歌曲导出面板：全量导出与多选导出复用同一套本地歌单选择与反馈。写成了才调用 [onExported] */
 @Composable
 private fun NeteaseCloudExportSheet(
     songs: List<SongItem>,
@@ -783,11 +777,11 @@ private fun NeteaseCloudExportSheet(
                             repository = repository,
                             result = result
                         )
+                        if (result.isSuccess) onExported()
                     }
                 ) {
                     repository.createPlaylistWithSongs(name, songs)
                 }
-                onExported()
             }
         },
         onExportToPlaylist = { playlist ->
@@ -805,11 +799,11 @@ private fun NeteaseCloudExportSheet(
                             targetPlaylistName = playlist.name,
                             result = result
                         )
+                        if (result.isSuccess) onExported()
                     }
                 ) {
                     repository.addSongsToPlaylistWithResult(playlist.id, songs)
                 }
-                onExported()
             }
         }
     )

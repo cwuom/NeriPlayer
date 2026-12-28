@@ -15,8 +15,8 @@ internal object PlayerManagerPlaybackQueueCommandsPort : PlaybackQueueCommandsPo
     override fun playPlaylist(list: List<SongItem>, startIndex: Int, commandSource: PlaybackCommandSource) =
         PlayerManager.playPlaylist(list, startIndex, commandSource)
 
-    override fun startQueue(songs: List<SongItem>, onStarting: () -> Unit): Boolean =
-        PlayerManager.playbackStartCommands.playPlaylistImpl(songs.withSavedInfo(), startIndex = 0, keepOrder = true, onStarting = onStarting)
+    override fun startQueue(songs: List<SongItem>, onStarted: () -> Unit): Boolean =
+        PlayerManager.playbackStartCommands.playPlaylistImpl(songs.withSavedInfo(), startIndex = 0, keepOrder = true, onStarted = onStarted)
 
     override fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean =
         PlayerManager.shouldBlockLocalRoomControl(commandSource)

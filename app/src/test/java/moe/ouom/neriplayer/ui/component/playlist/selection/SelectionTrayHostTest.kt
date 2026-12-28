@@ -93,6 +93,7 @@ class SelectionTrayHostTest {
     private var tools by mutableStateOf(SelectionTools())
     private var accept = true
     private var agree: () -> Unit = {}
+    private var favoriteWritten: (Boolean) -> Unit = {}
     private var startAtEnd = true
     private var leftColumn by mutableStateOf(0.dp)
     private var onScreen by mutableStateOf(true)
@@ -273,8 +274,8 @@ class SelectionTrayHostTest {
     @Test
     fun `the icons act on the chosen songs and the selection ends when one of them is done`() {
         tools = SelectionTools(
-            onAddToPlaylist = { handled += "playlist" to it },
-            onDownload = { handled += "download" to it },
+            onAddToPlaylist = { request -> handled += "playlist" to request.songs },
+            onDownload = { songs, onStarted -> handled += "download" to songs; onStarted() },
             removal = SelectionRemoval { handled += "remove" to selected }
         )
         showPage()
@@ -297,7 +298,7 @@ class SelectionTrayHostTest {
 
     @Test
     fun `the download icon does nothing any more once only local files are left`() {
-        tools = SelectionTools(onDownload = { handled += "download" to it })
+        tools = SelectionTools(onDownload = { songs, _ -> handled += "download" to songs })
         showPage()
         composeRule.runOnIdle { selected = listOf(localSong, songs[1]) }
         composeRule.waitForIdle()
@@ -312,11 +313,50 @@ class SelectionTrayHostTest {
     }
 
     @Test
+    fun `the selection waits until the songs are in the playlist or the download has started`() {
+        var finish: () -> Unit = {}
+        tools = SelectionTools(onAddToPlaylist = { finish = it.onAdded }, onDownload = { _, onStarted -> finish = onStarted })
+        showPage()
+        for (label in listOf(CoreCommonR.string.playlist_add_to, CoreCommonR.string.cd_download_selected)) {
+            composeRule.runOnIdle { selecting = true; selected = listOf(songs[1], songs[2]) }
+            val icon = composeRule.onNodeWithContentDescription(resources.getString(label))
+            icon.performClick()
+            composeRule.runOnIdle { assertEquals("nothing is certain yet", true, selecting); finish = {} }
+            icon.performClick()
+            composeRule.runOnIdle { assertEquals("it can be tried again after a refusal", true, selecting); selected = listOf(songs[1]) }
+            composeRule.runOnIdle { finish() }
+            composeRule.runOnIdle { assertEquals("what is left was among them", false, selecting) }
+
+            composeRule.runOnIdle { selecting = true; selected = listOf(songs[1]) }
+            icon.performClick()
+            composeRule.runOnIdle { selected = listOf(songs[1], songs[5]) }
+            composeRule.runOnIdle { finish() }
+            composeRule.runOnIdle { assertEquals("another song was chosen in the meantime", true, selecting) }
+        }
+    }
+
+    @Test
+    fun `favorites that could not be written stay selected, and two quick taps write once`() {
+        showPage()
+        val heart = composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.favorite_add))
+        val chosen = listOf(songs[1], songs[2])
+        composeRule.runOnIdle { selected = chosen }
+        repeat(2) { heart.performClick() }
+        composeRule.runOnIdle { assertEquals(listOf(chosen) to true, favorited.toList() to selecting); favoriteWritten(false) }
+
+        composeRule.runOnIdle { assertEquals("still there to try again", true, selecting) }
+        heart.performClick()
+        composeRule.runOnIdle { assertEquals(listOf(chosen, chosen), favorited); favoriteWritten(true) }
+        composeRule.runOnIdle { assertEquals(false, selecting) }
+    }
+
+    @Test
     fun `favorites are added at once unless a local file needs a word about sync`() {
         showPage()
         val heart = composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.favorite_add))
         composeRule.runOnIdle { selected = listOf(songs[1], songs[2]) }
         heart.performClick()
+        composeRule.runOnIdle { favoriteWritten(true) }
         composeRule.runOnIdle { assertEquals(listOf(listOf(songs[1], songs[2])) to false, favorited.toList() to selecting) }
 
         composeRule.runOnIdle { favorited.clear(); selecting = true; selected = listOf(songs[1], localSong) }
@@ -327,6 +367,7 @@ class SelectionTrayHostTest {
         heart.performClick()
         composeRule.onNodeWithText(resources.getString(CoreCommonR.string.local_song_sync_confirm_title)).assertIsDisplayed()
         composeRule.onNodeWithText(resources.getString(CoreCommonR.string.action_confirm)).performClick()
+        composeRule.runOnIdle { favoriteWritten(true) }
         composeRule.runOnIdle { assertEquals(listOf(listOf(songs[1], localSong)) to false, favorited.toList() to selecting) }
     }
 
@@ -427,7 +468,7 @@ class SelectionTrayHostTest {
                         agree = onLater
                         if (accept) chosen.size else 0
                     },
-                    favorite = { _, chosen -> favorited += chosen }
+                    favorite = { _, chosen, onResult -> favorited += chosen; favoriteWritten = onResult }
                 ) {
                     val list = rememberLazyListState()
                     LaunchedEffect(Unit) { if (startAtEnd) list.scrollToItem(songs.lastIndex) }

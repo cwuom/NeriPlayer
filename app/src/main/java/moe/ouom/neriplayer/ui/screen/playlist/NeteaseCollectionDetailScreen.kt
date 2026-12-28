@@ -446,7 +446,7 @@ fun DetailScreen(
         SelectionTrayHost(
             selectionMode, { tracks.filter { it.id in selectedIds } }, ::exitSelection,
             SelectionTools(
-                onDownload = { showDownloadManager = startMissingSongDownloads(context, it) }
+                onDownload = { songs, onStarted -> showDownloadManager = startMissingSongDownloads(context, songs, onStarted) }
             ),
             Modifier.fillMaxSize()
         ) {

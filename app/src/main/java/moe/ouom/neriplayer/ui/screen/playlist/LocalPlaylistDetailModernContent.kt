@@ -310,8 +310,8 @@ internal fun LocalPlaylistDetailModernContent(
             selectedSongs = { selectedSongsForAction },
             onExitSelection = { exitSelectionMode() },
             selectionTools = SelectionTools(
-                onAddToPlaylist = { showExportSheet = true },
-                onDownload = { showDownloadManager = startMissingSongDownloads(context, it) },
+                onAddToPlaylist = { exportRequest = it },
+                onDownload = { songs, onStarted -> showDownloadManager = startMissingSongDownloads(context, songs, onStarted) },
                 canFavorite = !isFavorites,
                 removal = SelectionRemoval(enabled = !(isLocalFilesPlaylist && deletionInProgress)) { showDeleteMultiConfirm = true },
                 busy = insertInProgress
@@ -912,7 +912,7 @@ internal fun LocalPlaylistDetailModernContent(
                 }
 
                 // 多选导出
-                if (showExportSheet) {
+                exportRequest?.let { request ->
                     PlaylistExportSheet(
                         title = stringResource(CoreCommonR.string.local_playlist_export_to),
                         playlists = allPlaylists.filter {
@@ -921,8 +921,8 @@ internal fun LocalPlaylistDetailModernContent(
                                 context
                             )
                         },
-                        selectedCount = selectedKeysState.value.size,
-                        onDismissRequest = { showExportSheet = false },
+                        selectedCount = request.songs.size,
+                        onDismissRequest = { exportRequest = null },
                         onCreateAndExport = { name ->
                             val songs = selectedStoredLocalSongsForExport(
                                 storedSongs = tabSongs,
@@ -941,11 +941,11 @@ internal fun LocalPlaylistDetailModernContent(
                                             repository = repo,
                                             result = result
                                         )
+                                        if (result.isSuccess) request.onAdded()
                                     }
                                 ) {
                                     repo.createPlaylistWithPreparedSongs(name, songs)
                                 }
-                                exitSelectionMode()
                             }
                         },
                         onExportToPlaylist = { target ->
@@ -970,11 +970,11 @@ internal fun LocalPlaylistDetailModernContent(
                                             targetPlaylistName = target.name,
                                             result = result
                                         )
+                                        if (result.isSuccess) request.onAdded()
                                     }
                                 ) {
                                     repo.addPreparedSongsToPlaylistWithResult(target.id, songs)
                                 }
-                                exitSelectionMode()
                             }
                         }
                     )

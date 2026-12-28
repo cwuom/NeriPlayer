@@ -339,7 +339,10 @@ fun YouTubeMusicPlaylistDetailScreen(
     SelectionTrayScaffold(
         selectionMode, { visibleTracks.filter { it.stableKey() in selectedKeys } }, ::exitSelection,
         SelectionTools(
-            onDownload = { showDownloadManager = true; GlobalDownloadManager.startBatchDownload(context, it) }
+            onDownload = { songs, onStarted ->
+                showDownloadManager = true
+                GlobalDownloadManager.startBatchDownload(context, songs, onStarted)
+            }
         ),
         snackbarHost = {
             NeriSnackbarHost(

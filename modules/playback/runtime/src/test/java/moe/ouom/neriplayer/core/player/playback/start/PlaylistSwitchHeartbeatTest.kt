@@ -110,13 +110,18 @@ class PlaylistSwitchHeartbeatTest {
     fun `whoever starts a playlist hears about it only once it really starts`() = runTest {
         val fixture = Fixture(this)
         var starts = 0
-        fun start() = fixture.commands.playPlaylistImpl(fixture.other, 0, onStarting = { starts++ })
+        val queueWhenStarted = mutableListOf<List<Long>>()
+        fun start() = fixture.commands.playPlaylistImpl(
+            fixture.other, 0,
+            onStarting = { starts++; assertEquals(starts - 1, queueWhenStarted.size) },
+            onStarted = { queueWhenStarted += fixture.queueIds() }
+        )
         fixture.blocked = true
         assertFalse(start())
         fixture.blocked = false
         fixture.asksAboutVolume = true
         assertFalse(start())
-        assertEquals("the user has not said yes", 0, starts)
+        assertEquals("the user has not said yes", 0 to 0, starts to queueWhenStarted.size)
 
         fixture.confirmed()
         assertEquals(1, starts)
@@ -124,6 +129,7 @@ class PlaylistSwitchHeartbeatTest {
         fixture.asksAboutVolume = false
         assertTrue(start())
         assertEquals(2, starts)
+        assertEquals("the songs are in the queue by then", List(2) { listOf(11L, 12L, 13L) }, queueWhenStarted)
     }
 
     @Test

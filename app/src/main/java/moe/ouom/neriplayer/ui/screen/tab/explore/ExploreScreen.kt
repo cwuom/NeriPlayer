@@ -26,8 +26,6 @@ package moe.ouom.neriplayer.ui.screen.tab.explore
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.flow.first
-import moe.ouom.neriplayer.ui.component.playlist.selection.favoriteSelectedSongs
-import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionPlaylistSheet
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
@@ -526,7 +524,6 @@ fun ExploreScreen(
     var partsSelectionMode by remember { mutableStateOf(false) }
     var selectedParts by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
-    var partsToAdd by remember { mutableStateOf<List<SongItem>?>(null) }
     var showDownloadManager by remember { mutableStateOf(false) }
 
     val internationalSetting by AppContainer.settingsRepo.internationalizationEnabledFlow
@@ -607,12 +604,9 @@ fun ExploreScreen(
         info.pages.filter { it.page in selectedParts }.map { page -> vm.toSongItem(page, info, clickedSongCoverUrl) }
     }.orEmpty()
 
-    fun hidePartsSheet(then: () -> Unit = {}) {
+    fun hidePartsSheet() {
         scope.launch { partsSheetState.hide() }.invokeOnCompletion {
-            if (!partsSheetState.isVisible) {
-                showPartsSheet = false
-                then()
-            }
+            if (!partsSheetState.isVisible) showPartsSheet = false
         }
     }
 
@@ -1240,8 +1234,10 @@ fun ExploreScreen(
                 songs = { selectedPartSongs() },
                 onDone = { exitPartsSelection(); hidePartsSheet() },
                 tools = SelectionTools(
-                    onAddToPlaylist = { songs -> hidePartsSheet { exitPartsSelection(); partsToAdd = songs } },
-                    onDownload = { showDownloadManager = true; GlobalDownloadManager.startBatchDownload(context, it) }
+                    onDownload = { songs, onStarted ->
+                        showDownloadManager = true
+                        GlobalDownloadManager.startBatchDownload(context, songs, onStarted)
+                    }
                 )
             ) {
                 AnimatedVisibility(visible = partsSelectionMode) {
@@ -1308,12 +1304,6 @@ fun ExploreScreen(
     if (showDownloadManager) {
         val downloadTasks by GlobalDownloadManager.downloadTasks.collectAsStateWithLifecycle()
         BatchDownloadManagerSheet(downloadTasks, onDismiss = { showDownloadManager = false })
-    }
-    partsToAdd?.let { songs ->
-        SelectionPlaylistSheet(
-            songs, scope, onDismiss = { partsToAdd = null }, onDone = {},
-            onFavorite = { favoriteSelectedSongs(context, songs) }
-        )
     }
 }
 

@@ -32,10 +32,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
@@ -55,9 +57,9 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 /**
  * 能多选歌曲的页面用它做最外层，代替原来的 Surface 或 Box。选中第一首时托盘升起，全部取消或退出多选时收回
  *
- * [songs] 是选中的歌，按页面上的先后。放进队列、收藏或开始下载以后调用 [onDone]，页面在那里退出多选。
- * [tools] 是这一页还能对选中的歌做什么。[queue] 返回放进队列的歌曲数，0 表示没有放进去，这时选中的歌留着；
- * 要先问用户一句的，问完放进去了再调用 onLater
+ * [songs] 是选中的歌，按页面上的先后。放进了队列、写进了收藏或歌单、真的开始下载以后才调用 [onDone]，页面在那里退出多选，
+ * 没有成功或用户取消时选中的歌都留着。[tools] 是这一页还能对选中的歌做什么。[queue] 返回放进队列的歌曲数，0 表示没有放进去，
+ * 要先问用户一句的，问完放进去了再调用 onLater。[favorite] 写完以后一定要说有没有写成，在哪个线程都可以
  */
 @Composable
 internal fun SelectionTrayHost(
@@ -67,7 +69,7 @@ internal fun SelectionTrayHost(
     tools: SelectionTools,
     modifier: Modifier = Modifier,
     queue: (Context, List<SongItem>, QueueInsertPlacement, onLater: () -> Unit) -> Int = ::queueSelectedSongs,
-    favorite: (Context, List<SongItem>) -> Unit = ::favoriteSelectedSongs,
+    favorite: (Context, List<SongItem>, onResult: (Boolean) -> Unit) -> Unit = ::favoriteSelectedSongs,
     content: @Composable BoxScope.() -> Unit
 ) {
     val chosen by remember(selecting, songs) { derivedStateOf { if (selecting) songs() else emptyList() } }
@@ -80,26 +82,20 @@ internal fun SelectionTrayHost(
     val lift = remember(rise) { SelectionTrayLift(rise, size) }
     LocalRaisedSelectionTrays.current.Register(lift)
     val context = LocalContext.current
-    val sent = remember { LastSelection() }
+    val scope = rememberStorageSafeScope()
     val sheets = remember { SelectionToolSheets() }
+    val handover = remember { SelectionHandover() }
+    handover.chosen = { chosen }
+    handover.leave = onDone
 
-    // 点下去的那一刻再看一眼选中的歌：托盘收回的途中还能点到，那时已经没有了，或者还是刚处理过的那批。
-    // [run] 返回 true 表示处理完了，只是打开了面板或没有成功时选中的歌留着
-    fun act(run: (List<SongItem>) -> Boolean) {
-        val now = chosen
-        if (now.isNotEmpty() && now !== sent.songs && run(now)) {
-            sent.songs = now
-            onDone()
-        }
+    fun save(songs: List<SongItem>) = handover.save(songs) {
+        favorite(context, songs) { saved -> scope.launch { handover.saved(songs, saved) } }
     }
-    // 本地文件没法同步时先说一声。返回有没有直接收藏
-    fun favoriteOrAsk(songs: List<SongItem>): Boolean {
-        val sure = !shouldConfirmFavoriteSync(songs, context)
-        if (sure) favorite(context, songs) else sheets.confirmingFavorite = songs
-        return sure
+    // 本地文件没法同步时先说一声
+    fun favoriteOrAsk(songs: List<SongItem>) {
+        if (shouldConfirmFavoriteSync(songs, context)) sheets.confirmingFavorite = songs else save(songs)
     }
-    // 问的时候用户可能已经改选了别的歌，那时不能替他退出多选
-    fun finishLater(asked: List<SongItem>) = act { it == asked }
+    fun finishLater(songs: List<SongItem>): () -> Unit = { scope.launch { handover.finish(songs) } }
     CompositionLocalProvider(LocalSelectionTrayLift provides lift) {
         // 点到页面的空白处时不能落到下面那一页上，这一点与 Surface 相同
         Box(modifier.onPlaced { lift.page = it }.pointerInput(Unit) {}) {
@@ -109,29 +105,64 @@ internal fun SelectionTrayHost(
                 tools = { shown ->
                     trayTools(
                         tools, shown,
-                        onFavorite = { act(::favoriteOrAsk) },
+                        onFavorite = { handover.offer(::favoriteOrAsk) },
                         onAddToPlaylist = {
-                            val choose = tools.onAddToPlaylist ?: { songs -> sheets.choosingPlaylist = songs }
-                            act { choose(it); false }
+                            val choose = tools.onAddToPlaylist ?: { request -> sheets.choosingPlaylist = request }
+                            handover.offer { songs -> choose(SongsToAdd(songs, finishLater(songs))) }
                         },
                         onDownload = {
-                            val download = tools.onDownload ?: { songs -> sheets.showingDownloads = startMissingSongDownloads(context, songs) }
+                            val download = tools.onDownload
+                                ?: { songs, onStarted -> sheets.showingDownloads = startMissingSongDownloads(context, songs, onStarted) }
                             // 图标收回的途中还能点到，那时选中的已经全是本地文件
-                            act { songs -> playlistDownloadCandidates(songs).also { if (it.isNotEmpty()) download(it) }.isNotEmpty() }
+                            handover.offer { songs ->
+                                playlistDownloadCandidates(songs).takeIf { it.isNotEmpty() }?.let { download(it, finishLater(songs)) }
+                            }
                         },
-                        onRemove = { remove -> act { remove(); false } }
+                        onRemove = { remove -> handover.offer { remove() } }
                     )
                 },
-                onQueue = { placement -> act { songs -> queue(context, songs, placement) { finishLater(songs) } > 0 } }
+                onQueue = { placement ->
+                    handover.offer { songs -> if (queue(context, songs, placement, finishLater(songs)) > 0) handover.finish(songs) }
+                }
             )
         }
     }
-    sheets.Show(
-        rememberStorageSafeScope(),
-        onPickFavorites = { if (favoriteOrAsk(it)) onDone() },
-        onFavorite = { favorite(context, it) },
-        onDone
-    )
+    sheets.Show(scope, onPickFavorites = ::favoriteOrAsk, onFavorite = ::save)
+}
+
+/** 选中的歌交出去以后，办成了才退出多选 */
+private class SelectionHandover {
+    var chosen: () -> List<SongItem> = ::emptyList
+    var leave: () -> Unit = {}
+    private var handled = emptyList<SongItem>()
+    private var saving: List<SongItem>? = null
+
+    /** 点下去的那一刻再看一眼选中的歌：托盘收回的途中还能点到，那时已经没有了，或者还是刚处理过的那批 */
+    fun offer(take: (List<SongItem>) -> Unit) {
+        val now = chosen()
+        if (now.isNotEmpty() && now !== handled) take(now)
+    }
+
+    /** [songs] 办成了。等结果的时候用户可能又选了别的歌，那时不能替他退出多选 */
+    fun finish(songs: List<SongItem>) {
+        val now = chosen()
+        val done = songs.mapTo(HashSet()) { it.stableKey() }
+        if (now.isEmpty() || now.any { it.stableKey() !in done }) return
+        handled = now
+        leave()
+    }
+
+    /** 连点两下爱心时，上一次写完之前不再写同一批 */
+    fun save(songs: List<SongItem>, write: () -> Unit) {
+        if (saving === songs) return
+        saving = songs
+        write()
+    }
+
+    fun saved(songs: List<SongItem>, done: Boolean) {
+        saving = null
+        if (done) finish(songs)
+    }
 }
 
 /** 整页就是一个 Scaffold 时用它，托盘盖在 Scaffold 上面 */
@@ -208,7 +239,7 @@ private fun BoxScope.RisingTray(
 /** 比这还矮的窗口里托盘只排一排，平放的手机都算 */
 private const val SHORT_WINDOW_DP = 480
 
-/** 收回的途中托盘上还是刚才那几张封面，刚放进队列的那批也要记着 */
+/** 收回的途中托盘上还是刚才那几张封面 */
 private class LastSelection {
     var songs = emptyList<SongItem>()
 }

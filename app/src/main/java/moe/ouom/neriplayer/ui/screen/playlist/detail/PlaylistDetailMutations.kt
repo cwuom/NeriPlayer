@@ -12,14 +12,15 @@ import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedRes
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 
-/** 远程歌单详情页把歌曲导出成新的本地歌单，结果用 snackbar 反馈。页面没有自己的 snackbar 时用全局提示 */
+/** 远程歌单详情页把歌曲导出成新的本地歌单，结果用 snackbar 反馈。页面没有自己的 snackbar 时用全局提示。写成了才调用 [onAdded] */
 internal fun CoroutineScope.launchExportToNewLocalPlaylist(
     operation: String,
     context: Context,
     snackbarHostState: SnackbarHostState?,
     repository: LocalPlaylistRepository,
     name: String,
-    songs: List<SongItem>
+    songs: List<SongItem>,
+    onAdded: () -> Unit = {}
 ) {
     launchLocalPlaylistMutation(
         operation = operation,
@@ -30,6 +31,7 @@ internal fun CoroutineScope.launchExportToNewLocalPlaylist(
                 repository = repository,
                 result = result
             )
+            if (result.isSuccess) onAdded()
         }
     ) {
         repository.createPlaylistWithSongs(name, songs)
@@ -43,7 +45,8 @@ internal fun CoroutineScope.launchExportToLocalPlaylist(
     snackbarHostState: SnackbarHostState?,
     repository: LocalPlaylistRepository,
     target: LocalPlaylist,
-    songs: List<SongItem>
+    songs: List<SongItem>,
+    onAdded: () -> Unit = {}
 ) {
     launchLocalPlaylistMutation(
         operation = operation,
@@ -56,6 +59,7 @@ internal fun CoroutineScope.launchExportToLocalPlaylist(
                 targetPlaylistName = target.name,
                 result = result
             )
+            if (result.isSuccess) onAdded()
         }
     ) {
         repository.addSongsToPlaylistWithResult(target.id, songs)

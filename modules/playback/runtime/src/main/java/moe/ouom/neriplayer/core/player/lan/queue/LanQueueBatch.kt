@@ -15,27 +15,30 @@ import moe.ouom.neriplayer.lanltw.core.LanRoomPolicy
  */
 internal class LanQueueBatch(requested: List<SongItem>, private val queue: LanQueueState) {
     private val queued = queue.entries.mapTo(HashSet()) { it.track.stableKey }
+    // 正在播放的那首留在原处，不会交出去，主控那边还是它原来的信息，所以也不拿来算地方
+    private val playing = queue.entries.firstOrNull { it.id == queue.currentId }?.track?.stableKey
     private val offered: List<Pair<SongItem, ListenTogetherTrack>>
 
     init {
         val shareable = requested.mapNotNull { song -> sharedTrack(song)?.let { song to it } }
-        val fitting = LanQueueCapacity.fitting(queue, shareable.map { it.second }.distinctBy { it.stableKey })
-            .mapTo(HashSet()) { it.stableKey }
-        offered = shareable.filter { (_, track) -> track.stableKey in fitting }
+        val fitting = LanQueueCapacity.fitting(queue, sent(shareable)).mapTo(HashSet()) { it.stableKey }
+        offered = shareable.filter { (_, track) -> track.stableKey == playing || track.stableKey in fitting }
     }
 
     /** 房间收下的歌，正在播放的那首也算 */
     val songs: List<SongItem> get() = offered.map { it.first }
 
     fun edits(placement: String): List<LanQueueEdit> {
-        val playing = queue.entries.firstOrNull { it.id == queue.currentId }?.track?.stableKey
-        val tracks = offered.map { it.second }.distinctBy { it.stableKey }.filterNot { it.stableKey == playing }
+        val tracks = sent(offered)
         if (tracks.isEmpty()) return emptyList()
         if (queue.acceptsBatch) return listOf(insert(tracks, placement))
         if (placement == "end" || playing == null) return tracks.map { insert(listOf(it), "end") }
         // 旧版主控一次收一首，每首都插在正在播放的歌后面，倒着交出去才能保持原来的先后
         return tracks.asReversed().map { insert(listOf(it), placement) }
     }
+
+    private fun sent(songs: List<Pair<SongItem, ListenTogetherTrack>>): List<ListenTogetherTrack> =
+        songs.map { it.second }.distinctBy { it.stableKey }.filterNot { it.stableKey == playing }
 
     private fun insert(tracks: List<ListenTogetherTrack>, placement: String) =
         LanQueueEdit("INSERT", queue.revision, tracks = tracks, placement = placement)

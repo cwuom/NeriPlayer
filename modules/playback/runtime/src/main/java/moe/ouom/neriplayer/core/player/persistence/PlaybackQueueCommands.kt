@@ -351,7 +351,7 @@ internal class PlaybackQueueCommands(
     /**
      * 一次放进很多首歌，队列只改一次。正在播放的那首留在原处，也算放进去了
      *
-     * 队列是空的、又要先确认音量时返回 0，等用户确认、歌放起来了再调用 [onQueuedLater]
+     * 队列是空的、又要先确认音量时返回 0，等用户确认、歌进了队列再调用 [onQueuedLater]。房间没收几首已经在返回值里说过，那时不再说
      */
     internal fun addAllToQueueImpl(
         songs: List<SongItem>, placement: QueueInsertPlacement, onQueuedLater: (QueueBatchResult) -> Unit
@@ -368,7 +368,8 @@ internal class PlaybackQueueCommands(
         if (port.shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return QueueBatchResult(0)
         val allowed = if (port.isListenTogetherActive()) takenByRoom(songs) else songs
         val done = QueueBatchResult(allowed.size, refusedByRoom = songs.size - allowed.size)
-        return if (allowed.isNotEmpty() && queueAll(allowed, placement) { onQueuedLater(done) }) done else done.copy(queued = 0)
+        val queued = allowed.isNotEmpty() && queueAll(allowed, placement) { onQueuedLater(QueueBatchResult(allowed.size)) }
+        return if (queued) done else done.copy(queued = 0)
     }
 
     /** 云端房间里其他人放不了的歌不收。队列超过上限时房间会截掉一段，放不下的也不收，原来的歌才都还在 */
@@ -512,9 +513,9 @@ internal interface PlaybackQueueCommandsPort {
     /**
      * 按 [songs] 的先后从第一首放起，开着随机播放也不打乱，与放进已有的队列一致。返回有没有真的放起来
      *
-     * [onStarting] 在换队列之前调用，要先确认音量时等用户确认了才调用
+     * [onStarted] 在歌已经进了队列以后调用，要先确认音量时等用户确认了才会有
      */
-    fun startQueue(songs: List<SongItem>, onStarting: () -> Unit): Boolean
+    fun startQueue(songs: List<SongItem>, onStarted: () -> Unit): Boolean
     fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean
     fun shouldBlockLocalSongSwitch(song: SongItem, commandSource: PlaybackCommandSource): Boolean
     fun isListenTogetherActive(): Boolean

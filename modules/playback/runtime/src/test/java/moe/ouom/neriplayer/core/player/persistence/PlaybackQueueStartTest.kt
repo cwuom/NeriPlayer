@@ -26,6 +26,7 @@ class PlaybackQueueStartTest {
     private val offered = mutableListOf<List<SongItem>>()
     private val later = mutableListOf<QueueBatchResult>()
     private var asksAboutVolume = false
+    private var inRoom = false
     private var confirmed: () -> Unit = {}
 
     @Test
@@ -44,6 +45,17 @@ class PlaybackQueueStartTest {
     }
 
     @Test
+    fun `songs the room refused are told once, not again after the question`() {
+        asksAboutVolume = true
+        inRoom = true
+
+        assertEquals(QueueBatchResult(0, refusedByRoom = 1), add(chosen + song(3L).copy(localFilePath = "/music/3.flac"), QueueInsertPlacement.END))
+        confirmed()
+
+        assertEquals(listOf(QueueBatchResult(2)), later)
+    }
+
+    @Test
     fun `songs that start at once are told by the result alone`() {
         assertEquals(QueueBatchResult(2), add(chosen, QueueInsertPlacement.END))
 
@@ -54,9 +66,9 @@ class PlaybackQueueStartTest {
     private fun add(songs: List<SongItem>, placement: QueueInsertPlacement) =
         commands.addAllToQueueImpl(songs, placement) { later += it }
 
-    private fun start(songs: List<SongItem>, onStarting: () -> Unit): Boolean {
+    private fun start(songs: List<SongItem>, onStarted: () -> Unit): Boolean {
         offered += songs
-        if (asksAboutVolume) confirmed = onStarting else onStarting()
+        if (asksAboutVolume) confirmed = onStarted else onStarted()
         return !asksAboutVolume
     }
 
@@ -72,7 +84,12 @@ class PlaybackQueueStartTest {
         persistence = mock(PlayerStatePersistence::class.java),
         genericUrlPrefetch = mock(GenericUrlPrefetchOwner::class.java),
         port = mock(PlaybackQueueCommandsPort::class.java) { call ->
-            if (call.method.name == "startQueue") start(call.getArgument(0), call.getArgument(1)) else RETURNS_DEFAULTS.answer(call)
+            when (call.method.name) {
+                "startQueue" -> start(call.getArgument(0), call.getArgument(1))
+                "isListenTogetherActive" -> inRoom
+                "isLocalSong" -> call.getArgument<SongItem>(0).localFilePath != null
+                else -> RETURNS_DEFAULTS.answer(call)
+            }
         }
     )
 

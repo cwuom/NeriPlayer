@@ -49,6 +49,7 @@ import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.component.song.playFrom
 import moe.ouom.neriplayer.ui.component.song.playOrExplain
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
@@ -158,7 +159,7 @@ internal fun RemoteSongCollectionScreen(
     val songFavorites = rememberServerSongFavorites(repository, snackbar)
     var selectionMode by remember(location) { mutableStateOf(false) }
     var selectedKeys by remember(location) { mutableStateOf(emptySet<String>()) }
-    var exportSongs by remember(location) { mutableStateOf<List<SongItem>?>(null) }
+    var exportSongs by remember(location) { mutableStateOf<SongsToAdd?>(null) }
     var showDownloads by remember { mutableStateOf(false) }
     val downloadedKeys = remember(allSongs, presenceVersion) {
         allSongs.filter { it.isLocalSong() || hasCachedLocalDownload(it) }.map { it.stableKey() }.toSet()
@@ -178,9 +179,9 @@ internal fun RemoteSongCollectionScreen(
         val key = song.stableKey()
         selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
     }
-    fun download(targets: List<SongItem>) {
+    fun download(targets: List<SongItem>, onStarted: () -> Unit = {}) {
         val pending = targets.filterNot { it.stableKey() in downloadedKeys }
-        if (pending.isNotEmpty()) GlobalDownloadManager.startBatchDownload(context, pending)
+        if (pending.isNotEmpty()) GlobalDownloadManager.startBatchDownload(context, pending, onStarted)
         showDownloads = true
     }
     fun play(shuffled: Boolean) {
@@ -222,7 +223,7 @@ internal fun RemoteSongCollectionScreen(
         selectedSongs = { albumIndex.selectedSongs(selectedKeys) },
         onExitSelection = ::exitSelection,
         selectionTools = SelectionTools(
-            onAddToPlaylist = { exportSongs = albumIndex.selectedSongs(selectedKeys) },
+            onAddToPlaylist = { exportSongs = it },
             onDownload = ::download,
             removal = collection.onRemove?.let { remove ->
                 SelectionRemoval(CoreCommonR.string.mod_removal_confirm) { remove(albumIndex.selectedSongs(selectedKeys), ::exitSelection) }
@@ -237,7 +238,7 @@ internal fun RemoteSongCollectionScreen(
             collection.actions()
             ServerAlbumCollectionMenu(
                 canUseSongs = allSongs.isNotEmpty(), refreshing = collection.loading,
-                onDownloadAll = { download(allSongs) }, onAddToPlaylist = { exportSongs = allSongs },
+                onDownloadAll = { download(allSongs) }, onAddToPlaylist = { exportSongs = SongsToAdd(allSongs) },
                 onRefresh = collection.onRefresh, onDownloads = { showDownloads = true },
                 more = { close ->
                     details.MenuItem(close)
@@ -266,7 +267,7 @@ internal fun RemoteSongCollectionScreen(
                 onPlayInOrder = { playAll.start(false) }, onShufflePlay = { playAll.start(true) },
                 onToggleShuffle = { PlayerManager.setShuffle(!shuffle) },
                 onCycleRepeatMode = { PlayerManager.cycleRepeatMode() },
-                onExportToLocalPlaylist = { exportSongs = allSongs },
+                onExportToLocalPlaylist = { exportSongs = SongsToAdd(allSongs) },
                 onEnterSelection = { selectedKeys = emptySet(); selectionMode = true }
             )
         },
@@ -287,7 +288,7 @@ internal fun RemoteSongCollectionScreen(
                     else ServerAlbumSongMenu(
                         song, favorites.contains(song), key in songFavorites.busyKeys, key in downloadedKeys,
                         onFavorite = { songFavorites.toggle(song) }, onDownload = { download(listOf(song)) },
-                        onAddToPlaylist = { exportSongs = listOf(song) },
+                        onAddToPlaylist = { exportSongs = SongsToAdd(listOf(song)) },
                         onPlaySimilar = server?.let { { it.similarSongs.play(song) } },
                         onShare = server?.let { { it.session.share(song) } },
                         onRemoveFromPlaylist = server?.takeIf { it.canRemoveSongs }?.let { { it.removeSongs(listOf(song)) } }
@@ -303,8 +304,8 @@ internal fun RemoteSongCollectionScreen(
                 val tasks by GlobalDownloadManager.downloadTasks.collectAsStateWithLifecycle()
                 BatchDownloadManagerSheet(tasks, onDismiss = { showDownloads = false })
             }
-            exportSongs?.takeIf { it.isNotEmpty() }?.let { snapshot ->
-                ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, scope, server?.library, ::exitSelection) { exportSongs = null }
+            exportSongs?.takeIf { it.songs.isNotEmpty() }?.let { request ->
+                ServerAlbumExportSheet(request, playlists, repository, snackbar, scope, server?.library) { exportSongs = null }
             }
         }
     )

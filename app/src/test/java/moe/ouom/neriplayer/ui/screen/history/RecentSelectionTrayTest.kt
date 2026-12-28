@@ -14,7 +14,6 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -32,7 +31,9 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.playlist.selection.SELECTION_TRAY_TAG
 import moe.ouom.neriplayer.ui.feedback.AppFeedbackHostEffect
 import moe.ouom.neriplayer.ui.feedback.AppFeedbackRule
+import moe.ouom.neriplayer.ui.feedback.latestToast
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -76,17 +77,16 @@ class RecentSelectionTrayTest {
     }
 
     @Test
-    fun `a write the storage refuses is told after the tray has left`() {
+    fun `a write the storage refuses is told and the songs stay chosen`() {
         choose(1, 2)
         tapIcon(CoreCommonR.string.favorite_add)
 
-        shows(text(CoreCommonR.string.server_action_failed))
-        trayIsGone()
+        failsWith(CoreCommonR.string.server_action_failed)
     }
 
     @Test
-    fun `chosen songs are offered to a playlist and the selection ends once one was picked`() {
-        choose(3, 0, 2)
+    fun `chosen songs are offered to a playlist and stay chosen when it cannot be written`() {
+        choose(3, 0)
         tapIcon(CoreCommonR.string.playlist_add_to)
         rule.onNode(hasSetTextAction()).performTextInput("Evening")
         rule.onNodeWithText(text(CoreCommonR.string.playlist_create_and_add)).performClick()
@@ -94,8 +94,7 @@ class RecentSelectionTrayTest {
         rule.onNodeWithTag(SELECTION_TRAY_TAG).assertIsDisplayed()
         rule.onNodeWithText(text(CoreCommonR.string.playlist_batch_export_confirm_button)).performClick()
 
-        shows(text(CoreCommonR.string.playlist_export_failed))
-        trayIsGone()
+        failsWith(CoreCommonR.string.playlist_export_failed)
     }
 
     @Test
@@ -106,8 +105,7 @@ class RecentSelectionTrayTest {
         rule.waitForIdle()
         rule.onNodeWithText(text(CoreCommonR.string.playlist_batch_export_confirm_button)).performClick()
 
-        shows(text(CoreCommonR.string.server_action_failed))
-        trayIsGone()
+        failsWith(CoreCommonR.string.server_action_failed)
     }
 
     @Test
@@ -117,11 +115,14 @@ class RecentSelectionTrayTest {
         rule.onNodeWithText(quantity(AppR.plurals.download_delete_selected_confirm, 2)).assertIsDisplayed()
         rule.onNodeWithText(text(CoreCommonR.string.action_cancel)).performClick()
         rule.onNodeWithTag(SELECTION_TRAY_TAG).assertIsDisplayed()
+        assertEquals("nothing was deleted yet", songs.map { it.id }, played())
 
         tapIcon(CoreCommonR.string.common_delete_selected)
         rule.onNodeWithText(text(CoreCommonR.string.action_delete)).performClick()
         rule.waitForIdle()
         trayIsGone()
+        rule.waitUntil(WAIT_MS) { played().size < songs.size }
+        assertEquals("only the chosen plays are gone", listOf(songs[1].id, songs[2].id), played())
         rule.onNodeWithText(quantity(AppR.plurals.download_delete_selected_confirm, 2)).assertDoesNotExist()
     }
 
@@ -138,8 +139,13 @@ class RecentSelectionTrayTest {
         rule.waitForIdle()
     }
 
-    private fun shows(notice: String) =
-        rule.waitUntil(WAIT_MS) { rule.onAllNodesWithText(notice).fetchSemanticsNodes().isNotEmpty() }
+    /** 说明没有写成，选中的歌还在托盘上 */
+    private fun failsWith(notice: Int) {
+        rule.waitUntil(WAIT_MS) { latestToast() == text(notice) }
+        rule.waitForIdle()
+        rule.onNodeWithTag(SELECTION_TRAY_TAG).assertIsDisplayed()
+        rule.onNodeWithText(quantity(AppR.plurals.common_selected_count, 2)).assertExists()
+    }
 
     private fun played() = AppContainer.playHistoryRepo.historyFlow.value.map { it.id }
 

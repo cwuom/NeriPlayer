@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentPreferences
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
@@ -244,7 +245,7 @@ fun LocalArtistDetailScreen(
     )
     var selectionMode by remember(artistKey) { mutableStateOf(false) }
     var selectedKeys by remember(artistKey) { mutableStateOf<Set<String>>(emptySet()) }
-    var showExportSheet by remember(artistKey) { mutableStateOf(false) }
+    var exportSongs by remember(artistKey) { mutableStateOf<SongsToAdd?>(null) }
     var showDownloadManager by remember(artistKey) { mutableStateOf(false) }
     val downloadTaskSummary by GlobalDownloadManager.downloadTaskSummary.collectAsState()
     val hasDownloadManagerEntry = downloadTaskSummary.hasDownloadManagerEntry
@@ -322,8 +323,8 @@ fun LocalArtistDetailScreen(
     SelectionTrayHost(
         selectionMode, { selectedSongsForAction }, ::exitSelectionMode,
         SelectionTools(
-            onAddToPlaylist = { showExportSheet = true },
-            onDownload = { showDownloadManager = startMissingSongDownloads(context, it) }
+            onAddToPlaylist = { exportSongs = it },
+            onDownload = { songs, onStarted -> showDownloadManager = startMissingSongDownloads(context, songs, onStarted) }
         ),
         Modifier.fillMaxSize()
     ) {
@@ -490,16 +491,15 @@ fun LocalArtistDetailScreen(
             )
         }
 
-        if (showExportSheet) {
+        exportSongs?.let { request ->
             PlaylistExportSheet(
                 title = stringResource(CoreCommonR.string.local_playlist_export_to),
                 playlists = playlists.filterNot {
                     LocalFilesPlaylist.isSystemPlaylist(it, context)
                 },
-                selectedCount = selectedKeys.size,
-                onDismissRequest = { showExportSheet = false },
+                selectedCount = request.songs.size,
+                onDismissRequest = { exportSongs = null },
                 onCreateAndExport = { name ->
-                    val selectedSongs = songs.filter { it.stableKey() in selectedKeys }
                     scope.launchLocalPlaylistMutation(
                         operation = "createPlaylistFromLocalArtist",
                         onResult = { result ->
@@ -509,14 +509,13 @@ fun LocalArtistDetailScreen(
                                 repository = repo,
                                 result = result
                             )
+                            if (result.isSuccess) request.onAdded()
                         }
                     ) {
-                        repo.createPlaylistWithPreparedSongs(name, selectedSongs)
+                        repo.createPlaylistWithPreparedSongs(name, request.songs)
                     }
-                    exitSelectionMode()
                 },
                 onExportToPlaylist = { target ->
-                    val selectedSongs = songs.filter { it.stableKey() in selectedKeys }
                     scope.launchLocalPlaylistMutation(
                         operation = "exportSongsFromLocalArtist",
                         onResult = { result ->
@@ -528,11 +527,11 @@ fun LocalArtistDetailScreen(
                                 targetPlaylistName = target.name,
                                 result = result
                             )
+                            if (result.isSuccess) request.onAdded()
                         }
                     ) {
-                        repo.addPreparedSongsToPlaylistWithResult(target.id, selectedSongs)
+                        repo.addPreparedSongsToPlaylistWithResult(target.id, request.songs)
                     }
-                    exitSelectionMode()
                 }
             )
         }

@@ -13,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
@@ -107,13 +108,18 @@ private fun removeLocalFolder(context: Context, path: String) {
     }
 }
 
-/** 只选了一部分歌曲时文件夹还留着，继续自动扫描 */
+/** 确认之前文件夹里可能又扫到了新歌。只要还有一首没有选，文件夹就还留着，继续自动扫描 */
 private fun stopScanningOf(
     collection: LocalSongCollection,
     selectedSongs: List<SongItem>
 ): (suspend () -> (suspend () -> Unit))? {
-    val folder = collection.folderPath?.takeIf { selectedSongs.size == collection.songs.size } ?: return null
+    val folder = folderEmptiedBy(collection, selectedSongs) ?: return null
     return { AppContainer.localLibraryAutoRefresh.forgetFolder(folder) }
+}
+
+internal fun folderEmptiedBy(collection: LocalSongCollection, removing: List<SongItem>): String? {
+    val removed = removing.mapTo(HashSet()) { it.stableKey() }
+    return collection.folderPath?.takeIf { collection.songs.all { it.stableKey() in removed } }
 }
 
 private fun showLocalLibraryRemoval(context: Context, result: Result<LocalLibraryRemoval>) {
