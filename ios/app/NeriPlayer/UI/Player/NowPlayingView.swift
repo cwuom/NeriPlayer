@@ -38,12 +38,16 @@ struct NowPlayingView: View {
     @Environment(AppModel.self) private var app
     @State private var stage = PlayerStage()
     @State private var claims = TouchClaims()
+    @State private var picking = QueuePicking()
 
     var body: some View {
         GeometryReader { proxy in
             PlayerLayout(stage: stage, size: proxy.size, topInset: proxy.safeAreaInsets.top, fold: Fold.find(in: proxy))
         }
         .environment(\.touchClaims, claims)
+        .environment(picking)
+        // 离开队列就不选了；只是把手机横过来的话，队列还开着，选好的要留住
+        .onChange(of: stage.pane) { _, pane in if pane != .queue { picking.stop() } }
         .foregroundStyle(.white)
         .tint(.white)
         .background { PlayerBackground() }
@@ -261,7 +265,9 @@ private struct WidePlayer: View {
                     }
                     .frame(width: width)
                 } else {
-                    BigCover(stage: stage, size: room.cover(width, in: size.height, gaps: top + 18 + 10 + 8), shared: shared)
+                    let cover = room.cover(width, in: size.height, gaps: top + 18 + 10 + 8)
+                    // 左右滑时两边的封面只在自己这一栏里，不钻到歌词后面去
+                    BigCover(stage: stage, size: cover, shared: shared, overhang: max(0, left - cover) / 2)
                     TitleRow(shared: shared).frame(width: width).measured(.titles, in: $room).padding(.top, 18)
                 }
                 PlayerControls(stage: stage, isWide: true).frame(width: width).measured(.controls, in: $room).padding(.top, 10)
@@ -323,15 +329,20 @@ private struct BigCover: View {
     let stage: PlayerStage
     let size: CGFloat
     let shared: Namespace.ID
+    var overhang: CGFloat?
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        FlyingCover(size: size, space: shared) { CoverPager(size: size) { stage.pane = .lyrics } zoom: { stage.zoom(app.player.song?.coverUrl) } }
+        FlyingCover(size: size, space: shared) { CoverPager(size: size, overhang: overhang) { stage.pane = .lyrics } zoom: { stage.zoom(app.player.song?.coverUrl) } }
             // 暂停时缩小，播放时弹回来
             .scaleEffect(app.player.isPlaying ? 1 : 0.88)
             .shadow(color: .black.opacity(app.player.isPlaying ? 0.32 : 0.18), radius: app.player.isPlaying ? 26 : 12, y: app.player.isPlaying ? 14 : 6)
             .animation(Motion.cover, value: app.player.isPlaying)
-            .accessibilityHidden(true)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("封面")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { stage.pane = .lyrics }
+            .accessibilityAction(named: "查看大图") { stage.zoom(app.player.song?.coverUrl) }
     }
 }
 
@@ -422,11 +433,27 @@ private struct PlayerControls: View {
     var body: some View {
         let look = app.settings.look, scale = (stage.pane == .cover ? look.controlSize : look.lyricControlSize).scale
         return VStack(spacing: 8) {
-            ProgressBar().disabled(!app.lan.state.canSeek).overlay(alignment: .bottom) { QualityBadge() }
+            ProgressBar().disabled(!app.lan.state.canSeek).overlay(alignment: .bottom) {
+                // 两头给时间留出地方，字再大也不会叠在一起
+                HStack(spacing: 6) {
+                    TimeRoom()
+                    QualityBadge().frame(maxWidth: .infinity)
+                    TimeRoom()
+                }
+            }
             Transport(scale: scale)
             ToolBar(stage: stage, isWide: isWide).environment(\.controlScale, scale)
         }
         .claimsTouches()
+    }
+}
+
+/// 和进度条两头的时间一样宽的空位
+private struct TimeRoom: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        Text(verbatim: "-" + clock(app.player.durationMs)).font(.caption.monospacedDigit().weight(.medium)).lineLimit(1).fixedSize().hidden()
     }
 }
 
@@ -548,8 +575,8 @@ private struct TopBar: View {
                         Button("跳到高潮", systemImage: "forward.end.alt") { app.player.seek(to: mark.startMs) }
                     }
                     Picker(selection: .init(get: { app.sound.settings.effects.speed }, set: { setSpeed($0) })) {
-                        ForEach([0.5, 0.75, 1, 1.25, 1.5, 2] as [Float], id: \.self) { rate in
-                            if rate == 1 { Text("正常").tag(rate) } else { Text(verbatim: "\(rate.formatted())×").tag(rate) }
+                        ForEach(PlaybackSpeed.choices(with: app.sound.settings.effects.speed), id: \.self) { rate in
+                            if abs(rate - 1) < 0.01 { Text("正常").tag(rate) } else { Text(verbatim: SoundFormat.multiplier(rate)).tag(rate) }
                         }
                     } label: { Label("播放速度", systemImage: "gauge.with.dots.needle.50percent") }
                     .pickerStyle(.menu)
@@ -719,6 +746,8 @@ private struct QualityBadge: View {
             } label: {
                 Text(verbatim: text)
                     .font(.caption2.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.6)
                     .foregroundStyle(.white.opacity(0.7))
                     .padding(.horizontal, 8)
                     .padding(.vertical, 2.5)
