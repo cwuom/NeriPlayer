@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.model.lyrics
 
+import com.google.gson.JsonParser
 import moe.ouom.neriplayer.data.model.extension.ModArtistLink
 import moe.ouom.neriplayer.data.model.extension.ModBadge
 import moe.ouom.neriplayer.data.model.extension.ModSongInfo
@@ -24,6 +25,19 @@ class LyricSyncPersistenceTest {
         )
 
         assertEquals(persistence, readLyricSyncPersistence(persistence.toPersistenceJson()))
+    }
+
+    @Test
+    fun `only known YouTube labels are restored alongside existing lyrics`() {
+        val expected = LyricSyncPersistence(revision = 2L, romanized = "roma")
+        val tagged = readLyricSyncPersistence(
+            """{"revision":2,"romanized":"roma","youtubeContentLabel":"MUSIC_VIDEO"}"""
+        )
+        val saved = JsonParser.parseString(tagged.toPersistenceJson()).asJsonObject
+        assertEquals("MUSIC_VIDEO", saved.get("youtubeContentLabel")?.asString)
+        assertEquals("roma", tagged.romanized)
+        assertEquals(expected, readLyricSyncPersistence("""{"revision":2,"romanized":"roma"}"""))
+        assertEquals(expected, readLyricSyncPersistence("""{"revision":2,"romanized":"roma","youtubeContentLabel":"FUTURE"}"""))
     }
 
     @Test

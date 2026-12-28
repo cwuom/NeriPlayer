@@ -195,14 +195,13 @@ fun YouTubeMusicPlaylistDetailScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     var selectionMode by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(favoriteSnapshot) { favoriteSnapshot?.let { selectedKeys = retainExistingSongSelectionKeys(it.songs, selectedKeys) } }
     fun toggleSelect(key: String) {
         selectedKeys = if (selectedKeys.contains(key)) selectedKeys - key else selectedKeys + key
     }
     fun clearSelection() { selectedKeys = emptySet() }
     fun selectAll() {
-        if (requestedAllTracksLoaded) {
-            selectedKeys = visibleTracks.map { it.stableKey() }.toSet()
-        }
+        if (requestedAllTracksLoaded) selectedKeys = visibleTracks.map { it.stableKey() }.toSet()
     }
     fun exitSelection() { selectionMode = false; clearSelection() }
     fun showWaitForFullLoadMessage() {
@@ -747,6 +746,7 @@ fun YouTubeMusicPlaylistDetailScreen(
         }
         
         if (showExportAllSheet) {
+            val exportSongs by rememberPlaylistExportSongs(visibleTracks) { showExportAllSheet = false }
             PlaylistExportSheet(
                 title = stringResource(CoreCommonR.string.playlist_export_to_local),
                 playlists = allPlaylists.filterNot {
@@ -755,7 +755,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                 selectedCount = visibleTracks.size,
                 onDismissRequest = { showExportAllSheet = false },
                 onCreateAndExport = { name ->
-                    val songs = visibleTracks
+                    val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                     scope.launchExportToNewLocalPlaylist(
                         operation = "createPlaylistFromYouTubeMusicAll",
                         context = context,
@@ -767,7 +767,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                     showExportAllSheet = false
                 },
                 onExportToPlaylist = { playlist ->
-                    val songs = visibleTracks
+                    val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                     scope.launchExportToLocalPlaylist(
                         operation = "exportAllSongsFromYouTubeMusic",
                         context = context,
