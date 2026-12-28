@@ -1304,10 +1304,7 @@ object PlayerManager {
     fun setShuffle(
         enabled: Boolean,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) {
-        eventChannels.noteShuffleChoice(enabled, commandSource)
-        queueNavigation.setShuffleImpl(enabled, commandSource)
-    }
+    ) = eventChannels.shuffleControl(enabled, commandSource) { queueNavigation.setShuffleImpl(enabled, commandSource) }
 
     fun applyListenTogetherPlaybackMode(repeatMode: Int?, shuffleEnabled: Boolean?) =
         queueNavigation.applyListenTogetherPlaybackModeImpl(repeatMode, shuffleEnabled)

@@ -38,8 +38,16 @@ jobs:
           git fetch --quiet --no-tags --depth=1 origin "$merge_base" "$HEAD_SHA"
           echo "merge_base=$merge_base" >> "$GITHUB_OUTPUT"
 
-      - name: Look for relaxed checks
+      # 写完整的提交号：标签可以被人移走，移走就等于换了裁判。guard_tool.py 也从这一行读版本
+      - name: Look for weakened tests and relaxed checks
+        uses: cwuom/NeriGuard@3b37822a8324e4e2e815b1f236f85e1ec339b167 # v1.0.0
+        with:
+          base: ${{ steps.sides.outputs.merge_base }}
+          # 这里检出的是默认分支，所以设置也来自默认分支；早就开出去的 PR 里还没有这个文件
+          config: neriguard.toml
+
+      - name: Look for relaxed limits of the project
+        if: ${{ !cancelled() && steps.sides.outcome == 'success' }}
         env:
           MERGE_BASE: ${{ steps.sides.outputs.merge_base }}
-          PR_TITLE: ${{ github.event.pull_request.title }}
-        run: python3 -B tools_pub/quality/change_guard.py --merge-base "$MERGE_BASE" --head "$HEAD_SHA"
+        run: python3 -B tools_pub/quality/project_guard.py --merge-base "$MERGE_BASE" --head "$HEAD_SHA"

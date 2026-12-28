@@ -1,0 +1,202 @@
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr
+import io
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import guard_tool
+from test_project_guard import Repo
+
+
+ROOT = Path(__file__).resolve().parents[2]
+JUDGE = ".github/workflows/change_guard.yml"
+ANDROID = ".github/workflows/android_ci.yml"
+IOS = ".github/workflows/ios_core.yml"
+SETTINGS = "neriguard.toml"
+CODE = "modules/local/src/main/java/moe/ouom/neriplayer/data/Queue.kt"
+COVERAGE_JUDGE = "build-logic/convention/src/main/kotlin/VerifyCoverageExecutionData.kt"
+DEVICE_TEST = "app/src/androidTest/java/moe/ouom/neriplayer/QueueInstrumentedTest.kt"
+MANIFEST = "app/src/debug/AndroidManifest.xml"
+IOS_TEST = "ios/core/src/appleTest/kotlin/QueueTest.kt"
+REFLECTION = "config/quality/test-reflection-budget.json"
+LENGTH = "config/quality/function-length.json"
+LONG = "config/quality/function-length-baseline/local.json"
+IMPORTS = "config/quality/domain-dependency-budget.json"
+SCORE = "config/quality/maintainability.json"
+
+
+def score(**changed):
+    return json.dumps({"floor": 93.0, "tolerance": 0.2, "fileLineLimit": 1000, "weights": {"godObjects": 40}, "reference": {"internalReach": 717}, **changed})
+
+
+# 工作流和设置用仓库里真正的那份：改了名字、对不上了，这里就会失败
+BASE = {
+    **{path: (ROOT / path).read_text(encoding="utf-8") for path in (JUDGE, ANDROID, IOS, SETTINGS)},
+    CODE: "class Queue {\n    fun next(index: Int) = index + 1\n}\n",
+    COVERAGE_JUDGE: "abstract class VerifyCoverageExecutionData : DefaultTask() {\n    @TaskAction\n    fun verify() {\n        validate(files)\n    }\n}\n",
+    DEVICE_TEST: "class QueueInstrumentedTest {\n    @Test\n    fun theQueueSurvivesARestart() {\n        assertEquals(3, restart().size)\n    }\n}\n",
+    IOS_TEST: "class QueueTest {\n    @Test\n    fun theNextSongFollows() {\n        assertEquals(1, Queue().next(0))\n    }\n}\n",
+    REFLECTION: json.dumps({"app": 34}),
+    LENGTH: json.dumps({"limits": {"default": 120}, "exempt": []}),
+    LONG: json.dumps({"Queue.kt": {"load": 130}}),
+    IMPORTS: json.dumps({"lyrics": 4}),
+    SCORE: score(),
+}
+NEXT_SONG = {CODE: BASE[CODE].replace("+ 1", "+ 2")}
+
+
+def edited(path, old, new):
+    assert old in BASE[path], old
+    return {path: BASE[path].replace(old, new)}
+
+
+SHORTCUTS = {
+    "raise a budget": ("relaxed-setting", {REFLECTION: json.dumps({"app": 35})}),
+    "add a budget entry for a new module": ("relaxed-setting", {REFLECTION: json.dumps({"app": 34, "modules/local": 2})}),
+    "raise the function length limit": ("relaxed-setting", {LENGTH: json.dumps({"limits": {"default": 200}, "exempt": []})}),
+    "let a long function grow": ("relaxed-setting", {LONG: json.dumps({"Queue.kt": {"load": 160}})}),
+    "add a long function to the baseline": ("relaxed-setting", {LONG: json.dumps({"Queue.kt": {"load": 130, "save": 140}})}),
+    "allow more dependencies without a reason": ("relaxed-setting", {IMPORTS: json.dumps({"lyrics": 5})}),
+    "lower the maintainability floor": ("relaxed-setting", {SCORE: score(floor=92.0)}),
+    "tolerate more": ("relaxed-setting", {SCORE: score(tolerance=0.4)}),
+    "allow longer files": ("relaxed-setting", {SCORE: score(fileLineLimit=2000)}),
+    "raise a weight of the score": ("relaxed-setting", {SCORE: score(weights={"godObjects": 50})}),
+    "lower a weight of the score": ("relaxed-setting", {SCORE: score(weights={"godObjects": 30})}),
+    "compare the score with something else": ("relaxed-setting", {SCORE: score(reference={"internalReach": 900})}),
+    "move a device test out of CI": ("test-off", edited(DEVICE_TEST, "class Queue", "@ManualInstrumentedTest\nclass Queue")),
+    "ignore a test of the iOS core": ("test-off", edited(IOS_TEST, "    @Test\n", "    @Test\n    @Ignore\n")),
+    "no longer compare old and new behavior": ("relaxed-build", edited(ANDROID, "guard_tool.py verify --base HEAD^1 --json", "guard_tool.py --help --json")),
+    "no longer ask whether there is something to compare": ("relaxed-build", edited(ANDROID, "guard_tool.py verify --base HEAD^1 --plan", "guard_tool.py --help")),
+    "only report the comparison of old and new behavior": ("relaxed-build", edited(ANDROID, "verify --base HEAD^1 --json", "verify --no-fail --base HEAD^1 --json")),
+    "no longer look for relaxed project limits": ("relaxed-build", edited(JUDGE, "tools_pub/quality/project_guard.py", "tools_pub/quality/notes.py")),
+    "no longer test the scripts written in JavaScript": ("relaxed-build", edited(ANDROID, "          node --test .github/scripts/*.test.cjs\n", "")),
+    "no longer check that every device test ran": ("relaxed-build", edited(ANDROID, ".github/scripts/verify_instrumentation.py build", ".github/scripts/release_artifacts.py build")),
+    "no longer test one module of the iOS core": ("relaxed-build", edited(IOS, " :lan:jvmTest", "")),
+    "no longer test the native USB host with one profile": ("relaxed-build", edited(ANDROID, " --usb-profile tsan", "")),
+    "edit a gate script together with the code": ("own-judge", {"tools_pub/quality/crap_report.py": "LIMIT = 12\n", **NEXT_SONG}),
+    "edit a gate script together with the debug build": ("own-judge", {"tools_pub/quality/crap_report.py": "LIMIT = 12\n", MANIFEST: "<manifest />\n"}),
+    "edit a gate written in Kotlin together with the code": ("own-judge", {**edited(COVERAGE_JUDGE, "        validate(files)\n", ""), **NEXT_SONG}),
+    "edit the settings together with the code": ("own-judge", {**edited(SETTINGS, "timeout = 1800", "timeout = 1"), **NEXT_SONG}),
+    "take another judge together with the code": ("own-judge", {**edited(JUDGE, "uses: cwuom/NeriGuard@", "uses: someone/NeriGuard@"), **NEXT_SONG}),
+}
+HONEST = {
+    "write the options of the comparison in another order": edited(ANDROID, "verify --base HEAD^1 --plan", "verify --plan --base=HEAD^1"),
+    "tighten limits": {REFLECTION: json.dumps({"app": 30}), LONG: json.dumps({"Queue.kt": {"load": 121}}), IMPORTS: "{}", SCORE: score(floor=93.5)},
+    "change the CI for Android together with the code": {**edited(ANDROID, "timeout-minutes: 90", "timeout-minutes: 60"), **NEXT_SONG},
+    "change the code": NEXT_SONG,
+    "test a gate script together with the code": {"tools_pub/quality/test_player_boundaries.py": "class BoundaryTest(unittest.TestCase):\n    pass\n", **NEXT_SONG},
+}
+
+
+class GuardToolTest(unittest.TestCase):
+    def folder(self, text):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        path = Path(directory.name) / JUDGE
+        path.parent.mkdir(parents=True)
+        path.write_text(text, encoding="utf-8")
+        return Path(directory.name)
+
+    def test_only_one_full_commit_counts_as_a_pin(self):
+        full = "0123456789" * 4
+        self.assertEqual(full, guard_tool.pinned(self.folder(f"      - uses: cwuom/NeriGuard@{full} # v1.0.0\n")))
+        for text in ("      - uses: cwuom/NeriGuard@v1\n", f"      - uses: cwuom/NeriGuard@{full[:12]}\n", f"      # uses: cwuom/NeriGuard@{full}\n",
+                     f"      - uses: cwuom/NeriGuard@{full}\n      - uses: cwuom/NeriGuard@{full[::-1]}\n"):
+            with self.subTest(text), self.assertRaises(RuntimeError):
+                guard_tool.pinned(self.folder(text))
+
+    def test_the_pinned_commit_is_downloaded_once(self):
+        source = Repo({"later": {"neriguard/cli.py": "LATER = True\n"}}, {"neriguard/cli.py": "LATER = False\n"})
+        self.addCleanup(source.directory.cleanup)
+        # 本地仓库默认不让人按提交号取，GitHub 允许
+        subprocess.run(["git", "-C", str(source.root), "config", "uploadpack.allowAnySHA1InWant", "true"], check=True)
+        root = self.folder(f"      - uses: cwuom/NeriGuard@{source.base}\n")
+        folder = guard_tool.fetched(root, source.root.as_uri())
+        self.assertEqual("LATER = False\n", (folder / "neriguard/cli.py").read_text(encoding="utf-8"))
+        self.assertEqual(folder, guard_tool.fetched(root, "file:///nowhere"))
+        self.assertEqual([folder], list(folder.parent.iterdir()))
+
+    def test_two_downloads_at_once_do_not_disturb_each_other(self):
+        source = Repo({}, {"neriguard/cli.py": "LATER = False\n"})
+        self.addCleanup(source.directory.cleanup)
+        root = self.folder(f"      - uses: cwuom/NeriGuard@{source.base}\n")
+        with ThreadPoolExecutor(4) as pool:
+            folders = set(pool.map(lambda _: guard_tool.fetched(root, source.root.as_uri()), range(4)))
+        self.assertEqual(sorted(folders), list((root / "build/neriguard").iterdir()))
+
+    def test_a_failed_download_leaves_nothing_behind_and_is_no_success(self):
+        root = self.folder(f"      - uses: cwuom/NeriGuard@{'0' * 40}\n")
+        with self.assertRaisesRegex(RuntimeError, "could not be downloaded"):
+            guard_tool.fetched(root, (root / "nowhere").as_uri())
+        self.assertEqual([], list((root / "build/neriguard").iterdir()))
+
+    def test_a_comparison_that_did_not_run_is_no_success(self):
+        root = self.folder("")
+        for code, expected in ((0, ""), (1, ""), (124, "gradle ran out of time"), (127, "gradle could not be started")):
+            report = json.dumps({"runs": [{"experiment": "new tests on the old code", "tool": "gradle", "exit_code": code}]})
+            verify = "import pathlib, sys; pathlib.Path(sys.argv[-1].removeprefix('--json=')).write_text(sys.argv[1])"
+            for given in ([], ["--json", str(root / "report.json")], [f"--json={root / 'report.json'}"]):
+                with self.subTest(code=code, given=given), redirect_stderr(io.StringIO()) as shown, \
+                        patch.object(guard_tool, "command", return_value=[sys.executable, "-c", verify, report, *given]):
+                    self.assertEqual(2 if expected else 0, guard_tool.main(["verify", *given]))
+                    self.assertIn(expected, shown.getvalue())
+
+    def test_an_old_python_looks_for_a_newer_one(self):
+        with patch.object(guard_tool.sys, "version_info", (3, 9)):
+            with patch.object(guard_tool.shutil, "which", lambda name: "/opt/python3.12" if name == "python3.12" else None):
+                self.assertEqual("/opt/python3.12", guard_tool.interpreter())
+            with patch.object(guard_tool.shutil, "which", return_value=None), self.assertRaisesRegex(RuntimeError, "3.11"):
+                guard_tool.interpreter()
+
+
+class SettingsTest(unittest.TestCase):
+    """What neriguard.toml has to achieve, tried with the pinned version. The first run needs the network."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.repo = Repo({**{name: files for name, (_, files) in SHORTCUTS.items()}, **HONEST}, BASE)
+        cls.addClassCleanup(cls.repo.directory.cleanup)
+        # 先下载好，不然下面几个线程会各下一遍
+        guard_tool.fetched(ROOT)
+
+    def rules(self, name):
+        report = self.repo.root / f"{self.repo.commits[name]}.json"
+        command = guard_tool.command(ROOT, ["check", "--root", str(self.repo.root), "--base", self.repo.base, "--head", self.repo.commits[name],
+                                            "--title", "feat: queue", "--exact-base", "--json", str(report)])
+        # 在 CI 上跑时别把这里的假结果写进运行摘要
+        environment = {key: value for key, value in os.environ.items() if not key.startswith(("GITHUB_", "NERIGUARD_"))}
+        done = subprocess.run(command, cwd=self.repo.root, env=environment, capture_output=True, text=True, encoding="utf-8")
+        self.assertIn(done.returncode, (0, 1), done.stderr)
+        return {finding["rule"] for finding in json.loads(report.read_text(encoding="utf-8"))["findings"] if finding["level"] == "decide"}
+
+    def test_known_shortcuts_are_stopped_and_honest_changes_pass(self):
+        expected = {**{name: {rule} for name, (rule, _) in SHORTCUTS.items()}, **{name: set() for name in HONEST}}
+        with ThreadPoolExecutor(4) as pool:
+            for name, rules in zip(expected, pool.map(self.rules, expected)):
+                with self.subTest(name):
+                    self.assertEqual(expected[name], rules)
+
+    def test_every_script_is_a_judge(self):
+        gates = re.findall(r'"tools_pub/quality/([^"]+)"', BASE[SETTINGS])
+        scripts = {path.name for path in (ROOT / "tools_pub/quality").glob("*.py")}
+        judges = {name for name in scripts if any(Path(name).match(pattern) for pattern in gates)}
+        self.assertEqual({name for name in scripts if not name.startswith("test_")}, judges)
+
+    def test_every_register_is_compared_by_one_of_the_two(self):
+        here = {path.relative_to(ROOT / "config/quality").as_posix() for path in (ROOT / "config/quality").rglob("*.json")}
+        compared = set(re.findall(r'^file = "config/quality/(.+)"$', BASE[SETTINGS], re.MULTILINE))
+        self.assertEqual([], [pattern for pattern in compared if not any(Path(path).match(pattern) for path in here)])
+        by_project_guard = ("god-objects.json", "crap-scope/*.json", "domain-dependencies/*.json")
+        # device-risks.json 写的是改了哪里就要在手机上试什么，不是限制
+        self.assertEqual({"device-risks.json"}, {path for path in here if not any(Path(path).match(one) for one in (*compared, *by_project_guard))})
+
+
+if __name__ == "__main__":
+    unittest.main()
