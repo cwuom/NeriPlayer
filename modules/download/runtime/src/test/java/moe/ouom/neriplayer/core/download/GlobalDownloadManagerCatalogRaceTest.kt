@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download
 
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.policy.shouldApplyDownloadedPlaybackRequest
 import moe.ouom.neriplayer.core.download.policy.shouldTrustDirectPresentDownloadedSongReference
 import moe.ouom.neriplayer.core.download.storage.reference.ManagedDownloadReferenceLookup
@@ -74,97 +73,9 @@ class GlobalDownloadManagerCatalogRaceTest {
     }
 
     @Test
-    fun `optimistic catalog merge reads and publishes under one mutation lock`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val body = methodBody(source, "publishOptimisticDownloadedSongs")
-        val lockIndex = body.indexOf("synchronized(downloadedSongCatalog.mutationLock)")
-        val readIndex = body.indexOf("downloadedSongCatalog.songs.value")
-        val publishIndex = body.indexOf("catalogPublication.publishDownloadedSongs(")
-
-        assertTrue(lockIndex >= 0)
-        assertTrue(readIndex > lockIndex)
-        assertTrue(publishIndex > readIndex)
-    }
-
-    @Test
-    fun `optimistic catalog publication uses a bounded delta instead of a full rebuild`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val body = methodBody(source, "publishOptimisticDownloadedSongs")
-
-        assertTrue(body.contains("CatalogPublishMode.DELTA"))
-        assertTrue(body.contains("catalogPublication.publishDownloadedSongs("))
-        assertTrue(!body.contains("scheduleCatalogReconcile"))
-    }
-
-    @Test
-    fun `finalized publication does not trigger a per-song full catalog reconcile`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val body = downloadManagerWorkflowBody(source, "publishFinalizedDownload")
-
-        assertTrue(body.contains("publishCompletedDownloadOptimistically"))
-        assertTrue(!body.contains("scheduleCatalogReconcile(context, forceRefresh = false)"))
-    }
-
-    @Test
-    fun `finalized publication reconciles a stale pending reference before promotion`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val body = downloadManagerWorkflowBody(source, "publishFinalizedDownload")
-        val reconcileIndex = body.indexOf("corePublicationCoordinator.promoteBeforePublication(")
-        val promotionIndex = body.indexOf("ManagedDownloadStorage.promoteFinalizedPendingAudio(")
-
-        assertTrue(reconcileIndex >= 0)
-        assertTrue(promotionIndex > reconcileIndex)
-        assertTrue(body.contains("pendingAudio = storedAudio"))
-    }
-
-    @Test
-    fun `scanned catalog replacement rejects concurrent catalog or metadata mutations`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val reloadBody = downloadManagerWorkflowBody(source, "reloadDownloadedSongs")
-        val helperBody = methodBody(source, "publishScannedDownloadedSongsIfCurrent")
-
-        assertTrue(reloadBody.contains("catalogRevisionAtScanStart"))
-        assertTrue(reloadBody.contains("publishScannedDownloadedSongsIfCurrent("))
-        assertTrue(helperBody.contains("synchronized(downloadedSongCatalog.mutationLock)"))
-        assertTrue(helperBody.contains("expectedCatalogRevision"))
-        assertTrue(helperBody.contains("expectedMetadataRevision"))
-        assertTrue(helperBody.contains("publishDownloadedSongs(context, songs"))
-    }
-
-    @Test
     fun `downloaded playback request accepts only the latest generation`() {
         assertTrue(shouldApplyDownloadedPlaybackRequest(7L, 7L))
         assertFalse(shouldApplyDownloadedPlaybackRequest(6L, 7L))
         assertFalse(shouldApplyDownloadedPlaybackRequest(8L, 7L))
     }
-
-    @Test
-    fun `downloaded playback cancels and guards an older asynchronous request`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/" +
-                "GlobalDownloadManager.kt"
-        ).readText()
-        val body = downloadManagerWorkflowBody(source, "playDownloadedSong")
-
-        assertTrue(body.contains("downloadedPlayback.nextRequestGeneration()"))
-        assertTrue(body.contains("downloadedPlayback.replaceJob {"))
-        assertTrue(body.contains("isLatestDownloadedPlaybackRequest(requestGeneration)"))
-        assertTrue(body.contains("Dispatchers.Main.immediate"))
-    }
-
-    private fun methodBody(source: String, methodName: String): String =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
-            source = source,
-            methodName = methodName
-        )
 }

@@ -32,3 +32,5 @@ extensions.findByType(TestExtension::class)?.run {
     configureAndroidBase()
     defaultConfig.targetSdk = Version.targetSdk
 }
+
+tasks.withType<Test>().configureEach { failOnLostBackgroundFailures() }

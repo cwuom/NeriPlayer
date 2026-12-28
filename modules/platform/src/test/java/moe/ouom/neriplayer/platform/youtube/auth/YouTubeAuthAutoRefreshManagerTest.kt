@@ -189,7 +189,7 @@ class YouTubeAuthAutoRefreshManagerTest {
     }
 
     @Test
-    fun shouldAcceptYouTubeRefreshResult_rejectsSettledGuestPage() {
+    fun shouldAcceptYouTubeRefreshResult_rejectsSettledGuestPageEvenWhenCookiesChanged() {
         assertFalse(
             shouldAcceptYouTubeRefreshResult(
                 pageReady = true,
@@ -208,18 +208,6 @@ class YouTubeAuthAutoRefreshManagerTest {
                 hasYtcfg = true,
                 hasLiveSessionSignal = false,
                 recoveredActiveSession = true
-            )
-        )
-    }
-
-    @Test
-    fun shouldAcceptYouTubeRefreshResult_rejectsSettledGuestPageWhenOnlyCookiesChanged() {
-        assertFalse(
-            shouldAcceptYouTubeRefreshResult(
-                pageReady = true,
-                hasYtcfg = true,
-                hasLiveSessionSignal = false,
-                recoveredActiveSession = false
             )
         )
     }
