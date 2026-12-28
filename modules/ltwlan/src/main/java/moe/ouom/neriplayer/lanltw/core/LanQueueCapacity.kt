@@ -15,23 +15,28 @@ object LanQueueCapacity {
     private const val HEADER_BYTES = 1_024
 
     /** [tracks] 里没有重复的歌。队列里已经有的只是挪动，不占新的位置 */
-    fun fitting(queue: LanQueueState, tracks: List<ListenTogetherTrack>): List<ListenTogetherTrack> {
-        val queued = HashMap<String, ListenTogetherTrack>()
-        queue.entries.forEach { if (it.track.stableKey !in queued) queued[it.track.stableKey] = it.track }
-        var places = LanRoomPolicy.MAX_QUEUE_SONGS - queue.entries.size
-        var editBytes = LanQueueTransfer.MAX_BYTES - HEADER_BYTES
-        var queueBytes = editBytes - LanCodec.size(LanMessage("LAN_QUEUE_STATE", queueState = queue))
-        return tracks.filter { track ->
+    fun fitting(queue: LanQueueState, tracks: List<ListenTogetherTrack>): List<ListenTogetherTrack> =
+        tracks.filter(Room(queue)::take)
+
+    /** 房间还剩多少地方，每收下一首就少一些 */
+    private class Room(queue: LanQueueState) {
+        // 队列里原来就重复的歌以第一份为准，倒着放进去让它最后写入
+        private val queued = queue.entries.asReversed().associate { it.track.stableKey to it.track }
+        private var places = LanRoomPolicy.MAX_QUEUE_SONGS - queue.entries.size
+        private var editBytes = LanQueueTransfer.MAX_BYTES - HEADER_BYTES
+        private var queueBytes = editBytes - LanCodec.size(LanMessage("LAN_QUEUE_STATE", queueState = queue))
+
+        /** 放得下就占好地方。已经满了的房间里，不多占地方的歌仍然能挪 */
+        fun take(track: ListenTogetherTrack): Boolean {
             val old = queued[track.stableKey]
             val size = entrySize(track)
-            val growth = if (old == null) size else size - entrySize(old)
-            val fits = size <= editBytes && (growth <= 0 || growth <= queueBytes) && (old != null || places > 0)
-            if (fits) {
-                editBytes -= size
-                queueBytes -= growth
-                if (old == null) places--
-            }
-            fits
+            val growth = size - (old?.let(::entrySize) ?: 0)
+            val place = if (old == null) 1 else 0
+            if (size > editBytes || growth > queueBytes.coerceAtLeast(0) || place > places.coerceAtLeast(0)) return false
+            editBytes -= size
+            queueBytes -= growth
+            places -= place
+            return true
         }
     }
 
