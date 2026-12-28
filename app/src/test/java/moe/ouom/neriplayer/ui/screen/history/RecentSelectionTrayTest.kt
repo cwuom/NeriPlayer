@@ -91,9 +91,21 @@ class RecentSelectionTrayTest {
         rule.onNodeWithText(text(CoreCommonR.string.playlist_create_and_add)).performClick()
         rule.waitForIdle()
         rule.onNodeWithTag(SELECTION_TRAY_TAG).assertIsDisplayed()
-        rule.onNodeWithText(text(CoreCommonR.string.action_confirm)).performClick()
+        rule.onNodeWithText(text(CoreCommonR.string.playlist_batch_export_confirm_button)).performClick()
 
         shows(text(CoreCommonR.string.playlist_export_failed))
+        trayIsGone()
+    }
+
+    @Test
+    fun `picking my favorites in the playlist sheet does the same as the heart`() {
+        choose(1, 2)
+        tapIcon(CoreCommonR.string.playlist_add_to)
+        rule.onNodeWithText(text(CoreCommonR.string.favorite_my_music)).performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText(text(CoreCommonR.string.playlist_batch_export_confirm_button)).performClick()
+
+        shows(text(CoreCommonR.string.server_action_failed))
         trayIsGone()
     }
 

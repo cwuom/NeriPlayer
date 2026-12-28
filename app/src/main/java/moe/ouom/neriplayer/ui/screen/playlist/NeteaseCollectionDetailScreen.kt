@@ -395,7 +395,6 @@ fun DetailScreen(
         )
     }
 
-    var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
 
     val snackbarHostState = remember { SnackbarHostState() }
@@ -447,7 +446,6 @@ fun DetailScreen(
         SelectionTrayHost(
             selectionMode, { tracks.filter { it.id in selectedIds } }, ::exitSelection,
             SelectionTools(
-                onAddToPlaylist = { showExportSheet = true },
                 onDownload = { showDownloadManager = startMissingSongDownloads(context, it) }
             ),
             Modifier.fillMaxSize()
@@ -862,42 +860,6 @@ fun DetailScreen(
                 }
 
                 // 导出面板 //
-                if (showExportSheet) {
-                    PlaylistExportSheet(
-                        title = stringResource(CoreCommonR.string.playlist_export_to_local),
-                        playlists = allPlaylists.filterNot {
-                            LocalFilesPlaylist.isSystemPlaylist(it, context)
-                        },
-                        selectedCount = selectedIds.size,
-                        onDismissRequest = { showExportSheet = false },
-                        onCreateAndExport = { name ->
-                            val songs = tracks
-                                .filter { selectedIds.contains(it.id) }
-                            scope.launchExportToNewLocalPlaylist(
-                                operation = "createPlaylistFromNetease",
-                                context = context,
-                                snackbarHostState = snackbarHostState,
-                                repository = repo,
-                                name = name,
-                                songs = songs
-                            )
-                            exitSelection()
-                        },
-                        onExportToPlaylist = { playlist ->
-                            val songs = tracks
-                                .filter { selectedIds.contains(it.id) }
-                            scope.launchExportToLocalPlaylist(
-                                operation = "exportSongsFromNetease",
-                                context = context,
-                                snackbarHostState = snackbarHostState,
-                                repository = repo,
-                                target = playlist,
-                                songs = songs
-                            )
-                            exitSelection()
-                        }
-                    )
-                }
                 if (showExportAllSheet) {
                     PlaylistExportSheet(
                         title = stringResource(CoreCommonR.string.playlist_export_to_local),

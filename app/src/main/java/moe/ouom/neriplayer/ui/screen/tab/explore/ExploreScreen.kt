@@ -26,6 +26,8 @@ package moe.ouom.neriplayer.ui.screen.tab.explore
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.flow.first
+import moe.ouom.neriplayer.ui.component.playlist.selection.favoriteSelectedSongs
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionPlaylistSheet
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
@@ -168,9 +170,7 @@ import moe.ouom.neriplayer.data.search.exploreSearchHistoryRecordKeyword
 import moe.ouom.neriplayer.data.search.exploreSearchHistoryForDisplay
 import moe.ouom.neriplayer.data.search.resolveExploreSearchKeyword
 import moe.ouom.neriplayer.core.player.PlayerManager
-import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
@@ -182,9 +182,6 @@ import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
 import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
-import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
-import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.data.model.SongItem
@@ -529,7 +526,7 @@ fun ExploreScreen(
     var partsSelectionMode by remember { mutableStateOf(false) }
     var selectedParts by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
-    var showExportSheet by remember { mutableStateOf(false) }
+    var partsToAdd by remember { mutableStateOf<List<SongItem>?>(null) }
     var showDownloadManager by remember { mutableStateOf(false) }
 
     val internationalSetting by AppContainer.settingsRepo.internationalizationEnabledFlow
@@ -1243,7 +1240,7 @@ fun ExploreScreen(
                 songs = { selectedPartSongs() },
                 onDone = { exitPartsSelection(); hidePartsSheet() },
                 tools = SelectionTools(
-                    onAddToPlaylist = { hidePartsSheet { showExportSheet = true } },
+                    onAddToPlaylist = { songs -> hidePartsSheet { exitPartsSelection(); partsToAdd = songs } },
                     onDownload = { showDownloadManager = true; GlobalDownloadManager.startBatchDownload(context, it) }
                 )
             ) {
@@ -1312,50 +1309,10 @@ fun ExploreScreen(
         val downloadTasks by GlobalDownloadManager.downloadTasks.collectAsStateWithLifecycle()
         BatchDownloadManagerSheet(downloadTasks, onDismiss = { showDownloadManager = false })
     }
-    if (showExportSheet) {
-        PlaylistExportSheet(
-            title = stringResource(CoreCommonR.string.playlist_export_to_local),
-            playlists = allLocalPlaylists.filterNot {
-                LocalFilesPlaylist.isSystemPlaylist(it, context)
-            },
-            selectedCount = selectedParts.size,
-            onDismissRequest = { showExportSheet = false },
-            onCreateAndExport = { name ->
-                val songs = selectedPartSongs()
-                scope.launchLocalPlaylistMutation(
-                    operation = "createPlaylistFromExplore",
-                    onResult = { result ->
-                        scope.showPlaylistBatchExportCreatedResult(
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = repo,
-                            result = result
-                        )
-                    }
-                ) {
-                    repo.createPlaylistWithSongs(name, songs)
-                }
-                exitPartsSelection()
-            },
-            onExportToPlaylist = { playlist ->
-                val songs = selectedPartSongs()
-                scope.launchLocalPlaylistMutation(
-                    operation = "exportSongsFromExplore",
-                    onResult = { result ->
-                        scope.showPlaylistBatchExportAddedResult(
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = repo,
-                            targetPlaylistId = playlist.id,
-                            targetPlaylistName = playlist.name,
-                            result = result
-                        )
-                    }
-                ) {
-                    repo.addSongsToPlaylistWithResult(playlist.id, songs)
-                }
-                exitPartsSelection()
-            }
+    partsToAdd?.let { songs ->
+        SelectionPlaylistSheet(
+            songs, scope, onDismiss = { partsToAdd = null }, onDone = {},
+            onFavorite = { favoriteSelectedSongs(context, songs) }
         )
     }
 }

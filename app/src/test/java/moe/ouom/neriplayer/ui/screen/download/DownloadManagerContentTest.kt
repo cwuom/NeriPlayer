@@ -393,6 +393,34 @@ class DownloadManagerContentTest {
     }
 
     @Test
+    fun `a song that finished downloading after select all is not deleted with the rest`() {
+        fun deletesEverything(select: DownloadManagerSelectionState.() -> Unit): Boolean {
+            var everything: Boolean? = null
+            DownloadManagerSelectionState().apply {
+                enterSelectionMode()
+                toggleSelectAll(listOf(alpha, beta))
+                select()
+                confirmMultiDelete { songs, all ->
+                    assertEquals(listOf(alpha, beta), songs)
+                    everything = all
+                }
+            }
+            return requireNotNull(everything)
+        }
+
+        assertTrue("nothing changed", deletesEverything { requestDeleteSelected(listOf(alpha, beta)) })
+        assertFalse("before the question", deletesEverything {
+            sanitize(listOf(alpha, beta, gamma))
+            requestDeleteSelected(listOf(alpha, beta, gamma))
+        })
+        assertFalse("before the page noticed", deletesEverything { requestDeleteSelected(listOf(alpha, beta, gamma)) })
+        assertFalse("while the question was open", deletesEverything {
+            requestDeleteSelected(listOf(alpha, beta))
+            sanitize(listOf(alpha, beta, gamma))
+        })
+    }
+
+    @Test
     fun `selection state ignores delete requests without selected songs`() {
         val state = DownloadManagerSelectionState()
         state.enterSelectionMode()

@@ -8,8 +8,9 @@ import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -272,7 +273,7 @@ class SelectionTrayHostTest {
     @Test
     fun `the icons act on the chosen songs and the selection ends when one of them is done`() {
         tools = SelectionTools(
-            onAddToPlaylist = { handled += "playlist" to selected },
+            onAddToPlaylist = { handled += "playlist" to it },
             onDownload = { handled += "download" to it },
             removal = SelectionRemoval { handled += "remove" to selected }
         )
@@ -292,6 +293,22 @@ class SelectionTrayHostTest {
         assertEquals(false, tap(CoreCommonR.string.cd_download_selected))
         assertEquals("a local file is here already", listOf("download" to listOf(songs[1], songs[2])), handled)
         assertEquals(emptyList<Any>(), queued)
+    }
+
+    @Test
+    fun `the download icon does nothing any more once only local files are left`() {
+        tools = SelectionTools(onDownload = { handled += "download" to it })
+        showPage()
+        composeRule.runOnIdle { selected = listOf(localSong, songs[1]) }
+        composeRule.waitForIdle()
+        val download = composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.cd_download_selected))
+        composeRule.mainClock.autoAdvance = false
+        selected = listOf(localSong)
+        composeRule.mainClock.advanceTimeBy(48)
+        download.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.mainClock.autoAdvance = true
+
+        composeRule.runOnIdle { assertEquals(emptyList<Any>() to true, handled.toList() to selecting) }
     }
 
     @Test
@@ -363,7 +380,8 @@ class SelectionTrayHostTest {
                 LocalDensity provides Density(LocalDensity.current.density, shown.fontScale)
             ) {
                 Theme {
-                    Box(Modifier.width(shown.width.dp)) {
+                    // 测试窗口只有手机那么宽，宽屏的样子要不受它限制才量得准
+                    Box(Modifier.wrapContentWidth(unbounded = true).requiredWidth(shown.width.dp)) {
                         SelectionQueueTray(
                             songs.take(3), remember { mutableFloatStateOf(1f) }, shown.width.dp, onQueue = {},
                             tools = List(4) { SelectionTool(Icons.Rounded.Download, R.string.selection_queue_next) {} }, short = shown.width > 500
@@ -373,7 +391,7 @@ class SelectionTrayHostTest {
             }
         }
         val cut = mutableListOf<String>()
-        for (tag in LANGUAGES) for ((width, fontScale) in listOf(320 to 1f, 360 to 1f, 411 to 1f, 360 to 1.3f, 640 to 1f, 1000 to 1f)) {
+        for (tag in LANGUAGES) for ((width, fontScale) in listOf(320 to 1f, 360 to 1f, 411 to 1f, 360 to 1.3f, 320 to 1.5f, 640 to 1f, 1000 to 1f)) {
             composeRule.runOnIdle { shown = Language(tag, width, fontScale) }
             val localized = application.createConfigurationContext(Configuration().apply { setLocale(Locale.forLanguageTag(tag)) })
             for (label in listOf(R.string.selection_queue_next, R.string.selection_queue_end).map(localized::getString)) {

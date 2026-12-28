@@ -27,6 +27,14 @@ class SelectionTrayPolicyTest {
     }
 
     @Test
+    fun `text the system made larger may shrink further but not below the smallest normal text`() {
+        fun smallest(fontScale: Float) = planSelectionTray(200.dp, 170.dp * fontScale, tools = 4, fontScale = fontScale).labelScale * fontScale
+
+        assertEquals(smallest(1f), smallest(1.5f), 0.01f)
+        assertEquals("small system text is left alone", 0.7f, planSelectionTray(200.dp, 170.dp, tools = 4, fontScale = 0.85f).labelScale, 0.01f)
+    }
+
+    @Test
     fun `a low window gives up covers and icons before it takes a second row`() {
         assertEquals(
             listOf(listOf(false, true, true, true), listOf(false, true, false, true), listOf(false, false, false, true), listOf(true, true, true, true)),

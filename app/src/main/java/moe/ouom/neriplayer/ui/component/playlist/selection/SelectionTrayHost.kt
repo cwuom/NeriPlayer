@@ -92,6 +92,12 @@ internal fun SelectionTrayHost(
             onDone()
         }
     }
+    // 本地文件没法同步时先说一声。返回有没有直接收藏
+    fun favoriteOrAsk(songs: List<SongItem>): Boolean {
+        val sure = !shouldConfirmFavoriteSync(songs, context)
+        if (sure) favorite(context, songs) else sheets.confirmingFavorite = songs
+        return sure
+    }
     // 问的时候用户可能已经改选了别的歌，那时不能替他退出多选
     fun finishLater(asked: List<SongItem>) = act { it == asked }
     CompositionLocalProvider(LocalSelectionTrayLift provides lift) {
@@ -103,19 +109,15 @@ internal fun SelectionTrayHost(
                 tools = { shown ->
                     trayTools(
                         tools, shown,
-                        onFavorite = {
-                            act {
-                                val sure = !shouldConfirmFavoriteSync(it, context)
-                                if (sure) favorite(context, it) else sheets.confirmingFavorite = it
-                                sure
-                            }
-                        },
+                        onFavorite = { act(::favoriteOrAsk) },
                         onAddToPlaylist = {
-                            act { songs -> tools.onAddToPlaylist?.invoke() ?: run { sheets.choosingPlaylist = songs }; false }
+                            val choose = tools.onAddToPlaylist ?: { songs -> sheets.choosingPlaylist = songs }
+                            act { choose(it); false }
                         },
                         onDownload = {
                             val download = tools.onDownload ?: { songs -> sheets.showingDownloads = startMissingSongDownloads(context, songs) }
-                            act { download(playlistDownloadCandidates(it)); true }
+                            // 图标收回的途中还能点到，那时选中的已经全是本地文件
+                            act { songs -> playlistDownloadCandidates(songs).also { if (it.isNotEmpty()) download(it) }.isNotEmpty() }
                         },
                         onRemove = { remove -> act { remove(); false } }
                     )
@@ -124,7 +126,12 @@ internal fun SelectionTrayHost(
             )
         }
     }
-    sheets.Show(rememberStorageSafeScope(), onFavorite = { favorite(context, it) }, onDone)
+    sheets.Show(
+        rememberStorageSafeScope(),
+        onPickFavorites = { if (favoriteOrAsk(it)) onDone() },
+        onFavorite = { favorite(context, it) },
+        onDone
+    )
 }
 
 /** 整页就是一个 Scaffold 时用它，托盘盖在 Scaffold 上面 */

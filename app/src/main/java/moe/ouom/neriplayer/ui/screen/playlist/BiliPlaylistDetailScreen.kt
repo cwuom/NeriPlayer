@@ -50,6 +50,8 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
+import moe.ouom.neriplayer.ui.component.playlist.selection.favoriteSelectedSongs
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionPlaylistSheet
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.control.TextButton
 import androidx.compose.runtime.*
@@ -225,7 +227,7 @@ fun BiliPlaylistDetailScreen(
     }
     var selectionMode by remember { mutableStateOf(false) }
     var selectedIds by remember { mutableStateOf<Set<String>>(emptySet()) }
-    var showExportSheet by remember { mutableStateOf(false) }
+    var partsToAdd by remember { mutableStateOf<List<SongItem>?>(null) }
     var showExportAllSheet by remember { mutableStateOf(false) }
     val scope = rememberStorageSafeScope()
     val favoriteAddedText = stringResource(CoreCommonR.string.favorite_added)
@@ -355,7 +357,7 @@ fun BiliPlaylistDetailScreen(
         SelectionTrayHost(
             selectionMode, { ui.videos.filter { it.bvid in selectedIds }.map { it.toSongItem() } },
             ::exitSelection,
-            SelectionTools(onAddToPlaylist = { showExportSheet = true }, onDownload = ::downloadSelected),
+            SelectionTools(onDownload = ::downloadSelected),
             Modifier.fillMaxSize()
         ) {
             val miniPlayerHeight = LocalMiniPlayerHeight.current
@@ -743,52 +745,10 @@ fun BiliPlaylistDetailScreen(
                 }
             }
 
-            if (showExportSheet) {
-                PlaylistExportSheet(
-                    title = stringResource(CoreCommonR.string.playlist_export_to_local),
-                    playlists = allLocalPlaylists.filterNot {
-                        LocalFilesPlaylist.isSystemPlaylist(it, context)
-                    },
-                    selectedCount = if (partsSelectionMode) selectedParts.size else selectedIds.size,
-                    onDismissRequest = { showExportSheet = false },
-                    onCreateAndExport = { name ->
-                        val songs = if (partsSelectionMode && partsInfo != null) {
-                            selectedPartSongs()
-                        } else {
-                            ui.videos
-                                .filter { selectedIds.contains(it.bvid) }
-                                .map { it.toSongItem() }
-                        }
-                        scope.launchExportToNewLocalPlaylist(
-                            operation = "createPlaylistFromBili",
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = repo,
-                            name = name,
-                            songs = songs
-                        )
-                        exitSelection()
-                        exitPartsSelection()
-                    },
-                    onExportToPlaylist = { playlist ->
-                        val songs = if (partsSelectionMode && partsInfo != null) {
-                            selectedPartSongs()
-                        } else {
-                            ui.videos
-                                .filter { selectedIds.contains(it.bvid) }
-                                .map { it.toSongItem() }
-                        }
-                        scope.launchExportToLocalPlaylist(
-                            operation = "exportSongsFromBili",
-                            context = context,
-                            snackbarHostState = snackbarHostState,
-                            repository = repo,
-                            target = playlist,
-                            songs = songs
-                        )
-                        exitSelection()
-                        exitPartsSelection()
-                    }
+            partsToAdd?.let { songs ->
+                SelectionPlaylistSheet(
+                    songs, scope, onDismiss = { partsToAdd = null }, onDone = {},
+                    onFavorite = { favoriteSelectedSongs(context, songs) }
                 )
             }
 
@@ -852,7 +812,7 @@ fun BiliPlaylistDetailScreen(
                         songs = { selectedPartSongs() },
                         onDone = { exitPartsSelection(); hidePartsSheet() },
                         tools = SelectionTools(
-                            onAddToPlaylist = { hidePartsSheet { showExportSheet = true } },
+                            onAddToPlaylist = { songs -> hidePartsSheet { exitPartsSelection(); partsToAdd = songs } },
                             onDownload = ::downloadSelected
                         )
                     ) {

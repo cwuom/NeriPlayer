@@ -182,7 +182,6 @@ fun NeteaseHomeSongListScreen(
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsStateWithLifecycle()
     val favoriteSongLookup by rememberLazyFavoriteSongLookup(allPlaylists, context)
-    var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
 
     fun toggleSelect(id: Long) {
@@ -284,7 +283,7 @@ fun NeteaseHomeSongListScreen(
         selectionCount = selectedIds.size.takeIf { selectionMode },
         selectedSongs = { songs.filter { it.id in selectedIds } },
         onExitSelection = ::exitSelection,
-        selectionTools = SelectionTools(onAddToPlaylist = { showExportSheet = true }),
+        selectionTools = SelectionTools(),
         onLocatePlaying = null,
         normalActions = {
             HapticIconButton(enabled = canRefresh, onClick = { refreshToken += 1 }) {
@@ -386,17 +385,14 @@ fun NeteaseHomeSongListScreen(
         }
     )
 
-    NeteaseHomeSongExportSheets(
-        showSelected = showExportSheet,
-        showAll = showExportAllSheet,
-        songs = songs,
-        selectedIds = selectedIds,
-        playlists = allPlaylists,
-        repo = repo,
-        snackbarHostState = snackbarHostState,
-        scope = scope,
-        onExitSelection = ::exitSelection,
-        onDismissSelected = { showExportSheet = false },
-        onDismissAll = { showExportAllSheet = false }
-    )
+    if (showExportAllSheet) {
+        NeteaseHomeSongExportSheet(
+            songs = songs,
+            playlists = allPlaylists,
+            repo = repo,
+            snackbarHostState = snackbarHostState,
+            scope = scope,
+            onDismiss = { showExportAllSheet = false }
+        )
+    }
 }

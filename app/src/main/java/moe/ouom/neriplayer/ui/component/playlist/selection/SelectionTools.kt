@@ -36,8 +36,11 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlayl
 /** 除了放进播放队列，这一页还能对选中的歌做什么 */
 @Immutable
 internal class SelectionTools(
-    /** 页面自己的选歌单面板，不传时用通用的 */
-    val onAddToPlaylist: (() -> Unit)? = null,
+    /**
+     * 页面自己的选歌单面板，不传时用通用的。收到的是点下去那一刻选中的歌，
+     * 面板开着时列表可能刷新，要一直用这一份
+     */
+    val onAddToPlaylist: ((List<SongItem>) -> Unit)? = null,
     /** 收到的歌里没有本地文件。不传时直接下载并打开下载进度 */
     val onDownload: ((List<SongItem>) -> Unit)? = null,
     /** 这一页全是本地文件时为 false。否则选中的歌里有能下载的才显示下载 */
@@ -67,8 +70,15 @@ internal class SelectionToolSheets {
 
     /** [scope] 要活得比面板久，选好歌单面板就关了，写入和提示还没做完 */
     @Composable
-    fun Show(scope: CoroutineScope, onFavorite: (List<SongItem>) -> Unit, onDone: () -> Unit) {
-        choosingPlaylist?.let { SelectionPlaylistSheet(it, scope, onDismiss = { choosingPlaylist = null }, onDone) }
+    fun Show(
+        scope: CoroutineScope,
+        onPickFavorites: (List<SongItem>) -> Unit,
+        onFavorite: (List<SongItem>) -> Unit,
+        onDone: () -> Unit
+    ) {
+        choosingPlaylist?.let { songs ->
+            SelectionPlaylistSheet(songs, scope, onDismiss = { choosingPlaylist = null }, onDone, onFavorite = { onPickFavorites(songs) })
+        }
         confirmingFavorite?.let { songs ->
             LocalSongSyncConfirmDialog(
                 actionLabel = stringResource(CoreCommonR.string.favorite_add),
@@ -87,8 +97,14 @@ internal class SelectionToolSheets {
     }
 }
 
+/**
+ * 把 [songs] 加进一个歌单。选中的是我喜欢的音乐时交给 [onFavorite]，与点托盘上的爱心一样，
+ * 该提醒不能同步的会提醒，撤销时也只拿掉新收藏的
+ */
 @Composable
-private fun SelectionPlaylistSheet(songs: List<SongItem>, scope: CoroutineScope, onDismiss: () -> Unit, onDone: () -> Unit) {
+internal fun SelectionPlaylistSheet(
+    songs: List<SongItem>, scope: CoroutineScope, onDismiss: () -> Unit, onDone: () -> Unit, onFavorite: () -> Unit
+) {
     val context = LocalContext.current
     val repository = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val playlists by repository.playlists.collectAsStateWithLifecycle()
@@ -103,8 +119,12 @@ private fun SelectionPlaylistSheet(songs: List<SongItem>, scope: CoroutineScope,
             onDone()
         },
         onExportToPlaylist = { playlist ->
-            scope.launchExportToLocalPlaylist("addSelectionToPlaylist", context, null, repository, playlist, songs)
-            onDone()
+            if (FavoritesPlaylist.isSystemPlaylist(playlist, context)) {
+                onFavorite()
+            } else {
+                scope.launchExportToLocalPlaylist("addSelectionToPlaylist", context, null, repository, playlist, songs)
+                onDone()
+            }
         }
     )
 }

@@ -217,7 +217,6 @@ fun YouTubeMusicPlaylistDetailScreen(
     val downloadTaskSummary by GlobalDownloadManager.downloadTaskSummary.collectAsState()
     val hasDownloadManagerEntry = downloadTaskSummary.hasDownloadManagerEntry
 
-    var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsState()
@@ -340,7 +339,6 @@ fun YouTubeMusicPlaylistDetailScreen(
     SelectionTrayScaffold(
         selectionMode, { visibleTracks.filter { it.stableKey() in selectedKeys } }, ::exitSelection,
         SelectionTools(
-            onAddToPlaylist = { showExportSheet = true },
             onDownload = { showDownloadManager = true; GlobalDownloadManager.startBatchDownload(context, it) }
         ),
         snackbarHost = {
@@ -745,43 +743,6 @@ fun YouTubeMusicPlaylistDetailScreen(
             }
         }
         
-        if (showExportSheet) {
-            PlaylistExportSheet(
-                title = stringResource(CoreCommonR.string.playlist_export_to_local),
-                playlists = allPlaylists.filterNot {
-                    LocalFilesPlaylist.isSystemPlaylist(it, context)
-                },
-                selectedCount = selectedKeys.size,
-                onDismissRequest = { showExportSheet = false },
-                onCreateAndExport = { name ->
-                    val songs = visibleTracks
-                        .filter { selectedKeys.contains(it.stableKey()) }
-                    scope.launchExportToNewLocalPlaylist(
-                        operation = "createPlaylistFromYouTubeMusic",
-                        context = context,
-                        snackbarHostState = snackbarHostState,
-                        repository = repo,
-                        name = name,
-                        songs = songs
-                    )
-                    exitSelection()
-                },
-                onExportToPlaylist = { playlist ->
-                    val songs = visibleTracks
-                        .filter { selectedKeys.contains(it.stableKey()) }
-                    scope.launchExportToLocalPlaylist(
-                        operation = "exportSongsFromYouTubeMusic",
-                        context = context,
-                        snackbarHostState = snackbarHostState,
-                        repository = repo,
-                        target = playlist,
-                        songs = songs
-                    )
-                    exitSelection()
-                }
-            )
-        }
-
         if (showExportAllSheet) {
             PlaylistExportSheet(
                 title = stringResource(CoreCommonR.string.playlist_export_to_local),

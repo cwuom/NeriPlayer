@@ -64,6 +64,24 @@ class SelectionFavoritesTest {
     }
 
     @Test
+    fun `two batches of the same size can both be taken back`() {
+        favoritesAre()
+        val batches = listOf(songs.take(1), songs.drop(1).take(1))
+        runBlocking {
+            batches.forEach { `when`(repository.addSongsToPlaylistWithResult(FAVORITES, it)).thenReturn(LocalPlaylistSongAddResult(it)) }
+            batches.forEach { favoriteSongs(application, repository, it) }
+        }
+
+        repeat(2) {
+            notice(application.resources.getQuantityString(R.plurals.selection_favorite_done, 1, 1))
+            composeRule.onNodeWithText(application.getString(CoreCommonR.string.playlist_batch_export_undo)).performClick()
+            composeRule.waitForIdle()
+        }
+
+        runBlocking { batches.forEach { verify(repository).removeSongsFromPlaylistByIdentity(FAVORITES, it) } }
+    }
+
+    @Test
     fun `songs that are all favorites already are told so`() {
         favoritesAre(songs[0], songs[1])
         runBlocking { `when`(repository.addSongsToPlaylistWithResult(FAVORITES, emptyList())).thenReturn(LocalPlaylistSongAddResult(emptyList())) }

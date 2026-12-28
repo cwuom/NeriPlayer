@@ -268,7 +268,8 @@ object AppFeedback {
         val text = message.trim().takeIf { it.isNotEmpty() } ?: return
         val toastContext = context ?: applicationContext ?: return
         val isForeground = startedActivityCount.value > 0
-        if (shouldSkipGlobalDuplicate(text)) {
+        // 带撤销的提示各管各的那一次操作，文字一样也不能丢
+        if (onActionPerformed == null && shouldSkipGlobalDuplicate(text)) {
             return
         }
         when (

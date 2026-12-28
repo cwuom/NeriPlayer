@@ -198,7 +198,7 @@ internal class DownloadManagerSelectionState {
             selectedSongKeys = selectedSongKeys
         )
         if (songsPendingDelete.isNotEmpty()) {
-            deleteEntireLibraryPending = fullLibrarySelectionRequested
+            deleteEntireLibraryPending = fullLibrarySelectionRequested && isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)
             showMultiDeleteDialog = true
         }
     }
@@ -258,6 +258,10 @@ internal class DownloadManagerSelectionState {
         if (sanitizedState.selectedSongKeys != selectedSongKeys) {
             selectedSongKeys = sanitizedState.selectedSongKeys
         }
+        // 全选以后又下载好了新歌，那首没有勾上，不能再按清空整个下载库来删
+        if (!isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)) fullLibrarySelectionRequested = false
+        val pending = songsPendingDelete.mapTo(HashSet(), DownloadedSong::deletionIdentity)
+        if (downloadedSongs.any { it.deletionIdentity() !in pending }) deleteEntireLibraryPending = false
     }
 }
 

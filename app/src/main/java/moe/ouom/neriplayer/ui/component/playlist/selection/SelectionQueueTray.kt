@@ -43,6 +43,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.isSpecified
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.util.lerp
@@ -101,9 +103,11 @@ internal fun SelectionQueueTray(
     val labelStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
     val widths = labels.map { rememberWidestLabel(listOf(it), labelStyle) }
     // 下载按钮会随着选中的歌出现和消失，留好它的位置，托盘不跟着换排法
-    val plan = planSelectionTray(available - TrayMargin * 2, widths[0] + widths[1], tools.size, short)
+    val plan = planSelectionTray(available - TrayMargin * 2, widths[0] + widths[1], tools.size, short, LocalDensity.current.fontScale)
     if (size != null) SideEffect { size.value = plan.height }
-    val style = labelStyle.copy(fontSize = labelStyle.fontSize * plan.labelScale)
+    // 字距要跟着字号一起缩，不然长的文字仍然放不下
+    val spacing = labelStyle.letterSpacing.let { if (it.isSpecified) it * plan.labelScale else it }
+    val style = labelStyle.copy(fontSize = labelStyle.fontSize * plan.labelScale, letterSpacing = spacing)
     val look = trayLook()
     val shape = neriRoundedShape(TrayCorner)
     val order = remember { SelectionTickOrder() }
