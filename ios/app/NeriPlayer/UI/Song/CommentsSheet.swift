@@ -393,14 +393,15 @@ private struct CommentRow: View {
                 Button(action: reply) { Image(systemName: "bubble.right").frame(minWidth: 44, minHeight: 44).contentShape(.rect) }.accessibilityLabel("回复")
             }
             Button {
-                let wanted = !isLiked
+                let wanted = !isLiked, reader = app.reader(on: song)
                 // 先变样子，接口失败再退回去
                 marks.marks[comment.id] = wanted
                 marks.sending.insert(comment.id)
                 Task {
                     defer { marks.sending.remove(comment.id) }
                     do { try await app.core.comments.setLiked(song: song, commentId: comment.id, liked: wanted) } catch {
-                        marks.marks[comment.id] = !wanted
+                        // 等的时候换了账号，后一个人点没点过已经重新读过
+                        if reader == app.reader(on: song) { marks.marks[comment.id] = !wanted }
                         app.report(error)
                     }
                 }
