@@ -90,10 +90,8 @@ struct EditLyricsPage: View {
         .task(id: attempt) {
             guard original == nil else { return }
             failure = nil
-            let embedded = await app.local.lyrics(for: song)
             do {
-                var found = try await app.core.lyrics.texts(song: song, embedded: embedded)
-                if found.lyric.isEmpty, let kept = await app.local.downloadedLyrics(for: song) { found = try await app.core.lyrics.texts(song: song, embedded: kept) }
+                let found = try await app.local.withLyrics(of: song) { $0.lyric.isEmpty } load: { try await app.core.lyrics.texts(song: song, embedded: $0) }
                 opened = found
                 texts = [.lyric: found.lyric, .translation: found.translation, .romanization: found.romanization]
             } catch {

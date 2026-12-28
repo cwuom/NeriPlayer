@@ -237,6 +237,30 @@ struct ImportTests {
         #expect(read("hidden.mp3") == "C" && read("hidden.lrc") == "C")
     }
 
+    /// 平台上没有歌词，或者断着网根本问不到，都用下载时写进文件的那份
+    @MainActor
+    @Test func downloadedSongsShowTheirOwnLyricsOffline() async throws {
+        let local = LocalLibrary(core: makeCore(), root: library)
+        let folder = try album("downloads", ["1.mp3": "A", "1.lrc": "[00:01.00]文件里的词"])
+        let song = Song(
+            platform: .netease, id: "1", title: "A", artist: "", album: "", durationMs: 60_000, coverUrl: nil, artists: [], albumId: nil,
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+        )
+        func words(online: String?) async throws -> String {
+            try await local.withLyrics(of: song) { $0.isEmpty } load: { kept in
+                if let kept { return kept.lyric }
+                guard let online else { throw URLError(.notConnectedToInternet) }
+                return online
+            }
+        }
+        await #expect(throws: URLError.self, "没有下载过的照样报错") { try await words(online: nil) }
+        #expect(try await words(online: "") == "")
+        local.downloaded = { _ in folder.appending(path: "1.mp3") }
+        #expect(try await words(online: "平台的词") == "平台的词")
+        #expect(try await words(online: "") == "[00:01.00]文件里的词")
+        #expect(try await words(online: nil) == "[00:01.00]文件里的词")
+    }
+
     /// 扫描之后、动手之前，同一个位置换成了别的歌
     @MainActor
     @Test func filesReplacedAfterTheScanAreNeitherDeletedNorRewritten() async throws {

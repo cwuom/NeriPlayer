@@ -116,6 +116,20 @@ class SongLyricsTest {
         assertEquals("[00:01.00]新词", edits.edit("netease:1")?.lyric)
     }
 
+    /** 编辑器开着的时候换成了 QQ 音乐的词，这边只改译文：词留新来的，也还是 QQ 音乐的，默认提前多少跟着它 */
+    @Test
+    fun lyricsThatArrivedMeanwhileKeepTheirSource() = runTest {
+        lyrics.save(song("1"), LyricTexts("[00:01.00]网易云的词", "", "", LyricSource.NETEASE))
+        val opened = lyrics.texts(song("1"), null)
+        lyrics.save(song("1"), LyricTexts("[00:01.00]QQ 的词", "", "", LyricSource.QQ))
+        val saved = lyrics.save(song("1"), opened.copy(translation = "[00:01.00]译文"), opened)
+        assertEquals(LyricTexts("[00:01.00]QQ 的词", "[00:01.00]译文", "", LyricSource.QQ), saved)
+        assertEquals(LyricSource.QQ, lyrics.load(song("1"), null).source)
+        // 接着再存一次也一样
+        lyrics.save(song("1"), saved.copy(translation = "[00:01.00]改过的译文"), saved)
+        assertEquals(LyricSource.QQ, lyrics.load(song("1"), null).source)
+    }
+
     /** 写回文件的就是编辑器里的这几份，读出来时少了什么，文件里就会少什么 */
     @Test
     fun lyricsInAFileOpenAsTheyAre() = runTest {

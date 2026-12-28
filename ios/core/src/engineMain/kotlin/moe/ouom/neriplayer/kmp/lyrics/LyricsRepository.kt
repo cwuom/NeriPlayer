@@ -153,11 +153,13 @@ internal class LyricsRepository(
         "${song.key}|${wanted.source}|${wanted.prefersWordTimed}|${wanted.usesAmll}|${wanted.usesSubtitles}" +
             if (song.platform == Platform.BILIBILI && wanted.usesSubtitles) "|${wanted.subtitleLanguage}|${wanted.usesAiSubtitles}" else ""
 
+    /** 以前没记来历的、别的设备同步来的，只分得出是不是 QQ 音乐 */
+    fun sourceOf(edit: SongEdit): LyricSource = LyricSource.entries.firstOrNull { it.name == edit.lyricOrigin }
+        ?: if (edit.lyricSource == MusicPlatform.QQ_MUSIC.name) LyricSource.QQ else LyricSource.NETEASE
+
     private fun edited(song: Song, edit: SongEdit?): Lyrics? {
         val text = edit?.lyric ?: return null
-        // 以前没记来历的、别的设备同步来的，只分得出是不是 QQ 音乐
-        val source = LyricSource.entries.firstOrNull { it.name == edit.lyricOrigin }
-            ?: if (edit.lyricSource == MusicPlatform.QQ_MUSIC.name) LyricSource.QQ else LyricSource.NETEASE
+        val source = sourceOf(edit)
         // 用户清空了歌词，就是不想看到它
         if (text.isBlank()) return Lyrics(source = source, isEdited = true)
         val lyrics = LyricsAssembler.fromText(text, song.durationMs, edit.translation, edit.romanization)

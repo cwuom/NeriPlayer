@@ -87,14 +87,16 @@ class SongLyrics internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun save(song: Song, texts: LyricTexts, opened: LyricTexts? = null): LyricTexts {
         val saved = change(song) {
+            // 原文留的是这期间新来的那份，来历也跟着它走，默认提前多少才不会算错
+            val isNewer = texts.lyric == opened?.lyric && it.lyric != null && it.lyric != opened.lyric
             it.copy(
                 lyric = if (texts.lyric == opened?.lyric) it.lyric ?: texts.lyric else texts.lyric,
                 translation = if (texts.translation == opened?.translation) it.translation ?: texts.translation else texts.translation,
                 romanization = if (texts.romanization == opened?.romanization) it.romanization ?: texts.romanization else texts.romanization,
-                lyricOrigin = texts.source?.name ?: it.lyricOrigin
+                lyricOrigin = if (isNewer) it.lyricOrigin else texts.source?.name ?: it.lyricOrigin
             )
         }
-        return texts.copy(lyric = saved.lyric.orEmpty(), translation = saved.translation.orEmpty(), romanization = saved.romanization.orEmpty())
+        return LyricTexts(saved.lyric.orEmpty(), saved.translation.orEmpty(), saved.romanization.orEmpty(), repository.sourceOf(saved))
     }
 
     /** 恢复成平台原本的歌词 */

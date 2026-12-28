@@ -153,6 +153,18 @@ final class LocalLibrary {
         return await LocalScanner.lyrics(at: url)
     }
 
+    /// 先按平时的办法取，平台上没有、或者连不上时，改用下载的文件里带的那份
+    func withLyrics<Found>(of song: Song, isMissing: (Found) -> Bool, load: (LyricTexts?) async throws -> Found) async throws -> Found {
+        do {
+            let found = try await load(await lyrics(for: song))
+            guard isMissing(found), let kept = await downloadedLyrics(for: song) else { return found }
+            return try await load(kept)
+        } catch {
+            guard !error.isCancellation, !Task.isCancelled, let kept = await downloadedLyrics(for: song), !kept.lyric.isEmpty else { throw error }
+            return try await load(kept)
+        }
+    }
+
     /// 从“本地文件”里移走的歌还能在别的歌单里播放。只读歌词时用，改文件仍然要求有登记
     private func hiddenFile(for song: Song) async throws -> URL? {
         guard !song.isRemote, let hidden = try await core.hiddenFile(key: song.key) else { return nil }
