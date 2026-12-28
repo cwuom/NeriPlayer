@@ -45,6 +45,12 @@ internal class PlayerEventChannels {
         if (source == PlaybackCommandSource.LOCAL) shuffleChoice = ShuffleChoice(enabled)
     }
 
+    /** 先记下选择再切换，切换时读到的已经是这一次选的 */
+    inline fun shuffleControl(enabled: Boolean, source: PlaybackCommandSource, action: () -> Unit) {
+        noteShuffleChoice(enabled, source)
+        action()
+    }
+
     suspend fun emitPlayerEvent(event: PlayerEvent) {
         playerEventFlow.emit(event)
     }
