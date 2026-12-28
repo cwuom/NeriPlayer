@@ -220,14 +220,11 @@ class ManagedDownloadStorageMigrationInstrumentedTest {
     }
 
     @Test
-    fun privateMigrationDeletesTemporaryDirectoryAsOneTree() = runBlocking {
+    fun privateMigrationDeletesItsOwnTemporaryFiles() = runBlocking {
         val context = isolatedPrivateContext()
         val fixture = writePrivateFixture(context)
         val temporary = File(defaultRoot(context), ".tmp").apply { mkdirs() }
-        File(temporary, "nested/deep/unfinished.part").apply {
-            parentFile?.mkdirs()
-            writeBytes(ByteArray(32) { 7 })
-        }
+        File(temporary, "Unfinished.mp3.npdl_pending.7").writeBytes(ByteArray(32) { 7 })
         val treeUri = treeUri(ManagedDownloadMigrationTestDocumentProvider.ROOT_ID)
 
         val result = ManagedDownloadStorage.migrateManagedDownloads(
@@ -246,13 +243,15 @@ class ManagedDownloadStorageMigrationInstrumentedTest {
     }
 
     @Test
-    fun safMigrationDeletesTemporaryDirectoryAsOneTree() = runBlocking {
+    fun safMigrationKeepsUnrelatedTemporaryFiles() = runBlocking {
         val sourceRoot = treeRoot(ManagedDownloadMigrationTestDocumentProvider.SOURCE_ROOT_ID)
         val targetRoot = treeRoot(ManagedDownloadMigrationTestDocumentProvider.TARGET_ROOT_ID)
         writeTreeFixture(sourceRoot)
         val temporary = requireNotNull(sourceRoot.createDirectory(".tmp"))
         val nested = requireNotNull(temporary.createDirectory("nested"))
-        writeDocument(nested, "unfinished.part", "application/octet-stream", ByteArray(32) { 9 })
+        val unrelated = ByteArray(32) { 9 }
+        writeDocument(nested, "unfinished.part", "application/octet-stream", unrelated)
+        writeDocument(temporary, "Unfinished.mp3.npdl_pending.7", "application/octet-stream", ByteArray(32) { 7 })
 
         val result = ManagedDownloadStorage.migrateManagedDownloads(
             context = appContext,
@@ -265,7 +264,9 @@ class ManagedDownloadStorageMigrationInstrumentedTest {
         )
 
         assertTrue(result.canSwitchDirectory)
-        assertNull(sourceRoot.findFile(".tmp"))
+        val remaining = requireNotNull(sourceRoot.findFile(".tmp"))
+        assertEquals(listOf("nested"), remaining.listFiles().map { it.name })
+        assertArrayEquals(unrelated, readDocument(requireTreeFile(requireNotNull(remaining.findFile("nested")), "unfinished.part")))
         assertArrayEquals(
             "audio-payload".encodeToByteArray(),
             readDocument(requireTreeFile(targetRoot, "RoundTrip.mp3"))
