@@ -186,6 +186,12 @@ internal class NeteaseTransport(
     }
 }
 
+/** 写入以后用这个：没有业务码就不知道做没做成，不能当成做好了 */
+internal fun JsonObject.requireNeteaseDone(label: String): JsonObject {
+    if (int("code") == null) throw NeriException(ErrorKind.BAD_RESPONSE, "netease $label: no code")
+    return requireNeteaseOk(label)
+}
+
 /** 业务码不是 200 时抛出，避免把风控当成“没有结果” */
 internal fun JsonObject.requireNeteaseOk(label: String): JsonObject {
     val code = int("code") ?: return this

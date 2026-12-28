@@ -215,8 +215,8 @@ enum class AudioQuality {
     companion object {
         fun fromName(name: String?): AudioQuality = entries.firstOrNull { it.name == name } ?: HIGH
 
-        /** 这个平台能选的档位，从低到高 */
-        fun options(platform: Platform): List<AudioQuality> = keys(platform).keys.toList()
+        /** 这个平台能选的档位，从低到高。B 站那种封装的杜比全景声系统播放器解不了，选了也放不出来，不列 */
+        fun options(platform: Platform): List<AudioQuality> = keys(platform).keys.filter { it != DOLBY }
 
         internal fun fromKey(platform: Platform, key: String): AudioQuality? = keys(platform).entries.firstOrNull { it.value == key }?.key
 

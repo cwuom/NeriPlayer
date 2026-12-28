@@ -76,7 +76,8 @@ internal class BiliCollections(private val api: BiliApi) {
                 )
             )
             info = info ?: data["meta"]
-            Page(data.list("archives").mapNotNull { it.toArchive(ref) }, page * ARCHIVE_PAGE < (data["page"].int("total") ?: 0))
+            val rows = data.list("archives")
+            Page(rows.mapNotNull { it.toArchive(ref) }, rows.size, page * ARCHIVE_PAGE < (data["page"].int("total") ?: 0))
         }
         return CollectionDetail(
             ref.copy(
@@ -99,7 +100,8 @@ internal class BiliCollections(private val api: BiliApi) {
                     )
                 )
             ).requireBiliOk("series")["data"]
-            Page(data.list("archives").mapNotNull { it.toArchive(ref) }, page * ARCHIVE_PAGE < (data["page"].int("total") ?: 0))
+            val rows = data.list("archives")
+            Page(rows.mapNotNull { it.toArchive(ref) }, rows.size, page * ARCHIVE_PAGE < (data["page"].int("total") ?: 0))
         }
         return CollectionDetail(ref.copy(coverUrl = ref.coverUrl ?: songs.firstOrNull()?.coverUrl, trackCount = songs.size), songs = songs)
     }
@@ -114,8 +116,9 @@ internal class BiliCollections(private val api: BiliApi) {
                 )
             )
             // 番剧和课程没有可以单独取的音轨
-            val videos = data.list("list").filterNot { it.bool("is_pgc") || it.bool("is_pugv") }
-            Page(videos.mapNotNull { it.toArchive(ref) }, page * WATCH_LATER_PAGE < (data.int("count") ?: 0))
+            val rows = data.list("list")
+            val videos = rows.filterNot { it.bool("is_pgc") || it.bool("is_pugv") }
+            Page(videos.mapNotNull { it.toArchive(ref) }, rows.size, page * WATCH_LATER_PAGE < (data.int("count") ?: 0))
         }
         return CollectionDetail(ref.copy(coverUrl = songs.firstOrNull()?.coverUrl, trackCount = songs.size), songs = songs)
     }
@@ -134,7 +137,8 @@ internal class BiliCollections(private val api: BiliApi) {
         )
     }
 
-    private class Page(val songs: List<Song>, val hasMore: Boolean)
+    /** [rows] 是平台给了几条，取不了音轨的也算 */
+    private class Page(val songs: List<Song>, val rows: Int, val hasMore: Boolean)
 
     /** 连续翻页太快会触发 412 风控，每页之间停一下 */
     private suspend fun pages(isWhole: Boolean = false, load: suspend (Int) -> Page): List<Song> {
@@ -146,7 +150,7 @@ internal class BiliCollections(private val api: BiliApi) {
             if (!page.hasMore) break
             if (isWhole && number == MAX_PAGES) throw incomplete()
             // 整页都是取不了音轨的内容时，后面还可能有
-            if (!isWhole && page.songs.isEmpty()) break
+            if (!isWhole && page.rows == 0) break
         }
         return songs.distinctBy { it.key }
     }

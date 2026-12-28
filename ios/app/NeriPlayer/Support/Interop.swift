@@ -228,7 +228,6 @@ extension AudioQuality {
     func warning(on platform: Platform) -> LocalizedStringResource? {
         switch platform {
         case .netease where fit(platform: platform).ordinal >= AudioQuality.lossless.ordinal: "无损和更高的音质要网易云会员，没有会员时可能放不出来。"
-        case .bilibili where self == .dolby: "只有少数视频有杜比全景声，没有的会自动用别的音质。"
         default: nil
         }
     }

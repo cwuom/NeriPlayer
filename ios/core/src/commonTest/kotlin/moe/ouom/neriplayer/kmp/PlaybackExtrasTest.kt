@@ -8,6 +8,11 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.bilibili.BiliMatcher
 import moe.ouom.neriplayer.kmp.bilibili.SponsorBlock
+import moe.ouom.neriplayer.kmp.net.ErrorKind
+import moe.ouom.neriplayer.kmp.net.HttpRequest
+import moe.ouom.neriplayer.kmp.net.HttpResponse
+import moe.ouom.neriplayer.kmp.net.HttpTransport
+import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.sound.SoundStudio
 
 class PlaybackExtrasTest {
@@ -35,7 +40,7 @@ class PlaybackExtrasTest {
                     {"type":"video","bvid":"BV1bbbbbbbbb","title":"周杰伦《晴天》无损","author":"音乐","duration":"4:01"}]}}"""
                 "wbi/view" in request.url -> """{"code":0,"data":{"title":"周杰伦《晴天》无损","owner":{"name":"音乐"},"pages":[
                     {"cid":5,"part":"花絮","duration":20},{"cid":6,"part":"晴天","duration":241}]}}"""
-                "nav" in request.url -> """{"code":0,"data":{"wbi_img":{"img_url":"https://i0.hdslb.com/${"a".repeat(32)}.png","sub_url":"https://i0.hdslb.com/${"b".repeat(32)}.png"}}}"""
+                "nav" in request.url -> NAV
                 else -> """{"code":0,"data":{"b_3":"x","b_4":"y"}}"""
             }
         }
@@ -46,6 +51,38 @@ class PlaybackExtrasTest {
         matcher.find(wanted)
         assertEquals(asked, http.requests.size)
         assertNull(matcher.find(song("2", durationMs = 100_000).copy(title = "完全没有关系", artist = "别人")))
+    }
+
+    /** 整个视频的标题里列着好几首歌，每一 P 的时长又差不多，要按这一 P 自己的名字挑 */
+    @Test
+    fun theRightPartOfACollectionIsChosen() = runTest {
+        val wanted = song("1", durationMs = 240_000).copy(title = "晴天", artist = "周杰伦")
+        val matcher = BiliMatcher(BiliApi(FakeHttp { request ->
+            when {
+                "search/type" in request.url -> """{"code":0,"data":{"result":[
+                    {"type":"video","bvid":"BV1bbbbbbbbb","title":"周杰伦 晴天 七里香","author":"音乐","duration":"8:01"}]}}"""
+                "wbi/view" in request.url -> """{"code":0,"data":{"title":"周杰伦 晴天 七里香","owner":{"name":"音乐"},"pages":[
+                    {"cid":5,"part":"七里香","duration":241},{"cid":6,"part":"晴天","duration":239}]}}"""
+                "nav" in request.url -> NAV
+                else -> """{"code":0,"data":{"b_3":"x","b_4":"y"}}"""
+            }
+        }))
+        assertEquals(6L, matcher.find(wanted)?.partId)
+    }
+
+    /** 连不上时一次就够了，不能每个关键词都等到超时 */
+    @Test
+    fun anUnreachablePlatformIsAskedOnce() = runTest {
+        var searches = 0
+        val matcher = BiliMatcher(BiliApi(object : HttpTransport {
+            override suspend fun execute(request: HttpRequest): HttpResponse {
+                if ("search/type" !in request.url) return HttpResponse(200, emptyMap(), emptyMap(), NAV.encodeToByteArray())
+                searches++
+                throw NeriException(ErrorKind.TIMEOUT, "slow")
+            }
+        }))
+        assertNull(matcher.find(song("1", durationMs = 240_000).copy(title = "晴天", artist = "周杰伦")))
+        assertEquals(1, searches)
     }
 
     @Test
@@ -62,5 +99,9 @@ class PlaybackExtrasTest {
         assertEquals(listOf("AirPods Pro", "Out (v2)"), found.map { it.name })
         assertEquals("Rtings/in-ear/AirPods%20Pro/AirPods%20Pro%20ParametricEQ.txt", found[0].path)
         assertEquals("oratory1990", found[1].source)
+    }
+
+    private companion object {
+        val NAV = """{"code":0,"data":{"wbi_img":{"img_url":"https://i0.hdslb.com/${"a".repeat(32)}.png","sub_url":"https://i0.hdslb.com/${"b".repeat(32)}.png"}}}"""
     }
 }

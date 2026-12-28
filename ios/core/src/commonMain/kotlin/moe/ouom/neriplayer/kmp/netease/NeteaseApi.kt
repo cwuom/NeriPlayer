@@ -306,7 +306,7 @@ internal class NeteaseApi(private val transport: NeteaseTransport) {
             put("trackId", songId)
             put("like", liked)
             put("time", "3")
-        }.requireNeteaseOk("like")
+        }.requireNeteaseDone("like")
     }
 
     private companion object {

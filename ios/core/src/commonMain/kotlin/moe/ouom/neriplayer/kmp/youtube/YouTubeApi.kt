@@ -9,6 +9,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonObjectBuilder
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
@@ -116,15 +117,23 @@ internal class YouTubeApi(private val http: HttpTransport) {
         path("contents", "tabbedSearchResultsRenderer").list("tabs").firstOrNull()
             .path("tabRenderer", "content", "sectionListRenderer").list("contents")
 
-    private fun JsonElement?.titleRun(): JsonElement? =
-        list("flexColumns").firstOrNull().path("musicResponsiveListItemFlexColumnRenderer", "text").list("runs").firstOrNull()
+    private fun JsonElement?.titleRun(): JsonElement? = list("flexColumns").firstOrNull().runs().firstOrNull()
+
+    /** 标题有时不分段，整个写在 simpleText 里 */
+    private fun JsonElement?.runs(): List<JsonElement> = path("musicResponsiveListItemFlexColumnRenderer", "text").let { text ->
+        text.list("runs").ifEmpty { listOfNotNull(text.string("simpleText")?.let { JsonObject(mapOf("text" to JsonPrimitive(it))) }) }
+    }
+
+    /** 下一页有时不是新的一节，而是接在原来那一节后面的几行 */
+    private fun JsonObject.appendedRows(): List<JsonElement> = listOf("onResponseReceivedActions", "onResponseReceivedCommands")
+        .flatMap { list(it) }.flatMap { it["appendContinuationItemsAction"].list("continuationItems") }
 
     private suspend fun searchMusic(keyword: String, filter: String, cursor: String?): SearchPage {
         val root = request(keyword, filter, cursor)
         val sections = root.sections()
         val shelf = root.path("continuationContents", "musicShelfContinuation")
             ?: sections.firstNotNullOfOrNull { it["musicShelfRenderer"] }
-        val rows = shelf.list("contents")
+        val rows = shelf.list("contents").ifEmpty { root.appendedRows() }
         val next = shelf.list("continuations").firstOrNull().path("nextContinuationData").string("continuation")
             ?: rows.lastOrNull().path("continuationItemRenderer", "continuationEndpoint", "continuationCommand").string("token")
         return SearchPage(
@@ -135,9 +144,7 @@ internal class YouTubeApi(private val http: HttpTransport) {
     }
 
     private fun JsonElement?.toSong(): Song? {
-        val columns = list("flexColumns").map {
-            it.path("musicResponsiveListItemFlexColumnRenderer", "text").list("runs")
-        }
+        val columns = list("flexColumns").map { it.runs() }
         val titleRun = columns.firstOrNull()?.firstOrNull()
         val videoId = this["playlistItemData"].string("videoId")
             ?: titleRun.path("navigationEndpoint", "watchEndpoint").string("videoId")

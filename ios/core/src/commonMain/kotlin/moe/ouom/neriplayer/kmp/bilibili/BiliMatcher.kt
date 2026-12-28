@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
 
 /** 给放不了的网易云歌曲在哔哩哔哩找一个替代，关键词、打分和门槛都与安卓一致 */
@@ -15,6 +16,14 @@ internal class BiliMatcher(private val bili: BiliApi) {
 
     suspend fun find(song: Song): Song? {
         found[song.key]?.let { return it }
+        return try {
+            lookFor(song)
+        } catch (_: Unreachable) {
+            null
+        }
+    }
+
+    private suspend fun lookFor(song: Song): Song? {
         val seen = HashSet<String>()
         for (query in queries(song)) {
             for (candidate in search(song, "$query 无损")) {
@@ -38,17 +47,23 @@ internal class BiliMatcher(private val bili: BiliApi) {
     private suspend fun bestPart(song: Song, candidate: Song): Song? {
         val base = score(song, candidate.title, candidate.artist, candidate.durationMs)
         val video = quietly { bili.video(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, candidate.id, candidate.title)) } ?: return null
+        // 整个视频的标题对每一 P 都一样，分数相同时看这一 P 自己叫什么，不然总是选中第一个
         return video.songs.map { it to base + score(song, "${it.title} ${video.ref.title}", it.artist, it.durationMs) }
-            .maxByOrNull { it.second }?.takeIf { it.second >= MIN_SCORE }?.first
+            .maxWithOrNull(compareBy({ it.second }, { score(song, it.first.title, it.first.artist, it.first.durationMs) }))
+            ?.takeIf { it.second >= MIN_SCORE }?.first
     }
 
     private suspend fun <T> quietly(block: suspend () -> T): T? = try {
         block()
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: NeriException) {
+    } catch (error: NeriException) {
+        // 连不上时换个词再搜也一样，每次都要等到超时，歌会一直放不出来
+        if (error.kind == ErrorKind.OFFLINE || error.kind == ErrorKind.TIMEOUT) throw Unreachable()
         null
     }
+
+    private class Unreachable : Exception()
 
     companion object {
         private const val MAX_CANDIDATES = 6

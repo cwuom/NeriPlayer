@@ -36,7 +36,19 @@ internal class NeteasePage<T>(val items: List<T>, val rows: Int, val hasMore: Bo
 
 /** 登录后才有的内容：收藏的专辑、关注的歌手、云盘，以及私人漫游和雷达歌单 */
 internal class NeteaseLibrary(private val transport: NeteaseTransport) {
-    suspend fun savedAlbums(userId: Long): List<CollectionRef> = savedAlbums(userId, 0, 1000).items
+    suspend fun savedAlbums(userId: Long): List<CollectionRef> = all { savedAlbums(userId, it, 1000) }
+
+    /** 从头读到最后一页。平台一直说还有下一页时也会停下 */
+    private suspend fun all(load: suspend (offset: Int) -> NeteasePage<CollectionRef>): List<CollectionRef> {
+        val items = ArrayList<CollectionRef>()
+        var offset = 0
+        do {
+            val page = load(offset)
+            items += page.items
+            offset += page.rows
+        } while (page.hasMore && page.rows > 0 && offset < MAX_LISTED)
+        return items.distinctBy { it.key }
+    }
 
     /** 接口不说还有没有下一页，读到空的一页为止 */
     suspend fun savedAlbums(userId: Long, offset: Int, limit: Int): NeteasePage<CollectionRef> {
@@ -56,7 +68,7 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         return NeteasePage(albums, rows.size, hasMore = rows.isNotEmpty())
     }
 
-    suspend fun followedArtists(): List<CollectionRef> = followedArtists(0, 100).items
+    suspend fun followedArtists(): List<CollectionRef> = all { followedArtists(it, 100) }
 
     suspend fun followedArtists(offset: Int, limit: Int): NeteasePage<CollectionRef> {
         val root = transport.weapi("/artist/sublist") {
@@ -116,7 +128,9 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
             put("limit", CLOUD_PAGE)
         }.requireNeteaseOk("cloud drive")
         val rows = root.list("data")
-        return NeteasePage(rows.mapNotNull { it.toCloudSong() }, rows.size, root.bool("hasMore"))
+        // 有时不说还有没有下一页，只给总数
+        val hasMore = if (root["hasMore"] != null) root.bool("hasMore") else offset + rows.size < (root.int("count") ?: 0)
+        return NeteasePage(rows.mapNotNull { it.toCloudSong() }, rows.size, hasMore)
     }
 
     /** 没匹配到曲库的上传文件，歌曲信息是空的，只能用上传时读到的标签 */
@@ -128,7 +142,8 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
             song.copy(
                 id = id,
                 artist = song.artist.ifBlank { string("artist").orEmpty() },
-                album = song.album.ifBlank { string("album").orEmpty() }
+                album = song.album.ifBlank { string("album").orEmpty() },
+                durationMs = song.durationMs.takeIf { it > 0 } ?: this["simpleSong"].long("dt") ?: long("duration") ?: 0L
             )
         }
     }
@@ -205,7 +220,7 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
     suspend fun addTracks(playlistId: String, ids: List<Long>, pinned: Any? = null): NeteaseAnswer = answer { changeTracks("add", playlistId, ids, pinned) }
 
     suspend fun removeTracks(playlistId: String, ids: List<Long>, pinned: Any?) {
-        changeTracks("del", playlistId, ids, pinned).requireNeteaseOk("remove songs")
+        changeTracks("del", playlistId, ids, pinned).requireNeteaseDone("remove songs")
     }
 
     private suspend fun changeTracks(change: String, playlistId: String, ids: List<Long>, pinned: Any?): JsonObject =
@@ -265,5 +280,6 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         private val RADARS = listOf("5320167908", "5362359247", "5300458264", "5327906368", "5341776086")
         private const val CLOUD_PAGE = 200
         private const val MAX_CLOUD_SONGS = 20_000
+        private const val MAX_LISTED = 10_000
     }
 }
