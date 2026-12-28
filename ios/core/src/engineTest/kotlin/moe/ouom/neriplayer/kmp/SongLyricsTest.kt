@@ -130,6 +130,17 @@ class SongLyricsTest {
         assertEquals(LyricSource.QQ, lyrics.load(song("1"), null).source)
     }
 
+    /** 新换上的那份没有音译，旧词的音译不能又配到它上面 */
+    @Test
+    fun lyricsThatArrivedMeanwhileDoNotGetTheOldRomanization() = runTest {
+        lyrics.save(song("1"), LyricTexts("[00:01.00]旧词", "[00:01.00]旧译文", "jiu ci"))
+        val opened = lyrics.texts(song("1"), null)
+        lyrics.use(song("1"), LyricMatch(LyricSource.QQ, "9", "歌", "人", "", 1000, null, "[00:01.00]新词", null, Lyrics()))
+        val saved = lyrics.save(song("1"), opened.copy(translation = "[00:01.00]译文"), opened)
+        assertEquals(LyricTexts("[00:01.00]新词", "[00:01.00]译文", "", LyricSource.QQ), saved)
+        assertEquals(null, lyrics.load(song("1"), null).lines.single().romanized)
+    }
+
     /** 写回文件的就是编辑器里的这几份，读出来时少了什么，文件里就会少什么 */
     @Test
     fun lyricsInAFileOpenAsTheyAre() = runTest {
