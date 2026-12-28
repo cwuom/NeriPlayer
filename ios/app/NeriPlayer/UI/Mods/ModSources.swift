@@ -258,7 +258,10 @@ struct ModFrontPage: View {
     private func load() async {
         guard source.canExplore, loaded != key else { return }
         // 只是重新取一遍时先留着原来的
-        if loaded.map({ $0.hasPrefix("\(source.accountKey)-") && $0.hasSuffix("-\(topic ?? "")") }) != true { sections = .loading }
+        if loaded.map({ $0.hasPrefix("\(source.accountKey)-") && $0.hasSuffix("-\(topic ?? "")") }) != true {
+            // 列表已经收起来了，切回原来那一类也要重新取
+            (loaded, next, sections) = (nil, nil, .loading)
+        }
         do {
             let page = try await app.mods.core.sources.explore(sourceId: source.id, topic: topic, cursor: nil)
             guard !Task.isCancelled else { return }
@@ -277,8 +280,8 @@ struct ModFrontPage: View {
         app.perform {
             defer { isLoadingMore = false }
             let page = try await app.mods.core.sources.explore(sourceId: source.id, topic: topic, cursor: cursor)
-            // 等的时候可能已经换了分类
-            guard asked == key, let list = sections.value else { return }
+            // 等的时候可能已经换了分类，或者又从头取了一遍
+            guard asked == key, next == cursor, let list = sections.value else { return }
             next = page.next
             withAnimation(Motion.gentle) { sections = .ready(list + page.sections) }
         }

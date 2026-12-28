@@ -7,6 +7,8 @@ struct ModPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var fields: [ModField] = []
+    /// 填了还没存的文字。离开输入框才会存，点按钮时要先替它存好
+    @State private var drafts: [String: String] = [:]
     @State private var isAdding = false
     @State private var signsIn = false
     @State private var confirmsRemoval = false
@@ -108,17 +110,28 @@ struct ModPage: View {
         Section("模组设置") {
             ForEach(fields, id: \.key) { field in
                 ModFieldRow(field: field) { text in
+                    drafts[field.key] = nil
                     save { try await app.mods.core.setText(id: id, key: field.key, value: text) }
                 } onSwitch: { isOn in
                     save { try await app.mods.core.setSwitch(id: id, key: field.key, isOn: isOn) }
                 } onNumber: { number in
                     save { try await app.mods.core.setNumber(id: id, key: field.key, value: number) }
-                } onPress: {
-                    app.mods.core.press(id: id, key: field.key)
-                }
+                } onDraft: { text in
+                    drafts[field.key] = text
+                } onPress: { press(field) }
                 // 没在运行时设置照样能改，打开以后生效；按钮点了却没有人处理
                 .disabled(field.kind == .button && !mod.isRunning)
             }
+        }
+    }
+
+    private func press(_ field: ModField) {
+        let unsaved = drafts
+        drafts = [:]
+        app.perform {
+            for (key, text) in unsaved { try await app.mods.core.setText(id: id, key: key, value: text) }
+            if !unsaved.isEmpty { await loadFields() }
+            app.mods.core.press(id: id, key: field.key)
         }
     }
 
@@ -281,7 +294,8 @@ struct ModLogPage: View {
                 Button("复制", systemImage: "doc.on.doc") {
                     copyText(lines.map { "\(Date(timeIntervalSince1970: Double($0.timeMs) / 1000).ISO8601Format()) \($0.message)" }.joined(separator: "\n"), app: app)
                 }
-                Button("清空", systemImage: "trash") { app.mods.core.clearLogs(id: id) }
+                .disabled(lines.isEmpty)
+                Button("清空", systemImage: "trash") { app.mods.core.clearLogs(id: id) }.disabled(lines.isEmpty)
             }
         }
         .toolbar(lines.isEmpty ? .hidden : .automatic, for: .bottomBar)

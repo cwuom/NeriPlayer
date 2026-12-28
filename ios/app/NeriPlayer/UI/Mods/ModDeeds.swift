@@ -157,6 +157,7 @@ struct ModSavedRows: View {
             do {
                 let page = try await page(1)
                 loaded = key
+                next = page.hasMore ? 2 : nil
                 withAnimation(Motion.gentle) { state = .ready(page.collections) }
             } catch {
                 guard !error.isCancellation, !Task.isCancelled else { return }
@@ -166,19 +167,17 @@ struct ModSavedRows: View {
     }
 
     private func page(_ number: Int32) async throws -> SearchPage {
-        let page = try await app.mods.core.sources.saved(sourceId: source.id, isArtists: showsArtists, page: number)
-        next = page.hasMore ? number + 1 : nil
-        return page
+        try await app.mods.core.sources.saved(sourceId: source.id, isArtists: showsArtists, page: number)
     }
 
     private func more(_ number: Int32) {
         isLoadingMore = true
-        let asked = key
         app.perform {
             defer { isLoadingMore = false }
             let page = try await page(number)
-            // 等的时候可能已经刷新过
-            guard asked == key, let list = state.value else { return }
+            // 等的时候可能已经刷新过，现在要接的不是这一页了
+            guard next == number, let list = state.value else { return }
+            next = page.hasMore ? number + 1 : nil
             let known = Set(list.map(\.key)), fresh = page.collections.filter { !known.contains($0.key) }
             // 有的接口一直说还有下一页，却再也给不出新的
             if fresh.isEmpty { next = nil }

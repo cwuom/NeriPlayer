@@ -160,7 +160,8 @@ extension ModInfo {
 extension ModInfo {
     /// 它带来的功能在 iOS 上一样也没接好，打开也不会有任何变化
     var isIdleHere: Bool {
-        let gifts = rights.filter { ModRightText(rawValue: $0.id)?.isCapability == true }
+        let shown: Set<ModRightText> = [.volume, .page, .bar, .home, .gesture, .toast, .dialog, .sound, .vibrate, .server, .historyModify, .playerControl]
+        let gifts = rights.filter { ModRightText(rawValue: $0.id).map { $0.isCapability || shown.contains($0) } == true }
         return !gifts.isEmpty && gifts.allSatisfy(\.isUnsupported)
     }
 }
@@ -216,6 +217,8 @@ struct ModFieldRow: View {
     let onText: (String) -> Void
     let onSwitch: (Bool) -> Void
     let onNumber: (Double) -> Void
+    /// 正在填、还没有离开输入框的内容
+    var onDraft: (String) -> Void = { _ in }
     var onPress: () -> Void = {}
     @State private var text = ""
     @State private var number = 0.0
@@ -260,15 +263,11 @@ struct ModFieldRow: View {
                     .foregroundStyle(isLive ? .primary : .secondary)
                     .focused($isFocused)
                     .submitLabel(.done)
-                    .onChange(of: text) { if isLive { onText(text) } }
+                    .onChange(of: text) { if isLive { onText(text) } else if isFocused { onDraft(text) } }
                     .onChange(of: isFocused) { if !isFocused, !isLive, text != field.text { onText(text) } }
             }
         default:
-            Button {
-                // 文本框离开时才保存，按钮要用到刚填的内容，先让它存好
-                isFocused = false
-                onPress()
-            } label: { label }
+            Button(action: onPress) { label }
         }
     }
 

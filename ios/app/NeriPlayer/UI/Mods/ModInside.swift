@@ -202,7 +202,9 @@ private struct ModTouches: ViewModifier {
                 .onLongPressGesture(minimumDuration: 0.45, maximumDistance: 12) { if let press = part.longPress { session.act(press: press) } } onPressingChanged: { isPressed = $0 }
                 .accessibilityElement(children: holdsButtons ? .contain : .combine)
                 .accessibilityAddTraits(.isButton)
-                .accessibilityAction { if let press = part.press { session.act(press: press) } }
+                // 只能长按的，读屏里双击就是长按；两种都有时长按放在操作里
+                .accessibilityAction { if let press = part.press ?? part.longPress { session.act(press: press) } }
+                .accessibilityActions { if part.press != nil, let press = part.longPress { Button("长按") { session.act(press: press) } } }
                 .modifier(ModNamed(title: part.title))
         } else {
             content.modifier(ModNamed(title: part.title))
@@ -244,7 +246,7 @@ struct ModPhotoView: View {
     var fill: Axis.Set = []
 
     var body: some View {
-        let style = part.box, blur = style.softness, isSized = style.width != nil || style.height != nil || style.ratio != nil || fill.contains(.vertical)
+        let style = part.box, blur = style.softness, isSized = style.height != nil || style.ratio != nil || fill.contains(.vertical)
         let picture = VStack(spacing: 8) {
             Color.clear
                 .modifier(ModRatio(ratio: isSized ? nil : max(0.2, part.ratio)))
@@ -257,11 +259,16 @@ struct ModPhotoView: View {
         }
         .modifier(ModBoxLook(style: style, fill: fill, isBlurred: true))
         if let press = part.press {
-            Button { session.act(press: press) } label: { picture.contentShape(.rect) }.buttonStyle(.pressable(0.97)).accessibilityLabel(Text(verbatim: part.caption))
+            Button { session.act(press: press) } label: { picture.contentShape(.rect) }.buttonStyle(.pressable(0.97)).accessibilityLabel(part.spoken)
         } else {
             picture.accessibilityLabel(Text(verbatim: part.caption)).accessibilityHidden(part.caption.isEmpty)
         }
     }
+}
+
+extension ModPart.Picture {
+    /// 能点的图没有写说明时也要念得出来是什么
+    var spoken: Text { caption.isEmpty ? Text("图片") : Text(verbatim: caption) }
 }
 
 /// 没有描边的图，铺满给它的地方

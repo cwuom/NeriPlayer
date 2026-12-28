@@ -19,10 +19,17 @@ struct ModCodePage: View {
     let mod: ModInfo
     @Environment(AppModel.self) private var app
     @State private var contents: ModContents?
+    @State private var failure: ErrorKind?
+    @State private var attempt = 0
 
     var body: some View {
         Group {
-            if let contents {
+            if let failure, contents == nil {
+                FailureView(kind: failure) {
+                    self.failure = nil
+                    attempt += 1
+                }
+            } else if let contents {
                 if contents.isPackage { ModFilesPage(contents: contents) } else if let entry = contents.folders.first?.files.first { ModFilePage(entry: entry, contents: contents, title: "源码") }
             } else {
                 ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -31,8 +38,11 @@ struct ModCodePage: View {
         .toolbar {
             if let contents { ToolbarItem(placement: .primaryAction) { share(contents) } }
         }
-        .task(id: mod.version + mod.name) {
-            do { contents = try await app.mods.core.files(id: mod.id) } catch { app.report(error) }
+        .task(id: "\(mod.version)\(mod.name) \(attempt)") {
+            do { contents = try await app.mods.core.files(id: mod.id) } catch {
+                guard !error.isCancellation, !Task.isCancelled else { return }
+                if contents == nil { failure = error.kind } else { app.report(error) }
+            }
         }
     }
 

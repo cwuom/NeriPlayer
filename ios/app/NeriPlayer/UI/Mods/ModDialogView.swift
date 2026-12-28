@@ -281,17 +281,17 @@ private struct ModDialogButtons: View {
         let question = state.question, second = question.answers.dropFirst().first
         Group {
             if !question.needsButton {
-                cancel
+                cancel.lineLimit(2)
             } else if let second {
                 VStack(spacing: 10) {
-                    main
-                    HStack(spacing: 12) {
+                    main.lineLimit(2)
+                    ModButtonPair {
                         cancel
                         Button { question.press(index: 1) } label: { label(Text(verbatim: second.title)) }.buttonStyle(.bordered).tint(second.isDangerous ? .red : app.accentColor).disabled(!state.isComplete)
                     }
                 }
             } else {
-                HStack(spacing: 12) {
+                ModButtonPair {
                     cancel
                     main
                 }
@@ -313,7 +313,59 @@ private struct ModDialogButtons: View {
             .disabled(!state.isComplete)
     }
 
-    private func label(_ text: Text) -> some View { text.lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity).padding(.vertical, 6) }
+    private func label(_ text: Text) -> some View { text.minimumScaleFactor(0.7).multilineTextAlignment(.center).frame(maxWidth: .infinity).padding(.vertical, 6) }
+}
+
+/// 取消在左边，另一个在右边，两个一样宽。名字长或者字大、缩小了也放不下时改成上下排
+private struct ModButtonPair<Content: View>: View {
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            ModEvenRow(gap: 12) { content }.lineLimit(1)
+            // 上下排时取消在最下面
+            ModStackUp(gap: 10) { content }.lineLimit(2)
+        }
+    }
+}
+
+/// 一样宽的一排。说自己最少要多宽时，按字缩到七成多来算
+nonisolated struct ModEvenRow: Layout {
+    let gap: CGFloat
+
+    private func side(_ width: CGFloat, _ count: Int) -> CGFloat { max(0, (width - gap * CGFloat(count - 1)) / CGFloat(max(1, count))) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let widest = subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0
+        let width = proposal.width ?? widest * 0.76 * CGFloat(subviews.count) + gap * CGFloat(max(0, subviews.count - 1))
+        return CGSize(width: width, height: subviews.map { $0.sizeThatFits(.init(width: side(width, subviews.count), height: nil)).height }.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let side = side(bounds.width, subviews.count)
+        for (index, child) in subviews.enumerated() {
+            child.place(at: CGPoint(x: bounds.minX + CGFloat(index) * (side + gap), y: bounds.midY), anchor: .leading, proposal: .init(width: side, height: nil))
+        }
+    }
+}
+
+/// 从下往上排，第一个在最底下
+nonisolated private struct ModStackUp: Layout {
+    let gap: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        let sizes = subviews.map { $0.sizeThatFits(.init(width: proposal.width, height: nil)) }
+        return CGSize(width: proposal.width ?? sizes.map(\.width).max() ?? 0, height: sizes.map(\.height).reduce(0, +) + gap * CGFloat(max(0, sizes.count - 1)))
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        var bottom = bounds.maxY
+        for child in subviews {
+            let given = ProposedViewSize(width: bounds.width, height: nil)
+            child.place(at: CGPoint(x: bounds.minX, y: bottom), anchor: .bottomLeading, proposal: given)
+            bottom -= child.sizeThatFits(given).height + gap
+        }
+    }
 }
 
 /// 从底部升起的样子。标题和按钮固定，中间滚动
@@ -321,11 +373,16 @@ struct ModDialogSheet: View {
     @State private var state: ModDialogState
     @State private var heights = (top: CGFloat(90), middle: CGFloat(200), bottom: CGFloat(80))
     @State private var width: CGFloat = 340
+    /// 面板现在有多高，键盘挡住的不算
+    @State private var room: CGFloat = 0
 
     init(question: ModQuestion) { _state = State(initialValue: ModDialogState(question)) }
 
     var body: some View {
+        // 横屏又弹着键盘时，标题跟着内容一起滚，给要选的那几行让地方
+        let isTight = room > 0 && room - heights.top - heights.bottom < min(110, heights.middle - 12)
         ScrollView {
+            if isTight, state.query.trimmed.isEmpty { title.padding(.horizontal, 20).padding(.bottom, 14) }
             ModDialogRows(state: state, width: width, showsPicture: state.question.picture?.isWide == true)
                 .onGeometryChange(for: CGSize.self) { $0.size } action: { heights.middle = $0.height; width = $0.width }
                 .padding(.horizontal, 20)
@@ -334,12 +391,12 @@ struct ModDialogSheet: View {
         .scrollDismissesKeyboard(.interactively)
         .safeAreaInset(edge: .top, spacing: 0) {
             VStack(spacing: 14) {
-                title
+                if !isTight { title }
                 if state.question.isSearchable { FilterField(text: $state.query) }
             }
             .padding(.horizontal, 20).padding(.top, 26).padding(.bottom, 14)
             .background(Color.dialogSurface)
-            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights.top = $0 }
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { if !isTight { heights.top = $0 } }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             ModDialogButtons(state: state).padding(.horizontal, 20).padding(.top, 14).padding(.bottom, 10)
@@ -353,6 +410,7 @@ struct ModDialogSheet: View {
                 }
                 .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { heights.bottom = $0 }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room = $0 }
         .frame(maxWidth: 620)
         .presentationDetents([.height(min(heights.top + heights.middle + heights.bottom + 8, 680)), .large])
         .presentationDragIndicator(.visible)
@@ -381,6 +439,9 @@ struct ModDialogSheet: View {
 struct ModDialogCard: View {
     @State private var state: ModDialogState
     @State private var middle: CGFloat = 60
+    @State private var head: CGFloat = 60
+    /// 按钮和搜索框，一直在外面
+    @State private var foot: CGFloat = 60
     let room: CGSize
 
     init(question: ModQuestion, room: CGSize) {
@@ -391,31 +452,46 @@ struct ModDialogCard: View {
     var body: some View {
         let question = state.question, width = min(380, room.width - 48), inner = width - 40, isPlain = state.isPlain
         let top = isPlain ? question.picture : nil, isCentered = isPlain && (top != nil || question.badge != nil)
+        let hasRows = !isPlain || !question.message.isEmpty, body = hasRows ? middle : 0
+        // 除掉按钮和四周，标题和内容一共能用多高
+        let space = max(80, room.height - foot - 40 - 14 - 24)
+        // 横屏、弹着键盘或者字很大时，标题和图片跟着内容一起滚，不然内容没有地方放，整块还会伸到屏幕外面
+        let sinks = head + (hasRows ? min(body, 120) + 14 : 0) > space
         VStack(spacing: 14) {
-            VStack(alignment: isCentered ? .center : .leading, spacing: 6) {
-                if let top {
-                    ModDialogPicture(picture: top, width: inner).padding(.bottom, 8)
-                } else if question.picture == nil, let badge = question.badge {
-                    ModBadgeTile(badge: badge, owner: question.owner, isDangerous: question.answers.first?.isDangerous == true).padding(.bottom, 6)
-                }
-                Text(verbatim: question.title).font(.headline).multilineTextAlignment(isCentered ? .center : .leading).fixedSize(horizontal: false, vertical: true)
-                ModByline(modName: question.modName, owner: question.owner, shown: question.picture == nil ? question.badge : nil)
-            }
-            .frame(maxWidth: .infinity, alignment: isCentered ? .center : .leading)
+            if !sinks { header(top, inner: inner, isCentered: isCentered) }
             if question.isSearchable { FilterField(text: $state.query) }
-            if !isPlain || !question.message.isEmpty {
+            if hasRows || sinks {
                 ScrollView {
-                    ModDialogRows(state: state, width: inner, showsPicture: top == nil, isCentered: isCentered)
-                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { middle = $0 }
+                    if sinks { header(top, inner: inner, isCentered: isCentered).padding(.bottom, hasRows ? 14 : 0) }
+                    if hasRows {
+                        ModDialogRows(state: state, width: inner, showsPicture: top == nil, isCentered: isCentered)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { middle = $0 }
+                    }
                 }
                 .scrollBounceBehavior(.basedOnSize)
                 .scrollDismissesKeyboard(.interactively)
-                .frame(maxHeight: min(middle, max(120, room.height * 0.72 - 190)))
+                .frame(maxHeight: sinks ? min(head + 14 + body, space) : min(body, max(120, min(room.height * 0.72 - 190, space - head - 14))))
             }
             ModDialogButtons(state: state).padding(.top, 4)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { foot = $0 + (question.isSearchable ? 50 : 0) }
         }
         .padding(20)
         .modifier(ModCardSurface(width: width))
+    }
+
+    private func header(_ picture: NeriCore.ModPicture?, inner: CGFloat, isCentered: Bool) -> some View {
+        let question = state.question
+        return VStack(alignment: isCentered ? .center : .leading, spacing: 6) {
+            if let picture {
+                ModDialogPicture(picture: picture, width: inner).padding(.bottom, 8)
+            } else if question.picture == nil, let badge = question.badge {
+                ModBadgeTile(badge: badge, owner: question.owner, isDangerous: question.answers.first?.isDangerous == true).padding(.bottom, 6)
+            }
+            Text(verbatim: question.title).font(.headline).multilineTextAlignment(isCentered ? .center : .leading).fixedSize(horizontal: false, vertical: true)
+            ModByline(modName: question.modName, owner: question.owner, shown: question.picture == nil ? question.badge : nil)
+        }
+        .frame(maxWidth: .infinity, alignment: isCentered ? .center : .leading)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { head = $0 }
     }
 }
 
