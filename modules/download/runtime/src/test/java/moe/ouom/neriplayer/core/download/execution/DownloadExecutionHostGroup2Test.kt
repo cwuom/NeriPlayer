@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.execution
 
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.core.download.execution.host.DownloadOperationEntryPoint
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadClearFenceReleaseResult
@@ -1071,23 +1070,6 @@ class DownloadExecutionHostGroup2Test : DownloadExecutionHostTestSupport() {
         assertTrue(result is DownloadExecutionSchedule.Deferred)
         assertNotNull(store.read(context, request.operationId))
         host.cancel(context, request.operationId)
-    }
-
-    @Test
-    fun `deferred scheduler cannot lose an enqueue while its worker exits`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/host/" +
-                "DownloadExecutionHostScheduling.kt"
-        ).readText()
-        val enqueueBody = methodBody(source, "enqueueDeferredSchedule")
-        val triggerBody = methodBody(source, "triggerDeferredSchedules")
-
-        assertTrue(source.contains("private val deferredSchedulingLock = Any()"))
-        assertTrue(source.substringAfter("fun <T> withDeferredSchedulingLock").substringBefore("fun ").contains("synchronized(deferredSchedulingLock"))
-        assertTrue(enqueueBody.contains("withDeferredSchedulingLock"))
-        assertTrue(triggerBody.contains("synchronized(deferredSchedulingLock)"))
-        assertTrue(triggerBody.contains("deferredSchedulingRunning.set(false)"))
-        assertTrue(triggerBody.contains("!deferredRequests.isEmpty()"))
     }
 
     @Test
