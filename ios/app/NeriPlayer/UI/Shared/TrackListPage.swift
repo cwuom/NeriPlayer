@@ -513,7 +513,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         } else {
             ForEach(shown) { row($0) }.onMove(perform: move)
         }
-        if shown.isEmpty, !words.isEmpty, more == nil { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden) }
+        if shown.isEmpty, !words.isEmpty, more == nil { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden).listRowBackground(Color.clear) }
     }
 
     private func row(_ line: Listing.Line) -> some View {
