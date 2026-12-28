@@ -49,6 +49,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
+import org.junit.Assert.assertNull
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -79,6 +81,8 @@ class AudioDownloadExternalScannedPlaybackTest {
     private lateinit var audio: File
     private lateinit var metadata: File
     private val previousRefreshJob = GlobalDownloadManager.catalogRefresh.refreshJob
+    private val previousSnapshots = ManagedDownloadStorage.snapshotJobsForTest()
+    private val restoreCatalog = GlobalDownloadManager.downloadedSongCatalog.captureIndexStateForTest()
     private val completedReferences = AudioDownloadReferenceRegistry(30_000L, 16)
     private val coordinator = AudioDownloadPlaybackCoordinator(
         completedReferences,
@@ -174,9 +178,17 @@ class AudioDownloadExternalScannedPlaybackTest {
 
     @After
     fun tearDown() = runBlocking {
-        GlobalDownloadManager.catalogRefresh.refreshJob?.takeUnless { it === previousRefreshJob }?.cancelAndJoin()
+        val refresh = GlobalDownloadManager.catalogRefresh
+        refresh.refreshJob?.takeUnless { it === previousRefreshJob }?.let { job ->
+            job.cancelAndJoin()
+            synchronized(GlobalDownloadManager) {
+                if (refresh.refreshJob === job) refresh.clearRefreshJob()
+            }
+        }
         ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectoryUri)
         ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
+        (ManagedDownloadStorage.snapshotJobsForTest() - previousSnapshots).forEach { it.cancelAndJoin() }
+        restoreCatalog()
         LocalMediaHostAccess.replaceForTest(previousMediaAccess)
         LocalMediaSupport.clearLyricsLookupCache()
     }
@@ -596,6 +608,86 @@ class AudioDownloadExternalScannedPlaybackTest {
     }
 
     @Test
+    fun `a committed document stays playable during a provider outage`() = runBlocking {
+        val song = scannedSong(explicit = false)
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(externalRoot.toString())
+        rememberCurrentBridge(song, audioUri)
+        externalAudioFailure = IllegalStateException("provider unavailable")
+
+        assertEquals(audioUri.toString(), coordinator.getLocalPlaybackUri(context, song))
+    }
+
+    @Test
+    fun `the committed raw reference takes priority over a different song bridge`() = runBlocking {
+        val song = scannedSong(explicit = false)
+        configureSelectedRootWithBridge(song)
+        completedReferences.rememberCompletedAudioReference("previous queue identity", storedAudio(audioUri))
+
+        val result = coordinator.resolvePermittedLocalPlayback(context, song, audioUri.toString())
+
+        assertEquals(LocalPlaybackReferenceResolution.Playable(audioUri.toString()), result)
+    }
+
+    @Test
+    fun `playing a committed document schedules a background catalog refresh`() = runBlocking {
+        val song = scannedSong(explicit = false)
+        rememberCurrentBridge(song)
+        val refresh = GlobalDownloadManager.catalogRefresh
+
+        // 在扫描结束清空任务前检查刷新状态
+        synchronized(GlobalDownloadManager) {
+            assertNull(refresh.refreshJob)
+            assertEquals(currentAudioUri.toString(), coordinator.getLocalPlaybackUri(context, song))
+            val scheduled = checkNotNull(refresh.refreshJob)
+            assertTrue(scheduled.isActive)
+            assertEquals(false, refresh.activeForceRefresh)
+            scheduled.cancel()
+        }
+    }
+
+    @Test
+    fun `playback withholds a committed document until the directory reopens`() = runBlocking {
+        val song = scannedSong(explicit = false)
+        rememberCurrentBridge(song)
+        val lease = ManagedDownloadDirectoryMutationFence.closeAndDrain()
+        try {
+            assertNull(coordinator.getLocalPlaybackUri(context, song))
+            assertUnknown(coordinator.resolvePermittedLocalPlayback(context, song, song.mediaUri))
+        } finally {
+            lease.close()
+        }
+
+        assertEquals(currentAudioUri.toString(), coordinator.getLocalPlaybackUri(context, song))
+    }
+
+    @Test
+    fun `a pending document cannot borrow completion from an unreadable published copy`() = runBlocking {
+        val song = scannedSong(explicit = false)
+        indexExternalAudio(listOf(storedAudio(audioUri), storedAudio(pendingAudioUri)))
+        externalAudioFailure = IllegalStateException("published copy unavailable")
+
+        val result = coordinator.resolvePermittedLocalPlayback(context, song, pendingAudioUri.toString())
+
+        assertEquals(
+            LocalPlaybackReferenceResolution.TemporarilyUnavailable(ManagedDownloadReferenceLookup.Result.Present),
+            result
+        )
+    }
+
+    @Test
+    fun `an indexed document with revoked access stays temporarily unavailable before catalog publication`() = runBlocking {
+        val song = scannedSong(explicit = false)
+        indexExternalAudio(listOf(storedAudio(audioUri)))
+        externalReadGranted = false
+
+        val result = coordinator.resolveIndexedLocalPlaybackReference(context, song)
+
+        assertTrue(result is LocalPlaybackReferenceResolution.TemporarilyUnavailable)
+        assertTrue((result as LocalPlaybackReferenceResolution.TemporarilyUnavailable).evidence is
+            ManagedDownloadReferenceLookup.Result.PermissionLost)
+    }
+
+    @Test
     fun `managed current root reference still waits behind the directory mutation fence`() = runBlocking {
         val scanned = scannedSong(explicit = false)
         val currentReference = currentAudioUri.toString()
@@ -836,17 +928,29 @@ class AudioDownloadExternalScannedPlaybackTest {
     }
 
     private fun rememberCurrentBridge(song: SongItem, uri: Uri = currentAudioUri) {
-        val reference = uri.toString()
-        completedReferences.rememberCompletedAudioReference(
-            song,
-            StoredEntry(
-                name = DocumentsContract.getDocumentId(uri).substringAfterLast('/'),
-                reference = reference,
-                mediaUri = reference,
-                localFilePath = null,
-                sizeBytes = audio.length(),
-                lastModifiedMs = 1_000L
-            )
+        completedReferences.rememberCompletedAudioReference(song, storedAudio(uri))
+    }
+
+    private fun storedAudio(uri: Uri) = StoredEntry(
+        name = DocumentsContract.getDocumentId(uri).substringAfterLast('/'),
+        reference = uri.toString(),
+        mediaUri = uri.toString(),
+        localFilePath = null,
+        sizeBytes = audio.length(),
+        lastModifiedMs = 1_000L
+    )
+
+    private fun indexExternalAudio(entries: List<StoredEntry>) {
+        ManagedDownloadStorage.settingsForTest().updateDirectoryUri(externalRoot.toString())
+        val snapshot = ManagedDownloadSnapshotIndex.compose(
+            audioEntries = entries,
+            metadataEntries = emptyList(),
+            metadataByAudioName = emptyMap(),
+            coverEntries = emptyList(),
+            lyricEntries = emptyList()
+        )
+        ManagedDownloadStorage.snapshotCacheStoreForTest().putSnapshot(
+            context, ManagedDownloadStorage.currentSnapshotCacheKey(context), snapshot
         )
     }
 

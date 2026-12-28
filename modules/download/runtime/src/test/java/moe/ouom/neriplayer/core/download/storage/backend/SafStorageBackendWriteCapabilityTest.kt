@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.data.model.download.storage.StorageReference
 import moe.ouom.neriplayer.data.model.download.storage.StorageRenameResult
 import moe.ouom.neriplayer.data.model.download.storage.StorageTarget
 import moe.ouom.neriplayer.data.model.download.storage.StorageWriteResult
-
 import android.content.ContentResolver
 import android.content.Context
 import android.database.Cursor
@@ -18,7 +17,9 @@ import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.mockito.ArgumentMatchers.any
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.Mockito.`when`
@@ -27,6 +28,9 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 
 class SafStorageBackendWriteCapabilityTest {
+    @get:Rule
+    val temporary = TemporaryFolder()
+
     @Test
     fun `provider without rename can create a new target directly`() {
         assertEquals(
@@ -86,10 +90,25 @@ class SafStorageBackendWriteCapabilityTest {
         assertEquals("audio", write.finalContent)
     }
 
+    @Test
+    fun `direct create reports failure when the copied temporary document survives deletion`() {
+        val write = writeThroughDirectCreate(
+            targetName = "song.mp3",
+            requestedMimeType = "audio/mpeg",
+            expectedCreateMimeType = "application/octet-stream",
+            keepTemporaryAfterDelete = true
+        )
+
+        assertEquals("audio", write.finalContent)
+        assertTrue(write.temporaryDeleteAttempted)
+        assertTrue("result=${write.result}", write.result is StorageWriteResult.ProviderFailure)
+    }
+
     private fun writeThroughDirectCreate(
         targetName: String,
         requestedMimeType: String,
-        expectedCreateMimeType: String
+        expectedCreateMimeType: String,
+        keepTemporaryAfterDelete: Boolean = false
     ): DirectCreateWrite = runBlocking {
         val parentUri = mock(Uri::class.java)
         val temporaryUri = mock(Uri::class.java)
@@ -108,6 +127,7 @@ class SafStorageBackendWriteCapabilityTest {
         val resolver = mock(ContentResolver::class.java)
         val context = mock(Context::class.java)
         `when`(context.contentResolver).thenReturn(resolver)
+        `when`(context.filesDir).thenReturn(temporary.root)
 
         val parentCursor = documentCursor(
             documentId = "root",
@@ -138,6 +158,7 @@ class SafStorageBackendWriteCapabilityTest {
         `when`(emptyChildrenCursor.moveToNext()).thenReturn(false)
         val temporaryBytes = ByteArrayOutputStream()
         val finalBytes = ByteArrayOutputStream()
+        var temporaryDeleteAttempted = false
         var temporaryDeleted = false
         doAnswer { invocation ->
             when (invocation.getArgument<Uri>(0)) {
@@ -168,7 +189,8 @@ class SafStorageBackendWriteCapabilityTest {
             documentsContract.`when`<Boolean> {
                 DocumentsContract.deleteDocument(resolver, temporaryUri)
             }.thenAnswer {
-                temporaryDeleted = true
+                temporaryDeleteAttempted = true
+                temporaryDeleted = !keepTemporaryAfterDelete
                 true
             }
             documentsContract.`when`<Boolean> {
@@ -197,7 +219,7 @@ class SafStorageBackendWriteCapabilityTest {
                 output.write("audio".toByteArray())
             }
 
-            DirectCreateWrite(result, finalBytes.toString(), temporaryName)
+            DirectCreateWrite(result, finalBytes.toString(), temporaryName, temporaryDeleteAttempted)
             }
         }
     }
@@ -205,7 +227,8 @@ class SafStorageBackendWriteCapabilityTest {
     private data class DirectCreateWrite(
         val result: StorageWriteResult,
         val finalContent: String,
-        val temporaryName: String
+        val temporaryName: String,
+        val temporaryDeleteAttempted: Boolean
     )
 
     @Test

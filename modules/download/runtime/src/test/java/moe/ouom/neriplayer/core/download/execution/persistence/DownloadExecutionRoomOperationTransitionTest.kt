@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.execution.persistence.CancellationBoundary
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -18,7 +19,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DownloadExecutionRoomOperationTransitionTest {
-    private val fixture = DownloadExecutionRoomFixture()
+    private val payloadReads = AtomicInteger()
+    private val fixture = DownloadExecutionRoomFixture(payloadReads)
     private val context get() = fixture.context
     private val database get() = fixture.database
     private val store = DownloadExecutionRoomStore
@@ -26,6 +28,31 @@ class DownloadExecutionRoomOperationTransitionTest {
     @After
     fun tearDown() {
         fixture.close()
+    }
+
+    @Test
+    fun `a late automatic host write preserves the user takeover of a running download`() = runTest {
+        for (wifiOnly in listOf(true, false)) {
+            val song = testSong(if (wifiOnly) 11L else 12L)
+            val original = request(song, attemptId = 7L, userInitiated = false).copy(wifiOnly = wifiOnly)
+            fixture.upsert(original, "RUNNING")
+            val stale = requireNotNull(fixture.read(original.operationId))
+            assertEquals(wifiOnly, stale.wifiOnly)
+            val promoted = requireNotNull(
+                store.promoteUserInitiatedOperation(context, stale.operationId, song.stableKey(), database)
+            )
+            assertTrue(promoted.userInitiated)
+            assertFalse(promoted.wifiOnly)
+
+            fixture.upsert(stale, "RUNNING")
+
+            val current = requireNotNull(fixture.read(stale.operationId))
+            assertEquals(stale.operationId, current.operationId)
+            assertEquals(stale.attemptId, current.attemptId)
+            assertEquals("RUNNING", fixture.state(current.operationId))
+            assertTrue(current.userInitiated)
+            assertFalse(current.wifiOnly)
+        }
     }
 
     @Test
@@ -151,6 +178,33 @@ class DownloadExecutionRoomOperationTransitionTest {
     }
 
     @Test
+    fun `publication recovery respects user stops on completed and finalized downloads`() = runTest {
+        listOf("COMPLETED", "FINALIZED").forEachIndexed { index, state ->
+            val song = testSong(index + 1L)
+            val id = "stopped-$state"
+            fixture.upsert(request(song, operationId = id), state)
+            fixture.rewrite(id) { it.copy(stopRequestedByUser = true, lastErrorCode = "USER_CANCELLED") }
+
+            assertFalse(store.reopenCorePublicationRecovery(context, id, song.stableKey(), "PENDING", database))
+            val row = fixture.row(id)
+            assertEquals(state, row.state)
+            assertTrue(row.stopRequestedByUser)
+            assertEquals("USER_CANCELLED", row.lastErrorCode)
+        }
+
+        val queued = testSong(4L)
+        fixture.upsert(request(queued), "QUEUED")
+        assertFalse(store.reopenCorePublicationRecovery(context, "op-4", queued.stableKey(), "PENDING", database))
+        assertEquals("QUEUED", fixture.state("op-4"))
+
+        val song = testSong(3L)
+        fixture.upsert(request(song), "FINALIZED")
+        assertTrue(store.reopenCorePublicationRecovery(context, "op-3", song.stableKey(), "PENDING", database))
+        assertEquals("DEGRADED_COMPLETE", fixture.state("op-3"))
+        assertEquals("PENDING", fixture.row("op-3").lastErrorCode)
+    }
+
+    @Test
     fun `missing post core artifacts reopen a fresh transfer for the same attempt`() = runTest {
         val song = testSong(1L)
         fixture.upsert(request(song, attemptId = 4L), "CORE_COMMITTED")
@@ -164,6 +218,36 @@ class DownloadExecutionRoomOperationTransitionTest {
         assertTrue(reopenMissing("op-1", song.stableKey(), 4L))
 
         assertEquals("RUNNING", fixture.state("op-1"))
+    }
+
+    @Test
+    fun `claiming a due retry clears its deadline and keeps the count for the next backoff`() = runTest {
+        val song = testSong(1L)
+        val id = "op-1"
+        fixture.upsert(request(song), "QUEUED", createdAtMs = 100L)
+        assertTrue(store.markScheduleRejectedRetryable(context, id, song.stableKey(), "HOST_FULL", database, nowMs = 1_000L))
+        val waiting = fixture.row(id)
+        assertEquals(1, waiting.retryCount)
+        val due = checkNotNull(waiting.nextRetryAtMs)
+        assertTrue(due > 1_000L)
+        assertFalse(store.tryStart(context, id, database = database, nowMs = due - 1))
+        assertTrue(store.tryStart(context, id, database = database, nowMs = due))
+        val running = fixture.row(id)
+        assertEquals("RUNNING", running.state)
+        assertNull(running.nextRetryAtMs)
+        assertEquals(1, running.retryCount)
+
+        val now = running.updatedAtMs + 1
+        assertEquals(0, fixture.operationDao.transitionToRetryable(
+            operationId = id, expectedStates = listOf("RUNNING"), expectedRetryCount = 1,
+            expectedUpdatedAtMs = waiting.updatedAtMs, retryCount = 2, nextRetryAtMs = now,
+            updatedAtMs = now, errorCode = "HOST_FULL"
+        ))
+        assertEquals(running, fixture.row(id))
+        assertTrue(store.updateState(context, id, "RETRYABLE", "HOST_FULL", database, nowMs = now))
+        val retried = fixture.row(id)
+        assertEquals(2, retried.retryCount)
+        assertEquals(now + 2 * (due - 1_000L), retried.nextRetryAtMs)
     }
 
     @Test
@@ -294,6 +378,23 @@ class DownloadExecutionRoomOperationTransitionTest {
         assertTrue(store.ensureAttemptId(context, "op-2", attempted.stableKey(), 8L, database))
         assertFalse(store.ensureAttemptId(context, "op-2", attempted.stableKey(), 9L, database))
         assertEquals(8L, fixture.read("op-2")!!.attemptId)
+    }
+
+    @Test
+    fun `core commit leaves the batch open without reading the damaged request`() = runTest {
+        val song = testSong(1L)
+        val batch = fixture.createBatch(listOf(song))
+        val id = fixture.enqueueBatchMembers(batch, listOf(song), state = "COMMITTING").single().operationId
+        assertEquals(id, fixture.member(batch, song).operationId)
+        fixture.rewrite(id) { it.copy(sourceHintJson = "not-json") }
+        payloadReads.set(0)
+
+        assertTrue(store.markCoreCommitted(context, id, database))
+
+        assertEquals(0, payloadReads.get())
+        assertEquals("CORE_COMMITTED", fixture.state(id))
+        assertEquals(DownloadBatchMemberTerminal.NONE, fixture.member(batch, song).terminalBits)
+        assertEquals(DownloadBatchState.OPEN, fixture.batchStateBits(batch))
     }
 
     @Test

@@ -16,8 +16,18 @@ import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClear
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
+import moe.ouom.neriplayer.core.download.manager.batch.clear.DownloadTaskClear
+import moe.ouom.neriplayer.core.download.manager.batch.clear.DownloadTaskClearConvergence
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadCatalogPublication
+import moe.ouom.neriplayer.core.download.manager.runtime.DownloadScheduling
+import moe.ouom.neriplayer.core.download.manager.state.DownloadBatchPresentationRegistry
+import moe.ouom.neriplayer.core.download.manager.state.DownloadClearState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadNetworkPolicyState
+import moe.ouom.neriplayer.core.download.manager.state.DownloadProgressCheckpointState
 import moe.ouom.neriplayer.core.download.policy.clear.DOWNLOAD_CLEAR_HARD_DEADLINE_MS
+import moe.ouom.neriplayer.core.download.task.DownloadTaskStore
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchState
 import moe.ouom.neriplayer.data.model.download.execution.DownloadClearPurpose
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -29,6 +39,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
+import org.mockito.stubbing.Answer
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -56,6 +68,39 @@ class GlobalDownloadManagerClearPhaseCharacterizationTest {
     fun tearDown() {
         usedSongKeys.forEach(manager::clearSongCancelled)
         harness.tearDown()
+    }
+
+    @Test
+    fun `global clear keeps its fence until the batch cancellation commits`() = runBlocking {
+        val fixture = harness.fixture
+        val song = testSong(94_100L)
+        val batch = fixture.createBatch(listOf(song))
+        val sql = fixture.database.openHelper.writableDatabase
+        val state = DownloadClearState<DownloadClearSettlement>(this)
+        // 没有传输需要停止，只让批次终态写入失败
+        val clear = DownloadTaskClear(
+            DownloadBatchPresentationRegistry(), mock(DownloadCatalogPublication::class.java),
+            manager.clearCoordinator, manager.clearFence, DownloadClearProgress(state) { context },
+            mock(DownloadClearRecovery::class.java), gate, state,
+            DownloadNetworkPolicyState(), DownloadProgressCheckpointState(),
+            mock(DownloadScheduling::class.java), this, DownloadTaskStore(manager.scope, 1L),
+            mock(DownloadTaskClearConvergence::class.java, Answer { false })
+        )
+        sql.execSQL(
+            "CREATE TRIGGER block_cancel BEFORE UPDATE OF state_bits ON download_batch " +
+                "WHEN NEW.state_bits = ${DownloadBatchState.CANCELLED} " +
+                "BEGIN SELECT RAISE(ABORT, 'disk'); END"
+        )
+        try {
+            clear.requestAllDownloadTaskCancellation(forceConvergence = true).join()
+            assertTrue(fixture.batchStateBits(batch) and DownloadBatchState.CLEARING != 0)
+            assertTrue(PersistentDownloadClearFenceStore.hasPersistedFence(context))
+        } finally {
+            sql.execSQL("DROP TRIGGER block_cancel")
+            clear.requestAllDownloadTaskCancellation(forceConvergence = true).join()
+        }
+        assertEquals(DownloadBatchState.CANCELLED, fixture.batchStateBits(batch))
+        assertFalse(PersistentDownloadClearFenceStore.hasPersistedFence(context))
     }
 
     @Test

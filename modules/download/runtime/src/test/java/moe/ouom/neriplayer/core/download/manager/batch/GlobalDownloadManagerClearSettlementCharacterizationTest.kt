@@ -1,27 +1,57 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.util.Log
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.DownloadClearSettlement
+import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactCoordinator
+import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactState
+import moe.ouom.neriplayer.core.download.execution.clear.DownloadClearOwnership
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
+import moe.ouom.neriplayer.core.download.manager.catalog.delete.DownloadCatalogArtifacts
+import moe.ouom.neriplayer.core.download.manager.commit.TerminalCleanupFixture
+import moe.ouom.neriplayer.core.download.ownership.AudioDownloadOperationRegistry
+import moe.ouom.neriplayer.core.download.ownership.AudioDownloadReferenceOwnership
+import moe.ouom.neriplayer.core.download.resource.DownloadStorageSpaceDeferredException
+import moe.ouom.neriplayer.core.download.resource.DownloadStorageSpaceFailureKind
+import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootResolver
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.core.player.download.DownloadExecutionAttemptState
+import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressPublisher
+import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressStore
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadAttemptFailure
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadCancellation
 import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.RETURNS_SELF
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
 
 /**
  * 锁定 cancelDownloadTasksInBackground 各阶段的现有行为，结构拆分前后结果必须一致
@@ -40,11 +70,210 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
     @Before
     fun setUp() = harness.setUp()
 
+    private fun attemptFailure(cancelled: Boolean): AudioDownloadAttemptFailure {
+        val registry = AudioDownloadOperationRegistry(AudioDownloadReferenceOwnership())
+        val progress = AudioDownloadProgressStore(2)
+        return with(AudioDownloadManager) {
+            val batch = AudioDownloadCancellation(registry, progress, hlsResumeStore)
+            if (cancelled) batch.cancelDownload()
+            AudioDownloadAttemptFailure(
+                batch, mock(AudioDownloadProgressPublisher::class.java), retrySignal,
+                references, httpClient, registry, progress, hlsResumeStore
+            )
+        }
+    }
+
+    @Test
+    fun `a provider out of space error requests cancellation of every download`() = runBlocking {
+        val song = testSong(93_103L)
+        val failure = attemptFailure(cancelled = false)
+        val error = runCatching {
+            failure.handleDownloadAttemptFailure(
+                harness.context, song, null, null, "full-disk", false,
+                DownloadExecutionAttemptState(), IOException("ENOSPC")
+            )
+        }.exceptionOrNull()
+
+        check(error is DownloadStorageSpaceDeferredException)
+        assertEquals(DownloadStorageSpaceFailureKind.PROVIDER_FAILURE, error.failureKind)
+        assertTrue(error.cancelAllDownloads)
+    }
+
+    @Test
+    fun `a cancelled attempt and its song cleanup scan pending files only once`() = runBlocking {
+        val song = testSong(93_101L)
+        val key = song.stableKey()
+        usedSongKeys += key
+        var rootReads = 0
+        val context = object : ContextWrapper(harness.context) {
+            override fun getApplicationContext(): Context = this
+            override fun getExternalFilesDir(type: String?): File? {
+                rootReads++
+                return super.getExternalFilesDir(type)
+            }
+        }
+        val state = DownloadExecutionAttemptState()
+        val failure = attemptFailure(cancelled = true)
+        val cancelled = runCatching {
+            failure.handleDownloadAttemptFailure(
+                context, song, null, null, "cancel-once", false, state, CancellationException()
+            )
+        }.exceptionOrNull()
+        check(cancelled is CancellationException)
+        val firstReads = rootReads
+        assertTrue(firstReads > 0)
+
+        val propagated = runCatching {
+            failure.handleDownloadSongFailure(
+                context, song, key, "cancel-once", null, state, cancelled
+            )
+        }.exceptionOrNull()
+        assertTrue(propagated is CancellationException)
+        assertEquals(firstReads, rootReads)
+    }
+
+    @Test
+    fun `a song cancellation leaves the cancellation marker to its durable clear owner`() = runBlocking {
+        val song = testSong(93_102L)
+        val key = song.stableKey()
+        usedSongKeys += key
+        val fence = PersistentDownloadClearFenceStore
+        val epoch = harness.beginTaskClear()
+        try {
+            assertTrue(fence.activate(harness.context))
+            assertTrue(fence.setOwnership(harness.context, epoch, DownloadClearOwnership(setOf("owned"))))
+            manager.downloadCancellation.markCancelled(key)
+
+            val error = runCatching {
+                AudioDownloadManager.failure.handleDownloadSongFailure(
+                    harness.context, song, key, "owned", null, DownloadExecutionAttemptState(),
+                    CancellationException()
+                )
+            }.exceptionOrNull()
+
+            assertTrue(error is CancellationException)
+            assertTrue(manager.isSongCancelled(key))
+        } finally {
+            fence.clear(harness.context)
+        }
+    }
+
     @After
     fun tearDown() {
         usedSongKeys.forEach(manager::clearSongCancelled)
         manager.invalidateDownloadRequestGenerations(usedSongKeys)
         harness.tearDown()
+    }
+
+    @Test
+    fun `a failed fence write leaves the batch and its members open`() = runBlocking {
+        val song = testSong(93_071L)
+        val batch = harness.fixture.createBatch(listOf(song))
+        val before = harness.fixture.batchStateBits(batch)
+        val failedRetry = mock(DownloadClearFence::class.java) { false }
+        val clear = harness.singleClearRound(retryFence = failedRetry)
+        val preferences = mock(SharedPreferences::class.java)
+        `when`(preferences.edit()).thenReturn(mock(SharedPreferences.Editor::class.java, RETURNS_SELF))
+        harness.fencePreferences = preferences
+        try {
+            clear.requestAllDownloadTaskCancellation(forceConvergence = true).awaitClearRound()
+        } finally {
+            harness.fencePreferences = null
+        }
+
+        assertEquals(before, harness.fixture.batchStateBits(batch))
+        assertEquals(DownloadBatchMemberTerminal.NONE, harness.fixture.member(batch, song).terminalBits)
+        assertFalse(PersistentDownloadClearFenceStore.isTaskClearActive(harness.context))
+    }
+
+    @Test
+    fun `a previous provider cleanup keeps cancelled operations and their fence until the next round`() = runBlocking {
+        val song = testSong(93_072L)
+        usedSongKeys += song.stableKey()
+        val operation = request(song)
+        harness.fixture.upsert(operation, "QUEUED", createdAtMs = 1L)
+        val clear = harness.singleClearRound()
+        val release = CompletableDeferred<Unit>()
+        val previous = coordinator.getOrStart(key = -1L) {
+            release.await()
+            settled()
+        }
+        try {
+            clear.requestAllDownloadTaskCancellation(forceConvergence = true).awaitClearRound()
+
+            assertEquals("CANCELLED", harness.fixture.state(operation.operationId))
+            assertTrue(PersistentDownloadClearFenceStore.hasPersistedFence(harness.context))
+        } finally {
+            release.complete(Unit)
+            withTimeout(10_000L) { previous.operation.await() }
+        }
+
+        clear.requestAllDownloadTaskCancellation(forceConvergence = true).awaitClearRound()
+        assertNull(harness.fixture.state(operation.operationId))
+        assertFalse(PersistentDownloadClearFenceStore.hasPersistedFence(harness.context))
+    }
+    @Test
+    fun `cancelling an artifact release outside a clear propagates without a warning`() = runBlocking {
+        val song = testSong(93_021L)
+        val leases = mock(ManagedDownloadArtifactCoordinator::class.java)
+        val artifacts = DownloadCatalogArtifacts(manager.executionState, leases)
+        val cancellation = CancellationException("release cancelled")
+        `when`(leases.settleLeaseAnyRoot(
+            harness.context, song, "held", ManagedDownloadArtifactState.CANCELLED, "USER_CANCELLED"
+        )).thenThrow(cancellation)
+        assertFalse(PersistentDownloadClearFenceStore.isActive(harness.context))
+        val before = ShadowLog.getLogs().size
+
+        val failure = runCatching {
+            artifacts.releaseDownloadArtifactClaim(harness.context, song, "held")
+        }.exceptionOrNull()
+
+        assertSame(cancellation, failure)
+        assertFalse(ShadowLog.getLogs().drop(before).any { it.type >= Log.WARN && it.throwable === cancellation })
+    }
+    @Test
+    fun `a failed single cancellation wakes the cleanup journal even without a new filename`() = runTest {
+        val cleanup = TerminalCleanupFixture(harness.context, this)
+        val operation = request(testSong(93_081L))
+        harness.fixture.upsert(operation, "CANCELLED")
+        cleanup.record()
+        val root = ManagedDownloadRootResolver.defaultRootDirectory(cleanup.context)
+        assertTrue(root.createNewFile())
+
+        assertFalse(cleanup.artifacts.cleanupCancelledPendingDownloadArtifacts(
+            cleanup.context, operation.song, operation.operationId
+        ))
+        cleanup.awaitCleanup()
+        assertTrue(cleanup.pendingNames().isEmpty())
+
+        assertTrue(root.delete())
+        cleanup.record()
+        assertTrue(cleanup.artifacts.cleanupCancelledPendingDownloadArtifacts(
+            cleanup.context, operation.song, operation.operationId
+        ))
+        cleanup.awaitCleanup()
+        assertEquals(listOf("song.mp3"), cleanup.pendingNames())
+    }
+
+    @Test
+    fun `a failed batch cancellation reports every affected operation and wakes the cleanup journal`() = runTest {
+        val cleanup = TerminalCleanupFixture(harness.context, this)
+        val requests = listOf(93_082L, 93_083L).map { request(testSong(it)) }
+        val generations = requests.flatMap { operation ->
+            harness.fixture.upsert(operation, "CANCEL_REQUESTED")
+            val key = operation.song.stableKey().also(usedSongKeys::add)
+            harness.captureCancellation(key).toList()
+        }.toMap()
+        cleanup.record()
+        assertTrue(ManagedDownloadRootResolver.defaultRootDirectory(cleanup.context).createNewFile())
+
+        val outcome = cleanup.artifacts.cleanupCancelledPendingDownloadArtifacts(
+            cleanup.context, requests, generations
+        )
+        cleanup.awaitCleanup()
+
+        assertEquals(requests.size, outcome.failedCount)
+        assertTrue(cleanup.pendingNames().isEmpty())
     }
 
     @Test

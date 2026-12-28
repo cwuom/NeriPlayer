@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadBatchIden
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
@@ -84,6 +85,37 @@ class BatchMemberStallSettlementTest {
             NeriUserDataDatabase.replaceForTest(previousDatabase)
             fixture.close()
         }
+    }
+
+    @Test
+    fun `an operation alone settles its bound member without losing the attempt`() = runBlocking {
+        val song = testSong(931L)
+        val key = song.stableKey()
+        val songs = listOf(song, testSong(932L))
+        val identity = fixture.createBatch(songs)
+        val request = fixture.enqueueBatchMembers(identity, listOf(song), attemptId = 17L).single()
+        installPresentation(identity, songs)
+        val bound = presentation().copy(
+            memberAttemptIds = presentation().memberAttemptIds + (key to 17L),
+            memberOperationIds = mapOf(key to request.operationId)
+        )
+        manager.batchPresentations.update { mapOf(PRESENTATION_ID to bound) }
+        val jobs = checkNotNull(manager.scope.coroutineContext[Job])
+        val before = jobs.children.toSet()
+        suspend fun complete(operationId: String) {
+            manager.batchPresentation.markBatchDownloadPresentationTerminal(
+                key, null, BatchDownloadTerminalState.COMPLETED, operationId
+            )
+            withTimeout(10_000L) { jobs.children.filterNot { it in before }.toList().forEach { it.join() } }
+        }
+
+        complete("obsolete")
+        assertNull(presentation().terminalStates[key])
+        assertEquals(DownloadBatchMemberTerminal.NONE, fixture.member(identity, song).terminalBits)
+        complete(request.operationId)
+        assertEquals(BatchDownloadTerminalState.COMPLETED, presentation().terminalStates[key])
+        assertEquals(17L, presentation().memberAttemptIds[key])
+        assertEquals(DownloadBatchMemberTerminal.COMPLETED, fixture.member(identity, song).terminalBits)
     }
 
     @Test

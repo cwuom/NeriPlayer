@@ -68,10 +68,14 @@ class PieDocumentsProvider : DocumentsProvider() {
     /** 安卓 10 起改名后不再查旧名字 */
     var renameWorks = false
     var queriesDenied = false
+    var hiddenFromDirectQuery: Uri? = null
 
     /** 应用能否直接看到这张卡，U 盘通常不能 */
     var visible = true
     var beforeRename: () -> Unit = {}
+    var beforeQueryDocument: (String) -> Unit = {}
+    var beforeCreate: () -> Unit = {}
+    var afterListing: () -> Unit = {}
 
     val tree: Uri = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "$VOLUME:Music")
 
@@ -86,7 +90,12 @@ class PieDocumentsProvider : DocumentsProvider() {
     override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(projection ?: emptyArray())
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor =
-        cursor(projection).also { it.add(documentId, fileOf(documentId)) }
+        cursor(projection).also { rows ->
+            beforeQueryDocument(documentId)
+            if (hiddenFromDirectQuery?.let(DocumentsContract::getDocumentId) != documentId) {
+                rows.add(documentId, fileOf(documentId))
+            }
+        }
 
     override fun queryChildDocuments(
         parentDocumentId: String,
@@ -94,6 +103,7 @@ class PieDocumentsProvider : DocumentsProvider() {
         sortOrder: String?
     ): Cursor = cursor(projection).also { rows ->
         fileOf(parentDocumentId).listFiles().orEmpty().forEach { rows.add(idOf(it), it) }
+        afterListing()
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean = try {
@@ -105,6 +115,7 @@ class PieDocumentsProvider : DocumentsProvider() {
     }
 
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
+        beforeCreate()
         val file = uniqueFile(fileOf(parentDocumentId), displayName)
         val created = if (mimeType == Document.MIME_TYPE_DIR) file.mkdir() else file.createNewFile()
         check(created) { "Failed to create $file" }

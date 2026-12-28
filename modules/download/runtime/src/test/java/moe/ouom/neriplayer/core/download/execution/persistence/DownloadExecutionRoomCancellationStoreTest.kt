@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.execution.persistence.OperationIdentity
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -17,7 +18,8 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DownloadExecutionRoomCancellationStoreTest {
-    private val fixture = DownloadExecutionRoomFixture()
+    private val payloadReads = AtomicInteger()
+    private val fixture = DownloadExecutionRoomFixture(payloadReads)
     private val context get() = fixture.context
     private val database get() = fixture.database
     private val store = DownloadExecutionRoomStore
@@ -268,6 +270,23 @@ class DownloadExecutionRoomCancellationStoreTest {
 
         assertTrue(fixture.row("op-1").stopRequestedByUser)
         assertFalse(fixture.row("op-2").stopRequestedByUser)
+    }
+
+    @Test
+    fun `a damaged request can be located for cancellation but cannot be reused`() = runTest {
+        val song = testSong(1L)
+        val key = song.stableKey()
+        fixture.upsert(request(song), "QUEUED")
+        fixture.rewrite("op-1") { it.copy(sourceHintJson = "not-json") }
+        payloadReads.set(0)
+
+        assertEquals("op-1", store.findOperationIdForSong(context, key, database))
+        assertEquals(0, payloadReads.get())
+        assertEquals("QUEUED", fixture.state("op-1"))
+
+        assertNull(store.findReadableOperationIdForSong(context, key, listOf("QUEUED"), database = database))
+        assertTrue(payloadReads.get() > 0)
+        assertEquals("INVALID", fixture.state("op-1"))
     }
 
     @Test

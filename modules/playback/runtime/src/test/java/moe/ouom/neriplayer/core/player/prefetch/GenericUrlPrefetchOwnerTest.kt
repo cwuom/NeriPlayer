@@ -432,6 +432,19 @@ class GenericUrlPrefetchOwnerTest {
     }
 
     @Test
+    fun `a readable prefetched file is discarded when it no longer matches the song`() = runTest {
+        val (owner, port) = fixture()
+        port.localFallbackEnabled = true
+        port.readableLocalUris = setOf(LOCAL_URI)
+        val matches = mutableListOf<SongItem>()
+        port.localFallback = { song -> matches += song; null }
+        cache.put("key-2", SongUrlResult.Success(url = LOCAL_URI, isNeteaseLocalFallback = true), NOW_MS)
+
+        assertNull(owner.consume("key-2", QUEUE[1]))
+        assertEquals(listOf(QUEUE[1]), matches)
+    }
+
+    @Test
     fun `local urls are stored without a media prefetch and other urls are dropped`() = runTest {
         val (owner, port) = fixture()
         port.resolve = { SongUrlResult.Success(url = LOCAL_URI) }

@@ -38,14 +38,19 @@ import org.junit.rules.TemporaryFolder
 internal class FolderScanTestHarness(directory: TemporaryFolder) {
     private val clearHarness = DownloadClearTestHarness(directory)
     private val temporary = directory
+    private val previousDirectory = ManagedDownloadStorage.settingsForTest().configuredDirectoryUri
+    private val previousJobs = ManagedDownloadStorage.snapshotJobsForTest()
     private val manager get() = clearHarness.manager
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val afterListing = AtomicReference<(() -> Unit)?>()
     private val beforeScanEnds = AtomicReference<(() -> Unit)?>()
     private val refresh = DownloadCatalogRefreshState()
+    private var previousGrant = 0
 
     val catalog = DownloadedSongCatalogState()
     val context: Context get() = clearHarness.context
+    val fixture get() = clearHarness.fixture
+
     lateinit var card: PieDocumentsProvider
         private set
 
@@ -54,7 +59,7 @@ internal class FolderScanTestHarness(directory: TemporaryFolder) {
 
     val songNames: List<String> get() = catalog.songs.value.map(DownloadedSong::name)
 
-    private val publication by lazy {
+    val publication by lazy {
         DownloadCatalogPublication(
             scope = scope,
             downloadedSongCatalog = catalog,
@@ -85,6 +90,10 @@ internal class FolderScanTestHarness(directory: TemporaryFolder) {
     fun setUp() {
         clearHarness.setUp()
         card = PieDocumentsProvider.insert(temporary.newFolder("card"))
+        context.contentResolver.persistedUriPermissions.firstOrNull { it.uri == card.tree }?.let {
+            if (it.isReadPermission) previousGrant = previousGrant or Intent.FLAG_GRANT_READ_URI_PERMISSION
+            if (it.isWritePermission) previousGrant = previousGrant or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        }
         context.contentResolver.takePersistableUriPermission(
             card.tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
         )
@@ -93,15 +102,38 @@ internal class FolderScanTestHarness(directory: TemporaryFolder) {
     }
 
     fun tearDown() {
-        runBlocking { scope.coroutineContext.job.cancelAndJoin() }
-        useDefaultFolder()
-        ManagedDownloadStorage.invalidateSnapshotForTest()
-        clearHarness.tearDown()
+        try {
+            runBlocking {
+                scope.coroutineContext.job.cancelAndJoin()
+                ManagedDownloadStorage.updateConfiguredTreeUri(previousDirectory)
+                ManagedDownloadStorage.invalidateSnapshotForTest()
+                (ManagedDownloadStorage.snapshotJobsForTest() - previousJobs).forEach { it.cancelAndJoin() }
+            }
+            card.afterListing = {}
+            card.beforeCreate = {}
+            revokeCardPermission()
+            if (previousGrant != 0) context.contentResolver.takePersistableUriPermission(card.tree, previousGrant)
+            ManagedDownloadStorage.directoryAccessForTest().clearTreeDirectoryCache()
+            ManagedDownloadStorage.invalidateSnapshotForTest()
+        } finally {
+            clearHarness.tearDown()
+        }
     }
+
+    fun beginTaskClear() = clearHarness.beginTaskClear()
 
     fun useDefaultFolder() = ManagedDownloadStorage.updateConfiguredTreeUri(null)
 
     fun useCard() = ManagedDownloadStorage.updateConfiguredTreeUri(card.tree.toString())
+
+    fun revokeCardPermission() {
+        val resolver = context.contentResolver
+        if (resolver.persistedUriPermissions.any { it.uri == card.tree }) {
+            resolver.releasePersistableUriPermission(
+                card.tree, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+            )
+        }
+    }
 
     suspend fun rootKey(): String = ManagedDownloadStorage.currentSnapshotRootKey(context)
 

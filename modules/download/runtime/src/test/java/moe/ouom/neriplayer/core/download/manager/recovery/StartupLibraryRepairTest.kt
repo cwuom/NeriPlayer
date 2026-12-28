@@ -6,34 +6,47 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactState
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.execution.persistence.request
 import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
+import moe.ouom.neriplayer.core.download.manager.commit.DownloadFinalization
+import moe.ouom.neriplayer.core.download.manager.commit.DownloadFinalizedPublication
 import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
 import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
+import moe.ouom.neriplayer.core.download.manager.wiring.buildDownloadExistingAudio
+import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
+import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
+import moe.ouom.neriplayer.core.download.storage.PENDING_METADATA_SUFFIX
 import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
 import moe.ouom.neriplayer.data.local.database.entity.ManagedDownloadArtifactEntity
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
+import moe.ouom.neriplayer.data.model.download.execution.FinalizedDownloadPublicationResult
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -45,6 +58,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -76,6 +90,157 @@ class StartupLibraryRepairTest {
     fun tearDown() {
         ManagedDownloadStorage.invalidateSnapshotForTest()
         harness.tearDown()
+    }
+
+    @Test
+    fun `denied cancellation cleanup stops recovery before scanning the migration source`() = runBlocking {
+        val operation = request(testSong(SONG_ID).copy(sourceStableKey = STABLE_KEY))
+        harness.fixture.upsert(operation, "CANCELLED")
+        storePendingSong(finalized = false, operationId = operation.operationId)
+
+        val summary = recovery.recoverPendingAudioWritesFromRoot(
+            context, directoryMutationLeaseOwned = true, admissionTicket = null
+        )
+
+        assertFalse(summary.initialScanComplete)
+        assertEquals(0, summary.attemptedAudioCount)
+        assertEquals(1, summary.failedAudioCount)
+    }
+
+    @Test
+    fun `unconfirmed source promotion leaves pending audio for migration without finalizing it`() = runBlocking {
+        val operation = request(testSong(SONG_ID).copy(sourceStableKey = STABLE_KEY))
+        harness.fixture.upsert(operation, "COMMITTING")
+        val pending = storePendingSong(finalized = false, operationId = operation.operationId)
+        val finalization = mock(DownloadFinalization::class.java)
+
+        val summary = pendingRecovery(finalization).recoverPendingAudioWritesFromRoot(
+            context, directoryMutationLeaseOwned = true
+        )
+
+        // 日志已补齐，但磁盘元数据仍在提交中，音频还不能提升
+        assertEquals("CORE_COMMITTED", harness.fixture.state(operation.operationId))
+        assertEquals(1, summary.failedAudioCount)
+        assertTrue(pending.isFile)
+        verifyNoInteractions(finalization)
+    }
+
+    @Test
+    fun `finalized pending audio awaiting publication retry skips ordinary finalization`() = runBlocking {
+        val pending = storePendingSong(finalized = true)
+        val finalization = mock(DownloadFinalization::class.java)
+        val publicationAttempts = mutableListOf<String>()
+        val publication = mock(DownloadFinalizedPublication::class.java) { invocation ->
+            publicationAttempts.add(invocation.getArgument<StoredEntry>(2).name)
+            FinalizedDownloadPublicationResult.RECOVERY_REQUIRED
+        }
+
+        val summary = pendingRecovery(finalization, publication).recoverPendingAudioWritesFromRoot(context)
+
+        assertEquals(listOf(pending.name), publicationAttempts)
+        assertEquals(1, summary.failedAudioCount)
+        assertTrue(pending.isFile)
+        verifyNoInteractions(finalization)
+    }
+    @Test
+    fun `pending and published audio keep the scan ticket when handed off for completion`() = runBlocking {
+        val pending = File(libraryRoot(), ".tmp/$AUDIO_NAME.npdl_pending.op-1.pending")
+        pending.parentFile?.mkdirs()
+        pending.writeBytes(ByteArray(64))
+        storeSong(finalized = false)
+        val ticket = requireNotNull(manager.downloadAdmissionGate.openTicketOrNull())
+        val received = mutableListOf<Pair<String, Long?>>()
+        val scan = artifactRecoveryForTest(
+            finalization = mock(DownloadFinalization::class.java) { call ->
+                val audio = call.getArgument<StoredEntry>(5)
+                received.add(audio.name to call.getArgument<Long?>(9))
+                Unit
+            }
+        )
+
+        scan.recoverPendingAudioWritesFromRoot(context, admissionTicket = ticket)
+        scan.recoverUnfinalizedPublishedAudioFromRoot(context, admissionTicket = ticket)
+
+        assertEquals(listOf(pending.name to ticket, AUDIO_NAME to ticket), received)
+    }
+
+    @Test
+    fun `a finished file is published under the lease acquired during recovery`() = runBlocking {
+        storeSong()
+        recordArtifact(ManagedDownloadArtifactState.CORE_COMMITTED)
+        val received = mutableListOf<String?>()
+        val publication = mock(DownloadFinalizedPublication::class.java) { call ->
+            received.add(call.getArgument<String?>(6))
+            FinalizedDownloadPublicationResult.PUBLISHED
+        }
+
+        artifactRecoveryForTest(publication = publication).recoverUnfinalizedPublishedAudioFromRoot(context)
+
+        val artifact = harness.fixture.database.managedDownloadArtifactDao().findAllByStableKey(STABLE_KEY).single()
+        assertEquals(listOf(requireNotNull(artifact.leaseId)), received)
+    }
+
+    @Test
+    fun `cancelling pending audio recovery stops reads before the next batch`() = runTest {
+        val root = libraryRoot()
+        val batchSize = STARTUP_ARTIFACT_RECOVERY_YIELD_BATCH_SIZE
+        repeat(batchSize + 1) {
+            File(root, "track-$it.mp3.npdl_pending.op-$it.pending").writeBytes(ByteArray(64))
+        }
+        val lock = Any()
+        var reads = 0
+        val scan = launch {
+            val scanJob = coroutineContext.job
+            val metadata = mock(DownloadedAudioMetadataStore::class.java) {
+                // 让所有并发读取都在取消信号送达后返回
+                synchronized(lock) {
+                    reads++
+                    if (reads == 1) scanJob.cancel()
+                }
+                null
+            }
+            artifactRecoveryForTest(metadataStore = metadata)
+                .recoverPendingAudioWritesFromRoot(context, admissionTicket = null)
+        }
+        scan.join()
+
+        assertTrue(scan.isCancelled)
+        assertTrue("metadata reads: $reads", reads in 1..batchSize)
+    }
+
+    @Test
+    fun `a large library lets queued work run before reading the next batch`() = runTest {
+        val root = libraryRoot()
+        val count = STARTUP_ARTIFACT_RECOVERY_YIELD_BATCH_SIZE + 1
+        repeat(count) { File(root, "track-$it.mp3").writeBytes(ByteArray(64)) }
+        var reads = 0
+        var readsBeforeQueuedWork = 0
+        val metadata = mock(DownloadedAudioMetadataStore::class.java) {
+            reads++
+            if (reads == 1) launch { readsBeforeQueuedWork = reads }
+            null
+        }
+
+        artifactRecoveryForTest(metadataStore = metadata)
+            .recoverUnfinalizedPublishedAudioFromRoot(context, admissionTicket = null)
+
+        assertEquals(count, reads)
+        assertEquals(STARTUP_ARTIFACT_RECOVERY_YIELD_BATCH_SIZE, readsBeforeQueuedWork)
+    }
+
+    @Test
+    fun `pending and published audio scans propagate cancellation to their caller`() = runTest {
+        suspend fun assertCancelled(scan: suspend () -> Unit) {
+            var failure: Throwable? = null
+            launch {
+                cancel()
+                failure = runCatching { scan() }.exceptionOrNull()
+            }.join()
+            assertTrue(failure is CancellationException)
+        }
+
+        assertCancelled { recovery.recoverPendingAudioWritesFromRoot(context, admissionTicket = null) }
+        assertCancelled { recovery.recoverUnfinalizedPublishedAudioFromRoot(context, admissionTicket = null) }
     }
 
     @Test
@@ -214,7 +379,46 @@ class StartupLibraryRepairTest {
 
     private fun coverFile(): File = File(libraryRoot(), "Covers/Song.jpg")
 
-    private fun storeSong(withCover: Boolean = true, id: Long = SONG_ID, audioName: String = AUDIO_NAME) {
+    private fun pendingRecovery(
+        finalization: DownloadFinalization,
+        publication: DownloadFinalizedPublication = manager.finalizedPublication
+    ) = DownloadArtifactRecovery(
+        admission = manager.admission,
+        catalogPublication = manager.catalogPublication,
+        downloadAdmissionGate = manager.downloadAdmissionGate,
+        downloadRuntime = manager.downloadRuntime,
+        downloadedAudioMetadataStore = manager.downloadedAudioMetadataStore,
+        finalization = finalization,
+        finalizedPublication = publication,
+        managedDownloadArtifactCoordinator = manager.managedDownloadArtifactCoordinator,
+        recoveryLease = manager.recoveryLease,
+        scope = manager.scope,
+        startupRecoveryState = manager.startupRecoveryState,
+        downloadOptimisticCatalogEntry = DownloadOptimisticCatalogEntry(manager.downloadedSongCatalog),
+        downloadExistingAudio = buildDownloadExistingAudio(buildAudioDownloadCollaborators(), manager.catalogPlayback)
+    )
+
+    private fun storePendingSong(finalized: Boolean, operationId: String? = null): File {
+        val root = libraryRoot()
+        val metadata = JSONObject()
+            .put("stableKey", STABLE_KEY)
+            .put("songId", SONG_ID)
+            .put("operationId", operationId)
+            .put("downloadFinalized", finalized)
+            .put("artifactState", if (finalized) "FINALIZED" else "COMMITTING")
+        if (finalized) metadata.put("metadataEmbeddingState", EMBEDDED.name)
+        File(root, "$AUDIO_NAME$PENDING_METADATA_SUFFIX").writeText(metadata.toString())
+        return File(root, "$AUDIO_NAME$PENDING_AUDIO_WRITE_MARKER.recovery.pending").apply {
+            writeBytes(ByteArray(64))
+        }
+    }
+
+    private fun storeSong(
+        withCover: Boolean = true,
+        id: Long = SONG_ID,
+        audioName: String = AUDIO_NAME,
+        finalized: Boolean = true
+    ) {
         val root = libraryRoot()
         val cover = coverFile()
         if (withCover) {
@@ -233,7 +437,7 @@ class StartupLibraryRepairTest {
                 .put("coverPath", cover.absolutePath)
                 .put("channelId", "netease")
                 .put("audioId", id.toString())
-                .put("downloadFinalized", true)
+                .put("downloadFinalized", finalized)
                 .put("metadataEmbeddingState", EMBEDDED.name)
                 .toString()
         )

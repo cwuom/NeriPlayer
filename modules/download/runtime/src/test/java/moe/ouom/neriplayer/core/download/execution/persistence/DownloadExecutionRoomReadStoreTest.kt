@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.download.execution.persistence
 
 import androidx.room.Room
+import androidx.room.withTransaction
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.test.runTest
@@ -27,6 +28,24 @@ class DownloadExecutionRoomReadStoreTest {
     @After
     fun tearDown() {
         fixture.close()
+    }
+
+    @Test
+    fun `clearing members stay queued and cannot be selected or completed from cache`() = runTest {
+        val blocked = testSong(1L)
+        val allowed = testSong(2L)
+        val clearing = fixture.createBatch(listOf(blocked))
+        val open = fixture.createBatch(listOf(allowed))
+        val first = fixture.enqueueBatchMembers(clearing, listOf(blocked)).single()
+        val second = fixture.enqueueBatchMembers(open, listOf(allowed)).single()
+        assertEquals(1, fixture.batchDao.markBatchClearingCAS(clearing.batchId, clearing.generation, 1L, 2_000L))
+
+        val page = reads.listSchedulableForPumpPage(context, null, limit = 10, database = database)
+        assertEquals(listOf(second.operationId), page.requests.map { it.operationId })
+        assertFalse(reads.markAlreadyDownloadedCompleted(context, first.operationId, blocked.stableKey(), database = database))
+        assertEquals("QUEUED", fixture.state(first.operationId))
+        assertEquals(DownloadBatchMemberTerminal.NONE, fixture.member(clearing, blocked).terminalBits)
+        assertTrue(reads.markAlreadyDownloadedCompleted(context, second.operationId, allowed.stableKey(), database = database))
     }
 
     @Test
@@ -176,6 +195,27 @@ class DownloadExecutionRoomReadStoreTest {
     }
 
     @Test
+    fun `a full page of damaged downloads still leads to the next recovery and its retry alarm`() = runTest {
+        for (id in 1L..3L) {
+            fixture.upsert(request(testSong(id)), "RETRYABLE", queueOrder = 7, createdAtMs = 100L)
+        }
+        fixture.rewrite("op-1") { it.copy(retryCount = 1, sourceHintJson = "not-json") }
+        fixture.rewrite("op-2") { it.copy(retryCount = 1) }
+        fixture.rewrite("op-3") { it.copy(retryCount = 1, nextRetryAtMs = 9_000L) }
+
+        val first = reads.listSchedulableForPumpPage(context, null, limit = 1, database = database, nowMs = 1_000L)
+        assertTrue(first.requests.isEmpty())
+        assertEquals("INVALID", fixture.state("op-1"))
+        assertEquals("op-1", first.nextCursor?.operationId)
+        assertEquals(9_000L, first.nextRetryAtMs)
+
+        val next = reads.listSchedulableForPumpPage(context, first.nextCursor, 1, database, nowMs = 1_000L)
+        assertEquals(listOf("op-2"), next.requests.map { it.operationId })
+        assertEquals("op-2", next.nextCursor?.operationId)
+        assertEquals(9_000L, next.nextRetryAtMs)
+    }
+
+    @Test
     fun `pump pages drop malformed rows and give retried work recovery priority`() = runTest {
         fixture.upsert(request(testSong(1L)), "QUEUED", queueOrder = 1, createdAtMs = 1L)
         fixture.upsert(request(testSong(2L)), "QUEUED", queueOrder = 2, createdAtMs = 2L)
@@ -232,6 +272,30 @@ class DownloadExecutionRoomReadStoreTest {
         assertTrue(rehome("op-1", moved.stableKey()))
         assertEquals(currentLibrary, fixture.row("op-1").libraryId)
         assertEquals("old-root", fixture.row("op-3").libraryId)
+    }
+
+    @Test
+    fun `recovery keeps queue order across pages even when a stopped download is filtered out`() = runTest {
+        val count = OPERATION_QUERY_PAGE_SIZE + 2
+        val ids = (1..count).map { "op-" + it.toString().padStart(4, '0') }
+        // 让队首两条记录的队列号和时间相同，只有操作 ID 能确定先后
+        val ordered = ids.takeLast(2) + ids.dropLast(2).asReversed()
+        val stopped = ids[count / 2]
+        database.withTransaction {
+            ids.forEachIndexed { index, id ->
+                fixture.upsert(request(testSong(index + 1L), id), "QUEUED",
+                    queueOrder = (count - index).coerceAtLeast(2), createdAtMs = 100L)
+            }
+            fixture.rewrite(stopped) { it.copy(stopRequestedByUser = true) }
+        }
+
+        val visible = reads.listByStates(context, listOf("QUEUED"), excludeUserStoppedOperations = true, database = database)
+        assertEquals(ordered - stopped, visible.map { it.request.operationId })
+
+        fixture.rewrite(ids.last()) { it.copy(libraryId = "old-root") }
+        val progress = reads.listProgressEntriesAnyLibrary(context, database)
+        assertEquals(ordered, progress.map { it.request.operationId })
+        assertEquals(listOf(stopped), progress.filter { it.stopRequestedByUser }.map { it.request.operationId })
     }
 
     @Test
@@ -294,6 +358,33 @@ class DownloadExecutionRoomReadStoreTest {
             setOf("op-1", "op-3", "op-4"),
             reads.listProgressEntriesAnyLibrary(context, database).map { it.request.operationId }.toSet()
         )
+    }
+
+    @Test
+    fun `late progress cannot lower written bytes or a known total in either library scope`() = runTest {
+        val song = testSong(1L)
+        val key = song.stableKey()
+        fixture.upsert(request(song, attemptId = 5L), "RUNNING")
+        fixture.upsert(request(song, operationId = "local", attemptId = 6L), "RUNNING")
+        val library = fixture.row("local").libraryId
+        fixture.rewrite("op-1") { it.copy(libraryId = "old-root") }
+
+        suspend fun report(bytes: Long, total: Long?, expectedBytes: Long, expectedTotal: Long) {
+            assertTrue(reads.checkpointProgress(context, "op-1", key, 5L, bytes, total, database))
+            assertEquals(1, fixture.operationDao.updateProgressCheckpoint(
+                "local", library, key, bytes, total, listOf("RUNNING")
+            ))
+            for (id in listOf("op-1", "local")) {
+                val row = fixture.row(id)
+                assertEquals(id, expectedBytes, row.bytesWritten)
+                assertEquals(id, expectedTotal, row.totalBytes)
+            }
+        }
+
+        report(10L, 100L, 10L, 100L)
+        report(4L, null, 10L, 100L)
+        report(20L, 80L, 20L, 100L)
+        report(30L, 120L, 30L, 120L)
     }
 
     @Test

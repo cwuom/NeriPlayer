@@ -41,6 +41,8 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.findQueuedOperationIdForSong
+import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
+import org.junit.Assert.assertFalse
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -83,6 +85,7 @@ class GlobalDownloadManagerServerFailureTest {
             manager.taskStore.findTask(song.stableKey())?.let { task ->
                 manager.taskStore.removeDownloadTasks(mapOf(song.stableKey() to task.attemptId))
             }
+            manager.requestGenerationTracker.invalidate(setOf(song.stableKey()))
         } finally {
             DownloadHosts.replaceForTest(previousHosts)
             NeriUserDataDatabase.replaceForTest(previousDatabase)
@@ -98,6 +101,70 @@ class GlobalDownloadManagerServerFailureTest {
 
     @Test
     fun `manager terminates removed server profiles without retrying`() = permanentFailure(SubsonicException.accountUnavailable())
+
+    private val attemptId get() = checkNotNull(manager.taskStore.findTask(song.stableKey())).attemptId
+
+    private suspend fun settleUnavailable(operationId: String, leaseId: String? = null): Boolean =
+        runtimeWiring.downloadOperationSettlement.settleUnavailableDownloadSourceFailure(
+            fixture.context, song, operationId, attemptId, leaseId,
+            checkNotNull(manager.requestGenerationTracker.currentGeneration(song.stableKey()))
+        )
+
+    @Test
+    fun `missing artifact lease keeps an unavailable source running for recovery`() = runBlocking {
+        val operation = request(song, attemptId = attemptId)
+        fixture.upsert(operation, "RUNNING")
+
+        assertFalse(settleUnavailable(operation.operationId, operation.artifactLeaseId))
+
+        assertEquals("RUNNING", fixture.state(operation.operationId))
+        assertEquals(DownloadStatus.QUEUED, manager.taskStore.findTask(song.stableKey())?.status)
+    }
+
+    @Test
+    fun `a failed batch member write prevents source invalidation`() = runBlocking {
+        val batch = fixture.createBatch(listOf(song))
+        val operation = fixture.enqueueBatchMembers(batch, listOf(song), "RUNNING", attemptId).single()
+        fixture.database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER reject_member BEFORE UPDATE OF terminal_bits ON download_batch_member " +
+                "BEGIN SELECT RAISE(ABORT, 'disk'); END"
+        )
+
+        assertFalse(settleUnavailable(operation.operationId))
+
+        assertEquals(DownloadBatchMemberTerminal.NONE, fixture.member(batch, song).terminalBits)
+        assertEquals("RUNNING", fixture.state(operation.operationId))
+    }
+
+    @Test
+    fun `a failed source invalidation keeps the pending operation queued`() = runBlocking {
+        val operation = request(song, attemptId = attemptId)
+        fixture.upsert(operation, "QUEUED")
+        fixture.database.openHelper.writableDatabase.execSQL(
+            "CREATE TRIGGER reject_invalid BEFORE UPDATE OF state ON download_operation " +
+                "WHEN NEW.state = 'INVALID' BEGIN SELECT RAISE(ABORT, 'disk'); END"
+        )
+
+        assertFalse(settleUnavailable(operation.operationId))
+
+        assertEquals(operation.operationId, findQueuedOperationIdForSong(fixture.context, song.stableKey()))
+        assertEquals("QUEUED", fixture.state(operation.operationId))
+    }
+
+    @Test
+    fun `a rejected retry write leaves task status and progress unchanged`() = runBlocking {
+        val before = checkNotNull(manager.taskStore.findTask(song.stableKey()))
+        val operation = request(song, attemptId = before.attemptId + 1L)
+        fixture.upsert(operation, "RUNNING")
+
+        runtimeWiring.downloadOperationSettlement.deferRetryableDownloadFailure(
+            fixture.context, song, operation.operationId, before.attemptId, null,
+            RetryableDownloadFailureException("offline", networkUnavailable = true)
+        )
+
+        assertEquals("RUNNING", fixture.state(operation.operationId))
+        assertEquals(before, manager.taskStore.findTask(song.stableKey()))
+    }
 
     private fun permanentFailure(error: SubsonicException) = runBlocking<Unit> {
         val attempt = checkNotNull(manager.taskStore.findTask(song.stableKey())).attemptId

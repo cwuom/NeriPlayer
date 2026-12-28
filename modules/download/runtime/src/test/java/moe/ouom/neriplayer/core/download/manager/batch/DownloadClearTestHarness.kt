@@ -2,12 +2,14 @@ package moe.ouom.neriplayer.core.download.manager.batch
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.SharedPreferences
 import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.execution.clear.PersistentDownloadClearFenceStore
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
@@ -29,19 +31,25 @@ import org.mockito.Mockito.mock
  * GlobalDownloadManager 与持久 fence 都是进程级单例，每个用例结束时要取消本用例
  * 启动的后台协程并回收 fence 请求，避免状态泄漏到同一沙箱里的其他测试
  */
-internal class DownloadClearTestHarness(private val directory: TemporaryFolder) {
+internal class DownloadClearTestHarness(
+    private val directory: TemporaryFolder,
+    private val playback: DownloadedPlaybackHost = mock(DownloadedPlaybackHost::class.java)
+) {
     val fixture = DownloadExecutionRoomFixture()
     val manager = GlobalDownloadManager
     lateinit var context: Context
         private set
     private lateinit var workingDirectory: File
+    var fencePreferences: SharedPreferences? = null
 
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
     private var previousManagerJobs = emptySet<Job>()
+    private var previousSnapshotJobs = emptySet<Job>()
 
     fun setUp() {
         previousManagerJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
+        previousSnapshotJobs = ManagedDownloadStorage.snapshotJobsForTest()
         previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         val files = directory.newFolder("files")
         val external = directory.newFolder("external")
@@ -50,6 +58,10 @@ internal class DownloadClearTestHarness(private val directory: TemporaryFolder) 
             override fun getApplicationContext(): Context = this
             override fun getFilesDir(): File = files
             override fun getExternalFilesDir(type: String?): File = external
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+                if (name == FENCE_PREFERENCES) fencePreferences?.let { return it }
+                return super.getSharedPreferences(name, mode)
+            }
         }
         previousHosts = DownloadHosts.replaceForTest(DownloadHostBindings(
             environment = object : DownloadEnvironment {
@@ -64,7 +76,7 @@ internal class DownloadClearTestHarness(private val directory: TemporaryFolder) 
             sources = mock(DownloadSourceServices::class.java),
             lyrics = mock(DownloadLyricServices::class.java),
             credentials = mock(DownloadCredentials::class.java),
-            playback = mock(DownloadedPlaybackHost::class.java)
+            playback = playback
         ))
         resetClearState()
     }
@@ -74,6 +86,7 @@ internal class DownloadClearTestHarness(private val directory: TemporaryFolder) 
             withTimeout(5_000L) {
                 checkNotNull(manager.scope.coroutineContext[Job]).children
                     .filterNot { it in previousManagerJobs }.toList().forEach { it.cancelAndJoin() }
+                (ManagedDownloadStorage.snapshotJobsForTest() - previousSnapshotJobs).forEach { it.cancelAndJoin() }
             }
             manager.downloadClear.providerCleanupCoordinator.activeOrNull()
                 ?.let(manager.downloadClear.providerCleanupCoordinator::acknowledge)
