@@ -1104,6 +1104,10 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setCollectionSaved(ref: CollectionRef, saved: Boolean) = guarded { collections.setSaved(ref, saved) }
 
+    /** 一起收藏或取消，中途失败就一张也不动。[order] 不空时顺便排好，见 [reorderCollections] */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun setCollectionsSaved(refs: List<CollectionRef>, saved: Boolean, order: List<String>) = guarded { collections.setSaved(refs, saved, order) }
+
     /** 在平台账号里也收藏或取消收藏，返回网易云账号里的歌单有没有变。网易云只管歌单，开关没开、没登录时什么都不做；模组平台没成时由模组那边提示 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun subscribe(ref: CollectionRef, saved: Boolean): Boolean = guarded {

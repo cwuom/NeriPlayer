@@ -13,7 +13,7 @@ struct CommentsSheet: View {
 
     var body: some View {
         NavigationStack(path: $path) {
-            CommentList(song: song, feed: feed, open: { path.append(CommentThread(root: $0)) }, reload: showNewest) {
+            CommentList(song: song, feed: feed, open: { path.append(CommentThread(root: $0, reader: app.reader(on: song))) }, reload: showNewest) {
                 VStack(alignment: .leading, spacing: 18) {
                     SongHeading(song: song)
                     let sorts = app.core.comments.sorts(song: song)
@@ -28,7 +28,7 @@ struct CommentsSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
             .navigationDestination(for: CommentThread.self) { thread in
                 // 在回复页里登录以后，外面那张列表重新读过，自己点没点过赞以新的为准
-                CommentThreadPage(song: song, root: feed.comments.first { $0.id == thread.root.id } ?? thread.root)
+                CommentThreadPage(song: song, root: feed.comments.first { $0.id == thread.root.id } ?? thread.root, opener: thread.reader)
             }
         }
         .environment(likes)
@@ -51,12 +51,15 @@ struct CommentsSheet: View {
 
 private struct CommentThread: Hashable {
     let root: SongComment
+    /// 点开时登录的是谁
+    let reader: String
 }
 
 /// 一条评论下的全部回复
 private struct CommentThreadPage: View {
     let song: Song
     let root: SongComment
+    let opener: String
     @Environment(AppModel.self) private var app
     @State private var feed = CommentFeed()
     /// 读这些回复时登录的是谁
@@ -65,13 +68,14 @@ private struct CommentThreadPage: View {
     var body: some View {
         CommentList(song: song, feed: feed, replyingTo: root, reload: { Task { await feed.again() } }) {
             // 主评论不在外面那张列表的第一页时，登录以后点没点过赞只有这里问得到
-            CommentRow(song: song, comment: feed.root ?? root).padding(.vertical, 4)
+            CommentRow(song: song, comment: feed.root ?? root, isStale: opener != app.reader(on: song) && feed.isLoading && feed.comments.isEmpty).padding(.vertical, 4)
         }
         .navigationTitle("回复")
         .navigationBarTitleDisplayMode(.inline)
         .task(id: app.reader(on: song)) {
             guard feed.comments.isEmpty || reader != app.reader(on: song) else { return }
             reader = app.reader(on: song)
+            feed.forgetRoot()
             let core = app.core, song = song, id = root.id
             await feed.restart { try await core.comments.replies(song: song, rootId: id, page: $0, cursor: $1) }
         }
@@ -112,6 +116,9 @@ private final class CommentFeed {
         (comments, replied, page, cursor, hasMore, failure) = ([], [:], 0, nil, false, nil)
         await load()
     }
+
+    /// 换了账号，上一个人点没点过赞不算数
+    func forgetRoot() { root = nil }
 
     func more() async {
         guard hasMore, !isLoading else { return }
@@ -336,6 +343,8 @@ private struct CommentRow: View {
     let song: Song
     let comment: SongComment
     var replies = 0
+    /// 刚换了账号，点没点过赞还在问
+    var isStale = false
     var open: (() -> Void)?
     var reply: (() -> Void)?
 
@@ -400,7 +409,7 @@ private struct CommentRow: View {
                     .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect)
             }
             .foregroundStyle(isLiked ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-            .disabled(!canLike || marks.sending.contains(comment.id))
+            .disabled(!canLike || isStale || marks.sending.contains(comment.id))
             .accessibilityLabel("点赞")
             .accessibilityAddTraits(isLiked ? .isSelected : [])
             .accessibilityValue(Text(verbatim: "\(likes)"))

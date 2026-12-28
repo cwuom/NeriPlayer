@@ -101,6 +101,24 @@ class CatalogTest {
         assertEquals(emptyList(), store.songs(list), "收藏时就没有歌的不能冒出以前的")
     }
 
+    /** 撤销到一半存储满了，不能有的回来有的没回来 */
+    @Test
+    fun savingSeveralCollectionsIsAllOrNothing() = runTest {
+        val store = CollectionStore(context)
+        val lists = listOf("1", "2", "3").map { CollectionRef(Platform.NETEASE, CollectionKind.PLAYLIST, it, "歌单") }
+        store.setSaved(lists, true, order = listOf(lists[1], lists[0], lists[2]).map { it.key })
+        val before = listOf("2", "1", "3")
+        assertEquals(before, store.saved().map { it.id })
+        context.database.transaction { execute("CREATE TRIGGER full BEFORE INSERT ON saved_collections WHEN NEW.id = 3 BEGIN SELECT RAISE(ABORT, 'full'); END") }
+        assertTrue(runCatching { store.setSaved(lists, false) }.isFailure)
+        assertEquals(before, store.saved().map { it.id })
+        context.database.transaction { execute("DROP TRIGGER full") }
+        store.setSaved(lists, false)
+        assertEquals(emptyList(), store.saved())
+        store.setSaved(lists, true, order = listOf(lists[1], lists[0], lists[2]).map { it.key })
+        assertEquals(before, store.saved().map { it.id })
+    }
+
     /** 取消收藏的歌只留一阵子。整理很多张带歌词的收藏，不能一直占着内存 */
     @Test
     fun songsOfOldRemovalsAreLetGo() = runTest {

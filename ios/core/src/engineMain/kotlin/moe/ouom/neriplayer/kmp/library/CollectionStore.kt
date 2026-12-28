@@ -86,43 +86,53 @@ internal class CollectionStore(private val context: LibraryContext) {
     }
 
     /** [songs] 为空时原来记着的那些不动，刚取消的也找得回来 */
-    suspend fun setSaved(ref: CollectionRef, saved: Boolean, songs: List<Song>? = null) {
-        val place = ref.place() ?: return
-        val spot = place.source to place.id
+    suspend fun setSaved(ref: CollectionRef, saved: Boolean, songs: List<Song>? = null) = setSaved(listOf(ref), saved, songs = songs)
+
+    /** 一起写，要么全成，要么一张也不动。[order] 是写完以后的顺序，见 [reorder] */
+    suspend fun setSaved(refs: List<CollectionRef>, saved: Boolean, order: List<String> = emptyList(), songs: List<Song>? = null) {
+        val places = refs.mapNotNull { ref -> ref.place()?.let { ref to it } }
+        if (places.isEmpty()) return
         context.edit {
-            val old = row(place)
-            if (!saved && (old == null || old.isDeleted)) return@edit
-            val time = context.now()
-            // 用过也不拿掉：这一次可能没写成，再试时还要用
-            val before = if (saved && (old == null || old.isDeleted)) dropped[spot]?.songs else null
-            if (!saved && old != null) {
-                // 几十张带着歌词有十几兆，早就不会再撤销的不留着
-                dropped.entries.removeAll { time - it.value.time > DROPPED_TTL_MS }
-                dropped[spot] = Dropped(time, old.songs)
-            }
-            put(
-                if (saved) (old ?: SyncFavoritePlaylist(id = place.id, source = place.source, addedTime = time)).copy(
-                    name = ref.title, coverUrl = ref.coverUrl?.takeIf { it.startsWith("http") } ?: old?.coverUrl,
-                    trackCount = ref.trackCount.takeIf { it > 0 } ?: old?.trackCount ?: 0, browseId = place.browseId ?: old?.browseId,
-                    playlistId = place.playlist ?: old?.playlistId, subtitle = ref.subtitle.ifBlank { old?.subtitle }, sortOrder = time, modifiedAt = time, isDeleted = false,
-                    songs = songs?.mapNotNull(SongMapping::toSync) ?: old?.songs.orEmpty().ifEmpty { before.orEmpty() }
-                )
-                // 删掉的也要留一条记录，同步时别的设备才知道是删了
-                else old!!.copy(songs = emptyList(), trackCount = 0, modifiedAt = time, isDeleted = true)
-            )
+            for ((ref, place) in places) write(ref, place, saved, songs)
+            if (order.isNotEmpty()) arrange(order)
         }
         // 已经还回去的不用再占着内存。等的时候可能又取消了，那就还要留着
-        if (saved) database.use { if (row(place)?.isDeleted == false) dropped.remove(spot) }
+        if (saved) database.use { for ((_, place) in places) if (row(place)?.isDeleted == false) dropped.remove(place.source to place.id) }
+    }
+
+    private fun Database.Session.write(ref: CollectionRef, place: Place, saved: Boolean, songs: List<Song>?) {
+        val spot = place.source to place.id
+        val old = row(place)
+        if (!saved && (old == null || old.isDeleted)) return
+        val time = context.now()
+        // 用过也不拿掉：这一次可能没写成，再试时还要用
+        val before = if (saved && (old == null || old.isDeleted)) dropped[spot]?.songs else null
+        if (!saved && old != null) {
+            // 几十张带着歌词有十几兆，早就不会再撤销的不留着
+            dropped.entries.removeAll { time - it.value.time > DROPPED_TTL_MS }
+            dropped[spot] = Dropped(time, old.songs)
+        }
+        put(
+            if (saved) (old ?: SyncFavoritePlaylist(id = place.id, source = place.source, addedTime = time)).copy(
+                name = ref.title, coverUrl = ref.coverUrl?.takeIf { it.startsWith("http") } ?: old?.coverUrl,
+                trackCount = ref.trackCount.takeIf { it > 0 } ?: old?.trackCount ?: 0, browseId = place.browseId ?: old?.browseId,
+                playlistId = place.playlist ?: old?.playlistId, subtitle = ref.subtitle.ifBlank { old?.subtitle }, sortOrder = time, modifiedAt = time, isDeleted = false,
+                songs = songs?.mapNotNull(SongMapping::toSync) ?: old?.songs.orEmpty().ifEmpty { before.orEmpty() }
+            )
+            // 删掉的也要留一条记录，同步时别的设备才知道是删了
+            else old!!.copy(songs = emptyList(), trackCount = 0, modifiedAt = time, isDeleted = true)
+        )
     }
 
     /** [keys] 是 [CollectionRef.key]，按新顺序从上到下 */
-    suspend fun reorder(keys: List<String>) = context.edit {
+    suspend fun reorder(keys: List<String>) = context.edit { arrange(keys) }
+
+    private fun Database.Session.arrange(keys: List<String>) {
         val rows = query("SELECT payload FROM saved_collections WHERE is_deleted = 0") { SyncFavoritePlaylist.serializer().unpack(it.getBlob(0)) }
             .filterNotNull().associateBy { it.toRef()?.key }
         val time = context.now()
-        keys.mapNotNull(rows::get).let { ordered ->
-            ordered.forEachIndexed { index, item -> put(item.copy(sortOrder = time + ordered.size - index, modifiedAt = time)) }
-        }
+        val ordered = keys.mapNotNull(rows::get)
+        ordered.forEachIndexed { index, item -> put(item.copy(sortOrder = time + ordered.size - index, modifiedAt = time)) }
     }
 
     private fun Database.Session.row(place: Place): SyncFavoritePlaylist? =

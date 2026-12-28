@@ -633,15 +633,17 @@ private struct ManageCollectionsSheet: View {
                 ToolbarItem(placement: .bottomBar) {
                     Button("取消收藏", systemImage: "star.slash", role: .destructive) {
                         let before = items, gone = items.filter { selection.contains($0.key) }
-                        app.perform { for item in gone { try await app.core.setCollectionSaved(ref: item, saved: false) } }
+                        change { try await app.core.setCollectionsSaved(refs: gone, saved: false, order: []) }
                         withAnimation(Motion.gentle) { items.removeAll { selection.contains($0.key) } }
                         selection = []
                         app.show("已取消收藏 \(gone.count) 个", symbol: "star.slash", action: .init(title: "撤销") {
-                            withAnimation(Motion.gentle) { items = before }
-                            let keys = (before + others).map(\.key)
-                            app.perform {
-                                for item in gone { try await app.core.setCollectionSaved(ref: item, saved: true) }
-                                try await app.core.reorderCollections(keys: keys)
+                            // 取消之后又拖过顺序的话，照现在的来，只把拿掉的放回去
+                            let names = (before + others).map(\.key), back = Set(gone.map(\.key))
+                            let refs = Dictionary(before.map { ($0.key, $0) }) { first, _ in first }
+                            withAnimation(Motion.gentle) { items = items.map(\.key).restoring(back, from: names).compactMap { refs[$0] } }
+                            change {
+                                let now = try await app.core.savedCollections().map(\.key)
+                                try await app.core.setCollectionsSaved(refs: gone, saved: true, order: now.restoring(back, from: names))
                             }
                         })
                         if items.isEmpty { dismiss() }
@@ -652,6 +654,31 @@ private struct ManageCollectionsSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// 没写成时照实际存着的来显示
+    private func change(_ work: @escaping () async throws -> Void) {
+        app.perform {
+            do { try await work() } catch {
+                if let now = try? await app.core.savedCollections() {
+                    let rest = Set(others.map(\.key))
+                    withAnimation(Motion.gentle) { items = now.filter { !rest.contains($0.key) } }
+                }
+                throw error
+            }
+        }
+    }
+}
+
+extension Array where Element: Hashable {
+    /// 把拿走的几项放回原来挨着的那一项后面，剩下的照现在的先后
+    func restoring(_ gone: Set<Element>, from before: [Element]) -> [Element] {
+        var result = filter { !gone.contains($0) }
+        for (index, item) in before.enumerated() where gone.contains(item) {
+            let place = before[..<index].last { result.contains($0) }.flatMap(result.firstIndex) ?? -1
+            result.insert(item, at: place + 1)
+        }
+        return result
     }
 }
 

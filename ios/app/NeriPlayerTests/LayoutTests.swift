@@ -20,6 +20,17 @@ struct LayoutTests {
         #expect(abs(layout.width * CGFloat(columns) + 20 * CGFloat(columns - 1) - room) < 0.01)
     }
 
+    /// 撤销移除时回到原来的位置，这期间新加的、换过先后的都留着
+    @Test func removedItemsComeBackWhereTheyWere() {
+        let before = ["a", "b", "c", "d"]
+        #expect(["a", "c", "d"].restoring(["b"], from: before) == before)
+        #expect(["b", "c", "d"].restoring(["a"], from: before) == before)
+        #expect(["a", "d"].restoring(["b", "c"], from: before) == before)
+        #expect(["d", "c", "a", "new"].restoring(["b"], from: before) == ["d", "c", "a", "b", "new"])
+        #expect([String]().restoring(["a", "b"], from: before) == ["a", "b"])
+        #expect(before.restoring(["b"], from: before) == before)
+    }
+
     /// 页码点数的是能停下的位置，列数比一屏少时不翻页
     @Test func pagesFollowTheColumns() {
         let layout = ColumnLayout(room: 335, least: 150, spacing: 10, count: 5)
