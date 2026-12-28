@@ -12,6 +12,7 @@ import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.core.content.IntentCompat
+import moe.ouom.neriplayer.core.player.usb.device.hasAmbiguousUnnamedUsbHost
 import moe.ouom.neriplayer.core.player.usb.device.hasAudioStreamingInterface
 import moe.ouom.neriplayer.core.player.usb.device.matchesUsbExclusiveDeviceKey
 import moe.ouom.neriplayer.core.player.usb.device.readUsbDeviceInfo
@@ -51,8 +52,10 @@ internal class UsbPermissionRequests(
 
     private fun candidates(context: Context, manager: UsbManager): List<Target>? = readUsbDeviceInfo {
         val key = selectedKey(context)
-        manager.deviceList.values
-            .filter { it.hasAudioStreamingInterface() && it.matchesUsbExclusiveDeviceKey(key) }
+        val hosts = manager.deviceList.values.filter { it.hasAudioStreamingInterface() }
+        // 暂时无法区分同型号设备时保留尚未答复的授权请求
+        if (hosts.hasAmbiguousUnnamedUsbHost(key, { it.vendorId }, { it.productId })) return@readUsbDeviceInfo null
+        hosts.filter { it.matchesUsbExclusiveDeviceKey(key) }
             .map { Target(it, it.identity(), manager.hasPermission(it)) }
     }
 

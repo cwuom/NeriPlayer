@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.tv.shell
 
-import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.LocalBringIntoViewSpec
@@ -11,7 +10,6 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -21,8 +19,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
-import androidx.core.view.WindowInsetsCompat
-import androidx.core.view.WindowInsetsControllerCompat
 import moe.ouom.neriplayer.ui.bigscreen.component.BigKeySoundHost
 import moe.ouom.neriplayer.ui.bigscreen.component.BigKeyboardHost
 import moe.ouom.neriplayer.ui.bigscreen.component.BigPivotSpec
@@ -44,7 +40,6 @@ internal val TvScreenSpace = BigSpace(edge = 48.dp, top = 8.dp, cardWidth = 156.
 internal fun TvCanvas(content: @Composable BoxScope.() -> Unit) {
     val window = LocalWindowInfo.current.containerSize
     val base = LocalDensity.current
-    TvHideSystemBars()
     CompositionLocalProvider(
         LocalBigSpace provides TvScreenSpace,
         LocalDensity provides remember(window, base) { tvDensity(window.width, window.height, base) },
@@ -63,15 +58,3 @@ internal fun TvCanvas(content: @Composable BoxScope.() -> Unit) {
 internal fun tvDensity(widthPx: Int, heightPx: Int, base: Density): Density =
     if (widthPx <= 0 || heightPx <= 0) base
     else Density(minOf(heightPx / TvCanvasHeightDp, widthPx / TvCanvasMinWidthDp), 1f)
-
-/** 不少盒子跑的是手机或平板的系统，会带着状态栏和导航栏 */
-@Composable
-private fun TvHideSystemBars() {
-    val window = LocalActivity.current?.window ?: return
-    DisposableEffect(window) {
-        val controller = WindowInsetsControllerCompat(window, window.decorView)
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-        controller.hide(WindowInsetsCompat.Type.systemBars())
-        onDispose { controller.show(WindowInsetsCompat.Type.systemBars()) }
-    }
-}

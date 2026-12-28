@@ -162,18 +162,10 @@ object PlayerQueueNavigationOwner {
         fallbackIndex: Int,
         identity: QueueSongIdentity,
     ): PlayerQueueSnapshot? {
-        val restoreOrder = resolvePlayerQueueRestoreOrder(
-            restorePlaylist = restorePlaylist,
-            currentSong = currentSong,
-            fallbackIndex = fallbackIndex,
-            identity = identity,
-        ) ?: return null
-        val latestSongs = reorderQueueSongsPreservingLatestMetadata(
-            currentQueue = current.playlist,
-            requestedQueue = restoreOrder.playlist,
-            identity = identity,
-        ) ?: return null
-        return selectedRestoredQueue(latestSongs, currentSong, restoreOrder.currentIndex, identity)
+        if (restorePlaylist.isNullOrEmpty()) return null
+        val restored = reorderQueue(current.playlist, restorePlaylist, fallbackIndex, identity) ?: return null
+        val position = currentSong?.let { restored.positions.getOrNull(current.currentIndex) } ?: fallbackIndex
+        return selectedRestoredQueue(restored.songs, currentSong, position, identity)
     }
 
     private fun selectedRestoredQueue(

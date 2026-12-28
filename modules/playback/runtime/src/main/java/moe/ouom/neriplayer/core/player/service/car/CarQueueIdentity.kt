@@ -11,10 +11,12 @@ import java.security.MessageDigest
  * 编号取 SHA-256 的前 63 位，同一队列里撞号的概率可以忽略
  */
 internal class CarQueueEntry(val index: Int, val song: SongItem, internal val key: String, internal val occurrence: Int) {
-    val id: Long by lazy(LazyThreadSafetyMode.PUBLICATION) {
+    private val lazyId = lazy(LazyThreadSafetyMode.PUBLICATION) {
         val digest = MessageDigest.getInstance("SHA-256")
         ByteBuffer.wrap(digest.digest("$key\u0000$occurrence".toByteArray(Charsets.UTF_8))).long and Long.MAX_VALUE
     }
+    val id: Long by lazyId
+    val idInitialized: Boolean get() = lazyId.isInitialized()
 }
 
 private val queueIdentityCache = CarQueueIdentityCache()
@@ -64,8 +66,14 @@ private fun buildCarQueueEntries(songs: List<SongItem>, previous: List<CarQueueE
 internal fun carQueueItemId(songs: List<SongItem>, selectedIndex: Int): Long =
     carQueueEntries(songs).getOrNull(selectedIndex)?.id ?: -1L
 
-internal fun carQueueIndex(songs: List<SongItem>, queueItemId: Long): Int? =
-    carQueueEntries(songs).firstOrNull { it.id == queueItemId }?.index
+internal fun carQueueIndex(songs: List<SongItem>, queueItemId: Long, selectedIndex: Int = 0): Int? {
+    val entries = carQueueEntries(songs)
+    val window = carQueueWindow(entries, selectedIndex)
+    window.firstOrNull { it.id == queueItemId }?.let { return it.index }
+    // 车机可能还在展示重排前的窗口
+    if (window === entries) return null
+    return entries.firstOrNull { it.id == queueItemId }?.index
+}
 
 internal fun carQueueWindow(entries: List<CarQueueEntry>, selectedIndex: Int): List<CarQueueEntry> {
     val limit = CAR_MEDIA_SESSION_QUEUE_LIMIT
