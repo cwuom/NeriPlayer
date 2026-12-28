@@ -6,6 +6,8 @@ import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import android.content.Context
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.host.DownloadCredentials
 import moe.ouom.neriplayer.core.download.host.DownloadEnvironment
 import moe.ouom.neriplayer.core.download.host.DownloadHostBindings
@@ -36,6 +38,19 @@ import org.mockito.Mockito.never
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
+import moe.ouom.neriplayer.core.download.execution.DownloadExecutionHostTestSupport
+import moe.ouom.neriplayer.core.download.execution.host.DownloadTransferAdmissionDeferredException
+import moe.ouom.neriplayer.core.player.download.playback.AudioDownloadPlaybackCoordinator
+import moe.ouom.neriplayer.core.download.ownership.AudioDownloadOperationRegistry
+import moe.ouom.neriplayer.core.download.ownership.AudioDownloadReferenceOwnership
+import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReferences
+import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressPublisher
+import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressStore
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadAttemptFailure
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadAttemptPreparation
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadAttempts
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadCancellation
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadSongExecution
 
 class AudioDownloadServerIntegrationTest {
     private var previousHosts: DownloadHostBindings? = null
@@ -55,6 +70,101 @@ class AudioDownloadServerIntegrationTest {
 
     @After
     fun restoreHosts() { DownloadHosts.replaceForTest(previousHosts) }
+
+    @Test
+    fun `a cache hit keeps the playable reference and a fresh request reaches a pausable source lookup`() = runBlocking<Unit> {
+        val context = object : DownloadExecutionHostTestSupport() {}.mockContext()
+        `when`(DownloadHosts.environment.applicationContext).thenReturn(context)
+        `when`(context.getString(R.string.download_file_exists, song.name)).thenReturn("Cached")
+        val key = song.stableKey()
+        val operation = "server-refresh"
+        val cached = StoredEntry("song.aac", "/song.aac", "file:///song.aac", "/song.aac", 9L, 1L)
+        val playback = mock(AudioDownloadPlaybackCoordinator::class.java)
+        `when`(playback.findFastCachedManagedDownloadForStart(context, song)).thenReturn(cached)
+        val execution = with(AudioDownloadManager) {
+            AudioDownloadSongExecution(
+                cancellation, references, failure, attempts, operationRegistry, progressStore, lazyOf(playback)
+            )
+        }
+        val tasks = GlobalDownloadManager.taskStore
+        val attempt = checkNotNull(tasks.prepareDownloadTask(song))
+        val registry = AudioDownloadManager.operationRegistry
+        val bridge = AudioDownloadManager.completedAudioReferenceRegistry
+        val quality = DownloadAudioQualitySelection("lossless", "high", "hires")
+        try {
+            bridge.rememberCompletedAudioReference(song, cached)
+            val hit = execution.executeDownloadSong(context, song, null, attempt, operation, quality, false)
+            assertEquals(cached, hit)
+            assertEquals(cached, bridge.peekCompletedAudioReference(key))
+            verify(repository, never()).download(song)
+
+            registry.markCoreCommitted(operation)
+            val deferred = DownloadTransferAdmissionDeferredException(operation, attempt)
+            var paused = false
+            doAnswer {
+                paused = AudioDownloadManager.cancellation.pauseOperationDownloadForExecutionHost(operation)
+                throw deferred
+            }.`when`(repository).download(song)
+
+            val error = runCatching {
+                execution.executeDownloadSong(context, song, null, attempt, operation, quality, true)
+            }.exceptionOrNull()
+
+            verify(repository).download(song)
+            assertEquals(deferred, error)
+            assertTrue(paused)
+        } finally {
+            registry.clearCoreCommitted(operation)
+            bridge.clearCompletedAudioReference(key)
+            tasks.removeDownloadTask(key, attempt)
+        }
+    }
+
+    @Test
+    fun `a missing source on an offline network leaves the next lookup to durable retry`() = runBlocking<Unit> {
+        val context = mock(Context::class.java)
+        `when`(context.getString(R.string.download_no_url, song.name)).thenReturn("No source")
+        var lookups = 0
+        val resolver = mock(AudioDownloadAttemptPreparation::class.java) {
+            if (++lookups > 1) throw AssertionError("unexpected immediate source retry")
+            null
+        }
+        val quality = DownloadAudioQualitySelection("lossless", "high", "hires")
+        val state = DownloadExecutionAttemptState(activeWorkingFileName = "song.aac")
+        val localCancellation = mock(AudioDownloadCancellation::class.java)
+        val publisher = mock(AudioDownloadProgressPublisher::class.java)
+        val registry = AudioDownloadOperationRegistry(AudioDownloadReferenceOwnership())
+        val progress = AudioDownloadProgressStore(bufferCapacity = 2)
+        val localReferences = mock(AudioDownloadReferences::class.java)
+        val attempts = with(AudioDownloadManager) {
+            AudioDownloadAttempts(
+                cancellation = localCancellation,
+                progressPublisher = publisher,
+                references = localReferences,
+                preparation = resolver,
+                failure = AudioDownloadAttemptFailure(
+                    localCancellation, publisher, retrySignal, localReferences, httpClient, registry, progress, hlsResumeStore
+                ),
+                transferCycle = transferCycle,
+                payloadTransfer = payloadTransfer,
+                coreCommit = coreCommit,
+                operationRegistry = registry,
+                progressStore = progress,
+                transferWatchdog = transferWatchdog,
+                coreCommitSemaphore = coreCommitSemaphore
+            )
+        }
+
+        val error = runCatching {
+            attempts.runDownloadAttempts(context, song, null, null, "", quality, false, false, state)
+        }.exceptionOrNull()
+
+        assertTrue(error is RetryableDownloadFailureException)
+        assertTrue((error as RetryableDownloadFailureException).networkUnavailable)
+        assertEquals("DOWNLOAD_SOURCE_MISSING", error.errorCode)
+        assertEquals(1, lookups)
+        verify(resolver).resolveDownloadSourceForAttempt(song, quality, false, false, state)
+    }
 
     @Test
     fun `server resolver forwards raw metadata and never falls through to another platform`() = runBlocking<Unit> {

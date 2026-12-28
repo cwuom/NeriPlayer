@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.download.execution
 
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import moe.ouom.neriplayer.core.download.execution.host.DefaultDownloadExecutionHost
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionPumpResult
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
@@ -33,9 +32,45 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.time.Duration.Companion.milliseconds
-
+import moe.ouom.neriplayer.core.download.execution.host.DownloadTransferAdmissionDeferredException
 
 class DownloadExecutionHostTest : DownloadExecutionHostTestSupport() {
+
+    @Test
+    fun `the next transfer waits for core commit even after network IO ends`() = runTest {
+        val context = mockContext()
+        val slot = SingleTransferSlot(context)
+
+        val next = slot.cycle.withTransferCyclePermit(context, "first", null) { _, networkFinished, _ ->
+            networkFinished()
+            val waiting = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+                slot.permits.acquire("second").use { it.ownerKey }
+            }
+            assertEquals(listOf("second"), slot.permits.snapshot().waitingOwners)
+            assertTrue(slot.permits.snapshot().activeTransferOwners.isEmpty())
+            waiting
+        }
+
+        assertEquals("second", withTimeout(1_000L) { next.await() })
+        assertEquals(0, slot.permits.snapshot().permitCount)
+    }
+
+    @Test
+    fun `a rejected attempt returns the slot without starting a transfer`() = runTest {
+        val context = mockContext()
+        val slot = SingleTransferSlot(context)
+        var started = false
+
+        val error = runCatching {
+            slot.cycle.withTransferCyclePermit(context, "rejected", null, "rejected", 0L) { _, _, _ ->
+                started = true
+            }
+        }.exceptionOrNull()
+
+        assertTrue(error is DownloadTransferAdmissionDeferredException)
+        assertFalse(started)
+        assertEquals(0, slot.permits.snapshot().permitCount)
+    }
 
     @Test
     fun `operation ids are restricted to safe file names`() {

@@ -4,16 +4,24 @@ import android.content.Context
 import java.io.File
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
+import moe.ouom.neriplayer.core.download.DownloadedSongMetadataSyncOutcome
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.SnapshotEntryBucket.LYRIC
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.execution.persistence.testSong
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutationCoordinator
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutationResult
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryFastIndexMutator
 import moe.ouom.neriplayer.core.download.index.ManagedLibraryIndexEntry
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadCatalogPublication
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
+import moe.ouom.neriplayer.core.download.manager.catalog.metadata.DownloadCatalogMetadata
+import moe.ouom.neriplayer.core.download.manager.runtime.DownloadRuntime
+import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongCatalogState
 import moe.ouom.neriplayer.core.download.storage.COVER_SUBDIRECTORY
 import moe.ouom.neriplayer.core.download.storage.MANAGED_LIBRARY_INDEX_DIR_NAME
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
@@ -21,8 +29,12 @@ import moe.ouom.neriplayer.core.download.storage.commit.ManagedDownloadStorageCo
 import moe.ouom.neriplayer.core.download.storage.entry.ManagedDownloadStoredEntryMapper
 import moe.ouom.neriplayer.core.download.storage.facade.unchangedFinalizedMetadata
 import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageFastIndex
+import moe.ouom.neriplayer.core.download.storage.operation.content.toStoredEntry
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotRoomStore
+import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
+import moe.ouom.neriplayer.data.identity.stableKey
+import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import org.json.JSONObject
 import org.junit.After
@@ -61,8 +73,14 @@ class StartupMetadataReuseTest {
 
     @After
     fun tearDown() {
-        ManagedDownloadStorage.invalidateSnapshotForTest()
-        harness.tearDown()
+        try {
+            ManagedDownloadStorage.invalidateSnapshotForTest()
+            runBlocking {
+                (ManagedDownloadStorage.snapshotJobsForTest() - previousJobs).forEach { it.cancelAndJoin() }
+            }
+        } finally {
+            harness.tearDown()
+        }
     }
 
     @Test
@@ -344,6 +362,45 @@ class StartupMetadataReuseTest {
         assertEquals(1, result.cleanedCount)
         assertFalse(unfinished.exists())
         assertTrue(cover.exists())
+    }
+
+    @Test
+    fun `completion and later edits keep the saved preview current even after an entry is lost`() = runBlocking {
+        val manager = harness.manager
+        val catalog = DownloadedSongCatalogState()
+        val optimistic = DownloadOptimisticCatalogEntry(catalog)
+        val publication = mock(DownloadCatalogPublication::class.java)
+        val audio = songFiles("track").first().apply { writeBytes(ByteArray(64)) }.toStoredEntry()
+        val song = testSong(146L, "First").copy(
+            channelId = "netease", audioId = "146", localFilePath = audio.reference
+        )
+        assertTrue(manager.downloadedAudioMetadataStore.persist(
+            context, audio, song, metadataEmbeddingState = DownloadedAudioEmbeddingState.USER_DISABLED,
+            resolveExistingSidecars = false
+        ))
+        fun savedEntry() = requireNotNull(ManagedDownloadStorage.fastIndexForTest()
+            .readFastIndexWithRootEntriesBlocking(context)).entries.singleOrNull { it.stableKey == song.stableKey() }
+
+        val runtime = coroutineScope {
+            DownloadRuntime(this, manager.executionState, manager.downloadCancellation, catalog, publication,
+                { AudioDownloadManager.operationRegistry }, manager.assetEnrichmentCoordinator, optimistic
+            ).also { it.publishCompletedDownloadOptimistically(context, song, audio) }
+        }
+        assertEquals("First", savedEntry()?.title)
+        val edits = DownloadCatalogMetadata(this, publication, runtime, manager.downloadedAudioMetadataStore,
+            manager.downloadedSongBuilder, catalog, optimistic)
+        for (title in listOf("Edited", "Restored")) {
+            if (title == "Restored") {
+                ManagedDownloadStorage.removeFastIndexEntries(context, setOf(song.stableKey()))
+                assertNull(savedEntry())
+            }
+            assertEquals(DownloadedSongMetadataSyncOutcome.SUCCESS,
+                edits.syncDownloadedSongMetadataNowImpl(song.copy(name = title)))
+            val saved = requireNotNull(savedEntry())
+            assertEquals(title, saved.title)
+            assertEquals(audio.reference, saved.audioReference)
+            assertEquals(audio.name + METADATA_SUFFIX, saved.metadataName)
+        }
     }
 
     private suspend fun writeFastIndex(name: String) {
