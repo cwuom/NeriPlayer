@@ -2,7 +2,9 @@ package moe.ouom.neriplayer.kmp
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.kmp.app.Catalog
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
@@ -97,5 +99,20 @@ class CatalogTest {
         store.setSaved(list, false)
         store.setSaved(list, true)
         assertEquals(emptyList(), store.songs(list), "收藏时就没有歌的不能冒出以前的")
+    }
+
+    /** 存储满了没撤销成，腾出地方再点一次，歌还要回得来 */
+    @Test
+    fun songsSurviveAnUndoThatCouldNotBeStored() = runTest {
+        val store = CollectionStore(context)
+        val list = CollectionRef(Platform.NETEASE, CollectionKind.PLAYLIST, "12", "歌单", trackCount = 1)
+        store.setSaved(list, true, listOf(Song(platform = Platform.NETEASE, id = "7", title = "歌", artist = "歌手", album = "", durationMs = 1_000)))
+        store.setSaved(list, false)
+        context.database.transaction { execute("CREATE TRIGGER full BEFORE INSERT ON saved_collections BEGIN SELECT RAISE(ABORT, 'full'); END") }
+        assertTrue(runCatching { store.setSaved(list, true) }.isFailure)
+        assertFalse(store.isSaved(list))
+        context.database.transaction { execute("DROP TRIGGER full") }
+        store.setSaved(list, true)
+        assertEquals(listOf("netease:7"), store.songs(list).map { it.key })
     }
 }

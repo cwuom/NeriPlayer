@@ -38,7 +38,7 @@ internal class SavedCollection(val ref: CollectionRef, val savedAt: Long)
 internal class CollectionStore(private val context: LibraryContext) {
     private val database get() = context.database
 
-    /** 取消收藏时拿掉的歌，在退出应用之前又收藏回来就还给它。撤销靠的也是这个 */
+    /** 取消收藏时拿掉的歌，在退出应用之前又收藏回来就还给它。撤销靠的也是这个。只有收藏已经取消时才算数 */
     private val dropped = mutableMapOf<Pair<String, Long>, List<SyncSong>>()
 
     /** 收藏里也可能有 iOS 不认得的类型，这些不列出来但仍参与同步 */
@@ -91,8 +91,9 @@ internal class CollectionStore(private val context: LibraryContext) {
             if (!saved && (old == null || old.isDeleted)) return@edit
             val time = context.now()
             val spot = place.source to place.id
-            val before = if (saved) dropped.remove(spot) else null
-            if (!saved && old != null && old.songs.isNotEmpty()) dropped[spot] = old.songs
+            // 用过也不拿掉：这一次可能没写成，再试时还要用
+            val before = if (saved && (old == null || old.isDeleted)) dropped[spot] else null
+            if (!saved && old != null) dropped[spot] = old.songs
             put(
                 if (saved) (old ?: SyncFavoritePlaylist(id = place.id, source = place.source, addedTime = time)).copy(
                     name = ref.title, coverUrl = ref.coverUrl?.takeIf { it.startsWith("http") } ?: old?.coverUrl,
