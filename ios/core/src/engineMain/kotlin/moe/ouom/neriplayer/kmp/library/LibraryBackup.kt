@@ -121,8 +121,9 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         var songs = 0
         // 后面几张还没建的也算用掉了，不然会被当成同一张，歌加到别人那里去
         val reserved = playlists.mapTo(HashSet()) { it.id }
-        // 按名字只认恢复之前就有的。这次建的可能因为重名改过名，正好和备份里的另一张一样
-        val named = query("SELECT name, MIN(id) FROM playlists WHERE is_favorites = 0 GROUP BY name") { it.getText(0) to it.getLong(1) }.toMap()
+        // 按名字只认恢复之前就有的，这次建的可能因为重名改过名，正好和备份里的另一张一样。编号对得上的也留给编号，一张只认一次
+        val named = query("SELECT name, id FROM playlists WHERE is_favorites = 0 ORDER BY id DESC") { it.getText(0) to it.getLong(1) }
+            .filter { it.second !in reserved }.toMap(HashMap())
         for (playlist in playlists) {
             val target = existing(playlist, named)
             // 空的当成新建的一张：接着用原来的编号，同步时会被当成在这里清空了
@@ -139,9 +140,9 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
     }
 
     /** 先按编号认，再按名字认 */
-    private fun Database.Session.existing(playlist: SyncPlaylist, named: Map<String, Long>): Long? {
+    private fun Database.Session.existing(playlist: SyncPlaylist, named: MutableMap<String, Long>): Long? {
         if (SyncSystemPlaylists.isFavorites(playlist.id, playlist.name)) return FAVORITES_ID
-        return queryOne("SELECT id FROM playlists WHERE id = ?", playlist.id) { it.getLong(0) } ?: named[playlist.name]
+        return queryOne("SELECT id FROM playlists WHERE id = ?", playlist.id) { it.getLong(0) } ?: named.remove(playlist.name)
     }
 
     private fun Database.Session.addSongs(id: Long, songs: List<SyncSong>, edits: MutableMap<String, StoredEdit>): Int {
