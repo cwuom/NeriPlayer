@@ -2,7 +2,7 @@
 
 # 可维护性评分
 
-`tools_pub/quality/maintainability_score.py` 用仓库里能数出来的信号给可维护性打分（0–100），`verifyModularization` 和 CI ratchet 都会检查它，分数只能升不能降。目标是 90。
+`tools_pub/quality/maintainability_score.py` 用仓库里能数出来的信号，从六个维度给可维护性打分（0–100）。`verifyModularization` 和 CI 的 “Check quality ratchets” 都会检查，CI 的 Gradle 步骤不再重复。主线自己已经跌破下限时，没有让它变得更低的 PR 只会收到警告；主线的推送检查照样失败，要单独修好。每个维度有自己的下限，只能升不能降，所以一个维度变好不能掩盖另一个维度变差。总分是加权平均，目标是 90。
 
 ## 审查结论（基线 `master@cc5accdff`）
 
@@ -17,28 +17,56 @@
 
 ## 评分口径
 
-总分是五个维度的加权平均，每个维度 0–100：
+一个维度的分数是它下面各项指标的平均值，每项 0–100：
 
-| 维度 | 权重 | 算法 | 基准值 |
+| 维度 | 权重 | 指标 | 算法 |
 | --- | ---: | --- | --- |
-| `godObjects` | 40 | 已消除的上帝对象耦合占基准的比例。耦合 = `god-objects.json` 中每个对象的扩展成员数 + `var` 数 + 非私有可变容器数 | 1902 |
-| `internalReach` | 20 | 已消除的“跨文件读内部”占基准的比例：其他生产文件里 `对象.成员` 形式引用 `object` 单例的非公开属性或嵌套类型的次数。调用它的函数算正常 API，不计入；对象自己的文件和 `<对象名>*Port.kt`、`<对象名>*Wiring.kt` 适配器属于组装根，也不计入 | 717 |
-| `fileSize` | 20 | 生产 Kotlin 代码行中，位于不超过 1000 行文件里的比例 | — |
-| `functionSize` | 10 | 函数代码行中，位于不超过长度上限（普通 120、Composable 200）函数里的比例 | — |
-| `testIsolation` | 10 | 已消除的测试反射查找占基准的比例 | 235 |
+| `size` 体量 | 20 | `fileSize` | 生产 Kotlin 代码行中，位于不超过 1000 行文件里的比例 |
+| | | `functionSize` | 函数代码行中，位于不超过长度上限（普通 120、Composable 200）函数里的比例 |
+| `complexity` 复杂度 | 20 | `functionComplexity` | 函数代码行中，位于认知复杂度不超过 15 的函数里的比例 |
+| `coupling` 耦合 | 25 | `godObjects` | 已消除的上帝对象耦合占基准（1902）的比例。耦合 = `god-objects.json` 中每个对象的扩展成员数 + `var` 数 + 非私有可变容器数 |
+| | | `internalReach` | 已消除的“跨文件读内部”占基准（717）的比例：其他生产文件里 `对象.成员` 形式引用 `object` 单例的非公开属性或嵌套类型的次数。调用它的函数算正常 API，不计入；对象自己的文件和 `<对象名>*Port.kt`、`<对象名>*Wiring.kt` 适配器属于组装根，也不计入 |
+| | | `globalState` | 顶层 `object` 单例中，没有 `var`、也不对外暴露可变容器的比例。和 `godObjects` 不同，登记过没有的单例都算 |
+| | | `parameterLists` | 函数的全部参数中，位于不超过 10 个参数的函数里的比例 |
+| | | `classDependencies` | 构造函数的全部参数中，排在本类前 10 个以内的比例，也就是一个类直接依赖多少东西。42 个依赖的类拿掉 1 个，分数就涨一点，不用等到降到 10 个。`data`、`enum`、`annotation`、`value` 类只装数据，不计入 |
+| `duplication` 重复 | 10 | `copiedCode` | 连续 12 行以上与别处相同的代码行占比，0% 得 100 分，5% 得 0 分。空格、注释、import 和只有括号的行不参与比较 |
+| `testability` 可测试 | 15 | `testIsolation` | 已消除的测试反射查找占基准（235）的比例 |
+| | | `checkedLogic` | Composable 以外的函数代码行中，所在文件整体受 CRAP 门禁（`crap-scope`）检查的比例 |
+| `safety` 稳妥 | 10 | `riskyConstructs` | 每千行代码里的风险写法个数，0 个得 100 分，4 个得 0 分。计入 `!!`、空的 `catch`、`@Suppress`、顶层 `var`、`runBlocking` 与 `Thread.sleep`、`GlobalScope` |
 
-基准值都取自 `master@cc5accdff`，写在 `config/quality/maintainability.json` 的 `reference` 里，之后不再改动。
+认知复杂度按“读懂它要记住多少分支”计：每个 `if`、`for`、`while`、`when`、`catch` 加 1，外面每多套一层再加 1；`else`、`else if` 和一串相同的 `&&`、`||` 只加 1。`when` 的分支不另外计，里面的具名函数单独算。它是按源码文本数的近似值，不等于某个 IDE 插件给出的数字。
+
+基准值取自 `master@cc5accdff`，写在 `config/quality/maintainability.json` 的 `reference` 里；界限写在 `limits` 里。两者之后不再改动，改了分数就无法前后比较，改动门禁也会拦下来。
 
 上帝对象的登记标准：在其他文件里被声明了 40 个以上扩展成员，或者是带 10 个以上 `var`、可变容器的单例。登记表在 `config/quality/god-objects.json`，`god_objects.py` 同时按对象检查预算。
 
 ```bash
-python3 -B tools_pub/quality/maintainability_score.py            # 打印各信号、各维度和总分
-python3 -B tools_pub/quality/maintainability_score.py --tighten  # 分数上升后把 floor 提到当前分数
+python3 -B tools_pub/quality/maintainability_score.py                  # 打印各信号、各指标、各维度和总分
+python3 -B tools_pub/quality/maintainability_score.py --worst 20       # 列出每类问题最严重的 20 处，先改这些
+python3 -B tools_pub/quality/maintainability_score.py --markdown a.md  # 把各维度和各模块的分数写成表格，CI 用它写到运行摘要页
+python3 -B tools_pub/quality/maintainability_score.py --tighten        # 分数上升后把各维度的下限提到当前分数
 ```
 
-分数比 `floor` 低 0.2 分以上才失败，功能开发带来的小幅波动不会阻塞；重构 PR 合入前收紧一次。
+某个维度比自己的下限低 0.5 分以上才失败，功能开发带来的小幅波动不会阻塞；重构 PR 合入前收紧一次。
 
-## 进度
+## 现状与下一步
+
+2026-12-28 换成六个维度时的分数：
+
+| 总分 | size | complexity | coupling | duplication | testability | safety |
+| ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| 83.33 | 92.53 | 89.30 | 95.00 | 79.01 | 48.57 | 80.33 |
+
+同一份代码按旧口径是 94.52。旧口径只看上帝对象、跨文件读内部、文件和函数长度、测试反射，前两项早已接近满分，再改代码分数也不动。新口径把真正剩下的问题露了出来：
+
+- **可测试**最低。Composable 以外的逻辑只有 19% 在 CRAP 门禁里，`:download:runtime` 只有 1%。给一个文件补齐测试后，把它加进对应模块的 `crap-scope`。
+- **复杂度**集中在少数函数：426 个函数超过 15，占函数代码行的 11%，最高的是 `fetchPlayerAudioViaPlayerApi`（167）和 `NowPlayingScreen`（161）。
+- **重复**有 1.1%，多在两个扫码登录页、下载产物协调器和统计快照实体里。
+- **参数过多**的函数有 197 个，多是把一大包界面状态逐个往下传；直接依赖超过 10 个的类有 94 个，最多的是 `LocalPlaylistDetailModernContentScope`（86）、`NeriAppPreferences`（44）和 `SongPlaybackStart`（42）。
+
+## 旧口径的进度
+
+2026-12-27 之前按五个维度计分，权重是 40/20/20/10/10，只有一个总下限。这些分数不能和新口径直接比较。
 
 | 节点 | 总分 | godObjects | internalReach | fileSize | functionSize | testIsolation |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |

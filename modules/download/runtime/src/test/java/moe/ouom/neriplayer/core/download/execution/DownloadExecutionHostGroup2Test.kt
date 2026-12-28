@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.download.execution
 
 import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.data.identity.stableKey
-
 import moe.ouom.neriplayer.core.download.execution.host.DownloadOperationEntryPoint
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadClearFenceReleaseResult
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadClearOwnership
@@ -37,9 +36,19 @@ import android.os.Build
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.ListenableWorker
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionAdmission
+import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionHostScheduling
+import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionScheduleOwnership
+import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionScheduleTickets
+import moe.ouom.neriplayer.core.download.execution.host.DownloadExecutionTransferOwnership
+import moe.ouom.neriplayer.core.download.execution.scheduling.queue.DeferredDownloadScheduleQueue
+import moe.ouom.neriplayer.core.download.observability.DownloadOperationTrace
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.core.player.download.network.resolveDownloadDispatchWindow
@@ -50,9 +59,61 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
-
+import org.mockito.AdditionalAnswers.delegatesTo
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.mockConstruction
+import org.mockito.Mockito.withSettings
 
 class DownloadExecutionHostGroup2Test : DownloadExecutionHostTestSupport() {
+
+    @Test
+    fun `a deferred request arriving as the worker exits gets a turn without another wakeup`() {
+        // 分别在空队列判断后和退出时的最后一次复查后入队
+        for (arrival in 1..2) {
+            val context = statefulMockContext()
+            val request = DownloadExecutionRequest("late-$arrival", sampleSong(), attemptId = 1L)
+            val journal = InMemoryDownloadExecutionOperationJournal()
+            val store = DownloadExecutionOperationStore { journal }
+            val admission = DownloadExecutionAdmission()
+            val ownership = DownloadExecutionScheduleOwnership()
+            val queue = DeferredDownloadScheduleQueue()
+            val emptyChecks = AtomicInteger()
+            val drained = CountDownLatch(1)
+            val writes = AtomicInteger()
+            journal.afterSave = {
+                writes.incrementAndGet()
+                // 落盘后关闭准入，避免将请求交给系统后台服务
+                context.getSharedPreferences("download_clear_fence_v1", 0).edit().putBoolean("active", true).commit()
+            }
+            mockConstruction(
+                DeferredDownloadScheduleQueue::class.java,
+                withSettings().defaultAnswer(delegatesTo<Any?>(queue))
+            ).use { construction ->
+                val scheduling = DownloadExecutionHostScheduling(
+                    store, 28, admission, ownership, DownloadExecutionTransferOwnership(),
+                    DownloadExecutionScheduleTickets(store, 28, admission, ownership)
+                ) { 1 }
+                doAnswer {
+                    val empty = queue.isEmpty()
+                    if (empty && writes.get() > 0) {
+                        drained.countDown()
+                    } else if (empty && emptyChecks.incrementAndGet() == arrival) {
+                        scheduling.enqueueDeferredSchedule(context, request)
+                    }
+                    empty
+                }.`when`(construction.constructed().single()).isEmpty()
+
+                try {
+                    scheduling.triggerDeferredSchedules(context)
+                    assertTrue("arrival $arrival", drained.await(10, TimeUnit.SECONDS))
+                    assertEquals(request, store.read(context, request.operationId))
+                    assertEquals(1, writes.get())
+                } finally {
+                    scheduling.clearDeferredRequests()
+                }
+            }
+        }
+    }
 
     @Test
     fun `pump selection reads each durable page once across scale sizes`() = runTest {
@@ -786,6 +847,34 @@ class DownloadExecutionHostGroup2Test : DownloadExecutionHostTestSupport() {
         finish.complete(Unit)
         assertEquals(DownloadExecutionResult.Accepted, execution.await())
         assertEquals(1, journal.hostAdmissionReleaseCount)
+    }
+
+    @Test
+    fun `cancelling a song does not revisit an operation reported missing by the entry point`() = runTest {
+        val context = mockContext()
+        val journal = InMemoryDownloadExecutionOperationJournal()
+        val store = DownloadExecutionOperationStore { journal }
+        val request = DownloadExecutionRequest(operationId = "missing-at-entry", song = sampleSong(), attemptId = 23L)
+        store.save(context, request)
+        val host = DefaultDownloadExecutionHost(
+            operationStore = store,
+            entryPoint = { _, active ->
+                store.remove(context, active.operationId)
+                DownloadExecutionResult.MissingOperation
+            },
+            sdkInt = 28
+        )
+
+        try {
+            assertEquals(DownloadExecutionResult.MissingOperation, host.execute(context, request.operationId))
+            assertNull(store.read(context, request.operationId))
+            val reads = mutableListOf<String>()
+            journal.afterRead = { reads.add(it) }
+            host.cancelForSong(context, request.song.stableKey())
+            assertFalse(request.operationId in reads)
+        } finally {
+            DownloadOperationTrace.clearForTests()
+        }
     }
 
     @Test

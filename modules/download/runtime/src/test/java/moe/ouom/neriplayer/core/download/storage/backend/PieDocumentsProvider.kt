@@ -57,7 +57,10 @@ class PieDocumentsProvider : DocumentsProvider() {
 
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
 
-        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+            if (provider.deleteDenied != null) provider.checkDeleteAllowed(DocumentsContract.getDocumentId(uri))
+            return 0
+        }
 
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
     }
@@ -68,10 +71,15 @@ class PieDocumentsProvider : DocumentsProvider() {
     /** 安卓 10 起改名后不再查旧名字 */
     var renameWorks = false
     var queriesDenied = false
+    var deleteDenied: File? = null
+    var hiddenFromDirectQuery: Uri? = null
 
     /** 应用能否直接看到这张卡，U 盘通常不能 */
     var visible = true
     var beforeRename: () -> Unit = {}
+    var beforeQueryDocument: (String) -> Unit = {}
+    var beforeCreate: () -> Unit = {}
+    var afterListing: () -> Unit = {}
     var afterDelete: (File) -> Unit = {}
 
     /** 有的提供方列目录时会漏掉某些文件的类型 */
@@ -90,7 +98,12 @@ class PieDocumentsProvider : DocumentsProvider() {
     override fun queryRoots(projection: Array<out String>?): Cursor = MatrixCursor(projection ?: emptyArray())
 
     override fun queryDocument(documentId: String, projection: Array<out String>?): Cursor =
-        cursor(projection).also { it.add(documentId, fileOf(documentId)) }
+        cursor(projection).also { rows ->
+            beforeQueryDocument(documentId)
+            if (hiddenFromDirectQuery?.let(DocumentsContract::getDocumentId) != documentId) {
+                rows.add(documentId, fileOf(documentId))
+            }
+        }
 
     override fun queryChildDocuments(
         parentDocumentId: String,
@@ -98,6 +111,7 @@ class PieDocumentsProvider : DocumentsProvider() {
         sortOrder: String?
     ): Cursor = cursor(projection).also { rows ->
         fileOf(parentDocumentId).listFiles().orEmpty().forEach { rows.add(idOf(it), it) }
+        afterListing()
     }
 
     override fun isChildDocument(parentDocumentId: String, documentId: String): Boolean = try {
@@ -109,6 +123,7 @@ class PieDocumentsProvider : DocumentsProvider() {
     }
 
     override fun createDocument(parentDocumentId: String, mimeType: String, displayName: String): String {
+        beforeCreate()
         val file = uniqueFile(fileOf(parentDocumentId), displayName)
         val created = if (mimeType == Document.MIME_TYPE_DIR) file.mkdir() else file.createNewFile()
         check(created) { "Failed to create $file" }
@@ -118,8 +133,15 @@ class PieDocumentsProvider : DocumentsProvider() {
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
         ParcelFileDescriptor.open(fileOf(documentId), ParcelFileDescriptor.parseMode(mode))
 
-    override fun deleteDocument(documentId: String) {
+    private fun checkDeleteAllowed(documentId: String): File {
         val file = fileOf(documentId)
+        // 递归删除父目录也不能绕过文件的删除限制
+        if (deleteDenied?.startsWith(file) == true) throw SecurityException("Cannot delete $file")
+        return file
+    }
+
+    override fun deleteDocument(documentId: String) {
+        val file = checkDeleteAllowed(documentId)
         check(file.deleteRecursively()) { "Failed to delete $file" }
         afterDelete(file)
     }

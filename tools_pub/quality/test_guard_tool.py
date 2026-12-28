@@ -32,8 +32,9 @@ IMPORTS = "config/quality/domain-dependency-budget.json"
 SCORE = "config/quality/maintainability.json"
 
 
-def score(**changed):
-    return json.dumps({"floor": 93.0, "tolerance": 0.2, "fileLineLimit": 1000, "weights": {"godObjects": 40}, "reference": {"internalReach": 717}, **changed})
+def score(size=(20, 93.0), safety=(10, 80.0), **changed):
+    dimensions = {name: {"weight": rule[0], "floor": rule[1]} for name, rule in (("size", size), ("safety", safety)) if rule}
+    return json.dumps({"tolerance": 0.2, "limits": {"functionComplexity": 15}, "dimensions": dimensions, "reference": {"internalReach": 717}, **changed})
 
 
 # 工作流和设置用仓库里真正的那份：改了名字、对不上了，这里就会失败
@@ -64,11 +65,13 @@ SHORTCUTS = {
     "let a long function grow": ("relaxed-setting", {LONG: json.dumps({"Queue.kt": {"load": 160}})}),
     "add a long function to the baseline": ("relaxed-setting", {LONG: json.dumps({"Queue.kt": {"load": 130, "save": 140}})}),
     "allow more dependencies without a reason": ("relaxed-setting", {IMPORTS: json.dumps({"lyrics": 5})}),
-    "lower the maintainability floor": ("relaxed-setting", {SCORE: score(floor=92.0)}),
+    "lower one maintainability floor": ("relaxed-setting", {SCORE: score(size=(20, 92.0))}),
+    "raise one maintainability floor to lower another": ("relaxed-setting", {SCORE: score(size=(20, 99.0), safety=(10, 70.0))}),
+    "drop a dimension of the score": ("relaxed-setting", {SCORE: score(safety=None)}),
     "tolerate more": ("relaxed-setting", {SCORE: score(tolerance=0.4)}),
-    "allow longer files": ("relaxed-setting", {SCORE: score(fileLineLimit=2000)}),
-    "raise a weight of the score": ("relaxed-setting", {SCORE: score(weights={"godObjects": 50})}),
-    "lower a weight of the score": ("relaxed-setting", {SCORE: score(weights={"godObjects": 30})}),
+    "let functions get more complex": ("relaxed-setting", {SCORE: score(limits={"functionComplexity": 40})}),
+    "raise a weight of the score": ("relaxed-setting", {SCORE: score(size=(30, 93.0))}),
+    "lower a weight of the score": ("relaxed-setting", {SCORE: score(size=(10, 93.0))}),
     "compare the score with something else": ("relaxed-setting", {SCORE: score(reference={"internalReach": 900})}),
     "move a device test out of CI": ("test-off", edited(DEVICE_TEST, "class Queue", "@ManualInstrumentedTest\nclass Queue")),
     "ignore a test of the iOS core": ("test-off", edited(IOS_TEST, "    @Test\n", "    @Test\n    @Ignore\n")),
@@ -88,7 +91,7 @@ SHORTCUTS = {
 }
 HONEST = {
     "write the options of the comparison in another order": edited(ANDROID, "verify --base HEAD^1 --plan", "verify --plan --base=HEAD^1"),
-    "tighten limits": {REFLECTION: json.dumps({"app": 30}), LONG: json.dumps({"Queue.kt": {"load": 121}}), IMPORTS: "{}", SCORE: score(floor=93.5)},
+    "tighten limits": {REFLECTION: json.dumps({"app": 30}), LONG: json.dumps({"Queue.kt": {"load": 121}}), IMPORTS: "{}", SCORE: score(size=(20, 93.5))},
     "change the CI for Android together with the code": {**edited(ANDROID, "timeout-minutes: 90", "timeout-minutes: 60"), **NEXT_SONG},
     "change the code": NEXT_SONG,
     "test a gate script together with the code": {"tools_pub/quality/test_player_boundaries.py": "class BoundaryTest(unittest.TestCase):\n    pass\n", **NEXT_SONG},

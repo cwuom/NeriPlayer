@@ -34,6 +34,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.spy
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -58,6 +61,8 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
         songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
     )
     private val storeFile by lazy { File(tempFolder.root, "library.json") }
+    private val refreshStore by lazy { spy(LocalLibraryRefreshStore(storeFile)) }
+    private var repositoryLookups = 0
     private val repository by lazy {
         val file = File(tempFolder.root, "playlists.json")
         file.writeText(Gson().toJson(listOf(emptyLocalFiles)))
@@ -66,8 +71,11 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
     private val refresher by lazy {
         LocalLibraryRefresher(
             context = context,
-            playlists = { repository },
-            store = LocalLibraryRefreshStore(storeFile),
+            playlists = {
+                repositoryLookups++
+                repository
+            },
+            store = refreshStore,
             storage = storage,
             sourceScan = LocalLibrarySourceScan { treeUri, selection ->
                 scans += treeUri
@@ -126,6 +134,48 @@ class LocalLibraryRefresherTest : LocalPlaylistRepositoryTestSupport() {
 
     private fun songsOf(playlistId: Long): List<String> =
         repository.playlists.value.first { it.id == playlistId }.songs.map { it.name }
+
+    @Test
+    fun `twenty unchanged sources share one manifest read and skip per source playlist indexing`() = runTest {
+        val sources = (1..20).map { source ->
+            val tree = "content://tree/$source"
+            storage.readableTrees += tree
+            val songs = MutableList(5_000) { fileSong("$MUSIC/$source/$it.flac") }
+            onDisk[tree] = songs
+            LocalLibrarySource(tree, libraryFilesOf(songs))
+        }
+        refreshStore.write(LocalLibraryRefreshState(sources, storage.mountedVolumes()))
+        repository.seedCachedPlaylistsForTest(listOf(emptyLocalFiles.copy(songs = onDisk.values.flatten().toMutableList())))
+
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+
+        assertEquals(sources.map { it.treeUri }, scans)
+        verify(refreshStore, times(1)).read()
+        assertEquals(2, repositoryLookups)
+        assertEquals(100_000, localFiles().size)
+    }
+
+    @Test
+    fun `a concurrent import and folder undo invalidate the scan baseline before commit`() = runTest {
+        val tree = "content://com.android.externalstorage.documents/tree/primary%3AMusic"
+        storage.readableTrees += tree
+        diskDirectory = musicDirectory
+        val kept = put("kept", tree)
+        scanAndImport(kept, treeUri = tree)
+        val excluded = put("excluded", tree)
+        duringScan = {
+            refresher.forgetFolder(musicDirectory)()
+            scanAndImport(put("manual", tree), treeUri = tree)
+        }
+
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+        duringScan = {}
+        val state = LocalLibraryRefreshStore(storeFile).read()
+        assertTrue(excluded.localFilePath in state.filesOf(tree))
+        assertTrue(state.removedFolders.isEmpty())
+        assertEquals(setOf("kept", "manual"), localFiles().toSet())
+        assertEquals(LocalLibraryRefreshResult(), refresher.refresh())
+    }
 
     @Test
     fun `nothing is scanned before the user scans once`() = runTest {

@@ -87,7 +87,7 @@ internal fun CleanAlertDialog(
     val frostedSnapshot = rememberFrostedSnapshot(enabled = enhanced)
     BasicAlertDialog(
         onDismissRequest = motion::requestDismiss,
-        modifier = modifier,
+        modifier = Modifier.dialogPlacement(properties, compact, motion::requestDismiss).then(modifier),
         properties = properties,
         content = localizedWindowContent {
             val colors = MaterialTheme.colorScheme

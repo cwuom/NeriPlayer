@@ -6,12 +6,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performSemanticsAction
@@ -152,7 +153,8 @@ class CleanAlertDialogMultiActionLayoutTest {
     }
 
     private fun assertCompleteActionLabelsAndSeparateBounds() {
-        val dialog = composeRule.onNode(isDialog()).fetchSemanticsNode().boundsInRoot
+        // 弹窗的窗口占满高度，看得见的卡片是带面板标题的那一层
+        val dialog = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)).fetchSemanticsNode().boundsInRoot
         val actionLayouts = listOf(writeLabel, appOnlyLabel, cancelLabel).map { label ->
             val actionBounds = action(label).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
             val layouts = mutableListOf<TextLayoutResult>()
