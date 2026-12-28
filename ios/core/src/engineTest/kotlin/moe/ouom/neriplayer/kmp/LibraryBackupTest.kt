@@ -134,6 +134,25 @@ class LibraryBackupTest {
         assertEquals(listOf("1", "2"), phone.library.playlistSongs(list).map { it.id })
     }
 
+    /** 空歌单会另给编号。备份那台的时钟快时，不能正好给成后面那张的，不然那张的歌会混进来 */
+    @Test
+    fun aNewNumberDoesNotCollideWithTheRestOfTheBackup() = runTest {
+        var ahead = time + 3_600_000
+        val phone = Device("手机") { ahead }.also { it.library.ensureFavorites() }
+        val empty = phone.library.createPlaylist("空的")
+        ahead += 1_000
+        val first = phone.library.createPlaylist("第一张")
+        val last = phone.library.createPlaylist("第三张")
+        assertEquals(first + 1, last)
+        phone.library.addToPlaylist(first, songs(1))
+        phone.library.addToPlaylist(last, listOf(song("9")))
+        phone.library.reorderPlaylists(listOf(first, empty, last))
+        phone.backup().write(path)
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        assertEquals(RestoreReport(3, 0, 2), tablet.backup().restore(path))
+        assertEquals(listOf(listOf("1"), listOf(), listOf("9")), listOf("第一张", "空的", "第三张").map { tablet.songsOf(it) })
+    }
+
     /** 现在是永久的，备份里那条限时的就算改得更晚也不能换掉它 */
     @Test
     fun aPermanentDislikeIsNotLoosenedByABackup() = runTest {

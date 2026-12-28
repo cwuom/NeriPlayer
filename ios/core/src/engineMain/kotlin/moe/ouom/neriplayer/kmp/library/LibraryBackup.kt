@@ -119,11 +119,13 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         var created = 0
         var merged = 0
         var songs = 0
+        // 后面几张还没建的也算用掉了，不然会被当成同一张，歌加到别人那里去
+        val reserved = playlists.mapTo(HashSet()) { it.id }
         for (playlist in playlists) {
             val target = existing(playlist)
             // 空的当成新建的一张：接着用原来的编号，同步时会被当成在这里清空了
             val knownId = if (playlist.songs.isEmpty()) 0L else playlist.id
-            val id = target ?: insertPlaylist(freePlaylistName(playlist.name), context.now(), knownId).also {
+            val id = target ?: insertPlaylist(freePlaylistName(playlist.name), context.now(), knownId, reserved).also {
                 created++
                 if (it == knownId) adopted += it
             }
