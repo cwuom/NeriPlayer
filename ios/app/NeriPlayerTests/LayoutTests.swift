@@ -241,4 +241,25 @@ struct LayoutTests {
         #expect(clock.isPlaying)
         #expect(abs(clock.elapsed(.now) - held) < 0.1)
     }
+
+    /// 撤销移除时回到原来的位置，这期间新加的、换过先后的都留着
+    @Test func removedItemsComeBackWhereTheyWere() {
+        let before = ["a", "b", "c", "d"]
+        #expect(["a", "c", "d"].restoring(["b"], from: before) == before)
+        #expect(["b", "c", "d"].restoring(["a"], from: before) == before)
+        #expect(["a", "d"].restoring(["b", "c"], from: before) == before)
+        #expect(["d", "c", "a", "new"].restoring(["b"], from: before) == ["d", "c", "a", "b", "new"])
+        #expect([String]().restoring(["a", "b"], from: before) == ["a", "b"])
+        #expect(before.restoring(["b"], from: before) == before)
+    }
+
+    /// 大图拖到哪里都不会整张离开屏幕；没放大时居中
+    @Test func aZoomedPictureStaysOnTheScreen() {
+        let room = CGSize(width: 400, height: 800), square = CGSize(width: 1000, height: 1000), far = CGSize(width: 900, height: -900)
+        #expect(ZoomablePicture.bounded(far, image: square, scale: 1, in: room) == .zero)
+        #expect(ZoomablePicture.bounded(far, image: square, scale: 2, in: room) == CGSize(width: 200, height: 0))
+        #expect(ZoomablePicture.bounded(far, image: square, scale: 4, in: room) == CGSize(width: 600, height: -400))
+        #expect(ZoomablePicture.bounded(CGSize(width: 10, height: 5), image: square, scale: 4, in: room) == CGSize(width: 10, height: 5))
+        #expect(ZoomablePicture.bounded(far, image: .zero, scale: 3, in: room) == .zero)
+    }
 }
