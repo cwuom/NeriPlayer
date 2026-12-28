@@ -32,11 +32,17 @@ import org.junit.runner.RunWith
 class LanFocusLossInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context: Context = instrumentation.targetContext
+    private var originalFocusMode = ""
 
     /** Android 15 起系统拒绝不在前台的应用取得音频焦点，而这里的测试没有界面 */
-    @Before fun allowAudioFocus() = appOps("set ${context.packageName} TAKE_AUDIO_FOCUS allow")
+    @Before fun allowAudioFocus() {
+        val current = shell("appops get ${context.packageName} TAKE_AUDIO_FOCUS")
+        val mode = Regex("(?m)^(?:TAKE_AUDIO_FOCUS|Default mode): (\\w+)").find(current)
+        originalFocusMode = checkNotNull(mode) { "unknown focus mode: $current" }.groupValues[1]
+        setAudioFocusMode("allow")
+    }
 
-    @After fun resetAudioFocus() = appOps("reset ${context.packageName}")
+    @After fun restoreAudioFocus() = setAudioFocusMode(originalFocusMode)
 
     @Test(timeout = 30_000L)
     fun aPhoneCallWhileTheMainThreadIsBusyIsReportedAsAnInterruption() =
@@ -57,7 +63,7 @@ class LanFocusLossInstrumentedTest {
     @Test(timeout = 30_000L)
     fun aStartWithoutTheFocusAfterALossIsReportedAgain() =
         focusLossIsReportedAsAnInterruption(AudioManager.AUDIOFOCUS_GAIN, after = { audio, reports ->
-            withContext(Dispatchers.IO) { appOps("set ${context.packageName} TAKE_AUDIO_FOCUS ignore") }
+            withContext(Dispatchers.IO) { setAudioFocusMode("ignore") }
             assertFalse(audio.diagnostics(), audio.arm(LanAction("PLAY", checkNotNull(audio.mediaId), 2.0), 0))
             delay(700)
             assertEquals(audio.diagnostics(), listOf("interrupted", "interrupted"), reports)
@@ -161,9 +167,13 @@ class LanFocusLossInstrumentedTest {
         }
     }
 
-    private fun appOps(command: String) {
-        val output = instrumentation.uiAutomation.executeShellCommand("appops $command")
-        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
+    private fun setAudioFocusMode(mode: String) {
+        shell("appops set ${context.packageName} TAKE_AUDIO_FOCUS $mode")
+    }
+
+    private fun shell(command: String): String {
+        val output = instrumentation.uiAutomation.executeShellCommand(command)
+        return ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes().decodeToString() }
     }
 
     private fun withSong(block: suspend (File) -> Unit): Unit = runBlocking {
