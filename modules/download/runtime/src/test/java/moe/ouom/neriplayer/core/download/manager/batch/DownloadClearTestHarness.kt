@@ -99,6 +99,7 @@ internal class DownloadClearTestHarness(
     }
 
     fun workingFile(name: String): File = File(workingDirectory, "$name.part").apply {
+        parentFile?.mkdirs()
         writeText("partial")
     }
 

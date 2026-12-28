@@ -53,67 +53,10 @@ internal class ManagedDownloadStorageMigration(
     }
 
     internal suspend fun migrateManagedDownloads(
-        context: Context,
-        fromDirectoryUri: String?,
-        toDirectoryUri: String?,
-        minimumSourceEntryCount: Int = 0,
-        targetPreviouslyCommitted: Boolean = false,
-        persistedTargetNames: Map<String, String> = emptyMap(),
-        onSourceAudioCountResolved: suspend (Int) -> Unit = {},
-        onTargetNamePlanResolved: suspend (Map<String, String>) -> Unit = {},
-        onTargetVerified: suspend () -> Unit = {},
-        persistedReplacementJournal: ManagedMigrationReplacementJournal? = null,
-        replacementJournalWorkId: String = "",
-        onReplacementJournalUpdated: suspend (ManagedMigrationReplacementJournal) -> Unit = {},
-        persistedProgress: MigrationProgress? = null,
-        progressOwnerWorkId: String? = null,
-        persistedCopyReceipts: Map<String, ManagedMigrationCopyReceipt> = emptyMap(),
-        onCopyReceipt: suspend (ManagedMigrationCopyReceipt) -> Unit = {},
-        onCopyReceiptInvalidated: suspend (String) -> Unit = {},
-        onCopyReceiptsFlush: suspend () -> Unit = {},
-        pendingArtifactsPreflightVerified: Boolean = false
-    ): MigrationResult = migrateManagedDownloadsImpl(context, fromDirectoryUri, toDirectoryUri, minimumSourceEntryCount, targetPreviouslyCommitted, persistedTargetNames, onSourceAudioCountResolved, onTargetNamePlanResolved, onTargetVerified, persistedReplacementJournal, replacementJournalWorkId, onReplacementJournalUpdated, persistedProgress, progressOwnerWorkId, persistedCopyReceipts, onCopyReceipt, onCopyReceiptInvalidated, onCopyReceiptsFlush, pendingArtifactsPreflightVerified)
-
-    internal suspend fun migrateManagedDownloads(
-        context: Context,
-        fromDirectoryUri: String?,
-        toDirectoryUri: String?,
-        minimumSourceEntryCount: Int = 0,
-        targetPreviouslyCommitted: Boolean = false,
-        onSourceAudioCountResolved: suspend (Int) -> Unit = {}
-    ): MigrationResult = migrateManagedDownloadsImpl(
-        context = context,
-        fromDirectoryUri = fromDirectoryUri,
-        toDirectoryUri = toDirectoryUri,
-        minimumSourceEntryCount = minimumSourceEntryCount,
-        targetPreviouslyCommitted = targetPreviouslyCommitted,
-        onSourceAudioCountResolved = onSourceAudioCountResolved
-    )
-
-    internal suspend fun migrateManagedDownloadsImpl(
-        context: Context,
-        fromDirectoryUri: String?,
-        toDirectoryUri: String?,
-        minimumSourceEntryCount: Int = 0,
-        targetPreviouslyCommitted: Boolean = false,
-        persistedTargetNames: Map<String, String> = emptyMap(),
-        onSourceAudioCountResolved: suspend (Int) -> Unit = {},
-        onTargetNamePlanResolved: suspend (Map<String, String>) -> Unit = {},
-        onTargetVerified: suspend () -> Unit = {},
-        persistedReplacementJournal: ManagedMigrationReplacementJournal? = null,
-        replacementJournalWorkId: String = "",
-        onReplacementJournalUpdated: suspend (ManagedMigrationReplacementJournal) -> Unit = {},
-        persistedProgress: MigrationProgress? = null,
-        progressOwnerWorkId: String? = null,
-        persistedCopyReceipts: Map<String, ManagedMigrationCopyReceipt> = emptyMap(),
-        onCopyReceipt: suspend (ManagedMigrationCopyReceipt) -> Unit = {},
-        onCopyReceiptInvalidated: suspend (String) -> Unit = {},
-        onCopyReceiptsFlush: suspend () -> Unit = {},
-        pendingArtifactsPreflightVerified: Boolean = false
+        request: ManagedDownloadMigrationRequest
     ): MigrationResult = withContext(Dispatchers.IO) {
-        val normalizedProgressOwner = progressOwnerWorkId
-            ?.trim()
-            ?.takeIf(String::isNotBlank)
+        val normalizedProgressOwner = request.normalizedProgressOwner
+        val persistedProgress = request.saved.progress
         val ownsProgressSession = if (normalizedProgressOwner != null) {
             migrationProgressSession.ensure(normalizedProgressOwner, persistedProgress)
         } else {
@@ -126,27 +69,7 @@ internal class ManagedDownloadStorageMigration(
         }
         try {
             ManagedDownloadStorageMigrationAttempt(
-                request = ManagedDownloadMigrationRequest(
-                    context = context,
-                    fromDirectoryUri = fromDirectoryUri,
-                    toDirectoryUri = toDirectoryUri,
-                    minimumSourceEntryCount = minimumSourceEntryCount,
-                    targetPreviouslyCommitted = targetPreviouslyCommitted,
-                    persistedTargetNames = persistedTargetNames,
-                    onSourceAudioCountResolved = onSourceAudioCountResolved,
-                    onTargetNamePlanResolved = onTargetNamePlanResolved,
-                    onTargetVerified = onTargetVerified,
-                    persistedReplacementJournal = persistedReplacementJournal,
-                    replacementJournalWorkId = replacementJournalWorkId,
-                    onReplacementJournalUpdated = onReplacementJournalUpdated,
-                    persistedProgress = persistedProgress,
-                    normalizedProgressOwner = normalizedProgressOwner,
-                    persistedCopyReceipts = persistedCopyReceipts,
-                    onCopyReceipt = onCopyReceipt,
-                    onCopyReceiptInvalidated = onCopyReceiptInvalidated,
-                    onCopyReceiptsFlush = onCopyReceiptsFlush,
-                    pendingArtifactsPreflightVerified = pendingArtifactsPreflightVerified
-                ),
+                request = request,
                 migrationCopyWorker = migrationCopyWorker,
                 migrationFinalizer = migrationFinalizer,
                 migrationProgressSession = migrationProgressSession,
@@ -174,23 +97,42 @@ internal class ManagedDownloadMigrationRequest(
     val context: Context,
     val fromDirectoryUri: String?,
     val toDirectoryUri: String?,
-    val minimumSourceEntryCount: Int,
-    val targetPreviouslyCommitted: Boolean,
-    val persistedTargetNames: Map<String, String>,
-    val onSourceAudioCountResolved: suspend (Int) -> Unit,
-    val onTargetNamePlanResolved: suspend (Map<String, String>) -> Unit,
-    val onTargetVerified: suspend () -> Unit,
-    val persistedReplacementJournal: ManagedMigrationReplacementJournal?,
-    val replacementJournalWorkId: String,
-    val onReplacementJournalUpdated: suspend (ManagedMigrationReplacementJournal) -> Unit,
-    val persistedProgress: MigrationProgress?,
-    val normalizedProgressOwner: String?,
-    val persistedCopyReceipts: Map<String, ManagedMigrationCopyReceipt>,
-    val onCopyReceipt: suspend (ManagedMigrationCopyReceipt) -> Unit,
-    val onCopyReceiptInvalidated: suspend (String) -> Unit,
-    val onCopyReceiptsFlush: suspend () -> Unit,
-    val pendingArtifactsPreflightVerified: Boolean
+    val minimumSourceEntryCount: Int = 0,
+    val targetPreviouslyCommitted: Boolean = false,
+    /** 调用方已经核对过未完成的下载，并一直持有目录租约 */
+    val pendingArtifactsPreflightVerified: Boolean = false,
+    progressOwnerWorkId: String? = null,
+    val saved: ManagedMigrationSavedState = ManagedMigrationSavedState(),
+    val checkpoints: ManagedMigrationCheckpoints = ManagedMigrationCheckpoints.None
+) {
+    val normalizedProgressOwner: String? = progressOwnerWorkId
+        ?.trim()
+        ?.takeIf(String::isNotBlank)
+}
+
+/** 上次迁移中断时留下的东西，全新的迁移都是空的 */
+internal class ManagedMigrationSavedState(
+    val targetNames: Map<String, String> = emptyMap(),
+    val replacementJournal: ManagedMigrationReplacementJournal? = null,
+    val replacementJournalWorkId: String = "",
+    val progress: MigrationProgress? = null,
+    val copyReceipts: Map<String, ManagedMigrationCopyReceipt> = emptyMap()
 )
+
+/** 迁移走到每一步时告诉调用方，由它写进检查点，中断后才能接着做 */
+internal interface ManagedMigrationCheckpoints {
+    suspend fun onSourceAudioCountResolved(count: Int) = Unit
+    suspend fun onTargetNamePlanResolved(targetNames: Map<String, String>) = Unit
+
+    /** 目标目录已核对完，可以切换过去 */
+    suspend fun onTargetVerified() = Unit
+    suspend fun onReplacementJournalUpdated(journal: ManagedMigrationReplacementJournal) = Unit
+    suspend fun onCopyReceipt(receipt: ManagedMigrationCopyReceipt) = Unit
+    suspend fun onCopyReceiptInvalidated(sourceReference: String) = Unit
+    suspend fun onCopyReceiptsFlush() = Unit
+
+    object None : ManagedMigrationCheckpoints
+}
 
 internal data class PreparedMigrationSource(
     val entries: List<ManagedMigrationEntry>,

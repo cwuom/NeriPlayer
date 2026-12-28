@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.core.download.storage.TREE_CHILDREN_WRITE_CACHE_VALID
 import moe.ouom.neriplayer.core.download.storage.backend.TrustedManagedRef
 import moe.ouom.neriplayer.core.download.storage.commit.ManagedDownloadStorageCommitWriter
 import moe.ouom.neriplayer.core.download.storage.commit.ManagedDownloadTreeFileCommitter
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadMigrationRequest
 import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageArtifactRecovery
 import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageAssetWrites
 import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageAudioFinalization
@@ -44,6 +45,7 @@ import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageCa
 import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageCoverLookup
 import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStorageMigration
 import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadStoragePendingArtifacts
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedMigrationCheckpoints
 // 通过导入别名调用顶层实现，避免门面同名成员调用自身
 import moe.ouom.neriplayer.core.download.storage.facade.cleanupStagingFiles as cleanupStagingFilesInStorage
 import moe.ouom.neriplayer.core.download.storage.facade.normalizeManagedAudioFileName as normalizeManagedAudioFileNameInStorage
@@ -51,8 +53,6 @@ import moe.ouom.neriplayer.core.download.storage.facade.resolveFailedStableKeys 
 import moe.ouom.neriplayer.core.download.storage.facade.resolveUnreadablePendingArtifactReferences as resolveUnreadablePendingArtifactReferencesInStorage
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedMetadataReadResult
 import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedMigrationEntryReader
-import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCopyReceipt
-import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
 import moe.ouom.neriplayer.core.download.storage.migration.progress.ManagedDownloadMigrationProgressSession
 import moe.ouom.neriplayer.core.download.storage.operation.ManagedDownloadStorageDirectoryAccess
 import moe.ouom.neriplayer.core.download.storage.operation.ManagedDownloadStorageMigrationScan
@@ -393,48 +393,9 @@ object ManagedDownloadStorage {
     /** 迁移持有目录租约时直接移除应用自己的临时目录 */
     internal suspend fun discardMigrationTemporaryDirectory(context: Context, directoryUri: String?): Boolean =
         migrationScan.discardMigrationTemporaryDirectory(context, directoryUri)
-    internal suspend fun migrateManagedDownloads(
-        context: Context,
-        fromDirectoryUri: String?,
-        toDirectoryUri: String?,
-        minimumSourceEntryCount: Int = 0,
-        targetPreviouslyCommitted: Boolean = false,
-        persistedTargetNames: Map<String, String> = emptyMap(),
-        onSourceAudioCountResolved: suspend (Int) -> Unit = {},
-        onTargetNamePlanResolved: suspend (Map<String, String>) -> Unit = {},
-        onTargetVerified: suspend () -> Unit = {},
-        persistedReplacementJournal: ManagedMigrationReplacementJournal? = null,
-        replacementJournalWorkId: String = "",
-        onReplacementJournalUpdated: suspend (ManagedMigrationReplacementJournal) -> Unit = {},
-        persistedProgress: MigrationProgress? = null,
-        progressOwnerWorkId: String? = null,
-        persistedCopyReceipts: Map<String, ManagedMigrationCopyReceipt> = emptyMap(),
-        onCopyReceipt: suspend (ManagedMigrationCopyReceipt) -> Unit = {},
-        onCopyReceiptInvalidated: suspend (String) -> Unit = {},
-        onCopyReceiptsFlush: suspend () -> Unit = {},
-        pendingArtifactsPreflightVerified: Boolean = false
-    ): MigrationResult =
-        migration.migrateManagedDownloads(
-            context,
-            fromDirectoryUri,
-            toDirectoryUri,
-            minimumSourceEntryCount,
-            targetPreviouslyCommitted,
-            persistedTargetNames,
-            onSourceAudioCountResolved,
-            onTargetNamePlanResolved,
-            onTargetVerified,
-            persistedReplacementJournal,
-            replacementJournalWorkId,
-            onReplacementJournalUpdated,
-            persistedProgress,
-            progressOwnerWorkId,
-            persistedCopyReceipts,
-            onCopyReceipt,
-            onCopyReceiptInvalidated,
-            onCopyReceiptsFlush,
-            pendingArtifactsPreflightVerified
-        )
+    /** 恢复数据和检查点回调都在 [request] 里，由模块内部的 Worker 填写 */
+    internal suspend fun migrateManagedDownloads(request: ManagedDownloadMigrationRequest): MigrationResult =
+        migration.migrateManagedDownloads(request)
 
     // 恢复凭据由模块内部的 Worker 管理，直接迁移入口只提供目录与进度参数
     suspend fun migrateManagedDownloads(
@@ -445,13 +406,17 @@ object ManagedDownloadStorage {
         targetPreviouslyCommitted: Boolean = false,
         onSourceAudioCountResolved: suspend (Int) -> Unit = {}
     ): MigrationResult =
-        migration.migrateManagedDownloads(
-            context,
-            fromDirectoryUri,
-            toDirectoryUri,
-            minimumSourceEntryCount,
-            targetPreviouslyCommitted,
-            onSourceAudioCountResolved
+        migrateManagedDownloads(
+            ManagedDownloadMigrationRequest(
+                context = context,
+                fromDirectoryUri = fromDirectoryUri,
+                toDirectoryUri = toDirectoryUri,
+                minimumSourceEntryCount = minimumSourceEntryCount,
+                targetPreviouslyCommitted = targetPreviouslyCommitted,
+                checkpoints = object : ManagedMigrationCheckpoints {
+                    override suspend fun onSourceAudioCountResolved(count: Int) = onSourceAudioCountResolved.invoke(count)
+                }
+            )
         )
     fun releasePersistedDirectoryPermission(context: Context, uriString: String?) =
         releasePersistedDirectoryPermissionInStorage(context, uriString)
