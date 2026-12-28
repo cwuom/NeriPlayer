@@ -527,7 +527,9 @@ class AudioPlayerService : Service() {
         )
     }
     private val artworkOwner: PlaybackArtworkOwner get() = artworkOwnerDelegate.value
-    @VisibleForTesting internal var presentationPortDelegate = lazy { AndroidPlaybackServicePresentationPort(this) }
+    @VisibleForTesting internal var presentationPortDelegate = lazy {
+        AndroidPlaybackServicePresentationPort(this, ::postForegroundNotification)
+    }
     private val presentationPort: AndroidPlaybackServicePresentationPort get() = presentationPortDelegate.value
     @VisibleForTesting internal var presentationOwnerDelegate = lazy {
         PlaybackServicePresentationOwner(
@@ -1848,6 +1850,9 @@ class AudioPlayerService : Service() {
         UsbExclusiveSystemSoundGuard.forceRelease(this, reason)
         StartupAudioFocusController.forceRelease(reason)
     }
+
+    private fun postForegroundNotification(notification: Notification): Boolean =
+        isForegroundStarted && startForegroundImmediately(notification, "behind_temporary_notification", verbose = false)
 
     private fun startForegroundImmediately(
         notification: Notification,
