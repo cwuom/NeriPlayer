@@ -127,11 +127,11 @@ internal class ManagedDownloadStorageCancelledCleanup(
                     failedCount = normalizedOperations.size
                 )
             }
-            val temporary = temporaryRoot.readTemporaryDirectoryEntries(
+            val temporary = temporaryRoot.readPendingRecoveryEntries(
                 context = context,
                 root = root,
                 forceRefresh = true,
-                rootAlreadyRefreshed = true
+                migrationSource = useDefaultRootWhenDirectoryUriMissing
             )
             if (!temporary.isComplete) {
                 NPLogger.w(

@@ -53,6 +53,9 @@ class CloudSync internal constructor(
     private val context: LibraryContext,
     private val config: CoreConfig,
     private val vault: CredentialVault,
+    private val syncTarget: suspend SyncEngine.(SyncTarget) -> Result<SyncResult> = { target ->
+        if (target == SyncTarget.WEBDAV) syncWebDav() else syncGitHub()
+    },
     private val onApplied: suspend () -> Unit
 ) {
     private val engine by lazy {
@@ -69,9 +72,10 @@ class CloudSync internal constructor(
     private val connections = MutableStateFlow<List<SyncConnection>>(emptyList())
     private val lock = Mutex()
     private var lastAttemptAt = 0L
+    private var attemptedEdits = 0L
 
-    /** 自动同步已经带走的改动，对应 [LibraryContext.edits] */
-    private var handledEdits = 0L
+    /** 每个目标已经带走的改动，对应 [LibraryContext.edits]。分开记，关掉过自动同步的那个再打开时才知道还欠着 */
+    private var handledEdits = emptyMap<SyncTarget, Long>()
 
     fun observe(onChange: (List<SyncConnection>) -> Unit): Subscription = Subscription(scope.launch { connections.collect { onChange(it) } })
 
@@ -85,7 +89,10 @@ class CloudSync internal constructor(
             syncIfStale()
         }
         scope.launch {
-            context.edits.drop(1).debounce(EDIT_QUIET_MS).collect { syncEdits() }
+            context.edits.drop(1).debounce(EDIT_QUIET_MS).collect {
+                // 已经试过的改动只在进入后台时补传，不让防抖计时再触发一次
+                if (context.edits.value != attemptedEdits) syncEdits()
+            }
         }
     }
 
@@ -107,8 +114,11 @@ class CloudSync internal constructor(
     /** 应用进入后台时调用：还没传的改动马上传完，换一台设备打开就能看到 */
     @Throws(CancellationException::class)
     suspend fun syncEdits() {
-        if (context.edits.value != handledEdits) runAutomatic()
+        if (hasPendingEdits()) runAutomatic(onlyEdits = true)
     }
+
+    private fun hasPendingEdits(): Boolean =
+        connections.value.any { it.isAutomatic && (handledEdits[it.target] ?: 0L) != context.edits.value }
 
     /** 成功返回 null。地址、账号先向服务器确认过才保存，接着马上同步一次 */
     @Throws(NeriException::class, CancellationException::class)
@@ -160,6 +170,8 @@ class CloudSync internal constructor(
                     SyncTarget.GITHUB -> engine.github.clear()
                 }
             }
+            // 下次连上的可能是另一个地方，那里什么都还没有
+            handledEdits = handledEdits - target
         }
         refresh()
     }
@@ -172,13 +184,22 @@ class CloudSync internal constructor(
 
     /** 立即同步；正在同步时排在后面 */
     @Throws(CancellationException::class)
-    suspend fun run(target: SyncTarget) = lock.withLock {
-        if (connections.value.none { it.target == target }) return@withLock
+    suspend fun run(target: SyncTarget) {
+        lock.withLock { runLocked(target) }
+    }
+
+    private suspend fun runLocked(target: SyncTarget) {
+        if (connections.value.none { it.target == target }) return
         lastAttemptAt = context.now()
+        // 同步期间的新改动不一定带得走，只认开始之前的
+        val edits = context.edits.value
         mark(target) { it.copy(isRunning = true, trouble = null) }
         var trouble: SyncTrouble? = null
         try {
-            trouble = attempt(target)
+            val result = attempt(target)
+            trouble = result.exceptionOrNull()?.trouble()
+            val synced = result.getOrNull() ?: return
+            if (synced.success && synced.messageKind != SyncResultMessage.LOCAL_CHANGES_PENDING) handledEdits = handledEdits + (target to edits)
         } finally {
             val syncedAt = runCatching { store(target).getLastSyncTime() }.getOrNull()
             mark(target) { it.copy(isRunning = false, trouble = trouble, lastSyncedAt = syncedAt ?: it.lastSyncedAt) }
@@ -186,26 +207,30 @@ class CloudSync internal constructor(
     }
 
     /** 自动同步没有人接异常，存储满了、数据库读不出来也只能变成一条提示 */
-    private suspend fun attempt(target: SyncTarget): SyncTrouble? = try {
+    private suspend fun attempt(target: SyncTarget): Result<SyncResult> = try {
         var result = sync(target)
         // 同步期间用户又改了歌单，这次的结果没有写回来，马上再来一次
         var retries = MAX_RETRIES
         while (result.getOrNull()?.messageKind == SyncResultMessage.LOCAL_CHANGES_PENDING && retries-- > 0) result = sync(target)
-        val trouble = result.exceptionOrNull()?.trouble()
-        if (trouble == null) onApplied()
-        trouble
+        if (result.isSuccess) onApplied()
+        result
     } catch (cancelled: CancellationException) {
         throw cancelled
-    } catch (_: Exception) {
-        SyncTrouble.UNKNOWN
+    } catch (error: Exception) {
+        Result.failure(error)
     }
 
     private suspend fun sync(target: SyncTarget): Result<SyncResult> =
-        withContext(Dispatchers.Default) { if (target == SyncTarget.WEBDAV) engine.syncWebDav() else engine.syncGitHub() }
+        withContext(Dispatchers.Default) { engine.syncTarget(target) }
 
-    private suspend fun runAutomatic() {
-        handledEdits = context.edits.value
-        connections.value.filter { it.isAutomatic }.forEach { run(it.target) }
+    // 进入后台时等上一轮结束再判断是否还要补传
+    private suspend fun runAutomatic(onlyEdits: Boolean = false) = lock.withLock {
+        if (onlyEdits && !hasPendingEdits()) return@withLock
+        attemptedEdits = context.edits.value
+        for (connection in connections.value.filter { it.isAutomatic }) {
+            // 这一轮里可能刚被关掉
+            if (connections.value.any { it.target == connection.target && it.isAutomatic }) runLocked(connection.target)
+        }
     }
 
     private fun mark(target: SyncTarget, change: (SyncConnection) -> SyncConnection) =

@@ -20,6 +20,7 @@ import android.os.Build
 import android.os.PersistableBundle
 import android.os.SystemClock
 import androidx.annotation.RequiresApi
+import androidx.annotation.VisibleForTesting
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.CoroutineScope
@@ -362,11 +363,18 @@ class UidtDownloadJobService : JobService() {
             return null
         }
 
+        @VisibleForTesting
+        internal fun pendingJobCountForTest(context: Context): Int = synchronized(scheduleLock) {
+            val scheduler = requireNotNull(context.getSystemService(JobScheduler::class.java))
+            pendingJobIndex(scheduler, ComponentName(context, UidtDownloadJobService::class.java)).ownedJobCount
+        }
+
         private fun rememberScheduledJob(operationId: String, jobId: Int) {
             reservedJobIdsByOperation
                 .getOrPut(operationId) { linkedSetOf() }
                 .add(jobId)
             reservedJobIds += jobId
+            if (jobId in pendingJobIndexSnapshot.jobIdsByOperation[operationId].orEmpty()) return
             val idsByOperation = pendingJobIndexSnapshot.jobIdsByOperation.toMutableMap()
             idsByOperation[operationId] =
                 idsByOperation[operationId].orEmpty() + jobId

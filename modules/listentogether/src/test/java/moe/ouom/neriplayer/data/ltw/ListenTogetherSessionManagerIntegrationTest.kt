@@ -282,6 +282,25 @@ class ListenTogetherSessionManagerIntegrationTest {
     }
 
     @Test
+    fun `player uses elapsed time from pong and accepts a fresh one way clock after reconnect`() = sessionTest {
+        val f = fixture(this, "listener")
+        f.join()
+        f.connect()
+        f.listener.onMessage(ListenTogetherSocketEnvelope(type = "np_pong", nowMs = 100_000L, t = f.now))
+        f.now += 10_000L
+        val playing = f.serverRoom.copy(version = 2L, playback = f.serverRoom.playback.copy(
+            state = "playing", baseTimestampMs = 100_000L, basePositionMs = 1_000L
+        ))
+        f.listener.onMessage(ListenTogetherSocketEnvelope(type = "room_state_updated", state = playing))
+        assertEquals(11_000L, f.player.playbackPositionFlow.value)
+
+        f.connect()
+        val resumed = playing.copy(version = 3L, playback = playing.playback.copy(baseTimestampMs = 500_000L))
+        f.listener.onMessage(ListenTogetherSocketEnvelope(type = "welcome", state = resumed, nowMs = 520_000L))
+        assertEquals(21_000L, f.player.playbackPositionFlow.value)
+    }
+
+    @Test
     fun `listener watchdog leaves an in sync player untouched and repairs drift`() = sessionTest {
         val f = fixture(this, "listener")
         f.join(); f.connect()

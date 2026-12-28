@@ -26,6 +26,7 @@ data class PlaybackWidgetState(
     val coverId: String = "",
     val artworkPending: Boolean = false,
     val showPauseAction: Boolean = isPlaying,
+    val playbackSpeed: Float = 1f,
 ) {
     companion object {
         fun idle(context: Context): PlaybackWidgetState {
@@ -64,6 +65,7 @@ fun buildPlaybackWidgetState(
     coverId: String = "",
     artworkPending: Boolean = false,
     showPauseAction: Boolean = isPlaying,
+    playbackSpeed: Float = 1f,
 ): PlaybackWidgetState {
     val bucketedPositionMs = playbackWidgetBucketedPositionMs(
         positionMs = positionMs,
@@ -91,6 +93,7 @@ fun buildPlaybackWidgetState(
         coverId = coverId,
         artworkPending = artworkPending,
         showPauseAction = showPauseAction,
+        playbackSpeed = playbackSpeed,
     )
 }
 

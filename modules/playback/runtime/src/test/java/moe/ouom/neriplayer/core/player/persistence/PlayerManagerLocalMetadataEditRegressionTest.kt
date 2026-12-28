@@ -29,14 +29,16 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.metadata.ExternalBluetoothLyricPayload
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.service.notification.serviceNotificationTitle
 import moe.ouom.neriplayer.core.player.service.presentation.serviceMetadataText
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.host.PlayerEnvironment
-import moe.ouom.neriplayer.core.player.host.PlayerListenTogetherAccess
 import moe.ouom.neriplayer.core.player.host.PlayerPresentationHost
 import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
+import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
+import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
 import moe.ouom.neriplayer.data.local.media.curation.LocalCoverBaselineInspector
@@ -57,6 +59,7 @@ import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRepository
+import moe.ouom.neriplayer.platform.youtube.repository.YouTubeMusicPlaybackRepository
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -122,6 +125,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         repositories = mock(PlayerRepositoryDependencies::class.java)
         `when`(repositories.playHistoryRepo).thenReturn(mock(PlayHistoryRepository::class.java))
         `when`(repositories.playlistUsageRepo).thenReturn(mock(PlaylistUsageRepository::class.java))
+        `when`(repositories.youtubeMusicPlaybackRepository).thenReturn(mock(YouTubeMusicPlaybackRepository::class.java))
         val downloads = mock(PlayerDownloadAccess::class.java, Answer { invocation ->
             when (invocation.method.name) {
                 "resolvePermittedLocalPlaybackUri" -> {
@@ -135,7 +139,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         })
         PlayerDependencies.install(PlayerEnvironment(
             application, repositories, downloads,
-            mock(PlayerListenTogetherAccess::class.java), mock(PlayerPresentationHost::class.java),
+            FakeListenTogetherAccess(), mock(PlayerPresentationHost::class.java),
             { false }, { Job().apply { complete() } }
         ))
         val mediaDownloads = mock(LocalMediaDownloadAccess::class.java, Answer { invocation ->
@@ -269,6 +273,38 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             assertEquals("Edited title", manager.currentPlaylist.single().customName)
         } finally {
             manager.localAssets.replaceWriteForTest(previousWrite)
+        }
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `tags written while the song is being looked up do not cost its start position`() = runTest {
+        val song = localSong(temporaryFolder.newFile("looked-up.mp3").apply { writeText("audio") }.path)
+        manager.publishCurrentQueue(listOf(song), 0)
+        manager.nowPlaying.publishCurrentSong(song)
+        val previousScopes = manager.mainScope to manager.ioScope
+        val previousPlayer = manager.engine.playerForTest
+        val previousPosition = manager.playbackPositionFlow.value
+        val attempt = manager.playbackAttempt.snapshotForTest()
+        manager.engine.installForTest(player = FakeExoPlayer().apply { mediaItem = null }.player)
+        manager.runtimeSession.installForTest(mainScope = backgroundScope, ioScope = backgroundScope)
+        manager.playbackAttempt.beginMediaLoad(42_000L)
+        manager.playbackResume.updateResumeRequested(true)
+        try {
+            val outcome = manager.localAssets.writeLocalEditableMetadata(
+                song, writeCover = false, writeLyrics = false,
+                writeMetadata = { _, _, _, _, _ -> LocalMediaMetadataWriteOutcome.SUCCESS }
+            )
+
+            assertEquals(LocalMediaMetadataWriteOutcome.SUCCESS, outcome)
+            assertTrue(manager.playbackAttempt.isPendingMediaLoadActive())
+            assertEquals(42_000L, manager.playbackPositionFlow.value)
+        } finally {
+            manager.playbackResume.updateResumeRequested(false)
+            manager.playbackAttempt.restoreForTest(attempt)
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
+            manager.runtimeSession.installForTest(mainScope = previousScopes.first, ioScope = previousScopes.second)
+            manager.engine.installForTest(player = previousPlayer)
         }
     }
 
@@ -415,7 +451,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         }))
         Dispatchers.setMain(main)
         try {
-            manager.songPlaybackStart.maybeHydrateSongForPlayback(0, song, manager.playbackRequestToken)
+            manager.songPlaybackStart.hydration.hydrate(0, song, manager.playbackRequestToken)
             main.publicationQueued.await()
             val hydration = hydrationLifetime.children.single()
 
@@ -615,7 +651,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         }))
         Dispatchers.setMain(main)
         try {
-            manager.songPlaybackStart.maybeHydrateSongForPlayback(0, song, manager.playbackRequestToken)
+            manager.songPlaybackStart.hydration.hydrate(0, song, manager.playbackRequestToken)
             main.publicationQueued.await()
             block(main, lifetime.children.single())
         } finally {

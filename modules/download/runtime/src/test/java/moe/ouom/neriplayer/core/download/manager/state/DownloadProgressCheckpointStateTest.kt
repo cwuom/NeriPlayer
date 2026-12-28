@@ -72,7 +72,8 @@ class DownloadProgressCheckpointStateTest {
     @Test
     fun `retiring the writer lets the next checkpoint launch a new one`() {
         state.enqueueCheckpoint("a", checkpoint("a", 1L)) { Job() }
-        state.retireCheckpointWriter()
+        assertEquals(1, state.drainCheckpointsOrRetireWriter()?.size)
+        assertNull(state.drainCheckpointsOrRetireWriter())
         var launched = false
         state.enqueueCheckpoint("b", checkpoint("b", 2L)) { launched = true; Job() }
         assertTrue(launched)

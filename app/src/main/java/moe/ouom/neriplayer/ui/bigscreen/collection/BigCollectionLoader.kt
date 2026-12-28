@@ -74,7 +74,8 @@ internal data class BigCollectionContent(
 internal class BigCollectionSource(
     val content: BigCollectionContent,
     val retry: () -> Unit = {},
-    val more: BigMore = BigMore(available = false, loading = false, load = {})
+    val more: BigMore = BigMore(available = false, loading = false, load = {}),
+    val awaitingFullList: Boolean = false
 )
 
 @Composable
@@ -140,7 +141,8 @@ private fun rememberBigYouTube(playlist: YouTubeMusicPlaylist, offlineMode: Bool
             error = ui.error?.let(::playlistLoadErrorText),
             total = maxOf(ui.playlist?.trackCount ?: 0, ui.tracks.size)
         ),
-        retry = { vm.retry(owner = owner) }
+        retry = { vm.retry(owner = owner) },
+        awaitingFullList = ui.loading && !ui.allTracksLoaded
     )
 }
 

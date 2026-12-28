@@ -11,6 +11,8 @@ internal object PlayerManagerLocalSongAssetWriterPort : LocalSongAssetWriterPort
     override fun isCurrentSong(song: SongItem): Boolean =
         PlayerManager.isCurrentSong(song)
 
+    override fun resumePositionMs(): Long = PlayerManager.playbackProgressOwner.resumePositionMs()
+
     override fun stopPlaybackPreservingQueue(clearMediaUrl: Boolean) =
         PlayerManager.playbackTransport.stopPlaybackPreservingQueueImpl(clearMediaUrl)
 

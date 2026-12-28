@@ -15,10 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -29,16 +25,17 @@ import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
-import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionContent
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionSource
+import moe.ouom.neriplayer.ui.bigscreen.collection.CollectionPlayRequest
+import moe.ouom.neriplayer.ui.bigscreen.collection.CollectionStart
 import moe.ouom.neriplayer.ui.bigscreen.collection.playCollection
+import moe.ouom.neriplayer.ui.bigscreen.collection.rememberCollectionStart
 import moe.ouom.neriplayer.ui.bigscreen.component.BigCover
 import moe.ouom.neriplayer.ui.bigscreen.component.BigLine
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSurface
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSurfaceColors
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSurfaceDefaults
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
-import moe.ouom.neriplayer.ui.bigscreen.component.rememberBigPaging
 import moe.ouom.neriplayer.ui.bigscreen.library.BigLibraryItem
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
@@ -51,9 +48,6 @@ private val TilePicture = 64.dp
 
 /** 刚开始取歌单的一小会儿还没有歌，不能当成“取不到” */
 private const val EmptySettleMillis = 600L
-
-/** 第一页到了以后，最多再等后面的页这么久 */
-private const val MorePagesMillis = 8_000L
 
 /** 最近听的在前，再接自己的歌单和本机专辑。只用本地音乐时不列在线的歌单，点了也放不出来 */
 internal fun carDriveTiles(recent: List<BigCollection>, library: List<BigLibraryItem>, localOnly: Boolean): List<BigLibraryItem> =
@@ -123,40 +117,6 @@ internal fun CarDriveIcon(icon: ImageVector) = Icon(icon, contentDescription = n
 @Composable
 internal fun CarDriveCoverPicture(url: String?) = BigCover(url, TilePicture, Modifier.size(TilePicture))
 
-/** 取歌单的结果 */
-internal enum class CarStart { Loading, Ready, Failed }
-
-/**
- * 要等整个歌单取完再放，不然队列里只有前几首。取到的已经够数时不用等它说取完了
- *
- * [morePages] 是后面还有要等的页；[late] 是已经等得够久，有歌就先放
- */
-internal fun carStartOf(content: BigCollectionContent, morePages: Boolean, late: Boolean): CarStart = when {
-    content.songs.isEmpty() -> if (content.loading || morePages) CarStart.Loading else CarStart.Failed
-    late -> CarStart.Ready
-    morePages || content.loading && content.songs.size < content.total -> CarStart.Loading
-    else -> CarStart.Ready
-}
-
-/**
- * 有的平台一次只给一页，这里一直取到最后一页。
- * 后面的页没取到，或者取了 [MorePagesMillis] 还没完，就先放已经取到的，开车时不能让人一直等
- */
-@Composable
-internal fun rememberCarStart(collection: Any, source: BigCollectionSource): CarStart {
-    val content = source.content
-    val paging = rememberBigPaging(collection, content.songs.size, source.more) { true }
-    // 取后面的页时，有的平台说整个歌单还在加载，所以只看有没有歌
-    val arrived = content.songs.isNotEmpty()
-    var late by remember(collection, arrived) { mutableStateOf(false) }
-    LaunchedEffect(collection, arrived) {
-        if (!arrived) return@LaunchedEffect
-        delay(MorePagesMillis)
-        late = true
-    }
-    return carStartOf(content, morePages = source.more.available && !paging.waiting, late)
-}
-
 /**
  * 不进歌单页，直接把 [collection] 放起来；[onDone] 说有没有放成
  *
@@ -164,22 +124,26 @@ internal fun rememberCarStart(collection: Any, source: BigCollectionSource): Car
  */
 @Composable
 internal fun CarStartCollection(
-    collection: BigCollection, find: @Composable (BigCollection) -> BigCollectionSource, onDone: (started: Boolean) -> Unit
+    collection: BigCollection,
+    request: CollectionPlayRequest,
+    find: @Composable (BigCollection) -> BigCollectionSource,
+    onDone: (started: Boolean) -> Unit
 ) = CarFreshModels {
     val screen = LocalBigScreen.current
     val source = find(collection)
     val content = source.content
-    val start = rememberCarStart(collection.key, source)
+    val start = rememberCollectionStart(collection.key, source)
     LaunchedEffect(start) {
         when (start) {
-            CarStart.Loading -> return@LaunchedEffect
-            CarStart.Ready -> {
+            CollectionStart.Loading -> return@LaunchedEffect
+            CollectionStart.Ready -> {
+                if (!request.isCurrent()) return@LaunchedEffect
                 val first = if (PlayerManager.shuffleModeFlow.value) content.songs.indices.random() else 0
                 screen.playCollection(collection, content, first, askForPart = false)
             }
-            CarStart.Failed -> delay(EmptySettleMillis)
+            CollectionStart.Failed -> delay(EmptySettleMillis)
         }
-        onDone(start == CarStart.Ready)
+        onDone(start == CollectionStart.Ready)
     }
 }
 

@@ -23,6 +23,22 @@ import org.robolectric.annotation.Config
 
 class AudioOutputRouteMonitorTest {
     @Test
+    fun `display uses only a unique device on the routed output and tolerates detach`() {
+        val stale = device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)
+        `when`(stale.type).thenThrow(IllegalStateException("detached"))
+        val usb = device(AudioDeviceInfo.TYPE_USB_DEVICE)
+        `when`(usb.productName).thenReturn(" DAC ")
+        val routed = AudioEffectsOutput(AudioOutputRoute.USB)
+        assertEquals(routed.copy(displayName = "DAC"), resolveAudioOutputForDisplay(null, arrayOf(stale, usb)))
+        val second = device(AudioDeviceInfo.TYPE_USB_HEADSET)
+        assertEquals(routed, resolveAudioOutputForDisplay(routed, arrayOf(usb, second)))
+        `when`(usb.productName).thenThrow(SecurityException())
+        assertEquals(routed, resolveAudioOutputForDisplay(routed, arrayOf(usb)))
+        val named = routed.copy(displayName = "Player DAC")
+        assertEquals(named, resolveAudioOutputForDisplay(named, arrayOf(usb, second)))
+    }
+
+    @Test
     fun `media stream device changes override the connected device guess`() {
         var connected = listOf(
             AudioDeviceInfo.TYPE_BUILTIN_SPEAKER,
@@ -139,6 +155,31 @@ class AudioOutputRouteMonitorTest {
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28])
 class AudioOutputRouteMonitorPlaybackTest {
+    @Test
+    fun `phone model stays in external audio profile keys but never labels the output`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val outputs = mutableListOf<AudioEffectsOutput>()
+        val monitor = AudioOutputRouteMonitor(context, outputs::add)
+        val track = mock(AudioTrack::class.java)
+        val device = mock(AudioDeviceInfo::class.java)
+        `when`(track.routedDevice).thenReturn(device)
+        `when`(device.productName).thenReturn(android.os.Build.MODEL)
+        for ((type, route) in listOf(
+            AudioDeviceInfo.TYPE_USB_DEVICE to AudioOutputRoute.USB,
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP to AudioOutputRoute.BLUETOOTH
+        )) {
+            `when`(device.type).thenReturn(type)
+            monitor.onTrackPlayback(track, true)
+            shadowOf(Looper.getMainLooper()).idle()
+            val output = outputs.last()
+            assertEquals(AudioEffectsOutput(route), resolveAudioOutputForDisplay(output, emptyArray()))
+            assertEquals(AudioEffectsOutput(route), resolveAudioOutputForDisplay(null, arrayOf(device)))
+            assertEquals("${route.storageValue}:${android.os.Build.MODEL}", output.deviceKey)
+        }
+        monitor.stop()
+    }
+
     @Test
     fun `a temporary stale track descriptor does not terminate monitoring`() {
         val context = mock(Context::class.java)

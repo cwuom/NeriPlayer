@@ -86,6 +86,29 @@ class DomainDependenciesTest(unittest.TestCase):
         self.assertTrue(any("Calculation -> forbidden class" in x for x in errors))
         self.assertTrue(any("Calculation$Nested -> forbidden class" in x for x in errors))
 
+    def test_helpers_added_by_the_compiler_need_no_entry(self):
+        helper = {"kotlin/internal/ThrowNoWhenBranchMatchedExceptionKt.java": (
+            "package kotlin.internal; public class ThrowNoWhenBranchMatchedExceptionKt {"
+            "public static Void throwNoWhenBranchMatchedException(Object subject) { return null; }}"
+        ), "kotlin/internal/Neighbor.java": (
+            "package kotlin.internal; public class Neighbor { public static void call() {} }"
+        )}
+        self.domain["allowed_classes"] = ["java.lang.Object"]
+        self.config.write_text(json.dumps([self.domain]))
+        fallback = "kotlin.internal.ThrowNoWhenBranchMatchedExceptionKt.throwNoWhenBranchMatchedException(this);"
+        self.compile("void run() { " + fallback + " }", helper)
+        self.assertEqual([], self.check()["errors"])
+        self.compile("void run() { " + fallback + " kotlin.internal.Neighbor.call(); }", helper)
+        self.assertEqual(["calculation: sample.domain.Calculation -> forbidden class kotlin.internal.Neighbor"],
+                         self.check()["errors"])
+
+    def test_classes_of_the_compiler_fallback_are_checked_when_they_stand_alone(self):
+        self.domain["allowed_classes"] = ["java.lang.Object"]
+        self.config.write_text(json.dumps([self.domain]))
+        self.compile("Void unwanted() { return null; }")
+        self.assertEqual(["calculation: sample.domain.Calculation -> forbidden class java.lang.Void"],
+                         self.check()["errors"])
+
     def test_new_domain_classes_are_checked_even_without_existing_callers(self):
         self.compile("", {
             "sample/domain/NewPolicy.java": "package sample.domain; class NewPolicy {"

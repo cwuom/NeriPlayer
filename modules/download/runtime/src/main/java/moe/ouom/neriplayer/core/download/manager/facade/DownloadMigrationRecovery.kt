@@ -198,7 +198,7 @@ internal class DownloadMigrationRecovery(
             TAG,
             "迁移状态占位前先收敛 pending 音频，使用独占目录租约"
         )
-        // 迁移不需要保留下载中的中间产物，先整体删除 .tmp 再做状态检查
+        // 共享目录中的 .tmp 可能属于其他应用，只清理下载临时文件
         ManagedDownloadStorage.discardMigrationTemporaryDirectory(
             context = appContext,
             directoryUri = sourceDirectoryUri
