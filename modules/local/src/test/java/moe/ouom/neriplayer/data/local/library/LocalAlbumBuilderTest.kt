@@ -177,6 +177,89 @@ class LocalAlbumBuilderTest {
         assertEquals(expectedWithOwn, grouped(withOwn.reversed()))
     }
 
+    /** 旧版本下载的歌：专辑艺术家照抄单曲歌手，文件名里也没有编号 */
+    private fun downloaded(title: String, artist: String, folder: String = "Download/NeriPlayer", album: String = "Strings in Owl") =
+        localSong("/storage/emulated/0/$folder/$title - $artist.flac".replace(" / ", " _ "), album = album, artist = artist)
+            .let { it.copy(sourceStableKey = "${it.id}|netease|") }
+
+    private fun copiedTags(songs: List<SongItem>) = songs.associateWith { LocalTrackTags(albumArtist = it.artist) }
+
+    @Test
+    fun `duets whose album artist copies the track artists stay in the album`() {
+        val solo = downloaded("Vivop", "Empty old City")
+        val untagged = downloaded("Looma", "Empty old City")
+        val duet = downloaded("Offline Saga", "Empty old City / 水槽")
+        val guestFirst = downloaded("Pulse in Flora", "HoYoFair / Empty old City")
+        val songs = listOf(duet, guestFirst, untagged, solo)
+        val tags = copiedTags(songs - untagged)
+
+        listOf(songs, songs.reversed()).forEach { order ->
+            val album = build(order, tags).single()
+            assertEquals("Empty old City", album.artist)
+            assertFalse(album.variousArtists)
+            assertEquals(songs.toSet(), album.songs.toSet())
+        }
+        // 没有合作曲时专辑还是同一个标识，收藏的排序方式和打开着的页面不会失效
+        assertEquals(build(listOf(solo), tags).single().key, build(songs, tags).single().key)
+    }
+
+    @Test
+    fun `duets without a solo track are grouped by their first artist`() {
+        val songs = listOf(downloaded("a", "Empty old City / 水槽"), downloaded("b", "Empty old City / HoYoFair"))
+
+        assertEquals("Empty old City", build(songs, copiedTags(songs)).single().artist)
+    }
+
+    @Test
+    fun `album artists of files from elsewhere are taken as written`() {
+        val solo = downloaded("solo", "A", album = "Christmas")
+        val duo = List(2) { downloaded("duo $it", "A / B", album = "Christmas").copy(sourceStableKey = null) }
+        val albums = build(duo + solo, copiedTags(duo + solo))
+
+        assertEquals(mapOf("A" to setOf(solo), "A / B" to duo.toSet()), albums.associate { it.artist to it.songs.toSet() })
+    }
+
+    @Test
+    fun `files that have a track number are taken as written`() {
+        val solo = downloaded("solo", "A", album = "Christmas")
+        val duo = List(2) { downloaded("duo $it", "A / B", album = "Christmas") }
+        val tags = copiedTags(duo + solo).mapValues { (song, tag) -> if (song in duo) tag.copy(trackNumber = 5 + duo.indexOf(song)) else tag }
+
+        assertEquals(mapOf("A" to listOf(solo), "A / B" to duo), build(duo + solo, tags).associate { it.artist to it.songs })
+    }
+
+    @Test
+    fun `an album made by two artists keeps both names and its own key`() {
+        val both = List(2) { downloaded("duo $it", "A / B", album = "Together") }
+        val solo = downloaded("solo", "A", album = "Together")
+        val duo = build(both, copiedTags(both)).single()
+        assertEquals("A / B", duo.artist)
+        assertTrue(duo.key.endsWith("artist:a / b"))
+
+        // 有一首歌明确写着专辑是两个人的，单人的那几首不会把合作曲抢走
+        val tags = copiedTags(both) + (solo to LocalTrackTags(albumArtist = "A / B"))
+        assertEquals("A / B", build(both + solo, tags).single().artist)
+    }
+
+    @Test
+    fun `same title in another folder does not take over duets`() {
+        val solo = List(2) { downloaded("solo $it", "A", folder = "Music/A", album = "Christmas") }
+        val duo = List(2) { downloaded("duo $it", "A / B", folder = "Music/A and B", album = "Christmas") }
+        val albums = build(solo + duo, copiedTags(solo + duo))
+
+        assertEquals(mapOf("A" to solo.toSet(), "A / B" to duo.toSet()), albums.associate { it.artist to it.songs.toSet() })
+    }
+
+    @Test
+    fun `duets are left alone when nobody knows their folder`() {
+        fun placeless(id: Long, artist: String) = downloaded("song $id", artist, album = "Christmas")
+            .copy(localFilePath = null, mediaUri = "content://some.provider/$id", sourceStableKey = "$id|netease|")
+        val solo = placeless(1L, "A")
+        val duo = placeless(2L, "A / B")
+
+        assertEquals(setOf("A", "A / B"), build(listOf(solo, duo), copiedTags(listOf(solo, duo))).map { it.artist }.toSet())
+    }
+
     @Test
     fun `songs without album go to one unknown album listed last`() {
         val albums = build(

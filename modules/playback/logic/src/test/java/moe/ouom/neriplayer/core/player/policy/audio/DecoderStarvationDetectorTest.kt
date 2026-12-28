@@ -106,4 +106,10 @@ class DecoderStarvationDetectorTest {
 
         assertFalse(starved(1_800L, 0L))
     }
+
+    @Test
+    fun `five buffered seconds are enough to blame the decoder`() {
+        assertTrue(gap(0L, 0L, bufferedMs = 5_000L))
+        assertFalse(gap(500L, 0L, bufferedMs = 4_999L))
+    }
 }

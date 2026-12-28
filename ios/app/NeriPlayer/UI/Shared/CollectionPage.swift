@@ -254,6 +254,7 @@ struct CreatorItemsPage: View {
         ScrollView {
             PagedContent(id: ref.key + ref.ownerId + (ref.modSource.flatMap(app.mods.source)?.owner ?? ""), zoom: zoom) { _, cursor in try await app.core.catalog.more(ref: ref, cursor: cursor) }
         }
+        .buildsRowMenusAtRest()
         .navigationTitle(ref.title)
         .toolbarTitleDisplayMode(.inline)
     }

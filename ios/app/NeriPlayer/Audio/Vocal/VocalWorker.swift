@@ -19,9 +19,14 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         var files: VocalModelFiles
     }
 
-    enum Blocker: Sendable { case format, load, storage, hot }
+    enum Blocker: Sendable { case format, load, storage, hot, mismatch }
 
-    enum Phase: Equatable, Sendable { case off, preparing, active, catchingUp, blocked(Blocker) }
+    enum Phase: Equatable, Sendable {
+        case off, preparing, active, catchingUp, blocked(Blocker)
+
+        /// 开始放之前还要不要等人声。对不齐说的只是现在这里，跳到别处照样要等
+        var allowsWaiting: Bool { if case .blocked(let blocker) = self { blocker == .mismatch } else { true } }
+    }
 
     struct Report: Equatable, Sendable {
         var phase = Phase.off
@@ -174,6 +179,8 @@ nonisolated final class VocalWorker: @unchecked Sendable {
             try open(session, desk)
             guard let store = session.store else { return rest(desk.isPlaying ? 0.2 : 2) }
             try align(session, turn: desk.turn)
+            // 后面可能要等很久的下载。对不齐了，或者已经跳走不算数了，都先告诉界面
+            if current.feed.hasGivenUp || reported.phase == .blocked(.mismatch) { publish(session, desk) }
             let now = current.feed.positionMs
             if ProcessInfo.processInfo.thermalState == .critical { return rest(3) }
             let canCompute = model.files.chip == .neural || desk.isForeground
@@ -248,7 +255,7 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         if let known = session.decoder { return known }
         let made = try SongDecoder(session.song.source, rate: session.rate) { [weak self] in
             guard let self, self.waits else { return true }
-            return self.isStale(self.patience ?? turn)
+            return self.isStale(self.patience ?? turn) || self.checking.map { $0.feed.turn != $0.turn } == true
         }
         session.decoder = made
         return made
@@ -256,6 +263,8 @@ nonisolated final class VocalWorker: @unchecked Sendable {
 
     /// 解码器打开一次用很久，等下载时要看的是现在这一轮
     private var patience: Int?
+    /// 正在核对的是第几次换地方以后的。又换了的话，不用再等原来那里下载
+    private var checking: (feed: VocalFeed, turn: Int)?
     /// 给下一首开头时不等下载，否则正在放的这首会断供
     private var waits = true
 
@@ -340,15 +349,28 @@ nonisolated final class VocalWorker: @unchecked Sendable {
     private func align(_ session: Session, turn: Int) throws {
         guard let probe = session.song.feed.takeProbe() else { return }
         patience = turn
+        checking = (session.song.feed, probe.turn)
+        defer { checking = nil }
         // 整首都用存下的结果时还没打开过解码器，照样要比
-        let decoder = try decoder(session, turn: turn)
-        let reach = 2205, count = VocalFeed.probeFrames + 2 * reach
-        var stereo = [Float](repeating: 0, count: count * 2)
-        _ = try stereo.withUnsafeMutableBufferPointer { try decoder.read(from: probe.frame - Int64(reach), count: count, into: $0.baseAddress!) }
-        let left = (0..<count).map { stereo[2 * $0] }
-        let shift = Self.offset(of: probe.samples, in: left).map { Int64($0 - reach) }
-        session.song.feed.settle(shift: shift)
-        if let shift, shift != 0 { Self.log.notice("player and decoder differ by \(shift) frames") }
+        let decoder = try decoder(session, turn: turn), feed = session.song.feed
+        guard Self.isLoud(probe.samples) else { return feed.settle(.quiet, turn: probe.turn) }
+        // 先在附近找。长短不一的 MP3 跳转以后能差出大半秒，附近没有再找远一点
+        for reach in [2205, 2 * session.rate] {
+            let count = VocalFeed.probeFrames + 2 * reach
+            var stereo = [Float](repeating: 0, count: count * 2)
+            _ = try stereo.withUnsafeMutableBufferPointer { try decoder.read(from: probe.frame - Int64(reach), count: count, into: $0.baseAddress!) }
+            guard let place = Self.offset(of: probe.samples, in: (0..<count).map { stereo[2 * $0] }) else { continue }
+            if place != reach { Self.log.notice("player and decoder differ by \(place - reach) frames") }
+            return feed.settle(.shift(Int64(place - reach)), turn: probe.turn)
+        }
+        Self.log.error("player and decoder do not match at frame \(probe.frame)")
+        feed.settle(.lost, turn: probe.turn)
+    }
+
+    private static func isLoud(_ samples: [Float]) -> Bool {
+        var energy: Float = 0
+        vDSP_svesq(samples, 1, &energy, vDSP_Length(samples.count))
+        return energy > 1e-6 * Float(samples.count)
     }
 
     /// `part` 和 `whole` 里从哪里开始的一段一样。太安静或者对不上返回空
@@ -356,7 +378,7 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         let size = vDSP_Length(part.count), lags = whole.count - part.count + 1
         var energy: Float = 0
         vDSP_svesq(part, 1, &energy, size)
-        guard lags > 0, energy > 1e-6 * Float(part.count) else { return nil }
+        guard lags > 0, isLoud(part) else { return nil }
         var products = [Float](repeating: 0, count: lags)
         vDSP_conv(whole, 1, part, 1, &products, 1, vDSP_Length(lags), size)
         var running: Float = 0
@@ -388,8 +410,9 @@ nonisolated final class VocalWorker: @unchecked Sendable {
             next.ahead = end > first ? max(0, Double((end == layout.count ? layout.startMs(end - 1) + Int64(layout.window * 1000 / layout.rate) : layout.startMs(end)) - now) / 1000) : 0
             next.reused = session.computed == 0 && end > first
             if feed.covers(now, seconds: 0.3) { next.phase = .active }
+            else if feed.hasGivenUp { next.phase = .blocked(.mismatch) }
             else if ProcessInfo.processInfo.thermalState == .critical { next.phase = .blocked(.hot) }
-            else if session.computed > 0 { next.phase = .catchingUp }
+            else if session.computed > 0, !feed.isLostNow { next.phase = .catchingUp }
         }
         report(next)
     }

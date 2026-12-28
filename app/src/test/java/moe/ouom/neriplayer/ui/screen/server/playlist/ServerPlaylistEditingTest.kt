@@ -91,6 +91,26 @@ class ServerPlaylistEditingTest {
     }
 
     @Test
+    fun `whoever hands songs over hears about it only once the server has them`() = runTest(UnconfinedTestDispatcher()) {
+        val chosen = listOf(song("a"))
+        var done = 0
+        doAnswer { throw SubsonicException.protocol(0) }.`when`(editor).addToPlaylist(playlist, chosen)
+        doAnswer { throw SubsonicException.protocol(0) }.`when`(editor).createPlaylist(profileId, "New", chosen)
+        fun send() {
+            actions().add(playlist, chosen) { done++ }
+            actions().create(profileId, "New", chosen) { done++ }
+            testScheduler.advanceUntilIdle()
+        }
+        send()
+        assertEquals("the songs stay chosen", 0, done)
+
+        doReturn(1).`when`(editor).addToPlaylist(playlist, chosen)
+        doReturn(Unit).`when`(editor).createPlaylist(profileId, "New", chosen)
+        send()
+        assertEquals(2, done)
+    }
+
+    @Test
     fun `the title and visibility change only after the server accepted them`() = runTest(UnconfinedTestDispatcher()) {
         val access = ServerPlaylistAccess(editable = true, public = false)
         val state = ServerPlaylistEditState(playlist, { access }, actions()) {}

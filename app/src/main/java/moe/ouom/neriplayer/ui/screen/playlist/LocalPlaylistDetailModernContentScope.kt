@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
+import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.screen.playlist.sort.LocalPlaylistSortBinding
 import android.content.Context
 import android.content.res.Resources
@@ -115,7 +116,7 @@ internal class LocalPlaylistDetailModernContentScope(
     private val pendingNeteaseRemoteSyncConfirmState: LocalPlaylistDetailMutableValue<PendingNeteaseRemotePlaylistSync?>,
     private val showDeletePlaylistConfirmState: LocalPlaylistDetailMutableValue<Boolean>,
     private val showDeleteMultiConfirmState: LocalPlaylistDetailMutableValue<Boolean>,
-    private val showExportSheetState: LocalPlaylistDetailMutableValue<Boolean>,
+    private val exportRequestState: LocalPlaylistDetailMutableValue<SongsToAdd?>,
     private val showExportAllSheetState: LocalPlaylistDetailMutableValue<Boolean>,
     private val detailSongState: LocalPlaylistDetailMutableValue<SongItem?>,
     private val pendingSyncConfirmActionState: LocalPlaylistDetailMutableValue<(() -> Unit)?>,
@@ -141,7 +142,7 @@ internal class LocalPlaylistDetailModernContentScope(
     var pendingNeteaseRemoteSyncConfirm by pendingNeteaseRemoteSyncConfirmState
     var showDeletePlaylistConfirm by showDeletePlaylistConfirmState
     var showDeleteMultiConfirm by showDeleteMultiConfirmState
-    var showExportSheet by showExportSheetState
+    var exportRequest by exportRequestState
     var showExportAllSheet by showExportAllSheetState
     var detailSong by detailSongState
     var pendingSyncConfirmAction by pendingSyncConfirmActionState

@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.kmp.library
 
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.protobuf.ProtoNumber
 import moe.ouom.neriplayer.core.mod.source.SavedSource
 import moe.ouom.neriplayer.core.mod.source.toFavorite
 import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
@@ -38,10 +40,32 @@ internal class CollectionStore(private val context: LibraryContext) {
     /** 收藏里也可能有 iOS 不认得的类型，这些不列出来但仍参与同步 */
     suspend fun saved(): List<CollectionRef> = kept().map { it.ref }
 
+    /** 几十张收藏带着歌和歌词有十几兆，而曲库一有变动界面就会来问一遍，所以记着 */
     suspend fun kept(): List<SavedCollection> = database.use {
-        query("SELECT payload FROM saved_collections WHERE is_deleted = 0 ORDER BY sort_order DESC, id") {
-            SyncFavoritePlaylist.serializer().unpack(it.getBlob(0))?.let { row -> row.toRef()?.let { ref -> SavedCollection(ref, row.addedTime) } }
-        }.filterNotNull()
+        remembered(SAVED) {
+            query("SELECT payload FROM saved_collections WHERE is_deleted = 0 ORDER BY sort_order DESC, id") {
+                Heading.serializer().unpack(it.getBlob(0))?.let { row -> row.full().toRef()?.let { ref -> SavedCollection(ref, row.addedTime) } }
+            }.filterNotNull()
+        }
+    }
+
+    /** 列出收藏只要这几项，歌曲那一大块不解开 */
+    @Serializable
+    private class Heading(
+        @ProtoNumber(1) val id: Long = 0L,
+        @ProtoNumber(2) val name: String = "",
+        @ProtoNumber(3) val coverUrl: String? = null,
+        @ProtoNumber(4) val trackCount: Int = 0,
+        @ProtoNumber(5) val source: String = "",
+        @ProtoNumber(7) val addedTime: Long = 0L,
+        @ProtoNumber(11) val browseId: String? = null,
+        @ProtoNumber(12) val playlistId: String? = null,
+        @ProtoNumber(13) val subtitle: String? = null
+    ) {
+        fun full() = SyncFavoritePlaylist(
+            id = id, name = name, coverUrl = coverUrl, trackCount = trackCount, source = source, addedTime = addedTime,
+            browseId = browseId, playlistId = playlistId, subtitle = subtitle
+        )
     }
 
     suspend fun isSaved(ref: CollectionRef): Boolean {
@@ -245,6 +269,24 @@ internal class CollectionStore(private val context: LibraryContext) {
     }
 }
 
-internal fun Database.Session.putSavedCollections(items: List<SyncFavoritePlaylist>) = executeEach(
-    "INSERT OR REPLACE INTO saved_collections(source, id, sort_order, is_deleted, payload) VALUES (?, ?, ?, ?, ?)", items
-) { arrayOf(it.source, it.id, it.sortOrder, it.isDeleted, SyncFavoritePlaylist.serializer().pack(it)) }
+private const val SAVED = "saved_collections"
+
+internal fun Database.Session.putSavedCollections(items: List<SyncFavoritePlaylist>) {
+    executeEach("INSERT OR REPLACE INTO saved_collections(source, id, sort_order, is_deleted, payload) VALUES (?, ?, ?, ?, ?)", items) {
+        arrayOf(it.source, it.id, it.sortOrder, it.isDeleted, SyncFavoritePlaylist.serializer().pack(it))
+    }
+    forget(SAVED)
+}
+
+/** [items] 里和存着的不一样的。一张收藏带着整份歌曲，有几百 KB，没变的不重写 */
+internal fun Database.Session.changedCollections(items: List<SyncFavoritePlaylist>): List<SyncFavoritePlaylist> = items.filterNot { item ->
+    queryOne("SELECT payload FROM saved_collections WHERE source = ? AND id = ? AND sort_order = ? AND is_deleted = ?", item.source, item.id, item.sortOrder, item.isDeleted) { it.getBlob(0) }
+        ?.contentEquals(SyncFavoritePlaylist.serializer().pack(item)) == true
+}
+
+internal fun Database.Session.dropCollectionsExcept(items: List<SyncFavoritePlaylist>) {
+    val kept = items.mapTo(HashSet()) { it.source to it.id }
+    val gone = query("SELECT source, id FROM saved_collections") { it.getText(0) to it.getLong(1) }.filterNot(kept::contains)
+    executeEach("DELETE FROM saved_collections WHERE source = ? AND id = ?", gone) { (source, id) -> arrayOf(source, id) }
+    forget(SAVED)
+}

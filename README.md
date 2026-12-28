@@ -27,8 +27,8 @@
 </p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="最新稳定版" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=%E7%A8%B3%E5%AE%9A%E7%89%88" /></a>
-  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="下载次数" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=%E4%B8%8B%E8%BD%BD" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="最新稳定版" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/stable-zh.svg" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="下载次数" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/downloads-zh.svg" /></a>
   <img alt="支持 Android 9 及以上" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
   <img alt="iOS 18 及以上，预览版" src="https://img.shields.io/badge/iOS-18%2B%20%E9%A2%84%E8%A7%88%E7%89%88-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram 频道" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>

@@ -214,10 +214,8 @@ internal class ManagedDownloadStorageMigrationAttempt(
         sourceRoot: RootHandle,
         targetRoot: RootHandle
     ): PreparedMigrationSource {
-        // 目标目录也可能留有上次中断的临时目录，迁移前一并整体移除
+        // 目标目录也可能留有上次中断的下载临时文件
         migrationScan.discardMigrationTemporaryDirectory(context, targetRoot)
-        // pending 音频和 metadata 不是可迁移的正式媒体，迁移前直接移除
-        // 应用自己的 .tmp 目录，避免半成品把目录变更卡在重试状态
         if (pendingArtifactsPreflightVerified) {
             NPLogger.d(
                 TAG,

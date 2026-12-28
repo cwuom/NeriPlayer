@@ -41,7 +41,7 @@ final class CurationModel {
 
     init(core: MusicCore, downloads: DownloadManager, onFinish: @escaping @MainActor @Sendable (Int, Int) -> Void) {
         (self.core, self.downloads) = (core, downloads)
-        runner = CurationRunner(core: core, onFinish: onFinish)
+        runner = CurationRunner(core: core, local: downloads.local, onFinish: onFinish)
         core.curation.attach(files: runner)
         watching = core.curation.observe { [weak self] state in MainActor.assumeIsolated { self?.state = state } }
     }

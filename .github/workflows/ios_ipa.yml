@@ -7,30 +7,74 @@ on:
     paths:
       - 'ios/**'
       - 'modules/**/*.kt'
-      - 'np-submodule/NeriPlayer-Core'
+      - 'modules/mod/src/main/cpp/**'
+      - 'np-submodule/**'
+      - '.gitmodules'
       - 'app/src/main/java/**/*.kt'
       - '.github/workflows/ios_ipa.yml'
       - '.github/actions/ios-ipa/**'
       - '.github/scripts/ios_ipa.py'
+      - '.github/scripts/ios_scope.py'
+      - '.github/scripts/maven-central-mirror.init.gradle'
+      - '.github/scripts/release_artifacts.py'
+      - '.github/scripts/retry_on_network_failure.py'
   pull_request:
     paths:
       - 'ios/**'
-      - 'np-submodule/NeriPlayer-Core'
+      - 'modules/**/*.kt'
+      - 'app/src/main/java/**/*.kt'
+      - 'modules/mod/src/main/cpp/**'
+      - 'np-submodule/**'
+      - '.gitmodules'
       - '.github/workflows/ios_ipa.yml'
       - '.github/actions/ios-ipa/**'
       - '.github/scripts/ios_ipa.py'
+      - '.github/scripts/ios_scope.py'
+      - '.github/scripts/maven-central-mirror.init.gradle'
+      - '.github/scripts/release_artifacts.py'
+      - '.github/scripts/retry_on_network_failure.py'
   workflow_dispatch:
 
 permissions:
   contents: read
 
+# 同一个 PR 的新提交会重新判断整个 PR，旧的那次整个取消；主线上每个提交只判断自己，不能互相取消
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-run-${{ github.event.pull_request.number || github.run_id }}
   cancel-in-progress: true
 
 jobs:
+  scope:
+    name: Does this change the iOS app
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      needed: ${{ steps.scope.outputs.needed }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+          filter: blob:none
+          persist-credentials: false
+
+      # 上面的 paths 只能按文件夹筛，安卓代码里真正和 iOS 共用的只有清单里的那些
+      - name: Look for files the iOS app is built from
+        id: scope
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && 'HEAD^1' || github.event.before }}
+          # 主线上后面的提交也改了 iOS 时由它来构建，这次判断得再慢也不会反过来取消它
+          NEWEST: ${{ github.event_name == 'push' && format('origin/{0}', github.ref_name) || '' }}
+        run: python3 -B .github/scripts/ios_scope.py --base "$BASE" --newest "$NEWEST" >> "$GITHUB_OUTPUT"
+
   ipa:
     name: Build IPA
+    needs: scope
+    # 判断本身失败时照常构建，只有明确说了不用才跳过
+    if: ${{ !cancelled() && needs.scope.outputs.needed != 'false' }}
+    # 分组写在这里而不是整个工作流上：不用构建的提交不能取消前一个提交正在进行的构建
+    concurrency:
+      group: ${{ github.workflow }}-build-${{ needs.scope.outputs.needed != 'false' && (github.event.pull_request.number || github.ref) || github.run_id }}
+      cancel-in-progress: true
     runs-on: xcode-27
     timeout-minutes: 90
     steps:

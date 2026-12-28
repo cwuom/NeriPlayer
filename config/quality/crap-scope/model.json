@@ -9,6 +9,7 @@
     "moe/ouom/neriplayer/data/model/sync/SyncSessionModels.kt",
     "moe/ouom/neriplayer/data/model/sync/SyncLocatedRemoteFile.kt",
     "moe/ouom/neriplayer/data/model/sync/SyncLyricPolicy.kt",
+    "moe/ouom/neriplayer/data/model/SongTextPool.kt",
     "moe/ouom/neriplayer/data/model/ltw/ListenTogetherServerTestResult.kt",
     "moe/ouom/neriplayer/data/model/youtube/playback/YouTubeHlsAudioPlaylist.kt",
     "moe/ouom/neriplayer/data/model/youtube/music/YouTubeMusicContentModels.kt",

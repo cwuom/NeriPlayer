@@ -93,6 +93,8 @@ import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
+import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
+import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
@@ -186,7 +188,7 @@ object PlayerManager {
     const val NETEASE_SOURCE_TAG = moe.ouom.neriplayer.data.model.SongSourceTags.NETEASE
 
     internal val engine = PlayerEngineHandles(mediaCacheMigrationScope = { ioScope })
-    internal val initialized: Boolean get() = engine.initialized
+    val initialized: Boolean get() = engine.initialized
     internal val initializationInProgress: Boolean get() = engine.initializationInProgress
     internal val application: Application get() = engine.application
     internal val player: ExoPlayer get() = engine.player
@@ -1388,6 +1390,10 @@ object PlayerManager {
 
     fun addToQueueNext(song: SongItem) = queueCommands.addToQueueNextImpl(song)
     fun addToQueueEnd(song: SongItem) = queueCommands.addToQueueEndImpl(song)
+
+    /** 一次放进很多首歌，按 [songs] 的顺序。要先确认音量时返回 0，确认以后歌进了队列才调用 [onLater] */
+    fun addToQueueNext(songs: List<SongItem>, onLater: (QueueBatchResult) -> Unit = {}): QueueBatchResult = queueCommands.addAllToQueueImpl(songs, QueueInsertPlacement.NEXT, onLater)
+    fun addToQueueEnd(songs: List<SongItem>, onLater: (QueueBatchResult) -> Unit = {}): QueueBatchResult = queueCommands.addAllToQueueImpl(songs, QueueInsertPlacement.END, onLater)
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) = queueCommands.moveQueueItemImpl(fromIndex, toIndex)
 
