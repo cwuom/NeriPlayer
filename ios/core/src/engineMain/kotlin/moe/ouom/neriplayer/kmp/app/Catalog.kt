@@ -48,6 +48,14 @@ enum class ServerAlbumOrder(internal val type: String) {
     NEWEST("newest"), RECENT("recent"), FREQUENT("frequent"), HIGHEST("highest"), RANDOM("random"), ALPHABETICAL("alphabeticalByName")
 }
 
+/** 以前从视频页存下来的单 P 视频带着那一 P 的编号。[library] 里有那一份就接着用它，不然红心、下载和重复导入都认不出来 */
+internal suspend fun BiliApi.video(ref: CollectionRef, library: LibraryStore): CollectionDetail {
+    val detail = video(ref)
+    val song = detail.songs.singleOrNull() ?: return detail
+    val earlier = song.copy(partId = onlyPart(song.id) ?: return detail)
+    return if (library.isKnown(earlier.key)) detail.copy(songs = listOf(earlier)) else detail
+}
+
 /** 各平台的搜索、歌单、专辑和歌手页 */
 class Catalog internal constructor(
     private val http: HttpTransport,
@@ -117,7 +125,7 @@ class Catalog internal constructor(
                 CollectionKind.SEASON, CollectionKind.SERIES, CollectionKind.WATCH_LATER -> folders.detail(ref)
                 CollectionKind.ARTIST -> creators.detail(ref)
                 CollectionKind.CHART -> charts.detail(ref)
-                else -> biliVideo(ref)
+                else -> bili.video(ref, library)
             }
             Platform.YOUTUBE -> youtube.detail(ref)
             Platform.SUBSONIC -> subsonic.detail(ref)
@@ -211,17 +219,9 @@ class Catalog internal constructor(
 
     private fun LinkTarget.page(platform: Platform, kind: CollectionKind) = LinkContent(null, CollectionRef(platform, kind, id, "", ownerId = owner))
 
-    /** 以前从视频页存下来的单 P 视频带着那一 P 的编号。本机有那一份就接着用它，不然红心和下载都认不出来 */
-    private suspend fun biliVideo(ref: CollectionRef): CollectionDetail {
-        val detail = bili.video(ref)
-        val song = detail.songs.singleOrNull() ?: return detail
-        val earlier = song.copy(partId = bili.onlyPart(song.id) ?: return detail)
-        return if (library.isKnown(earlier.key)) detail.copy(songs = listOf(earlier)) else detail
-    }
-
     /** 只有一 P 的视频直接当成一首歌 */
     private suspend fun video(bvid: String): LinkContent {
-        val detail = biliVideo(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, bvid, ""))
+        val detail = bili.video(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, bvid, ""), library)
         return detail.songs.singleOrNull()?.let { LinkContent(it, null) } ?: LinkContent(null, detail.ref)
     }
 

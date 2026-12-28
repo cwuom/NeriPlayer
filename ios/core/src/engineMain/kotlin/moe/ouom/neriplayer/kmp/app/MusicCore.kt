@@ -915,7 +915,7 @@ class MusicCore internal constructor(
         val state = accounts.value
         withContext(Dispatchers.Default) {
             when (platform) {
-                Platform.NETEASE -> state.netease?.let { neteaseLibrary.savedAlbums(it.userId.toLong()) }.orEmpty()
+                Platform.NETEASE -> neteaseLogin.value?.let { neteaseLibrary.savedAlbums(it.userId, it.session) }.orEmpty()
                 Platform.BILIBILI -> state.bilibili?.let { biliCollections.collected(it.userId.toLong()) }.orEmpty()
                 else -> emptyList()
             }

@@ -204,9 +204,9 @@ extension AccountsState {
 extension AudioQuality {
     static func options(for platform: Platform) -> [AudioQuality] { companion.options(platform: platform) }
 
-    /// 同一档在各平台叫法不一样，和安卓用同样的名字
+    /// 同一档在各平台叫法不一样，和安卓用同样的名字。杜比选不了，但一起听的房主放的、以前下载的可能就是它
     func title(on platform: Platform) -> LocalizedStringResource {
-        switch (fit(platform: platform), platform) {
+        switch (self == .dolby && platform == .bilibili ? self : fit(platform: platform), platform) {
         case (.low, .youtube): "标准"
         case (.low, _): "低"
         case (.standard, .netease): "标准"

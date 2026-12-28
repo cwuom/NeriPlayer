@@ -91,9 +91,10 @@ internal class NeteaseTransport(
             )
         }
 
-    suspend fun eapi(path: String, host: String = "interface", params: JsonObjectBuilder.() -> Unit = {}): JsonObject =
+    /** [pinned] 同 [weapi] */
+    suspend fun eapi(path: String, host: String = "interface", pinned: Any? = null, params: JsonObjectBuilder.() -> Unit = {}): JsonObject =
         withContext(Dispatchers.Default) {
-            val active = lock.withLock { session }
+            val active = activeSession(pinned)
             post(
                 session = active,
                 url = "https://$host.music.163.com/eapi$path",

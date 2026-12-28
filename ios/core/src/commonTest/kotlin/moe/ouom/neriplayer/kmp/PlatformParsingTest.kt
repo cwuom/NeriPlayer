@@ -309,6 +309,22 @@ class PlatformParsingTest {
         assertEquals(setOf(61_000L), drive.songs.map { it.durationMs }.toSet())
     }
 
+    /** 中间一页除了重上的那首都没有名字，后面还有歌 */
+    @Test
+    fun aCloudPageWithNothingNewIsNotTheEnd() = runTest {
+        var page = 0
+        val http = FakeHttp {
+            val rows = when (++page) {
+                1 -> (1..3).map { """{"songId":$it,"songName":"歌$it"}""" }
+                2 -> listOf("""{"songId":3,"songName":"歌3"}""", """{"songId":4}""", """{"songId":5}""")
+                else -> listOf("""{"songId":6,"songName":"歌6"}""")
+            }
+            """{"code":200,"hasMore":${page < 3},"data":[${rows.joinToString(",")}]}"""
+        }
+        val drive = NeteaseLibrary(NeteaseTransport(http)).cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "0", "云盘"))
+        assertEquals(listOf("1", "2", "3", "6"), drive.songs.map { it.id })
+    }
+
     /** 没有业务码就不知道做没做成 */
     @Test
     fun aWriteWithoutAnAnswerIsNotTakenForDone() = runTest {
@@ -326,22 +342,28 @@ class PlatformParsingTest {
         assertFailsWith<NeriException> { NeteaseApi(transport).setLiked("1", false) }
     }
 
+    /** 读完第一页时换了账号 */
     @Test
-    fun cloudDrivesAreNeverMixedFromTwoAccounts() = runTest {
-        var asked = 0
-        lateinit var transport: NeteaseTransport
-        transport = NeteaseTransport(object : HttpTransport {
-            override suspend fun execute(request: HttpRequest): HttpResponse {
-                asked++
-                transport.setCookies(mapOf("MUSIC_U" to "b", "__csrf" to "y"))
-                return HttpResponse(200, emptyMap(), emptyMap(), """{"code":200,"hasMore":true,"data":[{"songId":77,"songName":"甲录的歌"}]}""".encodeToByteArray())
-            }
-        })
-        transport.setCookies(mapOf("MUSIC_U" to "a", "__csrf" to "x"))
-        val before = transport.pin()
-        val drive = CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "1", "云盘")
-        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { NeteaseLibrary(transport).cloudDrive(drive, before) }.kind)
-        assertEquals(1, asked)
+    fun listsAreNeverMixedFromTwoAccounts() = runTest {
+        suspend fun check(answer: String, read: suspend NeteaseLibrary.(session: Any?) -> Unit) {
+            var asked = 0
+            lateinit var transport: NeteaseTransport
+            transport = NeteaseTransport(object : HttpTransport {
+                override suspend fun execute(request: HttpRequest): HttpResponse {
+                    asked++
+                    transport.setCookies(mapOf("MUSIC_U" to "b", "__csrf" to "y"))
+                    return HttpResponse(200, emptyMap(), emptyMap(), answer.encodeToByteArray())
+                }
+            })
+            transport.setCookies(mapOf("MUSIC_U" to "a", "__csrf" to "x"))
+            val before = transport.pin()
+            assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { NeteaseLibrary(transport).read(before) }.kind)
+            assertEquals(1, asked)
+        }
+        check("""{"code":200,"hasMore":true,"data":[{"songId":77,"songName":"甲录的歌"}]}""") {
+            cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "1", "云盘"), it)
+        }
+        check("""{"code":200,"data":{"mainCollectInfo":{"mineAllTabDto":{"dataList":[{"dataInfo":{"data":{"id":5,"name":"甲收藏的专辑"}}}]}}}}""") { savedAlbums(1, it) }
     }
 
     @Test
