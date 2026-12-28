@@ -89,11 +89,45 @@ internal data class LocalLibraryRefreshState(
     }
 
     fun withoutFiles(keys: Set<String>): LocalLibraryRefreshState =
-        copy(sources = sources.map { it.copy(files = it.files - keys) })
+        if (keys.isEmpty()) this else copy(sources = sources.map { it.copy(files = it.files - keys) })
+}
+
+/** 只在一轮刷新内复用，读取版本和替换快照都在扫描记录锁内 */
+internal class LocalLibraryRefreshSnapshot(private val store: LocalLibraryRefreshStore) {
+    private var version = -1L
+    private lateinit var state: LocalLibraryRefreshState
+    private var shared: LocalLibraryFiles? = null
+
+    fun read(): LocalLibraryRefreshState {
+        if (version != store.version) replace(store.read())
+        return state
+    }
+
+    fun write(updated: LocalLibraryRefreshState) {
+        store.write(updated)
+        replace(updated)
+    }
+
+    private fun replace(updated: LocalLibraryRefreshState) {
+        state = updated
+        version = store.version
+        shared = null
+    }
+
+    fun observer(treeUri: String?): LocalLibraryScanObserver {
+        val state = read()
+        val all = shared ?: HashMap<String, Long>().apply {
+            state.sources.forEach { putAll(it.files) }
+        }.also { shared = it }
+        return LocalLibraryScanObserver(state.filesOf(treeUri), all)
+    }
 }
 
 /** 文件清单可能有数万条，逐条流式读写，也不常驻内存 */
 internal class LocalLibraryRefreshStore(private val file: File) {
+    var version = 0L
+        private set
+
     fun read(): LocalLibraryRefreshState {
         if (!file.isFile) return LocalLibraryRefreshState()
         return runCatching {
@@ -105,6 +139,8 @@ internal class LocalLibraryRefreshStore(private val file: File) {
     }
 
     fun write(state: LocalLibraryRefreshState) {
+        // 写入抛错也重新确认磁盘状态
+        version++
         file.writeUtf8Atomically { writer ->
             JsonWriter(writer).run {
                 writeState(state)
