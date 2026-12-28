@@ -849,7 +849,7 @@ fun BiliPlaylistDetailScreen(
                 ) {
                     BiliVideoPartsSelection(
                         selecting = partsSelectionMode,
-                        songs = ::selectedPartSongs,
+                        songs = { selectedPartSongs() },
                         onDone = { exitPartsSelection(); hidePartsSheet() },
                         tools = SelectionTools(
                             onAddToPlaylist = { hidePartsSheet { showExportSheet = true } },

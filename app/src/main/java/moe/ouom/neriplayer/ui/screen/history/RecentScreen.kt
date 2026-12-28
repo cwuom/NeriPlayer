@@ -247,12 +247,9 @@ fun RecentScreen(
 
     SelectionTrayHost(
         selectionMode, { displayedSongs.filter { it.stableKey() in selectedKeys } }, ::exitSelection,
-        SelectionTools(
-            removal = SelectionRemoval {
-                pendingDeleteSongs = displayedSongs.filter { it.stableKey() in selectedKeys }
-                showDeleteConfirm = true
-            }
-        ),
+        SelectionTools(removal = SelectionRemoval {
+            pendingDeleteSongs = displayedSongs.filter { it.stableKey() in selectedKeys }; showDeleteConfirm = true
+        }),
         Modifier.fillMaxSize()
     ) {
         Scaffold(

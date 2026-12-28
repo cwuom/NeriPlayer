@@ -113,18 +113,18 @@ private fun SelectionPlaylistSheet(songs: List<SongItem>, scope: CoroutineScope,
 internal fun favoriteSelectedSongs(context: Context, songs: List<SongItem>) {
     AppContainer.launchBackgroundIo {
         val repository = LocalPlaylistRepository.getInstance(context)
-        runLocalPlaylistMutationSafely("favoriteSelectedSongs") { repository.addMissingFavorites(context, songs) }
+        runLocalPlaylistMutationSafely("favoriteSelectedSongs") { addMissingFavorites(context, repository, songs) }
             .onSuccess { added -> showFavorited(context, repository, added) }
             .onFailure { AppFeedback.show(context, context.getString(CoreCommonR.string.server_action_failed)) }
     }
 }
 
 /** 返回新收藏的歌，已经收藏过的不再加一遍 */
-internal suspend fun LocalPlaylistRepository.addMissingFavorites(context: Context, songs: List<SongItem>): List<SongItem> {
-    check(awaitInitialized()) { "playlists could not be read" }
-    val favorites = checkNotNull(FavoritesPlaylist.firstOrNull(playlists.value, context)) { "favorites are missing" }
+private suspend fun addMissingFavorites(context: Context, repository: LocalPlaylistRepository, songs: List<SongItem>): List<SongItem> {
+    check(repository.awaitInitialized()) { "playlists could not be read" }
+    val favorites = checkNotNull(FavoritesPlaylist.firstOrNull(repository.playlists.value, context)) { "favorites are missing" }
     val saved = FavoriteSongLookup(favorites.songs)
-    return addSongsToPlaylistWithResult(favorites.id, songs.filterNot(saved::contains)).addedSongs
+    return repository.addSongsToPlaylistWithResult(favorites.id, songs.filterNot(saved::contains)).addedSongs
 }
 
 private fun showFavorited(context: Context, repository: LocalPlaylistRepository, added: List<SongItem>) {

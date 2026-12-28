@@ -62,6 +62,8 @@ class PlaylistSelectionMoreMenuTest {
         composeRule.onNodeWithText(insertText).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_select_all))
             .assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_export_playlist))
+            .assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_more_actions))
             .performClick()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.action_select_all))
@@ -90,6 +92,8 @@ class PlaylistSelectionMoreMenuTest {
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_select_all))
             .performClick()
         composeRule.runOnIdle { assertEquals(1, selectAllCount) }
+        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_export_playlist))
+            .assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_more_actions))
             .performClick()
         composeRule.onNodeWithText(context.getString(AppR.string.playlist_insert_action))
