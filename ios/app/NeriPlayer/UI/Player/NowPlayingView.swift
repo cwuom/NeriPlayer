@@ -105,23 +105,55 @@ private struct PlayerLayout: View {
     let fold: Fold?
     @Namespace private var shared
 
+    /// 折叠屏的状态栏在侧边，顶上不留安全区，按键会贴到屏幕边缘
+    private var top: CGFloat { topInset < 8 && size.height > 520 ? 10 : 0 }
+
     var body: some View {
         Group {
             if let fold, fold.isBent, !fold.isVertical {
                 StandingPlayer(stage: stage, size: size, fold: fold.frame, shared: shared)
             } else if size.width > 640, size.width > size.height * 0.92 {
                 // 折叠屏完全展开接近正方形，照样放得下两栏
-                WidePlayer(stage: stage, size: size, fold: fold?.isVertical == true ? fold?.frame : nil, shared: shared)
+                WidePlayer(stage: stage, size: size, top: top, fold: fold?.isVertical == true ? fold?.frame : nil, shared: shared)
             } else {
-                TallPlayer(stage: stage, size: size, shared: shared)
+                TallPlayer(stage: stage, size: size, top: top, shared: shared)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        // 折叠屏的状态栏在侧边，顶上不留安全区，按键会贴到屏幕边缘
-        .padding(.top, topInset < 8 && size.height > 520 ? 10 : 0)
+        .padding(.top, top)
         .animation(Motion.cover, value: fold?.isBent)
         .contentShape(.rect)
         .modTouches(.player)
+    }
+}
+
+/// 封面上下的内容实际有多高。字放大、按键调大、歌名下面多出按钮时由封面让出地方，按键才不会被挤出屏幕
+private struct CoverRoom: Equatable {
+    enum Part { case bar, titles, controls }
+
+    /// 上一次量到的。再打开播放页时第一帧就用得上，封面不会先大后小
+    @MainActor private static var last = CoverRoom()
+    private var heights: [Part: CGFloat] = [:]
+
+    private init() {}
+
+    @MainActor static var latest: CoverRoom { last }
+
+    /// `gaps` 是写死的那些间距。还没量全时按原来的尺寸排
+    func cover(_ wanted: CGFloat, in height: CGFloat, gaps: CGFloat) -> CGFloat {
+        guard heights.count == 3 else { return wanted }
+        return min(wanted, max(96, height - gaps - heights.values.reduce(0, +)))
+    }
+
+    @MainActor mutating func note(_ part: Part, _ height: CGFloat) {
+        heights[part] = height
+        Self.last = self
+    }
+}
+
+private extension View {
+    func measured(_ part: CoverRoom.Part, in room: Binding<CoverRoom>) -> some View {
+        onGeometryChange(for: CGFloat.self) { $0.size.height } action: { room.wrappedValue.note(part, $0) }
     }
 }
 
@@ -129,7 +161,9 @@ private struct PlayerLayout: View {
 private struct TallPlayer: View {
     let stage: PlayerStage
     let size: CGSize
+    let top: CGFloat
     let shared: Namespace.ID
+    @State private var room = CoverRoom.latest
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
 
@@ -137,10 +171,14 @@ private struct TallPlayer: View {
         // 封面、标题、进度、按键同宽，读起来是一整块
         // 转场的第一帧尺寸是 0，直接减会得到负数
         // 折叠屏的外屏又矮又宽，封面多占一点高度才能和按键一样宽
-        let cover = max(0, min(size.width - 48, size.height * (size.height < 700 ? 0.52 : 0.46), 600))
-        let width = size.height < 700 ? max(cover, min(size.width - 48, size.height * 0.6)) : cover
+        let wanted = max(0, min(size.width - 48, size.height * (size.height < 700 ? 0.52 : 0.46), 600))
+        let width = size.height < 700 ? max(wanted, min(size.width - 48, size.height * 0.6)) : wanted
+        // 手机上按键靠下，拇指够得着；平板竖着放时往中间收一点，上面不空一大块
+        let bottom = size.height > 1000 ? size.height * 0.06 : size.height > 700 ? 30 : 10
+        let hasLine = app.settings.lyrics.showsOnCover
+        let cover = room.cover(wanted, in: size.height, gaps: top + 8 + 24 + (hasLine ? 30 : 0) + 14 + bottom)
         return VStack(spacing: 0) {
-            TopBar(stage: stage).frame(width: width)
+            TopBar(stage: stage).frame(width: width).measured(.bar, in: $room)
             ZStack(alignment: .top) {
                 if stage.pane == .lyrics || hasLyricsReady {
                     let isShown = stage.pane == .lyrics
@@ -157,8 +195,8 @@ private struct TallPlayer: View {
                     if stage.pane == .cover {
                         Spacer(minLength: 8)
                         BigCover(stage: stage, size: cover, shared: shared)
-                        TitleRow(shared: shared).frame(width: width).padding(.top, 24)
-                        if app.settings.lyrics.showsOnCover { CoverLyricLine { stage.pane = .lyrics }.frame(width: width).padding(.top, 6) }
+                        TitleRow(shared: shared).frame(width: width).measured(.titles, in: $room).padding(.top, 24)
+                        if hasLine { CoverLyricLine { stage.pane = .lyrics }.frame(width: width).padding(.top, 6) }
                     } else {
                         CompactHeader(stage: stage, shared: shared).frame(width: width).padding(.top, 6).onGeometryChange(for: Double.self) { $0.size.height } action: { stage.headerHeight = $0 }
                         if stage.pane == .queue {
@@ -174,10 +212,9 @@ private struct TallPlayer: View {
             .frame(maxHeight: .infinity)
             .task(id: app.player.song?.key) { await prepareLyrics() }
             // 三种页面里按键都停在同一处，来回切换时手指不用跟着挪
-            PlayerControls(stage: stage, isWide: false).frame(width: width).padding(.top, 14)
+            PlayerControls(stage: stage, isWide: false).frame(width: width).measured(.controls, in: $room).padding(.top, 14)
         }
-        // 手机上按键靠下，拇指够得着；平板竖着放时往中间收一点，上面不空一大块
-        .padding(.bottom, size.height > 1000 ? size.height * 0.06 : size.height > 700 ? 30 : 10)
+        .padding(.bottom, bottom)
         .animation(Motion.cover, value: stage.pane)
     }
 
@@ -201,8 +238,10 @@ private struct TallPlayer: View {
 private struct WidePlayer: View {
     let stage: PlayerStage
     let size: CGSize
+    let top: CGFloat
     let fold: CGRect?
     let shared: Namespace.ID
+    @State private var room = CoverRoom.latest
 
     var body: some View {
         // 手机横过来高度很紧，封面和歌名并排才放得下全部按键；平板照常上下排
@@ -211,7 +250,7 @@ private struct WidePlayer: View {
         let width = isShort ? min(max(size.width * 0.38, 280), 360) : max(260, min(size.width * 0.4, left - 48, size.height - 300, 560))
         return HStack(spacing: fold?.width ?? 0) {
             VStack(spacing: 0) {
-                TopBar(stage: stage).frame(width: width)
+                TopBar(stage: stage).frame(width: width).measured(.bar, in: $room)
                 Spacer(minLength: 0)
                 if isShort {
                     HStack(spacing: 14) {
@@ -222,10 +261,10 @@ private struct WidePlayer: View {
                     }
                     .frame(width: width)
                 } else {
-                    BigCover(stage: stage, size: width, shared: shared)
-                    TitleRow(shared: shared).frame(width: width).padding(.top, 18)
+                    BigCover(stage: stage, size: room.cover(width, in: size.height, gaps: top + 18 + 10 + 8), shared: shared)
+                    TitleRow(shared: shared).frame(width: width).measured(.titles, in: $room).padding(.top, 18)
                 }
-                PlayerControls(stage: stage, isWide: true).frame(width: width).padding(.top, 10)
+                PlayerControls(stage: stage, isWide: true).frame(width: width).measured(.controls, in: $room).padding(.top, 10)
                 Spacer(minLength: 0)
             }
             .frame(width: left)
