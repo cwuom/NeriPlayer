@@ -420,7 +420,7 @@ python3 -B tools_pub/quality/device_risks.py
 
 - PCM 声道平衡、响度归一化和音频可视化位于 `audio/processing` 与 `audio/reactive`。`audio/processing` 只依赖 `media3.common`；逐曲响度缓存、ReplayGain / R128 标签读取和读取标签的 `AudioSink` 包装位于 `:playback:runtime` 的 `audio/loudness`。缓存按“曲目稳定身份 + 实际音源”记录测量值而不是增益，最大提升和分源偏移改动后旧记录仍按新策略换算。
 - `runtime/stats`、`runtime/progress`、`runtime/transport`、`runtime/quality` 分别维护统计采集、播放进度、传输与音质控制，宿主通过对应 Port 提供副作用。
-- 播放命令与起播位于 `playback/start/PlaybackStartCommands.kt` 和 `playback/start/SongPlaybackStart.kt`，播放控制与队列推进分别位于 `playback/PlaybackTransport.kt` 和 `playback/PlaybackQueueNavigation.kt`。
+- 播放命令与起播位于 `playback/start/PlaybackStartCommands.kt` 和 `playback/start/SongPlaybackStart.kt`。起播按阶段拆成 `playback/start/stage/` 里的小类，`SongPlaybackStart` 只负责顺序：新的行为放进它所属的阶段，不要再给 `SongPlaybackStart` 加构造参数。播放控制与队列推进分别位于 `playback/PlaybackTransport.kt` 和 `playback/PlaybackQueueNavigation.kt`。
 
 **队列状态（`:playback:logic` 的 `queue/state` 与 `queue/policy`）**
 

@@ -85,6 +85,14 @@ public:
     // 输入结束时把重采样器的尾部写入队列；队列放不下时整体不写并返回 false，可以稍后重试
     bool drainResampler(std::string* error);
     size_t fill(uint8_t* output, size_t bytes, bool playbackEnabled);
+    // carriedGain 传入重放样本已经乘过的最大增益，返回这次写出的样本里最大的增益
+    size_t fillWithReplay(
+        uint8_t* output,
+        size_t bytes,
+        size_t replayBytes,
+        float& carriedGain,
+        bool playbackEnabled
+    );
 
     void clear();
     void resetCounters();
@@ -126,6 +134,7 @@ private:
     );
     void encodeResampledOutput(size_t frames);
     bool commitConverted(size_t consumedBytes);
+    void configureStereoDownmix();
     [[nodiscard]] float inputSampleFor(
         const uint8_t* frame,
         int inputSampleBytes,
@@ -135,13 +144,15 @@ private:
     void endBackpressureLocked(int64_t nowUs);
     size_t writeRingLocked(const uint8_t* input, size_t bytes);
     size_t readRingLocked(uint8_t* output, size_t bytes);
-    void applyGain(uint8_t* output, size_t bytes);
-    void retargetGainRamps();
+    [[nodiscard]] float applyReplayGainLocked(uint8_t* output, size_t bytes, float target, float carriedGain);
+    void limitResumeGainLocked(float target);
+    void applyGain(uint8_t* output, size_t bytes, float target);
+    void retargetGainRamps(float target);
     [[nodiscard]] bool gainRampsAtUnity(float applied) const;
     void advanceBalanceRamp();
-    void scaleFrame(uint8_t* frame, float applied) const;
+    void scaleFrame(uint8_t* frame, float applied, ChannelBalanceGains balance) const;
     [[nodiscard]] ChannelBalanceGains balanceTargetForOutput() const;
-    bool applyBitPerfectGain(uint8_t* output, size_t bytes);
+    bool applyBitPerfectGain(uint8_t* output, size_t bytes, float target);
     void fadeOutTrailingFrames(uint8_t* output, size_t bytes) const;
     void markSilentOutputLocked();
     void updateOutputSignalStatsLocked(const uint8_t* output, size_t bytes);
@@ -150,6 +161,12 @@ private:
     mutable std::mutex lock_;
     PcmOutputFormat outputFormat_;
     PcmInputFormat inputFormat_;
+    struct StereoMixInput {
+        int source[2];
+        float gain;
+    };
+    StereoMixInput stereoMix_[4] {};
+    int stereoMixSize_ = 0;
     std::vector<uint8_t> ring_;
     size_t readIndex_ = 0;
     size_t writeIndex_ = 0;

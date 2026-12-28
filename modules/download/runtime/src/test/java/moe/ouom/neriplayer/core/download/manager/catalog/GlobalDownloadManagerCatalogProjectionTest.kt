@@ -130,6 +130,20 @@ class GlobalDownloadManagerCatalogProjectionTest {
         assertSame(task, overlay(task, owned))
     }
 
+    @Test
+    fun `a list without newer progress is handed on as it is`() {
+        val running = DownloadTask(song, progress("op-1", 2L, bytes = 20L), DownloadStatus.DOWNLOADING, attemptId = 2L)
+        val waiting = DownloadTask(testSong(2L), progress = null, status = DownloadStatus.QUEUED, attemptId = 3L)
+        val tasks = listOf(waiting, running)
+
+        assertSame(tasks, projection.overlayLatestProgress(tasks, mapOf("op-1" to progress("op-1", 2L, bytes = 20L))))
+        assertSame(tasks, projection.overlayLatestProgress(tasks, mapOf("op-9" to progress("op-9", 9L, bytes = 90L))))
+
+        val updated = projection.overlayLatestProgress(tasks, mapOf("op-1" to progress("op-1", 2L, bytes = 30L)))
+        assertSame(waiting, updated.first())
+        assertEquals(30L, updated.last().progress?.bytesRead)
+    }
+
     private fun overlay(task: DownloadTask, vararg progress: DownloadProgress): DownloadTask {
         val latest = progress.withIndex().associate { (index, value) -> "p$index" to value }
         return projection.overlayLatestProgress(listOf(task), latest).single()

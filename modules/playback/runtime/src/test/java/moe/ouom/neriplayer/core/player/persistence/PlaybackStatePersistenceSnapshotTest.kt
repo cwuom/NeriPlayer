@@ -79,6 +79,30 @@ class PlaybackStatePersistenceSnapshotTest {
     }
 
     @Test
+    fun `a song repeated in the original order is restored at the copy that was playing`() {
+        val restore = listOf(song(1L), song(2L), song(1L), song(3L))
+        for ((fallback, expected) in listOf(2 to 2, 0 to 0, 1 to 0, 9 to 0)) {
+            val state = PlaybackStatePersistenceSnapshot(
+                PlayerQueueSnapshot.from(listOf(song(1L), song(3L)), 0),
+                PersistedPlaybackState(0, shuffleEnabled = true), restore, fallback
+            ).toPersistedState()
+            assertEquals(expected, state.shuffleRestoreIndex)
+        }
+    }
+
+    @Test
+    fun `another copy of a repeated song is saved at its own place`() {
+        val restore = listOf(song(1L), song(2L), song(1L), song(3L))
+        val queue = listOf(song(1L), song(3L), song(2L), song(1L))
+        for ((start, expected) in listOf(2 to 0, 0 to 2)) {
+            val state = PlaybackStatePersistenceSnapshot(
+                PlayerQueueSnapshot.from(queue, 3), PersistedPlaybackState(3, shuffleEnabled = true), restore, start
+            ).toPersistedState()
+            assertEquals(expected, state.shuffleRestoreIndex)
+        }
+    }
+
+    @Test
     fun `moving the restore position updates one row while copied playlist storage requires replacement`() {
         val queue = PlayerQueueSnapshot.from(listOf(song(1L)), -1)
         val playback = PersistedPlaybackState(-1, shuffleEnabled = true)

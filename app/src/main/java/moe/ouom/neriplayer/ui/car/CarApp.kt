@@ -72,6 +72,7 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.bigSectionOf
 import moe.ouom.neriplayer.ui.bigscreen.shell.rememberBigNavigator
 import moe.ouom.neriplayer.ui.bigscreen.shell.rememberBigPageStates
 import moe.ouom.neriplayer.ui.car.drive.CarDriveClosesPanels
+import moe.ouom.neriplayer.ui.car.drive.CarDriveMode
 import moe.ouom.neriplayer.ui.car.drive.CarDriveShell
 import moe.ouom.neriplayer.ui.car.drive.rememberCarDriveMode
 import moe.ouom.neriplayer.ui.component.common.rememberPredictiveDismissState
@@ -92,13 +93,13 @@ internal enum class CarView { Pages, Lyrics, Queue }
 internal fun CarApp(
     state: BigAppState,
     shortcuts: @Composable (navigate: (String) -> Unit) -> Unit,
-    dialogs: @Composable () -> Unit
+    dialogs: @Composable () -> Unit,
+    drive: CarDriveMode = rememberCarDriveMode(watched = state.lifecycleResumed)
 ) = CarCanvas { wide ->
     val context = LocalContext.current
     val scope = rememberStorageSafeScope()
     val navigator = rememberBigNavigator()
     val panels = remember { BigPanelState() }
-    val drive = rememberCarDriveMode(watched = state.lifecycleResumed)
     // 看歌词、看队列和驾驶时整页会被换掉，状态放在外面，回来时搜索词和位置都还在
     val pages = rememberBigPageStates()
     var view by rememberSaveable { mutableStateOf(CarView.Pages) }

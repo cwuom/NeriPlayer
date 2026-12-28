@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.player.persistence
 
 import androidx.room.withTransaction
+import com.google.gson.JsonParseException
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.data.model.lyrics.LyricSyncPersistence
 import moe.ouom.neriplayer.data.model.lyrics.readLyricSyncPersistence
 import moe.ouom.neriplayer.data.model.lyrics.toPersistenceJson
@@ -146,7 +148,9 @@ class PlaybackQueueRoomStore(
                     } else {
                         null
                     },
-                    shuffleRestoreIndex = state.shuffleRestoreIndex
+                    shuffleRestoreIndex = state.shuffleRestoreIndex,
+                    heartbeatMode = state.heartbeatMode,
+                    heartbeatInsertedKeys = state.readHeartbeatKeys()
                 ),
                 updatedAt = state.updatedAt
             )
@@ -272,19 +276,18 @@ private fun PlaybackQueueSongEntity.toPersistedSong(texts: SongTextPool): Persis
     )
 }
 
-private fun PersistedState.toEntity(now: Long): PlaybackQueueStateEntity {
-    return PlaybackQueueStateEntity(
-        id = PLAYBACK_QUEUE_STATE_ID,
-        currentIndex = index,
-        mediaUrl = mediaUrl,
-        positionMs = positionMs,
-        shouldResumePlayback = shouldResumePlayback,
-        repeatMode = repeatMode,
-        shuffleEnabled = shuffleEnabled,
-        shuffleRestoreIndex = shuffleRestoreIndex,
-        updatedAt = now
-    )
+private fun PlaybackQueueStateEntity.readHeartbeatKeys(): List<String>? {
+    val json = heartbeatInsertedKeysJson ?: return null
+    return try {
+        playbackStateGson.fromJson(json, Array<String?>::class.java)?.filterNotNull()
+    } catch (_: JsonParseException) {
+        // 归属损坏时保留整张队列，避免关心动时误删歌曲
+        null
+    }
 }
+
+private fun PersistedState.toEntity(now: Long): PlaybackQueueStateEntity =
+    toPlaybackState().toEntity(now, shuffleRestoreIndex)
 
 private fun PersistedPlaybackState.toEntity(
     now: Long,
@@ -299,6 +302,9 @@ private fun PersistedPlaybackState.toEntity(
         repeatMode = repeatMode,
         shuffleEnabled = shuffleEnabled,
         shuffleRestoreIndex = shuffleRestoreIndex,
-        updatedAt = now
+        updatedAt = now,
+        heartbeatMode = heartbeatMode,
+        heartbeatInsertedKeysJson = heartbeatInsertedKeys?.takeIf { heartbeatMode == HeartbeatMode.ON }
+            ?.let { playbackStateGson.toJson(it) }
     )
 }

@@ -3,6 +3,13 @@ package moe.ouom.neriplayer.data.local.database.migration.library
 import androidx.room.migration.Migration
 import androidx.sqlite.db.SupportSQLiteDatabase
 
+internal object PlaybackHeartbeatMigration : Migration(25, 26) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE playback_queue_state ADD COLUMN heartbeat_mode INTEGER")
+        db.execSQL("ALTER TABLE playback_queue_state ADD COLUMN heartbeat_inserted_keys_json TEXT")
+    }
+}
+
 internal object PlaybackQueueMigration : Migration(7, 8) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL(

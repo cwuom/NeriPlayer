@@ -161,6 +161,16 @@ class PlaybackProgressOwner(
         expeditedYouTubeSeekRecoveryPending = false
     }
 
+    /**
+     * 现在停下来，之后该从当前歌曲的哪里接着放。换歌等地址时播放器里还是上一首，或者已经清空，
+     * 只有这次加载要跳到的位置是对的；直接读播放器会把长音频的断点存成 0
+     */
+    fun resumePositionMs(): Long = if (port.pendingMediaLoadActive()) {
+        port.pendingMediaLoadPositionMs()
+    } else {
+        port.playerPositionMs() ?: port.reportedPositionMs()
+    }.coerceAtLeast(0L)
+
     fun resolveDisplayedPosition(actualPositionMs: Long): Long {
         val pendingLoad = port.pendingMediaLoadActive()
         val actual = resolvePendingMediaLoadPosition(
