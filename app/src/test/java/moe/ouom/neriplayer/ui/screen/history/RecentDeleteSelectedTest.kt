@@ -17,10 +17,12 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.playlist.selection.SELECTION_TRAY_TAG
+import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
 
@@ -28,8 +30,10 @@ import org.robolectric.annotation.Config
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "w400dp-h1200dp")
 class RecentDeleteSelectedTest {
+    private val rule = createComposeRule()
+
     @get:Rule
-    val rule = createComposeRule()
+    val rules: RuleChain = RuleChain.outerRule(SettingsAppRule()).around(rule)
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val songs = List(4) { SongItem(it + 1L, "Song $it", "Artist", "Album", 1L, 1_000L, null) }
