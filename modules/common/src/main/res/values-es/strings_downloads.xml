@@ -3,7 +3,6 @@
     <string name="download_title">Descargas</string>
     <string name="download_manager">Gestor de descargas</string>
     <string name="download_to_local">Descargar</string>
-    <string name="download_selected_videos">Descargar selección</string>
     <string name="download_progress">Progreso de descarga</string>
     <string name="download_failed">Error de descarga</string>
     <string name="download_failed_tasks_summary">Estas descargas se detuvieron. Toca el botón junto a la canción para reintentar.</string>

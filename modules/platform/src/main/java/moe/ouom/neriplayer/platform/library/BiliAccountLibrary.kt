@@ -17,7 +17,10 @@ class BiliAccountLibrary(private val client: BiliClient, private val pauseMs: Lo
     override val signedIn: Boolean get() = client.loginAccountMid() != null
 
     override suspend fun playlists(): List<AccountPlaylist> = ask {
-        client.getUserCreatedFavFolders(client.loginAccountMid() ?: throw IOException("not signed in to $PLATFORM")).map {
+        val account = client.loginAccountMid() ?: throw IOException("not signed in to $PLATFORM")
+        val folders = client.getUserCreatedFavFoldersResult(account)
+        if (!folders.isComplete) throw IOException("the folders could not be read completely, try again later")
+        folders.items.map {
             AccountPlaylist(it.mediaId.toString(), it.title, it.count, coverUrl = it.coverUrl.ifBlank { null })
         }
     }

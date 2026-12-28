@@ -72,6 +72,10 @@ class PieDocumentsProvider : DocumentsProvider() {
     /** 应用能否直接看到这张卡，U 盘通常不能 */
     var visible = true
     var beforeRename: () -> Unit = {}
+    var afterDelete: (File) -> Unit = {}
+
+    /** 有的提供方列目录时会漏掉某些文件的类型 */
+    var withoutType: Set<String> = emptySet()
 
     val tree: Uri = DocumentsContract.buildTreeDocumentUri(AUTHORITY, "$VOLUME:Music")
 
@@ -117,6 +121,7 @@ class PieDocumentsProvider : DocumentsProvider() {
     override fun deleteDocument(documentId: String) {
         val file = fileOf(documentId)
         check(file.deleteRecursively()) { "Failed to delete $file" }
+        afterDelete(file)
     }
 
     override fun renameDocument(documentId: String, displayName: String): String {
@@ -160,7 +165,11 @@ class PieDocumentsProvider : DocumentsProvider() {
             add(Document.COLUMN_LAST_MODIFIED, file.lastModified())
             add(
                 Document.COLUMN_MIME_TYPE,
-                if (file.isDirectory) Document.MIME_TYPE_DIR else "application/octet-stream"
+                when {
+                    file.name in withoutType -> null
+                    file.isDirectory -> Document.MIME_TYPE_DIR
+                    else -> "application/octet-stream"
+                }
             )
             add(
                 Document.COLUMN_FLAGS,

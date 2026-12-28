@@ -2,7 +2,7 @@ package moe.ouom.neriplayer.core.download.storage.operation.content
 
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.metadata.ManagedDownloadMetadataCodec
-import moe.ouom.neriplayer.core.download.storage.backend.StorageBackend
+import moe.ouom.neriplayer.core.download.storage.backend.FileStorageBackend
 import android.content.Context
 import android.net.Uri
 import androidx.core.net.toUri
@@ -137,7 +137,7 @@ internal class ManagedDownloadStorageAudioCommit(
     private val snapshotBuilder: ManagedDownloadStorageSnapshotBuilder,
     private val snapshotPublication: ManagedDownloadStorageSnapshotPublication,
     private val temporaryRoot: ManagedDownloadStorageTemporaryRoot,
-    private val fileBackend: (File) -> StorageBackend,
+    private val fileBackend: (File) -> FileStorageBackend,
     private val metadataCodec: ManagedDownloadMetadataCodec
 ) {
     internal suspend fun saveAudioFromTemp(
@@ -332,7 +332,8 @@ internal class ManagedDownloadStorageAudioCommit(
         val pendingTarget = File(temporaryRoot.dir, pendingName)
         val audioEntry = try {
             val writeResult = fileBackend(temporaryRoot.dir).writeRecoverable(
-                target = StorageTarget.FileTarget(pendingName)
+                target = StorageTarget.FileTarget(pendingName),
+                expectedSizeBytes = actualSizeBytes
             ) { output ->
                 tempFile.inputStream().use { input ->
                     input.copyTo(output, STREAM_COPY_BUFFER_SIZE_BYTES)

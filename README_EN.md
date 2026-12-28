@@ -27,8 +27,8 @@ The project name and icon are inspired by Kazamata Neri from 星空鉄道とシ�
 </p>
 
 <p>
-  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Latest stable release" src="https://img.shields.io/github/v/release/cwuom/NeriPlayer?label=Stable" /></a>
-  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="Downloads" src="https://img.shields.io/github/downloads/cwuom/NeriPlayer/total?label=Downloads" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases/latest"><img alt="Latest stable release" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/stable-en.svg" /></a>
+  <a href="https://github.com/cwuom/NeriPlayer/releases"><img alt="Downloads" src="https://raw.githubusercontent.com/cwuom/NeriPlayer/badges/downloads-en.svg" /></a>
   <img alt="Android 9 and newer" src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" />
   <img alt="iOS 18 and newer, preview" src="https://img.shields.io/badge/iOS-18%2B%20preview-6B7280?logo=apple&logoColor=white" />
   <a href="https://t.me/ouom_pub"><img alt="Telegram channel" src="https://img.shields.io/badge/Telegram-@ouom__pub-26A5E4?logo=telegram&logoColor=white" /></a>

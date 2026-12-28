@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.FavoritePlaylistEntity
 import moe.ouom.neriplayer.data.local.database.entity.FavoritePlaylistSongEntity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongTextPool
 import moe.ouom.neriplayer.data.model.playlist.FavoritePlaylist
 
 internal class FavoritePlaylistRoomStore(
@@ -96,6 +97,7 @@ internal class FavoritePlaylistRoomStore(
     }
 
     private suspend fun readPlaylists(): List<FavoritePlaylist> {
+        val texts = SongTextPool()
         val songsByKey = database.favoritePlaylistDao()
             .getSongs()
             .groupBy { song -> song.playlistId to song.source }
@@ -103,7 +105,7 @@ internal class FavoritePlaylistRoomStore(
                 songs.sortedBy(FavoritePlaylistSongEntity::displayPosition)
                     .map { song ->
                         runCatching {
-                            requireNotNull(gson.fromJson(song.songPayloadJson, SongItem::class.java))
+                            texts.share(requireNotNull(gson.fromJson(song.songPayloadJson, SongItem::class.java)))
                         }.getOrElse { error ->
                             throw IllegalStateException(
                                 "Invalid favorite song payload at " +

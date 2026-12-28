@@ -110,6 +110,22 @@ class VerticalLyricsLayoutTest {
         listOf("微微笑", "きっと大丈夫", "사랑해", "啊——", "♪", "……", "").forEach { assertFalse(it, readsAcross(it)) }
     }
 
+    @Test
+    fun `a line that fits exactly stays in one column`() {
+        assertEquals(1, layout.layout("一二三", 33f).columns.size)
+        assertEquals(2, layout.layout("一二三", 32f).columns.size)
+    }
+
+    @Test
+    fun `symbols and full width characters stand upright and their neighbours are turned`() {
+        listOf("\u303F", "\uFF01", "\uFF60", "\u2600", "\u27BF", "\uD83C\uDC00").forEach {
+            assertEquals(it, VerticalGlyph.Upright, glyphOf(it))
+        }
+        listOf("\uFF61", "\uFF00", "\u25FF", "\u27C0").forEach { assertEquals(it, VerticalGlyph.Sideways, glyphOf(it)) }
+    }
+
+    private fun glyphOf(text: String) = layout.layout(text, 200f).columns.single().pieces.single().glyph
+
     private fun VerticalLyrics.shownText() = columns.joinToString("") { column ->
         column.pieces.joinToString("") { it.text }
     }

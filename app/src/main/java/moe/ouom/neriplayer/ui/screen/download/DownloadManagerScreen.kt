@@ -24,14 +24,17 @@ package moe.ouom.neriplayer.ui.screen.download
  */
 
 
+import moe.ouom.neriplayer.data.identity.toPlaybackSongItem
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.component.common.CleanSearchField
 import android.app.Application
 import android.content.res.Resources
 import androidx.activity.compose.BackHandler
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.material.icons.Icons
@@ -195,7 +198,7 @@ internal class DownloadManagerSelectionState {
             selectedSongKeys = selectedSongKeys
         )
         if (songsPendingDelete.isNotEmpty()) {
-            deleteEntireLibraryPending = fullLibrarySelectionRequested
+            deleteEntireLibraryPending = fullLibrarySelectionRequested && isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)
             showMultiDeleteDialog = true
         }
     }
@@ -255,6 +258,10 @@ internal class DownloadManagerSelectionState {
         if (sanitizedState.selectedSongKeys != selectedSongKeys) {
             selectedSongKeys = sanitizedState.selectedSongKeys
         }
+        // 全选以后又下载好了新歌，那首没有勾上，不能再按清空整个下载库来删
+        if (!isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)) fullLibrarySelectionRequested = false
+        val pending = songsPendingDelete.mapTo(HashSet(), DownloadedSong::deletionIdentity)
+        if (downloadedSongs.any { it.deletionIdentity() !in pending }) deleteEntireLibraryPending = false
     }
 }
 
@@ -318,72 +325,80 @@ internal fun DownloadManagerContent(
         selection.consumeDeleteResult()
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.Transparent)
+    SelectionTrayHost(
+        selecting = selection.selectionMode,
+        songs = { downloadedSongs.filter { it.deletionIdentity() in selection.selectedSongKeys }.map { it.toPlaybackSongItem() } },
+        onDone = selection::exitSelectionMode,
+        tools = SelectionTools(
+            canDownload = false,
+            removal = SelectionRemoval(CoreCommonR.string.download_delete_selected, enabled = !deletionInProgress) {
+                selection.requestDeleteSelected(downloadedSongs)
+            }
+        ),
+        modifier = Modifier.fillMaxSize()
     ) {
-        DownloadManagerTopBar(
-            selectionMode = selection.selectionMode,
-            selectedCount = selection.selectedSongKeys.size,
-            allSelected = isAllDownloadedSongsSelected(
+        Column(Modifier.fillMaxSize()) {
+            DownloadManagerTopBar(
+                selectionMode = selection.selectionMode,
+                selectedCount = selection.selectedSongKeys.size,
+                allSelected = isAllDownloadedSongsSelected(
+                    selectedSongKeys = selection.selectedSongKeys,
+                    downloadedSongs = downloadedSongs
+                ),
+                deletionInProgress = deletionInProgress,
+                onBack = onBack,
+                onToggleSelectAll = { selection.toggleSelectAll(downloadedSongs) },
+                onExitSelection = selection::exitSelectionMode,
+                onOpenDownloadProgress = onOpenDownloadProgress,
+                onRefresh = onRefresh,
+                onEnterSelection = selection::enterSelectionMode,
+                onTitleBarTap = { listState.scrollToTopForReselect() }
+            )
+
+            DownloadedSongDeleteProgressCard(
+                progress = deleteProgress,
+                failureDismissed = deleteFailureDismissed,
+                onDismissFailure = onDismissDeleteFailure,
+                requestedSongCount = selection.deletingSongCount,
+                modifier = Modifier
+                    .downloadPageContentWidth()
+                    .padding(horizontal = 16.dp, vertical = 8.dp)
+            )
+
+            // 下载统计信息
+            val totalSize = remember(downloadedSongs) {
+                downloadedSongs.sumOf { it.fileSize }
+            }
+            LaunchedEffect(downloadedSongs, selection.selectionMode) {
+                selection.sanitize(downloadedSongs)
+            }
+            DownloadManagerStatsCard(songCount = downloadedSongs.size, totalSize = totalSize)
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            DownloadManagerSearchField(query = searchQuery, onQueryChange = { searchQuery = it })
+
+            Spacer(modifier = Modifier.height(16.dp))
+
+            // 多选优先退出
+            BackHandler(enabled = selection.selectionMode) { selection.exitSelectionMode() }
+
+            DownloadedSongsList(
+                downloadedSongs = downloadedSongs,
+                legacyPreviewClips = legacyPreviewClips,
+                isRefreshing = isRefreshing,
+                searchQuery = searchQuery,
+                listState = listState,
+                selectionMode = selection.selectionMode,
                 selectedSongKeys = selection.selectedSongKeys,
-                downloadedSongs = downloadedSongs
-            ),
-            deletionInProgress = deletionInProgress,
-            onBack = onBack,
-            onToggleSelectAll = { selection.toggleSelectAll(downloadedSongs) },
-            onDeleteSelected = { selection.requestDeleteSelected(downloadedSongs) },
-            onExitSelection = selection::exitSelectionMode,
-            onOpenDownloadProgress = onOpenDownloadProgress,
-            onRefresh = onRefresh,
-            onEnterSelection = selection::enterSelectionMode,
-            onTitleBarTap = { listState.scrollToTopForReselect() }
-        )
-
-        DownloadedSongDeleteProgressCard(
-            progress = deleteProgress,
-            failureDismissed = deleteFailureDismissed,
-            onDismissFailure = onDismissDeleteFailure,
-            requestedSongCount = selection.deletingSongCount,
-            modifier = Modifier
-                .downloadPageContentWidth()
-                .padding(horizontal = 16.dp, vertical = 8.dp)
-        )
-
-        // 下载统计信息
-        val totalSize = remember(downloadedSongs) {
-            downloadedSongs.sumOf { it.fileSize }
+                deletionInProgress = deletionInProgress,
+                offlineMode = offlineMode,
+                onPlay = onPlaySong,
+                onDeleteRequest = selection::requestDelete,
+                onSelectionToggle = selection::toggleSong,
+                onLongClick = selection::startSelectionFrom
+            )
         }
-        LaunchedEffect(downloadedSongs, selection.selectionMode) {
-            selection.sanitize(downloadedSongs)
-        }
-        DownloadManagerStatsCard(songCount = downloadedSongs.size, totalSize = totalSize)
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        DownloadManagerSearchField(query = searchQuery, onQueryChange = { searchQuery = it })
-
-        Spacer(modifier = Modifier.height(16.dp))
-
-        // 多选优先退出
-        BackHandler(enabled = selection.selectionMode) { selection.exitSelectionMode() }
-
-        DownloadedSongsList(
-            downloadedSongs = downloadedSongs,
-            legacyPreviewClips = legacyPreviewClips,
-            isRefreshing = isRefreshing,
-            searchQuery = searchQuery,
-            listState = listState,
-            selectionMode = selection.selectionMode,
-            selectedSongKeys = selection.selectedSongKeys,
-            deletionInProgress = deletionInProgress,
-            offlineMode = offlineMode,
-            onPlay = onPlaySong,
-            onDeleteRequest = selection::requestDelete,
-            onSelectionToggle = selection::toggleSong,
-            onLongClick = selection::startSelectionFrom
-        )
     }
 
     selection.songToDelete?.let { song ->
@@ -422,7 +437,6 @@ private fun DownloadManagerTopBar(
     deletionInProgress: Boolean,
     onBack: () -> Unit,
     onToggleSelectAll: () -> Unit,
-    onDeleteSelected: () -> Unit,
     onExitSelection: () -> Unit,
     onOpenDownloadProgress: () -> Unit,
     onRefresh: () -> Unit,
@@ -481,15 +495,6 @@ private fun DownloadManagerTopBar(
                             if (allSelected) CoreCommonR.string.action_deselect_all else CoreCommonR.string.action_select_all
                         )
                     )
-                }
-                IconButton(
-                    enabled = !deletionInProgress,
-                    onClick = {
-                        context.performHapticFeedback()
-                        onDeleteSelected()
-                    }
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(CoreCommonR.string.download_delete_selected))
                 }
                 IconButton(
                     onClick = {

@@ -85,11 +85,13 @@ nonisolated final class VocalSeparator {
         var vocals = [Float](repeating: 0, count: window * 2)
         // 第一次要把模型送进芯片，不能算数
         try separate(music, valid: window, rate: 44_100, into: &vocals)
-        // 旁边正好有别的事时会慢，取快的那次
-        return try (0..<2).reduce(Double.infinity) { best, _ in
+        func once() throws -> Double {
             let start = ContinuousClock.now
             try separate(music, valid: window, rate: 44_100, into: &vocals)
-            return min(best, start.duration(to: .now) / .seconds(1) / (Double(window) / 44_100))
+            return start.duration(to: .now) / .seconds(1) / (Double(window) / 44_100)
         }
+        // 旁边正好有别的事时会慢，取快的那次。慢得离谱就不用再量了，免得手机白白发热
+        let first = try once()
+        return first > 2 ? first : min(first, try once())
     }
 }

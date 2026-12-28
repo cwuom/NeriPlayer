@@ -30,12 +30,13 @@ internal fun rememberSongDownloaded(song: SongItem, downloadPresenceVersion: Int
 internal fun startMissingSongDownloads(
     context: Context,
     songs: List<SongItem>,
+    onStarted: () -> Unit = {},
     copies: NeteaseLibraryCopies = neteaseLibraryCopies().value,
-    download: (Context, List<SongItem>) -> Unit = GlobalDownloadManager::startBatchDownload
+    download: (Context, List<SongItem>, onStarted: () -> Unit) -> Unit = GlobalDownloadManager::startBatchDownload
 ): Boolean {
     val missing = songs.filterNot(copies::contains)
     if (missing.isNotEmpty()) {
-        download(context, missing)
+        download(context, missing, onStarted)
     } else if (songs.isNotEmpty()) {
         AppFeedback.show(context, context.getString(AppR.string.local_songs_already_downloaded))
     }

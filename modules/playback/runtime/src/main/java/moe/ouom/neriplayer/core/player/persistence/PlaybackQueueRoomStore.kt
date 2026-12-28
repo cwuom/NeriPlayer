@@ -4,7 +4,7 @@ import androidx.room.withTransaction
 import moe.ouom.neriplayer.data.model.lyrics.LyricSyncPersistence
 import moe.ouom.neriplayer.data.model.lyrics.readLyricSyncPersistence
 import moe.ouom.neriplayer.data.model.lyrics.toPersistenceJson
-import moe.ouom.neriplayer.data.model.sync.SyncLyricTexts
+import moe.ouom.neriplayer.data.model.SongTextPool
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PersistedSongItem
@@ -131,9 +131,10 @@ class PlaybackQueueRoomStore(
         return database.withTransaction {
             val dao = database.playbackQueueDao()
             val state = dao.getState() ?: return@withTransaction null
+            val texts = SongTextPool()
             PlaybackQueueRoomSnapshot(
                 state = PersistedState(
-                    playlist = dao.readQueue(PLAYBACK_QUEUE_MAIN),
+                    playlist = dao.readQueue(PLAYBACK_QUEUE_MAIN, texts),
                     index = state.currentIndex,
                     mediaUrl = state.mediaUrl,
                     positionMs = state.positionMs,
@@ -141,7 +142,7 @@ class PlaybackQueueRoomStore(
                     repeatMode = state.repeatMode,
                     shuffleEnabled = state.shuffleEnabled,
                     shuffleRestorePlaylist = if (state.shuffleEnabled == true) {
-                        dao.readQueue(PLAYBACK_QUEUE_SHUFFLE_RESTORE)
+                        dao.readQueue(PLAYBACK_QUEUE_SHUFFLE_RESTORE, texts)
                     } else {
                         null
                     },
@@ -152,13 +153,13 @@ class PlaybackQueueRoomStore(
         }
     }
 
-    /** 读一页换一页，相同的歌词换页前就合并掉，内存里不会同时有整个队列的原始行 */
-    private suspend fun PlaybackQueueDao.readQueue(queueId: String): List<PersistedSongItem> {
+    /** 读一页换一页，相同的文字换页前就合并掉，内存里不会同时有整个队列的原始行；随机播放前的队列是同一批歌，也用 [texts] */
+    private suspend fun PlaybackQueueDao.readQueue(queueId: String, texts: SongTextPool): List<PersistedSongItem> {
         val songs = ArrayList<PersistedSongItem>()
         var afterPosition = -1
         do {
             val page = getSongPage(queueId, afterPosition, QUEUE_READ_PAGE_SIZE)
-            page.mapTo(songs, PlaybackQueueSongEntity::toPersistedSong)
+            page.mapTo(songs) { it.toPersistedSong(texts) }
             afterPosition = page.lastOrNull()?.position ?: afterPosition
         } while (page.size == QUEUE_READ_PAGE_SIZE)
         return songs
@@ -227,47 +228,47 @@ private fun PersistedSongItem.toEntity(
     )
 }
 
-private fun PlaybackQueueSongEntity.toPersistedSong(): PersistedSongItem {
+private fun PlaybackQueueSongEntity.toPersistedSong(texts: SongTextPool): PersistedSongItem {
     val lyrics = readLyricSyncPersistence(lyricSyncPayloadJson)
     return PersistedSongItem(
         id = id,
-        name = name,
-        artist = artist,
-        album = album,
+        name = texts.share(name),
+        artist = texts.share(artist),
+        album = texts.share(album),
         albumId = albumId,
         durationMs = durationMs,
-        coverUrl = coverUrl,
-        mediaUri = mediaUri,
-        matchedLyric = SyncLyricTexts.share(matchedLyric),
-        matchedTranslatedLyric = SyncLyricTexts.share(matchedTranslatedLyric),
-        matchedRomanizedLyric = SyncLyricTexts.share(lyrics.romanized),
-        originalRomanizedLyric = SyncLyricTexts.share(lyrics.originalRomanized),
+        coverUrl = texts.shareOrNull(coverUrl),
+        mediaUri = texts.shareOrNull(mediaUri),
+        matchedLyric = texts.shareLyric(matchedLyric),
+        matchedTranslatedLyric = texts.shareLyric(matchedTranslatedLyric),
+        matchedRomanizedLyric = texts.shareLyric(lyrics.romanized),
+        originalRomanizedLyric = texts.shareLyric(lyrics.originalRomanized),
         lyricSyncRevision = lyrics.revision,
         lyricSyncEdited = lyrics.edited,
         matchedLyricSource = matchedLyricSource?.let { value ->
             runCatching { MusicPlatform.valueOf(value) }.getOrNull()
         },
-        matchedSongId = matchedSongId,
+        matchedSongId = texts.shareOrNull(matchedSongId),
         userLyricOffsetMs = userLyricOffsetMs,
-        customCoverUrl = customCoverUrl,
-        customName = customName,
-        customArtist = customArtist,
-        originalName = originalName,
-        originalArtist = originalArtist,
-        originalCoverUrl = originalCoverUrl,
-        originalLyric = SyncLyricTexts.share(originalLyric),
-        originalTranslatedLyric = SyncLyricTexts.share(originalTranslatedLyric),
-        localFileName = localFileName,
-        localFilePath = localFilePath,
-        channelId = channelId,
-        audioId = audioId,
-        subAudioId = subAudioId,
-        playlistContextId = playlistContextId,
-        streamUrl = streamUrl,
-        explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(
-            localFilePath, mediaUri, explicitLocalSourceReference
+        customCoverUrl = texts.shareOrNull(customCoverUrl),
+        customName = texts.shareOrNull(customName),
+        customArtist = texts.shareOrNull(customArtist),
+        originalName = texts.shareOrNull(originalName),
+        originalArtist = texts.shareOrNull(originalArtist),
+        originalCoverUrl = texts.shareOrNull(originalCoverUrl),
+        originalLyric = texts.shareLyric(originalLyric),
+        originalTranslatedLyric = texts.shareLyric(originalTranslatedLyric),
+        localFileName = texts.shareOrNull(localFileName),
+        localFilePath = texts.shareOrNull(localFilePath),
+        channelId = texts.shareOrNull(channelId),
+        audioId = texts.shareOrNull(audioId),
+        subAudioId = texts.shareOrNull(subAudioId),
+        playlistContextId = texts.shareOrNull(playlistContextId),
+        streamUrl = texts.shareOrNull(streamUrl),
+        explicitLocalSourceReference = texts.shareOrNull(
+            LocalSongSupport.validExplicitLocalSourceReference(localFilePath, mediaUri, explicitLocalSourceReference)
         ),
-        modInfo = lyrics.modInfo
+        modInfo = texts.shareOrNull(lyrics.modInfo)
     )
 }
 

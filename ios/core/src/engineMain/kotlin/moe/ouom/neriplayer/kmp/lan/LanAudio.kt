@@ -295,7 +295,9 @@ internal class LanAudio(
         const val SETTLE_MS = 1_000L
         const val CLOCK_WEIGHT = 0.25
         const val DRIFT_SAMPLES = 5
-        const val DRIFT_MS = 12.0
+
+        /** 两台设备各差这么多，加起来也听不出回声 */
+        const val DRIFT_MS = 5.0
         const val JUMP_MS = 120.0
         const val JUMP_LEAD_MS = 200L
         const val CATCH_UP = 0.01f

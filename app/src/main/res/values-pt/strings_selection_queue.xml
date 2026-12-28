@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_queue_next">Tocar a seguir</string>
+    <string name="selection_queue_end">Adicionar à fila</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="one">%d música tocará a seguir</item>
+        <item quantity="other">%d músicas tocarão a seguir</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="one">%d música adicionada à fila</item>
+        <item quantity="other">%d músicas adicionadas à fila</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="one">%d música não adicionada à sala</item>
+        <item quantity="other">%d músicas não adicionadas à sala</item>
+    </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="one">%d música adicionada aos favoritos</item>
+        <item quantity="other">%d músicas adicionadas aos favoritos</item>
+    </plurals>
+    <string name="selection_favorite_already">Estas músicas já estão nos favoritos</string>
+</resources>

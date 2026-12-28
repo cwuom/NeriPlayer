@@ -46,6 +46,7 @@ class PlaybackNetworkResumePolicyTest {
             requested: Boolean = false
         ) = shouldResumePlaybackAfterNetworkRestored(request, now, song, token, positionGeneration, requested)
 
+        assertTrue(resume(now = 1_000L))
         assertFalse(resume(now = 1_001L + PLAYBACK_NETWORK_RESUME_WINDOW_MS))
         assertFalse(resume(now = 500L))
         assertFalse(resume(song = "bili:BV1:p3"))

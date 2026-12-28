@@ -50,14 +50,16 @@ internal class DownloadNetworkPolicyState {
     suspend fun emitTrafficRiskRequest(
         songs: List<SongItem>,
         networkType: TrafficNetworkType,
-        isBatch: Boolean
+        isBatch: Boolean,
+        onStarted: () -> Unit = {}
     ) {
         trafficRiskRequests.emit(
             TrafficRiskDownloadRequest(
                 id = trafficRiskRequestIds.incrementAndGet(),
                 songs = songs,
                 networkType = networkType,
-                isBatch = isBatch
+                isBatch = isBatch,
+                onStarted = onStarted
             )
         )
     }

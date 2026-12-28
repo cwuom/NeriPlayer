@@ -68,12 +68,6 @@ internal class DownloadProgressCheckpointState {
         pendingCheckpoints.isNotEmpty()
     }
 
-    fun retireCheckpointWriter() {
-        synchronized(checkpointLock) {
-            checkpointWriterJob = null
-        }
-    }
-
     /**
      * 双重检查只加载一次工作文件快照；[load] 返回 null 表示本次未完整读取，
      * 不标记已加载并返回空快照，让后续调用重试

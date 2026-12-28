@@ -13,13 +13,13 @@ internal class ListenTogetherPlayerStateApplier(
     private val config: ListenTogetherPlayerStateApplierConfig,
     private val roomStateProvider: () -> ListenTogetherRoomState?,
     private val isControllerProvider: () -> Boolean,
-    private val serverClockOffsetProvider: () -> Long,
+    serverNowMs: () -> Long,
     private val elapsedRealtimeMs: () -> Long = SystemClock::elapsedRealtime
 ) : ListenTogetherSongMapper by songMapper {
     private var lastTrackSwitchAtElapsedMs: Long = 0L
     private val queueSync = ListenTogetherPlaybackQueueSync(playback, songMapper)
     private val streamSync = ListenTogetherAuthoritativeStreamSync(playback, songMapper, isControllerProvider, roomStateProvider)
-    private val positionSync = ListenTogetherPlaybackPositionSync(playback, songMapper, config, serverClockOffsetProvider)
+    private val positionSync = ListenTogetherPlaybackPositionSync(playback, songMapper, config, serverNowMs)
 
     fun apply(state: ListenTogetherRoomState, causeType: String?, expectedPositionMs: Long?): Boolean {
         if (!mayApply(state, causeType)) return false

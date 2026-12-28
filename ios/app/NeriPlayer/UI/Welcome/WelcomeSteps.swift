@@ -86,6 +86,8 @@ private struct BackgroundTile: View {
         Button { withAnimation(Motion.snappy) { app.settings.look.playerBackground = style } } label: {
             VStack(spacing: 8) {
                 PlayerBackground(sample: sample, style: style)
+                    // 流体是一块自己画的画面，不收手指，也不替按钮收。不关掉的话，点在它上面没有反应
+                    .allowsHitTesting(false)
                     .frame(height: 96)
                     .clipShape(.rect(cornerRadius: 16, style: .continuous))
                     .overlay { RoundedRectangle(cornerRadius: 16, style: .continuous).strokeBorder(.tint, lineWidth: 3).opacity(isOn ? 1 : 0) }
@@ -95,6 +97,7 @@ private struct BackgroundTile: View {
                     }
                 Text(style.title).font(.footnote.weight(isOn ? .semibold : .regular)).foregroundStyle(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary)).lineLimit(1).minimumScaleFactor(0.8)
             }
+            .contentShape(.rect)
         }
         .buttonStyle(.pressable(0.96))
         .haptic(.selection, trigger: isOn) { _, isOn in isOn }

@@ -15,14 +15,20 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.library.LocalTrackTags
+import moe.ouom.neriplayer.platform.netease.mapping.NeteaseAlbumPlacement
 import org.json.JSONArray
 import org.json.JSONObject
 
 /** 一个文件读出来的标签，加上读取时文件的修改时间；修改时间变了说明标签可能被改过 */
 data class LocalTrackTagRecord(
     val tags: LocalTrackTags,
-    val modifiedAtMs: Long? = null
-)
+    val modifiedAtMs: Long? = null,
+    /** 来源平台上查到的专辑信息，见 [LocalTrackCatalogFiller]。和 [tags] 分开存，才知道哪些是文件里真有的 */
+    val placement: NeteaseAlbumPlacement? = null
+) {
+    /** [song] 归类和排序要用的标签：文件里有的以文件为准，缺的用平台上查到的补 */
+    fun tagsFor(song: SongItem): LocalTrackTags = placement?.let { tags.filledFrom(it, song) } ?: tags
+}
 
 /** 标签按文件引用缓存：同一个文件在几个歌单里出现也只读一次 */
 fun localTrackTagKey(song: SongItem): String? =
@@ -50,7 +56,7 @@ class LocalTrackTagStore(
 
     val records: StateFlow<Map<String, LocalTrackTagRecord>> = state.asStateFlow()
 
-    fun tagsFor(song: SongItem): LocalTrackTags? = localTrackTagKey(song)?.let { state.value[it]?.tags }
+    fun tagsFor(song: SongItem): LocalTrackTags? = localTrackTagKey(song)?.let { state.value[it]?.tagsFor(song) }
 
     suspend fun ensureLoaded() {
         if (loaded) return
@@ -67,6 +73,13 @@ class LocalTrackTagStore(
     fun putAll(batch: Map<String, LocalTrackTagRecord>) {
         if (batch.isEmpty()) return
         state.update { current -> current + batch }
+    }
+
+    /** 查询期间文件可能又被重新读过一遍，所以只改这一项，不带上查询之前的标签 */
+    fun putPlacements(batch: Map<String, NeteaseAlbumPlacement>) {
+        state.update { current ->
+            current + batch.mapNotNull { (key, placement) -> current[key]?.let { key to it.copy(placement = placement) } }
+        }
     }
 
     /** 歌曲从曲库里消失后对应的记录不再有用，留着只会让文件越来越大 */
@@ -112,6 +125,7 @@ internal fun encodeRecords(records: Map<String, LocalTrackTagRecord>): String {
                 .put(tags.directory ?: JSONObject.NULL)
                 .put(record.modifiedAtMs ?: JSONObject.NULL)
                 .put(tags.albumMissing)
+                .put(record.placement?.let(::encodePlacement) ?: JSONObject.NULL)
         )
     }
     return JSONObject().put(KEY_VERSION, FORMAT_VERSION).put(KEY_ENTRIES, entries).toString()
@@ -134,11 +148,26 @@ internal fun decodeRecords(raw: String): Map<String, LocalTrackTagRecord> {
                 directory = values.stringOrNull(4),
                 albumMissing = values.optBoolean(6, false)
             ),
-            modifiedAtMs = if (values.isNull(5)) null else values.optLong(5).takeIf { it > 0L }
+            modifiedAtMs = if (values.isNull(5)) null else values.optLong(5).takeIf { it > 0L },
+            // 旧记录没有这一项，正好按没查过处理
+            placement = values.optJSONArray(7)?.let(::decodePlacement)
         )
     }
     return result
 }
+
+private fun encodePlacement(placement: NeteaseAlbumPlacement): JSONArray = JSONArray()
+    .put(placement.album)
+    .put(placement.albumArtist ?: JSONObject.NULL)
+    .put(placement.trackNumber ?: JSONObject.NULL)
+    .put(placement.discNumber ?: JSONObject.NULL)
+
+private fun decodePlacement(values: JSONArray): NeteaseAlbumPlacement = NeteaseAlbumPlacement(
+    album = values.stringOrNull(0).orEmpty(),
+    albumArtist = values.stringOrNull(1),
+    trackNumber = values.intOrNull(2),
+    discNumber = values.intOrNull(3)
+)
 
 private fun readRecords(file: File): Map<String, LocalTrackTagRecord> {
     if (!file.isFile) return emptyMap()

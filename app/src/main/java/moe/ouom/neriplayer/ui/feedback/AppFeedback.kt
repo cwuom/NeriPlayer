@@ -40,6 +40,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Text
 import moe.ouom.neriplayer.ui.component.control.TextButton
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -267,7 +268,8 @@ object AppFeedback {
         val text = message.trim().takeIf { it.isNotEmpty() } ?: return
         val toastContext = context ?: applicationContext ?: return
         val isForeground = startedActivityCount.value > 0
-        if (shouldSkipGlobalDuplicate(text)) {
+        // 带撤销的提示各管各的那一次操作，文字一样也不能丢
+        if (onActionPerformed == null && shouldSkipGlobalDuplicate(text)) {
             return
         }
         when (
@@ -414,10 +416,11 @@ suspend fun SnackbarHostState.showNeriSnackbar(
         SnackbarDuration.Short
     } else {
         SnackbarDuration.Indefinite
-    }
+    },
+    allowRepeat: Boolean = false
 ): SnackbarResult {
     val text = message.trim()
-    if (text.isEmpty() || shouldSkipSnackbarDuplicate(this, text)) {
+    if (text.isEmpty() || (!allowRepeat && shouldSkipSnackbarDuplicate(this, text))) {
         return SnackbarResult.Dismissed
     }
     return showSnackbar(
@@ -483,7 +486,8 @@ fun AppFeedbackHostEffect(snackbarHostState: SnackbarHostState) {
                 message = message.text,
                 actionLabel = message.actionLabel,
                 withDismissAction = message.withDismissAction,
-                duration = message.duration
+                duration = message.duration,
+                allowRepeat = message.onActionPerformed != null
             )
             if (result == SnackbarResult.ActionPerformed) {
                 message.onActionPerformed?.invoke()
@@ -511,7 +515,7 @@ fun NeriSnackbarHost(
     }
     SnackbarHost(
         hostState = hostState,
-        modifier = hostModifier.takesSnackbarRoom(),
+        modifier = hostModifier.aboveSelectionTray().takesSnackbarRoom(),
         snackbar = ::NeriSnackbar
     )
 }
