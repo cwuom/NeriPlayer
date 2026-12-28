@@ -1301,6 +1301,7 @@ class PlayerController internal constructor(
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Throwable) {
+                // 不用另外处理：再读一次，还读不出来就从空队列开始。只要没放别的歌，存着的就一直留着，下次打开再读
             }
         }
         return null
