@@ -621,8 +621,9 @@ final class AppModel {
         guard url.isFileURL else { return }
         perform {
             await self.start()
+            let choice = self.player.choose()
             let songs = try await self.local.importFiles([url]).songs
-            if !songs.isEmpty { self.player.play(songs) }
+            if !songs.isEmpty, choice == self.player.latestChoice { self.player.play(songs) }
         }
     }
 
@@ -666,6 +667,7 @@ final class AppModel {
 
     func roam(_ mode: NeteaseRoamingMode) {
         guard !isListeningTogether else { return show("一起听的时候不能开漫游", symbol: "person.2") }
+        player.choose()
         perform { try await self.core.roaming.start(mode: mode) }
     }
 

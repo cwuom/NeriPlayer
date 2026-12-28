@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.kmp
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
@@ -93,6 +94,20 @@ class RoamingStationTest {
         runCurrent()
         assertEquals(picked, setup.queue)
         assertNull(setup.state.mode)
+    }
+
+    @Test
+    fun aPauseWhileLoadingIsNotAnsweredWithMusic() = station { setup ->
+        val own = listOf(song("own"))
+        setup.player.play(own, 0, shuffle = false)
+        val starting = setup.scope.async(start = CoroutineStart.UNDISPATCHED) { setup.station.start(NeteaseRoamingModes.DEFAULT) }
+        advanceTimeBy(10)
+        setup.player.pause()
+        starting.await()
+        runCurrent()
+        assertEquals(own, setup.queue)
+        assertFalse(setup.player.current.wantsToPlay)
+        assertEquals(RoamingState(), setup.state)
     }
 
     @Test

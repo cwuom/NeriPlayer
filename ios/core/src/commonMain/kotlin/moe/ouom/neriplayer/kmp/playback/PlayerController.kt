@@ -321,12 +321,12 @@ class PlayerController internal constructor(
 
     /** 定时、来电和拔耳机：这台设备一定要停。房主停了大家一起停，听众停了房间照常 */
     private fun pauseHere() {
+        val room = activeRoom
+        if (director == null && (room == null || room.isController)) return pause()
         pauses++
         director?.let { return it.interrupt() }
-        val room = activeRoom
-        if (room == null || room.isController) return pause()
         pauseNow()
-        room.onSafetyPause()
+        room?.onSafetyPause()
     }
 
     private fun pauseNow() {

@@ -109,9 +109,19 @@ final class PlayerModel {
 
     var latestChoice: Choice { Choice(number: choices, pauses: controller.pauses) }
 
+    @discardableResult
     func choose() -> Choice {
         choices += 1
         return latestChoice
+    }
+
+    /// 先去取歌，取回来再放。等的时候点了别的，或者按了暂停，就不放了，返回 false
+    @discardableResult
+    func play(isShuffled: Bool = false, playlist: Int64 = 0, _ fetch: () async throws -> [Song]) async rethrows -> Bool {
+        let choice = choose(), songs = try await fetch()
+        guard choice == latestChoice else { return false }
+        if isShuffled { shuffle(songs, playlist: playlist) } else { play(songs, playlist: playlist) }
+        return true
     }
 
     /// `playlist` 是歌所在的本地歌单，只用来给歌单计播放次数

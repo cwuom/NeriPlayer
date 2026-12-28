@@ -36,6 +36,7 @@ extension AppModel {
     /// `seed` 不为空时从这首开始放相近的，为空时由平台自己选
     func roam(in source: String, from seed: Song? = nil) {
         guard !isListeningTogether else { return show("一起听的时候不能开漫游", symbol: "person.2") }
+        player.choose()
         core.mods.radio.start(modId: source, seed: seed)
     }
 }
