@@ -94,7 +94,7 @@ jobs:
       - name: Check quality ratchets
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: python3 -B .github/scripts/quality_ratchets.py ${BASE_REF:+--base-ref "$BASE_REF"}
+        run: python3 -B .github/scripts/quality_ratchets.py --summary "$GITHUB_STEP_SUMMARY" ${BASE_REF:+--base-ref "$BASE_REF"}
 
       - name: Prepare shared build identity
         id: metadata
@@ -321,7 +321,8 @@ jobs:
           :lyrics:verifyCrap :platform:verifyCrap :platform:verifyDomainDependencies :sync:verifyCrap :sync:verifyDomainDependencies
           :local:verifySyncIntegrationCrap :download:logic:verifyCrap :download:runtime:verifyCrap
           :listentogether:verifyCrap :listentogether:verifyDomainDependencies :ltwlan:verifyCrap :mod:verifyCrap
-          verifyModularization -x verifyLint --init-script .github/scripts/jvm_test_diagnostics.init.gradle
+          verifyModularization -x verifyLint -x verifyMaintainabilityScore
+          --init-script .github/scripts/jvm_test_diagnostics.init.gradle
           --init-script .github/scripts/jvm_test_retry.init.gradle
           --warning-mode all --stacktrace
 

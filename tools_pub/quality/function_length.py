@@ -33,6 +33,8 @@ CONDITION = re.compile(r'\bif\s*\(')
 ANONYMOUS_OBJECT = re.compile(r'\s*[:{]')
 RECEIVER_DOT = re.compile(r'\s*\.')
 NON_SPACE = re.compile(r'\S')
+# 遮住 ${ 和 } 的字符。它算空白，不会像下划线那样和旁边的标识符连成一个词；又和空格不同，认得出模板的边界
+TEMPLATE_EDGE = "\x1f"
 
 
 @dataclass(frozen=True)
@@ -55,8 +57,8 @@ def mask(text, keep_template_code=False, templates=True):
     """Blank comments and string contents so braces and keywords only come from code; keep newlines.
 
     By default code inside string templates is blanked too; keep_template_code leaves it visible while
-    the template delimiters, string contents and comments stay blanked. templates=False treats ${...}
-    as plain string text, as in Java.
+    string contents and comments stay blanked and the template delimiters become TEMPLATE_EDGE.
+    templates=False treats ${...} as plain string text, as in Java.
     """
     out, stack, index, size = [], [["code", 0]], 0, len(text)
 
@@ -114,8 +116,7 @@ def mask(text, keep_template_code=False, templates=True):
                 emit(token, hide)
             elif nested and frame[1] == 0:
                 stack.pop()
-                # 保留模板代码时分隔符遮成空格，下划线会和相邻标识符连成一个词，让 \b 匹配失效
-                out.append(" " if keep_template_code else "_")
+                out.append(TEMPLATE_EDGE if keep_template_code else "_")
             else:
                 frame[1] -= 1
                 emit(token, hide)
@@ -132,7 +133,7 @@ def mask(text, keep_template_code=False, templates=True):
                 index += 1
             elif token == "${":
                 if templates and dollars_before(text, match.start()) + 1 >= frame[1]:
-                    out.append("  " if keep_template_code else "__")
+                    out.append(TEMPLATE_EDGE * 2 if keep_template_code else "__")
                     stack.append(["code", 0])
                 else:
                     emit(token, True)
@@ -230,19 +231,42 @@ def skip_balanced(masked, index, opening, closing):
     return index
 
 
-def split_top_level(text):
-    parts, depth, current = [], 0, []
+INTERFACE = re.compile(r'interface\b')
+# 注解的参数里什么都可能有，整个跳过；其余是类型参数里不会出现的符号，类型里只有单个 &（T & Any）
+TYPE_TOKEN = re.compile(rf'(?P<skipped>{ANNOTATION}|->)|[<>]|(?P<not_a_type>&&|[=|{{}};])')
+
+
+def opens_type_arguments(text, index):
+    """Tell whether the `<` at index has its `>` before anything no type contains; otherwise it compares."""
+    depth = 0
+    for match in TYPE_TOKEN.finditer(text, index):
+        if match["not_a_type"]:
+            return False
+        if not match["skipped"]:
+            depth += 1 if match[0] == "<" else -1
+            if depth == 0:
+                return True
+    return False
+
+
+def outside_brackets(text):
+    """Yield (index, character) of what no bracket surrounds in a parameter list."""
+    around = []
     for index, character in enumerate(text):
-        if character in "(<[{":
-            depth += 1
-        elif character in ")]}" or character == ">" and text[index - 1:index] != "-":
-            depth -= 1
-        if character == "," and depth == 0:
-            parts.append("".join(current))
-            current = []
-        else:
-            current.append(character)
-    parts.append("".join(current))
+        if character in "([{" or character == "<" and opens_type_arguments(text, index):
+            around.append(character)
+        elif character in ")]}":
+            while around and around.pop() == "<":
+                pass
+        elif character == ">" and text[index - 1:index] != "-" and around[-1:] == ["<"]:
+            around.pop()
+        elif not around:
+            yield index, character
+
+
+def split_top_level(text):
+    commas = [index for index, character in outside_brackets(text) if character == ","]
+    parts = [text[start:end] for start, end in zip([0, *(index + 1 for index in commas)], [*commas, len(text)])]
     return [part for part in parts if part.strip()]
 
 
@@ -256,15 +280,11 @@ def parameter_types(text):
     for parameter in split_top_level(text):
         parameter = re.sub(ANNOTATION, " ", parameter)
         parameter = re.sub(r'\b(?:vararg|noinline|crossinline|val|var)\b', " ", parameter)
-        depth, colon, default = 0, None, len(parameter)
-        for index, character in enumerate(parameter):
-            if character in "(<[{":
-                depth += 1
-            elif character in ")]}" or character == ">" and parameter[index - 1:index] != "-":
-                depth -= 1
-            elif depth == 0 and character == ":" and colon is None:
+        colon, default = None, len(parameter)
+        for index, character in outside_brackets(parameter):
+            if character == ":" and colon is None:
                 colon = index
-            elif depth == 0 and character == "=" and colon is not None:
+            elif character == "=" and colon is not None:
                 default = index
                 break
         types.append(normalize_type(parameter[colon + 1:default] if colon is not None else parameter))
@@ -282,12 +302,12 @@ def is_composable(masked, start):
     return bool(COMPOSABLE.search(prefix))
 
 
-def declaration(masked, start, pairs):
-    """Parse `fun` at start; return (receiver, name, parameter types, body start, body end) or None."""
+def header(masked, start):
+    """Parse `fun` at start; return (receiver, name, start and end of its parameter list) or None."""
     index = start + 3
     while index < len(masked) and masked[index].isspace():
         index += 1
-    if masked.startswith("interface", index):
+    if INTERFACE.match(masked, index):
         return None
     if masked[index:index + 1] == "<":
         index = skip_balanced(masked, index, "<", ">")
@@ -318,8 +338,16 @@ def declaration(masked, start, pairs):
     receiver, _, name = qualified.rpartition(".")
     if not name or not IDENTIFIER.fullmatch(name):
         return None
-    close_paren = skip_balanced(masked, open_paren, "(", ")")
-    kind, body = find_body(masked, close_paren, expression=True)
+    return receiver, name, open_paren + 1, skip_balanced(masked, open_paren, "(", ")") - 1
+
+
+def declaration(masked, start, pairs):
+    """Parse `fun` at start; return (name, signature, body start, body end), or None without a body."""
+    found = header(masked, start)
+    if found is None:
+        return None
+    receiver, name, first, last = found
+    kind, body = find_body(masked, last + 1, expression=True)
     if kind == "block":
         end = pairs.get(body)
         if end is None:
@@ -328,7 +356,7 @@ def declaration(masked, start, pairs):
         end = expression_end(masked, body + 1)
     else:
         return None
-    signature = f"{receiver + '.' if receiver else ''}{name}({parameter_types(masked[open_paren + 1:close_paren - 1])})"
+    signature = f"{receiver + '.' if receiver else ''}{name}({parameter_types(masked[first:last])})"
     return name, signature, body, end
 
 
@@ -360,8 +388,8 @@ def scopes(masked, pairs):
     return found
 
 
-def functions(text):
-    masked = mask(text)
+def parse(masked):
+    """Yield (Function, signature, start, body start, body end) for every function with a body in masked source."""
     pairs = match_braces(masked)
     line_starts = [0] + [match.end() for match in re.finditer(r'\n', masked)]
     code_lines = [bool(line.strip()) for line in masked.split("\n")]
@@ -371,11 +399,11 @@ def functions(text):
         if result is None:
             continue
         name, signature, body, end = result
-        parsed.append((match.start(), signature, end))
+        parsed.append((match.start(), signature, body, end))
         named_scopes.append((body, end, name))
     named_scopes.sort()
-    stack, scope_index, records, seen = [], 0, [], {}
-    for start, signature, end in parsed:
+    stack, scope_index, seen = [], 0, {}
+    for start, signature, body, end in parsed:
         while scope_index < len(named_scopes) and named_scopes[scope_index][0] < start:
             stack.append(named_scopes[scope_index])
             scope_index += 1
@@ -385,8 +413,12 @@ def functions(text):
         if seen[key] > 1:
             key = f"{key}#{seen[key]}"
         first, last = bisect_right(line_starts, start), bisect_right(line_starts, end)
-        records.append(Function(key, first, sum(code_lines[first - 1:last]), is_composable(masked, start)))
-    return records
+        found = Function(key, first, sum(code_lines[first - 1:last]), is_composable(masked, start))
+        yield found, signature, start, body, end
+
+
+def functions(text):
+    return [function for function, *_ in parse(mask(text))]
 
 
 def module_slug(module):
