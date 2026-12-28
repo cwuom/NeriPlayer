@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.kmp.lan.LanPlayer
 import moe.ouom.neriplayer.kmp.lan.embeddedLyrics
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.ROOM_COVERS
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
@@ -93,7 +94,7 @@ class LanTogether internal constructor(
     private val player: PlayerController,
     private val library: LibraryStore,
     private val resolve: suspend (Song) -> ResolvedStream,
-    private val loadLyrics: suspend (Song, embedded: String?) -> Lyrics?,
+    private val loadLyrics: suspend (Song, embedded: LyricTexts?) -> Lyrics?,
     private val isInCloudRoom: () -> Boolean,
     private val deviceName: String,
     private val coverDirectory: File = File(Context.cacheDir, ROOM_COVERS),

@@ -14,6 +14,9 @@ import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.guarded
 import moe.ouom.neriplayer.kmp.netease.runCatchingApi
+import moe.ouom.neriplayer.lyrics.embedded.NERI_ROMANIZED_LYRICS_METADATA_KEY
+import moe.ouom.neriplayer.lyrics.embedded.STANDARD_TRANSLATED_LYRICS_METADATA_KEY
+import moe.ouom.neriplayer.lyrics.embedded.translatedLyricsMetadataKeys
 
 /** 写进音频文件的一项标签 */
 data class FileTag(val name: String, val value: String)
@@ -36,9 +39,8 @@ class SongFiles internal constructor(private val lyrics: LyricsRepository) {
         }
     }
 
-    /** 改过的歌词写回文件用。没有翻译或音译时那一项是空的，表示把文件里原来的去掉；第一项也可以单独存成 .lrc */
-    fun lyricTags(texts: LyricTexts): List<FileTag> =
-        DownloadFiles.lyricTags(texts.lyric, texts.translation, texts.romanization).map { (name, value) -> FileTag(name, value) }
+    /** 改过的歌词写回文件用，[opened] 是打开编辑器时的样子。第一项也可以单独存成 .lrc */
+    fun lyricTags(texts: LyricTexts, opened: LyricTexts?): List<FileTag> = editedLyricTags(texts, opened)
 
     private fun text(shown: Song): DownloadText {
         val song = ShownLabels.original(shown)
@@ -51,4 +53,19 @@ class SongFiles internal constructor(private val lyrics: LyricsRepository) {
             songId = song.id, partId = song.partId.takeIf { it > 0 }?.toString().orEmpty(), identity = SongMapping.identityKey(song)
         )
     }
+}
+
+/**
+ * 改过的歌词写回文件用。没有翻译或音译时那一项是空的，表示把文件里原来的去掉。
+ * 打开时就没读到的翻译和音译，用户没有删过，文件里就算有也不去动
+ */
+internal fun editedLyricTags(texts: LyricTexts, opened: LyricTexts?): List<FileTag> {
+    // 安卓写的翻译还有另外两个名字，只留一份，免得改了这份还剩旧的
+    val copies = (translatedLyricsMetadataKeys - STANDARD_TRANSLATED_LYRICS_METADATA_KEY).map { it to "" }
+    val untouched = buildSet {
+        if (texts.translation.isBlank() && opened?.translation.isNullOrBlank()) addAll(translatedLyricsMetadataKeys)
+        if (texts.romanization.isBlank() && opened?.romanization.isNullOrBlank()) add(NERI_ROMANIZED_LYRICS_METADATA_KEY)
+    }
+    return (DownloadFiles.lyricTags(texts.lyric, texts.translation, texts.romanization) + copies)
+        .filter { it.first !in untouched }.map { (name, value) -> FileTag(name, value) }
 }

@@ -101,6 +101,40 @@ nonisolated enum AudioTags {
         return found
     }
 
+    /// 应用自己和安卓都会另外存几项歌词：带逐字时间的原文、翻译和音译。给别的播放器看的那一项里没有逐字，译文还夹在中间
+    static func lyrics(in url: URL) throws -> (original: String?, translation: String?, romanization: String?) {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var texts: [String: String] = [:]
+        func add(_ name: String, _ value: Data, _ encoding: String.Encoding = .utf8) {
+            guard let text = String(data: value, encoding: encoding)?.trimmingCharacters(in: .controlCharacters.union(.whitespaces)), !text.isEmpty else { return }
+            texts[name.uppercased()] = text
+        }
+        guard let head = try file.read(upToCount: 12), head.count == 12, let container = Container(head) else { return (nil, nil, nil) }
+        switch container {
+        case .flac:
+            for block in try flacBlocks(file).blocks where block.type == 4 {
+                for entry in vorbisComments(try read(file, block.range.lowerBound, Int(block.range.count)))?.entries ?? [] {
+                    let name = entry.prefix { $0 != UInt8(ascii: "=") }
+                    add(String(decoding: name, as: UTF8.self), entry.dropFirst(name.count + 1))
+                }
+            }
+        case .mp3:
+            guard head.starts(with: Data("ID3".utf8)), head[3] >= 3, head[5] & 0xc0 == 0 else { break }
+            for frame in allID3Frames(try read(file, 10, synchsafe(head[6..<10])), version: head[3]) ?? [] where frame.name == "TXXX" {
+                guard let (name, value, encoding) = titledText(frame.body) else { continue }
+                add(name, value, encoding)
+            }
+        case .mp4:
+            for item in try movie(file)?.items ?? [] where item.type == "----" {
+                // 前面八个字节说明是什么类型
+                if let value = children(item.body)?.first(where: { $0.type == "data" }) { add(freeformName(item.body), value.body.dropFirst(8)) }
+            }
+        }
+        let translation = ["LYRICS:TRANSLATION", "LYRICS_TRANSLATED", "NERI_LYRICS_TRANSLATED"].lazy.compactMap { texts[$0] }.first
+        return (texts["NERI_LYRICS_ORIGINAL"], translation, texts["NERI_LYRICS_ROMANIZED"])
+    }
+
     /// 只算原文，译文和音译单独一项的不算有歌词
     private static func isLyrics(_ name: Data) -> Bool {
         ["LYRICS", "UNSYNCEDLYRICS", "SYNCEDLYRICS"].contains(String(decoding: name, as: UTF8.self).uppercased())
@@ -275,13 +309,20 @@ nonisolated enum AudioTags {
     }
 
     /// 自定义文字开头是它的名字，编码有四种
-    private static func frameTitle(_ body: Data) -> String? {
-        guard let encoding = body.first else { return nil }
-        let rest = Data(body.dropFirst())
-        if encoding == 0 || encoding == 3 { return String(data: Data(rest.prefix { $0 != 0 }), encoding: encoding == 0 ? .isoLatin1 : .utf8) }
+    private static func frameTitle(_ body: Data) -> String? { titledText(body)?.title }
+
+    /// 名字后面隔着一个零（UTF-16 是两个）就是内容
+    private static func titledText(_ body: Data) -> (title: String, value: Data, encoding: String.Encoding)? {
+        guard let kind = body.first else { return nil }
+        let rest = Data(body.dropFirst()), isWide = kind != 0 && kind != 3
         var end = 0
-        while end + 1 < rest.count, rest[end] != 0 || rest[end + 1] != 0 { end += 2 }
-        return String(data: Data(rest.prefix(end)), encoding: encoding == 1 ? .utf16 : .utf16BigEndian)
+        if isWide {
+            while end + 1 < rest.count, rest[end] != 0 || rest[end + 1] != 0 { end += 2 }
+        } else {
+            end = rest.prefix { $0 != 0 }.count
+        }
+        let encoding: String.Encoding = switch kind { case 0: .isoLatin1; case 3: .utf8; case 1: .utf16; default: .utf16BigEndian }
+        return String(data: Data(rest.prefix(end)), encoding: encoding).map { ($0, Data(rest.dropFirst(end + (isWide ? 2 : 1))), encoding) }
     }
 
     private static func synchsafe(_ bytes: Data) -> Int { bytes.reduce(0) { $0 << 7 | Int($1 & 0x7f) } }

@@ -10,10 +10,19 @@ enum DeepLink {
     /// 只负责跳转，不会自己开始播放，免得网页上的链接弄出声音
     static func handle(_ url: URL, app: AppModel, router: Router) {
         guard url.scheme == scheme else { return app.open(file: url) }
-        router.closeSheets()
+        Task {
+            await router.closeSheets(keepsPlayer: url.host() == "page" && ["player", "lyrics"].contains(url.lastPathComponent))
+            await follow(url, app: app, router: router)
+        }
+    }
+
+    private static func follow(_ url: URL, app: AppModel, router: Router) async {
         let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? []
         switch url.host() {
-        case "page": open(page: url.lastPathComponent, app: app, router: router)
+        case "page":
+            // 刚启动时上次的歌还没读出来，要等一等才知道有没有播放页可开
+            if ["player", "lyrics"].contains(url.lastPathComponent) { await app.start() }
+            open(page: url.lastPathComponent, app: app, router: router)
         case "open":
             guard let link = query.first(where: { $0.name == "link" })?.value else { return }
             app.perform {

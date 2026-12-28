@@ -112,7 +112,7 @@ struct AccentPicker: View {
                             .fill(choice.color)
                             .frame(width: 30, height: 30)
                             .overlay {
-                                Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(choice.onColor).opacity(choice == selection ? 1 : 0)
+                                Image(systemName: "checkmark").font(.footnote.weight(.bold)).foregroundStyle(choice.onColor).opacity(choice == selection ? 1 : 0).accessibilityHidden(true)
                             }
                             .contentShape(.circle.inset(by: -5))
                     }
@@ -125,7 +125,7 @@ struct AccentPicker: View {
                     .labelsHidden()
                     .overlay {
                         // 点击要落到下面的取色器上
-                        if selection == .custom { Image(systemName: "checkmark").font(.caption2.weight(.black)).foregroundStyle(.white).shadow(radius: 2).allowsHitTesting(false) }
+                        if selection == .custom { Image(systemName: "checkmark").font(.caption2.weight(.black)).foregroundStyle(.white).shadow(radius: 2).allowsHitTesting(false).accessibilityHidden(true) }
                     }
             }
             // 跟随封面时选的颜色只是备用，淡一些，点一下就改用它

@@ -65,9 +65,9 @@ internal class LyricsRepository(
     /** 刚找过但哪里都没有的歌，短时间内不再逐家去问 */
     private val missing = HashMap<String, Long>()
 
-    suspend fun load(song: Song, embedded: String?): Lyrics = withContext(Dispatchers.Default) { load(song, embedded, edits.edit(song.key)) }
+    suspend fun load(song: Song, embedded: LyricTexts?): Lyrics = withContext(Dispatchers.Default) { load(song, embedded, edits.edit(song.key)) }
 
-    private suspend fun load(song: Song, embedded: String?, edit: SongEdit?): Lyrics {
+    private suspend fun load(song: Song, embedded: LyricTexts?, edit: SongEdit?): Lyrics {
         val lyrics = edited(song, edit) ?: original(song, embedded).let { found ->
             // 只补了译文或音译的，原文仍用平台的
             if (edit == null || (edit.translation == null && edit.romanization == null) || found.lines.isEmpty()) found
@@ -76,10 +76,10 @@ internal class LyricsRepository(
         return lyrics.copy(offsetMs = edit?.lyricOffsetMs ?: 0)
     }
 
-    /** 不管用户改没改过，平台上原本的歌词 */
-    suspend fun original(song: Song, embedded: String?): Lyrics {
-        if (!embedded.isNullOrBlank()) {
-            val own = LyricsAssembler.fromText(embedded, song.durationMs)
+    /** 不管用户改没改过，平台上原本的歌词；[embedded] 是本机文件里带的 */
+    suspend fun original(song: Song, embedded: LyricTexts?): Lyrics {
+        if (embedded != null && embedded.lyric.isNotBlank()) {
+            val own = LyricsAssembler.fromText(embedded.lyric, song.durationMs, embedded.translation, embedded.romanization)
             if (own.lines.isNotEmpty()) return own.copy(source = LyricSource.FILE)
         }
         // 电台报的是台名，按台名找来的歌词只会是别的歌
@@ -114,7 +114,7 @@ internal class LyricsRepository(
     }
 
     /** 编辑器里的原文；已经改过的给改过的 */
-    suspend fun texts(song: Song, embedded: String?): LyricTexts = withContext(Dispatchers.Default) {
+    suspend fun texts(song: Song, embedded: LyricTexts?): LyricTexts = withContext(Dispatchers.Default) {
         textsOf(load(song, embedded), edits.edit(song.key))
     }
 
@@ -130,7 +130,8 @@ internal class LyricsRepository(
     private fun textsOf(lyrics: Lyrics, edit: SongEdit?) = LyricTexts(
         lyric = edit?.lyric ?: textOf(lyrics) { it.text },
         translation = edit?.translation ?: if (lyrics.hasTranslation) textOf(lyrics) { it.translation } else "",
-        romanization = edit?.romanization ?: if (lyrics.hasRomanized) textOf(lyrics) { it.romanized } else ""
+        romanization = edit?.romanization ?: if (lyrics.hasRomanized) textOf(lyrics) { it.romanized } else "",
+        source = lyrics.source
     )
 
     private fun cacheKey(song: Song, wanted: LyricPreferences): String =
@@ -139,10 +140,12 @@ internal class LyricsRepository(
 
     private fun edited(song: Song, edit: SongEdit?): Lyrics? {
         val text = edit?.lyric ?: return null
+        // 以前没记来历的、别的设备同步来的，只分得出是不是 QQ 音乐
+        val source = LyricSource.entries.firstOrNull { it.name == edit.lyricOrigin }
+            ?: if (edit.lyricSource == MusicPlatform.QQ_MUSIC.name) LyricSource.QQ else LyricSource.NETEASE
         // 用户清空了歌词，就是不想看到它
-        if (text.isBlank()) return Lyrics(source = LyricSource.NETEASE, isEdited = true)
+        if (text.isBlank()) return Lyrics(source = source, isEdited = true)
         val lyrics = LyricsAssembler.fromText(text, song.durationMs, edit.translation, edit.romanization)
-        val source = if (edit.lyricSource == MusicPlatform.QQ_MUSIC.name) LyricSource.QQ else LyricSource.NETEASE
         return lyrics.takeIf { it.lines.isNotEmpty() }?.copy(source = source, isEdited = true)
     }
 
@@ -231,8 +234,8 @@ internal class LyricsRepository(
     }
 }
 
-/** 编辑器里的三段文字 */
-data class LyricTexts(val lyric: String, val translation: String, val romanization: String)
+/** 编辑器里的三段文字，也用来装文件里带的。[source] 是哪来的，不知道时为空 */
+data class LyricTexts(val lyric: String, val translation: String = "", val romanization: String = "", val source: LyricSource? = null)
 
 /** 还原成带时间的文本；只有原文带逐字时间 */
 private fun textOf(lyrics: Lyrics, part: (LyricLine) -> String?): String {

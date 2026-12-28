@@ -9,9 +9,9 @@ import Testing
 struct ModLookTests {
     private static let songs = (0..<5).map { song($0) }
 
-    private static func song(_ index: Int, blocked: String? = nil) -> Song {
+    private static func song(_ index: Int, blocked: String? = nil, cover: String? = nil) -> Song {
         Song(
-            platform: .netease, id: "\(index)", title: "Song \(index)", artist: "", album: "", durationMs: 1000, coverUrl: nil, artists: [], albumId: nil,
+            platform: .netease, id: "\(index)", title: "Song \(index)", artist: "", album: "", durationMs: 1000, coverUrl: cover, artists: [], albumId: nil,
             partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: blocked
         )
     }
@@ -102,6 +102,13 @@ struct ModLookTests {
     }
 
     /// 不是拖出来的换歌，封面在原地渐变，不滑动
+    /// 正在放的这首换了封面，大图要跟着换，位置不动
+    @Test func aNewCoverForTheSameSongIsShown() {
+        let deck = deck(at: 2)
+        deck.place(Self.song(2, cover: "new"), near: near(2))
+        #expect(deck.song?.coverUrl == "new" && deck.base == 0 && deck.scroll == 0 && !deck.hasTurned)
+    }
+
     @Test func otherChangesHappenInPlace() {
         let deck = deck(at: 1)
         deck.place(Self.songs[2], near: near(2))

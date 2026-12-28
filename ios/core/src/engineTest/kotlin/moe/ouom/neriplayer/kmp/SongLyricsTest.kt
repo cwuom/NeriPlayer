@@ -5,6 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.kmp.app.LyricMatch
 import moe.ouom.neriplayer.kmp.app.SongLyrics
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.library.SongEdit
@@ -12,6 +13,7 @@ import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.lyrics.LyricPreferences
 import moe.ouom.neriplayer.kmp.lyrics.LyricSource
 import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
+import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.lyrics.LyricsRepository
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
@@ -35,7 +37,7 @@ class SongLyricsTest {
         val asked = http.requests.size
         assertEquals(first, lyrics.load(song("1"), null))
         assertEquals(asked, http.requests.size)
-        assertEquals(LyricSource.FILE, lyrics.load(song("1"), "[00:02.00]文件里的词").source)
+        assertEquals(LyricSource.FILE, lyrics.load(song("1"), LyricTexts("[00:02.00]文件里的词")).source)
     }
 
     @Test
@@ -43,7 +45,7 @@ class SongLyricsTest {
         val original = lyrics.load(song("1"), null)
         lyrics.setOffset(song("1"), 300)
         lyrics.save(song("1"), LyricTexts("[00:01.00]改过的词", "[00:01.00]改过的译文", ""))
-        val edited = lyrics.load(song("1"), "[00:02.00]文件里的词")
+        val edited = lyrics.load(song("1"), LyricTexts("[00:02.00]文件里的词"))
         assertEquals("改过的词", edited.lines.single().text)
         assertEquals("改过的译文", edited.lines.single().translation)
         assertTrue(edited.isEdited)
@@ -51,6 +53,43 @@ class SongLyricsTest {
         assertEquals("[00:01.00]改过的词", lyrics.texts(song("1"), null).lyric)
         lyrics.reset(song("1"))
         assertEquals(original.copy(offsetMs = 300), lyrics.load(song("1"), null))
+    }
+
+    /** 各家默认提前的不一样多，改几个字不该让整首歌的时间变了 */
+    @Test
+    fun editedLyricsKeepTheTimingOfWhereTheyCameFrom() = runTest {
+        val file = song("1", platform = Platform.LOCAL)
+        val embedded = LyricTexts("[00:01.00]文件里的词", "[00:01.00]文件里的译文", "wen jian")
+        val opened = lyrics.texts(file, embedded)
+        assertEquals(LyricSource.FILE, opened.source)
+        assertEquals("[00:01.00]文件里的译文", opened.translation)
+        assertEquals("wen jian", lyrics.load(file, embedded).lines.single().romanized)
+        lyrics.save(file, opened.copy(lyric = "[00:01.00]改过的词"))
+        assertEquals(LyricSource.FILE, lyrics.load(file, embedded).source)
+        // 再改一次还是它
+        lyrics.save(file, lyrics.texts(file, embedded).copy(lyric = "[00:01.00]又改了"))
+        assertEquals(LyricSource.FILE, lyrics.load(file, null).source)
+
+        val match = LyricMatch(LyricSource.KUGOU, "k", "歌", "人", "", 0, null, "[00:01.00]酷狗的词", null, Lyrics.EMPTY)
+        lyrics.use(file, match)
+        assertEquals(LyricSource.KUGOU, lyrics.load(file, embedded).source)
+        lyrics.reset(file)
+        assertEquals(LyricSource.FILE, lyrics.load(file, embedded).source)
+        // 以前存的没有记来历
+        edits.save(song("2"), SongEdit(lyric = "[00:01.00]词", lyricSource = "QQ_MUSIC"))
+        edits.save(song("3"), SongEdit(lyric = "[00:01.00]词"))
+        assertEquals(LyricSource.QQ, lyrics.load(song("2"), null).source)
+        assertEquals(LyricSource.NETEASE, lyrics.load(song("3"), null).source)
+    }
+
+    @Test
+    fun plainTranslationsGoLineByLine() = runTest {
+        val file = song("1", platform = Platform.LOCAL)
+        lyrics.save(file, LyricTexts("故事的小黄花\n\n从出生那年就飘着", "The little yellow flower\nhas been drifting"))
+        assertEquals(listOf("The little yellow flower", "has been drifting"), lyrics.load(file, null).lines.map { it.translation })
+        // 少了一行就不知道是哪一句的
+        lyrics.save(file, LyricTexts("一\n二\n三", "one\ntwo"))
+        assertEquals(listOf(null, null, null), lyrics.load(file, null).lines.map { it.translation })
     }
 
     @Test

@@ -274,7 +274,7 @@ class SongCuration internal constructor(
         val before = edits.edit(song.key) ?: SongEdit()
         val after = before.copy(
             lyric = lyric.lyrics, translation = lyric.translatedLyrics.orEmpty(), romanization = lyric.romanizedLyrics?.ifBlank { null },
-            lyricSource = source, lyricSongId = lyric.candidateId?.takeIf { source != null }
+            lyricSource = source, lyricSongId = lyric.candidateId?.takeIf { source != null }, lyricOrigin = lyric.source?.lyricSource?.name
         )
         if (after != before) runCatchingApi { edits.save(song, after, isQuiet = true) }
     }

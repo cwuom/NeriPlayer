@@ -49,10 +49,10 @@ class SongLyrics internal constructor(
 
     /** [embedded] 是本机文件里自带的歌词 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun load(song: Song, embedded: String?): Lyrics = guarded { fromRoom(song) ?: shown(song, embedded) }
+    suspend fun load(song: Song, embedded: LyricTexts?): Lyrics = guarded { fromRoom(song) ?: shown(song, embedded) }
 
     /** 不看房间里传来的 */
-    internal suspend fun shown(song: Song, embedded: String?): Lyrics = change(song, repository.load(song, embedded))
+    internal suspend fun shown(song: Song, embedded: LyricTexts?): Lyrics = change(song, repository.load(song, embedded))
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun search(song: Song, keyword: String, sources: Set<LyricSource>): List<LyricMatch> = guarded {
@@ -66,23 +66,27 @@ class SongLyrics internal constructor(
     }
 
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun texts(song: Song, embedded: String?): LyricTexts = guarded { repository.texts(song, embedded) }
+    suspend fun texts(song: Song, embedded: LyricTexts?): LyricTexts = guarded { repository.texts(song, embedded) }
 
     /** 用找到的这份替换掉现在的歌词 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun use(song: Song, match: LyricMatch) = change(song) {
-        it.copy(lyric = match.lyric, translation = match.translation.orEmpty(), romanization = null, lyricSource = match.source.syncName, lyricSongId = match.id.takeIf { match.source.syncName != null })
+        it.copy(
+            lyric = match.lyric, translation = match.translation.orEmpty(), romanization = null,
+            lyricSource = match.source.syncName, lyricSongId = match.id.takeIf { match.source.syncName != null }, lyricOrigin = match.source.name
+        )
     }
 
+    /** 从 [LyricTexts.source] 看出是照哪家的改的，默认提前多少不变 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun save(song: Song, texts: LyricTexts) = change(song) {
-        it.copy(lyric = texts.lyric, translation = texts.translation, romanization = texts.romanization)
+        it.copy(lyric = texts.lyric, translation = texts.translation, romanization = texts.romanization, lyricOrigin = texts.source?.name ?: it.lyricOrigin)
     }
 
     /** 恢复成平台原本的歌词 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun reset(song: Song) = change(song) {
-        it.copy(lyric = null, translation = null, romanization = null, lyricSource = null, lyricSongId = null)
+        it.copy(lyric = null, translation = null, romanization = null, lyricSource = null, lyricSongId = null, lyricOrigin = null)
     }
 
     /** 只对这一首歌提前或推后 */

@@ -154,6 +154,20 @@ struct SoundTests {
         #expect(profile.enabled && profile.sound.bassDb == 4 && profile.sound.parametricBands.count == 1)
     }
 
+    /// 下载耳机校正时换了输出，结果还是记在点的时候那一个上
+    @Test func aLateCorrectionGoesToTheOutputItWasMadeFor() {
+        var effects = SoundEffects(), shape = SoundShape()
+        effects.perOutputEnabled = true
+        shape.parametricBands = [ToneBand(gainDb: -2)]
+        effects.update(for: SoundOutput(route: .wired)) { $0.adjust(shape) }
+        #expect(effects.profile(for: SoundOutput(route: .wired)).sound == shape && effects.profile(for: SoundOutput(route: .wired)).presetId == SoundProfile.custom)
+        #expect(effects.profile(for: SoundOutput()) == SoundProfile())
+        // 没有变化就不算动过
+        var untouched = SoundProfile(enabled: false, presetId: "rock", sound: shape)
+        untouched.adjust(shape)
+        #expect(!untouched.enabled && untouched.presetId == "rock")
+    }
+
     @Test func loudnessNeedsEnoughListening() {
         let scratch = Scratch()
         let folder = scratch.folder

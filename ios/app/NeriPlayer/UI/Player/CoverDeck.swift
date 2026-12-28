@@ -48,6 +48,10 @@ final class CoverDeck {
             hasTurned = false
             if song != nil, let next { turn(to: next.key) }
             song = next
+        } else if next?.coverUrl != song?.coverUrl {
+            // 还是这一首，只是换了封面
+            hasTurned = false
+            song = next
         }
         self.near = near
         if !isHeld, scroll != Double(target) { fly() }
@@ -213,7 +217,7 @@ struct CoverPager: View {
     @GestureState private var isTouching = false
 
     var body: some View {
-        let near = near, order = [-2, -1, 0, 1, 2].map { $0 == 0 ? app.player.song?.key : near[$0]?.key }
+        let near = near, order = [-2, -1, 0, 1, 2].map { $0 == 0 ? app.player.song : near[$0] }.map { [$0?.key, $0?.coverUrl] }
         let wish = app.mods.gestures[TouchArea.cover.rawValue], takesSwipes = wish.map { !$0.taken.isDisjoint(with: TouchKind.swipes) } ?? false
         let takesDrag = wish?.taken.contains(TouchKind.drag) == true, waits = wish?.wanted.contains(TouchKind.doubleTap) == true
         ZStack {

@@ -62,17 +62,13 @@ final class SoundModel {
     /// 动了任何一个滑块就算“自己调”，顺带把总开关打开，不然听不到变化
     var shape: SoundShape {
         get { profile.sound }
-        set {
-            var next = profile
-            guard next.sound != newValue else { return }
-            next.sound = newValue
-            next.presetId = newValue == SoundShape() ? SoundProfile.flat : SoundProfile.custom
-            next.enabled = true
-            profile = next
-        }
+        set { settings.effects.update(for: output) { $0.adjust(newValue) } }
     }
 
     func choose(_ id: String, _ shape: SoundShape) { profile.apply(preset: id, shape) }
+
+    /// 自己存的连同耳机校正一起存着，要原样拿回来
+    func choose(_ preset: SavedPreset) { profile = SoundProfile(enabled: true, presetId: preset.id, sound: preset.sound) }
 
     /// 每个频率点放大多少分贝，画曲线用
     func curve(_ shape: SoundShape, points: Int = 96) -> [Double] {
@@ -139,9 +135,10 @@ final class SoundModel {
     // MARK: 耳机校正
 
     /// 返回导入了几个频段、跳过几个；没有能用的内容返回空
-    func importCorrection(_ text: String) -> (bands: Int, skipped: Int)? {
+    func importCorrection(_ text: String, for wanted: SoundOutput? = nil) -> (bands: Int, skipped: Int)? {
+        let output = wanted ?? output, shape = settings.effects.profile(for: output).sound
         guard let result = core.sound.correction(text: text, sound: shape.json), let next = SoundShape(json: result.sound) else { return nil }
-        shape = next
+        settings.effects.update(for: output) { $0.adjust(next) }
         return (Int(result.bands), Int(result.skipped))
     }
 

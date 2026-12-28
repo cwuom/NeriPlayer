@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 import moe.ouom.neriplayer.engine.lan.HostAudio
 import moe.ouom.neriplayer.engine.lan.share
 import moe.ouom.neriplayer.kmp.lyrics.LyricSource
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.lyrics.LyricsAssembler
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
@@ -147,7 +148,7 @@ internal suspend fun LanPlatform.openFile(stream: ResolvedStream): LanAudioFile 
 internal suspend fun LanPlatform.coverFile(reference: String, pixels: Int): String? =
     suspendCancellableCoroutine { waiting -> cover(reference, pixels) { path -> if (waiting.isActive) waiting.resume(path) } }
 
-internal suspend fun LanPlatform.embeddedLyrics(song: Song): String? =
+internal suspend fun LanPlatform.embeddedLyrics(song: Song): LyricTexts? =
     suspendCancellableCoroutine { waiting -> lyrics(song) { text -> if (waiting.isActive) waiting.resume(text) } }
 
 /** 各家歌词默认要提前多少 */

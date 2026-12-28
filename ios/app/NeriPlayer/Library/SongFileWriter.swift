@@ -32,9 +32,10 @@ struct SongFileWriter {
         return try await write([.init(name: "TITLE", value: title), .init(name: "ARTIST", value: artist)], picture, song, target)
     }
 
-    func write(_ texts: LyricTexts, as kind: Lyrics, of song: Song) async throws -> Bool {
+    /// `opened` 是打开编辑器时读到的，用来分清哪些是用户自己删掉的
+    func write(_ texts: LyricTexts, opened: LyricTexts?, as kind: Lyrics, of song: Song) async throws -> Bool {
         guard let target = try await writableTarget(of: song) else { return false }
-        let tags = core.files.lyricTags(texts: texts)
+        let tags = core.files.lyricTags(texts: texts, opened: opened)
         switch kind {
         case .embedded:
             return try await write(tags.map { .init(name: $0.name, value: $0.value) }, nil, song, target)

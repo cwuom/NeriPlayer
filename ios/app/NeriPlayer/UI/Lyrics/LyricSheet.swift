@@ -240,7 +240,8 @@ struct OffsetRuler: View {
     }
 
     private func select(_ ms: Int64) {
-        let limited = min(LyricSettings.offsetLimit, max(-LyricSettings.offsetLimit, ms))
-        withAnimation(Motion.snappy) { position = Int(limited / LyricSettings.offsetStep) }
+        // 自动校准的结果不在整格上，跟着刻度改会先跳到最近的一格，加一下就成了加一点点，归零也归不到零
+        value = min(LyricSettings.offsetLimit, max(-LyricSettings.offsetLimit, ms))
+        withAnimation(Motion.snappy) { position = Self.tick(of: value) }
     }
 }

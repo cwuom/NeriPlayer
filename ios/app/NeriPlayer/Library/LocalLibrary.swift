@@ -138,7 +138,7 @@ final class LocalLibrary {
     }
 
     /// 内嵌歌词或同名 .lrc 文件
-    func lyrics(for song: Song) async -> String? {
+    func lyrics(for song: Song) async -> LyricTexts? {
         if let url = try? await registeredFile(for: song) { return await LocalScanner.lyrics(at: url) }
         guard let url = try? await hiddenFile(for: song) else { return nil }
         return await LocalScanner.lyrics(at: url)
@@ -348,8 +348,15 @@ nonisolated enum LocalScanner {
     }
 
     @concurrent
-    static func lyrics(at url: URL) async -> String? {
-        if let text = sidecar(of: url) { return text }
+    static func lyrics(at url: URL) async -> LyricTexts? {
+        if let text = sidecar(of: url) { return LyricTexts(lyric: text) }
+        let own = try? AudioTags.lyrics(in: url)
+        guard let lyric = if let original = own?.original { original } else { await plainLyrics(at: url) } else { return nil }
+        return LyricTexts(lyric: lyric, translation: own?.translation ?? "", romanization: own?.romanization ?? "")
+    }
+
+    /// 哪个播放器都会写的那一项
+    private static func plainLyrics(at url: URL) async -> String? {
         let asset = AVURLAsset(url: url)
         if let text = try? await asset.load(.lyrics), !text.isEmpty { return text }
         guard let metadata = try? await asset.load(.metadata) else { return nil }

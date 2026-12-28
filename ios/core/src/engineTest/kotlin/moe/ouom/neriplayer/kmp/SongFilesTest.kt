@@ -6,6 +6,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import moe.ouom.neriplayer.engine.download.DownloadFiles
 import moe.ouom.neriplayer.engine.download.DownloadText
+import moe.ouom.neriplayer.kmp.app.editedLyricTags
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 
 class SongFilesTest {
     private val song = DownloadText("晴天", "周杰伦", "叶惠美", "netease", "186016", "", "186016|叶惠美|")
@@ -32,6 +34,21 @@ class SongFilesTest {
         assertEquals("[00:01.00]故事的小黄花\n[00:01.00]The little yellow flower", tags["LYRICS"]?.replace(Regex("""\.\d+]"""), ".00]"))
         assertEquals("186016|叶惠美|", tags["NERI_STABLE_KEY"])
         assertFalse("NERI_LYRICS_ROMANIZED" in tags)
+    }
+
+    /** 打开时没读到的翻译和音译，不能因为编辑器里是空的就从文件里删掉 */
+    @Test
+    fun onlyWhatTheUserRemovedIsTakenOutOfTheFile() {
+        fun tags(texts: LyricTexts, opened: LyricTexts?) = editedLyricTags(texts, opened).associate { it.name to it.value }
+        val texts = LyricTexts("[00:01.00]词")
+        assertEquals(setOf("LYRICS", "NERI_LYRICS_ORIGINAL"), tags(texts, texts).keys)
+        assertEquals(setOf("LYRICS", "NERI_LYRICS_ORIGINAL"), tags(texts, null).keys)
+        val removed = tags(texts, LyricTexts("[00:01.00]词", "[00:01.00]译", "ci"))
+        assertEquals(listOf("", "", "", ""), listOf("LYRICS:TRANSLATION", "LYRICS_TRANSLATED", "NERI_LYRICS_TRANSLATED", "NERI_LYRICS_ROMANIZED").map { removed[it] })
+        val changed = tags(LyricTexts("[00:01.00]词", "[00:01.00]新译", "ci"), LyricTexts("[00:01.00]词", "[00:01.00]译", "ci"))
+        assertEquals("[00:01.00]新译", changed["LYRICS:TRANSLATION"])
+        assertEquals("", changed["LYRICS_TRANSLATED"])
+        assertEquals("ci", changed["NERI_LYRICS_ROMANIZED"])
     }
 
     @Test

@@ -21,6 +21,7 @@ struct EditLyricsPage: View {
     @State private var part = Part.lyric
     @State private var texts: [Part: String] = [:]
     @State private var original: [Part: String]?
+    @State private var opened: LyricTexts?
     @State private var asksReset = false
     @State private var asksToLeave = false
     @State private var failure: ErrorKind?
@@ -90,6 +91,7 @@ struct EditLyricsPage: View {
             let embedded = await app.local.lyrics(for: song)
             do {
                 let found = try await app.core.lyrics.texts(song: song, embedded: embedded)
+                opened = found
                 texts = [.lyric: found.lyric, .translation: found.translation, .romanization: found.romanization]
             } catch {
                 if !Task.isCancelled { failure = error.kind }
@@ -105,11 +107,11 @@ struct EditLyricsPage: View {
     private var writer: SongFileWriter { SongFileWriter(app) }
 
     private func save(to place: SongFileWriter.Lyrics?) {
-        let edited = LyricTexts(lyric: texts[.lyric] ?? "", translation: texts[.translation] ?? "", romanization: texts[.romanization] ?? "")
+        let edited = LyricTexts(lyric: texts[.lyric] ?? "", translation: texts[.translation] ?? "", romanization: texts[.romanization] ?? "", source: opened?.source)
         finish("已保存") {
             try await app.core.lyrics.save(song: song, texts: edited)
             guard let place else { return nil }
-            let isWritten = (try? await writer.write(edited, as: place, of: song)) ?? false
+            let isWritten = (try? await writer.write(edited, opened: opened, as: place, of: song)) ?? false
             return isWritten ? "已保存，也写进了文件" : "已保存。这个文件写不进去，只在应用里改了"
         }
     }

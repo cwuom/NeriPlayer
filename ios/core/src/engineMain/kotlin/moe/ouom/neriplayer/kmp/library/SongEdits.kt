@@ -24,13 +24,18 @@ data class SongEdit(
     val lyricOffsetMs: Long = 0,
     /** 手动换过歌词时记下出处，名字和安卓一致 */
     val lyricSource: String? = null,
-    val lyricSongId: String? = null
+    val lyricSongId: String? = null,
+    /** 这份歌词最早是哪来的，默认提前多少跟着它走。同步里没有这一项，只在本机 */
+    val lyricOrigin: String? = null
 ) {
     val hasLyrics: Boolean get() = lyric != null || translation != null || romanization != null
     val hasInfo: Boolean get() = title != null || artist != null || coverUrl != null
 
     internal fun sameLyrics(other: SongEdit): Boolean = lyric == other.lyric && translation == other.translation &&
         romanization == other.romanization && lyricSource == other.lyricSource && lyricSongId == other.lyricSongId
+
+    /** 从别处收来的改动不知道歌词的来历，词没变就沿用本机记着的 */
+    internal fun withOriginOf(mine: SongEdit?): SongEdit = if (mine != null && lyric != null && lyric == mine.lyric) copy(lyricOrigin = mine.lyricOrigin) else this
 }
 
 /** 连同改动前的样子一起存，恢复原样和同步都要用 */
@@ -83,8 +88,8 @@ internal data class StoredEdit(
         return copy(
             edit = edit.copy(
                 lyric = lyrics.lyric, translation = lyrics.translation, romanization = lyrics.romanization,
-                lyricSource = lyrics.lyricSource, lyricSongId = lyrics.lyricSongId
-            ),
+                lyricSource = lyrics.lyricSource, lyricSongId = lyrics.lyricSongId, lyricOrigin = null
+            ).withOriginOf(edit),
             lyricRevision = latest.lyricSyncRevision
         )
     }
@@ -299,7 +304,7 @@ internal fun Database.Session.adoptEdits(
             rewritten += key
             continue
         }
-        val merged = if (kept == null) incoming else incoming.copy(edit = incoming.edit.copy(coverUrl = kept))
+        val merged = incoming.copy(edit = incoming.edit.withOriginOf(current?.edit).let { if (kept == null) it else it.copy(coverUrl = kept) })
         if (merged == current) continue
         put(key, merged)
         rewriteSong(key, merged)

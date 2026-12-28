@@ -45,7 +45,12 @@ struct CorrectionPage: View {
                             shape.parametricEnabled = false
                             sound.shape = shape
                         }
-                        app.show("校正频段已清空", symbol: "trash", action: .init(title: "撤销") { withAnimation(Motion.gentle) { app.sound.shape = before } })
+                        app.show("校正频段已清空", symbol: "trash", action: .init(title: "撤销") {
+                            // 只还校正频段，这几秒里动过的别的声音设置不能跟着退回去
+                            var shape = app.sound.shape
+                            (shape.parametricBands, shape.parametricEnabled) = (before.parametricBands, before.parametricEnabled)
+                            withAnimation(Motion.gentle) { app.sound.shape = shape }
+                        })
                     }
                 }
             } header: { Text("校正频段") }
@@ -239,12 +244,14 @@ private struct HeadphoneSearchPage: View {
 
     private func apply(_ item: Headphone) {
         applying = item.path
+        // 下载的工夫可能换了耳机，结果还是给点的时候那一副
+        let output = app.sound.output
         Task {
             defer { applying = nil }
             guard let text = try? await app.core.sound.correctionText(headphone: item) else {
                 return app.show("未能获取有效的校正参数", symbol: "exclamationmark.triangle")
             }
-            if app.announce(app.sound.importCorrection(text)) { dismiss() }
+            if app.announce(app.sound.importCorrection(text, for: output)) { dismiss() }
         }
     }
 }

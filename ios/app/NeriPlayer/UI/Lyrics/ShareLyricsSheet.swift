@@ -116,6 +116,7 @@ struct LyricCardDesigner: View {
     @State private var cover: UIImage?
     @State private var seed: CardColor?
     @State private var picked: PhotosPickerItem?
+    @State private var loading: Task<Void, Never>?
     @State private var preview: LyricCardRenderer.Output?
     @State private var shared: SharedCard?
 
@@ -150,25 +151,36 @@ struct LyricCardDesigner: View {
             }
         }
         .sheet(item: $shared) { ActivityView(url: $0.url, note: $0.note).presentationDetents([.medium, .large]) }
-        .task { if seed == nil { await use(song.coverUrl.asyncImage()) } }
+        .task { if seed == nil, loading == nil { load(nil) } }
         .task(id: RenderKey(style: app.settings.lyricCard, cover: cover.map(ObjectIdentifier.init), isReady: seed != nil)) {
             guard let seed else { return }
             let output = await LyricCardRenderer(content: content, style: app.settings.lyricCard, cover: cover, seed: seed).render(pixels: 810)
             guard !Task.isCancelled else { return }
             withAnimation(Motion.gentle) { preview = output }
         }
-        .onChange(of: picked) { _, item in
-            guard let item else { return }
-            Task {
-                guard let data = try? await item.loadTransferable(type: Data.self), let image = await ImagePipeline.decode(data, pixels: 1440) else { return app.show("这张图片打不开，请换一张", symbol: "photo") }
-                await use(image)
-            }
+        .onChange(of: picked) { _, item in load(item) }
+        .onDisappear {
+            loading?.cancel()
+            loading = nil
         }
     }
 
-    private func use(_ image: UIImage?) async {
-        cover = image
-        seed = if let image { await CardColor(UIColor(Palette.extract(from: image).accent)) } else { CardColor(hex: 0x4A5C8A) }
+    /// 空的是用歌曲封面。云端的照片要下载一会儿，这时又选了别的，先选的那张不能再盖上来
+    private func load(_ item: PhotosPickerItem?) {
+        loading?.cancel()
+        loading = Task {
+            var image: UIImage?
+            if let item {
+                if let data = try? await item.loadTransferable(type: Data.self) { image = await ImagePipeline.decode(data, pixels: 1440) }
+                guard !Task.isCancelled else { return }
+                if image == nil { return app.show("这张图片打不开，请换一张", symbol: "photo") }
+            } else {
+                image = await song.coverUrl.asyncImage()
+            }
+            let color = if let image { await CardColor(UIColor(Palette.extract(from: image).accent)) } else { CardColor(hex: 0x4A5C8A) }
+            guard !Task.isCancelled else { return }
+            (cover, seed) = (image, color)
+        }
     }
 
     private func options(_ style: Binding<LyricCardStyle>) -> some View {
@@ -200,10 +212,7 @@ struct LyricCardDesigner: View {
                         PhotosPicker(selection: $picked, matching: .images) { Label("换成相册里的图片", systemImage: "photo") }
                         Spacer()
                         if picked != nil {
-                            Button("用回封面") {
-                                picked = nil
-                                Task { await use(song.coverUrl.asyncImage()) }
-                            }
+                            Button("用回封面") { picked = nil }
                         }
                     }
                     .buttonStyle(.borderless)

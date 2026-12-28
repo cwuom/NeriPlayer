@@ -128,16 +128,16 @@ struct ImportTests {
         let targets = await downloads.files(of: [queued, file("missing.mp3", size: 1).song])
         #expect(targets[queued.key]?.url == moved)
         #expect(targets.count == 1)
-        #expect(await local.lyrics(for: queued) == "A")
+        #expect(await local.lyrics(for: queued)?.lyric == "A")
         let texts = LyricTexts(lyric: "edited", translation: "", romanization: "")
-        #expect(try await writer.write(texts, as: .sidecar, of: queued))
+        #expect(try await writer.write(texts, opened: nil, as: .sidecar, of: queued))
         #expect(read("moved.lrc") == "edited" && read("A.lrc") == "B")
 
         _ = try await core.hideLocalSongs(keys: [queued.key])
         #expect(await downloads.file(of: queued) == nil)
         #expect(await downloads.files(of: [queued]).isEmpty)
-        #expect(await local.lyrics(for: queued) == "edited")
-        #expect(try await writer.write(texts, as: .sidecar, of: queued) == false)
+        #expect(await local.lyrics(for: queued)?.lyric == "edited")
+        #expect(try await writer.write(texts, opened: nil, as: .sidecar, of: queued) == false)
         #expect(try await writer.write(title: "new", artist: "", cover: nil, of: queued) == false)
         #expect(read("A.lrc") == "B" && read("A.mp3") == "BB")
     }
@@ -151,7 +151,7 @@ struct ImportTests {
         let original = file("A.mp3", size: stamp.size, modified: stamp.modified)
         try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
         _ = try await core.hideLocalSongs(keys: [original.song.key])
-        #expect(await local.lyrics(for: original.song) == "words")
+        #expect(await local.lyrics(for: original.song)?.lyric == "words")
 
         _ = try album("library", ["A.mp3": "another song", "A.lrc": "other words"])
         #expect(await local.lyrics(for: original.song) == nil)
@@ -252,7 +252,7 @@ struct ImportTests {
         try FileManager.default.removeItem(at: library.appending(path: "C.mp3"))
 
         let texts = LyricTexts(lyric: "edited", translation: "", romanization: "")
-        await #expect(throws: CocoaError.self) { try await writer.write(texts, as: .sidecar, of: replaced) }
+        await #expect(throws: CocoaError.self) { try await writer.write(texts, opened: nil, as: .sidecar, of: replaced) }
         await #expect(throws: CocoaError.self) { try await writer.write(title: "A", artist: "", cover: nil, of: replaced) }
         let applied: Bool = await withCheckedContinuation { continuation in
             runner.write(song: replaced, tags: [FileTag(name: "LYRICS", value: "batch")], cover: nil) { @Sendable result in
@@ -286,7 +286,7 @@ struct ImportTests {
         try FileManager.default.moveItem(at: first, to: folder.appending(path: "A.wav"))
         try sound(900).write(to: first)
         let texts = LyricTexts(lyric: "edited", translation: "", romanization: "")
-        #expect(try await writer.write(texts, as: .sidecar, of: song))
+        #expect(try await writer.write(texts, opened: nil, as: .sidecar, of: song))
         #expect(read("sub/A.lrc") == "edited" && read("A.lrc") == nil)
     }
 
