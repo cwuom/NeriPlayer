@@ -272,6 +272,10 @@ struct LayoutTests {
         #expect(router.homePath == [.history] && router.libraryPath.count == 3)
         router.popToRoot()
         #expect(router.homePath.isEmpty && router.libraryPath.count == 3)
+        // 从链接来的还不知道名字，也是同一张
+        router.tab = .explore
+        for title in ["夜里听", ""] { router.reveal(.collection(.make(platform: .netease, kind: .playlist, id: "1", title: title, coverUrl: nil))) }
+        #expect(router.explorePath.count == 1)
     }
 
     /// 大图拖到哪里都不会整张离开屏幕；没放大时居中

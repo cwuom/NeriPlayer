@@ -16,9 +16,13 @@ enum DeepLink {
         case "page": open(page: url.lastPathComponent, app: app, router: router)
         case "open":
             guard let link = query.first(where: { $0.name == "link" })?.value else { return }
+            router.arrivals += 1
+            let arrival = router.arrivals
             app.perform {
                 await app.start()
-                guard let content = try await app.core.catalog.openLink(text: link) else { return app.show("认不出这个链接", symbol: "link") }
+                let content = try await app.core.catalog.openLink(text: link)
+                guard arrival == router.arrivals else { return }
+                guard let content else { return app.show("认不出这个链接", symbol: "link") }
                 if let page = content.collection {
                     router.tab = .explore
                     router.reveal(.collection(page))
@@ -37,6 +41,7 @@ enum DeepLink {
     }
 
     private static func open(page: String, app: AppModel, router: Router) {
+        router.arrivals += 1
         let tabs: [String: AppTab] = ["home": .home, "explore": .explore, "library": .library, "settings": .settings]
         let routes: [String: Route] = [
             "history": .history, "downloads": .downloads, "listening": .listening, "local": .localSongs, "songs": .songs, "daily": .shelf(.dailySongs),

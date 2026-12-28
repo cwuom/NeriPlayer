@@ -62,6 +62,8 @@ final class Router {
     var songSheet: SongSheetRequest?
     /// 从提示里的按钮打开的模组登录
     var signingIn: ModSignInRequest?
+    /// 从外面打开过几次。短链接要联网才知道是什么，等的时候又点了别的，就不用再跳过去
+    @ObservationIgnored var arrivals = 0
 
     /// 现在这个标签里一层层打开的页面
     private var path: [Route] {
@@ -92,9 +94,14 @@ final class Router {
 
     /// 从应用外面点进来的。这个标签里已经开着它就回到它，不然点几次就叠几层，要按几次返回才退得完
     func reveal(_ route: Route) {
-        guard let index = path.lastIndex(of: route) else { return open(route) }
+        guard let index = path.lastIndex(where: { Self.isSame($0, route) }) else { return open(route) }
         showsPlayer = false
         if index < path.count - 1 { path = Array(path[...index]) }
+    }
+
+    /// 链接里的歌单还不知道名字和封面，只比是不是同一张
+    private static func isSame(_ one: Route, _ other: Route) -> Bool {
+        if case .collection(let one) = one, case .collection(let other) = other { one.key == other.key } else { one == other }
     }
 
     func openPlayer(at spot: ModPlayerSpot) {
