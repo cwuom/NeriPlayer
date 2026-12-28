@@ -67,6 +67,8 @@ struct EditSongSheet: View {
                     }
                 }
             }
+            // 存完就关了，这时再改的会丢掉
+            .disabled(isSaving)
             .navigationTitle("编辑歌曲信息")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {

@@ -21,7 +21,7 @@ final class Wallpaper {
     }
 
     /// 换成刚选的那张。等的时候又选了别的或清除了，就什么都不做，返回 nil
-    func set(blur: Double, reading: () async -> Data?) async -> Bool? {
+    func set(blur: () -> Double, reading: () async -> Data?) async -> Bool? {
         turn += 1
         let mine = turn
         guard let data = await reading() else { return mine == turn ? false : nil }
@@ -29,7 +29,8 @@ final class Wallpaper {
         guard mine == turn else { return nil }
         guard let picture, let encoded = picture.jpegData(compressionQuality: 0.88), (try? encoded.write(to: file, options: .atomic)) != nil else { return false }
         original = picture
-        render(blur: blur, delay: false)
+        // 等的时候可能又拖过滑块
+        render(blur: blur(), delay: false)
         return true
     }
 

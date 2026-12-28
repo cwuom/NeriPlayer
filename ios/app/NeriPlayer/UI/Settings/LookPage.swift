@@ -60,7 +60,7 @@ struct WallpaperControls: View {
             guard let item else { return }
             self.isReading = true
             Task {
-                guard let isSet = await app.wallpaper.set(blur: settings.look.wallpaperBlur, reading: { try? await item.loadTransferable(type: Data.self) }) else { return }
+                guard let isSet = await app.wallpaper.set(blur: { settings.look.wallpaperBlur }, reading: { try? await item.loadTransferable(type: Data.self) }) else { return }
                 self.isReading = false
                 picked = nil
                 if !isSet { app.show("这张图片打不开，换一张试试", symbol: "photo.badge.exclamationmark") }
