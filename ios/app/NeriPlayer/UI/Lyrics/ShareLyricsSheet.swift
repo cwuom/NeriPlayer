@@ -184,7 +184,11 @@ struct LyricCardDesigner: View {
             if let item {
                 if let data = try? await item.loadTransferable(type: Data.self) { image = await ImagePipeline.decode(data, pixels: 1440) }
                 guard !Task.isCancelled else { return }
-                if image == nil { return app.show("这张图片打不开，请换一张", symbol: "photo") }
+                if image == nil {
+                    // 歌曲封面还没取到就换了图的，回去接着取，不然一直没有图可看
+                    if seed == nil { picked = nil }
+                    return app.show("这张图片打不开，请换一张", symbol: "photo")
+                }
             } else {
                 image = await song.coverUrl.asyncImage()
             }

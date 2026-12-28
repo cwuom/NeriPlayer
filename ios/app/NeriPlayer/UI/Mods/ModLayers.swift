@@ -287,7 +287,8 @@ final class ModPictureView: UIView {
         // 着色器里的小数精度有限，每小时从淡入结束的地方重新开始
         if time > 3600 { time = Self.fade }
         let moment = pulse?() ?? .init()
-        sound?.advance(to: now)
+        // 上一帧还在画时不往前走，不然几张图轮完一圈，会改到显卡正在读的那张
+        if !brush.isBusy.load(ordering: .acquiring) { sound?.advance(to: now) }
         level += (moment.level - level) * 0.12
         beat = max(moment.beat, beat * 0.88)
         judge(guardian.next(gap: gap, expected: link.targetTimestamp - link.timestamp, gpu: ModPictureEngine.shared?.lastCost(of: ObjectIdentifier(self)) ?? 0))

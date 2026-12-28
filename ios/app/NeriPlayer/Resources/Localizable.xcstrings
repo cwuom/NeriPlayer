@@ -27593,6 +27593,94 @@
         }
       }
     },
+    "你后来自己改过歌词的没有覆盖：%d 首": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwischenzeitlich von dir geänderte Songtexte behalten: %d"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept the lyrics you changed in the meantime: %d"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letras que cambiaste mientras tanto y se han conservado: %d"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paroles modifiées entre-temps et conservées : %d"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lirik yang kamu ubah sementara itu tetap dipertahankan: %d"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testi modificati nel frattempo e mantenuti: %d"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その間に自分で変更した歌詞はそのまま残しました：%d 曲"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그사이 직접 바꾼 가사는 그대로 두었습니다: %d곡"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letras que você alterou nesse meio-tempo e foram mantidas: %d"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тексты, изменённые вами за это время, сохранены: %d"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เนื้อเพลงที่คุณแก้ไขระหว่างนั้นถูกเก็บไว้: %d"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu arada değiştirdiğin sözler korundu: %d"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã giữ lời bài hát bạn đổi trong lúc đó: %d"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你後來自己改過歌詞的沒有覆蓋：%d 首"
+          }
+        }
+      }
+    },
     "你在它的登录框里填写的账号和密码会交给模组": {
       "localizations": {
         "en": {
@@ -84841,94 +84929,6 @@
         }
       }
     },
-    "已保存。歌名和歌手写进了文件，封面没取到，文件里还是原来那张": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gespeichert. Titel und Interpret stehen jetzt in der Datei, das Cover ließ sich aber nicht laden. Die Datei behält das bisherige"
-          }
-        },
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Saved. The title and artist are in the file now, but the cover could not be loaded, so the file keeps its old one"
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Guardado. El título y el artista ya están en el archivo, pero no se pudo cargar la carátula y el archivo conserva la anterior"
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Enregistré. Le titre et l’artiste sont dans le fichier, mais la pochette n’a pas pu être chargée : le fichier garde l’ancienne"
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Tersimpan. Judul dan artis sudah ditulis ke file, tetapi sampulnya gagal dimuat, jadi file tetap memakai yang lama"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salvato. Titolo e artista sono nel file, ma non è stato possibile caricare la copertina: il file mantiene quella precedente"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "保存しました。曲名とアーティストはファイルに書き込みましたが、カバーを読み込めなかったため、ファイルのカバーは元のままです"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "저장했습니다. 제목과 아티스트는 파일에 썼지만 커버를 불러오지 못해 파일에는 이전 커버가 남아 있습니다"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Salvo. O título e o artista já estão no arquivo, mas não foi possível carregar a capa, e o arquivo mantém a anterior"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Сохранено. Название и исполнитель записаны в файл, но обложку загрузить не удалось, поэтому в файле осталась прежняя"
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "บันทึกแล้ว เขียนชื่อเพลงและศิลปินลงในไฟล์แล้ว แต่โหลดปกไม่ได้ ไฟล์จึงยังใช้ปกเดิม"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kaydedildi. Şarkı adı ve sanatçı dosyaya yazıldı ama kapak yüklenemedi, dosyada eski kapak kaldı"
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Đã lưu. Tên bài và nghệ sĩ đã được ghi vào tệp, nhưng không tải được ảnh bìa nên tệp vẫn giữ ảnh cũ"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "已儲存。歌名和歌手寫進了檔案，封面沒取到，檔案裡還是原來那張"
-          }
-        }
-      }
-    },
     "已保存。这个文件写不进去，只在应用里改了": {
       "localizations": {
         "en": {
@@ -85101,6 +85101,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "บันทึกแล้ว รวมถึงในไฟล์"
+          }
+        }
+      }
+    },
+    "已保存，但封面没取到，文件里还是原来那张": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichert, aber das Cover ließ sich nicht laden. Die Datei behält das alte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved, but the cover could not be loaded. The file keeps the old one"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado, pero no se pudo cargar la carátula. El archivo conserva la anterior"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré, mais la pochette n’a pas pu être chargée. Le fichier garde l’ancienne"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tersimpan, tetapi sampul gagal dimuat. File tetap memakai yang lama"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvato, ma non è stato possibile caricare la copertina. Il file mantiene la precedente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存しましたが、カバーを読み込めませんでした。ファイルのカバーは元のままです"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장했지만 커버를 불러오지 못했습니다. 파일에는 이전 커버가 남아 있습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvo, mas não foi possível carregar a capa. O arquivo mantém a anterior"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранено, но обложку загрузить не удалось. В файле осталась прежняя"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บันทึกแล้ว แต่โหลดปกไม่ได้ ไฟล์ยังใช้ปกเดิม"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaydedildi ama kapak yüklenemedi. Dosyada eski kapak kaldı"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã lưu, nhưng không tải được ảnh bìa. Tệp vẫn giữ ảnh cũ"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存，但封面沒取到，檔案裡還是原來那張"
           }
         }
       }

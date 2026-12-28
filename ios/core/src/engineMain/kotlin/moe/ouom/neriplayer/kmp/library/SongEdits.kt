@@ -34,8 +34,11 @@ data class SongEdit(
     internal fun sameLyrics(other: SongEdit): Boolean = lyric == other.lyric && translation == other.translation &&
         romanization == other.romanization && lyricSource == other.lyricSource && lyricSongId == other.lyricSongId
 
-    /** 从别处收来的改动不知道歌词的来历，词没变就沿用本机记着的 */
-    internal fun withOriginOf(mine: SongEdit?): SongEdit = if (mine != null && lyric != null && lyric == mine.lyric) copy(lyricOrigin = mine.lyricOrigin) else this
+    /** 从别处收来的改动不知道歌词的来历，词没变就沿用本机记着的。那边说了是换成哪家的，就照那边的 */
+    internal fun withOriginOf(mine: SongEdit?): SongEdit {
+        val isSame = mine != null && lyric != null && lyric == mine.lyric && (lyricSource == null || lyricSource == mine.lyricSource)
+        return if (isSame) copy(lyricOrigin = mine.lyricOrigin) else this
+    }
 }
 
 /** 连同改动前的样子一起存，恢复原样和同步都要用 */
@@ -170,6 +173,9 @@ internal class SongEditStore(private val context: LibraryContext) {
     }
 
     suspend fun edit(key: String): SongEdit? = context.database.use { storedEdit(key) }?.edit
+
+    /** 歌词改到第几版了，没改过是 0 */
+    suspend fun lyricRevision(key: String): Long = context.database.use { storedEdit(key) }?.lyricRevision ?: 0L
 
     /** 改之前的歌名、歌手和封面；没改过就是它自己 */
     suspend fun original(song: Song): Song = context.database.use { storedEdit(song.key) }

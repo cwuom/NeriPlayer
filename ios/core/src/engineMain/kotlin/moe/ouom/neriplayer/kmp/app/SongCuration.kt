@@ -118,7 +118,7 @@ class CurationRow internal constructor(item: LocalCurationItem, val song: Song) 
     fun belongs(group: CurationGroup): Boolean = group in groups
 }
 
-class CurationState internal constructor(session: LocalCurationSession, songOf: (String) -> Song?) {
+class CurationState internal constructor(session: LocalCurationSession, kept: Map<String, Boolean>, songOf: (String) -> Song?) {
     val stage: LocalCurationStage = session.stage
     val wasStopped: Boolean = session.cancelled
     val total: Int = session.total
@@ -129,6 +129,12 @@ class CurationState internal constructor(session: LocalCurationSession, songOf: 
     val unsupported: Int = session.count(LocalCurationItemPhase.UNSUPPORTED)
     val applied: Int = session.appliedCount
     val failed: Int = session.failedCount
+
+    /** 歌词是用户自己后来改的，没有盖掉的有几首。封面照样写了的也算 */
+    val kept: Int = session.items.count { it.phase == LocalCurationItemPhase.APPLIED && it.key in kept }
+
+    /** 真的写了东西的有几首 */
+    val written: Int = applied - session.items.count { it.phase == LocalCurationItemPhase.APPLIED && kept[it.key] == true }
     val applyTotal: Int = session.applyTotal
     val selected: Int = session.selectedCount
     val isAllSelected: Boolean
@@ -172,7 +178,8 @@ class SongCuration internal constructor(
 
     private val seen = ConcurrentHashMap<String, Seen>()
 
-    private suspend fun lyricRevision(key: String): Long = edits.stored(listOf(key))[key]?.lyricRevision ?: 0L
+    /** 用户自己刚改过歌词、没有盖掉的。值是这首歌别的也没有写 */
+    private val kept = ConcurrentHashMap<String, Boolean>()
 
     private val ports = object : LocalCurationPorts {
         override fun songKey(song: SongItem): String = song.mediaUri.orEmpty()
@@ -180,7 +187,7 @@ class SongCuration internal constructor(
         override suspend fun preferWordTimedLyrics(): Boolean = lyrics.preferences.prefersWordTimed
 
         override suspend fun inspect(song: SongItem): LocalEmbeddedAssetState? {
-            val revision = lyricRevision(songKey(song))
+            val revision = edits.lyricRevision(songKey(song))
             val found = ask<EmbeddedAssets?>(null) { inspect(song.original(), it) } ?: return null
             seen[songKey(song)] = Seen(revision, found.fileExtension.lowercase() in MP4)
             return LocalEmbeddedAssetState(found.lyricBytes, found.coverBytes, found.fileBytes, found.fileExtension)
@@ -208,7 +215,10 @@ class SongCuration internal constructor(
             val key = songKey(song)
             val seen = seen[key]
             // 等着确认的时候用户自己存了歌词，以他的为准
-            if (lyric != null && lyricRevision(key) != (seen?.lyricRevision ?: 0L)) return if (coverReference == null) null else apply(song, null, coverReference)
+            if (lyric != null && edits.lyricRevision(key) != (seen?.lyricRevision ?: 0L)) {
+                kept[key] = coverReference == null
+                return if (coverReference == null) null else apply(song, null, coverReference)
+            }
             val target = song.original()
             val tags = lyric?.let {
                 allLyricTags(LyricTexts(it.lyrics, it.translatedLyrics.orEmpty(), it.romanizedLyrics.orEmpty()), isMp4 = seen?.isMp4 == true)
@@ -220,14 +230,14 @@ class SongCuration internal constructor(
                     else -> LocalCurationFailure.COVER_WRITE
                 }
             }
-            if (lyric?.origin == LocalCurationLyricOrigin.ONLINE) remember(target, lyric)
+            if (lyric?.origin == LocalCurationLyricOrigin.ONLINE) remember(target, lyric, seen?.lyricRevision ?: 0L)
             return null
         }
 
         override suspend fun resetSessionCaches() { files?.clear() }
         override fun notifyFinished(applied: Int, failed: Int) {
             if (applied > 0) refresh()
-            files?.finished(applied, failed)
+            files?.finished(applied - kept.values.count { it }, failed)
         }
         override fun loadOptions(): LocalCurationOptions? = stored
 
@@ -259,12 +269,13 @@ class SongCuration internal constructor(
         if (coordinator.isBusy) return false
         this.songs = songs.associateBy { it.key }
         seen.clear()
+        kept.clear()
         return coordinator.start(songs.map { it.toItem() }, options)
     }
 
     fun observe(onChange: (CurationState?) -> Unit): Subscription = Subscription(scope.launch {
         coordinator.session
-            .map { session -> session?.let { CurationState(it, songs::get) } }
+            .map { session -> session?.let { CurationState(it, kept, songs::get) } }
             .flowOn(Dispatchers.Default)
             .conflate()
             .collect { state ->
@@ -286,11 +297,12 @@ class SongCuration internal constructor(
     fun dismiss() = coordinator.dismiss()
 
     /** 旁边的 .lrc 比文件里的优先，所以在线找来的同时记成这首歌自己的歌词，和手动换歌词一样 */
-    private suspend fun remember(song: Song, lyric: LocalCurationLyricProposal) {
+    internal suspend fun remember(song: Song, lyric: LocalCurationLyricProposal, revision: Long) {
         val source = lyric.source?.lyricSource?.syncName
         runCatchingApi {
             edits.saveAll(listOf(song), isQuiet = true) { _, before ->
-                (before?.edit ?: SongEdit()).copy(
+                // 写文件的工夫别的设备上改的歌词同步过来了，以新的为准
+                if (before != null && before.lyricRevision != revision) before.edit else (before?.edit ?: SongEdit()).copy(
                     lyric = lyric.lyrics, translation = lyric.translatedLyrics.orEmpty(), romanization = lyric.romanizedLyrics?.ifBlank { null },
                     lyricSource = source, lyricSongId = lyric.candidateId?.takeIf { source != null }, lyricOrigin = lyric.source?.lyricSource?.name
                 )

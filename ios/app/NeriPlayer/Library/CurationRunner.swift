@@ -79,6 +79,7 @@ nonisolated final class CurationRunner: CurationFiles, @unchecked Sendable {
                 guard let current = try? await self.local.unchangedFile(for: song) else { return false }
                 destination = current
             }
+            let file = destination, before = LocalScanner.stamp(of: file)
             var picture: Data?
             if let cover {
                 guard let url = URL(string: cover), let data = try? Data(contentsOf: url) else { return false }
@@ -89,7 +90,7 @@ nonisolated final class CurationRunner: CurationFiles, @unchecked Sendable {
                 }
             }
             do {
-                guard try AudioTags.write(fields, cover: picture, to: destination, keepsRest: true) else { return false }
+                guard try AudioTags.write(fields, cover: picture, to: file, keepsRest: true, isSame: { LocalScanner.stamp(of: file) == before }) else { return false }
                 if target.isDownload {
                     let size = try target.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                     try await self.core.setDownloadSize(key: song.key, bytes: Int64(size))

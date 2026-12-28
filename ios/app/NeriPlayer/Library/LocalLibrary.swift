@@ -183,6 +183,9 @@ nonisolated enum LocalScanner {
     private static let extensions: Set<String> = ["mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "caf", "mp4", "opus", "ogg", "ac3", "eac3"]
 
     static func stamp(of url: URL) -> (size: Int64, modified: Int64) {
+        var url = url
+        // 同一个 URL 会记着上次问到的
+        url.removeAllCachedResourceValues()
         let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
         return (Int64(values?.fileSize ?? 0), Int64((values?.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000))
     }

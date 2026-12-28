@@ -8,11 +8,12 @@ nonisolated enum AudioTags {
         var value: String
     }
 
-    enum Problem: Error { case damaged, noSpace }
+    enum Problem: Error { case damaged, noSpace, replaced }
 
     /// 返回 false 表示这种文件装不下标签。先写好一份再整个换掉，中途退出不会弄坏原来的。
-    /// 值是空的表示去掉那一项。`keepsRest` 用在用户自己的文件上：没提到的标签一项都不丢，做不到就不写
-    static func write(_ fields: [Field], cover: Data?, to url: URL, keepsRest: Bool = false) throws -> Bool {
+    /// 值是空的表示去掉那一项。`keepsRest` 用在用户自己的文件上：没提到的标签一项都不丢，做不到就不写。
+    /// `isSame` 在换掉之前问一次，这个位置上已经是别的文件时就不换
+    static func write(_ fields: [Field], cover: Data?, to url: URL, keepsRest: Bool = false, isSame: () -> Bool = { true }) throws -> Bool {
         let source = try FileHandle(forReadingFrom: url)
         defer { try? source.close() }
         let picture = cover.flatMap(Picture.init)
@@ -27,6 +28,7 @@ nonisolated enum AudioTags {
         let staged = url.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).tmp")
         defer { try? FileManager.default.removeItem(at: staged) }
         try write(plan, from: source, to: staged)
+        guard isSame() else { throw Problem.replaced }
         _ = try FileManager.default.replaceItemAt(url, withItemAt: staged)
         return true
     }
@@ -107,7 +109,8 @@ nonisolated enum AudioTags {
         defer { try? file.close() }
         var texts: [String: String] = [:]
         func add(_ name: String, _ value: Data, _ encoding: String.Encoding = .utf8) {
-            guard let text = String(data: value, encoding: encoding)?.trimmingCharacters(in: .controlCharacters.union(.whitespaces)), !text.isEmpty else { return }
+            // 有的软件在末尾留着结束符。空行和换行是歌词里的，写回去时要原样
+            guard let text = String(data: value, encoding: encoding)?.trimmingCharacters(in: ["\0"]), !text.allSatisfy(\.isWhitespace) else { return }
             texts[name.uppercased()] = text
         }
         guard let head = try file.read(upToCount: 12), head.count == 12, let container = Container(head) else { return (nil, nil, nil) }

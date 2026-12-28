@@ -62,7 +62,7 @@ struct ToastView: View {
     var body: some View {
         HStack(spacing: 14) {
             Label {
-                Text(toast.text).lineLimit(2)
+                Text(toast.text).lineLimit(3)
             } icon: {
                 Group { if let art = toast.detail.art { ModGlyph(art: art, size: 20) } else { Image(systemName: toast.symbol) } }
                     .foregroundStyle(toast.detail.tint.map(AnyShapeStyle.init) ?? AnyShapeStyle(.primary))

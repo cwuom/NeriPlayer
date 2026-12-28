@@ -130,6 +130,21 @@ class SongLyricsTest {
         assertEquals(LyricSource.QQ, lyrics.load(song("1"), null).source)
     }
 
+    /** 两家的词一字不差，换过来以后也还是换成的那家，默认提前多少跟着它 */
+    @Test
+    fun theSameWordsFromAnotherSourceKeepThatSource() = runTest {
+        val words = "[00:01.00]词"
+        lyrics.save(song("1"), LyricTexts(words, "", "", LyricSource.NETEASE))
+        val opened = lyrics.texts(song("1"), null)
+        lyrics.use(song("1"), LyricMatch(LyricSource.QQ, "9", "歌", "人", "", 1000, null, words, null, Lyrics()))
+        val saved = lyrics.save(song("1"), opened.copy(translation = "[00:01.00]译文"), opened)
+        assertEquals(LyricTexts(words, "[00:01.00]译文", "", LyricSource.QQ), saved)
+        // 别的设备换的也一样。那边没说是哪家的，就沿用本机记着的
+        val mine = SongEdit(lyric = words, lyricOrigin = "NETEASE")
+        assertEquals(LyricSource.QQ, repository.sourceOf(SongEdit(lyric = words, lyricSource = "QQ_MUSIC").withOriginOf(mine)))
+        assertEquals("KUGOU", SongEdit(lyric = words, translation = "译").withOriginOf(mine.copy(lyricOrigin = "KUGOU")).lyricOrigin)
+    }
+
     /** 新换上的那份没有音译，旧词的音译不能又配到它上面 */
     @Test
     fun lyricsThatArrivedMeanwhileDoNotGetTheOldRomanization() = runTest {

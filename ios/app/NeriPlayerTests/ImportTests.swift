@@ -186,6 +186,9 @@ struct ImportTests {
         // 批量写完会扫描一次
         try await core.syncLocalFiles(changed: [scanned("moved.mp3")], existingPaths: ["A.mp3", "moved.mp3"])
         #expect(try await writer.write(title: "renamed", artist: "", cover: nil, of: original.song) == .whole)
+        // 只差封面的那次不带歌名和歌手，文件里后来改成什么就是什么
+        #expect(try await writer.write(title: nil, artist: nil, cover: nil, of: original.song) == .whole)
+        #expect(await LocalScanner.labels(at: moved).title == "renamed")
         #expect(try Data(contentsOf: moved).range(of: Data("renamed".utf8)) != nil)
         #expect(try Data(contentsOf: first) == other)
     }

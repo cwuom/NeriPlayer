@@ -111,6 +111,10 @@ struct AudioTagsTests {
         let tag = Data("TXXX".utf8) + withUnsafeBytes(of: UInt32(body.count).bigEndian) { Data($0) } + Data([0, 0]) + body
         try (Data("ID3".utf8) + Data([3, 0, 0]) + Data([21, 14, 7, 0].map { UInt8(tag.count >> $0 & 0x7f) }) + tag + frames).write(to: other)
         #expect(try AudioTags.lyrics(in: other).translation == "一朵花")
+        // 空行是歌词里的，只改译文时原文要原样写回去
+        let spaced = "\n[00:01.00] 故事\n\n"
+        #expect(try AudioTags.write([.init(name: "NERI_LYRICS_ORIGINAL", value: spaced)], cover: nil, to: mp3))
+        #expect(try AudioTags.lyrics(in: mp3).original == spaced)
         #expect(try AudioTags.lyrics(in: make("none.caf", kAudioFormatLinearPCM)).original == nil)
     }
 
@@ -363,6 +367,20 @@ struct AudioTagsTests {
         for url in [stale, other] { try FileManager.default.setAttributes([.creationDate: Date.now.addingTimeInterval(-3600)], ofItemAtPath: url.path) }
         AudioTags.removeLeftovers(under: folder)
         #expect([stale, fresh, other].map { FileManager.default.fileExists(atPath: $0.path) } == [false, true, true])
+    }
+
+    /// 准备标签的工夫，这个位置上换成了另一首歌：不能把它盖掉，也不留下副本
+    @Test func aFileThatWasReplacedMeanwhileIsLeftAlone() throws {
+        let url = try make("replaced.flac", kAudioFormatFLAC), other = Data("another song".utf8), inside = url.deletingLastPathComponent()
+        let before = try FileManager.default.contentsOfDirectory(atPath: inside.path).sorted()
+        #expect(throws: AudioTags.Problem.replaced) {
+            try AudioTags.write(fields, cover: nil, to: url, isSame: {
+                try? other.write(to: url)
+                return false
+            })
+        }
+        #expect(try Data(contentsOf: url) == other)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: inside.path).sorted() == before)
     }
 
     @Test func leavesOtherFilesAlone() throws {

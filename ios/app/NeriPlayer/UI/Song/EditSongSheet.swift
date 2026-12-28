@@ -194,6 +194,8 @@ struct EditSongSheet: View {
         guard let original, let opened, !isSaving else { return }
         let name = title.trimmed, singer = artist.trimmed, picture = cover
         let newCover = picture == opened.cover && picture != unwritten ? nil : picture
+        // 上次只差封面，歌名和歌手已经写过了。文件里的这期间可能又改过，没再动的不能拿旧的盖回去
+        let isRetry = unwritten != nil
         var kept: Set<SongLabel> = []
         if name == opened.title { kept.insert(.title) }
         if singer == opened.artist { kept.insert(.artist) }
@@ -208,12 +210,14 @@ struct EditSongSheet: View {
                 app.show("已保存")
                 return dismiss()
             }
-            switch try? await writer.write(title: name, artist: singer, cover: newCover, of: song) {
+            switch try? await writer.write(
+                title: isRetry && name == opened.title ? nil : name, artist: isRetry && singer == opened.artist ? nil : singer, cover: newCover, of: song
+            ) {
             case .whole: app.show("已保存，也写进了文件")
             case .withoutCover:
                 // 页面留着，联上网再点一次保存就能接着写
                 (self.opened, unwritten) = ((name, singer, picture), picture)
-                return app.show("已保存。歌名和歌手写进了文件，封面没取到，文件里还是原来那张", symbol: "exclamationmark.triangle")
+                return app.show("已保存，但封面没取到，文件里还是原来那张", symbol: "exclamationmark.triangle")
             default: app.show("已保存。这个文件写不进去，只在应用里改了")
             }
             dismiss()
