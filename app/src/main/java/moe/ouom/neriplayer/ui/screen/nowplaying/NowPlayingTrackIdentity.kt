@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.nowplaying
 
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import android.content.ClipData
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedVisibilityScope
@@ -125,6 +126,7 @@ internal class NowPlayingTrackIdentityOwner {
 @Composable
 internal fun NowPlayingTrackIdentity(
     display: NowPlayingTrackDisplay,
+    podcastResumeLabel: String? = null,
     visible: Boolean,
     marqueeEnabled: Boolean,
     titleColor: Color,
@@ -155,6 +157,16 @@ internal fun NowPlayingTrackIdentity(
                 display.artist, sharedTransitionScope, animatedVisibilityScope,
                 onArtistClick, owner, presentation.artistStyle
             )
+            podcastResumeLabel?.let { label ->
+                Text(
+                    text = label,
+                    style = presentation.artistStyle,
+                    color = MaterialTheme.colorScheme.primary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 2.dp)
+                )
+            }
         }
     }
 }

@@ -12,7 +12,7 @@
     <string name="podcast_hot">Popular podcasts</string>
     <string name="podcast_shows">Podcasts</string>
     <string name="podcast_episodes">Episodes</string>
-    <string name="podcast_subscriptions_empty">No subscriptions yet. Find podcasts in Discover</string>
+    <string name="podcast_subscriptions_empty">No subscriptions yet. Find podcasts in NetEase Podcasts on the Search tab</string>
     <string name="podcast_sign_in_hint">Sign in to NetEase to see your subscriptions</string>
     <string name="podcast_mark_all_read">Mark all as read</string>
     <string name="podcast_subscribe">Subscribe</string>
@@ -20,6 +20,7 @@
     <string name="podcast_subscriber_count">%1$s subscribers</string>
     <string name="podcast_oldest_first">Oldest first</string>
     <string name="podcast_newest_first">Newest first</string>
+    <string name="podcast_resume_at">Resume at %1$s</string>
     <plurals name="podcast_episode_count">
         <item quantity="one">%d episode</item>
         <item quantity="other">%d episodes</item>

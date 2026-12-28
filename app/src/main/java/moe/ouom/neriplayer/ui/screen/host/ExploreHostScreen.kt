@@ -60,6 +60,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.platform.youtube.api.transport.stableYouTubeMusicId
@@ -78,6 +79,10 @@ import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
+import androidx.compose.runtime.CompositionLocalProvider
+import moe.ouom.neriplayer.ui.screen.podcast.LocalPodcastOpener
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastDetailScreen
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastOpener
 import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreScreen
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressRestoredMainTabHostEntry
@@ -91,6 +96,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.YouTubeMusicPlaylist
 internal sealed class ExploreSelectedItem {
     data class Netease(val playlist: PlaylistSummary) : ExploreSelectedItem()
     data class NeteaseArtist(val artist: NeteaseArtistSummary) : ExploreSelectedItem()
+    data class NeteasePodcast(val radio: NeteasePodcastRadio) : ExploreSelectedItem()
     data class NeteaseArtistAlbum(
         val artist: NeteaseArtistSummary,
         val album: AlbumSummary
@@ -332,6 +338,7 @@ internal fun ExploreHostScreen(
                                 .fillMaxSize()
                                 .clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)
                         ) {
+                            CompositionLocalProvider(LocalPodcastOpener provides PodcastOpener({ captureExploreScrollPosition(); openExploreSelectedItem(ExploreSelectedItem.NeteasePodcast(it)) })) {
                             ExploreModPlaylistOpener({ captureExploreScrollPosition(); openExploreSelectedItem(it) }) { ExploreScreen(
                                 gridState = gridState,
                                 topAppBarState = topAppBarState,
@@ -389,6 +396,7 @@ internal fun ExploreHostScreen(
                                     openExploreSelectedItem(ExploreSelectedItem.Server.Artist(artist))
                                 }
                             ) }
+                            }
                         }
                     } else {
                         when (current) {
@@ -406,6 +414,8 @@ internal fun ExploreHostScreen(
                                     offlineMode = offlineMode
                                 )
                             }
+
+                            is ExploreSelectedItem.NeteasePodcast -> PodcastDetailScreen(current.radio, ::closeSelectedDetail, onSongClick, offlineMode)
 
                             is ExploreSelectedItem.NeteaseArtist -> {
                                 detailStateHolder.SaveableStateProvider(

@@ -59,6 +59,7 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.data.model.extension.ModBadge
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
 import moe.ouom.neriplayer.mod.audio.ModAlbum
@@ -80,6 +81,7 @@ import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastOpener
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.ui.component.song.dimmedWhenDisabled
@@ -112,6 +114,54 @@ internal fun NeteasePlaylistSearchRow(
         subject = { playlist.modSubject() },
         onClick = onClick
     )
+}
+
+@Composable
+internal fun PodcastRadioSearchRow(
+    radio: NeteasePodcastRadio,
+    offlineMode: Boolean,
+    onClick: () -> Unit
+) {
+    LinkedCollectionRow(
+        title = radio.name,
+        subtitle = listOfNotNull(
+            radio.creatorName.takeIf(String::isNotBlank),
+            pluralStringResource(
+                CoreCommonR.plurals.podcast_episode_count,
+                radio.programCount,
+                radio.programCount
+            )
+        ).joinToString(" · "),
+        coverUrl = radio.coverUrl,
+        offlineMode = offlineMode,
+        fallbackIcon = {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(26.dp)
+            )
+        },
+        subject = { null },
+        onClick = onClick
+    )
+}
+
+/** 播客搜索结果的节目行 */
+@Composable
+internal fun PodcastExploreResultRow(
+    item: ExploreSearchResult,
+    offlineMode: Boolean,
+    opener: PodcastOpener?
+) {
+    when (item) {
+        is ExploreSearchResult.PodcastRadio -> PodcastRadioSearchRow(
+            radio = item.radio,
+            offlineMode = offlineMode,
+            onClick = { opener?.open?.invoke(item.radio) }
+        )
+        else -> Unit
+    }
 }
 
 @Composable

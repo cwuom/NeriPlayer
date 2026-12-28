@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.policy.progress
 
+import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -117,5 +118,69 @@ class LongFormPlaybackProgressPolicyTest {
     fun `five seconds are the first position worth keeping`() {
         assertEquals(5_000L, resolveLongFormPlaybackResumePosition(true, LONG_FORM_PLAYBACK_MIN_DURATION_MS, 0L, 5_000L))
         assertEquals(5_000L, resolveLongFormPlaybackPositionForPersistence(true, LONG_FORM_PLAYBACK_MIN_DURATION_MS, 5_000L))
+    }
+
+    @Test
+    fun `podcast episodes ignore the minimum duration music needs`() {
+        val episode = SongItem(1L, "Episode", "Host", "Show", 0L, 300_000L, null, isPodcastEpisode = true)
+        val music = episode.copy(isPodcastEpisode = false)
+        assertEquals(0L, episode.resumeMinDurationMs())
+        assertEquals(LONG_FORM_PLAYBACK_MIN_DURATION_MS, music.resumeMinDurationMs())
+
+        assertEquals(
+            120_000L,
+            resolveLongFormPlaybackPositionForPersistence(
+                enabled = true,
+                durationMs = episode.durationMs,
+                positionMs = 120_000L,
+                minDurationMs = episode.resumeMinDurationMs()
+            )
+        )
+        assertEquals(
+            120_000L,
+            resolveLongFormPlaybackResumePosition(
+                enabled = true,
+                durationMs = episode.durationMs,
+                requestedPositionMs = 0L,
+                rememberedPositionMs = 120_000L,
+                minDurationMs = episode.resumeMinDurationMs()
+            )
+        )
+        assertNull(
+            resolveLongFormPlaybackPositionForPersistence(
+                enabled = true,
+                durationMs = music.durationMs,
+                positionMs = 120_000L,
+                minDurationMs = music.resumeMinDurationMs()
+            )
+        )
+    }
+
+    @Test
+    fun `podcast setting allows short episodes and positions below five seconds`() {
+        val episode = SongItem(1L, "Episode", "Host", "Show", 0L, 20_000L, null, isPodcastEpisode = true)
+        assertEquals(
+            2_000L,
+            resolveLongFormPlaybackResumePosition(
+                enabled = true,
+                durationMs = episode.durationMs,
+                requestedPositionMs = 0L,
+                rememberedPositionMs = 2_000L,
+                minDurationMs = episode.resumeMinDurationMs(),
+                minResumePositionMs = episode.resumeMinPositionMs(),
+                completionToleranceMs = episode.resumeCompletionToleranceMs()
+            )
+        )
+        assertEquals(
+            2_000L,
+            resolveLongFormPlaybackPositionForPersistence(
+                enabled = true,
+                durationMs = episode.durationMs,
+                positionMs = 2_000L,
+                minDurationMs = episode.resumeMinDurationMs(),
+                minResumePositionMs = episode.resumeMinPositionMs(),
+                completionToleranceMs = episode.resumeCompletionToleranceMs()
+            )
+        )
     }
 }

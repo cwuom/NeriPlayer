@@ -7,6 +7,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
 import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource.BILIBILI
 import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource.LINK_RECOGNITION
 import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource.NETEASE
+import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource.NETEASE_PODCAST
 import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource.YOUTUBE_MUSIC
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -17,7 +18,7 @@ class ExploreSourceOrderTest {
     @Test
     fun `saved sources come first and new ones keep their default place behind them`() {
         assertEquals(
-            listOf(SearchSource.Mod("test.a"), SearchSource.Mod("test.b"), BILIBILI, NETEASE, YOUTUBE_MUSIC, LINK_RECOGNITION),
+            listOf(SearchSource.Mod("test.a"), SearchSource.Mod("test.b"), BILIBILI, NETEASE, NETEASE_PODCAST, YOUTUBE_MUSIC, LINK_RECOGNITION),
             exploreSearchSourceDisplayOrder(
                 isInternational = false, youtubeEnabled = true, modTabs = listOf("test.a", "test.b"),
                 customOrder = listOf("mods", "bilibili", "gone", "mods")
@@ -29,11 +30,11 @@ class ExploreSourceOrderTest {
     fun `a hidden source keeps its place while the others move`() {
         val saved = listOf("youtube_music", "mods", "netease", "bilibili", "my_music", "links")
         val visible = exploreSearchSourceDisplayOrder(isInternational = true, youtubeEnabled = false, customOrder = saved)
-        assertEquals(listOf(NETEASE, BILIBILI, LINK_RECOGNITION), visible)
+        assertEquals(listOf(NETEASE, BILIBILI, LINK_RECOGNITION, NETEASE_PODCAST), visible)
 
         val order = exploreSourceOrderAfterReorder(true, saved, listOf(LINK_RECOGNITION, NETEASE, BILIBILI), emptySet())
 
-        assertEquals(listOf("youtube_music", "mods", "links", "netease", "my_music", "bilibili"), order)
+        assertEquals(listOf("youtube_music", "mods", "links", "netease", "my_music", "bilibili", "netease_podcast"), order)
     }
 
     @Test
@@ -44,7 +45,7 @@ class ExploreSourceOrderTest {
     @Test
     fun `storage keys are fixed and unique`() {
         assertEquals(
-            listOf("youtube_music", "netease", "bilibili", "my_music", "links"),
+            listOf("youtube_music", "netease", "netease_podcast", "bilibili", "my_music", "links"),
             SearchSource.entries.map { it.storageKey }
         )
         assertEquals("mod:test.a", SearchSource.Mod("test.a").storageKey)
@@ -54,7 +55,7 @@ class ExploreSourceOrderTest {
     fun `a mod that is off gets its place back when it is on again`() {
         val saved = listOf("mod:test.a", "netease", "mod:test.b", "bilibili")
         val visible = exploreSearchSourceDisplayOrder(false, youtubeEnabled = false, modTabs = listOf("test.b"), customOrder = saved)
-        assertEquals(listOf(NETEASE, SearchSource.Mod("test.b"), BILIBILI, LINK_RECOGNITION), visible)
+        assertEquals(listOf(NETEASE, SearchSource.Mod("test.b"), BILIBILI, NETEASE_PODCAST, LINK_RECOGNITION), visible)
 
         val order = exploreSourceOrderAfterReorder(
             false, saved, listOf(SearchSource.Mod("test.b"), NETEASE, BILIBILI, LINK_RECOGNITION), setOf("test.a", "test.b")
@@ -62,7 +63,7 @@ class ExploreSourceOrderTest {
         val back = exploreSearchSourceDisplayOrder(
             false, youtubeEnabled = false, modTabs = listOf("test.a", "test.b"), customOrder = order.orEmpty()
         )
-        assertEquals(listOf(SearchSource.Mod("test.a"), SearchSource.Mod("test.b"), NETEASE, BILIBILI, LINK_RECOGNITION), back)
+        assertEquals(listOf(SearchSource.Mod("test.a"), SearchSource.Mod("test.b"), NETEASE, BILIBILI, NETEASE_PODCAST, LINK_RECOGNITION), back)
 
         val uninstalled = exploreSourceOrderAfterReorder(false, saved, visible, setOf("test.b"))
         assertFalse(uninstalled.orEmpty().any { it.endsWith("test.a") })

@@ -67,12 +67,34 @@ internal fun PodcastDiscoverList(
             query.isNotBlank() -> searchResults(search, offlineMode, open, vm::retrySearch) { index ->
                 opener?.let { playFrom(search.programs.map { program -> program.toSongItem() }, index, play = it.play) }
             }
-            else -> browse(state, hot, offlineMode, open, vm)
+            else -> podcastDiscoverBrowse(state, hot, offlineMode, open, vm)
         }
     }
 }
 
-private fun LazyListScope.browse(
+/** 搜索页的「网易云播客」空搜索态：分类、推荐和热门，不重复放一个媒体库发现页的搜索框。 */
+@Composable
+internal fun PodcastDiscoverBrowseList(
+    vm: PodcastDiscoverViewModel,
+    listState: LazyListState,
+    offlineMode: Boolean,
+    header: LazyListScope.() -> Unit = {}
+) {
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val hot by vm.hot.collectAsStateWithLifecycle()
+    val opener = LocalPodcastOpener.current
+    val open: (NeteasePodcastRadio) -> Unit = { opener?.open?.invoke(it) }
+    LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
+    PodcastList(listState) {
+        header()
+        when {
+            offlineMode && hot.items.isEmpty() -> podcastMessage(CoreCommonR.string.home_section_offline_unavailable)
+            else -> podcastDiscoverBrowse(state, hot, offlineMode, open, vm)
+        }
+    }
+}
+
+internal fun LazyListScope.podcastDiscoverBrowse(
     state: PodcastDiscoverUiState,
     hot: PodcastListState<NeteasePodcastRadio>,
     offlineMode: Boolean,

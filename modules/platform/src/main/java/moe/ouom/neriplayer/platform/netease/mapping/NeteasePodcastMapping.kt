@@ -178,5 +178,6 @@ fun NeteasePodcastProgram.toSongItem(): SongItem = SongItem(
     coverUrl = coverUrl?.let { withNeteaseImageSize(it, PODCAST_COVER_SIZE) },
     originalCoverUrl = coverUrl?.let { withNeteaseImageSize(it, PODCAST_LARGE_COVER_SIZE) },
     channelId = ListenTogetherChannels.NETEASE,
-    audioId = songId.toString()
+    audioId = songId.toString(),
+    isPodcastEpisode = true
 )

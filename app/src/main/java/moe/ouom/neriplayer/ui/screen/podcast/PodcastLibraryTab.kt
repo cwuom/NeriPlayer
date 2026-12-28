@@ -16,7 +16,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -39,28 +38,17 @@ import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryInlineSearchField
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryPullToRefresh
-import moe.ouom.neriplayer.ui.screen.tab.library.LibrarySecondaryTabs
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
-import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDiscoverViewModel
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastLibraryUiState
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastLibraryViewModel
 
-/** 媒体库播客标签的状态。订阅和发现各记各的位置，顶栏跟着正在看的那一个收起 */
+/** 媒体库播客标签只保留订阅，发现内容已迁到搜索页的「网易云播客」来源。 */
 @Stable
 internal class PodcastTabState(
-    private val chosen: MutableState<Boolean?>,
-    private val subscriptions: LazyListState,
-    private val discover: LazyListState,
+    val list: LazyListState,
     private val library: State<PodcastLibraryUiState>
 ) {
     val state: PodcastLibraryUiState get() = library.value
-
-    /** 用户没选过时，没登录就直接到发现，不让人先看到一张空页 */
-    var discovering: Boolean
-        get() = chosen.value ?: !state.signedIn
-        set(value) { chosen.value = value }
-
-    val list: LazyListState get() = if (discovering) discover else subscriptions
     val hasUpdates: Boolean get() = state.unread.isNotEmpty()
 }
 
@@ -73,39 +61,25 @@ internal fun rememberPodcastTabState(offlineMode: Boolean, vm: PodcastLibraryVie
     }
     // 离线要马上停下没取完的，不等切回媒体库
     LaunchedEffect(vm, offlineMode) { if (offlineMode) vm.enter(offlineMode = true) }
-    val chosen = rememberSaveable { mutableStateOf<Boolean?>(null) }
-    val subscriptions = rememberLazyListState()
-    val discover = rememberLazyListState()
+    val list = rememberLazyListState()
     val library = vm.uiState.collectAsStateWithLifecycle()
-    return remember(chosen, subscriptions, discover, library) { PodcastTabState(chosen, subscriptions, discover, library) }
+    return remember(list, library) { PodcastTabState(list, library) }
 }
 
-/** 媒体库的播客标签：订阅的播客，和发现更多播客 */
+/** 媒体库的播客标签：只显示订阅的播客。 */
 @Composable
 internal fun PodcastLibraryTab(
     tab: PodcastTabState,
     offlineMode: Boolean,
     canPull: Boolean,
-    vm: PodcastLibraryViewModel = viewModel(),
-    discover: PodcastDiscoverViewModel = viewModel()
+    vm: PodcastLibraryViewModel = viewModel()
 ) {
-    val hot by discover.hot.collectAsStateWithLifecycle()
-    val header: LazyListScope.() -> Unit = {
-        item(key = "podcast-tabs") {
-            LibrarySecondaryTabs(
-                labels = listOf(stringResource(CoreCommonR.string.podcast_subscriptions), stringResource(CoreCommonR.string.podcast_discover)),
-                selectedIndex = if (tab.discovering) 1 else 0,
-                onSelected = { tab.discovering = it == 1 }
-            )
-        }
-    }
     LibraryPullToRefresh(
-        refreshing = if (tab.discovering) hot.refreshing && hot.items.isNotEmpty() else tab.state.refreshing,
+        refreshing = tab.state.refreshing,
         enabled = canPull,
-        onRefresh = { if (tab.discovering) discover.refresh() else vm.refresh() }
+        onRefresh = vm::refresh
     ) {
-        if (tab.discovering) PodcastDiscoverList(discover, tab.list, offlineMode, header)
-        else PodcastSubscriptionList(tab.state, tab.list, offlineMode, vm::refresh, vm::markAllRead, header)
+        PodcastSubscriptionList(tab.state, tab.list, offlineMode, vm::refresh, vm::markAllRead)
     }
 }
 

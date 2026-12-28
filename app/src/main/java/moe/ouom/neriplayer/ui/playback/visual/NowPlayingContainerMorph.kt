@@ -208,7 +208,7 @@ internal fun NowPlayingContainerMorph(
                         return@graphicsLayer
                     }
                     val card = geometry.card(p, size, capsuleInWindow())
-                    val scale = (card.width / size.width).coerceAtLeast(0.01f)
+                    val scale = if (size.width > 0f) (card.width / size.width).coerceAtLeast(0.01f) else 1f
                     transformOrigin = TransformOrigin(0f, 0f)
                     scaleX = scale
                     scaleY = scale
@@ -320,7 +320,7 @@ private class MorphCardShape(
     private val cornerPx: Float
 ) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline {
-        val rect = Rect(0f, 0f, size.width, bottom.coerceIn(1f, size.height))
+        val rect = Rect(0f, 0f, size.width, bottom.coerceIn(1f, size.height.coerceAtLeast(1f)))
         val corner = cornerPx.coerceAtMost(minOf(rect.width, rect.height) / 2f)
         return Outline.Rounded(RoundRect(rect, CornerRadius(corner)))
     }

@@ -60,7 +60,7 @@ internal class FakePodcastRequests(override var account: String? = null) : Netea
         ).toString()
 
         private fun episode(id: Long) = JSONObject().put("id", id).put("name", "Episode $id").put("createTime", 1_766_620_800_000L)
-            .put("listenerCount", 1200).put("duration", 1_800_000L)
+            .put("listenerCount", 1200).put("duration", 300_000L)
             .put("mainSong", JSONObject().put("id", id + 1000)).put("radio", JSONObject().put("name", "Podcast 1"))
 
         private fun json(radio: NeteasePodcastRadio) = JSONObject().put("id", radio.id).put("name", radio.name)

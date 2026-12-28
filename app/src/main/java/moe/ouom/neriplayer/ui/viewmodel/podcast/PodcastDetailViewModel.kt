@@ -3,17 +3,25 @@ package moe.ouom.neriplayer.ui.viewmodel.podcast
 import android.os.SystemClock
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.core.player.policy.progress.resumeCompletionToleranceMs
+import moe.ouom.neriplayer.core.player.policy.progress.resumeMinDurationMs
+import moe.ouom.neriplayer.core.player.policy.progress.resumeMinPositionMs
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.netease.podcast.NETEASE_PODCAST_PROGRAM_PAGE_SIZE
@@ -22,6 +30,39 @@ import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.failureReason
 
 private const val TAG = "PodcastDetailVM"
+
+/** 读取播放历史记下的位置，默认接应用里的播放历史仓库 */
+fun interface PodcastResumePositionSource {
+    fun rememberedPosition(song: SongItem): Long
+
+    /** 播放历史变化时发信号，让已经打开的详情页也能及时补上「上次听到」 */
+    fun changes(): Flow<Unit> = emptyFlow()
+    fun longFormProgressEnabled(): Boolean = true
+}
+
+private object AppPodcastResumePositionSource : PodcastResumePositionSource {
+    override fun rememberedPosition(song: SongItem): Long =
+        AppContainer.playHistoryRepo.rememberedPlaybackPosition(song)
+
+    override fun changes(): Flow<Unit> = combine(
+        AppContainer.playHistoryRepo.historyFlow,
+        AppContainer.settingsRepo.rememberLongFormPlaybackProgressFlow
+    ) { _, _ -> Unit }
+
+    override fun longFormProgressEnabled(): Boolean = PlayerManager.rememberLongFormPlaybackProgressEnabled
+}
+
+/** 与播放器使用同一套门槛：播客单集不限时长，未听完且听了一点就能续播 */
+internal fun podcastResumablePosition(
+    song: SongItem,
+    rememberedMs: Long
+): Long {
+    val duration = song.durationMs.coerceAtLeast(0L)
+    if (duration < song.resumeMinDurationMs()) return 0L
+    val position = rememberedMs.coerceAtLeast(0L)
+    val latest = duration - song.resumeCompletionToleranceMs()
+    return position.takeIf { it >= song.resumeMinPositionMs() && it < latest } ?: 0L
+}
 
 data class PodcastDetailUiState(
     val radio: NeteasePodcastRadio,
@@ -36,10 +77,23 @@ class PodcastDetailViewModel(
     opened: NeteasePodcastRadio,
     private val repository: NeteasePodcastRepository = AppContainer.neteasePodcastRepo,
     private val readState: PodcastReadStateRepository = AppContainer.podcastReadState,
+    private val resumePositionsSource: PodcastResumePositionSource = AppPodcastResumePositionSource,
     private val now: () -> Long = SystemClock::elapsedRealtime
 ) : ViewModel() {
     private val radioId = opened.id
     private val detail = MutableStateFlow(PodcastDetailUiState(opened, opened.subscribed))
+    private val mutableResumePositions = MutableStateFlow<Map<Long, Long>>(emptyMap())
+    private val latestSongs = MutableStateFlow<List<SongItem>>(emptyList())
+
+    init {
+        // 切歌或定时落盘改了播放历史时，不依赖页面重新进入就刷新标识
+        viewModelScope.launch {
+            resumePositionsSource.changes().collect { refreshResumePositions(latestSongs.value) }
+        }
+    }
+
+    /** 单集上次听到的位置，用于列表里显示“上次听到 12:30” */
+    val resumePositions: StateFlow<Map<Long, Long>> = mutableResumePositions.asStateFlow()
 
     /** 订阅列表取到了就以它为准，别处订阅或取消以后这里也跟着变 */
     val uiState: StateFlow<PodcastDetailUiState> = combine(detail, repository.subscriptions) { state, subscriptions ->
@@ -102,6 +156,18 @@ class PodcastDetailViewModel(
                 }
         }
         openPrograms(keepItems = true)
+    }
+
+    /** 打开、翻页或从别的歌切回来时重新读一次，让列表标出哪一集还没听完 */
+    fun refreshResumePositions(songs: List<SongItem>) {
+        latestSongs.value = songs
+        if (!resumePositionsSource.longFormProgressEnabled()) {
+            mutableResumePositions.value = emptyMap()
+            return
+        }
+        mutableResumePositions.value = songs.associate { song ->
+            song.id to podcastResumablePosition(song, resumePositionsSource.rememberedPosition(song))
+        }.filterValues { it > 0L }
     }
 
     fun loadMore() = pages.loadMore()
