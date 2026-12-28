@@ -1,9 +1,12 @@
 package moe.ouom.neriplayer.kmp.app
 
 import kotlin.concurrent.Volatile
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.getAndUpdate
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.kmp.library.LibraryStore
@@ -29,21 +32,32 @@ internal class HeartKeeper(
     edits: SongEditStore,
     private val likes: () -> NeteaseLikes,
     private val isSignedIn: suspend () -> Boolean,
-    private val hasAccount: () -> Boolean
+    /** 网易云登录的是谁，没有登录时为空 */
+    private val account: () -> Long?
 ) {
     private val isEpisode: (Song) -> Boolean = edits::isEpisode
 
     val shown = MutableStateFlow(Hearts(isEpisode = isEpisode))
 
-    private class Tap(val song: Song, val isLiked: Boolean)
+    /** [account] 是点的时候登录着的那个人，轮到它时换了人就不能再改网易云 */
+    private class Tap(val song: Song, val isLiked: Boolean, val account: Long?) {
+        /** 存好了，或者没存成 */
+        val saved = Job()
+    }
 
     /** 点了还没存好的，按点的先后。别的红心存好了重新读一遍时，它们仍照点下去的样子显示 */
     private val taps = MutableStateFlow<List<Tap>>(emptyList())
 
+    /** 点了还没全办完的，带到另一边的那一步也算 */
+    private val unsettled = MutableStateFlow<List<Tap>>(emptyList())
+
     @Volatile
     var target = FavoriteTarget.LOCAL
 
-    val isCloudOnly: Boolean get() = target == FavoriteTarget.NETEASE && hasAccount()
+    val isCloudOnly: Boolean get() = target == FavoriteTarget.NETEASE && account() != null
+
+    /** 正在办的网易云歌曲。两边同步时要让开它们，以点的为准 */
+    fun unsettledIds(): Set<Long> = unsettled.value.mapNotNullTo(HashSet()) { tap -> tap.song.id.toLongOrNull()?.takeIf { tap.song.platform == Platform.NETEASE } }
 
     suspend fun refresh() {
         val local = library.favoriteKeys()
@@ -55,37 +69,47 @@ internal class HeartKeeper(
     }
 
     suspend fun set(song: Song, isLiked: Boolean) {
+        val tap = Tap(song, isLiked, account())
+        unsettled.update { it + tap }
+        try { settle(tap) } finally { unsettled.update { it - tap } }
+    }
+
+    private suspend fun settle(tap: Tap) {
         // 先改界面状态再落库，点红心立刻有反应；写失败时退回去
-        val tap = Tap(song, isLiked)
-        taps.update { it + tap }
-        shown.update { it.with(song, isLiked) }
+        val earlier = taps.getAndUpdate { it + tap }.filter { it.song.key == tap.song.key }
+        shown.update { it.with(tap.song, tap.isLiked) }
         val carryOver = try {
-            save(song, isLiked)
+            // 同一首歌点得快时要按先后存，不然先点的可能最后才存，盖掉后点的
+            earlier.map { it.saved }.joinAll()
+            save(tap.song, tap.isLiked, tap.account)
         } catch (error: Throwable) {
             taps.update { it - tap }
             // 这时可能还有别的红心正在存，不能连它们一起退回去，所以照存着的重新读
             withContext(NonCancellable) { runCatching { refresh() } }
             throw error
+        } finally {
+            tap.saved.complete()
         }
         taps.update { it - tap }
-        carryOver()
+        // 又点过一次的，由后面那次带过去
+        if (unsettled.value.last { it.song.key == tap.song.key } === tap) carryOver()
     }
 
     /** 存到本机或者账号里，返回接着要带到另一边的 */
-    private suspend fun save(song: Song, isLiked: Boolean): suspend () -> Unit {
+    private suspend fun save(song: Song, isLiked: Boolean, account: Long?): suspend () -> Unit {
         val neteaseId = song.id.toLongOrNull()?.takeIf { song.platform == Platform.NETEASE && target != FavoriteTarget.LOCAL && isSignedIn() }
         // 从别的页面点进来的，样子可能认不出是单集，本机收藏里存着的那份认得出
         val isLocalOnly = neteaseId != null && (isEpisode(song) || !isLiked && library.neteaseFavorites()[neteaseId] == true)
         if (isCloudOnly && neteaseId != null && !isLocalOnly) {
-            likes().setCloudOnly(neteaseId, isLiked)
+            likes().setCloudOnly(neteaseId, isLiked, account)
             return {}
         }
         library.setFavorite(song, isLiked)
         return {
             when {
                 neteaseId == null -> Unit
-                isLocalOnly -> if (!isLiked) likes().withdraw(neteaseId)
-                target == FavoriteTarget.BOTH -> likes().setLiked(neteaseId, isLiked)
+                isLocalOnly -> if (!isLiked) likes().withdraw(neteaseId, account)
+                target == FavoriteTarget.BOTH -> likes().setLiked(neteaseId, isLiked, account)
             }
         }
     }

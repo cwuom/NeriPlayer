@@ -55,7 +55,7 @@ class GitHubConnectionTest {
         }, device.sync, "http://127.0.0.1:${server.address.port}")
     }
 
-    private fun repository(isPrivate: Boolean) = """{"name":"backup","owner":{"login":"neri"},"private":$isPrivate,"default_branch":"main"}"""
+    private fun repository(isPrivate: Boolean) = """{"name":"backup","full_name":"neri/backup","owner":{"login":"neri"},"private":$isPrivate,"default_branch":"main"}"""
 
     @AfterTest
     fun stop() {

@@ -690,7 +690,7 @@ final class AppModel {
 
     /// 本机的喜欢和网易云红心互相对齐。启动和换账号时自动跑一次，那时不打扰人
     func syncLikes(isManual: Bool = false) async {
-        guard settings.favoriteTarget != .local, accounts.netease != nil else { return }
+        guard settings.favoriteTarget != .local, let account = accounts.netease, isManual || !account.isExpired else { return }
         needsLikesSync = false
         do {
             if settings.favoriteTarget == .netease {

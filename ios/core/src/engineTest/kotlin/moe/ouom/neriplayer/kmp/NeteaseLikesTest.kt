@@ -427,6 +427,41 @@ class NeteaseLikesTest {
         assertEquals(setOf(1, 2, 5), local())
     }
 
+    /** 一首首取消到一半，用户改成了只收藏到本机 */
+    @Test
+    fun removalsStopWhenHeartsAreNoLongerMirrored() = runTest {
+        store.ensureFavorites()
+        like(1, 2, 3)
+        liked = listOf(1, 2, 3)
+        likes.sync(retrySkipped = false)
+        for (id in 1..3) store.setFavorite(song("$id"), false)
+        onRequest = { if ("/radio/like" in it) isMirrored = false }
+        assertFailsWith<CancellationException> { likes.sync(retrySkipped = false) }
+        assertEquals(1, sent("/radio/like"))
+    }
+
+    /** 点了红心还没轮到它，这时换了账号 */
+    @Test
+    fun aTapIsNotCarriedIntoAnotherAccount() = runTest {
+        store.ensureFavorites()
+        assertFailsWith<CancellationException> { likes.setLiked(1, liked = false, owner = 8) }
+        assertFailsWith<CancellationException> { likes.setCloudOnly(1, liked = false, owner = 8) }
+        likes.withdraw(1, owner = 8)
+        assertEquals(0, http.requests.size)
+        likes.setLiked(1, liked = false, owner = 7)
+        assertEquals(1, sent("/radio/like"))
+    }
+
+    @Test
+    fun anExpiredLoginIsNotAskedForEveryBatch() = runTest {
+        store.ensureFavorites()
+        like(*(1..120).toList().toIntArray())
+        addCode = 302
+        assertEquals(120, likes.sync(retrySkipped = false).skipped)
+        assertEquals(1, sent("/manipulate/tracks"))
+        assertEquals(120, local().size)
+    }
+
     /** 只收藏到网易云时，红心看账号里的，本机的收藏不动 */
     @Test
     fun cloudOnlyHeartsLeaveTheDeviceAlone() = runTest {

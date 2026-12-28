@@ -240,7 +240,7 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
     private suspend fun answer(request: suspend () -> JsonObject): NeteaseAnswer = try {
         request().let { NeteaseAnswer(it.int("code") ?: -1, it.string("message") ?: it.string("msg")) }
     } catch (error: NeriException) {
-        NeteaseAnswer(-1, error.message)
+        NeteaseAnswer(if (error.kind == ErrorKind.LOGIN_REQUIRED) 301 else -1, error.message)
     }
 
     /** 雷达歌单的编号是固定的，名字和封面随账号每天变 */

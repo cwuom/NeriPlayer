@@ -240,8 +240,8 @@ class CloudSync internal constructor(
     /** 自动同步没有人接异常，存储满了、数据库读不出来也只能变成一条提示 */
     private suspend fun attempt(target: SyncTarget, isRequested: Boolean): Result<SyncResult> = try {
         var result = sync(target, isRequested)
-        // 同步期间用户又改了歌单，这次的结果没有写回来，马上再来一次。用户自己点的，里面已经补过几轮
-        var retries = if (isRequested) 0 else MAX_RETRIES
+        // 同步期间用户又改了歌单，这次的结果没有写回来，马上再来一次。用户自己点的，里面已经补过几轮，再来一次还不行就把原因说出来
+        var retries = if (isRequested) 1 else MAX_RETRIES
         while (result.getOrNull()?.messageKind == SyncResultMessage.LOCAL_CHANGES_PENDING && retries-- > 0) result = sync(target, isRequested)
         if (result.isSuccess) onApplied()
         result
@@ -268,14 +268,17 @@ class CloudSync internal constructor(
         connections.update { list -> list.map { if (it.target == target) change(it) else it } }
 
     internal suspend fun refresh() {
-        val known = connections.value.associateBy { it.target }
         val next = withContext(Dispatchers.Default) {
             listOfNotNull(
                 engine.webDav.getServerUrl()?.takeIf { it.isNotBlank() }?.let { connection(SyncTarget.WEBDAV, it.substringAfter("://").trimEnd('/'), engine.webDav.getUsername()) },
                 engine.github.getRepoName()?.takeIf { it.isNotBlank() }?.let { connection(SyncTarget.GITHUB, "${engine.github.getRepoOwner()}/$it", engine.github.getRepoOwner()) }
             )
         }
-        connections.value = next.map { item -> known[item.target]?.let { item.copy(isRunning = it.isRunning, trouble = it.trouble) } ?: item }
+        // 读设置的工夫同步可能刚结束，在不在同步要看这一刻的
+        connections.update { list ->
+            val known = list.associateBy { it.target }
+            next.map { item -> known[item.target]?.let { item.copy(isRunning = it.isRunning, trouble = it.trouble) } ?: item }
+        }
     }
 
     private fun connection(target: SyncTarget, title: String, username: String?) =

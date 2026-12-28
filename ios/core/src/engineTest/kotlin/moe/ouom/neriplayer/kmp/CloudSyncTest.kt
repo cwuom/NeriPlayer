@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.kmp.app.MusicCore
 import moe.ouom.neriplayer.kmp.app.SavedTargets
 import moe.ouom.neriplayer.kmp.app.SyncConnection
 import moe.ouom.neriplayer.kmp.app.SyncTarget
+import moe.ouom.neriplayer.kmp.app.SyncTrouble
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryStore
@@ -248,6 +249,24 @@ class CloudSyncTest {
         assertEquals(7, calls)
         sync.syncEdits()
         assertEquals(7, calls)
+        phone.close()
+    }
+
+    /** 云端收下了、本机没写回来，补做时又断了网：不能当成已经好了 */
+    @Test
+    fun aRequestedSyncThatStaysUnfinishedSaysWhy() = runTest {
+        val phone = Phone("手机")
+        var calls = 0
+        val sync = phone.automatic(this) {
+            if (++calls == 1) Result.success(SyncResult(true, "pending", messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING))
+            else Result.failure(SyncFailure(SyncProblem.OFFLINE, "offline"))
+        }
+        val states = MutableStateFlow(emptyList<SyncConnection>())
+        val watching = sync.observe { states.value = it }
+        sync.run(SyncTarget.GITHUB)
+        val state = states.first { list -> list.any { it.trouble != null } }.first { it.trouble != null }
+        assertEquals(listOf<Any?>(2, SyncTarget.GITHUB, SyncTrouble.OFFLINE, false), listOf(calls, state.target, state.trouble, state.isRunning))
+        watching.cancel()
         phone.close()
     }
 

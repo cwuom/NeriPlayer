@@ -170,7 +170,13 @@ private struct ConnectForm<Fields: View>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        // 等页面收起来再停就晚了，这时服务器可能刚好回答
+                        if isConnecting { app.core.sync.stopConnecting() }
+                        dismiss()
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     if isConnecting { ProgressView() } else { Button("连接") { run() }.disabled(!canConnect) }
                 }

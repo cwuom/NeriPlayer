@@ -5,8 +5,13 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
@@ -34,7 +39,10 @@ class HeartKeeperTest {
     private val edits = SongEditStore(context)
     private var liked = emptyList<Int>()
     private var likeCode = 200
+    /** 每次读网易云的红心之前先做这个 */
+    private var beforeAnswer: () -> Unit = {}
     private val http = FakeHttp { request ->
+        if ("/song/like/get" in request.url) beforeAnswer()
         if ("/song/like/get" in request.url) """{"code":200,"ids":$liked}""" else """{"code":$likeCode}"""
     }
     private val transport = NeteaseTransport(http)
@@ -43,8 +51,8 @@ class HeartKeeperTest {
         NeteaseLogin(7, checkNotNull(transport.pin()))
     }
     private val likes: NeteaseLikes =
-        NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }) { hearts.refresh() }
-    private val hearts: HeartKeeper = HeartKeeper(store, edits, { likes }, isSignedIn = { true }, hasAccount = { true })
+        NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }, unsettled = { hearts.unsettledIds() }) { hearts.refresh() }
+    private val hearts: HeartKeeper = HeartKeeper(store, edits, { likes }, isSignedIn = { true }, account = { login?.userId })
 
     private fun isLit(song: Song) = hearts.shown.value.contains(song)
     private fun likeRequests() = http.requests.count { "/radio/like" in it.url }
@@ -155,6 +163,40 @@ class HeartKeeperTest {
         assertFalse(isLit(song("2")))
         assertFailsWith<NeriException> { hearts.set(song("1"), false) }
         assertTrue(isLit(song("1")), "没取消成的还亮着")
+    }
+
+    /** 取消时要先查一遍收藏，点亮不用查，慢的那下不能最后才存 */
+    @Test
+    fun theLastOfTwoQuickTapsWins() = runTest {
+        choose(FavoriteTarget.BOTH)
+        hearts.set(song("1"), true)
+        val before = likeRequests()
+        listOf(false, true).map { async { hearts.set(song("1"), it) } }.awaitAll()
+        assertEquals(setOf("netease:1"), store.favoriteKeys())
+        assertTrue(isLit(song("1")))
+        assertEquals(before + 1, likeRequests(), "只把最后的结果告诉网易云")
+    }
+
+    /** 网易云那边取消了，同步正要跟着取消时用户又点亮它 */
+    @Test
+    fun aHeartTappedDuringASyncIsNotTakenAway() = runTest {
+        choose(FavoriteTarget.BOTH)
+        hearts.set(song("1"), true)
+        hearts.set(song("2"), true)
+        liked = listOf(1, 2)
+        likes.sync(retrySkipped = false)
+
+        liked = emptyList()
+        var tapped: Job? = null
+        beforeAnswer = {
+            if (tapped == null) tapped = CoroutineScope(Dispatchers.Default).launch(start = CoroutineStart.UNDISPATCHED) { hearts.set(song("1"), true) }
+        }
+        val before = likeRequests()
+        likes.sync(retrySkipped = false)
+        checkNotNull(tapped).join()
+        assertEquals(setOf("netease:1"), store.favoriteKeys(), "没再点过的那首才跟着取消")
+        assertTrue(isLit(song("1")))
+        assertEquals(before + 1, likeRequests())
     }
 
     @Test
