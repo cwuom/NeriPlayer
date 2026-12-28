@@ -404,14 +404,14 @@ def markdown(result, config):
     return "\n".join(lines) + "\n"
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--root", type=Path, default=Path(__file__).resolve().parents[2])
     parser.add_argument("--tighten", action="store_true",
                         help="raise every floor to its current score; never lowers one, changes nothing on failure")
     parser.add_argument("--worst", type=int, metavar="N", help="also list the N worst places behind every measure")
     parser.add_argument("--markdown", type=Path, metavar="FILE", help="also append the scores to FILE as Markdown")
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         result = check(args.root, args.tighten)
         config = load_config(args.root)
@@ -429,8 +429,12 @@ def main():
         for count, place in sorted(found, key=lambda one: (-one[0], one[1]))[:args.worst]:
             print(f"  {count:>5}  {place}")
     if args.markdown:
-        with args.markdown.open("a", encoding="utf-8") as output:
-            output.write(markdown(result, config))
+        try:
+            with args.markdown.open("a", encoding="utf-8") as output:
+                output.write(markdown(result, config))
+        except OSError as error:
+            # 报告只给人看，写不进去不影响评分的结论；也不能写到 stderr，那里每一行都算一条违规
+            print(f"Could not write the Markdown report: {error}")
     if result.notices and not args.tighten:
         print("Floors can rise; run python3 -B tools_pub/quality/maintainability_score.py --tighten")
         for notice in result.notices:

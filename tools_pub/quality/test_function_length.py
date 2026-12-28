@@ -6,7 +6,7 @@ import tempfile
 import textwrap
 import unittest
 
-from function_length import check, functions, mask
+from function_length import TEMPLATE_EDGE, check, functions, mask
 
 
 SCRIPT = Path(__file__).with_name("function_length.py")
@@ -39,7 +39,8 @@ class MaskTest(unittest.TestCase):
         source = 'val a = "x${f("y")}z" // ${g()}\nval b = """ ${h { it }} """\n'
         comment = " " * len(" // ${g()}")
         self.assertEqual(f'val a = "___________"{comment}\nval b = """_____________"""\n', mask(source))
-        self.assertEqual(f'val a = "_  f("_") _"{comment}\nval b = """_  h {{ it }} _"""\n',
+        edge = TEMPLATE_EDGE
+        self.assertEqual(f'val a = "_{edge * 2}f("_"){edge}_"{comment}\nval b = """_{edge * 2}h {{ it }}{edge}_"""\n',
                          mask(source, keep_template_code=True))
 
     def test_can_treat_template_syntax_as_plain_string_text(self):

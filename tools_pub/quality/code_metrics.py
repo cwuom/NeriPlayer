@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from itertools import takewhile
 import re
 
-from function_length import FUN, NON_SPACE, header, match_braces, next_significant, parse, skip_balanced, split_top_level
+from function_length import FUN, NON_SPACE, TEMPLATE_EDGE, header, match_braces, next_significant, parse, skip_balanced, split_top_level
 
 
 DECISION = re.compile(r'\b(?P<word>if|else|for|while|when|catch|do)\b|(?P<operator>&&|\|\|)|[{};]')
@@ -17,13 +17,13 @@ ELSE_IF = re.compile(r'\s*if\b')
 CONTINUES = re.compile(r'\s*(?:[.)\]]|\?[.:])')
 # 括号后面紧跟着单词就是另一句了，例如 if (a && b) check(c && d)
 NEXT_STATEMENT = re.compile(r'(?<=\))\s*[A-Za-z_]|->|\breturn\b')
-CLASS = re.compile(r'\bclass\s+(?P<name>[A-Za-z_]\w*)')
+CLASS = re.compile(r'\bclass\s+(?P<name>[A-Za-z_]\w*)\s*')
 # 纯数据的载体有几个字段就有几个参数，不代表依赖多
 DATA_CARRIER = re.compile(r'\b(?:data|annotation|enum|value)\s+(?:[a-z]+\s+)*$')
 CONSTRUCTOR = re.compile(r'\s*(?:(?:@[\w.:]+(?:\([^()]*\))?\s*|(?:public|private|internal|protected)\s+)*constructor\s*)?\(')
 IMPORT = re.compile(r'\s*(?:import|package)\s')
 SECONDARY_CONSTRUCTOR = re.compile(r'\bconstructor\s*\(')
-HIDDEN_OR_SPACE = re.compile(r'(?P<hidden>_+)|\s+')
+HIDDEN_OR_SPACE = re.compile(rf'(?P<hidden>[_{TEMPLATE_EDGE}]+)|[^\S{TEMPLATE_EDGE}]+')
 WORD = re.compile(r'\w')
 LOOP_PART = re.compile(r'(?P<open>[(\[{])|(?P<close>[)\]}])|\b(?P<word>do|while)\b')
 # 出错时不容易发现，或者让别处的代码跟着变得不可靠的写法
@@ -189,7 +189,7 @@ def risks(masked):
 
 
 def compact(line, original):
-    """Drop the spaces of a masked line and put its string contents back, with the spaces inside them."""
+    """Drop the spaces of a masked line and put its string contents and template delimiters back unchanged."""
     return HIDDEN_OR_SPACE.sub(lambda match: original[match.start():match.end()] if match["hidden"] else "", line)
 
 

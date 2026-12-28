@@ -150,6 +150,10 @@ class ParameterTest(unittest.TestCase):
         self.assertEqual({"f": 3}, parameters("fun f(a: Any = emptyMap <Int, Int>(), b: Boolean = a is Map <*, *>, c: Int) = 0\n"))
         self.assertEqual({"f": 2}, parameters("fun f(a: Map<T & Any, (Int) -> Unit>, b: Int) = 0\n"))
 
+    def test_annotated_type_arguments_are_not_split(self):
+        self.assertEqual({"f": 2}, parameters("fun f(a: Map<@Tag(n = 1) String, Int> = emptyMap(), b: Long) = Unit\n"))
+        self.assertEqual({"f": 2}, parameters("fun f(a: Map<@Tag(g(1, 2), n = 1 > 0) A, @B C>, b: Boolean = c < d) = 0\n"))
+
     def test_functions_without_a_body_and_secondary_constructors_count(self):
         source = masked('''\
             interface Dao {
@@ -174,6 +178,10 @@ class ParameterTest(unittest.TestCase):
             class Plain : Base(1, 2, 3)
         ''')
         self.assertEqual([("Owner", 3, 2)], code_metrics.constructors(source))
+
+    def test_a_space_after_the_class_name_hides_no_constructor(self):
+        source = masked("class One <T>(val a: T, val b: Int)\nclass Two\n<T>\n(val a: T)\nclass Three\nclass Four (val a: Int)\n")
+        self.assertEqual([("One", 1, 2), ("Two", 2, 1), ("Four", 6, 1)], code_metrics.constructors(source))
 
 
 class RiskTest(unittest.TestCase):
@@ -242,6 +250,14 @@ class CopyTest(unittest.TestCase):
         self.assertEqual({}, self.copied(one=first, two=first.replace("a b", "ab")))
         self.assertEqual({}, self.copied(one=first, two=first.replace("a b", "a  b")))
         self.assertEqual({"one": {1, 2, 3, 4}, "two": {1, 2, 3, 4}}, self.copied(one=first, two=first.replace(", ", ",")))
+
+    def test_a_template_is_not_a_copy_of_the_text_it_contains(self):
+        first = "".join(f'    log("value {index} ${{name}}")\n' for index in range(4))
+        for other in ("name", "$name", "{name}", "${name", "$ {name}"):
+            with self.subTest(other=other):
+                self.assertEqual({}, self.copied(one=first, two=first.replace("${name}", other)))
+        self.assertEqual({"one": {1, 2, 3, 4}, "two": {1, 2, 3, 4}},
+                         self.copied(one=first, two=first.replace("${name}", "${ name /* ${x} */ }")))
 
     def test_a_string_of_punctuation_says_something_too(self):
         first = '"a",\n"b",\n", ",\n"c",\n"d",\n'

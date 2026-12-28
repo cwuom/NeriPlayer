@@ -2,7 +2,7 @@
 
 # 可维护性评分
 
-`tools_pub/quality/maintainability_score.py` 用仓库里能数出来的信号，从六个维度给可维护性打分（0–100）。`verifyModularization` 和 CI ratchet 都会检查。每个维度有自己的下限，只能升不能降，所以一个维度变好不能掩盖另一个维度变差。总分是加权平均，目标是 90。
+`tools_pub/quality/maintainability_score.py` 用仓库里能数出来的信号，从六个维度给可维护性打分（0–100）。`verifyModularization` 和 CI 的 “Check quality ratchets” 都会检查，CI 的 Gradle 步骤不再重复。主线自己已经跌破下限时，没有让它变得更低的 PR 只会收到警告；主线的推送检查照样失败，要单独修好。每个维度有自己的下限，只能升不能降，所以一个维度变好不能掩盖另一个维度变差。总分是加权平均，目标是 90。
 
 ## 审查结论（基线 `master@cc5accdff`）
 

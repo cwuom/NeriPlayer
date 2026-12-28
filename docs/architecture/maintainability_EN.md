@@ -2,7 +2,7 @@
 
 # Maintainability score
 
-`tools_pub/quality/maintainability_score.py` scores maintainability (0-100) in six dimensions, from signals that can be counted in the repository. `verifyModularization` and the CI ratchets both check it. Every dimension has a floor of its own and may only rise, so progress in one cannot hide a loss in another. The total is their weighted average; the target is 90.
+`tools_pub/quality/maintainability_score.py` scores maintainability (0-100) in six dimensions, from signals that can be counted in the repository. `verifyModularization` and the CI step "Check quality ratchets" both check it; the Gradle step in CI does not repeat it. When master itself is already below a floor, a pull request that does not lower it further only gets a warning. The push check of master still fails, so it has to be repaired separately. Every dimension has a floor of its own and may only rise, so progress in one cannot hide a loss in another. The total is their weighted average; the target is 90.
 
 ## Audit findings (baseline `master@cc5accdff`)
 

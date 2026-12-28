@@ -1,3 +1,5 @@
+from contextlib import redirect_stderr, redirect_stdout
+import io
 import json
 from pathlib import Path
 import tempfile
@@ -6,8 +8,8 @@ import unittest
 
 from function_length import mask
 from maintainability_score import (
-    CONFIG, MEASURES, Signals, Tally, check, dimension_scores, internal_reach, load_config, markdown, module_of,
-    module_rows, non_public_members, overall, re_exports,
+    CONFIG, MEASURES, Signals, Tally, check, dimension_scores, internal_reach, load_config, main, markdown,
+    module_of, module_rows, non_public_members, overall, re_exports,
 )
 
 
@@ -341,6 +343,17 @@ class CheckTest(unittest.TestCase):
         self.assertIn("| coupling | 85.00 | 0.00 | 10 | godObjects 75.0, internalReach 50.0, globalState 100.0, "
                       "parameterLists 100.0, classDependencies 100.0 |", text)
         self.assertIn("| :sample | 6 | 100.0 |", text)
+
+    def test_a_report_that_cannot_be_written_does_not_change_the_result(self):
+        report = self.root / "missing" / "report.md"
+        for floors, code in (({}, 0), ({"testability": 90}, 1)):
+            with self.subTest(code=code):
+                self.configure(floors=floors)
+                output, errors = io.StringIO(), io.StringIO()
+                with redirect_stdout(output), redirect_stderr(errors):
+                    self.assertEqual(code, main(["--root", str(self.root), "--markdown", str(report)]))
+                self.assertIn("Could not write the Markdown report", output.getvalue())
+                self.assertNotIn("report", errors.getvalue())
 
     def test_rejects_incomplete_config(self):
         broken = [{"target": 90, "floor": 0}, config(limits={"fileLines": 1000}), config(reference={}),

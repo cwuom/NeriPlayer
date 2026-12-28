@@ -33,6 +33,8 @@ CONDITION = re.compile(r'\bif\s*\(')
 ANONYMOUS_OBJECT = re.compile(r'\s*[:{]')
 RECEIVER_DOT = re.compile(r'\s*\.')
 NON_SPACE = re.compile(r'\S')
+# 遮住 ${ 和 } 的字符。它算空白，不会像下划线那样和旁边的标识符连成一个词；又和空格不同，认得出模板的边界
+TEMPLATE_EDGE = "\x1f"
 
 
 @dataclass(frozen=True)
@@ -55,8 +57,8 @@ def mask(text, keep_template_code=False, templates=True):
     """Blank comments and string contents so braces and keywords only come from code; keep newlines.
 
     By default code inside string templates is blanked too; keep_template_code leaves it visible while
-    the template delimiters, string contents and comments stay blanked. templates=False treats ${...}
-    as plain string text, as in Java.
+    string contents and comments stay blanked and the template delimiters become TEMPLATE_EDGE.
+    templates=False treats ${...} as plain string text, as in Java.
     """
     out, stack, index, size = [], [["code", 0]], 0, len(text)
 
@@ -114,8 +116,7 @@ def mask(text, keep_template_code=False, templates=True):
                 emit(token, hide)
             elif nested and frame[1] == 0:
                 stack.pop()
-                # 保留模板代码时分隔符遮成空格，下划线会和相邻标识符连成一个词，让 \b 匹配失效
-                out.append(" " if keep_template_code else "_")
+                out.append(TEMPLATE_EDGE if keep_template_code else "_")
             else:
                 frame[1] -= 1
                 emit(token, hide)
@@ -132,7 +133,7 @@ def mask(text, keep_template_code=False, templates=True):
                 index += 1
             elif token == "${":
                 if templates and dollars_before(text, match.start()) + 1 >= frame[1]:
-                    out.append("  " if keep_template_code else "__")
+                    out.append(TEMPLATE_EDGE * 2 if keep_template_code else "__")
                     stack.append(["code", 0])
                 else:
                     emit(token, True)
@@ -231,22 +232,20 @@ def skip_balanced(masked, index, opening, closing):
 
 
 INTERFACE = re.compile(r'interface\b')
-# 类型参数里不会出现的符号；类型里只有单个 &（T & Any）
-NOT_A_TYPE = re.compile(r'&&|[=|{};]')
+# 注解的参数里什么都可能有，整个跳过；其余是类型参数里不会出现的符号，类型里只有单个 &（T & Any）
+TYPE_TOKEN = re.compile(rf'(?P<skipped>{ANNOTATION}|->)|[<>]|(?P<not_a_type>&&|[=|{{}};])')
 
 
 def opens_type_arguments(text, index):
     """Tell whether the `<` at index has its `>` before anything no type contains; otherwise it compares."""
     depth = 0
-    for position in range(index, len(text)):
-        if text[position] == "<":
-            depth += 1
-        elif text[position] == ">" and text[position - 1] != "-":
-            depth -= 1
+    for match in TYPE_TOKEN.finditer(text, index):
+        if match["not_a_type"]:
+            return False
+        if not match["skipped"]:
+            depth += 1 if match[0] == "<" else -1
             if depth == 0:
                 return True
-        elif NOT_A_TYPE.match(text, position):
-            return False
     return False
 
 
