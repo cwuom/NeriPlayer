@@ -145,7 +145,7 @@ final class QueueEngine {
 
     private func fadeOut(then change: @escaping () -> Void) {
         handover = change
-        ramp.run(player, to: 0, over: fades.skipOut) { [weak self] in self?.finishHandover() }
+        ramp.run(player, to: 0, over: max(1, fades.skipOut)) { [weak self] in self?.finishHandover() }
     }
 
     private func finishHandover() {
@@ -198,7 +198,8 @@ final class QueueEngine {
         guard next != nil else { return }
         let isLoud = isAudible
         promoteNext()
-        guard isLoud, fades.onSkip, fades.skipOut > 0 else { return player.advanceToNextItem() }
+        // 旧的不用淡出时，新的也还要淡入
+        guard isLoud, fades.onSkip, fades.skipOut > 0 || fades.skipIn > 0 else { return player.advanceToNextItem() }
         fadeIn = fades.skipIn
         fadeOut { [weak self] in
             guard let self else { return }

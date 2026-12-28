@@ -80,7 +80,13 @@ final class WordAligner {
     /// 只挪了整体的时候，还可以选择每个字都换成听出来的
     var canRecalibrate: Bool { if case .done(_, _, .shifted) = phase { true } else { phase == .skipped(.hasWords) } }
 
-    func set(isOnCellular: Bool) { self.isOnCellular = isOnCellular }
+    func set(isOnCellular: Bool) {
+        guard isOnCellular != self.isOnCellular else { return }
+        self.isOnCellular = isOnCellular
+        // 听到一半离开了 Wi-Fi：停下来，等播放器自己下完，或者回到 Wi-Fi
+        guard isOnCellular, case .listening = phase, let job, case .stream(let loader) = sound(job.song)?.source, cache.completeFile(key: loader.key) == nil else { return }
+        restart()
+    }
 
     /// 开关变了
     func settingChanged() {
@@ -218,7 +224,7 @@ final class WordAligner {
         do {
             // 进度从别的线程来，隔几个百分点报一次就够
             let steps = ProgressSteps { value in Task { @MainActor in report(.listening(value)) } }
-            heard = try await listener.hear(playing.source, song: song, seconds: playing.seconds, files: files) { steps.update($0) }
+            heard = try await hear(job.song, &playing, files) { steps.update($0) }
         } catch SongListener.Trouble.audio {
             unreadable = song
             throw Skip(reason: .audio)
@@ -228,6 +234,20 @@ final class WordAligner {
         song = playing.source.identity() ?? song
         guard let found = try await core.wordTimings.align(request: job.request, plan: plan, heard: heard, song: song, model: files.revision) else { throw Skip(reason: .mismatch) }
         return (try usable(found), song)
+    }
+
+    /// 地址过期、断网时等播放器那边好了，再拿它现在用的那一份从头听
+    private func hear(
+        _ song: Song, _ playing: inout (source: SongSource, seconds: Double, name: String), _ files: LyricModelFiles, progress: @escaping @Sendable (Double) -> Void
+    ) async throws -> HeardAudio {
+        while true {
+            do { return try await listener.hear(playing.source, song: playing.name, seconds: playing.seconds, files: files, progress: progress) } catch SongListener.Trouble.network {
+                while case .stream(let loader) = playing.source, loader.isOutOfReach {
+                    try await Task.sleep(for: .seconds(2))
+                    playing = try await playingSound(of: song)
+                }
+            }
+        }
     }
 
     private func usable(_ times: WordTimes) throws -> WordTimes {

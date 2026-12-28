@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.kmp.playback.EngineItem
 import moe.ouom.neriplayer.kmp.playback.FailedPlay
 import moe.ouom.neriplayer.kmp.playback.FailureAnswer
 import moe.ouom.neriplayer.kmp.playback.FinishedPlay
+import moe.ouom.neriplayer.kmp.playback.LimitAnswer
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
 import moe.ouom.neriplayer.kmp.playback.LocalAction
 import moe.ouom.neriplayer.kmp.playback.PlaySession
@@ -78,7 +79,8 @@ class PlayerControllerTest {
             sessions += session
         }
         override suspend fun save(name: String, value: String?) { if (value == null) values.remove(name) else values[name] = value }
-        override suspend fun load(name: String): String? = values[name]
+        var isBroken = false
+        override suspend fun load(name: String): String? = if (isBroken) error("disk") else values[name]
         val positions = mutableMapOf<String, Long>()
         override suspend fun rememberPosition(song: Song, positionMs: Long) { positions[song.id] = positionMs }
         override suspend fun rememberedPosition(song: Song): Long = positions[song.id] ?: 0L
@@ -99,6 +101,10 @@ class PlayerControllerTest {
         var failures: Map<String, ErrorKind> = emptyMap()
         var gate: CompletableDeferred<Unit>? = null
         var segments: List<BiliSponsorBlockSegment> = emptyList()
+        /** 这些歌只给试听 */
+        var previews: Set<String> = emptySet()
+        /** 这些歌换成了哔哩哔哩的声音 */
+        var replaced: Set<String> = emptySet()
         val watcher = FakeWatcher()
         val player = PlayerController(
             source = { song: Song, options: PlaybackOptions ->
@@ -106,7 +112,8 @@ class PlayerControllerTest {
                 gate?.await()
                 failures[song.id]?.let { throw NeriException(it, "test") }
                 ResolvedStream(url = "https://example.com/${song.id}", cacheKey = "${song.key}:${options.quality(song.platform)}",
-                    resolvedAtMs = scope.testScheduler.currentTime, videoId = song.id)
+                    resolvedAtMs = scope.testScheduler.currentTime, videoId = song.id, isPreview = song.id in previews,
+                    replacement = Platform.BILIBILI.takeIf { song.id in replaced })
             },
             journal = journal,
             dispatcher = StandardTestDispatcher(scope.testScheduler),
@@ -143,6 +150,8 @@ class PlayerControllerTest {
         var quality: AudioQuality? = null
         override val choosesQuality: Boolean get() = quality != null
         override suspend fun chosen(song: Song, options: PlaybackOptions): PlaybackOptions = quality?.let { options.copy(netease = it) } ?: options
+        override var asksWhenLimited = false
+        override suspend fun limited(song: Song, stream: ResolvedStream?): LimitAnswer? = LimitAnswer.SKIP.takeIf { asksWhenLimited }
         val failed = mutableListOf<FailedPlay>()
         var onFailed: ((Int) -> FailureAnswer?)? = null
         override fun onFailure(scope: CoroutineScope, failure: FailedPlay, failuresInRow: Int, decide: (FailureAnswer) -> Unit): Boolean {
@@ -1024,5 +1033,195 @@ class PlayerControllerTest {
         // 两倍速时十秒的内容只花了五秒
         assertEquals("1" to 10_000L, rig.journal.heard.last())
         assertEquals(2, rig.journal.heard.size)
+    }
+
+    /** 按下暂停以后声音还要淡出一会儿，这时放到了头 */
+    @Test
+    fun aSongThatEndsWhileFadingOutStaysPaused() = rig { rig ->
+        for (mode in RepeatMode.entries) {
+            rig.player.setRepeat(mode)
+            playing(rig)
+            val loads = rig.engine.loaded.size
+            rig.player.pause()
+            rig.player.onEnded(rig.engine.last.token)
+            runCurrent()
+            assertEquals(PlaybackStatus.PAUSED, rig.state.status, "$mode")
+            assertEquals(if (mode == RepeatMode.ONE) "1" else "2", rig.state.song?.id)
+            // 单曲循环就在原地回到开头，不用重新加载
+            assertEquals(if (mode == RepeatMode.ONE) loads else loads + 1, rig.engine.loaded.size)
+            if (mode != RepeatMode.ONE) assertFalse(rig.engine.loaded.last().third)
+            rig.player.resume()
+            assertEquals(PlaybackStatus.PLAYING, rig.state.status)
+        }
+        // 下一首已经接好时，引擎会自己接上去
+        rig.player.setRepeat(RepeatMode.OFF)
+        playing(rig)
+        advanceTimeBy(5_000)
+        rig.player.pause()
+        rig.player.onAdvanced(assertNotNull(rig.engine.queued).token)
+        assertEquals("2", rig.state.song?.id)
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
+    }
+
+    @Test
+    fun draggingIntoAnOutroWhilePausedWaitsForPlay() = rig { rig ->
+        rig.segments = listOf(BiliSponsorBlockSegment("b", "outro", 180_000, 200_000))
+        rig.player.changeOptions(PlaybackOptions(skipsSegments = true), reloadCurrent = false)
+        rig.player.play(listOf(song("BV1", platform = Platform.BILIBILI), song("2")), 0, shuffle = false)
+        runCurrent()
+        val token = rig.engine.last.token
+        rig.player.onPlaybackChanged(token, playing = true, buffering = false)
+        rig.player.onProgress(token, 1_000, 200_000)
+        rig.player.pause()
+        rig.player.seekTo(185_000)
+        rig.player.onProgress(token, 185_000, 200_000)
+        runCurrent()
+        assertEquals("BV1", rig.state.song?.id)
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
+        rig.player.resume()
+        rig.player.onProgress(token, 186_000, 200_000)
+        runCurrent()
+        assertEquals("2", rig.state.song?.id)
+    }
+
+    @Test
+    fun tappingTheRestoredSongKeepsItsPosition() = runTest {
+        val first = Rig(this)
+        playing(first, count = 3, index = 1)
+        first.player.onProgress(first.engine.last.token, 80_000, 200_000)
+        first.player.persistNow()
+        advanceTimeBy(1_000)
+        first.player.close()
+
+        val second = Rig(this, first.journal)
+        second.player.restoreSession()
+        second.player.jumpTo(1)
+        runCurrent()
+        assertEquals(80_000, second.engine.loaded.single().second)
+        assertTrue(second.engine.loaded.single().third)
+        second.player.close()
+    }
+
+    @Test
+    fun aQueueThatCannotBeReadIsNotTakenForAnEmptyOne() = runTest {
+        val first = Rig(this)
+        playing(first)
+        advanceTimeBy(1_000)
+        first.player.close()
+
+        first.journal.isBroken = true
+        val second = Rig(this, first.journal)
+        second.player.restoreSession()
+        assertNull(second.state.song)
+        assertTrue(second.player.hasUnreadSession)
+        first.journal.isBroken = false
+        second.player.restoreSession()
+        assertEquals("1", second.state.song?.id)
+        assertFalse(second.player.hasUnreadSession)
+        second.player.close()
+
+        val fresh = Rig(this)
+        fresh.player.restoreSession()
+        assertFalse(fresh.player.hasUnreadSession)
+        fresh.player.close()
+    }
+
+    @Test
+    fun queueEndTimerStopsWhenTheLastSongCannotPlay() = rig { rig ->
+        rig.failures = mapOf("2" to ErrorKind.UNAVAILABLE)
+        rig.player.setRepeat(RepeatMode.ALL)
+        playing(rig, count = 2)
+        rig.player.sleepAtQueueEnd()
+        rig.player.onEnded(rig.engine.last.token)
+        runCurrent()
+        assertEquals("2", rig.state.song?.id)
+        assertEquals(PlaybackStatus.FAILED, rig.state.status)
+        assertFalse(rig.state.sleepAtQueueEnd)
+        assertEquals(1, rig.engine.loaded.size)
+    }
+
+    @Test
+    fun queueEndTimerStopsWhenTheLastSongIsRefused() = rig { rig ->
+        rig.guard("2")
+        rig.player.setRepeat(RepeatMode.ALL)
+        playing(rig, count = 2)
+        rig.player.sleepAtQueueEnd()
+        rig.player.onEnded(rig.engine.last.token)
+        runCurrent()
+        assertEquals("2", rig.state.song?.id)
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
+        assertEquals(1, rig.engine.loaded.size)
+    }
+
+    @Test
+    fun movingTheSongToTheEndTakesBackThePreparedOne() = rig { rig ->
+        playing(rig, count = 2)
+        rig.player.setRepeat(RepeatMode.ALL)
+        rig.player.sleepAtQueueEnd()
+        advanceTimeBy(5_000)
+        assertEquals("2", rig.engine.queued?.song?.id)
+        rig.player.moveItem(0, 1)
+        assertNull(rig.engine.queued)
+        advanceTimeBy(5_000)
+        assertNull(rig.engine.queued)
+        rig.player.moveItem(1, 0)
+        advanceTimeBy(5_000)
+        assertEquals("2", rig.engine.queued?.song?.id)
+    }
+
+    @Test
+    fun aStationStopsWhenTheCountdownEnds() = rig { rig ->
+        val station = song("radio:home/1", platform = Platform.SUBSONIC)
+        assertTrue(station.isStation)
+        rig.player.play(listOf(station), 0, shuffle = false)
+        runCurrent()
+        rig.player.onPlaybackChanged(rig.engine.last.token, playing = true, buffering = false)
+        rig.player.sleepAfter(1, finishesSong = true)
+        advanceTimeBy(61_000)
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
+        assertFalse(rig.state.sleepAtTrackEnd)
+    }
+
+    @Test
+    fun aReplacedSongFollowsTheQualityOfWhereItsSoundComesFrom() = rig { rig ->
+        rig.replaced = setOf("1")
+        playing(rig)
+        rig.engine.position = 42_000
+        rig.player.changeOptions(PlaybackOptions(bilibili = AudioQuality.LOSSLESS), reloadCurrent = true)
+        runCurrent()
+        assertEquals(2, rig.engine.loaded.size)
+        assertEquals(42_000, rig.engine.loaded.last().second)
+        rig.player.qualityChanged(Platform.NETEASE)
+        runCurrent()
+        assertEquals(2, rig.engine.loaded.size)
+    }
+
+    @Test
+    fun aPreviewIsNotPreparedWhenAModWantsToDecide() = rig { rig ->
+        rig.previews = setOf("2")
+        val gate = rig.guard().apply { asks = false }
+        playing(rig)
+        advanceTimeBy(5_000)
+        assertEquals("2", rig.engine.queued?.song?.id)
+        gate.asksWhenLimited = true
+        rig.player.onGateChanged()
+        advanceTimeBy(5_000)
+        assertNull(rig.engine.queued)
+        rig.player.onEnded(rig.engine.last.token)
+        runCurrent()
+        assertEquals("3", rig.state.song?.id)
+    }
+
+    @Test
+    fun undoingAClearedQueueBringsBackTheOrderBehindShuffle() = rig { rig ->
+        playing(rig, count = 5, index = 2)
+        rig.player.toggleShuffle()
+        val before = rig.state.queue
+        rig.player.clearUpcoming()
+        assertEquals(1, rig.state.queue.songs.size)
+        rig.player.putBack(before)
+        assertEquals(before, rig.state.queue)
+        rig.player.toggleShuffle()
+        assertEquals(listOf("1", "2", "3", "4", "5"), rig.state.queue.songs.map { it.id })
     }
 }

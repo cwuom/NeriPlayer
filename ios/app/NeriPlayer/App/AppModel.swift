@@ -233,9 +233,13 @@ final class AppModel {
     /// `shown` 是按下时上面显示的歌，正好换了歌的话不能收藏错
     func run(_ command: PlaybackCommand, song shown: String? = nil) async {
         await start()
+        // 上次的列表当时没读出来，先再读一次，免得把它换成别的歌
+        if core.player.hasUnreadSession { try? await core.player.restoreSession() }
+        // 直接问核心，界面上的状态要晚一点才跟上
+        let hasSong = core.player.current.song != nil
         switch command {
-        case .toggle: if player.hasSong { player.togglePlay() } else { await shuffleFavorites() }
-        case .play: if !player.hasSong { await shuffleFavorites() } else if !player.isPlaying { player.togglePlay() }
+        case .toggle: if hasSong { player.togglePlay() } else { await shuffleFavorites() }
+        case .play: if !hasSong { await shuffleFavorites() } else if !player.isPlaying { player.togglePlay() }
         case .pause: if player.isPlaying { player.togglePlay() }
         case .next: player.next()
         case .previous: player.previous()

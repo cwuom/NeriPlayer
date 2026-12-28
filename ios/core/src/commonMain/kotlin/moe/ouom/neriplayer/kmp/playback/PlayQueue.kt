@@ -244,6 +244,16 @@ data class PlayQueue(
         return copy(songs = kept, naturalOrder = naturalOrder.filter { it in keys }, recommended = recommended.intersect(keys))
     }
 
+    /** 撤销 [dropUpcoming]：去掉的接回后面，打乱之前排在哪、哪些是推荐的也还回来 */
+    fun putBack(before: PlayQueue): PlayQueue {
+        val whole = append(before.songs.drop(before.index + 1))
+        val keys = whole.songs.mapTo(HashSet()) { it.key }
+        return whole.copy(
+            naturalOrder = if (shuffled && before.shuffled) before.naturalOrder.filter { it in keys } else whole.naturalOrder,
+            recommended = if (heartbeat) whole.recommended + before.recommended.filter { it in keys } else whole.recommended
+        )
+    }
+
     fun keepOnlyCurrent(): PlayQueue {
         val playing = current ?: return copy(songs = emptyList(), index = -1, naturalOrder = emptyList(), recommended = emptySet())
         return copy(

@@ -63,4 +63,27 @@ struct StreamLoaderTests {
         #expect(sent >= body.count && sent < body.count + 4 << 20, "sent \(sent) of \(body.count)")
         #expect(try Data(contentsOf: try #require(cache.completeFile(key: "song"))) == body)
     }
+
+    /// 要的是中间，来的却是开头那一段。存下来的话，这首歌以后一直是坏的
+    @Test func aPartFromTheWrongPlaceIsNotKept() async throws {
+        let body = try song(), server = try await RangeServer(body), (loader, _) = loader(server)
+        _ = try await loader.open()
+        server.manner.withLock { $0 = .alwaysFirst }
+        let place = Int64(body.count / 2)
+        for _ in 0..<20 where loader.read(at: place, count: 1_000, asks: true) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(loader.read(at: place, count: 1_000, asks: false) == nil)
+        server.manner.withLock { $0 = .ranges }
+        for _ in 0..<100 where loader.read(at: place, count: 1_000, asks: true) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(loader.read(at: place, count: 1_000, asks: false) == body[Int(place)..<Int(place) + 1_000])
+    }
+
+    /// 地址过期以后不能一直等下去，也不能一直催
+    @Test func listeningGivesUpOnADeadAddress() async throws {
+        let body = try song(), server = try await RangeServer(body), (loader, _) = loader(server)
+        _ = try await loader.open()
+        server.manner.withLock { $0 = .refuses }
+        await #expect(throws: SongDecoder.Trouble.unreachable) { try await listen(loader) }
+        #expect(loader.isOutOfReach)
+        #expect(server.requests.withLock { $0.count } <= 8)
+    }
 }

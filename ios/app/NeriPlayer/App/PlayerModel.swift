@@ -66,6 +66,8 @@ final class PlayerModel {
     @ObservationIgnored private var skippedSegments: Int32 = 0
     /// 换歌、改了歌名、开始出声、时长确定时调用
     @ObservationIgnored var trackObservers: [() -> Void] = []
+    /// 停着的时候拖了进度
+    @ObservationIgnored var onPausedJump: (() -> Void)?
     /// 锁屏上代替歌名显示的歌词
     @ObservationIgnored var lyric: String? { didSet { nowPlaying.update(controller.current, artwork: artwork, lyric: lyric) } }
 
@@ -122,6 +124,7 @@ final class PlayerModel {
 
     /// 立刻放这一首，原来的队列留着
     func playNow(_ song: Song) {
+        choices += 1
         toldFailure = nil
         if let reason = song.blockedReason { return onRefused?(reason) ?? () }
         controller.playNow(song: song)
@@ -176,6 +179,7 @@ final class PlayerModel {
         set(\.awaitsHost, state.awaitsRoomStream)
         set(\.durationMs, state.durationMs)
         set(\.rate, state.rate)
+        let hasJumped = seeks != state.seeks
         set(\.seeks, state.seeks)
         set(\.isPreview, state.stream?.isPreview ?? false)
         set(\.quality, state.stream?.quality)
@@ -187,6 +191,7 @@ final class PlayerModel {
         set(\.replacement, state.stream?.replacement)
         nowPlaying.update(state, artwork: artwork, lyric: lyric)
         if before != (song?.key, song?.title, song?.artist, isAdvancing, durationMs) { trackObservers.forEach { $0() } }
+        if hasJumped, !isAdvancing { onPausedJump?() }
         onStateChanged?()
         if state.status == .playing { toldFailure = nil }
         if let failure = state.error, let current, toldFailure != current.key {
