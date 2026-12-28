@@ -111,6 +111,7 @@ struct SongRow: View {
                         .foregroundStyle(isCurrent || isRanked && number <= 3 ? AnyShapeStyle(.tint) : isRanked ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
+                        .dynamicTypeSize(...rankSize(number))
                 }
             }
             .frame(width: showsCover ? 24 : 30)

@@ -51,7 +51,7 @@ struct DislikesPage: View {
         let words = query.trimmingCharacters(in: .whitespaces)
         let list = app.dislikes.filter { item in
             (kind == .all || item.isArtist == (kind == .artists)) &&
-                (words.isEmpty || item.title.localizedStandardContains(words) || item.subtitle.localizedStandardContains(words))
+                (words.isEmpty || item.displayTitle.localizedStandardContains(words) || item.subtitle.localizedStandardContains(words))
         }
         return switch order {
         case .recent: list

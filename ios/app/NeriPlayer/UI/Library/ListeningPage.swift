@@ -196,6 +196,7 @@ struct ListeningPage: View {
                             .foregroundStyle(index < 3 ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
+                            .dynamicTypeSize(...rankSize(index + 1))
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 5) {
                             SongRow(song: item.song, detail: "\(measure(item)) · \(item.song.artist)") { app.player.play(list, at: index) }

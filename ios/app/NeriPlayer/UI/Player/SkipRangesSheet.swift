@@ -85,17 +85,28 @@ private struct TimeRow: View {
     @Binding var value: Int64
     let limit: Int64
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 2) {
+        // 字很大时和时间挤在一行里看不清，按钮另起一行
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(spacing: 2))
+        row {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(.footnote).foregroundStyle(.secondary)
                 Text(verbatim: clock(value)).font(.title3.weight(.semibold).monospacedDigit()).contentTransition(.numericText(value: Double(value)))
             }
-            Spacer()
+            if !typeSize.isAccessibilitySize { Spacer() }
+            HStack(spacing: 2) { buttons }
+        }
+        .buttonStyle(.borderless)
+        .animation(Motion.snappy, value: value)
+    }
+
+    private var buttons: some View {
+        Group {
             ForEach([-5, -1, 1, 5], id: \.self) { step in
                 Button { set(value + Int64(step) * 1000) } label: {
-                    Text(step, format: .number.sign(strategy: .always())).font(.footnote.weight(.medium).monospacedDigit()).frame(width: 34, height: 32).background(.fill.tertiary, in: .capsule).padding(.horizontal, 4).frame(height: 44).contentShape(.rect)
+                    Text(step, format: .number.sign(strategy: .always())).font(.footnote.weight(.medium).monospacedDigit()).lineLimit(1).fixedSize().frame(minWidth: 34, minHeight: 32).background(.fill.tertiary, in: .capsule).padding(.horizontal, 4).frame(minHeight: 44).contentShape(.rect)
                 }
                 .accessibilityLabel(step < 0 ? Text("往前 \(-step) 秒") : Text("往后 \(step) 秒"))
             }
@@ -104,8 +115,6 @@ private struct TimeRow: View {
             }
             .accessibilityLabel("用现在放到的位置")
         }
-        .buttonStyle(.borderless)
-        .animation(Motion.snappy, value: value)
     }
 
     private func set(_ time: Int64) { value = min(max(0, time), max(0, limit)) }

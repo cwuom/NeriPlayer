@@ -139,6 +139,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// 页面自己有多宽。竖着拿 iPad 又开着侧栏时，剩下的地方和手机差不多
     @State private var width: CGFloat?
     private var isWide: Bool { width.map { $0 >= 600 } ?? (sizeClass == .regular) }
@@ -415,9 +416,40 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     private var playButtons: some View {
-        HStack(spacing: 10) {
-            CircleButton("随机播放", symbol: "shuffle") { app.player.shuffle(songs, playlist: playlist, from: source) }
-            PillButton(more == nil ? "全部播放" : "播放", symbol: "play.fill", isProminent: true) { app.player.play(songs, playlist: playlist, from: source) }.frame(maxWidth: .infinity)
+        Group {
+            if typeSize.isAccessibilitySize {
+                // 字很大时播放单独一行，和四个圆按钮挤在一起看不全
+                VStack(spacing: 12) {
+                    playAll
+                    HStack(spacing: 10) {
+                        shuffleAll
+                        tools
+                        Spacer(minLength: 0)
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    shuffleAll
+                    playAll
+                    tools
+                }
+            }
+        }
+        // 菜单和圆按钮挤在一行里，不指定样式时点一下会触发整行
+        .buttonStyle(.borderless)
+        .disabled(songs.isEmpty || isSelecting)
+        .padding(.top, 2)
+    }
+
+    private var shuffleAll: some View { CircleButton("随机播放", symbol: "shuffle") { app.player.shuffle(songs, playlist: playlist, from: source) } }
+
+    private var playAll: some View {
+        PillButton(more == nil ? "全部播放" : "播放", symbol: "play.fill", isProminent: true) { app.player.play(songs, playlist: playlist, from: source) }.frame(maxWidth: .infinity)
+    }
+
+    /// 排序、多选和更多
+    private var tools: some View {
+        Group {
             if let sorting {
                 Button(action: sorting.open) { CircleGlyph(symbol: "arrow.up.arrow.down", isOn: sorting.label != nil) }
                     .buttonStyle(.pressable)
@@ -445,10 +477,6 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             } label: { CircleGlyph(symbol: "ellipsis") }
                 .accessibilityLabel("更多操作")
         }
-        // 菜单和圆按钮挤在一行里，不指定样式时点一下会触发整行
-        .buttonStyle(.borderless)
-        .disabled(songs.isEmpty || isSelecting)
-        .padding(.top, 2)
     }
 
     // MARK: 列表
@@ -784,13 +812,14 @@ private struct BatchFace: View {
     private let title: LocalizedStringKey
     private let symbol: String
     private let role: ButtonRole?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ title: LocalizedStringKey, symbol: String, role: ButtonRole? = nil) { (self.title, self.symbol, self.role) = (title, symbol, role) }
 
     var body: some View {
         VStack(spacing: 5) {
             Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(height: 22)
-            Text(title).font(.caption2).lineLimit(1)
+            Text(title).font(.caption2).lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.6).multilineTextAlignment(.center)
         }
         .foregroundStyle(role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
         .frame(maxWidth: .infinity)

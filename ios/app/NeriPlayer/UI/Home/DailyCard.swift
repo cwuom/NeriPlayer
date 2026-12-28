@@ -6,13 +6,14 @@ struct DailyCard: View {
     let state: Loadable<Shelf>
     let retry: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let songs = state.value?.songs ?? []
         FeatureCard(covers: distinctCovers(songs), isWaiting: state.isLoading, hint: detail(songs)) {
             HStack(spacing: 11) {
                 DateLeaf()
-                Text(ShelfId.dailySongs.title).font(.title3.weight(.bold)).lineLimit(1).minimumScaleFactor(0.75)
+                Text(ShelfId.dailySongs.title).font(.title3.weight(.bold)).lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.75)
             }
         } link: { label in
             NavigationLink(value: Route.shelf(.dailySongs)) { label }

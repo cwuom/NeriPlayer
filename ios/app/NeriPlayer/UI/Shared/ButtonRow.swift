@@ -24,6 +24,9 @@ private struct SnugLabelStyle: LabelStyle {
     }
 }
 
+/// 序号那一栏就这么宽。字很大时，位数越多越不能跟着放大，不然只剩省略号
+func rankSize(_ number: Int) -> DynamicTypeSize { number >= 1_000 ? .xLarge : number >= 100 ? .xxLarge : number >= 10 ? .accessibility1 : .accessibility5 }
+
 extension View {
     /// 按钮里的字不换行。和文字并排时先给按钮留够地方，换行的是旁边的文字
     func oneLine() -> some View { lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1) }
