@@ -66,6 +66,21 @@ class SongEditsTest {
         assertEquals(song("1").title, tablet.shown("跑步", "1").title)
     }
 
+    /** 编辑页开着的时候同步来了新歌词，只改名字不能把旧歌词又写回去 */
+    @Test
+    fun savingTheNameKeepsLyricsThatArrivedMeanwhile() = runTest {
+        val phone = Device("手机", clock).withPlaylist()
+        val edits = SongEditStore(phone.context)
+        val shown = phone.shown("跑步", "1")
+        edits.save(shown, SongEdit(lyric = "[00:01.00]刚同步来的", lyricOffsetMs = 200))
+        val sent = suspend { phone.sync.snapshot().use { data -> data.data.playlists.single { it.name == "跑步" }.songs.single { it.id == 1L }.lyricSyncRevision } }
+        val revision = sent()
+        assertEquals("新名字", edits.saveInfo(shown, "新名字", null, null).title)
+        assertEquals(SongEdit(title = "新名字", lyric = "[00:01.00]刚同步来的", lyricOffsetMs = 200), edits.edit(shown.key))
+        assertEquals(revision, sent())
+        assertEquals(shown.title, edits.saveInfo(shown, null, null, null).title)
+    }
+
     /** 不在歌单里、只在历史里的歌，别的设备后来换的歌词也要换过来，本机改的歌名和封面不动 */
     @Test
     fun newerLyricsReachSongsThatAreOnlyInTheHistory() = runTest {

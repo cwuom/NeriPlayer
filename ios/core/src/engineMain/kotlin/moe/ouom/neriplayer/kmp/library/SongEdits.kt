@@ -188,6 +188,11 @@ internal class SongEditStore(private val context: LibraryContext) {
         return ShownLabels.edited(shown, stored.applyTo(song))
     }
 
+    /** 只改歌名、歌手和封面。歌词照写的那一刻存着的来，编辑页开着的时候可能刚从别的设备同步来新的 */
+    suspend fun saveInfo(shown: Song, title: String?, artist: String?, coverUrl: String?): Song = saveAll(listOf(shown)) { _, before ->
+        ShownLabels.untouched(shown, (before?.edit ?: SongEdit()).copy(title = title, artist = artist, coverUrl = coverUrl))
+    }.single()
+
     /** 一批歌一起写，全部写完界面才刷新一次。[change] 拿到的是写的那一刻存着的改动，没改过时为空 */
     suspend fun saveAll(songs: List<Song>, change: (Song, StoredEdit?) -> SongEdit): List<Song> {
         val saved = LinkedHashMap<String, StoredEdit>()

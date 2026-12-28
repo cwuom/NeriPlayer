@@ -178,4 +178,17 @@ class SongLyricsTest {
         assertEquals(listOf(null, "seiri sareru"), lyrics.load(song("1"), null).lines.map { it.romanized })
         assertEquals("seiri sareru", lyrics.texts(song("1"), null).romanization)
     }
+
+    /** 只从别的设备同步来了音译，平台原来的翻译不能跟着没了 */
+    @Test
+    fun aSyncedRomajiKeepsThePlatformsTranslation() = runTest {
+        edits.save(song("1"), SongEdit(romanization = "[00:01.00]atama no naka"))
+        val loaded = lyrics.load(song("1"), null)
+        assertEquals("脑海里" to "atama no naka", loaded.lines[0].translation to loaded.lines[0].romanized)
+        assertEquals("[00:01.00]脑海里", lyrics.texts(song("1"), null).translation)
+        // 自己清空的翻译还是空的
+        edits.save(song("1"), SongEdit(translation = ""))
+        val cleared = lyrics.load(song("1"), null)
+        assertEquals(null to "a ta ma", cleared.lines[0].translation to cleared.lines[0].romanized)
+    }
 }

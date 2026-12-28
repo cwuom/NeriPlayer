@@ -9,7 +9,6 @@ struct EditSongSheet: View {
     @Environment(\.dismiss) private var dismiss
     @ScaledMetric(relativeTo: .body) private var labelWidth = 62.0
     @State private var original: Song?
-    @State private var edit: SongEdit?
     @State private var title = ""
     @State private var artist = ""
     @State private var cover: String?
@@ -151,7 +150,6 @@ struct EditSongSheet: View {
             original = try await app.core.details.original(song: song)
             failure = nil
         } catch { failure = error.kind.text }
-        edit = try? await app.core.details.edit(song: song)
         hasFile = await writer.target(of: song) != nil
     }
 
@@ -164,23 +162,19 @@ struct EditSongSheet: View {
 
     private func save(toFile: Bool) {
         guard let original, !isSaving else { return }
-        let change = SongEdit(
-            title: title.trimmed == original.title ? nil : title.trimmed,
-            artist: artist.trimmed == original.artist ? nil : artist.trimmed,
-            coverUrl: cover == original.coverUrl ? nil : cover,
-            lyric: edit?.lyric, translation: edit?.translation, romanization: edit?.romanization,
-            lyricOffsetMs: edit?.lyricOffsetMs ?? 0, lyricSource: edit?.lyricSource, lyricSongId: edit?.lyricSongId
-        )
+        let name = title.trimmed, singer = artist.trimmed, picture = cover
         let newCover = cover == song.coverUrl ? nil : cover
         isSaving = true
         app.perform {
             defer { isSaving = false }
-            _ = try await app.core.details.save(song: song, edit: change)
+            _ = try await app.core.details.save(
+                song: song, title: name == original.title ? nil : name, artist: singer == original.artist ? nil : singer, coverUrl: picture == original.coverUrl ? nil : picture
+            )
             guard toFile else {
                 app.show("已保存")
                 return dismiss()
             }
-            let isWritten = (try? await writer.write(title: title.trimmed, artist: artist.trimmed, cover: newCover, of: song)) ?? false
+            let isWritten = (try? await writer.write(title: name, artist: singer, cover: newCover, of: song)) ?? false
             if isWritten { app.show("已保存，也写进了文件") } else { app.show("已保存。这个文件写不进去，只在应用里改了") }
             dismiss()
         }

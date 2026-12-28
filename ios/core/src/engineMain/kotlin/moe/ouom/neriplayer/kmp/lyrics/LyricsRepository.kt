@@ -69,9 +69,9 @@ internal class LyricsRepository(
 
     private suspend fun load(song: Song, embedded: LyricTexts?, edit: SongEdit?): Lyrics {
         val lyrics = edited(song, edit) ?: original(song, embedded).let { found ->
-            // 只补了译文或音译的，原文仍用平台的
+            // 只补了译文或音译的，别的仍用平台的
             if (edit == null || (edit.translation == null && edit.romanization == null) || found.lines.isEmpty()) found
-            else LyricsAssembler.fromText(textOf(found) { it.text }, song.durationMs, edit.translation, edit.romanization).copy(source = found.source)
+            else textsOf(found, edit).let { LyricsAssembler.fromText(it.lyric, song.durationMs, it.translation, it.romanization).copy(source = found.source) }
         }
         return lyrics.copy(offsetMs = edit?.lyricOffsetMs ?: 0)
     }
