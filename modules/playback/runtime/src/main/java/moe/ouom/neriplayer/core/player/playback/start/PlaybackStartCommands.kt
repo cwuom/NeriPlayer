@@ -65,6 +65,7 @@ internal class PlaybackStartCommands(
         onStarting: () -> Unit = {},
         onStarted: () -> Unit = {}
     ): Boolean {
+        eventChannels.noteControl(commandSource)
         lifecycle.ensureInitialized()
         if (!playerReadyForCommand()) return false
         if (songs.isEmpty()) {

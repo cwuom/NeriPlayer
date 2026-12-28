@@ -116,6 +116,7 @@ internal class ServiceWidgetLabels(
 
 internal class ServiceWidgetInputs(
     val song: SongItem?,
+    val playbackSpeed: Float,
     val playerSongPresent: Boolean,
     val playerPositionMs: Long,
     val roomPositionMs: Long,
@@ -139,6 +140,7 @@ internal fun servicePlaybackWidgetState(input: ServiceWidgetInputs): PlaybackWid
         subtitle = serviceWidgetSubtitle(song, input.labels),
         status = serviceWidgetStatus(input, playing, fallback),
         positionMs = serviceWidgetPosition(input, fallback),
+        playbackSpeed = input.playbackSpeed,
         durationMs = serviceWidgetDuration(song),
         hasSong = hasServiceWidgetSong(song),
         isPlaying = playing,

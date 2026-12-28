@@ -1072,16 +1072,10 @@ bool allocateTransfers(UsbExclusiveHandle* handle) {
                     0
                 );
                 auto& buffer = handle->transfer.transferBuffers.back();
-                handle->transfer.transferUserData.push_back(
-                    TransferUserData {
-                        handle,
-                        index,
-                        0,
-                        0,
-                        generation,
-                        false
-                    }
-                );
+                TransferUserData& userData = handle->transfer.transferUserData.emplace_back();
+                userData.handle = handle;
+                userData.slot = index;
+                userData.generation = generation;
                 handle->transfer.transferStatuses.push_back(-1);
                 handle->transfer.transferSubmitted.push_back(0);
 

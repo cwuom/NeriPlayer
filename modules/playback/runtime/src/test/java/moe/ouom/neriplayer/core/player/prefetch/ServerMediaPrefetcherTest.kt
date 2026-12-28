@@ -42,7 +42,7 @@ class ServerMediaPrefetcherTest {
     private val cachePort = FakePrefetchCachePort()
     private val port = FakeServerMediaPrefetchPort()
     private val demand = PlaybackDemandTracker()
-    private val prefetcher = ServerMediaPrefetcher(port, cachePort, demand)
+    private var prefetcher = ServerMediaPrefetcher(port, cachePort, demand)
     private val account = FakeSubsonicAccount(REF)
     private val network = FakeNetworkContext()
     private val player = readyServerPlayer()
@@ -120,6 +120,52 @@ class ServerMediaPrefetcherTest {
         port.playlist = listOf(SONG)
         port.index = 0
         assertFalse("a single track is not its own next track", prefetcher.canStartServerPrefetch(REF.cacheKey))
+    }
+
+    @Test
+    fun `metered retries and paused playback skip disk until wifi and playback are ready`() = runServerTest {
+        readyForPrefetch()
+        var probes = 0
+        cachePort.onWriteCheck = { probes++ }
+        `when`(network.connectivity.isActiveNetworkMetered).thenReturn(true)
+        runTask()
+        assertEquals(120, port.playerChecks)
+        assertEquals(0, probes)
+        assertEquals(0, account.playbackRequests)
+
+        `when`(network.connectivity.isActiveNetworkMetered).thenReturn(false)
+        `when`(player.isPlaying).thenReturn(false)
+        assertFalse(prefetcher.canStartServerPrefetch(REF.cacheKey))
+        assertEquals(0, probes)
+        `when`(player.isPlaying).thenReturn(true)
+        runTask()
+        assertEquals(1, probes)
+        assertEquals(1, account.playbackRequests)
+    }
+
+    @Test
+    fun `the disk probe runs off the player thread`() = runServerTest {
+        readyForPrefetch()
+        val playerThread = Thread.currentThread()
+        var probeThread: Thread? = null
+        cachePort.onWriteCheck = { probeThread = Thread.currentThread() }
+        val realIo = ServerMediaPrefetcher(port, cachePort, demand)
+        assertTrue(realIo.canStartServerPrefetch(REF.cacheKey))
+        assertTrue(requireNotNull(probeThread) !== playerThread)
+    }
+
+    @Test
+    fun `a network that turns metered during the disk check blocks the prefetch`() = runServerTest {
+        readyForPrefetch()
+        account.playback = { SUCCESS }
+        val task = requireNotNull(prefetcher.prepare(SONG))
+        cachePort.onWriteCheck = { `when`(network.connectivity.isActiveNetworkMetered).thenReturn(true) }
+
+        assertFalse(prefetcher.canStartServerPrefetch(REF.cacheKey))
+        `when`(network.connectivity.isActiveNetworkMetered).thenReturn(false)
+        task.run()
+
+        assertEquals("the song was not looked up on the server", 0, account.playbackRequests)
     }
 
     @Test
@@ -314,6 +360,7 @@ class ServerMediaPrefetcherTest {
 
     private fun runServerTest(block: suspend TestScope.() -> Unit) = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        prefetcher = ServerMediaPrefetcher(port, cachePort, demand, StandardTestDispatcher(testScheduler))
         try {
             block()
         } finally {
