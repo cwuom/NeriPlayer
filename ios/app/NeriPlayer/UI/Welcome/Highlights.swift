@@ -119,13 +119,15 @@ private struct MoodDemo: View {
     @State private var began = Date.now
     @State private var width: CGFloat = 1
     @State private var jumps = 0
-    private static let seconds = 16.0, still = 0.5
+    /// 不自己走的时候停在哪里
+    @State private var still = 0.5
+    private static let seconds = 16.0
 
     var body: some View {
         HStack(spacing: 14) {
             SampleCover.night.view(side: 60)
             Ticking(every: 1.0 / 30, isRunning: isRunning) { date in
-                let part = isRunning ? fraction(date) : Self.still
+                let part = isRunning ? fraction(date) : still
                 VStack(spacing: 6) {
                     SampleTrack(fraction: part, isPlaying: isRunning)
                         .frame(height: 24)
@@ -148,8 +150,8 @@ private struct MoodDemo: View {
     private func fraction(_ date: Date) -> Double { max(0, date.timeIntervalSince(began)).truncatingRemainder(dividingBy: Self.seconds) / Self.seconds }
 
     private func jump(to tapped: Double) {
-        guard isRunning else { return }
-        began = .now.addingTimeInterval(-ChorusSwell.sample.target(of: tapped, playing: fraction(.now)) * Self.seconds)
+        let target = ChorusSwell.sample.target(of: tapped, playing: isRunning ? fraction(.now) : still)
+        if isRunning { began = .now.addingTimeInterval(-target * Self.seconds) } else { still = target }
         jumps += 1
     }
 }

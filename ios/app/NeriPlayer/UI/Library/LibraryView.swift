@@ -134,6 +134,8 @@ private struct SourceBar: View {
             // 折叠屏合上时时间在右侧，标签不能滑到它底下
             .clipped()
             .onChange(of: selection) { _, item in withAnimation(Motion.gentle) { reader.scrollTo(item, anchor: .center) } }
+            // 分屏变窄后，选中的那个可能落到外面
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in reader.scrollTo(selection, anchor: .center) }
         }
         .padding(.top, 4)
         .padding(.bottom, 8)
@@ -636,11 +638,14 @@ private struct ManageCollectionsSheet: View {
                         withAnimation(Motion.gentle) { items.removeAll { selection.contains($0.key) } }
                         selection = []
                         app.show("已取消收藏 \(gone.count) 个", symbol: "star.slash", action: .init(title: "撤销") {
-                            withAnimation(Motion.gentle) { items = before }
-                            let keys = (before + others).map(\.key)
+                            // 取消之后又拖过顺序的话，照现在的来，只把拿掉的放回去
+                            let names = (before + others).map(\.key), back = Set(gone.map(\.key))
+                            let refs = Dictionary(before.map { ($0.key, $0) }) { first, _ in first }
+                            withAnimation(Motion.gentle) { items = items.map(\.key).restoring(back, from: names).compactMap { refs[$0] } }
                             app.perform {
+                                let now = try await app.core.savedCollections().map(\.key)
                                 for item in gone { try await app.core.setCollectionSaved(ref: item, saved: true) }
-                                try await app.core.reorderCollections(keys: keys)
+                                try await app.core.reorderCollections(keys: now.restoring(back, from: names))
                             }
                         })
                         if items.isEmpty { dismiss() }
@@ -651,6 +656,18 @@ private struct ManageCollectionsSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+}
+
+extension Array where Element: Hashable {
+    /// 把拿走的几项放回原来挨着的那一项后面，剩下的照现在的先后
+    func restoring(_ gone: Set<Element>, from before: [Element]) -> [Element] {
+        var result = filter { !gone.contains($0) }
+        for (index, item) in before.enumerated() where gone.contains(item) {
+            let place = before[..<index].last { result.contains($0) }.flatMap(result.firstIndex) ?? -1
+            result.insert(item, at: place + 1)
+        }
+        return result
     }
 }
 

@@ -38,6 +38,7 @@ struct ServerPage: View {
     @AppStorage("server.albums.order") private var orderName = ServerAlbumOrder.newest.name
     @AppStorage("server.liked") private var liked = Liked.songs
     @State private var shuffles = 0
+    @State private var refreshes = 0
     @State private var isNaming = false
     @Namespace private var zoom
 
@@ -47,9 +48,10 @@ struct ServerPage: View {
         ScrollView {
             tabs
             options
-            PagedContent(id: key, zoom: zoom, emptyText: tab.emptyText) { page, _ in try await load(page) }
+            PagedContent(id: "\(key)-\(refreshes)", zoom: zoom, emptyText: tab.emptyText) { page, _ in try await load(page) }
         }
         .buildsRowMenusAtRest()
+        .refreshable { refreshes += 1 }
         .navigationTitle(name)
         .toolbarTitleDisplayMode(.inline)
         .toolbar {

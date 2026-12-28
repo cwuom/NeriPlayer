@@ -162,7 +162,7 @@ struct OwnHome: View {
     }
 
     /// 下拉刷新、登录、增减服务器和换了一批推荐都要重新取
-    private var token: String { "\(refreshes)-\(batch)-\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")-\(app.accounts.servers.count)-\(app.settings.content.feedKey)" }
+    private var token: String { "\(refreshes)-\(batch)-\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")-\(app.accounts.servers.map(\.id))-\(app.settings.content.feedKey)" }
 
     /// 没有内容或者没登录的不占地方
     private func isAvailable(_ block: HomeBlock) -> Bool {

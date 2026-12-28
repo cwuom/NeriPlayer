@@ -18,6 +18,9 @@ struct PhoneLoginView: View {
     @State private var asksToSend = false
     /// 还要等几秒才能再发一次验证码
     @State private var wait = 0
+    /// 上一条验证码发给了哪个号码。换了号码就不用跟着等
+    @State private var sentTo: String?
+    @State private var isSending = false
     @State private var failure: Text?
     @State private var suggestsScan = false
     @FocusState private var field: Field?
@@ -43,12 +46,12 @@ struct PhoneLoginView: View {
                     HStack {
                         TextField("短信验证码", text: $secret).keyboardType(.numberPad).textContentType(.oneTimeCode).focused($field, equals: .secret)
                         Button { asksToSend = true } label: {
-                            if wait > 0 { Text(verbatim: "\(wait)").monospacedDigit().contentTransition(.numericText(countsDown: true)) } else { Text("发送验证码") }
+                            if isSending { ProgressView() } else if isWaiting { Text(verbatim: "\(wait)").monospacedDigit().contentTransition(.numericText(countsDown: true)) } else { Text("发送验证码") }
                         }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)
                         .oneLine()
-                        .disabled(isBusy || wait > 0 || number.trimmed.isEmpty)
+                        .disabled(isBusy || isWaiting || number.trimmed.isEmpty)
                             .confirmationDialog("确认发送验证码？", isPresented: $asksToSend, titleVisibility: .visible) {
                                 Button("发送验证码", action: sendCode)
                             } message: { Text("将发送验证码到 +\(country.trimmed) \(number.trimmed)") }
@@ -62,11 +65,13 @@ struct PhoneLoginView: View {
                 }
             }
             Section {
-                SignInButton(isBusy: isBusy, isReady: !number.trimmed.isEmpty && !secret.trimmed.isEmpty, action: signIn)
+                SignInButton(isBusy: isBusy && !isSending, isReady: canSignIn, action: signIn)
             }
         }
         .animation(Motion.gentle, value: wait)
         .onChange(of: usesPassword) { secret = ""; failure = nil }
+        // 填好的验证码是给原来那个号码的
+        .onChange(of: target) { if !usesPassword, sentTo != nil { secret = "" } }
         // 平板的数字键盘是浮在旁边的一块，一进来就弹会盖住下面的选项
         .onAppear { if UIDevice.current.userInterfaceIdiom == .phone { field = .number } }
         .task(id: wait > 0) {
@@ -78,12 +83,23 @@ struct PhoneLoginView: View {
         }
     }
 
+    private var target: String { "+\(country.trimmed) \(number.trimmed)" }
+    private var isWaiting: Bool { wait > 0 && sentTo == target }
+    private var canSignIn: Bool { !isBusy && !number.trimmed.isEmpty && !secret.trimmed.isEmpty }
+
     private func sendCode() {
-        run { try await $0.sendCode(countryCode: country, number: number) }
+        let country = country, number = number, target = target
+        isSending = true
+        run {
+            let answer = try await $0.sendCode(countryCode: country, number: number)
+            if answer.step == .codeSent { sentTo = target }
+            return answer
+        }
     }
 
     private func signIn() {
-        guard !secret.trimmed.isEmpty else { return }
+        // 键盘上的“前往”也走这里，按钮点不了的时候它也不该管用
+        guard canSignIn else { return }
         let usesPassword = usesPassword, secret = secret
         run { phone in
             usesPassword
@@ -97,7 +113,7 @@ struct PhoneLoginView: View {
         failure = nil
         suggestsScan = false
         Task {
-            defer { isBusy = false }
+            defer { (isBusy, isSending) = (false, false) }
             do { show(try await request(app.core.neteasePhone)) } catch { failure = Text(error.kind.text) }
         }
     }

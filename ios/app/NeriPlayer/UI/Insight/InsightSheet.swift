@@ -115,11 +115,12 @@ struct InsightSheet: View {
     private func load() async {
         let durationMs = isCurrent && app.player.durationMs > 0 ? app.player.durationMs : song.durationMs
         do {
-            state = .ready(try await app.core.insights.stored(song: song, durationMs: durationMs))
+            // 本机还没有结论时接着等平台的，不先说没有
+            if let known = try await app.core.insights.stored(song: song, durationMs: durationMs) { state = .ready(known) } else { state = .loading }
             state = .ready(try await app.core.insights.lookUp(song: song, durationMs: durationMs))
         } catch {
             // 平台没答上来时，本机已有的结论照样显示
-            if !error.isCancellation, case .ready(nil) = state { state = .failed(error.kind) }
+            if !error.isCancellation, state.value.flatMap({ $0 }) == nil { state = .failed(error.kind) }
         }
     }
 }

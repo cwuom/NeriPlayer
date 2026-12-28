@@ -70,9 +70,14 @@ struct TrafficPage: View {
         .animation(Motion.gentle, value: span)
         .navigationTitle("流量统计")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear {
-            app.saveTraffic()
-            days = TrafficMeter.shared.snapshot()
+        // 边听边下时数字一直在涨，停在这一页也看得到
+        .task {
+            while !Task.isCancelled {
+                app.saveTraffic()
+                let found = TrafficMeter.shared.snapshot()
+                if found != days { withAnimation(days.isEmpty ? nil : Motion.gentle) { days = found } }
+                try? await Task.sleep(for: .seconds(2))
+            }
         }
     }
 

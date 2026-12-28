@@ -96,14 +96,14 @@ struct ReportingPage: View {
     var body: some View {
         @Bindable var settings = app.settings
         Form {
-            section("同步到网易云音乐", isOn: $settings.playback.reportsNetease, isAvailable: app.accounts.netease != nil,
-                    note: "一首歌听满 30 秒或播完后，计入网易云的听歌记录与听歌排行。", missing: "登录对应平台后才能开启", action: "登录") { login = .netease }
-            section("同步到哔哩哔哩", isOn: $settings.playback.reportsBilibili, isAvailable: app.accounts.bilibili != nil,
-                    note: "播放视频时上报观看进度，计入哔哩哔哩历史记录；账号暂停了历史记录时不会生效。", missing: "登录对应平台后才能开启", action: "登录") { login = .bilibili }
+            section("同步到网易云音乐", isOn: $settings.playback.reportsNetease, isAvailable: app.accounts.netease?.isExpired == false,
+                    note: "一首歌听满 30 秒或播完后，计入网易云的听歌记录与听歌排行。", missing: missing(app.accounts.netease), action: "登录") { login = .netease }
+            section("同步到哔哩哔哩", isOn: $settings.playback.reportsBilibili, isAvailable: app.accounts.bilibili?.isExpired == false,
+                    note: "播放视频时上报观看进度，计入哔哩哔哩历史记录；账号暂停了历史记录时不会生效。", missing: missing(app.accounts.bilibili), action: "登录") { login = .bilibili }
             section("同步到音乐服务器", isOn: $settings.playback.reportsServers, isAvailable: !app.accounts.servers.isEmpty,
                     note: "一首歌听满 30 秒或播完后，计入音乐服务器的最近播放与常听排行。", missing: "添加音乐服务器后才能开启", action: "添加") { addsServer = true }
             if !app.accounts.servers.isEmpty { ServerLikesSection() }
-            if app.accounts.netease != nil { FavoriteSyncSection() }
+            if app.accounts.netease?.isExpired == false { FavoriteSyncSection() }
             ForEach(app.mods.list, id: \.id) { ModSyncSection(mod: $0, isNamed: true) }
         }
         .navigationTitle("听歌记录传给平台")
@@ -113,6 +113,8 @@ struct ReportingPage: View {
         .sheet(item: $login) { SignInSheet(site: $0) }
         .sheet(isPresented: $addsServer) { ServerLoginView() }
     }
+
+    private func missing(_ account: AccountInfo?) -> LocalizedStringKey { account == nil ? "登录对应平台后才能开启" : "登录已失效，请重新登录" }
 
     /// 还没登录时开关的位置换成登录，不留一个点不动的开关
     private func section(_ title: LocalizedStringKey, isOn: Binding<Bool>, isAvailable: Bool, note: LocalizedStringKey, missing: LocalizedStringKey, action: LocalizedStringKey, connect: @escaping () -> Void) -> some View {

@@ -44,7 +44,7 @@ struct SleepTimerSheet: View {
                     }
                     .frame(maxWidth: .infinity)
                     .fontWeight(.semibold)
-                } footer: { Text("\(Date.now.addingTimeInterval(Double(minutes) * 60).formatted(date: .omitted, time: .shortened)) 停止播放") }
+                } footer: { TimelineView(.everyMinute) { _ in Text("\(Date.now.addingTimeInterval(Double(minutes) * 60).formatted(date: .omitted, time: .shortened)) 停止播放") } }
                 Section {
                     row("播放完当前歌曲后停止", symbol: "music.note", isOn: app.player.sleepsAtTrackEnd) { app.core.player.sleepAtTrackEnd() }
                     row("播放完播放列表后停止", symbol: "list.bullet", isOn: app.player.sleepsAtQueueEnd) { app.core.player.sleepAtQueueEnd() }

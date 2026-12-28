@@ -62,10 +62,11 @@ struct StorageDetailsPage: View {
 
 nonisolated struct StorageUsage: Sendable {
     nonisolated struct Item: Identifiable, Sendable {
-        let id = UUID()
         let title: LocalizedStringResource
         let symbol: String
         let bytes: Int64
+        /// 同一组里每一项的图标都不一样，重新量一遍还是原来那几行
+        var id: String { symbol }
     }
 
     nonisolated struct Group: Identifiable, Sendable {

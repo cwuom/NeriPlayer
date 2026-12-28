@@ -78,6 +78,8 @@ final class DownloadManager {
     private var isOnCellular = false
     var hold: Hold? { !isOnline ? .offline : isOnCellular && !settings.download.overCellular ? .wifiOnly : nil }
     func hold(for entry: Entry) -> Hold? { hold ?? (isOnCellular && entry.wifiOnly ? .wifiOnly : nil) }
+    /// 有歌只等着 Wi-Fi。收藏时自动下的那些有自己的限制，设置里放开了流量也不走
+    var isWaitingForWifi: Bool { isOnline && pending.contains { !$0.state.isFailed && hold(for: $0) == .wifiOnly } }
     private func allowsCellular(_ entry: Entry) -> Bool { settings.download.overCellular && !entry.wifiOnly }
 
     /// 在“文件”应用里看得到，方便拷出去
@@ -317,6 +319,17 @@ final class DownloadManager {
     }
 
     /// 改了“允许用移动网络下载”。已经交给系统的任务改不了条件，只能收回来重新提交
+    /// 用户看着列表点了“用移动网络继续下载”，列表里排着的都放行
+    func continueOverCellular() {
+        settings.download.overCellular = true
+        for index in pending.indices where pending[index].wifiOnly && !pending[index].state.isFailed {
+            pending[index].wifiOnly = false
+            checkAllowance(pending[index], woken: true)
+        }
+        save()
+        cellularAllowanceChanged()
+    }
+
     func cellularAllowanceChanged() {
         for key in active.keys {
             if let entry = pending.first(where: { $0.id == key }) { checkAllowance(entry) }

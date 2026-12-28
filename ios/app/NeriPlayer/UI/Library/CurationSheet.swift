@@ -27,6 +27,8 @@ struct CurationSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
         }
         .presentationDetents([.large])
+        // 结果看过了，下次打开重新选；还在跑的、没核对完的留着
+        .onDisappear { if model.state?.stage == .finished { model.close() } }
     }
 }
 
@@ -100,7 +102,7 @@ private struct CurationSetup: View {
                     Stepper("同时写入 \(model.options.writing) 首", value: $model.options.writing, in: 1...16)
                 } header: { Text("并行处理") } footer: { Text("数值越大越快；网络较差、频繁匹配失败时可以调低") }
             }
-            Section {} footer: { Text(model.options.isUseful ? "分析在后台进行，不影响播放；可以关闭面板，稍后回来核对" : "歌词和封面都选了“不处理”，至少留一样") }
+            Section {} footer: { Text(model.options.isUseful ? "分析在后台进行，不影响播放；可以关闭面板，稍后回来核对" : model.options.hasWork ? "要补封面，至少打开一种封面来源" : "歌词和封面都选了“不处理”，至少留一样") }
         }
         .animation(Motion.gentle, value: model.options.covers)
         .safeAreaInset(edge: .bottom) {
@@ -149,11 +151,27 @@ private struct CurationSetup: View {
 private struct CurationProgress: View {
     let model: CurationModel
     let state: CurationState
+    @State private var height: CGFloat = 0
 
     var body: some View {
         let isWriting = state.stage == .applying
+        // 横过来或者字很大时一屏放不下，要能往下滑
+        ScrollView {
+            progress(isWriting).frame(minHeight: height)
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        .animation(Motion.gentle, value: state.fraction)
+        .safeAreaInset(edge: .bottom) {
+            CurationBar(note: isWriting ? "会等正在写入的歌曲完成后停止" : "分析在后台进行，不影响播放；可以关闭面板，稍后回来核对") {
+                Button { model.stop() } label: { Text(isWriting ? "停止写入" : "停止分析").curationLabel() }.buttonStyle(.bordered)
+            }
+        }
+    }
+
+    private func progress(_ isWriting: Bool) -> some View {
         VStack(spacing: 28) {
-            Spacer()
+            Spacer(minLength: 0)
             ZStack {
                 Circle().stroke(.quaternary, lineWidth: 10)
                 Circle().trim(from: 0, to: max(0.004, state.fraction)).stroke(.tint, style: .init(lineWidth: 10, lineCap: .round)).rotationEffect(.degrees(-90))
@@ -167,17 +185,11 @@ private struct CurationProgress: View {
                 Text(verbatim: state.current.map { "\($0.title) · \($0.artist)" } ?? " ").font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
             }
             if !isWriting { CurationCounts(state: state) }
-            Spacer()
-            Spacer()
+            Spacer(minLength: 0)
+            Spacer(minLength: 0)
         }
         .padding(.horizontal, 24)
         .frame(maxWidth: .infinity)
-        .animation(Motion.gentle, value: state.fraction)
-        .safeAreaInset(edge: .bottom) {
-            CurationBar(note: isWriting ? "会等正在写入的歌曲完成后停止" : "分析在后台进行，不影响播放；可以关闭面板，稍后回来核对") {
-                Button { model.stop() } label: { Text(isWriting ? "停止写入" : "停止分析").curationLabel() }.buttonStyle(.bordered)
-            }
-        }
     }
 }
 
@@ -285,10 +297,11 @@ private struct CurationReview: View {
 private struct CurationSongRow: View {
     let model: CurationModel
     let row: CurationRow
-    let isOpen: Bool
-    let toggle: () -> Void
+    var isOpen = false
+    /// 写完以后只看结果，不能再展开
+    var toggle: (() -> Void)?
 
-    private var canChoose: Bool { row.phase == .ready || row.phase == .failed }
+    private var canChoose: Bool { toggle != nil && (row.phase == .ready || row.phase == .failed) }
     private var isPicked: Bool { row.writesLyric || row.writesCover }
 
     var body: some View {
@@ -301,7 +314,7 @@ private struct CurationSongRow: View {
                 }
                 .disabled(!canChoose)
                 .opacity(canChoose ? 1 : 0)
-                Button(action: toggle) {
+                Button { toggle?() } label: {
                     HStack(spacing: 12) {
                         CoverImage(reference: row.cover?.reference ?? row.song.coverUrl, size: 48, cornerRadius: 7)
                         VStack(alignment: .leading, spacing: 3) {
@@ -320,7 +333,7 @@ private struct CurationSongRow: View {
             if isOpen { CurationDetail(model: model, row: row).padding(.leading, 36).transition(.opacity) }
         }
         .buttonStyle(.plain)
-        .opacity(canChoose ? 1 : 0.6)
+        .opacity(canChoose || toggle == nil ? 1 : 0.6)
     }
 
     private var summary: Text {
@@ -418,7 +431,7 @@ private struct CurationResult: View {
             .padding(.vertical, 24)
             .listRowSeparator(.hidden)
             .listRowBackground(Color.clear)
-            ForEach(failed, id: \.key) { CurationSongRow(model: model, row: $0, isOpen: false) {}.listRowBackground(Color.clear) }
+            ForEach(failed, id: \.key) { CurationSongRow(model: model, row: $0).listRowBackground(Color.clear) }
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
