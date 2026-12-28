@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_source_sync_title">Sources de synchronisation</string>
+    <string name="playlist_source_sync_description">Les titres des playlists NetEase et des favoris Bilibili associés se synchronisent automatiquement. Ceux que vous ajoutez vous-même sont conservés.</string>
+    <string name="playlist_source_sync_platform_netease">NetEase Cloud Music</string>
+    <string name="playlist_source_sync_platform_bilibili">Favoris Bilibili</string>
+    <string name="playlist_source_sync_status_idle">Pas encore synchronisé</string>
+    <string name="playlist_source_sync_status_success">Synchronisé</string>
+    <string name="playlist_source_sync_status_auth_required">Connexion requise</string>
+    <string name="playlist_source_sync_status_incomplete">Chargement incomplet (titres conservés)</string>
+    <string name="playlist_source_sync_status_not_found">Source indisponible</string>
+    <string name="playlist_source_sync_status_network_error">Erreur réseau</string>
+    <string name="playlist_source_sync_status_failed">Échec de la synchronisation</string>
+    <string name="playlist_source_sync_offline_notice">Vous êtes hors ligne. Reconnectez-vous pour synchroniser les sources.</string>
+    <string name="playlist_source_sync_in_progress">Une synchronisation est déjà en cours</string>
+    <string name="playlist_source_sync_result_failed">Sources en échec : %1$d. Les titres existants ont été conservés.</string>
+    <string name="playlist_source_sync_result_partial">%1$d ajoutés, %2$d retirés ; sources en échec : %3$d</string>
+    <string name="playlist_source_sync_result_up_to_date">Déjà à jour</string>
+    <string name="playlist_source_sync_result_updated">Synchronisé : +%1$d / -%2$d</string>
+    <string name="playlist_source_sync_banner_syncing_title">Synchronisation des sources associées…</string>
+    <string name="playlist_source_sync_banner_syncing_subtitle">Sources en cours de vérification : %1$d</string>
+    <string name="playlist_source_sync_banner_error_title">Sources à vérifier : %1$d</string>
+    <string name="playlist_source_sync_banner_error_subtitle">Les titres existants ont été conservés. Réessayez ou gérez les sources.</string>
+    <string name="playlist_source_sync_retry">Réessayer</string>
+    <string name="playlist_source_sync_manage_short">Gérer</string>
+    <string name="playlist_source_sync_picker_title">Choisir des sources</string>
+    <string name="playlist_source_sync_search_hint">Rechercher des playlists ou des dossiers</string>
+    <string name="playlist_source_sync_picker_confirm">Enregistrer (%1$d)</string>
+    <string name="playlist_source_sync_login_required">Connectez-vous d’abord à cette plateforme pour choisir des playlists ou des favoris.</string>
+    <string name="playlist_source_sync_picker_empty">Aucune playlist ni aucun dossier correspondant</string>
+    <string name="playlist_source_sync_add_sources">Modifier les sources</string>
+    <string name="playlist_source_sync_syncing">Synchronisation…</string>
+    <string name="playlist_source_sync_now">Synchroniser</string>
+    <string name="playlist_source_sync_auto_toggle">Synchronisation auto</string>
+    <string name="playlist_source_sync_last_synced">Dernière synchronisation : %1$s</string>
+    <string name="playlist_source_sync_never_synced">Jamais synchronisé</string>
+    <string name="playlist_source_sync_empty_title">Aucune source associée</string>
+    <string name="playlist_source_sync_empty_subtitle">Associez des playlists NetEase et des dossiers de favoris Bilibili pour les réunir dans cette playlist locale.</string>
+    <string name="playlist_source_sync_select_sources">Choisir des sources</string>
+    <string name="playlist_source_sync_remove_source">Dissocier la source</string>
+    <string name="playlist_source_sync_remove_title">Dissocier la source ?</string>
+    <string name="playlist_source_sync_remove_message">« %1$s » ne sera plus synchronisé avec cette playlist. Choisissez de conserver ou de retirer les titres qui ne viennent que de cette source.</string>
+    <string name="playlist_source_sync_remove_keep_songs">Dissocier et conserver les titres</string>
+    <string name="playlist_source_sync_remove_with_songs">Dissocier et retirer ses titres</string>
+    <string name="playlist_source_sync_card_error">Erreur de synchro</string>
+    <string name="playlist_source_sync_card_badge">Synchro auto · %1$d</string>
+    <plurals name="playlist_source_sync_removed_songs">
+        <item quantity="one">%1$d titre de cette source retiré</item>
+        <item quantity="other">%1$d titres de cette source retirés</item>
+    </plurals>
+</resources>

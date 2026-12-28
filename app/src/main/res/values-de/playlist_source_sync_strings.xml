@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_source_sync_title">Auto-Sync-Quellen</string>
+    <string name="playlist_source_sync_description">Titel aus verknüpften NetEase-Playlists und Bilibili-Favoriten werden automatisch abgeglichen. Von dir hinzugefügte Titel bleiben erhalten.</string>
+    <string name="playlist_source_sync_platform_netease">NetEase Cloud Music</string>
+    <string name="playlist_source_sync_platform_bilibili">Bilibili-Favoriten</string>
+    <string name="playlist_source_sync_status_idle">Noch nicht synchronisiert</string>
+    <string name="playlist_source_sync_status_success">Synchronisiert</string>
+    <string name="playlist_source_sync_status_auth_required">Anmeldung erforderlich</string>
+    <string name="playlist_source_sync_status_incomplete">Unvollständig geladen (Titel behalten)</string>
+    <string name="playlist_source_sync_status_not_found">Quelle nicht verfügbar</string>
+    <string name="playlist_source_sync_status_network_error">Netzwerkfehler</string>
+    <string name="playlist_source_sync_status_failed">Synchronisierung fehlgeschlagen</string>
+    <string name="playlist_source_sync_offline_notice">Du bist offline. Stell eine Verbindung her, um die Quellen zu synchronisieren.</string>
+    <string name="playlist_source_sync_in_progress">Synchronisierung läuft bereits</string>
+    <string name="playlist_source_sync_result_failed">Fehlgeschlagene Quellen: %1$d. Vorhandene Titel wurden behalten.</string>
+    <string name="playlist_source_sync_result_partial">%1$d hinzugefügt, %2$d entfernt; fehlgeschlagene Quellen: %3$d</string>
+    <string name="playlist_source_sync_result_up_to_date">Bereits auf dem neuesten Stand</string>
+    <string name="playlist_source_sync_result_updated">Synchronisiert: +%1$d / -%2$d</string>
+    <string name="playlist_source_sync_banner_syncing_title">Verknüpfte Quellen werden synchronisiert…</string>
+    <string name="playlist_source_sync_banner_syncing_subtitle">Verknüpfte Quellen in Prüfung: %1$d</string>
+    <string name="playlist_source_sync_banner_error_title">Quellen mit Problemen: %1$d</string>
+    <string name="playlist_source_sync_banner_error_subtitle">Vorhandene Titel wurden behalten. Versuch es erneut oder verwalte die Quellen.</string>
+    <string name="playlist_source_sync_retry">Erneut versuchen</string>
+    <string name="playlist_source_sync_manage_short">Verwalten</string>
+    <string name="playlist_source_sync_picker_title">Sync-Quellen auswählen</string>
+    <string name="playlist_source_sync_search_hint">Playlists oder Ordner suchen</string>
+    <string name="playlist_source_sync_picker_confirm">Speichern (%1$d)</string>
+    <string name="playlist_source_sync_login_required">Melde dich zuerst bei dieser Plattform an, um Playlists oder Favoriten auszuwählen.</string>
+    <string name="playlist_source_sync_picker_empty">Keine passenden Playlists oder Ordner</string>
+    <string name="playlist_source_sync_add_sources">Quellen bearbeiten</string>
+    <string name="playlist_source_sync_syncing">Synchronisiere…</string>
+    <string name="playlist_source_sync_now">Jetzt synchronisieren</string>
+    <string name="playlist_source_sync_auto_toggle">Automatisch synchronisieren</string>
+    <string name="playlist_source_sync_last_synced">Zuletzt synchronisiert: %1$s</string>
+    <string name="playlist_source_sync_never_synced">Noch nie synchronisiert</string>
+    <string name="playlist_source_sync_empty_title">Noch keine Quellen verknüpft</string>
+    <string name="playlist_source_sync_empty_subtitle">Verknüpfe NetEase-Playlists und Bilibili-Favoritenordner, um sie in dieser lokalen Playlist zusammenzuführen.</string>
+    <string name="playlist_source_sync_select_sources">Quellen auswählen</string>
+    <string name="playlist_source_sync_remove_source">Verknüpfung aufheben</string>
+    <string name="playlist_source_sync_remove_title">Verknüpfung aufheben?</string>
+    <string name="playlist_source_sync_remove_message">„%1$s“ wird nicht mehr mit dieser Playlist synchronisiert. Wähl aus, ob Titel, die nur aus dieser Quelle stammen, bleiben oder entfernt werden.</string>
+    <string name="playlist_source_sync_remove_keep_songs">Aufheben und Titel behalten</string>
+    <string name="playlist_source_sync_remove_with_songs">Aufheben und Titel entfernen</string>
+    <string name="playlist_source_sync_card_error">Sync-Fehler</string>
+    <string name="playlist_source_sync_card_badge">Auto-Sync · %1$d</string>
+    <plurals name="playlist_source_sync_removed_songs">
+        <item quantity="one">%1$d Titel aus dieser Quelle entfernt</item>
+        <item quantity="other">%1$d Titel aus dieser Quelle entfernt</item>
+    </plurals>
+</resources>
