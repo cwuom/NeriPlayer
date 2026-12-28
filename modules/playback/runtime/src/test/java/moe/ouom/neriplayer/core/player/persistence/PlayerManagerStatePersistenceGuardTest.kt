@@ -16,6 +16,9 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.times
+import org.mockito.Mockito.verify
 
 class PlayerManagerStatePersistenceGuardTest {
     private val previousQueue = PlayerManager.currentQueueSnapshot()
@@ -32,6 +35,21 @@ class PlayerManagerStatePersistenceGuardTest {
         PlayerManager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
         PlayerManager.statePersistClock.markPersisted(previousPersistAtMs)
         PlayerTestEnvironment.reset()
+    }
+
+    @Test
+    fun `lan source detection scans each owned playlist once and rejects a replacement room queue`() {
+        val probe = mock(SongItem::class.java)
+        val songs = List(9_999) { song(it + 1L) } + probe
+        PlayerManager.publishCurrentQueue(songs, 0)
+        repeat(10) { PlayerManager.statePersistence.prepareStatePersist(it.toLong(), false) }
+        verify(probe, times(1)).sourceStableKey
+
+        val room = song(10_000L).copy(sourceStableKey = "lan-session:guest")
+        PlayerManager.publishCurrentQueue(songs + room, 0)
+        assertNull(PlayerManager.statePersistence.prepareStatePersist(100L, false))
+        assertNull(PlayerManager.statePersistence.prepareStatePersist(200L, false))
+        verify(probe, times(2)).sourceStableKey
     }
 
     @Test

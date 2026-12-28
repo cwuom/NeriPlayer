@@ -96,6 +96,12 @@ internal class FileStorageBackend(
     override suspend fun writeRecoverable(
         target: StorageTarget,
         writer: suspend (OutputStream) -> Unit
+    ): StorageWriteResult = writeRecoverable(target, null, writer)
+
+    internal suspend fun writeRecoverable(
+        target: StorageTarget,
+        expectedSizeBytes: Long?,
+        writer: suspend (OutputStream) -> Unit
     ): StorageWriteResult = withContext(Dispatchers.IO) {
         val fileTarget = target as? StorageTarget.FileTarget
             ?: return@withContext StorageWriteResult.Unsupported("file backend target")
@@ -125,7 +131,8 @@ internal class FileStorageBackend(
                         output = output,
                         root = parent,
                         ownerKey = "storage-write:${temporaryFile.absolutePath}",
-                        expectedAdditionalBytes = null
+                        expectedAdditionalBytes = expectedSizeBytes
+                            ?.coerceAtMost(DownloadStorageSpaceGuard.DEFAULT_UNKNOWN_RESERVATION_BYTES)
                     )
                     guardedOutput.use { guarded ->
                         writer(guarded)

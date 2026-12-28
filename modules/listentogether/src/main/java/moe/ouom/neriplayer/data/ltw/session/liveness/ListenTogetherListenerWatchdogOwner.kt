@@ -24,7 +24,7 @@ internal data class ListenTogetherListenerWatchdogSnapshot(
     val isController: Boolean,
     val pendingRepairVersion: Long,
     val lastSocketMessageAtElapsedMs: Long,
-    val serverClockOffsetMs: Long
+    val serverNowMs: Long
 )
 
 internal interface ListenTogetherListenerWatchdogPort {
@@ -102,7 +102,7 @@ internal class ListenTogetherListenerWatchdogOwner(
 
     private fun applyListenerSync(room: ListenTogetherRoomState, snapshot: ListenTogetherListenerWatchdogSnapshot) {
         if (!mayApplyListenerSync(room)) return
-        val expectedPositionMs = expectedPosition(room, snapshot.serverClockOffsetMs)
+        val expectedPositionMs = expectedPosition(room, snapshot.serverNowMs)
         val needsStallRecovery = stallRecovery.shouldRecover(room, elapsedRealtimeMs())
         if (!needsStallRecovery && snapshot.pendingRepairVersion < 0L && isListenerInSync(room, expectedPositionMs)) return
         val cause = if (needsStallRecovery) "WATCHDOG_STALL" else "WATCHDOG"
@@ -128,9 +128,9 @@ internal class ListenTogetherListenerWatchdogOwner(
         if (needed) port.requestControllerLink(room, cause, force = true)
     }
 
-    private fun expectedPosition(room: ListenTogetherRoomState, serverClockOffsetMs: Long): Long =
+    private fun expectedPosition(room: ListenTogetherRoomState, serverNowMs: Long): Long =
         room.playback.expectedPositionMs(
-            serverClockOffsetMs = serverClockOffsetMs,
+            nowMs = serverNowMs,
             durationMs = room.targetSongItem()?.durationMs ?: 0L
         )
 

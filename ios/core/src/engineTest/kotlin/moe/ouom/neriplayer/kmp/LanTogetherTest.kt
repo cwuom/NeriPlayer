@@ -30,10 +30,14 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.engine.lan.LanRooms
 import moe.ouom.neriplayer.kmp.app.LanPhase
 import moe.ouom.neriplayer.kmp.app.LanRules
 import moe.ouom.neriplayer.kmp.app.LanState
@@ -42,6 +46,7 @@ import moe.ouom.neriplayer.kmp.lan.LanAudioFile
 import moe.ouom.neriplayer.kmp.lan.LanOutput
 import moe.ouom.neriplayer.kmp.lan.LanOutputListener
 import moe.ouom.neriplayer.kmp.lan.LanPlatform
+import moe.ouom.neriplayer.kmp.lan.LanPlayer
 import moe.ouom.neriplayer.kmp.lan.LanSound
 import moe.ouom.neriplayer.kmp.library.ROOM_COVERS
 import moe.ouom.neriplayer.kmp.lyrics.LyricLine
@@ -53,6 +58,7 @@ import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.HttpRequest
 import moe.ouom.neriplayer.kmp.net.createPlatformHttpTransport
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
+import moe.ouom.neriplayer.kmp.playback.PlaybackDirector
 import moe.ouom.neriplayer.kmp.playback.PlaybackJournal
 import moe.ouom.neriplayer.kmp.playback.PlaybackStatus
 import moe.ouom.neriplayer.kmp.playback.PlayerController
@@ -511,6 +517,87 @@ class LanTogetherTest {
     }
 
     @Test
+    fun interruptionRecoveryDoesNotFollowThePlayerIntoOrOutOfARoom() = runTest {
+        val director = GuestControls()
+        val player = PlayerController({ song, _ -> ResolvedStream(url = "https://example.invalid/song", cacheKey = song.key) }, Journal, StandardTestDispatcher(testScheduler))
+        try {
+            player.attach(SilentEngine())
+            player.play(songs(2), 1, shuffle = false)
+            runCurrent()
+            player.pause()
+            player.takeOver(director)
+            player.beginInterruption(wasPlaying = true)
+            player.giveBack(restoresQueue = true)
+            player.resumeAfterInterruption()
+            assertEquals("2", player.current.song?.id)
+            assertEquals(PlaybackStatus.PAUSED, player.current.status)
+
+            player.beginInterruption(wasPlaying = true)
+            player.takeOver(director)
+            player.resumeAfterInterruption()
+            assertEquals(0, director.recoveries)
+        } finally {
+            player.close()
+        }
+    }
+
+    @Test
+    fun guestSleepAtTrackEndDuringACallCancelsRecovery() = runTest {
+        val director = GuestControls()
+        val player = PlayerController({ _, _ -> error("房间接管了播放") }, Journal, StandardTestDispatcher(testScheduler))
+        val platform = object : LanPlatform {
+            override fun createOutput(listener: LanOutputListener): LanOutput = error("不需要出声")
+            override fun open(stream: ResolvedStream, onOpened: (LanAudioFile?, String?) -> Unit) = Unit
+            override fun cover(reference: String, pixels: Int, onReady: (String?) -> Unit) = Unit
+            override fun lyrics(song: Song, onReady: (String?) -> Unit) = Unit
+        }
+        val room = LanPlayer(this, player, platform, LanRooms(), { error("不需要音源") }, { null },
+            File(temporaryDatabasePath()), { testScheduler.currentTime }) {}
+        val reasons = mutableListOf<String>()
+        room.watchAudioFailure { reasons += it }
+        try {
+            player.takeOver(director)
+            player.sleepAtTrackEnd()
+            player.beginInterruption(wasPlaying = true)
+            room.roomTrackEnded(lastInPlaylist = false)
+            assertEquals(listOf("SLEEP_TIMER"), reasons)
+            assertFalse(player.current.sleepAtTrackEnd)
+            player.resumeAfterInterruption()
+            assertEquals(0, director.recoveries)
+            player.beginInterruption(wasPlaying = true)
+            room.roomTrackEnded(lastInPlaylist = false)
+            player.resumeAfterInterruption()
+            assertEquals(1, director.recoveries)
+        } finally {
+            player.close()
+        }
+    }
+
+    private class GuestControls : PlaybackDirector {
+        var recoveries = 0
+        override fun recover() { recoveries++ }
+        override fun interrupt() = Unit
+        override fun positionMs() = 0L
+        override fun play(songs: List<Song>, startIndex: Int, shuffled: Boolean) = Unit
+        override fun playNow(song: Song) = Unit
+        override fun toggle() = Unit
+        override fun resume() = Unit
+        override fun pause() = Unit
+        override fun step(direction: Int) = Unit
+        override fun select(index: Int) = Unit
+        override fun seek(positionMs: Long) = Unit
+        override fun insertNext(songs: List<Song>) = Unit
+        override fun append(songs: List<Song>) = Unit
+        override fun move(from: Int, to: Int) = Unit
+        override fun moveNext(keys: List<String>) = Unit
+        override fun remove(keys: Set<String>) = Unit
+        override fun setRepeat(mode: RepeatMode) = Unit
+        override fun setShuffled(isOn: Boolean) = Unit
+        override fun refresh(songs: List<Song>) = Unit
+        override fun sleep() = Unit
+    }
+
+    @Test
     fun phoneCallOnlyStopsOneGuest() = rooms { host, guest ->
         connect(host, guest)
         assertInSync(host, guest)
@@ -570,6 +657,18 @@ class LanTogetherTest {
         host.act { host.player.next() }
         guest.waitUntil("换歌") { guest.song == "3" }
         assertInSync(host, guest)
+    }
+
+    /** 只差十毫秒也要追平。以前不管，和另一台自己的误差加起来就听得出来 */
+    @Test
+    fun aSmallErrorIsCaughtUpToo() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        guest.output!!.startsLateMs = 10
+        host.act { host.player.next() }
+        guest.waitUntil("换歌") { guest.song == "3" }
+        assertInSync(host, guest)
+        guest.waitUntil("追到几毫秒以内") { abs((host.output?.zeroAt ?: 0.0) - (guest.output?.zeroAt ?: 1e9)) < 6.5 }
     }
 
     @Test

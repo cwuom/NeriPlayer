@@ -17,4 +17,13 @@ class LanTransferProgressTest {
         progress.report(0, 2000)
         assertEquals(listOf(0L to 1000L, 500L to 1000L, 1000L to 1000L, 0L to 2000L), changes)
     }
+
+    @Test fun aDownloadOfUnknownLengthIsShownToo() {
+        val changes = mutableListOf<Pair<Long, Long>>()
+        val progress = LanTransferProgress({ 0L }) { received, total, _ -> changes += received to total }
+        progress.report(-1, 100)
+        progress.report(1, -1)
+        progress.report(100, 0)
+        assertEquals(listOf(100L to 0L), changes)
+    }
 }

@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.service
 
 import android.app.Application
 import android.content.Intent
+import android.graphics.Bitmap
 import android.media.AudioManager
 import android.media.MediaMetadata
 import kotlinx.coroutines.CoroutineScope
@@ -20,8 +21,11 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
+import moe.ouom.neriplayer.core.player.presentation.widget.PlaybackWidgetState
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.service.artwork.PlaybackArtworkOwner
 import moe.ouom.neriplayer.core.player.service.artwork.PlaybackArtworkSnapshot
+import moe.ouom.neriplayer.core.player.service.notification.ServiceWidgetLabels
 import moe.ouom.neriplayer.core.player.service.presentation.AndroidPlaybackServicePresentationSource
 import moe.ouom.neriplayer.core.player.service.presentation.PlaybackServiceNotificationRenderInputs
 import moe.ouom.neriplayer.core.player.service.presentation.PlaybackServicePlaybackSnapshot
@@ -52,6 +56,44 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], application = Application::class)
 class AudioPlayerServiceColorOsLyricsTest {
+    @Test
+    fun `widget progress follows elapsed time at variable speeds and media buckets at normal speed`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val previousPosition = PlayerManager.playbackPositionFlow.value
+        try {
+            for (speed in listOf(0.25f, 2f, 1f)) {
+                PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 0L)
+                val start = testScheduler.currentTime
+                Fixture(backgroundScope, speed) { testScheduler.currentTime - start }.use { fixture ->
+                    fixture.start()
+                    runCurrent()
+                    val full = fixture.fullWidgets
+                    fixture.progress.clear()
+                    for (second in 1..30) {
+                        advanceTimeBy(1_000L)
+                        PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, (second * 1_000 * speed).toLong())
+                        runCurrent()
+                    }
+                    assertEquals(full, fixture.fullWidgets)
+                    val expected = when (speed) {
+                        0.25f -> listOf(2_000L, 5_000L, 7_000L)
+                        2f -> listOf(20_000L, 40_000L, 60_000L)
+                        else -> listOf(15_000L, 30_000L)
+                    }
+                    assertEquals("speed=$speed", expected, fixture.progress)
+                    fixture.resumeNormalSpeed()
+                    val position = PlayerManager.playbackPositionFlow.value
+                    PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, position + 1_000L)
+                    runCurrent()
+                    assertEquals("same media bucket after returning to 1x", expected, fixture.progress)
+                }
+            }
+        } finally {
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
+            Dispatchers.resetMain()
+        }
+    }
+
     @Test
     fun `ColorOS-only timeline updates repost metadata while Bluetooth payload stays unchanged`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
@@ -135,7 +177,11 @@ class AudioPlayerServiceColorOsLyricsTest {
         .getReceiversForIntent(Intent(AudioManager.ACTION_AUDIO_BECOMING_NOISY))
         .size
 
-    private class Fixture(scope: CoroutineScope) : AutoCloseable {
+    private class Fixture(
+        scope: CoroutineScope,
+        private var widgetSpeed: Float? = null,
+        elapsedMs: () -> Long = { 0L },
+    ) : AutoCloseable {
         private val previousSong = PlayerManager.currentSongFlow.value
         private val previousEnabled = PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabled
         private val previousQueue = PlayerManager.currentQueueSnapshot()
@@ -143,6 +189,9 @@ class AudioPlayerServiceColorOsLyricsTest {
         private val song = SongItem(7_300_001L, "Song", "Artist", "Album", 0L, 60_000L, null)
         private val service: AudioPlayerService
         val metadata = mutableListOf<MediaMetadata>()
+        val progress = mutableListOf<Long>()
+        var fullWidgets = 0
+            private set
         var notifications = 0
             private set
 
@@ -164,10 +213,16 @@ class AudioPlayerServiceColorOsLyricsTest {
             service = Robolectric.buildService(AudioPlayerService::class.java).get()
             val source = object : PlaybackServicePresentationSource by AndroidPlaybackServicePresentationSource(service) {
                 override fun playback() = PlaybackServicePlaybackSnapshot(
-                    song, true, 0L, 0L, false, false, false, false, false, false, 1f,
+                    song, true, PlayerManager.playbackPositionFlow.value, 0L, false, false,
+                    widgetSpeed != null, false, false, false, widgetSpeed ?: 1f,
                 )
             }
             val port = object : PlaybackServicePresentationPort by mock(PlaybackServicePresentationPort::class.java) {
+                override fun elapsedRealtime() = elapsedMs()
+                override fun hasInstalledWidgets() = widgetSpeed != null
+                override fun widgetLabels() = ServiceWidgetLabels("NeriPlayer", "Idle", "Buffering", "Playing", "Paused", "Ready")
+                override fun publishWidget(state: PlaybackWidgetState, artwork: Bitmap?) { fullWidgets++ }
+                override fun publishWidgetProgress(state: PlaybackWidgetState) { progress += state.positionMs }
                 override fun setMetadata(metadata: MediaMetadata) { this@Fixture.metadata += metadata }
                 override fun publishNotification(inputs: PlaybackServiceNotificationRenderInputs) { notifications++ }
                 override fun localizedString(resId: Int, arg: String?) = "action"
@@ -183,6 +238,11 @@ class AudioPlayerServiceColorOsLyricsTest {
         fun start() {
             assertFalse(service.playerRuntimeReady)
             service.finishPlayerRuntimeSetup()
+        }
+
+        fun resumeNormalSpeed() {
+            widgetSpeed = 1f
+            service.presentationOwnerDelegate.value.updateWidget(false, false)
         }
 
         fun publish(text: String) {

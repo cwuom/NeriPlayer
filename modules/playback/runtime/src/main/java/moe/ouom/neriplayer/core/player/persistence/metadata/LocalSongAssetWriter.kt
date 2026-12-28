@@ -229,7 +229,7 @@ internal class LocalSongAssetWriter(
         val snapshot = LocalMetadataWritePlaybackSnapshot(
             song = nowPlaying.currentSong.value ?: targetSong,
             index = queueStore.snapshot().currentIndex,
-            positionMs = engine.player.currentPosition.coerceAtLeast(0L),
+            positionMs = port.resumePositionMs(),
             commandSource = playbackAttempt.commandSource,
             requestToken = playbackAttempt.requestToken,
             resumePlayback = action == LocalMetadataWritePlaybackAction.RELEASE_AND_RESUME
@@ -408,6 +408,7 @@ internal class LocalSongAssetWriter(
 
 internal interface LocalSongAssetWriterPort {
     fun isCurrentSong(song: SongItem): Boolean
+    fun resumePositionMs(): Long
     fun stopPlaybackPreservingQueue(clearMediaUrl: Boolean)
     fun playAtIndex(index: Int, resumePositionMs: Long = 0L, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL, forceStartupProtectionFade: Boolean = false, startPaused: Boolean = false, allowRememberedLongFormPosition: Boolean = commandSource == PlaybackCommandSource.LOCAL)
     fun localMediaSourceContext(song: SongItem): ResolvedLocalMediaSource?

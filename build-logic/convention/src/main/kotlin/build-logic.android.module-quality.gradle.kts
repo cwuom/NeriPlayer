@@ -4,7 +4,7 @@ import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import org.gradle.testing.jacoco.tasks.JacocoReport
 
 plugins {
-    id("jacoco")
+    id("build-logic.coverage")
 }
 
 tasks.withType<Test>().configureEach {

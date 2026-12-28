@@ -3,7 +3,6 @@
     <string name="download_title">Mục tải xuống</string>
     <string name="download_manager">Trình quản lý tải xuống</string>
     <string name="download_to_local">Tải xuống</string>
-    <string name="download_selected_videos">Tải video đã chọn</string>
     <string name="download_progress">Tiến trình tải</string>
     <string name="download_failed">Tải thất bại</string>
     <string name="download_failed_tasks_summary">Các lượt tải này đã dừng. Nhấn nút cạnh bài để thử lại.</string>

@@ -9,6 +9,8 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionContent
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionSource
+import moe.ouom.neriplayer.ui.bigscreen.collection.CollectionStart as CarStart
+import moe.ouom.neriplayer.ui.bigscreen.collection.rememberCollectionStart as rememberCarStart
 import moe.ouom.neriplayer.ui.bigscreen.component.BigMore
 import moe.ouom.neriplayer.ui.car.carSong
 import moe.ouom.neriplayer.ui.i18n.UiText

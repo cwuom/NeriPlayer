@@ -1,15 +1,19 @@
 package moe.ouom.neriplayer.widget
 
+import android.app.Activity
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
 import android.content.res.Configuration
+import android.os.Looper
 import android.os.Parcel
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Chronometer
 import android.widget.FrameLayout
+import android.widget.ProgressBar
 import android.widget.RemoteViews
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
@@ -21,14 +25,69 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import java.time.Duration
 import kotlin.math.roundToInt
 
 @RunWith(AndroidJUnit4::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlaybackWidgetAppearanceTest {
     private val context get() = ApplicationProvider.getApplicationContext<android.content.Context>()
+
+    @Test
+    @Config(sdk = [35])
+    fun `only normal playback ticks between full and partial position updates`() {
+        Robolectric.buildActivity(Activity::class.java).setup().use { host ->
+            val slow = PlaybackWidgetState.idle(context).copy(
+                hasSong = true, isPlaying = true, playbackSpeed = 0.5f, positionMs = 10_000L, elapsedText = "0:10"
+            )
+            val root = render(R.layout.widget_playback_4x2, PlaybackWidgetSize(320, 190), false, false, null, state = slow)
+            host.get().setContentView(root)
+            val elapsed = root.findViewById<Chronometer>(R.id.widget_elapsed)
+            fun advance() = shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            fun update(state: PlaybackWidgetState) {
+                PlaybackWidgetUpdater.buildPlaybackWidgetProgressRemoteViews(
+                    context, R.layout.widget_playback_4x2_expanded, state
+                ).reapply(context, root)
+            }
+            advance()
+            assertEquals("0:10", elapsed.text.toString())
+            update(slow.copy(playbackSpeed = 1f))
+            var ticks = 0
+            elapsed.setOnChronometerTickListener { ticks++ }
+            advance()
+            assertTrue(ticks > 0)
+            update(slow.copy(playbackSpeed = 2f, positionMs = 42_000L, elapsedText = "0:42"))
+            advance()
+            assertEquals("0:42", elapsed.text.toString())
+            update(slow.copy(playbackSpeed = 1f, isPlaying = false))
+            advance()
+            assertEquals("0:10", elapsed.text.toString())
+        }
+    }
+
+    @Test
+    @Config(sdk = [28, 35])
+    fun `expanded cards hide both times at large font scales and keep progress`() {
+        for (scale in listOf(1f, 1.3f, 1.5f, 2f)) {
+            val config = Configuration(context.resources.configuration).apply { fontScale = scale }
+            val themed = context.createConfigurationContext(config)
+            val state = PlaybackWidgetState.idle(themed).copy(
+                hasSong = true, elapsedText = "12:34", durationText = "1:02:03", progress = 203
+            )
+            val root = render(R.layout.widget_playback_4x2, PlaybackWidgetSize(320, 190), false, false, null, themed, state)
+            val expected = if (scale >= 1.3f) View.GONE else View.VISIBLE
+            assertEquals(expected, root.findViewById<View>(R.id.widget_elapsed).visibility)
+            assertEquals(expected, root.findViewById<View>(R.id.widget_duration).visibility)
+            val progress = root.findViewById<ProgressBar>(R.id.widget_progress)
+            assertEquals(View.VISIBLE, progress.visibility)
+            assertTrue(progress.width > 0)
+            assertEquals(203, progress.progress)
+        }
+    }
 
     @Test
     @Config(sdk = [35])
@@ -172,8 +231,9 @@ class PlaybackWidgetAppearanceTest {
         transparent: Boolean,
         artwork: Bitmap?,
         ctx: android.content.Context = context,
+        state: PlaybackWidgetState = PlaybackWidgetState.idle(ctx),
     ): ViewGroup {
-        val views = PlaybackWidgetUpdater.buildRemoteViews(ctx, layout, PlaybackWidgetState.idle(ctx),
+        val views = PlaybackWidgetUpdater.buildRemoteViews(ctx, layout, state,
             buildPlaybackWidgetVisuals(artwork), size, includeBitmaps, transparent)
         val parcel = Parcel.obtain()
         val copy = try {

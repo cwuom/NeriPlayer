@@ -121,6 +121,7 @@ struct SearchView: View {
             .listRowBackground(Color.clear)
         }
         .listStyle(.plain)
+        .buildsRowMenusAtRest()
     }
 
     // MARK: 多选

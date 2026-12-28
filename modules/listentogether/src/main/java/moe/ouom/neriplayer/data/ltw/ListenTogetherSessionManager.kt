@@ -267,7 +267,7 @@ class ListenTogetherSessionManager(
                     isController = isCurrentUserController(session),
                     pendingRepairVersion = roomStateOwner.pendingRepairVersion(),
                     lastSocketMessageAtElapsedMs = socketHealthOwner.lastMessageAtElapsedMs,
-                    serverClockOffsetMs = socketHealthOwner.serverClockOffsetMs
+                    serverNowMs = socketHealthOwner.serverNowMs()
                 )
             }
             override fun retryPendingMemberRequest(room: ListenTogetherRoomState?) =
@@ -388,7 +388,7 @@ class ListenTogetherSessionManager(
         ),
         roomStateProvider = { roomState.value },
         isControllerProvider = { isCurrentUserController() },
-        serverClockOffsetProvider = { socketHealthOwner.serverClockOffsetMs },
+        serverNowMs = { socketHealthOwner.serverNowMs() },
         elapsedRealtimeMs = elapsedRealtimeMs
     )
 
@@ -635,7 +635,7 @@ class ListenTogetherSessionManager(
                         return
                     }
                     webSocketConnectingAtElapsedMs = 0L
-                    socketHealthOwner.noteMessage()
+                    socketHealthOwner.onSocketOpened()
                     val shouldRefreshState = socketHealthOwner.pendingRefreshAfterReconnect
                     connectionRecoveryOwner.socketOpened()
                     _sessionState.value = _sessionState.value.copy(
@@ -1062,7 +1062,7 @@ class ListenTogetherSessionManager(
         stopListenTogetherSoftSyncRateRecheck()
         roomSocketEventOwner.reset()
         webSocketConnectingAtElapsedMs = 0L
-        socketHealthOwner.resetProtocolSupport()
+        socketHealthOwner.resetConnectionTiming()
     }
 
     private fun openSessionRoom(roomId: String?) {
@@ -1330,7 +1330,7 @@ class ListenTogetherSessionManager(
         session = { _sessionState.value },
         room = { roomState.value },
         isController = ::isCurrentUserController,
-        serverClockOffset = { socketHealthOwner.serverClockOffsetMs },
+        serverNowMs = { socketHealthOwner.serverNowMs() },
         applyRoom = { state, cause, position -> applyRoomStateToPlayer(state, cause, position) }
     )
 

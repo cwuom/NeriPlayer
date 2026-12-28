@@ -162,7 +162,7 @@ internal object PlayerManagerUsbPlaybackRoutePort : UsbPlaybackRoutePort {
     private fun stopAfterNativeFailureOnMain(reason: String) {
         if (!canStopAfterNativeFailure(
                 PlayerManager.isPlayerInitialized(), PlayerManager.usbExclusivePlaybackEnabled)) return
-        val positionMs = PlayerManager.player.currentPosition.coerceAtLeast(0L)
+        val positionMs = PlayerManager.playbackProgressOwner.resumePositionMs()
         val keepIntent = PlayerManager.usbInterruptedPlaybackOwner.rememberAfterNativeFailure(reason, positionMs)
         cancelPendingNativePlayback(reason)
         stopNativePlayerAfterFailure(reason)

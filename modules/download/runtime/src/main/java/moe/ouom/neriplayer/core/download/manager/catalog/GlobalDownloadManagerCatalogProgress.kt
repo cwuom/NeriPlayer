@@ -31,6 +31,19 @@ import moe.ouom.neriplayer.data.model.download.DownloadTask
 
 internal const val DOWNLOAD_PROGRESS_CHECKPOINT_COALESCE_MS = 120L
 
+private fun DownloadProgress.checkpointBytes(): Long? =
+    if (stage == DownloadStage.TRANSFERRING) durableBytesRead?.coerceAtLeast(0L) else bytesRead.coerceAtLeast(0L)
+
+private suspend fun writeProgressCheckpoint(checkpoint: PendingProgressCheckpoint, bytes: Long): Boolean =
+    DownloadExecutionRoomStore.checkpointProgress(
+        context = checkpoint.context,
+        operationId = checkpoint.binding.operationId,
+        stableKey = checkpoint.progress.songKey,
+        attemptId = checkpoint.binding.attemptId,
+        bytesWritten = bytes,
+        totalBytes = checkpoint.progress.totalBytes
+    )
+
 internal class DownloadProgressController(
     private val scope: CoroutineScope,
     private val taskStore: DownloadTaskStore,
@@ -40,7 +53,8 @@ internal class DownloadProgressController(
     private val members: DownloadBatchMemberPersistence,
     private val applicationContext: () -> Context,
     private val audioProgress: () -> AudioDownloadProgressStore,
-    private val stallSettlementPort: BatchMemberSettlementPort
+    private val stallSettlementPort: BatchMemberSettlementPort,
+    private val writeCheckpoint: suspend (PendingProgressCheckpoint, Long) -> Boolean = ::writeProgressCheckpoint
 ) {
     fun observeDownloadProgress(
         activeDownloadOperationsFlow: StateFlow<Boolean>,
@@ -100,7 +114,7 @@ internal class DownloadProgressController(
                 val currentBinding = progressCheckpoints.binding(
                     checkpoint.progress.songKey
                 )
-                if (currentBinding != checkpoint.binding) {
+                if (currentBinding !== checkpoint.binding) {
                     return@forEach
                 }
                 val ticket = checkpoint.binding.admissionTicket
@@ -115,22 +129,17 @@ internal class DownloadProgressController(
                 ) {
                     return@forEach
                 }
-                val bytesToPersist = when {
-                    checkpoint.progress.stage != DownloadStage.TRANSFERRING ->
-                        checkpoint.progress.bytesRead.coerceAtLeast(0L)
-                    else -> checkpoint.progress.durableBytesRead
-                        ?.coerceAtLeast(0L)
-                        ?: return@forEach
-                }
+                val progress = checkpoint.progress
+                val bytesToPersist = progress.checkpointBytes() ?: return@forEach
+                val previous = checkpoint.binding.lastPersisted
+                if (previous != null && previous.songKey == progress.songKey &&
+                    previous.transferGeneration == progress.transferGeneration &&
+                    previous.checkpointBytes() == bytesToPersist && previous.totalBytes == progress.totalBytes
+                ) return@forEach
                 runCatching {
-                    DownloadExecutionRoomStore.checkpointProgress(
-                        context = checkpoint.context,
-                        operationId = checkpoint.binding.operationId,
-                        stableKey = checkpoint.progress.songKey,
-                        attemptId = checkpoint.binding.attemptId,
-                        bytesWritten = bytesToPersist,
-                        totalBytes = checkpoint.progress.totalBytes
-                    )
+                    if (writeCheckpoint(checkpoint, bytesToPersist)) {
+                        checkpoint.binding.lastPersisted = progress
+                    }
                 }.onFailure { error ->
                     NPLogger.w(
                         TAG,
@@ -142,12 +151,10 @@ internal class DownloadProgressController(
                     )
                 }
             }
-            val hasMore = progressCheckpoints.hasPendingCheckpoints()
-            if (!hasMore) {
-                progressCheckpoints.retireCheckpointWriter()
-                return
+            // 由下一轮 drain 在同一把锁内判空和注销，避免漏掉并发入队的最后一次推进
+            if (progressCheckpoints.hasPendingCheckpoints()) {
+                delay(DOWNLOAD_PROGRESS_CHECKPOINT_COALESCE_MS.milliseconds)
             }
-            delay(DOWNLOAD_PROGRESS_CHECKPOINT_COALESCE_MS.milliseconds)
         }
     }
 
@@ -157,26 +164,19 @@ internal class DownloadProgressController(
         binding: ActiveProgressCheckpointBinding
     ) {
         val currentBinding = progressCheckpoints.binding(songKey)
-        if (currentBinding != binding) return
+        if (currentBinding !== binding) return
         val progress = audioProgress().latestProgressForSong(
             songKey = songKey,
             attemptId = binding.attemptId,
             operationId = binding.operationId
         ) ?: progressCheckpoints.latestProgressStore.latest(binding.operationId) ?: return
-        val bytesToPersist = when {
-            progress.stage != DownloadStage.TRANSFERRING ->
-                progress.bytesRead.coerceAtLeast(0L)
-            else -> progress.durableBytesRead?.coerceAtLeast(0L) ?: return
-        }
+        if (progress.songKey != songKey || progress.attemptId != binding.attemptId ||
+            progress.operationId != binding.operationId
+        ) return
+        val bytesToPersist = progress.checkpointBytes() ?: return
         runCatching {
-            DownloadExecutionRoomStore.checkpointProgress(
-                context = context.applicationContext,
-                operationId = binding.operationId,
-                stableKey = songKey,
-                attemptId = binding.attemptId,
-                bytesWritten = bytesToPersist,
-                totalBytes = progress.totalBytes
-            )
+            val checkpoint = PendingProgressCheckpoint(context.applicationContext, progress, binding)
+            if (writeCheckpoint(checkpoint, bytesToPersist)) binding.lastPersisted = progress
         }.onFailure { error ->
             NPLogger.w(
                 TAG,
@@ -220,20 +220,20 @@ internal class DownloadProgressController(
         val currentBinding = progressCheckpoints.binding(progress.songKey)
             ?: return
         if (
-            currentBinding != binding ||
-            currentBinding.attemptId != effectiveProgress.attemptId ||
-            currentBinding.operationId != effectiveProgress.operationId ||
+            currentBinding !== binding ||
+            currentBinding.attemptId != latestProgress.attemptId ||
+            currentBinding.operationId != latestProgress.operationId ||
             (currentBinding.admissionTicket != null &&
                 !admission.isDownloadAdmissionTicketCurrent(
                     context = appContext,
                     admissionTicket = currentBinding.admissionTicket,
-                    stableKey = effectiveProgress.songKey,
+                    stableKey = latestProgress.songKey,
                     operationId = currentBinding.operationId
                 ))
         ) {
             return
         }
-        enqueueProgressCheckpoint(appContext, effectiveProgress, currentBinding)
+        enqueueProgressCheckpoint(appContext, latestProgress, currentBinding)
     }
 
     suspend fun restoreTaskProgressCheckpoint(
@@ -291,15 +291,23 @@ internal class DownloadProgressProjection(
         if (tasks.isEmpty() || latestProgress.isEmpty()) {
             return tasks
         }
-        return tasks.map { task ->
+        // 大多数任务没有在传输，先按 attempt 排除，不必为每个任务都翻一遍进度
+        val attemptIds = latestProgress.values.mapTo(HashSet()) { progress -> progress.attemptId }
+        val hasUnownedProgress = null in attemptIds
+        var changed = false
+        val overlaidTasks = tasks.map { task ->
+            if (!hasUnownedProgress && task.attemptId !in attemptIds) return@map task
             val matchingProgress = latestProgressForTask(task, latestProgress)
                 ?: return@map task
             val mergedProgress = AudioDownloadProgressPolicy.mergeLatestProgress(
                 task.progress,
                 matchingProgress
             )
-            if (mergedProgress == task.progress) task else task.copy(progress = mergedProgress)
+            if (mergedProgress == task.progress) return@map task
+            changed = true
+            task.copy(progress = mergedProgress)
         }
+        return if (changed) overlaidTasks else tasks
     }
 
     fun latestProgressForTask(

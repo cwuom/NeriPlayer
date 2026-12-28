@@ -190,5 +190,5 @@ internal fun sortSongs(
     order = order,
     statsFor = { song -> statsByKey?.get(song.stableKey()) },
     albumOf = albumOf,
-    tagsOf = { song -> localTrackTagKey(song)?.let { trackTags[it]?.tags } }
+    tagsOf = { song -> localTrackTagKey(song)?.let { trackTags[it]?.tagsFor(song) } }
 )

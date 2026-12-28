@@ -77,6 +77,9 @@ import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayer
 import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayerDefaults
 import moe.ouom.neriplayer.ui.component.playback.MiniPlayerTabletControls
 import moe.ouom.neriplayer.ui.component.playback.resolvePlaybackWaiting
+import moe.ouom.neriplayer.ui.component.playlist.selection.LocalRaisedSelectionTrays
+import moe.ouom.neriplayer.ui.component.playlist.selection.LocalSelectionTrayLift
+import moe.ouom.neriplayer.ui.component.playlist.selection.RaisedSelectionTrays
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassBackdrops
 import moe.ouom.neriplayer.ui.effect.glass.captureAdvancedGlassBackdrop
@@ -153,6 +156,15 @@ internal fun appSnackbarStartInset(useNavigationRail: Boolean, playbackOverlayVi
 private fun positiveBottomBarHeight(nextHeight: Int, previousHeight: Int): Int =
     if (nextHeight > 0) nextHeight else previousHeight
 
+/** 播放页盖住底下的页面时 [trays] 为空，提示条不用再让着那里的托盘 */
+@Composable
+private fun AppSnackbarHost(hostState: SnackbarHostState, trays: RaisedSelectionTrays?, start: Dp, bottom: Dp) {
+    val lift = trays?.lift ?: LocalSelectionTrayLift.current
+    CompositionLocalProvider(LocalSelectionTrayLift provides lift) {
+        NeriSnackbarHost(hostState, Modifier.padding(start = start), bottomPadding = bottom)
+    }
+}
+
 /** [miniPlayer] 每换一首歌要变几次，只在迷你播放器里读，页面内容不跟着重组 */
 @Composable
 internal fun AppNavigationScaffold(
@@ -172,6 +184,7 @@ internal fun AppNavigationScaffold(
     val latestMiniPlayer by rememberUpdatedState(miniPlayer)
     val hasSong by remember { derivedStateOf { latestMiniPlayer().hasSong } }
     val miniPlayerReservesSpace = hasSong && !yieldsToIme
+    val trays = remember { RaisedSelectionTrays() }
     AppFeedbackHostEffect(snackbarHostState)
     BoxWithConstraints(Modifier.fillMaxSize().carNavigationInsets(uiMode, WindowInsets.safeDrawing)) {
         val useNavigationRail = shouldUseAppNavigationRail(
@@ -182,12 +195,11 @@ internal fun AppNavigationScaffold(
             contentColor = MaterialTheme.colorScheme.onSurface,
             snackbarHost = {
                 val showNowPlaying = bottomBar.showNowPlaying()
-                NeriSnackbarHost(
+                AppSnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.padding(
-                        start = appSnackbarStartInset(useNavigationRail, showNowPlaying)
-                    ),
-                    bottomPadding = reservedMiniPlayerHeight(
+                    trays = trays.takeUnless { showNowPlaying },
+                    start = appSnackbarStartInset(useNavigationRail, showNowPlaying),
+                    bottom = reservedMiniPlayerHeight(
                         miniPlayerReservesSpace,
                         showNowPlaying,
                         configuration.smallestScreenWidthDp
@@ -224,6 +236,7 @@ internal fun AppNavigationScaffold(
             SnackbarChrome(
                 bottom = layoutInsets.navContentBottomPadding + layoutInsets.screenBottomInset,
                 start = appSnackbarStartInset(useNavigationRail, playbackOverlayVisible = false),
+                tray = { trays.reserved },
                 covered = bottomBar.showNowPlaying
             )
             // 让拖拽手势按需读取坐标，避免底栏进出场时逐帧重组歌单
@@ -237,7 +250,8 @@ internal fun AppNavigationScaffold(
             }
             CompositionLocalProvider(
                 LocalMiniPlayerHeight provides layoutInsets.screenBottomInset,
-                LocalAppDragBounds provides dragBounds
+                LocalAppDragBounds provides dragBounds,
+                LocalRaisedSelectionTrays provides trays
             ) {
                 AppAdaptiveNavigationContent(
                     useNavigationRail = useNavigationRail,

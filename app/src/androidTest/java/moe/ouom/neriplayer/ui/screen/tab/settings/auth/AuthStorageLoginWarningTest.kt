@@ -15,16 +15,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
-import androidx.test.espresso.matcher.RootMatchers.isDialog
-import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.testing.TestComposeActivity
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.testutil.closeKeyboardAndSettle
 import moe.ouom.neriplayer.testutil.performNativeClick
 import moe.ouom.neriplayer.ui.theme.NeriMotionStyle
 import moe.ouom.neriplayer.ui.theme.NeriTheme
@@ -249,7 +246,7 @@ class AuthStorageLoginWarningTest {
 
     private fun enterCookie() {
         composeRule.onNodeWithText(cookieLabel).performTextInput(SYNTHETIC_COOKIE)
-        onView(isRoot()).inRoot(isDialog()).perform(closeSoftKeyboard())
+        composeRule.closeKeyboardAndSettle(action(string(CoreCommonR.string.login_save_cookie)))
         composeRule.mainClock.advanceTimeBy(500L)
         composeRule.waitForIdle()
         composeRule.waitUntil(timeoutMillis = 5_000L) {

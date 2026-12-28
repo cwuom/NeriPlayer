@@ -2,10 +2,16 @@ package moe.ouom.neriplayer.core.player.prefetch
 
 import androidx.annotation.VisibleForTesting
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.runtime.prefetch.YouTubePrefetchRunner
 import moe.ouom.neriplayer.core.player.runtime.prefetch.YouTubePrefetchTask
@@ -24,6 +30,12 @@ private const val YOUTUBE_WARMUP_SECOND_TRACK_PREFETCH_BYTES = 1024L * 1024L
 private const val YOUTUBE_WARMUP_FOLLOWING_TRACK_PREFETCH_BYTES = 512L * 1024L
 private const val YOUTUBE_PREFETCH_MAX_CONCURRENCY = 2
 private const val YOUTUBE_PLAYABLE_URL_WARMUP_MAX_IDS = 2
+
+private data class YouTubeWarmupTarget(
+    val videoId: String,
+    val quality: String,
+    val cacheKeys: List<String>
+)
 
 private data class YouTubePrefetchSpec(
     val videoId: String,
@@ -70,13 +82,16 @@ internal class YouTubePrefetchOwner(
     private val port: YouTubePrefetchPort,
     private val cachePort: PrefetchCachePort,
     private val media: PlayerCacheMediaPrefetcher,
-    private val demand: PlaybackDemandTracker
+    private val demand: PlaybackDemandTracker,
+    private val mainDispatcher: CoroutineDispatcher = Dispatchers.Main
 ) {
-    var windowJob: Job? = null
-        private set
+    private val activeWindow = AtomicReference<Job?>()
+    val windowJob: Job? get() = activeWindow.get()
     var windowVideoIds: Set<String> = emptySet()
+        get() = if (windowJob == null) emptySet() else field
         private set
     private val streamWarmupJobs = ConcurrentHashMap<String, Job>()
+    private var urlWarmup: Pair<YouTubeWarmupTarget, Job>? = null
 
     fun prefetchQueueWindow(
         playlist: List<SongItem>,
@@ -95,48 +110,49 @@ internal class YouTubePrefetchOwner(
             return
         }
         // 地址解析会触发 player API 和签名解码, 先保证当前曲目与下一首, 后续曲目交给字节预取按需推进
-        val priorityVideoIds = selectYouTubePrefetchVideoIds(targets.prefetchVideoIds)
-            .filterNot { isFullyCached(it, targets.preferredQuality) }
-        if (priorityVideoIds.isEmpty()) {
-            // 窗口里的歌都能从缓存直接放，之前那一窗的预取也不再需要
-            clearWindow(windowJob)
-            return
+        val ids = selectYouTubePrefetchVideoIds(targets.prefetchVideoIds)
+        val candidates = ids.map { warmupTarget(it, targets.preferredQuality) }
+        windowJob?.cancel()
+        windowVideoIds = ids.toSet()
+        val launchedJob = port.ioScope().launch {
+            val missing = candidates.filterNot {
+                ensureActive()
+                isFullyCached(it)
+            }.map { it.videoId }
+            if (missing.isEmpty()) return@launch
+            // 文件检查期间可能已切歌，回到播放命令所在的线程再启动解析
+            withContext(mainDispatcher) {
+                ensureActive()
+                windowVideoIds = missing.toSet()
+                port.warmBootstrap()
+                kickoffPlayableAudioPrefetches(missing, targets.preferredQuality, source)
+            }
+            launchMediaWindow(missing, targets.preferredQuality, source)
         }
-        port.warmBootstrap()
-        kickoffPlayableAudioPrefetches(
-            videoIds = priorityVideoIds,
-            preferredQuality = targets.preferredQuality,
-            source = source
-        )
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "prefetchYouTubeQueueWindow: source=$source, startIndex=$startIndex, ids=${priorityVideoIds.joinToString()}, windowIds=${targets.prefetchVideoIds.joinToString()}, preferredQuality=${targets.preferredQuality}"
-        )
+        activeWindow.set(launchedJob)
+        launchedJob.invokeOnCompletion {
+            // IO 上结束的旧任务不能清掉新窗口，否则切歌时会漏掉取消
+            activeWindow.compareAndSet(launchedJob, null)
+        }
+    }
+
+    private fun CoroutineScope.launchMediaWindow(priorityVideoIds: List<String>, quality: String, source: String) {
         val specs = priorityVideoIds.mapIndexed { slot, videoId ->
             YouTubePrefetchSpec(
                 videoId = videoId,
-                preferredQuality = targets.preferredQuality,
+                preferredQuality = quality,
                 slot = slot,
                 windowSize = priorityVideoIds.size,
                 source = source
             )
         }.associateBy { it.videoId }
-        windowJob?.cancel()
-        windowVideoIds = priorityVideoIds.toSet()
-        val launchedJob = YouTubePrefetchRunner(
+        YouTubePrefetchRunner(
             task = YouTubePrefetchTask { videoId ->
                 val spec = specs[videoId] ?: return@YouTubePrefetchTask
                 prefetchPlayableAudio(spec)
             },
             maxConcurrency = YOUTUBE_PREFETCH_MAX_CONCURRENCY
-        ).launch(port.ioScope(), priorityVideoIds)
-        windowJob = launchedJob
-        launchedJob.invokeOnCompletion {
-            if (windowJob === launchedJob) {
-                windowJob = null
-                windowVideoIds = emptySet()
-            }
-        }
+        ).launch(this, priorityVideoIds)
     }
 
     fun prefetchPlayableUrlWindow(
@@ -152,23 +168,8 @@ internal class YouTubePrefetchOwner(
             currentSongIndex = startIndex,
             preferredQuality = port.preferredQuality()
         )
-        if (!targets.hasWork) {
-            return
-        }
-        val priorityVideoIds = selectYouTubePlayableUrlWarmupIds(targets.prefetchVideoIds)
-            .filterNot { isFullyCached(it, targets.preferredQuality) }
-        if (priorityVideoIds.isEmpty()) return
-        port.warmBootstrap()
-        kickoffPlayableAudioPrefetches(
-            videoIds = priorityVideoIds,
-            preferredQuality = targets.preferredQuality,
-            source = source
-        )
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "prefetchYouTubePlayableUrlWindow: source=$source, ids=${priorityVideoIds.joinToString()}, " +
-                "windowIds=${targets.prefetchVideoIds.joinToString()}, preferredQuality=${targets.preferredQuality}"
-        )
+        val videoId = selectYouTubePlayableUrlWarmupIds(targets.prefetchVideoIds).firstOrNull() ?: return
+        launchUrlWarmup(warmupTarget(videoId, targets.preferredQuality), source, bootstrap = true)
     }
 
     fun kickoffPlaybackIntentWarmup(
@@ -182,15 +183,30 @@ internal class YouTubePrefetchOwner(
             return
         }
         val videoId = youTubeVideoId(song) ?: return
-        val preferredQuality = port.preferredQuality()
-        if (isFullyCached(videoId, preferredQuality)) {
-            return
+        launchUrlWarmup(warmupTarget(videoId, port.preferredQuality()), source, bootstrap = false)
+    }
+
+    private fun launchUrlWarmup(target: YouTubeWarmupTarget, source: String, bootstrap: Boolean) {
+        val previous = urlWarmup
+        if (previous != null && previous.first == target && previous.second.isActive) return
+        previous?.second?.cancel()
+        val job = port.ioScope().launch {
+            val cached = isFullyCached(target)
+            withContext(mainDispatcher) {
+                ensureActive()
+                if (cached) return@withContext
+                if (bootstrap) port.warmBootstrap()
+                kickoffPlayableAudioPrefetches(listOf(target.videoId), target.quality, source)
+            }
         }
-        NPLogger.d(
-            "NERI-PlayerManager",
-            "kickoffYouTubePlaybackIntentWarmup: source=$source, videoId=$videoId, preferredQuality=$preferredQuality"
-        )
-        port.kickoffPlayableAudioPrefetch(videoId, preferredQuality)
+        urlWarmup = target to job
+    }
+
+    private fun cancelUrlWarmupExcept(videoId: String?) {
+        val active = urlWarmup ?: return
+        if (active.first.videoId == videoId) return
+        active.second.cancel()
+        urlWarmup = null
     }
 
     fun cancelUnlessReusableFor(
@@ -199,10 +215,12 @@ internal class YouTubePrefetchOwner(
     ) {
         val activePrefetchJob = windowJob
         if (!port.isYouTubeTrack(song)) {
+            cancelUrlWarmupExcept(null)
             clearWindow(activePrefetchJob)
             return
         }
         val videoId = youTubeVideoId(song)
+        cancelUrlWarmupExcept(videoId)
         if (canReuseWindow(activePrefetchJob, videoId)) {
             NPLogger.d(
                 "NERI-PlayerManager",
@@ -218,6 +236,7 @@ internal class YouTubePrefetchOwner(
         reason: String
     ) {
         val targetVideoId = if (port.isYouTubeTrack(song)) youTubeVideoId(song) else null
+        cancelUrlWarmupExcept(targetVideoId)
         // 字节预取和地址解析预取是两套任务, 只停前者会让整队解析继续占着闸门
         port.cancelPendingPrefetchResolves(targetVideoId)
         val activePrefetchJob = windowJob ?: return
@@ -229,12 +248,13 @@ internal class YouTubePrefetchOwner(
     }
 
     fun cancelQueueWindow() {
+        cancelUrlWarmupExcept(null)
         clearWindow(windowJob)
     }
 
     @VisibleForTesting
     fun adoptWindowForTest(job: Job?, videoIds: Set<String>) {
-        windowJob = job
+        activeWindow.set(job)
         windowVideoIds = videoIds
     }
 
@@ -251,8 +271,11 @@ internal class YouTubePrefetchOwner(
     }
 
     /** 整首都在缓存里就不必再向 YouTube 要播放地址 */
-    private fun isFullyCached(videoId: String, preferredQuality: String): Boolean =
-        port.playableCacheKeys(videoId, preferredQuality).any(cachePort::hasCompleteCache)
+    private fun isFullyCached(target: YouTubeWarmupTarget): Boolean =
+        target.cacheKeys.any(cachePort::hasCompleteCache)
+
+    private fun warmupTarget(videoId: String, quality: String) =
+        YouTubeWarmupTarget(videoId, quality, port.playableCacheKeys(videoId, quality))
 
     private fun youTubeVideoId(song: SongItem): String? = song.audioId
         ?.takeIf(String::isNotBlank)
@@ -265,7 +288,7 @@ internal class YouTubePrefetchOwner(
 
     private fun clearWindow(activePrefetchJob: Job?) {
         activePrefetchJob?.cancel()
-        windowJob = null
+        activeWindow.set(null)
         windowVideoIds = emptySet()
     }
 

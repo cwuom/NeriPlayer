@@ -31,5 +31,4 @@
     <string name="explore_exit_selection">Quitter la sélection</string>
     <string name="explore_select_all">Tout sélectionner</string>
     <string name="explore_deselect_all">Tout désélectionner</string>
-    <string name="explore_export_to_playlist">Exporter vers une playlist</string>
 </resources>
