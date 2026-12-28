@@ -180,7 +180,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         init(loader: StreamLoader, offset: Int64) { (self.loader, self.offset) = (loader, offset) }
 
         func received(_ response: HTTPURLResponse) -> Bool {
-            response.statusCode == 206 && StreamLoader.problem(with: response) == nil && StreamLoader.firstByte(response) == offset
+            response.statusCode == 206 && StreamLoader.problem(with: response) == nil && StreamLoader.part(response)?.lowerBound == offset
                 && StreamLoader.totalLength(response) == loader?.entry?.info.contentLength
         }
 
@@ -617,7 +617,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
         let entry = openEntry()
         if response.statusCode == 206 {
-            guard Self.firstByte(response) == 0 else {
+            guard Self.part(response)?.lowerBound == 0 else {
                 failWaiting(URLError(.badServerResponse))
                 return false
             }
@@ -682,10 +682,12 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         response.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap { Int64($0) }
     }
 
-    /// 发来的这一段是从哪里开始的。中间的代理可能不管要的是哪一段，照旧发开头
-    private static func firstByte(_ response: HTTPURLResponse) -> Int64? {
+    /// 发来的是哪一段。中间的代理可能不管要的是哪一段，照旧发开头
+    private static func part(_ response: HTTPURLResponse) -> Range<Int64>? {
         guard let range = response.value(forHTTPHeaderField: "Content-Range")?.lowercased(), let mark = range.range(of: "bytes") else { return nil }
-        return Int64(range[mark.upperBound...].trimmingCharacters(in: .whitespaces).prefix { $0.isNumber })
+        let ends = range[mark.upperBound...].prefix { $0 != "/" }.split(separator: "-").map { Int64($0.trimmingCharacters(in: .whitespaces)) }
+        guard ends.count == 2, let first = ends[0], let last = ends[1], first <= last, last < .max else { return nil }
+        return first..<last + 1
     }
 
     // MARK: 数据请求
@@ -745,12 +747,12 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let length = isPart ? Self.totalLength(response) : response.expectedContentLength > 0 ? response.expectedContentLength : entry.info.contentLength
         guard length == entry.info.contentLength else { return refuse(job, entry) }
         // 从前面发起的照样能用，只是要等；从后面发起的中间缺一块，接不上
-        let first = isPart ? Self.firstByte(response) ?? .max : 0
-        guard first <= job.start else {
+        // 没到要的地方就结束了的，收下来也是白收
+        guard let part = isPart ? Self.part(response) : 0..<Int64.max, part.contains(job.start) else {
             finish(job, error: URLError(.badServerResponse))
             return false
         }
-        (job.writeOffset, job.isCatchingUp) = (first, !isPart || first < job.start)
+        (job.writeOffset, job.isCatchingUp) = (part.lowerBound, !isPart || part.lowerBound < job.start)
         return true
     }
 
@@ -774,10 +776,10 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
 
     private func store(_ data: Data, _ job: Job) {
         guard jobs[ObjectIdentifier(job.request)] === job, !data.isEmpty else { return }
-        job.attempts = 0
-        fillFailures = 0
         let entry = openEntry()
         let offset = job.writeOffset
+        // 送来了要的那一段才算通了。总发开头的服务器，再要多少遍都一样
+        if offset + Int64(data.count) > job.start { (job.attempts, fillFailures) = (0, 0) }
         // 实在写不下时不缓存，也要能接着听
         var isStored = true
         do { try write(data, to: entry, at: offset) } catch { isStored = false }
@@ -808,7 +810,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         guard jobs[ObjectIdentifier(job.request)] === job else { return }
         job.task = nil
         if (error as? URLError)?.code == .cancelled { return }
-        // 收到过数据时 attempts 是 0；一个字节都没来的“成功”也算失败，否则会原地打转
+        // 收到过要的数据时 attempts 是 0；一个字节都没来的“成功”也算失败，否则会原地打转
         job.attempts += 1
         guard job.attempts <= 5 else { return finish(job, error: error ?? URLError(.zeroByteResource)) }
         guard error != nil || job.attempts > 1 else { return advance(job) }

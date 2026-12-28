@@ -51,16 +51,18 @@ class PlayerControllerTest {
         var stops = 0
         val seeks = mutableListOf<Long>()
         var position = 0L
+        var isPlaying = false
         override fun prepareForLoad() = Unit
         override fun load(item: EngineItem, startMs: Long, autoplay: Boolean) {
             loaded += Triple(item, startMs, autoplay)
+            isPlaying = autoplay
             queued = null
             position = startMs
         }
         override fun enqueueNext(item: EngineItem?) { queued = item }
         override fun skipToEnqueued() { skips++ }
-        override fun play() = Unit
-        override fun pause() = Unit
+        override fun play() { isPlaying = true }
+        override fun pause() { isPlaying = false }
         override fun stop() { stops++ }
         override fun seek(positionMs: Long) { seeks += positionMs; position = positionMs }
         override fun setRate(rate: Float) = Unit
@@ -1082,6 +1084,48 @@ class PlayerControllerTest {
         rig.player.onProgress(token, 186_000, 200_000)
         runCurrent()
         assertEquals("2", rig.state.song?.id)
+    }
+
+    /** 定时让单曲循环停在开头以后，再拖进片尾也不该自己响起来 */
+    @Test
+    fun aRepeatedSongStoppedByTheTimerStaysStopped() = rig { rig ->
+        rig.segments = listOf(BiliSponsorBlockSegment("b", "outro", 180_000, 200_000))
+        rig.player.changeOptions(PlaybackOptions(skipsSegments = true), reloadCurrent = false)
+        rig.player.play(listOf(song("BV1", platform = Platform.BILIBILI)), 0, shuffle = false)
+        runCurrent()
+        val token = rig.engine.last.token
+        rig.player.onPlaybackChanged(token, playing = true, buffering = false)
+        rig.player.setRepeat(RepeatMode.ONE)
+        rig.player.sleepAtTrackEnd()
+        rig.player.onEnded(token)
+        rig.player.seekTo(185_000)
+        rig.player.onProgress(token, 185_000, 200_000)
+        runCurrent()
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
+        assertFalse(rig.engine.isPlaying)
+        rig.player.resume()
+        assertEquals(PlaybackStatus.PLAYING, rig.state.status)
+    }
+
+    @Test
+    fun aHostWhoPausedAtTheEndDoesNotStartTheNextSongForEveryone() = rig { rig ->
+        val ends = mutableListOf<Boolean>()
+        for (pauses in listOf(false, true)) {
+            rig.player.room = null
+            playing(rig)
+            rig.player.room = object : PlaybackRoom {
+                override val isActive = true
+                override val isController = true
+                override fun allows(song: Song?) = true
+                override fun onAction(action: LocalAction, state: PlayerState, positionMs: Long) = Unit
+                override fun onFinished(nextIndex: Int, continues: Boolean, positionMs: Long) { ends += continues }
+                override fun onSafetyPause() = Unit
+                override fun resumesFromSafetyPause() = false
+            }
+            if (pauses) rig.player.pause()
+            rig.player.onEnded(rig.engine.last.token)
+        }
+        assertEquals(listOf(true, false), ends)
     }
 
     @Test

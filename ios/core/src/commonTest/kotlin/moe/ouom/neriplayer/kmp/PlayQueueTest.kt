@@ -122,6 +122,22 @@ class PlayQueueTest {
         assertEquals(listOf(shuffled.current!!.key), shuffled.naturalOrder)
     }
 
+    /** 清空以后，私人漫游马上又补了歌 */
+    @Test
+    fun undoingAClearPutsTheOldSongsBeforeTheNewOnes() {
+        val before = PlayQueue().replace(songs(5), 2)
+        val refilled = before.dropUpcoming().append(listOf(song("8"), song("9")))
+        assertEquals(listOf("1", "2", "3", "4", "5", "8", "9"), refilled.putBack(before).ids())
+        assertEquals("3", refilled.putBack(before).current?.id)
+        // 已经放到新补的那首了，去掉的要排在它后面，不然再也轮不到
+        val moved = refilled.copy(index = 3)
+        assertEquals(listOf("1", "2", "3", "8", "4", "5", "9"), moved.putBack(before).ids())
+        assertEquals("8", moved.putBack(before).current?.id)
+        // 又加回来过的不重复
+        assertEquals(listOf("1", "2", "3", "4", "5"), before.dropUpcoming().append(listOf(song("5"))).putBack(before).ids())
+        assertEquals(before, before.dropUpcoming().putBack(before))
+    }
+
     @Test
     fun leavingARoomPicksUpWhereTheQueueCameFrom() {
         val before = five.copy(playlistId = 9).shuffle(Random(1))

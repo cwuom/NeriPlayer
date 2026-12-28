@@ -398,7 +398,7 @@ class PlayerController internal constructor(
     }
 
     /** 现在能不能拖进度。房主不让听众控制时，拖了也不会动 */
-    val canSeek: Boolean get() = activeRoom?.acceptsControl != false
+    val canSeek: Boolean get() = director?.canSeek ?: (activeRoom?.acceptsControl != false)
 
     /** 现在能不能换歌：队列里不止一首，房间也让换 */
     val canStep: Boolean get() = current.queue.songs.size > 1 && activeRoom?.acceptsControl != false
@@ -1111,6 +1111,7 @@ class PlayerController internal constructor(
         }
         if (queue == null || stays) {
             // 停在开头，再点播放就从头开始
+            isHeld = true
             engine?.pause()
             engine?.seek(0)
             lastPositionMs = 0
@@ -1136,6 +1137,8 @@ class PlayerController internal constructor(
         finishCurrent()
         val state = current
         val sleeps = stopsAfterCurrent
+        // 房主按了暂停，声音还没淡完就放到了头，大家也停着
+        val paused = isHeld
         if (sleeps) cancelInterruptionResume()
         engine?.pause()
         update { it.copy(status = PlaybackStatus.PAUSED, sleepAtTrackEnd = it.sleepAtTrackEnd && !sleeps, sleepAtQueueEnd = it.sleepAtQueueEnd && !sleeps) }
@@ -1147,7 +1150,7 @@ class PlayerController internal constructor(
             queue.repeat == RepeatMode.ALL -> 0
             else -> null
         }
-        room.onFinished(next ?: queue.index, continues = next != null && !sleeps, positionMs = lastPositionMs)
+        room.onFinished(next ?: queue.index, continues = next != null && !sleeps && !paused, positionMs = lastPositionMs)
     }
 
     override fun onAdvanced(token: Long) {

@@ -246,8 +246,13 @@ data class PlayQueue(
 
     /** 撤销 [dropUpcoming]：去掉的接回后面，打乱之前排在哪、哪些是推荐的也还回来 */
     fun putBack(before: PlayQueue): PlayQueue {
-        val whole = append(before.songs.drop(before.index + 1))
-        val keys = whole.songs.mapTo(HashSet()) { it.key }
+        val here = songs.mapTo(HashSet()) { it.key }
+        val stayed = before.songs.take(before.index + 1).mapTo(HashSet()) { it.key }
+        // 清空以后漫游又补了歌的话，去掉的还排在它们前面
+        val place = maxOf(songs.indexOfLast { it.key in stayed }, index) + 1
+        val gone = before.songs.drop(before.index + 1).filter { it.key !in here }
+        val whole = append(gone).copy(songs = songs.take(place) + gone + songs.drop(place))
+        val keys = here + gone.map { it.key }
         return whole.copy(
             naturalOrder = if (shuffled && before.shuffled) before.naturalOrder.filter { it in keys } else whole.naturalOrder,
             recommended = if (heartbeat) whole.recommended + before.recommended.filter { it in keys } else whole.recommended

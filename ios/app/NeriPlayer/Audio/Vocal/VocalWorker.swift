@@ -84,6 +84,8 @@ nonisolated final class VocalWorker: @unchecked Sendable {
     private var loadFailed = false
     /// 模型连着出错几次。偶尔一次不算，比如应用正好退到后台，显卡不让用了
     private var failures = 0
+    /// 连着几次要不到声音，到什么时候再要。`turn` 变了说明用户动过，马上再试
+    private var outage = (count: 0, turn: -1, until: ContinuousClock.now)
     private var isFilling = true
     private var speed = 0.0
     private var reported = Report()
@@ -179,6 +181,7 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         defer { publish(session, desk) }
         if session.blocker != nil { return rest(0) }
         guard !loadFailed else { return rest(0) }
+        if isWaitingOut(current, turn: desk.turn) { return rest(3) }
         do {
             let actual = current.feed.sampleRate
             if actual > 0, actual != session.rate { (session.rate, session.store, session.decoder) = (actual, nil, nil) }
@@ -197,21 +200,28 @@ nonisolated final class VocalWorker: @unchecked Sendable {
             if canCompute, let index = missing(store, from: now, limit: isFilling ? limit : limit / 2) {
                 isFilling = true
                 try compute(index, session, model, turn: desk.turn)
+                outage.count = 0
                 return rest(0.001)
             }
             isFilling = false
-            if canCompute, desk.songs.count > 1, try prepareNext(desk.songs[1], desk, model) { return rest(0.001) }
+            if canCompute, desk.songs.count > 1, !isWaitingOut(desk.songs[1], turn: desk.turn), try prepareNext(desk.songs[1], desk, model) { return rest(0.001) }
             let settled = !current.feed.needsProbe
             // 停着的时候不用反复看，开始放时会被叫醒
             rest(!desk.isPlaying ? 0 : settled ? 2 : 0.25)
         } catch SongDecoder.Trouble.interrupted {
             rest(0.1)
         } catch SongDecoder.Trouble.unreachable {
-            // 网络好了接着算，不用一直催
+            // 地址要是过期了，再要多少遍也没有，越要越慢。播放器那边一通，马上接着算
+            outage = (min(outage.count + 1, 4), desk.turn, .now + .seconds(3 << outage.count))
             rest(3)
         } catch {
             fail(session, error)
         }
+    }
+
+    private func isWaitingOut(_ song: Song, turn: Int) -> Bool {
+        guard outage.count > 0, outage.turn == turn, .now < outage.until, case .stream(let loader) = song.source else { return false }
+        return loader.isOutOfReach
     }
 
     private func fail(_ session: Session, _ error: any Error) {

@@ -77,6 +77,32 @@ struct StreamLoaderTests {
         #expect(loader.read(at: place, count: 1_000, asks: false) == body[Int(place)..<Int(place) + 1_000])
     }
 
+    /// 播放器自己要数据时也一样：总发开头的服务器，要几遍就该算了
+    @Test @MainActor func thePlayerStopsAskingAServerThatOnlySendsTheStart() async throws {
+        let body = try song(), server = try await RangeServer(body), (loader, _) = loader(server)
+        _ = try await loader.open()
+        server.manner.withLock { $0 = .alwaysFirst }
+        let player = AVPlayer(playerItem: AVPlayerItem(asset: loader.makeAsset()))
+        player.isMuted = true
+        player.play()
+        for _ in 0..<40 where server.requests.withLock({ $0.count }) < 2 { try await Task.sleep(for: .milliseconds(50)) }
+        try await Task.sleep(for: .seconds(2))
+        let asked = server.requests.withLock { $0.count }
+        #expect(asked >= 2 && asked <= 12, "asked \(asked) times")
+        player.replaceCurrentItem(with: nil)
+    }
+
+    /// 文件头修正过以后，再从头来的数据不能把它盖回去
+    @Test func whatIsStoredIsNotWrittenAgain() throws {
+        let entry = CacheEntry(info: .init(key: "song", fileName: "song"), directory: scratch.folder)
+        try entry.write(Data(repeating: 1, count: 100), at: 0)
+        try entry.write(Data(repeating: 2, count: 250), at: 0)
+        try entry.write(Data(repeating: 3, count: 50), at: 200)
+        try entry.write(Data(repeating: 4, count: 100), at: 200)
+        #expect(try entry.read(at: 0, count: 400) == Data(repeating: 1, count: 100) + Data(repeating: 2, count: 150) + Data(repeating: 4, count: 50))
+        #expect(entry.info.ranges.covers(0..<300))
+    }
+
     /// 地址过期以后不能一直等下去，也不能一直催
     @Test func listeningGivesUpOnADeadAddress() async throws {
         let body = try song(), server = try await RangeServer(body), (loader, _) = loader(server)

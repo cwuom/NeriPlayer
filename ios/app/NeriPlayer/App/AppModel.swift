@@ -238,9 +238,11 @@ final class AppModel {
         // 直接问核心，界面上的状态要晚一点才跟上
         let hasSong = core.player.current.song != nil
         switch command {
-        case .toggle: if hasSong { player.togglePlay() } else { await shuffleFavorites() }
-        case .play: if !hasSong { await shuffleFavorites() } else if !player.isPlaying { player.togglePlay() }
-        case .pause: if player.isPlaying { player.togglePlay() }
+        // 上次的列表还是读不出来时什么都不做，换成别的歌会把它盖掉
+        case .toggle where !hasSong, .play where !hasSong: if !core.player.hasUnreadSession { await shuffleFavorites() }
+        case .toggle: player.togglePlay()
+        case .play: player.set(isPlaying: true)
+        case .pause: player.set(isPlaying: false)
         case .next: player.next()
         case .previous: player.previous()
         case .favorite: if let song = player.song, shown == nil || shown == song.key { try? await setFavorite(song, !isFavorite(song)) }

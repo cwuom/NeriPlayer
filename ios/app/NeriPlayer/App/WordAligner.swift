@@ -84,8 +84,13 @@ final class WordAligner {
         guard isOnCellular != self.isOnCellular else { return }
         self.isOnCellular = isOnCellular
         // 听到一半离开了 Wi-Fi：停下来，等播放器自己下完，或者回到 Wi-Fi
-        guard isOnCellular, case .listening = phase, let job, case .stream(let loader) = sound(job.song)?.source, cache.completeFile(key: loader.key) == nil else { return }
-        restart()
+        guard isOnCellular, let job else { return }
+        switch sound(job.song)?.source {
+        case .file: return
+        case .stream(let loader): if cache.completeFile(key: loader.key) != nil { return }
+        case nil: break
+        }
+        if case .listening = phase { restart() } else if case .listening = sync { calibrate() }
     }
 
     /// 开关变了
@@ -214,11 +219,8 @@ final class WordAligner {
         guard let plan = try await core.wordTimings.plan(request: job.request, reader: listener.readings(files)) else { throw Skip(reason: .language) }
         // 连着切歌时不白听
         while !player.isAdvancing || player.positionMs < 1_000 { try await Task.sleep(for: .milliseconds(400)) }
-        if case .stream(let loader) = playing.source, isOnCellular {
-            report(.loading)
-            while isOnCellular, cache.completeFile(key: loader.key) == nil { try await Task.sleep(for: .seconds(2)) }
-            if let file = cache.completeFile(key: loader.key) { playing.source = .file(file, key: loader.key) }
-        }
+        if case .stream = playing.source, isOnCellular { report(.loading) }
+        try await untilFree(&playing.source)
         report(.listening(0))
         let heard: HeardAudio
         do {
@@ -246,8 +248,16 @@ final class WordAligner {
                     try await Task.sleep(for: .seconds(2))
                     playing = try await playingSound(of: song)
                 }
+                try await untilFree(&playing.source)
             }
         }
+    }
+
+    /// 不为这个用流量：等播放器自己下完，或者回到 Wi-Fi
+    private func untilFree(_ source: inout SongSource) async throws {
+        guard case .stream(let loader) = source, isOnCellular else { return }
+        while isOnCellular, cache.completeFile(key: loader.key) == nil { try await Task.sleep(for: .seconds(2)) }
+        if let file = cache.completeFile(key: loader.key) { source = .file(file, key: loader.key) }
     }
 
     private func usable(_ times: WordTimes) throws -> WordTimes {

@@ -135,6 +135,12 @@ final class PlayerModel {
         controller.togglePlay()
     }
 
+    /// 说清楚是要放还是要停的，不看界面上显示的是什么：来电停着的时候按暂停，挂断以后就不该再响
+    func set(isPlaying: Bool) {
+        toldFailure = nil
+        if !isPlaying { controller.pause() } else if !controller.current.wantsToPlay { controller.resume() }
+    }
+
     func next() { controller.next() }
     func previous() { controller.previous() }
 

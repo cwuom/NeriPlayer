@@ -363,7 +363,8 @@ final class QueueEngine {
         guard let vocals else { return }
         var songs: [VocalWorker.Song] = []
         for slot in [current, next].compactMap(\.self) {
-            guard usesVocals, let format = slot.format else { break }
+            // 关掉以后也说一声还在放哪首，算好的留着，再打开接着用
+            guard let format = slot.format else { break }
             songs.append(.init(token: slot.token, source: slot.source, rate: format.rate, seconds: format.seconds, feed: slot.feed))
         }
         vocals.set(songs: songs)
@@ -670,6 +671,8 @@ final class QueueEngine {
     private func currentItemChanged() {
         guard let next, player.currentItem === next.item else { return }
         promoteNext()
+        // 按了暂停，声音还没淡完就到了下一首：到此为止，下一首不能响
+        if !wantsToPlay { halt() }
         // 网络慢、下一首又只缓存了一部分时，系统偶尔会把上一首放过的时长算进来，从中间开始放
         if player.currentTime().seconds > 1 { perform(seek: .zero) }
         delegate?.engine(self, didAdvanceTo: next.token)
