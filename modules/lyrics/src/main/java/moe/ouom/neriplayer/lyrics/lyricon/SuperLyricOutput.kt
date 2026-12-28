@@ -160,8 +160,10 @@ internal class SuperLyricOutput(
     private fun clearShown(only: (Shown) -> Boolean = { true }) {
         scope.launch {
             if (shown?.let(only) != true) return@launch
-            shown = null
-            runCatching { module.clear() }.onFailure { NPLogger.w(TAG, "Failed to clear the SuperLyric lyrics", it) }
+            // 没撤成功的歌词还在模块里，要记着，下次再撤
+            runCatching { module.clear() }
+                .onSuccess { shown = null }
+                .onFailure { NPLogger.w(TAG, "Failed to clear the SuperLyric lyrics", it) }
         }
     }
 }

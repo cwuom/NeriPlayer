@@ -47,7 +47,7 @@
       dependencyDashboardApproval: true,
       prBodyNotes: [
         "在手机上检查：切歌和缓冲、后台播放、通知和蓝牙控制、音频焦点、下载后离线播放。",
-        "`app/libs` 里的 FFmpeg 解码库要跟着重编：改 `tools_pub/ffmpeg-android/build.sh` 里的 `MEDIA3_TAG` 再运行，确认 `FfmpegFlacDecoderAvailabilityTest` 和 `ApeExtractorInstrumentedTest` 通过。",
+        "`app/libs` 里的 FFmpeg 解码库要跟着重编：改 `tools_pub/ffmpeg-android/build.sh` 里的 `MEDIA3_TAG`，更新旁边的 `sources.sha256`，再运行，确认 `FfmpegFlacDecoderAvailabilityTest` 和 `ApeExtractorInstrumentedTest` 通过。",
         "核对 `MediaCacheIndexGuard.kt` 用到的缓存表格式没有变。",
       ],
     },

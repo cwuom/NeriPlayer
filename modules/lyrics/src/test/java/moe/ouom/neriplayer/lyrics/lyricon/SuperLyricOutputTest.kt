@@ -277,6 +277,23 @@ class SuperLyricOutputTest {
     }
 
     @Test
+    fun `lyrics the module failed to clear are cleared the next time`() = runTest {
+        val output = output()
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        runCurrent()
+
+        module.failure = IllegalStateException("busy")
+        output.release()
+        runCurrent()
+        assertEquals("the lyrics are still there", 0, module.cleared)
+        module.failure = null
+        repeat(2) { output.release() }
+        runCurrent()
+
+        assertEquals(1, module.cleared)
+    }
+
+    @Test
     fun `a module that throws does not break later songs`() = runTest {
         val output = output()
         module.failure = IllegalStateException("gone")
@@ -319,6 +336,7 @@ class SuperLyricOutputTest {
         }
 
         override fun clear() {
+            failure?.let { throw it }
             cleared++
         }
     }
