@@ -213,7 +213,8 @@ enum AppIconChoice: String, CaseIterable, Identifiable {
 
     var title: LocalizedStringKey {
         switch self {
-        case .classic: "经典"
+        // “经典”另外还是曲库里一类老歌的名字，译成别的语言是两个词
+        case .classic: "经典图标"
         case .sakura: "樱"
         case .minimal: "极简"
         case .wave: "律动"

@@ -10928,7 +10928,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Совместное прослушивание"
+            "value": "Слушать вместе"
           }
         },
         "tr": {
@@ -29584,7 +29584,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Использование и конфиденциальность"
+            "value": "Условия и приватность"
           }
         },
         "tr": {
@@ -60670,7 +60670,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Transmettre les écoutes aux services"
+            "value": "Envoyer les écoutes aux services"
           }
         },
         "de": {
@@ -60688,7 +60688,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Передавать прослушивания сервисам"
+            "value": "Отправка прослушиваний"
           }
         },
         "tr": {
@@ -108916,7 +108916,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Открыть совместное прослушивание"
+            "value": "Открыть «Слушать вместе»"
           }
         },
         "tr": {
@@ -113818,7 +113818,7 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Buscar auriculares por modelo"
+            "value": "Auriculares por modelo"
           }
         },
         "pt": {
@@ -113830,13 +113830,13 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Chercher un casque par modèle"
+            "value": "Casques par modèle"
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kopfhörer nach Modell suchen"
+            "value": "Kopfhörer nach Modell"
           }
         },
         "it": {
@@ -113860,7 +113860,7 @@
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cari headphone menurut model"
+            "value": "Headphone menurut model"
           }
         },
         "vi": {
@@ -117444,7 +117444,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Reihenfolge der Quellen in Entdecken"
+            "value": "Quellenreihenfolge in Entdecken"
           }
         },
         "it": {
@@ -129144,7 +129144,7 @@
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Organizar dados das músicas"
+            "value": "Organizar músicas"
           }
         },
         "fr": {
@@ -129168,7 +129168,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Упорядочить данные треков"
+            "value": "Навести порядок"
           }
         },
         "tr": {
@@ -194165,6 +194165,100 @@
         }
       }
     },
+    "经典图标": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klassisch"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classic"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clásico"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classique"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasik"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Classica"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "クラシック"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "클래식"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Clássico"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Классика"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "คลาสสิก"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klasik"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cổ điển"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "经典"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "經典"
+          }
+        }
+      }
+    },
     "结束": {
       "localizations": {
         "en": {
@@ -203346,13 +203440,13 @@
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Completar datos de canciones"
+            "value": "Completar datos"
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Completar dados das músicas"
+            "value": "Completar dados"
           }
         },
         "fr": {
@@ -203452,7 +203546,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Songtexte und Cover ergänzen"
+            "value": "Texte und Cover ergänzen"
           }
         },
         "it": {
@@ -203464,7 +203558,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Добавить тексты и обложки"
+            "value": "Найти тексты и обложки"
           }
         },
         "tr": {
@@ -213025,7 +213119,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "К кульминации"
+            "value": "К припеву"
           }
         },
         "tr": {
@@ -223737,7 +223831,7 @@
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Choisissez le titre correspondant"
+            "value": "Choisissez le bon titre"
           }
         },
         "de": {
@@ -223749,7 +223843,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Выберите подходящий трек"
+            "value": "Выберите нужный трек"
           }
         },
         "tr": {
@@ -223767,13 +223861,13 @@
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "Escolha a música correspondente"
+            "value": "Escolha a música certa"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Scegli il brano corrispondente"
+            "value": "Scegli il brano giusto"
           }
         },
         "zh-Hant": {
@@ -234609,7 +234703,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Цвет — настроение песни, подъём — кульминация. Коснитесь, чтобы перейти к ней."
+            "value": "Цвет — настроение песни, подъём — припев. Коснитесь, чтобы перейти к нему."
           }
         },
         "tr": {
@@ -235981,7 +236075,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Кульминация"
+            "value": "Припев"
           }
         },
         "tr": {
@@ -236069,7 +236163,7 @@
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Кульминация и настроение"
+            "value": "Припев и настроение"
           }
         },
         "tr": {
