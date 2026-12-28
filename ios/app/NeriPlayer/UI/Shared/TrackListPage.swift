@@ -271,7 +271,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         // 默认搜索时会把顶栏收起来，多选的“全选”和“完成”就按不到了
         .searchPresentationToolbarBehavior(.avoidHidingContent)
         .toolbar { if isSelecting { selectionToolbar } }
-        .toolbar { if !isSelecting, let place { ToolbarItemGroup(placement: .topBarTrailing) { ModBarButtons(bar: place.bar, about: place.about) } } }
+        .toolbar { if !isSelecting, !isFiltering, let place { ToolbarItemGroup(placement: .topBarTrailing) { ModBarButtons(bar: place.bar, about: place.about) } } }
         .modifier(CurationEntry(songs: curable, isHidden: isSelecting || isFiltering))
         // 底下换成批量操作，不和页签、迷你播放器叠三层
         .toolbarVisibility(isSelecting && sizeClass != .regular ? .hidden : .automatic, for: .tabBar)
