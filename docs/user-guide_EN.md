@@ -137,6 +137,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Batch song completion**: an entry at the top of every playlist recognizes songs from Bilibili video titles and fills in the title, artist, cover, lyrics, and translation. It can also listen to the vocals to pick the matching lyrics and generate word timing. Every result can be checked before saving, and the original title and cover can be restored. Titles and covers saved for songs in platform playlists stay on the device and are not synced. While matching runs, songs are already sorted into ready, to check and the rest, and the number of songs handled at once can be changed.
 - **Local artists and playlists**: grouped by display artist, with sorting, block insertion, and undo for deletions.
 - Playlist sorting by album or track number and the local Albums view ignore source prefixes such as `Netease`, `网易云-` and `QQ-`. The original album metadata stays intact.
+- Songs downloaded from NetEase get their track number, disc number and album artist written into the file, so a local album follows the order of the original one and duets stay in it. For older downloads without this information, opening the local library looks them up once on NetEase Cloud Music by song ID. The result is kept on the device and the files are not changed. Nothing is looked up in offline mode or with “Local music only” on.
 - **Song encyclopedia**: genres, language, BPM, credits, comment previews, similar songs, and related playlists.
 
 ### ⬇️ Downloads, cache, and storage

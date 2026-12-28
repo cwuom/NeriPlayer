@@ -39,6 +39,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
+import moe.ouom.neriplayer.platform.netease.mapping.NeteaseAlbumPlacement
 
 @RunWith(AndroidJUnit4::class)
 class DownloadedMp3IntegrityTest {
@@ -72,12 +73,17 @@ class DownloadedMp3IntegrityTest {
                     translatedLyricContent = song.matchedTranslatedLyric,
                     romanizedLyricContent = song.matchedRomanizedLyric
                 ),
-                standardizedLyricEmbeddingEnabled = true
+                standardizedLyricEmbeddingEnabled = true,
+                placement = NeteaseAlbumPlacement("Album", "群星", trackNumber = 3, discNumber = 2)
             )
             assertEquals(DownloadedAudioTagWriteOutcome.SUCCESS, outcome)
             ParcelFileDescriptor.open(audio, ParcelFileDescriptor.MODE_READ_ONLY).use { descriptor ->
                 val metadata = requireNotNull(TagLib.getMetadata(descriptor.dup().detachFd(), true))
                 assertEquals(song.stableKey(), metadata.propertyMap["NERI_STABLE_KEY"]?.single())
+                assertEquals(
+                    listOf("群星", "3", "2"),
+                    listOf("ALBUMARTIST", "TRACKNUMBER", "DISCNUMBER").map { metadata.propertyMap[it]?.single() }
+                )
                 assertEquals(song.matchedLyric, metadata.propertyMap[NERI_ORIGINAL_LYRICS_METADATA_KEY]?.single())
                 assertEquals(song.matchedRomanizedLyric, metadata.propertyMap[NERI_ROMANIZED_LYRICS_METADATA_KEY]?.single())
                 assertTrue(metadata.pictures.isNotEmpty())

@@ -54,5 +54,23 @@ nonisolated final class RoomAudioFile: LanAudioFile, @unchecked Sendable {
         }
     }
 
+    /// 系统会不会照文件写的长度去裁开头那段空白，看不出来时为空
+    var honorsDelay: Bool? {
+        switch content {
+        case .file(let url): Self.honorsDelay(url)
+        case .cached(let hold): Self.honorsDelay(hold.url)
+        case .loading(let loader): loader.honorsDelay
+        }
+    }
+
+    private static func honorsDelay(_ url: URL) -> Bool? {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? handle.close() }
+        return Mp4Header.honorsDelay { offset, count in
+            guard (try? handle.seek(toOffset: UInt64(offset))) != nil else { return nil }
+            return try? handle.read(upToCount: count)
+        }
+    }
+
     var failedOnNetwork: Bool { if case .loading(let loader) = content { loader.failedOnNetwork } else { false } }
 }

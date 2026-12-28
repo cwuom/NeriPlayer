@@ -28,7 +28,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
-import androidx.test.espresso.Espresso.pressBack
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performScrollTo
@@ -248,7 +247,7 @@ class NowPlayingPortraitImmersiveLayoutTest {
 
         for (enabled in listOf(true, false)) {
             composeRule.onNode(transport and hasClickAction()).performTouchInput { longClick() }
-            composeRule.waitUntil(5_000) {
+            composeRule.waitUntil(SettingsWriteTimeoutMs) {
                 runBlocking { settings.nowPlayingImmersiveModeFlow.first() == enabled }
             }
             composeRule.waitForIdle()
@@ -346,7 +345,7 @@ class NowPlayingPortraitImmersiveLayoutTest {
                 val initialControl = composeRule.onNode(transport and hasClickAction())
                 assertFullyVisible(initialControl, initialViewport)
                 initialControl.performTouchInput { longClick() }
-                composeRule.waitUntil(5_000) {
+                composeRule.waitUntil(SettingsWriteTimeoutMs) {
                     runBlocking {
                         SettingsRepository(composeRule.activity.applicationContext).nowPlayingImmersiveModeFlow.first()
                     }
@@ -372,8 +371,9 @@ class NowPlayingPortraitImmersiveLayoutTest {
                 playbackBottom <= toolbarTop + 1.dp)
 
             button(CoreCommonR.string.sleep_timer_short).performTouchInput { click() }
-            composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_title)).assertIsDisplayed()
-            pressBack()
+            // 弹窗显示后才会接过窗口焦点，返回键必须等弹窗自己的窗口拿到焦点再发
+            composeRule.onNodeWithText(label(CoreCommonR.string.sleep_timer_title))
+                .assertIsDisplayed().performNativeBack()
             composeRule.waitUntil(5_000L) {
                 composeRule.onAllNodesWithText(label(CoreCommonR.string.sleep_timer_title)).fetchSemanticsNodes().isEmpty()
             }
@@ -459,5 +459,8 @@ class NowPlayingPortraitImmersiveLayoutTest {
 
     private companion object {
         const val ViewportTag = "now-playing-portrait-immersive-viewport"
+
+        // 设置写进磁盘之后才能读到新值，磁盘繁忙时实测一次写入用了 16 秒
+        const val SettingsWriteTimeoutMs = 30_000L
     }
 }
