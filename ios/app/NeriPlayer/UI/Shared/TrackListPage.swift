@@ -139,14 +139,19 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var heightClass
     @Environment(\.dynamicTypeSize) private var typeSize
     /// 页面自己有多宽。竖着拿 iPad 又开着侧栏时，剩下的地方和手机差不多
     @State private var width: CGFloat?
     private var isWide: Bool { width.map { $0 >= 600 } ?? (sizeClass == .regular) }
+    /// 手机横过来时封面收小，不然播放键一打开就压在迷你播放器底下
+    private var coverSide: CGFloat { heightClass == .compact ? 132 : isWide ? 220 : 196 }
     @State private var palette: Palette?
     @State private var showsTitle = false
     @State private var showsDescription = false
     @State private var filter = ""
+    /// 正在列表里找歌。键盘占去半屏，封面和歌名让开，找到的才看得见
+    @State private var isFiltering = false
     /// 筛选时从第几页开始往后找的
     @State private var searchedFrom: Int32 = 0
     @State private var order = SongOrder.original
@@ -178,6 +183,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .onChange(of: songs.count) { checkPlaying() }
         .onChange(of: filter) { old, _ in
             if old.isEmpty { searchedFrom = more?.page ?? 0 }
+            if isFiltering == words.isEmpty { withAnimation(Motion.gentle) { isFiltering = !words.isEmpty } }
             checkPlaying()
         }
     }
@@ -201,8 +207,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private var list: some View {
         List(selection: $selection) {
             VStack(spacing: 18) {
-                top
-                if !isSelecting, let place, app.mods.cards[place.bar]?.isEmpty == false { ModCards(bar: place.bar, about: place.about, spacing: 18).environment(\.pageInset, 0) }
+                if isFiltering { buttons.frame(maxWidth: 460) } else { top }
+                if !isSelecting, !isFiltering, let place, app.mods.cards[place.bar]?.isEmpty == false { ModCards(bar: place.bar, about: place.about, spacing: 18).environment(\.pageInset, 0) }
             }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
@@ -210,7 +216,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 .selectionDisabled()
                 .moveDisabled(true)
                 .deleteDisabled(true)
-            if !isSelecting, !extraFollowsSongs { extra.listRowBackground(Color.clear) }
+            if !isSelecting, !isFiltering, !extraFollowsSongs { extra.listRowBackground(Color.clear) }
             if !isSelecting, let songsTitle { titleRow(songsTitle).listRowBackground(Color.clear) }
             switch content {
             case .loading:
@@ -223,7 +229,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 rows
                 if let more { footer(more).listRowBackground(Color.clear) }
             }
-            if !isSelecting, extraFollowsSongs { extra.listRowBackground(Color.clear) }
+            if !isSelecting, !isFiltering, extraFollowsSongs { extra.listRowBackground(Color.clear) }
         }
         .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
         .listStyle(.plain)
@@ -231,7 +237,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .contentMargins(.bottom, isSelecting ? 84 : 24, for: .scrollContent)
         .background(alignment: .top) { glow }
         .scrollContentBackground(.hidden)
-        .navigationTitle(isSelecting ? String(localized: "已选 \(selection.count) 首") : (showsTitle ? header.title : ""))
+        .navigationTitle(isSelecting ? String(localized: "已选 \(selection.count) 首") : (showsTitle || isFiltering ? header.title : ""))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isSelecting)
         .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "在列表里找")
@@ -249,7 +255,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 stopSelecting()
             }
         }
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > (isWide ? 200 : 270) } action: { _, past in
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > (isWide ? coverSide - 20 : 270) } action: { _, past in
             withAnimation(Motion.snappy) { showsTitle = past }
         }
         .onChange(of: content.value, initial: true) { _, list in
@@ -312,7 +318,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
 
     @ViewBuilder
     private var top: some View {
-        let side: CGFloat = isWide ? 220 : 196
+        let side = coverSide
         let cover = MosaicCover(covers: header.covers, size: side, cornerRadius: header.isRound ? side / 2 : 14, symbol: header.symbol)
             .shadow(color: .black.opacity(0.22), radius: 22, y: 12)
         if isWide {
