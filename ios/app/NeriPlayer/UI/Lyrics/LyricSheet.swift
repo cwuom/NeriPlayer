@@ -167,6 +167,8 @@ private struct ScaleSlider: View {
 struct OffsetRuler: View {
     @Binding var value: Int64
     @State private var position: Int?
+    /// 刻度上面那行数字要的高度
+    @ScaledMetric(relativeTo: .caption2) private var numerals = 18.0
 
     private static let count = Int(LyricSettings.offsetLimit / LyricSettings.offsetStep)
     private static let tick: CGFloat = 11
@@ -201,6 +203,7 @@ struct OffsetRuler: View {
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("歌词时间")
         .accessibilityValue(Text(value > 0 ? "提前 \(seconds(value)) 秒" : value < 0 ? "推后 \(seconds(-value)) 秒" : "没有调整"))
+        .accessibilityAction(named: "归零") { select(0) }
         .accessibilityAdjustableAction { select(value + ($0 == .increment ? 1 : -1) * LyricSettings.offsetStep) }
     }
 
@@ -228,7 +231,7 @@ struct OffsetRuler: View {
             .overlay(alignment: .bottom) { Capsule().fill(.tint).frame(width: 3, height: 34) }
             .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.18), .init(color: .black, location: 0.82), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing) }
         }
-        .frame(height: 44)
+        .frame(height: 26 + numerals)
     }
 
     private func step(_ direction: Int64, _ symbol: String) -> some View {

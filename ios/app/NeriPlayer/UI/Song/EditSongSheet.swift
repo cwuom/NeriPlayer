@@ -12,6 +12,9 @@ struct EditSongSheet: View {
     @State private var title = ""
     @State private var artist = ""
     @State private var cover: String?
+    /// 换过几次封面。照片要从 iCloud 取的时候可能很慢，这中间又换过的话，迟到的那张不算
+    @State private var coverTurn = 0
+    @State private var isFetchingCover = false
     /// 打开时或者上次存好时的样子，没动过的那几样不写，别的设备可能刚改过
     @State private var opened: (title: String, artist: String, cover: String?)?
     /// 已经换上但没能写进文件的封面，再点保存时接着写
@@ -33,6 +36,7 @@ struct EditSongSheet: View {
                         CoverImage(reference: cover, size: 168, cornerRadius: 16)
                             .shadow(color: .black.opacity(0.16), radius: 14, y: 8)
                             .animation(Motion.gentle, value: cover)
+                            .overlay { if isFetchingCover { ProgressView().controlSize(.large).padding(18).background(.regularMaterial, in: .circle) } }
                         coverMenu
                     }
                     .frame(maxWidth: .infinity)
@@ -56,7 +60,7 @@ struct EditSongSheet: View {
                 Section {
                     Button("按歌名自动补全", systemImage: "text.magnifyingglass") { isMatching = true }
                     if let keptCover, cover != keptCover {
-                        Button("换回文件原来的封面", systemImage: "photo.badge.arrow.down") { cover = keptCover }
+                        Button("换回文件原来的封面", systemImage: "photo.badge.arrow.down") { change(to: keptCover) }
                     }
                     if hasChanges {
                         Button("恢复原样", systemImage: "arrow.uturn.backward", role: .destructive, action: restore).labelStyle(.destructive)
@@ -72,7 +76,7 @@ struct EditSongSheet: View {
                         ProgressView()
                     } else {
                         Button("保存") { if hasFile, isDirty { asksWhere = true } else { save(toFile: false) } }
-                            .disabled(original == nil || title.trimmed.isEmpty)
+                            .disabled(original == nil || title.trimmed.isEmpty || isFetchingCover)
                             .confirmationDialog("要一起写进文件吗？", isPresented: $asksWhere, titleVisibility: .visible) {
                                 Button("写进文件") { save(toFile: true) }
                                 Button("只在应用里改") { save(toFile: false) }
@@ -84,7 +88,7 @@ struct EditSongSheet: View {
                 SongMatchPage(keyword: [title, artist].map(\.trimmed).filter { !$0.isEmpty }.joined(separator: " ")) { found in
                     title = found.title
                     artist = found.artist
-                    if let reference = found.coverUrl { cover = reference }
+                    if let reference = found.coverUrl { change(to: reference) }
                     isMatching = false
                 }
             }
@@ -92,9 +96,13 @@ struct EditSongSheet: View {
         .task { await load() }
         .onChange(of: picked) { _, item in
             guard let item else { return }
+            coverTurn += 1
+            isFetchingCover = true
+            let turn = coverTurn
             app.perform {
+                defer { if turn == coverTurn { isFetchingCover = false } }
                 guard let data = try await item.loadTransferable(type: Data.self), let reference = await LocalLibrary.storeCover(data) else { return }
-                cover = reference
+                if turn == coverTurn { change(to: reference) }
             }
         }
         .alert("图片链接", isPresented: $isAskingLink) {
@@ -104,10 +112,16 @@ struct EditSongSheet: View {
                 guard let url = URL(string: link.trimmed), url.scheme?.hasPrefix("http") == true else {
                     return app.show("这个链接打不开，要以 https:// 开头", symbol: "exclamationmark.triangle")
                 }
-                cover = url.absoluteString
+                change(to: url.absoluteString)
             }
         }
         .interactiveDismissDisabled(isDirty)
+    }
+
+    private func change(to reference: String?) {
+        coverTurn += 1
+        isFetchingCover = false
+        cover = reference
     }
 
     private var coverMenu: some View {
@@ -168,7 +182,10 @@ struct EditSongSheet: View {
 
     private func restore() {
         guard let original else { return }
-        withAnimation(Motion.gentle) { (title, artist, cover) = (original.title, original.artist, original.coverUrl) }
+        withAnimation(Motion.gentle) {
+            (title, artist) = (original.title, original.artist)
+            change(to: original.coverUrl)
+        }
     }
 
     private func save(toFile: Bool) {
@@ -208,6 +225,7 @@ private struct SongMatchPage: View {
     let pick: (Song) -> Void
     @Environment(AppModel.self) private var app
     @State private var state = Loadable<[Song]>.loading
+    @State private var attempt = 0
 
     init(keyword: String, pick: @escaping (Song) -> Void) {
         _keyword = State(initialValue: keyword)
@@ -218,7 +236,7 @@ private struct SongMatchPage: View {
         List {
             switch state {
             case .loading: ProgressView().frame(maxWidth: .infinity).listRowBackground(Color.clear)
-            case .failed(let kind): FailureView(kind: kind) { Task { await search() } }.listRowBackground(Color.clear)
+            case .failed(let kind): FailureView(kind: kind) { attempt += 1 }.listRowBackground(Color.clear)
             case .ready(let songs) where songs.isEmpty: ContentUnavailableView.search(text: keyword).listRowBackground(Color.clear)
             case .ready(let songs):
                 ForEach(songs, id: \.key) { found in
@@ -228,10 +246,10 @@ private struct SongMatchPage: View {
         }
         .listStyle(.plain)
         .searchable(text: $keyword, placement: .navigationBarDrawer(displayMode: .always), prompt: "歌名、歌手")
-        .onSubmit(of: .search) { Task { await search() } }
+        .onSubmit(of: .search) { attempt += 1 }
         .navigationTitle("选一首对得上的")
         .navigationBarTitleDisplayMode(.inline)
-        .task { await search() }
+        .task(id: attempt) { await search() }
     }
 
     private func search() async {
@@ -239,9 +257,11 @@ private struct SongMatchPage: View {
         guard !text.isEmpty else { return state = .ready([]) }
         state = .loading
         do {
-            state = .ready(try await app.core.catalog.search(platform: .netease, keyword: text, kind: .songs, page: 0, cursor: nil, serverId: nil).songs)
+            let songs = try await app.core.catalog.search(platform: .netease, keyword: text, kind: .songs, page: 0, cursor: nil, serverId: nil).songs
+            // 等的时候又搜了别的词，这份就不要了
+            if !Task.isCancelled { state = .ready(songs) }
         } catch {
-            if !error.isCancellation { state = .failed(error.kind) }
+            if !Task.isCancelled, !error.isCancellation { state = .failed(error.kind) }
         }
     }
 }

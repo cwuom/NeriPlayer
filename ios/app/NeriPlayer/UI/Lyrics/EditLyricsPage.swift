@@ -55,6 +55,8 @@ struct EditLyricsPage: View {
                     }
             }
         }
+        // 存的是点下去那一刻的内容，这时再打的字会丢
+        .disabled(isSaving)
         .navigationTitle("编辑歌词")
         .navigationBarBackButtonHidden(isDirty)
         .navigationBarTitleDisplayMode(.inline)
@@ -77,7 +79,7 @@ struct EditLyricsPage: View {
                         Button("只在应用里改") { save(to: nil) }
                     }
             }
-            ToolbarItem(placement: .secondaryAction) { Button("恢复平台的歌词", systemImage: "arrow.uturn.backward", role: .destructive) { asksReset = true } }
+            ToolbarItem(placement: .secondaryAction) { Button("恢复平台的歌词", systemImage: "arrow.uturn.backward", role: .destructive) { asksReset = true }.disabled(isSaving) }
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("收起键盘", systemImage: "keyboard.chevron.compact.down") { isTyping = false } }
         }
         .alert("恢复平台的歌词？", isPresented: $asksReset) {

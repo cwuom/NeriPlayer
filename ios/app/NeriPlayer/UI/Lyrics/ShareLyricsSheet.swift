@@ -9,6 +9,7 @@ struct ShareLyricsSheet: View {
     let firstLine: Int?
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.dynamicTypeSize) private var typeSize
     @State private var selection: Set<Int> = []
     /// 打开时就留一份：选到一半换了歌，歌词不能变成下一首的
     @State private var rows: [LyricRow] = []
@@ -87,7 +88,9 @@ struct ShareLyricsSheet: View {
     private var text: String { chosen.lyricText(withTranslation: app.settings.lyricCard.showsTranslation) }
 
     private var actions: some View {
-        HStack(spacing: 12) {
+        // 字很大时三个按钮一行放不下
+        let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 10)) : AnyLayout(HStackLayout(spacing: 12))
+        return row {
             Button("复制", systemImage: "doc.on.doc") { copyText(text, app: app); dismiss() }
             ShareLink("发文字", item: text.lyricQuote(from: song))
             NavigationLink {
@@ -117,6 +120,10 @@ struct LyricCardDesigner: View {
     @State private var seed: CardColor?
     @State private var picked: PhotosPickerItem?
     @State private var loading: Task<Void, Never>?
+    /// 新选的图还没换上，这时导出的会是旧的
+    @State private var isChanging = false
+    @State private var isSaving = false
+    @Environment(\.onAccent) private var onAccent
     @State private var preview: LyricCardRenderer.Output?
     @State private var shared: SharedCard?
 
@@ -135,6 +142,7 @@ struct LyricCardDesigner: View {
                 } else {
                     ProgressView()
                 }
+                if isChanging, preview != nil { ProgressView().controlSize(.large).padding(18).background(.regularMaterial, in: .circle) }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .padding(.horizontal, 28)
@@ -146,8 +154,8 @@ struct LyricCardDesigner: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
-                Button("存到相册", systemImage: "square.and.arrow.down", action: save).disabled(seed == nil)
-                Button("分享", systemImage: "square.and.arrow.up", action: share).disabled(seed == nil)
+                Button("存到相册", systemImage: "square.and.arrow.down", action: save).disabled(seed == nil || isChanging || isSaving)
+                Button("分享", systemImage: "square.and.arrow.up", action: share).disabled(seed == nil || isChanging)
             }
         }
         .sheet(item: $shared) { ActivityView(url: $0.url, note: $0.note).presentationDetents([.medium, .large]) }
@@ -162,13 +170,16 @@ struct LyricCardDesigner: View {
         .onDisappear {
             loading?.cancel()
             loading = nil
+            isChanging = false
         }
     }
 
     /// 空的是用歌曲封面。云端的照片要下载一会儿，这时又选了别的，先选的那张不能再盖上来
     private func load(_ item: PhotosPickerItem?) {
         loading?.cancel()
+        isChanging = true
         loading = Task {
+            defer { if !Task.isCancelled { isChanging = false } }
             var image: UIImage?
             if let item {
                 if let data = try? await item.loadTransferable(type: Data.self) { image = await ImagePipeline.decode(data, pixels: 1440) }
@@ -231,7 +242,7 @@ struct LyricCardDesigner: View {
                 ForEach(items) { item in
                     Button { pick(item) } label: {
                         Text(item[keyPath: title]).font(.subheadline.weight(.medium)).padding(.horizontal, 16).padding(.vertical, 8)
-                            .foregroundStyle(isOn(item) ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                            .foregroundStyle(isOn(item) ? AnyShapeStyle(onAccent) : AnyShapeStyle(.primary))
                             .background(isOn(item) ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .capsule)
                     }
                     .buttonStyle(.pressable)
@@ -296,7 +307,9 @@ struct LyricCardDesigner: View {
     }
 
     private func save() {
+        isSaving = true
         Task {
+            defer { isSaving = false }
             guard let data = await finished() else { return }
             do {
                 try await PHPhotoLibrary.shared().performChanges { @Sendable in PHAssetCreationRequest.forAsset().addResource(with: .photo, data: data, options: nil) }

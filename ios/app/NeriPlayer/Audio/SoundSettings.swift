@@ -144,7 +144,7 @@ nonisolated struct SpeakerTuning: Codable, Equatable, Sendable {
     var stereoExpand: Float = 0.3
 }
 
-nonisolated struct ToneBand: Codable, Equatable, Sendable {
+nonisolated struct ToneBand: Codable, Hashable, Sendable {
     var enabled = true
     var type = Kind.peak.rawValue
     var frequencyHz: Float = 1000
