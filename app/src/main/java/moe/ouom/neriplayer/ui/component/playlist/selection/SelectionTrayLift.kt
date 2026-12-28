@@ -30,17 +30,20 @@ import kotlin.math.roundToInt
 
 internal val SelectionTrayHeight = 60.dp
 
+/** 窄屏上按钮分成两排时的高度 */
+internal val SelectionTrayTallHeight = 108.dp
+
 /** 托盘与下面的迷你播放器之间的空隙 */
 internal val SelectionTrayGap = 8.dp
 
 /**
  * 托盘升起了多少，0 是收起，1 是停稳。页面底部的列表留白、悬浮按钮和提示条跟着它一起抬高
  *
- * [height] 只在布局阶段读取，托盘升降时页面不重组
+ * [height] 只在布局阶段读取，托盘升降时页面不重组。[size] 是托盘自己的高度
  */
 @Stable
-internal class SelectionTrayLift(private val rise: State<Float>) {
-    val height: Dp get() = (SelectionTrayHeight + SelectionTrayGap) * rise.value.coerceAtLeast(0f)
+internal class SelectionTrayLift(val rise: State<Float>, val size: State<Dp> = mutableStateOf(SelectionTrayHeight)) {
+    val height: Dp get() = (size.value + SelectionTrayGap) * rise.value.coerceAtLeast(0f)
 
     /** 整个页面，托盘就在它里面 */
     var page: LayoutCoordinates? = null
@@ -66,16 +69,20 @@ internal val LocalSelectionTrayLift = staticCompositionLocalOf { SelectionTrayLi
 /** 应用自己的提示条画在页面外面，读不到页面里的 [LocalSelectionTrayLift]，由页面上的托盘来这里登记 */
 @Stable
 internal class RaisedSelectionTrays {
-    private val rises = mutableStateListOf<State<Float>>()
-    val lift = SelectionTrayLift(derivedStateOf { rises.maxOfOrNull { it.value } ?: 0f })
+    private val trays = mutableStateListOf<SelectionTrayLift>()
+    private val highest by derivedStateOf { trays.maxByOrNull { it.height } }
+    val lift = SelectionTrayLift(
+        rise = derivedStateOf { highest?.rise?.value ?: 0f },
+        size = derivedStateOf { highest?.size?.value ?: 0.dp }
+    )
 
     /** 有托盘时是它停稳后的高度，升降途中也不变 */
-    val reserved: Dp by derivedStateOf { if (lift.height > 0.dp) SelectionTrayHeight + SelectionTrayGap else 0.dp }
+    val reserved: Dp by derivedStateOf { if (lift.height > 0.dp) lift.size.value + SelectionTrayGap else 0.dp }
 
     @Composable
-    fun Register(rise: State<Float>) = DisposableEffect(this, rise) {
-        rises += rise
-        onDispose { rises -= rise }
+    fun Register(tray: SelectionTrayLift) = DisposableEffect(this, tray) {
+        trays += tray
+        onDispose { trays -= tray }
     }
 }
 

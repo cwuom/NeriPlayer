@@ -28,11 +28,12 @@ internal fun ServerAlbumExportSheet(
     snackbar: SnackbarHostState,
     scope: CoroutineScope,
     libraryActions: ServerLibraryActions? = null,
+    onDone: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val serverExport = libraryActions?.let { rememberServerPlaylistExport(songs, it) }
+    val serverExport = libraryActions?.let { rememberServerPlaylistExport(songs, it, onDone) }
     PlaylistExportSheet(
         title = stringResource(CoreCommonR.string.playlist_add_to),
         playlists = playlists.filterNot { LocalFilesPlaylist.isSystemPlaylist(it, context) },
@@ -48,23 +49,27 @@ internal fun ServerAlbumExportSheet(
                 operation = "createPlaylistFromServerAlbum",
                 onResult = { scope.showPlaylistBatchExportCreatedResult(context, snackbar, repository, it) }
             ) { repository.createPlaylistWithSongs(name, songs) }
+            onDone()
         },
         onExportToPlaylist = { playlist ->
             scope.launchLocalPlaylistMutation(
                 operation = "addServerAlbumSongsToPlaylist",
                 onResult = { scope.showPlaylistBatchExportAddedResult(context, snackbar, repository, playlist.id, playlist.name, it) }
             ) { repository.addSongsToPlaylistWithResult(playlist.id, songs) }
+            onDone()
         },
         server = serverExport
     )
 }
 
 @Composable
-private fun rememberServerPlaylistExport(songs: List<SongItem>, actions: ServerLibraryActions): ServerPlaylistExport? =
+private fun rememberServerPlaylistExport(
+    songs: List<SongItem>, actions: ServerLibraryActions, onDone: () -> Unit
+): ServerPlaylistExport? =
     rememberServerPlaylistTargets(songs)?.let { targets ->
         ServerPlaylistExport(
             targets,
-            onCreate = { name -> actions.create(targets.profileId, name, songs) },
-            onAdd = { playlist -> actions.add(playlist, songs) }
+            onCreate = { name -> actions.create(targets.profileId, name, songs); onDone() },
+            onAdd = { playlist -> actions.add(playlist, songs); onDone() }
         )
     }

@@ -48,7 +48,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -103,6 +102,7 @@ import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayScaffold
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
@@ -339,6 +339,10 @@ fun YouTubeMusicPlaylistDetailScreen(
 
     SelectionTrayScaffold(
         selectionMode, { visibleTracks.filter { it.stableKey() in selectedKeys } }, ::exitSelection,
+        SelectionTools(
+            onAddToPlaylist = { showExportSheet = true },
+            onDownload = { showDownloadManager = true; GlobalDownloadManager.startBatchDownload(context, it) }
+        ),
         snackbarHost = {
             NeriSnackbarHost(
                 hostState = snackbarHostState,
@@ -453,22 +457,6 @@ fun YouTubeMusicPlaylistDetailScreen(
                         }
                     },
                     actions = {
-                        HapticIconButton(
-                            onClick = {
-                                if (selectedKeys.isNotEmpty()) {
-                                    val selectedSongs = visibleTracks.filter { it.stableKey() in selectedKeys }
-                                    showDownloadManager = true
-                                    GlobalDownloadManager.startBatchDownload(context, selectedSongs)
-                                    exitSelection()
-                                }
-                            },
-                            enabled = selectedKeys.isNotEmpty()
-                        ) {
-                            Icon(
-                                Icons.Outlined.Download,
-                                contentDescription = stringResource(CoreCommonR.string.cd_download_selected)
-                            )
-                        }
                         PlaylistSelectionActions(
                             allSelected = allSelected,
                             onToggleSelectAll = {
@@ -480,7 +468,6 @@ fun YouTubeMusicPlaylistDetailScreen(
                                     showWaitForFullLoadMessage()
                                 }
                             },
-                            canExport = selectedKeys.isNotEmpty(), onExport = { showExportSheet = true },
                             selectedSongs = { visibleTracks.filter { it.stableKey() in selectedKeys } }
                         )
                     },
@@ -777,6 +764,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                         name = name,
                         songs = songs
                     )
+                    exitSelection()
                 },
                 onExportToPlaylist = { playlist ->
                     val songs = visibleTracks
@@ -789,6 +777,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                         target = playlist,
                         songs = songs
                     )
+                    exitSelection()
                 }
             )
         }

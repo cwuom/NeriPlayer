@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
@@ -118,7 +119,7 @@ internal class PlaylistModernDetailSearch(
     val holdFocus: Boolean = false
 )
 
-/** 歌单、专辑这类歌曲列表页共用的框架，多选时底部升起放进播放队列的托盘 */
+/** 歌单、专辑这类歌曲列表页共用的框架，多选时底部升起处理选中歌曲的托盘 */
 @Composable
 internal fun PlaylistModernDetailFrame(
     header: PlaylistModernDetailHeader,
@@ -130,6 +131,7 @@ internal fun PlaylistModernDetailFrame(
     /** 选中的歌，按页面上的先后 */
     selectedSongs: () -> List<SongItem>,
     onExitSelection: () -> Unit,
+    selectionTools: SelectionTools,
     onLocatePlaying: (() -> Unit)?,
     searchPlaceholder: String? = null,
     modifier: Modifier = Modifier,
@@ -141,7 +143,7 @@ internal fun PlaylistModernDetailFrame(
     content: LazyListScope.() -> Unit,
     overlays: @Composable () -> Unit = {}
 ) {
-    SelectionTrayHost(selectionCount != null, selectedSongs, onQueued = onExitSelection, modifier) {
+    SelectionTrayHost(selectionCount != null, selectedSongs, onDone = onExitSelection, selectionTools, modifier) {
         PlaylistModernDetailFrame(
             header, search, listState, snackbarHostState, onBack, selectionCount, onExitSelection, onLocatePlaying,
             searchPlaceholder, Modifier, listModifier, normalActions, selectionActions, beforeList, playbackActions, content, overlays

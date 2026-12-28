@@ -12,6 +12,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -30,8 +32,11 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -43,6 +48,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.Locale
 import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
@@ -79,7 +85,10 @@ class SelectionTrayHostTest {
     private var selecting by mutableStateOf(true)
     private var selected by mutableStateOf(emptyList<SongItem>())
     private val queued = mutableListOf<Pair<List<SongItem>, QueueInsertPlacement>>()
+    private val favorited = mutableListOf<List<SongItem>>()
+    private val handled = mutableListOf<Pair<String, List<SongItem>>>()
     private val raised = RaisedSelectionTrays()
+    private var tools by mutableStateOf(SelectionTools())
     private var accept = true
     private var startAtEnd = true
     private var leftColumn by mutableStateOf(0.dp)
@@ -103,14 +112,15 @@ class SelectionTrayHostTest {
         val tray = composeRule.onNodeWithTag(SELECTION_TRAY_TAG).assertIsDisplayed().getUnclippedBoundsInRoot()
         val page = composeRule.onNodeWithTag(PAGE).getUnclippedBoundsInRoot()
         assertEquals("right above the mini player", page.bottom - MINI_PLAYER - SelectionTrayGap, tray.bottom)
+        assertEquals("two rows on a phone", SelectionTrayTallHeight, tray.bottom - tray.top)
         val button = composeRule.onNodeWithTag(FAB).getUnclippedBoundsInRoot()
-        assertEquals(restingButton.bottom - SelectionTrayHeight - SelectionTrayGap, button.bottom)
+        assertEquals(restingButton.bottom - SelectionTrayTallHeight - SelectionTrayGap, button.bottom)
         assertTrue(button.bottom < tray.top)
         val row = composeRule.onNodeWithTag(LAST_ROW).getUnclippedBoundsInRoot()
         assertEquals("a list that was at its end keeps the last song in view",
-            restingRow.bottom - SelectionTrayHeight - SelectionTrayGap, row.bottom)
-        assertEquals("notices of the app give way as well", SelectionTrayHeight + SelectionTrayGap, raised.lift.height)
-        assertEquals("and those of mods", SelectionTrayHeight + SelectionTrayGap, raised.reserved)
+            restingRow.bottom - SelectionTrayTallHeight - SelectionTrayGap, row.bottom)
+        assertEquals("notices of the app give way as well", SelectionTrayTallHeight + SelectionTrayGap, raised.lift.height)
+        assertEquals("and those of mods", SelectionTrayTallHeight + SelectionTrayGap, raised.reserved)
 
         composeRule.runOnIdle { selected = emptyList() }
         composeRule.onNodeWithTag(SELECTION_TRAY_TAG).assertDoesNotExist()
@@ -231,6 +241,86 @@ class SelectionTrayHostTest {
     }
 
     @Test
+    fun `the icons act on the chosen songs and the selection ends when one of them is done`() {
+        tools = SelectionTools(
+            onAddToPlaylist = { handled += "playlist" to selected },
+            onDownload = { handled += "download" to it },
+            removal = SelectionRemoval { handled += "remove" to selected }
+        )
+        showPage()
+        val chosen = listOf(songs[1], localSong, songs[2])
+        fun tap(label: Int): Boolean {
+            composeRule.runOnIdle { handled.clear(); selecting = true; selected = chosen }
+            composeRule.onNodeWithContentDescription(resources.getString(label)).performClick()
+            composeRule.waitForIdle()
+            return selecting
+        }
+
+        assertTrue("choosing a playlist comes first", tap(CoreCommonR.string.playlist_add_to))
+        assertEquals(listOf("playlist" to chosen), handled)
+        assertTrue("the page asks before removing", tap(CoreCommonR.string.common_delete_selected))
+        assertEquals(listOf("remove" to chosen), handled)
+        assertEquals(false, tap(CoreCommonR.string.cd_download_selected))
+        assertEquals("a local file is here already", listOf("download" to listOf(songs[1], songs[2])), handled)
+        assertEquals(emptyList<Any>(), queued)
+    }
+
+    @Test
+    fun `favorites are added at once unless a local file needs a word about sync`() {
+        showPage()
+        val heart = composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.favorite_add))
+        composeRule.runOnIdle { selected = listOf(songs[1], songs[2]) }
+        heart.performClick()
+        composeRule.runOnIdle { assertEquals(listOf(listOf(songs[1], songs[2])) to false, favorited.toList() to selecting) }
+
+        composeRule.runOnIdle { favorited.clear(); selecting = true; selected = listOf(songs[1], localSong) }
+        heart.performClick()
+        composeRule.onNodeWithText(resources.getString(CoreCommonR.string.action_cancel)).performClick()
+        composeRule.runOnIdle { assertEquals("nothing happened yet", emptyList<Any>() to true, favorited.toList() to selecting) }
+
+        heart.performClick()
+        composeRule.onNodeWithText(resources.getString(CoreCommonR.string.local_song_sync_confirm_title)).assertIsDisplayed()
+        composeRule.onNodeWithText(resources.getString(CoreCommonR.string.favorite_add)).performClick()
+        composeRule.runOnIdle { assertEquals(listOf(listOf(songs[1], localSong)) to false, favorited.toList() to selecting) }
+    }
+
+    @Test
+    fun `the tray offers only what the page and the songs allow`() {
+        tools = SelectionTools(removal = SelectionRemoval {})
+        showPage()
+        composeRule.runOnIdle { selected = listOf(localSong) }
+        composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.cd_download_selected)).assertDoesNotExist()
+        val height = composeRule.onNodeWithTag(SELECTION_TRAY_TAG).getUnclippedBoundsInRoot()
+
+        composeRule.runOnIdle { selected = listOf(localSong, songs[1]) }
+        composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.cd_download_selected)).assertIsEnabled()
+        assertEquals("the tray stays as it is", height, composeRule.onNodeWithTag(SELECTION_TRAY_TAG).getUnclippedBoundsInRoot())
+
+        composeRule.runOnIdle { tools = SelectionTools(removal = SelectionRemoval {}, busy = true) }
+        composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.cd_download_selected)).assertIsNotEnabled()
+        composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.common_delete_selected)).assertIsNotEnabled()
+
+        composeRule.runOnIdle { tools = SelectionTools(canFavorite = false, canDownload = false) }
+        for (gone in listOf(CoreCommonR.string.favorite_add, CoreCommonR.string.cd_download_selected, CoreCommonR.string.common_delete_selected)) {
+            composeRule.onNodeWithContentDescription(resources.getString(gone)).assertDoesNotExist()
+        }
+        composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.playlist_add_to)).assertIsEnabled()
+    }
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-xhdpi")
+    fun `a phone on its side keeps the tray in one row`() {
+        showPage()
+        composeRule.runOnIdle { selected = listOf(songs[1]) }
+
+        val tray = composeRule.onNodeWithTag(SELECTION_TRAY_TAG).getUnclippedBoundsInRoot()
+        assertEquals(SelectionTrayHeight, tray.bottom - tray.top)
+        assertEquals(SelectionTrayHeight + SelectionTrayGap, raised.reserved)
+        val page = composeRule.onNodeWithTag(PAGE).getUnclippedBoundsInRoot()
+        assertTrue("no wider than its buttons: $tray", tray.right - tray.left < (page.right - page.left) * 0.75f)
+    }
+
+    @Test
     fun `no language loses a part of its button text`() {
         var shown by mutableStateOf(Language("en", 411, 1f))
         composeRule.setContent {
@@ -245,13 +335,16 @@ class SelectionTrayHostTest {
             ) {
                 Theme {
                     Box(Modifier.width(shown.width.dp)) {
-                        SelectionQueueTray(songs.take(3), remember { mutableFloatStateOf(1f) }, shown.width.dp, onQueue = {})
+                        SelectionQueueTray(
+                            songs.take(3), remember { mutableFloatStateOf(1f) }, shown.width.dp, onQueue = {},
+                            tools = List(4) { SelectionTool(Icons.Rounded.Download, R.string.selection_queue_next) {} }, short = shown.width > 500
+                        )
                     }
                 }
             }
         }
         val cut = mutableListOf<String>()
-        for (tag in LANGUAGES) for ((width, fontScale) in listOf(320 to 1f, 360 to 1f, 411 to 1f, 360 to 1.3f)) {
+        for (tag in LANGUAGES) for ((width, fontScale) in listOf(320 to 1f, 360 to 1f, 411 to 1f, 360 to 1.3f, 640 to 1f, 1000 to 1f)) {
             composeRule.runOnIdle { shown = Language(tag, width, fontScale) }
             val localized = application.createConfigurationContext(Configuration().apply { setLocale(Locale.forLanguageTag(tag)) })
             for (label in listOf(R.string.selection_queue_next, R.string.selection_queue_end).map(localized::getString)) {
@@ -278,12 +371,14 @@ class SelectionTrayHostTest {
                 SelectionTrayHost(
                     selecting = selecting,
                     songs = chosen(),
-                    onQueued = { selecting = false; selected = emptyList() },
+                    onDone = { selecting = false; selected = emptyList() },
+                    tools = tools,
                     modifier = Modifier.fillMaxSize().testTag(PAGE),
                     queue = { _, chosen, placement ->
                         queued += chosen to placement
                         if (accept) chosen.size else 0
-                    }
+                    },
+                    favorite = { _, chosen -> favorited += chosen }
                 ) {
                     val list = rememberLazyListState()
                     LaunchedEffect(Unit) { if (startAtEnd) list.scrollToItem(songs.lastIndex) }
@@ -306,6 +401,8 @@ class SelectionTrayHostTest {
             }
         }
     }
+
+    private val localSong = song(99).copy(localFilePath = "/music/99.flac")
 
     private fun song(id: Long) = SongItem(id, "Song $id", "Artist", "Album", 1L, 1_000L, null)
 

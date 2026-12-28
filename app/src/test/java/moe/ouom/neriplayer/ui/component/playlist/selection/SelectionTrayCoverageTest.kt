@@ -5,14 +5,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** 能多选歌曲的页面都要能把选中的歌放进播放队列。漏接时编译器不会提醒，由这里拦住 */
+/** 能多选歌曲的页面都要有托盘，托盘上有的操作顶栏不再放一遍。漏接时编译器不会提醒，由这里拦住 */
 class SelectionTrayCoverageTest {
     private val pages = File("src/main/java/moe/ouom/neriplayer/ui/screen").also {
         assertTrue("source root not found from ${File(".").absolutePath}", it.isDirectory)
     }.walkTopDown().filter { it.isFile && it.extension == "kt" }.associate { it.name to it.readText() }
 
     @Test
-    fun `every page that selects songs shows the queue tray`() {
+    fun `every page that selects songs shows the tray`() {
         val selecting = pages.filterValues(leavesSelection::containsMatchIn)
         assertEquals("an exception that is not needed any more", emptySet<String>(), otherSelections.keys - selecting.keys)
         // 一个文件里可以有两种多选，例如哔哩哔哩收藏夹里的视频和一个视频的分 P
@@ -32,6 +32,25 @@ class SelectionTrayCoverageTest {
         assertTrue("no page uses the tray", covered.size >= 8)
 
         assertEquals(emptyList<String>(), covered.filterNot { ".aboveSelectionTray(listState)" in pages.getValue(it) })
+    }
+
+    @Test
+    fun `the bar on top does not repeat what the tray offers`() {
+        val withTray = pages.filterValues { text -> trays.any(text::contains) }
+        val repeated = Regex("contentDescription = stringResource\\((CoreCommonR|AppR)\\.string\\.(cd_export_playlist|cd_download_selected|common_delete_selected)")
+        assertEquals(emptySet<String>(), withTray.filterValues(repeated::containsMatchIn).keys)
+    }
+
+    @Test
+    fun `lists that can be changed let the chosen songs go from the tray`() {
+        val removing = pages.filterValues { "removal = " in it && "SelectionRemoval" in it }.keys
+        assertEquals(
+            setOf(
+                "LocalPlaylistDetailModernContent.kt", "LocalSongCollectionScreen.kt", "RemoteSongCollectionScreen.kt",
+                "RecentScreen.kt", "DownloadManagerScreen.kt"
+            ),
+            removing
+        )
     }
 
     private companion object {

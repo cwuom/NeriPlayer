@@ -60,7 +60,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.rounded.Headphones
 import androidx.compose.material.icons.rounded.MusicNote
@@ -121,6 +120,7 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
@@ -444,7 +444,14 @@ fun DetailScreen(
         enter = fadeIn() + slideInVertically { it / 6 },
         exit = fadeOut() + slideOutVertically { it / 6 }
     ) {
-        SelectionTrayHost(selectionMode, { tracks.filter { it.id in selectedIds } }, ::exitSelection, Modifier.fillMaxSize()) {
+        SelectionTrayHost(
+            selectionMode, { tracks.filter { it.id in selectedIds } }, ::exitSelection,
+            SelectionTools(
+                onAddToPlaylist = { showExportSheet = true },
+                onDownload = { showDownloadManager = startMissingSongDownloads(context, it) }
+            ),
+            Modifier.fillMaxSize()
+        ) {
             Surface(
                 modifier = Modifier.fillMaxSize(),
                 color = Color.Transparent
@@ -549,28 +556,11 @@ fun DetailScreen(
                                 }
                             },
                             actions = {
-                                HapticIconButton(
-                                    onClick = {
-                                        if (selectedIds.isNotEmpty()) {
-                                            val selectedSongs =
-                                                tracks.filter { it.id in selectedIds }
-                                            showDownloadManager = startMissingSongDownloads(context, selectedSongs)
-                                            exitSelection()
-                                        }
-                                    },
-                                    enabled = selectedIds.isNotEmpty()
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.Download,
-                                        contentDescription = stringResource(CoreCommonR.string.cd_download_selected)
-                                    )
-                                }
                                 PlaylistSelectionActions(
                                     allSelected = allSelected,
                                     onToggleSelectAll = {
                                         if (allSelected) clearSelection() else selectAll()
                                     },
-                                    canExport = selectedIds.isNotEmpty(), onExport = { showExportSheet = true },
                                     selectedSongs = { ui.tracks.filter { it.id in selectedIds } }
                                 )
                             },
@@ -891,6 +881,7 @@ fun DetailScreen(
                                 name = name,
                                 songs = songs
                             )
+                            exitSelection()
                         },
                         onExportToPlaylist = { playlist ->
                             val songs = tracks
@@ -903,6 +894,7 @@ fun DetailScreen(
                                 target = playlist,
                                 songs = songs
                             )
+                            exitSelection()
                         }
                     )
                 }

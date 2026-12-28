@@ -26,7 +26,10 @@ package moe.ouom.neriplayer.ui.screen.tab.explore
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.flow.first
+import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
+import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
@@ -85,7 +88,6 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.QueueMusic
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.Album
@@ -528,6 +530,7 @@ fun ExploreScreen(
     var selectedParts by remember { mutableStateOf<Set<Int>>(emptySet()) }
 
     var showExportSheet by remember { mutableStateOf(false) }
+    var showDownloadManager by remember { mutableStateOf(false) }
 
     val internationalSetting by AppContainer.settingsRepo.internationalizationEnabledFlow
         .collectAsStateWithLifecycle(initialValue = null)
@@ -1238,7 +1241,11 @@ fun ExploreScreen(
             BiliVideoPartsSelection(
                 selecting = partsSelectionMode,
                 songs = ::selectedPartSongs,
-                onQueued = { exitPartsSelection(); hidePartsSheet() }
+                onDone = { exitPartsSelection(); hidePartsSheet() },
+                tools = SelectionTools(
+                    onAddToPlaylist = { hidePartsSheet { showExportSheet = true } },
+                    onDownload = { showDownloadManager = true; GlobalDownloadManager.startBatchDownload(context, it) }
+                )
             ) {
                 AnimatedVisibility(visible = partsSelectionMode) {
                     val allSelected = selectedParts.size == currentPartsInfo.pages.size
@@ -1269,14 +1276,6 @@ fun ExploreScreen(
                                     imageVector = if (allSelected) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
                                     contentDescription = if (allSelected) stringResource(AppR.string.explore_deselect_all) else stringResource(AppR.string.explore_select_all)
                                 )
-                            }
-                            HapticIconButton(
-                                onClick = {
-                                    if (selectedParts.isNotEmpty()) hidePartsSheet { showExportSheet = true }
-                                },
-                                enabled = selectedParts.isNotEmpty()
-                            ) {
-                                Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, contentDescription = stringResource(AppR.string.explore_export_to_playlist))
                             }
                         },
                         colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
@@ -1309,6 +1308,10 @@ fun ExploreScreen(
         }
     }
 
+    if (showDownloadManager) {
+        val downloadTasks by GlobalDownloadManager.downloadTasks.collectAsStateWithLifecycle()
+        BatchDownloadManagerSheet(downloadTasks, onDismiss = { showDownloadManager = false })
+    }
     if (showExportSheet) {
         PlaylistExportSheet(
             title = stringResource(CoreCommonR.string.playlist_export_to_local),

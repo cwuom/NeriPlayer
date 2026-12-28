@@ -4,8 +4,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -53,8 +51,6 @@ class PlaylistSelectionMoreMenuTest {
                 PlaylistSelectionActions(
                     allSelected = false,
                     onToggleSelectAll = {},
-                    canExport = true,
-                    onExport = {},
                     canSync = true,
                     onSync = {},
                     canInsert = true,
@@ -65,8 +61,6 @@ class PlaylistSelectionMoreMenuTest {
         val insertText = context.getString(AppR.string.playlist_insert_action)
         composeRule.onNodeWithText(insertText).assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_select_all))
-            .assertIsDisplayed()
-        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_export_playlist))
             .assertIsDisplayed()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_more_actions))
             .performClick()
@@ -88,8 +82,6 @@ class PlaylistSelectionMoreMenuTest {
                 PlaylistSelectionActions(
                     allSelected = false,
                     onToggleSelectAll = { selectAllCount += 1 },
-                    canExport = false,
-                    onExport = {},
                     canInsert = false,
                     onInsert = {}
                 )
@@ -98,8 +90,6 @@ class PlaylistSelectionMoreMenuTest {
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_select_all))
             .performClick()
         composeRule.runOnIdle { assertEquals(1, selectAllCount) }
-        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_export_playlist))
-            .assertIsNotEnabled()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_more_actions))
             .performClick()
         composeRule.onNodeWithText(context.getString(AppR.string.playlist_insert_action))
@@ -110,14 +100,11 @@ class PlaylistSelectionMoreMenuTest {
     fun primaryActionsDispatchWithoutOpeningAnEmptyOverflowMenu() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         var allSelected by mutableStateOf(false)
-        var exportCount = 0
         composeRule.setContent {
             MaterialTheme {
                 PlaylistSelectionActions(
                     allSelected = allSelected,
-                    onToggleSelectAll = { allSelected = !allSelected },
-                    canExport = allSelected,
-                    onExport = { exportCount += 1 }
+                    onToggleSelectAll = { allSelected = !allSelected }
                 )
             }
         }
@@ -126,14 +113,13 @@ class PlaylistSelectionMoreMenuTest {
             .assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_select_all))
             .performClick()
+        composeRule.runOnIdle { assertEquals(true, allSelected) }
+        // 加入歌单在底部的托盘上
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_export_playlist))
-            .performClick()
+            .assertDoesNotExist()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_deselect_all))
             .performClick()
-        composeRule.runOnIdle {
-            assertEquals(1, exportCount)
-            assertEquals(false, allSelected)
-        }
+        composeRule.runOnIdle { assertEquals(false, allSelected) }
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
@@ -158,17 +144,9 @@ class PlaylistSelectionMoreMenuTest {
                             }
                         },
                         actions = {
-                            HapticIconButton(onClick = {}) {
-                                Icon(Icons.Outlined.Download, contentDescription = "download")
-                            }
-                            HapticIconButton(onClick = {}) {
-                                Icon(Icons.Filled.Delete, contentDescription = "delete")
-                            }
                             PlaylistSelectionActions(
                                 allSelected = false,
                                 onToggleSelectAll = {},
-                                canExport = true,
-                                onExport = {},
                                 canSync = true,
                                 onSync = {}
                             )
@@ -180,10 +158,7 @@ class PlaylistSelectionMoreMenuTest {
 
         val descriptions = listOf(
             "close",
-            "download",
-            "delete",
             context.getString(CoreCommonR.string.action_select_all),
-            context.getString(CoreCommonR.string.cd_export_playlist),
             context.getString(CoreCommonR.string.cd_more_actions)
         )
         val bounds = descriptions.map { description ->

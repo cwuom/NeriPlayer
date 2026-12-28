@@ -41,7 +41,6 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
@@ -49,7 +48,6 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.*
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
@@ -92,6 +90,7 @@ import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
@@ -304,6 +303,10 @@ fun BiliPlaylistDetailScreen(
             }
         }
     }
+    fun downloadSelected(songs: List<SongItem>) {
+        showDownloadManager = true
+        GlobalDownloadManager.startBatchDownload(context, songs)
+    }
     val displayHeader = ui.header ?: playlist
     val displayHeaderCoverUrl = remember(displayHeader.coverUrl) {
         buildBiliPlaylistHeroCoverUrl(displayHeader.coverUrl)
@@ -351,7 +354,9 @@ fun BiliPlaylistDetailScreen(
     ) {
         SelectionTrayHost(
             selectionMode, { ui.videos.filter { it.bvid in selectedIds }.map { it.toSongItem() } },
-            ::exitSelection, Modifier.fillMaxSize()
+            ::exitSelection,
+            SelectionTools(onAddToPlaylist = { showExportSheet = true }, onDownload = ::downloadSelected),
+            Modifier.fillMaxSize()
         ) {
             val miniPlayerHeight = LocalMiniPlayerHeight.current
             Column {
@@ -444,28 +449,11 @@ fun BiliPlaylistDetailScreen(
                             }
                         },
                         actions = {
-                            HapticIconButton(
-                                onClick = {
-                                    if (selectedIds.isNotEmpty()) {
-                                        val selectedSongs = ui.videos
-                                            .filter { it.bvid in selectedIds }
-                                            .map { it.toSongItem() }
-
-                                        showDownloadManager = true
-                                        GlobalDownloadManager.startBatchDownload(context, selectedSongs)
-                                        exitSelection()
-                                    }
-                                },
-                                enabled = selectedIds.isNotEmpty()
-                            ) {
-                                Icon(Icons.Outlined.Download, contentDescription = stringResource(CoreCommonR.string.download_selected_videos))
-                            }
                             PlaylistSelectionActions(
                                 allSelected = allSelected,
                                 onToggleSelectAll = {
                                     if (allSelected) clearSelection() else selectAll()
                                 },
-                                canExport = selectedIds.isNotEmpty(), onExport = { showExportSheet = true },
                                 selectedSongs = { ui.videos.filter { it.bvid in selectedIds }.map { it.toSongItem() } }
                             )
                         },
@@ -862,7 +850,11 @@ fun BiliPlaylistDetailScreen(
                     BiliVideoPartsSelection(
                         selecting = partsSelectionMode,
                         songs = ::selectedPartSongs,
-                        onQueued = { exitPartsSelection(); hidePartsSheet() }
+                        onDone = { exitPartsSelection(); hidePartsSheet() },
+                        tools = SelectionTools(
+                            onAddToPlaylist = { hidePartsSheet { showExportSheet = true } },
+                            onDownload = ::downloadSelected
+                        )
                     ) {
                         AnimatedVisibility(visible = partsSelectionMode) {
                             val allSelected = selectedParts.size == currentPartsInfo.pages.size
@@ -893,14 +885,6 @@ fun BiliPlaylistDetailScreen(
                                             imageVector = if (allSelected) Icons.Filled.CheckBox else Icons.Filled.CheckBoxOutlineBlank,
                                             contentDescription = if (allSelected) stringResource(CoreCommonR.string.action_deselect_all) else stringResource(CoreCommonR.string.action_select_all)
                                         )
-                                    }
-                                    HapticIconButton(
-                                        onClick = {
-                                            if (selectedParts.isNotEmpty()) hidePartsSheet { showExportSheet = true }
-                                        },
-                                        enabled = selectedParts.isNotEmpty()
-                                    ) {
-                                        Icon(Icons.AutoMirrored.Outlined.PlaylistAdd, contentDescription = stringResource(AppR.string.explore_export_to_playlist))
                                     }
                                 },
                                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)

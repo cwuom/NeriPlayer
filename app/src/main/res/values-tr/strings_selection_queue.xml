@@ -14,4 +14,9 @@
         <item quantity="one">%d şarkı odaya eklenemedi</item>
         <item quantity="other">%d şarkı odaya eklenemedi</item>
     </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="one">%d şarkı favorilere eklendi</item>
+        <item quantity="other">%d şarkı favorilere eklendi</item>
+    </plurals>
+    <string name="selection_favorite_already">Bu şarkılar zaten favorilerde</string>
 </resources>

@@ -48,7 +48,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.rounded.Cloud
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -105,6 +104,7 @@ import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
 import moe.ouom.neriplayer.ui.component.playlist.playlistLoadErrorText
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -423,6 +423,13 @@ fun NeteaseCloudScreen(
                     selectionCount = if (selectionMode) selectedIds.size else null,
                     selectedSongs = { selectedSongs },
                     onExitSelection = { exitSelection() },
+                    selectionTools = SelectionTools(
+                        onAddToPlaylist = {
+                            exportSelectedSongs = selectedSongs
+                            showExportSheet = true
+                        },
+                        onDownload = { showDownloadManager = startMissingSongDownloads(context, it) }
+                    ),
                     onLocatePlaying = if (playingIndex >= 0) {
                         {
                             scope.launch {
@@ -453,22 +460,6 @@ fun NeteaseCloudScreen(
                         }
                     },
                     selectionActions = {
-                        HapticIconButton(
-                            onClick = {
-                                if (selectedSongs.isNotEmpty()) {
-                                    showDownloadManager = startMissingSongDownloads(context, selectedSongs)
-                                    exitSelection()
-                                }
-                            },
-                            enabled = selectedSongs.isNotEmpty()
-                        ) {
-                            Icon(
-                                Icons.Outlined.Download,
-                                contentDescription = stringResource(
-                                    CoreCommonR.string.cd_download_selected
-                                )
-                            )
-                        }
                         PlaylistSelectionActions(
                             allSelected = allSelected,
                             onToggleSelectAll = {
@@ -477,11 +468,6 @@ fun NeteaseCloudScreen(
                                 } else {
                                     neteaseCloudSongIds(tracks)
                                 }
-                            },
-                            canExport = selectedSongs.isNotEmpty(),
-                            onExport = {
-                                exportSelectedSongs = selectedSongs
-                                showExportSheet = true
                             },
                             selectedSongs = { selectedSongs }
                         )
@@ -602,6 +588,7 @@ fun NeteaseCloudScreen(
                                 blockedMessage = stringResource(
                                     CoreCommonR.string.netease_cloud_export_selection_stale
                                 ),
+                                onExported = ::exitSelection,
                                 onDismiss = {
                                     showExportSheet = false
                                     exportSelectedSongs = emptyList()
@@ -765,6 +752,7 @@ private fun NeteaseCloudExportSheet(
     scope: CoroutineScope,
     canWrite: () -> Boolean,
     blockedMessage: String,
+    onExported: () -> Unit = {},
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
@@ -799,6 +787,7 @@ private fun NeteaseCloudExportSheet(
                 ) {
                     repository.createPlaylistWithSongs(name, songs)
                 }
+                onExported()
             }
         },
         onExportToPlaylist = { playlist ->
@@ -820,6 +809,7 @@ private fun NeteaseCloudExportSheet(
                 ) {
                     repository.addSongsToPlaylistWithResult(playlist.id, songs)
                 }
+                onExported()
             }
         }
     )

@@ -11,4 +11,8 @@
     <plurals name="selection_queue_refused">
         <item quantity="other">有 %d 首歌没能放进房间</item>
     </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="other">已收藏 %d 首歌</item>
+    </plurals>
+    <string name="selection_favorite_already">选中的歌都已经收藏过了</string>
 </resources>

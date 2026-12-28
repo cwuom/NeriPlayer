@@ -8,10 +8,8 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.PlaylistRemove
-import androidx.compose.material3.Icon
+import androidx.compose.material.icons.rounded.PlaylistRemove
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,9 +47,10 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.song.playFrom
 import moe.ouom.neriplayer.ui.component.song.playOrExplain
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
@@ -222,6 +221,17 @@ internal fun RemoteSongCollectionScreen(
         selectionCount = if (selectionMode) selectedKeys.size else null,
         selectedSongs = { albumIndex.selectedSongs(selectedKeys) },
         onExitSelection = ::exitSelection,
+        selectionTools = SelectionTools(
+            onAddToPlaylist = { exportSongs = albumIndex.selectedSongs(selectedKeys) },
+            onDownload = ::download,
+            removal = collection.onRemove?.let { remove ->
+                SelectionRemoval(CoreCommonR.string.mod_removal_confirm) { remove(albumIndex.selectedSongs(selectedKeys), ::exitSelection) }
+            } ?: server?.takeIf { it.canRemoveSongs }?.let {
+                SelectionRemoval(CoreCommonR.string.server_playlist_remove_song, Icons.Rounded.PlaylistRemove) {
+                    it.removeSongs(albumIndex.selectedSongs(selectedKeys)); exitSelection()
+                }
+            }
+        ),
         onLocatePlaying = if (playingIndex >= 0) ::locatePlaying else null,
         normalActions = {
             collection.actions()
@@ -239,20 +249,13 @@ internal fun RemoteSongCollectionScreen(
         selectionActions = {
             val selectedSongs = remember(albumIndex, selectedKeys) { albumIndex.selectedSongs(selectedKeys) }
             val visibleKeys = remember(albumIndex, songs) { albumIndex.visibleKeys(songs) }
-            SelectedSongButtons(
-                selectedSongs.isNotEmpty(), onDownload = { download(selectedSongs); exitSelection() },
-                onRemove = collection.onRemove?.let { remove -> { remove(selectedSongs, ::exitSelection) } }
-            )
             PlaylistSelectionActions(
                 allSelected = visibleKeys.isNotEmpty() && selectedKeys.containsAll(visibleKeys),
                 onToggleSelectAll = {
                     selectedKeys = if (selectedKeys.containsAll(visibleKeys)) selectedKeys - visibleKeys else selectedKeys + visibleKeys
                 },
-                canExport = selectedSongs.isNotEmpty(), onExport = { exportSongs = selectedSongs }, selectedSongs = { selectedSongs }
+                selectedSongs = { selectedSongs }
             )
-            if (server?.canRemoveSongs == true) HapticIconButton(
-                onClick = { server.removeSongs(selectedSongs); exitSelection() }, enabled = selectedSongs.isNotEmpty()
-            ) { Icon(Icons.Outlined.PlaylistRemove, stringResource(CoreCommonR.string.server_playlist_remove_song)) }
         },
         beforeList = {
             if (collection.loading || playAll.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -301,7 +304,7 @@ internal fun RemoteSongCollectionScreen(
                 BatchDownloadManagerSheet(tasks, onDismiss = { showDownloads = false })
             }
             exportSongs?.takeIf { it.isNotEmpty() }?.let { snapshot ->
-                ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, scope, server?.library) { exportSongs = null }
+                ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, scope, server?.library, ::exitSelection) { exportSongs = null }
             }
         }
     )
@@ -318,17 +321,6 @@ private fun LazyListScope.endItem(collection: RemoteSongCollection, empty: Boole
     }
     else if (!collection.loading && empty) item(key = "album-empty") {
         ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results))
-    }
-}
-
-/** 列表不能改时 [onRemove] 为空 */
-@Composable
-private fun SelectedSongButtons(enabled: Boolean, onDownload: () -> Unit, onRemove: (() -> Unit)?) {
-    HapticIconButton(onClick = onDownload, enabled = enabled) {
-        Icon(Icons.Outlined.Download, stringResource(CoreCommonR.string.cd_download_selected))
-    }
-    if (onRemove != null) HapticIconButton(onClick = onRemove, enabled = enabled) {
-        Icon(Icons.Outlined.Delete, stringResource(CoreCommonR.string.mod_removal_confirm))
     }
 }
 

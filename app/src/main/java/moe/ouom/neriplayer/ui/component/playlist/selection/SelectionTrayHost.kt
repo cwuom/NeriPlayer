@@ -9,47 +9,64 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
+import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.FavoriteBorder
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.State
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onPlaced
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
 import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
+import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.component.playback.lan.lanPlaybackControls
 import moe.ouom.neriplayer.ui.component.song.disabledReason
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.feedback.lanErrorText
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
+import moe.ouom.neriplayer.ui.screen.playback.shouldConfirmFavoriteSync
+import moe.ouom.neriplayer.ui.screen.playlist.playlistDownloadCandidates
 import moe.ouom.neriplayer.ui.theme.NeriMotion
+import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
 /**
  * 能多选歌曲的页面用它做最外层，代替原来的 Surface 或 Box。选中第一首时托盘升起，全部取消或退出多选时收回
  *
- * [songs] 是选中的歌，按页面上的先后；放进队列以后调用 [onQueued]，页面在那里退出多选。
- * [queue] 返回放进队列的歌曲数，0 表示没有放进去，这时选中的歌留着
+ * [songs] 是选中的歌，按页面上的先后。放进队列、收藏或开始下载以后调用 [onDone]，页面在那里退出多选。
+ * [tools] 是这一页还能对选中的歌做什么。[queue] 返回放进队列的歌曲数，0 表示没有放进去，这时选中的歌留着
  */
 @Composable
 internal fun SelectionTrayHost(
     selecting: Boolean,
     songs: () -> List<SongItem>,
-    onQueued: () -> Unit,
+    onDone: () -> Unit,
+    tools: SelectionTools,
     modifier: Modifier = Modifier,
     queue: (Context, List<SongItem>, QueueInsertPlacement) -> Int = ::queueSelectedSongs,
+    favorite: (Context, List<SongItem>) -> Unit = ::favoriteSelectedSongs,
     content: @Composable BoxScope.() -> Unit
 ) {
     val chosen by remember(selecting, songs) { derivedStateOf { if (selecting) songs() else emptyList() } }
@@ -58,23 +75,53 @@ internal fun SelectionTrayHost(
         animationSpec = if (chosen.isEmpty()) NeriMotion.snappy() else NeriMotion.smooth(),
         label = "selection-tray-rise"
     )
-    val lift = remember(rise) { SelectionTrayLift(rise) }
-    LocalRaisedSelectionTrays.current.Register(rise)
+    val size = remember { mutableStateOf(SelectionTrayHeight) }
+    val lift = remember(rise) { SelectionTrayLift(rise, size) }
+    LocalRaisedSelectionTrays.current.Register(lift)
+    val context = LocalContext.current
     val sent = remember { LastSelection() }
+    val sheets = remember { SelectionToolSheets() }
+
+    // 点下去的那一刻再看一眼选中的歌：托盘收回的途中还能点到，那时已经没有了，或者还是刚处理过的那批。
+    // [run] 返回 true 表示处理完了，只是打开了面板或没有成功时选中的歌留着
+    fun act(run: (List<SongItem>) -> Boolean) {
+        val now = chosen
+        if (now.isNotEmpty() && now !== sent.songs && run(now)) {
+            sent.songs = now
+            onDone()
+        }
+    }
     CompositionLocalProvider(LocalSelectionTrayLift provides lift) {
         // 点到页面的空白处时不能落到下面那一页上，这一点与 Surface 相同
         Box(modifier.onPlaced { lift.page = it }.pointerInput(Unit) {}) {
             content()
-            RisingTray(chosen, rise, lift.column) { context, placement ->
-                // 点下去的那一刻再看一眼选中的歌：托盘收回的途中还能点到，那时已经没有了，或者还是刚放进去的那批
-                val now = chosen
-                if (now.isNotEmpty() && now !== sent.songs && queue(context, now, placement) > 0) {
-                    sent.songs = now
-                    onQueued()
-                }
-            }
+            RisingTray(
+                chosen, rise, size, lift.column,
+                tools = { shown ->
+                    trayTools(
+                        tools, shown,
+                        onFavorite = {
+                            act {
+                                val sure = !shouldConfirmFavoriteSync(it, context)
+                                if (sure) favorite(context, it) else sheets.confirmingFavorite = it
+                                sure
+                            }
+                        },
+                        onAddToPlaylist = {
+                            act { songs -> tools.onAddToPlaylist?.invoke() ?: run { sheets.choosingPlaylist = songs }; false }
+                        },
+                        onDownload = {
+                            val download = tools.onDownload ?: { songs -> sheets.showingDownloads = startMissingSongDownloads(context, songs) }
+                            act { download(playlistDownloadCandidates(it)); true }
+                        },
+                        onRemove = { remove -> act { remove(); false } }
+                    )
+                },
+                onQueue = { placement -> act { queue(context, it, placement) > 0 } }
+            )
         }
     }
+    sheets.Show(rememberStorageSafeScope(), onFavorite = { favorite(context, it) }, onDone)
 }
 
 /** 整页就是一个 Scaffold 时用它，托盘盖在 Scaffold 上面 */
@@ -82,12 +129,13 @@ internal fun SelectionTrayHost(
 internal fun SelectionTrayScaffold(
     selecting: Boolean,
     songs: () -> List<SongItem>,
-    onQueued: () -> Unit,
+    onDone: () -> Unit,
+    tools: SelectionTools,
     snackbarHost: @Composable () -> Unit,
     topBar: @Composable () -> Unit,
     content: @Composable (PaddingValues) -> Unit
 ) {
-    SelectionTrayHost(selecting, songs, onQueued) {
+    SelectionTrayHost(selecting, songs, onDone, tools) {
         Scaffold(
             contentWindowInsets = NavigationHostPageContentWindowInsets,
             containerColor = Color.Transparent,
@@ -98,18 +146,36 @@ internal fun SelectionTrayScaffold(
     }
 }
 
+private fun trayTools(
+    page: SelectionTools,
+    songs: List<SongItem>,
+    onFavorite: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+    onDownload: () -> Unit,
+    onRemove: (() -> Unit) -> Unit
+): List<SelectionTool> = buildList {
+    if (page.canFavorite) add(SelectionTool(Icons.Rounded.FavoriteBorder, CoreCommonR.string.favorite_add, onClick = onFavorite))
+    add(SelectionTool(Icons.AutoMirrored.Rounded.PlaylistAdd, CoreCommonR.string.playlist_add_to, onClick = onAddToPlaylist))
+    if (page.canDownload) {
+        val downloadable = songs.any { !it.isLocalSong() }
+        add(SelectionTool(Icons.Rounded.Download, CoreCommonR.string.cd_download_selected, downloadable, !page.busy, onDownload))
+    }
+    page.removal?.let { add(SelectionTool(it.icon, it.label, enabled = it.enabled && !page.busy) { onRemove(it.onRemove) }) }
+}
+
 @Composable
 private fun BoxScope.RisingTray(
     chosen: List<SongItem>,
     rise: State<Float>,
+    size: MutableState<Dp>,
     column: SelectionTrayColumn,
-    onQueue: (Context, QueueInsertPlacement) -> Unit
+    tools: (List<SongItem>) -> List<SelectionTool>,
+    onQueue: (QueueInsertPlacement) -> Unit
 ) {
     val risen by remember(rise) { derivedStateOf { rise.value > 0f } }
     val last = remember { LastSelection() }
     if (chosen.isNotEmpty()) last.songs = chosen
     if (last.songs.isEmpty() || (chosen.isEmpty() && !risen)) return
-    val context = LocalContext.current
     val density = LocalDensity.current
     BoxWithConstraints(
         Modifier
@@ -121,10 +187,16 @@ private fun BoxScope.RisingTray(
             songs = last.songs,
             rise = rise,
             available = maxWidth,
-            onQueue = { placement -> onQueue(context, placement) }
+            onQueue = onQueue,
+            tools = tools(last.songs),
+            short = LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_DP,
+            size = size
         )
     }
 }
+
+/** 比这还矮的窗口里托盘只排一排，平放的手机都算 */
+private const val SHORT_WINDOW_DP = 480
 
 /** 收回的途中托盘上还是刚才那几张封面，刚放进队列的那批也要记着 */
 private class LastSelection {

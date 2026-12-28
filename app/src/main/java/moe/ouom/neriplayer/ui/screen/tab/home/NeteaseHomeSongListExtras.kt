@@ -205,6 +205,7 @@ internal fun NeteaseHomeSongExportSheets(
     repo: LocalPlaylistRepository,
     snackbarHostState: SnackbarHostState,
     scope: CoroutineScope,
+    onExitSelection: () -> Unit,
     onDismissSelected: () -> Unit,
     onDismissAll: () -> Unit
 ) {
@@ -219,8 +220,7 @@ internal fun NeteaseHomeSongExportSheets(
             snackbarHostState = snackbarHostState,
             scope = scope,
             onDismiss = onDismissSelected,
-            // 导出选中项后面板留着，与改动前的行为一致
-            onExported = {}
+            onExported = onExitSelection
         )
     }
     if (showAll) {

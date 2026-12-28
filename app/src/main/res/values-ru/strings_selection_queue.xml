@@ -20,4 +20,11 @@
         <item quantity="many">%d треков не добавлены в комнату</item>
         <item quantity="other">%d трека не добавлены в комнату</item>
     </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="one">%d трек добавлен в избранное</item>
+        <item quantity="few">%d трека добавлены в избранное</item>
+        <item quantity="many">%d треков добавлены в избранное</item>
+        <item quantity="other">%d трека добавлены в избранное</item>
+    </plurals>
+    <string name="selection_favorite_already">Эти треки уже в избранном</string>
 </resources>

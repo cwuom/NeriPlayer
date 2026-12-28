@@ -24,6 +24,8 @@ package moe.ouom.neriplayer.ui.screen.history
  */
 
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
@@ -53,7 +55,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
@@ -64,7 +65,6 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.DeleteForever
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.component.control.Checkbox
@@ -245,7 +245,16 @@ fun RecentScreen(
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var pendingDeleteSongs by remember { mutableStateOf<List<SongItem>>(emptyList()) }
 
-    SelectionTrayHost(selectionMode, { displayedSongs.filter { it.stableKey() in selectedKeys } }, ::exitSelection, Modifier.fillMaxSize()) {
+    SelectionTrayHost(
+        selectionMode, { displayedSongs.filter { it.stableKey() in selectedKeys } }, ::exitSelection,
+        SelectionTools(
+            removal = SelectionRemoval {
+                pendingDeleteSongs = displayedSongs.filter { it.stableKey() in selectedKeys }
+                showDeleteConfirm = true
+            }
+        ),
+        Modifier.fillMaxSize()
+    ) {
         Scaffold(
             contentWindowInsets = NavigationHostPageContentWindowInsets,
             containerColor = Color.Transparent,
@@ -276,10 +285,6 @@ fun RecentScreen(
                         selectedKeys = selectedKeys,
                         onExitSelection = { exitSelection() },
                         onSelectedKeysChange = { selectedKeys = it },
-                        onRequestDelete = { songs ->
-                            pendingDeleteSongs = songs
-                            showDeleteConfirm = true
-                        },
                         onPlaySelected = { songs ->
                             onSongClick(songs, 0)
                             exitSelection()
@@ -588,7 +593,6 @@ internal fun RecentSelectionTopBar(
     selectedKeys: Set<String>,
     onExitSelection: () -> Unit,
     onSelectedKeysChange: (Set<String>) -> Unit,
-    onRequestDelete: (List<SongItem>) -> Unit,
     onPlaySelected: (List<SongItem>) -> Unit
 ) {
     val allSelected =
@@ -628,22 +632,6 @@ internal fun RecentSelectionTopBar(
                     } else {
                         stringResource(CoreCommonR.string.action_select_all)
                     }
-                )
-            }
-
-            Spacer(Modifier.width(8.dp))
-
-            HapticIconButton(
-                enabled = selectedKeys.isNotEmpty(),
-                onClick = {
-                    val selectedSongs =
-                        displayedSongs.filter { it.stableKey() in selectedKeys }
-                    if (selectedSongs.isNotEmpty()) onRequestDelete(selectedSongs)
-                }
-            ) {
-                Icon(
-                    Icons.Outlined.DeleteForever,
-                    contentDescription = stringResource(CoreCommonR.string.action_delete)
                 )
             }
 

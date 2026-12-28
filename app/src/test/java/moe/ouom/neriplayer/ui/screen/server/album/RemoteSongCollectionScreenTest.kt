@@ -45,9 +45,10 @@ class RemoteSongCollectionScreenTest {
 
     private fun command(type: String, source: PlaybackCommandSource = PlaybackCommandSource.LOCAL) = commands.tryEmit(PlaybackCommand(type, source))
 
-    private fun show(description: String) {
+    private fun show(description: String, onRemove: ((List<SongItem>, () -> Unit) -> Unit)? = null) {
         val page = RemoteSongCollection(
-            "mod-album:a.b:1", "叶惠美", "", null, songs, loading = false, error = null, onRetry = {}, about = RemoteCollectionAbout(emptyList(), description)
+            "mod-album:a.b:1", "叶惠美", "", null, songs, loading = false, error = null, onRetry = {},
+            about = RemoteCollectionAbout(emptyList(), description), onRemove = onRemove
         )
         rule.setContent {
             FakeListMods { items, _ -> items }.Provide { MaterialTheme { RemoteSongCollectionScreen(page, {}, { _, index -> played += index }, false) } }
@@ -244,5 +245,22 @@ class RemoteSongCollectionScreenTest {
         rule.onNodeWithText("歌曲 1", useUnmergedTree = true).performClick()
         rule.waitForIdle()
         assertEquals(1, played.size)
+    }
+
+    @Test
+    fun chosenSongsLeaveAListThatCanBeChangedOnceTheUserAgrees() {
+        var agreed: (() -> Unit)? = null
+        val removed = ArrayList<List<SongItem>>()
+        show("", onRemove = { songs, onAgreed -> removed += songs; agreed = onAgreed })
+        tap(CoreCommonR.string.playlist_multi_select)
+        for (index in listOf(2, 0)) rule.onNodeWithText("歌曲 $index", useUnmergedTree = true).performClick()
+        rule.waitForIdle()
+        tap(CoreCommonR.string.mod_removal_confirm)
+        rule.waitForIdle()
+        assertEquals("in the order of the page", listOf(listOf(songs[0], songs[2])), removed)
+        assertEquals("the songs stay chosen until then", 1, shown(context.getString(AppR.string.selection_queue_next)))
+        rule.runOnIdle { agreed!!.invoke() }
+        rule.waitForIdle()
+        assertEquals(0, shown(context.getString(AppR.string.selection_queue_next)))
     }
 }

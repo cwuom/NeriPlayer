@@ -1,15 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.local
 
 import android.content.Context
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -27,26 +22,21 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 
-/** 多选之后的移除按钮；[scope] 要比选择状态活得久，确认后会马上退出多选 */
+/** 移除选中的歌之前的确认；[scope] 要比选择状态活得久，确认后会马上退出多选 */
 @Composable
-internal fun LocalLibraryRemovalAction(
+internal fun LocalLibraryRemovalDialog(
     collection: LocalSongCollection,
     selectedSongs: List<SongItem>,
     repository: LocalPlaylistRepository,
     scope: CoroutineScope,
+    onDismiss: () -> Unit,
     onConfirmed: () -> Unit
 ) {
     val context = LocalContext.current
-    var confirming by remember { mutableStateOf(false) }
-    HapticIconButton(onClick = { confirming = true }, enabled = selectedSongs.isNotEmpty()) {
-        Icon(Icons.Filled.Delete, contentDescription = stringResource(AppR.string.local_library_remove))
-    }
-    if (!confirming || selectedSongs.isEmpty()) return
     AlertDialog(
-        onDismissRequest = { confirming = false },
+        onDismissRequest = onDismiss,
         title = { Text(stringResource(AppR.string.local_library_remove)) },
         text = {
             DialogMessage(pluralStringResource(AppR.plurals.local_library_remove_confirm, selectedSongs.size, selectedSongs.size))
@@ -54,7 +44,7 @@ internal fun LocalLibraryRemovalAction(
         confirmButton = {
             HapticTextButton(
                 onClick = {
-                    confirming = false
+                    onDismiss()
                     scope.launchLocalPlaylistMutation(
                         operation = "removeFromLocalLibrary",
                         onResult = { showLocalLibraryRemoval(context, it) }
@@ -66,7 +56,7 @@ internal fun LocalLibraryRemovalAction(
             ) { Text(stringResource(AppR.string.local_library_remove_action)) }
         },
         dismissButton = {
-            HapticTextButton(onClick = { confirming = false }) { Text(stringResource(CoreCommonR.string.action_cancel)) }
+            HapticTextButton(onClick = onDismiss) { Text(stringResource(CoreCommonR.string.action_cancel)) }
         }
     )
 }

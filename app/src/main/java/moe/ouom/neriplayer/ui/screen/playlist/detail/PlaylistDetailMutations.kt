@@ -12,11 +12,11 @@ import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedRes
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 
-/** 远程歌单详情页把歌曲导出成新的本地歌单，结果用 snackbar 反馈 */
+/** 远程歌单详情页把歌曲导出成新的本地歌单，结果用 snackbar 反馈。页面没有自己的 snackbar 时用全局提示 */
 internal fun CoroutineScope.launchExportToNewLocalPlaylist(
     operation: String,
     context: Context,
-    snackbarHostState: SnackbarHostState,
+    snackbarHostState: SnackbarHostState?,
     repository: LocalPlaylistRepository,
     name: String,
     songs: List<SongItem>
@@ -36,11 +36,11 @@ internal fun CoroutineScope.launchExportToNewLocalPlaylist(
     }
 }
 
-/** 远程歌单详情页把歌曲追加到已有本地歌单，结果用 snackbar 反馈 */
+/** 远程歌单详情页把歌曲追加到已有本地歌单，反馈与 [launchExportToNewLocalPlaylist] 相同 */
 internal fun CoroutineScope.launchExportToLocalPlaylist(
     operation: String,
     context: Context,
-    snackbarHostState: SnackbarHostState,
+    snackbarHostState: SnackbarHostState?,
     repository: LocalPlaylistRepository,
     target: LocalPlaylist,
     songs: List<SongItem>

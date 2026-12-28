@@ -1,7 +1,15 @@
 package moe.ouom.neriplayer.ui.component.playlist.selection
 
+import androidx.annotation.StringRes
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -11,8 +19,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistPlay
 import androidx.compose.material.icons.automirrored.rounded.QueueMusic
@@ -22,6 +28,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -45,21 +53,38 @@ import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.ui.component.common.rememberWidestLabel
 import moe.ouom.neriplayer.ui.haptic.HapticButton
 import moe.ouom.neriplayer.ui.haptic.HapticFilledTonalButton
+import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.theme.NeriDesign
+import moe.ouom.neriplayer.ui.theme.NeriMotion
+import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 
 internal const val SELECTION_TRAY_TAG = "selection_queue_tray"
 
 private val TrayMargin = 16.dp
 private val TrayButtonHeight = 44.dp
+private val ToolIconSize = 24.dp
+
+/** 按钮的圆角半径加上它到托盘边缘的距离，里外两条弧线同心 */
+private val TrayCorner = TrayButtonHeight / 2 + SelectionTrayEdge
 private const val TRAY_REST_SCALE = 0.9f
 
 /** 透明度比位移先到位，托盘升到一半时已经看得清 */
 private const val TRAY_FADE_SPEED = 1.8f
 
+/** 托盘上的一个图标按钮，[shown] 变化时别的图标平滑地让开 */
+@Immutable
+internal class SelectionTool(
+    val icon: ImageVector,
+    @param:StringRes val label: Int,
+    val shown: Boolean = true,
+    val enabled: Boolean = true,
+    val onClick: () -> Unit
+)
+
 /**
- * 选中歌曲后从迷你播放器上方升起的托盘：左边叠放着刚选中的封面，右边把它们一次放进播放队列
+ * 选中歌曲后从迷你播放器上方升起的托盘：最近选中的封面、收藏和下载这些图标，还有放进播放队列的两个按钮
  *
- * [rise] 是升起的进度，只在绘制时读取。[available] 是页面的宽度
+ * [rise] 是升起的进度，只在绘制时读取。[available] 是页面的宽度，[short] 是横放的手机。托盘排好以后把高度写进 [size]
  */
 @Composable
 internal fun SelectionQueueTray(
@@ -68,69 +93,113 @@ internal fun SelectionQueueTray(
     available: Dp,
     onQueue: (QueueInsertPlacement) -> Unit,
     modifier: Modifier = Modifier,
+    tools: List<SelectionTool> = emptyList(),
+    short: Boolean = false,
+    size: MutableState<Dp>? = null,
 ) {
-    val next = stringResource(R.string.selection_queue_next)
-    val end = stringResource(R.string.selection_queue_end)
+    val labels = listOf(stringResource(R.string.selection_queue_next), stringResource(R.string.selection_queue_end))
     val labelStyle = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.SemiBold)
-    val nextWidth = rememberWidestLabel(listOf(next), labelStyle)
-    val endWidth = rememberWidestLabel(listOf(end), labelStyle)
-    val plan = planSelectionTray(minOf(available - TrayMargin * 2, SelectionTrayMaxWidth), nextWidth + endWidth)
+    val widths = labels.map { rememberWidestLabel(listOf(it), labelStyle) }
+    // 下载按钮会随着选中的歌出现和消失，留好它的位置，托盘不跟着换排法
+    val plan = planSelectionTray(available - TrayMargin * 2, widths[0] + widths[1], tools.size, short)
+    if (size != null) SideEffect { size.value = plan.height }
     val style = labelStyle.copy(fontSize = labelStyle.fontSize * plan.labelScale)
     val look = trayLook()
+    val shape = neriRoundedShape(TrayCorner)
+    val order = remember { SelectionTickOrder() }
     Surface(
         color = look.color,
-        shape = CircleShape,
+        shape = shape,
         border = look.border,
         modifier = modifier
             .padding(horizontal = TrayMargin)
-            .widthIn(max = SelectionTrayMaxWidth)
-            .fillMaxWidth()
+            .width(plan.width)
             .graphicsLayer {
                 val progress = rise.value
                 val scale = lerp(TRAY_REST_SCALE, 1f, progress)
                 scaleX = scale
                 scaleY = scale
-                translationY = (1f - progress) * (size.height + SelectionTrayGap.toPx())
+                translationY = (1f - progress) * (this.size.height + SelectionTrayGap.toPx())
                 alpha = (progress * TRAY_FADE_SPEED).coerceIn(0f, 1f)
                 shadowElevation = look.elevation.toPx()
                 ambientShadowColor = look.ambientShadow
                 spotShadowColor = look.spotShadow
-                shape = CircleShape
+                this.shape = shape
                 clip = true
             }
             .testTag(SELECTION_TRAY_TAG),
     ) {
-        Row(
-            modifier = Modifier
-                .height(SelectionTrayHeight)
-                .padding(horizontal = SelectionTrayEdge),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (plan.showCovers) {
-                val order = remember { SelectionTickOrder() }
-                val covers = remember(songs) { order.latest(songs) { it.stableKey() } }
-                SelectionCoverStack(covers, ring = look.color, modifier = Modifier.padding(start = SelectionCoverStart).weight(1f))
+        val covers: @Composable (Modifier) -> Unit = { place ->
+            SelectionCoverStack(
+                songs = remember(songs) { order.latest(songs) { it.stableKey() } },
+                ring = look.color,
+                modifier = place.padding(start = SelectionCoverStart)
+            )
+        }
+        val buttons: @Composable RowScope.() -> Unit = { QueueButtons(plan, labels, widths, style, onQueue) }
+        if (plan.stacked) {
+            Column(Modifier.height(plan.height).padding(SelectionTrayEdge), Arrangement.SpaceBetween) {
+                Row(Modifier.fillMaxWidth().height(SelectionToolSize), verticalAlignment = Alignment.CenterVertically) {
+                    if (plan.showCovers) covers(Modifier.weight(1f))
+                    ToolButtons(tools, if (plan.showCovers) Modifier else Modifier.weight(1f))
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, content = buttons)
             }
-            HapticFilledTonalButton(
-                onClick = { onQueue(QueueInsertPlacement.NEXT) },
-                contentPadding = TrayButtonPadding,
-                modifier = trayButton(plan, nextWidth),
-            ) { TrayButtonContent(Icons.AutoMirrored.Rounded.PlaylistPlay.takeIf { plan.showIcons }, next, style) }
-            Spacer(Modifier.width(SelectionTrayButtonGap))
-            HapticButton(
-                onClick = { onQueue(QueueInsertPlacement.END) },
-                contentPadding = TrayButtonPadding,
-                modifier = trayButton(plan, endWidth),
-            ) { TrayButtonContent(Icons.AutoMirrored.Rounded.QueueMusic.takeIf { plan.showIcons }, end, style) }
+        } else {
+            Row(Modifier.height(plan.height).padding(horizontal = SelectionTrayEdge), verticalAlignment = Alignment.CenterVertically) {
+                if (plan.showCovers) covers(Modifier.weight(1f))
+                ToolButtons(tools, Modifier)
+                Spacer(Modifier.width(SelectionTrayButtonGap))
+                buttons()
+            }
         }
     }
 }
 
-private val TrayButtonPadding = PaddingValues(horizontal = SelectionTrayButtonPadding)
+@Composable
+private fun ToolButtons(tools: List<SelectionTool>, modifier: Modifier) {
+    Row(modifier, horizontalArrangement = Arrangement.SpaceEvenly) {
+        tools.forEach { tool ->
+            AnimatedVisibility(
+                visible = tool.shown,
+                enter = fadeIn(NeriMotion.smooth()) + expandHorizontally(NeriMotion.smooth()),
+                exit = fadeOut(NeriMotion.snappy()) + shrinkHorizontally(NeriMotion.smooth())
+            ) {
+                HapticIconButton(onClick = tool.onClick, modifier = Modifier.size(SelectionToolSize), enabled = tool.enabled) {
+                    Icon(tool.icon, stringResource(tool.label), Modifier.size(ToolIconSize))
+                }
+            }
+        }
+    }
+}
 
-/** 左边没有封面时两个按钮占满托盘。按文字的长短分，平分会把长的那个截断 */
-private fun RowScope.trayButton(plan: SelectionTrayPlan, label: Dp): Modifier =
-    Modifier.height(TrayButtonHeight).then(if (plan.showCovers) Modifier else Modifier.weight(plan.buttonWidth(label).value))
+@Composable
+private fun RowScope.QueueButtons(
+    plan: SelectionTrayPlan,
+    labels: List<String>,
+    widths: List<Dp>,
+    style: TextStyle,
+    onQueue: (QueueInsertPlacement) -> Unit
+) {
+    // 两排时按钮占满一排：放得下就一样宽，放不下再按文字的长短分，不然长的那个会被截断
+    val needed = widths.map(plan::buttonWidth)
+    val even = needed.max() * 2 + SelectionTrayButtonGap + SelectionTrayEdge * 2 <= plan.width
+    fun place(width: Dp) = Modifier.height(TrayButtonHeight)
+        .then(if (plan.stacked) Modifier.weight(if (even) 1f else width.value) else Modifier)
+    HapticFilledTonalButton(
+        onClick = { onQueue(QueueInsertPlacement.NEXT) },
+        contentPadding = TrayButtonPadding,
+        modifier = place(needed[0]),
+    ) { TrayButtonContent(Icons.AutoMirrored.Rounded.PlaylistPlay.takeIf { plan.showIcons }, labels[0], style) }
+    Spacer(Modifier.width(SelectionTrayButtonGap))
+    HapticButton(
+        onClick = { onQueue(QueueInsertPlacement.END) },
+        contentPadding = TrayButtonPadding,
+        modifier = place(needed[1]),
+    ) { TrayButtonContent(Icons.AutoMirrored.Rounded.QueueMusic.takeIf { plan.showIcons }, labels[1], style) }
+}
+
+private val TrayButtonPadding = PaddingValues(horizontal = SelectionTrayButtonPadding)
 
 @Immutable
 private class TrayLook(val color: Color, val border: BorderStroke?, val elevation: Dp, val ambientShadow: Color, val spotShadow: Color)

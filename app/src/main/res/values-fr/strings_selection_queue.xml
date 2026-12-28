@@ -14,4 +14,9 @@
         <item quantity="one">%d titre non ajouté au salon</item>
         <item quantity="other">%d titres non ajoutés au salon</item>
     </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="one">%d titre ajouté aux favoris</item>
+        <item quantity="other">%d titres ajoutés aux favoris</item>
+    </plurals>
+    <string name="selection_favorite_already">Ces titres sont déjà en favoris</string>
 </resources>

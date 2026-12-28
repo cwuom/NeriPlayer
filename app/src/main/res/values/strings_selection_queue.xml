@@ -15,4 +15,9 @@
         <item quantity="one">%d song couldn\'t be added to the room</item>
         <item quantity="other">%d songs couldn\'t be added to the room</item>
     </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="one">%d song added to favorites</item>
+        <item quantity="other">%d songs added to favorites</item>
+    </plurals>
+    <string name="selection_favorite_already">All of these songs are already favorites</string>
 </resources>

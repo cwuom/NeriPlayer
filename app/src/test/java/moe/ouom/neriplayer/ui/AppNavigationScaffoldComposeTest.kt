@@ -52,6 +52,7 @@ import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.component.playlist.selection.LocalRaisedSelectionTrays
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayGap
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHeight
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayLift
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarTestTag
 import moe.ouom.neriplayer.ui.navigation.AppBottomBarPresentation
 import moe.ouom.neriplayer.ui.navigation.AppDragBounds
@@ -372,7 +373,7 @@ class AppNavigationScaffoldComposeTest {
                         onMainTabSelected = selectedRoutes::add,
                         onExpandNowPlaying = { expandRequests++ }
                     ) { layoutInsets ->
-                        LocalRaisedSelectionTrays.current.Register(trayRise)
+                        LocalRaisedSelectionTrays.current.Register(remember { SelectionTrayLift(trayRise) })
                         val miniPlayerHeight = LocalMiniPlayerHeight.current
                         val (miniPlayerBounds, tabBarBounds) = LocalAppDragBounds.current.value
                         val density = LocalDensity.current.density

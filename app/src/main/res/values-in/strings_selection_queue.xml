@@ -11,4 +11,8 @@
     <plurals name="selection_queue_refused">
         <item quantity="other">%d lagu gagal ditambahkan ke ruang</item>
     </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="other">%d lagu ditambahkan ke favorit</item>
+    </plurals>
+    <string name="selection_favorite_already">Lagu-lagu ini sudah ada di favorit</string>
 </resources>

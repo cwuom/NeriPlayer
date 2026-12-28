@@ -14,4 +14,9 @@
         <item quantity="one">%d Titel nicht in den Raum übernommen</item>
         <item quantity="other">%d Titel nicht in den Raum übernommen</item>
     </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="one">%d Titel zu Favoriten hinzugefügt</item>
+        <item quantity="other">%d Titel zu Favoriten hinzugefügt</item>
+    </plurals>
+    <string name="selection_favorite_already">Diese Titel sind bereits Favoriten</string>
 </resources>

@@ -7,43 +7,64 @@ import moe.ouom.neriplayer.ui.component.common.segmentedLabelScale
 
 internal const val SELECTION_TRAY_COVERS = 3
 
+/** 按钮分成两排时托盘最宽到这里 */
 internal val SelectionTrayMaxWidth = 440.dp
 internal val SelectionTrayEdge = 8.dp
 internal val SelectionTrayButtonGap = 8.dp
 internal val SelectionTrayButtonPadding = 16.dp
 internal val SelectionTrayIconSize = 20.dp
 internal val SelectionTrayIconGap = 6.dp
+internal val SelectionToolSize = 44.dp
 internal val SelectionCoverSize = 40.dp
 internal val SelectionCoverStep = 14.dp
 internal val SelectionCoverStart = 6.dp
 private val CoverStackWidth = SelectionCoverSize + SelectionCoverStep * (SELECTION_TRAY_COVERS - 1)
 private val CoverStackGap = 12.dp
 
-/** 托盘里放得下哪些东西 */
-internal data class SelectionTrayPlan(val showCovers: Boolean, val showIcons: Boolean, val labelScale: Float) {
+/** 排成一排时封面和图标之间多留一点空隙，再宽的屏幕上托盘也只有这么宽 */
+private val TraySlack = 16.dp
+
+/** 托盘怎么排。[stacked] 时封面和图标在上面一排，两个按钮在下面一排 */
+internal data class SelectionTrayPlan(
+    val stacked: Boolean,
+    val showCovers: Boolean,
+    val showIcons: Boolean,
+    val labelScale: Float,
+    val width: Dp
+) {
+    val height: Dp get() = if (stacked) SelectionTrayTallHeight else SelectionTrayHeight
+
     /** 文字宽 [label] 的按钮至少要多宽 */
     fun buttonWidth(label: Dp): Dp =
         SelectionTrayButtonPadding * 2 + label * labelScale + if (showIcons) SelectionTrayIconSize + SelectionTrayIconGap else 0.dp
 }
 
 /**
- * 窄屏和长文字的语言放不下时，先去掉图标，再去掉封面，最后两个按钮的字一起缩小。文字不截断
+ * 宽屏上全部排成一排，放不下就分成两排。两排还放不下时，先去掉按钮上的图标，再缩小按钮的字，文字不截断
  *
- * [labels] 是两个按钮的文字一共多宽
+ * [labels] 是两个按钮的文字一共多宽，[tools] 是图标按钮的个数。[short] 是横放的手机，托盘高了列表就没地方，宁可不要封面也只排一排
  */
-internal fun planSelectionTray(available: Dp, labels: Dp): SelectionTrayPlan {
-    val bare = SelectionTrayEdge * 2 + SelectionTrayButtonPadding * 4 + SelectionTrayButtonGap
+internal fun planSelectionTray(available: Dp, labels: Dp, tools: Int, short: Boolean = false): SelectionTrayPlan {
     val covers = SelectionCoverStart + CoverStackWidth + CoverStackGap
     val icons = (SelectionTrayIconSize + SelectionTrayIconGap) * 2
-    val spare = available - bare - labels
+    val toolRow = SelectionTrayEdge * 2 + SelectionToolSize * tools
+    val buttonRow = SelectionTrayEdge * 2 + SelectionTrayButtonPadding * 4 + SelectionTrayButtonGap
+    val oneRow = toolRow + SelectionTrayButtonPadding * 4 + SelectionTrayButtonGap * 2 + labels
     return when {
-        spare >= covers + icons -> SelectionTrayPlan(showCovers = true, showIcons = true, labelScale = 1f)
-        spare >= covers -> SelectionTrayPlan(showCovers = true, showIcons = false, labelScale = 1f)
-        else -> SelectionTrayPlan(
-            showCovers = false,
-            showIcons = spare >= icons,
-            labelScale = segmentedLabelScale(labels, (available - bare).coerceAtLeast(1.dp))
-        )
+        available >= oneRow + covers + icons ->
+            SelectionTrayPlan(false, showCovers = true, showIcons = true, 1f, minOf(available, oneRow + covers + icons + TraySlack))
+        short && available >= oneRow + covers -> SelectionTrayPlan(false, showCovers = true, showIcons = false, 1f, available)
+        short && available >= oneRow -> SelectionTrayPlan(false, showCovers = false, showIcons = false, 1f, oneRow)
+        else -> {
+            val width = minOf(available, SelectionTrayMaxWidth)
+            SelectionTrayPlan(
+                stacked = true,
+                showCovers = width >= toolRow + covers,
+                showIcons = width >= buttonRow + labels + icons,
+                labelScale = segmentedLabelScale(labels, (width - buttonRow).coerceAtLeast(1.dp)),
+                width = width
+            )
+        }
     }
 }
 

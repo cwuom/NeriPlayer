@@ -11,4 +11,8 @@
     <plurals name="selection_queue_refused">
         <item quantity="other">Không thể thêm %d bài hát vào phòng</item>
     </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="other">Đã thêm %d bài hát vào mục yêu thích</item>
+    </plurals>
+    <string name="selection_favorite_already">Các bài hát này đã có trong mục yêu thích</string>
 </resources>

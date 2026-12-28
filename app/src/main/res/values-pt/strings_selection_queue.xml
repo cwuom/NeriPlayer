@@ -14,4 +14,9 @@
         <item quantity="one">%d música não adicionada à sala</item>
         <item quantity="other">%d músicas não adicionadas à sala</item>
     </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="one">%d música adicionada aos favoritos</item>
+        <item quantity="other">%d músicas adicionadas aos favoritos</item>
+    </plurals>
+    <string name="selection_favorite_already">Estas músicas já estão nos favoritos</string>
 </resources>

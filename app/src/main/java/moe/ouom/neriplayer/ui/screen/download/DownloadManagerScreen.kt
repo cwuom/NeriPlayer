@@ -26,6 +26,8 @@ package moe.ouom.neriplayer.ui.screen.download
 
 import moe.ouom.neriplayer.data.identity.toPlaybackSongItem
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -322,7 +324,13 @@ internal fun DownloadManagerContent(
     SelectionTrayHost(
         selecting = selection.selectionMode,
         songs = { downloadedSongs.filter { it.deletionIdentity() in selection.selectedSongKeys }.map { it.toPlaybackSongItem() } },
-        onQueued = selection::exitSelectionMode,
+        onDone = selection::exitSelectionMode,
+        tools = SelectionTools(
+            canDownload = false,
+            removal = SelectionRemoval(CoreCommonR.string.download_delete_selected, enabled = !deletionInProgress) {
+                selection.requestDeleteSelected(downloadedSongs)
+            }
+        ),
         modifier = Modifier.fillMaxSize()
     ) {
         Column(Modifier.fillMaxSize()) {
@@ -336,7 +344,6 @@ internal fun DownloadManagerContent(
                 deletionInProgress = deletionInProgress,
                 onBack = onBack,
                 onToggleSelectAll = { selection.toggleSelectAll(downloadedSongs) },
-                onDeleteSelected = { selection.requestDeleteSelected(downloadedSongs) },
                 onExitSelection = selection::exitSelectionMode,
                 onOpenDownloadProgress = onOpenDownloadProgress,
                 onRefresh = onRefresh,
@@ -426,7 +433,6 @@ private fun DownloadManagerTopBar(
     deletionInProgress: Boolean,
     onBack: () -> Unit,
     onToggleSelectAll: () -> Unit,
-    onDeleteSelected: () -> Unit,
     onExitSelection: () -> Unit,
     onOpenDownloadProgress: () -> Unit,
     onRefresh: () -> Unit,
@@ -485,15 +491,6 @@ private fun DownloadManagerTopBar(
                             if (allSelected) CoreCommonR.string.action_deselect_all else CoreCommonR.string.action_select_all
                         )
                     )
-                }
-                IconButton(
-                    enabled = !deletionInProgress,
-                    onClick = {
-                        context.performHapticFeedback()
-                        onDeleteSelected()
-                    }
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = stringResource(CoreCommonR.string.download_delete_selected))
                 }
                 IconButton(
                     onClick = {

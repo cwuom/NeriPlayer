@@ -47,6 +47,7 @@ import moe.ouom.neriplayer.data.model.bilibili.video.VideoPage
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliBvidOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliCidOrNull
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.component.playlist.selection.queueSelectedSongsFromSheet
@@ -134,12 +135,13 @@ internal fun LocalPlaylistBiliPartsPicker(
 internal fun BiliVideoPartsSelection(
     selecting: Boolean,
     songs: () -> List<SongItem>,
-    onQueued: () -> Unit,
+    onDone: () -> Unit,
+    tools: SelectionTools,
     content: @Composable ColumnScope.() -> Unit
 ) {
     // 面板里没有迷你播放器，外面那个的高度不算
     CompositionLocalProvider(LocalMiniPlayerHeight provides 0.dp) {
-        SelectionTrayHost(selecting, songs, onQueued, queue = ::queueSelectedSongsFromSheet) {
+        SelectionTrayHost(selecting, songs, onDone, tools, queue = ::queueSelectedSongsFromSheet) {
             Column(Modifier.bottomSheetScrollGuard().padding(bottom = 12.dp), content = content)
         }
     }

@@ -14,4 +14,9 @@
         <item quantity="one">%d brano non aggiunto alla stanza</item>
         <item quantity="other">%d brani non aggiunti alla stanza</item>
     </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="one">%d brano aggiunto ai preferiti</item>
+        <item quantity="other">%d brani aggiunti ai preferiti</item>
+    </plurals>
+    <string name="selection_favorite_already">Questi brani sono già nei preferiti</string>
 </resources>

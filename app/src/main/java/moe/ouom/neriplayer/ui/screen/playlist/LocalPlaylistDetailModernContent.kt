@@ -25,6 +25,8 @@ package moe.ouom.neriplayer.ui.screen.playlist
 
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.screen.playlist.history.LocalPlaylistHistorySheet
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
@@ -57,7 +59,6 @@ import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.outlined.ContentCopy
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material.icons.outlined.Info
 import androidx.compose.material.icons.outlined.Share
@@ -187,9 +188,6 @@ internal fun LocalPlaylistDetailModernContent(
             }
         }
         val canCurateTab = remember(tabSongs) { !PlaylistCurationSongs(tabSongs).isEmpty }
-        val selectedDownloadableSongs = remember(selectedSongsForAction) {
-            playlistDownloadCandidates(selectedSongsForAction)
-        }
         LaunchedEffect(selectionMode, canReorderCurrentSongs) {
             if (!selectionMode || !canReorderCurrentSongs) showInsertDialog = false
         }
@@ -311,6 +309,13 @@ internal fun LocalPlaylistDetailModernContent(
             selectionCount = if (selectionMode) selectedKeysState.value.size else null,
             selectedSongs = { selectedSongsForAction },
             onExitSelection = { exitSelectionMode() },
+            selectionTools = SelectionTools(
+                onAddToPlaylist = { showExportSheet = true },
+                onDownload = { showDownloadManager = startMissingSongDownloads(context, it) },
+                canFavorite = !isFavorites,
+                removal = SelectionRemoval(enabled = !(isLocalFilesPlaylist && deletionInProgress)) { showDeleteMultiConfirm = true },
+                busy = insertInProgress
+            ),
             onLocatePlaying = if (currentIndexInDisplay >= 0) {
                 {
                     scope.launch {
@@ -373,38 +378,6 @@ internal fun LocalPlaylistDetailModernContent(
                     selectedKeys = selectedKeysState.value,
                     displayedKeys = displayedSongKeys
                 )
-                if (selectedDownloadableSongs.isNotEmpty()) {
-                    HapticIconButton(
-                        onClick = {
-                            val selectedSongs = selectedDownloadableSongs
-                            if (selectedSongs.isNotEmpty()) {
-                                showDownloadManager = startMissingSongDownloads(context, selectedSongs)
-                                exitSelectionMode()
-                            }
-                        },
-                        enabled = !insertInProgress
-                    ) {
-                        Icon(
-                            Icons.Outlined.Download,
-                            contentDescription = stringResource(CoreCommonR.string.cd_download_selected)
-                        )
-                    }
-                }
-                HapticIconButton(
-                    onClick = {
-                        if (selectedKeysState.value.isNotEmpty()) {
-                            showDeleteMultiConfirm = true
-                        }
-                    },
-                    enabled = selectedKeysState.value.isNotEmpty() &&
-                            !insertInProgress &&
-                            !(isLocalFilesPlaylist && deletionInProgress)
-                ) {
-                    Icon(
-                        Icons.Filled.Delete,
-                        contentDescription = stringResource(CoreCommonR.string.common_delete_selected)
-                    )
-                }
                 PlaylistSelectionActions(
                     allSelected = allSelected,
                     onToggleSelectAll = {
@@ -413,7 +386,6 @@ internal fun LocalPlaylistDetailModernContent(
                             displayedKeys = displayedSongKeys
                         )
                     },
-                    canExport = selectedKeysState.value.isNotEmpty(), onExport = { showExportSheet = true },
                     selectedSongs = { selectedSongsForAction },
                     canSync = selectedKeysState.value.isNotEmpty() && !syncInProgress,
                     onSync = { openNeteaseRemotePlaylistPicker() },

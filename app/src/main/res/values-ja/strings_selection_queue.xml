@@ -11,4 +11,8 @@
     <plurals name="selection_queue_refused">
         <item quantity="other">%d曲はルームに追加できませんでした</item>
     </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="other">%d曲をお気に入りに追加しました</item>
+    </plurals>
+    <string name="selection_favorite_already">選択した曲はすべてお気に入り済みです</string>
 </resources>
