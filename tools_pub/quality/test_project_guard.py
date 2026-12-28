@@ -47,7 +47,7 @@ def comment_scope(**changed):
     return scope("moe/ouom/neriplayer/data/Comments.kt", **{owner: names for owner, names in entries.items() if names})
 
 
-EXEMPT = [{"path": "Settings.kt", "functions": ["names", "icons"], "reason": "a table"}]
+EXEMPT = [{"path": "Settings.kt", "functions": ["names", "icons", "row(*"], "reason": "a table"}]
 BASE = {
     FUNCTION_LENGTH: json.dumps({"exempt": EXEMPT}),
     CODE: '''package moe.ouom.neriplayer.data
@@ -213,6 +213,7 @@ HONEST = {
     "remove a feature with its tests": {
         CODE: None, TEST: None, SCOPE: json.dumps({"source_patterns": []}), "config/quality/god-objects.json": "{}"},
     "explain an exemption better": {FUNCTION_LENGTH: json.dumps({"exempt": [{**EXEMPT[0], "functions": ["icons", "names"], "reason": "one line for each setting"}]})},
+    "exempt only one overload": {FUNCTION_LENGTH: json.dumps({"exempt": [{**EXEMPT[0], "functions": ["names", "icons", "row(Int)"]}]})},
     "exempt fewer functions": {FUNCTION_LENGTH: json.dumps({"exempt": [{**EXEMPT[0], "functions": ["icons"]}]})},
     "rename a file with its CRAP scope": {
         CODE: None, CODE.replace("Queue.kt", "PlayQueue.kt"): BASE[CODE],

@@ -201,7 +201,7 @@ python3 -B tools_pub/quality/guard_tool.py verify --title "fix: the planned pull
 - The workflow, the settings and `project_guard.py` come from the default branch, so editing them in a pull request does not change its own result
 - Red means that the maintainer should look; it does not block the merge. "Worth a look" is only a list
 - When it is wrong, or when you find a new way around: general rules are changed in the repository of NeriGuard, followed by a new commit hash here. For `neriguard.toml`, add a failing case to `test_guard_tool.py` first; for the limits that `project_guard.py` looks after, to `test_project_guard.py`
-- A new check in a workflow needs a name that is recognized, or nobody hears about it when it is removed later. Names like `verify…` and `…Test` of `gradlew` or `*_check.py` are known; add others to `[checks]` in `neriguard.toml`
+- A new check in a workflow needs a name that is recognized, or nobody hears about it when it is removed later. Names like `verify…`, `test…UnitTest`, `connected…AndroidTest` and `mutationTest` of `gradlew` or `*_check.py` are known; add others to `[checks]` in `neriguard.toml`
 
 What it cannot see is listed [by NeriGuard](https://github.com/cwuom/NeriGuard/blob/v1.0.0/docs/limits.md). This project adds these:
 
@@ -211,7 +211,7 @@ What it cannot see is listed [by NeriGuard](https://github.com/cwuom/NeriGuard/b
 
 ### Old and new behavior
 
-It runs on every pull request that changes both code and JVM unit tests; the title decides what turns red. Emulator, iOS and Python tests do not run here: a pull request that changes only those is not compared, and next to unit tests they are listed as not run.
+It runs on every pull request that changes both code and JVM unit tests; the title decides what turns red. Emulator, iOS and Python tests do not run here: a pull request that changes only those is not compared, and next to unit tests they are listed as not run, and a `fix` whose unit tests all pass on the old code is only not provable then
 
 - **New tests on the old code**: at least one has to fail, otherwise nothing guards the fix; when all pass, a `fix` turns red. A failed test runs once more on the new code, and one that fails on both sides is no proof
 - **Old tests on the new code**: every failure is behavior that changed; red for a `refactor`. A deleted test that would fail now is red with any title. A failed test runs once more on the old code, and one that fails on both sides does not count

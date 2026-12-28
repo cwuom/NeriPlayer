@@ -201,7 +201,7 @@ python3 -B tools_pub/quality/guard_tool.py verify --title "fix: 打算用的 PR 
 - 用的是默认分支上的工作流、设置和 `project_guard.py`，PR 里改了也不影响对它自己的判断
 - 红灯表示需要维护者看一眼，不会阻止合并；“Worth a look” 只是列出来
 - 判断错了，或者发现新的绕法：和 NeriGuard 通用规则有关的去它的仓库改，再更新提交号；和 `neriguard.toml` 有关的先在 `test_guard_tool.py` 里加一条会失败的用例，和 `project_guard.py` 管的几种限制有关的加在 `test_project_guard.py`
-- 工作流里新加的检查，名字要认得出来，以后被删掉时才会报告。`gradlew` 的 `verify…`、`…Test` 和 `*_check.py` 这类名字认得，其他的加进 `neriguard.toml` 的 `[checks]`
+- 工作流里新加的检查，名字要认得出来，以后被删掉时才会报告。`gradlew` 的 `verify…`、`test…UnitTest`、`connected…AndroidTest`、`mutationTest` 和 `*_check.py` 这类名字认得，其他的加进 `neriguard.toml` 的 `[checks]`
 
 查不出来的情况见 [NeriGuard 的说明](https://github.com/cwuom/NeriGuard/blob/v1.0.0/docs/limits.md)，本项目还要加上这些：
 
@@ -211,7 +211,7 @@ python3 -B tools_pub/quality/guard_tool.py verify --title "fix: 打算用的 PR 
 
 ### Old and new behavior
 
-在每个同时改了代码和 JVM 单元测试的 PR 上运行，标题决定哪些情况变红。模拟器、iOS 和 Python 的测试这里不跑：只改了它们的 PR 不会比较，和单元测试一起改时会列为没有跑。
+在每个同时改了代码和 JVM 单元测试的 PR 上运行，标题决定哪些情况变红。模拟器、iOS 和 Python 的测试这里不跑：只改了它们的 PR 不会比较，和单元测试一起改时会列为没有跑，`fix` 的单元测试在旧代码上全部通过也就只算无法证明
 
 - **新测试配旧代码**：至少一个失败，修复才算有测试守着；全部通过时 `fix` 变红。失败的测试会在新代码上再跑一次，两边都失败的不算证明
 - **旧测试配新代码**：失败的都是变了的行为；`refactor` 出现这种情况时变红。被删掉的测试现在会失败时，不管标题是什么都变红。失败的会在旧代码上再跑一次，两边都失败的不算

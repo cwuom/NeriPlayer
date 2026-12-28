@@ -33,8 +33,8 @@ paths = [
 # 工作流里少跑一项就会报告；常见的测试和检查命令 NeriGuard 自己认得
 [checks]
 names = [
-    # 先问有没有可比的，再真的去比；两步都不能少，也不能加上让它不报错的参数
-    'guard_tool\.py verify\b.*--plan', 'guard_tool\.py verify\b(?!.*--(?:plan|no-fail|no-control))',
+    # 先问有没有可比的（quality/guard_tool.py），再真的去比（guard_tool.py）；两步都不能少，也不能加上让它不报错的参数
+    'quality/guard_tool\.py verify\b(?=.*--plan)', 'guard_tool\.py verify\b(?!.*--(?:plan|no-fail|no-control))',
     'crapReport', 'testSyncIntegration', '(?::[\w-]+)+:jvmTest\b',
     '(?:usb-profile|dsp-sanitizer)[ =]\w[\w-]*',
     '(?:[a-z]+_)*(?:check|gates|guard|boundaries|budget|score|objects|ratchets|length|tests)\.py\b',

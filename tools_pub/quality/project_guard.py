@@ -1,8 +1,9 @@
 """Find limits of this project that a change relaxed and that NeriGuard cannot judge, because that takes more than numbers.
 
 These are the registers in config/quality that name shipped code (CRAP scope, dependency rules, god objects, functions
-without a length limit) and the classes that mutation testing covers. NeriGuard compares everything else, see neriguard.toml. Only reads git objects and
-never runs code of the compared commits. "Decide" findings fail the check, "look" findings are only listed.
+without a length limit) and the classes that mutation testing covers. NeriGuard compares everything else, see
+neriguard.toml. Only reads git objects and never runs code of the compared commits. "Decide" findings fail the check,
+"look" findings are only listed.
 """
 
 import argparse
@@ -18,7 +19,7 @@ import subprocess
 import sys
 
 from change_scope import changed_files, git, merge_base
-from function_length import mask, match_braces
+from function_length import exempted, mask, match_braces
 
 
 QUALITY = "config/quality/"
@@ -363,12 +364,10 @@ def relaxed_domains(before, after, old_sources, new_sources, moved):
     return problems + [problem for earlier, name in sorted(successors) for problem in widened(name, old[earlier], new[name])]
 
 
-def exempted(before, after):
-    """Return the functions that are free of the length limit now. A new reason or fewer functions relax nothing."""
-    # function_length.py 把空列表也当成“全部函数”
-    known = {(rule.get("path"), name) for rule in before.get("exempt", []) for name in rule.get("functions") or ["*"]}
-    return [f"new exemption from the function length limit: {rule.get('path')} {name}" for rule in after.get("exempt", [])
-            for name in rule.get("functions") or ["*"] if not {(rule.get("path"), name), (rule.get("path"), "*")} & known]
+def new_exemptions(before, after):
+    """Return the functions that are free of the length limit now. A new reason, fewer functions or a narrower pattern relax nothing."""
+    return [f"new exemption from the function length limit: {rule['path']} {name}" for rule in after.get("exempt", [])
+            for name in rule.get("functions") or ["*"] if not exempted(rule["path"], name, before.get("exempt", []))]
 
 
 def registers(change):
@@ -382,7 +381,7 @@ def registers(change):
                   if before[key]["path"] in change.tree(change.head)]
     if FUNCTION_LENGTH in changed and change.read(change.base, FUNCTION_LENGTH) is not None:
         found += [Finding("relaxed-setting", FUNCTION_LENGTH, problem) for problem in
-                  exempted(*(json.loads(change.read(commit, FUNCTION_LENGTH) or "{}") for commit in (change.base, change.head)))]
+                  new_exemptions(*(json.loads(change.read(commit, FUNCTION_LENGTH) or "{}") for commit in (change.base, change.head)))]
     if any(path.startswith(QUALITY + "domain-dependencies/") for path in changed):
         old, new = change.register("domain-dependencies")
         found += [Finding("relaxed-setting", QUALITY + "domain-dependencies/", problem) for problem in

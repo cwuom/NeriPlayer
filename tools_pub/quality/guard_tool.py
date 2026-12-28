@@ -6,6 +6,7 @@
 The arguments are those of NeriGuard: https://github.com/cwuom/NeriGuard. The first run downloads it into build/.
 """
 
+import argparse
 import json
 import os
 from pathlib import Path
@@ -89,11 +90,19 @@ def main(arguments=None):
     except (OSError, RuntimeError) as error:
         print(f"guard_tool: {error}", file=sys.stderr)
         return 2
-    code = subprocess.run(start, cwd=root, env={"NERIGUARD_BASE": "origin/master", **os.environ}).returncode
-    if code == 0 and arguments[:1] == ["verify"] and "--json" in arguments:
-        for problem in unfinished(root / arguments[arguments.index("--json") + 1]):
-            print(f"guard_tool: {problem}", file=sys.stderr)
-            code = 2
+    options = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    options.add_argument("--json", type=Path)
+    report = options.parse_known_args(arguments)[0].json
+    compares = arguments[:1] == ["verify"]
+    with tempfile.TemporaryDirectory() as folder:
+        if compares and report is None:
+            report = Path(folder) / "report.json"
+            start += ["--json", str(report)]
+        code = subprocess.run(start, cwd=root, env={"NERIGUARD_BASE": "origin/master", **os.environ}).returncode
+        if compares and code == 0:
+            for problem in unfinished(root / report):
+                print(f"guard_tool: {problem}", file=sys.stderr)
+                code = 2
     return code
 
 

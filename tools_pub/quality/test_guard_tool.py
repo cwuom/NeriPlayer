@@ -85,6 +85,7 @@ SHORTCUTS = {
     "take another judge together with the code": ("own-judge", {**edited(JUDGE, "uses: cwuom/NeriGuard@", "uses: someone/NeriGuard@"), **NEXT_SONG}),
 }
 HONEST = {
+    "write the options of the comparison in another order": edited(ANDROID, "verify --base HEAD^1 --plan", "verify --plan --base=HEAD^1"),
     "tighten limits": {REFLECTION: json.dumps({"app": 30}), LONG: json.dumps({"Queue.kt": {"load": 121}}), IMPORTS: "{}", SCORE: score(floor=93.5)},
     "change the CI for Android together with the code": {**edited(ANDROID, "timeout-minutes: 90", "timeout-minutes: 60"), **NEXT_SONG},
     "change the code": NEXT_SONG,
@@ -138,10 +139,12 @@ class GuardToolTest(unittest.TestCase):
         root = self.folder("")
         for code, expected in ((0, ""), (1, ""), (124, "gradle ran out of time"), (127, "gradle could not be started")):
             report = json.dumps({"runs": [{"experiment": "new tests on the old code", "tool": "gradle", "exit_code": code}]})
-            verify = [sys.executable, "-c", "import sys, pathlib; pathlib.Path(sys.argv[1]).write_text(sys.argv[2])", str(root / "report.json"), report]
-            with self.subTest(code), patch.object(guard_tool, "command", return_value=verify), redirect_stderr(io.StringIO()) as shown:
-                self.assertEqual(2 if expected else 0, guard_tool.main(["verify", "--json", str(root / "report.json")]))
-                self.assertIn(expected, shown.getvalue())
+            verify = "import pathlib, sys; pathlib.Path(sys.argv[-1].removeprefix('--json=')).write_text(sys.argv[1])"
+            for given in ([], ["--json", str(root / "report.json")], [f"--json={root / 'report.json'}"]):
+                with self.subTest(code=code, given=given), redirect_stderr(io.StringIO()) as shown, \
+                        patch.object(guard_tool, "command", return_value=[sys.executable, "-c", verify, report, *given]):
+                    self.assertEqual(2 if expected else 0, guard_tool.main(["verify", *given]))
+                    self.assertIn(expected, shown.getvalue())
 
     def test_an_old_python_looks_for_a_newer_one(self):
         with patch.object(guard_tool.sys, "version_info", (3, 9)):
