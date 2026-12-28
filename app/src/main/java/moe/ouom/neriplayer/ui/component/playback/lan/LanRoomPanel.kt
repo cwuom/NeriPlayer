@@ -12,7 +12,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -55,6 +54,7 @@ import moe.ouom.neriplayer.common.R as CoreR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.lan.*
 import moe.ouom.neriplayer.lanltw.session.LanSessionManager
+import moe.ouom.neriplayer.ui.component.focus.SelectableText
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.playback.ListenTogetherPanel
 import moe.ouom.neriplayer.ui.component.playback.ListenTogetherPageTransition
@@ -265,7 +265,7 @@ private fun RoomControls(manager: LanSessionManager, state: LanSessionState, onD
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.address.isNotBlank() && state.port > 0) {
             Text(stringResource(CoreR.string.lan_address), style = MaterialTheme.typography.labelMedium)
-            SelectionContainer { Text("${state.address}:${state.port}", style = MaterialTheme.typography.bodyMedium) }
+            SelectableText { Text("${state.address}:${state.port}", style = MaterialTheme.typography.bodyMedium) }
         }
         if (state.totalBytes > 0) Text(stringResource(CoreR.string.lan_transfer_progress,
             state.receivedBytes / 1024, state.totalBytes / 1024), style = MaterialTheme.typography.bodySmall)

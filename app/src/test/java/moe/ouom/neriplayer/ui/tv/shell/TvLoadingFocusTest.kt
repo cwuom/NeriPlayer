@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.tv.shell
 
 import android.app.Application
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -18,7 +17,6 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -26,7 +24,6 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.ui.bigscreen.TouchableInput
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
@@ -36,6 +33,7 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.BigNavigator
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigPage
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.bigscreen.shell.bigSections
+import moe.ouom.neriplayer.ui.component.focus.createRemoteControlRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Before
@@ -50,7 +48,7 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [28, 34, 35], qualifiers = "w960dp-h540dp-land")
 class TvLoadingFocusTest {
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createRemoteControlRule()
 
     private val playlist = BigPage.Songs(BigCollection.Songs("mix", "Paper Lanterns", emptyList()))
     private val navigator = BigNavigator(mutableStateOf(BigSection.Library))
@@ -62,7 +60,6 @@ class TvLoadingFocusTest {
 
     @Before
     fun openAPlaylistFromTheLibrary() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         rule.setContent {
             val system = LocalInputModeManager.current
             input = system

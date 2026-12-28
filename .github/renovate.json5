@@ -34,8 +34,8 @@
       ],
     },
     {
-      description: "单独写了版本的 Compose 库要和 BOM 对齐",
-      matchPackageNames: ["/^androidx\\.compose[.:]/"],
+      description: "单独写了版本的 Compose 库要和 BOM 对齐；materialKolor 会带着它要的 Compose 一起换掉 BOM 里的版本",
+      matchPackageNames: ["/^androidx\\.compose[.:]/", "/^com\\.materialkolor:/"],
       groupName: "Compose",
       dependencyDashboardApproval: true,
       prBodyNotes: ["在手机和平板上看一遍播放页、歌词、底部弹窗和返回手势。"],
@@ -47,7 +47,8 @@
       dependencyDashboardApproval: true,
       prBodyNotes: [
         "在手机上检查：切歌和缓冲、后台播放、通知和蓝牙控制、音频焦点、下载后离线播放。",
-        "`app/libs` 里的 FFmpeg 解码库是按 Media3 1.8.0 编译的，确认 `FfmpegFlacDecoderAvailabilityTest` 和 `ApeExtractorInstrumentedTest` 还能通过。",
+        "`app/libs` 里的 FFmpeg 解码库要跟着重编：改 `tools_pub/ffmpeg-android/build.sh` 里的 `MEDIA3_TAG`，更新旁边的 `sources.sha256`，再运行，确认 `FfmpegFlacDecoderAvailabilityTest` 和 `ApeExtractorInstrumentedTest` 通过。",
+        "核对 `MediaCacheIndexGuard.kt` 用到的缓存表格式没有变。",
       ],
     },
     {
@@ -59,7 +60,7 @@
     },
     {
       description: "安装包里只有 Java 接口，原生库按版本单独下载，两边必须同一版本",
-      matchPackageNames: ["org.pytorch:executorch-android", "com.facebook.soloader:nativeloader"],
+      matchPackageNames: ["org.pytorch:executorch-android"],
       groupName: "ExecuTorch",
       dependencyDashboardApproval: true,
       prBodyNotes: ["不能只改版本号：先发布对应版本的运行库压缩包，再改 `KaraokeNativeRuntime.kt` 里的 `RUNTIME_ID` 和校验值。"],

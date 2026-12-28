@@ -52,10 +52,10 @@
 | --- | --- |
 | Android Studio | 最新稳定版 |
 | JDK | 编译目标 17；`:app` 与 `:playback:runtime` 的 Android 16 JVM 测试需 21 |
-| Kotlin | 2.4.10，JVM target 17 |
-| AGP | 9.4.1 |
-| Gradle | 9.6.1 |
-| compileSdk / targetSdk / minSdk | 37 / 36 / 28 |
+| Kotlin | 2.5.0，JVM target 17 |
+| AGP | 9.5.3 |
+| Gradle | 9.9.4 |
+| compileSdk / targetSdk / minSdk | 37.1 / 36 / 28 |
 | NDK | `27.0.12077973` |
 | CMake | `3.22.1`，由 Android 构建脚本指定 |
 | Node.js | 22，用于一起听 Worker 检查 |
@@ -599,7 +599,7 @@ python3 -B tools_pub/quality/device_risks.py
 - `RuntimeShader` 流体 / 音频响应背景与高级模糊仅在 Android 13+ 启用，封面模糊支持 Android 9+，修改动效时保留低版本降级路径。
 - 歌词音译来自平台返回的音译歌词或内嵌逐字歌词的 phonetic 字段，没有音译数据时不合成，也不显示空的第二行。
 - 歌词分享通过 `FileProvider` 分享缓存目录中的歌词卡片文件，该文件属于可清理缓存，不是用户下载内容。
-- Lyricon / SuperLyric 的位置 feed 独立按 200 ms 推送，使用 elapsed realtime 锚点。
+- Lyricon 的位置 feed 独立按 200 ms 推送，使用 elapsed realtime 锚点。SuperLyric 4.x 模块一次收下整首歌，自己跟着媒体会话走；3.x 模块靠同一个 feed 一行一行发。
 - 修改播放器进度刷新间隔时，同步检查前后台歌词时序和 SuperLyric 对齐。
 
 #### 播放兜底与缓存
