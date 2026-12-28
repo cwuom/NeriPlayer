@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.ui.util.PlaylistCoverSongSnapshot
 
 @Composable
 internal fun rememberLocalPlaylistReorderCoverPlaylist(
@@ -19,6 +20,6 @@ internal fun rememberLocalPlaylistReorderCoverPlaylist(
     }
     val displayOrder = displayedSongs.takeUnless { freezeOrder }
     return remember(playlist, freezeOrder, songContents, displayOrder) {
-        playlist.copy(songs = displayedSongs.toMutableList())
+        playlist.copy(songs = PlaylistCoverSongSnapshot(displayedSongs))
     }
 }

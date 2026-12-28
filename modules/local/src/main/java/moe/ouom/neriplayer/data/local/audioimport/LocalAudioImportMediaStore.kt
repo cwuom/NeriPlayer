@@ -20,6 +20,7 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
+import moe.ouom.neriplayer.data.local.media.document.mediaStoreDocumentVolumeId
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
 import moe.ouom.neriplayer.data.model.local.LocalAudioScanPhase
@@ -158,6 +159,17 @@ internal fun resolveScannedFilePath(
     val reconstructed = File(Environment.getExternalStorageDirectory(), safeRelativePath)
         .resolve(safeDisplayName)
     return reconstructed.absolutePath.takeIf { reconstructed.isFile }
+}
+
+internal fun usableMediaStoreReference(context: Context, uri: Uri, rowOrdinal: Int, resolvedFile: File?): Boolean {
+    if (resolvedFile != null) return true
+    val probe = shouldProbeMediaStoreContentReference(rowOrdinal, false, COMPLETE_SCAN_CONTENT_PROBE_LIMIT)
+    return hasUsableMediaStoreContentReference(
+        rowOrdinal = rowOrdinal,
+        hasResolvedFile = false,
+        probeSucceeded = !probe || probeReadableContentReference(context, uri),
+        probeLimit = COMPLETE_SCAN_CONTENT_PROBE_LIMIT
+    )
 }
 
 internal fun probeReadableContentReference(context: Context, uri: Uri): Boolean {
@@ -316,18 +328,7 @@ internal class DeviceMediaStoreScan(
             withheldManagedRowCount++
             return null
         }
-        val shouldProbeContentReference = shouldProbeMediaStoreContentReference(
-            rowOrdinal = rawRowCount,
-            hasResolvedFile = resolvedFile != null,
-            probeLimit = COMPLETE_SCAN_CONTENT_PROBE_LIMIT
-        )
-        val hasReadableMediaStoreReference = hasUsableMediaStoreContentReference(
-            rowOrdinal = rawRowCount,
-            hasResolvedFile = resolvedFile != null,
-            probeSucceeded = !shouldProbeContentReference ||
-                probeReadableContentReference(context, contentUri),
-            probeLimit = COMPLETE_SCAN_CONTENT_PROBE_LIMIT
-        )
+        val hasReadableMediaStoreReference = usableMediaStoreReference(context, contentUri, rawRowCount, resolvedFile)
         if (!shouldKeepMediaStoreAudioRow(
                 hasResolvedFile = resolvedFile != null,
                 hasProviderAudioReference = false,
@@ -482,7 +483,8 @@ internal suspend fun scanExternalStorageFolderWithMediaStore(
     context: Context,
     folderUri: Uri,
     progress: LocalAudioScanProgressEmitter,
-    songSelection: ScannedSongSelection = ScannedSongSelection.ALL
+    songSelection: ScannedSongSelection = ScannedSongSelection.ALL,
+    mediaPaths: MutableMap<String, String> = HashMap()
 ): LocalAudioImportResult? {
     if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
         return null
@@ -525,7 +527,7 @@ internal suspend fun scanExternalStorageFolderWithMediaStore(
         folderUri = folderUri,
         selectedRelativePath = scope.relativePath
     )
-    val rows = FolderMediaStoreRows(context, scope, progress, managedDownloadGate, sidecarResolver, knownSidecarReferences)
+    val rows = FolderMediaStoreRows(context, scope, progress, managedDownloadGate, sidecarResolver, knownSidecarReferences, mediaPaths)
 
     val rawResult = try {
         queryMediaStoreWithProgress(
@@ -581,7 +583,8 @@ private class FolderMediaStoreRows(
     private val progress: LocalAudioScanProgressEmitter,
     private val managedDownloadGate: ManagedDownloadCandidatePublicationGate,
     private val sidecarResolver: MediaStoreSidecarResolver,
-    private val knownSidecarReferences: MutableMap<String, LocalKnownSidecarReferences>
+    private val knownSidecarReferences: MutableMap<String, LocalKnownSidecarReferences>,
+    private val mediaPaths: MutableMap<String, String>
 ) {
     private var scannedRowCount = 0
     private var acceptedRows = 0
@@ -673,12 +676,11 @@ private class FolderMediaStoreRows(
         contentUri: Uri,
         unknownArtistLabel: String
     ): SongItem? {
-        val displayName = columns.displayName
+        val rowName = columns.displayName
             .takeIf { it >= 0 && !cursor.isNull(it) }
             ?.let(cursor::getString)
             ?.takeIf(String::isNotBlank)
-            ?: contentUri.lastPathSegment
-            ?: contentUri.toString()
+        val displayName = rowName ?: contentUri.lastPathSegment ?: contentUri.toString()
         val rowRelativePath = columns.relativePath
             .takeIf { it >= 0 && !cursor.isNull(it) }
             ?.let(cursor::getString)
@@ -702,10 +704,8 @@ private class FolderMediaStoreRows(
             resolvedPathCount++
         }
         // 文件路径存在不代表拥有全媒体权限，保留用户授权目录内的文档引用
-        val safAudioReference = sidecarResolver.resolveAudioReference(
-            relativePath = rowRelativePath,
-            displayName = displayName
-        )
+        val references = sidecarResolver.resolveRow(rowRelativePath, displayName)
+        val safAudioReference = references?.audio
         val candidateReferences = buildList {
             add(contentUri.toString())
             resolvedFile?.absolutePath?.let(::add)
@@ -726,22 +726,7 @@ private class FolderMediaStoreRows(
             ?.let(cursor::getLong)
             ?.takeIf { it > 0L }
             ?.let(::mediaStoreAlbumArtUri)
-        val sidecarReferences = sidecarResolver.resolve(
-            relativePath = rowRelativePath,
-            displayName = displayName
-        )
-        val shouldProbeContentReference = shouldProbeMediaStoreContentReference(
-            rowOrdinal = scannedRowCount,
-            hasResolvedFile = resolvedFile != null,
-            probeLimit = COMPLETE_SCAN_CONTENT_PROBE_LIMIT
-        )
-        val hasReadableMediaStoreReference = hasUsableMediaStoreContentReference(
-            rowOrdinal = scannedRowCount,
-            hasResolvedFile = resolvedFile != null,
-            probeSucceeded = !shouldProbeContentReference ||
-                probeReadableContentReference(context, contentUri),
-            probeLimit = COMPLETE_SCAN_CONTENT_PROBE_LIMIT
-        )
+        val hasReadableMediaStoreReference = usableMediaStoreReference(context, contentUri, scannedRowCount, resolvedFile)
         if (!shouldKeepMediaStoreAudioRow(
                 hasResolvedFile = resolvedFile != null,
                 hasProviderAudioReference = !safAudioReference.isNullOrBlank(),
@@ -752,24 +737,25 @@ private class FolderMediaStoreRows(
             return null
         }
         mediaStoreCoverUri?.let { mediaStoreCoverHitCount++ }
-        val nearbyCoverUri = sidecarResolver.resolveNearbyCoverReference(
-            relativePath = rowRelativePath,
-            displayName = displayName
-        )
         val sourceReference = safAudioReference?.takeIf(String::isNotBlank)
             ?: contentUri.toString()
         if (sourceReference == safAudioReference) {
             safAudioFallbackRows++
+        } else if (rowName != null && rowRelativePath != null && '/' !in rowName) {
+            // 目录索引可能截断，保留真实行的路径供完整遍历核对，不据此构造授权引用
+            val volume = mediaStoreDocumentVolumeId(contentUri, scope.volumeName)
+            val relative = rowRelativePath.removeSuffix("/") + "/" + rowName
+            folderScanPathKey(volume, relative)?.let { mediaPaths[sourceReference] = it }
         }
-        sidecarReferences?.let { references ->
-            knownSidecarReferences[sourceReference] = references
+        references?.sidecars?.let { sidecars ->
+            knownSidecarReferences[sourceReference] = sidecars
             if (sourceReference != contentUri.toString()) {
-                knownSidecarReferences[contentUri.toString()] = references
+                knownSidecarReferences[contentUri.toString()] = sidecars
             }
         }
         return buildSong(
             cursor, columns, contentUri, displayName, sourceReference, resolvedFile,
-            nearbyCoverUri, mediaStoreCoverUri, unknownArtistLabel
+            references?.cover, mediaStoreCoverUri, unknownArtistLabel
         )
     }
 
