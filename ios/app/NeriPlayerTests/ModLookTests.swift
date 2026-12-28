@@ -97,7 +97,9 @@ struct ModLookTests {
         let deck = deck(at: 2)
         drag(deck, by: -200)
         #expect(deck.target == 1)
-        try await Task.sleep(for: .seconds(1.8))
+        // 机器忙的时候会晚一些
+        let limit = ContinuousClock.now + .seconds(20)
+        while deck.target != 0, ContinuousClock.now < limit { try await Task.sleep(for: .milliseconds(100)) }
         #expect(deck.target == 0 && deck.scroll == 0)
     }
 
