@@ -63,15 +63,38 @@ final class Router {
     /// 从提示里的按钮打开的模组登录
     var signingIn: ModSignInRequest?
 
+    /// 现在这个标签里一层层打开的页面
+    private var path: [Route] {
+        get {
+            switch tab {
+            case .home: homePath
+            case .explore: explorePath
+            case .library: libraryPath
+            case .settings: settingsPath
+            case .playlist: playlistPath
+            }
+        }
+        set {
+            switch tab {
+            case .home: homePath = newValue
+            case .explore: explorePath = newValue
+            case .library: libraryPath = newValue
+            case .settings: settingsPath = newValue
+            case .playlist: playlistPath = newValue
+            }
+        }
+    }
+
     func open(_ route: Route) {
         showsPlayer = false
-        switch tab {
-        case .home: homePath.append(route)
-        case .explore: explorePath.append(route)
-        case .library: libraryPath.append(route)
-        case .settings: settingsPath.append(route)
-        case .playlist: playlistPath.append(route)
-        }
+        path.append(route)
+    }
+
+    /// 从应用外面点进来的。这个标签里已经开着它就回到它，不然点几次就叠几层，要按几次返回才退得完
+    func reveal(_ route: Route) {
+        guard let index = path.lastIndex(of: route) else { return open(route) }
+        showsPlayer = false
+        if index < path.count - 1 { path = Array(path[...index]) }
     }
 
     func openPlayer(at spot: ModPlayerSpot) {
@@ -98,15 +121,7 @@ final class Router {
         tab = .explore
     }
 
-    func popToRoot() {
-        switch tab {
-        case .home: homePath = []
-        case .explore: explorePath = []
-        case .library: libraryPath = []
-        case .settings: settingsPath = []
-        case .playlist: playlistPath = []
-        }
-    }
+    func popToRoot() { path = [] }
 
     /// 屏幕合上后没有侧栏了，停在侧栏歌单里的人要换到媒体库的同一张歌单
     func leaveSidebar(_ playlists: [LocalPlaylist]) {

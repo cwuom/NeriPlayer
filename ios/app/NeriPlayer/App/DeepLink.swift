@@ -21,7 +21,7 @@ enum DeepLink {
                 guard let content = try await app.core.catalog.openLink(text: link) else { return app.show("认不出这个链接", symbol: "link") }
                 if let page = content.collection {
                     router.tab = .explore
-                    router.open(.collection(page))
+                    router.reveal(.collection(page))
                 } else if let song = content.song {
                     router.songSheet = SongSheetRequest(kind: .info, song: song)
                 }
@@ -59,7 +59,7 @@ enum DeepLink {
             router.popToRoot()
         } else if let route = routes[page] {
             router.tab = .library
-            router.open(route)
+            router.reveal(route)
         }
     }
 }

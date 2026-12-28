@@ -253,6 +253,27 @@ struct LayoutTests {
         #expect(before.restoring(["b"], from: before) == before)
     }
 
+    /// 长按图标点几次“播放历史”都只开着一页；从别的页面里点开的照常一层层叠
+    @MainActor
+    @Test func pagesOpenedFromOutsideDoNotPileUp() {
+        let router = Router()
+        router.tab = .library
+        router.open(.localSongs)
+        for _ in 0..<3 { router.reveal(.history) }
+        #expect(router.libraryPath == [.localSongs, .history])
+        router.reveal(.downloads)
+        router.showsPlayer = true
+        router.reveal(.history)
+        #expect(router.libraryPath == [.localSongs, .history] && !router.showsPlayer)
+        router.open(.history)
+        #expect(router.libraryPath == [.localSongs, .history, .history])
+        router.tab = .home
+        router.reveal(.history)
+        #expect(router.homePath == [.history] && router.libraryPath.count == 3)
+        router.popToRoot()
+        #expect(router.homePath.isEmpty && router.libraryPath.count == 3)
+    }
+
     /// 大图拖到哪里都不会整张离开屏幕；没放大时居中
     @Test func aZoomedPictureStaysOnTheScreen() {
         let room = CGSize(width: 400, height: 800), square = CGSize(width: 1000, height: 1000), far = CGSize(width: 900, height: -900)
