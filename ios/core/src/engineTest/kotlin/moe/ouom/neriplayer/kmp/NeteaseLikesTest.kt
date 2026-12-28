@@ -109,8 +109,12 @@ class NeteaseLikesTest {
         likes.sync(retrySkipped = false)
         assertEquals(before, sent("/manipulate/tracks"))
         likes.sync(retrySkipped = true)
-        assertTrue(sent("/manipulate/tracks") > before)
+        val afterRetry = sent("/manipulate/tracks")
+        assertTrue(afterRetry > before)
         assertEquals(setOf(1, 2), local())
+        login = signIn(8)
+        likes.sync(retrySkipped = false)
+        assertTrue(sent("/manipulate/tracks") > afterRetry, "上一个账号不收的，换了人要重新试")
     }
 
     @Test

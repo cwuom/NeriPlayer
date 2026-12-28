@@ -424,6 +424,8 @@ class MusicCore internal constructor(
         switchAccount {
             forgetShelves(*PERSONAL_SHELVES, ShelfId.YOUTUBE_PICKS)
             loadAccounts()
+            // 可能换了个人，断网时也不能还亮着上一个人的红心
+            runCatching { hearts.refresh() }
         }
     }
 

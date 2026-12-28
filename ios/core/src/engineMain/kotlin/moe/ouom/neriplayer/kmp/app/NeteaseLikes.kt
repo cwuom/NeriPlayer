@@ -75,8 +75,9 @@ class NeteaseLikes internal constructor(
 ) {
     private val mutex = Mutex()
 
-    /** 网易云明确不收的，只有手动同步时才再试 */
+    /** 网易云明确不收的，只有手动同步时才再试。[refusedBy] 是当时的账号，换了人就不算 */
     private var refused = emptySet<Long>()
+    private var refusedBy: Long? = null
 
     private fun requireLogin(): NeteaseLogin = login() ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease login needed")
 
@@ -208,7 +209,7 @@ class NeteaseLikes internal constructor(
             if (remote.isEmpty() && shared.size > EMPTY_LIMIT) throw NeriException(ErrorKind.BAD_RESPONSE, "liked list came back empty")
         }
         val plan = planLikes(local, remote.toSet(), shared + (withdrawn - local), episodes = favorites.filterValues { it }.keys)
-        val ignored = if (retrySkipped) emptySet() else refused
+        val ignored = if (retrySkipped || refusedBy != user) emptySet() else refused
         val skipped = HashSet<Long>()
         val pending = HashSet<Long>()
         var reason = ""
@@ -260,6 +261,7 @@ class NeteaseLikes internal constructor(
                 // 读到空表时说不准是真是假，先留着
                 saveWithdrawn(user, (if (remote.isEmpty()) withdrawn else withdrawn intersect confirmed) - now.keys)
                 refused = ignored + skipped
+                refusedBy = user
                 onChange()
             }
         }

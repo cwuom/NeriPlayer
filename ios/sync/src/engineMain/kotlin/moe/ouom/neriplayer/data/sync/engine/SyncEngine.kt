@@ -114,20 +114,41 @@ class SyncEngine private constructor(
 
     suspend fun syncWebDav(isRequested: Boolean = false): Result<SyncResult> = run("webdav".takeIf { isRequested }, ::createWebDavBackend)
 
-    /** 建好仓库再保存；仓库已经存在就直接用，另一台设备可能刚建过。公开的仓库谁都能看，要用户说了可以才用 */
-    suspend fun connectGitHub(token: String, repository: String, allowsPublic: Boolean = false): Result<Unit> = explained {
+    /** 上一次查出来是公开的那个仓库和当时的令牌，用户答应的是它 */
+    @Volatile
+    private var askedPublic: Pair<String, String>? = null
+
+    /**
+     * 建好仓库再保存；仓库已经存在就直接用，另一台设备可能刚建过。
+     *
+     * 公开的仓库谁都能看，先拒绝一次，用户说了可以、再带着 [allowsPublic] 来才用。中间换过令牌或仓库名的要重新问。
+     *
+     * 服务器认了才轮到 [commit] 来存，等服务器的时候不占着别的同步
+     */
+    suspend fun connectGitHub(
+        token: String, repository: String, allowsPublic: Boolean = false, commit: suspend (save: () -> Unit) -> Unit = { it() }
+    ): Result<Unit> = explained {
+        val asked = token to repository
+        val isAgreed = allowsPublic && askedPublic == asked
+        askedPublic = null
         val api = gitHubClient(token)
         val owner = api.validateToken().getOrThrow()
         val existing = api.checkRepository(owner, repository).getOrElse { error ->
             if (error is GitHubFileNotFoundException || (error as? GitHubApiException)?.statusCode == 404) null else throw error
         }
-        val target = existing ?: api.createRepository(repository).getOrThrow()
-        if (!target.isPrivate && !allowsPublic) throw SyncFailure(SyncProblem.PUBLIC_REPOSITORY, "The repository is public")
         currentCoroutineContext().ensureActive()
-        github.save(target.owner, target.name, token)
+        val target = existing ?: api.createRepository(repository).getOrThrow()
+        if (!target.isPrivate && !isAgreed) {
+            askedPublic = asked
+            throw SyncFailure(SyncProblem.PUBLIC_REPOSITORY, "The repository is public")
+        }
+        currentCoroutineContext().ensureActive()
+        commit { github.save(target.owner, target.name, token) }
     }
 
-    suspend fun connectWebDav(serverUrl: String, basePath: String, username: String, password: String): Result<Unit> = explained {
+    suspend fun connectWebDav(
+        serverUrl: String, basePath: String, username: String, password: String, commit: suspend (save: () -> Unit) -> Unit = { it() }
+    ): Result<Unit> = explained {
         try {
             WebDavApiClient.buildRemoteFileUrl(serverUrl.trim(), basePath.trim())
         } catch (error: IllegalArgumentException) {
@@ -135,7 +156,7 @@ class SyncEngine private constructor(
         }
         webDavClient(username, password).validateConnection(serverUrl.trim(), basePath.trim()).getOrThrow()
         currentCoroutineContext().ensureActive()
-        webDav.save(serverUrl, basePath, username, password)
+        commit { webDav.save(serverUrl, basePath, username, password) }
     }
 
     private suspend fun <T> run(requestedTarget: String?, backend: () -> SyncBackend<T>): Result<SyncResult> = explained {

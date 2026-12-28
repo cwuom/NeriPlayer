@@ -57993,6 +57993,94 @@
         }
       }
     },
+    "同步时又有新的改动，还没有全部同步完，请再试一次": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Während der Sync gab es neue Änderungen, er ist noch nicht vollständig. Bitte erneut starten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New changes came in during the sync, so it isn’t complete yet. Sync again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hubo cambios nuevos durante la sincronización y aún no está completa. Vuelve a sincronizar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De nouvelles modifications sont arrivées pendant la synchro, elle est incomplète. Relancez-la."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ada perubahan baru saat sinkronisasi, jadi belum selesai semua. Coba sinkronkan lagi"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ci sono state nuove modifiche durante la sincronizzazione, che non è ancora completa. Riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期中に新しい変更があり、まだすべて同期できていません。もう一度お試しください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "동기화하는 동안 새 변경 사항이 생겨 아직 다 동기화되지 않았습니다. 다시 시도하세요"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Houve novas alterações durante a sincronização e ela ainda não está completa. Sincronize de novo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Во время синхронизации появились новые изменения, она ещё не завершена. Запустите её ещё раз"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "มีการเปลี่ยนแปลงใหม่ระหว่างซิงค์ จึงยังซิงค์ไม่ครบ โปรดลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senkronizasyon sırasında yeni değişiklikler oldu, henüz tamamlanmadı. Yeniden senkronize edin."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có thay đổi mới trong lúc đồng bộ nên vẫn chưa xong hết. Hãy đồng bộ lại"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步時又有新的改動，還沒有全部同步完，請再試一次"
+          }
+        }
+      }
+    },
     "同步没有成功": {
       "localizations": {
         "en": {

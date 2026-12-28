@@ -118,6 +118,22 @@ class RoamingStationTest {
         assertEquals(other, setup.queue, "不能往别人的队列里塞歌")
     }
 
+    /** 断网时等着再试，这期间去放了别的，第一首的位置碰巧一样也要马上收起来 */
+    @Test
+    fun playingSomethingElseWhileWaitingEndsRoamingAtOnce() = station { setup ->
+        setup.station.start(NeteaseRoamingModes.DEFAULT)
+        advanceTimeBy(500)
+        runCurrent()
+        setup.problem = ErrorKind.OFFLINE
+        while (setup.queue.size - 1 - setup.player.current.queue.index > 2) setup.player.next()
+        advanceTimeBy(1_000)
+        runCurrent()
+        setup.player.play(List(9) { song("other$it") }, setup.player.current.queue.index, shuffle = false)
+        advanceTimeBy(500)
+        runCurrent()
+        assertNull(setup.state.mode)
+    }
+
     @Test
     fun aChoiceMadeWhileLoadingWins() = station { setup ->
         val picked = listOf(song("picked"))

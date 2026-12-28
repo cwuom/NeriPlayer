@@ -94,6 +94,7 @@ extension SyncTrouble {
         case .notFound: "找不到这个地址或目录"
         case .offline: "连不上，请检查网络和地址"
         case .rateLimited: "请求太频繁，请过一会儿再试"
+        case .stillChanging: "同步时又有新的改动，还没有全部同步完，请再试一次"
         case .oldFormat: "云端还是旧版格式。请先把安卓或电脑版更新到最新，同步一次后再试"
         default: "同步没有成功，请稍后再试"
         }

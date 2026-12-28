@@ -8,6 +8,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -90,6 +91,13 @@ private class Phone(name: String, now: () -> Long = { Clock.System.now().toEpoch
     suspend fun names() = library.playlists().filterNot { it.isLocalFiles }.map { it.name }.toSet()
 }
 
+/** 界面这一刻看到的样子 */
+private suspend fun CloudSync.shown(target: SyncTarget): SyncConnection {
+    val seen = CompletableDeferred<SyncConnection>()
+    val watching = observe { list -> list.find { it.target == target }?.let(seen::complete) }
+    return seen.await().also { watching.cancel() }
+}
+
 class CloudSyncTest {
     @Test
     fun disablingTheNextTargetDuringAutomaticSyncStillAllowsManualSync() = runTest {
@@ -106,6 +114,40 @@ class CloudSyncTest {
         assertEquals(listOf(SyncTarget.WEBDAV), calls)
         sync.run(SyncTarget.GITHUB)
         assertEquals(listOf(SyncTarget.WEBDAV, SyncTarget.GITHUB), calls)
+        phone.close()
+    }
+
+    /** 开关已经关掉，界面上的名单还没来得及跟上，这时轮到它也不能再同步 */
+    @Test
+    fun aTargetIsNotSyncedByItselfRightAfterItWasSwitchedOff() = runTest {
+        val phone = Phone("手机")
+        val calls = mutableListOf<SyncTarget>()
+        val sync = phone.automatic(this) { target ->
+            calls += target
+            github.setAutoSyncEnabled(false)
+            Result.success(SyncResult(true, "ok"))
+        }
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        assertEquals(listOf(SyncTarget.WEBDAV), calls)
+        phone.close()
+    }
+
+    /** 同步到一半关掉了自动同步，后来的改动不能再趁着重试传上去 */
+    @Test
+    fun switchingOffDuringTheRunStopsTheRetries() = runTest {
+        val phone = Phone("手机")
+        var calls = 0
+        lateinit var sync: CloudSync
+        sync = phone.automatic(this) { target ->
+            if (target == SyncTarget.GITHUB) return@automatic Result.success(SyncResult(true, "ok"))
+            calls++
+            if (calls == 2) sync.setAutomatic(target, enabled = false)
+            Result.success(SyncResult(true, "", messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING))
+        }
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        assertEquals(2, calls)
         phone.close()
     }
 
@@ -177,10 +219,10 @@ class CloudSyncTest {
     fun aRejectedAccountIsNotTriedAgainByItself() = runTest {
         val phone = Phone("手机")
         val calls = mutableListOf<SyncTarget>()
-        var problem = SyncProblem.NOT_CONFIGURED
+        var problem: SyncProblem? = SyncProblem.NOT_CONFIGURED
         val sync = phone.automatic(this) { target ->
             calls += target
-            if (target == SyncTarget.WEBDAV) Result.failure(SyncFailure(problem, "no")) else Result.success(SyncResult(true, "ok"))
+            problem?.takeIf { target == SyncTarget.WEBDAV }?.let { Result.failure(SyncFailure(it, "no")) } ?: Result.success(SyncResult(true, "ok"))
         }
         phone.library.createPlaylist("待同步")
         sync.syncEdits()
@@ -196,7 +238,13 @@ class CloudSyncTest {
         assertEquals(SyncTarget.WEBDAV, calls.last(), "用户自己点的照样去试")
         problem = SyncProblem.OFFLINE
         sync.run(SyncTarget.WEBDAV)
+        val offline = calls.size
+        sync.syncEdits()
+        assertFalse(calls.drop(offline).contains(SyncTarget.WEBDAV), "断网说明不了账号好了没有")
+        problem = null
+        sync.run(SyncTarget.WEBDAV)
         val usable = calls.size
+        phone.library.createPlaylist("还在改")
         sync.syncEdits()
         assertTrue(calls.drop(usable).contains(SyncTarget.WEBDAV), "账号又能用了就恢复自动同步")
         phone.close()
@@ -240,6 +288,55 @@ class CloudSyncTest {
         sync.refresh()
         assertFalse(isAutomatic(), "用户自己关掉的不能打开")
         watching.cancel()
+        phone.close()
+    }
+
+    /** 同步还没结束时用户动了开关。收尾时换回去的是用户刚点的，不是开始时的 */
+    @Test
+    fun theSwitchStaysAsTheUserLeftItDuringARun() = runTest {
+        val phone = Phone("手机")
+        for (isOn in listOf(false, true)) {
+            lateinit var sync: CloudSync
+            sync = phone.automatic(this) {
+                sync.setAutomatic(SyncTarget.GITHUB, isOn)
+                github.setAutoSyncEnabled(false)
+                Result.failure(SyncFailure(SyncProblem.SIGN_IN_FAILED, "expired"))
+            }
+            sync.setAutomatic(SyncTarget.GITHUB, !isOn)
+            sync.run(SyncTarget.GITHUB)
+            assertEquals(isOn, sync.shown(SyncTarget.GITHUB).isAutomatic)
+        }
+        phone.close()
+    }
+
+    /** 自己关掉的，断开再连上也不能悄悄打开；没关过的一直开着，登录失效过也一样 */
+    @Test
+    fun disconnectingDoesNotTouchTheSwitch() = runTest {
+        val phone = Phone("手机")
+        val sync = phone.automatic(this) {
+            github.setAutoSyncEnabled(false)
+            Result.failure(SyncFailure(SyncProblem.SIGN_IN_FAILED, "expired"))
+        }
+        sync.run(SyncTarget.GITHUB)
+        for (isOn in listOf(true, false)) {
+            if (!isOn) sync.setAutomatic(SyncTarget.GITHUB, false)
+            sync.disconnect(SyncTarget.GITHUB)
+            sync.restoreTargets(SavedTargets(github = listOf("owner", "repo", "new")))
+            assertEquals(isOn, sync.shown(SyncTarget.GITHUB).isAutomatic)
+        }
+        phone.close()
+    }
+
+    /** 自己点的同步，两边一直没对上：不能只显示“上次同步：刚刚” */
+    @Test
+    fun aRequestedSyncThatNeverCatchesUpSaysSo() = runTest {
+        val phone = Phone("手机")
+        val sync = phone.automatic(this) { Result.success(SyncResult(true, "pending", messageKind = SyncResultMessage.LOCAL_CHANGES_PENDING)) }
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        assertNull(sync.shown(SyncTarget.GITHUB).trouble, "自动的下一次会接着做，不用打扰")
+        sync.run(SyncTarget.GITHUB)
+        assertEquals(SyncTrouble.STILL_CHANGING, sync.shown(SyncTarget.GITHUB).trouble)
         phone.close()
     }
 

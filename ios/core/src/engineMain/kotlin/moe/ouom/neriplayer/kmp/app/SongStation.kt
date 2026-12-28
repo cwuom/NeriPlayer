@@ -112,9 +112,9 @@ internal class SongStation<Mode : Any>(
             }
             if (!player.current.queue.isOurs() || accountOf(mode) != account) break
             if (more.isEmpty()) {
-                // 断网或暂时没有新歌，过一会儿再试，越等越久；换了一首就马上再试，不能真的放到没歌
+                // 断网或暂时没有新歌，过一会儿再试，越等越久；换了一首就马上再试，不能真的放到没歌。换成别的队列就不等了
                 val index = queue.index
-                withTimeoutOrNull(wait) { player.state.first { it.queue.index != index } }
+                withTimeoutOrNull(wait) { player.state.first { it.queue.index != index || !it.queue.isOurs() } }
                 wait = (wait * 2).coerceAtMost(RETRY_LIMIT_MS)
                 continue
             }

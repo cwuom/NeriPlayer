@@ -39,8 +39,10 @@ internal class HeartKeeper(
 
     val shown = MutableStateFlow(Hearts(isEpisode = isEpisode))
 
-    /** [account] 是点的时候登录着的那个人，轮到它时换了人就不能再改网易云 */
-    private class Tap(val song: Song, val isLiked: Boolean, val account: Long?) {
+    /** [target] 和 [account] 是点的时候选的地方、登录着的那个人。轮到它时换了人就不能再改网易云，更不能改存到本机去 */
+    private class Tap(val song: Song, val isLiked: Boolean, val target: FavoriteTarget, val account: Long?) {
+        val isCloudOnly: Boolean get() = target == FavoriteTarget.NETEASE && account != null
+
         /** 存好了，或者没存成 */
         val saved = Job()
     }
@@ -65,11 +67,15 @@ internal class HeartKeeper(
             val episodes = library.neteaseFavorites().filterValues { it }.keys.map { "netease:$it" }
             Hearts(local.filterTo(HashSet()) { !it.startsWith("netease:") } + episodes, likes().cloudKeys(), isEpisode)
         }
-        shown.value = taps.value.fold(saved) { hearts, tap -> hearts.with(tap.song, tap.isLiked) }
+        shown.value = taps.value.filter(::belongs).fold(saved) { hearts, tap -> hearts.with(tap.song, tap.isLiked) }
     }
 
+    /** 点了以后换了人，或者改成收藏到别处，网易云歌曲的那一下就和现在亮的红心无关了 */
+    private fun belongs(tap: Tap): Boolean =
+        tap.song.platform != Platform.NETEASE || isEpisode(tap.song) || tap.isCloudOnly == isCloudOnly && (!isCloudOnly || tap.account == account())
+
     suspend fun set(song: Song, isLiked: Boolean) {
-        val tap = Tap(song, isLiked, account())
+        val tap = Tap(song, isLiked, target, account())
         unsettled.update { it + tap }
         try { settle(tap) } finally { unsettled.update { it - tap } }
     }
@@ -81,7 +87,7 @@ internal class HeartKeeper(
         val carryOver = try {
             // 同一首歌点得快时要按先后存，不然先点的可能最后才存，盖掉后点的
             earlier.map { it.saved }.joinAll()
-            save(tap.song, tap.isLiked, tap.account)
+            save(tap)
         } catch (error: Throwable) {
             taps.update { it - tap }
             // 这时可能还有别的红心正在存，不能连它们一起退回去，所以照存着的重新读
@@ -91,25 +97,31 @@ internal class HeartKeeper(
             tap.saved.complete()
         }
         taps.update { it - tap }
+        if (!belongs(tap)) refresh()
         // 又点过一次的，由后面那次带过去
         if (unsettled.value.last { it.song.key == tap.song.key } === tap) carryOver()
     }
 
     /** 存到本机或者账号里，返回接着要带到另一边的 */
-    private suspend fun save(song: Song, isLiked: Boolean, account: Long?): suspend () -> Unit {
-        val neteaseId = song.id.toLongOrNull()?.takeIf { song.platform == Platform.NETEASE && target != FavoriteTarget.LOCAL && isSignedIn() }
+    private suspend fun save(tap: Tap): suspend () -> Unit {
+        val song = tap.song
+        val isLiked = tap.isLiked
+        val neteaseId = song.id.toLongOrNull()?.takeIf {
+            // 点的时候没有登录的只动本机，后来登录的那个人没有点过它
+            song.platform == Platform.NETEASE && tap.target != FavoriteTarget.LOCAL && tap.account != null && (tap.isCloudOnly || isSignedIn())
+        }
         // 从别的页面点进来的，样子可能认不出是单集，本机收藏里存着的那份认得出
         val isLocalOnly = neteaseId != null && (isEpisode(song) || !isLiked && library.neteaseFavorites()[neteaseId] == true)
-        if (isCloudOnly && neteaseId != null && !isLocalOnly) {
-            likes().setCloudOnly(neteaseId, isLiked, account)
+        if (tap.isCloudOnly && neteaseId != null && !isLocalOnly) {
+            likes().setCloudOnly(neteaseId, isLiked, tap.account)
             return {}
         }
         library.setFavorite(song, isLiked)
         return {
             when {
                 neteaseId == null -> Unit
-                isLocalOnly -> if (!isLiked) likes().withdraw(neteaseId, account)
-                target == FavoriteTarget.BOTH -> likes().setLiked(neteaseId, isLiked, account)
+                isLocalOnly -> if (!isLiked) likes().withdraw(neteaseId, tap.account)
+                tap.target == FavoriteTarget.BOTH -> likes().setLiked(neteaseId, isLiked, tap.account)
             }
         }
     }
