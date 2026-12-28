@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -248,8 +249,12 @@ class CloudSyncTest {
         old.vault.write(MusicCore.KEY_SERVERS, encodeServers(listOf(server("a", "从文件来"))))
         new.vault.write(MusicCore.KEY_SERVERS, encodeServers(listOf(server("a", "旧的"), server("b", "后来加的"))))
 
+        old.sync.setAutomatic(SyncTarget.GITHUB, false)
+        old.sync.restoreTargets(SavedTargets(webDav = listOf("https://example.test", "sync", "user", "secret"), manual = listOf("WEBDAV")))
+        val before = new.logins().export()
         var restored = 0
         new.logins { restored++ }.restore(old.logins().export())
+        assertEquals(listOf("WEBDAV"), new.sync.savedTargets().manual, "新连上的照原来的开关，已经连着的不动")
 
         assertEquals("{\"MUSIC_U\":\"old\"}", new.vault.read(MusicCore.KEY_NETEASE))
         assertEquals("旧昵称", new.library.value("account_${MusicCore.KEY_NETEASE}"))
@@ -261,6 +266,13 @@ class CloudSyncTest {
         )
         assertEquals(1, restored)
         assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { new.logins().restore("not json") }.kind)
+
+        // 撤销以后和导入之前一模一样
+        new.logins().rewind(before)
+        assertEquals(before, new.logins().export())
+        assertNull(new.vault.read(MusicCore.KEY_NETEASE))
+        assertEquals("旧的", decodeServers(new.vault.read(MusicCore.KEY_SERVERS)).first { it.id == "a" }.password)
+        assertTrue(new.sync.savedTargets().webDav.isEmpty())
         old.close()
         new.close()
     }

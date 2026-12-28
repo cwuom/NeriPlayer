@@ -292,7 +292,13 @@ final class DownloadManager {
     func delete(_ song: Song) async throws {
         let record = try await core.downloads().first { $0.song.key == song.key }
         if let record {
-            try LocalScanner.remove(Self.folder.appending(path: record.fileName))
+            let file = Self.folder.appending(path: record.fileName), bytes = Self.size(of: file)
+            // 在“文件”里被换成了别的，先不删。记下现在的大小，用户看过还想删，再删一次就行
+            if bytes > 0, bytes != record.sizeBytes {
+                try await core.setDownloadSize(key: song.key, bytes: bytes)
+                throw CocoaError(.fileReadCorruptFile)
+            }
+            try LocalScanner.remove(file)
         }
         try await core.removeDownload(key: song.key)
         downloadedKeys.remove(song.key)
@@ -513,13 +519,19 @@ final class DownloadManager {
     private func finished(_ given: DownloadJob, bytes: Int64) async {
         guard isCurrent(given) else { return await discard(given) }
         let job = corrected(given)
-        guard let song = core.decodeSong(text: job.song), bytes > 0 else { return fail(job.key, .badResponse) }
+        /// 没有记录的文件列表里看不到，留着就再也删不掉了
+        func discardFile() { try? FileManager.default.removeItem(at: Self.folder.appending(path: job.fileName)) }
+        guard let song = core.decodeSong(text: job.song), bytes > 0 else {
+            discardFile()
+            return fail(job.key, .badResponse)
+        }
         do {
             try await core.saveDownload(record: DownloadRecord(
                 song: song, fileName: job.fileName, sizeBytes: bytes, mimeType: job.mimeType, quality: job.quality
             ))
         } catch {
             guard isCurrent(job) else { return await discard(job) }
+            discardFile()
             return fail(job.key, error.kind)
         }
         // 存记录的工夫也可能取消
@@ -763,6 +775,7 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
         }
         // 公共 Wi‑Fi 的登录页也会返回 200，别把网页存成歌
         guard isMedia(mimeType: downloadTask.response?.mimeType) else { return send(.failed(job, .badResponse)) }
+        guard isWhole(location, downloadTask.response) else { return send(.failed(job, .badResponse)) }
         // 临时文件在这个回调返回后就会被删，必须当场搬走
         let folder = DownloadManager.folder
         let target = folder.appending(path: job.fileName)
@@ -773,6 +786,13 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
             let bytes = Int64((try target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
             send(.finished(job, bytes))
         } catch { send(.failed(job, .storage)) }
+    }
+
+    /// 只发来一段时，断点续传会自己拼好；拼完还是没有写明的那么长，就是缺了
+    private func isWhole(_ file: URL, _ response: URLResponse?) -> Bool {
+        guard let response = response as? HTTPURLResponse, response.statusCode == 206,
+              let total = response.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap({ Int($0) }) else { return true }
+        return (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) == total
     }
 
     /// 核对有没有撤回和搬文件必须在同一把锁里：撤回一完成，这个名字就可能分给别的歌，晚到的结果不能再碰它。

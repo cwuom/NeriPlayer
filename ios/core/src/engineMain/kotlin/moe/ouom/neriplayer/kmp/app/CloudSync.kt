@@ -143,7 +143,8 @@ class CloudSync internal constructor(
         val webDav = engine.webDav
         SavedTargets(
             github = github.getToken()?.let { listOf(github.getRepoOwner().orEmpty(), github.getRepoName().orEmpty(), it) }.orEmpty(),
-            webDav = webDav.getPassword()?.let { listOf(webDav.getServerUrl().orEmpty(), webDav.getBasePath(), webDav.getUsername().orEmpty(), it) }.orEmpty()
+            webDav = webDav.getPassword()?.let { listOf(webDav.getServerUrl().orEmpty(), webDav.getBasePath(), webDav.getUsername().orEmpty(), it) }.orEmpty(),
+            manual = SyncTarget.entries.filterNot { store(it).isAutoSyncEnabled() }.map { it.name }
         )
     }
 
@@ -151,9 +152,13 @@ class CloudSync internal constructor(
     internal suspend fun restoreTargets(saved: SavedTargets) {
         lock.withLock {
             withContext(Dispatchers.Default) {
-                if (saved.github.size == 3 && engine.github.getRepoName().isNullOrBlank()) saved.github.let { (owner, name, token) -> engine.github.save(owner, name, token) }
+                if (saved.github.size == 3 && engine.github.getRepoName().isNullOrBlank()) {
+                    saved.github.let { (owner, name, token) -> engine.github.save(owner, name, token) }
+                    if (SyncTarget.GITHUB.name in saved.manual) engine.github.setAutoSyncEnabled(false)
+                }
                 if (saved.webDav.size == 4 && engine.webDav.getServerUrl().isNullOrBlank()) {
                     saved.webDav.let { (server, path, user, password) -> engine.webDav.save(server, path, user, password) }
+                    if (SyncTarget.WEBDAV.name in saved.manual) engine.webDav.setAutoSyncEnabled(false)
                 }
             }
         }

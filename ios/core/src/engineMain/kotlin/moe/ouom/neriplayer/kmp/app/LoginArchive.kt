@@ -12,7 +12,11 @@ import moe.ouom.neriplayer.kmp.subsonic.ServerAccount
 
 /** 依次是仓库主人、仓库名、令牌，和地址、目录、用户名、密码 */
 @Serializable
-internal class SavedTargets(val github: List<String> = emptyList(), val webDav: List<String> = emptyList())
+internal class SavedTargets(
+    val github: List<String> = emptyList(), val webDav: List<String> = emptyList(),
+    /** 关掉了自动同步的那几个 */
+    val manual: List<String> = emptyList()
+)
 
 @Serializable
 private class SavedLogins(
@@ -59,6 +63,24 @@ class LoginArchive internal constructor(
                 vault.replace(key, secret) { library.setValue(profileKey(key), saved.profiles[key]) }
             }
             sync.restoreTargets(saved.sync)
+        } finally {
+            onRestored()
+        }
+    }
+
+    /** 回到 [text] 导出时的样子，之后才有的账号、服务器和同步连接都去掉 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun rewind(text: String) = guarded {
+        val saved = runCatching { LenientJson.decodeFromString(SavedLogins.serializer(), text) }
+            .getOrElse { throw NeriException(ErrorKind.BAD_RESPONSE, "unreadable login backup") }
+        try {
+            for (key in KEYS) vault.replace(key, saved.secrets[key]) { library.setValue(profileKey(key), saved.profiles[key]) }
+            // 已经连着的导入时没有动过，只有新连上的要断开
+            for ((target, before) in listOf(SyncTarget.GITHUB to saved.sync.github, SyncTarget.WEBDAV to saved.sync.webDav)) {
+                if (before.isNotEmpty()) continue
+                sync.disconnect(target)
+                sync.setAutomatic(target, target.name !in saved.sync.manual)
+            }
         } finally {
             onRestored()
         }

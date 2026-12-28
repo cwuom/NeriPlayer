@@ -37,6 +37,45 @@ struct ImportTests {
         #expect(read("Track 2.lrc") == "new")
     }
 
+    /// 同名的两种格式会用同一个歌词文件，不是同一首就要分开
+    @Test func aSongWithoutLyricsDoesNotBorrowThoseOfItsNamesake() async throws {
+        let first = try album("a", ["Track.flac": "one", "Track.lrc": "words"])
+        let second = try album("b", ["Track.mp3": "another"])
+        _ = try await LocalScanner.copy(first, into: library)
+        let folder = library.appending(path: "a", directoryHint: .isDirectory)
+        #expect(try await LocalScanner.copy(second.appending(path: "Track.mp3"), into: folder) == ["Track 2.mp3"])
+        #expect(read("a/Track 2.lrc") == nil)
+        // 先有没歌词的，再来带歌词的
+        #expect(try await LocalScanner.copy(second.appending(path: "Track.mp3"), into: library) == ["Track.mp3"])
+        #expect(try await LocalScanner.copy(first.appending(path: "Track.flac"), into: library) == ["Track 2.flac"])
+        #expect(read("Track.lrc") == nil)
+        #expect(read("Track 2.lrc") == "words")
+        // 只剩歌词、没有别的歌时，就是给它准备的
+        let third = try album("c", ["Solo.mp3": "solo"])
+        try Data("solo".utf8).write(to: library.appending(path: "Solo.lrc"))
+        #expect(try await LocalScanner.copy(third.appending(path: "Solo.mp3"), into: library) == ["Solo.mp3"])
+    }
+
+    /// 一样大不等于一样
+    @Test func anotherSongOfTheSameSizeIsStillImported() async throws {
+        let first = try album("a", ["01.wav": "aaaa"]), second = try album("b", ["01.wav": "bbbb"])
+        #expect(try await LocalScanner.copy(first.appending(path: "01.wav"), into: library) == ["01.wav"])
+        #expect(try await LocalScanner.copy(second.appending(path: "01.wav"), into: library) == ["01 2.wav"])
+        #expect(try await LocalScanner.copy(second.appending(path: "01.wav"), into: library) == ["01 2.wav"])
+    }
+
+    /// 读不了的文件夹、还没拷完的文件，都不能当成歌被删掉了
+    @Test func songsOutOfSightAreNotForgotten() async throws {
+        let folder = try album("library/专辑", ["a.mp3": "one"])
+        try Data().write(to: library.appending(path: "b.mp3"))
+        let known = ["专辑/a.mp3": "3:1", "b.mp3": "5:1", "gone.mp3": "1:1"], covers = scratch.folder.appending(path: "covers")
+        #expect(await LocalScanner.scan(root: library, covers: covers, known: known).paths == ["专辑/a.mp3", "b.mp3"])
+        let manager = FileManager.default
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: folder.path)
+        defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path) }
+        #expect(await LocalScanner.scan(root: library, covers: covers, known: known).paths.isSuperset(of: ["专辑/a.mp3", "b.mp3"]))
+    }
+
     @Test func importingAgainOnlyAddsMissingLyrics() async throws {
         let album = try album("专辑", ["Track.mp3": "one"])
         #expect(try await LocalScanner.copy(album, into: library) == ["专辑/Track.mp3"])
@@ -183,6 +222,17 @@ struct ImportTests {
         }
         #expect(applied)
         #expect(try Data(contentsOf: moved).range(of: Data("batch".utf8)) != nil)
+        // 分析的是这一份，写之前已经换成了另一份，挑好的就不能写进去
+        runner.use(await writer.downloads.files(of: [original.song]))
+        let seen: Bool = await withCheckedContinuation { continuation in runner.inspect(song: original.song) { @Sendable in continuation.resume(returning: $0 != nil) } }
+        #expect(seen)
+        try (other + frame).write(to: moved)
+        try await core.syncLocalFiles(changed: [scanned("moved.mp3")], existingPaths: ["A.mp3", "moved.mp3"])
+        let late: Bool = await withCheckedContinuation { continuation in
+            runner.write(song: original.song, tags: [FileTag(name: "LYRICS", value: "late")], cover: nil) { @Sendable in continuation.resume(returning: $0.boolValue) }
+        }
+        #expect(!late)
+        #expect(try Data(contentsOf: moved) == other + frame)
         // 批量写完会扫描一次
         try await core.syncLocalFiles(changed: [scanned("moved.mp3")], existingPaths: ["A.mp3", "moved.mp3"])
         #expect(try await writer.write(title: "renamed", artist: "", cover: nil, of: original.song))

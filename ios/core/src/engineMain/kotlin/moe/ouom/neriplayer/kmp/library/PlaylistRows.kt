@@ -24,10 +24,12 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 /** 与安卓相同，名字太长在它的列表里会显示不全 */
 private const val MAX_NAME_LENGTH = 10
 
-internal fun Database.Session.insertPlaylist(title: String, now: Long): Long {
+/** [knownId] 是它在别处已有的编号，没人用过就接着用，不然和别的设备同步以后会变成两张 */
+internal fun Database.Session.insertPlaylist(title: String, now: Long, knownId: Long = 0): Long {
     // 编号就是创建时间，和安卓一样；同一毫秒里连建几张时往后顺延。删掉的编号也不能再用，否则下次同步会把新歌单当成删掉的那张
     val last = queryOne("SELECT MAX(id) FROM (SELECT id FROM playlists UNION ALL SELECT playlist_id FROM playlist_deletions)") { it.getLong(0) }
-    val id = maxOf(now, (last ?: 0L) + 1)
+    val isFree = knownId > 0 && queryOne("SELECT 1 FROM (SELECT id FROM playlists UNION ALL SELECT playlist_id FROM playlist_deletions) WHERE id = ?", knownId) { true } == null
+    val id = if (isFree) knownId else maxOf(now, (last ?: 0L) + 1)
     execute(
         "INSERT INTO playlists(id, name, position, created_at, updated_at) " +
             "VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM playlists), ?, ?)",

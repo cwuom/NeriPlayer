@@ -119,14 +119,17 @@ class PlaylistImports internal constructor(
         onEnd()
     })
 
-    /** 同名歌单会接着往里加。视频标题和截图换成正经的歌名、歌手和封面，查不到的保持原样 */
+    /**
+     * 同名歌单会接着往里加。视频标题和截图换成正经的歌名、歌手和封面，查不到的保持原样。
+     * [onProgress] 返回 false 就是不要了，这时什么都还没写进歌单
+     */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun save(name: String, picks: List<ImportPick>, onProgress: (Int) -> Unit): ImportResult = guarded {
+    suspend fun save(name: String, picks: List<ImportPick>, onProgress: (Int) -> Boolean): ImportResult = guarded {
         // 从 Swift 调进来的挂起函数没有固定线程，进度要回到界面那条线程上报
         withContext(scope.coroutineContext.minusKey(Job)) { saveAll(name, picks, onProgress) }
     }
 
-    private suspend fun saveAll(name: String, picks: List<ImportPick>, onProgress: (Int) -> Unit): ImportResult {
+    private suspend fun saveAll(name: String, picks: List<ImportPick>, onProgress: (Int) -> Boolean): ImportResult {
         val gate = Semaphore(PARALLEL)
         var finished = 0
         val renamed = coroutineScope {
@@ -135,7 +138,7 @@ class PlaylistImports internal constructor(
                     val names = if (pick.choice.song.platform != Platform.BILIBILI || edits.edit(pick.choice.song.key) != null) null
                     else gate.withPermit { withContext(Dispatchers.Default) { runCatchingApi { importer.names(pick.item.match, pick.choice.option) } } }
                     finished++
-                    onProgress(finished)
+                    if (!onProgress(finished)) throw CancellationException("the import was given up")
                     names?.let { pick.choice.song to it }
                 }
             }.awaitAll().filterNotNull()

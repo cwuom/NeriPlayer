@@ -172,14 +172,21 @@ nonisolated enum LocalScanner {
         var result = Result()
         var pending: [(url: URL, path: String, size: Int64, modified: Int64)] = []
         let base = root.standardizedFileURL.path + "/"
-        for url in audioFiles(under: root) {
+        let (files, isComplete) = audioFiles(under: root)
+        // 有文件夹没读到时，不能把里面的歌都当成删掉了
+        if !isComplete { result.paths.formUnion(known.keys) }
+        for url in files {
             let path = url.standardizedFileURL.path
             guard path.hasPrefix(base) else { continue }
             let relative = String(path.dropFirst(base.count))
             // 下载的歌有自己的记录
             guard !relative.hasPrefix(DownloadManager.folderName + "/") else { continue }
             let (size, modified) = stamp(of: url)
-            guard size > 0 else { continue }
+            // 还在往里拷的文件大小是 0，先留着原来的记录，拷完再读
+            guard size > 0 else {
+                if known[relative] != nil { result.paths.insert(relative) }
+                continue
+            }
             result.paths.insert(relative)
             if known[relative] != "\(size):\(modified)" { pending.append((url, relative, size, modified)) }
         }
@@ -205,12 +212,19 @@ nonisolated enum LocalScanner {
         return result
     }
 
-    private static func audioFiles(under root: URL) -> [URL] {
+    /// `isComplete` 为假表示有的文件夹读不了，里面有什么不知道
+    private static func audioFiles(under root: URL) -> (files: [URL], isComplete: Bool) {
+        var isComplete = true
         guard let walker = FileManager.default.enumerator(
             at: root, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey],
-            options: [.skipsHiddenFiles, .skipsPackageDescendants]
-        ) else { return [] }
-        return walker.compactMap { $0 as? URL }.filter { extensions.contains($0.pathExtension.lowercased()) }
+            options: [.skipsHiddenFiles, .skipsPackageDescendants],
+            errorHandler: { _, _ in
+                isComplete = false
+                return true
+            }
+        ) else { return ([], false) }
+        let files = walker.compactMap { $0 as? URL }.filter { extensions.contains($0.pathExtension.lowercased()) }
+        return (files, isComplete)
     }
 
     /// 删掉一首歌和旁边的歌词。歌词靠文件名认歌，留着会被以后同名的歌拿去用；还有别的同名音频时留给它。
@@ -220,9 +234,15 @@ nonisolated enum LocalScanner {
         if manager.fileExists(atPath: url.path) { try manager.removeItem(at: url) }
         let name = url.deletingPathExtension(), lyric = name.appendingPathExtension("lrc")
         guard manager.fileExists(atPath: lyric.path) else { return }
-        let rest = try manager.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil)
-        let isShared = rest.contains { extensions.contains($0.pathExtension.lowercased()) && $0.deletingPathExtension().lastPathComponent == name.lastPathComponent }
-        if !isShared { try manager.removeItem(at: lyric) }
+        if try !hasTwin(url) { try manager.removeItem(at: lyric) }
+    }
+
+    /// 旁边有没有名字一样、格式不同的另一首。它们会用到同一个歌词文件
+    private static func hasTwin(_ url: URL) throws -> Bool {
+        let name = url.deletingPathExtension().lastPathComponent
+        return try FileManager.default.contentsOfDirectory(at: url.deletingLastPathComponent(), includingPropertiesForKeys: nil).contains {
+            extensions.contains($0.pathExtension.lowercased()) && $0.deletingPathExtension().lastPathComponent == name && $0.lastPathComponent != url.lastPathComponent
+        }
     }
 
     /// 返回拷进来的音频相对 folder 的路径
@@ -239,7 +259,7 @@ nonisolated enum LocalScanner {
         NSFileCoordinator().coordinate(readingItemAt: url, options: .withoutChanges, error: &coordinationError) { source in
             do {
                 let isDirectory = (try? source.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) ?? false
-                let files = isDirectory ? audioFiles(under: source) : [source]
+                let files = isDirectory ? audioFiles(under: source).files : [source]
                 let parent = isDirectory ? folder.appending(path: source.lastPathComponent, directoryHint: .isDirectory) : folder
                 try manager.createDirectory(at: parent, withIntermediateDirectories: true)
                 for file in files {
@@ -253,11 +273,10 @@ nonisolated enum LocalScanner {
         return placed
     }
 
-    /// 同名同大小当作已经导入过；同名但内容不同就改名，不覆盖用户的文件。
-    /// 歌词靠文件名认歌，要跟着歌曲的新名字走；那个名字下已经有别的歌词时也再换一个
+    /// 内容一样当作已经导入过；同名但内容不同就改名，不覆盖用户的文件。
+    /// 歌词靠文件名认歌，要跟着歌曲的新名字走；那个名字下已经有别的歌词，或者歌词是另一首的，也再换一个
     private static func place(_ file: URL, lyric: URL?, in folder: URL) throws -> String {
         let manager = FileManager.default
-        func size(_ url: URL) -> Int? { try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize }
         let name = file.deletingPathExtension().lastPathComponent
         var target = folder.appending(path: file.lastPathComponent)
         var suffix = 2
@@ -265,15 +284,19 @@ nonisolated enum LocalScanner {
         func addLyric() {
             if let lyric, !manager.fileExists(atPath: sidecar.path) { try? manager.copyItem(at: lyric, to: sidecar) }
         }
+        /// 这个名字的歌词能不能给它用
+        func fits() throws -> Bool {
+            let isTaken = manager.fileExists(atPath: sidecar.path)
+            if let lyric, isTaken { return manager.contentsEqual(atPath: lyric.path, andPath: sidecar.path) }
+            return try lyric == nil && !isTaken || !hasTwin(target)
+        }
         while true {
             if manager.fileExists(atPath: target.path) {
-                if size(target) == size(file) {
+                if manager.contentsEqual(atPath: target.path, andPath: file.path) {
                     addLyric()
                     return target.lastPathComponent
                 }
-            } else if lyric.map({ !manager.fileExists(atPath: sidecar.path) || manager.contentsEqual(atPath: $0.path, andPath: sidecar.path) }) ?? true {
-                break
-            }
+            } else if try fits() { break }
             target = folder.appending(path: "\(name) \(suffix).\(file.pathExtension)")
             suffix += 1
         }

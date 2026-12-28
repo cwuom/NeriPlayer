@@ -62041,90 +62041,90 @@
         }
       }
     },
-    "和安卓端的歌单备份是同一种文件，两边可以互相导入。恢复时只会添加，不会删掉现在有的。": {
+    "和安卓端的歌单备份是同一种文件，两边可以互相导入。恢复时只会添加，不会删掉现在有的。导入到这台设备的本地歌曲不在备份里，换手机时要另外拷贝。": {
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "The same file format as the Android app's playlist backup, so each can import the other's. Restoring only adds; nothing you have is removed."
+            "value": "The same file format as the Android app's playlist backup, so each can import the other's. Restoring only adds; nothing you have is removed. Local songs you imported on this device aren't included, so copy those files yourself when you change phones."
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Même format de sauvegarde que sur Android : chaque appli peut importer celle de l’autre. La restauration ajoute seulement, sans rien supprimer."
+            "value": "Même format de sauvegarde que sur Android : chaque appli peut importer celle de l’autre. La restauration ajoute seulement, sans rien supprimer. Les morceaux locaux importés sur cet appareil n’y sont pas : copiez ces fichiers vous-même si vous changez de téléphone."
           }
         },
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Dasselbe Format wie das Playlist-Backup der Android-App, beide Seiten können es importieren. Beim Wiederherstellen wird nur hinzugefügt, nichts gelöscht."
+            "value": "Dasselbe Format wie das Playlist-Backup der Android-App, beide Seiten können es importieren. Beim Wiederherstellen wird nur hinzugefügt, nichts gelöscht. Lokale Songs, die du auf dieses Gerät importiert hast, sind nicht enthalten. Kopiere diese Dateien beim Handywechsel selbst."
           }
         },
         "ru": {
           "stringUnit": {
             "state": "translated",
-            "value": "Тот же формат, что у копии плейлистов на Android: файлы подходят в обе стороны. Восстановление только добавляет и ничего не удаляет."
+            "value": "Тот же формат, что у копии плейлистов на Android: файлы подходят в обе стороны. Восстановление только добавляет и ничего не удаляет. Локальных песен, импортированных на это устройство, в копии нет: при смене телефона перенесите эти файлы сами."
           }
         },
         "tr": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android'deki liste yedeğiyle aynı dosya biçimi, ikisi de diğerininkini açar. Geri yükleme yalnızca ekler, hiçbir şeyi silmez."
+            "value": "Android'deki liste yedeğiyle aynı dosya biçimi, ikisi de diğerininkini açar. Geri yükleme yalnızca ekler, hiçbir şeyi silmez. Bu cihaza aktardığın yerel şarkılar yedekte yer almaz. Telefon değiştirirken bu dosyaları kendin kopyala."
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Es el mismo formato que la copia de listas de Android, así que son compatibles. Al restaurar solo se añade; no se borra nada."
+            "value": "Es el mismo formato que la copia de listas de Android, así que son compatibles. Al restaurar solo se añade; no se borra nada. Las canciones locales importadas en este dispositivo no se incluyen: copia esos archivos aparte al cambiar de teléfono."
           }
         },
         "pt": {
           "stringUnit": {
             "state": "translated",
-            "value": "É o mesmo formato do backup de playlists do Android, então um importa o do outro. Restaurar só adiciona; nada é apagado."
+            "value": "É o mesmo formato do backup de playlists do Android, então um importa o do outro. Restaurar só adiciona; nada é apagado. As músicas locais importadas neste aparelho não entram no backup. Copie esses arquivos à parte ao trocar de celular."
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "È lo stesso formato del backup playlist di Android, quindi sono compatibili. Il ripristino aggiunge soltanto; non elimina nulla."
+            "value": "È lo stesso formato del backup playlist di Android, quindi sono compatibili. Il ripristino aggiunge soltanto; non elimina nulla. I brani locali importati su questo dispositivo non sono inclusi: se cambi telefono, copia quei file a parte."
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "和 Android 版的播放清單備份是同一種檔案，兩邊可以互相匯入。還原時只會新增，不會刪掉現有的。"
+            "value": "和 Android 版的播放清單備份是同一種檔案，兩邊可以互相匯入。還原時只會新增，不會刪掉現有的。匯入到這台裝置的本機歌曲不在備份裡，換手機時要另外複製。"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android版のプレイリストバックアップと同じ形式で、相互にインポートできます。復元は追加のみで、今あるものは削除しません。"
+            "value": "Android版のプレイリストバックアップと同じ形式で、相互にインポートできます。復元は追加のみで、今あるものは削除しません。このデバイスに取り込んだローカルの曲は含まれません。機種変更のときは、ファイルを別途コピーしてください。"
           }
         },
         "ko": {
           "stringUnit": {
             "state": "translated",
-            "value": "Android 앱의 재생목록 백업과 같은 파일 형식이라 서로 가져올 수 있습니다. 복원은 추가만 하며 기존 항목은 삭제하지 않습니다."
+            "value": "Android 앱의 재생목록 백업과 같은 파일 형식이라 서로 가져올 수 있습니다. 복원은 추가만 하며 기존 항목은 삭제하지 않습니다. 이 기기로 가져온 로컬 곡은 백업에 포함되지 않으므로, 휴대폰을 바꿀 때 파일을 따로 복사하세요."
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Formatnya sama dengan cadangan playlist di Android, jadi bisa saling impor. Pemulihan hanya menambah, tidak menghapus yang sudah ada."
+            "value": "Formatnya sama dengan cadangan playlist di Android, jadi bisa saling impor. Pemulihan hanya menambah, tidak menghapus yang sudah ada. Lagu lokal yang diimpor ke perangkat ini tidak termasuk, jadi salin sendiri filenya saat ganti ponsel."
           }
         },
         "vi": {
           "stringUnit": {
             "state": "translated",
-            "value": "Cùng định dạng với bản sao lưu danh sách phát trên Android nên nhập qua lại được. Khôi phục chỉ thêm, không xóa gì đang có."
+            "value": "Cùng định dạng với bản sao lưu danh sách phát trên Android nên nhập qua lại được. Khôi phục chỉ thêm, không xóa gì đang có. Bài hát trên máy đã nhập vào thiết bị này không nằm trong bản sao lưu, hãy tự chép các tệp đó khi đổi điện thoại."
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "เป็นไฟล์รูปแบบเดียวกับข้อมูลสำรองเพลย์ลิสต์บน Android จึงนำเข้าข้ามกันได้ การคืนค่าจะเพิ่มอย่างเดียว ไม่ลบของเดิม"
+            "value": "เป็นไฟล์รูปแบบเดียวกับข้อมูลสำรองเพลย์ลิสต์บน Android จึงนำเข้าข้ามกันได้ การคืนค่าจะเพิ่มอย่างเดียว ไม่ลบของเดิม เพลงในเครื่องที่นำเข้ามาไว้ในอุปกรณ์นี้ไม่รวมอยู่ในข้อมูลสำรอง เมื่อเปลี่ยนโทรศัพท์ต้องคัดลอกไฟล์เอง"
           }
         }
       }

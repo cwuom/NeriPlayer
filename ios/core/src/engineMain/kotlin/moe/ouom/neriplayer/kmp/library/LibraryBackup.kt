@@ -93,7 +93,8 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
             addSavedCollections(content.favoritePlaylists.filterNot { it.isDeleted })
             addHistory(content.recentPlays)
             adoptEdits((content.lyricOverrides + content.legacyLyricCandidates).map { it to SongMapping.toSong(it) }, onlyMissing = true, edits)
-            saveDislikeBook(dislikeBook().merging(content.dislikeEntries, content.dislikeDeletions, context.now()))
+            // 备份里取消过的，不能把现在还不喜欢的也取消掉
+            saveDislikeBook(dislikeBook().merging(content.dislikeEntries, emptyList(), context.now()))
             report
         }
         sync.restoreStatistics(content.playbackStats, content.playbackStatBuckets, content.playbackStatsClearedAt)
@@ -119,7 +120,7 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
         var songs = 0
         for (playlist in playlists) {
             val target = existing(playlist)
-            val id = target ?: insertPlaylist(freePlaylistName(playlist.name), context.now()).also { created++ }
+            val id = target ?: insertPlaylist(freePlaylistName(playlist.name), context.now(), knownId = playlist.id).also { created++ }
             val added = addSongs(id, playlist.normalizedForDisplayOrder().songs, edits)
             if (target != null && added > 0) merged++
             songs += added

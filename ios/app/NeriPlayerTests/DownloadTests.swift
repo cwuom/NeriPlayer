@@ -339,6 +339,23 @@ struct DownloadTests {
         downloads.cancel([song.key])
     }
 
+    /// 在“文件”里换成了同名的另一首，第一次先不删，看过还想删才删
+    @Test func aReplacedFileIsNotDeletedAtOnce() async throws {
+        let song = song("9000000003")
+        await queued(song)
+        downloads.cancel([song.key])
+        let (_, file) = try job(song)
+        defer { try? FileManager.default.removeItem(at: file) }
+        try await app.core.saveDownload(record: DownloadRecord(song: song, fileName: file.lastPathComponent, sizeBytes: 64, mimeType: nil, quality: nil))
+        await downloads.refresh()
+        try Data(repeating: 2, count: 99).write(to: file)
+        await #expect(throws: CocoaError.self) { try await downloads.delete(song) }
+        #expect(try Data(contentsOf: file).count == 99)
+        #expect(downloads.isDownloaded(song))
+        try await downloads.delete(song)
+        #expect(!FileManager.default.fileExists(atPath: file.path) && !downloads.isDownloaded(song))
+    }
+
     @Test func otherLateMessagesAreIgnoredToo() async throws {
         let song = song("9000000002")
         await queued(song)

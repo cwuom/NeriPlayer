@@ -3,16 +3,21 @@ package moe.ouom.neriplayer.kmp
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.sync.SyncSystemPlaylist
 import moe.ouom.neriplayer.data.sync.engine.SyncSystemPlaylists
 import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
+import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.library.LibraryBackup
 import moe.ouom.neriplayer.kmp.library.RestoreReport
+import moe.ouom.neriplayer.kmp.library.dislikeBook
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
@@ -63,6 +68,38 @@ class LibraryBackupTest {
     }
 
     private suspend fun Device.heard() = listening.report(null, 10).totalMs
+
+    /** 换手机时先恢复备份、再连上同步，同一张歌单不能变成两张 */
+    @Test
+    fun aRestoredPlaylistIsStillTheSameOneForSync() = runTest {
+        val phone = Device("手机", clock).also { it.fill() }
+        phone.backup().write(path)
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        tablet.backup().restore(path)
+        phone.passHistoryTo(tablet)
+        tablet.assertFilled()
+        assertEquals(phone.library.playlists().map { it.id }.toSet(), tablet.library.playlists().map { it.id }.toSet())
+        // 编号已经给了别的歌单，或者删掉过，就另起一个
+        val taken = Device("旧平板", clock).also { it.library.ensureFavorites() }
+        taken.backup().restore(path)
+        val running = taken.library.playlists().single { it.name == "跑步" }.id
+        taken.library.deletePlaylists(listOf(running))
+        assertEquals(1, assertNotNull(taken.backup().restore(path)).createdPlaylists)
+        assertTrue(taken.library.playlists().single { it.name == "跑步" }.id != running)
+    }
+
+    /** 恢复只添不减：备份那台取消过的，这台还不喜欢就留着 */
+    @Test
+    fun whatIsStillDislikedStaysDisliked() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        val dislikes = listOf(phone, tablet).map { Dislikes(it.context, CoroutineScope(coroutineContext)) }
+        dislikes.reversed().forEach { assertTrue(it.toggle(song("1"))) }
+        assertFalse(dislikes[0].toggle(song("1")))
+        phone.backup().write(path)
+        tablet.backup().restore(path)
+        assertEquals(1, tablet.context.database.use { dislikeBook() }.entries.size)
+    }
 
     @Test
     fun existingPlaylistsOnlyGainWhatIsMissing() = runTest {

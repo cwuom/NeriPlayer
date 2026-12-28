@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.kmp
 
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -60,11 +61,14 @@ class PlaylistImportsTest {
         assertEquals(listOf("186016", "17177324"), listOf(0, 1).map { items.getValue(it).choices.first().song.id })
         assertTrue(items.values.all { it.isSelectedByDefault && it.choices.first().isCertain })
         val picks = listOf(0, 1).map { ImportPick(items.getValue(it), items.getValue(it).choices.first()) }
-        val result = imports.save("外部歌单", picks) {}
+        // 补歌名时说不要了，就什么都不写
+        assertFailsWith<CancellationException> { imports.save("外部歌单", picks) { false } }
+        assertTrue(store.playlists().none { it.name == "外部歌单" })
+        val result = imports.save("外部歌单", picks) { true }
         assertEquals(2, result.added)
         assertEquals(listOf("晴天", "Yellow"), store.playlistSongs(result.playlistId).map { it.title })
-        assertEquals(result.playlistId to 0, imports.save("外部歌单", picks) {}.let { it.playlistId to it.added })
-        assertEquals(ErrorKind.NAME_TAKEN, assertFailsWith<NeriException> { imports.save("我喜欢的音乐", picks) {} }.kind)
+        assertEquals(result.playlistId to 0, imports.save("外部歌单", picks) { true }.let { it.playlistId to it.added })
+        assertEquals(ErrorKind.NAME_TAKEN, assertFailsWith<NeriException> { imports.save("我喜欢的音乐", picks) { true } }.kind)
         scope.cancel()
     }
 }

@@ -23,7 +23,7 @@ struct BackupPage: View {
             Section {
                 Button("导出歌单和听歌记录", systemImage: "square.and.arrow.up") { exportLibrary() }
                 Button("从备份恢复", systemImage: "square.and.arrow.down") { importing = .library }
-            } header: { Text("歌单和记录") } footer: { Text("和安卓端的歌单备份是同一种文件，两边可以互相导入。恢复时只会添加，不会删掉现在有的。") }
+            } header: { Text("歌单和记录") } footer: { Text("和安卓端的歌单备份是同一种文件，两边可以互相导入。恢复时只会添加，不会删掉现在有的。导入到这台设备的本地歌曲不在备份里，换手机时要另外拷贝。") }
             Section {
                 Button("导出设置", systemImage: "square.and.arrow.up") { showsPassword = true }
                 Button("导入设置", systemImage: "square.and.arrow.down") { importing = .settings }
@@ -111,19 +111,24 @@ struct BackupPage: View {
         work {
             let opened = try await Self.unseal(data, password: password)
             let settings = (try? JSONSerialization.jsonObject(with: opened.settings) as? [String: Any]) ?? [:]
+            let before = opened.logins == nil ? nil : try await app.core.logins.export()
             if let logins = opened.logins { try await app.core.logins.restore(text: logins) }
-            apply(.init(settings: settings))
+            apply(.init(settings: settings), logins: before)
         }
     }
 
-    private func apply(_ content: SettingsFile.Content) {
-        let before = app.settings.archive()
+    /// `logins` 是导入之前的登录信息，文件里没有账号时不用管
+    private func apply(_ content: SettingsFile.Content, logins: String? = nil) {
+        let before = app.settings.copy()
         app.settings.restore(content.settings)
         app.settingsRestored()
         app.show("设置已导入", action: .init(title: "撤销") {
-            app.settings.restore(before)
-            app.settingsRestored()
-            app.show("已换回原来的设置", symbol: "arrow.uturn.backward")
+            app.perform {
+                if let logins { try await app.core.logins.rewind(text: logins) }
+                app.settings.take(from: before)
+                app.settingsRestored()
+                app.show("已换回原来的设置", symbol: "arrow.uturn.backward")
+            }
         })
     }
 

@@ -431,10 +431,11 @@ internal class LibraryStore(private val context: LibraryContext) {
             } + hiddenRows(hidden.filterKeys { it !in existingPaths })
             val files = if (arrived.isEmpty() || rows.isEmpty()) arrived else keepIdentity(rows, arrived, existingPaths)
             val kept = files.mapTo(HashSet()) { it.song.key }
-            val shown = files.mapTo(HashSet()) { it.relativePath }
-            val stillHidden = hidden.filterKeys { it in existingPaths && it !in shown }
+            val arrivedAt = files.mapTo(HashSet()) { it.relativePath }
+            val stillHidden = hidden.filterKeys { it in existingPaths && it !in arrivedAt }
             if (stillHidden.size < hidden.size) setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, stillHidden))
-            val stale = rows.filter { it.path !in existingPaths && it.key !in kept }.map { it.key }
+            // 一首歌挪到了另一首的位置上，原来在那里的那首已经没有了
+            val stale = rows.filter { it.key !in kept && (it.path !in existingPaths || it.path in arrivedAt) }.map { it.key }
             // 路径不能重复，两个文件对调名字时要先把旧的都拿掉
             executeEach("DELETE FROM local_songs WHERE song_key = ?", stale + kept) { arrayOf(it) }
             executeEach("DELETE FROM playlist_items WHERE song_key = ?", stale) { arrayOf(it) }

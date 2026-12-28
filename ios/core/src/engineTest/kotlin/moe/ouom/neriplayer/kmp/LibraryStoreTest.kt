@@ -204,6 +204,25 @@ class LibraryStoreTest {
         assertEquals(2, store.localSongs().size)
     }
 
+    /** 用一个文件盖掉另一个：被盖掉的那首没有了，另一首还是原来那首。以前每次扫描都会失败 */
+    @Test
+    fun aFileMovedOverAnotherOneReplacesIt() = runTest {
+        val store = store()
+        fun file(path: String, size: Long, modified: Long) =
+            LocalFile(song("hash-$path", platform = Platform.LOCAL).copy(title = path, relativePath = path, durationMs = size * 1000), path, size, modified)
+        for (size in listOf(10L, 20L)) {
+            store.syncLocalFiles(listOf(file("a.mp3", 10, 1), file("b.mp3", size, 1)), setOf("a.mp3", "b.mp3"))
+            val (a, b) = listOf("a.mp3", "b.mp3").map { path -> store.localSongs().first { it.relativePath == path } }
+            val list = store.createPlaylist("队列$size")
+            store.addToPlaylist(list, listOf(a, b))
+            store.syncLocalFiles(listOf(file("b.mp3", 10, 2)), setOf("b.mp3"))
+            assertEquals(listOf(a.key), store.localSongs().map { it.key })
+            assertEquals("b.mp3", store.localPath(a.key))
+            assertEquals(listOf(a.key), store.playlistSongs(list).map { it.key })
+            store.syncLocalFiles(emptyList(), emptySet())
+        }
+    }
+
     @Test
     fun downloadsSurviveReopeningAndOrphansAreRemoved() = runTest {
         val path = temporaryDatabasePath()
