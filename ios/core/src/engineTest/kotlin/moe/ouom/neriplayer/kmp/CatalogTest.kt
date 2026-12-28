@@ -101,6 +101,20 @@ class CatalogTest {
         assertEquals(emptyList(), store.songs(list), "收藏时就没有歌的不能冒出以前的")
     }
 
+    /** 取消收藏的歌只留一阵子。整理很多张带歌词的收藏，不能一直占着内存 */
+    @Test
+    fun songsOfOldRemovalsAreLetGo() = runTest {
+        var time = 1_790_000_000_000L
+        val store = CollectionStore(LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher())) { time })
+        val lists = listOf("1", "2").map { CollectionRef(Platform.NETEASE, CollectionKind.PLAYLIST, it, "歌单", trackCount = 1) }
+        for (list in lists) store.setSaved(list, true, listOf(Song(platform = Platform.NETEASE, id = "7", title = "歌", artist = "歌手", album = "", durationMs = 1_000)))
+        store.setSaved(lists[0], false)
+        time += 11 * 60_000
+        store.setSaved(lists[1], false)
+        for (list in lists) store.setSaved(list, true)
+        assertEquals(listOf(0, 1), lists.map { store.songs(it).size })
+    }
+
     /** 存储满了没撤销成，腾出地方再点一次，歌还要回得来 */
     @Test
     fun songsSurviveAnUndoThatCouldNotBeStored() = runTest {

@@ -38,8 +38,10 @@ internal class SavedCollection(val ref: CollectionRef, val savedAt: Long)
 internal class CollectionStore(private val context: LibraryContext) {
     private val database get() = context.database
 
-    /** 取消收藏时拿掉的歌，在退出应用之前又收藏回来就还给它。撤销靠的也是这个。只有收藏已经取消时才算数 */
-    private val dropped = mutableMapOf<Pair<String, Long>, List<SyncSong>>()
+    /** 取消收藏时拿掉的歌，没过多久又收藏回来就还给它。撤销靠的也是这个。只有收藏已经取消时才算数 */
+    private val dropped = mutableMapOf<Pair<String, Long>, Dropped>()
+
+    private class Dropped(val time: Long, val songs: List<SyncSong>)
 
     /** 收藏里也可能有 iOS 不认得的类型，这些不列出来但仍参与同步 */
     suspend fun saved(): List<CollectionRef> = kept().map { it.ref }
@@ -92,8 +94,12 @@ internal class CollectionStore(private val context: LibraryContext) {
             if (!saved && (old == null || old.isDeleted)) return@edit
             val time = context.now()
             // 用过也不拿掉：这一次可能没写成，再试时还要用
-            val before = if (saved && (old == null || old.isDeleted)) dropped[spot] else null
-            if (!saved && old != null) dropped[spot] = old.songs
+            val before = if (saved && (old == null || old.isDeleted)) dropped[spot]?.songs else null
+            if (!saved && old != null) {
+                // 几十张带着歌词有十几兆，早就不会再撤销的不留着
+                dropped.entries.removeAll { time - it.value.time > DROPPED_TTL_MS }
+                dropped[spot] = Dropped(time, old.songs)
+            }
             put(
                 if (saved) (old ?: SyncFavoritePlaylist(id = place.id, source = place.source, addedTime = time)).copy(
                     name = ref.title, coverUrl = ref.coverUrl?.takeIf { it.startsWith("http") } ?: old?.coverUrl,
@@ -266,6 +272,7 @@ internal class CollectionStore(private val context: LibraryContext) {
     }
 
     private companion object {
+        const val DROPPED_TTL_MS = 10 * 60_000L
         const val LOCAL = "local"
         const val NETEASE = "netease"
         const val NETEASE_ALBUM = "neteaseAlbum"
