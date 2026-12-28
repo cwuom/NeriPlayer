@@ -3,8 +3,8 @@ import UniformTypeIdentifiers
 
 extension View {
     /// 从“文件”里挑一个文件，交给 `onPick` 的是系统拷进应用的一份，读完用 `PickedFile.discard` 删掉。
-    /// `fileImporter` 给的是原文件的使用权：重新签过名的应用常常拿不到，选了也读不出来；
-    /// 文件还在 iCloud 上时还得自己等它下完。让系统先拷好就都不用管了
+    /// `fileImporter` 给的是原文件的使用权。重新签过名、签名里的编号和包名对不上的应用拿不到它，
+    /// 系统也不通知应用，看上去就是点了文件没有反应。让系统先拷一份就不需要这个使用权
     func filePicker(isPresented: Binding<Bool>, types: [UTType], onPick: @escaping (URL) -> Void) -> some View {
         sheet(isPresented: isPresented) {
             FileCopyPicker(types: types) { url in

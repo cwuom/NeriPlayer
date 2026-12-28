@@ -93,7 +93,7 @@ struct ModPage: View {
         let scripts = app.mods.scripts
         Section {
             ForEach(scripts, id: \.id) { ModRow(mod: $0) }
-            Button("导入脚本", systemImage: "plus") { isAdding = true }
+            Button("导入脚本", systemImage: "plus") { isAdding = true }.disabled(app.mods.isBusy)
         } header: { Text("音源脚本") } footer: {
             if scripts.isEmpty { Text("导入洛雪音乐的自定义源脚本后，放不了的歌会交给它们播放。应用不附带任何脚本") }
         }
