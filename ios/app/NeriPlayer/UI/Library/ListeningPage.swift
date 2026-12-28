@@ -81,11 +81,11 @@ struct ListeningPage: View {
     private var switcher: some View {
         HStack {
             if period.unit != nil, period.unit != .all {
-                Button("上一个时段", systemImage: "chevron.left") { period = period.shifted(-1) }
+                Button { period = period.shifted(-1) } label: { Label("上一个时段", systemImage: "chevron.left").easyToTap(16) }
             }
             Text(period.title).font(.subheadline.weight(.medium)).monospacedDigit().contentTransition(.numericText()).frame(maxWidth: .infinity)
             if period.unit != nil, period.unit != .all {
-                Button("下一个时段", systemImage: "chevron.right") { period = period.shifted(1) }.disabled(!period.canGoForward)
+                Button { period = period.shifted(1) } label: { Label("下一个时段", systemImage: "chevron.right").easyToTap(16) }.disabled(!period.canGoForward)
             }
         }
         .labelStyle(.iconOnly)

@@ -353,7 +353,9 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     private var chips: some View {
-        HStack(spacing: 8) {
+        // 字很大时一行放不下几个，换行排
+        let row = typeSize.isAccessibilitySize ? AnyLayout(FlowLayout(isCentered: !isWide)) : AnyLayout(HStackLayout(spacing: 8))
+        return row {
             if !songs.isEmpty {
                 if more == nil { chip("clock", Text(listeningTime(listing.durationMs))) }
                 // 播客有几期没有音频，列不出来，总数照平台说的写
@@ -526,7 +528,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     private func titleRow(_ title: SongsTitle) -> some View {
-        SectionTitle(title.text) { if let all = title.all { Button("查看全部") { router.open(all) }.buttonStyle(.borderless) } }
+        SectionTitle(title.text) { if let all = title.all { Button { router.open(all) } label: { Text("查看全部").easyToTap() }.buttonStyle(.borderless) } }
             .listRowInsets(.init(top: 14, leading: 0, bottom: 6, trailing: 0))
             .listRowSeparator(.hidden)
             .selectionDisabled()
