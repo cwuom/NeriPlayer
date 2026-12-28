@@ -38,16 +38,18 @@ internal class NeteasePage<T>(val items: List<T>, val rows: Int, val hasMore: Bo
 internal class NeteaseLibrary(private val transport: NeteaseTransport) {
     suspend fun savedAlbums(userId: Long): List<CollectionRef> = all { savedAlbums(userId, it, 1000) }
 
-    /** 从头读到最后一页。平台一直说还有下一页时也会停下 */
+    /** 从头读到最后一页。平台一直说还有下一页，或者翻来翻去都是同一页时也会停下 */
     private suspend fun all(load: suspend (offset: Int) -> NeteasePage<CollectionRef>): List<CollectionRef> {
-        val items = ArrayList<CollectionRef>()
+        val items = LinkedHashMap<String, CollectionRef>()
         var offset = 0
         do {
             val page = load(offset)
-            items += page.items
+            val known = items.size
+            for (item in page.items) items.getOrPut(item.key) { item }
             offset += page.rows
-        } while (page.hasMore && page.rows > 0 && offset < MAX_LISTED)
-        return items.distinctBy { it.key }
+            val isRepeated = page.items.isNotEmpty() && items.size == known
+        } while (page.hasMore && page.rows > 0 && !isRepeated && offset < MAX_LISTED)
+        return items.values.toList()
     }
 
     /** 接口不说还有没有下一页，读到空的一页为止 */
@@ -68,10 +70,10 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         return NeteasePage(albums, rows.size, hasMore = rows.isNotEmpty())
     }
 
-    suspend fun followedArtists(): List<CollectionRef> = all { followedArtists(it, 100) }
+    suspend fun followedArtists(pinned: Any? = null): List<CollectionRef> = all { followedArtists(it, 100, pinned) }
 
-    suspend fun followedArtists(offset: Int, limit: Int): NeteasePage<CollectionRef> {
-        val root = transport.weapi("/artist/sublist") {
+    suspend fun followedArtists(offset: Int, limit: Int, pinned: Any? = null): NeteasePage<CollectionRef> {
+        val root = transport.weapi("/artist/sublist", pinned) {
             put("limit", limit)
             put("offset", offset)
             put("total", true)
@@ -110,15 +112,18 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
 
     /** [pinned] 之后换过账号时直接失败，免得把两个人上传的拼在一起 */
     suspend fun cloudDrive(ref: CollectionRef, pinned: Any? = null): CollectionDetail {
-        val songs = ArrayList<Song>()
+        val found = LinkedHashMap<String, Song>()
         // 认不出的文件会跳过，翻页要按服务器给的条数算
         var offset = 0
         while (offset < MAX_CLOUD_SONGS) {
             val page = cloudSongs(offset, pinned)
-            songs += page.items
+            val known = found.size
+            // 边读边上传时，后一页会和前一页重上几首
+            for (song in page.items) found.getOrPut(song.key) { song }
             offset += page.rows
-            if (page.rows == 0 || !page.hasMore) break
+            if (page.rows == 0 || !page.hasMore || page.items.isNotEmpty() && found.size == known) break
         }
+        val songs = found.values.toList()
         return CollectionDetail(ref.copy(trackCount = songs.size, coverUrl = songs.firstNotNullOfOrNull { it.coverUrl }), songs = songs)
     }
 
@@ -129,7 +134,7 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         }.requireNeteaseOk("cloud drive")
         val rows = root.list("data")
         // 有时不说还有没有下一页，只给总数
-        val hasMore = if (root["hasMore"] != null) root.bool("hasMore") else offset + rows.size < (root.int("count") ?: 0)
+        val hasMore = if (root.string("hasMore") != null) root.bool("hasMore") else offset + rows.size < (root.int("count") ?: 0)
         return NeteasePage(rows.mapNotNull { it.toCloudSong() }, rows.size, hasMore)
     }
 
@@ -143,7 +148,7 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
                 id = id,
                 artist = song.artist.ifBlank { string("artist").orEmpty() },
                 album = song.album.ifBlank { string("album").orEmpty() },
-                durationMs = song.durationMs.takeIf { it > 0 } ?: this["simpleSong"].long("dt") ?: long("duration") ?: 0L
+                durationMs = song.durationMs.takeIf { it > 0 } ?: this["simpleSong"].long("dt")?.takeIf { it > 0 } ?: long("duration")?.takeIf { it > 0 } ?: 0L
             )
         }
     }

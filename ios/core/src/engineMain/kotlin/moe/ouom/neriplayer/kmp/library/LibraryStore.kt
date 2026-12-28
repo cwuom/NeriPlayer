@@ -84,6 +84,9 @@ internal class LibraryStore(private val context: LibraryContext) {
     private val database get() = context.database
     private fun now() = context.now()
 
+    /** 收藏、听过或者下载过的 */
+    suspend fun isKnown(key: String): Boolean = database.use { queryOne("SELECT 1 FROM songs WHERE song_key = ?", key) { true } ?: false }
+
     // region 歌单
 
     /** 我喜欢的音乐在最前，本地文件在最后，中间是自己建的 */

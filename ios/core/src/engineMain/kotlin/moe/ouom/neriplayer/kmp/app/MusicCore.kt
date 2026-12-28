@@ -942,7 +942,7 @@ class MusicCore internal constructor(
         val state = accounts.value
         withContext(Dispatchers.Default) {
             when {
-                platform == Platform.NETEASE && state.netease != null -> neteaseLibrary.followedArtists()
+                platform == Platform.NETEASE && state.netease != null -> neteaseLibrary.followedArtists(neteaseLogin.value?.session)
                 platform == Platform.YOUTUBE && state.youtube != null -> youtubeCatalog.followed()
                 else -> emptyList()
             }

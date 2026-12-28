@@ -53,7 +53,7 @@ class PlaybackExtrasTest {
         assertNull(matcher.find(song("2", durationMs = 100_000).copy(title = "完全没有关系", artist = "别人")))
     }
 
-    /** 整个视频的标题里列着好几首歌，每一 P 的时长又差不多，要按这一 P 自己的名字挑 */
+    /** 整个视频的标题里列着好几首歌，别的那一 P 时长还更接近，要按这一 P 自己的名字挑 */
     @Test
     fun theRightPartOfACollectionIsChosen() = runTest {
         val wanted = song("1", durationMs = 240_000).copy(title = "晴天", artist = "周杰伦")
@@ -62,7 +62,7 @@ class PlaybackExtrasTest {
                 "search/type" in request.url -> """{"code":0,"data":{"result":[
                     {"type":"video","bvid":"BV1bbbbbbbbb","title":"周杰伦 晴天 七里香","author":"音乐","duration":"8:01"}]}}"""
                 "wbi/view" in request.url -> """{"code":0,"data":{"title":"周杰伦 晴天 七里香","owner":{"name":"音乐"},"pages":[
-                    {"cid":5,"part":"七里香","duration":241},{"cid":6,"part":"晴天","duration":239}]}}"""
+                    {"cid":5,"part":"七里香","duration":240},{"cid":6,"part":"晴天","duration":252}]}}"""
                 "nav" in request.url -> NAV
                 else -> """{"code":0,"data":{"b_3":"x","b_4":"y"}}"""
             }

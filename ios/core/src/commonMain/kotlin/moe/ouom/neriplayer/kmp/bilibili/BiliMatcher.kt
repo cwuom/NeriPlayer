@@ -47,9 +47,9 @@ internal class BiliMatcher(private val bili: BiliApi) {
     private suspend fun bestPart(song: Song, candidate: Song): Song? {
         val base = score(song, candidate.title, candidate.artist, candidate.durationMs)
         val video = quietly { bili.video(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, candidate.id, candidate.title)) } ?: return null
-        // 整个视频的标题对每一 P 都一样，分数相同时看这一 P 自己叫什么，不然总是选中第一个
+        // 整个视频的标题对每一 P 都一样，合集标题里又常常写着好几首歌，所以自己就叫这个名字的那一 P 排在前面，时长差一点也选它
         return video.songs.map { it to base + score(song, "${it.title} ${video.ref.title}", it.artist, it.durationMs) }
-            .maxWithOrNull(compareBy({ it.second }, { score(song, it.first.title, it.first.artist, it.first.durationMs) }))
+            .maxWithOrNull(compareBy({ (it, score) -> if (contains(normalize(it.title), song.title)) score + NAMED_PART else score }, { (it, _) -> score(song, it.title, it.artist, it.durationMs) }))
             ?.takeIf { it.second >= MIN_SCORE }?.first
     }
 
@@ -68,6 +68,8 @@ internal class BiliMatcher(private val bili: BiliApi) {
     companion object {
         private const val MAX_CANDIDATES = 6
         private const val MIN_SCORE = 70
+        /** 抵得过时长差 45 秒以内的扣分，再多就不像是同一首了 */
+        private const val NAMED_PART = 20
         private const val MAX_REMEMBERED = 200
         private val symbols = Regex("[^\\p{L}\\p{N}]+")
 

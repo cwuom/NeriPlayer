@@ -86,7 +86,10 @@ internal class YouTubeApi(private val http: HttpTransport) {
     var preferences: YouTubePreferences? = null
 
     suspend fun search(keyword: String, cursor: String?): SearchPage {
-        val songs = searchMusic(keyword, SONG_FILTER, cursor)
+        var songs = searchMusic(keyword, SONG_FILTER, cursor)
+        // 前几页可能整页都认不出或者被过滤了，后面还有
+        var empty = 0
+        while (cursor == null && songs.songs.isEmpty() && songs.cursor != null && empty++ < MAX_EMPTY_PAGES) songs = searchMusic(keyword, SONG_FILTER, songs.cursor)
         if (songs.songs.isNotEmpty() || cursor != null) return songs
         // 部分地区不登录就没有歌曲分类，但综合结果里仍有单曲，再补上视频
         val mixed = searchMixed(keyword)
@@ -99,7 +102,10 @@ internal class YouTubeApi(private val http: HttpTransport) {
             .flatMap { section -> listOf("itemSectionRenderer", "musicShelfRenderer", "musicCardShelfRenderer").flatMap { section[it].list("contents") } }
             .map { it["musicResponsiveListItemRenderer"] }
             // 点标题就能播的才是歌，播客和主播页点进去是详情
-            .filter { it.titleRun().path("navigationEndpoint", "watchEndpoint") != null }
+            .filter { row ->
+                val title = row.titleRun()
+                title.path("navigationEndpoint", "watchEndpoint") != null || title["navigationEndpoint"] == null && row["playlistItemData"].string("videoId") != null
+            }
             .mapNotNull { it.toSong() }
 
     private suspend fun request(keyword: String, filter: String?, cursor: String?): JsonObject = parse(
@@ -136,10 +142,12 @@ internal class YouTubeApi(private val http: HttpTransport) {
         val rows = shelf.list("contents").ifEmpty { root.appendedRows() }
         val next = shelf.list("continuations").firstOrNull().path("nextContinuationData").string("continuation")
             ?: rows.lastOrNull().path("continuationItemRenderer", "continuationEndpoint", "continuationCommand").string("token")
+        // 回来的还是这一页的标记时，再要也是同一页
+        val following = next.takeIf { it != cursor }
         return SearchPage(
             songs = rows.mapNotNull { it["musicResponsiveListItemRenderer"].toSong() },
-            hasMore = next != null,
-            cursor = next
+            hasMore = following != null,
+            cursor = following
         )
     }
 
@@ -149,7 +157,11 @@ internal class YouTubeApi(private val http: HttpTransport) {
         val videoId = this["playlistItemData"].string("videoId")
             ?: titleRun.path("navigationEndpoint", "watchEndpoint").string("videoId")
             ?: return null
-        val details = columns.getOrNull(1).orEmpty()
+        // 不分段的写法里，歌手、播放量和时长都挤在一起
+        val details = columns.getOrNull(1).orEmpty().let { runs ->
+            val whole = runs.singleOrNull()?.takeIf { it["navigationEndpoint"] == null }.string("text")?.takeIf { " • " in it } ?: return@let runs
+            whole.split(" • ").map { JsonObject(mapOf("text" to JsonPrimitive(it))) }
+        }
         val pages = details.mapNotNull { run ->
             val endpoint = run.path("navigationEndpoint", "browseEndpoint")
             val type = endpoint.path("browseEndpointContextSupportedConfigs", "browseEndpointContextMusicConfig")
@@ -158,7 +170,7 @@ internal class YouTubeApi(private val http: HttpTransport) {
         }
         val artist = pages.filter { it.first == "MUSIC_PAGE_TYPE_ARTIST" || it.first == "MUSIC_PAGE_TYPE_USER_CHANNEL" }
             .joinToString(" / ") { it.second }
-            .ifEmpty { details.mapNotNull { it.string("text")?.trim() }.filter { it != "•" && !CLOCK.matches(it) }.let { it.getOrNull(1) ?: it.firstOrNull() }.orEmpty() }
+            .ifEmpty { details.mapNotNull { it.string("text")?.trim() }.filter { it != "•" && !CLOCK.matches(it) && !VIEWS.containsMatchIn(it) }.let { it.getOrNull(1) ?: it.firstOrNull() }.orEmpty() }
         val duration = details.mapNotNull { it.string("text") }.lastOrNull { CLOCK.matches(it) }
         return Song(
             platform = Platform.YOUTUBE,
@@ -353,6 +365,8 @@ internal class YouTubeApi(private val http: HttpTransport) {
         private const val SONG_FILTER = "EgWKAQIIAWoKEAkQBRAKEAMQBA=="
         private const val VIDEO_FILTER = "EgWKAQIQAWoKEAkQChAFEAMQBA=="
         private val CLOCK = Regex("""\d{1,2}(:\d{2}){1,2}""")
+        private val VIEWS = Regex("""^\d[\d.,]*\s?[KMB万萬亿億]?\s?(views|plays|次观看|次觀看|次播放|回視聴|回再生)""", RegexOption.IGNORE_CASE)
+        private const val MAX_EMPTY_PAGES = 3
         private val THUMBNAIL_SIZE = Regex("""=w\d+-h\d+.*$""")
         private val PLAYER_CLIENTS = listOf(
             PlayerClient(

@@ -174,7 +174,10 @@ class PlatformParsingTest {
     @Test
     fun aBlockedProfileIsNotASignedOutOne() = runTest {
         suspend fun profile(answer: String) = BiliApi(FakeHttp { if ("/nav" in it.url) answer else """{"code":0,"data":{"b_3":"x","b_4":"y"}}""" }).profile()
-        assertEquals(ErrorKind.RATE_LIMITED, assertFailsWith<NeriException> { profile("""{"code":-352,"message":"风控校验失败"}""") }.kind)
+        for (blocked in listOf("""{"code":-352,"message":"风控校验失败"}""", """{"code":0,"data":{"v_voucher":"voucher_1"}}""")) {
+            assertEquals(ErrorKind.RATE_LIMITED, assertFailsWith<NeriException> { profile(blocked) }.kind)
+        }
+        assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { profile("""{"code":0,"data":{}}""") }.kind)
         assertNull(profile("""{"code":-101,"data":{"isLogin":false}}"""))
         assertEquals("小音", profile("""{"code":0,"data":{"isLogin":true,"mid":7,"uname":"小音"}}""")?.name)
     }
@@ -201,6 +204,36 @@ class PlatformParsingTest {
         val second = api.search("歌", first.cursor)
         assertEquals(listOf("第三首" to "某人"), second.songs.map { it.title to it.artist })
         assertNull(second.cursor)
+    }
+
+    /** 不分段的写法里歌手和时长挤在一起；第一页整页都没有歌时，后面还可能有 */
+    @Test
+    fun aYouTubeSearchLooksPastEmptyPages() = runTest {
+        fun more(token: String) = """{"continuationItemRenderer":{"continuationEndpoint":{"continuationCommand":{"token":"$token"}}}}"""
+        fun row(id: String, details: String) = """{"musicResponsiveListItemRenderer":{"playlistItemData":{"videoId":"$id"},"flexColumns":[
+            {"musicResponsiveListItemFlexColumnRenderer":{"text":{"simpleText":"歌$id"}}},{"musicResponsiveListItemFlexColumnRenderer":{"text":{"simpleText":"$details"}}}]}}"""
+        val rows = listOf(row("a", "Solo Artist • 3:20"), row("b", "Solo Artist • 12M views"), row("c", "歌曲 • 某人 • 4:05"), more("next")).joinToString(",")
+        val http = FakeHttp { request ->
+            if ("\"query\"" in request.body?.decodeToString().orEmpty()) """{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[
+                {"musicShelfRenderer":{"contents":[${more("next")}]}}]}}}}]}}}"""
+            else """{"onResponseReceivedCommands":[{"appendContinuationItemsAction":{"continuationItems":[$rows]}}]}"""
+        }
+        val page = YouTubeApi(http).search("歌", null)
+        assertEquals(listOf("Solo Artist" to 200_000L, "Solo Artist" to 0L, "某人" to 245_000L), page.songs.map { it.artist to it.durationMs })
+        assertNull(page.cursor, "平台又给了同一页的标记")
+        assertEquals(2, http.requests.size)
+    }
+
+    /** 没有歌曲分类的地区用综合结果，标题不分段的那些也要 */
+    @Test
+    fun mixedResultsWithPlainTitlesArePlayable() = runTest {
+        fun row(title: String, id: String?) = """{"musicResponsiveListItemRenderer":{${id?.let { """"playlistItemData":{"videoId":"$it"},""" }.orEmpty()}"flexColumns":[{"musicResponsiveListItemFlexColumnRenderer":{"text":$title}}]}}"""
+        val podcast = """{"runs":[{"text":"播客","navigationEndpoint":{"browseEndpoint":{"browseId":"MPSP1"}}}]}"""
+        val http = FakeHttp { request ->
+            if ("\"params\"" in request.body?.decodeToString().orEmpty()) "{}" else """{"contents":{"tabbedSearchResultsRenderer":{"tabs":[{"tabRenderer":{"content":{"sectionListRenderer":{"contents":[
+                {"itemSectionRenderer":{"contents":[${row("""{"simpleText":"单曲"}""", "a")},${row(podcast, "b")},${row("""{"simpleText":"主播"}""", null)}]}}]}}}}]}}}"""
+        }
+        assertEquals(listOf("单曲"), YouTubeApi(http).search("歌", null).songs.map { it.title })
     }
 
     @Test
@@ -257,12 +290,40 @@ class PlatformParsingTest {
         assertEquals(300 to 3, NeteaseLibrary(NeteaseTransport(http)).followedArtists().size to page)
     }
 
+    @Test
+    fun theSamePageAgainEndsTheList() = runTest {
+        val http = FakeHttp { """{"code":200,"hasMore":true,"data":[{"id":1,"name":"歌手"}]}""" }
+        assertEquals(1 to 2, NeteaseLibrary(NeteaseTransport(http)).followedArtists().size to http.requests.size)
+    }
+
+    /** 读第二页之前又传了一首，第一页的最后一首会挪到第二页；不说有没有下一页时按总数算 */
+    @Test
+    fun overlappingCloudPagesDoNotRepeatSongs() = runTest {
+        var page = 0
+        val http = FakeHttp {
+            val rows = if (++page == 1) 1..200 else 200..250
+            """{"code":200,"count":251,"hasMore":null,"data":[${rows.joinToString(",") { """{"songId":$it,"songName":"歌$it","duration":61000,"simpleSong":{"id":$it,"name":null,"dt":0}}""" }}]}"""
+        }
+        val drive = NeteaseLibrary(NeteaseTransport(http)).cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "0", "云盘"))
+        assertEquals((1..250).map { "netease:$it" }, drive.songs.map { it.key })
+        assertEquals(setOf(61_000L), drive.songs.map { it.durationMs }.toSet())
+    }
+
     /** 没有业务码就不知道做没做成 */
     @Test
     fun aWriteWithoutAnAnswerIsNotTakenForDone() = runTest {
         val transport = NeteaseTransport(FakeHttp { """{"message":"系统繁忙"}""" })
         transport.setCookies(mapOf("MUSIC_U" to "a", "__csrf" to "x"))
         assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { NeteaseApi(transport).setLiked("1", true) }.kind)
+    }
+
+    /** 在别的设备上已经点亮了，不算失败；取消时的 502 才是没取消成 */
+    @Test
+    fun aSongThatIsAlreadyLikedCountsAsLiked() = runTest {
+        val transport = NeteaseTransport(FakeHttp { """{"code":502}""" })
+        transport.setCookies(mapOf("MUSIC_U" to "a", "__csrf" to "x"))
+        NeteaseApi(transport).setLiked("1", true)
+        assertFailsWith<NeriException> { NeteaseApi(transport).setLiked("1", false) }
     }
 
     @Test
