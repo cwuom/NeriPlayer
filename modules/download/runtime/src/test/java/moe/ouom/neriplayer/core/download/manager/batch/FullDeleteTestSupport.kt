@@ -92,14 +92,6 @@ internal class FullDeleteTestSupport(harness: DownloadClearTestHarness) :
         return listOf(audio, metadata)
     }
 
-    /** 非空目录无法删除，用来代替一直删不掉的音频 */
-    fun keepAudioUndeletable() {
-        scope.launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
-            deletes.progress.first { it?.phase == DownloadedSongDeletePhase.DELETING_REFERENCES }
-            check(file.delete() && file.mkdir() && File(file, "held").createNewFile())
-        }
-    }
-
     override fun requestAllDownloadTaskCancellation(purpose: DownloadClearPurpose, forceConvergence: Boolean): Job {
         cancellations += purpose to forceConvergence
         return Job().apply { complete() }

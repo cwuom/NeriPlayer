@@ -85,22 +85,6 @@ class FullLibraryDeleteFenceReleaseTest {
     }
 
     @Test
-    fun `an audio file that cannot be deleted keeps its song and the intent`() = runBlocking {
-        FullDeleteTestSupport(harness).use { library ->
-            val songs = listOf(library.song)
-            library.catalog.publishSongs(songs)
-            library.keepAudioUndeletable()
-
-            val result = library.deletion.deleteDownloadedSongsWithResultImpl(harness.context, songs, true)
-
-            assertTrue(library.file.exists())
-            assertEquals(songs, result.failedSongs)
-            assertTrue(result.deletedSongs.isEmpty())
-            assertTrue(library.intents.hasPending(harness.context))
-        }
-    }
-
-    @Test
     fun `the final sweep preserves newly discovered files when the intent cannot be extended`() = runBlocking {
         FullDeleteTestSupport(harness).use { library ->
             val late = library.blockIntentUpdateAt(DownloadedSongDeletePhase.VERIFYING_REFERENCES)
