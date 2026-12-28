@@ -32,6 +32,8 @@ internal fun RemoteViews.setAppIconArtwork(context: Context, @IdRes viewId: Int)
     when {
         custom != null -> setImageViewBitmap(viewId, custom)
         selection.preset.launcherIconRes != 0 -> setImageViewResource(viewId, selection.preset.launcherIconRes)
+        // 1024dp 的矢量图由桌面进程解析，基础布局不给它这个负担
+        PlaybackWidgetHostCompat.usesBasicViews -> setImageViewResource(viewId, R.drawable.widget_default_artwork)
         else -> setImageViewResource(viewId, R.drawable.ic_neriplayer_round)
     }
 }
