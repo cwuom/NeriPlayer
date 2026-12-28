@@ -227,6 +227,7 @@ struct CoverPager: View {
             }
         }
         .frame(width: size, height: size)
+        .modifier(CoverWindow(isOn: size < 140))
         .contentShape(.rect)
         .modifier(CoverTaps(waits: waits) { act(TouchKind.tap, open) } double: { act(TouchKind.doubleTap, open) })
         .onLongPressGesture(minimumDuration: 0.45) { act(TouchKind.longPress, zoom) }
@@ -277,6 +278,16 @@ struct CoverPager: View {
             guard !Task.isCancelled, let cover = near[distance]?.coverUrl else { continue }
             _ = await ImagePipeline.shared.image(cover, pixels: 1080)
         }
+    }
+}
+
+/// 手机横过来时封面只有一百来点，歌名就在右边。滑动时两边的封面只在这一格里进出，不钻到歌名后面去
+private struct CoverWindow: ViewModifier {
+    let isOn: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isOn { content.clipShape(.rect(cornerRadius: 14, style: .continuous)) } else { content }
     }
 }
 
