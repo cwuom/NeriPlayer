@@ -51,13 +51,13 @@ The check fails only when a dimension falls more than 0.5 points below its own f
 
 ## Where it stands and what comes next
 
-Scores when the six dimensions were introduced on 27 December 2026:
+Scores when the six dimensions were introduced on 28 December 2026:
 
 | Total | size | complexity | coupling | duplication | testability | safety |
 | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 83.10 | 92.59 | 89.18 | 94.90 | 77.74 | 48.48 | 79.78 |
+| 83.33 | 92.53 | 89.30 | 95.00 | 79.01 | 48.57 | 80.33 |
 
-The same code scored 94.56 before. The old score only looked at god objects, reaching into internals, file and function length and test reflection. The first two were almost done, so improving the code hardly moved it. The new one shows what is really left:
+The same code scored 94.52 before. The old score only looked at god objects, reaching into internals, file and function length and test reflection. The first two were almost done, so improving the code hardly moved it. The new one shows what is really left:
 
 - **Testability** is lowest. Only 19% of the logic outside Composables is under the CRAP gate, and 1% in `:download:runtime`. Once a file has its tests, add it to the `crap-scope` of its module.
 - **Complexity** sits in a few functions: 426 exceed 15 and hold 11% of the function code lines, led by `fetchPlayerAudioViaPlayerApi` (167) and `NowPlayingScreen` (161).
