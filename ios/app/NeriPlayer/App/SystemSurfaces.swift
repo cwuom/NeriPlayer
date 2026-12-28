@@ -9,6 +9,10 @@ import WidgetKit
 final class SystemSurfaces {
     private unowned let app: AppModel
     private var writing: Task<Void, Never>?
+    /// 写文件和通知系统都要等别的进程，换歌时界面正在动，不能占着主线程。排着队写，旧的不会盖掉新的
+    private let files = DispatchQueue(label: "moe.ouom.neriplayer.widgets", qos: .userInitiated)
+    /// 控制中心的按钮照着画的那一份是不是在放。没写进去的不算，只在上面那个队列里用
+    nonisolated(unsafe) private var savedPlaying: Bool?
     private var shown: NowPlayingSnapshot?
     /// 上次没写进去，小组件看到的还是旧的，下次不管变没变都要再写
     private var isUnsaved = false
@@ -63,10 +67,11 @@ final class SystemSurfaces {
     }
 
     /// 小组件的按钮按下以后，系统会立刻重画，要赶在那之前写好
-    func flush() {
+    func flush() async {
         writing?.cancel()
         writing = nil
         write()
+        await withCheckedContinuation { done in files.async { done.resume() } }
     }
 
     private func artworkChanged() {
@@ -88,13 +93,18 @@ final class SystemSurfaces {
         // 位置每一刻都在变，只看推算出来的对不对得上
         guard hasNewCover || isUnsaved || next?.lasting != shown?.lasting || drifted(next) else { return }
         hasNewCover = false
-        let toggled = isUnsaved || next?.isPlaying != shown?.isPlaying
         shown = next
-        isUnsaved = SharedFiles.isUsable && !NowPlayingSnapshot.save(next)
-        // 没写进去的话重画出来还是旧的
-        guard !isUnsaved else { return }
-        WidgetCenter.shared.reloadAllTimelines()
-        if toggled { ControlCenter.shared.reloadControls(ofKind: NowPlayingSnapshot.controlKind) }
+        isUnsaved = false
+        files.async {
+            // 没写进去的话重画出来还是旧的
+            guard !SharedFiles.isUsable || NowPlayingSnapshot.save(next) else {
+                return DispatchQueue.main.async { self.isUnsaved = true }
+            }
+            WidgetCenter.shared.reloadAllTimelines()
+            guard self.savedPlaying != next?.isPlaying else { return }
+            self.savedPlaying = next?.isPlaying
+            ControlCenter.shared.reloadControls(ofKind: NowPlayingSnapshot.controlKind)
+        }
     }
 
     private func snapshot() -> NowPlayingSnapshot? {

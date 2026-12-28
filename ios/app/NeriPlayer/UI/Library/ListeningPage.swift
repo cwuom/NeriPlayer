@@ -47,6 +47,7 @@ struct ListeningPage: View {
             }
             .padding(.vertical, 12)
         }
+        .buildsRowMenusAtRest()
         .navigationTitle("听歌统计")
         .toolbar {
             Menu("更多", systemImage: "ellipsis") {
@@ -68,7 +69,7 @@ struct ListeningPage: View {
             Button("清空", role: .destructive) { app.perform { try await app.core.clearListening() } }
             Button("取消", role: .cancel) {}
         } message: { Text("时长、次数和排行都会清零，不能恢复。连接了同步的其他设备也会一起清掉。") }
-        .task(id: Query(period: period, order: order, revision: app.libraryRevision)) { await load() }
+        .task(id: Query(period: period, order: order, revision: app.activityRevision)) { await load() }
     }
 
     private struct Query: Equatable {

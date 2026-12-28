@@ -6,7 +6,16 @@ import UIKit
 @Observable
 final class PlayerModel {
     private(set) var song: Song?
-    private(set) var queue: [Song] = []
+    private(set) var queue: [Song] = [] { didSet { knownRows = nil } }
+    /// 队列页用的行。标识先取好，免得每画一次都向曲库那边把上千首问一遍
+    var queueRows: [QueueRow] {
+        let songs = queue
+        if let knownRows { return knownRows }
+        let rows = songs.enumerated().map { QueueRow(id: $1.key, index: $0, song: $1) }
+        knownRows = rows
+        return rows
+    }
+    @ObservationIgnored private var knownRows: [QueueRow]?
     private(set) var queueIndex = -1
     /// 队列是从哪张本地歌单放起来的，0 表示不是
     private(set) var queuePlaylist: Int64 = 0
@@ -158,9 +167,9 @@ final class PlayerModel {
         }
         // 队列对象没换就不用重新桥接整张列表
         if lastQueue !== state.queue {
+            // 多数时候只是换到下一首，歌还是那些
+            if lastQueue?.hasSameSongs(other: state.queue) != true { queue = state.queue.songs.map { $0 } }
             lastQueue = state.queue
-            let songs = state.queue.songs
-            if songs != queue { queue = songs }
             set(\.queueIndex, Int(state.queue.index))
             set(\.queuePlaylist, state.queue.playlistId)
             set(\.queueSource, state.queue.source)
@@ -232,4 +241,10 @@ final class PlayerModel {
 extension [Song] {
     /// 模组说一首都放不了时的原因，只要有一首能放就是空
     var refusal: String? { allSatisfy { $0.blockedReason != nil } ? first?.blockedReason : nil }
+}
+
+struct QueueRow: Identifiable {
+    let id: String
+    let index: Int
+    let song: Song
 }

@@ -119,7 +119,7 @@ struct ShelfSection: View {
         case .charts: Rail(shelf.collections, id: \.key, spacing: 12) { ChartCard(chart: $0, zoom: zoom) }
         case .artists: CardRail(collections: shelf.collections, size: 88, spacing: 16, zoom: zoom)
         case .featured: FeaturedPages(collections: shelf.collections, zoom: zoom)
-        case .playlists: Rail(shelf.collections, id: \.key, spacing: 12) { FeaturedCard(collection: $0, zoom: zoom).frame(width: 150) }
+        case .playlists: Rail(shelf.collections, id: \.key, spacing: 12) { FeaturedCard(collection: $0, zoom: zoom).frame(width: 150) } sample: { _ in FeaturedRoom().frame(width: 150) }
         case .cards: CardRail(collections: shelf.collections, size: 148, spacing: 14, zoom: zoom)
         }
     }
@@ -133,10 +133,7 @@ struct CardRail: View {
     let zoom: Namespace.ID
 
     var body: some View {
-        ZStack(alignment: .top) {
-            CardRoom(size: size)
-            Rail(collections, id: \.key, spacing: spacing, words: \.words) { CollectionCard(collection: $0, size: size, zoom: zoom) }
-        }
+        Rail(collections, id: \.key, spacing: spacing) { CollectionCard(collection: $0, size: size, zoom: zoom) } sample: { _ in CardRoom(size: size) }
     }
 }
 
@@ -170,7 +167,7 @@ struct FeaturedPages: View {
                 ForEach(collections[(column * rows)..<min(collections.count, (column + 1) * rows)], id: \.key) { FeaturedCard(collection: $0, zoom: zoom) }
             }
             .frame(maxHeight: .infinity, alignment: .top)
-        }
+        } sample: { VStack(spacing: 12) { ForEach(0..<rows, id: \.self) { _ in FeaturedRoom() } } }
     }
 }
 

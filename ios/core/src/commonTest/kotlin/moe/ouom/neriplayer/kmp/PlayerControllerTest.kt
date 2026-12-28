@@ -9,6 +9,8 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -71,14 +73,29 @@ class PlayerControllerTest {
         val played = mutableListOf<String>()
         val heard = mutableListOf<Pair<String, Long>>()
         val values = mutableMapOf<String, String>()
+        val writes = mutableListOf<String>()
+        var refusesTogether = false
+        var unreadable: String? = null
+        var savingMs = 0L
         override suspend fun recordPlay(song: Song) { played += song.id }
         val sessions = mutableListOf<ListeningSession>()
         override suspend fun recordListening(song: Song, heardMs: Long, session: ListeningSession) {
             heard += song.id to heardMs
             sessions += session
         }
-        override suspend fun save(name: String, value: String?) { if (value == null) values.remove(name) else values[name] = value }
-        override suspend fun load(name: String): String? = values[name]
+        override suspend fun save(name: String, value: String?) {
+            writes += name
+            if (value == null) values.remove(name) else values[name] = value
+        }
+        override suspend fun saveTogether(values: Map<String, String?>) {
+            check(!refusesTogether) { "磁盘满了" }
+            delay(savingMs)
+            values.forEach { (name, value) -> save(name, value) }
+        }
+        override suspend fun load(name: String): String? {
+            check(name != unreadable) { "读不出来" }
+            return values[name]
+        }
         val positions = mutableMapOf<String, Long>()
         override suspend fun rememberPosition(song: Song, positionMs: Long) { positions[song.id] = positionMs }
         override suspend fun rememberedPosition(song: Song): Long = positions[song.id] ?: 0L
@@ -960,6 +977,249 @@ class PlayerControllerTest {
         runCurrent()
         assertEquals(30_000, second.engine.loaded.single().second)
         second.player.close()
+    }
+
+    @Test
+    fun movingToAnotherSongDoesNotWriteTheWholeQueueAgain() = runTest {
+        val first = Rig(this)
+        playing(first, count = 5, index = 1)
+        advanceTimeBy(1_000)
+        val queue = first.journal.values.getValue("playback_queue")
+        first.journal.writes.clear()
+        first.player.next()
+        advanceTimeBy(1_000)
+        assertFalse("playback_queue" in first.journal.writes, "歌没有变，只记放到哪一首")
+        assertEquals(queue, first.journal.values["playback_queue"])
+        first.player.close()
+
+        val second = Rig(this, first.journal)
+        second.player.restoreSession()
+        assertEquals("3", second.state.song?.id)
+        assertEquals(listOf("1", "2", "3", "4", "5"), second.state.queue.songs.map { it.id })
+        second.journal.writes.clear()
+        second.player.next()
+        advanceTimeBy(1_000)
+        assertFalse("playback_queue" in second.journal.writes, "重新打开以后也一样")
+        second.player.removeItem("netease:1")
+        advanceTimeBy(1_000)
+        assertTrue("playback_queue" in second.journal.writes)
+        second.player.close()
+
+        val third = Rig(this, second.journal)
+        third.player.restoreSession()
+        assertEquals("4", third.state.song?.id)
+        assertEquals(listOf("2", "3", "4", "5"), third.state.queue.songs.map { it.id })
+        third.player.close()
+    }
+
+    @Test
+    fun changingHowTheQueuePlaysIsSaved() = runTest {
+        val first = Rig(this)
+        playing(first, count = 3, index = 1)
+        advanceTimeBy(1_000)
+        first.player.setRepeat(RepeatMode.ONE)
+        advanceTimeBy(1_000)
+        first.player.close()
+
+        val second = Rig(this, first.journal)
+        second.player.restoreSession()
+        assertEquals(RepeatMode.ONE, second.state.queue.repeat)
+        second.player.close()
+    }
+
+    /** 重新打开以后停在哪一首的哪里 */
+    private suspend fun TestScope.reopened(journal: FakeJournal): Pair<String?, Long> {
+        val rig = Rig(this, journal)
+        rig.player.restoreSession()
+        return (rig.state.song?.id to rig.player.positionMs()).also { rig.player.close() }
+    }
+
+    @Test
+    fun aSpotThatDoesNotMatchTheSavedQueueStartsOver() = runTest {
+        val first = Rig(this)
+        playing(first, count = 3, index = 1)
+        advanceTimeBy(1_000)
+        first.player.close()
+        // 存着的队列旧一些，那首歌挪了位置
+        assertEquals("3" to 20_000L, reopened(first.journal.also { it.values["playback_spot"] = "0 20000 netease:3" }))
+        // 找不到的歌，进度也不能算到别的歌头上
+        assertEquals("2" to 0L, reopened(first.journal.also { it.values["playback_spot"] = "2 20000 netease:9" }))
+        for (spot in listOf("x", "", "1 netease:3")) {
+            first.journal.values["playback_spot"] = spot
+            assertEquals("2", reopened(first.journal).first, spot)
+        }
+    }
+
+    @Test
+    fun aSessionSavedByAnOlderVersionIsRestored() = runTest {
+        val first = Rig(this)
+        playing(first, count = 3, index = 1)
+        advanceTimeBy(1_000)
+        first.player.close()
+        first.journal.values.remove("playback_spot")
+        first.journal.values["playback_position"] = "42000"
+        assertEquals("2" to 42_000L, reopened(first.journal))
+
+        val second = Rig(this, first.journal)
+        second.player.restoreSession()
+        second.player.persistNow()
+        second.player.close()
+        assertFalse("playback_position" in first.journal.values, "不留着，免得以后套到别的歌上")
+        assertEquals("2" to 42_000L, reopened(first.journal))
+    }
+
+    @Test
+    fun goingBackToAnOlderVersionInBetweenKeepsWhatItSaved() = runTest {
+        val first = Rig(this)
+        playing(first, count = 3, index = 1)
+        first.player.onProgress(first.engine.last.token, 30_000, 200_000)
+        first.player.persistNow()
+        val older = first.journal.values.getValue("playback_queue")
+        first.player.next()
+        first.player.next()
+        first.player.persistNow()
+        first.player.close()
+        // 旧版本只认得另外两条，新的那条原样留着
+        first.journal.values["playback_queue"] = older
+        first.journal.values["playback_position"] = "42000"
+        assertEquals("2" to 42_000L, reopened(first.journal))
+    }
+
+    @Test
+    fun aSessionThatCannotBeReadIsLeftAlone() = runTest {
+        val first = Rig(this)
+        playing(first, count = 3, index = 0)
+        advanceTimeBy(1_000)
+        first.player.next()
+        runCurrent()
+        first.player.onProgress(first.engine.last.token, 42_000, 200_000)
+        first.player.persistNow()
+        first.player.close()
+        assertEquals("2" to 42_000L, reopened(first.journal))
+
+        for (name in listOf("playback_queue", "playback_position", "playback_spot")) {
+            first.journal.unreadable = name
+            val second = Rig(this, first.journal)
+            second.player.restoreSession()
+            assertNull(second.state.song, name)
+            second.player.persistNow()
+            second.player.close()
+            first.journal.unreadable = null
+            assertEquals("2" to 42_000L, reopened(first.journal), name)
+        }
+    }
+
+    @Test
+    fun pausingWhileTheQueueIsBeingSavedStillWaitsForIt() = runTest {
+        val rig = Rig(this)
+        playing(rig, count = 3)
+        advanceTimeBy(1_000)
+        rig.journal.savingMs = 100
+        rig.player.play(songs(9).drop(4), 2, shuffle = false)
+        val leaving = async { rig.player.persistNow() }
+        advanceTimeBy(50)
+        assertEquals("1", reopened(rig.journal).first, "还没存完")
+        rig.player.pause()
+        leaving.await()
+        assertEquals("7", reopened(rig.journal).first)
+        rig.player.close()
+    }
+
+    @Test
+    fun aQueueThatCouldNotBeSavedLeavesTheLastOneIntact() = runTest {
+        val rig = Rig(this)
+        playing(rig, count = 3, index = 1)
+        rig.player.onProgress(rig.engine.last.token, 24_000, 200_000)
+        rig.player.persistNow()
+        advanceTimeBy(1_000)
+        assertEquals("2" to 24_000L, reopened(rig.journal))
+
+        rig.journal.refusesTogether = true
+        rig.player.removeItem("netease:1")
+        rig.player.persistNow()
+        advanceTimeBy(1_000)
+        assertEquals("2" to 24_000L, reopened(rig.journal))
+
+        rig.journal.refusesTogether = false
+        rig.player.onProgress(rig.engine.last.token, 26_000, 200_000)
+        rig.player.persistNow()
+        advanceTimeBy(1_000)
+        assertFalse("netease:1" in rig.journal.values.getValue("playback_queue"), "没存成的下次要补上")
+        assertEquals("2" to 26_000L, reopened(rig.journal))
+
+        rig.journal.refusesTogether = true
+        rig.player.clear()
+        advanceTimeBy(1_000)
+        assertEquals("2", reopened(rig.journal).first)
+        rig.journal.refusesTogether = false
+        rig.player.persistNow()
+        assertNull(reopened(rig.journal).first, "清空也要补上")
+        rig.player.close()
+    }
+
+    @Test
+    fun leavingRightAfterChangingTheSongKeepsSongAndPositionTogether() = runTest {
+        val rig = Rig(this)
+        playing(rig, count = 3)
+        rig.player.onProgress(rig.engine.last.token, 60_000, 200_000)
+        advanceTimeBy(1_000)
+        rig.player.next()
+        runCurrent()
+        assertEquals("2" to 0L, reopened(rig.journal), "没到存整个队列的时候也要对得上")
+
+        rig.player.play(songs(9).drop(4), 2, shuffle = false)
+        rig.player.persistNow()
+        assertEquals("7" to 0L, reopened(rig.journal), "等到存好了才算完")
+        rig.player.close()
+    }
+
+    @Test
+    fun leavingBeforeTheSessionIsReadDoesNotEraseIt() = runTest {
+        val first = Rig(this)
+        playing(first, count = 3, index = 1)
+        first.player.onProgress(first.engine.last.token, 30_000, 200_000)
+        first.player.persistNow()
+        advanceTimeBy(1_000)
+        first.player.close()
+
+        val second = Rig(this, first.journal)
+        second.player.persistNow()
+        advanceTimeBy(1_000)
+        second.player.restoreSession()
+        assertEquals("2" to 30_000L, second.state.song?.id to second.player.positionMs())
+        second.player.close()
+    }
+
+    @Test
+    fun aSongOfUnknownLengthKeepsItsPosition() = runTest {
+        val first = Rig(this)
+        first.player.play(songs(2).map { it.copy(durationMs = 0) }, 0, shuffle = false)
+        runCurrent()
+        first.player.onProgress(first.engine.last.token, 30_000, 200_000)
+        first.player.persistNow()
+        advanceTimeBy(1_000)
+        first.player.close()
+        assertEquals("1" to 30_000L, reopened(first.journal))
+    }
+
+    @Test
+    fun choosingAnotherSongOfTheSameListKeepsTheQueue() = runTest {
+        val rig = Rig(this)
+        playing(rig, count = 5, index = 1)
+        advanceTimeBy(1_000)
+        val queue = rig.state.queue
+        rig.journal.writes.clear()
+        playing(rig, count = 5, index = 3)
+        advanceTimeBy(1_000)
+        assertTrue(rig.state.queue.hasSameSongs(queue))
+        assertFalse("playback_queue" in rig.journal.writes)
+        assertEquals("4", reopened(rig.journal).first)
+
+        rig.player.play(songs(5).map { it.copy(title = "换过名字") }, 3, shuffle = false)
+        advanceTimeBy(1_000)
+        assertFalse(rig.state.queue.hasSameSongs(queue), "歌名换了，界面要跟着换")
+        assertTrue("playback_queue" in rig.journal.writes)
+        rig.player.close()
     }
 
     @Test

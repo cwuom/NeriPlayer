@@ -87,8 +87,7 @@ private extension AppModel {
         vocals.sceneChanged(phase)
         // 随时可能被系统结束，进后台先把进度存好
         if phase == .background {
-            core.player.persistNow()
-            syncBeforeSuspension()
+            saveBeforeSuspension()
             saveTraffic()
             wasInBackground = true
             InsightSchedule.plan(settings.insight)

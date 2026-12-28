@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.player.policy.progress.LONG_FORM_PLAYBACK_MIN_DURATION_MS
 import moe.ouom.neriplayer.core.player.policy.progress.resolveLongFormPlaybackPositionForPersistence
 import moe.ouom.neriplayer.core.player.policy.progress.resolveLongFormPlaybackResumePosition
@@ -78,6 +79,9 @@ internal interface PlaybackJournal {
     suspend fun save(name: String, value: String?)
     suspend fun load(name: String): String?
 
+    /** 要么全写进去，要么都不写 */
+    suspend fun saveTogether(values: Map<String, String?>) = values.forEach { (name, value) -> save(name, value) }
+
     /** 长音频听到哪了，0 表示从头 */
     suspend fun rememberPosition(song: Song, positionMs: Long) = Unit
     suspend fun rememberedPosition(song: Song): Long = 0
@@ -98,6 +102,8 @@ class PlayerController internal constructor(
     private val plain: (Song) -> Song = { it },
     private val skips: SegmentSource = SegmentSource { _, _, _, _ -> emptyList() },
     private val watcher: PlaybackWatcher? = null,
+    /** 上千首的队列转成文字要几十毫秒，不能占着主线程 */
+    private val coder: CoroutineDispatcher = dispatcher,
     private val now: () -> Long = { Clock.System.now().toEpochMilliseconds() }
 ) : AudioEngineListener {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
@@ -115,6 +121,14 @@ class PlayerController internal constructor(
     private var sleepJob: Job? = null
     private var pausedByInterruption = false
     private var saveJob: Job? = null
+
+    private var spotJob: Job? = null
+
+    /** 库里存着的整个队列 */
+    private var savedQueue: PlayQueue? = null
+
+    /** 队列换过了，还没存进库里 */
+    private var isUnsaved = false
 
     /** 恢复上次会话后还没真正加载，第一次点播放时从这里开始 */
     private var resumeMs = 0L
@@ -214,8 +228,9 @@ class PlayerController internal constructor(
     ) {
         val base = if (shuffle) current.queue.copy(shuffled = true) else current.queue
         val start = if (shuffle && startIndex < 0) songs.indices.randomOrNull() ?: 0 else startIndex.coerceAtLeast(0)
-        director?.let { return it.play(songs.map(dress), start, base.shuffled) }
-        val queue = base.replace(songs.map(dress), start, playlistId, source)
+        val shown = songs.map(dress)
+        director?.let { return it.play(shown, start, base.shuffled) }
+        val queue = base.replace(shown, start, playlistId, source)
         val song = queue.current ?: return
         if (!mayControl(song)) return
         forgetFailures()
@@ -224,7 +239,7 @@ class PlayerController internal constructor(
         persistQueue()
         start(positionMs, autoplay = true)
         tell(LocalAction.PLAY_LIST)
-        val plain = songs.map(dress).distinctBy { it.key }
+        val plain = if (queue.shuffled) shown.distinctBy { it.key } else queue.songs
         starts.tryEmit(QueueStart(plain, plain.indexOfFirst { it.key == song.key }, isFromMod))
     }
 
@@ -1258,14 +1273,22 @@ class PlayerController internal constructor(
 
     suspend fun restoreSession() {
         if (current.song != null) return
-        val payload = ignoringFailure { journal.load(KEY_QUEUE) } ?: return
-        val saved = runCatching { LenientJson.decodeFromString(PlayQueue.serializer(), payload) }.getOrNull() ?: return
+        // 有一条读不出来就先不接着放。缺了进度去接会放错歌，之后还会把存着的盖掉
+        val (payload, oldPosition, place) = ignoringFailure {
+            journal.load(KEY_QUEUE)?.let { Triple(it, journal.load(KEY_POSITION), journal.load(KEY_SPOT)) }
+        } ?: return
+        val stored = withContext(coder) { runCatching { LenientJson.decodeFromString(PlayQueue.serializer(), payload) }.getOrNull() } ?: return
+        // 以前的版本把进度单独存着，新版本存的时候会删掉它。它还在，说明最后是旧版本存的，另一条已经过时
+        val spot = if (oldPosition == null) place?.let(::PlaySpot) else null
+        val (saved, savedMs) = if (spot != null) stored.at(spot) else stored to (oldPosition?.toLongOrNull() ?: 0L)
         val queue = if (options.keepsMode) saved else saved.stopHeartbeat().let { if (it.shuffled) it.unshuffle() else it }.copy(repeat = RepeatMode.OFF)
         val song = queue.current ?: return
-        val position = if (options.keepsPosition) ignoringFailure { journal.load(KEY_POSITION) }?.toLongOrNull() ?: 0L else 0L
+        val position = if (options.keepsPosition && !song.isStation) savedMs.coerceAtLeast(0) else 0L
         // 读取期间用户可能已经点了别的歌
         if (current.song != null) return
-        resumeMs = position.coerceIn(0, song.durationMs.coerceAtLeast(0))
+        if (!isUnsaved && spot != null) savedQueue = stored
+        // 粘贴链接来的歌不知道有多长，不能当成 0 秒
+        resumeMs = if (song.durationMs > 0) position.coerceAtMost(song.durationMs) else position
         lastPositionMs = resumeMs
         update { it.copy(queue = queue, status = PlaybackStatus.PAUSED, durationMs = song.durationMs) }
     }
@@ -1278,26 +1301,54 @@ class PlayerController internal constructor(
     }
 
     /** 进入后台前调用，保证被系统结束后还能接着放 */
-    fun persistNow() {
+    suspend fun persistNow() {
         persistPosition()
+        if (isUnsaved) persistQueue(waitMs = 0)
+        // 存到一半又暂停或换歌，会换成新的一次保存，要等到最后那次
+        do {
+            val jobs = saveJob to spotJob
+            jobs.first?.join()
+            jobs.second?.join()
+        } while (jobs != saveJob to spotJob)
     }
 
-    private fun persistQueue() {
+    private fun persistQueue(waitMs: Long = SAVE_DEBOUNCE_MS) {
+        isUnsaved = true
         saveJob?.cancel()
         saveJob = scope.launch {
-            delay(SAVE_DEBOUNCE_MS)
+            delay(waitMs)
             // 在局域网房间里时，存的仍是自己的队列
-            val payload = LenientJson.encodeToString(PlayQueue.serializer(), (own?.queue ?: current.queue).relabeled(plain))
-            ignoringFailure { journal.save(KEY_QUEUE, payload) }
+            val queue = own?.queue ?: current.queue
+            ignoringFailure {
+                // 多数时候只是换了一首，不用把整个队列再写一遍
+                if (savedQueue?.differsOnlyInSpot(queue) == true) {
+                    journal.save(KEY_SPOT, spotIn(queue))
+                } else {
+                    val payload = withContext(coder) { LenientJson.encodeToString(PlayQueue.serializer(), queue.relabeled(plain)) }
+                    savedQueue = null
+                    journal.saveTogether(mapOf(KEY_QUEUE to payload, KEY_SPOT to spotIn(queue), KEY_POSITION to null))
+                    savedQueue = queue
+                }
+                isUnsaved = false
+            }
         }
     }
 
+    /** 放到第几首、第几毫秒、是哪一首。三样写在一条里，写到一半被系统结束时，才不会拿这一首的进度去放另一首 */
+    private fun spotIn(queue: PlayQueue): String? = queue.current?.let { PlaySpot(queue.index, own?.positionMs ?: ownPositionMs, it.key).toString() }
+
+    private val ownPositionMs: Long get() = if (loadedToken == NO_TOKEN) resumeMs else lastPositionMs
+
     private fun persistPosition() {
         if (director != null) return
-        val position = if (loadedToken == NO_TOKEN) resumeMs else lastPositionMs
-        savedPositionMs = position
-        scope.launch { ignoringFailure { journal.save(KEY_POSITION, position.toString()) } }
+        savedPositionMs = ownPositionMs
         if (loadedToken != NO_TOKEN) rememberLongPosition()
+        val queue = current.queue
+        // 上次的队列还没读出来时也会走到这里，不能拿空的盖掉它
+        val spot = spotIn(queue) ?: return
+        // 队列还没存进去时单独记位置，会和库里旧的那份对不上
+        if (savedQueue?.differsOnlyInSpot(queue) != true) return persistQueue()
+        spotJob = scope.launch { ignoringFailure { journal.save(KEY_SPOT, spot) } }
     }
 
     private fun rememberLongPosition() {
@@ -1328,6 +1379,7 @@ class PlayerController internal constructor(
     private companion object {
         const val NO_TOKEN = 0L
         const val KEY_QUEUE = "playback_queue"
+        const val KEY_SPOT = "playback_spot"
         const val KEY_POSITION = "playback_position"
         const val RESTART_THRESHOLD_MS = 3_000L
         const val PREFETCH_DELAY_MS = 4_000L
