@@ -25,8 +25,9 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 private const val MAX_NAME_LENGTH = 10
 
 internal fun Database.Session.insertPlaylist(title: String, now: Long): Long {
-    // 编号就是创建时间，和安卓一样；同一毫秒里连建几张时往后顺延
-    val id = maxOf(now, (queryOne("SELECT COALESCE(MAX(id), 0) FROM playlists") { it.getLong(0) } ?: 0L) + 1)
+    // 编号就是创建时间，和安卓一样；同一毫秒里连建几张时往后顺延。删掉的编号也不能再用，否则下次同步会把新歌单当成删掉的那张
+    val last = queryOne("SELECT MAX(id) FROM (SELECT id FROM playlists UNION ALL SELECT playlist_id FROM playlist_deletions)") { it.getLong(0) }
+    val id = maxOf(now, (last ?: 0L) + 1)
     execute(
         "INSERT INTO playlists(id, name, position, created_at, updated_at) " +
             "VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM playlists), ?, ?)",
@@ -36,12 +37,19 @@ internal fun Database.Session.insertPlaylist(title: String, now: Long): Long {
 }
 
 internal fun Database.Session.deletePlaylistRows(ids: List<Long>, now: Long) {
+    // 留下删除记录，否则下次同步又会从别的设备回来。时间不能早于歌单已有的版本，别的设备时钟可能更快
+    executeEach(
+        "INSERT OR REPLACE INTO playlist_deletions(playlist_id, deleted_at) " +
+            "VALUES (?, MAX(?, COALESCE((SELECT updated_at FROM playlists WHERE id = ?), 0), " +
+            "COALESCE((SELECT deleted_at FROM playlist_deletions WHERE playlist_id = ?), 0)))", ids
+    ) { arrayOf(it, now, it, it) }
     executeEach("DELETE FROM playlists WHERE id = ?", ids) { arrayOf(it) }
-    // 留下删除记录，否则下次同步又会从别的设备回来
-    executeEach("INSERT OR REPLACE INTO playlist_deletions(playlist_id, deleted_at) VALUES (?, ?)", ids) { arrayOf(it, now) }
 }
 
-internal fun Database.Session.touchPlaylist(id: Long, now: Long) = execute("UPDATE playlists SET updated_at = ? WHERE id = ?", now, id)
+/** 参数是现在的时间。本机时钟比别的设备慢时，改动也要排在同步来的版本后面，否则会被旧版本盖掉 */
+internal const val NEXT_VERSION = "updated_at = MAX(updated_at + 1, ?)"
+
+internal fun Database.Session.touchPlaylist(id: Long, now: Long) = execute("UPDATE playlists SET $NEXT_VERSION WHERE id = ?", now, id)
 
 internal fun Database.Session.isNameTaken(title: String, exceptId: Long): Boolean = SyncSystemPlaylists.isReservedName(title) ||
     query("SELECT name FROM playlists WHERE id != ?", exceptId) { it.getText(0) }.any { it.trim().equals(title, ignoreCase = true) }

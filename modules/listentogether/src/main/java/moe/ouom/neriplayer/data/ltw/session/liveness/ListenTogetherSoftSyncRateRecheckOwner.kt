@@ -35,7 +35,7 @@ internal class ListenTogetherSoftSyncRateRecheckOwner(
     private val session: () -> ListenTogetherSessionState,
     private val room: () -> ListenTogetherRoomState?,
     private val isController: (ListenTogetherSessionState) -> Boolean,
-    private val serverClockOffset: () -> Long,
+    private val serverNowMs: () -> Long,
     private val applyRoom: (ListenTogetherRoomState, String, Long) -> Unit
 ) : ListenTogetherSongMapper by songMapper {
     private var job: Job? = null
@@ -86,7 +86,7 @@ internal class ListenTogetherSoftSyncRateRecheckOwner(
 
     private fun expectedPosition(state: ListenTogetherRoomState?): Long {
         val song = state?.targetSongItem() ?: return 0L
-        return state.playback.expectedPositionMs(serverClockOffsetMs = serverClockOffset(), durationMs = song.durationMs)
+        return state.playback.expectedPositionMs(nowMs = serverNowMs(), durationMs = song.durationMs)
     }
 
     private fun action(state: ListenTogetherRoomState?, drift: Long): ListenTogetherSoftSyncRecheckAction {

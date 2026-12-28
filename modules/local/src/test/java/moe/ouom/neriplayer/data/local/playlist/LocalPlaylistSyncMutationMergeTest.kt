@@ -48,6 +48,20 @@ class LocalPlaylistSyncMutationMergeTest {
     }
 
     @Test
+    fun `combined deletions keep the first recorded time and apply it atomically`() {
+        val merged = first.copy(deletedPlaylistTimestamps = mapOf(11L to 100L, 12L to 200L)) +
+            second.copy(deletedPlaylistTimestamps = mapOf(12L to 300L, 13L to 400L))
+        val storage = mock(SecureTokenStorage::class.java)
+        SecureLocalPlaylistSyncMutationStore(storage).apply(merged)
+        verify(storage).applyPlaylistSyncMutation(
+            merged.addedSongDeletions,
+            merged.removedSongDeletions.map { it.playlistId to it.identities },
+            listOf(11, 12, 13), listOf(21, 22), setOf(31, 32), mapOf(11L to 100L, 12L to 200L, 13L to 400L)
+        )
+        verifyNoMoreInteractions(storage)
+    }
+
+    @Test
     fun `secure store applies every part of a mutation`() {
         val storage = mock(SecureTokenStorage::class.java)
 

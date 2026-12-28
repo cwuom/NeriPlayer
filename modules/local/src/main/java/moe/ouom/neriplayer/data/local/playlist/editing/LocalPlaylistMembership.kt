@@ -20,6 +20,8 @@ internal class LocalPlaylistMembership(
 ) {
     private val syncMutationStore by lazySyncMutationStore
 
+    fun deletedPlaylistTimestamps(): Map<Long, Long> = syncMutationStore.deletedPlaylistTimestamps()
+
     fun stampSongsForPlaylistInsert(
         songs: List<SongItem>,
         addedAt: Long,
