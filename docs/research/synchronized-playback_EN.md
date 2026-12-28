@@ -627,7 +627,7 @@ Between the commit and the presentation of the first frame, the estimate may sti
 | Playback head stalls | Data is queued but the head does not move for 250 ms | Failure |
 | Underrun | The underrun count of the AudioTrack increases | Failure, marked as insufficient buffer |
 | Music arrives too late | Less than 10 ms to the deadline when the first block is written | Abort |
-| AudioTrack rebuilt, paused or flushed | Output identifier changes | Failure |
+| AudioTrack rebuilt, flushed, or paused before the whole song has been written | Output identifier changes | Failure |
 
 After a failure the device sets its volume to 0 and pauses immediately. During playback the check runs every 200 ms. If the cause is an insufficient buffer, the member sends `SYNC`, and the host stops all members and prepares again from the current position; for any other cause the member reports `LAN_LOAD_FAILED`, and the room becomes paused until a user triggers playback again. The two cases are treated differently because an insufficient buffer is usually resolved by refilling, whereas a route change or abnormal timestamps may recur.
 
