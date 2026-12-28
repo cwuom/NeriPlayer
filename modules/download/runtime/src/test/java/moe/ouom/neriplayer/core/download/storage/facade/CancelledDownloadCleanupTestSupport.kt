@@ -30,8 +30,8 @@ internal class CancelledDownloadCleanupTestSupport(private val context: Context,
         CancelledPendingDownloadOperation("key", " ")
     )
 
-    fun writePendingPair(): Pair<File, File> {
-        val directory = File(rootDir, ".tmp").apply { mkdirs() }
+    fun writePendingPair(directory: File = File(rootDir, ".tmp")): Pair<File, File> {
+        directory.mkdirs()
         val audio = File(directory, "Song.mp3.npdl_pending.op.pending").apply { writeText("audio") }
         val metadata = File(directory, "Song.mp3.npmeta.pending.json")
         metadata.writeText(

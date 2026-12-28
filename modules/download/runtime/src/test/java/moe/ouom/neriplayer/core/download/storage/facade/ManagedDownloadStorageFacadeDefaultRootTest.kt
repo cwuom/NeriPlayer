@@ -74,6 +74,7 @@ import org.mockito.Mockito.spy
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 import org.mockito.Mockito.`when`
+import org.mockito.invocation.Invocation
 import org.robolectric.shadows.ShadowStatFs
 
 @RunWith(AndroidJUnit4::class)
@@ -429,8 +430,9 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
     }
 
     @Test
-    fun `a missing operation directory can select the default root despite a configured tree`() = runTest {
-        val (audio, metadata) = pending.writePendingPair()
+    fun `a migration from the default root clears its files and leaves the temporary folder alone`() = runTest {
+        val (audio, metadata) = pending.writePendingPair(rootDir)
+        val temporary = pending.writePendingPair()
         storage.settingsForTest().updateDirectoryUri(UNGRANTED_TREE_URI)
 
         val result = pending.cancelledCleanup().cleanupCancelledPendingDownloadArtifacts(
@@ -440,6 +442,7 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
         assertEquals(StartupRecoveryResult(cleanedCount = 2), result)
         assertFalse(audio.exists())
         assertFalse(metadata.exists())
+        assertTrue(temporary.toList().all(File::exists))
     }
 
     @Test
@@ -554,11 +557,13 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
             val commit = audioCommit { folder ->
                 val files = FileStorageBackend(folder)
                 mock(FileStorageBackend::class.java) { call ->
+                    @Suppress("UNCHECKED_CAST")
+                    val next = (call as Invocation).rawArguments.last() as Continuation<StorageWriteResult>
                     suspend {
                         writes++
                         release.await()
                         files.writeRecoverable(call.getArgument(0), call.getArgument<Long?>(1), call.getArgument(2))
-                    }.startCoroutineUninterceptedOrReturn(call.getArgument<Continuation<StorageWriteResult>>(3))
+                    }.startCoroutineUninterceptedOrReturn(next)
                 }
             }
             fun submit(name: String) = async(start = CoroutineStart.UNDISPATCHED) {
