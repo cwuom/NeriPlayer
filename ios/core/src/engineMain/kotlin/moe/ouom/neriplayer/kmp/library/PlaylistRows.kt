@@ -77,7 +77,7 @@ internal fun Database.Session.insertOnTop(id: Long, songs: List<Song>, now: Long
     queryOne("SELECT id FROM playlists WHERE id = ?", id) { it.getLong(0) } ?: throw NeriException(ErrorKind.STORAGE, "playlist does not exist")
     val existing = playlistKeys(id).toHashSet()
     val added = songs.filter { existing.add(it.key) }
-    if (records.isEmpty()) saveSongs(added)
+    if (records.isEmpty()) saveSongUpdates(added)
     if (added.isEmpty()) return 0
     val top = queryOne("SELECT COALESCE(MIN(position), 1) FROM playlist_items WHERE playlist_id = ?", id) { it.getLong(0) } ?: 1L
     // 其他设备按加入时间排序，所以整批都要晚于歌单里现有的歌，哪怕上一首是同一毫秒加的
