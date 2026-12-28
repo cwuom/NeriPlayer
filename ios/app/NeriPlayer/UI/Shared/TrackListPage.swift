@@ -209,6 +209,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         let shown = words.isEmpty ? listing.lines : listing.lines.filter { isShown($0.song, words) }
         // 一首都没找到时，下一层的文件夹、专辑这些还留着，页面不会整个空掉
         let hidesExtra = isSelecting || isFiltering && !shown.isEmpty
+        let isMissing = isFiltering && shown.isEmpty && !words.isEmpty && more == nil && hasNothingElseToSay
         return List(selection: $selection) {
             VStack(spacing: 18) {
                 // 只对找到的这些歌生效，和多选里的“全选”一样，藏起来的不会跟着被下载
@@ -221,15 +222,17 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 .selectionDisabled()
                 .moveDisabled(true)
                 .deleteDisabled(true)
+            // 排在最前面，不然会被键盘挡住
+            if isMissing { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden).listRowBackground(Color.clear) }
             if !hidesExtra, !extraFollowsSongs { extra.listRowBackground(Color.clear) }
-            if !isSelecting, let songsTitle { titleRow(songsTitle).listRowBackground(Color.clear) }
+            if !isSelecting, !isMissing, let songsTitle { titleRow(songsTitle).listRowBackground(Color.clear) }
             switch content {
             case .loading:
                 SkeletonRows().listRowBackground(Color.clear)
             case .failed(let kind):
                 FailureView(kind: kind, source: source?.modSource, retry: retry).listRowSeparator(.hidden).listRowBackground(Color.clear)
             case .ready(let list) where list.isEmpty && more == nil:
-                if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) } else if !words.isEmpty { nothingFound }
+                if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) }
             case .ready:
                 rows(shown, words)
                 if let more { footer(more).listRowBackground(Color.clear) }
@@ -500,7 +503,10 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         words.isEmpty || matches("\(song.title) \(song.artist) \(song.album)", words)
     }
 
-    private var nothingFound: some View { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden).listRowBackground(Color.clear) }
+    /// 载入好了，也没有自己的一句“这里是空的”
+    private var hasNothingElseToSay: Bool {
+        if case .ready(let list) = content { !list.isEmpty || emptyText == nil } else { false }
+    }
 
     @ViewBuilder
     private func rows(_ shown: [Listing.Line], _ words: String) -> some View {
@@ -518,7 +524,6 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         } else {
             ForEach(shown) { row($0) }.onMove(perform: move)
         }
-        if shown.isEmpty, !words.isEmpty, more == nil { nothingFound }
     }
 
     private func row(_ line: Listing.Line) -> some View {
