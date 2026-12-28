@@ -213,6 +213,8 @@ struct ModRow: View {
 /// 模组声明的设置项，控件由应用来画。[submit] 在离开输入框、松开滑块时才调用，不必每动一下就叫醒模组
 struct ModFieldRow: View {
     let field: ModField
+    /// 改过、还没有存好的内容，存着的变了也不能把它盖掉
+    var draft: String?
     var isLive = false
     let onText: (String) -> Void
     let onSwitch: (Bool) -> Void
@@ -228,7 +230,7 @@ struct ModFieldRow: View {
     var body: some View {
         content
             .onChange(of: field, initial: true) { _, field in
-                if !isFocused { text = field.text }
+                if !isFocused { text = draft ?? field.text }
                 number = field.number
                 isOn = field.isOn
             }
@@ -264,7 +266,7 @@ struct ModFieldRow: View {
                     .focused($isFocused)
                     .submitLabel(.done)
                     .onChange(of: text) { if isLive { onText(text) } else if isFocused { onDraft(text) } }
-                    .onChange(of: isFocused) { if !isFocused, !isLive, text != field.text { onText(text) } }
+                    .onChange(of: isFocused) { if !isFocused, !isLive, text != field.text || draft != nil { onText(text) } }
             }
         default:
             Button(action: onPress) { label }

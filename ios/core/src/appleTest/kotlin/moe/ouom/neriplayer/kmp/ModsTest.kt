@@ -146,6 +146,7 @@ internal class ModsTest : ModTestCase() {
         assertEquals(mapOf("sid" to "1", "home" to "2"), cookies)
         assertTrue(page.isDone(cookies))
         assertFalse(page.isDone(mapOf("home" to "2")))
+        assertEquals(mapOf("sid" to "1"), page.proof(cookies), "网站自己加的那些变了，不算重新登录")
         core.mods.logins.finishWeb(id, cookies, "https://music.example.com/user/home", "Test")
         until("the account is shown") { mod(id).login?.accountName == "网页 1" }
     }

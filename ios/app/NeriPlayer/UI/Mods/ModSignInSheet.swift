@@ -295,8 +295,9 @@ final class ModWebReader: NSObject, WKNavigationDelegate, WKHTTPCookieStoreObser
     /// 一个地址只换一次，网站非要跳回明文时停在原来的网页，不会来回跳
     private var secured: Set<String> = []
     private var isDelivered = false
-    /// 上一次交上去没有成功，等下一个网页打开以后可以再自动交一次
-    private var mayRetry = false
+    /// 最近一次交上去的登录信息，和没有登录成功的那一份。没换新的、网页也没有往前走，再交一遍还是不行
+    private var sent: [String: String] = [:]
+    private var refused: [String: String]?
 
     init(page: ModWebPage, finish: @escaping ([String: String], String, String) -> Void, trouble: @escaping (ErrorKind, Bool) -> Void, onHost: @escaping (String) -> Void) {
         self.page = page
@@ -319,7 +320,12 @@ final class ModWebReader: NSObject, WKNavigationDelegate, WKHTTPCookieStoreObser
         view.load(URLRequest(url: url))
     }
 
-    fileprivate func reopen() { mayRetry = isDelivered }
+    fileprivate func reopen() {
+        guard isDelivered else { return }
+        (isDelivered, refused) = (false, sent)
+        // 等结果的时候可能已经重新登录好了
+        Task { await check() }
+    }
 
     fileprivate func stop() { view?.configuration.websiteDataStore.httpCookieStore.remove(self) }
 
@@ -328,6 +334,7 @@ final class ModWebReader: NSObject, WKNavigationDelegate, WKHTTPCookieStoreObser
         let cookies = await readable()
         guard !cookies.isEmpty, let view else { return false }
         isDelivered = true
+        sent = page.proof(cookies: cookies)
         let agent = try? await view.evaluateJavaScript("navigator.userAgent") as? String
         finish(cookies, view.url?.absoluteString ?? page.url, agent ?? "")
         return true
@@ -340,10 +347,16 @@ final class ModWebReader: NSObject, WKNavigationDelegate, WKHTTPCookieStoreObser
     }
 
     private func check() async {
-        guard page.finishesByItself, !isDelivered, page.isDone(cookies: await readable()) else { return }
+        guard await isReady() else { return }
         // 同一批 Cookie 是连着写的，等一下再读，拿到完整的一份
         try? await Task.sleep(for: .seconds(0.8))
-        if !isDelivered { _ = await deliver() }
+        if await isReady() { _ = await deliver() }
+    }
+
+    private func isReady() async -> Bool {
+        guard page.finishesByItself, !isDelivered else { return false }
+        let cookies = await readable()
+        return !isDelivered && page.isDone(cookies: cookies) && page.proof(cookies: cookies) != refused
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
@@ -357,7 +370,7 @@ final class ModWebReader: NSObject, WKNavigationDelegate, WKHTTPCookieStoreObser
     }
 
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
-        if mayRetry { (mayRetry, isDelivered) = (false, false) }
+        refused = nil
         Task { await check() }
     }
 

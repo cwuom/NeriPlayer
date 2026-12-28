@@ -9,6 +9,8 @@ struct ModPage: View {
     @State private var fields: [ModField] = []
     /// 填了还没存的文字。离开输入框才会存，点按钮时要先替它存好
     @State private var drafts: [String: String] = [:]
+    /// 正在写的那一轮
+    @State private var saving: Task<Void, any Error>?
     @State private var isAdding = false
     @State private var signsIn = false
     @State private var confirmsRemoval = false
@@ -109,7 +111,7 @@ struct ModPage: View {
     private func settings(_ mod: ModInfo) -> some View {
         Section("模组设置") {
             ForEach(fields, id: \.key) { field in
-                ModFieldRow(field: field) { text in
+                ModFieldRow(field: field, draft: drafts[field.key]) { text in
                     drafts[field.key] = text
                     app.perform { try await keepDrafts() }
                 } onSwitch: { isOn in
@@ -132,11 +134,21 @@ struct ModPage: View {
         }
     }
 
-    /// 存好了才划掉。没存成的下次点按钮时再存，不然按钮用的还是旧的
+    /// 离开输入框和点按钮会一起叫到这里，排着队写，同一份不会写两遍。等的那一轮没写成也照样试自己的
     private func keepDrafts() async throws {
-        let unsaved = drafts.keys
-        guard !unsaved.isEmpty else { return }
-        for key in unsaved {
+        while let saving { _ = await saving.result }
+        guard !drafts.isEmpty else { return }
+        let work = Task {
+            defer { saving = nil }
+            try await writeDrafts()
+        }
+        saving = work
+        try await work.value
+    }
+
+    /// 存好了才划掉。没存成的下次点按钮时再存，不然按钮用的还是旧的
+    private func writeDrafts() async throws {
+        for key in drafts.keys {
             // 等前面几条写完的工夫可能又改了，照这一刻的写，免得旧的排在新的后面
             guard let text = drafts[key] else { continue }
             try await app.mods.core.setText(id: id, key: key, value: text)
