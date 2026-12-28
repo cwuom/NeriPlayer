@@ -260,11 +260,11 @@ class CloudSyncTest {
             if (disconnects) sync.disconnect(SyncTarget.GITHUB)
             sync.restoreTargets(SavedTargets(github = listOf("owner", "repo", "new")))
             calls.clear()
-            phone.library.createPlaylist("又改了")
+            phone.library.createPlaylist("又改了 $disconnects")
             sync.syncEdits()
             assertTrue(SyncTarget.GITHUB in calls, "断开过：$disconnects")
             isExpired = true
-            phone.library.createPlaylist("失效了")
+            phone.library.createPlaylist("失效 $disconnects")
             sync.syncEdits()
             isExpired = false
         }
