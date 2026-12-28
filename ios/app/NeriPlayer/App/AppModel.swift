@@ -254,7 +254,9 @@ final class AppModel {
     }
 
     private func shuffleFavorites() async {
+        let choice = player.choose()
         guard let songs = try? await core.playlistSongs(id: LocalPlaylist.favoritesId), !songs.isEmpty else { return show("“我喜欢的音乐”还是空的", symbol: "heart.slash") }
+        guard choice == player.latestChoice else { return }
         player.shuffle(songs, playlist: LocalPlaylist.favoritesId)
     }
 
@@ -370,7 +372,7 @@ final class AppModel {
                 let more = try await self.core.catalog.more(ref: detail.ref, cursor: cursor)
                 (songs, next, page) = (more.songs, more.cursor, page + 1)
             }
-            guard choice == self.player.choices else { return }
+            guard choice == self.player.latestChoice else { return }
             guard !songs.isEmpty else { return self.show("这里没有能放的歌", symbol: "music.note") }
             self.player.play(songs, from: detail.ref)
             // 歌手页本来就只放热门的几首

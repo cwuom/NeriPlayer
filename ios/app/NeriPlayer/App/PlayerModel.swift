@@ -99,11 +99,19 @@ final class PlayerModel {
     func isCurrent(_ other: Song) -> Bool { song?.key == other.key }
 
     /// 用户选了几次要放什么。要先联网取歌的，取回来时看看是不是已经点了别的
-    @ObservationIgnored private(set) var choices = 0
+    @ObservationIgnored private var choices = 0
 
-    func choose() -> Int {
+    struct Choice: Equatable {
+        let number: Int
+        /// 等歌的时候按过暂停，取回来就不能再响
+        let pauses: Int32
+    }
+
+    var latestChoice: Choice { Choice(number: choices, pauses: controller.pauses) }
+
+    func choose() -> Choice {
         choices += 1
-        return choices
+        return latestChoice
     }
 
     /// `playlist` 是歌所在的本地歌单，只用来给歌单计播放次数

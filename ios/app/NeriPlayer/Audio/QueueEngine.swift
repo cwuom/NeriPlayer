@@ -213,6 +213,8 @@ final class QueueEngine {
         }
     }
 
+    private var isFadingOut: Bool { !wantsToPlay && ramp.isRunning }
+
     private var isAudible: Bool { current != nil && player.timeControlStatus == .playing && player.rate > 0 }
 
     /// 来电时系统有时先把播放器停住，过一会儿才通知
@@ -256,6 +258,8 @@ final class QueueEngine {
 
     func seek(_ positionMs: Int64) {
         if current?.isLive == true { return }
+        // 声音还没淡完就跳走，会漏出那边的一小段
+        if isFadingOut { halt() }
         let time = CMTime(value: positionMs, timescale: 1000)
         guard let current, handover == nil, current.item.status == .readyToPlay else {
             pendingSeek = time
@@ -695,6 +699,8 @@ final class QueueEngine {
     private func reportPlayback() {
         guard let current, handover == nil else { return }
         let status = player.timeControlStatus
+        // 已经按了暂停，淡完之前卡一下、又接上，都不用说出去
+        if status != .paused, isFadingOut { return }
         fadeInIfPlaying()
         if let reported, reported == (current.token, status) { return }
         // 换歌和放到结尾时会短暂停一下，不是用户按的暂停，不通知出去

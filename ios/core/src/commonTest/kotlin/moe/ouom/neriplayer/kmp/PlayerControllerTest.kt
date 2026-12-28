@@ -1128,6 +1128,35 @@ class PlayerControllerTest {
         assertEquals(listOf(true, false), ends)
     }
 
+    /** 房主到点停了以后又拖进片尾，不能让大家接着放 */
+    @Test
+    fun aHostStoppedByTheTimerDoesNotStartTheRoomAgain() = rig { rig ->
+        val ends = mutableListOf<Boolean>()
+        rig.segments = listOf(BiliSponsorBlockSegment("b", "outro", 180_000, 200_000))
+        rig.player.changeOptions(PlaybackOptions(skipsSegments = true), reloadCurrent = false)
+        rig.player.play(listOf(song("BV1", platform = Platform.BILIBILI)), 0, shuffle = false)
+        runCurrent()
+        val token = rig.engine.last.token
+        rig.player.onPlaybackChanged(token, playing = true, buffering = false)
+        rig.player.setRepeat(RepeatMode.ONE)
+        rig.player.room = object : PlaybackRoom {
+            override val isActive = true
+            override val isController = true
+            override fun allows(song: Song?) = true
+            override fun onAction(action: LocalAction, state: PlayerState, positionMs: Long) = Unit
+            override fun onFinished(nextIndex: Int, continues: Boolean, positionMs: Long) { ends += continues }
+            override fun onSafetyPause() = Unit
+            override fun resumesFromSafetyPause() = false
+        }
+        rig.player.sleepAtTrackEnd()
+        rig.player.onEnded(token)
+        rig.player.seekTo(170_000)
+        rig.player.onProgress(token, 170_000, 200_000)
+        rig.player.seekTo(185_000)
+        rig.player.onProgress(token, 185_000, 200_000)
+        assertEquals(listOf(false), ends)
+    }
+
     @Test
     fun tappingTheRestoredSongKeepsItsPosition() = runTest {
         val first = Rig(this)
@@ -1165,9 +1194,49 @@ class PlayerControllerTest {
         second.player.close()
 
         val fresh = Rig(this)
+        assertTrue(fresh.player.hasUnreadSession, "还没去读过，不知道有没有")
         fresh.player.restoreSession()
         assertFalse(fresh.player.hasUnreadSession)
         fresh.player.close()
+
+        // 内容坏了也不能当成空的；这时按暂停，上次放到哪里要留着
+        val position = first.journal.values.getValue("playback_position")
+        first.journal.values["playback_queue"] = """{"songs":[{"platform":"NEW","id":"1"}]}"""
+        val third = Rig(this, first.journal)
+        third.player.restoreSession()
+        assertTrue(third.player.hasUnreadSession)
+        third.player.pause()
+        advanceTimeBy(1_000)
+        assertEquals(position, first.journal.values["playback_position"])
+        third.player.close()
+    }
+
+    /** 先联网取歌再放的，等的时候按了暂停就不能再响，界面靠这个数看出来 */
+    @Test
+    fun everyKindOfPauseIsCounted() = rig { rig ->
+        playing(rig)
+        rig.player.pause()
+        assertEquals(1, rig.player.pauses)
+        rig.player.togglePlay()
+        assertEquals(1, rig.player.pauses)
+        rig.player.togglePlay()
+        rig.player.resume()
+        rig.player.onOutputDisconnected()
+        assertEquals(3, rig.player.pauses)
+    }
+
+    /** 按了暂停、声音还没淡完时卡住又断了：换个地址接着加载，但不能响 */
+    @Test
+    fun bufferingWhileFadingOutDoesNotUndoThePause() = rig { rig ->
+        playing(rig)
+        val token = rig.engine.last.token
+        rig.player.pause()
+        rig.player.onPlaybackChanged(token, playing = false, buffering = true)
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
+        rig.player.onFailed(token, "lost", network = true)
+        runCurrent()
+        assertFalse(rig.engine.loaded.last().third)
+        assertFalse(rig.state.wantsToPlay)
     }
 
     @Test

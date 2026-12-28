@@ -137,7 +137,7 @@ class PlayerController internal constructor(
     private var isHeld = false
 
     /** 上次的队列还在，只是没读出来。这时不能拿别的歌把它盖掉 */
-    var hasUnreadSession = false
+    var hasUnreadSession = true
         private set
 
     /** 还没写进数据库的收听时长，以及它属于哪首歌 */
@@ -306,7 +306,12 @@ class PlayerController internal constructor(
         }
     }
 
+    /** 按过几次暂停，来电、拔耳机和到点停的也算。先联网取歌再放的，取回来时要看看是不是已经不该响了 */
+    var pauses = 0
+        private set
+
     fun pause() {
+        pauses++
         cancelInterruptionResume()
         director?.let { return it.pause() }
         if (!mayControl()) return
@@ -316,6 +321,7 @@ class PlayerController internal constructor(
 
     /** 定时、来电和拔耳机：这台设备一定要停。房主停了大家一起停，听众停了房间照常 */
     private fun pauseHere() {
+        pauses++
         director?.let { return it.interrupt() }
         val room = activeRoom
         if (room == null || room.isController) return pause()
@@ -389,7 +395,10 @@ class PlayerController internal constructor(
     fun seekTo(positionMs: Long) {
         val song = current.song
         val by = director
-        if (by != null) by.seek(positionMs.coerceAtLeast(0)) else {
+        if (by != null) {
+            if (!by.canSeek) return
+            by.seek(positionMs.coerceAtLeast(0))
+        } else {
             if (!mayControl()) return
             seekNow(positionMs)
             tell(LocalAction.SEEK)
@@ -1024,7 +1033,8 @@ class PlayerController internal constructor(
         if (token != loadedToken) return
         val status = when {
             playing -> PlaybackStatus.PLAYING
-            buffering -> PlaybackStatus.BUFFERING
+            // 停着的时候不会缓冲，这是按下暂停、声音还没淡完时来的
+            buffering && !isHeld -> PlaybackStatus.BUFFERING
             else -> PlaybackStatus.PAUSED
         }
         if (current.status != status) update { it.copy(status = status) }
@@ -1139,7 +1149,10 @@ class PlayerController internal constructor(
         val sleeps = stopsAfterCurrent
         // 房主按了暂停，声音还没淡完就放到了头，大家也停着
         val paused = isHeld
-        if (sleeps) cancelInterruptionResume()
+        if (sleeps) {
+            cancelInterruptionResume()
+            isHeld = true
+        }
         engine?.pause()
         update { it.copy(status = PlaybackStatus.PAUSED, sleepAtTrackEnd = it.sleepAtTrackEnd && !sleeps, sleepAtQueueEnd = it.sleepAtQueueEnd && !sleeps) }
         if (sleeps && !room.isController) return room.onSafetyPause()
@@ -1298,11 +1311,17 @@ class PlayerController internal constructor(
     suspend fun restoreSession() {
         if (current.song != null) return
         hasUnreadSession = true
-        val payload = ignoringFailure { journal.load(KEY_QUEUE).also { hasUnreadSession = false } } ?: return
+        val payload = ignoringFailure { journal.load(KEY_QUEUE).also { if (it == null) hasUnreadSession = false } } ?: return
         val saved = runCatching { LenientJson.decodeFromString(PlayQueue.serializer(), payload) }.getOrNull() ?: return
         val queue = if (options.keepsMode) saved else saved.stopHeartbeat().let { if (it.shuffled) it.unshuffle() else it }.copy(repeat = RepeatMode.OFF)
-        val song = queue.current ?: return
+        val song = queue.current
+        if (song == null) {
+            // 有歌却不知道放到哪一首的，不算空的
+            hasUnreadSession = queue.songs.isNotEmpty()
+            return
+        }
         val position = if (options.keepsPosition) ignoringFailure { journal.load(KEY_POSITION) }?.toLongOrNull() ?: 0L else 0L
+        hasUnreadSession = false
         // 读取期间用户可能已经点了别的歌
         if (current.song != null) return
         resumeMs = position.coerceIn(0, song.durationMs.coerceAtLeast(0))
@@ -1333,7 +1352,8 @@ class PlayerController internal constructor(
     }
 
     private fun persistPosition() {
-        if (director != null) return
+        // 上次的列表没读出来时手上没有歌，这时存下去会把上次放到哪里抹掉
+        if (director != null || current.song == null) return
         val position = if (loadedToken == NO_TOKEN) resumeMs else lastPositionMs
         savedPositionMs = position
         scope.launch { ignoringFailure { journal.save(KEY_POSITION, position.toString()) } }

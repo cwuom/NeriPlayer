@@ -12,6 +12,8 @@ nonisolated final class RangeServer: Sendable {
         case alwaysFirst
         /// 什么都不给
         case refuses
+        /// 说给了那一段，其实什么都没给
+        case sendsNothing
     }
 
     /// 开头那一段总是好好给，之后才照这个来
@@ -70,6 +72,9 @@ nonisolated final class RangeServer: Sendable {
         case .wholeFile:
             let head = "HTTP/1.1 200 OK\r\nContent-Type: \(type)\r\nContent-Length: \(body.count)\r\n\r\n"
             return connection.send(content: Data(head.utf8), completion: .contentProcessed { [weak self, count = body.count] _ in self?.pour(connection, 0..<count) })
+        case .sendsNothing:
+            let head = "HTTP/1.1 206 Partial Content\r\nContent-Type: \(type)\r\nContent-Range: bytes \(range.lowerBound)-\(range.upperBound - 1)/\(body.count)\r\nContent-Length: 0\r\n\r\n"
+            return connection.send(content: Data(head.utf8), completion: .idempotent)
         case .alwaysFirst: range = 0..<range.count
         }
         let head = "HTTP/1.1 206 Partial Content\r\nContent-Type: \(type)\r\nContent-Length: \(range.count)\r\nContent-Range: bytes \(range.lowerBound)-\(range.upperBound - 1)/\(body.count)\r\n\r\n"

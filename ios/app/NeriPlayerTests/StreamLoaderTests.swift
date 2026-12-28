@@ -103,13 +103,17 @@ struct StreamLoaderTests {
         #expect(entry.info.ranges.covers(0..<300))
     }
 
-    /// 地址过期以后不能一直等下去，也不能一直催
-    @Test func listeningGivesUpOnADeadAddress() async throws {
+    /// 地址过期以后不能一直等下去，也不能一直催。说成功了却没有内容的也一样
+    @Test(arguments: [RangeServer.Manner.refuses, .sendsNothing]) func listeningGivesUpOnADeadAddress(_ manner: RangeServer.Manner) async throws {
         let body = try song(), server = try await RangeServer(body), (loader, _) = loader(server)
         _ = try await loader.open()
-        server.manner.withLock { $0 = .refuses }
+        server.manner.withLock { $0 = manner }
         await #expect(throws: SongDecoder.Trouble.unreachable) { try await listen(loader) }
         #expect(loader.isOutOfReach)
-        #expect(server.requests.withLock { $0.count } <= 8)
+        let asked = server.requests.withLock { $0.count }
+        #expect(asked <= 8)
+        // 人声分离给下一首做准备时每隔一会儿就来要一次，也不能照着这么快去催
+        for _ in 0..<60 where loader.read(at: 1 << 20, count: 1_000, asks: true) == nil { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(server.requests.withLock { $0.count } - asked <= 1)
     }
 }

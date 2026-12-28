@@ -176,8 +176,9 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private final class Filler: StreamTransferHandler {
         private weak var loader: StreamLoader?
         private(set) var offset: Int64
+        private let start: Int64
         var task: URLSessionDataTask?
-        init(loader: StreamLoader, offset: Int64) { (self.loader, self.offset) = (loader, offset) }
+        init(loader: StreamLoader, offset: Int64) { (self.loader, self.offset, start) = (loader, offset, offset) }
 
         func received(_ response: HTTPURLResponse) -> Bool {
             response.statusCode == 206 && StreamLoader.problem(with: response) == nil && StreamLoader.part(response)?.lowerBound == offset
@@ -201,14 +202,17 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         func finished(_ error: (any Error)?) {
             guard let loader else { return }
             task = nil
-            if error == nil {
+            // 说成功了却什么都没给的，再要一遍多半还是这样
+            if error == nil, offset > start {
                 loader.filler = nil
             } else {
                 loader.fillFailures += 1
-                // 失败了歇一会儿再让人来要，不连着敲服务器
-                loader.cache.queue.asyncAfter(deadline: .now() + 2) { [weak loader] in
-                    loader?.filler = nil
-                    loader?.releaseJoined()
+                // 失败了歇一会儿再让人来要，不连着敲服务器。一直要不来的越歇越久，最多一分钟
+                let rest = 2 << min(5, max(0, loader.fillFailures - 4))
+                loader.cache.queue.asyncAfter(deadline: .now() + .seconds(rest)) { [weak loader, self] in
+                    guard let loader, loader.filler === self else { return }
+                    loader.filler = nil
+                    loader.releaseJoined()
                 }
             }
             loader.releaseJoined()
@@ -779,7 +783,11 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let entry = openEntry()
         let offset = job.writeOffset
         // 送来了要的那一段才算通了。总发开头的服务器，再要多少遍都一样
-        if offset + Int64(data.count) > job.start { (job.attempts, fillFailures) = (0, 0) }
+        if offset + Int64(data.count) > job.start {
+            (job.attempts, fillFailures) = (0, 0)
+            // 播放器这边通了，正歇着的不用再歇
+            if filler?.task == nil { filler = nil }
+        }
         // 实在写不下时不缓存，也要能接着听
         var isStored = true
         do { try write(data, to: entry, at: offset) } catch { isStored = false }
