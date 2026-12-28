@@ -141,11 +141,14 @@ struct EditSongSheet: View {
         return title != original.title || artist != original.artist || cover != original.coverUrl
     }
 
-    private var isDirty: Bool { title != song.title || artist != song.artist || cover != song.coverUrl }
+    private var isDirty: Bool { title != shown.title || artist != shown.artist || cover != shown.coverUrl }
+
+    /// 有的列表给的是平台上的样子，之前改过的要先套上，不然只改歌手会把改过的歌名退回去
+    private var shown: Song { app.core.asSaved(songs: [song]).first ?? song }
 
     private func load() async {
         // 重试时已经改过的字要留着
-        if failure == nil { (title, artist, cover) = (song.title, song.artist, song.coverUrl) }
+        if failure == nil { (title, artist, cover) = (shown.title, shown.artist, shown.coverUrl) }
         do {
             original = try await app.core.details.original(song: song)
             failure = nil
@@ -163,7 +166,7 @@ struct EditSongSheet: View {
     private func save(toFile: Bool) {
         guard let original, !isSaving else { return }
         let name = title.trimmed, singer = artist.trimmed, picture = cover
-        let newCover = cover == song.coverUrl ? nil : cover
+        let newCover = cover == shown.coverUrl ? nil : cover
         isSaving = true
         app.perform {
             defer { isSaving = false }
@@ -174,8 +177,11 @@ struct EditSongSheet: View {
                 app.show("已保存")
                 return dismiss()
             }
-            let isWritten = (try? await writer.write(title: name, artist: singer, cover: newCover, of: song)) ?? false
-            if isWritten { app.show("已保存，也写进了文件") } else { app.show("已保存。这个文件写不进去，只在应用里改了") }
+            switch try? await writer.write(title: name, artist: singer, cover: newCover, of: song) {
+            case .whole: app.show("已保存，也写进了文件")
+            case .withoutCover: app.show("已保存。歌名和歌手写进了文件，封面没取到，文件里还是原来那张", symbol: "exclamationmark.triangle")
+            default: app.show("已保存。这个文件写不进去，只在应用里改了")
+            }
             dismiss()
         }
     }

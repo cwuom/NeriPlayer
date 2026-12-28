@@ -4,6 +4,7 @@ import NeriCore
 /// 把改过的歌名、歌手、封面和歌词写回这台设备上的文件：导入的歌和下载的歌都行，在线的歌没有文件可写
 struct SongFileWriter {
     enum Lyrics { case embedded, sidecar }
+    nonisolated enum Outcome { case whole, withoutCover, refused }
 
     nonisolated struct Target: Sendable {
         var url: URL
@@ -24,12 +25,13 @@ struct SongFileWriter {
         return try await library.unchangedFile(for: song).map { Target(url: $0, isDownload: false) }
     }
 
-    /// 返回 false 表示这种格式写不了
-    func write(title: String, artist: String, cover: String?, of song: Song) async throws -> Bool {
+    /// `refused` 表示这种格式写不了
+    func write(title: String, artist: String, cover: String?, of song: Song) async throws -> Outcome {
         var picture: Data?
         if let cover { picture = await ImagePipeline.shared.data(cover, pixels: 1080) }
-        guard let target = try await writableTarget(of: song) else { return false }
-        return try await write([.init(name: "TITLE", value: title), .init(name: "ARTIST", value: artist)], picture, song, target)
+        guard let target = try await writableTarget(of: song),
+              try await write([.init(name: "TITLE", value: title), .init(name: "ARTIST", value: artist)], picture, song, target) else { return .refused }
+        return cover != nil && picture == nil ? .withoutCover : .whole
     }
 
     /// `opened` 是打开编辑器时读到的，用来分清哪些是用户自己删掉的

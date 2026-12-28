@@ -138,7 +138,7 @@ struct ImportTests {
         #expect(await downloads.files(of: [queued]).isEmpty)
         #expect(await local.lyrics(for: queued)?.lyric == "edited")
         #expect(try await writer.write(texts, opened: nil, as: .sidecar, of: queued) == false)
-        #expect(try await writer.write(title: "new", artist: "", cover: nil, of: queued) == false)
+        #expect(try await writer.write(title: "new", artist: "", cover: nil, of: queued) == .refused)
         #expect(read("A.lrc") == "B" && read("A.mp3") == "BB")
     }
 
@@ -185,7 +185,7 @@ struct ImportTests {
         #expect(try Data(contentsOf: moved).range(of: Data("batch".utf8)) != nil)
         // 批量写完会扫描一次
         try await core.syncLocalFiles(changed: [scanned("moved.mp3")], existingPaths: ["A.mp3", "moved.mp3"])
-        #expect(try await writer.write(title: "renamed", artist: "", cover: nil, of: original.song))
+        #expect(try await writer.write(title: "renamed", artist: "", cover: nil, of: original.song) == .whole)
         #expect(try Data(contentsOf: moved).range(of: Data("renamed".utf8)) != nil)
         #expect(try Data(contentsOf: first) == other)
     }
