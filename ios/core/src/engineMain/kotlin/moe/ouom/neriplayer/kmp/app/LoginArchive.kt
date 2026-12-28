@@ -73,7 +73,10 @@ class LoginArchive internal constructor(
         val saved = decode(text)
         val given = decode(imported)
         try {
-            for (key in given.secrets.keys.filter { it in KEYS }) vault.replace(key, saved.secrets[key]) { library.setValue(profileKey(key), saved.profiles[key]) }
+            for ((key, imports) in given.secrets.filterKeys { it in KEYS }) {
+                val secret = if (key == MusicCore.KEY_SERVERS) withoutServers(imports, saved.secrets[key]) else saved.secrets[key]
+                vault.replace(key, secret) { library.setValue(profileKey(key), saved.profiles[key]) }
+            }
             // 已经连着的导入时没有动过，只有新连上的要断开
             for ((target, before, after) in listOf(
                 Triple(SyncTarget.GITHUB, saved.sync.github, given.sync.github), Triple(SyncTarget.WEBDAV, saved.sync.webDav, given.sync.webDav)
@@ -95,6 +98,14 @@ class LoginArchive internal constructor(
         val saved = decodeServers(secret)
         val ids = saved.mapTo(HashSet()) { it.id }
         return encodeServers(decodeServers(vault.read(MusicCore.KEY_SERVERS)).filter { it.id !in ids } + saved)
+    }
+
+    /** 只把 [imported] 里的服务器换回 [saved] 里的样子，导入以后才添加的要留着 */
+    private fun withoutServers(imported: String, saved: String?): String? {
+        val ids = decodeServers(imported).mapTo(HashSet()) { it.id }
+        val before = decodeServers(saved)
+        val untouched = decodeServers(vault.read(MusicCore.KEY_SERVERS)).filter { it.id !in ids }.associateBy { it.id }
+        return encodeServers(before.mapNotNull { if (it.id in ids) it else untouched[it.id] } + (untouched - before.map { it.id }.toSet()).values)
     }
 
     private companion object {

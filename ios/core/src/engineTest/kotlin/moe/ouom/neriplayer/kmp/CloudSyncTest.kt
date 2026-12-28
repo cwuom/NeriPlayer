@@ -291,11 +291,13 @@ class CloudSyncTest {
         assertEquals("旧的", decodeServers(new.vault.read(MusicCore.KEY_SERVERS)).first { it.id == "a" }.password)
         assertTrue(new.sync.savedTargets().webDav.isEmpty())
 
-        // 导入以后才登录的账号，撤销时不能跟着没了
+        // 导入以后才登录的账号、才添加的服务器，撤销时不能跟着没了
         new.logins().restore(imported)
         new.vault.write(MusicCore.KEY_BILI, "{\"SESSDATA\":\"later\"}")
+        new.vault.write(MusicCore.KEY_SERVERS, encodeServers(decodeServers(new.vault.read(MusicCore.KEY_SERVERS)).filter { it.id != "b" } + server("c", "刚加的")))
         new.logins().rewind(before, imported)
         assertEquals("{\"SESSDATA\":\"later\"}", new.vault.read(MusicCore.KEY_BILI))
+        assertEquals(listOf("a" to "旧的", "c" to "刚加的"), decodeServers(new.vault.read(MusicCore.KEY_SERVERS)).map { it.id to it.password }, "导入之后删掉的不能又回来")
         old.close()
         new.close()
     }
