@@ -27,8 +27,11 @@ OWN = [
 ]
 # 页面和弹窗里的字是模组写的, 应用只补上“刷新”“全选”这类到处都有的说法
 DRAWN = {"ModPageView.swift", "ModPartView.swift", "ModBarButtons.swift", "ModDialogView.swift"}
-# 同一句中文在 iOS 拆成了两个键的, 靠中文对不上, 写明是哪一个
-SPLIT = {"app_icon_classic": "经典图标", "playlist_import_done_again": "再导入一个"}
+# 同一句中文在 iOS 拆成了两个键, 或者两边说法不一样的, 靠中文对不上, 写明是哪一个。iOS 还没有那个键时照旧用中文对
+SPLIT = {
+    "app_icon_classic": "经典图标", "playlist_import_done_again": "再导入一个",
+    "settings_server_favorite_sync_held": "服务器上一下子少了很多喜欢的歌，这里先全部留着。想加回服务器，请在“编辑服务器”里关掉再打开“音乐服务器收藏同步”；确实不要了，请在“我喜欢的音乐”里取消喜欢",
+}
 # 和安卓 TextOverrides.PROTECTED_PREFIXES 一致
 PROTECTED = ("mod_", "mcp_")
 
@@ -71,7 +74,7 @@ def table():
             continue
         order = [number for number, _ in placeholders(text)]
         matches = {}
-        for key in keys.get(shape(SPLIT.get(name, text)), []):
+        for key in keys.get(shape(SPLIT.get(name, text))) or keys.get(shape(text), []):
             kinds = [f"%{index}${kind}" for index, kind in placeholders(key)]
             if len(kinds) == len(order) == len(set(order)):
                 matches[key] = [kind for _, kind in sorted(zip(order, kinds))]
