@@ -20,6 +20,19 @@ struct LayoutTests {
         #expect(abs(layout.width * CGFloat(columns) + 20 * CGFloat(columns - 1) - room) < 0.01)
     }
 
+    /// 两个号码的验证码各等各的，换来换去也不能提前再发
+    @Test func eachNumberWaitsForItsOwnCode() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var waits = CodeWaits()
+        #expect(!waits.hasSent(to: "甲") && waits.left(for: "甲", at: start) == 0)
+        waits.sent(to: "甲", at: start)
+        #expect(waits.left(for: "甲", at: start) == 60 && waits.left(for: "乙", at: start) == 0)
+        waits.sent(to: "乙", at: start.addingTimeInterval(20))
+        #expect(waits.left(for: "甲", at: start.addingTimeInterval(20.4)) == 40 && waits.left(for: "乙", at: start.addingTimeInterval(20.4)) == 60)
+        #expect(waits.left(for: "甲", at: start.addingTimeInterval(60)) == 0 && waits.isCounting(at: start.addingTimeInterval(60)))
+        #expect(!waits.isCounting(at: start.addingTimeInterval(80)) && waits.hasSent(to: "乙") && !waits.hasSent(to: "丙"))
+    }
+
     /// 页码点数的是能停下的位置，列数比一屏少时不翻页
     @Test func pagesFollowTheColumns() {
         let layout = ColumnLayout(room: 335, least: 150, spacing: 10, count: 5)

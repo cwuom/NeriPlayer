@@ -61,7 +61,8 @@ struct ListeningPage: View {
                     Button("自选日期…", systemImage: "calendar") { picksDates = true }
                 }
                 if let value = report.value, value.songCount > 0 {
-                    let document = ListeningDocument(report: value, period: period)
+                    // 换了时段、新的还没到时，手里的仍是上一段的数字，日期要跟着它
+                    let document = ListeningDocument(report: value, period: shown)
                     ShareLink(item: document, preview: SharePreview(document.name)) { Label("导出听歌报告", systemImage: "square.and.arrow.up") }
                 }
                 Button("清空统计…", systemImage: "trash", role: .destructive) { confirmsClear = true }

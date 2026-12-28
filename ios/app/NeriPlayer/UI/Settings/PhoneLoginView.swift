@@ -16,10 +16,9 @@ struct PhoneLoginView: View {
     @State private var usesPassword = false
     @State private var secret = ""
     @State private var asksToSend = false
-    /// 还要等几秒才能再发一次验证码
-    @State private var wait = 0
-    /// 上一条验证码发给了哪个号码。换了号码就不用跟着等
-    @State private var sentTo: String?
+    @State private var waits = CodeWaits.recent
+    /// 倒计时走到哪了，每秒看一次
+    @State private var now = Date.now
     @State private var isSending = false
     @State private var failure: Text?
     @State private var suggestsScan = false
@@ -46,12 +45,12 @@ struct PhoneLoginView: View {
                     HStack {
                         TextField("短信验证码", text: $secret).keyboardType(.numberPad).textContentType(.oneTimeCode).focused($field, equals: .secret)
                         Button { asksToSend = true } label: {
-                            if isSending { ProgressView() } else if isWaiting { Text(verbatim: "\(wait)").monospacedDigit().contentTransition(.numericText(countsDown: true)) } else { Text("发送验证码") }
+                            if isSending { ProgressView() } else if wait > 0 { Text(verbatim: "\(wait)").monospacedDigit().contentTransition(.numericText(countsDown: true)) } else { Text("发送验证码") }
                         }
                         .buttonStyle(.bordered)
                         .buttonBorderShape(.capsule)
                         .oneLine()
-                        .disabled(isBusy || isWaiting || number.trimmed.isEmpty)
+                        .disabled(isBusy || wait > 0 || number.trimmed.isEmpty)
                             .confirmationDialog("确认发送验证码？", isPresented: $asksToSend, titleVisibility: .visible) {
                                 Button("发送验证码", action: sendCode)
                             } message: { Text("将发送验证码到 +\(country.trimmed) \(number.trimmed)") }
@@ -71,14 +70,13 @@ struct PhoneLoginView: View {
         .animation(Motion.gentle, value: wait)
         .onChange(of: usesPassword) { secret = ""; failure = nil }
         // 填好的验证码是给原来那个号码的
-        .onChange(of: target) { if !usesPassword, sentTo != nil { secret = "" } }
+        .onChange(of: target) { old, _ in if !usesPassword, waits.hasSent(to: old) { secret = "" } }
         // 平板的数字键盘是浮在旁边的一块，一进来就弹会盖住下面的选项
         .onAppear { if UIDevice.current.userInterfaceIdiom == .phone { field = .number } }
-        .task(id: wait > 0) {
-            while wait > 0 {
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled else { return }
-                wait -= 1
+        .task(id: waits) {
+            while waits.isCounting(at: now) {
+                guard (try? await Task.sleep(for: .seconds(1))) != nil else { return }
+                now = .now
             }
         }
     }
@@ -88,7 +86,8 @@ struct PhoneLoginView: View {
         let code = country.trimmed.drop { $0 == "+" }
         return "+\(code.isEmpty ? "86" : code) \(number.filter { !$0.isWhitespace && $0 != "-" })"
     }
-    private var isWaiting: Bool { wait > 0 && sentTo == target }
+    /// 这个号码还要等几秒才能再发一次验证码
+    private var wait: Int { waits.left(for: target, at: now) }
     private var canSignIn: Bool { !isBusy && !number.trimmed.isEmpty && !secret.trimmed.isEmpty }
 
     private func sendCode() {
@@ -97,7 +96,11 @@ struct PhoneLoginView: View {
         // 等的时候号码和登录方式都还能改，改了以后上一个号码的结果就不用说了
         run(isCurrent: { self.target == target && !self.usesPassword }) {
             let answer = try await $0.sendCode(countryCode: country, number: number)
-            if answer.step == .codeSent { sentTo = target }
+            if answer.step == .codeSent {
+                now = .now
+                CodeWaits.recent.sent(to: target, at: now)
+                waits = CodeWaits.recent
+            }
             return answer
         }
     }
@@ -121,7 +124,6 @@ struct PhoneLoginView: View {
             defer { (isBusy, isSending) = (false, false) }
             do {
                 let answer = try await request(app.core.neteasePhone)
-                if answer.step == .codeSent { wait = 60 }
                 if isCurrent() { show(answer) }
             } catch { if isCurrent() { failure = Text(error.kind.text) } }
         }
@@ -145,6 +147,18 @@ struct PhoneLoginView: View {
             failure = answer.message.map { Text(verbatim: $0) } ?? Text("没有登录成功，请检查后再试")
         }
     }
+}
+
+/// 同一个号码隔一分钟才能再发一次验证码。换了号码不用跟着等，换回来接着等
+nonisolated struct CodeWaits: Equatable {
+    /// 换成扫码再换回来、关掉登录页再打开，都接着等
+    @MainActor static var recent = CodeWaits()
+    private var ends: [String: Date] = [:]
+
+    mutating func sent(to number: String, at now: Date) { ends[number] = now.addingTimeInterval(60) }
+    func left(for number: String, at now: Date) -> Int { ends[number].map { max(0, Int($0.timeIntervalSince(now).rounded(.up))) } ?? 0 }
+    func hasSent(to number: String) -> Bool { ends[number] != nil }
+    func isCounting(at now: Date) -> Bool { ends.values.contains { $0 > now } }
 }
 
 /// 登录表单底下的大按钮

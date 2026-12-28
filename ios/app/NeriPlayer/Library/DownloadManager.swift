@@ -320,7 +320,6 @@ final class DownloadManager {
         cellularAllowanceChanged()
     }
 
-    /// 改了“允许用移动网络下载”。已经交给系统的任务改不了条件，只能收回来重新提交
     /// 用户看着列表点了“用移动网络继续下载”，列表里排着的都放行
     func continueOverCellular() {
         settings.download.overCellular = true
@@ -332,6 +331,7 @@ final class DownloadManager {
         cellularAllowanceChanged()
     }
 
+    /// 改了“允许用移动网络下载”。已经交给系统的任务改不了条件，只能收回来重新提交
     func cellularAllowanceChanged() {
         for key in active.keys {
             if let entry = pending.first(where: { $0.id == key }) { checkAllowance(entry) }

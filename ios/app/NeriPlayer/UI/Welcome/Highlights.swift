@@ -132,7 +132,8 @@ private struct MoodDemo: View {
                     SampleTrack(fraction: part, isPlaying: isRunning)
                         .frame(height: 24)
                         .contentShape(.rect.inset(by: -12))
-                        .onTapGesture { jump(to: $0.x / max(1, width)) }
+                        // 两头外面一点也点得到，算作开头和结尾
+                        .onTapGesture { jump(to: min(max(0, $0.x / max(1, width)), 1)) }
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                     HStack {
                         Text(verbatim: clock(Int64(part * 214_000)))
@@ -151,7 +152,8 @@ private struct MoodDemo: View {
 
     private func jump(to tapped: Double) {
         let target = ChorusSwell.sample.target(of: tapped, playing: isRunning ? fraction(.now) : still)
-        if isRunning { began = .now.addingTimeInterval(-target * Self.seconds) } else { still = target }
+        // 点在最末尾时先停在右边一小会儿，不然马上又从头开始，看着像跳错了地方
+        if isRunning { began = .now.addingTimeInterval(-min(target, 0.97) * Self.seconds) } else { still = target }
         jumps += 1
     }
 }
