@@ -18,6 +18,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.core.update.AppUpdateConfirmation
+import moe.ouom.neriplayer.ui.AppBigScreenState
+import moe.ouom.neriplayer.ui.car.drive.CarDriveMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
@@ -114,6 +116,62 @@ class AppUpdateConfirmationEffectTest {
 
         assertEquals(1, consumed.size)
         assertEquals(1, unavailable)
+    }
+
+    @Test
+    fun `a saved driving choice defers offers and a pending install until resumed outside driving`() {
+        val drive = CarDriveMode(chosen = true) {}
+        val intent = confirmIntent()
+        var pending by mutableStateOf<Intent?>(intent)
+        var resumed by mutableStateOf(true)
+        var offerVisible = false
+        composeRule.setContent {
+            CompositionLocalProvider(LocalPromptsHeldBack provides AppBigScreenState(drive).holdsPrompts) {
+                offerVisible = appUpdatePresentationAllowed(resumed)
+                AppUpdateConfirmationEffect(
+                    confirmation = pending,
+                    isResumed = resumed,
+                    onConsumed = {
+                        pending = null
+                        consumeSession(it)
+                    },
+                    onApkResult = { error("unexpected APK result") },
+                    onUnavailable = { unavailable++ }
+                )
+            }
+        }
+        composeRule.runOnIdle {
+            assertTrue(!offerVisible && consumed.isEmpty())
+            assertNull(shadowOf(activity).nextStartedActivity)
+            resumed = false
+            drive.leave()
+        }
+        composeRule.runOnIdle {
+            assertTrue(!offerVisible && consumed.isEmpty())
+            resumed = true
+        }
+        composeRule.runOnIdle {
+            assertTrue(offerVisible)
+            assertSame(intent, shadowOf(activity).nextStartedActivity)
+            drive.enter()
+        }
+        val downloaded = confirmIntent()
+        composeRule.runOnIdle { pending = downloaded }
+        composeRule.runOnIdle {
+            assertNull(shadowOf(activity).nextStartedActivity)
+            assertEquals(listOf(intent), consumed)
+            drive.leave()
+        }
+        composeRule.runOnIdle {
+            assertSame(downloaded, shadowOf(activity).nextStartedActivity)
+            drive.enter()
+        }
+        composeRule.runOnIdle { drive.leave() }
+        composeRule.runOnIdle {
+            assertNull(shadowOf(activity).nextStartedActivity)
+            assertEquals(listOf(intent, downloaded), consumed)
+            assertEquals(0, unavailable)
+        }
     }
 
     @Test
