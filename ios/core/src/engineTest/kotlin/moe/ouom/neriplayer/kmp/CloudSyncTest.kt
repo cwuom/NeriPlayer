@@ -4,6 +4,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
@@ -21,6 +22,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
+import moe.ouom.neriplayer.data.sync.engine.SyncEngine
 import moe.ouom.neriplayer.data.sync.engine.SyncFailure
 import moe.ouom.neriplayer.data.sync.engine.SyncProblem
 import moe.ouom.neriplayer.kmp.app.CloudSync
@@ -69,7 +71,7 @@ private class Phone(name: String, now: () -> Long = { Clock.System.now().toEpoch
 
     fun close() = scope.cancel()
 
-    suspend fun automatic(scope: CoroutineScope, onRequest: (Boolean) -> Unit = {}, send: suspend (SyncTarget) -> Result<SyncResult>): CloudSync {
+    suspend fun automatic(scope: CoroutineScope, onRequest: (Boolean) -> Unit = {}, send: suspend SyncEngine.(SyncTarget) -> Result<SyncResult>): CloudSync {
         val automatic = CloudSync(scope, context, config, vault, syncTarget = { target, isRequested -> onRequest(isRequested); send(target) }) {}
         automatic.restoreTargets(SavedTargets(listOf("owner", "repo", "test"), listOf("https://example.test", "sync", "user", "test")))
         return automatic
@@ -197,6 +199,47 @@ class CloudSyncTest {
         val usable = calls.size
         sync.syncEdits()
         assertTrue(calls.drop(usable).contains(SyncTarget.WEBDAV), "账号又能用了就恢复自动同步")
+        phone.close()
+    }
+
+    /** GitHub 的令牌失效时，和安卓共用的那部分会把自动同步关掉。不是用户关的就不能一直关着 */
+    @Test
+    fun anExpiredTokenDoesNotTurnAutomaticSyncOffForGood() = runTest {
+        val phone = Phone("手机")
+        val calls = mutableListOf<SyncTarget>()
+        var isExpired = true
+        val sync = phone.automatic(this) { target ->
+            calls += target
+            if (target == SyncTarget.WEBDAV || !isExpired) return@automatic Result.success(SyncResult(true, "ok"))
+            github.setAutoSyncEnabled(false)
+            Result.failure(SyncFailure(SyncProblem.SIGN_IN_FAILED, "expired"))
+        }
+        val states = MutableStateFlow(emptyList<SyncConnection>())
+        val watching = sync.observe { states.value = it }
+        suspend fun isAutomatic() = states.first { list -> list.any { it.target == SyncTarget.GITHUB && !it.isRunning } }.first { it.target == SyncTarget.GITHUB }.isAutomatic
+
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        sync.refresh()
+        assertTrue(isAutomatic(), "开关是用户的，不能自己跳到关")
+        phone.library.createPlaylist("又改了")
+        val rejected = calls.size
+        sync.syncEdits()
+        assertEquals(listOf(SyncTarget.WEBDAV), calls.drop(rejected), "失效的这一阵不自己去试")
+
+        isExpired = false
+        sync.run(SyncTarget.GITHUB)
+        phone.library.createPlaylist("再改")
+        val usable = calls.size
+        sync.syncEdits()
+        assertTrue(calls.drop(usable).contains(SyncTarget.GITHUB), "手动同步成功以后接着自动同步")
+
+        isExpired = true
+        sync.setAutomatic(SyncTarget.GITHUB, enabled = false)
+        sync.run(SyncTarget.GITHUB)
+        sync.refresh()
+        assertFalse(isAutomatic(), "用户自己关掉的不能打开")
+        watching.cancel()
         phone.close()
     }
 

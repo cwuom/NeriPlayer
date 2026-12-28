@@ -230,8 +230,9 @@ class CloudSync internal constructor(
             val synced = result.getOrNull() ?: return
             if (synced.success && synced.messageKind != SyncResultMessage.LOCAL_CHANGES_PENDING) handledEdits = handledEdits + (target to edits)
         } finally {
+            // GitHub 的令牌失效时底下会把自动同步关掉。那不是用户关的，开回来；[rejected] 里有它，这一阵本来就不会自己去试
+            if (target in rejected && connections.value.any { it.target == target && it.isAutomatic }) runCatching { store(target).setAutoSyncEnabled(true) }
             val syncedAt = runCatching { store(target).getLastSyncTime() }.getOrNull()
-            // 令牌失效时底下会把自动同步关掉，开关要跟着变
             val isAutomatic = runCatching { store(target).isAutoSyncEnabled() }.getOrNull()
             mark(target) { it.copy(isRunning = false, trouble = trouble, lastSyncedAt = syncedAt ?: it.lastSyncedAt, isAutomatic = isAutomatic ?: it.isAutomatic) }
         }
