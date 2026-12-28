@@ -5,6 +5,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import moe.ouom.neriplayer.core.player.audio.output.sinkConfig
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsInactiveReason
 import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.data.model.playback.effects.NeriDspParams
@@ -81,7 +82,7 @@ class AudioEffectsAudioSinkTest {
             usbNativeOutputActive = { usbNative },
             engineFactory = { engine },
             runtime = runtime
-        ).also { it.configure(format(), 0, null) }
+        ).also { it.configure(sinkConfig(format())) }
         val input = pcm(1, 2, 3, 4)
         assertFalse(sink.handleBuffer(input, 0L, 1))
 
@@ -143,7 +144,7 @@ class AudioEffectsAudioSinkTest {
         assertEquals(AudioEffectsInactiveReason.UNSUPPORTED_FORMAT, runtime.reasons.last())
 
         val unavailable = AudioEffectsAudioSink(delegate, engineFactory = { null }, runtime = runtime)
-        unavailable.configure(format(), 0, null)
+        unavailable.configure(sinkConfig(format()))
         val second = pcm(5, 6, 7, 8)
         assertTrue(unavailable.handleBuffer(second, 0L, 1))
         assertSame(second, delegate.received.last())
@@ -181,7 +182,7 @@ class AudioEffectsAudioSinkTest {
                     ByteBuffer.allocateDirect(size)
                 }
             )
-            sink.configure(format(), 0, null)
+            sink.configure(sinkConfig(format()))
             val buffer = if (direct) pcm(1, 2, 3, 4) else ByteBuffer.wrap(byteArrayOf(1, 2, 3, 4))
             assertTrue(sink.handleBuffer(buffer, 0L, 1))
             assertSame(buffer, delegate.received.last())
@@ -192,7 +193,7 @@ class AudioEffectsAudioSinkTest {
             assertEquals(0, failed.processCalls)
             assertTrue(sink.handleBuffer(pcm(5, 6, 7, 8), 1L, 1))
             assertEquals(1, allocations)
-            sink.configure(format(), 0, null)
+            sink.configure(sinkConfig(format()))
             assertTrue(sink.handleBuffer(pcm(1, 2, 3, 4), 2L, 1))
             assertEquals(1, replacement.processCalls)
         }
@@ -204,7 +205,7 @@ class AudioEffectsAudioSinkTest {
         val replacement = FakeEngine()
         val sink = AudioEffectsAudioSink(delegate,
             engineFactory = { if (engine.released) replacement else engine }, runtime = runtime)
-        sink.configure(format(), 0, null)
+        sink.configure(sinkConfig(format()))
         engine.processFailed = true
         delegate.acceptOnCall = 2
         val input = pcm(0, 0, 1, 2, 3, 4).apply { position(2) }
@@ -292,7 +293,7 @@ class AudioEffectsAudioSinkTest {
             usbNativeOutputActive = { usbNative },
             engineFactory = { engine },
             runtime = runtime
-        ).also { it.configure(format(channelCount), 0, null) }
+        ).also { it.configure(sinkConfig(format(channelCount))) }
 
     private fun format(channelCount: Int = 2): Format = Format.Builder()
         .setSampleMimeType(MimeTypes.AUDIO_RAW)

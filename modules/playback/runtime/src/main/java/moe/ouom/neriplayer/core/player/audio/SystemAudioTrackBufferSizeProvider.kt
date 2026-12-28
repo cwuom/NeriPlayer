@@ -9,9 +9,18 @@ private const val STANDARD_PCM_BUFFER_SECONDS = 1L
 private const val HIGH_RATE_PCM_BUFFER_SECONDS = 2L
 private const val PCM_BUFFER_HEADROOM_FACTOR = 2L
 private const val PCM_BUFFER_BUDGET_BYTES = 4 * 1024 * 1024
+private const val DEVICE_MINIMUM_FACTOR = 4
+
+/**
+ * Media3 从 1.11 起默认固定给半秒，不看设备要求的最小值。要求高的设备（多半是蓝牙）更容易断流，
+ * 设了倍数它才按原来的办法算
+ */
+@Suppress("DEPRECATION")
+internal val bufferFollowingTheDevice =
+    DefaultAudioTrackBufferSizeProvider.Builder().setPcmBufferMultiplicationFactor(DEVICE_MINIMUM_FACTOR)
 
 internal object SystemAudioTrackBufferSizeProvider :
-    DefaultAudioTrackBufferSizeProvider(DefaultAudioTrackBufferSizeProvider.Builder()) {
+    DefaultAudioTrackBufferSizeProvider(bufferFollowingTheDevice) {
     override fun getPcmBufferSizeInBytes(
         minBufferSizeInBytes: Int,
         samplingRate: Int,

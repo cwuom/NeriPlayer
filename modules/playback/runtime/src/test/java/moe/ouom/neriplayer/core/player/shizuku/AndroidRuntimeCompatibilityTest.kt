@@ -34,7 +34,7 @@ class AndroidRuntimeCompatibilityTest {
             "android.os.INetworkManagementService",
             "android.os.INetworkManagementService\$Stub",
             "android.os.INetworkManagementService\$Stub\$Proxy",
-            // rikka.shizuku.SystemServiceHelper and com.hchen.superlyricapi.SuperLyricHelper
+            // rikka.shizuku.SystemServiceHelper and com.hchen.superlyricapi.internal.BinderHub
             "android.os.ServiceManager",
             // FlymeStatusBarLyricSupport private ticker flags
             "android.app.Notification",

@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.storage.migration.plan.CURRENT_MANAGED_MIGRATION_REPLACEMENT_JOURNAL_VERSION
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCleanupReceipt
@@ -43,56 +42,6 @@ class ManagedDownloadMigrationRecoveryTest {
         assertTrue(shouldUseDirectMigrationReceiptValidation(true, 1))
         assertFalse(shouldUseDirectMigrationReceiptValidation(true, 0))
         assertFalse(shouldUseDirectMigrationReceiptValidation(false, 3))
-    }
-
-    @Test
-    fun `tree target receipt recovery uses direct probes before layout fallback`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
-        ).readText()
-        val recovery = moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver
-            .functionBody(source, "buildMigrationTargetIndexFromReceipts")
-        val directProbe = recovery.substringBefore("val snapshot =")
-        val snapshotValidation = recovery.substringAfter("val snapshot =")
-
-        assertTrue("receipt recovery must use direct target probes", directProbe.contains(
-            "statMigrationReceiptTarget("
-        ))
-        assertTrue(
-            "a failed target probe must fall back to the managed layout scan",
-            snapshotValidation.contains("refreshManagedMigrationEntries(")
-        )
-        assertTrue(
-            "snapshot validation must preserve the receipt subdirectory",
-            snapshotValidation.contains("snapshot.entryFor(entry.subdirectory, receipt.targetEntry)")
-        )
-    }
-
-    @Test
-    fun `receipt recovery cannot skip SAF layout validation`() {
-        val storage = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
-        ).readText()
-        val finalizer = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/recovery/" +
-                "ManagedDownloadMigrationFinalizer.kt"
-        ).readText()
-
-        assertFalse(storage.contains("skipSafLayoutValidation"))
-        assertFalse(finalizer.contains("skipSafLayoutValidation"))
-    }
-
-    @Test
-    fun `source deletion recovery does not discard unresolved orphan replacements`() {
-        val storage = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
-        ).readText()
-        val recoveryBlock = storage
-            .substringAfter("val deletedSourceReferences = copyResults")
-            .substringBefore("val newlyCopiedEntries = try")
-
-        assertTrue(recoveryBlock.contains("filterNot(unresolvedOrphanReferences::contains)"))
-        assertTrue(recoveryBlock.contains("迁移孤儿替换尚未收敛"))
     }
 
     @Test

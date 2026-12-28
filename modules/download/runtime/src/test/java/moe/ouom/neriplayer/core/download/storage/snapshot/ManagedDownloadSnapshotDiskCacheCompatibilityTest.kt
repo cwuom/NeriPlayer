@@ -85,6 +85,18 @@ class ManagedDownloadSnapshotDiskCacheCompatibilityTest {
     }
 
     @Test
+    fun `a database that cannot be opened neither loses the index nor stops the save`() = runBlocking {
+        `when`(context.applicationContext).thenReturn(context)
+        val store = ManagedDownloadSnapshotRoomStore(context) { error("cannot read the database version") }
+        cacheFile(CURRENT_SNAPSHOT_CACHE_FILE_NAME).writeText(JSONObject().put("cacheKey", "tree:kept").toString())
+
+        val saved = checkNotNull(store.restore("tree:kept"))
+        assertFalse(store.persist("tree:other", saved.second))
+        assertEquals("tree:kept", store.restore("tree:kept")?.first)
+        assertTrue(store.clear())
+    }
+
+    @Test
     fun `current cache restores escaped pending metadata from the previous writer`() {
         val audioName = "夜曲 \"回声\" \\ mix.flac"
         val pendingFileName = "$audioName.npdl_pending.op.pending"

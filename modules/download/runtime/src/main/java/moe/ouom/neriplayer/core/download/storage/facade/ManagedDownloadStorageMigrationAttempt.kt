@@ -82,19 +82,13 @@ internal class ManagedDownloadStorageMigrationAttempt(
     private val toDirectoryUri get() = request.toDirectoryUri
     private val minimumSourceEntryCount get() = request.minimumSourceEntryCount
     private val targetPreviouslyCommitted get() = request.targetPreviouslyCommitted
-    private val persistedTargetNames get() = request.persistedTargetNames
-    private val onSourceAudioCountResolved get() = request.onSourceAudioCountResolved
-    private val onTargetNamePlanResolved get() = request.onTargetNamePlanResolved
-    private val onTargetVerified get() = request.onTargetVerified
-    private val persistedReplacementJournal get() = request.persistedReplacementJournal
-    private val replacementJournalWorkId get() = request.replacementJournalWorkId
-    private val onReplacementJournalUpdated get() = request.onReplacementJournalUpdated
-    private val persistedProgress get() = request.persistedProgress
+    private val persistedTargetNames get() = request.saved.targetNames
+    private val persistedReplacementJournal get() = request.saved.replacementJournal
+    private val replacementJournalWorkId get() = request.saved.replacementJournalWorkId
+    private val persistedProgress get() = request.saved.progress
     private val normalizedProgressOwner get() = request.normalizedProgressOwner
-    private val persistedCopyReceipts get() = request.persistedCopyReceipts
-    private val onCopyReceipt get() = request.onCopyReceipt
-    private val onCopyReceiptInvalidated get() = request.onCopyReceiptInvalidated
-    private val onCopyReceiptsFlush get() = request.onCopyReceiptsFlush
+    private val persistedCopyReceipts get() = request.saved.copyReceipts
+    private val checkpoints get() = request.checkpoints
     private val pendingArtifactsPreflightVerified get() = request.pendingArtifactsPreflightVerified
 
     /** 恢复收尾时每个源文件对应的目标在核对内容那一刻的属性，删源前拿来确认目标没再变 */
@@ -163,7 +157,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                     minimumAudioCount = committedMinimumAudioCount
                 )
             }
-            onTargetVerified()
+            checkpoints.onTargetVerified()
             return previouslyCommittedMigrationResult(committedJournal)
         }
         if (shouldRetryActiveMigrationJournal(
@@ -203,7 +197,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                         ?: 0
                 )
             )
-            onTargetVerified()
+            checkpoints.onTargetVerified()
             return MigrationResult(movedFiles = 0, skippedFiles = 0)
         }
 
@@ -262,7 +256,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 ?.deletedSourceAudioCount
                 ?: 0
         )
-        onSourceAudioCountResolved(minimumAudioCount)
+        checkpoints.onSourceAudioCountResolved(minimumAudioCount)
         val recovered = reconcilePersistedSourceManifest(
             targetRoot, entries, usePersistedManifest, minimumAudioCount, discoveredSourceAudioCount
         )
@@ -317,13 +311,13 @@ internal class ManagedDownloadStorageMigrationAttempt(
         if (persistedJournalForAttempt != null &&
             persistedJournalForAttempt != persistedReplacementJournal
         ) {
-            onReplacementJournalUpdated(persistedJournalForAttempt)
+            checkpoints.onReplacementJournalUpdated(persistedJournalForAttempt)
             deletedSourceRecoveryPlan?.let { plan ->
                 (plan.promoteCandidates + plan.rollbackCandidates + plan.preserveCandidates)
                     .map(ManagedMigrationCopyReceipt::sourceReference)
                     .distinct()
                     .forEach { sourceReference ->
-                        onCopyReceiptInvalidated(sourceReference)
+                        checkpoints.onCopyReceiptInvalidated(sourceReference)
                     }
             }
             minimumAudioCount = resolveMinimumMigrationAudioCount(
@@ -331,7 +325,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 discoveredSourceAudioCount = discoveredSourceAudioCount,
                 deletedSourceAudioCount = persistedJournalForAttempt.deletedSourceAudioCount
             )
-            onSourceAudioCountResolved(minimumAudioCount)
+            checkpoints.onSourceAudioCountResolved(minimumAudioCount)
         }
         if (!usePersistedManifest && persistedJournalForAttempt != null) {
             val journalForAttempt = persistedJournalForAttempt
@@ -361,7 +355,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                     journal = journalForAttempt,
                     deletedReferences = orphanRecovery.resolvedReferences
                 )
-                onReplacementJournalUpdated(checkNotNull(persistedJournalForAttempt))
+                checkpoints.onReplacementJournalUpdated(checkNotNull(persistedJournalForAttempt))
             }
             if (orphanRecovery.unresolvedReferences.isNotEmpty()) {
                 throw ManagedDownloadMigrationException.transient(
@@ -419,7 +413,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                         minimumAudioCount = minimumAudioCount
                     )
                 }
-                onReplacementJournalUpdated(
+                checkpoints.onReplacementJournalUpdated(
                     journal.copy(
                         phase = ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED,
                         cleanupComplete = true
@@ -439,7 +433,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                     minimumAudioCount = minimumAudioCount
                 )
             }
-            onTargetVerified()
+            checkpoints.onTargetVerified()
             NPLogger.i(TAG, "迁移源目录没有可迁移的文件，直接切换目录: cleanupReceiptsReady=$cleanupReceiptsReady, minimumAudio=$minimumAudioCount")
             return MigrationResult(movedFiles = 0, skippedFiles = 0)
         }
@@ -779,7 +773,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
             changedTargets.any { changed -> changed.currentTarget == null || changed.documentMissing } &&
             !journal.sourceContentCheckRequired
         ) {
-            journal.copy(sourceContentCheckRequired = true).also { flagged -> onReplacementJournalUpdated(flagged) }
+            journal.copy(sourceContentCheckRequired = true).also { flagged -> checkpoints.onReplacementJournalUpdated(flagged) }
         } else {
             journal
         }
@@ -828,7 +822,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                         ?.let { found -> receipt.copy(targetEntry = found) }
                         ?: receipt
                 }
-            ).also { updated -> onReplacementJournalUpdated(updated) }
+            ).also { updated -> checkpoints.onReplacementJournalUpdated(updated) }
         }
     }
 
@@ -871,7 +865,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
     ): MigrationResult {
         // 删源前再写一次替换日志：既把核对过的凭据落盘，也确认这个 Worker 仍然拥有迁移请求。
         // 被新任务接管时这里会抛出，不会在没有日志的情况下删任何源文件
-        onReplacementJournalUpdated(verifiedJournal)
+        checkpoints.onReplacementJournalUpdated(verifiedJournal)
         var committingJournal = verifiedJournal
         progressTracker.startCleanupStep(
             MigrationCleanupStep.DELETING_SOURCES,
@@ -902,7 +896,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 committingJournal = committingJournal.copy(
                     retainedSourceReferences = committingJournal.retainedSourceReferences + references
                 )
-                onReplacementJournalUpdated(committingJournal)
+                checkpoints.onReplacementJournalUpdated(committingJournal)
             }
         )
         if (cleanupResult.sourceChangedFiles > 0) {
@@ -927,14 +921,14 @@ internal class ManagedDownloadStorageMigrationAttempt(
     }
 
     private suspend fun commitVerifiedDirectory(committingJournal: ManagedMigrationReplacementJournal) {
-        onReplacementJournalUpdated(
+        checkpoints.onReplacementJournalUpdated(
             committingJournal.copy(
                 phase = ManagedMigrationReplacementJournalPhase.DIRECTORY_COMMITTED,
                 cleanupComplete = true
             )
         )
         try {
-            onTargetVerified()
+            checkpoints.onTargetVerified()
         } catch (error: CancellationException) {
             throw error
         } catch (error: Throwable) {
@@ -1014,7 +1008,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                     val copied = movedTargets[receipt.sourceReference.trim()] ?: return@map receipt
                     receipt.copy(targetEntry = copied.copiedEntry)
                 }
-            ).also { updated -> onReplacementJournalUpdated(updated) }
+            ).also { updated -> checkpoints.onReplacementJournalUpdated(updated) }
         }
         val written = java.util.concurrent.ConcurrentLinkedQueue<CopiedMigrationEntry>()
         val repairStartedAtNs = System.nanoTime()
@@ -1158,7 +1152,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
             generatedPlan = namePlan,
             persistedJournal = persistedJournalForAttempt
         )
-        onTargetNamePlanResolved(namePlan.targetNamesByReference)
+        checkpoints.onTargetNamePlanResolved(namePlan.targetNamesByReference)
         NPLogger.d(TAG, "迁移计划已确定: files=${migrationEntries.size}, metadata=$metadataEntriesTotal, renamed=${namePlan.targetNamesByReference.size}, replacements=${namePlan.replacementPlansByReference.size}, fromManifest=$usePersistedManifest")
         val journal = persistPlannedMigration(
             migrationEntries, receiptValidation.sourceEntriesByReference, persistedJournalForAttempt, namePlan
@@ -1233,7 +1227,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                     ?: 0,
                 sourceEntriesComplete = true
             )
-        replacementJournal?.let { onReplacementJournalUpdated(it) }
+        replacementJournal?.let { checkpoints.onReplacementJournalUpdated(it) }
 
         return replacementJournal
     }
@@ -1294,7 +1288,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                                 }
                             )
                             result.copiedEntry?.toCopyReceipt()?.let { receipt ->
-                                onCopyReceipt(receipt)
+                                checkpoints.onCopyReceipt(receipt)
                             }
                             add(result)
                         }
@@ -1330,7 +1324,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
             copyAll(entriesToCopy, finalMetadata = null)
         }
         // 复制结果落盘后才能改写元数据或清理源文件，让目标成为权威副本
-        onCopyReceiptsFlush()
+        checkpoints.onCopyReceiptsFlush()
         NPLogger.i(TAG, "迁移复制阶段结束: copied=${copyResults.count { it.copiedEntry != null }}, reused=${reusableCopiesByReference.size}, sourceDeleted=${copyResults.count { it.sourceDeleted }}, failed=${copyResults.count { it.error != null }}, firstError=${copyResults.firstNotNullOfOrNull { it.error }?.message}")
         return MigrationCopies(copyResults, reusableCopiesByReference)
     }
@@ -1395,13 +1389,13 @@ internal class ManagedDownloadStorageMigrationAttempt(
                         .filterNot(unresolvedOrphanReferences::contains)
                 )
             }
-            replacementJournal?.let { onReplacementJournalUpdated(it) }
+            replacementJournal?.let { checkpoints.onReplacementJournalUpdated(it) }
             deletedSourceReceiptPlan?.let { plan ->
                 (plan.promoteCandidates + plan.rollbackCandidates + plan.preserveCandidates)
                     .map(ManagedMigrationCopyReceipt::sourceReference)
                     .distinct()
                     .forEach { sourceReference ->
-                        onCopyReceiptInvalidated(sourceReference)
+                        checkpoints.onCopyReceiptInvalidated(sourceReference)
                     }
             }
             if (unresolvedOrphanReferences.isNotEmpty()) {
@@ -1417,7 +1411,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
                     ?.deletedSourceAudioCount
                     ?: 0
             )
-            onSourceAudioCountResolved(minimumAudioCount)
+            checkpoints.onSourceAudioCountResolved(minimumAudioCount)
         }
         return RecoveredMigrationJournal(replacementJournal, minimumAudioCount)
     }
@@ -1437,7 +1431,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
             copyResults.mapNotNull(ManagedMigrationCopyResult::copiedEntry)
                 .map { copied -> copied.original.entry.reference }
                 .distinct()
-                .forEach { sourceReference -> onCopyReceiptInvalidated(sourceReference) }
+                .forEach { sourceReference -> checkpoints.onCopyReceiptInvalidated(sourceReference) }
             verifyCommittedTargetBeforeReturningFailure(targetRoot, minimumAudioCount)
             throw error
         }
@@ -1464,7 +1458,7 @@ internal class ManagedDownloadStorageMigrationAttempt(
         entriesToInvalidate
             .map { copied -> copied.original.entry.reference }
             .distinct()
-            .forEach { sourceReference -> onCopyReceiptInvalidated(sourceReference) }
+            .forEach { sourceReference -> checkpoints.onCopyReceiptInvalidated(sourceReference) }
     }
 
     private suspend fun verifyAndCommitMigration(
@@ -1501,9 +1495,9 @@ internal class ManagedDownloadStorageMigrationAttempt(
             targetRoot = targetRoot,
             copiedEntries = copiedEntries,
             progressTracker = progressTracker,
-            onEntryVerified = { copied -> onCopyReceipt(copied.toCopyReceipt()) }
+            onEntryVerified = { copied -> checkpoints.onCopyReceipt(copied.toCopyReceipt()) }
         )
-        onCopyReceiptsFlush()
+        checkpoints.onCopyReceiptsFlush()
         if (verificationResult.failedFiles > 0) {
             NPLogger.w(TAG, "迁移目标校验失败，回滚目标目录: failed=${verificationResult.failedFiles}, copied=${copiedEntries.size}", verificationResult.error)
             invalidateCopyReceipts(copiedEntries)
@@ -1543,12 +1537,12 @@ internal class ManagedDownloadStorageMigrationAttempt(
                 throw error
             }
         }
-        replacementJournal?.let { onReplacementJournalUpdated(it) }
+        replacementJournal?.let { checkpoints.onReplacementJournalUpdated(it) }
 
         replacementJournal = replacementJournal?.copy(
             phase = ManagedMigrationReplacementJournalPhase.TARGETS_VERIFIED
         )
-        replacementJournal?.let { onReplacementJournalUpdated(it) }
+        replacementJournal?.let { checkpoints.onReplacementJournalUpdated(it) }
 
         return commitVerifiedMigration(
             sourceRoot, targetRoot, copiedEntries, progressTracker, replacementJournal, minimumAudioCount
@@ -1608,9 +1602,9 @@ internal class ManagedDownloadStorageMigrationAttempt(
                     cleanupComplete = true
                 )
             }
-            replacementJournal?.let { onReplacementJournalUpdated(it) }
+            replacementJournal?.let { checkpoints.onReplacementJournalUpdated(it) }
             try {
-                onTargetVerified()
+                checkpoints.onTargetVerified()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Throwable) {

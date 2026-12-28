@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.bigscreen.search
 
 import android.app.Application
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -14,7 +13,6 @@ import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -24,9 +22,9 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
+import moe.ouom.neriplayer.ui.component.focus.createRemoteControlRule
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -38,13 +36,12 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [28, 35], qualifiers = "w960dp-h540dp-land")
 class BigSearchHistoryFocusTest {
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createRemoteControlRule()
 
     private lateinit var input: InputModeManager
 
     @Before
     fun showHistory() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         rule.setContent {
             input = LocalInputModeManager.current
             Column {

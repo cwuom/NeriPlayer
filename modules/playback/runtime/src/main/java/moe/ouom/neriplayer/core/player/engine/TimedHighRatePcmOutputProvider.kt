@@ -19,7 +19,7 @@ internal class TimedHighRatePcmOutputProvider(
 ) :
     ForwardingAudioOutputProvider(delegate) {
     override fun getAudioOutput(config: AudioOutputProvider.OutputConfig): AudioOutput {
-        val systemOutput = super.getAudioOutput(config)
+        val systemOutput = openHalvingPcmBuffer(config) { super.getAudioOutput(it) }
         val callback = onTrackPlayback
         val output = if (callback != null && systemOutput is AudioTrackAudioOutput) {
             RoutedAudioOutput(systemOutput, callback)

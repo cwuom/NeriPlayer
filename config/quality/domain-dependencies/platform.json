@@ -719,6 +719,7 @@
       "java.lang.Double",
       "java.lang.Exception",
       "java.lang.IllegalStateException",
+      "java.lang.Integer",
       "java.lang.Iterable",
       "java.lang.Long",
       "java.lang.Number",
@@ -847,6 +848,7 @@
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
+      "java.lang.Integer": "Kotlin 2.5 给调试器记下协程尾调用的参数时装箱，正式包里会被 R8 删掉",
       "org.json.JSONException": "酷狗搜索的响应不是 JSON 时要报成网络错误，而不是当成没有结果"
     }
   },
