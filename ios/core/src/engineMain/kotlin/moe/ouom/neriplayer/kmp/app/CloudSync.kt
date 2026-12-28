@@ -8,11 +8,14 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -93,6 +96,9 @@ class CloudSync internal constructor(
     @Volatile
     private var connecting: Job? = null
 
+    /** 刚连上、那次连接还没收尾的，不列出来也不同步，取消了就要去掉。本来就连着、只是换了登录的不在里面。往里加要拿着 [lock] */
+    private val unsettled = MutableStateFlow(emptyMap<SyncTarget, Any>())
+
     fun observe(onChange: (List<SyncConnection>) -> Unit): Subscription = Subscription(scope.launch { connections.collect { onChange(it) } })
 
     /** 启动后先取一次别的设备的改动，再开始盯着曲库：改动停下来半分钟后自动同步 */
@@ -155,15 +161,16 @@ class CloudSync internal constructor(
     }
 
     private suspend fun connect(target: SyncTarget, action: suspend SyncEngine.(commit: suspend (() -> Unit) -> Unit) -> Result<Unit>): SyncTrouble? = guarded {
-        val wasConnected = connections.value.any { it.target == target }
-        var isSaved = false
+        val attempt = Any()
         // 单独起一个任务，界面上的取消才停得下它
         val work = scope.async(Dispatchers.Default) {
             // 只有存的时候要排队。等服务器可能要很久，取消了再连、同步别的都不该跟着等
             engine.action { save ->
                 lock.withLock {
+                    // 上一次取消了还没来得及去掉的，不算本来就连着
+                    val isNew = target in unsettled.value || !isStored(target)
                     save()
-                    isSaved = true
+                    if (isNew) unsettled.update { it + (target to attempt) }
                     // 换上了新的登录，之前那个被拒绝过不算数。要在放开锁之前，后面用新登录再被拒绝的不能一起抹掉
                     rejected = rejected - target
                 }
@@ -174,12 +181,17 @@ class CloudSync internal constructor(
         val trouble = try {
             work.await()
         } finally {
+            // 等的人自己走了和点了取消一样
+            val isAbandoned = !currentCoroutineContext().isActive
             withContext(NonCancellable) {
-                refresh()
+                work.cancelAndJoin()
                 // 存好以后、开始同步之前点的取消也算，刚连上的要去掉，不然过一会儿它自己就同步了
-                isStopped = connecting !== work
-                if (isStopped && isSaved && !wasConnected) disconnect(target)
-                if (!isStopped) connecting = null
+                isStopped = isAbandoned || connecting !== work
+                if (isStopped) clear(target, attempt) else {
+                    unsettled.update { if (it[target] === attempt) it - target else it }
+                    connecting = null
+                }
+                refresh()
             }
         }
         if (isStopped) throw CancellationException("connecting was stopped")
@@ -218,8 +230,14 @@ class CloudSync internal constructor(
 
     /** 只断开这台设备，云端的数据留着 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun disconnect(target: SyncTarget) = guarded {
+    suspend fun disconnect(target: SyncTarget) = guarded { clear(target) }
+
+    /** 给了 [attempt] 就只去掉那次连接存下的。它收尾之前可能又连了一次，后来存的不能动 */
+    private suspend fun clear(target: SyncTarget, attempt: Any? = null) {
+        fun isWanted() = attempt == null || unsettled.value[target] === attempt
+        if (!isWanted()) return
         lock.withLock {
+            if (!isWanted()) return
             withContext(Dispatchers.Default) {
                 when (target) {
                     SyncTarget.WEBDAV -> engine.webDav.clear()
@@ -229,6 +247,7 @@ class CloudSync internal constructor(
             // 下次连上的可能是另一个地方，那里什么都还没有
             handledEdits = handledEdits - target
             rejected = rejected - target
+            unsettled.update { it - target }
         }
         refresh()
     }
@@ -251,7 +270,8 @@ class CloudSync internal constructor(
     }
 
     private suspend fun runLocked(target: SyncTarget, isRequested: Boolean) {
-        if (connections.value.none { it.target == target }) return
+        // 刚连上还没收尾的先不碰，用户可能已经点了取消，只是还没轮到去掉它
+        if (target in unsettled.value || connections.value.none { it.target == target }) return
         lastAttemptAt = context.now()
         // 同步期间的新改动不一定带得走，只认开始之前的
         val edits = context.edits.value
@@ -329,12 +349,15 @@ class CloudSync internal constructor(
         // 读设置的工夫同步可能刚结束，在不在同步要看这一刻的
         connections.update { list ->
             val known = list.associateBy { it.target }
-            next.map { item -> known[item.target]?.let { item.copy(isRunning = it.isRunning, trouble = it.trouble) } ?: item }
+            next.filter { it.target !in unsettled.value }.map { item -> known[item.target]?.let { item.copy(isRunning = it.isRunning, trouble = it.trouble) } ?: item }
         }
     }
 
     private fun connection(target: SyncTarget, title: String, username: String?) =
         SyncConnection(target, title, username.orEmpty(), store(target).getLastSyncTime(), store(target).isAutoSyncEnabled())
+
+    private fun isStored(target: SyncTarget): Boolean =
+        !(if (target == SyncTarget.WEBDAV) engine.webDav.getServerUrl() else engine.github.getRepoName()).isNullOrBlank()
 
     private fun store(target: SyncTarget): SyncTargetStore = if (target == SyncTarget.WEBDAV) engine.webDav else engine.github
 

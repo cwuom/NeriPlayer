@@ -7,13 +7,17 @@ import java.util.concurrent.Executors
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.model.sync.SyncResult
@@ -24,7 +28,9 @@ import moe.ouom.neriplayer.data.sync.store.SyncSecrets
 import moe.ouom.neriplayer.kmp.app.CloudSync
 import moe.ouom.neriplayer.kmp.app.CoreConfig
 import moe.ouom.neriplayer.kmp.app.CredentialVault
+import moe.ouom.neriplayer.kmp.app.SavedTargets
 import moe.ouom.neriplayer.kmp.app.SyncTarget
+import moe.ouom.neriplayer.kmp.app.SyncTrouble
 
 class GitHubConnectionTest {
     private var isPrivate = true
@@ -131,7 +137,11 @@ class GitHubConnectionTest {
     private fun sync(vault: CredentialVault) = CloudSync(
         CoroutineScope(SupervisorJob() + Dispatchers.Default), Device("手机") { 1_790_000_000_000L }.context,
         CoreConfig("$folder/db", "$folder/documents", "$folder/downloads", "$folder/sync", "$folder/sync-cache", "手机"), vault,
-        syncTarget = { _, _ -> synchronized(asked) { asked += "sync" }; Result.success(SyncResult(true, "ok")) }
+        syncTarget = { target, _ ->
+            synchronized(asked) { asked += "sync $target" }
+            if (target == SyncTarget.GITHUB) delay(500)
+            Result.success(SyncResult(true, "ok"))
+        }
     ) {}
 
     /** 网慢时点了取消，再连一次、断开别的都不用等上一次的服务器回答 */
@@ -159,6 +169,73 @@ class GitHubConnectionTest {
         assertTrue(runCatching { sync.connectWebDav("http://127.0.0.1:${server.address.port}/quick", "", "neri", "password") }.isFailure)
         assertEquals(emptyList(), sync.savedTargets().webDav)
         sync.syncEdits()
-        assertEquals(0, asked.count { it == "sync" })
+        assertEquals(0, asked.count { it.startsWith("sync") })
     }
+
+    /** 正在存的时候取消、马上又连一次，第二次紧跟着第一次存下。给出最后存着的地址 */
+    private fun addressAfterConnectingAgain(stopsAgain: Boolean): String? = runBlocking {
+        lateinit var sync: CloudSync
+        var next: Deferred<Result<SyncTrouble?>>? = null
+        sync = sync(Vault {
+            if (next != null) {
+                if (stopsAgain) sync.stopConnecting()
+                return@Vault
+            }
+            sync.stopConnecting()
+            next = async(Dispatchers.Default) { runCatching { sync.connectWebDav("http://127.0.0.1:${server.address.port}/quick/next", "", "neri", "password") } }
+            // 等第二次问完服务器、排在后面等着存
+            val isAsked = { synchronized(asked) { asked.any { "/quick/next" in it } } }
+            for (i in 0 until 500) if (isAsked()) break else Thread.sleep(10)
+            assertTrue(isAsked())
+            Thread.sleep(500)
+        })
+        assertTrue(runCatching { sync.connectWebDav("http://127.0.0.1:${server.address.port}/quick", "", "neri", "password") }.isFailure)
+        assertEquals(!stopsAgain, withTimeout(10_000) { next!!.await() }.isSuccess)
+        sync.savedTargets().webDav.firstOrNull()?.substringAfter("127.0.0.1:${server.address.port}")
+    }
+
+    @Test
+    fun cleaningUpACancelledConnectionLeavesTheNextOneAlone() = assertEquals("/quick/next", addressAfterConnectingAgain(stopsAgain = false))
+
+    /** 取消以后还没去掉的，排在前面的同步不能拿去用 */
+    @Test
+    fun aCancelledConnectionIsNotSyncedBeforeItIsGone() = runBlocking {
+        lateinit var sync: CloudSync
+        var isReady = false
+        var isShown = false
+        sync = sync(Vault {
+            if (!isReady) return@Vault
+            sync.stopConnecting()
+            // 前一个同步慢，等它的工夫刚存下的已经出现在名单里
+            for (target in listOf(SyncTarget.GITHUB, SyncTarget.WEBDAV)) {
+                launch(Dispatchers.Default) { sync.run(target) }
+                Thread.sleep(100)
+            }
+        })
+        sync.observe { list -> if (list.any { it.target == SyncTarget.WEBDAV }) isShown = true }
+        sync.restoreTargets(SavedTargets(github = listOf("neri", "backup", "token"), webDav = emptyList()))
+        isReady = true
+        assertTrue(runCatching { sync.connectWebDav("http://127.0.0.1:${server.address.port}/quick", "", "neri", "password") }.isFailure)
+        assertEquals(listOf("sync GITHUB"), synchronized(asked) { asked.filter { it.startsWith("sync") } })
+        assertEquals(emptyList(), sync.savedTargets().webDav)
+        assertFalse(isShown)
+    }
+
+    /** 等的人自己走了，服务器后来答应的也不算；再连一次照样会同步 */
+    @Test
+    fun aConnectionNobodyWaitsForIsNotKept() = runBlocking {
+        val sync = sync(Vault())
+        gate = CountDownLatch(1)
+        val waiting = launch(Dispatchers.Default) { sync.connectWebDav("http://127.0.0.1:${server.address.port}/slow", "", "neri", "password") }
+        reached.await()
+        waiting.cancel()
+        gate?.countDown()
+        withTimeout(10_000) { waiting.join() }
+        assertEquals(emptyList(), sync.savedTargets().webDav)
+        assertNull(sync.connectWebDav("http://127.0.0.1:${server.address.port}/quick", "", "neri", "password"))
+        withTimeout(10_000) { while (synchronized(asked) { "sync WEBDAV" !in asked }) delay(20) }
+    }
+
+    @Test
+    fun nothingIsLeftWhenTheNextOneIsCancelledToo() = assertNull(addressAfterConnectingAgain(stopsAgain = true))
 }
