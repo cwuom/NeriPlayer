@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import androidx.test.espresso.Espresso.pressBack
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.util.concurrent.atomic.AtomicInteger
@@ -26,6 +25,7 @@ import moe.ouom.neriplayer.common.format.formatFileSize
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.storage.StorageCacheClearOptions
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.testutil.performNativeBack
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -93,7 +93,7 @@ class StorageCacheCleanupSheetTest {
         slider().assertIsNotEnabled()
         composeRule.onNodeWithText(string(CoreCommonR.string.settings_audio_cache)).assertIsNotEnabled()
 
-        pressBack()
+        composeRule.onNodeWithText(string(CoreCommonR.string.storage_cleanup_running)).performNativeBack()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(string(CoreCommonR.string.storage_cleanup_running)).assertIsDisplayed()
@@ -147,7 +147,7 @@ class StorageCacheCleanupSheetTest {
         composeRule.onNodeWithText(string(CoreCommonR.string.action_confirm_clear)).assertIsDisplayed()
         composeRule.runOnIdle { assertEquals(250, options.retainRecentSongs) }
 
-        pressBack()
+        composeRule.onNodeWithText(string(CoreCommonR.string.action_confirm_clear)).performNativeBack()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText(string(CoreCommonR.string.action_confirm_clear)).assertDoesNotExist()
