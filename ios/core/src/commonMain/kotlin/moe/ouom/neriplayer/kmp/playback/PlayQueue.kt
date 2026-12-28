@@ -255,7 +255,8 @@ data class PlayQueue(
         val keys = here + gone.map { it.key }
         return whole.copy(
             naturalOrder = if (shuffled && before.shuffled) before.naturalOrder.filter { it in keys } else whole.naturalOrder,
-            recommended = if (heartbeat) whole.recommended + before.recommended.filter { it in keys } else whole.recommended
+            // 清空以后又自己加回来的那几首，已经不算推荐的了
+            recommended = if (heartbeat) whole.recommended + gone.map { it.key }.filter { it in before.recommended } else whole.recommended
         )
     }
 

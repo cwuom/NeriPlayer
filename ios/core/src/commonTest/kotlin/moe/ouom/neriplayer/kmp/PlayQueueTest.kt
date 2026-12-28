@@ -136,6 +136,12 @@ class PlayQueueTest {
         // 又加回来过的不重复
         assertEquals(listOf("1", "2", "3", "4", "5"), before.dropUpcoming().append(listOf(song("5"))).putBack(before).ids())
         assertEquals(before, before.dropUpcoming().putBack(before))
+        // 清空以后自己加回来的，撤销以后也不再算推荐的，关掉心动模式时要留下
+        val heart = PlayQueue().replace(songs(2), 0).startHeartbeat().addRecommendations(listOf(song("8"), song("9")))
+        val mine = heart.dropUpcoming().append(listOf(song("8"))).putBack(heart)
+        assertEquals(heart.songs.map { it.id }.toSet(), mine.ids().toSet())
+        assertEquals(setOf(song("9").key), mine.recommended)
+        assertTrue("8" in mine.stopHeartbeat().ids())
     }
 
     @Test
