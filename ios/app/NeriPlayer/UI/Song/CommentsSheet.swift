@@ -32,9 +32,9 @@ struct CommentsSheet: View {
             }
         }
         .environment(likes)
-        .onChange(of: app.commenter(on: song)) { likes.marks = [:] }
+        .onChange(of: app.reader(on: song)) { likes.marks = [:] }
         // 登录以后看得到的多一些，也才有自己点过的赞
-        .task(id: Query(sort: sort, reader: app.commenter(on: song))) {
+        .task(id: Query(sort: sort, reader: app.reader(on: song))) {
             let core = app.core, song = song, sort = sort
             await feed.restart { try await core.comments.page(song: song, sort: sort, page: $0, cursor: $1) }
         }
@@ -64,13 +64,14 @@ private struct CommentThreadPage: View {
 
     var body: some View {
         CommentList(song: song, feed: feed, replyingTo: root, reload: { Task { await feed.again() } }) {
-            CommentRow(song: song, comment: root).padding(.vertical, 4)
+            // 主评论不在外面那张列表的第一页时，登录以后点没点过赞只有这里问得到
+            CommentRow(song: song, comment: feed.root ?? root).padding(.vertical, 4)
         }
         .navigationTitle("回复")
         .navigationBarTitleDisplayMode(.inline)
-        .task(id: app.commenter(on: song)) {
-            guard feed.comments.isEmpty || reader != app.commenter(on: song) else { return }
-            reader = app.commenter(on: song)
+        .task(id: app.reader(on: song)) {
+            guard feed.comments.isEmpty || reader != app.reader(on: song) else { return }
+            reader = app.reader(on: song)
             let core = app.core, song = song, id = root.id
             await feed.restart { try await core.comments.replies(song: song, rootId: id, page: $0, cursor: $1) }
         }
@@ -92,6 +93,8 @@ private final class CommentFeed {
 
     private(set) var comments: [SongComment] = []
     private(set) var total: Int64 = 0
+    /// 读回复时平台一起给的主评论
+    private(set) var root: SongComment?
     /// 在列表里直接回复了谁几条，平台给的回复数还没算上
     private(set) var replied: [String: Int] = [:]
     private(set) var hasMore = false
@@ -141,6 +144,7 @@ private final class CommentFeed {
             let fresh = next.comments.filter { !known.contains($0.id) }
             withAnimation(Motion.gentle) { comments += fresh }
             if next.total > 0 { total = next.total }
+            if let latest = next.root { root = latest }
             // 有的接口一直说还有下一页，却再也给不出新的
             hasMore = next.hasMore && !fresh.isEmpty
         } catch {

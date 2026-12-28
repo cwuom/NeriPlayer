@@ -275,6 +275,7 @@ struct SearchView: View {
                 FailureView(kind: failure, source: modSource?.id, retry: loadMore).listRowSeparator(.hidden)
             } else {
                 ContentUnavailableView.search(text: query).listRowSeparator(.hidden)
+                if found.isWaiting { LoadMoreButton(action: loadMore).listRowSeparator(.hidden) }
             }
         case .ready(let found):
             ForEach(Array(found.songs.enumerated()), id: \.element.key) { index, song in
@@ -307,7 +308,7 @@ struct SearchView: View {
                 ProgressView().frame(maxWidth: .infinity).listRowSeparator(.hidden)
             } else if found.hasFailed {
                 Button("后面的没有载入，点这里重试", action: loadMore).font(.subheadline).buttonStyle(.borderless).frame(maxWidth: .infinity, minHeight: 44).listRowSeparator(.hidden)
-            }
+            } else if found.isWaiting { LoadMoreButton(action: loadMore).listRowSeparator(.hidden) }
         }
     }
 

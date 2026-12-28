@@ -42,6 +42,9 @@ extension AppModel {
         }
     }
 
+    /// 平台把现在的请求当成谁发的，看得到什么、点没点过赞都跟着它。登录过期以后和没登录一样，写到一半的话仍然记在 `commenter` 名下
+    func reader(on song: Song) -> String { song.platform == .mod || accounts.canComment(on: song) ? commenter(on: song) : "" }
+
     /// `seed` 不为空时从这首开始放相近的，为空时由平台自己选
     func roam(in source: String, from seed: Song? = nil) {
         guard !isListeningTogether else { return show("一起听的时候不能开漫游", symbol: "person.2") }

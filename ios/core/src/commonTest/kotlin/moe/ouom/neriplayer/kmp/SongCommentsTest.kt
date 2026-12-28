@@ -67,6 +67,27 @@ class SongCommentsTest {
         assertEquals("回复", page.comments[0].previews.single().text)
     }
 
+    /** 在回复页里登录以后，主评论点没点过赞只能从这里知道 */
+    @Test
+    fun repliesBringTheCommentTheyBelongTo() = runTest {
+        val http = FakeHttp { request ->
+            when {
+                "/x/v2/reply/reply" in request.url ->
+                    """{"code":0,"data":{"page":{"num":1,"count":1},"root":{"rpid":11,"action":1,"like":4,"content":{"message":"楼主"}},"replies":[{"rpid":12,"content":{"message":"回复"}}]}}"""
+                "/comment/floor/get" in request.url ->
+                    """{"code":200,"data":{"ownerComment":{"commentId":7,"content":"楼主","liked":true,"likedCount":9},"comments":[{"commentId":8,"content":"回复"}],"hasMore":false,"totalCount":1}}"""
+                else -> """{"code":0,"data":{"b_3":"x","b_4":"y"}}"""
+            }
+        }
+        val source = comments(http)
+        val video = source.replies(song("BV17x411w7KC", platform = Platform.BILIBILI), "11", 1, null)
+        assertEquals(listOf("12"), video.comments.map { it.id })
+        assertEquals(true to 4L, video.root?.let { it.isLiked to it.likes })
+        val track = source.replies(song("186016"), "7", 1, null)
+        assertEquals(listOf("8"), track.comments.map { it.id })
+        assertEquals(true to 9L, track.root?.let { it.isLiked to it.likes })
+    }
+
     @Test
     fun likingNeedsAnAccountAndSendsItsToken() = runTest {
         val http = FakeHttp { """{"code":0}""" }

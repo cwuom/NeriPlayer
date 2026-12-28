@@ -191,11 +191,11 @@ extension Platform {
 }
 
 extension AccountsState {
-    /// 登录了这首歌所在的平台才能点赞和发言
+    /// 登录了这首歌所在的平台才能点赞和发言，过期的要重新登录
     func canComment(on song: Song) -> Bool {
         switch song.platform {
-        case .netease: netease != nil
-        case .bilibili: bilibili != nil
+        case .netease: netease?.isExpired == false
+        case .bilibili: bilibili?.isExpired == false
         default: false
         }
     }

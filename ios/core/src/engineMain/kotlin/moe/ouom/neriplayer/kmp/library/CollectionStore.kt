@@ -86,11 +86,11 @@ internal class CollectionStore(private val context: LibraryContext) {
     /** [songs] 为空时原来记着的那些不动，刚取消的也找得回来 */
     suspend fun setSaved(ref: CollectionRef, saved: Boolean, songs: List<Song>? = null) {
         val place = ref.place() ?: return
+        val spot = place.source to place.id
         context.edit {
             val old = row(place)
             if (!saved && (old == null || old.isDeleted)) return@edit
             val time = context.now()
-            val spot = place.source to place.id
             // 用过也不拿掉：这一次可能没写成，再试时还要用
             val before = if (saved && (old == null || old.isDeleted)) dropped[spot] else null
             if (!saved && old != null) dropped[spot] = old.songs
@@ -105,6 +105,8 @@ internal class CollectionStore(private val context: LibraryContext) {
                 else old!!.copy(songs = emptyList(), trackCount = 0, modifiedAt = time, isDeleted = true)
             )
         }
+        // 已经还回去的不用再占着内存。等的时候可能又取消了，那就还要留着
+        if (saved) database.use { if (row(place)?.isDeleted == false) dropped.remove(spot) }
     }
 
     /** [keys] 是 [CollectionRef.key]，按新顺序从上到下 */

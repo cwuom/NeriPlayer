@@ -56,7 +56,8 @@ internal class BiliComments(private val bili: BiliApi) {
             comments = comments,
             total = total,
             hasMore = comments.isNotEmpty() && (page - 1L) * COMMENT_PAGE_SIZE + comments.size < total,
-            cursor = null
+            cursor = null,
+            root = data["root"]?.toComment(withPreviews = false)
         )
     }
 

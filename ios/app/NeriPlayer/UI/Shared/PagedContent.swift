@@ -26,6 +26,8 @@ struct PagedResults {
     var isBarren: Bool { barrenPages > 4 }
     /// 屏幕上没有新的行出现，就不会有人滑到底，要自己接着取。几页都这样就算了
     var goesOn: Bool { hasMore && !hasFailed && (1...4).contains(barrenPages) }
+    /// 自己不往下取了，后面却还有，要让用户点一下接着找
+    var isWaiting: Bool { hasMore && isBarren && !hasFailed && !isLoadingMore }
 
     init() {}
 
@@ -72,6 +74,12 @@ struct PagedResults {
         failure = nil
         return (page + 1, cursor)
     }
+}
+
+struct LoadMoreButton: View {
+    let action: () -> Void
+
+    var body: some View { Button("加载更多", action: action).font(.subheadline).buttonStyle(.borderless).frame(maxWidth: .infinity, minHeight: 44) }
 }
 
 /// 铺满整行的封面网格，左右和标题对齐
@@ -126,7 +134,10 @@ struct PagedContent: View {
             case .ready(let value) where value.isEmpty && value.hasFailed:
                 FailureView(kind: value.failure ?? .unknown) { loadMore() }.padding(.top, 80)
             case .ready(let value) where value.isEmpty:
-                ContentUnavailableView(emptyText, systemImage: "music.note.list").padding(.top, 80)
+                ContentUnavailableView {
+                    Label(emptyText, systemImage: "music.note.list")
+                } actions: { if value.isWaiting { LoadMoreButton(action: loadMore) } }
+                .padding(.top, 80)
             case .ready(let value):
                 if !value.collections.isEmpty { CollectionGrid(collections: value.collections, zoom: zoom, nearEnd: loadMore).padding(.vertical, 20) }
                 if !value.songs.isEmpty { list(value) }
@@ -134,7 +145,7 @@ struct PagedContent: View {
                     Button("后面的没有载入，点这里重试") { loadMore() }.font(.subheadline).padding(.vertical, 16)
                 } else if value.isLoadingMore {
                     ProgressView().padding(.vertical, 20)
-                }
+                } else if value.isWaiting { LoadMoreButton(action: loadMore).padding(.vertical, 8) }
             }
         }
         .frame(maxWidth: .infinity)

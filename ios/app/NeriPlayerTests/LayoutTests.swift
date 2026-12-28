@@ -214,8 +214,22 @@ struct LayoutTests {
         #expect(results.goesOn && !results.isBarren)
         for _ in 0..<4 { results.append(empty) }
         #expect(!results.goesOn && results.isBarren && results.hasMore && results.page == 4)
+        #expect(results.isWaiting, "后面还有，要能点一下接着找")
+        #expect(results.startNext()?.page == 5 && !results.isWaiting)
         results.append(SearchPage(songs: [], collections: [.make(platform: .netease, kind: .playlist, id: "1", title: "甲", coverUrl: nil)], hasMore: true, cursor: "y", episodes: [:]))
         #expect(!results.isBarren)
+    }
+
+    /// 登录过期以后账号还留着，但已经不能发言，要给出登录的入口
+    @Test func anExpiredAccountCannotComment() {
+        func info(isExpired: Bool) -> AccountInfo { AccountInfo(userId: "1", name: "甲", avatarUrl: nil, savedAtMs: 0, isExpired: isExpired) }
+        func song(_ platform: Platform) -> Song {
+            Song(platform: platform, id: "1", title: "歌", artist: "", album: "", durationMs: 1000, coverUrl: nil, artists: [], albumId: nil,
+                 partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil)
+        }
+        let state = AccountsState(netease: info(isExpired: false), bilibili: info(isExpired: true), youtube: nil, servers: [])
+        #expect(state.canComment(on: song(.netease)) && !state.canComment(on: song(.bilibili)))
+        #expect(!AccountsState(netease: nil, bilibili: nil, youtube: nil, servers: []).canComment(on: song(.netease)))
     }
 
     @Test func fewTilesStayOnOneRowWhenTheyFit() {

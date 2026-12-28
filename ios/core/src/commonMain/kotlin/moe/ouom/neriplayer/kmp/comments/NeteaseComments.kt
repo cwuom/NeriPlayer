@@ -110,7 +110,8 @@ internal class NeteaseComments(private val transport: NeteaseTransport, private 
             comments = comments,
             total = data.long("totalCount") ?: -1,
             hasMore = data.bool("hasMore") && comments.isNotEmpty() && next != cursor,
-            cursor = next
+            cursor = next,
+            root = data["ownerComment"]?.toComment(withPreviews = false)
         )
     }
 
