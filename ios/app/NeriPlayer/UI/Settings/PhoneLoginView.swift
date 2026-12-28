@@ -94,7 +94,8 @@ struct PhoneLoginView: View {
     private func sendCode() {
         let country = country, number = number, target = target
         isSending = true
-        run {
+        // 等的时候号码和登录方式都还能改，改了以后上一个号码的结果就不用说了
+        run(isCurrent: { self.target == target && !self.usesPassword }) {
             let answer = try await $0.sendCode(countryCode: country, number: number)
             if answer.step == .codeSent { sentTo = target }
             return answer
@@ -112,21 +113,23 @@ struct PhoneLoginView: View {
         }
     }
 
-    private func run(_ request: @escaping (NeteasePhoneSignIn) async throws -> PhoneSignInAnswer) {
+    private func run(isCurrent: @escaping () -> Bool = { true }, _ request: @escaping (NeteasePhoneSignIn) async throws -> PhoneSignInAnswer) {
         isBusy = true
         failure = nil
         suggestsScan = false
         Task {
             defer { (isBusy, isSending) = (false, false) }
-            do { show(try await request(app.core.neteasePhone)) } catch { failure = Text(error.kind.text) }
+            do {
+                let answer = try await request(app.core.neteasePhone)
+                if answer.step == .codeSent { wait = 60 }
+                if isCurrent() { show(answer) }
+            } catch { if isCurrent() { failure = Text(error.kind.text) } }
         }
     }
 
     private func show(_ answer: PhoneSignInAnswer) {
         switch answer.step {
-        case .codeSent:
-            wait = 60
-            field = .secret
+        case .codeSent: field = .secret
         case .done:
             secret = ""
             if let account = answer.account { onDone(account) }

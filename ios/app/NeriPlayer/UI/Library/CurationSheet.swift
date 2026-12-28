@@ -27,8 +27,8 @@ struct CurationSheet: View {
             .toolbar { ToolbarItem(placement: .cancellationAction) { Button("关闭") { dismiss() } } }
         }
         .presentationDetents([.large])
-        // 结果看过了，下次打开重新选；还在跑的、没核对完的留着
-        .onDisappear { if model.state?.stage == .finished { model.close() } }
+        // 全写好了，下次打开重新选；还在跑的、没核对完的、有几首没写成还能重试的留着
+        .onDisappear { if let state = model.state, state.stage == .finished, state.failed == 0 { model.close() } }
     }
 }
 

@@ -634,7 +634,7 @@ private struct ManageCollectionsSheet: View {
                 ToolbarItem(placement: .bottomBar) {
                     Button("取消收藏", systemImage: "star.slash", role: .destructive) {
                         let before = items, gone = items.filter { selection.contains($0.key) }
-                        app.perform { for item in gone { try await app.core.setCollectionSaved(ref: item, saved: false) } }
+                        change { for item in gone { try await app.core.setCollectionSaved(ref: item, saved: false) } }
                         withAnimation(Motion.gentle) { items.removeAll { selection.contains($0.key) } }
                         selection = []
                         app.show("已取消收藏 \(gone.count) 个", symbol: "star.slash", action: .init(title: "撤销") {
@@ -642,7 +642,7 @@ private struct ManageCollectionsSheet: View {
                             let names = (before + others).map(\.key), back = Set(gone.map(\.key))
                             let refs = Dictionary(before.map { ($0.key, $0) }) { first, _ in first }
                             withAnimation(Motion.gentle) { items = items.map(\.key).restoring(back, from: names).compactMap { refs[$0] } }
-                            app.perform {
+                            change {
                                 let now = try await app.core.savedCollections().map(\.key)
                                 for item in gone { try await app.core.setCollectionSaved(ref: item, saved: true) }
                                 try await app.core.reorderCollections(keys: now.restoring(back, from: names))
@@ -656,6 +656,19 @@ private struct ManageCollectionsSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// 一个一个地写，中间没写成时照实际存着的来显示
+    private func change(_ work: @escaping () async throws -> Void) {
+        app.perform {
+            do { try await work() } catch {
+                if let now = try? await app.core.savedCollections() {
+                    let rest = Set(others.map(\.key))
+                    withAnimation(Motion.gentle) { items = now.filter { !rest.contains($0.key) } }
+                }
+                throw error
+            }
+        }
     }
 }
 
