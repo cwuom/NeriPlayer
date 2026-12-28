@@ -27,6 +27,8 @@ OWN = [
 ]
 # 页面和弹窗里的字是模组写的, 应用只补上“刷新”“全选”这类到处都有的说法
 DRAWN = {"ModPageView.swift", "ModPartView.swift", "ModBarButtons.swift", "ModDialogView.swift"}
+# 同一句中文在 iOS 拆成了两个键的, 靠中文对不上, 写明是哪一个
+SPLIT = {"app_icon_classic": "经典图标", "playlist_import_done_again": "再导入一个"}
 # 和安卓 TextOverrides.PROTECTED_PREFIXES 一致
 PROTECTED = ("mod_", "mcp_")
 
@@ -69,7 +71,7 @@ def table():
             continue
         order = [number for number, _ in placeholders(text)]
         matches = {}
-        for key in keys.get(shape(text), []):
+        for key in keys.get(shape(SPLIT.get(name, text)), []):
             kinds = [f"%{index}${kind}" for index, kind in placeholders(key)]
             if len(kinds) == len(order) == len(set(order)):
                 matches[key] = [kind for _, kind in sorted(zip(order, kinds))]
