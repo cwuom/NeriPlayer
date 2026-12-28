@@ -5,7 +5,7 @@
     <string name="nowplaying_style_cover">Ảnh bìa</string>
     <string name="nowplaying_style_cover_desc">Ảnh bìa lớn, thanh nút tự sắp xếp</string>
     <string name="nowplaying_style_vinyl">Đĩa than cổ điển</string>
-    <string name="nowplaying_style_vinyl_desc">Vuốt để đổi bài, chạm để xem lời</string>
+    <string name="nowplaying_style_vinyl_desc">Đĩa than đang quay, chạm để xem lời</string>
     <string name="settings_nowplaying_style_vinyl_lock">Không dùng trong kiểu Đĩa than cổ điển</string>
     <string name="player_mode">Chế độ phát</string>
     <string name="player_mode_in_order">Phát theo thứ tự</string>

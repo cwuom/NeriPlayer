@@ -5,7 +5,7 @@
     <string name="nowplaying_style_cover">アートワーク</string>
     <string name="nowplaying_style_cover_desc">大きなアートワークと並べ替えできるツールバー</string>
     <string name="nowplaying_style_vinyl">クラシックレコード</string>
-    <string name="nowplaying_style_vinyl_desc">左右にスワイプで曲送り、タップで歌詞</string>
+    <string name="nowplaying_style_vinyl_desc">回るレコード、タップで歌詞</string>
     <string name="settings_nowplaying_style_vinyl_lock">クラシックレコードでは使われません</string>
     <string name="player_mode">再生モード</string>
     <string name="player_mode_in_order">順番に再生</string>

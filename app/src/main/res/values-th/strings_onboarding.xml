@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">ฟังคำกลอนใหม่พร้อมจิบสุรา</string>
     <string name="onboarding_learning_title">สิ่งที่น่าลองต่อไป</string>
     <string name="onboarding_learning_now_playing_title">กำลังเล่น</string>
-    <string name="onboarding_learning_now_playing_desc">แตะมินิเพลเยอร์ แล้วปัดสลับระหว่างปกกับเนื้อเพลง</string>
+    <string name="onboarding_learning_now_playing_desc">แตะมินิเพลเยอร์เพื่อเปิด ปัดปกเพื่อเปลี่ยนเพลง หรือปัดซ้ายนอกปกเพื่อดูเนื้อเพลง</string>
     <string name="onboarding_learning_lyrics_title">เนื้อเพลงขั้นสูง</string>
     <string name="onboarding_learning_lyrics_desc">เลื่อนทีละบรรทัดพร้อมคำแปล กดบรรทัดค้างเพื่อแชร์</string>
     <string name="onboarding_learning_playlist_selection_title">กดเพลงในเพลย์ลิสต์ค้าง</string>

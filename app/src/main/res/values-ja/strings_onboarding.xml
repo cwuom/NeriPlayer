@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">新しい歌を酒とともに</string>
     <string name="onboarding_learning_title">次に試すこと</string>
     <string name="onboarding_learning_now_playing_title">再生中</string>
-    <string name="onboarding_learning_now_playing_desc">ミニプレーヤーをタップし、アートワークと歌詞をスワイプで切り替え</string>
+    <string name="onboarding_learning_now_playing_desc">ミニプレーヤーをタップして開き、アートワークを左右にスワイプで曲送り、その外側を左にスワイプで歌詞</string>
     <string name="onboarding_learning_lyrics_title">高機能な歌詞</string>
     <string name="onboarding_learning_lyrics_desc">1行ずつ流れ、翻訳も表示。行を長押しで共有できます。</string>
     <string name="onboarding_learning_playlist_selection_title">プレイリストの曲を長押し</string>

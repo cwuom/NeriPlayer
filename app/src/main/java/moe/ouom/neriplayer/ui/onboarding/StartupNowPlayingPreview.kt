@@ -417,7 +417,9 @@ internal class StartupPreviewPlaybackSource(
         playing.value = !playing.value
     }
 
-    // 示例只有一首歌, 上一首和下一首都回到第一句歌词
+    // 示例只有一首歌, 封面拖不走, 上一首和下一首都回到第一句歌词
+    override fun hasSongTowards(forward: Boolean): Boolean = false
+
     override fun next() {
         position.value = loopStartMs
     }

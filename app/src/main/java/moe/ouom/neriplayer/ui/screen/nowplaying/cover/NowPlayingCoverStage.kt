@@ -45,13 +45,16 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.playback.gesture.CoverDeck
+import moe.ouom.neriplayer.ui.playback.gesture.CoverDeckStyle
 import moe.ouom.neriplayer.ui.playback.gesture.coverCard
 import moe.ouom.neriplayer.ui.playback.gesture.coverDrag
 import moe.ouom.neriplayer.ui.playback.gesture.rememberCoverDeck
+import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
 import moe.ouom.neriplayer.ui.playback.visual.mod.modCoverEffect
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylArmOnStage
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylMotion
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylRow
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylRow
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylSideDisc
@@ -66,10 +69,10 @@ private const val REACH = 2
 /** 连着切歌时，正在滑出去的最多留这么多张 */
 private const val LEAVING_KEPT = 3
 
-/** 横屏时唱片滑到边上，在这么宽的一段里隐去 */
+/** 横屏时封面滑到边上，在这么宽的一段里隐去 */
 private val SIDE_FADE_WIDTH = 56.dp
 
-/** 唱片离开中间多远时两侧淡到底，单位是张 */
+/** 封面离开中间多远时两侧淡到底，单位是张 */
 private const val SIDE_FADE_FULL = 0.06f
 
 /** 拖动多远时角标完全隐去，单位是张 */
@@ -90,11 +93,12 @@ internal class NowPlayingCoverPlacement(val card: Modifier, val badge: Modifier,
 /**
  * 放封面的地方
  *
- * 平时只有 [content] 一张。有模组要拖动封面或者改换歌的过渡时，前后几首的封面也备在两边，一起按 [CoverDeck] 移动
+ * 停着时只看得见 [content] 这一张。前后几首的封面备在两边，左右滑动切歌时一起按 [CoverDeck] 移动。
+ * 不能换歌（[LocalCoverSongSwitch] 为 null），也没有模组要管时，就只有这一张
  *
  * [sideRoom] 是封面两侧最多能露出多宽，null 时露到屏幕边缘；[resting] 是封面停着时自己的缩放，前后几张跟着一样
  *
- * 「经典唱片」样式里每张封面都是一张唱片，上面压着一支唱臂，切歌一律滑过去
+ * 「经典唱片」样式里每张封面都是一张唱片，上面压着一支唱臂，按按钮切歌也滑过去
  */
 @Composable
 internal fun NowPlayingCoverStage(
@@ -109,8 +113,10 @@ internal fun NowPlayingCoverStage(
     content: @Composable BoxScope.(NowPlayingCoverPlacement) -> Unit
 ) {
     val vinyl = LocalVinylPlayer.current
+    val switch = LocalCoverSongSwitch.current
     val shown by rememberUpdatedState(song)
-    val deck = rememberCoverDeck(remember(vinyl) { vinyl?.deckStyle?.invoke { shown } })
+    val motion = if (vinyl == null) null else VinylMotion
+    val deck = rememberCoverDeck(remember(switch, motion) { CoverDeckStyle(switch?.steps { shown }, motion) })
     if (vinyl == null) return CoverRow(deck, owner, songKey, song, loading, sideRoom, resting, modifier, content)
     vinyl.spin.turnTo(songKey)
     Box(modifier) {
@@ -134,7 +140,8 @@ private fun CoverRow(
     val effect = modCoverEffect()
     val sides = when {
         deck == null || sideRoom == null -> Modifier
-        LocalVinylPlayer.current == null -> Modifier.clipSides(sideRoom)
+        // 模组的过渡停着时也可能露出前后两张，边上照原样裁掉
+        LocalModVisuals.current?.appearance?.coverMotion != null -> Modifier.clipSides(sideRoom)
         else -> Modifier.fadeSides(sideRoom, deck)
     }
     Box(modifier.then(sides)) {
@@ -156,7 +163,7 @@ private fun Modifier.clipSides(room: Dp): Modifier = drawWithContent {
     clipRect(-margin, -size.height, size.width + margin, size.height * 2f) { this@drawWithContent.drawContent() }
 }
 
-/** 唱片滑向两侧时慢慢隐去，不会被齐齐切掉一块。停着时什么也不多画 */
+/** 封面滑向两侧时慢慢隐去，不会被齐齐切掉一块。停着时什么也不多画 */
 private fun Modifier.fadeSides(room: Dp, deck: CoverDeck): Modifier = drawWithContent {
     val margin = room.toPx()
     val area = Rect(-margin, -size.height, size.width + margin, size.height * 2f)
@@ -174,7 +181,7 @@ private fun Modifier.fadeSides(room: Dp, deck: CoverDeck): Modifier = drawWithCo
     }
 }
 
-/** 唱片在正中间时边上不淡，离开一点点就淡到底，这样开始和停下时都不会突然变样 */
+/** 封面在正中间时边上不淡，离开一点点就淡到底，这样开始和停下时都不会突然变样 */
 internal fun coverSideFade(scroll: Float): Float = (abs(scroll - scroll.roundToInt()) / SIDE_FADE_FULL).coerceAtMost(1f)
 
 private data class SongOnStage(val song: SongItem, val key: String) {

@@ -30,6 +30,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -64,7 +65,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VINYL_LABEL_FRACTION
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylArm
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylPlayer
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylSpin
-import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.vinylDeckStyle
 import moe.ouom.neriplayer.ui.effect.LocalSystemPowerPressure
 import moe.ouom.neriplayer.ui.effect.SystemPowerPressure
 import org.junit.After
@@ -127,19 +127,23 @@ class NowPlayingCoverStageTest {
         return inRoom
     }
 
-    private fun vinyl(source: NowPlayingPlaybackSource) =
-        VinylPlayer(vinylDeckStyle(source, true, { true }, ::pick), { }, spin, arm)
-
-    /** [flights] 为 true 时也接上飞去小播放条和歌词页的两段转场 */
-    private fun show(motion: ModCoverMotion? = null, vinyl: Boolean = false, flights: Boolean = false) {
+    /**
+     * [byMod] 为 false 时没有模组，由应用自己换歌；[flights] 为 true 时也接上飞去小播放条和歌词页的两段转场；
+     * [panel] 是放封面的那一栏有多宽，封面自己宽 120
+     */
+    private fun show(
+        motion: ModCoverMotion? = null, vinyl: Boolean = false, flights: Boolean = false, byMod: Boolean = !vinyl, panel: Dp = 300.dp
+    ) {
         val queue = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
             override val currentQueueFlow: StateFlow<List<SongItem>> = queueSongs
             override val playbackControlPlayingFlow: StateFlow<Boolean> = requested
             override val isPlayingFlow: StateFlow<Boolean> = playing
+            override fun hasSongTowards(forward: Boolean) = true
             override fun next() { stepped += true }
             override fun previous() { stepped += false }
         }
-        val style = vinyl(queue).takeIf { vinyl }
+        val switch = CoverSongSwitch(queue, ::pick)
+        val style = VinylPlayer({ }, spin, arm).takeIf { vinyl }
         composeRule.setContent {
             val owner = rememberNowPlayingCoverOwner()
             lyricsFlight = rememberNowPlayingLyricsCoverFlight(updateTransition(false, label = "lyrics"))
@@ -147,9 +151,10 @@ class NowPlayingCoverStageTest {
                 CompositionLocalProvider(
                     LocalNowPlayingPlaybackSource provides queue,
                     LocalSongBeside provides { from, distance -> queueSongs.value.let { it.getOrNull(it.indexOf(from) + distance) } },
+                    LocalCoverSongSwitch provides switch,
                     LocalVinylPlayer provides style,
                     LocalSharedCoverFlight provides shared.takeIf { flights },
-                    LocalModGestures provides mod.gestures(GestureArea.Cover to GestureKind.Drag).takeIf { !vinyl },
+                    LocalModGestures provides mod.gestures(GestureArea.Cover to GestureKind.Drag).takeIf { byMod },
                     LocalSystemPowerPressure provides SystemPowerPressure(powerSaveMode = false, thermalThrottling = false),
                     LocalModVisuals provides ModVisuals(ModAppearance(coverMotion = motion), NoWatch)
                 ) {
@@ -160,7 +165,7 @@ class NowPlayingCoverStageTest {
                                 NowPlayingCoverPanel(
                                     owner, buildNowPlayingCoverSource(song.coverUrl, key, listOf(key), 0L, 0L, song), song, null, false,
                                     this@SharedTransitionLayout, this@AnimatedVisibility, false, false, null, {},
-                                    Modifier.size(300.dp, 160.dp), preferredSize = 120.dp,
+                                    Modifier.size(panel, 160.dp), preferredSize = 120.dp,
                                     coverFlight = lyricsFlight.takeIf { flights }
                                 )
                                 if (flights) NowPlayingLyricsCoverFlightLayer(lyricsFlight) { Box(it) }
@@ -220,6 +225,29 @@ class NowPlayingCoverStageTest {
         assertEquals(COVERS["blue"], rest[rest.size / 2])
         assertTrue("only one cover is left", rest.none { it == COVERS["green"] || it == COVERS["red"] })
         assertEquals("the cover that was prepared is not decoded again", 1, asked.count { it == "blue" })
+    }
+
+    /** 没有装模组，也没有换样式：左右拖封面就换歌，松手以后旁边那张接着滑到中间 */
+    @Test
+    fun theAppItselfChangesTheSongWhenItsCoverIsDragged() {
+        show(byMod = false)
+        val rest = row()
+        assertEquals(COVERS["green"], rest[rest.size / 2])
+        assertTrue("the covers beside it are not seen at rest", rest.none { it == COVERS["red"] || it == COVERS["blue"] })
+
+        composeRule.mainClock.autoAdvance = false
+        flickLeft()
+        repeat(60) { frame ->
+            if (frame == 6) song = songs[2]
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            assertPlain(frame, row())
+        }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(listOf(true), stepped)
+        assertEquals(COVERS["blue"], row().let { it[it.size / 2] })
+        assertEquals("nothing is decoded twice", 1, asked.count { it == "blue" })
     }
 
     @Test
@@ -290,7 +318,25 @@ class NowPlayingCoverStageTest {
     }
 
     @Test
-    fun theSidesFadeOnlyWhileARecordIsOnItsWay() {
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun aCoverFadesOutAtTheSidesAsWell() {
+        // 没有硬件加速的画布会把半透明的封面裁在原来的位置上，所以让这一栏和封面一样宽，淡出就在封面自己的范围里
+        show(byMod = false, panel = 120.dp)
+        assertEquals("nothing is faded at rest", 120, row().count { it == COVERS["green"] })
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("page").performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(-20f * density, 0f)) }
+        }
+        runFor(100)
+        val greens = row().map(Argb::green).dropWhile { it < 5 }.takeWhile { it >= 5 }
+        assertTrue("the cover is on its way out: $greens", greens.size > 20)
+        assertTrue("it starts out of nothing: $greens", greens.first() < 128)
+        assertTrue("and gets clearer towards the middle: $greens", greens.take(20).zipWithNext().all { (a, b) -> b >= a - 2 })
+    }
+
+    @Test
+    fun theSidesFadeOnlyWhileACoverIsOnItsWay() {
         assertEquals(0f, coverSideFade(0f), 0f)
         assertEquals(0f, coverSideFade(-3f), 0f)
         assertEquals(1f, coverSideFade(0.5f), 0f)
@@ -383,10 +429,15 @@ class NowPlayingCoverStageTest {
 
     /** 房间里的队列别人随时会改，只说「下一首」的话，放出来的可能不是滑到中间的那张 */
     @Test
-    fun inARoomTheRecordThatWasSeenIsTheOneAskedFor() {
+    fun inARoomTheRecordThatWasSeenIsTheOneAskedFor() = assertAsksForWhatWasSeen(vinyl = true)
+
+    @Test
+    fun inARoomTheCoverThatWasSeenIsTheOneAskedFor() = assertAsksForWhatWasSeen(vinyl = false)
+
+    private fun assertAsksForWhatWasSeen(vinyl: Boolean) {
         inRoom = true
         song = songs[0]
-        show(vinyl = true)
+        show(vinyl = vinyl, byMod = false)
         composeRule.mainClock.autoAdvance = false
         flickLeft()
         runFor(80)

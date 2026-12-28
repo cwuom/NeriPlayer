@@ -5,7 +5,7 @@
     <string name="nowplaying_style_cover">ปก</string>
     <string name="nowplaying_style_cover_desc">ปกใหญ่ จัดแถบปุ่มเองได้</string>
     <string name="nowplaying_style_vinyl">แผ่นเสียงคลาสสิก</string>
-    <string name="nowplaying_style_vinyl_desc">ปัดเพื่อเปลี่ยนเพลง แตะเพื่อดูเนื้อเพลง</string>
+    <string name="nowplaying_style_vinyl_desc">แผ่นเสียงที่หมุน แตะเพื่อดูเนื้อเพลง</string>
     <string name="settings_nowplaying_style_vinyl_lock">ไม่ใช้ในสไตล์แผ่นเสียงคลาสสิก</string>
     <string name="player_mode">โหมดการเล่น</string>
     <string name="player_mode_in_order">เล่นตามลำดับ</string>

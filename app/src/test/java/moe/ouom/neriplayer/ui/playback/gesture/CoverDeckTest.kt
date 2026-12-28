@@ -51,9 +51,12 @@ class CoverDeckTest {
     private val steps = mutableListOf<Boolean>()
     private val distances = mutableListOf<Int>()
 
-    private fun show(motion: ModCoverMotion? = null, drag: Boolean = true) = composeRule.setContent {
+    private fun show(motion: ModCoverMotion? = null, drag: Boolean = true) =
+        show(motion, if (drag) mod.gestures(GestureArea.Cover to GestureKind.Drag) else null)
+
+    private fun show(motion: ModCoverMotion?, gestures: ModGestures?) = composeRule.setContent {
         CompositionLocalProvider(
-            LocalModGestures provides if (drag) mod.gestures(GestureArea.Cover to GestureKind.Drag) else null,
+            LocalModGestures provides gestures,
             LocalModVisuals provides ModVisuals(ModAppearance(coverMotion = motion), NoWatch)
         ) {
             Box(Modifier.size(300.dp).testTag("frame")) {
@@ -256,8 +259,8 @@ class CoverDeckTest {
         assertNull(deck)
     }
 
-    private fun ownStyle(drag: Boolean = true) = CoverDeckStyle(
-        CoverMotion(ModCoverMotion(always = true)), if (drag) CoverSteps({ true }, ::stepped) else null
+    private fun ownStyle(drag: Boolean = true, always: Boolean = true) = CoverDeckStyle(
+        if (drag) CoverSteps({ true }, ::stepped) else null, if (always) CoverMotion(ModCoverMotion(always = true)) else null
     )
 
     private fun stepped(forward: Boolean, distance: Int) {
@@ -340,6 +343,47 @@ class CoverDeckTest {
         flick(left = true)
         assertEquals(listOf("cover.drag next"), mod.told)
         assertTrue(steps.isEmpty())
+    }
+
+    /** 平常的封面：拖得动，按按钮切歌还是在原地渐变 */
+    @Test
+    fun `without a motion of its own the app only slides what is dragged`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        flick(left = true)
+        songKey = "b"
+        assertEquals(listOf(true), steps)
+        assertAtRest(1)
+        songKey = "c"
+        composeRule.waitForIdle()
+        assertAtRest(1)
+    }
+
+    @Test
+    fun `a cover that may not be dragged stays as it always was`() {
+        own = ownStyle(drag = false, always = false)
+        show(drag = false)
+        composeRule.waitForIdle()
+        assertNull(deck)
+    }
+
+    /** 模组把封面上的左滑或右滑拿去做别的了，应用再拖着封面换歌，一次滑动就做了两件事 */
+    @Test
+    fun `the app does not drag a cover whose swipes belong to a mod`() {
+        own = ownStyle(always = false)
+        show(null, mod.gestures(GestureArea.Cover to GestureKind.SwipeRight))
+        composeRule.waitForIdle()
+        assertNull(deck)
+    }
+
+    @Test
+    fun `a mod that wants something else on the cover changes nothing about the drag`() {
+        own = ownStyle(always = false)
+        val taken = arrayOf(GestureArea.Cover to GestureKind.DoubleTap, GestureArea.Lyrics to GestureKind.SwipeLeft)
+        show(null, mod.gestures(*taken, heard = listOf(GestureArea.Cover to GestureKind.SwipeLeft)))
+        flick(left = false)
+        assertEquals(listOf(false), steps)
+        assertTrue("the mod is not asked", mod.told.none { it.startsWith("cover.drag") })
     }
 
     private object NoWatch : ModEffectWatch {

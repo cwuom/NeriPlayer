@@ -176,9 +176,10 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - `Now Playing` is a full-screen layer above main navigation, not a regular route.
 - A `Mini Player` stays at the bottom and supports horizontal swipe to change tracks.
 - Artwork stays square.
+- Dragging the cover left or right changes songs. Both styles and mods share `CoverDeck`, and `CoverSongSwitch` decides which song comes next. In the cover style the buttons still fade the cover in place, in the classic vinyl style every change slides. Swiping left outside the cover opens the lyrics page.
+- A mod that takes the cover drag or defines its own song change motion wins. When a mod takes the left or right swipe on the cover, the app stops dragging it. The cover cannot be dragged in a room that does not allow changing songs.
 - Opening Now Playing dismisses underlying input focus and the text selection menu.
 - The classic vinyl style (`nowplaying_style` set to `vinyl`) lives in `ui/screen/nowplaying/vinyl`. The cover panel and both cover transitions are the usual ones: the cover is drawn on the round label of the record and turns upright on its way out.
-- Swiping the record uses the same `CoverDeck` as mods. A mod that takes the cover drag or defines its own song change motion wins; otherwise the player changes the song itself. The record cannot be dragged in a room that does not allow changing songs.
 - The record turns 18 degrees a second. It stands still while paused, dragged or in a transition, with system animations off and in Battery Saver. The record and its grooves are not redrawn when the label turns.
 - Song and lyrics editing sheets arrange inputs and actions by available height. When a keyboard or large text reduces space, all actions stay reachable by scrolling.
 

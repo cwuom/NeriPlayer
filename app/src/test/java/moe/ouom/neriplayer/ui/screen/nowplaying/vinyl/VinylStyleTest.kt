@@ -9,7 +9,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingStyle
 import moe.ouom.neriplayer.data.settings.SettingsRepository
-import moe.ouom.neriplayer.ui.screen.nowplaying.PlayerManagerNowPlayingPlaybackSource
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -35,7 +34,7 @@ class VinylStyleTest {
         choose(NowPlayingStyle.VINYL)
         rule.setContent {
             FollowNowPlayingStyle(settings)
-            if (open) seen += rememberVinylPlayer(settings, PlayerManagerNowPlayingPlaybackSource, true, null) != null
+            if (open) seen += rememberVinylPlayer(settings, null) != null
         }
         openOnceKnown(NowPlayingStyle.VINYL)
         assertEquals(true, seen.first())

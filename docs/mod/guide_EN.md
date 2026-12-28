@@ -1189,7 +1189,7 @@ neri.gesture({
 
 - Declare them at the top level. The app then knows whose gesture it is when a finger lands and need not wait for the script, so nothing gets slower. Without a mod that wants gestures, nothing extra is attached to the player page.
 - Listening does not affect what the app does. With `replace`, the app no longer reacts to that gesture there. For example, after taking over `longPress` on the cover, a long press no longer opens the cover in full screen. When several mods want to take over the same gesture, the first one in the list of mods gets it.
-- For `drag` the app draws everything: following the finger, keeping its speed on release and springing back when the drag was too short or there is no song on that side. The covers of the songs on both sides are prepared in advance. Whether to change the song is up to you, and if you do not, the cover comes back. To make it move differently, see [How the cover moves when the song changes](#how-the-cover-moves-when-the-song-changes).
+- For `drag` the app draws everything: following the finger, keeping its speed on release and springing back when the drag was too short or there is no song on that side. The covers of the songs on both sides are prepared in advance. Whether to change the song is up to you, and if you do not, the cover comes back. When no mod takes the drag, the app changes the song itself. After you take over `swipeLeft` or `swipeRight` on the cover, it can no longer be dragged and swipes in both directions are yours. To make it move differently, see [How the cover moves when the song changes](#how-the-cover-moves-when-the-song-changes).
 - When somebody wants double taps on the cover or the lyrics, a single tap there has to wait until it cannot become a double tap, about 0.3 seconds.
 - You only learn which gesture was made and where, without coordinates or anything in between. Buttons, sliders, text fields, dialogs and the back gesture at the edge of the screen are left out. Scrolling the lyrics and swiping down to close the player are not affected.
 
@@ -1551,7 +1551,7 @@ neri.ui.coverMotion(null)                                    // back to the look
 | `zoom` | From far to near |
 | `fade` | Fades in place |
 
-For dragging, also take over `drag` on the cover with [`neri.gesture`](#gestures-on-the-player-page). Without `always` this only covers dragging, and the buttons keep the usual fade of the app.
+The app itself lets people drag the cover to change songs, and dragging uses this motion as soon as you set it. To decide yourself what a drag does, also take over `drag` on the cover with [`neri.gesture`](#gestures-on-the-player-page). Older versions of the app need that before the cover can be dragged at all. Without `always` this only covers dragging, and the buttons keep the usual fade of the app.
 
 **Writing one of your own.** Write a table that says what a cover looks like at some distance from the middle. The app joins these places with a smooth curve:
 

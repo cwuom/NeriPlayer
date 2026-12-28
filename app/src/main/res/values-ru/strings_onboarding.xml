@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">Нальём вина и новый стих споём</string>
     <string name="onboarding_learning_title">Что попробовать дальше</string>
     <string name="onboarding_learning_now_playing_title">Сейчас играет</string>
-    <string name="onboarding_learning_now_playing_desc">Нажмите мини-плеер и листайте между обложкой и текстом</string>
+    <string name="onboarding_learning_now_playing_desc">Нажмите мини-плеер. Смахивание по обложке меняет трек, влево вне обложки открывает текст</string>
     <string name="onboarding_learning_lyrics_title">Продвинутые тексты</string>
     <string name="onboarding_learning_lyrics_desc">Построчная прокрутка с переводом. Удерживайте строку, чтобы поделиться.</string>
     <string name="onboarding_learning_playlist_selection_title">Удерживайте трек в плейлисте</string>

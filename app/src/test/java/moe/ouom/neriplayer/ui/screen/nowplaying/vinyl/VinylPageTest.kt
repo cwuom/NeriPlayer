@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.screen.nowplaying.vinyl
 
 import kotlin.math.abs
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingTrackIdentityLayout
-import moe.ouom.neriplayer.ui.screen.nowplaying.PlayerManagerNowPlayingPlaybackSource
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -48,7 +47,7 @@ class VinylPageTest {
 
     @Test
     fun theHeartSitsBesideTheTitleInsteadOfTheTopBar() {
-        val vinyl = VinylPlayer(vinylDeckStyle(PlayerManagerNowPlayingPlaybackSource, false), null, VinylSpin(), VinylArm())
+        val vinyl = VinylPlayer(null, VinylSpin(), VinylArm())
         assertTrue(favoriteOnTopBar(null))
         assertFalse(favoriteOnTopBar(vinyl))
         assertTrue("a tablet on its side", vinylTitleInWideLayout(vinyl, phoneLandscape = false))

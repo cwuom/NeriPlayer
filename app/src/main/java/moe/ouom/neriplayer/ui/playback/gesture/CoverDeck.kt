@@ -57,7 +57,7 @@ private const val MAX_SPEED = 9f
 
 private const val CAMERA_DISTANCE = 14f
 
-/** 应用自己的滑动，没有模组改过渡时用它 */
+/** 平常的滑动，模组和样式都没有自己的过渡时用它 */
 private val PlainMotion = CoverMotion(ModCoverMotion())
 
 /**
@@ -67,20 +67,20 @@ private val PlainMotion = CoverMotion(ModCoverMotion())
  */
 internal class CoverSteps(val canStep: (Boolean) -> Boolean, val step: (Boolean, Int) -> Unit)
 
-/** 应用自己的样式想让封面怎样动。[steps] 是 null 时换歌仍有过渡，但不能用手拖 */
-internal class CoverDeckStyle(val motion: CoverMotion, val steps: CoverSteps?)
+/** 应用自己想让封面怎样动。[steps] 是 null 时不能用手拖，[motion] 是 null 时左右平移 */
+internal class CoverDeckStyle(val steps: CoverSteps?, val motion: CoverMotion? = null)
 
 /**
- * 没有模组要拖动封面，没有模组要改换歌的过渡，[own] 也没有要求时是 null，封面照原来的样子画
+ * 谁也不拖动封面，按按钮切歌时也没有自己的过渡，就是 null，封面照原来的样子画
  *
- * 模组和 [own] 都有要求时听模组的
+ * 模组和 [own] 都有要求时听模组的。模组接手了封面上的左滑或右滑时，应用也不再拖
  */
 @Composable
 internal fun rememberCoverDeck(own: CoverDeckStyle? = null): CoverDeck? {
-    val gestures = LocalModGestures.current?.takeIf { it.takes(GestureArea.Cover, GestureKind.Drag) }
+    val gestures = LocalModGestures.current
     val spec = LocalModVisuals.current?.appearance?.coverMotion
     val motion = remember(spec, own) { spec?.let(::CoverMotion) ?: own?.motion ?: PlainMotion }
-    val steps = remember(gestures, own) { gestures?.coverSteps() ?: own?.steps }
+    val steps = remember(gestures, own) { if (gestures == null) own?.steps else gestures.coverSteps(own?.steps) }
     if (steps == null && !motion.always) return null
     val scope = rememberCoroutineScope()
     val deck = remember(scope) { CoverDeck(scope) }
@@ -88,8 +88,12 @@ internal fun rememberCoverDeck(own: CoverDeckStyle? = null): CoverDeck? {
     return deck
 }
 
-private fun ModGestures.coverSteps() = CoverSteps(canStep) { forward, _ ->
-    perform(GestureArea.Cover, GestureKind.Drag, if (forward) "next" else "previous")
+private fun ModGestures.coverSteps(own: CoverSteps?): CoverSteps? = when {
+    takes(GestureArea.Cover, GestureKind.Drag) -> CoverSteps(canStep) { forward, _ ->
+        perform(GestureArea.Cover, GestureKind.Drag, if (forward) "next" else "previous")
+    }
+    takesAny(GestureArea.Cover, oneFingerSwipes) -> null
+    else -> own
 }
 
 /**

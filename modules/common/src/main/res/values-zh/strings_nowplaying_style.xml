@@ -5,7 +5,7 @@
     <string name="nowplaying_style_cover">封面</string>
     <string name="nowplaying_style_cover_desc">大封面，工具栏的按钮可以自己排</string>
     <string name="nowplaying_style_vinyl">经典唱片</string>
-    <string name="nowplaying_style_vinyl_desc">左右滑动切歌，点一下看歌词</string>
+    <string name="nowplaying_style_vinyl_desc">转动的唱片，点一下看歌词</string>
     <string name="settings_nowplaying_style_vinyl_lock">经典唱片样式里不起作用</string>
     <string name="player_mode">播放模式</string>
     <string name="player_mode_in_order">顺序播放</string>

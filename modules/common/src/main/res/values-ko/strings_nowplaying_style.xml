@@ -5,7 +5,7 @@
     <string name="nowplaying_style_cover">커버</string>
     <string name="nowplaying_style_cover_desc">큰 커버와 직접 구성하는 도구 모음</string>
     <string name="nowplaying_style_vinyl">클래식 레코드</string>
-    <string name="nowplaying_style_vinyl_desc">밀어서 곡을 바꾸고, 탭하면 가사 표시</string>
+    <string name="nowplaying_style_vinyl_desc">회전하는 레코드, 탭하면 가사 표시</string>
     <string name="settings_nowplaying_style_vinyl_lock">클래식 레코드 스타일에서는 사용되지 않음</string>
     <string name="player_mode">재생 모드</string>
     <string name="player_mode_in_order">순서대로 재생</string>

@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">Lascia che le parole nuove incontrino il vino</string>
     <string name="onboarding_learning_title">Cosa provare adesso</string>
     <string name="onboarding_learning_now_playing_title">In riproduzione</string>
-    <string name="onboarding_learning_now_playing_desc">Tocca il mini player, poi scorri tra copertina e testo</string>
+    <string name="onboarding_learning_now_playing_desc">Tocca il mini player. Scorri la copertina per cambiare brano, o verso sinistra fuori da essa per il testo</string>
     <string name="onboarding_learning_lyrics_title">Testi avanzati</string>
     <string name="onboarding_learning_lyrics_desc">Scorre riga per riga, con traduzioni. Tieni premuta una riga per condividerla.</string>
     <string name="onboarding_learning_playlist_selection_title">Tieni premuto un brano</string>

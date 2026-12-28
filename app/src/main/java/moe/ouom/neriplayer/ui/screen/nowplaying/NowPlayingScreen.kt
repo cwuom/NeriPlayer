@@ -157,6 +157,7 @@ import moe.ouom.neriplayer.ui.screen.lyrics.LyricsSecondaryLineMode
 import moe.ouom.neriplayer.ui.screen.lyrics.hasDisplayableLyricTranslation
 import moe.ouom.neriplayer.ui.screen.nowplaying.lyrics.effectivePhoneticLyrics
 import moe.ouom.neriplayer.ui.screen.lyrics.resolveLyricsSecondaryLineMode
+import moe.ouom.neriplayer.ui.screen.nowplaying.cover.LocalCoverSongSwitch
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverActionToolbar
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingCoverPanel
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingLyricsCoverFlightLayer
@@ -191,6 +192,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingTrailingControls
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.buildNowPlayingCoverSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.buildNowPlayingSyncedLyricContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.NowPlayingParentSizedCover
+import moe.ouom.neriplayer.ui.screen.nowplaying.cover.rememberCoverSongSwitch
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.rememberNowPlayingCoverOwner
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingCoverOwnerKey
 import moe.ouom.neriplayer.ui.screen.nowplaying.cover.resolveNowPlayingCoverRequestUrl
@@ -955,8 +957,7 @@ fun NowPlayingScreen(
     val lyricsRequested = showLyricsScreen()
     val effectiveShowLyricsScreen = lyricsRequested && !tabletLandscape
     val vinyl = rememberVinylPlayer(
-        settingsRepo, playbackSource, playbackProgressSeekEnabled,
-        nowPlayingLyricsToggle(tabletLandscape, effectiveShowLyricsScreen, onShowLyricsScreenChange)
+        settingsRepo, nowPlayingLyricsToggle(tabletLandscape, effectiveShowLyricsScreen, onShowLyricsScreenChange)
     )
     val immersiveMode = immersiveSetting && vinyl == null
     val onInteraction = LocalNowPlayingInteraction.current
@@ -1090,7 +1091,7 @@ fun NowPlayingScreen(
     NowPlayingLyricsSharedMotion(lyricsPredictiveBackPreviewActive) {
         CompositionLocalProvider(
             LocalContentColor provides MaterialTheme.colorScheme.onSurface, LocalNowPlayingFavorite provides favorite,
-            LocalVinylPlayer provides vinyl,
+            LocalVinylPlayer provides vinyl, LocalCoverSongSwitch provides rememberCoverSongSwitch(playbackSource, playbackProgressSeekEnabled),
             LocalNowPlayingPagePlayback provides pagePlayback,
             LocalNowPlayingAudioDevice provides rememberNowPlayingAudioOutput(),
             LocalAdvancedLyricsPreparationCache provides loadedLyricsState.advancedLyricsPreparation,
@@ -1229,7 +1230,7 @@ fun NowPlayingScreen(
                                 )
                             }
 
-                            // 手机横屏仍可左右切页，平板分栏不再切换隐藏的歌词子页。唱片上左右滑是换歌，旁边就不再切到歌词
+                            // 手机横屏仍可左右切页，平板分栏不再切换隐藏的歌词子页。封面上左右滑是换歌，封面以外左滑才到歌词；唱片点一下就是歌词，旁边不再切
                             if (!tabletLandscape && (isLyricsMode || lyrics.isNotEmpty() && vinyl == null)) {
                                 contentModifier = contentModifier.nowPlayingPageSwipe(
                                     key = lyrics,
