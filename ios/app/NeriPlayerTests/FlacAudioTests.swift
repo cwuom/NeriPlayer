@@ -239,6 +239,8 @@ struct FlacAudioTests {
         #expect(abs(item.duration.seconds - Double(Self.seconds)) < 0.01)
         if start > 40 { #expect(server.sent.withLock { $0 } < data.count * 3 / 4) }
         #expect(loader.details == AudioDetails(codec: "FLAC", sampleRate: 44_100, bits: 16, channels: 2))
+        // 无损的开头没有空白，一起听时不能再往前挪
+        #expect(await GuessedTrim.length(in: asset) { loader.honorsDelay } == .zero)
         player.replaceCurrentItem(with: nil)
     }
 

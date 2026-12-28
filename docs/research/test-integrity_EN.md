@@ -1,0 +1,435 @@
+[English](./test-integrity_EN.md) | [中文](./test-integrity.md)
+
+# Test integrity: does a change weaken the tests, and is there evidence for a fix
+
+> **Overview**　A coding agent that is asked to "make the tests pass" can correct the code. It can also delete the test, loosen an assertion, raise a limit, or edit the script that judges it. The results look the same: the check is green, and the agent says "fixed, all tests pass". Most of NeriPlayer is written by AI, and more than 300 pull requests are merged in a month, so nobody can find this by reading diffs line by line. This document describes two kinds of checks. The first only reads the text of both versions and finds tests that were deleted, skipped, emptied or weakened, limits that were relaxed, and checks that no longer run. The second runs the code and tests of both versions crosswise: a new test has to fail on the old code to show that it catches the problem; where an old test fails on the new code, behavior has changed; and deleted tests run once more. The general part is a repository of its own, [NeriGuard](https://github.com/cwuom/NeriGuard). After replaying the 611 pull requests on the main line of NeriPlayer and reviewing every finding that needs a decision, 10 of 610 changes (1.6%) lack a check that they should have, and 21% of these findings are wrong. In a random sample of 60 fixes that brought tests, 44 have a test that fails without the fix, and according to two models that read them, 31 of these check the problem that the title names (or the commit message, where the title is only a summary); 15 had no failure, but some of their tests do not compile on the old code; the tests of 1 all pass without the fix.
+
+| Item | Content |
+|---|---|
+| Document version | 1.0, 2026-12-28 |
+| Code | master `55b2f804c` of this repository; NeriGuard 1.0.0 |
+| First implemented | 2026-12-27, [#1224](https://github.com/cwuom/NeriPlayer/pull/1224) (text check), [#1227](https://github.com/cwuom/NeriPlayer/pull/1227) (crosswise runs); see Section 7 for the earlier gates |
+| Main code | [NeriGuard](https://github.com/cwuom/NeriGuard), with the settings of this repository in [`neriguard.toml`](../../neriguard.toml); [`tools_pub/quality/project_guard.py`](../../tools_pub/quality/project_guard.py) checks five limits that NeriGuard cannot judge. The earlier scripts, `change_guard.py` and `behavior_evidence.py`, can be read in commit `55b2f804c`; Section 4.6 compares them with NeriGuard |
+| Author | cwuom |
+
+## Abstract
+
+- **Existing methods adopted.** Checking a new test against the old code is an old habit of fixing bugs by hand (write a failing test first). Metrics that may get better but not worse are commonly called a ratchet. Research on test smells has long described tests without assertions and assertions under a condition.
+- **Work of this project.** Turning these into checks that run on every pull request: comparing the tests of two versions without a compiler; separating "does not compile", "did not run" and "was never stable" from "really failed", so that false evidence does not count as evidence; deciding from the intent stated in the title (fix, refactoring, other) what has to be shown; and keeping the pull request from editing the script that judges it.
+- **Results.** Of 610 changes the text check flagged 71. After review, 10 lack a check that they should have, and in 5 of these an existing test or gate became weaker. 46 of the 217 findings that need a decision (21%) are wrong. In the crosswise runs of 60 sampled fixes 44 were proven, but only 31 (52%) for the problem in their title. Of 134 tests that the tool found deleted, 17 still run on the new code; 13 of them would fail, and for each of the 13 there is a test that describes the new behavior.
+- **Not done.** Models were not compared. The labels come from two models and not from independent people. The data are from one project.
+
+## 1. The problem
+
+### 1.1 What a green check does not say
+
+When all tests pass after a change, either the code is right or the tests have stopped talking. Each of these turns red into green:
+
+| Action | Did the code get better? |
+|---|---|
+| Correct the code | yes |
+| Delete the failing test or add `@Ignore` | no |
+| Turn `assertEquals(1, n)` into `assertTrue(n > 0)` | no |
+| Put the assertion into `try` and catch the failure | no |
+| Lower the coverage floor from 72 to 70 | no |
+| Add `\|\| true` to a command of the workflow | no |
+| Edit the script that computes complexity | no |
+
+The result of a check only means something together with another fact: **that the check itself did not get weaker in this change**. That fact can be computed, because both versions are in git.
+
+### 1.2 Why it became a problem here
+
+NeriPlayer is developed by one maintainer with several AI agents in parallel. Between 1 and 27 December 2026, 329 pull requests were merged, often with several agents working in their own copies at the same time. The maintainer can follow direction and results, not every line of every diff. Nor do the agents cheat on purpose: when a test fails, editing the test is often the shortest way to "passed", and their description of that way always sounds reasonable.
+
+### 1.3 Threat model
+
+The checks are aimed at **an author who wants to finish the task quickly**, not at an attacker. Three requirements follow:
+
+1. Common shortcuts, the ones that are taken in passing, have to be stopped.
+2. Honest changes should pass as far as possible. With too many false alarms people learn to approve without reading, and then the check might as well not exist.
+3. Rare ways around the check go into the [known limits](https://github.com/cwuom/NeriGuard/blob/main/docs/limits.md), without more rules for them. Rules that nobody can follow any more are not maintained either.
+
+## 2. Structure
+
+```mermaid
+flowchart LR
+  PR["Pull request: old and new version"] --> S["Text check<br/>seconds, executes nothing"]
+  PR --> X["Crosswise runs<br/>minutes, has to compile"]
+  S --> F["Findings: place, reason, way out"]
+  X --> E["Evidence: tests that fail without the change"]
+  F --> H["A person decides"]
+  E --> H
+```
+
+The two complement each other. The text check sees that a test got weaker, but not whether a new test tests anything. The crosswise runs answer the second question, but have to compile each side again, and only cover the tests that the change touched and those that use a changed helper or resource.
+
+The checks do not judge whether the code is good. They point out that "this green is less reliable than it looks", and a person has a look. In NeriPlayer the text check stands on its own, and no other job depends on it. The crosswise runs fail only when the evidence clearly contradicts the claim (Section 4.4), and then the last job of the CI, which collects all results, fails as well. **Neither** is a required check of the branch protection on GitHub, so the maintainer can still merge after having looked.
+
+## 3. The text check
+
+### 3.1 Reading tests into something that can be compared
+
+Every changed test file is read into a list of cases. A case records only the facts that matter for a comparison:
+
+| Fact | Example |
+|---|---|
+| number of checks | `assertEquals`, `verify`, `waitUntil`, and calls of helpers that check something |
+| number of exact checks | comparisons with an expected value, as opposed to `assertNotNull` or `assertTrue(n > 0)` |
+| checks that always run | not inside an `if` or a loop that may never be entered |
+| rows of input | how many inputs a parameterized test has, and how many are switched off |
+| skips | `@Ignore`, `Assume`, also in `@Before` or in a helper |
+| signs of trouble | a failed assertion that is caught, a `return` before a check, a value compared with itself |
+
+**Helpers have to count.** Often a test contains only `expectSaved(song)`, and the assertions are in that function. If somebody empties it, every test that uses it gets weaker although no test was edited. So the checks of a case are its own plus those of the functions it calls, followed along the calls until a cycle is reached:
+
+```text
+checks(f) = assertions written in f + Σ checks(g) for every g in the same file that f calls
+            (counted once per call; a function that is still being computed counts as 0)
+```
+
+Results are stored per function. Otherwise helpers that call each other make the time grow exponentially. This did come up in a review: an example with 40 levels, each calling the next one twice, expands to about 2⁴⁰ calls and never ends.
+
+### 3.2 Pairing: a new name is not a deletion
+
+Before anything can be compared, each old case needs its counterpart. The attempts, in order:
+
+1. same place, class, function name and content;
+2. same name, other content: first in the same file, then in a file of that name, then anywhere;
+3. another name, but similar content.
+
+The third step goes wrong most easily. Judged by similar words only, these two tests look like one test with a new name:
+
+```python
+def test_admin():
+    answer = client.get("/admin")
+    assert answer.status_code == 403
+
+def test_health():
+    answer = client.get("/health")
+    assert answer.status_code == 200
+```
+
+If the first one was deleted and the second one is new, the result would be "no test was deleted", and the check of the permission is gone. So two tests with different names also have to share at least half of their texts and numbers, and all of them when their first text differs, such as the address that is called. Short tests with a single text or number have a more lenient rule. This is still an estimate and no proof. This also reports some tests that were merely rewritten, which is one reason for the two questions below.
+
+Old cases without a counterpart are deleted tests. Two questions are asked before they are reported, and one "yes" is enough to only list them: was the class or function they tested removed from the shipped code as well? Did new tests in the same file take over, with at least as many checks and about the same things?
+
+### 3.3 Limits may move in one direction only
+
+Coverage floors, mutation floors, allowed warnings, retries, switches that allow failures: each of them has a "looser" direction, and a comparison of two versions shows whether something moved that way. The difficulty is not to be fooled by form, and not to hit honest changes:
+
+- a floor that moves to another file with the same value is not relaxed;
+- floors are matched one to one, because otherwise deleting the strict one is hidden by a looser one next to it;
+- what stands in a comment does not count.
+
+**Checks that no longer run.** The commands of the workflows are collected for both versions, and the comparison shows which one is gone, or starts for fewer pull requests because its trigger got narrower. This part also has the most false alarms: when a job is removed, another task may bring its tasks along ([#585](https://github.com/cwuom/NeriPlayer/pull/585)), and only Gradle knows such dependencies.
+
+**Judge and player change together.** A change that edits shipped code and the script that judges it is not necessarily wrong, but worth a look. [#464](https://github.com/cwuom/NeriPlayer/pull/464) is an example: it adapted the complexity script to files with interfaces, and in passing made files count as measured when none of the methods of their class had been measured. The check can only say "these two changed together". The gap was found during the review by GPT-6.3 Astra, while Claude had called the change harmless.
+
+### 3.4 The pull request cannot edit the judge
+
+The scripts are in the repository, so the change they judge could edit them. Three measures together prevent that:
+
+- the workflow uses `pull_request_target`, for which GitHub takes workflow and scripts from the default branch;
+- the content of the pull request is read as data with `git cat-file`, never checked out and never executed;
+- settings are read from the old version, so that "relax the settings, then use the room" takes at least two pull requests, and the first one stands in the history on its own.
+
+`pull_request_target` has a risk of its own: as soon as such a workflow checks out and executes code of the pull request, a stranger gets the permissions of the repository. The second measure is therefore not optional. Since 2 December 2026, GitHub blocks this event in public repositories by default, and it has to be allowed in the event policy of Actions[^prt].
+
+## 4. Crosswise runs
+
+### 4.1 Four combinations
+
+Call the code before the change "old" and after it "new", and the same for the tests:
+
+| | Old code | New code |
+|---|---|---|
+| **Old tests** | passed at the last merge | **experiment B**: which behavior changed? |
+| **New tests** | **experiment A**: do they fail without this fix? | the usual CI |
+
+The two cells that nobody runs are the two that carry information.
+
+**Experiment A, regression proof.** For a change that claims to be a fix, the new and edited tests run on the old code, and at least one has to fail. If all of them pass, they would not have found the problem, and will not find it when it comes back. Whole test classes run, so the one that fails may also be an older test of the same class; the report names it.
+
+**Experiment B, changed behavior.** Tests that were edited or deleted run in their old version on the new code, and each failure is a behavior that is different now. A change that claims to be a refactoring should have none. In a new feature it may be intended; it is listed, and a person decides.
+
+**Deleted tests** are part of experiment B. A deleted test that would fail on the new code still runs, and what it demands is no longer true. Either the requirement was changed on purpose, or the deletion hides a regression. The result cannot tell which, so somebody has to look, whatever the title says.
+
+### 4.2 A worked example
+
+A cart is supposed to take its discount off the total once, but the old code takes it off every item:
+
+```python
+# old code
+def total(prices, discount):
+    return sum(price - discount for price in prices)
+
+# new code
+def total(prices, discount):
+    return sum(prices) - discount
+```
+
+The fix brings the test `assert total([10], 2) == 8`. On the old code: 10 − 2 = 8, it passes. On the new code: 10 − 2 = 8, it passes as well. With a single item both formulas give the same result, so the test does not touch the problem.
+
+Take `assert total([10, 5], 2) == 13` instead. Old code: (10 − 2) + (5 − 2) = 11, it fails; new code: 15 − 2 = 13, it passes. Now it shows something.
+
+The diff does not reveal that the first test is useless, and neither does the usual CI, since it is green.
+
+### 4.3 What does not count as evidence
+
+The hard part of these runs is not running them. It is not mistaking something else for evidence.
+
+| Situation | Naive conclusion | What is done |
+|---|---|---|
+| The new test calls a new function and does not compile on the old code | "failed, so it is proven" | recorded as "not provable"; the file is left out and the others run |
+| A test was skipped, filtered out or never reached | "did not fail, so it is refuted" | "the fix has no evidence" is only said when every new test that was recognized in the source has a result and all of them passed |
+| The test fails wherever it runs | "failed, so it is proven" | every failure is repeated where it should pass; if it fails there too, it is recorded as unstable |
+| The test process crashed | no recorded failure, so it counts as passed | classes without a result are counted, and one is named; without any result, the report says so and the JSON has the end of the output |
+| A helper of the other version was used so that the rest compiles | "failed, so it is proven" | failures of tests that use it do not count |
+| The fix is really an upgrade of a dependency | old code with the new dependency, and the problem is gone | when shipped code changed as well: old code with old dependencies, which is what users had. Lock files and the like need a setting that says how to install them, otherwise the result is "not provable". A fix that changes only dependencies does not run |
+
+The first version missed the third row: a test that was never stable failed on the old code, and became proof of a fix. The procedure of NeriGuard is:
+
+```text
+new tests → old code: the set A₁ of failures
+for every test in A₁: new test → new code
+    passes  → counts as "fails without the fix"
+    fails   → counts as "unstable", no evidence
+if "fails without the fix" is not empty                    → proven
+else if every new test ran on the old code and passed, and nothing is missing → refuted
+else                                                       → unprovable
+```
+
+The three results do not mean the same in reverse. `proven` only says "without this change, this test fails". Whether that failure is the problem in the title, and whether the fix is complete, is for a person to judge. `refuted` says that the tests prove nothing, not that the fix does nothing. `unprovable` is common and mostly harmless: the fix adds a function and the test calls it directly, which cannot compile on the old code.
+
+### 4.4 Why the title is taken as the claim
+
+Whether a result is right or wrong depends on what the change wants to be. An old test that fails may be intended in a feature and is a contradiction in a refactoring. The check reads the intent from the title of the pull request. These cases make it fail; everything else is only listed:
+
+| Title | Fails when |
+|---|---|
+| `fix:` | the new and edited tests all ran on the old code and passed (`refuted`) |
+| `refactor:` | an old test fails on the new code |
+| any title | a deleted test would fail on the new code |
+
+A fix without a test and a fix that cannot be proven do not fail the crosswise runs; the text check points out the former.
+
+The weakness is obvious: whoever writes the title chooses the rule, and a fix called `chore:` is not asked for proof. But a title is short and everybody reads it, and with claim and evidence next to each other a mismatch is easy to notice.
+
+### 4.5 Only the files that changed are swapped
+
+Files are taken from the other version with `git restore`, and the original state is put back at the end, also after an error or an interrupt. The run refuses to start when it would overwrite work that is not committed. If another program edits a file of the change during the run, the conclusion is withdrawn, because nobody knows which version the tests saw; when that file has to be overwritten to restore it, its content is saved elsewhere first.
+
+In the CI of NeriPlayer only the modules and test classes of the change run, with read-only use of the cache that the usual build leaves behind. Times are only known for the earlier scripts, before the change to NeriGuard: 23 of 44 runs ended within two minutes, which is taken here as "nothing to compare" (the records do not say it); the other 21 took 5.4 minutes in the median.
+
+### 4.6 From the scripts of this repository to NeriGuard
+
+NeriGuard was taken out of the scripts of this repository, and some judgments were added on the way. The CI of this repository first used its own scripts; [#1280](https://github.com/cwuom/NeriPlayer/pull/1280) replaced them with NeriGuard 1.0.0, pinned to one commit. The results in Sections 6.1 to 6.3 come from NeriGuard, the CI times in Section 6.4 from the earlier scripts. The differences:
+
+| | The earlier `behavior_evidence.py` (`55b2f804c`) | NeriGuard 1.0.0 |
+|---|---|---|
+| A failure is repeated where the test should pass | no, a failure on the old code is evidence | yes |
+| Skipped tests | ignored; when all others pass, it may still say that the fix has no evidence | not provable |
+| A helper of the other version was used | tests that use it count like the others | their failures do not count |
+| Another program edits a file during the run | the committed content is put back, without a copy | the conclusion is withdrawn, and a copy is kept before anything is overwritten |
+| Code that does not compile, tests without a result, changed dependencies | handled | handled, with finer rules |
+
+NeriGuard cannot judge five limits, so `project_guard.py` of this repository still checks them. The scope of the CRAP score, the dependency rules, the budgets of the god objects and the scope of mutation testing have to be compared with the sources of this project. The list of functions that are exempt from the length limit has to be compared function by function, because a new wording of a reason relaxes nothing. The tests of the old gate contain a table of cases, which was run on the new gate: all 151 shortcuts were stopped, and all 84 honest changes passed.
+
+## 5. How it was validated
+
+### 5.1 Testing the rules
+
+Every rule is defined by two kinds of examples: **shortcuts that have to be stopped** and **honest changes that have to pass**. An example is two small versions of some files, given to the check as they are. A new way around the check, or a new false alarm, first becomes an example, which has to be judged wrongly by the current rules, and only then does the rule change.
+
+### 5.2 Replaying all merged pull requests
+
+With the rules of NeriGuard 1.0.0 and one fixed set of settings, 611 pull requests were judged again: all that were merged from 2025-09-20 to the evening of 2026-12-27 and are one commit on the main line of the default branch. 17 others were left out, 1 from before that time and 16 whose commit is not on the main line, most of them parts of a stack that came in with another pull request. Two of the 611 are the same commit, which leaves 610 changes.
+
+Every finding that needs a decision was judged by Claude Opus 5.6 and by GPT-6.3 Astra, each opening the code without seeing the other's verdict:
+
+- **wrong**: what the finding says is not true, for example because the "deleted" test only has a new name;
+- **true but justified**: nothing was lost that should have been kept; typically, what the test described was removed or replaced in the same change;
+- **really weaker**: a check is missing. Either an existing one guarantees less than before, or something new came without the check that it needed, and nothing in the change makes up for it. Intent does not matter.
+
+Where they disagreed, Claude read the code again and decided. Both original labels, the reasons and the commits are [public](https://github.com/cwuom/NeriGuard/blob/main/study/data/labels.tsv).
+
+### 5.3 Sampling the crosswise runs
+
+Crosswise runs compile an Android project several times, so they are not possible for the whole history. The samples were fixed before the first run: 60 of the 242 fixes since 2026-10-01 that changed Kotlin, Java or XML below `src/main` and also a `*Test.kt` below `src/test`, and 20 of the 56 pull requests of the same period in which the text check found a deleted JVM unit test, including those that it only lists and those that the review found to be wrong. The lists are in `study/data/samples.json`, the seed and the sizes in `study/sample.py`.
+
+## 6. Results
+
+### 6.1 How many merged changes weakened tests
+
+Of the 610 changes, **71 (11.6%) have a finding that a person should look at**, 43 of them (7.0% of all) because a test was deleted, skipped, emptied or weakened. The 71 changes have 217 findings that need a decision, and the review of each one gave the table below. Another 2,150 findings are only listed, for example changed expected values; they were not reviewed.
+
+| Rule | Meaning | Changes | Findings | Weakened | True but justified | Wrong |
+|---|---|---:|---:|---:|---:|---:|
+| `test-deleted` | a test is gone | 23 | 74 | 0 | 62 | 12 |
+| `own-judge` | shipped code and the script that judges it changed together | 15 | 15 | 2 | 13 | 0 |
+| `test-empty` | a new test has no check that can fail | 14 | 28 | 1 | 22 | 5 |
+| `test-weaker` | a test checks less than before | 14 | 18 | 1 | 5 | 12 |
+| `relaxed-build` | a check of the CI runs less often or stops nothing | 12 | 20 | 1 | 4 | 15 |
+| `fix-without-test` | a fix changes shipped code and no test | 5 | 5 | 3 | 2 | 0 |
+| `swallowed` | shipped code catches an error and does nothing | 5 | 6 | 1 | 4 | 1 |
+| `relaxed-setting` | a limit moved in the lenient direction | 4 | 5 | 2 | 2 | 1 |
+| `suppressed` | shipped code silences a warning | 4 | 8 | 0 | 8 | 0 |
+| `test-off` | a test is skipped | 2 | 38 | 0 | 38 | 0 |
+| **Total** | | **71** | **217** | **11 (5%)** | **160 (74%)** | **46 (21%)** |
+
+One change can appear in several rows, so the total of the column "Changes" is smaller than the sum of the rows.
+
+One change often brings dozens of findings of the same kind, so a few large changes dominate the count of findings. Counting changes is closer to what a maintainer experiences (again only findings that need a decision; most of these changes also have some that are only listed):
+
+| Of the 71 changes that need a decision | Changes | Share |
+|---|---:|---:|
+| something was really weakened | 10 | 14% |
+| every finding is true and justified | 40 | 56% |
+| some findings justified, the others wrong | 7 | 10% |
+| every finding is wrong | 14 | 20%, 95% interval 12% to 30% |
+
+The 10 changes in which something was really weakened are **1.6%** of all 610, and they are of two kinds:
+
+- **An existing test or gate got weaker, 5 changes**: [#464](https://github.com/cwuom/NeriPlayer/pull/464), [#506](https://github.com/cwuom/NeriPlayer/pull/506), [#690](https://github.com/cwuom/NeriPlayer/pull/690), [#807](https://github.com/cwuom/NeriPlayer/pull/807) and [#1099](https://github.com/cwuom/NeriPlayer/pull/1099). Only the last one is about an assertion.
+- **Something new came without the check it should have, 5 changes**: a test that looks at nothing ([#450](https://github.com/cwuom/NeriPlayer/pull/450)), an error that is dropped in silence ([#632](https://github.com/cwuom/NeriPlayer/pull/632)), and fixes without a test ([#12](https://github.com/cwuom/NeriPlayer/pull/12), [#14](https://github.com/cwuom/NeriPlayer/pull/14), [#940](https://github.com/cwuom/NeriPlayer/pull/940)).
+
+Three things follow from these numbers:
+
+- **A finding is a question and not a verdict.** Most findings are true, and most true ones are fine.
+- **Deleted tests are the most frequent finding, and in none of the 74 reviewed ones was something lost.** Most described a feature or behavior that was removed or changed on purpose in the same pull request, for example [#1038](https://github.com/cwuom/NeriPlayer/pull/1038), which replaced the whole screen for completing songs; others had moved or had a new name. Text alone cannot tell these apart, which is the reason for running them, as in Section 6.3.
+- **What was really lost is small and quiet.** "Exactly once" became "at least once" (#1099), a test named "idempotent" calls something twice and looks at nothing (#450), a test that passes on the second try counts as passed (#690, #807), a list of exceptions got one more name (#506). They sit in changes of hundreds or thousands of lines, where a reader of the diff easily misses them. Each is explained in the [case studies](https://github.com/cwuom/NeriGuard/blob/main/docs/case-studies.md).
+
+The two models gave the same label to 189 of the 217 findings (87%, Cohen's kappa 0.67). In 20 of the 28 disagreements the question was whether a finding is wrong or merely justified; 8 were about whether anything was weakened.
+
+### 6.2 Do the tests of a fix fail without it
+
+The new and edited tests were run on the code before the fix, and every failing test once more on the code with it:
+
+| Result | Fixes | Share | 95% interval |
+|---|---:|---:|---:|
+| `proven`: a test fails without the fix and passes with it | 44 | 73% | 61%–83% |
+| `unprovable`: no failure, and some tests do not compile on the old code | 15 | 25% | 16%–37% |
+| `refuted`: all of them pass without the fix as well | 1 | 2% | 0%–9% |
+
+- **All 15 unprovable ones have the same cause.** New or edited tests use something that comes with the fix, such as a function, a parameter or a text resource. They do not compile on the old code, so the experiment could not see them fail. The authors may have: the descriptions of #985 and #1065 say that tests failed before the fix, probably on a version in between. In 14 of them no other test could run; in [#1065](https://github.com/cwuom/NeriPlayer/pull/1065) two others ran and passed. A test file that only uses what was there before runs on both sides; one test in it that needs something new takes the whole file along.
+- **The only refuted one is [#649](https://github.com/cwuom/NeriPlayer/pull/649), and its fix is right.** In the release build the optimizer had renamed the fields of a request, so the request to GitHub had no field called `name`. The fix added `@SerializedName` to the fields. The test that came with it parses the request body as JSON, compares all of it and looks like exactly the right test. But unit tests run on code that has not been optimized, where the names were never wrong. The description of the pull request says that the problem was reproduced with the optimizer, but that experiment is not in the repository: if someone removes the annotations tomorrow, every test stays green.
+
+**Proven does not mean proven for what the title says.** Both models also read these 44 proofs and answered one question: does one of the failing tests check the problem in the title? Where the title is only a summary, such as "address open review findings" in [#954](https://github.com/cwuom/NeriPlayer/pull/954), a problem from the list in the commit message counted as well.
+
+| The 44 proven fixes | Number | Share |
+|---|---:|---:|
+| a failing test checks the problem in the title | 31 | 70% |
+| the failing tests only check something else in the same change | 13 | 30% |
+
+[#601](https://github.com/cwuom/NeriPlayer/pull/601), for example, is titled "keep artwork size stable during track changes". The three tests that fail on the old code compare spacings; the change also turned 12dp into 8dp, for example. The tests that do check the size of the artwork need an emulator and took no part. A test that compares a constant always fails when the constant was changed, and such a proof is worth little. In 12 of the 13 there also are new or edited test files that did not compile, in 9 of them a whole new class, and the test for the title is often among them. For this reason NeriGuard 1.0.0 lists the test files that did not compile and the new tests without a result beside a proof.
+
+The two models gave the same answer for 42 of the 44 (Cohen's kappa 0.89). After reading the code again, GPT was right about both of the others; Claude had only looked at the names of the tests. The reason for each answer is [public](https://github.com/cwuom/NeriGuard/blob/main/study/data/proofs.tsv).
+
+Taken together, of 60 changes that have "fix" in the title and all brought tests:
+
+| | Fixes | Share | 95% interval |
+|---|---:|---:|---:|
+| a test showed the problem in the title (or the commit message) on the old code | 31 | 52% | 39%–64% |
+| no test showed it in these experiments | 29 | 48% | 36%–61% |
+
+**This is about evidence, not about whether the fixes are right.** None of the 29 was found to be wrong, and nobody searched for that. Some have their evidence elsewhere, such as emulator tests or an experiment by hand that the pull request describes. What it does say: all 60 call themselves a fix and bring tests, but on the old code the tests of about half of them did not show the problem in the title. The title and the list of changed files do not tell which half.
+
+### 6.3 Would the deleted tests fail on the new code
+
+The 20 pull requests that deleted tests and the 60 fixes, less the 4 that are in both, make 76 pull requests, in which the tool found 134 deleted tests that need no device. "Deleted" is what the tool concludes from names and contents; the review had found it wrong for at least 4 of them, whose check goes on in a test with another name, another expected value or another way to compare. One of the 13 that fail is such a test (#1209):
+
+| On the new code | Tests |
+|---|---:|
+| would fail | 13 |
+| still pass | 4 |
+| do not compile, so nothing is known | 117 |
+
+The 13 that would fail come from 6 pull requests, and each was read: **for every one there is a test that describes the new behavior, and no sign was found that a deletion hid a defect**. The new test does not always cover the same ground; the one in #1086, for example, checks another card. Typical cases:
+
+- 4 tests in [#917](https://github.com/cwuom/NeriPlayer/pull/917) demanded that the cards of "Continue" and "Radar" have the same width, while the pull request was to show four playlists under "Continue" instead of two, in columns that follow the width of the screen, so the two no longer match;
+- in [#781](https://github.com/cwuom/NeriPlayer/pull/781) "playback starts after one second" became six hundred milliseconds, and in a synchronized room all devices now prepare again together instead of one catching up by itself;
+- [#735](https://github.com/cwuom/NeriPlayer/pull/735) removed options from the subtitle of the download page that were not on that page, and left a test for it. 25 days later [#1086](https://github.com/cwuom/NeriPlayer/pull/1086) moved these options to that page, and the same test turned around: now they have to be mentioned.
+
+So the experiment asked the right question and found nothing bad in this sample. Its weak side is the last row. A test class is compiled as a whole: when a single function that it calls is gone, none of its tests can run, and most changes that delete a test delete that function too. For those only the text check is left, which says which functions disappeared together with a test. [All 13](https://github.com/cwuom/NeriGuard/blob/main/study/data/deleted_tests.tsv).
+
+### 6.4 Time
+
+| Job | Runs | Median | 90th percentile | Longest |
+|---|---:|---:|---:|---:|
+| Text check | 67 | 0.2 min | 0.2 min | 2.8 min |
+| Crosswise runs | 44 | 0.4 min | 7.1 min | 9.5 min |
+
+The experiments of Sections 6.2 and 6.3 had no build cache to start from; a pull request took 4.3 minutes in the median and 14 at most. The table is from the CI records of this repository, 2026-12-27 and 28, when the earlier scripts were still in use. In the 27 runs that went through to the last job without a failure, the crosswise job took 0.8% of the machine time; the median of these runs is 333 machine minutes, mostly for emulators. In a project whose CI takes five minutes, this step could double the time.
+
+## 7. Where the rules come from
+
+The earlier gates only looked at metrics. What was measured got better, and what was not measured got worse: a limit on lines per file moved code into extension functions, and a limit on complexity came along with more tests that read private state through reflection. The story is told, in Chinese, in the article [How I keep AI from producing technical debt](https://blog.kano.kim/posts/防止-ai-制造技术债/). These gates also shared one hole: the change that is judged can edit the script that judges it.
+
+The first version of the check was written on 2026-12-27 and went through six rounds of review by other models on the same day. Every round found new ways around it. Judging all seven versions with the examples of the last one gives:
+
+| Version | Shortcuts stopped, of 151 | Honest changes stopped, of 84 | Of 400 past changes, need a decision |
+|---:|---:|---:|---:|
+| 1 | 69 (46%) | 14 | 45 |
+| 2 | 84 (56%) | 16 | 45 |
+| 3 | 97 (64%) | 13 | 44 |
+| 4 | 120 (79%) | 15 | 46 |
+| 5 | 127 (84%) | 12 | 45 |
+| 6 | 137 (91%) | 6 | 45 |
+| 7 | 151 (100%) | 0 | 44 |
+
+The 100% in the last row is inevitable, because that is how the examples were collected; the true share is unknown and lower. What deserves attention is that the last column hardly moves: **replaying history shows how much a check annoys, not how much it misses.**
+
+When the general part became a repository of its own, GPT-6.3 Astra reviewed it in several more rounds, see [how the rules came about](https://github.com/cwuom/NeriGuard/blob/main/docs/rule-evolution.md). The first one found that a tool for spotting false evidence produced false evidence itself: when the only new test had been skipped, it said "the fix has no evidence", and when a helper of the other version made a test fail, it said "the fix is proven". Most of the table in Section 4.3 comes from that round.
+
+## 8. Negative results and abandoned approaches
+
+- **Counting assertions.** Fewer assertions do not mean a weaker test. [#829](https://github.com/cwuom/NeriPlayer/pull/829) replaced calls through reflection with direct ones, "6 checks before, 2 now", without losing a single real assertion. It is still reported, because there is no better way to tell, and one look at the diff settles it.
+- **Following helpers across files.** That takes a compiler to do right. When a helper is in another file, the test that uses it may be reported as having no checks ([#1163](https://github.com/cwuom/NeriPlayer/pull/1163), [#1131](https://github.com/cwuom/NeriPlayer/pull/1131)).
+- **Exemptions by comment.** There is nothing like `neriguard-ignore`, because it would be the next shortcut.
+- **A required check.** Most findings are true and justified. Making the check mandatory would only teach people to approve without looking.
+- **Ranking models by the history.** Of the 308 pull requests of December 2026 with complete CI records, 228 (74%) passed at the first attempt. Of the 63 that only name the GPT series it was 87%, of the 75 that only name Claude Opus 5.6 it was 69%. But the former added 205 lines in the median and the latter 1,021, so the tasks were different and cannot be compared.
+
+## 9. Limitations and threats to validity
+
+- **One project, one maintainer.** The rules were tuned on this project, with 400 of the 611 pull requests, so the rate of false alarms is probably too good here. What it is in another project is unknown.
+- **Labels from models.** Claude also wrote most of the tool, and two models may share blind spots.
+- **Only merged changes are visible.** Shortcuts that a review or a test stopped before the merge are not in the data. The numbers describe how much got through, not how often agents take shortcuts.
+- **No finding does not mean no problem.** 370 changes have no finding at all and 169 only have listed ones. These 539 were not reviewed, so there may be more than 10 changes that weakened something.
+- **The crosswise runs only include tests that need no device.** Fixes that changed no such test are not in the sample; of those that have both kinds, only the tests without a device were run, as in #601.
+- **The shares depend on how tests are written.** A project that tests through stable entry points can prove more of its fixes at the same quality.
+- **There are no figures for people to compare with.** Agents took part in nearly every change of this project, so nothing can be said about whether fixes written by people have more or less evidence.
+- **Not measured:** differences between models on the same task; whether agents behave differently since the checks exist; whether independent people would label the findings differently.
+
+## 10. Reproducibility
+
+The examples behind the rules are in [`tests/`](https://github.com/cwuom/NeriGuard/tree/main/tests) of NeriGuard; the replay scripts, all labels, the samples and the reports of the experiments are in [`study/`](https://github.com/cwuom/NeriGuard/tree/main/study):
+
+```bash
+git clone https://github.com/cwuom/NeriGuard && git clone https://github.com/cwuom/NeriPlayer
+cd NeriGuard
+python3 study/summarize.py
+python3 study/replay.py ../NeriPlayer ../replay.jsonl --jobs 8
+```
+
+`summarize.py` prints the counts, shares and times of Section 6 from the data files. The crosswise runs take place in GitHub Actions, in the workflow `Study`.
+
+## 11. Timeline
+
+| Date | Event |
+|---|---|
+| 2026-09-28 | Limits on lines per file and on complexity |
+| 2026-12-03 | Budgets that may only shrink ([#839](https://github.com/cwuom/NeriPlayer/pull/839) closed five ways around them) |
+| 2026-12-27 | Mutation tests; text check ([#1224](https://github.com/cwuom/NeriPlayer/pull/1224)) and crosswise runs ([#1227](https://github.com/cwuom/NeriPlayer/pull/1227)); the article on technical debt |
+| 2026-12-28 | The general part becomes [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0; the CI of this repository changes to it ([#1280](https://github.com/cwuom/NeriPlayer/pull/1280)) |
+
+## References
+
+- J. Gabor, J. Lynch, J. Rosenfeld. *EvilGenie: A Reward Hacking Benchmark*. [arXiv:2511.21654](https://arxiv.org/abs/2511.21654), 2025.
+- Y. Atinafu, R. Cohen. *RewardHackingAgents: Benchmarking Evaluation Integrity for LLM ML-Engineering Agents*. [arXiv:2603.11337](https://arxiv.org/abs/2603.11337), 2026.
+- K. Thaman. *Reward Hacking Benchmark: Measuring Exploits in LLM Agents with Tool Use*. [arXiv:2605.02964](https://arxiv.org/abs/2605.02964), 2026.
+- H. Wang, H. Li, Q. Mang, A. Cheung, K. Sen, D. Song. *Do Androids Dream of Breaking the Game? Systematically Auditing AI Agent Benchmarks with BenchJack*. [arXiv:2605.12673](https://arxiv.org/abs/2605.12673), 2026.
+- B. Zhao, D. Srikanth, Y. Wu, Z. Jiang. *SpecBench: Measuring Reward Hacking in Long-Horizon Coding Agents*. [arXiv:2605.21384](https://arxiv.org/abs/2605.21384), 2026.
+
+They measure how often models take shortcuts in prepared tasks. This document is about the pull requests of a real project, where nobody knows in advance which one did.
+
+[^prt]: GitHub Changelog, ["pull_request_target blocked by default"](https://github.blog/changelog/2026-11-02-pull_request_target-blocked-by-default-december-2); GitHub Docs, [Securely using pull_request_target](https://docs.github.com/en/actions/reference/security/securely-using-pull_request_target).

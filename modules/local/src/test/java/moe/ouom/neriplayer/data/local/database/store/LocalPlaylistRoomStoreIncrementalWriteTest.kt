@@ -1,8 +1,15 @@
 package moe.ouom.neriplayer.data.local.database.store
 
+import android.content.Context
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.LocalPlaylistDao
+import moe.ouom.neriplayer.data.local.database.dao.PlaylistMemberReadRow
+import moe.ouom.neriplayer.data.local.database.dao.PlaylistTrackReadRow
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistEntity
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSummaryProjection
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
@@ -21,6 +28,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.mockito.Mockito.doReturn
 
 class LocalPlaylistRoomStoreIncrementalWriteTest {
@@ -82,6 +90,29 @@ class LocalPlaylistRoomStoreIncrementalWriteTest {
 
         assertEquals(listOf(road), loaded)
         assertEquals(listOf(100, 100, 50), dao.memberPages)
+        assertEquals(0, dao.memberChunks)
+    }
+
+    @Test
+    fun `only oversized members and their fallback tracks are read in byte chunks`() = runTest {
+        val large = song(11, "Live").withLongLyrics()
+        val mix = LocalPlaylist(1, "Mix", mutableListOf(song(12, "Short"), large))
+        store.replacePlaylists(listOf(mix))
+        assertEquals(listOf(mix), store.readIfRoomPrimary())
+        assertTrue(dao.memberChunks > 1)
+        assertEquals(0, dao.trackChunks)
+        val chunks = dao.memberChunks
+        val broken = dao.getMembersForPlaylist(1).last().copy(memberPayloadJson = "{broken")
+        dao.insertMembers(listOf(broken))
+
+        assertEquals(mix, store.readPlaylistIfRoomPrimary(1))
+        assertEquals(chunks, dao.memberChunks)
+        assertTrue(dao.trackChunks > 1)
+        val previousChunks = dao.trackChunks
+        val changed = mix.copy(songs = mutableListOf(large.copy(name = "Encore")))
+        store.writeIncremental(listOf(mix), listOf(changed), "changed")
+        assertTrue(dao.trackChunks > previousChunks)
+        assertEquals(listOf(changed), store.readPlaylists())
     }
 
     @Test
@@ -195,6 +226,48 @@ class LocalPlaylistRoomStoreIncrementalWriteTest {
     )
 }
 
+private fun SongItem.withLongLyrics(): SongItem {
+    val text = "中🎵".repeat(54_000)
+    return copy(
+        matchedLyric = "a$text", matchedTranslatedLyric = "b$text", matchedRomanizedLyric = "c$text",
+        originalLyric = "d$text", originalTranslatedLyric = "e$text", originalRomanizedLyric = "f$text"
+    )
+}
+
+@RunWith(AndroidJUnit4::class)
+class LocalPlaylistRoomReopenTest {
+    @Test
+    fun `reopening SQLite restores all six long lyrics from members and damaged member fallback`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val name = "oversized-playlist.db"
+        fun open() = Room.databaseBuilder(context, NeriUserDataDatabase::class.java, name).allowMainThreadQueries().build()
+        val normal = SongItem(id = 1L, name = "Short", artist = "A", album = "B", albumId = 5, durationMs = 1, coverUrl = null)
+        val large = normal.copy(id = 2L, name = "Live").withLongLyrics()
+        val mix = LocalPlaylist(1L, "Mix", mutableListOf(normal, large))
+        val fallback = LocalPlaylist(2L, "Other", mutableListOf(large))
+        val playlists = listOf(mix, fallback)
+        try {
+            val db = open()
+            try {
+                LocalPlaylistRoomStore(db).replacePlaylists(playlists)
+                val member = LocalPlaylistRoomMapper().toSnapshot(listOf(fallback)).members.single()
+                assertTrue(member.memberPayloadJson.encodeToByteArray().size > 2 * 1024 * 1024)
+                db.localPlaylistDao().insertMembers(listOf(member.copy(memberPayloadJson = "{broken")))
+            } finally {
+                db.close()
+            }
+            val reopened = open()
+            try {
+                assertEquals(playlists, LocalPlaylistRoomStore(reopened).readIfRoomPrimary())
+            } finally {
+                reopened.close()
+            }
+        } finally {
+            context.deleteDatabase(name)
+        }
+    }
+}
+
 /** Playlist tables keyed like their Room primary keys, including the member and token cascades. */
 private class InMemoryLocalPlaylistDao : LocalPlaylistDao {
     private val playlists = linkedMapOf<Long, LocalPlaylistEntity>()
@@ -205,6 +278,8 @@ private class InMemoryLocalPlaylistDao : LocalPlaylistDao {
     val memberWrites = mutableListOf<Int>()
     val trackReads = mutableListOf<List<String>>()
     val memberPages = mutableListOf<Int>()
+    var memberChunks = 0
+    var trackChunks = 0
 
     override fun observePlaylistSummaries(): Flow<List<LocalPlaylistSummaryProjection>> =
         throw UnsupportedOperationException("Summaries are not part of the store contract under test")
@@ -221,9 +296,24 @@ private class InMemoryLocalPlaylistDao : LocalPlaylistDao {
     override suspend fun getMembersForPlaylist(playlistId: Long) =
         members.values.filter { it.playlistId == playlistId }.sortedWith(compareBy({ it.displayPosition }, { it.identityKey }))
 
-    override suspend fun getMemberPage(playlistId: Long, afterIdentityKey: String, limit: Int): List<PlaylistMemberEntity> {
+    private fun getMemberPage(playlistId: Long, afterIdentityKey: String, limit: Int): List<PlaylistMemberEntity> {
         val rows = members.values.filter { it.playlistId == playlistId && it.identityKey > afterIdentityKey }
         return rows.sortedBy { it.identityKey }.take(limit).also { memberPages.add(it.size) }
+    }
+
+    override suspend fun getBoundedMemberPage(
+        playlistId: Long, afterIdentityKey: String, limit: Int, maxBytes: Int
+    ) = getMemberPage(playlistId, afterIdentityKey, limit).map { row ->
+        val size = row.memberPayloadJson.encodeToByteArray().size
+        PlaylistMemberReadRow(if (size > maxBytes) row.copy(memberPayloadJson = "") else row, size)
+    }
+
+    override suspend fun getMemberPayloadChunk(
+        playlistId: Long, identityKey: String, startByte: Int, byteCount: Int
+    ): ByteArray {
+        memberChunks++
+        return members.getValue(playlistId to identityKey).memberPayloadJson.encodeToByteArray()
+            .copyOfRange(startByte - 1, startByte - 1 + byteCount)
     }
 
     override suspend fun getMemberTokens() = tokens.values.sortedWith(
@@ -235,9 +325,21 @@ private class InMemoryLocalPlaylistDao : LocalPlaylistDao {
 
     override suspend fun getTracks() = tracks.values.sortedBy { it.identityKey }
 
-    override suspend fun getTracksByIdentityKeys(identityKeys: List<String>): List<TrackEntity> {
+    fun getTracksByIdentityKeys(identityKeys: List<String>): List<TrackEntity> {
         trackReads += identityKeys
         return identityKeys.mapNotNull { tracks[it] }
+    }
+
+    override suspend fun getBoundedTracks(identityKeys: List<String>, maxBytes: Int) =
+        getTracksByIdentityKeys(identityKeys).map { row ->
+            val size = row.durablePayloadJson.encodeToByteArray().size
+            PlaylistTrackReadRow(if (size > maxBytes) row.copy(durablePayloadJson = "") else row, size)
+        }
+
+    override suspend fun getTrackPayloadChunk(identityKey: String, startByte: Int, byteCount: Int): ByteArray {
+        trackChunks++
+        return tracks.getValue(identityKey).durablePayloadJson.encodeToByteArray()
+            .copyOfRange(startByte - 1, startByte - 1 + byteCount)
     }
 
     override suspend fun insertPlaylists(playlists: List<LocalPlaylistEntity>) {

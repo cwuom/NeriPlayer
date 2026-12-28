@@ -47,10 +47,7 @@ internal fun createGitHubSyncBackend(
     return GitHubSyncBackend(
         storage, clientFactory(context, token), owner, repo, syncDecoder(context),
         invalidBackup = { invalidBackup(context, CoreCommonR.string.github_backup_file_invalid) },
-        followUp = {
-            GitHubSyncWorker.scheduleDelayedSync(context, triggerByUserAction = false, markMutation = false,
-                appendToCurrentWork = true, triggerByAppStartup = triggerByAppStartup)
-        },
+        followUp = { GitHubSyncWorker.scheduleFollowUp(context, triggerByAppStartup) },
         archive = archiveRepository(context, "github", "$owner/$repo", target),
         authorizeLegacyMigration = { content ->
             upgrades.requireLegacyMigration(migrationChallenge(target, content))
@@ -84,10 +81,7 @@ internal fun createWebDavSyncBackend(
     return WebDavSyncBackend(
         webDavStorage, clientFactory(context, username, password), remoteUrl, syncDecoder(context),
         invalidBackup = { invalidBackup(context, CoreCommonR.string.webdav_backup_file_invalid) },
-        followUp = {
-            WebDavSyncWorker.scheduleDelayedSync(context, triggerByUserAction = false, markMutation = false,
-                appendToCurrentWork = true, triggerByAppStartup = triggerByAppStartup)
-        },
+        followUp = { WebDavSyncWorker.scheduleFollowUp(context, triggerByAppStartup) },
         archive = archiveRepository(context, "webdav", remoteUrl, target),
         authorizeLegacyMigration = { content ->
             upgrades.requireLegacyMigration(migrationChallenge(target, content))

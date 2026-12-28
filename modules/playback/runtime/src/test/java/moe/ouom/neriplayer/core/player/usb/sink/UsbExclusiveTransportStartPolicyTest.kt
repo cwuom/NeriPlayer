@@ -113,4 +113,18 @@ class UsbExclusiveTransportStartPolicyTest {
             )
         )
     }
+
+    @Test
+    fun `an empty queue never starts the transport`() {
+        assertFalse(
+            shouldStartUsbExclusiveNativeTransport(
+                hasQueuedPcm = true,
+                queuedFrames = 0L,
+                requiredPrerollFrames = 14_400L,
+                pcmCapacityFrames = 48_000L,
+                allowShortPreroll = true,
+                resumingPausedTransport = true
+            )
+        )
+    }
 }

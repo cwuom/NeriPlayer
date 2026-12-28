@@ -28,13 +28,16 @@ import moe.ouom.neriplayer.kmp.playback.FailedPlay
 import moe.ouom.neriplayer.kmp.playback.FailureAnswer
 import moe.ouom.neriplayer.kmp.playback.FinishedPlay
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
+import moe.ouom.neriplayer.kmp.playback.LocalAction
 import moe.ouom.neriplayer.kmp.playback.PlaySession
 import moe.ouom.neriplayer.kmp.playback.PlaybackGate
 import moe.ouom.neriplayer.kmp.playback.PlaybackJournal
 import moe.ouom.neriplayer.kmp.playback.PlaybackOptions
+import moe.ouom.neriplayer.kmp.playback.PlaybackRoom
 import moe.ouom.neriplayer.kmp.playback.PlaybackStatus
 import moe.ouom.neriplayer.kmp.playback.PlaybackWatcher
 import moe.ouom.neriplayer.kmp.playback.PlayerController
+import moe.ouom.neriplayer.kmp.playback.PlayerState
 import moe.ouom.neriplayer.kmp.playback.QueueStart
 import moe.ouom.neriplayer.kmp.playback.RepeatMode
 
@@ -512,6 +515,26 @@ class PlayerControllerTest {
     }
 
     @Test
+    fun interruptionCancelsBothNetworkResumeTriggers() = rig { rig ->
+        playing(rig)
+        repeat(2) {
+            rig.player.onFailed(rig.engine.last.token, "timed out", network = true)
+            runCurrent()
+        }
+        assertEquals(PlaybackStatus.FAILED, rig.state.status)
+        val loads = rig.engine.loaded.size
+        rig.player.onInterrupted()
+        rig.player.onNetworkAvailable()
+        advanceTimeBy(16_000)
+        assertEquals(loads, rig.engine.loaded.size)
+        assertFalse(rig.state.wantsToPlay)
+        rig.player.togglePlay()
+        runCurrent()
+        assertEquals(loads + 1, rig.engine.loaded.size)
+        assertTrue(rig.engine.loaded.last().third)
+    }
+
+    @Test
     fun anOldOutageDoesNotStartMusicHoursLater() = rig { rig ->
         rig.failures = mapOf("1" to ErrorKind.OFFLINE)
         rig.player.play(songs(3), 0, false)
@@ -700,6 +723,67 @@ class PlayerControllerTest {
         assertEquals("2", rig.state.song?.id)
         assertEquals(PlaybackStatus.PAUSED, rig.state.status)
         assertFalse(rig.state.sleepAtTrackEnd)
+    }
+
+    @Test
+    fun sleepDuringACallPreventsResuming() = rig { rig ->
+        playing(rig)
+        rig.player.sleepAfter(1, finishesSong = true)
+        rig.player.onInterrupted()
+        advanceTimeBy(61_000)
+        assertEquals(0L, rig.state.sleepAtMs)
+        rig.player.resumeAfterInterruption()
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
+        rig.player.resume()
+        assertEquals(PlaybackStatus.PLAYING, rig.state.status)
+    }
+
+    @Test
+    fun aListenerEntersSafetyPauseEvenWhenTheEngineStoppedFirst() = rig { rig ->
+        playing(rig)
+        val events = mutableListOf<String>()
+        rig.player.room = object : PlaybackRoom {
+            override val isActive = true
+            override val isController = false
+            override fun allows(song: Song?) = false
+            override fun onAction(action: LocalAction, state: PlayerState, positionMs: Long) { error("听众不能控制房间") }
+            override fun onFinished(nextIndex: Int, continues: Boolean, positionMs: Long) = Unit
+            override fun onSafetyPause() { events += "pause" }
+            override fun resumesFromSafetyPause(): Boolean {
+                events += "ask"
+                return true
+            }
+        }
+        rig.player.onPlaybackChanged(rig.engine.last.token, playing = false, buffering = false)
+        rig.player.beginInterruption(wasPlaying = true)
+        assertEquals(listOf("pause"), events)
+        rig.player.resumeAfterInterruption()
+        assertEquals(listOf("pause", "ask"), events)
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
+    }
+
+    @Test
+    fun aCallResumesUnlessPausedOrUnplugged() = rig { rig ->
+        playing(rig)
+        rig.player.onInterrupted()
+        rig.player.onInterrupted()
+        rig.player.resumeAfterInterruption()
+        assertEquals(PlaybackStatus.PLAYING, rig.state.status)
+
+        rig.player.onPlaybackChanged(rig.engine.last.token, playing = false, buffering = false)
+        rig.player.beginInterruption(wasPlaying = true)
+        rig.player.resumeAfterInterruption()
+        assertEquals(PlaybackStatus.PLAYING, rig.state.status)
+        rig.player.onInterrupted()
+        rig.player.pause()
+        rig.player.resumeAfterInterruption()
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
+
+        rig.player.resume()
+        rig.player.onInterrupted()
+        rig.player.onOutputDisconnected()
+        rig.player.resumeAfterInterruption()
+        assertEquals(PlaybackStatus.PAUSED, rig.state.status)
     }
 
     @Test

@@ -169,6 +169,8 @@ class LiveUpdateNowPlayingContentTest {
 
         // 进度节拍带来的小抖动不改锚点，系统计时器自行走字
         assertEquals(base, resolveLiveUpdateChronometerBase(base, now + 1_400L, positionMs = 30_000L, playing = true))
+        assertEquals(base, resolveLiveUpdateChronometerBase(base, now + 1_500L, positionMs = 30_000L, playing = true))
+        assertEquals(971_501L, resolveLiveUpdateChronometerBase(base, now + 1_501L, positionMs = 30_000L, playing = true))
         // 跳转后重新锚定
         assertEquals(now - 90_000L, resolveLiveUpdateChronometerBase(base, now, positionMs = 90_000L, playing = true))
         assertNull(resolveLiveUpdateChronometerBase(base, now, positionMs = 30_000L, playing = false))

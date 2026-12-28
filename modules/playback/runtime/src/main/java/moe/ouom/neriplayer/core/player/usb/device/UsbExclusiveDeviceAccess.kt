@@ -141,17 +141,27 @@ internal fun selectPermittedUsbAudioDevice(
 ): UsbExclusiveDeviceSelectionResult<UsbDevice> {
     // 匹配中途失去设备身份时，不能把剩下的同型号设备当成唯一匹配
     return readUsbDeviceInfo {
+        // 无名设备只有型号可比，未授权的同型号设备也会造成歧义
+        val checkPermissionAfterSelection = selectedDeviceKey.unnamedUsbDeviceKeyOrNull() != null
         val candidates = (devices ?: usbManager.deviceList.values)
             .sortedBy { it.deviceName }
             .filter { device ->
-                runCatching { usbManager.hasPermission(device) }.getOrDefault(false) &&
+                (checkPermissionAfterSelection || runCatching { usbManager.hasPermission(device) }.getOrDefault(false)) &&
                     device.hasAudioStreamingInterface()
             }
-        selectUsbExclusiveDevice(
+        val selection = selectUsbExclusiveDevice(
             candidates = candidates,
             selectedDeviceKey = selectedDeviceKey,
             allowSingleFallback = false
         ) { device -> device.matchesUsbExclusiveDeviceKey(selectedDeviceKey) }
+        val device = selection.device
+        if (!checkPermissionAfterSelection || device == null) return@readUsbDeviceInfo selection
+        if (candidates.count { it.vendorId == device.vendorId && it.productId == device.productId } > 1) {
+            return@readUsbDeviceInfo UsbExclusiveDeviceSelectionResult<UsbDevice>(
+                UsbExclusiveDeviceSelectionOutcome.AMBIGUOUS, null
+            )
+        }
+        if (usbManager.hasPermission(device)) selection else null
     } ?: UsbExclusiveDeviceSelectionResult(UsbExclusiveDeviceSelectionOutcome.NONE, null)
 }
 

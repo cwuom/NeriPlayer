@@ -73,8 +73,8 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
             folderUri = folderUri,
             onProgress = onProgress,
             selection = selection,
-            mediaStoreScan = { progress ->
-                scanExternalStorageFolderWithMediaStore(context, folderUri, progress, selection)
+            mediaStoreScan = { progress, paths ->
+                scanExternalStorageFolderWithMediaStore(context, folderUri, progress, selection, paths)
             }
         )
     }
@@ -90,7 +90,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
             folderUri = folderUri,
             onProgress = onProgress,
             selection = ScannedSongSelection.ALL,
-            mediaStoreScan = { mediaStoreResult }
+            mediaStoreScan = { _, _ -> mediaStoreResult }
         )
     }
 
@@ -99,7 +99,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
         folderUri: Uri,
         onProgress: (LocalAudioScanProgress) -> Unit,
         selection: ScannedSongSelection,
-        mediaStoreScan: suspend (LocalAudioScanProgressEmitter) -> LocalAudioImportResult?
+        mediaStoreScan: suspend (LocalAudioScanProgressEmitter, MutableMap<String, String>) -> LocalAudioImportResult?
     ): LocalAudioImportResult {
         val scanStartedAt = SystemClock.elapsedRealtime()
         val progress = LocalAudioScanProgressEmitter(
@@ -140,10 +140,11 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
             displayName = root.name
         )
         // MediaStore 只提供已建立索引的子集，仍需遍历用户选择的目录补齐新复制文件
+        val mediaPaths = HashMap<String, String>()
         val mediaStoreResult = if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !scansManagedDirectory
         ) {
-            mediaStoreScan(progress)
+            mediaStoreScan(progress, mediaPaths)
         } else {
             null
         }
@@ -181,6 +182,7 @@ internal class LocalAudioImportScanner(private val scanIds: LocalAudioImportScan
 
         val mergedResult = mergeFolderScanResults(
             mediaStoreResult = mediaStoreResult,
+            mediaPaths = mediaPaths,
             safResult = LocalAudioImportResult(
                 songs = if (completion.metadataDeferred) {
                     distinctSongsPreservingOrder(songs)

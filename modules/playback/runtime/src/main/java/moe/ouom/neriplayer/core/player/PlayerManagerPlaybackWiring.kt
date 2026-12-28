@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player
 import moe.ouom.neriplayer.core.player.dlna.playback.DlnaPlaybackBridge
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
 import moe.ouom.neriplayer.core.player.host.PlayerDependencies
+import moe.ouom.neriplayer.core.player.host.PlayerDownloadAccess
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerRuntimeSession
 import moe.ouom.neriplayer.core.player.ltw.ListenTogetherPlaybackGate
@@ -13,8 +14,10 @@ import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataMutation
 import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataPublication
 import moe.ouom.neriplayer.core.player.playback.LateLongFormResume
 import moe.ouom.neriplayer.core.player.playback.PlaybackFadePreferencesOwner
+import moe.ouom.neriplayer.core.player.playback.PlaybackFailureRecoveryOwner
 import moe.ouom.neriplayer.core.player.playback.PlaybackProgressUpdates
 import moe.ouom.neriplayer.core.player.playback.PlaybackQueueNavigation
+import moe.ouom.neriplayer.core.player.playback.PlaybackSongPublicationPort
 import moe.ouom.neriplayer.core.player.playback.PlaybackTransport
 import moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackSongPublicationPort
 import moe.ouom.neriplayer.core.player.playback.ServerPlaybackRecovery
@@ -23,11 +26,26 @@ import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackCandidateFailove
 import moe.ouom.neriplayer.core.player.playback.seek.PlaybackSeek
 import moe.ouom.neriplayer.core.player.playback.start.ManagedPlaybackStart
 import moe.ouom.neriplayer.core.player.playback.start.ModPlaybackGate
+import moe.ouom.neriplayer.core.player.playback.start.PlaybackLifecyclePort
 import moe.ouom.neriplayer.core.player.playback.start.PlaybackStartCommands
 import moe.ouom.neriplayer.core.player.playback.start.PlayerManagerPlaybackCommandGuardPort
 import moe.ouom.neriplayer.core.player.playback.start.PlayerManagerPlaybackLifecyclePort
 import moe.ouom.neriplayer.core.player.playback.start.PlayerManagerSongPlaybackStartTransportPort
 import moe.ouom.neriplayer.core.player.playback.start.SongPlaybackStart
+import moe.ouom.neriplayer.core.player.playback.start.SongPlaybackStartTransportPort
+import moe.ouom.neriplayer.core.player.playback.start.stage.PendingMediaLoad
+import moe.ouom.neriplayer.core.player.playback.start.stage.PlaybackRequestOpening
+import moe.ouom.neriplayer.core.player.playback.start.stage.PlaybackSongHydration
+import moe.ouom.neriplayer.core.player.playback.start.stage.PlaybackSourceResolution
+import moe.ouom.neriplayer.core.player.playback.start.stage.PlaybackStartAdmission
+import moe.ouom.neriplayer.core.player.playback.start.stage.PlaybackStartAnnouncement
+import moe.ouom.neriplayer.core.player.playback.start.stage.PlaybackStartPrefetch
+import moe.ouom.neriplayer.core.player.playback.start.stage.PlaybackStartRun
+import moe.ouom.neriplayer.core.player.playback.start.stage.PlayerMediaLoader
+import moe.ouom.neriplayer.core.player.playback.start.stage.ResolvedMediaPublication
+import moe.ouom.neriplayer.core.player.playback.start.stage.ResolvedMediaSelection
+import moe.ouom.neriplayer.core.player.playback.start.stage.ResolvedMediaStart
+import moe.ouom.neriplayer.core.player.playback.start.stage.UnplayableSongHandling
 import moe.ouom.neriplayer.core.player.playback.volume.PlaybackVolumeOwner
 import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
@@ -51,6 +69,7 @@ import moe.ouom.neriplayer.core.player.url.resolve.SongUrlResolver
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackProgressTicker
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackRuntimeWatchdog
 import moe.ouom.neriplayer.core.player.watchdog.PlaybackStartupWatchdog
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 
 internal object PlayerManagerPlaybackWiring {
     fun createManagedPlaybackStart(
@@ -145,51 +164,68 @@ internal object PlayerManagerPlaybackWiring {
         metadataPublication: SongMetadataPublication,
         managedStart: ManagedPlaybackStart,
         progressUpdates: PlaybackProgressUpdates,
-        eventChannels: PlayerEventChannels
-    ): SongPlaybackStart = SongPlaybackStart(
-        engine = engine,
-        runtimeSession = runtimeSession,
-        nowPlaying = nowPlaying,
-        playerPreferences = playerPreferences,
-        playbackFade = playbackFade,
-        playbackVolume = playbackVolume,
-        queueStore = queueStore,
-        playbackStatus = playbackStatus,
-        playbackAttempt = playbackAttempt,
-        statePersistence = statePersistence,
-        playbackProgressOwner = playbackProgressOwner,
-        playbackResume = playbackResume,
-        playbackStartupWatchdog = playbackStartupWatchdog,
-        playbackRuntimeWatchdog = playbackRuntimeWatchdog,
-        playbackCandidates = playbackCandidates,
-        urlRefresh = urlRefresh,
-        currentMedia = currentMedia,
-        externalLyricOutput = externalLyricOutput,
-        listenTogetherGate = listenTogetherGate,
-        playbackDemand = playbackDemand,
-        youtubePrefetch = youtubePrefetch,
-        genericUrlPrefetch = genericUrlPrefetch,
-        dlnaPlayback = dlnaPlayback,
-        serverRecovery = serverRecovery,
-        urlRefresher = urlRefresher,
-        songUrlResolver = songUrlResolver,
-        listenTogetherStreams = listenTogetherStreams,
-        playbackCacheDescriptors = playbackCacheDescriptors,
-        playbackMediaItems = playbackMediaItems,
-        lateLongFormResume = lateLongFormResume,
-        mutations = mutations,
-        localRepo = { PlayerManager.localRepo },
-        downloads = { PlayerDependencies.downloads },
-        metadataPublication = metadataPublication,
-        managedStart = managedStart,
-        progressUpdates = progressUpdates,
-        eventChannels = eventChannels,
-        failureRecovery = playbackFailureRecoveryOwner,
-        modGate = ModPlaybackGate(PlayerManager.trafficAwarePlaybackQuality::chooseFor) { PlayerDependencies.repositories.modGate },
-        lifecycle = PlayerManagerPlaybackLifecyclePort,
-        songPublication = PlayerManagerPlaybackSongPublicationPort,
-        transportPort = PlayerManagerSongPlaybackStartTransportPort
-    )
+        eventChannels: PlayerEventChannels,
+        localRepo: () -> LocalPlaylistRepository = { PlayerManager.localRepo },
+        downloads: () -> PlayerDownloadAccess = { PlayerDependencies.downloads },
+        failureRecovery: PlaybackFailureRecoveryOwner = playbackFailureRecoveryOwner,
+        modGate: ModPlaybackGate = ModPlaybackGate(PlayerManager.trafficAwarePlaybackQuality::chooseFor) { PlayerDependencies.repositories.modGate },
+        lifecycle: PlaybackLifecyclePort = PlayerManagerPlaybackLifecyclePort,
+        songPublication: PlaybackSongPublicationPort = PlayerManagerPlaybackSongPublicationPort,
+        transportPort: SongPlaybackStartTransportPort = PlayerManagerSongPlaybackStartTransportPort
+    ): SongPlaybackStart {
+        val prefetch = PlaybackStartPrefetch(
+            engine, nowPlaying, queueStore, currentMedia, playbackDemand, playbackMediaItems, youtubePrefetch, genericUrlPrefetch
+        )
+        val resolvedStart = ResolvedMediaStart(
+            playbackFade, playbackVolume, playbackAttempt, statePersistence, listenTogetherGate, transportPort, prefetch,
+            selection = ResolvedMediaSelection(
+                nowPlaying, playbackAttempt, playbackCandidates, currentMedia, playbackCacheDescriptors, playbackMediaItems
+            ),
+            publication = ResolvedMediaPublication(
+                runtimeSession, nowPlaying, statePersistence, playbackProgressOwner, currentMedia, externalLyricOutput,
+                listenTogetherGate, eventChannels, lifecycle
+            ),
+            loader = PlayerMediaLoader(
+                engine, runtimeSession, playbackStatus, playbackAttempt, playbackProgressOwner, playbackResume,
+                playbackStartupWatchdog, managedStart, progressUpdates
+            )
+        )
+        val playbackRun = PlaybackStartRun(
+            runtimeSession, playbackAttempt, playbackResume,
+            resolution = PlaybackSourceResolution(
+                playerPreferences, playbackAttempt, listenTogetherGate, listenTogetherStreams, songUrlResolver, modGate
+            ),
+            unplayable = UnplayableSongHandling(
+                queueStore, playbackAttempt, statePersistence, listenTogetherGate, serverRecovery, eventChannels,
+                failureRecovery, modGate, transportPort
+            ),
+            resolvedStart = resolvedStart
+        )
+        return SongPlaybackStart(
+            admission = PlaybackStartAdmission(
+                engine, runtimeSession, playerPreferences, queueStore, playbackAttempt, playbackProgressOwner, urlRefresh, transportPort
+            ),
+            prefetch = prefetch,
+            announcement = PlaybackStartAnnouncement(
+                nowPlaying, playbackVolume, playbackResume, currentMedia, statePersistence, lifecycle, songPublication
+            ),
+            opening = PlaybackRequestOpening(
+                engine, runtimeSession, playbackAttempt, listenTogetherGate, lateLongFormResume, prefetch
+            ),
+            hydration = PlaybackSongHydration(
+                engine, runtimeSession, nowPlaying, queueStore, playbackAttempt, statePersistence, mutations,
+                metadataPublication, songPublication, localRepo, downloads
+            ),
+            urlRefresher = urlRefresher,
+            playbackProgressOwner = playbackProgressOwner,
+            dlnaPlayback = dlnaPlayback,
+            pendingLoad = PendingMediaLoad(
+                engine, nowPlaying, playbackVolume, playbackStatus, playbackAttempt, playbackStartupWatchdog,
+                playbackRuntimeWatchdog, playbackCandidates, progressUpdates
+            ),
+            playbackRun = playbackRun
+        )
+    }
 
     fun createPlaybackTransport(
         engine: PlayerEngineHandles,

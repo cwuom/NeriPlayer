@@ -721,8 +721,8 @@ object GlobalDownloadManager {
     ) =
         runtimeWiring.downloadExecution.cancelDownloadOperationFromHostImpl(songKey, operationId)
 
-    fun startBatchDownload(context: Context, songs: List<SongItem>) = startAllowedByMods(scope, songs, downloadAdmissionGate::ticket) {
-        runtimeWiring.downloadBatchStartup.startBatchDownload(context, it, skipTrafficRiskPrompt = false)
+    fun startBatchDownload(context: Context, songs: List<SongItem>, onStarted: () -> Unit = {}) = startAllowedByMods(scope, songs, downloadAdmissionGate::ticket) {
+        runtimeWiring.downloadBatchStartup.startBatchDownload(context, it, skipTrafficRiskPrompt = false, onStarted = onStarted)
     }
 
     fun confirmTrafficRiskDownload(

@@ -7,7 +7,6 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.identity
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStateStore
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistSyncMutation
 import moe.ouom.neriplayer.data.local.playlist.SongDuplicateIndex
@@ -248,21 +247,14 @@ internal class LocalPlaylistOrdering(
                 ) {
                     return@commitPlaylistMutation false
                 }
-                if (restoreResults.any { result ->
-                        currentPlaylist.songs.any { it.sameIdentityAs(result.song) }
-                    }
-                ) {
+                if (hasRestoreConflict(currentPlaylist.songs, restoreResults)) {
                     return@commitPlaylistMutation false
                 }
 
                 val readdedSongs = membership.renewSongsForPlaylistRestore(
                     restoreResults.map(LocalPlaylistSongDeleteResult::song)
                 )
-                val restoredSongs = currentPlaylist.songs.toMutableList()
-                restoreResults.zip(readdedSongs).forEach { (result, song) ->
-                    val insertIndex = result.index.coerceIn(0, restoredSongs.size)
-                    restoredSongs.add(insertIndex, song)
-                }
+                val restoredSongs = mergeRestoredSongs(currentPlaylist.songs, restoreResults, readdedSongs)
                 val modifiedAt = System.currentTimeMillis()
                 val updated = current.map { playlist ->
                     if (playlist.id != playlistId) {
@@ -348,11 +340,14 @@ internal class LocalPlaylistOrdering(
 
                 val deletedIds = deleted.map { it.playlist.id }
                 val updated = current.filterNot { it.id in deletedIds }
+                // 重放待提交事务时不能把删除时间推到其他设备后来的编辑之后
+                val now = System.currentTimeMillis().coerceAtLeast(1L)
                 publication.publishLocked(
                     playlists = updated,
                     syncMutation = LocalPlaylistSyncMutation(
                         deletedPlaylistIds = deletedIds,
-                        clearedPlaylistDeletionIds = deletedIds
+                        clearedPlaylistDeletionIds = deletedIds,
+                        deletedPlaylistTimestamps = deleted.associate { it.playlist.id to maxOf(now, it.playlist.modifiedAt) }
                     )
                 )
                 deleted
@@ -378,19 +373,16 @@ internal class LocalPlaylistOrdering(
                     return@commitPlaylistMutation false
                 }
 
-                val restoredModifiedAt = System.currentTimeMillis()
-                    .coerceAtMost(Long.MAX_VALUE - 1L) + 1L
+                val now = System.currentTimeMillis()
+                val deletedAt = membership.deletedPlaylistTimestamps()
                 val restored = current.toMutableList()
                 restoreResults.forEach { result ->
                     val insertIndex = result.index.coerceIn(0, restored.size)
                     restored.add(
                         insertIndex,
                         result.playlist.copy(
-                            modifiedAt = maxOf(
-                                restoredModifiedAt,
-                                result.playlist.modifiedAt
-                                    .coerceAtMost(Long.MAX_VALUE - 1L) + 1L
-                            )
+                            modifiedAt = maxOf(now, result.playlist.modifiedAt, deletedAt[result.playlist.id] ?: 0L)
+                                .coerceAtMost(Long.MAX_VALUE - 1L) + 1L
                         )
                     )
                 }
@@ -865,6 +857,32 @@ internal class LocalPlaylistOrdering(
         }
         return ScannedPlaylistMetadataMerge(songs, syncMutation)
     }
+}
+
+internal fun hasRestoreConflict(current: List<SongItem>, restoring: List<LocalPlaylistSongDeleteResult>): Boolean {
+    val existing = SongDuplicateIndex(includeLocalMetadataFallback = false)
+    current.forEach(existing::add)
+    return restoring.any { existing.contains(it.song) }
+}
+
+internal fun mergeRestoredSongs(
+    current: List<SongItem>,
+    sorted: List<LocalPlaylistSongDeleteResult>,
+    renewed: List<SongItem>
+): MutableList<SongItem> {
+    val merged = ArrayList<SongItem>(current.size + sorted.size)
+    val remaining = current.iterator()
+    // 相同位置后插入的歌排在前面，等下一个位置确定后再输出这段
+    val pending = ArrayDeque<SongItem>()
+    sorted.forEachIndexed { index, result ->
+        while (merged.size < result.index && (pending.isNotEmpty() || remaining.hasNext())) {
+            merged.add(pending.removeFirstOrNull() ?: remaining.next())
+        }
+        pending.addFirst(renewed[index])
+    }
+    merged.addAll(pending)
+    remaining.forEach { merged.add(it) }
+    return merged
 }
 
 internal data class ScannedPlaylistMetadataMerge(

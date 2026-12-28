@@ -13,6 +13,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.structuralEqualityPolicy
+import moe.ouom.neriplayer.ui.animation.LocalPlayingBarsCovered
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.component.focus.focusUnderlay
 import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
@@ -290,6 +292,7 @@ internal fun AppMainNavigationLayer(
                 backProgress = { nowPlaying.dismissState.progress }
             )
     ) {
+    ProvideUnderlayPlayingBarsVisibility(nowPlaying, sharedCoverFlight) {
     AppNavigationScaffold(
         bottomBar = AppBottomBarPresentation(
             items = bottomBarItems,
@@ -363,6 +366,28 @@ internal fun AppMainNavigationLayer(
         }
     }
     }
+    }
+}
+
+@Composable
+internal fun ProvideUnderlayPlayingBarsVisibility(
+    nowPlaying: AppNowPlayingState,
+    flight: SharedCoverFlightState,
+    content: @Composable () -> Unit
+) {
+    // 只有指示条订阅遮挡变化，拖动进度不应带着整个导航层重组
+    val covered = remember(nowPlaying, flight) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            isNowPlayingUnderlayCovered(
+                playbackVisible = nowPlaying.show,
+                backProgress = nowPlaying.dismissState.progress,
+                dragOpenProgress = flight.dragOpenProgress,
+                linked = flight.linked,
+                morphProgress = flight.nowPlayingMorphProgressState?.value
+            )
+        }
+    }
+    CompositionLocalProvider(LocalPlayingBarsCovered provides covered, content = content)
 }
 
 @Composable

@@ -4,7 +4,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.graphics.Bitmap
 import android.content.ClipboardManager
 import android.content.Context
-import android.os.ParcelFileDescriptor
+import android.os.Build
 import android.view.accessibility.AccessibilityWindowInfo
 import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.layout.Box
@@ -61,6 +61,8 @@ import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassOverscrollFactory
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.testutil.captureCommittedFrame
+import moe.ouom.neriplayer.testutil.SoftwareKeyboardPreference
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
 import moe.ouom.neriplayer.ui.viewmodel.CommentListStatus
 import moe.ouom.neriplayer.ui.viewmodel.CommentUiState
@@ -294,21 +296,14 @@ class CommentSheetTest {
 
     private fun withSoftwareKeyboard(test: () -> Unit) {
         val automation = InstrumentationRegistry.getInstrumentation().uiAutomation
-        fun shell(command: String): String = automation
-            .executeShellCommand(command).use { descriptor ->
-                ParcelFileDescriptor.AutoCloseInputStream(descriptor).bufferedReader().use { it.readText().trim() }
-            }
-        val previous = shell("settings get secure show_ime_with_hard_keyboard")
         val previousFlags = automation.serviceInfo.flags
         try {
             automation.serviceInfo = automation.serviceInfo.apply {
                 flags = flags or AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS
             }
-            shell("settings put secure show_ime_with_hard_keyboard 1")
+            SoftwareKeyboardPreference.enableForRun()
             test()
         } finally {
-            if (previous == "null") shell("settings delete secure show_ime_with_hard_keyboard")
-            else shell("settings put secure show_ime_with_hard_keyboard $previous")
             automation.serviceInfo = automation.serviceInfo.apply { flags = previousFlags }
         }
     }
@@ -484,7 +479,13 @@ class CommentSheetTest {
     }
 
     private fun savePreview(name: String): Bitmap {
-        val bitmap = composeRule.onNodeWithTag("comment-preview").captureToImage().asAndroidBitmap()
+        val preview = composeRule.onNodeWithTag("comment-preview")
+        // captureToImage 只等一秒，键盘启动期间模拟器的一帧就可能超过它
+        val bitmap = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            composeRule.captureCommittedFrame(preview)
+        } else {
+            preview.captureToImage().asAndroidBitmap()
+        }
         File(context.cacheDir, "$name.png").outputStream().use {
             bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
         }

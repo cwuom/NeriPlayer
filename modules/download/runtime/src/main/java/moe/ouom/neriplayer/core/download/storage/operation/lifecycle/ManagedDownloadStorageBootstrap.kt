@@ -120,6 +120,17 @@ internal class ManagedDownloadStorageTemporaryRoot(
         return directory to (refresh.isComplete && (child == null || directory != null))
     }
 
+    internal fun readPendingRecoveryEntries(
+        context: Context,
+        root: RootHandle,
+        forceRefresh: Boolean,
+        migrationSource: Boolean
+    ): TemporaryDirectoryEntries {
+        // 迁移已在目录租约内单独清理 .tmp，剩余内容不能再按宽松的旧版规则认领
+        if (migrationSource) return TemporaryDirectoryEntries(emptyList(), isComplete = true, exists = false)
+        return readTemporaryDirectoryEntries(context, root, forceRefresh, rootAlreadyRefreshed = true)
+    }
+
     internal fun readTemporaryDirectoryEntries(
         context: Context,
         root: RootHandle,

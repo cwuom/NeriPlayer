@@ -49,7 +49,7 @@ class GitHubSyncWorker @JvmOverloads constructor(
         SyncWorkerExecution(hostFactory(applicationContext, appStartup)).execute(
             forceSync = inputData.getBoolean("force_sync", false),
             triggerByUserAction = inputData.getBoolean("trigger_by_user_action", false),
-            triggerByAppStartup = appStartup
+            triggerByAppStartup = appStartup || SyncWorkRequests.isPlaybackFollowUp(inputData, runAttemptCount)
         ).toWorkResult()
     }
 
@@ -68,6 +68,10 @@ class GitHubSyncWorker @JvmOverloads constructor(
                 automaticAllowed = { storage.isConfigured() && storage.isAutoSyncEnabled() },
                 markMutation = { SecureTokenStorage(context).markSyncMutation() }
             )
+        }
+
+        internal fun scheduleFollowUp(context: Context, appStartup: Boolean) {
+            scheduler(context).scheduleFollowUp(appStartup, DEFAULT_DELAY_MS)
         }
 
         fun scheduleDelayedSync(
