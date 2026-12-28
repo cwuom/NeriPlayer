@@ -17,7 +17,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
 import androidx.test.espresso.action.ViewActions.pressBack
 import androidx.test.espresso.matcher.RootMatchers.isDialog
 import androidx.test.espresso.matcher.ViewMatchers.isRoot
@@ -28,6 +27,8 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.testing.TestComposeActivity
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.testutil.closeKeyboardAndSettle
+import moe.ouom.neriplayer.testutil.performNativeBack
 import moe.ouom.neriplayer.testutil.performNativeClick
 import moe.ouom.neriplayer.ui.theme.NeriMotionStyle
 import moe.ouom.neriplayer.ui.theme.NeriTheme
@@ -131,7 +132,7 @@ class SettingsConfigProtectionDialogsTest {
             .performScrollTo().assertIsDisplayed()
         action(CoreCommonR.string.settings_backup_action_export).assertIsNotEnabled()
         replacePassword(AppR.string.settings_config_confirm_password, SYNTHETIC_PASSWORD)
-        onView(isRoot()).inRoot(isDialog()).perform(closeSoftKeyboard())
+        composeRule.closeKeyboardAndSettle(action(CoreCommonR.string.settings_backup_action_export))
         action(CoreCommonR.string.settings_backup_action_export).assertIsEnabled()
         capture(style, dark, "export-encrypted")
         composeRule.runOnIdle { retainAfterConfirm = true }
@@ -147,7 +148,8 @@ class SettingsConfigProtectionDialogsTest {
         open(Dialog.Export)
         action(AppR.string.settings_config_encrypt_file).assertIsOff().performClick()
         replacePassword(AppR.string.settings_config_password, SYNTHETIC_PASSWORD)
-        onView(isRoot()).inRoot(isDialog()).perform(closeSoftKeyboard(), pressBack())
+        composeRule.closeKeyboardAndSettle(action(CoreCommonR.string.action_cancel))
+        action(CoreCommonR.string.action_cancel).performNativeBack()
         composeRule.runOnIdle {
             assertEquals(2, exports.size)
             assertEquals(3, dismissCalls)
@@ -171,7 +173,7 @@ class SettingsConfigProtectionDialogsTest {
 
         open(Dialog.Import)
         replacePassword(AppR.string.settings_config_password, SYNTHETIC_PASSWORD)
-        onView(isRoot()).inRoot(isDialog()).perform(closeSoftKeyboard())
+        composeRule.closeKeyboardAndSettle(action(CoreCommonR.string.settings_backup_action_import))
         composeRule.runOnIdle { retainAfterConfirm = true }
         action(CoreCommonR.string.settings_backup_action_import).performNativeClick()
         composeRule.runOnIdle {
@@ -184,7 +186,8 @@ class SettingsConfigProtectionDialogsTest {
             .assertIsDisplayed()
         capture(style, dark, "import-password-error")
         replacePassword(AppR.string.settings_config_password, "Retry-demo-password")
-        onView(isRoot()).inRoot(isDialog()).perform(closeSoftKeyboard())
+        // 同一个密码框还保持着焦点，这次填写不会再请求显示键盘
+        composeRule.closeKeyboardAndSettle(action(CoreCommonR.string.settings_backup_action_import), keyboardRequested = false)
         action(CoreCommonR.string.settings_backup_action_import).assertIsEnabled().performNativeClick()
         composeRule.runOnIdle {
             assertEquals(listOf(SYNTHETIC_PASSWORD, "Retry-demo-password"), imports)

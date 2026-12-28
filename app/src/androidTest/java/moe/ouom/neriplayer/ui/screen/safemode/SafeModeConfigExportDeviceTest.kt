@@ -20,10 +20,6 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextReplacement
 import androidx.core.app.ActivityOptionsCompat
-import androidx.test.espresso.Espresso.onView
-import androidx.test.espresso.action.ViewActions.closeSoftKeyboard
-import androidx.test.espresso.matcher.RootMatchers.isDialog
-import androidx.test.espresso.matcher.ViewMatchers.isRoot
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -52,6 +48,7 @@ import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
 import moe.ouom.neriplayer.platform.youtube.auth.YouTubeAuthRepository
 import moe.ouom.neriplayer.testing.TestComposeActivity
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.testutil.closeKeyboardAndSettle
 import moe.ouom.neriplayer.testutil.performNativeClick
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
@@ -168,7 +165,7 @@ class SafeModeConfigExportDeviceTest {
             .performScrollTo().performTextReplacement(PASSWORD)
         composeRule.onNodeWithText(string(AppR.string.settings_config_confirm_password))
             .performScrollTo().performTextReplacement(PASSWORD)
-        onView(isRoot()).inRoot(isDialog()).perform(closeSoftKeyboard())
+        composeRule.closeKeyboardAndSettle(button(CoreCommonR.string.settings_backup_action_export))
         button(CoreCommonR.string.settings_backup_action_export).performNativeClick()
         composeRule.runOnIdle { assertEquals(1, launchCount) }
         val destination = File.createTempFile("safe-mode-protected-config-", ".json", context.cacheDir)

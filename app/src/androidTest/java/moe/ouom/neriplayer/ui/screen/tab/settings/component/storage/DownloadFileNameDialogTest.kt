@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.tab.settings.component.storage
 
 import android.content.Context
 import android.graphics.Bitmap
+import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.getValue
@@ -13,17 +14,16 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.espresso.Espresso.closeSoftKeyboard
-import androidx.test.espresso.Espresso.pressBack
 import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.naming.DEFAULT_DOWNLOAD_FILE_NAME_TEMPLATE
@@ -32,9 +32,12 @@ import moe.ouom.neriplayer.testutil.SoftwareKeyboardRule
 import moe.ouom.neriplayer.testutil.SystemFontScale
 import moe.ouom.neriplayer.testutil.SystemFontScaleRule
 import moe.ouom.neriplayer.testutil.awaitAboveKeyboard
+import moe.ouom.neriplayer.testutil.closeKeyboardAndSettle
+import moe.ouom.neriplayer.testutil.performNativeBack
 import moe.ouom.neriplayer.testutil.performNativeClick
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -50,7 +53,7 @@ class DownloadFileNameDialogTest {
     val fontScale: TestRule = SystemFontScaleRule()
 
     @get:Rule(order = 2)
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private var currentTemplate by mutableStateOf<String?>(null)
@@ -186,11 +189,15 @@ class DownloadFileNameDialogTest {
         openEditor(saved = "%title% original")
         editTemplate("%artist% draft")
 
-        closeSoftKeyboard()
-        pressBack()
+        val editor = composeRule.onNode(hasSetTextAction())
+        composeRule.closeKeyboardAndSettle(editor)
+        editor.performNativeBack()
         settle()
 
         composeRule.onNode(hasSetTextAction()).assertDoesNotExist()
+        // 宿主页面跟着退出或退到后台时编辑框同样会消失，要分开检查
+        assertFalse("返回键只应关闭编辑窗口", composeRule.activity.isFinishing)
+        assertEquals("宿主页面应仍在前台", Lifecycle.State.RESUMED, composeRule.activityRule.scenario.state)
         composeRule.runOnIdle {
             assertTrue(savedTemplates.isEmpty())
             assertEquals("%title% original", currentTemplate)
