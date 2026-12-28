@@ -235,12 +235,13 @@ final class WordAligner {
             let steps = ProgressSteps { value in Task { @MainActor in report(.listening(value)) } }
             heard = try await hear(job.song, &playing, files) { steps.update($0) }
         } catch SongListener.Trouble.audio {
-            unreadable = song
+            // 中间换过音质或者来源的话，读不了的是换过以后的那份
+            unreadable = playing.name
             throw Skip(reason: .audio)
         }
         try Task.checkCancellation()
         // 边下边放时，下完才知道准确的长度
-        song = playing.source.identity() ?? song
+        song = playing.source.identity() ?? playing.name
         guard let found = try await core.wordTimings.align(request: job.request, plan: plan, heard: heard, song: song, model: files.revision) else { throw Skip(reason: .mismatch) }
         return (try usable(found), song)
     }
@@ -253,6 +254,8 @@ final class WordAligner {
             hearing = playing.source
             do { return try await listener.hear(playing.source, song: playing.name, seconds: playing.seconds, files: files, progress: progress) } catch SongListener.Trouble.network {
                 while case .stream(let loader) = playing.source, loader.isOutOfReach {
+                    // 播放器停着，或者靠缓存就够放的时候，没有人会去问通了没有
+                    if !isOnCellular { loader.askAgain() }
                     try await Task.sleep(for: .seconds(2))
                     playing = try await playingSound(of: song)
                 }

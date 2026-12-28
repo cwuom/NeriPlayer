@@ -144,6 +144,20 @@ class PlayQueueTest {
         assertTrue("8" in mine.stopHeartbeat().ids())
     }
 
+    /** 撤销只还回去掉的歌，清空以后才排的顺序不能动 */
+    @Test
+    fun undoingAClearKeepsAnOrderMadeAfterIt() {
+        val before = PlayQueue(songs = songs(5), index = 2, shuffled = true, naturalOrder = songs(5).map { it.key })
+        // 关掉随机，把留下的重新排过，再打开随机
+        val sorted = before.dropUpcoming().unshuffle().move(2, 0).shuffle(Random(1)).putBack(before)
+        assertEquals(listOf("3", "1", "2", "4", "5"), sorted.unshuffle().ids())
+        // 又放了另一份有几首相同的
+        val other = PlayQueue(shuffled = true).replace(listOf(song("5"), song("9"), song("4"), song("1")), 1, random = Random(1))
+        assertEquals(other, other.putBack(before))
+        // 没有重新排过的照旧回到原位
+        assertEquals(listOf("1", "2", "3", "4", "5", "9"), before.dropUpcoming().append(listOf(song("9"))).putBack(before).unshuffle().ids())
+    }
+
     @Test
     fun leavingARoomPicksUpWhereTheQueueCameFrom() {
         val before = five.copy(playlistId = 9).shuffle(Random(1))

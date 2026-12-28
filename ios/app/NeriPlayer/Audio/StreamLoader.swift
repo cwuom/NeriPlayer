@@ -115,6 +115,17 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// 缺的部分连着几次都要不来，多半是断网或者地址过期了
     var isOutOfReach: Bool { cache.queue.sync { fillFailures >= 5 } }
 
+    /// 一直要不来以后，再试着要一段，通了 `isOutOfReach` 就变回来。还在歇着的时候叫它不会多要
+    func askAgain() {
+        cache.queue.sync {
+            guard let entry, entry.info.isHeadReady, let length = entry.info.contentLength else { return }
+            let from = entry.info.ranges.contiguousEnd(from: 0)
+            guard from < length else { return fillFailures = 0 }
+            guard filler == nil, !head.isWholeFile, !isPlayerFetching(from) else { return }
+            fill(entry, from: from, to: min(length, from + 2 << 20))
+        }
+    }
+
     /// 说给播放器听时拆开了的 FLAC，拆开以后有多长。别的文件是空的
     var unpackedLength: Int64? { cache.queue.sync { if case .unpacked(let audio) = guise { audio.length } else { nil } } }
 

@@ -115,5 +115,13 @@ struct StreamLoaderTests {
         // 人声分离给下一首做准备时每隔一会儿就来要一次，也不能照着这么快去催
         for _ in 0..<60 where loader.read(at: 1 << 20, count: 1_000, asks: true) == nil { try await Task.sleep(for: .milliseconds(50)) }
         #expect(server.requests.withLock { $0.count } - asked <= 1)
+        // 通了以后播放器可能停着，不会再来要，听歌的自己也能问出来
+        server.manner.withLock { $0 = .ranges }
+        for _ in 0..<400 where loader.isOutOfReach {
+            loader.askAgain()
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        #expect(!loader.isOutOfReach)
+        #expect(server.requests.withLock { $0.count } - asked <= 2)
     }
 }

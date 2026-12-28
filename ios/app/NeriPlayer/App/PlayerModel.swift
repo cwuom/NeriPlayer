@@ -124,6 +124,14 @@ final class PlayerModel {
         return true
     }
 
+    /// 上次的列表当时没读出来的话再读一次。等的时候点了别的，或者按了暂停，返回 false
+    func recallQueue() async -> Bool {
+        guard controller.hasUnreadSession else { return true }
+        let choice = latestChoice
+        try? await controller.restoreSession()
+        return choice == latestChoice
+    }
+
     /// `playlist` 是歌所在的本地歌单，只用来给歌单计播放次数
     /// `source` 是平台上的歌单或专辑，队列里点一下能回到那一页
     func play(_ songs: [Song], at index: Int = 0, playlist: Int64 = 0, from source: CollectionRef? = nil, startMs: Int64 = 0) {

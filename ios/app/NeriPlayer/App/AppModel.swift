@@ -234,10 +234,12 @@ final class AppModel {
     func run(_ command: PlaybackCommand, song shown: String? = nil) async {
         await start()
         // 上次的列表当时没读出来，先再读一次，免得把它换成别的歌
-        if core.player.hasUnreadSession { try? await core.player.restoreSession() }
+        let isLatest = await player.recallQueue()
         // 直接问核心，界面上的状态要晚一点才跟上
         let hasSong = core.player.current.song != nil
         switch command {
+        // 等的时候又点了别的，或者按了暂停，这一下就过时了。暂停和收藏照样算
+        case _ where !isLatest && command != .pause && command != .favorite: break
         // 上次的列表还是读不出来时什么都不做，换成别的歌会把它盖掉
         case .toggle where !hasSong, .play where !hasSong: if !core.player.hasUnreadSession { await shuffleFavorites() }
         case .toggle: player.togglePlay()
