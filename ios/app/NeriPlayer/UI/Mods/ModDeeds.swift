@@ -33,6 +33,15 @@ extension AppModel {
         return core.comments.modRights(song: song) ?? CommentRights(canWrite: false, canLike: false, needsSignIn: false)
     }
 
+    /// 现在用谁的身份在这首歌下面说话
+    func commenter(on song: Song) -> String {
+        switch song.platform {
+        case .netease: accounts.netease?.userId ?? ""
+        case .bilibili: accounts.bilibili?.userId ?? ""
+        default: song.modId.map { id in mods.sources.filter { $0.id.hasPrefix(id) }.map(\.owner).joined(separator: ",") } ?? ""
+        }
+    }
+
     /// `seed` 不为空时从这首开始放相近的，为空时由平台自己选
     func roam(in source: String, from seed: Song? = nil) {
         guard !isListeningTogether else { return show("一起听的时候不能开漫游", symbol: "person.2") }

@@ -268,7 +268,7 @@ private struct NeteaseShelf: View {
                     )
                 }
                 let section = section
-                RemoteRows(key: "netease-\(account.userId)-\(section.rawValue)-\(section == .podcasts ? app.podcasts.edits : 0)", zoom: zoom) { core in
+                RemoteRows(key: "netease-\(account.userId)-\(section.rawValue)-\(section == .podcasts ? app.podcasts.edits : section == .playlists ? app.neteaseEditCount : 0)", zoom: zoom) { core in
                     switch section {
                     case .playlists: try await core.remotePlaylists(platform: .netease, serverId: nil)
                     case .albums: try await core.remoteAlbums(platform: .netease)

@@ -977,9 +977,11 @@ class MusicCore internal constructor(
     }
 
     private suspend fun saveServers(servers: List<ServerAccount>) {
+        // 只改了名字的话歌还是那些，重新抽一批会和首页上摆着的对不上
+        val isRenamed = readServers().map { it.copy(name = "") } == servers.map { it.copy(name = "") }
         vault.write(KEY_SERVERS, encodeServers(servers))
         useServers(servers)
-        forgetShelves(ShelfId.SERVER_RECENT, ShelfId.SERVER_RANDOM)
+        if (!isRenamed) forgetShelves(ShelfId.SERVER_RECENT, ShelfId.SERVER_RANDOM)
         accounts.update { state -> state.copy(servers = servers.map { it.toInfo() }) }
     }
 

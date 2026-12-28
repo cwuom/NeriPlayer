@@ -87,11 +87,12 @@ struct CollectionPage: View {
         let own = (detail.value?.ref.coverUrl ?? ref.coverUrl).flatMap { URL(string: $0)?.lastPathComponent }
         return results.songs.count { $0.coverUrl.flatMap { URL(string: $0)?.lastPathComponent } != own } * 2 > results.songs.count
     }
-    /// 播客有没有订阅、云盘和稍后再看里有什么都跟着账号走
+    /// 播客有没有订阅、歌单和云盘里有什么都跟着账号走，换了人就不能再看着前一个人的
     private var owner: String? {
-        switch ref.kind {
-        case .podcast, .cloudDrive: app.accounts.netease?.userId ?? ""
-        case .watchLater: app.accounts.bilibili?.userId ?? ""
+        switch (ref.platform, ref.kind) {
+        case (.netease, .podcast), (.netease, .cloudDrive), (.netease, .playlist): app.accounts.netease?.userId ?? ""
+        case (.bilibili, .watchLater), (.bilibili, .favoriteFolder): app.accounts.bilibili?.userId ?? ""
+        case (.youtube, .playlist): app.accounts.youtube?.userId ?? ""
         default: ref.modSource.flatMap(app.mods.source)?.owner
         }
     }
@@ -103,7 +104,8 @@ struct CollectionPage: View {
     /// 歌单在这台设备上改过了，悄悄换成新的样子。这次没取到，下次回到这一页再取
     private func reloadEdited() async {
         let edits = app.edits(of: ref)
-        guard edits != loadedEdits, detail.value != nil else { return loadedEdits = edits }
+        // 还在第一次取的时候改了，等取完再看，那时会从 load 里过来
+        guard edits != loadedEdits, detail.value != nil else { return }
         guard let value = try? await app.core.catalog.detail(ref: ref), !Task.isCancelled else { return }
         loadedEdits = edits
         withAnimation(Motion.gentle) { (results.songs, detail) = (value.songs, .ready(value)) }
@@ -154,13 +156,18 @@ struct CollectionPage: View {
         if detail.value == nil {
             detail = .loading
             let turn = app.podcasts.turn(ref.id, for: owner ?? "")
+            let edits = app.edits(of: ref)
+            // 稍后再看的编号就是账号，不能把现在这个人的当成他的
+            if ref.kind == .watchLater, owner != ref.id { return detail = .failed(.loginRequired) }
             do {
                 let value = try await app.core.catalog.detail(ref: ref)
                 guard !Task.isCancelled else { return }
                 results = PagedResults(SearchPage(songs: value.songs, collections: [], hasMore: value.next != nil, cursor: value.next, episodes: value.episodes))
                 if isPodcast, let owner, !owner.isEmpty { app.podcasts.learn(value.isSubscribed, ref.id, for: owner, asked: turn) }
+                loadedEdits = edits
                 withAnimation(Motion.gentle) { detail = .ready(value) }
                 try? await app.core.recordOpen(ref: value.ref)
+                await reloadEdited()
             } catch {
                 guard !Task.isCancelled, !error.isCancellation else { return }
                 return withAnimation(Motion.gentle) { detail = .failed(error.kind) }

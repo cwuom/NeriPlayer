@@ -138,27 +138,14 @@ private struct CommentList<Header: View>: View {
 
     @Environment(AppModel.self) private var app
     /// 没发出去的话先留着，关掉再打开还在
-    @State private var draft: String
-    @State private var target: SongComment?
-    @State private var isSending = false
+    private let drafts = CommentDrafts.shared
     @State private var login: LoginSite?
     @State private var modLogin: ModSignInRequest?
     @FocusState private var isWriting: Bool
 
-    init(
-        song: Song, feed: CommentFeed, replyingTo: SongComment? = nil, open: ((SongComment) -> Void)? = nil, reload: @escaping () -> Void,
-        @ViewBuilder header: () -> Header
-    ) {
-        self.song = song
-        self.feed = feed
-        self.replyingTo = replyingTo
-        self.open = open
-        self.reload = reload
-        self.header = header()
-        let kept = CommentDrafts.kept[CommentDrafts.key(song, replyingTo)]
-        _draft = State(initialValue: kept?.text ?? "")
-        _target = State(initialValue: kept?.target)
-    }
+    /// 每首歌、每一楼各记一份。换了账号，前一个人写到一半的不能让后一个人发出去
+    private var place: String { "\(app.commenter(on: song))|\(song.key)|\(replyingTo?.id ?? "")" }
+    private var draft: CommentDrafts.Draft { drafts[place] }
 
     private var rights: CommentRights { app.commentRights(for: song) }
     private var canWrite: Bool { rights.canWrite && !rights.needsSignIn }
@@ -200,7 +187,7 @@ private struct CommentList<Header: View>: View {
     }
 
     private var prompt: LocalizedStringKey {
-        if let target { return "回复 \(target.userName)" }
+        if let target = draft.target { return "回复 \(target.userName)" }
         return replyingTo == nil ? "说点什么" : "写回复"
     }
 
@@ -216,9 +203,33 @@ private struct CommentList<Header: View>: View {
     }
 
     private var composer: some View {
-        let left = limit - draft.count
-        return HStack(alignment: .bottom, spacing: 8) {
-            TextField(prompt, text: $draft, axis: .vertical)
+        let place = place, draft = draft, left = limit - draft.text.count
+        return VStack(alignment: .leading, spacing: 6) {
+            // 写了字以后就看不到提示了，要一直看得出是在回复谁
+            if let target = draft.target, !draft.text.isEmpty {
+                HStack(spacing: 4) {
+                    Text("回复 \(target.userName)").lineLimit(1)
+                    Button { drafts[place].target = nil } label: { Image(systemName: "xmark.circle.fill").frame(width: 32, height: 32).contentShape(.rect) }
+                        .buttonStyle(.plain)
+                        .disabled(draft.isSending)
+                        .accessibilityLabel("取消")
+                }
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .padding(.leading, 14)
+                .padding(.vertical, -6)
+            }
+            writing(place, draft, left: left)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
+        .background(.bar)
+        .onChange(of: isWriting) { _, writing in if !writing, drafts[place].text.isEmpty { drafts[place].target = nil } }
+    }
+
+    private func writing(_ place: String, _ draft: CommentDrafts.Draft, left: Int) -> some View {
+        HStack(alignment: .bottom, spacing: 8) {
+            TextField(prompt, text: Binding { drafts[place].text } set: { drafts[place].text = $0 }, axis: .vertical)
                 .lineLimit(1...5)
                 .focused($isWriting)
                 .padding(.horizontal, 14)
@@ -229,54 +240,38 @@ private struct CommentList<Header: View>: View {
                 if left <= 20 { Text(left, format: .number).font(.caption2.monospacedDigit()).foregroundStyle(left < 0 ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary)) }
                 Button { send() } label: {
                     Group {
-                        if isSending { ProgressView() } else { Image(systemName: "arrow.up.circle.fill").font(.system(size: 32)).symbolRenderingMode(.hierarchical) }
+                        if draft.isSending { ProgressView() } else { Image(systemName: "arrow.up.circle.fill").font(.system(size: 32)).symbolRenderingMode(.hierarchical) }
                     }
                     .frame(width: 34, height: 34)
                 }
-                .disabled(isSending || left < 0 || draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(draft.isSending || left < 0 || draft.trimmed.isEmpty)
                 .accessibilityLabel("发送")
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 10)
-        .background(.bar)
-        .onChange(of: isWriting) { _, writing in if !writing, draft.isEmpty { target = nil } }
-        .onChange(of: draft, keep)
-        .onChange(of: target, keep)
-    }
-
-    /// 回复谁也一起记着，不然再打开时发出去的就成了单独一条
-    private func keep() {
-        CommentDrafts.kept[CommentDrafts.key(song, replyingTo)] = draft.isEmpty ? nil : .init(text: draft, target: target)
     }
 
     private func begin(_ comment: SongComment) {
-        target = comment
+        // 上一条还在发，这时换人会分不清框里的字是给谁的
+        if !draft.isSending { drafts[place].target = comment }
         isWriting = true
     }
 
     private func send() {
-        let text = draft.trimmingCharacters(in: .whitespacesAndNewlines)
+        let place = place, text = draft.trimmed, addressee = draft.target
         // 在回复页里都挂在这条主评论下；在列表里回复别人，主评论就是那个人的这条
-        let root = replyingTo ?? target
-        let parent = target ?? replyingTo
-        let kept = CommentDrafts.key(song, replyingTo), addressee = target
-        isSending = true
+        let root = replyingTo ?? addressee
+        let parent = addressee ?? replyingTo
+        drafts[place].isSending = true
         Task {
-            defer { isSending = false }
+            defer { drafts[place].isSending = false }
             do {
                 let sent = try await app.core.comments.send(song: song, text: text, rootId: root?.id, parentId: parent?.id)
-                let isListed = replyingTo != nil || target == nil
+                let isListed = replyingTo != nil || addressee == nil
                 if isListed, let sent { feed.insert(sent) } else { app.show("已发送") }
                 if isListed, sent == nil { reload() }
                 // 等的时候又写了别的，那是下一条的，不能一起清掉
-                guard CommentDrafts.kept[kept]?.text.trimmingCharacters(in: .whitespacesAndNewlines) == text else { return }
-                // 面板可能已经关了，那时改 draft 不会再通知到草稿，要直接清掉，否则下次打开像是没发出去
-                CommentDrafts.kept[kept] = nil
-                draft = ""
-                // 已经点了回复另一个人的，接着写
-                guard target == addressee else { return }
-                target = nil
+                guard drafts[place].trimmed == text else { return }
+                (drafts[place].text, drafts[place].target) = ("", nil)
                 isWriting = false
             } catch {
                 // 断在半路时可能已经发出去了，不能自动再发一遍
@@ -286,15 +281,26 @@ private struct CommentList<Header: View>: View {
     }
 }
 
-/// 没发出去的话，每首歌、每一楼各记一份，退出应用就不留了
-private enum CommentDrafts {
+/// 没发出去的话，退出应用就不留了。面板关掉再打开，正在发的那条也还是同一份，不会让人再发一遍
+@Observable
+final class CommentDrafts {
     struct Draft {
-        var text: String
+        var text = ""
+        /// 回复谁也一起记着，不然再打开时发出去的就成了单独一条
         var target: SongComment?
+        var isSending = false
+
+        var trimmed: String { text.trimmed }
+        fileprivate var isBlank: Bool { text.isEmpty && target == nil && !isSending }
     }
 
-    static var kept: [String: Draft] = [:]
-    static func key(_ song: Song, _ root: SongComment?) -> String { "\(song.key)|\(root?.id ?? "")" }
+    static let shared = CommentDrafts()
+    private var kept: [String: Draft] = [:]
+
+    subscript(place: String) -> Draft {
+        get { kept[place] ?? Draft() }
+        set { kept[place] = newValue.isBlank ? nil : newValue }
+    }
 }
 
 private struct CommentRow: View {

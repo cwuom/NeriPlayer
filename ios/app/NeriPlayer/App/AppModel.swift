@@ -671,14 +671,19 @@ final class AppModel {
         }
     }
 
-    /// `target` 为空时加进网易云的“我喜欢的音乐”
     /// 歌单在这里改过几次，开着的那一页跟着重新取
     func edits(of playlist: CollectionRef) -> Int {
         guard playlist.platform == .netease else { return servers.edits(of: playlist) }
+        // 歌手页和专辑不会因为收藏了歌就变，重新取反而会丢掉已经翻到的几页
+        guard playlist.kind == .playlist else { return 0 }
         // 加进“我喜欢的音乐”时不知道它是哪一张，开着的都重新取一次
         return neteaseEdits[playlist.id, default: 0] + neteaseEdits["", default: 0]
     }
 
+    /// 加过几次歌，媒体库里那几行写着的歌曲数量也要跟着变
+    var neteaseEditCount: Int { neteaseEdits.values.reduce(0, +) }
+
+    /// `target` 为空时加进网易云的“我喜欢的音乐”
     func copyToNetease(_ songs: [Song], target: CollectionRef?) {
         let name = target?.title ?? String(localized: "我喜欢的音乐")
         show("正在收藏到「\(name)」", symbol: "icloud.and.arrow.up")

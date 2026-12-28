@@ -28,7 +28,7 @@ struct SearchView: View {
         var platform: Platform
         var kind: SearchKind
         var modKind: String?
-        /// 哪台服务器，或者模组的哪个来源
+        /// 哪台服务器、模组的哪个来源，或者 YouTube 的哪个账号
         var source: String?
         var attempt: Int
         /// YouTube 的地区、语言和要不要藏起露骨内容
@@ -55,7 +55,7 @@ struct SearchView: View {
     private var ownKind: ModSourceKind? { modSource.flatMap { source in source.kinds.first { $0.id == modKind } ?? source.kinds.first } }
     /// 没选过服务器，或者选的那台删掉了，就用第一台
     private var server: String? { app.accounts.servers.first { $0.id == serverId }?.id ?? app.accounts.servers.first?.id }
-    private var source: String? { platform == .mod ? modSource?.accountKey : platform == .subsonic ? server : nil }
+    private var source: String? { platform == .mod ? modSource?.accountKey : platform == .subsonic ? server : platform == .youtube ? app.accounts.youtube?.userId : nil }
     private var wanted: SearchKey { SearchKey(query: query, platform: platform, kind: kind, modKind: ownKind?.id, source: source, attempt: attempt, rules: platform == .youtube ? app.settings.content.feedKey : "", library: platform == .local ? app.libraryRevision : 0) }
     private var kinds: [SearchKind] {
         switch platform {
