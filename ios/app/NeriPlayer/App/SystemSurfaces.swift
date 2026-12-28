@@ -9,13 +9,7 @@ import WidgetKit
 final class SystemSurfaces {
     private unowned let app: AppModel
     private var writing: Task<Void, Never>?
-    /// 写文件和通知系统都要等别的进程，换歌时界面正在动，不能占着主线程。排着队写，旧的不会盖掉新的
-    private let files = DispatchQueue(label: "moe.ouom.neriplayer.widgets", qos: .userInitiated)
-    /// 控制中心的按钮照着画的那一份是不是在放。没写进去的不算，只在上面那个队列里用
-    nonisolated(unsafe) private var savedPlaying: Bool?
-    private var shown: NowPlayingSnapshot?
-    /// 上次没写进去，小组件看到的还是旧的，下次不管变没变都要再写
-    private var isUnsaved = false
+    private let snapshots = SnapshotWriter()
     private var coverKey: String?
     private var coverCount = 0
     private let covers = OutsideCovers()
@@ -71,7 +65,7 @@ final class SystemSurfaces {
         writing?.cancel()
         writing = nil
         write()
-        await withCheckedContinuation { done in files.async { done.resume() } }
+        await snapshots.finish()
     }
 
     private func artworkChanged() {
@@ -89,22 +83,8 @@ final class SystemSurfaces {
 
     private func write() {
         if hasLyricWidget { app.lyrics.need() }
-        let next = snapshot()
-        // 位置每一刻都在变，只看推算出来的对不对得上
-        guard hasNewCover || isUnsaved || next?.lasting != shown?.lasting || drifted(next) else { return }
+        snapshots.put(snapshot(), isForced: hasNewCover)
         hasNewCover = false
-        shown = next
-        isUnsaved = false
-        files.async {
-            // 没写进去的话重画出来还是旧的
-            guard !SharedFiles.isUsable || NowPlayingSnapshot.save(next) else {
-                return DispatchQueue.main.async { self.isUnsaved = true }
-            }
-            WidgetCenter.shared.reloadAllTimelines()
-            guard self.savedPlaying != next?.isPlaying else { return }
-            self.savedPlaying = next?.isPlaying
-            ControlCenter.shared.reloadControls(ofKind: NowPlayingSnapshot.controlKind)
-        }
     }
 
     private func snapshot() -> NowPlayingSnapshot? {
@@ -126,12 +106,6 @@ final class SystemSurfaces {
             let offset = Double(app.lyrics.offsetMs), translates = app.settings.lyrics.showsTranslation
             return app.lyrics.rows.map { .init(start: (Double($0.startMs) - offset) / 1000, text: $0.isInterlude ? "" : $0.text, translation: translates ? $0.translation : nil) }
         }
-    }
-
-    /// 拖过进度或者卡过以后，小组件自己推算的会和实际差开
-    private func drifted(_ next: NowPlayingSnapshot?) -> Bool {
-        guard let next, let shown else { return false }
-        return !shown.clock.agrees(with: next.clock)
     }
 
     // MARK: 灵动岛歌词
@@ -193,6 +167,68 @@ final class SystemSurfaces {
             await previous?.value
             await work()
         }
+    }
+}
+
+/// 把“正在播放”写给小组件和控制中心，写成了再叫系统重画
+final class SnapshotWriter {
+    /// 返回写成了没有
+    typealias Save = @Sendable (NowPlayingSnapshot?) -> Bool
+    typealias Redraw = @Sendable (_ changesControls: Bool) -> Void
+
+    private let save: Save
+    private let redraw: Redraw
+    /// 写文件和通知系统都要等别的进程，换歌时界面正在动，不能占着主线程。排着队写，旧的不会盖掉新的
+    private let files = DispatchQueue(label: "moe.ouom.neriplayer.widgets", qos: .userInitiated)
+    /// 控制中心的按钮照着画的那一份是不是在放。没写进去的不算，只在上面那个队列里用
+    nonisolated(unsafe) private var savedPlaying: Bool?
+    private var shown: NowPlayingSnapshot?
+    /// 上次没写进去，小组件看到的还是旧的，下次不管变没变都要再写
+    private var isUnsaved = false
+
+    init(
+        save: @escaping Save = { !SharedFiles.isUsable || NowPlayingSnapshot.save($0) },
+        redraw: @escaping Redraw = { changesControls in
+            WidgetCenter.shared.reloadAllTimelines()
+            if changesControls { ControlCenter.shared.reloadControls(ofKind: NowPlayingSnapshot.controlKind) }
+        }
+    ) {
+        (self.save, self.redraw) = (save, redraw)
+    }
+
+    /// 和上次的一样就不写
+    func put(_ next: NowPlayingSnapshot?, isForced: Bool = false) {
+        // 位置每一刻都在变，只看推算出来的对不对得上
+        guard isForced || isUnsaved || next?.lasting != shown?.lasting || drifted(next) else { return }
+        shown = next
+        isUnsaved = false
+        let save = save, redraw = redraw
+        files.async {
+            // 没写进去的话重画出来还是旧的
+            guard save(next) else { return DispatchQueue.main.async { self.isUnsaved = true } }
+            let changesControls = self.savedPlaying != next?.isPlaying
+            self.savedPlaying = next?.isPlaying
+            redraw(changesControls)
+        }
+    }
+
+    /// 等排着的都写完。一样的那份正在写时 `put` 会跳过，它要是没写进去，在这里再写一次
+    func finish() async {
+        await drained()
+        guard isUnsaved else { return }
+        put(shown)
+        await drained()
+    }
+
+    /// 写得成不成是在主线程上记的，要等到那以后
+    private func drained() async {
+        await withCheckedContinuation { done in files.async { DispatchQueue.main.async { done.resume() } } }
+    }
+
+    /// 拖过进度或者卡过以后，小组件自己推算的会和实际差开
+    private func drifted(_ next: NowPlayingSnapshot?) -> Bool {
+        guard let next, let shown else { return false }
+        return !shown.clock.agrees(with: next.clock)
     }
 }
 

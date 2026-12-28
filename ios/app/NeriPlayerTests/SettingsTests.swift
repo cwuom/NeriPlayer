@@ -256,6 +256,34 @@ struct SettingsTests {
         #expect(drawer.write(nil, to: "cover.jpg"))
     }
 
+    /// 按下小组件的按钮时，一样的那份正写到一半，后来没写进去：等的人要再写一次，不能当成写过了
+    @Test func aSnapshotThatFailsHalfWayIsWrittenAgain() async {
+        let gate = DispatchSemaphore(value: 0), tries = Mutex(0), redraws = Mutex([Bool]())
+        let writer = SnapshotWriter { _ in
+            let count = tries.withLock { $0 += 1; return $0 }
+            if count == 1 { gate.wait() }
+            return count > 1
+        } redraw: { changesControls in redraws.withLock { $0.append(changesControls) } }
+        let song = NowPlayingSnapshot(key: "1", title: "歌", artist: "歌手", isPlaying: false, isMoving: false, isFavorite: false, position: 3, duration: 100, rate: 1, at: .now, hasCover: false)
+        writer.put(song)
+        writer.put(song)
+        gate.signal()
+        await writer.finish()
+        #expect(tries.withLock { $0 } == 2 && redraws.withLock { $0 } == [true])
+        // 写成了就不再写
+        writer.put(song)
+        await writer.finish()
+        #expect(tries.withLock { $0 } == 2)
+    }
+
+    /// 听歌和回到应用同时去读时，先开始的后读完，不能盖掉新的；新的那次中途取消了，旧的照样能用
+    @Test func aLateReadDoesNotReplaceANewerOne() {
+        var reads = ReadOrder()
+        let first = reads.start(), second = reads.start(), third = reads.start()
+        let answers = [first, second, second, first, third, second].map { reads.accepts($0) }
+        #expect(answers == [true, true, true, false, true, false])
+    }
+
     /// 换到没有封面的歌，或者有一张没写进去，桌面和灵动岛上都不能还是上一首的图
     @Test func outsideCoversBelongToOneSong() async throws {
         let shelf = Shelf(), covers = OutsideCovers { shelf.write($0, to: $1) }, names: Set = [SharedFiles.Name.cover, .smallCover, .backdrop]

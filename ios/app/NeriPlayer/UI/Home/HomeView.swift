@@ -30,6 +30,7 @@ struct OwnHome: View {
     @State private var kept: Mine?
     /// `kept` 是曲库哪一版时读的。切到别的标签再回来，没有变过就不用再读
     @State private var keptAt: Reading?
+    @State private var reads = ReadOrder()
     @State private var refreshes = 0
     @State private var width: CGFloat = 0
     /// 推荐到了第几批，早上六点以后要重新取
@@ -199,6 +200,7 @@ struct OwnHome: View {
     private func loadMine() async {
         let reading = Reading(revision: app.activityRevision, listened: app.core.listenedVersion, refreshes: refreshes, day: Calendar.current.startOfDay(for: .now))
         guard keptAt != reading else { return }
+        let read = reads.start()
         async let recent = app.core.recentlyPlayed(limit: 12)
         async let opened = app.core.recentCollections(limit: 12)
         async let playlists = app.core.playlists()
@@ -209,11 +211,11 @@ struct OwnHome: View {
         if let songs { next.recent = songs.map(\.song) }
         if let collections { next.opened = collections }
         if let lists { next.favorites = lists.first { $0.isFavorites } }
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, reads.accepts(read) else { return }
         show(next)
         // 常听的歌手要翻统计，慢一些，又排在下面，不让整页等它
         let heard = try? await report
-        guard !Task.isCancelled else { return }
+        guard !Task.isCancelled, reads.accepts(read) else { return }
         if let heard {
             next.artists = heard.artists
             show(next)
@@ -224,6 +226,23 @@ struct OwnHome: View {
     private func show(_ next: Mine) {
         guard next != kept else { return }
         withAnimation(kept == nil ? .easeOut(duration: 0.2) : Motion.gentle) { kept = next }
+    }
+}
+
+/// 听歌和回到应用都会去读，同时有几次时先开始的可能后读完。比已经摆出来的还早就不要了
+struct ReadOrder {
+    private var started = 0
+    private var shown = 0
+
+    mutating func start() -> Int {
+        started += 1
+        return started
+    }
+
+    mutating func accepts(_ read: Int) -> Bool {
+        guard read >= shown else { return false }
+        shown = read
+        return true
     }
 }
 
