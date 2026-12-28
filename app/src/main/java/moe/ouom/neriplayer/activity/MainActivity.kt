@@ -321,6 +321,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     private var safeModeActive = false
     private val isAutomotive by lazy { packageManager.hasSystemFeature(PackageManager.FEATURE_AUTOMOTIVE) }
     private var hideTabletNavigationBar = false
+    private var currentInterface = AppInterface.Touch
+    private var multiWindow by mutableStateOf(false)
     private var navigationBarHidden by mutableStateOf(false)
     private var nowPlayingOrientationState = NowPlayingOrientationState()
     private var temporaryOrientation: Int? = null
@@ -407,6 +409,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     }
 
     private fun configureMainWindow(startup: StartupSnapshots) {
+        multiWindow = isInMultiWindowMode
+        addOnMultiWindowModeChangedListener { multiWindow = it.isInMultiWindowMode }
         refreshRate.onPreferredRate(startup.settings.preferHighRefreshRate)
         observePreferredHighRefreshRate()
         enableNeriEdgeToEdge()
@@ -581,7 +585,11 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
     @OptIn(ExperimentalFoundationApi::class)
     @Composable
     private fun FocusRingRoot(content: @Composable BoxScope.() -> Unit) {
-        val touch = rememberAppInterface() == AppInterface.Touch
+        val appInterface = rememberAppInterface()
+        SideEffect {
+            if (currentInterface != appInterface) applyNavigationBarVisibility(appInterface)
+        }
+        val touch = appInterface == AppInterface.Touch
         val ring = if (touch) Modifier.focusRing() else Modifier
         val scroll = if (!touch) LocalBringIntoViewSpec.current else rememberKeyScrollSpec()
         CompositionLocalProvider(LocalBringIntoViewSpec provides scroll) {
@@ -1195,8 +1203,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
                     nowPlayingOrientationState.onPlayerOpenChanged(open)
                 applyNowPlayingOrientation()
             },
-            // 只有手机会转回竖屏；车机和横着装的屏幕应直接收起播放页，不能等待一次不会发生的旋转
-            onPhoneLandscapeBack = if (rememberUsesPhonePortraitLock()) ::returnPlayerToPortrait else null,
+            // 分屏窗口不能决定屏幕方向，和车机一样直接收起播放页
+            onPhoneLandscapeBack = phoneLandscapeBack(rememberUsesPhonePortraitLock(), multiWindow, ::returnPlayerToPortrait),
             onGlobalDialogVisibilityChanged = {
                 appGlobalDialogVisible = it
             },
@@ -1401,10 +1409,10 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         }
     }
 
-    private fun applyNavigationBarVisibility() {
+    private fun applyNavigationBarVisibility(appInterface: AppInterface = currentInterface) {
         window.applyNeriSystemBarTransparency()
         val configuration = resources.configuration
-        navigationBarHidden = shouldHideTabletNavigationBar(
+        val hideTablet = shouldHideTabletNavigationBar(
             smallestScreenWidthDp = configuration.smallestScreenWidthDp,
             isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE,
             safeModeActive = safeModeActive,
@@ -1413,13 +1421,8 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
             isAutomotive = isAutomotive
         )
         val controller = WindowInsetsControllerCompat(window, window.decorView)
-        // 隐藏导航栏时仍允许侧边返回，避免平板首滑只唤出系统栏
-        controller.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_DEFAULT
-        if (navigationBarHidden) {
-            controller.hide(WindowInsetsCompat.Type.navigationBars())
-        } else {
-            controller.show(WindowInsetsCompat.Type.navigationBars())
-        }
+        navigationBarHidden = controller.applyMainSystemBars(appInterface, currentInterface, hideTablet)
+        currentInterface = appInterface
     }
 
     private fun observeImeDismissal() {
@@ -1486,6 +1489,7 @@ abstract class MainActivity : ComponentActivity(), TemporaryOrientationHost {
         AppContainer.listenTogetherSessionManager.onApplicationForegrounded()
         lifecycleScope.launch { AppContainer.neteaseFavoriteSync.refresh() }
         lifecycleScope.launch { AppContainer.serverFavoriteSync.refresh() }
+        AppContainer.launchPlaylistSourceSync { requestForegroundAutoSync() }
         startPendingExternalAudioServiceIfNeeded()
     }
 

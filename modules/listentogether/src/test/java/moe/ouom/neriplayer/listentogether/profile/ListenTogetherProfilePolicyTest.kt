@@ -29,4 +29,10 @@ class ListenTogetherProfilePolicyTest {
         assertEquals(10, nickname.length)
         assertEquals(nickname, sanitizeListenTogetherNicknameOrNull(nickname))
     }
+
+    @Test
+    fun onlyLettersAndDigitsThemselvesAreAllowedNotTheirNeighbours() {
+        "09AZaz".forEach { assertEquals(it.toString(), sanitizeListenTogetherNicknameOrNull(it.toString())) }
+        "/:@[`{".forEach { assertNull(it.toString(), sanitizeListenTogetherNicknameOrNull(it.toString())) }
+    }
 }

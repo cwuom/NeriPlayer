@@ -73,6 +73,7 @@ import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardStyle
+import moe.ouom.neriplayer.lyrics.parser.hasWordTimedEntries
 import moe.ouom.neriplayer.lyrics.parser.matchTranslationsToLineIndices
 import moe.ouom.neriplayer.ui.component.lyrics.card.LyricCardContent
 import moe.ouom.neriplayer.ui.component.lyrics.card.LyricCardDesigner
@@ -116,7 +117,10 @@ fun LyricShareSheet(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     translatedLyrics: List<LyricEntry> = emptyList(),
-    onShowMessage: (String) -> Unit = {}
+    onShowMessage: (String) -> Unit = {},
+    exportLyrics: List<LyricEntry> = lyrics,
+    lyricOffsetMs: Long = 0L,
+    lrcExporter: LyricLrcExporter? = null
 ) {
     val context = LocalContext.current
     val mods = LocalSongMenuMods.current
@@ -176,6 +180,17 @@ fun LyricShareSheet(
                     withTranslation = style.showTranslation,
                     onTranslationChange = { changeStyle(style.copy(showTranslation = it)) },
                     onSelectionChange = { selectedKeys = it },
+                    exportAction = {
+                        if (exportLyrics.hasWordTimedEntries()) {
+                            LyricLrcExportButton(
+                                exporter = lrcExporter ?: rememberLyricLrcExporter(onShowMessage),
+                                song = song,
+                                lyrics = exportLyrics,
+                                offsetMs = lyricOffsetMs,
+                                onSuccess = onDismiss
+                            )
+                        }
+                    },
                     actions = {
                         ShareActions(
                             text = shareText(selectedLines, style.showTranslation),
@@ -213,6 +228,7 @@ private fun ChooseLines(
     withTranslation: Boolean,
     onTranslationChange: (Boolean) -> Unit,
     onSelectionChange: (Set<String>) -> Unit,
+    exportAction: @Composable () -> Unit,
     actions: @Composable () -> Unit
 ) {
     val firstShown = remember(lines, initialKey) { (lines.indexOfFirst { it.key == initialKey } - 2).coerceAtLeast(0) }
@@ -232,7 +248,10 @@ private fun ChooseLines(
             title = stringResource(CoreCommonR.string.lyric_share_selected_lines, selectedKeys.size),
             subtitle = stringResource(CoreCommonR.string.lyric_share_character_count, characters) + " · " +
                 stringResource(CoreCommonR.string.lyric_share_range_hint),
-            trailing = { if (hasTranslation) TranslationToggle(withTranslation, onTranslationChange) }
+            trailing = {
+                if (hasTranslation) TranslationToggle(withTranslation, onTranslationChange)
+                exportAction()
+            }
         )
         LazyColumn(
             state = listState,

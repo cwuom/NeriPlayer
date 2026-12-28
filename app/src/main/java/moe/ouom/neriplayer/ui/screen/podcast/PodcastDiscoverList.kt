@@ -36,6 +36,7 @@ import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.component.song.playFrom
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeShelfCardSpacing
 import moe.ouom.neriplayer.ui.screen.tab.home.homeShelfCardWidth
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryInlineSearchField
@@ -55,6 +56,7 @@ internal fun PodcastDiscoverList(
     val search by vm.search.collectAsStateWithLifecycle()
     // 输入框直接用本地状态，等 ViewModel 传回来会打断输入法
     var query by rememberSaveable { mutableStateOf("") }
+    MiniPlayerRevealOnPageChange { state.categoryId }
     LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
     LaunchedEffect(vm, query, offlineMode) { vm.search(query) }
     val opener = LocalPodcastOpener.current

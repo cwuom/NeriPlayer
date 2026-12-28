@@ -3,7 +3,6 @@
     <string name="download_title">ダウンロード</string>
     <string name="download_manager">ダウンロード管理</string>
     <string name="download_to_local">ダウンロード</string>
-    <string name="download_selected_videos">選択した動画を保存</string>
     <string name="download_progress">ダウンロードの進行状況</string>
     <string name="download_failed">ダウンロード失敗</string>
     <string name="download_failed_tasks_summary">停止したダウンロードです。曲の横のボタンで再試行できます。</string>

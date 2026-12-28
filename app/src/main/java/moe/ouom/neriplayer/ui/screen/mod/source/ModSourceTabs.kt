@@ -49,6 +49,7 @@ import moe.ouom.neriplayer.ui.component.common.rememberTabReorderState
 import moe.ouom.neriplayer.ui.component.control.LinearProgressIndicator
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.mod.account.ModAccountRow
 import moe.ouom.neriplayer.ui.screen.mod.account.ModSourceFace
 import moe.ouom.neriplayer.ui.screen.mod.account.ModLoginDialog
@@ -156,6 +157,7 @@ private fun ModSourcePane(
     val page = look.pageOf(selected)?.let { rememberModPage(it, look.active, shownMods) }
     val shown = if (page == null) selected.id else "${selected.id}#page"
     var shownId by rememberSaveable { mutableStateOf(shown) }
+    MiniPlayerRevealOnPageChange { shown }
     LaunchedEffect(shown) {
         // 几个来源共用一个滚动位置，换了来源，或者在页面和搜索结果之间来回时就从头看起
         if (shownId != shown) listState.scrollToItem(0)
@@ -194,6 +196,7 @@ private fun ColumnScope.ModSourceContent(
     request: (ModSourceEntry) -> ModBrowseRequest?
 ) {
     val wanted = request(selected)
+    MiniPlayerRevealOnPageChange { wanted }
     // 登录或退出后，原来的歌单和推荐都不再属于这个账号，更新模组后也要重新取
     LaunchedEffect(wanted, selected.owner) {
         val changed = vm.state.value.request != null && vm.state.value.request != wanted

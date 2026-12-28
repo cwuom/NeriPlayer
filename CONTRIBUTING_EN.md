@@ -52,10 +52,10 @@ Documentation conventions:
 | --- | --- |
 | Android Studio | Latest stable version |
 | JDK | Compile target 17; Android 16 JVM tests in `:app` and `:playback:runtime` need 21 |
-| Kotlin | 2.4.10, JVM target 17 |
-| AGP | 9.4.1 |
-| Gradle | 9.6.1 |
-| compileSdk / targetSdk / minSdk | 37 / 36 / 28 |
+| Kotlin | 2.5.0, JVM target 17 |
+| AGP | 9.5.3 |
+| Gradle | 9.9.4 |
+| compileSdk / targetSdk / minSdk | 37.1 / 36 / 28 |
 | NDK | `27.0.12077973` |
 | CMake | `3.22.1`, set by the Android build script |
 | Node.js | 22, for Listen Together Worker checks |
@@ -420,7 +420,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 
 - PCM channel balance, loudness normalization, and audio visualization live in `audio/processing` and `audio/reactive`. `audio/processing` depends only on `media3.common`; the per-track loudness cache, ReplayGain / R128 tag reading, and the `AudioSink` wrapper that reads the tags live in `audio/loudness` of `:playback:runtime`. The cache stores measurements keyed by stable track identity plus the actual playing source, not gains, so old entries follow later changes to the boost limit or source offsets.
 - `runtime/stats`, `runtime/progress`, `runtime/transport`, and `runtime/quality` handle stat collection, playback progress, transport, and quality control. The host provides side effects through the matching Ports.
-- Playback commands and song startup live in `playback/start/PlaybackStartCommands.kt` and `playback/start/SongPlaybackStart.kt`. Transport and queue advancement live in `playback/PlaybackTransport.kt` and `playback/PlaybackQueueNavigation.kt`.
+- Playback commands and song startup live in `playback/start/PlaybackStartCommands.kt` and `playback/start/SongPlaybackStart.kt`. A start is split into one small class per stage in `playback/start/stage/`, and `SongPlaybackStart` only keeps their order: put new behavior into the stage it belongs to instead of adding constructor parameters to `SongPlaybackStart`. Transport and queue advancement live in `playback/PlaybackTransport.kt` and `playback/PlaybackQueueNavigation.kt`.
 
 **Queue state (`queue/state` and `queue/policy` in `:playback:logic`)**
 
@@ -599,7 +599,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - The `RuntimeShader` fluid / audio-reactive background and advanced blur are enabled on Android 13+ only. Cover blur supports Android 9+, so keep the fallback path for older versions when changing animations.
 - Phonetic lyrics come from platform-provided phonetic lyrics or the phonetic field of embedded word-level lyrics. Without phonetic data, nothing is synthesized and no empty second line is shown.
 - Lyric sharing sends lyric card files from the cache directory through `FileProvider`. These files are cleanable cache, not user downloads.
-- The Lyricon / SuperLyric position feed pushes every 200 ms on its own, anchored to elapsed realtime.
+- The Lyricon position feed pushes every 200 ms on its own, anchored to elapsed realtime. A SuperLyric 4.x module receives the whole song once and follows the media session itself; a 3.x module gets one line at a time from the same feed.
 - When changing the player progress interval, check foreground / background lyric timing and SuperLyric alignment.
 
 #### Playback fallback and cache

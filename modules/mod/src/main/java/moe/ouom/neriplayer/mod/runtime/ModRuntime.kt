@@ -12,11 +12,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -144,12 +146,24 @@ internal class ModRuntime(
                 answer.complete(message)
             }
         }
-        lifecycle.withLock {
-            checkedAt = now()
-            connected().start(CHECK_ID, boot, inbox)
-            watchIdle()
+        var owner: Sandbox? = null
+        try {
+            lifecycle.withLock {
+                checkedAt = now()
+                val target = connected()
+                owner = target
+                // 即使启动中途断开，也要让空闲连接按时回收
+                watchIdle()
+                target.start(CHECK_ID, boot, inbox)
+            }
+            withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
+        } finally {
+            // 只保温连接，下一次检查会复用标识，取消时也要在放锁前停掉原沙箱里的实例
+            withContext(NonCancellable) {
+                runCatching { owner?.stop(CHECK_ID) }
+                    .onFailure { NPLogger.w(TAG, "could not stop syntax check", it) }
+            }
         }
-        withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
     }
 
     /**
@@ -244,7 +258,14 @@ internal class ModRuntime(
         return session
     }
 
-    private suspend fun connected(): Sandbox = sandbox ?: connector.connect(::onSandboxDied).also { sandbox = it }
+    private suspend fun connected(): Sandbox {
+        sandbox?.let { return it }
+        var opened: Sandbox? = null
+        return connector.connect { running -> onSandboxDied(running) { opened } }.also {
+            opened = it
+            sandbox = it
+        }
+    }
 
     private fun watchIdle() {
         if (reaper?.isActive != true) reaper = scope.launch { reapIdleSessions() }
@@ -293,17 +314,22 @@ internal class ModRuntime(
         sandbox = null
     }
 
-    private fun onSandboxDied(running: Set<String>) {
+    /** [died] 是没了的那一个，要拿到锁以后再看：连上的那一刻就断开时，它还没有记下来 */
+    private fun onSandboxDied(running: Set<String>, died: () -> Sandbox?) {
         scope.launch {
             lifecycle.withLock {
+                // 等锁的时候它可能已经没人用、换成新的了，新的进程和里面的会话都和这次无关
+                if (died() !== sandbox) return@withLock
                 // 只记正在执行代码的，闲着的和在等应用回话的不会让它出事。几个同时在运行时说不清是谁，这次就都不记
                 val culprit = running.singleOrNull()?.takeIf(sessions::containsKey)
-                sessions.values.forEach { it.close(ModStoppedException("mod sandbox died")) }
+                val ended = ArrayList(sessions.values)
                 sessions.clear()
                 sandbox?.close()
                 sandbox = null
-                // 收拾完再说：知道以后马上又调用它的，用的就已经是新的进程
+                // 摘干净再说：知道以后马上又调用它的，用的就已经是新的进程
                 culprit?.let { events.onFault(it, ScriptFailure.Crashed, "the script process crashed while this mod was running") }
+                // 最后才告诉正在等的人，他们一收到就会接着叫：不能又碰到已经关掉的，也不能抢在停用之前把它再启动起来
+                ended.forEach { it.close(ModStoppedException("mod sandbox died")) }
             }
         }
     }
@@ -387,6 +413,7 @@ internal class ModRuntime(
                 throw left
             } finally {
                 calls.remove(id)
+                makeRoom()
                 lastCall = now()
                 touch()
             }
@@ -450,7 +477,7 @@ internal class ModRuntime(
         private fun request(message: JsonObject) {
             val id = message.long("id") ?: return
             val operation = message.primitive("operation")?.contentOrNull ?: return
-            if (requests.size >= MAX_REQUESTS_PER_HOST) dropAbandoned()
+            makeRoom(MAX_CONCURRENT_REQUESTS - 1)
             if (requests.size >= MAX_CONCURRENT_REQUESTS) {
                 settle(id, null, IOException("too many concurrent requests"))
                 return
@@ -478,17 +505,27 @@ internal class ModRuntime(
                 requests.remove(id)
                 if (cause is CancellationException) settle(id, null, IOException("cancelled"))
             }
+            makeRoom()
             job.start()
         }
 
         /**
-         * 停掉最早一个没人等的请求：发起它的那次调用已经有别的来源答上了，或者用户切走了
+         * 正在进行的超过 [limit] 时，从最早的开始停掉没人等的请求：发起它的那次调用已经有别的来源答上了，或者用户切走了
          *
-         * 同一台服务器的名额快用完时才停。脚本常常让几次调用共用一个请求，例如取一次登录令牌，马上停会连累还在等的那一次
+         * 同一台服务器的名额用完时才停。脚本常常让几次调用共用一个请求，例如取一次登录令牌，马上停会连累还在等的那一次。
+         * 登记了新的请求、有一次调用结束，这两件事之后都要看一次：切歌时它们几乎同时发生，
+         * 只看一边的话，新的请求先到就找不到能停的，之后一直排队到超时
          */
-        private fun dropAbandoned() {
-            val oldest = requests.entries.filter { it.value.call != 0 && !calls.containsKey(it.value.call) }.minByOrNull { it.key }
-            if (oldest != null) requests.remove(oldest.key)?.job?.cancel()
+        private fun makeRoom(limit: Int = MAX_REQUESTS_PER_HOST) {
+            while (true) {
+                // 几次调用可能同时结束，每停一个都重新数，不能各停各的停过了头
+                val oldest = synchronized(requests) {
+                    if (requests.size <= limit) return
+                    val left = requests.entries.filter { it.value.call != 0 && !calls.containsKey(it.value.call) }
+                    left.minByOrNull { it.key }?.let { requests.remove(it.key) } ?: return
+                }
+                oldest.job.cancel()
+            }
         }
 
         /** 脚本说了是哪一次调用就按它说的，没说而又只有一次正在进行时就是那一次，其余的说不准 */

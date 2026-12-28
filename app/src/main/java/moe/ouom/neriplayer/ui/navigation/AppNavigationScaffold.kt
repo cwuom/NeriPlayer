@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.navigation
 
 import moe.ouom.neriplayer.ui.component.focus.FloatingBarFocus
+import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollHold
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -33,6 +34,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -77,6 +79,9 @@ import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayer
 import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayerDefaults
 import moe.ouom.neriplayer.ui.component.playback.MiniPlayerTabletControls
 import moe.ouom.neriplayer.ui.component.playback.resolvePlaybackWaiting
+import moe.ouom.neriplayer.ui.component.playlist.selection.LocalRaisedSelectionTrays
+import moe.ouom.neriplayer.ui.component.playlist.selection.LocalSelectionTrayLift
+import moe.ouom.neriplayer.ui.component.playlist.selection.RaisedSelectionTrays
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassBackdrops
 import moe.ouom.neriplayer.ui.effect.glass.captureAdvancedGlassBackdrop
@@ -91,11 +96,19 @@ import moe.ouom.neriplayer.ui.banner.MANAGED_LIBRARY_PROCESSING_DRAG_THRESHOLD
 import moe.ouom.neriplayer.ui.banner.MANAGED_LIBRARY_PROCESSING_REVEAL_EDGE
 import moe.ouom.neriplayer.ui.banner.MANAGED_LIBRARY_PROCESSING_Z_INDEX
 import moe.ouom.neriplayer.ui.MINI_PLAYER_OVERLAY_Z_INDEX
+import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.banner.ManagedLibraryProcessingBanner
 import moe.ouom.neriplayer.ui.banner.OfflineModeBottomBanner
 import moe.ouom.neriplayer.ui.banner.AppManagedProcessingBannerOwner
 import moe.ouom.neriplayer.ui.banner.AppManagedProcessingBannerPresentation
 import moe.ouom.neriplayer.ui.banner.managedProcessingRevealGesture
+import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollReveal
+import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollSceneSuppressor
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerScrollResetEffect
+import moe.ouom.neriplayer.ui.navigation.miniplayer.miniPlayerScrollRevealEnterTransition
+import moe.ouom.neriplayer.ui.navigation.miniplayer.miniPlayerScrollSource
+import moe.ouom.neriplayer.ui.navigation.miniplayer.miniPlayerScrollStowExitTransition
+import moe.ouom.neriplayer.ui.navigation.miniplayer.rememberMiniPlayerScrollVisibilityState
 import moe.ouom.neriplayer.util.platform.rememberLayoutUiMode
 
 internal data class AppBottomBarPresentation(
@@ -104,7 +117,8 @@ internal data class AppBottomBarPresentation(
     val showNowPlaying: () -> Boolean,
     val offlineMode: Boolean,
     val alwaysUseNewTabStyle: Boolean,
-    val backgroundImageUri: String?
+    val backgroundImageUri: String?,
+    val currentNavigationKey: () -> Any? = { currentDestination()?.route }
 ) {
     val hasCustomBackground: Boolean get() = backgroundImageUri != null
 }
@@ -115,7 +129,8 @@ internal data class AppMiniPlayerPresentation(
     val visualCoverUrl: String?,
     val songVisualKey: String?,
     val visualCoverSongKey: String?,
-    val enableBlur: Boolean
+    val enableBlur: Boolean,
+    val autoHideOnScroll: Boolean = false
 ) {
     val hasSong: Boolean get() = song != null
 
@@ -125,8 +140,11 @@ internal data class AppMiniPlayerPresentation(
     fun artist(): String = if (song == null) "" else song.displayArtist()
 }
 
-internal fun shouldShowMiniPlayer(hasSong: Boolean, showNowPlaying: Boolean): Boolean =
-    hasSong && !showNowPlaying
+internal fun shouldShowMiniPlayer(
+    hasSong: Boolean,
+    showNowPlaying: Boolean,
+    scrollCollapsed: Boolean = false
+): Boolean = hasSong && !showNowPlaying && !scrollCollapsed
 
 internal fun shouldSuppressPlaybackNavigation(
     playbackOpen: Boolean,
@@ -153,6 +171,15 @@ internal fun appSnackbarStartInset(useNavigationRail: Boolean, playbackOverlayVi
 private fun positiveBottomBarHeight(nextHeight: Int, previousHeight: Int): Int =
     if (nextHeight > 0) nextHeight else previousHeight
 
+/** 播放页盖住底下的页面时 [trays] 为空，提示条不用再让着那里的托盘 */
+@Composable
+private fun AppSnackbarHost(hostState: SnackbarHostState, trays: RaisedSelectionTrays?, start: Dp, bottom: Dp) {
+    val lift = trays?.lift ?: LocalSelectionTrayLift.current
+    CompositionLocalProvider(LocalSelectionTrayLift provides lift) {
+        NeriSnackbarHost(hostState, Modifier.padding(start = start), bottomPadding = bottom)
+    }
+}
+
 /** [miniPlayer] 每换一首歌要变几次，只在迷你播放器里读，页面内容不跟着重组 */
 @Composable
 internal fun AppNavigationScaffold(
@@ -171,7 +198,29 @@ internal fun AppNavigationScaffold(
     val yieldsToIme = cleanFloatingChromeYieldsToIme()
     val latestMiniPlayer by rememberUpdatedState(miniPlayer)
     val hasSong by remember { derivedStateOf { latestMiniPlayer().hasSong } }
+    val autoHideOnScroll by remember { derivedStateOf { latestMiniPlayer().autoHideOnScroll } }
     val miniPlayerReservesSpace = hasSong && !yieldsToIme
+    val trays = remember { RaisedSelectionTrays() }
+    // 选歌托盘停在卡片上面，它升起时卡片留在原处，不然托盘下面空出一截，提示条也会盖住托盘
+    val trayRaised by remember { derivedStateOf { trays.reserved > 0.dp } }
+    val hidesOnScroll = autoHideOnScroll && miniPlayerReservesSpace && !trayRaised
+    val scrollVisibility = rememberMiniPlayerScrollVisibilityState(
+        active = hidesOnScroll,
+        showNowPlaying = bottomBar.showNowPlaying
+    )
+    val latestOnMainTabSelected by rememberUpdatedState(onMainTabSelected)
+    val handleMainTabSelected = remember(scrollVisibility) {
+        { route: String ->
+            scrollVisibility.reveal()
+            latestOnMainTabSelected(route)
+        }
+    }
+    MiniPlayerScrollResetEffect(
+        active = hidesOnScroll,
+        showNowPlaying = bottomBar.showNowPlaying,
+        navigationKey = bottomBar.currentNavigationKey,
+        onReveal = scrollVisibility::reveal
+    )
     AppFeedbackHostEffect(snackbarHostState)
     BoxWithConstraints(Modifier.fillMaxSize().carNavigationInsets(uiMode, WindowInsets.safeDrawing)) {
         val useNavigationRail = shouldUseAppNavigationRail(
@@ -182,14 +231,13 @@ internal fun AppNavigationScaffold(
             contentColor = MaterialTheme.colorScheme.onSurface,
             snackbarHost = {
                 val showNowPlaying = bottomBar.showNowPlaying()
-                NeriSnackbarHost(
+                AppSnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.padding(
-                        start = appSnackbarStartInset(useNavigationRail, showNowPlaying)
-                    ),
-                    bottomPadding = reservedMiniPlayerHeight(
+                    trays = trays.takeUnless { showNowPlaying },
+                    start = appSnackbarStartInset(useNavigationRail, showNowPlaying),
+                    bottom = reservedMiniPlayerHeight(
                         miniPlayerReservesSpace,
-                        showNowPlaying,
+                        showNowPlaying || scrollVisibility.collapsed,
                         configuration.smallestScreenWidthDp
                     )
                 )
@@ -199,7 +247,7 @@ internal fun AppNavigationScaffold(
                     AppScaffoldBottomBar(
                         bottomBar = bottomBar,
                         yieldsToIme = yieldsToIme,
-                        onMainTabSelected = onMainTabSelected,
+                        onMainTabSelected = handleMainTabSelected,
                         onTabBarBoundsChanged = dragBoundsOwner::updateTabBarBounds
                     )
                 }
@@ -221,35 +269,51 @@ internal fun AppNavigationScaffold(
                 bottomBarInset = innerPadding.calculateBottomPadding().coerceAtLeast(0.dp),
                 reservedMiniPlayerHeight = pageReservedMiniPlayerHeight
             )
-            SnackbarChrome(
-                bottom = layoutInsets.navContentBottomPadding + layoutInsets.screenBottomInset,
+            AppMiniPlayerSnackbarChrome(
+                layoutInsets = layoutInsets,
                 start = appSnackbarStartInset(useNavigationRail, playbackOverlayVisible = false),
-                covered = bottomBar.showNowPlaying
+                tray = { trays.reserved },
+                covered = bottomBar.showNowPlaying,
+                scrollCollapsed = { scrollVisibility.collapsed }
             )
             // 让拖拽手势按需读取坐标，避免底栏进出场时逐帧重组歌单
             val imeHidesControls by rememberUpdatedState(yieldsToIme)
             val showNowPlaying by rememberUpdatedState(bottomBar.showNowPlaying)
-            val dragBounds = remember(dragBoundsOwner, useNavigationRail) {
+            val dragBounds = remember(dragBoundsOwner, useNavigationRail, scrollVisibility) {
                 derivedStateOf {
-                    val bounds = dragBoundsOwner.visibleBounds(hasSong, showNowPlaying() || imeHidesControls)
+                    val bounds = dragBoundsOwner.visibleBounds(
+                        hasSong = hasSong && !scrollVisibility.collapsed,
+                        showNowPlaying = showNowPlaying() || imeHidesControls
+                    )
                     if (useNavigationRail) bounds.copy(bottomTabBar = null) else bounds
                 }
             }
             CompositionLocalProvider(
                 LocalMiniPlayerHeight provides layoutInsets.screenBottomInset,
-                LocalAppDragBounds provides dragBounds
+                LocalAppDragBounds provides dragBounds,
+                LocalRaisedSelectionTrays provides trays,
+                LocalMiniPlayerScrollReveal provides (scrollVisibility::reveal).takeIf { autoHideOnScroll },
+                LocalMiniPlayerScrollSceneSuppressor provides
+                    (scrollVisibility::suppressNextPostScroll).takeIf { autoHideOnScroll },
+                LocalMiniPlayerScrollHold provides (scrollVisibility::hold).takeIf { autoHideOnScroll }
             ) {
                 AppAdaptiveNavigationContent(
                     useNavigationRail = useNavigationRail,
                     showNowPlaying = bottomBar.showNowPlaying,
                     offlineMode = bottomBar.offlineMode,
-                    railContent = { AppNavigationRail(bottomBar, onMainTabSelected) },
+                    railContent = { AppNavigationRail(bottomBar, handleMainTabSelected) },
                     modifier = Modifier.fillMaxSize()
                 ) {
                     AppManagedProcessingLayer(
                         layoutInsets = layoutInsets,
                         miniPlayer = miniPlayer,
                         showNowPlaying = bottomBar.showNowPlaying,
+                        scrollSource = if (autoHideOnScroll) {
+                            Modifier.miniPlayerScrollSource(scrollVisibility)
+                        } else {
+                            Modifier
+                        },
+                        scrollCollapsed = { scrollVisibility.collapsed },
                         offlineMode = bottomBar.offlineMode,
                         onExpandNowPlaying = onExpandNowPlaying,
                         onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource,
@@ -260,6 +324,27 @@ internal fun AppNavigationScaffold(
             }
         }
     }
+}
+
+@Composable
+private fun AppMiniPlayerSnackbarChrome(
+    layoutInsets: BottomBarLayoutInsets,
+    start: Dp,
+    tray: () -> Dp,
+    covered: () -> Boolean,
+    scrollCollapsed: () -> Boolean
+) {
+    val bottom = if (scrollCollapsed()) {
+        layoutInsets.navContentBottomPadding + layoutInsets.miniPlayerBottomPadding
+    } else {
+        layoutInsets.navContentBottomPadding + layoutInsets.screenBottomInset
+    }
+    SnackbarChrome(
+        bottom = bottom,
+        start = start,
+        tray = tray,
+        covered = covered
+    )
 }
 
 /**
@@ -400,6 +485,8 @@ private fun AppManagedProcessingLayer(
     layoutInsets: BottomBarLayoutInsets,
     miniPlayer: () -> AppMiniPlayerPresentation,
     showNowPlaying: () -> Boolean,
+    scrollSource: Modifier,
+    scrollCollapsed: () -> Boolean,
     offlineMode: Boolean,
     onExpandNowPlaying: () -> Unit,
     onOpenCurrentPlaybackSource: (() -> Unit)?,
@@ -412,7 +499,7 @@ private fun AppManagedProcessingLayer(
         Modifier
     } else {
         Modifier.captureAdvancedGlassBackdrop(backdrops.content)
-    }
+    }.then(scrollSource)
     val edgePx = with(LocalDensity.current) { MANAGED_LIBRARY_PROCESSING_REVEAL_EDGE.toPx() }
     val thresholdPx = with(LocalDensity.current) { MANAGED_LIBRARY_PROCESSING_DRAG_THRESHOLD.toPx() }
     val barFocus = remember { FloatingBarFocus() }
@@ -437,6 +524,7 @@ private fun AppManagedProcessingLayer(
             AppMiniPlayerOverlay(
                 miniPlayer = miniPlayer,
                 showNowPlaying = showNowPlaying,
+                scrollCollapsed = scrollCollapsed,
                 offlineMode = offlineMode,
                 bottomPadding = layoutInsets.miniPlayerBottomPadding,
                 onExpandNowPlaying = onExpandNowPlaying,
@@ -536,6 +624,7 @@ private fun rememberAdaptiveMiniPlayerActions(
 private fun AppMiniPlayerOverlay(
     miniPlayer: () -> AppMiniPlayerPresentation,
     showNowPlaying: () -> Boolean,
+    scrollCollapsed: () -> Boolean,
     offlineMode: Boolean,
     bottomPadding: Dp,
     onExpandNowPlaying: () -> Unit,
@@ -547,14 +636,41 @@ private fun AppMiniPlayerOverlay(
     val controls = rememberMiniPlayerPlaybackControls()
     val lanControls = moe.ouom.neriplayer.ui.component.playback.lan.rememberLanPlaybackControls()
     val resources = LocalResources.current
+    val nowPlayingShown = showNowPlaying()
+    val collapsedByScroll = scrollCollapsed()
+    val coverFlight = LocalSharedCoverFlight.current
+    SideEffect { coverFlight?.miniPlayerStowed = collapsedByScroll }
     val miniPlayerVisible = floatingPlaybackChromeVisible(
-        requested = shouldShowMiniPlayer(presentation.hasSong, showNowPlaying())
+        requested = shouldShowMiniPlayer(presentation.hasSong, nowPlayingShown, collapsedByScroll)
     )
+    var useScrollStowTransition by remember { mutableStateOf(false) }
+    if (collapsedByScroll && !nowPlayingShown) {
+        useScrollStowTransition = true
+    } else if (!miniPlayerVisible) {
+        // 播放页覆盖或软键盘避让时沿用原有过渡，不套用滚动收纳曲线
+        useScrollStowTransition = false
+    }
     val tabletControls = rememberAdaptiveMiniPlayerActions(
         visible = miniPlayerVisible,
         offlineMode = offlineMode,
         onOpenCurrentPlaybackSource = onOpenCurrentPlaybackSource
     )
+    val enterTransition = if (useScrollStowTransition) {
+        miniPlayerScrollRevealEnterTransition()
+    } else {
+        slideInVertically(
+            animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
+            initialOffsetY = { it / 2 }
+        ) + fadeIn(animationSpec = tween(durationMillis = 180))
+    }
+    val exitTransition = if (useScrollStowTransition) {
+        miniPlayerScrollStowExitTransition()
+    } else {
+        slideOutVertically(
+            animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
+            targetOffsetY = { it / 2 }
+        ) + fadeOut(animationSpec = tween(durationMillis = 120))
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         AnimatedVisibility(
             visible = miniPlayerVisible,
@@ -562,14 +678,8 @@ private fun AppMiniPlayerOverlay(
                 .align(Alignment.BottomStart)
                 .padding(bottom = bottomPadding)
                 .zIndex(MINI_PLAYER_OVERLAY_Z_INDEX),
-            enter = slideInVertically(
-                animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing),
-                initialOffsetY = { it / 2 }
-            ) + fadeIn(animationSpec = tween(durationMillis = 180)),
-            exit = slideOutVertically(
-                animationSpec = tween(durationMillis = 180, easing = FastOutSlowInEasing),
-                targetOffsetY = { it / 2 }
-            ) + fadeOut(animationSpec = tween(durationMillis = 120))
+            enter = enterTransition,
+            exit = exitTransition
         ) {
             NeriMiniPlayer(
                 title = presentation.title(resources),

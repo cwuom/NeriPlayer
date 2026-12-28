@@ -536,11 +536,11 @@ On receiving $O$, the member first converts it to its local clock. $n$ denotes t
 
 $$T = O - \hat\theta - n$$
 
-$T$ is the time at which the requested position should be played. In general, the first PCM delivered by the decoder after a seek does not begin exactly at the requested position. Let $P$ be the requested media position and $A$ the actual position of the first music frame in the pipeline, with $A \ge P$ required. If $A$ were scheduled at $T$, this device would lead the others by $A - P$. The correct presentation time is
+$T$ is the time at which the requested position should be played. In general, the first PCM delivered by the decoder after a seek does not begin exactly at the requested position. Let $P$ be the requested media position and $A$ the actual position of the first music frame in the pipeline. If $A$ were scheduled at $T$, this device would lead the others by $A - P$. The correct presentation time is
 
 $$T' = T + (A - P)$$
 
-with silence between $T$ and $T'$. The lead check still uses $T$, so a difference in media position cannot conceal a late start.
+with silence between $T$ and $T'$. $A$ is normally not earlier than $P$. When the file begins with encoder padding (Section 3.7.3), $A$ may be earlier than $P$, by at most 150 ms. The lead check uses the earlier of $T$ and $T'$, so a difference in media position cannot conceal a late start.
 
 The frame index then follows from the reference point $(f, t)$:
 
@@ -554,7 +554,7 @@ commit_output(O, offset, nudge):
     T  = O - offset - nudge
     T' = T + (A - P)
     every 20 ms:
-        if T - now < 100 ms:                   return false
+        if min(T, T') - now < 100 ms:          return false
         if the preroll is ready and a phase is available:  save the reference, commit, leave loop
     wait until T'
     return first frame written and nothing failed
@@ -589,6 +589,32 @@ This frame is presented at 6479.6125 ms, 0.0125 ms after the target. Deriving th
 
 If the requested position is $P = 83.000$ s while the first PCM frame lies at $A = 83.021333$ s, then $T' = 6500.933$ ms, the first frame becomes 119995, and the approximately 21 ms in between are silent.
 
+#### 3.7.3 Encoder padding and a common time origin
+
+MP3 and AAC encoders add a short blank section before the recording, from a few hundred to more than two thousand samples. Some files state its length and some do not, and the platforms treat it differently, so the same position in seconds can refer to different sound:
+
+- Media3 removes a stated blank only when the output is newly opened, not after a direct seek. It removes nothing if the length is not stated.
+- AVFoundation always removes a stated blank. For AAC it accepts only two forms: `elst` together with an `sbgp` sample group, and `iTunSMPB` in a file that has no `elst` and is not fragmented. In all other cases it removes 2112 samples by convention (47.9 ms at 44.1 kHz, 95.8 ms for HE-AAC); if there is an `elst`, the length in it is removed in addition. The AAC of YouTube and Bilibili belongs to this group.
+
+A room uses one rule: if the file states the blank, positions count from the beginning of the recording itself; otherwise they count from the first decoded sample. On Android, Media3 is kept from trimming and all times are moved forward by the stated length, so that opening and seeking agree; the padding at the end is still removed by Media3. On iOS, the length actually removed by the system is read and added back only if it was removed by convention. What `elst` removed in addition is not added back, which gives the same result as Android. If this cannot be determined, nothing is changed.
+
+The table was measured with test audio that contains one pulse every 0.5 s. The values are the deviation of the pulses from the agreed time in ms; positive means late. The Android columns come from the room engine on an Android 16 emulator, converted with AudioTrack timestamps. The iOS columns come from AVPlayer on macOS. Neither includes a loudspeaker.
+
+| File | Android before (opened / after a seek) | Android after | AVPlayer before | AVPlayer after |
+|---|---:|---:|---:|---:|
+| MP3, length stated | 0 / +13.0 | 0 | 0 | 0 |
+| MP3, not stated | +13.1 / +13.1 | +13.1 | +13.1 | +13.1 |
+| M4A, stated in `elst` | 0 / +23.2 | 0 | 0 | 0 |
+| M4A, stated in `iTunSMPB` | 0 / +47.9 | 0 | 0 | 0 |
+| M4A, not stated | +23.2 / +23.2 | +23.2 | −24.7 | +23.2 |
+| M4A, stated in `elst` without `sbgp` | 0 / not measured | 0 | −47.9 | 0 |
+| Fragmented M4A, not stated | +23.2 / +23.2 | +23.2 | −24.7 | +23.2 |
+| Fragmented M4A, stated in `elst` without `sbgp` | 0 / 0 | 0 | −47.9 | 0 |
+| Fragmented HE-AAC, not stated | +95.8 / not measured | +95.8 | 0 | +95.8 |
+| FLAC | 0 / 0 | 0 | 0 | 0 |
+
+Files without a stated length keep a constant positive deviation, but it is the same on both platforms, so there is no difference between devices. Two cases are not handled: a seek in a VBR MP3 that relies on an approximate table lands at an inexact position, and Opus is about 73 ms early after a direct seek with the Android decoder, which its timestamps do not show.
+
 ### 3.8 Failure detection and interruption handling
 
 Between the commit and the presentation of the first frame, the estimate may still become invalid. The table lists the monitored conditions and the corresponding handling. The common principle is to stop and prepare again rather than play sound at an uncertain position.
@@ -601,7 +627,7 @@ Between the commit and the presentation of the first frame, the estimate may sti
 | Playback head stalls | Data is queued but the head does not move for 250 ms | Failure |
 | Underrun | The underrun count of the AudioTrack increases | Failure, marked as insufficient buffer |
 | Music arrives too late | Less than 10 ms to the deadline when the first block is written | Abort |
-| AudioTrack rebuilt, paused or flushed | Output identifier changes | Failure |
+| AudioTrack rebuilt, flushed, or paused before the whole song has been written | Output identifier changes | Failure |
 
 After a failure the device sets its volume to 0 and pauses immediately. During playback the check runs every 200 ms. If the cause is an insufficient buffer, the member sends `SYNC`, and the host stops all members and prepares again from the current position; for any other cause the member reports `LAN_LOAD_FAILED`, and the room becomes paused until a user triggers playback again. The two cases are treated differently because an insufficient buffer is usually resolved by refilling, whereas a route change or abnormal timestamps may recur.
 
@@ -702,7 +728,7 @@ The table collects the error contributions from the clock to the listener's ear.
 | Clock conversion | Gap between reading two system clocks | At most 1 ms per sample | Limit in the code |
 | Phase estimate | Timestamp jitter | Accepted only with a median deviation of at most 2 ms; not measured on real phones | Limit in the code |
 | First-frame rounding | Rounded up to a frame | At most 0.021 ms (48 kHz) | Calculated |
-| Media position | Position of the decoder's first frame | Compensated by $A - P$; whether encoder delays agree was not measured | Section 3.7.1 |
+| Media position | Position of the decoder's first frame | Compensated by $A - P$; encoder padding is unified as described in Section 3.7.3, and the two platforms differ by at most 0.1 ms on the test files | Sections 3.7.1, 3.7.3 |
 | Device output | Converter and loudspeaker after the timestamp | Not measured | None |
 | External equipment | Bluetooth, amplifier, processing in the loudspeaker | Not measured, manual compensation only | None |
 | During playback | Rate difference of the audio clocks | 30 ms in 10 minutes at 50 ppm | Calculated, assumed rate difference |

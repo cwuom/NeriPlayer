@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.artist
 
+import moe.ouom.neriplayer.ui.component.playlist.selection.holdsSelectionTray
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -71,7 +72,7 @@ internal fun CreatorDetailAdaptiveLayout(
                     profile()
                 }
                 Surface(
-                    modifier = Modifier.weight(1f).fillMaxHeight().testTag("creatorDetailWorks"),
+                    modifier = Modifier.weight(1f).fillMaxHeight().holdsSelectionTray().testTag("creatorDetailWorks"),
                     shape = neriRoundedShape(28.dp),
                     color = MaterialTheme.colorScheme.surfaceContainerLow
                 ) {

@@ -30,6 +30,9 @@
     <string name="lyrics_favorited">お気に入り済み</string>
     <string name="lyrics_favorite">お気に入り</string>
     <string name="lyrics_more_options">その他のオプション</string>
+    <string name="lyric_export_lrc">LRC としてエクスポート</string>
+    <string name="lyric_export_success">LRC をエクスポートしました</string>
+    <string name="lyric_export_failed">LRC をエクスポートできませんでした</string>
     <string name="lyric_share_selected_lines">選択した行：%1$d</string>
     <string name="lyric_share_character_count">文字数：%1$d</string>
     <string name="lyric_share_copy_lyrics">歌詞をコピー</string>

@@ -8,6 +8,22 @@ import org.junit.Test
 
 class NowPlayingOrientationPolicyTest {
     @Test
+    fun splitScreenBackClosesThePlayerAndFullScreenRestoresRotation() {
+        val actions = mutableListOf<String>()
+        val navigateUp: () -> Unit = { actions += "close" }
+        fun back(multiWindow: Boolean, phone: Boolean = true) {
+            val portrait = phoneLandscapeBack(phone, multiWindow) { actions += "portrait" }
+            (portrait ?: navigateUp)()
+        }
+
+        back(multiWindow = false)
+        back(multiWindow = true)
+        back(multiWindow = false)
+        back(multiWindow = false, phone = false)
+        assertEquals(listOf("portrait", "close", "portrait", "close"), actions)
+    }
+
+    @Test
     fun phoneOutsidePlayerRemainsPortrait() {
         assertEquals(ActivityInfo.SCREEN_ORIENTATION_PORTRAIT,
             NowPlayingOrientationState().requestedOrientation(360))

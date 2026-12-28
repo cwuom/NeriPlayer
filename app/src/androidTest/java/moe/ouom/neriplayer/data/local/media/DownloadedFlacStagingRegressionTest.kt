@@ -26,6 +26,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.platform.netease.mapping.NeteaseAlbumPlacement
 
 @RunWith(AndroidJUnit4::class)
 @ManualInstrumentedTest
@@ -91,7 +92,7 @@ class DownloadedFlacStagingRegressionTest {
                         id = 42_368_044_869L,
                         name = "合成 Hi-Res 标题",
                         artist = "合成歌手",
-                        album = "Bilibili",
+                        album = "合成专辑",
                         albumId = 0L,
                         durationMs = 1_000L,
                         coverUrl = null,
@@ -107,7 +108,8 @@ class DownloadedFlacStagingRegressionTest {
                         translatedLyricContent = TRANSLATION,
                         romanizedLyricContent = ROMANIZATION
                     ),
-                    standardizedLyricEmbeddingEnabled = true
+                    standardizedLyricEmbeddingEnabled = true,
+                    placement = NeteaseAlbumPlacement("合成专辑", "合成专辑艺术家", trackNumber = 3, discNumber = 2)
                 )
             }
             Log.i("FlacStagingProbe", "fixture=$fixtureSuffix pending=$pending outcome=$outcome before=$before")
@@ -125,6 +127,9 @@ class DownloadedFlacStagingRegressionTest {
                 val properties = requireNotNull(metadata).propertyMap
                 assertEquals("合成 Hi-Res 标题", properties["TITLE"]?.firstOrNull())
                 assertEquals("合成歌手", properties["ARTIST"]?.firstOrNull())
+                assertEquals("合成专辑艺术家", properties["ALBUMARTIST"]?.firstOrNull())
+                assertEquals("3", properties["TRACKNUMBER"]?.firstOrNull())
+                assertEquals("2", properties["DISCNUMBER"]?.firstOrNull())
                 assertEquals(ORIGINAL, properties["NERI_LYRICS_ORIGINAL"]?.firstOrNull())
                 assertEquals(TRANSLATION, properties["NERI_LYRICS_TRANSLATED"]?.firstOrNull())
                 assertEquals(ROMANIZATION, properties["NERI_LYRICS_ROMANIZED"]?.firstOrNull())

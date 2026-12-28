@@ -35,7 +35,7 @@ A single entry page for maintainers and AI agents: where a change goes, which ch
 ## 2. Checks, fastest first
 
 ```bash
-# seconds: every structure check, plus relaxed gates and weakened tests (committed changes only)
+# seconds: every structure check, plus relaxed gates and weakened tests (committed changes only; needs Python 3.11, and the network the first time)
 python3 -B tools_pub/quality/quick_check.py --title "fix: the planned pull request title"
 
 # minutes: also compile and run the modules and tests this change touches
@@ -49,9 +49,9 @@ Run the first two before you push. The Quick check job in CI runs the same tests
 
 When a gate is red:
 
-- Change the code or add a test, not the gate. Change guard stops raised limits, removed scopes, new suppressions or lint baselines, deleted or skipped tests, and assertions that check less
+- Change the code or add a test, not the gate. The Change guard job ([NeriGuard](https://github.com/cwuom/NeriGuard) plus the rules of this project) stops raised limits, removed scopes, new suppressions or lint baselines, deleted or skipped tests, and assertions that check less
 - When a limit really has to give, or the gate is wrong: stop, leave it red, and explain why in the pull request description. The maintainer decides. Do not look for another way around it
-- A fix needs a test that fails on the old code, and a refactor must not change the expected results of existing tests. The Old and new behavior job runs both versions of code and tests against each other
+- A fix needs a test that fails on the old code, and a refactor must not change the expected results of existing tests. The Old and new behavior job runs both versions of code and tests against each other; to do so before a push, run `python3 -B tools_pub/quality/guard_tool.py verify --title "fix: …"`
 
 Native, DSP and Worker commands are listed under "Pre-submit checks" in the contribution guide.
 
@@ -63,7 +63,7 @@ Native, DSP and Worker commands are listed under "Pre-submit checks" in the cont
 | CRAP | ≤ 9 | Add tests or reduce complexity |
 | God objects (`config/quality/god-objects.json`) | `var` properties, non-private mutable holders, extension files/members and lines may only shrink | Put new state in an owner class and new behavior in its methods; after shrinking run `god_objects.py --tighten` |
 | Bytecode dependency allowlist | New entries need a `reasons` entry in their domain | Prefer removing the dependency |
-| Maintainability score (`config/quality/maintainability.json`) | May not fall more than 0.2 points below `floor` | Split large files and long functions, move god object behavior into owners; after the score rises run `maintainability_score.py --tighten` |
+| Maintainability score (`config/quality/maintainability.json`) | Size, complexity, coupling, duplication, testability and safety may each not fall more than 0.5 points below their own `floor` | `maintainability_score.py --worst 20` lists what to fix first; after a score rises run it with `--tighten` |
 | Test reflection (`config/quality/test-reflection-budget.json`) | Each module's `getDeclared*` and `declared*` lookups in tests may only shrink | Give the class under test a `@VisibleForTesting` hook; after shrinking run `reflection_budget.py --tighten` |
 | Package | Matches the directory | Update package and references when moving files |
 

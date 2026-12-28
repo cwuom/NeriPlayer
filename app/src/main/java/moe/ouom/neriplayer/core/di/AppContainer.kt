@@ -57,6 +57,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
@@ -101,7 +102,15 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteRecords
 import moe.ouom.neriplayer.data.local.playlist.favorites.ServerFavoriteSync
 import moe.ouom.neriplayer.data.local.playlist.favorites.SubsonicServerFavorites
+import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncManager
+import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncRepository
+import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncWorkHost
+import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncWorkHosts
 import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh
+import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
+import moe.ouom.neriplayer.data.traffic.hasLikelyInternetAccess
+import moe.ouom.neriplayer.platform.bilibili.favorite.BiliFavoriteFolderSourceFetcher
+import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistSourceFetcher
 import moe.ouom.neriplayer.platform.bilibili.auth.BiliCookieRepository
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
 import moe.ouom.neriplayer.network.weblogin.ForegroundWebLoginGuard
@@ -233,6 +242,19 @@ internal fun resolveInitialManagedDownloadSettings(
             fileNameTemplate = resolved.fileNameTemplate?.takeIf(String::isNotBlank)
         )
     }
+}
+
+internal fun <C, F> applyObservedNeteaseCookies(
+    cookies: Map<String, String>,
+    getClient: () -> C,
+    getFavoriteSync: () -> F,
+    withCurrentCookiesIfMatches: (Map<String, String>, (Map<String, String>) -> Unit) -> Boolean,
+    apply: (C, F, Map<String, String>) -> Unit
+) {
+    // 客户端首次构造也要读账号，持有账号锁时不能再等待 lazy 初始化
+    val client = getClient()
+    val favoriteSync = getFavoriteSync()
+    withCurrentCookiesIfMatches(cookies) { current -> apply(client, favoriteSync, current) }
 }
 
 internal fun handleYouTubeAuthStateChanged(
@@ -375,7 +397,12 @@ object AppContainer {
             context = application,
             playlists = playlistRepo.playlists,
             playlistsReady = playlistRepo.initializationReadyFlow,
-            scope = scope
+            scope = scope,
+            albumPlacements = moe.ouom.neriplayer.data.local.library.neteaseAlbumPlacementLookup(
+                context = application,
+                localOnly = settingsRepo.localOnlyModeFlow,
+                client = { neteaseClient }
+            )
         )
     }
     /** 本地库里认得出网易云来源的文件，界面把对应的歌曲当作已下载 */
@@ -542,6 +569,32 @@ object AppContainer {
 
     val localLibraryAutoRefresh by lazy {
         LocalLibraryAutoRefresh(application, scope, settingsRepo.localLibraryAutoRefreshEnabledFlow)
+    }
+
+    val playlistSourceSyncRepo by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        PlaylistSourceSyncRepository(
+            moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase.getInstance(application)
+                .playlistSourceSyncDao()
+        )
+    }
+
+    val playlistSourceSyncManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        PlaylistSourceSyncManager(
+            context = application,
+            scope = scope,
+            syncRepo = playlistSourceSyncRepo,
+            localPlaylistRepo = { LocalPlaylistRepository.getInstance(application) },
+            neteaseFetcher = NeteasePlaylistSourceFetcher(
+                client = neteaseClient,
+                cookieRepo = neteaseCookieRepo,
+                cacheRepo = neteasePlaylistCacheRepo
+            ),
+            biliFetcher = BiliFavoriteFolderSourceFetcher(
+                client = biliClient,
+                cookieRepo = biliCookieRepo
+            ),
+            isOffline = { !application.hasLikelyInternetAccess() }
+        )
     }
 
     val favoriteAutoDownload by lazy {
@@ -753,9 +806,16 @@ object AppContainer {
         moe.ouom.neriplayer.data.local.database.maintenance.LegacyJsonCleanupRequests.bind(
             moe.ouom.neriplayer.core.startup.LegacyJsonCleanupScheduler::schedule
         )
+        PlaylistSourceSyncWorkHosts.bind(object : PlaylistSourceSyncWorkHost {
+            override suspend fun runPeriodicSync(): Boolean {
+                playlistSourceSyncManager.syncAllAutoEnabled(reason = "periodic")
+                return true
+            }
+        })
         mods.start()
         AudioDownloadManager.initialize(app)
         warmLocalPlaylistRepository()
+        launchPlaylistSourceSync { keepPeriodicScheduleUpdated() }
         // 打开歌单和开始播放时直接就要用，先读进来
         onlineSongInfo
         warmBiliVideoSkipRepository()
@@ -763,6 +823,7 @@ object AppContainer {
         warmBiliCookieRepository()
         startCookieObserver()
         scope.launch { serverFavoriteSync.observe() }
+        startBiliCookieObserver()
         startYouTubeAuthObserver()
         startSettingsObserver()
         warmYouTubePlaybackWhenNeeded()
@@ -777,6 +838,15 @@ object AppContainer {
                 }
             }.onFailure { error ->
                 NPLogger.e("AppContainer", "Failed to preload local playlists", error)
+            }
+        }
+    }
+
+    /** 取管理器时会打开数据库，打不开只记日志，不能带着应用一起崩 */
+    fun launchPlaylistSourceSync(block: suspend PlaylistSourceSyncManager.() -> Unit) {
+        scope.launch {
+            runCatching { playlistSourceSyncManager.block() }.onFailure { error ->
+                NPLogger.e("AppContainer", "Playlist source sync task failed", error)
             }
         }
     }
@@ -826,14 +896,32 @@ object AppContainer {
     private fun startCookieObserver() = scope.launch {
         neteaseCookieRepo.cookieFlow
             .onEach { cookies ->
-                neteaseCookieRepo.withCurrentCookiesIfMatches(cookies) { currentCookies ->
-                    val favoriteSession = neteaseClient.openFavoriteSession()
-                    neteaseClient.setPersistedCookies(currentCookies)
-                    neteaseFavoriteSync.invalidateAccount()
-                    NPLogger.d("AppContainer", "NetEase cookies applied: loggedIn=${neteaseClient.hasLogin()}, sameSession=${favoriteSession?.isCurrent == true}")
-                    if (neteaseClient.hasLogin() && favoriteSession?.isCurrent != true) {
-                        scope.launch { neteaseFavoriteSync.refresh() }
+                applyObservedNeteaseCookies(
+                    cookies = cookies,
+                    getClient = { neteaseClient },
+                    getFavoriteSync = { neteaseFavoriteSync },
+                    withCurrentCookiesIfMatches = neteaseCookieRepo::withCurrentCookiesIfMatches
+                ) { client, favoriteSync, currentCookies ->
+                    val favoriteSession = client.openFavoriteSession()
+                    client.setPersistedCookies(currentCookies)
+                    favoriteSync.invalidateAccount()
+                    NPLogger.d("AppContainer", "NetEase cookies applied: loggedIn=${client.hasLogin()}, sameSession=${favoriteSession?.isCurrent == true}")
+                    if (client.hasLogin() && favoriteSession?.isCurrent != true) {
+                        scope.launch { favoriteSync.refresh() }
+                        launchPlaylistSourceSync { onPlatformAuthChanged(PlaylistSyncSourceType.NETEASE_PLAYLIST) }
                     }
+                }
+            }
+            .collect()
+    }
+
+    private fun startBiliCookieObserver() = scope.launch {
+        biliCookieRepo.cookieFlow
+            .map { cookies -> cookies["SESSDATA"].orEmpty() }
+            .distinctUntilChanged()
+            .onEach { session ->
+                if (session.isNotBlank()) {
+                    launchPlaylistSourceSync { onPlatformAuthChanged(PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER) }
                 }
             }
             .collect()

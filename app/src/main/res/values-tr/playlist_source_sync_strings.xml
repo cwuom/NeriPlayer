@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_source_sync_title">Otomatik eşitleme kaynakları</string>
+    <string name="playlist_source_sync_description">Bağlı NetEase listelerindeki ve Bilibili favorilerindeki şarkılar otomatik eşitlenir. Kendi eklediğiniz şarkılar korunur.</string>
+    <string name="playlist_source_sync_platform_netease">NetEase Cloud Music</string>
+    <string name="playlist_source_sync_platform_bilibili">Bilibili favorileri</string>
+    <string name="playlist_source_sync_status_idle">Henüz eşitlenmedi</string>
+    <string name="playlist_source_sync_status_success">Eşitlendi</string>
+    <string name="playlist_source_sync_status_auth_required">Oturum açmanız gerekiyor</string>
+    <string name="playlist_source_sync_status_incomplete">Eksik yüklendi (şarkılar korundu)</string>
+    <string name="playlist_source_sync_status_not_found">Kaynak kullanılamıyor</string>
+    <string name="playlist_source_sync_status_network_error">Ağ hatası</string>
+    <string name="playlist_source_sync_status_failed">Eşitlenemedi</string>
+    <string name="playlist_source_sync_offline_notice">Çevrimdışısınız. Kaynakları eşitlemek için bağlanın.</string>
+    <string name="playlist_source_sync_in_progress">Eşitleme zaten sürüyor</string>
+    <string name="playlist_source_sync_result_failed">%1$d kaynak eşitlenemedi. Mevcut şarkılar korundu.</string>
+    <string name="playlist_source_sync_result_partial">%1$d eklendi, %2$d kaldırıldı; %3$d kaynak eşitlenemedi</string>
+    <string name="playlist_source_sync_result_up_to_date">Zaten güncel</string>
+    <string name="playlist_source_sync_result_updated">Eşitlendi: +%1$d / -%2$d</string>
+    <string name="playlist_source_sync_banner_syncing_title">Bağlı kaynaklar eşitleniyor…</string>
+    <string name="playlist_source_sync_banner_syncing_subtitle">%1$d bağlı kaynak denetleniyor</string>
+    <string name="playlist_source_sync_banner_error_title">%1$d bağlı kaynakta sorun var</string>
+    <string name="playlist_source_sync_banner_error_subtitle">Mevcut şarkılar korundu. Yeniden deneyin veya kaynakları yönetin.</string>
+    <string name="playlist_source_sync_retry">Tekrar dene</string>
+    <string name="playlist_source_sync_manage_short">Yönet</string>
+    <string name="playlist_source_sync_picker_title">Kaynakları seç</string>
+    <string name="playlist_source_sync_search_hint">Liste veya klasör ara</string>
+    <string name="playlist_source_sync_picker_confirm">Kaydet (%1$d)</string>
+    <string name="playlist_source_sync_login_required">Liste veya favori seçmek için önce bu platformda oturum açın.</string>
+    <string name="playlist_source_sync_picker_empty">Eşleşen liste veya klasör yok</string>
+    <string name="playlist_source_sync_add_sources">Kaynakları düzenle</string>
+    <string name="playlist_source_sync_syncing">Eşitleniyor…</string>
+    <string name="playlist_source_sync_now">Şimdi eşitle</string>
+    <string name="playlist_source_sync_auto_toggle">Otomatik eşitle</string>
+    <string name="playlist_source_sync_last_synced">Son eşitleme: %1$s</string>
+    <string name="playlist_source_sync_never_synced">Hiç eşitlenmedi</string>
+    <string name="playlist_source_sync_empty_title">Henüz bağlı kaynak yok</string>
+    <string name="playlist_source_sync_empty_subtitle">NetEase listelerini ve Bilibili favori klasörlerini bağlayıp bu yerel listede birleştirin.</string>
+    <string name="playlist_source_sync_select_sources">Kaynak seç</string>
+    <string name="playlist_source_sync_remove_source">Kaynağın bağlantısını kaldır</string>
+    <string name="playlist_source_sync_remove_title">Bağlantı kaldırılsın mı?</string>
+    <string name="playlist_source_sync_remove_message">“%1$s” artık bu listeyle eşitlenmeyecek. Yalnızca bu kaynaktan gelen şarkıların kalmasını mı, kaldırılmasını mı istediğinizi seçin.</string>
+    <string name="playlist_source_sync_remove_keep_songs">Bağlantıyı kaldır, şarkılar kalsın</string>
+    <string name="playlist_source_sync_remove_with_songs">Bağlantıyı ve şarkılarını kaldır</string>
+    <string name="playlist_source_sync_card_error">Eşitleme hatası</string>
+    <string name="playlist_source_sync_card_badge">Otomatik eşitleme · %1$d</string>
+    <plurals name="playlist_source_sync_removed_songs">
+        <item quantity="one">Bu kaynaktan gelen %1$d şarkı kaldırıldı</item>
+        <item quantity="other">Bu kaynaktan gelen %1$d şarkı kaldırıldı</item>
+    </plurals>
+</resources>

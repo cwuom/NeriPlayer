@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.local.library.LocalTrackTagRecord
 import moe.ouom.neriplayer.data.local.library.localTrackTagKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.library.LocalTrackTags
+import moe.ouom.neriplayer.platform.netease.mapping.NeteaseAlbumPlacement
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import org.junit.Assert.assertEquals
@@ -167,6 +168,17 @@ class LocalPlaylistSortPolicyTest {
         val songs = listOf("11 k.mp3", "02 b.mp3", "10 j.mp3", "01 a.mp3").map { localSong("/m/Live/$it", "Live") }
 
         assertEquals(listOf("01 a.mp3", "02 b.mp3", "10 j.mp3", "11 k.mp3"), sortByTrack(songs).map { it.localFileName })
+    }
+
+    @Test
+    fun `positions looked up on the platform count when the file has none`() {
+        val order = LocalPlaylistSortOrder(LocalPlaylistSortField.TRACK_NUMBER, descending = false)
+        val songs = listOf(localSong("/m/a.mp3", "Thief"), localSong("/m/b.mp3", "Thief"))
+        val records = songs.mapIndexed { index, song ->
+            localTrackTagKey(song)!! to LocalTrackTagRecord(LocalTrackTags(), placement = NeteaseAlbumPlacement("Thief", null, 2 - index, 1))
+        }.toMap()
+
+        assertEquals(songs.reversed(), sortSongs(songs, order, null, { it.album }, records))
     }
 
     @Test

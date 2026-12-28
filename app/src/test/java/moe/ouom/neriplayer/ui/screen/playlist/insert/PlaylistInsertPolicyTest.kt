@@ -121,4 +121,13 @@ class PlaylistInsertPolicyTest {
         assertFalse(isPlaylistInsertPreviewCurrent(preview.copy(movedKeys = listOf("e", "c")), source))
         assertFalse(isPlaylistInsertPreviewCurrent(preview.copy(startPosition = 0), source))
     }
+
+    @Test
+    fun `all songs may be moved but only to the first position`() {
+        assertEquals(1, resolvePlaylistInsertPosition(" 1 ", songCount = 3, selectedCount = 3))
+        assertNull(resolvePlaylistInsertPosition("2", songCount = 3, selectedCount = 3))
+        assertEquals(3, resolvePlaylistInsertPosition("3", songCount = 3, selectedCount = 1))
+        assertNull(resolvePlaylistInsertPosition("1", songCount = 3, selectedCount = 4))
+        assertNull(resolvePlaylistInsertPosition("1", songCount = 3, selectedCount = 0))
+    }
 }

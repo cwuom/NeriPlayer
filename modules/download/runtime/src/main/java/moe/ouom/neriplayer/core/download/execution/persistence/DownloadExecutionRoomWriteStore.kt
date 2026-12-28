@@ -728,20 +728,91 @@ internal class DownloadExecutionRoomWriteStore(
         return database.withTransaction {
             val dao = database.downloadOperationDao()
             val header = dao.findHeader(operationId) ?: return@withTransaction false
-            if (header.stableKey != normalizedKey) return@withTransaction false
-            val request = access.readRequestFromHeader(dao, header).request ?: return@withTransaction false
-            if (request.song.stableKey() != normalizedKey) return@withTransaction false
-            if (request.attemptId == attemptId) return@withTransaction true
-            if (request.attemptId?.takeIf { it > 0L } != null) return@withTransaction false
-            dao.updateRequestPayload(
-                operationId = operationId,
-                stableKey = normalizedKey,
-                sourceHintJson = requestToJson(request.copy(attemptId = attemptId)).toString(),
-                updatedAtMs = nextPayloadUpdatedAt(
-                    previousUpdatedAtMs = header.updatedAtMs
-                )
-            ) > 0
+            ensureAttemptIdInTransaction(dao, header, normalizedKey, attemptId)
         }
+    }
+
+    internal suspend fun ensureAttemptIds(
+        entries: List<ProgressEntry>,
+        attemptIds: Map<String, Long>,
+        database: NeriUserDataDatabase,
+        isCurrent: () -> Boolean
+    ) {
+        val pending = entries.filter { it.request.attemptId == null }
+        for (page in pending.chunked(access.OPERATION_QUERY_PAGE_SIZE)) {
+            if (!tryBindAttempts(database, page, attemptIds, isCurrent)) return
+        }
+    }
+
+    /** 整页一个事务，出错时逐条重试，一条坏记录不会连累同页的其他下载；返回 false 表示清空已经开始 */
+    private suspend fun tryBindAttempts(
+        database: NeriUserDataDatabase,
+        page: List<ProgressEntry>,
+        attemptIds: Map<String, Long>,
+        isCurrent: () -> Boolean
+    ): Boolean = try {
+        database.withTransaction {
+            isCurrent().also { current -> if (current) bindAttemptPage(database, page, attemptIds) }
+        }
+    } catch (error: kotlinx.coroutines.CancellationException) {
+        throw error
+    } catch (error: Exception) {
+        NPLogger.w(TAG, "补写下载 attemptId 失败，保留卡片恢复: count=${page.size}", error)
+        page.size == 1 || page.all { tryBindAttempts(database, listOf(it), attemptIds, isCurrent) }
+    }
+
+    private suspend fun bindAttemptPage(
+        database: NeriUserDataDatabase,
+        page: List<ProgressEntry>,
+        attemptIds: Map<String, Long>
+    ) {
+        val dao = database.downloadOperationDao()
+        val headers = dao.findAllHeadersByOperationIds(page.map { it.request.operationId })
+            .associateBy { it.operationId }
+        val batchesInPage = mutableMapOf<Pair<String, Long>, Boolean>()
+        for (entry in page) {
+            val expected = entry.request
+            val key = expected.song.stableKey()
+            val attemptId = attemptIds[key]?.takeIf { it > 0L } ?: continue
+            val header = headers[expected.operationId] ?: continue
+            if (header.updatedAtMs != entry.updatedAtMs || header.state != entry.state ||
+                header.stopRequestedByUser != entry.stopRequestedByUser ||
+                header.batchId != expected.batchId || header.batchGeneration != expected.batchGeneration
+            ) continue
+            val batchId = expected.batchId
+            val generation = expected.batchGeneration
+            if (batchId != null && generation != null) {
+                val available = batchesInPage.getOrPut(batchId to generation) {
+                    val batch = database.downloadBatchDao().findBatch(batchId, generation)
+                    batch != null && batch.stateBits and (DownloadBatchState.CLEARING or DownloadBatchState.CANCELLED) == 0
+                }
+                if (!available) continue
+            }
+            ensureAttemptIdInTransaction(dao, header, key, attemptId, expected)
+        }
+    }
+
+    private suspend fun ensureAttemptIdInTransaction(
+        dao: DownloadOperationDao,
+        header: DownloadOperationHeaderRow,
+        stableKey: String,
+        attemptId: Long,
+        expected: DownloadExecutionRequest? = null
+    ): Boolean {
+        if (header.stableKey != stableKey) return false
+        val request = access.readRequestFromHeader(dao, header).request ?: return false
+        if (request.song.stableKey() != stableKey) return false
+        if (request.attemptId == attemptId) return true
+        if (request.attemptId?.takeIf { it > 0L } != null) return false
+        if (expected != null && (request.artifactLeaseId != expected.artifactLeaseId ||
+            request.batchId != expected.batchId || request.batchGeneration != expected.batchGeneration)
+        ) return false
+        return dao.updateRequestPayload(
+            operationId = header.operationId,
+            stableKey = stableKey,
+            sourceHintJson = requestToJson(request.copy(attemptId = attemptId)).toString(),
+            updatedAtMs = nextPayloadUpdatedAt(previousUpdatedAtMs = header.updatedAtMs)
+        ) > 0
     }
 
     private fun denyStart(operationId: String, reason: String): Boolean {

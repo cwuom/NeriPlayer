@@ -6,12 +6,31 @@ import com.kyant.taglib.AudioProperties
 import com.kyant.taglib.AudioPropertiesReadStyle
 import com.kyant.taglib.TagLib
 import java.io.File
+import java.io.FileNotFoundException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
+import moe.ouom.neriplayer.core.download.execution.persistence.request
+import moe.ouom.neriplayer.core.download.execution.persistence.testSong
+import moe.ouom.neriplayer.core.download.manager.catalog.metadata.FolderScanTestHarness
+import moe.ouom.neriplayer.core.download.ownership.AudioDownloadOperationRegistry
+import moe.ouom.neriplayer.core.download.ownership.AudioDownloadReferenceOwnership
+import moe.ouom.neriplayer.core.player.download.DownloadCoreCommitTracker
 import moe.ouom.neriplayer.core.player.download.DownloadedPayloadSummary
+import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressPublisher
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadCancellation
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadCoreCommit
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -19,6 +38,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.Implementation
@@ -54,6 +74,55 @@ class AudioDownloadPayloadValidationTest {
     fun closeTransferredDescriptors() {
         transferredDescriptors.values.forEach(ParcelFileDescriptor::close)
         transferredDescriptors.clear()
+    }
+
+    @Test
+    fun `a verified download holds off migration until a failed directory write unwinds`() = runBlocking {
+        val harness = FolderScanTestHarness(temporaryFolder)
+        harness.setUp()
+        var drain: Deferred<AutoCloseable>? = null
+        var blockedDuringWrite = false
+        try {
+            harness.useCard()
+            val file = payload("flac-fragmented.m4a")
+            val song = testSong(979L).copy(durationMs = 2_000L)
+            harness.fixture.upsert(request(song, "verified-download"), "RUNNING")
+            platformHasAudio = "yes"
+            platformDurationMs = "2000"
+            val commit = AudioDownloadCoreCommit(
+                mock(AudioDownloadCancellation::class.java), mock(AudioDownloadProgressPublisher::class.java),
+                AudioDownloadOperationRegistry(AudioDownloadReferenceOwnership()), AudioHlsResumeStore()
+            )
+            harness.card.beforeCreate = {
+                if (drain == null) {
+                    val change = async(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+                        ManagedDownloadDirectoryMutationFence.closeAndDrain()
+                    }
+                    drain = change
+                    blockedDuringWrite = !change.isCompleted
+                }
+                throw FileNotFoundException("card is read only")
+            }
+
+            val failure = runCatching {
+                commit.finalizeDownloadedAudio(
+                    harness.context, song.stableKey(), song, "song.m4a", "audio/mp4", file,
+                    DownloadedPayloadSummary(file.length(), file.length()), "verified-download",
+                    batchSessionId = null, attemptId = null, coreCommitTracker = DownloadCoreCommitTracker()
+                )
+            }.exceptionOrNull()
+
+            assertTrue(failure is java.io.IOException)
+            assertTrue(blockedDuringWrite)
+            assertTrue(requireNotNull(drain).isCompleted)
+            assertTrue(file.isFile)
+        } finally {
+            drain?.let { if (it.isCompleted) it.await().close() else it.cancelAndJoin() }
+            closeTransferredDescriptors()
+            resetParsers()
+            harness.tearDown()
+        }
+        assertFalse(ManagedDownloadDirectoryMutationFence.isChangeRequested())
     }
 
     @Test

@@ -56,6 +56,7 @@ class SyncStartupContinuationBindingTest {
                             createGitHubSyncBackend(context, storage, triggerByAppStartup = true, clientFactory = clientFactory)
                         } else createGitHubSyncBackend(context, storage, clientFactory = clientFactory)
                         backend.scheduleFollowUp()
+                        if (startup) scheduleDuringPlayback(backend::scheduleFollowUp)
                     }
                 }
             }
@@ -81,6 +82,7 @@ class SyncStartupContinuationBindingTest {
                                 createWebDavSyncBackend(context, triggerByAppStartup = true, clientFactory = clientFactory)
                             } else createWebDavSyncBackend(context, clientFactory = clientFactory)
                             backend.scheduleFollowUp()
+                            if (startup) scheduleDuringPlayback(backend::scheduleFollowUp)
                         }
                     }
                 }
@@ -177,13 +179,24 @@ class SyncStartupContinuationBindingTest {
         `when`(storage.captureSyncMetadataGuard()).thenReturn { write -> write(); true }
     }
 
+    private fun scheduleDuringPlayback(schedule: () -> Unit) {
+        SyncPlaybackActivity.bind { true }
+        try {
+            schedule()
+        } finally {
+            SyncPlaybackActivity.bind { false }
+        }
+    }
+
     private fun assertContinuationRequests(manager: WorkManager, providerName: String) {
         val requests = mockingDetails(manager).invocations.toList()
-        assertEquals(listOf("${providerName}_startup", providerName), requests.map { it.getArgument<String>(0) })
+        val startup = "${providerName}_startup"
+        assertEquals(listOf(startup, startup, providerName), requests.map { it.getArgument<String>(0) })
         requests.forEachIndexed { index, invocation ->
             assertEquals(ExistingWorkPolicy.APPEND_OR_REPLACE, invocation.getArgument<ExistingWorkPolicy>(1))
             val request = invocation.getArgument<OneTimeWorkRequest>(2)
             assertEquals(index == 0, request.workSpec.input.getBoolean("trigger_by_app_startup", false))
+            assertEquals(index == 1, request.workSpec.input.getBoolean("startup_playback_follow_up", false))
             assertFalse(request.workSpec.input.getBoolean("trigger_by_user_action", true))
             assertFalse(request.workSpec.input.getBoolean("force_sync", false))
             assertTrue(request.tags.contains(providerName))

@@ -13,6 +13,8 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.structuralEqualityPolicy
+import moe.ouom.neriplayer.ui.animation.LocalPlayingBarsCovered
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.component.focus.focusUnderlay
 import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
@@ -56,6 +58,7 @@ import moe.ouom.neriplayer.ui.navigation.MainTabLayerHost
 import moe.ouom.neriplayer.ui.navigation.MainTabNavigationMotionState
 import moe.ouom.neriplayer.ui.navigation.MainTabPredictiveBackHandler
 import moe.ouom.neriplayer.ui.navigation.PredictiveBackPreviewGate
+import moe.ouom.neriplayer.ui.navigation.miniplayer.suppressInactiveMiniPlayerScroll
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressPlaybackNavigation
 import moe.ouom.neriplayer.ui.navigation.shouldUseAdvancedGlassNavigationHandoff
 import moe.ouom.neriplayer.ui.playback.visual.AppNowPlayingOverlay
@@ -160,6 +163,7 @@ internal fun NeriAppScene(
                     backgroundImageUri = prefs.backgroundImageUri,
                     visuals = visuals,
                     enableMiniPlayerBlur = prefs.effectiveAdvancedBlurEnabled,
+                    autoHideMiniPlayerOnScroll = prefs.miniPlayerAutoHideOnScroll,
                     baseBlurRequested = sceneTheme.glass.controller.isBaseBlurRequested,
                     snackbarHostState = snackbarHostState,
                     onMainTabSelected = onMainTabClicked,
@@ -266,6 +270,7 @@ internal fun AppMainNavigationLayer(
     backgroundImageUri: String?,
     visuals: AppPlaybackVisuals,
     enableMiniPlayerBlur: Boolean,
+    autoHideMiniPlayerOnScroll: Boolean,
     baseBlurRequested: Boolean,
     snackbarHostState: SnackbarHostState,
     onMainTabSelected: (String) -> Unit,
@@ -290,6 +295,7 @@ internal fun AppMainNavigationLayer(
                 backProgress = { nowPlaying.dismissState.progress }
             )
     ) {
+    ProvideUnderlayPlayingBarsVisibility(nowPlaying, sharedCoverFlight) {
     AppNavigationScaffold(
         bottomBar = AppBottomBarPresentation(
             items = bottomBarItems,
@@ -302,9 +308,18 @@ internal fun AppMainNavigationLayer(
             },
             offlineMode = offlineMode,
             alwaysUseNewTabStyle = true,
-            backgroundImageUri = backgroundImageUri
+            backgroundImageUri = backgroundImageUri,
+            currentNavigationKey = {
+                val visibility = navigationVisibility.value
+                visibility.currentEntry ?: visibility.currentRoute
+            }
         ),
-        miniPlayer = { visuals.visual.miniPlayerPresentation(enableMiniPlayerBlur) },
+        miniPlayer = {
+            visuals.visual.miniPlayerPresentation(
+                enableBlur = enableMiniPlayerBlur,
+                autoHideOnScroll = autoHideMiniPlayerOnScroll
+            )
+        },
         baseBlurRequested = baseBlurRequested,
         snackbarHostState = snackbarHostState,
         onMainTabSelected = onMainTabSelected,
@@ -363,6 +378,28 @@ internal fun AppMainNavigationLayer(
         }
     }
     }
+    }
+}
+
+@Composable
+internal fun ProvideUnderlayPlayingBarsVisibility(
+    nowPlaying: AppNowPlayingState,
+    flight: SharedCoverFlightState,
+    content: @Composable () -> Unit
+) {
+    // 只有指示条订阅遮挡变化，拖动进度不应带着整个导航层重组
+    val covered = remember(nowPlaying, flight) {
+        derivedStateOf(structuralEqualityPolicy()) {
+            isNowPlayingUnderlayCovered(
+                playbackVisible = nowPlaying.show,
+                backProgress = nowPlaying.dismissState.progress,
+                dragOpenProgress = flight.dragOpenProgress,
+                linked = flight.linked,
+                morphProgress = flight.nowPlayingMorphProgressState?.value
+            )
+        }
+    }
+    CompositionLocalProvider(LocalPlayingBarsCovered provides covered, content = content)
 }
 
 @Composable
@@ -390,6 +427,7 @@ private fun AppMainTabLayer(
     content: @Composable (String) -> Unit
 ) {
     val selectedRoute = mainTabs.selectedRoute
+    val tabOnTop = navigationVisibility.value.currentRoute == selectedRoute
     MainTabPredictiveBackHandler(
         navController, mainTabs.transitionState, selectedRoute,
         enabled = !nowPlaying.show && !nowPlaying.overlayMounted && mainTabs.pendingRoute == null,
@@ -398,10 +436,12 @@ private fun AppMainTabLayer(
     MainTabLayerHost(
         selectedRoute = selectedRoute,
         transitionState = mainTabs.transitionState,
-        backHandlingEnabled = navigationVisibility.value.currentRoute == selectedRoute,
+        backHandlingEnabled = tabOnTop,
         retention = rememberAppMainTabRetention(tabRoutes),
         isQuiet = { !nowPlaying.show && !nowPlaying.overlayMounted && interactionQuiet.isQuiet() },
         modifier = Modifier
+            // 详情页盖住标签页后，标签页剩余的惯性滚动不能收起播放卡片
+            .suppressInactiveMiniPlayerScroll(!tabOnTop)
             .fillMaxSize()
             .onSizeChanged { size ->
                 if (size.height > 0) contentHeightPx.intValue = size.height
@@ -422,13 +462,17 @@ private fun AppMainTabLayer(
     )
 }
 
-private fun AppPlaybackVisual.miniPlayerPresentation(enableBlur: Boolean) = AppMiniPlayerPresentation(
+private fun AppPlaybackVisual.miniPlayerPresentation(
+    enableBlur: Boolean,
+    autoHideOnScroll: Boolean
+) = AppMiniPlayerPresentation(
     song = song,
     coverUrl = displayCoverUrl,
     visualCoverUrl = coverUrl,
     songVisualKey = songVisualKey,
     visualCoverSongKey = coverState.ownerSongKey,
-    enableBlur = enableBlur
+    enableBlur = enableBlur,
+    autoHideOnScroll = autoHideOnScroll
 )
 
 /** 有歌可放时才提前搭播放页；内存紧张的设备不搭 */

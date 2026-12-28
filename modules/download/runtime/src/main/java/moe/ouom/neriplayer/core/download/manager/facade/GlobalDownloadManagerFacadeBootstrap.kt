@@ -130,7 +130,7 @@ internal class DownloadStartup(
         }
     }
 
-    private suspend fun runStartupRecoveryAttempt(
+    internal suspend fun runStartupRecoveryAttempt(
         appContext: Context,
         startupAdmissionTicket: Long?,
         startupGeneration: Long

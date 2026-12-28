@@ -112,4 +112,10 @@ class LongFormPlaybackProgressPolicyTest {
 
         assertNull(persistedPositionMs)
     }
+
+    @Test
+    fun `five seconds are the first position worth keeping`() {
+        assertEquals(5_000L, resolveLongFormPlaybackResumePosition(true, LONG_FORM_PLAYBACK_MIN_DURATION_MS, 0L, 5_000L))
+        assertEquals(5_000L, resolveLongFormPlaybackPositionForPersistence(true, LONG_FORM_PLAYBACK_MIN_DURATION_MS, 5_000L))
+    }
 }

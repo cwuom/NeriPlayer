@@ -140,6 +140,22 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         cache.queue.sync { if case .unpacked(let audio) = guise { AudioDetails(codec: "FLAC", sampleRate: Double(audio.sampleRate), bits: audio.bits, channels: audio.channels) } else { nil } }
     }
 
+    /// 系统会不会照文件写的长度去裁开头那段空白，看不出来时为空
+    var honorsDelay: Bool? {
+        // 自己编的目录里没有 `sbgp`，系统不认
+        if case .indexed = cache.queue.sync(execute: { guise }) { return false }
+        return Mp4Header.honorsDelay { offset, count in
+            var result = Data()
+            // 队列是大家共用的，每次只占着读一小块
+            while result.count < count {
+                let at = offset + Int64(result.count), next = min(256 << 10, count - result.count)
+                guard let part = cache.queue.sync(execute: { entry.flatMap { bytes($0, at: at, count: next) } }) else { return nil }
+                result.append(part)
+            }
+            return result
+        }
+    }
+
     private func isPlayerFetching(_ offset: Int64) -> Bool { jobs.values.contains { $0.task != nil && $0.writeOffset == offset } }
 
     private func fill(_ entry: CacheEntry, from: Int64, to: Int64) {

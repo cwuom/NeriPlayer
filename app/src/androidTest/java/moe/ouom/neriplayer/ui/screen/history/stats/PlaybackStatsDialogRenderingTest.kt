@@ -35,7 +35,6 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import java.io.File
@@ -47,6 +46,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.stats.PlaybackStatsInsights
 import moe.ouom.neriplayer.data.stats.PlaybackStatsRank
 import moe.ouom.neriplayer.data.stats.PlaybackStatsSummary
+import moe.ouom.neriplayer.testutil.closeKeyboardAndSettle
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,7 +122,7 @@ class PlaybackStatsDialogRenderingTest {
         compose.onNodeWithText("开始日期", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithText("结束日期", useUnmergedTree = true).assertIsDisplayed()
         compose.onNodeWithTag("statsDateEndInput").performTextReplacement("2026/11/24")
-        Espresso.closeSoftKeyboard()
+        compose.closeKeyboardAndSettle(compose.onNodeWithText("取消"))
         compose.onNodeWithText("日期不能晚于今天", substring = true).assertIsDisplayed()
         compose.onNodeWithText("应用").assertIsNotEnabled()
         capture(style, "input-error")

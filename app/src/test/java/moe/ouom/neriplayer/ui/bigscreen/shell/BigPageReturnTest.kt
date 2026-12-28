@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.bigscreen.shell
 
 import android.app.Application
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateListOf
@@ -13,17 +12,16 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.ui.bigscreen.component.BigButton
 import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelHost
 import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelState
+import moe.ouom.neriplayer.ui.component.focus.createRemoteControlRule
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -35,14 +33,13 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [28, 35], qualifiers = "w960dp-h540dp-land")
 class BigPageReturnTest {
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createRemoteControlRule()
 
     private val panels = BigPanelState()
     private val mods = mutableStateListOf("first", "second")
 
     @Before
     fun showAListWithAPanel() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         rule.setContent {
             val bar = remember { FocusRequester() }
             val entry = remember { BigPageEntry() }

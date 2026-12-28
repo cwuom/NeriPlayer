@@ -46,6 +46,16 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
         PlayerQueueSnapshot.from(updated, snapshot.currentIndex)
     }
 
+    /** 同一首歌排了几次时，改正在播的这一份；迟到的回调改第一个匹配项 */
+    fun updatePlayingOrFirst(song: SongItem, transform: (SongItem) -> SongItem?): SongItem? = synchronized(lock) {
+        val index = current.queue.currentIndex
+        val selected = current.queue.playlist.getOrNull(index)
+        if (selected == null || !identity.sameIdentity(selected, song)) return@synchronized updateSongMatching(song, transform)
+        transform(selected)?.also { updated ->
+            updatePlaylist { playlist -> playlist.toMutableList().also { it[index] = updated } }
+        }
+    }
+
     fun updateSongMatching(
         song: SongItem,
         transform: (SongItem) -> SongItem?

@@ -192,7 +192,10 @@ def declaration_text(masked, offset):
 
 
 def count_state(text, name):
-    masked = mask(text)
+    return count_masked_state(mask(text), name)
+
+
+def count_masked_state(masked, name):
     body = object_body(masked, name)
     if body is None:
         raise ValueError(f"object or class {name} not found")

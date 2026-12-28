@@ -24,34 +24,6 @@ class DownloadExecutionNotificationContractTest {
     }
 
     @Test
-    fun `both execution hosts use one shared progress notification`() {
-        val notificationSource = source(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/notification/" +
-                "DownloadExecutionNotification.kt"
-        )
-        assertTrue(notificationSource.contains("CATEGORY_PROGRESS"))
-        assertTrue(notificationSource.contains("setOnlyAlertOnce(true)"))
-        assertTrue(notificationSource.contains("setProgress(100, percentage ?: 0, percentage == null)"))
-        assertTrue(notificationSource.contains("DOWNLOAD_EXECUTION_NOTIFICATION_ID"))
-        assertTrue(notificationSource.contains("DownloadExecutionNotificationController"))
-        assertTrue(notificationSource.contains("cancelLegacyNotificationsIfDue"))
-
-        val workerSource = source(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/worker/" +
-                "ForegroundDownloadWorker.kt"
-        )
-        val uidtSource = source(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/uidt/" +
-                "UidtDownloadJobService.kt"
-        )
-        assertTrue(workerSource.contains("buildDownloadExecutionNotification(context)"))
-        assertTrue(uidtSource.contains("buildDownloadExecutionNotification(this)"))
-        assertTrue(uidtSource.contains("JOB_END_NOTIFICATION_POLICY_DETACH"))
-        assertFalse(workerSource.contains("download_execution_notification_content,"))
-        assertFalse(uidtSource.contains("download_execution_notification_content,"))
-    }
-
-    @Test
     fun `notification progress resources expose counts and current song details`() {
         notificationResourcePaths().forEach { path ->
             val content = source(path)

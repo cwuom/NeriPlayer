@@ -37,12 +37,14 @@ class LocalTrackTagIndexer(
     private val readRecord: (SongItem) -> LocalTrackTagRecord?,
     private val modifiedAtOf: (SongItem) -> Long? = ::localSongModifiedAt,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
-    private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic
+    private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+    private val catalog: LocalTrackCatalogFiller? = null
 ) {
     /** 故意不实现相等比较：曲库没变也要能再请求一次，否则重新打开页面时发现不了被改过的标签 */
     private class Request(val songs: List<SongItem>)
 
     private val requests = MutableStateFlow<Request?>(null)
+    private val indexed = MutableStateFlow<Request?>(null)
     private val progressState = MutableStateFlow(LocalTagIndexProgress())
     private val started = AtomicBoolean(false)
 
@@ -57,7 +59,9 @@ class LocalTrackTagIndexer(
     fun request(songs: List<SongItem>) {
         requests.value = Request(songs)
         if (started.compareAndSet(false, true)) {
-            scope.launch { requests.filterNotNull().collectLatest { index(it.songs) } }
+            scope.launch { requests.filterNotNull().collectLatest { index(it.songs); indexed.value = it } }
+            // 单独排队：曲库一变就丢下的只是读文件，已经发出去的查询要等它回来，不然慢的时候会一直重发
+            if (catalog != null) scope.launch { indexed.filterNotNull().collect { catalog.fill(it.songs) } }
         }
     }
 

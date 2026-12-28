@@ -20,7 +20,7 @@ import okio.buffer
 private const val MAX_FOLLOW_UPS = 20
 private const val MAX_LINE_CHARS = 256L * 1024
 private const val MAX_HEADERS = 512
-private const val USER_AGENT = "okhttp/5.4.0"
+private const val USER_AGENT = "okhttp/5.5.1"
 
 /** 一条连到服务器的字节通道。[open]、[read] 和 [write] 会堵住当前线程，[close] 可以从别的线程打断它们 */
 interface Wire {

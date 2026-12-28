@@ -5,8 +5,10 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runCurrent
@@ -18,6 +20,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.mod.broker.LocalConnections
+import moe.ouom.neriplayer.mod.broker.MAX_REQUESTS_PER_HOST
 import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModHttp
 import moe.ouom.neriplayer.mod.broker.ModPrivateData
@@ -29,12 +32,14 @@ import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
 import moe.ouom.neriplayer.mod.sandbox.Sandbox
+import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.ModStore
 import moe.ouom.neriplayer.mod.trace.ModTraces
 import moe.ouom.neriplayer.mod.trace.TraceFile
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,14 +92,14 @@ class ModRuntimeTest {
         override fun update(modId: String, change: (JsonObject) -> JsonObject) = Unit
     }
 
-    private fun TestScope.runtime(): ModRuntime {
+    private fun TestScope.runtime(connector: SandboxConnector = SandboxConnector { sandbox }): ModRuntime {
         val mod = InstalledMod(ModManifest(id = MOD, name = MOD, version = "1", kind = ModKind.Neri), sha256 = "", enabled = true)
         val read = Operation(null) { _, _ ->
             reads += currentCoroutineContext()[ModRehearsal] != null
             JsonNull
         }
         return ModRuntime(
-            backgroundScope, { sandbox },
+            backgroundScope, connector,
             ModBroker({ mod }, ModHttp(OkHttpClient(), LocalConnections { false }), data, listOf(mapOf("history" to read, "slow" to Operation(null) { _, _ -> slow.await() }))),
             events, ModTraces(TraceFile(ModStore(folder.root)) { false }, backgroundScope, { mod }, { null }, { 0L }),
             loadBoot = { if (bootable) IsolateBoot("{}", emptyList()) else throw IOException("no script") },
@@ -103,13 +108,200 @@ class ModRuntimeTest {
     }
 
     /** 回答是第几次启动给出的 */
-    private suspend fun ModRuntime.use(): Int = (invoke(MOD, "menu.go", JsonNull, 10 * MINUTE) as JsonPrimitive).content.toInt()
+    private suspend fun ModRuntime.use(modId: String = MOD): Int =
+        (invoke(modId, "menu.go", JsonNull, 10 * MINUTE) as JsonPrimitive).content.toInt()
     private suspend fun ModRuntime.trial(): Int = withContext(ModRehearsal) { use() }
 
     /** 不等谁来叫，脚本自己提出一个请求，就像定时器到了时间 */
-    private fun TestScope.request(start: Int, id: Int, operation: String = "history") {
-        outboxes[start - 1].message("request", """{"id":$id,"operation":"$operation"}""")
+    private fun TestScope.request(start: Int, id: Int, operation: String = "history", call: Int? = null) {
+        outboxes[start - 1].message("request", """{"id":$id,"operation":"$operation","call":$call}""")
         runCurrent()
+    }
+
+    @Test
+    fun everyCheckStopsBeforeTheNextWithoutRetiringThePlayingMod() = runTest {
+        val checks = mutableListOf<IsolateOutbox>()
+        var connections = 0
+        val shared = object : Sandbox by sandbox {
+            override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
+                if (boot.checksOnly) checks += inbox else sandbox.start(modId, boot, inbox)
+            }
+        }
+        val runtime = runtime {
+            connections++
+            shared
+        }
+        val boot = IsolateBoot("", emptyList())
+        assertEquals(1, runtime.use())
+
+        val good = async(start = CoroutineStart.UNDISPATCHED) { runtime.check(boot) }
+        checks.single().message("checked", null)
+        assertNull(good.await())
+        assertEquals(listOf("check"), stopped)
+
+        val bad = async(start = CoroutineStart.UNDISPATCHED) { runtime.check(boot) }
+        checks.last().fault(ScriptFailure.Script, "invalid")
+        assertEquals("invalid", bad.await())
+        assertEquals(2, stopped.size)
+
+        val cancelled = async(start = CoroutineStart.UNDISPATCHED) { runtime.check(boot) }
+        val next = async(start = CoroutineStart.UNDISPATCHED) { runtime.check(boot) }
+        assertEquals(3, checks.size)
+        cancelled.cancelAndJoin()
+        assertEquals(3, stopped.size)
+        checks[2].fault(ScriptFailure.Script, "late")
+        assertNull(next.await())
+        assertEquals(4, checks.size)
+        assertEquals(List(4) { "check" }, stopped)
+        assertEquals(1, runtime.use())
+        assertEquals(1, connections)
+    }
+
+    @Test
+    fun failedCheckStartStillStopsTheInstanceAndKeepsOnlyTheConnectionWarm() = runTest {
+        var closed = 0
+        val broken = object : Sandbox by sandbox {
+            override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
+                throw IOException("start failed")
+            }
+
+            override fun close() { closed++ }
+        }
+        val runtime = runtime { broken }
+        val failure = runCatching { runtime.check(IsolateBoot("", emptyList())) }.exceptionOrNull()
+        assertEquals("start failed", failure?.message)
+        assertEquals(listOf("check"), stopped)
+        advanceTimeBy(MINUTE - 1)
+        assertEquals(0, closed)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun aDisconnectedCheckCannotStopAnythingOnTheReplacementSandbox() = runTest {
+        lateinit var disconnect: (Set<String>) -> Unit
+        lateinit var check: IsolateOutbox
+        val oldStops = mutableListOf<String>()
+        val old = object : Sandbox by sandbox {
+            override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) { check = inbox }
+            override fun stop(modId: String) {
+                oldStops += modId
+                throw IOException("disconnected")
+            }
+        }
+        var first = true
+        val runtime = runtime { died ->
+            disconnect = died
+            if (first) old.also { first = false } else sandbox
+        }
+        val checking = async(start = CoroutineStart.UNDISPATCHED) { runtime.check(IsolateBoot("", emptyList())) }
+        disconnect(emptySet())
+        runCurrent()
+        assertEquals(1, runtime.use())
+        check.message("checked", null)
+
+        assertNull(checking.await())
+        assertEquals(listOf("check"), oldStops)
+        assertTrue(stopped.isEmpty())
+        assertEquals(1, runtime.use())
+    }
+
+    /**
+     * 正等着回答的人不经过调度，收到“进程没了”的那一刻就接着往下走，正好落在收拾到一半的时候。
+     * 这时再叫，不管叫的是哪一个模组，都要由新的进程来回答
+     */
+    @Test
+    fun whoeverHearsThatTheProcessDiedIsAnsweredByTheNextOne() = runTest {
+        for ((waitingFor, callsNext) in listOf(MOD to MOD, MOD to OTHER, OTHER to MOD)) {
+            val died = mutableListOf<(Set<String>) -> Unit>()
+            outboxes.clear()
+            problems.clear()
+            val runtime = runtime { onDied -> sandbox.also { died += onDied } }
+            answers = true
+            assertEquals(listOf(1, 2), listOf(runtime.use(MOD), runtime.use(OTHER)))
+            answers = false
+            var knownByThen = emptyList<String>()
+            val waiting = async(UnconfinedTestDispatcher(testScheduler)) {
+                val told = runCatching { runtime.use(waitingFor) }.exceptionOrNull()
+                knownByThen = problems.toList()
+                answers = true
+                told?.message to runtime.use(callsNext)
+            }
+            died.single()(setOf(waitingFor))
+            assertEquals("$waitingFor, then $callsNext", "mod sandbox died" to 3, waiting.await())
+            assertEquals("in a new process", 2, died.size)
+            // 崩溃的次数多了会停用它。记得比这晚，马上又来叫的就会抢先把它启动起来
+            assertEquals("blamed before anyone hears of it", listOf(CRASHED), knownByThen)
+        }
+    }
+
+    /** 消息排队等着处理的时候，那个进程已经没人用、换成新的了。这时才轮到它，不能把新的一起收走，也不能把事情算到新代码头上 */
+    @Test
+    fun lateNewsOfADeadProcessLeavesTheNextOneAlone() = runTest {
+        val died = mutableListOf<(Set<String>) -> Unit>()
+        var closed = 0
+        val runtime = runtime { onDied ->
+            died += onDied
+            object : Sandbox by sandbox {
+                override fun close() { closed++ }
+            }
+        }
+        assertEquals(1, runtime.use())
+        died.single()(setOf(MOD))
+        runtime.stop(MOD, "updating")
+        assertEquals(2, runtime.use())
+        runCurrent()
+        assertEquals("still the same one", 2, runtime.use())
+        assertEquals("only the dead one is given up", 1, closed)
+
+        // 三件事依次排在同一把锁后面：关掉它，用另一个，处理旧进程的消息
+        val held = CompletableDeferred<Unit>()
+        val updating = async { runtime.replace(OTHER, {}) { held.await() } }
+        val stopping = async { runtime.stop(MOD, "disabled") }
+        val using = async { runtime.use(OTHER) }
+        runCurrent()
+        died.last()(setOf(MOD))
+        runCurrent()
+        held.complete(Unit)
+        runCurrent()
+        assertTrue(updating.isCompleted && stopping.isCompleted)
+        assertEquals(3, using.await())
+        assertEquals("still the same one", 3, runtime.use(OTHER))
+        assertEquals(3 to 2, died.size to closed)
+        assertEquals(emptyList<String>(), problems)
+    }
+
+    @Test
+    fun aFailedConnectionDoesNotTakeTheNextOneWithIt() = runTest {
+        var connections = 0
+        val runtime = runtime { onDied ->
+            if (++connections == 1) {
+                onDied(emptySet())
+                throw IOException("mod sandbox died")
+            }
+            sandbox
+        }
+        assertEquals("mod sandbox died", runCatching { runtime.use() }.exceptionOrNull()?.message)
+        assertEquals(1, runtime.use())
+        runCurrent()
+        assertEquals("still the same one", 1, runtime.use())
+        assertEquals(2, connections)
+    }
+
+    /** 断开的消息可能比连接本身先到，这个连接已经没用了，不能留着 */
+    @Test
+    fun aProcessThatDiedBeforeItWasHandedOverIsGivenUp() = runTest {
+        var connections = 0
+        val runtime = runtime { onDied ->
+            if (++connections == 1) onDied(emptySet())
+            sandbox
+        }
+        runtime.start(MOD)
+        runCurrent()
+        assertTrue(runtime.activeModIds.isEmpty())
+        assertEquals(2, runtime.use())
+        assertEquals(2, connections)
     }
 
     @Test
@@ -216,8 +408,30 @@ class ModRuntimeTest {
         assertEquals("afterwards it is a normal use again", listOf("2:event"), sent.drop(3))
     }
 
+    /** 切歌时新的一首可能先提出请求，上一首的那次调用随后才结束 */
+    @Test
+    fun aCallThatEndsAfterTheNextOneAskedStillGivesUpItsPlaces() = runTest {
+        val runtime = runtime()
+        answers = false
+        val (waiting, skipped, next) = List(3) {
+            async(start = CoroutineStart.UNDISPATCHED) { runtime.invoke(MOD, "lyrics.load", JsonNull, 10 * MINUTE) }
+        }
+        repeat(MAX_REQUESTS_PER_HOST) { request(start = 1, id = it + 1, operation = "slow", call = it % 2 + 1) }
+        repeat(3) { request(start = 1, id = 101 + it, operation = "slow", call = 3) }
+        assertEquals("everyone is still waiting", 0, sent.count { it == "1:settle" })
+        skipped.cancel()
+        runCurrent()
+        assertEquals("one place for each of the three", 3, sent.count { it == "1:settle" })
+        waiting.cancel()
+        runCurrent()
+        assertEquals("nothing is stopped while there is room", 3, sent.count { it == "1:settle" })
+        next.cancel()
+    }
+
     private companion object {
         const val MOD = "com.example.test"
+        const val OTHER = "com.example.other"
+        const val CRASHED = "the script process crashed while this mod was running"
         const val MINUTE = 60_000L
     }
 }

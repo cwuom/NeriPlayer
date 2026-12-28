@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.playback
 
+import android.content.Context
 import androidx.media3.common.Player
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -7,8 +8,10 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.ltw.PlayerManagerListenTogetherHost
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
+import moe.ouom.neriplayer.core.player.service.presentation.AndroidPlaybackServicePresentationSource
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
@@ -33,6 +36,7 @@ class PlaybackProgressUpdatesTest {
     private val fake = FakeExoPlayer()
     private val previousMain = manager.mainScope
     private val previousSong = manager.currentSongFlow.value
+    private val previousQueue = manager.currentQueueSnapshot()
     private val previousLiveness = manager.usbExclusiveLivenessOwner
     private val previousVisible = manager.engine.interactiveNowPlayingVisible
     private val liveness = mock(UsbExclusiveLivenessOwner::class.java)
@@ -71,6 +75,7 @@ class PlaybackProgressUpdatesTest {
             usbExclusiveLivenessOwner = previousLiveness
         )
         manager.updateInteractiveNowPlayingVisible(previousVisible)
+        manager.publishCurrentQueue(previousQueue.playlist, previousQueue.currentIndex)
         manager.nowPlaying.publishCurrentSong(previousSong)
         manager.playbackAttempt.restoreForTest(attempt)
         manager.playbackStartupWatchdog.restoreForTest(startup)
@@ -217,6 +222,37 @@ class PlaybackProgressUpdatesTest {
         assertEquals(fake.positionMs, manager.playbackPositionFlow.value)
     }
 
+    /** 换歌时地址还没找到，播放器仍报着上一首的 45 秒。存档、通知栏和房间各读各的，看到的都只能是新歌的起点 */
+    @Test
+    fun `a state saved while the address is looked up keeps the start of the new song`() = runTest {
+        lookUpAddress()
+        assertEquals(NEW_START_MS, manager.statePersistence.prepareStatePersist()?.snapshotForTest?.playback?.positionMs)
+    }
+
+    @Test
+    fun `the media session shows the start of the new song while its address is looked up`() = runTest {
+        lookUpAddress()
+        assertEquals(NEW_START_MS, AndroidPlaybackServicePresentationSource(mock(Context::class.java)).playback().playerPositionMs)
+    }
+
+    @Test
+    fun `a room is told the start of the new song while its address is looked up`() = runTest {
+        lookUpAddress()
+        assertEquals(NEW_START_MS, PlayerManagerListenTogetherHost.playbackPositionMs())
+    }
+
+    private fun TestScope.lookUpAddress() {
+        val song = SongItem(8L, "next", "artist", "album", 1L, fake.durationMs, null, channelId = "netease")
+        manager.publishCurrentQueue(listOf(song), 0)
+        manager.nowPlaying.publishCurrentSong(song)
+        manager.playbackAttempt.beginMediaLoad(NEW_START_MS)
+        manager.playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, NEW_START_MS)
+        fake.positionMs = 45_000L
+        startUpdates()
+        advanceTimeBy(3_000L)
+        runCurrent()
+    }
+
     private fun TestScope.startBackgroundSong() {
         manager.runtimeSession.installForTest(usbExclusiveLivenessOwner = liveness)
         manager.nowPlaying.publishCurrentSong(SongItem(7L, "track", "artist", "album", 1L, fake.durationMs, null))
@@ -230,5 +266,9 @@ class PlaybackProgressUpdatesTest {
         manager.engine.installForTest(player = fake.player, initialized = true)
         manager.progressUpdates.startProgressUpdates()
         runCurrent()
+    }
+
+    private companion object {
+        const val NEW_START_MS = 12_000L
     }
 }

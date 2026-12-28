@@ -1,7 +1,7 @@
 """Run every check that can answer within minutes and list all problems at once.
 
 The same command runs before a push and as the first CI job. Without --tests it needs no Android SDK and takes
-seconds: structure, budgets and the change guard. With --tests it also compiles and runs the unit tests of the
+seconds: structure, budgets and what Change guard looks at. With --tests it also compiles and runs the unit tests of the
 changed library modules (with their CRAP gate) and the app tests that mention changed code. It does not replace the
 full test, lint and emulator jobs.
 """
@@ -15,6 +15,7 @@ import subprocess
 import sys
 import time
 
+import guard_tool
 from change_scope import COMPILED, TEST_SOURCE, changed_files, merge_base, module_of, modules, related_tests
 
 
@@ -28,6 +29,18 @@ def run_script(root, script, *arguments):
     result = subprocess.run([sys.executable, "-B", str(root / "tools_pub/quality" / script), *arguments], cwd=root,
                             capture_output=True, text=True, encoding="utf-8", errors="replace")
     return script, result.returncode, (result.stdout + result.stderr).strip()
+
+
+def guard(root, base, title):
+    """Compare the commits like the job Change guard does; return [(name, exit code, output)]."""
+    try:
+        command = guard_tool.command(root, ["check", "--root", str(root), "--base", base, "--title", title])
+        done = subprocess.run(command, cwd=root, capture_output=True, text=True, encoding="utf-8", errors="replace")
+        general = "NeriGuard", done.returncode, (done.stdout + done.stderr).strip()
+    except (OSError, RuntimeError) as error:
+        # 没跑成不等于没问题
+        general = "NeriGuard", 2, str(error)
+    return [general, run_script(root, "project_guard.py", "--root", str(root), "--base", base)]
 
 
 def structure(root):
@@ -136,15 +149,15 @@ def main(argv=None):
         return 1 if run_tests(root, changes, arguments.gradle) else 0
     failed = []
     with ThreadPoolExecutor(2) as pool:
-        guard = pool.submit(run_script, root, "change_guard.py", "--root", str(root), "--base", base, "--title", arguments.title)
+        guarding = pool.submit(guard, root, base, arguments.title)
         for script, code, output in structure(root):
             if code:
                 failed.append(script)
                 print(f"\n✗ {script}\n{output}")
-        script, code, output = guard.result()
-        if code:
-            failed.append(script)
-        print(f"\n{'✗' if code else '✓'} {script} (committed changes only)\n{output}")
+        for script, code, output in guarding.result():
+            if code:
+                failed.append(script)
+            print(f"\n{'✗' if code else '✓'} {script} (committed changes only)\n{output}")
     if not arguments.tests:
         print(f"\n{'✗ ' + ', '.join(failed) if failed else '✓ structure and guard'}; add --tests to run the affected unit tests")
         return 1 if failed else 0

@@ -69,7 +69,7 @@ private val SegmentedHeight = 36.dp
 private val SegmentedInset = 3.dp
 private val SegmentedLabelVerticalPadding = 4.dp
 private val SegmentedLabelHorizontalPadding = 4.dp
-private const val MIN_LABEL_SCALE = 0.7f
+internal const val MIN_LABEL_SCALE = 0.7f
 // 字宽不完全随字号等比缩小，留一点余量
 private const val LABEL_FIT_MARGIN = 0.97f
 
@@ -211,8 +211,8 @@ internal fun rememberWidestLabel(labels: List<String>, style: TextStyle = Materi
     }
 }
 
-internal fun segmentedLabelScale(widest: Dp, available: Dp): Float =
-    if (widest <= available) 1f else (available / widest * LABEL_FIT_MARGIN).coerceAtLeast(MIN_LABEL_SCALE)
+internal fun segmentedLabelScale(widest: Dp, available: Dp, min: Float = MIN_LABEL_SCALE): Float =
+    if (widest <= available) 1f else (available / widest * LABEL_FIT_MARGIN).coerceAtLeast(min)
 
 /**
  * Track for clean tabs. Over a custom background it becomes a real glass region so the

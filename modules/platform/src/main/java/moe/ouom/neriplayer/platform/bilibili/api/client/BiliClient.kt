@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchivePage
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionMeta
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
+import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage
 import moe.ouom.neriplayer.data.model.bilibili.collection.SeriesArchivePage
@@ -127,6 +128,7 @@ class BiliClient(
         private const val FAV_FOLDER_COLLECTED_LIST = "https://api.bilibili.com/x/v3/fav/folder/collected/list"
         private const val FAV_FOLDER_INFO = "https://api.bilibili.com/x/v3/fav/folder/info"
         private const val FAV_RESOURCE_LIST = "https://api.bilibili.com/x/v3/fav/resource/list"
+        private const val FAV_RESOURCE_IDS = "https://api.bilibili.com/x/v3/fav/resource/ids"
         private const val COLLECTION_ARCHIVES_URL = "https://api.bilibili.com/x/polymer/web-space/seasons_archives_list"
         private const val SPACE_ACC_INFO_URL = "https://api.bilibili.com/x/space/wbi/acc/info"
         private const val SPACE_ARCHIVES_URL = "https://api.bilibili.com/x/space/wbi/arc/search"
@@ -205,6 +207,7 @@ class BiliClient(
 
         /** B 站风控拦截请求时返回的 HTTP 状态码 */
         private const val HTTP_RISK_CONTROL = 412
+        private const val BUSINESS_RISK_CONTROL = -412
 
         /** WebTicket HMAC key */
         private const val WEB_TICKET_KEY = "XgwSnGZ1p"
@@ -646,23 +649,17 @@ class BiliClient(
 
     /** 获取指定用户创建的所有收藏夹 (公开 + 登录可见私密) */
     suspend fun getUserCreatedFavFolders(upMid: Long): List<FavFolder> =
+        getUserCreatedFavFoldersResult(upMid).items
+
+    internal suspend fun getUserCreatedFavFoldersResult(upMid: Long): BiliPagedItems<FavFolder> =
         withContext(Dispatchers.IO) {
             val listAll = fetchCreatedFavFoldersListAll(upMid)
             if (listAll.count <= listAll.folders.size) {
-                return@withContext listAll.folders
+                return@withContext BiliPagedItems(listAll.folders)
             }
 
-            val paged = runCatching { fetchCreatedFavFoldersByPage(upMid, listAll.count) }
-                .onFailure { error ->
-                    NPLogger.w(
-                        TAG,
-                        "Paged created fav folder fallback failed, use list-all result: mid=$upMid",
-                        error
-                    )
-                }
-                .getOrDefault(emptyList())
-
-            mergeFavFolders(listAll.folders, paged)
+            val paged = fetchCreatedFavFoldersByPage(upMid, listAll.count)
+            paged.copy(items = mergeFavFolders(listAll.folders, paged.items))
         }
 
     /**
@@ -813,6 +810,21 @@ class BiliClient(
         )
     }
 
+    /** 获取收藏夹内全部条目的编号, 不分页, 平台最多给前 1000 个 */
+    suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId> = withContext(Dispatchers.IO) {
+        val response = getJson(FAV_RESOURCE_IDS, mapOf("media_id" to mediaId.toString(), "platform" to "web"))
+        val data = response.requireSuccessfulArray("favorite folder resource ids")
+        // 空收藏夹会明确给出空数组，没给就是没查到
+        if (response.optJSONArray("data") == null) throw IOException("Bili favorite folder resource ids missing")
+        buildList {
+            for (index in 0 until data.length()) {
+                val item = data.optJSONObject(index) ?: continue
+                val resource = FavResourceId(type = item.optInt("type"), id = item.optLong("id"))
+                if (resource.type > 0 && resource.id > 0L) add(resource)
+            }
+        }
+    }
+
     /** 获取合集内容分页 */
     suspend fun getCollectionArchives(
         mid: Long,
@@ -876,6 +888,15 @@ class BiliClient(
         seasonId: Long
     ): BiliPagedItems<CollectionArchiveItem> = withContext(Dispatchers.IO) {
         val firstPage = getCollectionArchives(mid = mid, seasonId = seasonId, page = 1)
+        getAllCollectionArchivesResult(mid = mid, seasonId = seasonId, firstPage = firstPage)
+    }
+
+    /** 复用已拉取的合集首页获取全部视频, 并报告是否有分页没拿到 */
+    suspend fun getAllCollectionArchivesResult(
+        mid: Long,
+        seasonId: Long,
+        firstPage: CollectionArchivePage
+    ): BiliPagedItems<CollectionArchiveItem> = withContext(Dispatchers.IO) {
         val totalCount = firstPage.meta.total
         if (!firstPage.hasMore || totalCount <= firstPage.items.size) {
             return@withContext BiliPagedItems(firstPage.items)
@@ -972,14 +993,13 @@ class BiliClient(
                 "web_location" to "333.1387"
             )
         )
-        val data = jo.optJSONObject("data") ?: JSONObject()
-        return parseFavFolderListResult(data)
+        return parseFavFolderListResult(jo.requireSuccessfulData("created folders"))
     }
 
     private suspend fun fetchCreatedFavFoldersByPage(
         upMid: Long,
         expectedCount: Int
-    ): List<FavFolder> {
+    ): BiliPagedItems<FavFolder> {
         val totalPages = max(1, (expectedCount + FAV_FOLDER_PAGE_SIZE - 1) / FAV_FOLDER_PAGE_SIZE)
         return fetchPagesInChunks(1..totalPages) { page ->
             val jo = getJson(
@@ -991,8 +1011,8 @@ class BiliClient(
                     "web_location" to "333.1387"
                 )
             )
-            parseFavFolderListResult(jo.optJSONObject("data") ?: JSONObject()).folders
-        }.items
+            parseFavFolderListResult(jo.requireSuccessfulData("created folders")).folders
+        }
     }
 
     private suspend fun fetchCollectedFavFoldersByPage(upMid: Long, requireAll: Boolean): List<FavFolder> {
@@ -1105,7 +1125,8 @@ class BiliClient(
         }
 
     private fun Throwable?.isRiskControl(): Boolean =
-        this is BiliHttpStatusException && statusCode == HTTP_RISK_CONTROL
+        (this is BiliHttpStatusException && statusCode == HTTP_RISK_CONTROL) ||
+            (this is BiliBusinessException && code == BUSINESS_RISK_CONTROL)
 
     private fun MutableMap<String, String>.putCommonParams(opts: PlayOptions) {
         opts.qn?.let { put("qn", it.toString()) }
@@ -1265,11 +1286,13 @@ class BiliClient(
         return JSONObject(text)
     }
 
+    private class BiliBusinessException(val code: Int, message: String) : IOException(message)
+
     private fun JSONObject.requireSuccessfulData(endpoint: String): JSONObject {
         val code = optInt("code", -1)
         if (code != 0) {
             val message = optString("message").ifBlank { optString("msg") }
-            throw IOException("Bili $endpoint failed: code=$code, message=$message")
+            throw BiliBusinessException(code, "Bili $endpoint failed: code=$code, message=$message")
         }
         return optJSONObject("data") ?: JSONObject()
     }

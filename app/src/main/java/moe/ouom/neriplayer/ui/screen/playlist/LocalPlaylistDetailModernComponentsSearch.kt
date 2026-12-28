@@ -57,6 +57,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.common.search.SearchTextMatcher
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import kotlin.time.Duration.Companion.milliseconds
 
 internal fun shouldRequestPlaylistSearchFocus(
@@ -251,6 +252,7 @@ internal fun rememberPlaylistSearchInputState(
     onQueryChange: (String) -> Unit,
     delayMillis: Long = 80L
 ): MutableState<TextFieldValue> {
+    MiniPlayerRevealOnPageChange { query }
     val inputState = remember {
         mutableStateOf(
             TextFieldValue(
@@ -347,7 +349,17 @@ internal fun <T> rememberPlaylistSearchResults(
     extra: Any? = null
 ): List<T> {
     if (!buildIndex) return items
+    return rememberPlaylistSearchResultsOrNull(query, items, tokens, extra).orEmpty()
+}
 
+/** 索引或排名还没跟上当前查询时返回 null，让页面能区分等待和确实没有匹配 */
+@Composable
+internal fun <T> rememberPlaylistSearchResultsOrNull(
+    query: String,
+    items: List<T>,
+    tokens: (T) -> Iterable<Any?>,
+    extra: Any? = null
+): List<T>? {
     val localeTags = playlistSearchLocaleTags()
     val indexOwner = remember(items, localeTags, extra) { Any() }
     val preparedIndex by produceState<PlaylistSearchIndexState<T>?>(null, indexOwner) {
@@ -366,7 +378,7 @@ internal fun <T> rememberPlaylistSearchResults(
         }
     }
     if (query.isBlank()) return items
-    return displayedItems?.takeIf { it.index === activeIndex && it.query == query }?.items.orEmpty()
+    return displayedItems?.takeIf { it.index === activeIndex && it.query == query }?.items
 }
 
 private suspend fun <T> rankPlaylistSearchResults(

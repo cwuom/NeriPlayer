@@ -120,6 +120,7 @@
       "moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchivePage",
       "moe.ouom.neriplayer.data.model.bilibili.collection.CollectionMeta",
       "moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId",
       "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem",
       "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage",
       "moe.ouom.neriplayer.data.model.bilibili.collection.SeriesArchivePage",
@@ -175,6 +176,7 @@
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
+      "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId": "按编号查询收藏夹全部条目的接口返回值，含列表接口略过的失效视频",
       "moe.ouom.neriplayer.network.http.HttpDiagnosticsListenerKt": "自建的 OkHttpClient 需要挂上请求诊断，登录和接口失败时才有状态码、耗时与网络原因可查"
     }
   },
@@ -416,6 +418,7 @@
       "moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicSearchPage",
       "moe.ouom.neriplayer.network.weblogin.WebViewNetworkRoute",
       "android.content.Context",
+      "android.content.pm.PackageInfo",
       "android.content.res.AssetManager",
       "android.net.Uri",
       "android.os.Handler",
@@ -695,6 +698,7 @@
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
+      "android.content.pm.PackageInfo": "查询 WebView 提供程序会返回这个类型，缺少组件时跳过回退页面的生成",
       "android.os.Handler": "The PO token WebView is never attached to a window, so View.post would never run its destroy block; a main-looper Handler has to run it instead.",
       "okhttp3.OkHttpClient$Builder": "Page redirects are followed hop by hop so their cookies reach the next request, which needs a client with automatic redirects off.",
       "moe.ouom.neriplayer.network.http.NonReplayableRequestBodyKt": "改动账号内容的请求断线后不能自动重发，否则会加两次"
@@ -717,6 +721,7 @@
       "java.lang.Double",
       "java.lang.Exception",
       "java.lang.IllegalStateException",
+      "java.lang.Integer",
       "java.lang.Iterable",
       "java.lang.Long",
       "java.lang.Number",
@@ -845,6 +850,7 @@
     "bridges": {},
     "descriptor_only": [],
     "reasons": {
+      "java.lang.Integer": "Kotlin 2.5 给调试器记下协程尾调用的参数时装箱，正式包里会被 R8 删掉",
       "org.json.JSONException": "酷狗搜索的响应不是 JSON 时要报成网络错误，而不是当成没有结果"
     }
   },
@@ -1228,7 +1234,20 @@
       "moe.ouom.neriplayer.common.coroutines.RunCatchingNonCancellationKt",
       "okhttp3.OkHttpClient",
       "org.json.JSONArray",
-      "org.json.JSONObject"
+      "org.json.JSONObject",
+      "java.io.IOException",
+      "kotlinx.coroutines.Deferred",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchivePage",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.CollectionMeta",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage",
+      "moe.ouom.neriplayer.data.model.playlist.sync.*",
+      "moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSourceKt",
+      "moe.ouom.neriplayer.platform.bilibili.api.client.BiliPagedItems",
+      "moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem"
     ],
     "bridges": {},
     "descriptor_only": [],
@@ -1237,7 +1256,20 @@
       "moe.ouom.neriplayer.platform.bilibili.auth."
     ],
     "reasons": {
-      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值"
+      "moe.ouom.neriplayer.data.model.extension.ModSongInfo": "SongItem 的一个可空字段的类型，这里建歌曲时只用它的默认值",
+      "java.io.IOException": "B 站收藏夹同步拉取器按网络异常分类失败状态",
+      "kotlinx.coroutines.Deferred": "并行拉取用户自建与收藏的 B 站收藏夹候选列表",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem": "展开 B 站收藏夹中的合集（type=21）条目为可同步视频",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchivePage": "读取合集首页元数据（total）以校验合集展开结果是否完整，防止空页或截断误删",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.CollectionMeta": "读取合集宣称的 total 条目数用于完整性校验",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder": "解析用户收藏夹元数据并生成同步源候选列表",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId": "列表接口不列出失效视频，用编号查出它们还在不在收藏夹里",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem": "解析 B 站收藏夹条目并区分单视频与合集",
+      "moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage": "读取收藏夹首页元数据并计算首页签名",
+      "moe.ouom.neriplayer.data.model.playlist.sync.*": "多源歌单自动同步拉取器对外返回的同步快照、候选源与状态模型",
+      "moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSourceKt": "从已登录 B 站 Cookie 解析当前账号 mid 以加载收藏夹列表",
+      "moe.ouom.neriplayer.platform.bilibili.api.client.BiliPagedItems": "检测收藏夹与合集分页拉取是否存在缺页，缺页时返回 INCOMPLETE 防止误删",
+      "moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem": "复用 :model 中的 BiliVideoItem 规范映射为 SongItem，保证与收藏夹页手动添加身份一致"
     }
   },
   {
@@ -1616,6 +1648,15 @@
       "kotlin.TuplesKt",
       "kotlinx.coroutines.sync.Mutex",
       "kotlinx.coroutines.sync.MutexKt",
+      "java.lang.Comparable",
+      "java.util.Comparator",
+      "kotlin.comparisons.ComparisonsKt",
+      "kotlin.comparisons.ComparisonsKt__ComparisonsKt",
+      "kotlinx.coroutines.AwaitKt",
+      "kotlinx.coroutines.CoroutineScopeKt",
+      "kotlinx.coroutines.CoroutineStart",
+      "kotlinx.coroutines.Deferred",
+      "moe.ouom.neriplayer.data.model.playlist.sync.*",
       "moe.ouom.neriplayer.common.coroutines.RunCatchingNonCancellationKt",
       "java.util.HashSet"
     ],
@@ -1639,6 +1680,15 @@
       "kotlin.TuplesKt": "播客请求参数用 mapOf 的 to 写法",
       "kotlinx.coroutines.sync.Mutex": "订阅列表的刷新和订阅操作排队进行，晚回来的刷新不会盖掉刚订阅的",
       "kotlinx.coroutines.sync.MutexKt": "同上",
+      "java.lang.Comparable": "分批并行补拉网易云缺失歌曲详情后按批次索引排序汇总",
+      "java.util.Comparator": "同上，sortedBy 生成的比较器",
+      "kotlin.comparisons.ComparisonsKt": "同上，sortedBy 比较器辅助函数",
+      "kotlin.comparisons.ComparisonsKt__ComparisonsKt": "同上，compareValues 辅助实现",
+      "kotlinx.coroutines.AwaitKt": "awaitAll 等待各批次歌曲详情并行补拉完成",
+      "kotlinx.coroutines.CoroutineScopeKt": "coroutineScope 结构化管理分批补拉协程",
+      "kotlinx.coroutines.CoroutineStart": "async 启动批次协程的默认参数类型",
+      "kotlinx.coroutines.Deferred": "async 返回的批次详情异步句柄",
+      "moe.ouom.neriplayer.data.model.playlist.sync.*": "多源歌单自动同步拉取器对外返回的同步快照、候选源与状态模型",
       "moe.ouom.neriplayer.common.coroutines.RunCatchingNonCancellationKt": "两种找法或两个列表有一个取不到时用另一个，取消仍要传出去",
       "java.util.HashSet": "热门和推荐合在一起时按 id 去重"
     }

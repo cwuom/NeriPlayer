@@ -49,7 +49,7 @@ Bir Nightly ön sürümünde sorunla karşılaşırsanız, [her zaman bildirebil
 
 > master dalındaki CI varsayılan olarak bir `arm64-v8a` APK yükler.
 
-**iPhone ve iPad**: kararlı sürümler ve Nightly sürümleri iOS önizlemesini de içerir; dosyanın adında `iOS-preview` geçer ve `.ipa` ile biter. En yeni değişiklikler için son başarılı [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) derlemesinden `neri-ios-preview` dosyasını indirin. Önizleme henüz yeterince test edilmemiştir ve yüklemek için kendi Apple kimliğinizle imzalamanız gerekir. [Adımlar burada](../README_TR.md#iphone-ve-ipad-önizleme).
+**iPhone ve iPad**: kararlı sürümler ve Nightly sürümleri iOS önizlemesini de içerir; dosyanın adında `iOS-preview` geçer ve `.ipa` ile biter. En yeni değişiklikler için `neri-ios-preview` dosyasını [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) sayfasından indirin: Build IPA adımının çalıştığı en son çalıştırmayı açın ve sayfanın altındaki Artifacts bölümüne bakın. iOS uygulamasını değiştirmeyen commit'ler Build IPA adımını atlar, bu yüzden o çalıştırmalarda dosya bulunmaz. Önizleme henüz yeterince test edilmemiştir ve yüklemek için kendi Apple kimliğinizle imzalamanız gerekir. [Adımlar burada](../README_TR.md#iphone-ve-ipad-önizleme).
 
 ### d. Yerel derleme
 
@@ -126,7 +126,11 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 - **İçe aktarma ve toplu kapak görseli**: Paylaşım içe aktarma ve klasör tarama, ayrıca yerel şarkılar için tek dokunuşla toplu şarkı sözü ve kapak görseli eşleştirme ve gömme.
 - **Toplu şarkı bilgisi tamamlama**: Her çalma listesinin üstündeki giriş, Bilibili video başlıklarından şarkıyı tanıyıp şarkı adını, sanatçıyı, kapağı, sözleri ve çeviriyi tamamlar. İstenirse vokali dinleyerek uygun sözleri seçer ve kelime zamanı üretir. Sonuçlar kaydedilmeden önce tek tek denetlenebilir, özgün başlık ve kapak geri getirilebilir. Platform listelerindeki şarkılar için kaydedilen ad ve kapaklar yalnızca bu cihazda kalır, eşitlenmez. Eşleştirme sürerken şarkılar kaydedilebilir, denetlenecek ve diğerleri olarak ayrılır; aynı anda işlenen şarkı sayısı değiştirilebilir.
 - **Yerel sanatçılar ve çalma listeleri**: Sıralama, blok ekleme ve silme işlemleri için geri alma özelliğiyle görünen sanatçıya göre gruplandırılır.
+- **Birden çok şarkıyla işlem yapma**: Çalma listesi, albüm, podcast, çalma geçmişi, indirme yöneticisi veya müzik sunucusunda bir şarkıya uzun basıp şarkıları seçin. Altta bir çubuk açılır.
+  - **Sırada çal** ve **Kuyruğa ekle** hepsini tek seferde ekler. Sayfadaki sıra korunur, kuyrukta zaten bulunan şarkılar yeni yerine taşınır, çalan şarkı yerinde kalır.
+  - Üstteki simgeler şarkıları favorilere veya bir çalma listesine ekler ve indirir; değiştirilebilen listelerde silmek veya çıkarmak da mümkündür. Zaten favorilerde olan şarkılar atlanır ve bildirimden geri alınabilir. Yalnızca yerel dosyalar seçiliyse indirme görünmez.
 - Çalma listelerini albüme veya parça numarasına göre sıralarken ve yerel albümleri gruplandırırken `Netease`, `网易云-` ve `QQ-` gibi kaynak ön ekleri dikkate alınmaz. Özgün albüm bilgileri korunur.
+- NetEase'den indirilen şarkıların parça numarası, disk numarası ve albüm sanatçısı dosyaya yazılır; böylece yerel albüm özgün sırasını korur ve düetler aynı albümde kalır. Bu bilgileri içermeyen eski indirmeler, yerel kitaplık açıldığında şarkı kimliğiyle NetEase Cloud Music'te bir kez aranır. Sonuç yalnızca cihazda saklanır, dosyalar değiştirilmez. Çevrimdışı modda ve “Yalnızca cihazdaki müzik” açıkken arama yapılmaz.
 - **Şarkı ansiklopedisi**: Türler, dil, BPM, katkıda bulunanlar, yorum önizlemeleri, benzer şarkılar ve ilgili çalma listeleri.
 
 ### ⬇️ İndirmeler, önbellek ve depolama

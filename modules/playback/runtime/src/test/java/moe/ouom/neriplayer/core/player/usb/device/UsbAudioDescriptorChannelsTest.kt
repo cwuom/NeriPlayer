@@ -25,6 +25,11 @@ class UsbAudioDescriptorChannelsTest {
             isoEndpoint(0x02, ADAPTIVE_DATA)
 
         assertEquals(listOf(1), usbAudioOutputChannelCounts(raw))
+
+        // 采样率表为空的格式描述符只有 8 个字节
+        val shortest = deviceDescriptor() + streamingAlternate(alternate = 1, protocol = UAC1) + uac1General() +
+            bytes(8, 0x24, 0x02, 0x01, 2, 2, 16, 0) + isoEndpoint(0x02, ADAPTIVE_DATA)
+        assertEquals(listOf(2), usbAudioOutputChannelCounts(shortest))
     }
 
     @Test

@@ -310,6 +310,107 @@ class PlayerQueueEditOwnerTest {
         assertNull(editOwner.rearrange(queue(listOf(first), -1), listOf(first), listOf(first), null))
     }
 
+    @Test
+    fun `adding many songs next keeps their order and moves the ones already queued`() {
+        val fifth = song(5, "Fifth")
+        val fresh = first.copy(name = "First from another page")
+
+        val edit = editOwner.insertAll(
+            queue(listOf(first, second, third, fourth), 1), listOf(fifth, fourth, fresh), second, QueueInsertPlacement.NEXT
+        )
+
+        assertEquals(listOf(second, fifth, fourth, fresh, third), edit?.queue?.playlist)
+        assertEquals("the song before the playing one moved away", 0, edit?.queue?.currentIndex)
+        assertEquals(0, edit?.existingIndex)
+        assertEquals(1, edit?.insertedIndex)
+    }
+
+    @Test
+    fun `adding many songs to the end never moves the song that is playing`() {
+        val edit = editOwner.insertAll(
+            queue(listOf(first, second, third), 0), listOf(first, second, fourth), first, QueueInsertPlacement.END
+        )
+
+        assertEquals("third would be skipped if first went to the end", listOf(first, third, second, fourth), edit?.queue?.playlist)
+        assertEquals(0, edit?.queue?.currentIndex)
+        assertEquals(1, edit?.existingIndex)
+        assertEquals(2, edit?.insertedIndex)
+    }
+
+    @Test
+    fun `a song given twice is added once and only its first copy in the queue moves`() {
+        val edit = editOwner.insertAll(
+            queue(listOf(second, first, second, first, third), 3), listOf(second, second, fourth), first, QueueInsertPlacement.NEXT
+        )
+
+        assertEquals(listOf(first, second, first, second, fourth, third), edit?.queue?.playlist)
+        assertEquals("the second copy of the playing song is the one that plays", 2, edit?.queue?.currentIndex)
+    }
+
+    @Test
+    fun `many songs end up where adding them one by one puts them`() {
+        val original = queue(listOf(first, second, second, third, second), 0)
+        val chosen = listOf(third, second, fourth)
+        fun oneByOne(songs: List<SongItem>, placement: QueueInsertPlacement) =
+            songs.fold(original) { queue, song -> checkNotNull(editOwner.insert(queue, song, first, placement)).queue }.playlist
+        fun together(placement: QueueInsertPlacement) = editOwner.insertAll(original, chosen, first, placement)?.queue?.playlist
+
+        assertEquals(oneByOne(chosen, QueueInsertPlacement.END), together(QueueInsertPlacement.END))
+        assertEquals(oneByOne(chosen.asReversed(), QueueInsertPlacement.NEXT), together(QueueInsertPlacement.NEXT))
+    }
+
+    @Test
+    fun `adding many songs changes nothing when there is nothing to add`() {
+        val original = queue(listOf(first, second), 0)
+
+        assertNull(editOwner.insertAll(original, emptyList(), first, QueueInsertPlacement.END))
+        assertNull(editOwner.insertAll(original, listOf(first), first, QueueInsertPlacement.NEXT))
+        assertNull(editOwner.insertAll(PlayerQueueSnapshot.EMPTY, listOf(first), null, QueueInsertPlacement.END))
+    }
+
+    @Test
+    fun `adding many songs finds the playing song when the selected row is not it`() {
+        val original = queue(listOf(first, second, third), 0)
+
+        val moved = editOwner.insertAll(original, listOf(fourth), third, QueueInsertPlacement.NEXT)
+        assertEquals(listOf(first, second, third, fourth), moved?.queue?.playlist)
+        assertEquals(2, moved?.queue?.currentIndex)
+
+        val unknown = editOwner.insertAll(original, listOf(fourth), song(9, "Elsewhere"), QueueInsertPlacement.NEXT)
+        assertEquals(listOf(first, fourth, second, third), unknown?.queue?.playlist)
+        assertEquals(0, unknown?.queue?.currentIndex)
+
+        val idle = editOwner.insertAll(queue(listOf(first, second), -1), listOf(fourth), null, QueueInsertPlacement.NEXT)
+        assertEquals(listOf(fourth, first, second), idle?.queue?.playlist)
+        assertEquals(0, idle?.queue?.currentIndex)
+    }
+
+    @Test
+    fun `a limited queue takes the songs it already has and as many new ones as fit`() {
+        val full = queue(listOf(first, second, third), 0)
+        val offered = listOf(fourth, second.copy(name = "Second again"), song(5, "Fifth"), song(6, "Sixth"))
+
+        assertEquals(offered.take(2), editOwner.fitting(full, offered, limit = 4))
+        assertEquals(offered.subList(1, 2), editOwner.fitting(full, offered, limit = 2))
+        assertEquals(offered, editOwner.fitting(full, offered, limit = 10))
+        val twice = listOf(fourth, fourth, song(5, "Fifth"))
+        assertEquals("a repeated song takes one place", twice, editOwner.fitting(full, twice, limit = 5))
+
+        val copies = queue(listOf(first, second, second), 0)
+        val wanted = listOf(second, third, fourth)
+        val fitting = editOwner.fitting(copies, wanted, limit = 4)
+        assertEquals(listOf(second, third), fitting)
+        assertEquals("the queue is full, not over it", 4, editOwner.insertAll(copies, fitting, first, QueueInsertPlacement.END)?.queue?.playlist?.size)
+    }
+
+    @Test
+    fun `starting a queue with chosen songs keeps the first copy of each`() {
+        val again = first.copy(name = "First from another page")
+
+        assertEquals(listOf(second, first, third), editOwner.withoutRepeats(listOf(second, first, second, again, third)))
+        assertEquals(emptyList<SongItem>(), editOwner.withoutRepeats(emptyList()))
+    }
+
     private fun queue(songs: List<SongItem>, index: Int): PlayerQueueSnapshot =
         PlayerQueueSnapshot.from(songs, index)
 

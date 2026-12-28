@@ -31,7 +31,6 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.outlined.Download
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -74,8 +73,8 @@ import moe.ouom.neriplayer.data.local.media.displayCoverUrl
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.playlist.rememberLazyFavoriteSongLookup
@@ -91,6 +90,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomeSongSource
 import moe.ouom.neriplayer.ui.i18n.describeFailure
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.search.playlistSearchValues
 
@@ -121,6 +121,7 @@ fun NeteaseHomeSongListScreen(
     var selectedIds by remember { mutableStateOf<Set<Long>>(emptySet()) }
     val loadFailedTemplate = stringResource(CoreCommonR.string.home_section_load_failed)
     val daily = rememberNeteaseDailyRecommendListState(source, offlineMode)
+    MiniPlayerRevealOnPageChange { daily?.selectedDate }
 
     LaunchedEffect(source, refreshToken, offlineMode, daily?.selectedDate) {
         // 离线时不得发起远程请求：歌曲页可以被进程恢复重新挂载，
@@ -183,7 +184,6 @@ fun NeteaseHomeSongListScreen(
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsStateWithLifecycle()
     val favoriteSongLookup by rememberLazyFavoriteSongLookup(allPlaylists, context)
-    var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
 
     fun toggleSelect(id: Long) {
@@ -283,7 +283,9 @@ fun NeteaseHomeSongListScreen(
         snackbarHostState = snackbarHostState,
         onBack = ::back,
         selectionCount = selectedIds.size.takeIf { selectionMode },
+        selectedSongs = { songs.filter { it.id in selectedIds } },
         onExitSelection = ::exitSelection,
+        selectionTools = SelectionTools(),
         onLocatePlaying = null,
         normalActions = {
             HapticIconButton(enabled = canRefresh, onClick = { refreshToken += 1 }) {
@@ -294,22 +296,12 @@ fun NeteaseHomeSongListScreen(
             }
         },
         selectionActions = {
-            HapticIconButton(
-                enabled = selectedIds.isNotEmpty(),
-                onClick = {
-                    startMissingSongDownloads(context, songs.filter { it.id in selectedIds })
-                    exitSelection()
-                }
-            ) {
-                Icon(Icons.Outlined.Download, stringResource(CoreCommonR.string.cd_download_selected))
-            }
             val allVisibleSelected = visibleIds.isNotEmpty() && selectedIds.containsAll(visibleIds)
             PlaylistSelectionActions(
                 allSelected = allVisibleSelected,
                 onToggleSelectAll = {
                     selectedIds = if (allVisibleSelected) selectedIds - visibleIds else selectedIds + visibleIds
                 },
-                canExport = selectedIds.isNotEmpty(), onExport = { showExportSheet = true },
                 selectedSongs = { songs.filter { it.id in selectedIds } }
             )
         },
@@ -395,16 +387,14 @@ fun NeteaseHomeSongListScreen(
         }
     )
 
-    NeteaseHomeSongExportSheets(
-        showSelected = showExportSheet,
-        showAll = showExportAllSheet,
-        songs = songs,
-        selectedIds = selectedIds,
-        playlists = allPlaylists,
-        repo = repo,
-        snackbarHostState = snackbarHostState,
-        scope = scope,
-        onDismissSelected = { showExportSheet = false },
-        onDismissAll = { showExportAllSheet = false }
-    )
+    if (showExportAllSheet) {
+        NeteaseHomeSongExportSheet(
+            songs = songs,
+            playlists = allPlaylists,
+            repo = repo,
+            snackbarHostState = snackbarHostState,
+            scope = scope,
+            onDismiss = { showExportAllSheet = false }
+        )
+    }
 }

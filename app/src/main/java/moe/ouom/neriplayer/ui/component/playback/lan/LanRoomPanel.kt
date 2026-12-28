@@ -12,7 +12,6 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Add
@@ -55,6 +54,7 @@ import moe.ouom.neriplayer.common.R as CoreR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.lan.*
 import moe.ouom.neriplayer.lanltw.session.LanSessionManager
+import moe.ouom.neriplayer.ui.component.focus.SelectableText
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.playback.ListenTogetherPanel
 import moe.ouom.neriplayer.ui.component.playback.ListenTogetherPageTransition
@@ -123,7 +123,14 @@ private fun JoinControls(manager: LanSessionManager) {
         }
     }
     LanPanelCard {
-        Text(stringResource(CoreR.string.lan_nearby), style = MaterialTheme.typography.titleMedium)
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(CoreR.string.lan_nearby), style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.weight(1f))
+            IconButton(onClick = { refreshNearby(manager) }, modifier = Modifier.size(32.dp)) {
+                Icon(Icons.Outlined.Refresh, contentDescription = stringResource(CoreR.string.action_refresh),
+                    modifier = Modifier.size(20.dp))
+            }
+        }
         if (nearby.isEmpty()) Text(stringResource(CoreR.string.lan_empty),
             style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         nearby.forEach { room ->
@@ -151,6 +158,14 @@ private fun JoinControls(manager: LanSessionManager) {
         }
     }
 }
+
+private fun refreshNearby(manager: LanSessionManager) {
+    manager.discovery.stop()
+    // 停下之后旧扫描不会再报错，上次失败的提示可以放心清掉；仍然失败会重新报出
+    if (manager.state.value.error == "DISCOVERY") manager.clearError()
+    manager.discovery.discover { manager.reportError("DISCOVERY") }
+}
+
 @Composable
 private fun RoomControls(manager: LanSessionManager, state: LanSessionState, onDeviceVolume: () -> Unit) {
     val room = state.room
@@ -265,7 +280,7 @@ private fun RoomControls(manager: LanSessionManager, state: LanSessionState, onD
             color = MaterialTheme.colorScheme.onSurfaceVariant)
         if (state.address.isNotBlank() && state.port > 0) {
             Text(stringResource(CoreR.string.lan_address), style = MaterialTheme.typography.labelMedium)
-            SelectionContainer { Text("${state.address}:${state.port}", style = MaterialTheme.typography.bodyMedium) }
+            SelectableText { Text("${state.address}:${state.port}", style = MaterialTheme.typography.bodyMedium) }
         }
         if (state.totalBytes > 0) Text(stringResource(CoreR.string.lan_transfer_progress,
             state.receivedBytes / 1024, state.totalBytes / 1024), style = MaterialTheme.typography.bodySmall)

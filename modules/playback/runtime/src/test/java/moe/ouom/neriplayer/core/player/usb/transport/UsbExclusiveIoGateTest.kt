@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.core.player.usb.transport
 
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -26,18 +28,19 @@ class UsbExclusiveIoGateTest {
         val releaseWriter = CountDownLatch(1)
         gate.open()
 
-        val writer = thread(start = true) {
+        val writer = FutureTask {
             assertTrue(gate.tryEnterWrite())
             writerEntered.countDown()
             releaseWriter.await(1, TimeUnit.SECONDS)
             gate.exitWrite()
         }
+        thread { writer.run() }
 
         assertTrue(writerEntered.await(1, TimeUnit.SECONDS))
         gate.close()
         assertFalse(gate.awaitDrained(timeoutMs = 20L))
         releaseWriter.countDown()
-        writer.join(1_000L)
+        writer.get(1, TimeUnit.SECONDS)
         assertTrue(gate.awaitDrained(timeoutMs = 100L))
     }
 
@@ -51,5 +54,15 @@ class UsbExclusiveIoGateTest {
 
         assertFalse(gate.isOpen())
         assertTrue(gate.awaitDrained(timeoutMs = 10L))
+    }
+
+    @Test
+    fun `leaving without having entered is an error`() {
+        val gate = UsbExclusiveIoGate()
+        gate.open()
+        assertTrue(gate.tryEnterWrite())
+        gate.exitWrite()
+
+        assertThrows(IllegalStateException::class.java) { gate.exitWrite() }
     }
 }
