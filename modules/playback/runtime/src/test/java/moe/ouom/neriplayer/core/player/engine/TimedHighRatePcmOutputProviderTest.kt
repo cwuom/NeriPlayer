@@ -3,11 +3,13 @@
 package moe.ouom.neriplayer.core.player.engine
 
 import android.media.AudioFormat
+import android.media.AudioTrack
 import androidx.media3.common.C
 import androidx.media3.exoplayer.audio.AudioOutput
 import androidx.media3.exoplayer.audio.AudioOutputProvider
 import androidx.media3.exoplayer.audio.AudioOutputProvider.InitializationException
 import androidx.media3.exoplayer.audio.AudioOutputProvider.OutputConfig
+import androidx.media3.exoplayer.audio.AudioTrackAudioOutput
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertThrows
@@ -16,6 +18,7 @@ import org.junit.runner.RunWith
 import org.mockito.ArgumentMatchers.any
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -70,6 +73,27 @@ class TimedHighRatePcmOutputProviderTest {
         }
 
         assertEquals(listOf(384_000, 40_000_000), tried)
+    }
+
+    @Test
+    fun `listeners let go of a track before it is released`() {
+        val track = mock(AudioTrack::class.java)
+        val output = mock(AudioTrackAudioOutput::class.java)
+        `when`(output.audioTrack).thenReturn(track)
+        val events = mutableListOf<String>()
+        doAnswer { events += "play" }.`when`(output).play()
+        doAnswer { events += "release" }.`when`(output).release()
+        val system = mock(AudioOutputProvider::class.java)
+        `when`(system.getAudioOutput(any())).thenReturn(output)
+        val routed = TimedHighRatePcmOutputProvider(system) { reported, playing ->
+            assertSame(track, reported)
+            events += if (playing) "attach" else "detach"
+        }.getAudioOutput(config(48_000, C.ENCODING_PCM_FLOAT, 384_000))
+
+        routed.play()
+        routed.release()
+
+        assertEquals(listOf("play", "attach", "detach", "release"), events)
     }
 
     private fun provider(largestPossible: Int): TimedHighRatePcmOutputProvider {
