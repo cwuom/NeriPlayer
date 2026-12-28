@@ -1104,10 +1104,13 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setCollectionSaved(ref: CollectionRef, saved: Boolean) = guarded { collections.setSaved(ref, saved) }
 
-    /** 在平台账号里也收藏或取消收藏。网易云只管歌单，开关没开、没登录时什么都不做；模组平台没成时由模组那边提示 */
+    /** 在平台账号里也收藏或取消收藏，返回网易云账号里的歌单有没有变。网易云只管歌单，开关没开、没登录时什么都不做；模组平台没成时由模组那边提示 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun subscribe(ref: CollectionRef, saved: Boolean) = guarded {
-        if (ref.platform == Platform.MOD) return@guarded mods.deeds.tellSaved(ref, saved)
+    suspend fun subscribe(ref: CollectionRef, saved: Boolean): Boolean = guarded {
+        if (ref.platform == Platform.MOD) {
+            mods.deeds.tellSaved(ref, saved)
+            return@guarded false
+        }
         withContext(Dispatchers.Default) { playlistSubscriptions.set(ref, saved) }
     }
 

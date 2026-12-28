@@ -8,6 +8,7 @@ import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
 import moe.ouom.neriplayer.data.model.sync.SyncPlaybackCounterShard
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistUsageDeletion
 import moe.ouom.neriplayer.data.model.sync.SyncPlaylistUsageStat
+import moe.ouom.neriplayer.data.model.sync.SyncSong
 import moe.ouom.neriplayer.data.model.sync.normalizedSyncCausalTokens
 import moe.ouom.neriplayer.data.sync.merge.stats.SyncPlaybackCounterArithmetic.add
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
@@ -36,6 +37,9 @@ internal class SavedCollection(val ref: CollectionRef, val savedAt: Long)
 /** 收藏的平台歌单、专辑和歌手，以及最近打开过什么 */
 internal class CollectionStore(private val context: LibraryContext) {
     private val database get() = context.database
+
+    /** 取消收藏时拿掉的歌，在退出应用之前又收藏回来就还给它。撤销靠的也是这个 */
+    private val dropped = mutableMapOf<Pair<String, Long>, List<SyncSong>>()
 
     /** 收藏里也可能有 iOS 不认得的类型，这些不列出来但仍参与同步 */
     suspend fun saved(): List<CollectionRef> = kept().map { it.ref }
@@ -79,19 +83,22 @@ internal class CollectionStore(private val context: LibraryContext) {
         return database.use { row(place) }?.songs.orEmpty().map(SongMapping::toSong)
     }
 
-    /** [songs] 为空时原来记着的那些不动 */
+    /** [songs] 为空时原来记着的那些不动，刚取消的也找得回来 */
     suspend fun setSaved(ref: CollectionRef, saved: Boolean, songs: List<Song>? = null) {
         val place = ref.place() ?: return
         context.edit {
             val old = row(place)
             if (!saved && (old == null || old.isDeleted)) return@edit
             val time = context.now()
+            val spot = place.source to place.id
+            val before = if (saved) dropped.remove(spot) else null
+            if (!saved && old != null && old.songs.isNotEmpty()) dropped[spot] = old.songs
             put(
                 if (saved) (old ?: SyncFavoritePlaylist(id = place.id, source = place.source, addedTime = time)).copy(
                     name = ref.title, coverUrl = ref.coverUrl?.takeIf { it.startsWith("http") } ?: old?.coverUrl,
                     trackCount = ref.trackCount.takeIf { it > 0 } ?: old?.trackCount ?: 0, browseId = place.browseId ?: old?.browseId,
                     playlistId = place.playlist ?: old?.playlistId, subtitle = ref.subtitle.ifBlank { old?.subtitle }, sortOrder = time, modifiedAt = time, isDeleted = false,
-                    songs = songs?.mapNotNull(SongMapping::toSync) ?: old?.songs.orEmpty()
+                    songs = songs?.mapNotNull(SongMapping::toSync) ?: old?.songs.orEmpty().ifEmpty { before.orEmpty() }
                 )
                 // 删掉的也要留一条记录，同步时别的设备才知道是删了
                 else old!!.copy(songs = emptyList(), trackCount = 0, modifiedAt = time, isDeleted = true)

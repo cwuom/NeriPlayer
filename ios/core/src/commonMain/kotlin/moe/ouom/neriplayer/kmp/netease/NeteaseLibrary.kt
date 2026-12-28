@@ -83,17 +83,18 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
     /**
      * 在 [session] 那个账号里收藏或取消收藏一张歌单。[checkToken] 只有收藏时要，取不到就不带。
      *
-     * 都准备好以后再问一次 [isWanted]，不要了就不发
+     * 都准备好以后再问一次 [isWanted]，不要了就不发，返回 false
      */
-    suspend fun setSubscribed(playlistId: Long, subscribed: Boolean, session: Any, checkToken: String?, isWanted: suspend () -> Boolean) {
+    suspend fun setSubscribed(playlistId: Long, subscribed: Boolean, session: Any, checkToken: String?, isWanted: suspend () -> Boolean): Boolean {
         val token = checkToken?.takeIf { subscribed && it.isNotBlank() }
         val answer = transport.asWebPlayer(neteasePlaylistSubscriptionPath(subscribed), session, token) { csrf ->
             if (isWanted()) buildNeteasePlaylistSubscriptionParams(playlistId, csrf, token) else null
-        } ?: return
+        } ?: return false
         if (answer.int("code") == null) throw NeriException(ErrorKind.BAD_RESPONSE, "netease subscribe: no code")
         // 本来就收藏着，也算收藏好了
-        if (subscribed && answer.int("code") == NETEASE_PLAYLIST_ALREADY_SUBSCRIBED_CODE) return
+        if (subscribed && answer.int("code") == NETEASE_PLAYLIST_ALREADY_SUBSCRIBED_CODE) return true
         answer.requireNeteaseOk("subscribe")
+        return true
     }
 
     /** [pinned] 之后换过账号时直接失败，免得把两个人上传的拼在一起 */

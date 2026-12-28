@@ -352,8 +352,8 @@ final class AppModel {
             try await self.core.setCollectionSaved(ref: ref, saved: wanted)
             self.show(wanted ? "已收藏，在媒体库的“收藏”里" : "已取消收藏", symbol: wanted ? "star.fill" : "star.slash")
             do {
-                try await self.core.subscribe(ref: ref, saved: wanted)
-                if ref.platform == .netease, ref.kind == .playlist { self.neteaseSubscriptions += 1 }
+                // 没开同步时账号里什么都没变，不用重新去取
+                if try await self.core.subscribe(ref: ref, saved: wanted).boolValue { self.neteaseSubscriptions += 1 }
             } catch {
                 guard !error.isCancellation else { return }
                 self.show("本地收藏已更新，未能确认网易云歌单同步结果。", symbol: "exclamationmark.triangle")

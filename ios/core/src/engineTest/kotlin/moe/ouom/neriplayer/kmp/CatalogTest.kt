@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.HttpRequest
 import moe.ouom.neriplayer.kmp.net.HttpResponse
 import moe.ouom.neriplayer.kmp.net.HttpTransport
@@ -79,5 +80,22 @@ class CatalogTest {
         assertEquals(pages.toSet(), store.saved().toSet())
         pages.forEach { store.setSaved(it, false) }
         assertEquals(emptyList(), store.saved())
+    }
+
+    /** 模组收藏的和安卓同步来的歌单带着歌。取消以后再撤销，歌也要回来 */
+    @Test
+    fun savingAPageAgainBringsItsSongsBack() = runTest {
+        val store = CollectionStore(context)
+        val list = CollectionRef(Platform.NETEASE, CollectionKind.PLAYLIST, "12", "歌单", trackCount = 1)
+        val songs = listOf(Song(platform = Platform.NETEASE, id = "7", title = "歌", artist = "歌手", album = "", durationMs = 1_000))
+        store.setSaved(list, true, songs)
+        store.setSaved(list, false)
+        assertEquals(emptyList(), store.songs(list), "取消收藏的记录里不留歌")
+        store.setSaved(list, true)
+        assertEquals(songs.map { it.key }, store.songs(list).map { it.key })
+        store.setSaved(list, true, emptyList())
+        store.setSaved(list, false)
+        store.setSaved(list, true)
+        assertEquals(emptyList(), store.songs(list), "收藏时就没有歌的不能冒出以前的")
     }
 }

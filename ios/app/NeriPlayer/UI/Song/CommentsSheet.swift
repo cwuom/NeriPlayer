@@ -26,9 +26,13 @@ struct CommentsSheet: View {
             .navigationTitle(feed.total > 0 ? "评论 \(compactCount(feed.total))" : "评论")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
-            .navigationDestination(for: CommentThread.self) { CommentThreadPage(song: song, root: $0.root) }
+            .navigationDestination(for: CommentThread.self) { thread in
+                // 在回复页里登录以后，外面那张列表重新读过，自己点没点过赞以新的为准
+                CommentThreadPage(song: song, root: feed.comments.first { $0.id == thread.root.id } ?? thread.root)
+            }
         }
         .environment(likes)
+        .onChange(of: app.commenter(on: song)) { likes.marks = [:] }
         // 登录以后看得到的多一些，也才有自己点过的赞
         .task(id: Query(sort: sort, reader: app.commenter(on: song))) {
             let core = app.core, song = song, sort = sort
@@ -77,6 +81,8 @@ private struct CommentThreadPage: View {
 @Observable
 private final class CommentLikes {
     var marks: [String: Bool] = [:]
+    /// 正在告诉平台的那几条。列表和回复页里是同一条，不能两边各发一次
+    var sending: Set<String> = []
 }
 
 /// 一页接一页往下读
@@ -331,7 +337,6 @@ private struct CommentRow: View {
 
     @Environment(AppModel.self) private var app
     @Environment(CommentLikes.self) private var marks
-    @State private var isLiking = false
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
@@ -378,9 +383,9 @@ private struct CommentRow: View {
                 let wanted = !isLiked
                 // 先变样子，接口失败再退回去
                 marks.marks[comment.id] = wanted
-                isLiking = true
+                marks.sending.insert(comment.id)
                 Task {
-                    defer { isLiking = false }
+                    defer { marks.sending.remove(comment.id) }
                     do { try await app.core.comments.setLiked(song: song, commentId: comment.id, liked: wanted) } catch {
                         marks.marks[comment.id] = !wanted
                         app.report(error)
@@ -391,7 +396,7 @@ private struct CommentRow: View {
                     .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect)
             }
             .foregroundStyle(isLiked ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-            .disabled(!canLike || isLiking)
+            .disabled(!canLike || marks.sending.contains(comment.id))
             .accessibilityLabel("点赞")
             .accessibilityAddTraits(isLiked ? .isSelected : [])
             .accessibilityValue(Text(verbatim: "\(likes)"))

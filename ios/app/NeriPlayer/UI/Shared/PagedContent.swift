@@ -170,12 +170,12 @@ struct PagedContent: View {
     private func loadMore() {
         guard case .ready(var value) = results, let next = value.startNext() else { return }
         results = .ready(value)
-        let asked = id
+        let list = value.list
         Task {
             let answer: Result<SearchPage, any Error>
             do { answer = .success(try await load(next.page, next.cursor)) } catch { answer = .failure(error) }
-            // 等的时候可能已经换了排法
-            guard asked == loaded, asked == id, case .ready(var value) = results else { return }
+            // 等的时候可能已经换了排法，或者换走又换回来重新取过
+            guard case .ready(var value) = results, value.list == list else { return }
             switch answer {
             case .success(let page): value.append(page)
             case .failure(let error): value.fail(error.kind)
