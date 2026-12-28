@@ -305,7 +305,8 @@ nonisolated struct ModLine: Layout {
         let widest = fillsCross ? across ?? sizes.map(cross).max() ?? 0 : sizes.map(cross).max() ?? 0
         if align == .stretch {
             for index in subviews.indices {
-                proposals[index] = proposal(isRow || shares[index] != nil ? main(sizes[index]) : nil, widest)
+                // 一行里只改高矮，宽还是照原来给的算。给量好的宽，写了百分之几的会再乘一遍
+                proposals[index] = proposal(shares[index] != nil ? main(sizes[index]) : isRow ? proposals[index].width : nil, widest)
                 let size = subviews[index].sizeThatFits(proposals[index])
                 sizes[index] = isRow ? CGSize(width: sizes[index].width, height: size.height) : CGSize(width: size.width, height: shares[index] == nil ? size.height : sizes[index].height)
             }
