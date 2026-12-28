@@ -380,7 +380,7 @@ def registers(change):
         found += [Finding("relaxed-setting", GOD_OBJECTS, problem) for problem in raised(before, {key: after[key] for key in after if key in before}, "god-objects")]
         found += [Finding("relaxed-setting", GOD_OBJECTS, f"{key} is no longer limited") for key in sorted(set(before) - set(after))
                   if before[key]["path"] in change.tree(change.head)]
-    if FUNCTION_LENGTH in changed:
+    if FUNCTION_LENGTH in changed and change.read(change.base, FUNCTION_LENGTH) is not None:
         found += [Finding("relaxed-setting", FUNCTION_LENGTH, problem) for problem in
                   exempted(*(json.loads(change.read(commit, FUNCTION_LENGTH) or "{}") for commit in (change.base, change.head)))]
     if any(path.startswith(QUALITY + "domain-dependencies/") for path in changed):

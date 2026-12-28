@@ -279,6 +279,12 @@ class ProjectGuardTest(unittest.TestCase):
             with self.subTest(name):
                 self.assertEqual([], [finding for finding in self.repo.judge(name) if finding.decide])
 
+    def test_the_first_version_of_a_register_relaxes_nothing(self):
+        registers = {path: text for path, text in BASE.items() if path in (FUNCTION_LENGTH, GOD_OBJECTS)}
+        repo = Repo({"add": registers}, {path: text for path, text in BASE.items() if path not in registers})
+        self.addCleanup(repo.directory.cleanup)
+        self.assertEqual([], repo.judge("add"))
+
     def test_the_scope_of_mutation_testing_is_read_in_every_spelling(self):
         for text, expected in {
             'targetClasses.set(listOf("a.*", "b.*"))\nother.set("c.*")\n': ["a.*", "b.*"],
