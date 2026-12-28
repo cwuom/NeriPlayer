@@ -103,17 +103,17 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         let run: () -> Void
     }
 
-    /// 列出来的歌分大小两种范围，搜索时也能换
-    struct Scope {
+    /// 列哪些歌、怎么排，两样里选一样。一直在歌曲上面，搜索时也能换
+    struct Choice {
         let title: LocalizedStringKey
-        let narrow: LocalizedStringKey
-        let wide: LocalizedStringKey
-        let isWide: Binding<Bool>
+        let first: LocalizedStringKey
+        let second: LocalizedStringKey
+        let isSecond: Binding<Bool>
     }
 
     let header: Header
     let content: Loadable<[Song]>
-    var scope: Scope?
+    var choice: Choice?
     /// 从本地歌单里播放时记下是哪一张，用来统计歌单的播放次数
     var playlist: Int64 = 0
     /// 平台上的歌单和专辑，播放时记下来，队列里能回到这一页
@@ -216,8 +216,8 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     private var list: some View {
         let words = words
         let shown = words.isEmpty ? listing.lines : listing.lines.filter { isShown($0.song, words) }
-        // 一首都没找到时，下一层的文件夹、专辑这些还留着，页面不会整个空掉
-        let hidesExtra = isSelecting || isFiltering && !shown.isEmpty
+        // 搜到歌时先列歌，下载进度、专辑这些排到后面；一首都没找到时留在原处，页面不会整个空掉
+        let extraIsLast = extraFollowsSongs || !words.isEmpty && !shown.isEmpty
         let isMissing = isFiltering && shown.isEmpty && !words.isEmpty && more == nil && hasNothingElseToSay
         return List(selection: $selection) {
             VStack(spacing: 18) {
@@ -231,10 +231,10 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 .selectionDisabled()
                 .moveDisabled(true)
                 .deleteDisabled(true)
-            if !isSelecting, let scope {
-                Picker(scope.title, selection: scope.isWide) {
-                    Text(scope.narrow).tag(false)
-                    Text(scope.wide).tag(true)
+            if !isSelecting, let choice {
+                Picker(choice.title, selection: choice.isSecond) {
+                    Text(choice.first).tag(false)
+                    Text(choice.second).tag(true)
                 }
                 .pickerStyle(.segmented)
                 .listRowSeparator(.hidden)
@@ -243,7 +243,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             }
             // 排在最前面，不然会被键盘挡住
             if isMissing { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden).listRowBackground(Color.clear) }
-            if !hidesExtra, !extraFollowsSongs { extra.listRowBackground(Color.clear) }
+            if !isSelecting, !extraIsLast { extra.listRowBackground(Color.clear) }
             if !isSelecting, let songsTitle, !isMissing || songsTitle.all != nil { titleRow(songsTitle).listRowBackground(Color.clear) }
             switch content {
             case .loading:
@@ -256,7 +256,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 rows(shown, words)
                 if let more { footer(more).listRowBackground(Color.clear) }
             }
-            if !hidesExtra, extraFollowsSongs { extra.listRowBackground(Color.clear) }
+            if !isSelecting, extraIsLast { extra.listRowBackground(Color.clear) }
         }
         .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
         .listStyle(.plain)

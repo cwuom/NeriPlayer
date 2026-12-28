@@ -283,7 +283,7 @@ struct LibraryFolderPageView: View {
         TrackListPage(
             header: .init(title: name, subtitle: path.contains("/") ? path : "", covers: distinctCovers(folder?.allSongs ?? []), symbol: "folder.fill"),
             content: page.map { _ in songs },
-            scope: folder?.folders.isEmpty == false ? .init(title: "歌曲", narrow: "按文件夹", wide: "全部歌曲", isWide: $showsAll.animation(Motion.gentle)) : nil,
+            choice: folder?.folders.isEmpty == false ? .init(title: "歌曲", first: "按文件夹", second: "全部歌曲", isSecond: $showsAll.animation(Motion.gentle)) : nil,
             emptyText: folders.isEmpty ? "这个文件夹里已经没有本地歌曲了" : nil,
             retry: { Task { await load() } }
         ) {
@@ -334,22 +334,12 @@ struct HistoryPage: View {
     var body: some View {
         TrackListPage(
             header: .init(title: String(localized: "最近播放"), covers: distinctCovers(songs.value ?? []), symbol: "clock"),
-            content: songs, emptyText: "听满十秒的歌会记在这里",
+            content: songs, choice: .init(title: "排序", first: "最近播放", second: "播放最多", isSecond: $byCount), emptyText: "听满十秒的歌会记在这里",
             emptyAction: .init(title: "去找歌", symbol: "magnifyingglass") { router.findSongs() }, details: byCount ? counts : [:], retry: { Task { await load() } },
             editing: .init(removeTitle: "移除记录", remove: { removed in app.perform { try await app.core.removeFromHistory(keys: removed.map(\.key)) } })
         ) {
             Button("清空播放记录", systemImage: "trash", role: .destructive) { confirmsClear = true }
-        } extra: {
-            Picker("排序", selection: $byCount) {
-                Text("最近播放").tag(false)
-                Text("播放最多").tag(true)
-            }
-            .pickerStyle(.segmented)
-            .listRowSeparator(.hidden)
-            .selectionDisabled()
-            .moveDisabled(true)
-            .deleteDisabled(true)
-        }
+        } extra: { EmptyView() }
         .alert("清空播放记录？", isPresented: $confirmsClear) {
             Button("清空", role: .destructive) { app.perform { try await app.core.clearHistory() } }
             Button("取消", role: .cancel) {}

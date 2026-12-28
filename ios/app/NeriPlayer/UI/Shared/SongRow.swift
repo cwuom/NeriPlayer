@@ -73,7 +73,8 @@ struct SongRow: View {
 
     private func titles(_ isCurrent: Bool) -> some View {
         let length = isEpisode || showsDuration && isRoomy, time = length && song.durationMs > 0 ? clock(song.durationMs) : ""
-        let line = song.blockedReason ?? [time, detail ?? song.artistLine].filter { !$0.isEmpty }.joined(separator: " · ")
+        // 放不了的歌也照样写时长，和行尾有时长时一样
+        let line = [time, song.blockedReason ?? detail ?? song.artistLine].filter { !$0.isEmpty }.joined(separator: " · ")
         let isDownloaded = app.downloads.isDownloaded(song)
         return VStack(alignment: .leading, spacing: 3) {
             Text(song.title)
@@ -94,7 +95,7 @@ struct SongRow: View {
                     Text(line)
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
-                        .lineLimit(1)
+                        .lineLimit(song.blockedReason != nil && typeSize.isAccessibilitySize ? 2 : 1)
                 }
             }
             if let note { Text(note).font(.caption).foregroundStyle(.tint).lineLimit(1) }
