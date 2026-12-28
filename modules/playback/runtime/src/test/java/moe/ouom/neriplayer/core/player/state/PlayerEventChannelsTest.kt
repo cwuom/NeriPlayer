@@ -43,6 +43,16 @@ class PlayerEventChannelsTest {
     }
 
     @Test
+    fun `a shuffle choice is noted before the switch and a synced one still switches`() {
+        val observed = mutableListOf<Boolean?>()
+        channels.shuffleControl(true, PlaybackCommandSource.REMOTE_SYNC) { observed += channels.shuffleChoice?.enabled }
+        channels.shuffleControl(true, PlaybackCommandSource.LOCAL) { observed += channels.shuffleChoice?.enabled }
+        channels.shuffleControl(false, PlaybackCommandSource.REMOTE_SYNC) { observed += channels.shuffleChoice?.enabled }
+        channels.shuffleControl(false, PlaybackCommandSource.LOCAL) { observed += channels.shuffleChoice?.enabled }
+        assertEquals(listOf(null, true, true, false), observed)
+    }
+
+    @Test
     fun `playback commands buffer 32 behind a busy collector and drop the rest`() = runTest(UnconfinedTestDispatcher()) {
         val command = PlaybackCommand(type = "PLAY", source = PlaybackCommandSource.LOCAL)
         backgroundScope.launch { channels.playbackCommands.collect { awaitCancellation() } }
