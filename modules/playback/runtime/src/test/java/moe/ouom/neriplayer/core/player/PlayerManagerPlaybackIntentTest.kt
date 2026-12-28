@@ -123,7 +123,7 @@ class PlayerManagerPlaybackIntentTest {
         manager.playbackAttempt.beginMediaLoad(42_000L)
         manager.statePersistenceCoordinator.close()
         try {
-            fake.installInto(manager) { PlayerManagerUsbPlaybackRoutePort.stopAfterNativeFailure("native_transport_failed") }
+            fake.installInto(manager) { PlayerManagerUsbPlaybackRoutePort.stopAfterNativeFailure("player_pcm_write_stalled") }
 
             assertEquals(42_000L, manager.playbackPositionFlow.value)
             assertEquals(42_000L, manager.usbExclusiveInterruptedPlaybackIntent?.positionMs)
@@ -135,6 +135,7 @@ class PlayerManagerPlaybackIntentTest {
             manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
             manager.statePersistenceCoordinator.reopen()
         }
+        assertNull("the next test must be able to open the output", UsbExclusiveSessionController.playerPcmOpenGateReason())
     }
 
     @Test
