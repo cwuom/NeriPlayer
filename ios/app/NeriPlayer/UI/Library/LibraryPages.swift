@@ -282,20 +282,13 @@ struct LibraryFolderPageView: View {
         let folders = showsAll ? [] : (folder?.folders ?? []).sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         TrackListPage(
             header: .init(title: name, subtitle: path.contains("/") ? path : "", covers: distinctCovers(folder?.allSongs ?? []), symbol: "folder.fill"),
-            content: page.map { _ in songs }, emptyText: folders.isEmpty ? "这个文件夹里已经没有本地歌曲了" : nil,
+            content: page.map { _ in songs },
+            scope: folder?.folders.isEmpty == false ? .init(title: "歌曲", narrow: "按文件夹", wide: "全部歌曲", isWide: $showsAll.animation(Motion.gentle)) : nil,
+            emptyText: folders.isEmpty ? "这个文件夹里已经没有本地歌曲了" : nil,
             retry: { Task { await load() } }
         ) {
             LocalRemovalButton(songs: folder?.allSongs ?? [])
         } extra: {
-            if let folder, !folder.folders.isEmpty {
-                Picker("歌曲", selection: $showsAll.animation(Motion.gentle)) {
-                    Text("按文件夹").tag(false)
-                    Text("全部歌曲").tag(true)
-                }
-                .pickerStyle(.segmented)
-                .listRowSeparator(.hidden)
-                .selectionDisabled()
-            }
             ForEach(folders, id: \.path) { item in
                 FolderRow(folder: item).listRowInsets(.init(top: 7, leading: 0, bottom: 7, trailing: 0)).selectionDisabled()
             }

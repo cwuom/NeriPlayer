@@ -103,8 +103,17 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         let run: () -> Void
     }
 
+    /// 列出来的歌分大小两种范围，搜索时也能换
+    struct Scope {
+        let title: LocalizedStringKey
+        let narrow: LocalizedStringKey
+        let wide: LocalizedStringKey
+        let isWide: Binding<Bool>
+    }
+
     let header: Header
     let content: Loadable<[Song]>
+    var scope: Scope?
     /// 从本地歌单里播放时记下是哪一张，用来统计歌单的播放次数
     var playlist: Int64 = 0
     /// 平台上的歌单和专辑，播放时记下来，队列里能回到这一页
@@ -222,10 +231,20 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 .selectionDisabled()
                 .moveDisabled(true)
                 .deleteDisabled(true)
+            if !isSelecting, let scope {
+                Picker(scope.title, selection: scope.isWide) {
+                    Text(scope.narrow).tag(false)
+                    Text(scope.wide).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .selectionDisabled()
+            }
             // 排在最前面，不然会被键盘挡住
             if isMissing { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden).listRowBackground(Color.clear) }
             if !hidesExtra, !extraFollowsSongs { extra.listRowBackground(Color.clear) }
-            if !isSelecting, !isMissing, let songsTitle { titleRow(songsTitle).listRowBackground(Color.clear) }
+            if !isSelecting, let songsTitle, !isMissing || songsTitle.all != nil { titleRow(songsTitle).listRowBackground(Color.clear) }
             switch content {
             case .loading:
                 SkeletonRows().listRowBackground(Color.clear)
@@ -253,7 +272,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .searchPresentationToolbarBehavior(.avoidHidingContent)
         .toolbar { if isSelecting { selectionToolbar } }
         .toolbar { if !isSelecting, let place { ToolbarItemGroup(placement: .topBarTrailing) { ModBarButtons(bar: place.bar, about: place.about) } } }
-        .modifier(CurationEntry(songs: curable, isHidden: isSelecting))
+        .modifier(CurationEntry(songs: curable, isHidden: isSelecting || isFiltering))
         // 底下换成批量操作，不和页签、迷你播放器叠三层
         .toolbarVisibility(isSelecting && sizeClass != .regular ? .hidden : .automatic, for: .tabBar)
         .overlay(alignment: .bottom) { if isSelecting { selectionBar } }
@@ -403,7 +422,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         // 只有专辑没有歌的歌手页，几个按钮都用不上
         if case .ready(let list) = content, list.isEmpty {
             // 没有歌可放，只留下管这张列表的操作
-            if Actions.self != EmptyView.self {
+            if Actions.self != EmptyView.self, !isFiltering {
                 Menu { actions } label: { CircleGlyph(symbol: "ellipsis") }.buttonStyle(.borderless).accessibilityLabel("更多操作").padding(.top, 2)
             }
         } else if !songs.isEmpty || isFiltering || emptyText != nil { playButtons(songs) }
@@ -488,8 +507,11 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 // 后面还有没载入的，说清楚只算已经载入的这些
                 Button(more == nil ? "全部添加到歌单…" : "添加已载入的 \(songs.count) 首到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: songs) }
                 Button(more == nil ? "全部下载" : "下载已载入的 \(songs.count) 首", systemImage: "arrow.down.circle") { app.download(songs) }
-                actions
-                if app.mods.hasMenu { ModMenuSection(about: place?.about) }
+                // 这些管的是整张列表，搜着的时候放在一起，会以为只动找到的几首
+                if !isFiltering {
+                    actions
+                    if app.mods.hasMenu { ModMenuSection(about: place?.about) }
+                }
             } label: { CircleGlyph(symbol: "ellipsis") }
                 .accessibilityLabel("更多操作")
         }
