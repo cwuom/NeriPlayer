@@ -96,7 +96,8 @@ private struct TimeRow: View {
                 Text(verbatim: clock(value)).font(.title3.weight(.semibold).monospacedDigit()).contentTransition(.numericText(value: Double(value)))
             }
             if !typeSize.isAccessibilitySize { Spacer() }
-            HStack(spacing: 2) { buttons }
+            // 一排放不下就换行，不跑出屏幕
+            if typeSize.isAccessibilitySize { FlowLayout(spacing: 2) { buttons } } else { HStack(spacing: 2) { buttons } }
         }
         .buttonStyle(.borderless)
         .animation(Motion.snappy, value: value)
