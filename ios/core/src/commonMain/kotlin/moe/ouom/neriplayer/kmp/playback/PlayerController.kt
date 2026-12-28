@@ -1273,13 +1273,9 @@ class PlayerController internal constructor(
 
     suspend fun restoreSession() {
         if (current.song != null) return
-        // 有一条读不出来就先不接着放。缺了进度去接会放错歌，之后还会把存着的盖掉
-        val (payload, oldPosition, place) = ignoringFailure {
-            journal.load(KEY_QUEUE)?.let { Triple(it, journal.load(KEY_POSITION), journal.load(KEY_SPOT)) }
-        } ?: return
+        val (payload, oldPosition, place) = readSession() ?: return
         val stored = withContext(coder) { runCatching { LenientJson.decodeFromString(PlayQueue.serializer(), payload) }.getOrNull() } ?: return
-        // 以前的版本把进度单独存着，新版本存的时候会删掉它。它还在，说明最后是旧版本存的，另一条已经过时
-        val spot = if (oldPosition == null) place?.let(::PlaySpot) else null
+        val spot = place?.let(::PlaySpot)
         val (saved, savedMs) = if (spot != null) stored.at(spot) else stored to (oldPosition?.toLongOrNull() ?: 0L)
         val queue = if (options.keepsMode) saved else saved.stopHeartbeat().let { if (it.shuffled) it.unshuffle() else it }.copy(repeat = RepeatMode.OFF)
         val song = queue.current ?: return
@@ -1291,6 +1287,23 @@ class PlayerController internal constructor(
         resumeMs = if (song.durationMs > 0) position.coerceAtMost(song.durationMs) else position
         lastPositionMs = resumeMs
         update { it.copy(queue = queue, status = PlaybackStatus.PAUSED, durationMs = song.durationMs) }
+    }
+
+    /** 有一条读不出来就先不接着放：缺了它去接会放错歌，之后还会把存着的盖掉。多半只是一时读不了，隔一会儿再试一次 */
+    private suspend fun readSession(): Triple<String, String?, String?>? {
+        repeat(SESSION_READS) { round ->
+            if (round > 0) delay(SESSION_RETRY_MS)
+            try {
+                val queue = journal.load(KEY_QUEUE) ?: return null
+                // 以前的版本把进度单独存着，新版本存的时候会删掉它。它还在，说明最后是旧版本存的，另一条已经过时，读不读得出来都不要紧
+                val oldPosition = journal.load(KEY_POSITION)
+                return Triple(queue, oldPosition, if (oldPosition == null) journal.load(KEY_SPOT) else null)
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (_: Throwable) {
+            }
+        }
+        return null
     }
 
     /** 队列里的歌换个样子显示。不影响播放，也不用重新存 */
@@ -1389,6 +1402,8 @@ class PlayerController internal constructor(
         const val LISTENING_CHUNK_MS = 30_000f
         const val SAVE_POSITION_EVERY_MS = 10_000L
         const val SAVE_DEBOUNCE_MS = 400L
+        const val SESSION_READS = 2
+        const val SESSION_RETRY_MS = 500L
         const val REFRESH_WINDOW_MS = 40_000L
         const val STREAM_FRESH_MS = 10 * 60_000L
         const val MAX_CONSECUTIVE_FAILURES = 5

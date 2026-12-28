@@ -76,6 +76,8 @@ class PlayerControllerTest {
         val writes = mutableListOf<String>()
         var refusesTogether = false
         var unreadable: String? = null
+        /** 读几次以后就好了 */
+        var failuresLeft = Int.MAX_VALUE
         var savingMs = 0L
         override suspend fun recordPlay(song: Song) { played += song.id }
         val sessions = mutableListOf<ListeningSession>()
@@ -93,7 +95,7 @@ class PlayerControllerTest {
             values.forEach { (name, value) -> save(name, value) }
         }
         override suspend fun load(name: String): String? {
-            check(name != unreadable) { "读不出来" }
+            check(name != unreadable || failuresLeft-- <= 0) { "读不出来" }
             return values[name]
         }
         val positions = mutableMapOf<String, Long>()
@@ -1106,7 +1108,23 @@ class PlayerControllerTest {
             second.player.close()
             first.journal.unreadable = null
             assertEquals("2" to 42_000L, reopened(first.journal), name)
+            // 只是一时读不了的话，这次就能接着放
+            first.journal.unreadable = name
+            first.journal.failuresLeft = 1
+            assertEquals("2" to 42_000L, reopened(first.journal), name)
+            first.journal.failuresLeft = Int.MAX_VALUE
         }
+    }
+
+    @Test
+    fun anOlderSessionDoesNotNeedTheNewRecord() = runTest {
+        val first = Rig(this)
+        playing(first, count = 3, index = 1)
+        advanceTimeBy(1_000)
+        first.player.close()
+        first.journal.values["playback_position"] = "42000"
+        first.journal.unreadable = "playback_spot"
+        assertEquals("2" to 42_000L, reopened(first.journal))
     }
 
     @Test

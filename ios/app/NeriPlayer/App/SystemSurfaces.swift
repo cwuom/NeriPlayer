@@ -185,6 +185,8 @@ final class SnapshotWriter {
     private var shown: NowPlayingSnapshot?
     /// 上次没写进去，小组件看到的还是旧的，下次不管变没变都要再写
     private var isUnsaved = false
+    /// 交出去写的第几份
+    private var count = 0
 
     init(
         save: @escaping Save = { !SharedFiles.isUsable || NowPlayingSnapshot.save($0) },
@@ -202,10 +204,11 @@ final class SnapshotWriter {
         guard isForced || isUnsaved || next?.lasting != shown?.lasting || drifted(next) else { return }
         shown = next
         isUnsaved = false
-        let save = save, redraw = redraw
+        count += 1
+        let save = save, redraw = redraw, turn = count
         files.async {
-            // 没写进去的话重画出来还是旧的
-            guard save(next) else { return DispatchQueue.main.async { self.isUnsaved = true } }
+            // 没写进去的话重画出来还是旧的。后面又交了新的一份，成不成就看那一份
+            guard save(next) else { return DispatchQueue.main.async { if self.count == turn { self.isUnsaved = true } } }
             let changesControls = self.savedPlaying != next?.isPlaying
             self.savedPlaying = next?.isPlaying
             redraw(changesControls)
@@ -215,8 +218,8 @@ final class SnapshotWriter {
     /// 等排着的都写完。一样的那份正在写时 `put` 会跳过，它要是没写进去，在这里再写一次
     func finish() async {
         await drained()
-        guard isUnsaved else { return }
-        put(shown)
+        if isUnsaved { put(shown) }
+        // 等的这会儿别处也可能交来新的，不管有没有重写都再等一遍
         await drained()
     }
 

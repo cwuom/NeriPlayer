@@ -30,7 +30,7 @@ struct OwnHome: View {
     @State private var kept: Mine?
     /// `kept` 是曲库哪一版时读的。切到别的标签再回来，没有变过就不用再读
     @State private var keptAt: Reading?
-    @State private var reads = ReadOrder()
+    @State private var reads = ReadOrder<Mine>()
     @State private var refreshes = 0
     @State private var width: CGFloat = 0
     /// 推荐到了第几批，早上六点以后要重新取
@@ -207,20 +207,20 @@ struct OwnHome: View {
         async let report = app.core.listening(range: .recent(30), order: .time, limit: 30)
         // 读不出来的留着上次的，下次回到首页再读一遍
         let songs = try? await recent, collections = try? await opened, lists = try? await playlists
+        guard !Task.isCancelled else { return }
         var next = kept ?? Mine()
-        if let songs { next.recent = songs.map(\.song) }
-        if let collections { next.opened = collections }
-        if let lists { next.favorites = lists.first { $0.isFavorites } }
-        guard !Task.isCancelled, reads.accepts(read) else { return }
+        reads.put(songs?.map(\.song), at: \.recent, of: &next, from: read)
+        reads.put(collections, at: \.opened, of: &next, from: read)
+        reads.put(lists.map { $0.first { $0.isFavorites } }, at: \.favorites, of: &next, from: read)
         show(next)
         // 常听的歌手要翻统计，慢一些，又排在下面，不让整页等它
         let heard = try? await report
-        guard !Task.isCancelled, reads.accepts(read) else { return }
-        if let heard {
-            next.artists = heard.artists
-            show(next)
-        }
-        if songs != nil, collections != nil, lists != nil, heard != nil { keptAt = reading }
+        guard !Task.isCancelled else { return }
+        // 等的这会儿别的那次可能已经换过上面几样
+        next = kept ?? next
+        reads.put(heard?.artists, at: \.artists, of: &next, from: read)
+        show(next)
+        if songs != nil, collections != nil, lists != nil, heard != nil, reads.isLatest(read) { keptAt = reading }
     }
 
     private func show(_ next: Mine) {
@@ -229,21 +229,24 @@ struct OwnHome: View {
     }
 }
 
-/// 听歌和回到应用都会去读，同时有几次时先开始的可能后读完。比已经摆出来的还早就不要了
-struct ReadOrder {
+/// 听歌和回到应用都会去读，同时有几次时先开始的可能后读完。每一样各记各的，比已经摆出来的还早就不要了
+struct ReadOrder<Kept> {
     private var started = 0
-    private var shown = 0
+    private var shown: [PartialKeyPath<Kept>: Int] = [:]
 
     mutating func start() -> Int {
         started += 1
         return started
     }
 
-    mutating func accepts(_ read: Int) -> Bool {
-        guard read >= shown else { return false }
-        shown = read
-        return true
+    /// 没读出来的传空。它不占位置，先开始的那次读出来了照样能用
+    mutating func put<Value>(_ value: Value?, at place: WritableKeyPath<Kept, Value>, of kept: inout Kept, from read: Int) {
+        guard let value, read >= shown[place, default: 0] else { return }
+        shown[place] = read
+        kept[keyPath: place] = value
     }
+
+    func isLatest(_ read: Int) -> Bool { read == started }
 }
 
 /// 首页的一行。宽屏上每日推荐和私人漫游挨着时并排放
