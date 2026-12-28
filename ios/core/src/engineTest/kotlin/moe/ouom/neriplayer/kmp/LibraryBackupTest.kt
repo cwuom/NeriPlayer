@@ -153,6 +153,25 @@ class LibraryBackupTest {
         assertEquals(listOf(listOf("1"), listOf(), listOf("9")), listOf("第一张", "空的", "第三张").map { tablet.songsOf(it) })
     }
 
+    /** 撤销恢复不留删除记录，那个编号仍然是别的设备上那张歌单的，不能给新建的用，不然一同步两张就成了一张 */
+    @Test
+    fun aNumberTakenBackByAnUndoIsNotGivenAway() = runTest {
+        var ahead = time + 3_600_000
+        val phone = Device("手机") { ahead }.also { it.library.ensureFavorites() }
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        for ((name, id) in listOf("第一张" to "1", "第二张" to "2")) {
+            phone.library.addToPlaylist(phone.library.createPlaylist(name), listOf(song(id)))
+            phone.backup().write(path)
+            tablet.backup().restore(path)
+        }
+        val history = PlaylistHistory(tablet.context)
+        assertEquals(RevertOutcome.DONE, history.undo(history.list(0).first { it.action == PlaylistAction.IMPORT }.id, 0))
+        assertEquals(listOf("第一张"), tablet.names().filter { it.startsWith("第") })
+        tablet.library.addToPlaylist(tablet.library.createPlaylist("平板的"), listOf(song("3")))
+        tablet.passHistoryTo(phone)
+        assertEquals(listOf(listOf("1"), listOf("2"), listOf("3")), listOf("第一张", "第二张", "平板的").map { phone.songsOf(it) })
+    }
+
     /** 本机已经有“Mix”，备份里的“mix”会改名成“mix 2”，不能和备份里本来就叫“mix 2”的那张混在一起 */
     @Test
     fun aRenamedPlaylistDoesNotSwallowAnother() = runTest {
