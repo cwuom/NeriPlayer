@@ -35,6 +35,11 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.IOException
 import java.time.Duration
+import moe.ouom.neriplayer.core.crash.ExceptionHandler
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
+import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
+import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalArtistSummary
 import moe.ouom.neriplayer.mod.manifest.ModBarButton
@@ -52,6 +57,7 @@ import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
 import moe.ouom.neriplayer.ui.screen.mod.page.any
 import moe.ouom.neriplayer.ui.screen.tab.library.LocalArtistGridCard
 import org.junit.Assert.assertEquals
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -72,6 +78,10 @@ class ModPlacesTest {
     private val playlist = ModSubject.Collection(ModSubject.PLAYLIST, "netease", "1", "歌单")
     private val song = SongItem(1, "晴天", "", "", 0, 1, null, channelId = "netease", audioId = "1")
     private var taps = 0
+
+    /** 本地歌手的封面要用到它。不绑定的话，只有别的测试先跑过才能通过 */
+    @Before
+    fun setUp() = LocalMediaHostAccess.bind(AndroidLocalMediaDownloads, AndroidLocalMediaCovers, CrashLogCleanup(ExceptionHandler::clearCrashLogs))
 
     private fun install(contributions: ModContributions) {
         `when`(fake.mods.manager.pageFor(any(), any())).thenAnswer { it.arguments[0] }
