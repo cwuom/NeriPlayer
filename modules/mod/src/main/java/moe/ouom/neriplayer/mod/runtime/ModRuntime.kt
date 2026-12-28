@@ -413,6 +413,7 @@ internal class ModRuntime(
                 throw left
             } finally {
                 calls.remove(id)
+                makeRoom()
                 lastCall = now()
                 touch()
             }
@@ -476,7 +477,7 @@ internal class ModRuntime(
         private fun request(message: JsonObject) {
             val id = message.long("id") ?: return
             val operation = message.primitive("operation")?.contentOrNull ?: return
-            if (requests.size >= MAX_REQUESTS_PER_HOST) dropAbandoned()
+            if (requests.size >= MAX_CONCURRENT_REQUESTS) dropAbandoned()
             if (requests.size >= MAX_CONCURRENT_REQUESTS) {
                 settle(id, null, IOException("too many concurrent requests"))
                 return
@@ -504,8 +505,15 @@ internal class ModRuntime(
                 requests.remove(id)
                 if (cause is CancellationException) settle(id, null, IOException("cancelled"))
             }
+            makeRoom()
             job.start()
         }
+
+        /**
+         * 登记了新的请求、有一次调用结束，这两件事之后都要看一次。切歌时它们几乎同时发生，
+         * 只看一边的话，新的请求先到就找不到能停的，之后一直排队到超时
+         */
+        private fun makeRoom() = repeat(requests.size - MAX_REQUESTS_PER_HOST) { dropAbandoned() }
 
         /**
          * 停掉最早一个没人等的请求：发起它的那次调用已经有别的来源答上了，或者用户切走了

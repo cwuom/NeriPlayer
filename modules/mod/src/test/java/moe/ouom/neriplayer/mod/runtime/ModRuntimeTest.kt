@@ -20,6 +20,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.mod.broker.LocalConnections
+import moe.ouom.neriplayer.mod.broker.MAX_REQUESTS_PER_HOST
 import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModHttp
 import moe.ouom.neriplayer.mod.broker.ModPrivateData
@@ -112,8 +113,8 @@ class ModRuntimeTest {
     private suspend fun ModRuntime.trial(): Int = withContext(ModRehearsal) { use() }
 
     /** 不等谁来叫，脚本自己提出一个请求，就像定时器到了时间 */
-    private fun TestScope.request(start: Int, id: Int, operation: String = "history") {
-        outboxes[start - 1].message("request", """{"id":$id,"operation":"$operation"}""")
+    private fun TestScope.request(start: Int, id: Int, operation: String = "history", call: Int? = null) {
+        outboxes[start - 1].message("request", """{"id":$id,"operation":"$operation","call":$call}""")
         runCurrent()
     }
 
@@ -405,6 +406,26 @@ class ModRuntimeTest {
         trying.await()
         runtime.emit(MOD, "player.track", JsonNull)
         assertEquals("afterwards it is a normal use again", listOf("2:event"), sent.drop(3))
+    }
+
+    /** 切歌时新的一首可能先提出请求，上一首的那次调用随后才结束 */
+    @Test
+    fun aCallThatEndsAfterTheNextOneAskedStillGivesUpItsPlaces() = runTest {
+        val runtime = runtime()
+        answers = false
+        val (waiting, skipped, next) = List(3) {
+            async(start = CoroutineStart.UNDISPATCHED) { runtime.invoke(MOD, "lyrics.load", JsonNull, 10 * MINUTE) }
+        }
+        repeat(MAX_REQUESTS_PER_HOST) { request(start = 1, id = it + 1, operation = "slow", call = it % 2 + 1) }
+        repeat(3) { request(start = 1, id = 101 + it, operation = "slow", call = 3) }
+        assertEquals("everyone is still waiting", 0, sent.count { it == "1:settle" })
+        skipped.cancel()
+        runCurrent()
+        assertEquals("one place for each of the three", 3, sent.count { it == "1:settle" })
+        waiting.cancel()
+        runCurrent()
+        assertEquals("nothing is stopped while there is room", 3, sent.count { it == "1:settle" })
+        next.cancel()
     }
 
     private companion object {
