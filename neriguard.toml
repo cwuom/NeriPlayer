@@ -1,0 +1,89 @@
+# NeriGuard 的设置，用法见 tools_pub/quality/README.md 的“防止走捷径”，每一项的含义见
+# https://github.com/cwuom/NeriGuard/blob/v1.0.0/docs/configuration.md
+# 要对照源码才能判断的限制（CRAP 范围、依赖规则、上帝对象、变异测试范围）在 tools_pub/quality/project_guard.py
+
+[paths]
+tests = [
+    "**/src/test/**", "**/src/*Test/**", "**/src/testFixtures/**",
+    "**/test/**", "**/tests/**", "**/*Tests/**", "**/test_*.py", "**/*.test.*",
+]
+product = [
+    "**/src/main/**.kt", "**/src/main/**.java", "**/src/main/**.cpp", "**/src/main/**.cc", "**/src/main/**.c", "**/src/main/**.h", "**/src/main/**.xml",
+    "**/src/debug/**.kt", "**/src/release/**.kt", "ios/**.kt", "ios/**.swift",
+]
+# 构建用的代码也在 src/main 下面，但不会装到用户手机上
+build_code = ["build-logic/**", "buildSrc/**"]
+
+[tests]
+# 这些用例要真机或真实账号，CI 里从来不跑
+switched_off = ["ManualInstrumentedTest"]
+
+# 判断对错的脚本；它们和产品代码不能在同一个 PR 里改。这个文件和 change_guard.yml 总是算在内
+[gates]
+paths = [
+    "tools_pub/quality/*.py", ".github/scripts/quality_ratchets.py", ".github/workflows/change_guard.yml",
+    "build-logic/**/src/main/**uality**", "build-logic/**/src/main/**return-value**", "build-logic/**/src/main/**utation**",
+    "build-logic/**/src/main/**rap**", "build-logic/**/src/main/**overage**",
+]
+
+# 工作流里少跑一项就会报告；常见的测试和检查命令 NeriGuard 自己认得
+[checks]
+names = [
+    'guard_tool\.py (?:check|verify)\b(?!.*--plan)',
+    'crapReport', 'testSyncIntegration',
+    '(?:usb-profile|dsp-sanitizer)[ =]\w[\w-]*',
+    '(?:[a-z]+_)*(?:check|gates|guard|boundaries|budget|score|objects|ratchets|length|tests)\.py\b',
+]
+
+# 下面的数字只能往严的方向改
+[[ratchet.limits]]
+file = "config/quality/function-length.json"
+keys = ["limits.*"]
+looser = "higher"
+
+[[ratchet.limits]]
+file = "config/quality/function-length-baseline/*.json"
+looser = "higher"
+
+[[ratchet.limits]]
+file = "config/quality/maintainability.json"
+keys = ["floor"]
+looser = "lower"
+
+[[ratchet.limits]]
+file = "config/quality/maintainability.json"
+keys = ["tolerance", "fileLineLimit"]
+looser = "higher"
+
+# 权重和参考值往哪边改都会让分数没法和以前比
+[[ratchet.limits]]
+file = "config/quality/maintainability.json"
+keys = ["weights.*", "reference.*"]
+looser = "higher"
+
+[[ratchet.limits]]
+file = "config/quality/maintainability.json"
+keys = ["weights.*", "reference.*"]
+looser = "lower"
+
+[[ratchet.limits]]
+file = "config/quality/domain-dependency-budget.json"
+looser = "higher"
+
+[[ratchet.limits]]
+file = "config/quality/test-reflection-budget.json"
+looser = "higher"
+
+[[ratchet.lists]]
+file = "config/quality/function-length.json"
+key = "exempt"
+looser = "longer"
+
+# 新旧代码和测试交叉跑时，只跑不需要手机的单元测试；ios/ 是另一个 Gradle 工程，不能混在一起
+[[verify.runner]]
+kind = "gradle"
+task = "testDebugUnitTest"
+project_root = "modules"
+tests = ["app/src/test/**.kt", "app/src/test/**.java", "modules/**/src/test/**.kt", "modules/**/src/test/**.java"]
+# 卡住的一次最多占半小时，作业的 90 分钟里还来得及跑完另一半并写出结果
+timeout = 1800

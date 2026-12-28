@@ -182,6 +182,7 @@ jobs:
           if-no-files-found: ignore
 
   # 修复：新测试在旧代码上必须失败；重构：旧测试在新代码上必须照样通过；其他 PR 列出改变了哪些行为
+  # 用哪个版本来判断写在 change_guard.yml，设置取自目标分支的提交，这个文件只负责准备环境
   old-and-new-behavior:
     name: Old and new behavior
     needs: quick-check
@@ -208,7 +209,7 @@ jobs:
         id: plan
         if: ${{ github.event_name == 'pull_request' }}
         shell: bash
-        run: python3 -B tools_pub/quality/behavior_evidence.py --base HEAD^1 --plan | tee -a "$GITHUB_OUTPUT"
+        run: python3 -B tools_pub/quality/guard_tool.py verify --base HEAD^1 --plan | tee -a "$GITHUB_OUTPUT"
 
       - name: Set up JDK 21
         if: ${{ steps.plan.outputs.compare == 'true' }}
@@ -252,7 +253,7 @@ jobs:
           # 重跑作业时事件里还是旧标题，所以现查一次
           PR_TITLE="$(gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq .title)" || PR_TITLE="$EVENT_TITLE"
           export PR_TITLE
-          python3 -B tools_pub/quality/behavior_evidence.py --base HEAD^1 --output build/ci/behavior.json
+          python3 -B tools_pub/quality/guard_tool.py verify --base HEAD^1 --json build/ci/behavior.json --logs "$RUNNER_TEMP/behavior-evidence"
 
       - name: Upload the comparison
         if: ${{ !cancelled() }}
