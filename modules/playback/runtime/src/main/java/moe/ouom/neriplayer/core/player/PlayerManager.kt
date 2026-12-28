@@ -93,6 +93,8 @@ import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsRuntimeStats
 import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsSettings
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
+import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
+import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
@@ -179,6 +181,7 @@ import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackStatePersistClock
 import moe.ouom.neriplayer.core.player.state.PlayerEventChannels
+import moe.ouom.neriplayer.core.player.state.ShuffleChoice
 
 @Suppress("ObjectPropertyName", "ktlint:standard:property-naming")
 object PlayerManager {
@@ -186,7 +189,7 @@ object PlayerManager {
     const val NETEASE_SOURCE_TAG = moe.ouom.neriplayer.data.model.SongSourceTags.NETEASE
 
     internal val engine = PlayerEngineHandles(mediaCacheMigrationScope = { ioScope })
-    internal val initialized: Boolean get() = engine.initialized
+    val initialized: Boolean get() = engine.initialized
     internal val initializationInProgress: Boolean get() = engine.initializationInProgress
     internal val application: Application get() = engine.application
     internal val player: ExoPlayer get() = engine.player
@@ -366,7 +369,8 @@ object PlayerManager {
         usbExclusiveLoudPlaybackConfirmationOwner.confirmationFlow
 
     val playbackCommandFlow: SharedFlow<PlaybackCommand> = eventChannels.playbackCommands
-
+    val localControlVersion: StateFlow<Long> = eventChannels.localControlVersion
+    val shuffleChoice: ShuffleChoice? get() = eventChannels.shuffleChoice
     /** 当前曲目的解析后媒体地址, 供恢复播放和错误恢复使用 */
     internal val currentMedia = CurrentPlaybackMediaOwner()
     val currentMediaUrlFlow: StateFlow<String?> = currentMedia.mediaUrl
@@ -1268,16 +1272,16 @@ object PlayerManager {
         queueNavigation.advanceAfterPlaybackFailure(source, commandSource)
 
     fun play(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
-        playbackTransport.playImpl(commandSource)
+        eventChannels.transportControl(commandSource) { playbackTransport.playImpl(commandSource) }
 
     fun pause(forcePersist: Boolean = false, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
-        playbackTransport.pauseImpl(forcePersist, commandSource)
+        eventChannels.transportControl(commandSource) { playbackTransport.pauseImpl(forcePersist, commandSource) }
 
-    fun togglePlayPause() = playbackTransport.togglePlayPauseImpl()
+    fun togglePlayPause() = eventChannels.transportControl { playbackTransport.togglePlayPauseImpl() }
 
-    internal fun restoreAudioRouteMute() = playbackVolume.restoreAudioRouteMute()
+    internal fun restoreAudioRouteMute() = eventChannels.transportControl { playbackVolume.restoreAudioRouteMute() }
 
-    fun togglePlayPauseWithoutFade() = playbackTransport.togglePlayPauseImpl(allowFade = false)
+    fun togglePlayPauseWithoutFade() = eventChannels.transportControl { playbackTransport.togglePlayPauseImpl(allowFade = false) }
 
     fun seekTo(
         positionMs: Long,
@@ -1287,10 +1291,10 @@ object PlayerManager {
     fun next(
         force: Boolean = false,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) = queueNavigation.nextImpl(force, commandSource)
+    ) = eventChannels.transportControl(commandSource) { queueNavigation.nextImpl(force, commandSource) }
 
     fun previous(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
-        queueNavigation.previousImpl(commandSource)
+        eventChannels.transportControl(commandSource) { queueNavigation.previousImpl(commandSource) }
 
     fun cycleRepeatMode(commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL) =
         queueNavigation.cycleRepeatModeImpl(commandSource)
@@ -1300,7 +1304,7 @@ object PlayerManager {
     fun setShuffle(
         enabled: Boolean,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) = queueNavigation.setShuffleImpl(enabled, commandSource)
+    ) = eventChannels.shuffleControl(enabled, commandSource) { queueNavigation.setShuffleImpl(enabled, commandSource) }
 
     fun applyListenTogetherPlaybackMode(repeatMode: Int?, shuffleEnabled: Boolean?) =
         queueNavigation.applyListenTogetherPlaybackModeImpl(repeatMode, shuffleEnabled)
@@ -1379,7 +1383,7 @@ object PlayerManager {
     fun playFromQueue(
         index: Int,
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL
-    ) = playbackStartCommands.playFromQueueImpl(index, commandSource)
+    ) = eventChannels.transportControl(commandSource) { playbackStartCommands.playFromQueueImpl(index, commandSource) }
 
     fun replaceCurrentInQueueAndPlay(
         song: SongItem,
@@ -1388,6 +1392,10 @@ object PlayerManager {
 
     fun addToQueueNext(song: SongItem) = queueCommands.addToQueueNextImpl(song)
     fun addToQueueEnd(song: SongItem) = queueCommands.addToQueueEndImpl(song)
+
+    /** 一次放进很多首歌，按 [songs] 的顺序。要先确认音量时返回 0，确认以后歌进了队列才调用 [onLater] */
+    fun addToQueueNext(songs: List<SongItem>, onLater: (QueueBatchResult) -> Unit = {}): QueueBatchResult = queueCommands.addAllToQueueImpl(songs, QueueInsertPlacement.NEXT, onLater)
+    fun addToQueueEnd(songs: List<SongItem>, onLater: (QueueBatchResult) -> Unit = {}): QueueBatchResult = queueCommands.addAllToQueueImpl(songs, QueueInsertPlacement.END, onLater)
 
     fun moveQueueItem(fromIndex: Int, toIndex: Int) = queueCommands.moveQueueItemImpl(fromIndex, toIndex)
 

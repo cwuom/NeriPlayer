@@ -404,6 +404,7 @@ internal class LanPlayer(
     private fun stopForSleep(isLastSong: Boolean) {
         val mine = player.current
         if (!mine.sleepAtTrackEnd && !(mine.sleepAtQueueEnd && isLastSong)) return
+        player.cancelInterruptionResume()
         audioFailure("SLEEP_TIMER")
         player.cancelSleep()
     }

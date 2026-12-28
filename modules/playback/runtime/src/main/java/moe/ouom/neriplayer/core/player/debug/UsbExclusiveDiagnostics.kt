@@ -24,6 +24,8 @@ import moe.ouom.neriplayer.core.player.usb.device.UsbHostLabel
 import moe.ouom.neriplayer.core.player.usb.device.UsbOutputHost
 import moe.ouom.neriplayer.core.player.usb.device.UsbSystemAudioOutput
 import moe.ouom.neriplayer.core.player.usb.device.audioServiceOrNull
+import moe.ouom.neriplayer.core.player.usb.device.hasAmbiguousUnnamedUsbHost
+import moe.ouom.neriplayer.core.player.usb.device.matchesSelectedUsbHostKey
 import moe.ouom.neriplayer.core.player.usb.device.readUsbDeviceInfo
 import moe.ouom.neriplayer.core.player.usb.device.selectSystemUsbOutput
 import moe.ouom.neriplayer.core.player.usb.device.usbServiceOrNull
@@ -192,8 +194,10 @@ object UsbExclusiveDiagnostics {
 
     private fun selectHost(scan: DeviceScan<UsbHostDeviceDebugInfo>, key: String): UsbHostDeviceDebugInfo? {
         if (!scan.complete) return null
-        val candidates = scan.devices.filter {
-            it.hasAudioStreamingInterface && (key == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY || it.deviceKey == key)
+        val hosts = scan.devices.filter { it.hasAudioStreamingInterface }
+        if (hosts.hasAmbiguousUnnamedUsbHost(key, { it.vendorId }, { it.productId })) return null
+        val candidates = hosts.filter {
+            key == DEFAULT_USB_EXCLUSIVE_DEVICE_KEY || matchesSelectedUsbHostKey(it.deviceKey, key)
         }
         return selectUsbPermissionTarget(candidates) { it.hasPermission }
     }

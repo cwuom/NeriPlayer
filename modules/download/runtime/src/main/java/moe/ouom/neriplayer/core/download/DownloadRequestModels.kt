@@ -17,7 +17,11 @@ internal data class ActiveProgressCheckpointBinding(
     val operationId: String,
     val attemptId: Long,
     val admissionTicket: Long? = null
-)
+) {
+    // 随本次执行解绑释放，重试即使复用 attempt 也要重新确认检查点
+    @Volatile
+    var lastPersisted: DownloadProgress? = null
+}
 
 internal data class PendingProgressCheckpoint(
     val context: Context,

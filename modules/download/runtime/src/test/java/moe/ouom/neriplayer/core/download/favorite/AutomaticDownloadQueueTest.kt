@@ -18,7 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
-import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.PreparedConfirmedDownload
+import moe.ouom.neriplayer.core.download.TestBackgroundWork
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.WAITING_STORAGE_MUTATION_OPERATION_STATE
@@ -31,12 +32,19 @@ import moe.ouom.neriplayer.core.download.host.DownloadHosts
 import moe.ouom.neriplayer.core.download.host.DownloadLyricServices
 import moe.ouom.neriplayer.core.download.host.DownloadSourceServices
 import moe.ouom.neriplayer.core.download.host.DownloadedPlaybackHost
+import moe.ouom.neriplayer.core.download.manager.batch.DownloadBatchPresentation
+import moe.ouom.neriplayer.core.download.manager.batch.recovery.DownloadBatchFinalizationLookup
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
+import moe.ouom.neriplayer.core.download.manager.commit.DownloadFinalization
+import moe.ouom.neriplayer.core.download.manager.runtime.DownloadConfirmedTransfer
+import moe.ouom.neriplayer.core.download.manager.runtime.DownloadTransferPreparation
 import moe.ouom.neriplayer.core.download.manager.runtime.captureNetworkPolicyBatchIdentities
 import moe.ouom.neriplayer.core.download.manager.wiring.DownloadRuntimeDependencies
 import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
+import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootResolver
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadSongExecution
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTerminal
@@ -44,6 +52,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModGate
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionResult
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
+import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import okhttp3.OkHttpClient
 import org.junit.After
@@ -56,9 +65,12 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockingDetails
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoInteractions
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -74,15 +86,14 @@ class AutomaticDownloadQueueTest {
     private val capabilities = mock(NetworkCapabilities::class.java)
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
-    private var previousManagerJobs = emptySet<Job>()
-    private var previousSnapshotJobs = emptySet<Job>()
+    private lateinit var backgroundWork: TestBackgroundWork
     private var onNetworkCheck: () -> Unit = {}
     private lateinit var context: Context
+    private val transfers by lazy { ConfirmedDownloadTestSupport(context) }
 
     @Before
     fun prepareFixture() {
-        previousManagerJobs = managerJobs()
-        previousSnapshotJobs = ManagedDownloadStorage.snapshotJobsForTest()
+        backgroundWork = TestBackgroundWork()
         previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
         val connectivity = mobileConnectivity()
         val files = directory.newFolder("files")
@@ -114,11 +125,7 @@ class AutomaticDownloadQueueTest {
     @After
     fun closeFixture() = runBlocking {
         try {
-            withTimeout(5_000L) {
-                managerJobs().filterNot { it in previousManagerJobs }.forEach { it.cancelAndJoin() }
-                ManagedDownloadStorage.snapshotJobsForTest()
-                    .filterNot { it in previousSnapshotJobs }.toList().forEach { it.cancelAndJoin() }
-            }
+            backgroundWork.cancelNew()
             val tasks = manager.taskStore.currentTasks().associate { it.song.stableKey() to it.attemptId }
             manager.taskStore.removeDownloadTasks(tasks)
             tasks.keys.forEach(manager.executionState::dropArtifactLeaseForTest)
@@ -129,6 +136,136 @@ class AutomaticDownloadQueueTest {
             fixture.close()
         }
     }
+
+    @Test
+    fun `an obsolete attempt cannot acquire a download lease`() = runBlocking {
+        val song = testSong(92_050L)
+        transfers.withAttempt(song) { generation, attempt ->
+            val prepared = transfers.wiring.downloadOperationPreparation.prepareConfirmedDownload(
+                context, song, generation, attempt + 1L, null, "stale-lease",
+                checkNotNull(manager.downloadAdmissionGate.openTicketOrNull())
+            )
+
+            assertNull(prepared)
+            assertTrue(fixture.database.managedDownloadArtifactDao().findAllByStableKey(song.stableKey()).isEmpty())
+            assertEquals(attempt, manager.taskStore.findTask(song.stableKey())?.attemptId)
+        }
+    }
+
+    @Test
+    fun `a request superseded during network admission never starts transfer progress`() = runBlocking {
+        val song = testSong(92_051L)
+        val presentation = mock(DownloadBatchPresentation::class.java)
+        transfers.withAttempt(song) { generation, attempt ->
+            onNetworkCheck = { manager.requestGenerationTracker.invalidate(setOf(song.stableKey())) }
+
+            runConfirmedTransfer(song, generation, attempt, presentation)
+
+            assertNull(manager.taskStore.findTask(song.stableKey()))
+            verifyNoInteractions(presentation)
+        }
+    }
+
+    @Test
+    fun `a request superseded after registration cannot finalize missing audio`() = runBlocking {
+        val song = testSong(92_052L)
+        val presentation = mock(DownloadBatchPresentation::class.java)
+        transfers.withAttempt(song) { generation, attempt ->
+            doAnswer {
+                manager.requestGenerationTracker.invalidate(setOf(song.stableKey()))
+                null
+            }.`when`(presentation).clearInitialBatchDownloadPresentationOnTransferStart(song.stableKey(), attempt, null)
+
+            runConfirmedTransfer(song, generation, attempt, presentation)
+
+            verify(presentation).clearInitialBatchDownloadPresentationOnTransferStart(song.stableKey(), attempt, null)
+            assertNull(manager.taskStore.findTask(song.stableKey()))
+        }
+    }
+
+    private suspend fun runConfirmedTransfer(
+        song: SongItem, generation: Long, attempt: Long, presentation: DownloadBatchPresentation
+    ) {
+        val finalization = mock(DownloadFinalization::class.java)
+        val audio = mock(AudioDownloadSongExecution::class.java)
+        val transfer = DownloadConfirmedTransfer(
+            manager.admission, presentation, manager.catalogArtifacts, manager.downloadAdmissionGate,
+            manager.downloadCancellation, manager.downloadRuntime, finalization, manager.progressCheckpoints,
+            manager.progressController, manager.requestGenerationTracker, manager.taskStore, AudioDownloadManager.progressStore,
+            audio, transfers.wiring.downloadOperationPreparation, transfers.wiring.downloadOperationSettlement,
+            transfers.wiring.downloadTransferPreparation
+        )
+        transfer.startDownloadConfirmed(
+            context, song, cleanupBeforeStart = false, requestGeneration = generation,
+            deferForNetworkPolicy = false, preparedAttemptId = attempt
+        )
+        verifyNoInteractions(audio, finalization)
+    }
+
+    @Test
+    fun `a missing finalization candidate keeps the task for recovery without a fresh transfer`() = runBlocking {
+        val song = testSong(92_053L)
+        val lookup = mock(DownloadBatchFinalizationLookup::class.java)
+        val preparation = DownloadTransferPreparation(
+            manager.batchRequests, manager.catalogArtifacts, manager.catalogPublication, manager.commitArtifacts,
+            manager.downloadAdmissionGate, manager.downloadCancellation, manager.downloadRuntime,
+            manager.downloadedAudioMetadataStore, manager.executionState, manager.finalization,
+            manager.requestGenerationTracker, manager.taskStore, AudioDownloadManager.operationRegistry,
+            transfers.wiring.downloadExistingAudio, transfers.dependencies.downloadTaskPresentationUpdates,
+            lookup, transfers.dependencies.downloadOptimisticCatalogEntry, transfers.wiring.downloadTransferAdmission,
+            transfers.wiring.downloadNetworkPolicy
+        )
+
+        assertNull(settleBeforeTransfer(song, recover = true, preparation = preparation))
+
+        verify(lookup).findPendingAudioForFinalization(context, song, null, null, null)
+        assertEquals(DownloadStatus.QUEUED, manager.taskStore.findTask(song.stableKey())?.status)
+    }
+
+    @Test
+    fun `a local song leaves the queue without requesting a transfer`() = runBlocking {
+        val song = testSong(92_054L).copy(localFilePath = "/storage/emulated/0/Music/local.mp3")
+
+        assertNull(settleBeforeTransfer(song))
+
+        assertNull(manager.taskStore.findTask(song.stableKey()))
+    }
+
+    @Test
+    fun `a fast catalog hit finalizes the cached file without requesting a transfer`() = runBlocking {
+        val song = testSong(92_055L)
+        val root = ManagedDownloadRootResolver.defaultRootDirectory(context).apply { mkdirs() }
+        val file = File(root, "cached.flac").apply { writeBytes(byteArrayOf(1, 2, 3)) }
+        val cached = DownloadedSong(
+            song.id, song.name, song.artist, song.album, file.absolutePath, file.length(), 1L, stableKey = song.stableKey()
+        )
+        transfers.catalog.updateIndex(manager.buildDownloadedSongCatalogIndex(listOf(cached)))
+
+        assertNull(settleBeforeTransfer(song))
+
+        val artifact = fixture.database.managedDownloadArtifactDao().findAllByStableKey(song.stableKey()).single()
+        assertEquals("FINALIZED", artifact.state)
+        assertEquals(file.absolutePath, artifact.audioReference)
+        assertNull(manager.taskStore.findTask(song.stableKey()))
+    }
+
+    private suspend fun settleBeforeTransfer(
+        song: SongItem,
+        recover: Boolean = false,
+        preparation: DownloadTransferPreparation = transfers.wiring.downloadTransferPreparation
+    ): Boolean? =
+        transfers.withAttempt(song) { generation, attempt ->
+            val prepared = PreparedConfirmedDownload(
+                artifactClaim = null, requiresFinalizationRecovery = recover, acquiredLeaseId = null,
+                attemptId = attempt, userInitiated = false, isBatchOperation = false, requiresFreshTransfer = false
+            )
+            manager.downloadRuntime.withSongExecutionLock(song.stableKey(), releasable = true) {
+                preparation.settleBeforeConfirmedTransfer(
+                    context, song, song.stableKey(), null, generation, prepared, null,
+                    cleanupBeforeStart = false, lock = this
+                )
+            }
+        }
 
     @Test
     fun `wifi starts fetching the queued song`() = runBlocking {

@@ -51,19 +51,27 @@ internal class AudioChainBuilder(
 
     private fun deliver(wanted: Request) {
         if (request !== wanted) return
-        finished.getAndSet(build(wanted.plan, wanted.format))?.let { native.freeIfAny(it.program) }
+        // 后台串行构建时直接释放被替换的候选，排队释放会让它们一直留到整条链建完
+        val result = build(wanted.plan, wanted.format, native::free)
+        finished.getAndSet(result)?.let { native.freeIfAny(it.program) }
         // 建的这段时间里可能已经不要了，那边不会再来取
         if (request !== wanted) finished.getAndSet(null)?.let { native.freeIfAny(it.program) }
     }
 
     /** 还没开始出声时可以当场建，免得开头几块没有效果 */
-    fun build(plan: AudioChainPlan, format: PcmFormat): BuiltChain {
+    fun build(plan: AudioChainPlan, format: PcmFormat): BuiltChain = build(plan, format, ::free)
+
+    private fun build(plan: AudioChainPlan, format: PcmFormat, discard: (Long) -> Unit): BuiltChain {
         val program = program(plan, format)
-        return if (program == 0L && native.available && plan.owners.size > 1) buildPart(plan, format) else built(plan, plan, format, program)
+        return if (program == 0L && native.available && plan.owners.size > 1) {
+            buildPart(plan, format, discard)
+        } else {
+            built(plan, plan, format, program)
+        }
     }
 
     /** 一起放不下时按先后一个个加进来，放不下的留在外面，不连累别的模组 */
-    private fun buildPart(plan: AudioChainPlan, format: PcmFormat): BuiltChain {
+    private fun buildPart(plan: AudioChainPlan, format: PcmFormat, discard: (Long) -> Unit): BuiltChain {
         val kept = LinkedHashSet<String>()
         var used = plan
         var program = 0L
@@ -71,7 +79,7 @@ internal class AudioChainBuilder(
             val next = plan.only(kept + owner)
             val built = program(next, format)
             if (built == 0L) continue
-            free(program)
+            if (program != 0L) discard(program)
             kept += owner
             used = next
             program = built

@@ -3,6 +3,7 @@ import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 import moe.ouom.neriplayer.core.player.queue.TestQueueSongIdentity
+import moe.ouom.neriplayer.core.player.queue.identity.QueueSongIdentity
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.queue.policy.reorderQueueSongsPreservingLatestMetadata
 import moe.ouom.neriplayer.data.model.SongItem
@@ -13,6 +14,42 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class PlayerQueueStateStoreTest {
+    @Test
+    fun `known duration at the end of a local queue costs one comparison per callback`() {
+        var comparisons = 0
+        val store = PlayerQueueStateStore(object : QueueSongIdentity by TestQueueSongIdentity {
+            override fun sameIdentity(song: SongItem, other: SongItem?): Boolean {
+                comparisons++
+                return song.localFilePath == other?.localFilePath
+            }
+        })
+        val songs = List(10_000) { song(it.toLong(), "Track").copy(localFilePath = "/music/$it.flac") }
+        val before = store.publish(songs, songs.lastIndex)
+        repeat(3) {
+            assertFalse(store.fillDuration(songs.last().copy(durationMs = 0L), 200_000L))
+        }
+        assertEquals(3, comparisons)
+        assertSame(before, store.snapshot())
+    }
+
+    @Test
+    fun `unknown durations go to the playing copy and late callbacks to the first match`() {
+        val store = PlayerQueueStateStore(TestQueueSongIdentity)
+        val first = song(1, "First")
+        val unknown = first.copy(durationMs = 0L)
+        val other = song(2, "Other").copy(durationMs = -1L)
+        store.publish(listOf(unknown, other, unknown), 2)
+        assertTrue(store.fillDuration(first, 100L))
+        store.select(0)
+        assertTrue(store.fillDuration(other, 200L))
+        assertEquals(listOf(0L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
+        store.select(-1)
+        assertTrue(store.fillDuration(first, 300L))
+        assertEquals(listOf(300L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
+        assertFalse(store.fillDuration(first, 400L))
+        assertFalse(store.fillDuration(song(3, "Gone"), 400L))
+    }
+
     @Test
     fun `song projection updates active and shuffle restore atomically without changing selection or order`() {
         val first = song(1, "First")
@@ -129,4 +166,7 @@ class PlayerQueueStateStoreTest {
         durationMs = 180_000L,
         coverUrl = null
     )
+
+    private fun PlayerQueueStateStore.fillDuration(song: SongItem, durationMs: Long): Boolean =
+        updatePlayingOrFirst(song) { if (it.durationMs <= 0L) it.copy(durationMs = durationMs) else null } != null
 }

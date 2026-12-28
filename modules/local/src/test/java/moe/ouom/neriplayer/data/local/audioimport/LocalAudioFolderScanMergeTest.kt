@@ -1,10 +1,12 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
+import android.provider.DocumentsContract
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
 import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
+import moe.ouom.neriplayer.data.local.playlist.editing.filterNewSongs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.naming.ParsedManagedDownloadFileName
 import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
@@ -14,9 +16,14 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import org.junit.runner.RunWith
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [35])
 class LocalAudioFolderScanMergeTest {
     private val downloads: LocalMediaDownloadAccess = mock(LocalMediaDownloadAccess::class.java)
 
@@ -24,6 +31,57 @@ class LocalAudioFolderScanMergeTest {
     fun bindMediaHost() {
         doReturn(emptyList<String>()).`when`(downloads).candidateFileNameTemplates(null)
         LocalMediaHostAccess.bind(downloads, mock(LocalMediaCoverAccess::class.java), CrashLogCleanup { false })
+    }
+
+    @Test
+    fun `zero duration documents beyond the directory limit appear once in preview and import`() {
+        val folder = DocumentsContract.buildTreeDocumentUri(EXTERNAL_STORAGE_DOCUMENTS_AUTHORITY, "primary:Music")
+        val paths = HashMap<String, String>()
+        val documents = (1L..10_000L).map { id ->
+            val name = "song$id.flac"
+            safSong(id + 10_000L, name, 0L, title = "song$id").copy(
+                artist = "Unknown Artist", album = LocalSongSupport.LOCAL_ALBUM_IDENTITY,
+                mediaUri = DocumentsContract.buildDocumentUriUsingTree(folder, "primary:Music/$name").toString()
+            )
+        }
+        val indexed = documents.mapIndexed { index, document ->
+            val song = mediaSong(index + 1L, requireNotNull(document.localFileName), 180_000L)
+            if (index < 8_192) song.copy(mediaUri = document.mediaUri) else {
+                paths[requireNotNull(song.mediaUri)] = "primary:Music/${song.localFileName}"
+                song
+            }
+        }
+
+        for (size in listOf(8_192, 8_193, 10_000)) {
+            val saf = documents.take(size)
+            val preview = mergeFolderScanResults(result(indexed.take(size)), result(saf), paths).songs
+            assertEquals(saf.map { it.mediaUri }, preview.map { it.mediaUri })
+            assertEquals(indexed.take(size).map { it.name }, preview.map { it.name })
+            assertTrue(preview.all { it.durationMs == 180_000L && it.artist == "Artist" })
+            assertEquals(preview, filterNewSongs(emptyList(), preview, includeLocalMetadataFallback = true))
+        }
+    }
+
+    @Test
+    fun `volume and full path distinguish same names and keep unindexed documents`() {
+        val media = mediaSong(1, "Same.flac", 90_000L).copy(localFilePath = "/storage/ABCD-1234/Music/Same.flac")
+        fun document(id: Long, path: String, duration: Long = 90_000L) =
+            safSong(id, "Same.flac", duration).copy(
+                mediaUri = DocumentsContract.buildDocumentUri(EXTERNAL_STORAGE_DOCUMENTS_AUTHORITY, path).toString()
+            )
+        val matched = document(2, "abcd-1234:Music/Same.flac", 0L)
+        val another = document(3, "ABCD-1234:Music/Live/Same.flac")
+        val primary = document(4, "primary:Music/Same.flac")
+        val unindexed = safSong(5, "Extra.flac", 0L)
+        for (other in listOf(another, primary)) {
+            val preview = mergeFolderScanResults(result(listOf(media)), result(listOf(other, matched, unindexed))).songs
+            assertEquals(listOf(matched.mediaUri, other.mediaUri, unindexed.mediaUri), preview.map { it.mediaUri })
+            assertEquals(media.id, preview.first().id)
+            assertEquals(3, filterNewSongs(emptyList(), preview).size)
+        }
+        val conflicting = mapOf(requireNotNull(media.mediaUri) to "primary:Music/Same.flac")
+        val unresolved = mergeFolderScanResults(result(listOf(media)), result(listOf(primary.copy(durationMs = 0L))), conflicting)
+        assertEquals(listOf(media.mediaUri, primary.mediaUri), unresolved.songs.map { it.mediaUri })
     }
 
     @Test

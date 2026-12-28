@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
 import java.util.Locale
+import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
@@ -12,6 +13,7 @@ import moe.ouom.neriplayer.data.local.media.NearbyLyricReferences
 internal const val MEDIA_STORE_SIDECAR_CACHE_MAX_CHILDREN_PER_DIRECTORY = 8_192
 internal const val MEDIA_STORE_SIDECAR_CACHE_MAX_CHILDREN_TOTAL = 65_536
 internal const val MEDIA_STORE_SIDECAR_CACHE_MAX_DIRECTORIES = 512
+internal const val MEDIA_STORE_SIDECAR_MAX_FAILED_QUERIES = 8
 internal const val MEDIA_STORE_SIDECAR_INDEX_MAX_ENTRIES = 8_192
 internal val LOCAL_AUDIO_FILE_EXTENSIONS = setOf(
     "aac",
@@ -103,49 +105,45 @@ internal class MediaStoreSidecarResolver(
 
     internal val selectedPath = selectedRelativePath
     internal val selectedSegments = splitStoragePath(selectedRelativePath)
-    internal val childrenCache = HashMap<String, List<QueriedFolderChild>>()
+    internal val childrenCache = LinkedHashMap<String, SidecarChildrenQueryResult>(16, 0.75f, true)
     internal var cachedChildrenCount = 0
-    internal val directoryCache = HashMap<String, DirectorySidecarIndex?>()
-    internal val rootLyricsIndex: Map<String, String> by lazy {
-        val root = directoryIndex(emptyList()) ?: return@lazy emptyMap()
-        root.lyricsIndex
-    }
-    internal val rootCoverIndex: Map<String, String> by lazy {
-        val root = directoryIndex(emptyList()) ?: return@lazy emptyMap()
-        root.coverIndex
-    }
+    private var failedQueries = 0
+    internal val directoryCache = LinkedHashMap<String, DirectorySidecarIndex?>(16, 0.75f, true)
 
-    fun resolve(
-        relativePath: String?,
-        displayName: String
-    ): LocalKnownSidecarReferences? {
+    internal data class RowReferences(
+        val audio: String?,
+        val sidecars: LocalKnownSidecarReferences?,
+        val cover: String?
+    )
+
+    fun resolveRow(relativePath: String?, displayName: String): RowReferences? {
         val directory = directoryFor(relativePath) ?: return null
+        val root = if (directory.isRoot) directory else directoryIndex(emptyList())
         val baseName = displayName.substringBeforeLast('.', displayName)
-        val resolved = resolveSidecarReferences(
+        val references = resolveSidecarReferences(
             directIndex = directory.directIndex,
             nestedIndex = directory.lyricsIndex,
-            rootLyricsIndex = rootLyricsIndex,
+            rootLyricsIndex = root?.lyricsIndex.orEmpty(),
             displayName = displayName,
             baseName = baseName,
             metadataIndex = directory.metadataIndex
         )
-        return resolved
+        // 只有完整索引才能证明旁车不存在，部分结果仍可提供已找到的引用
+        val lyrics = references.lyrics
+        val known = directory.complete && root?.complete == true || references.metadata != null ||
+            lyrics.original != null || lyrics.translated != null || lyrics.romanized != null
+        return RowReferences(
+            audio = directory.audioIndex[displayName.lowercase(Locale.ROOT)],
+            sidecars = references.takeIf { known },
+            cover = resolveNearbyCoverReference(directory, root?.coverIndex.orEmpty(), baseName)
+        )
     }
 
-    fun resolveAudioReference(
-        relativePath: String?,
-        displayName: String
+    private fun resolveNearbyCoverReference(
+        directory: DirectorySidecarIndex,
+        rootCoverIndex: Map<String, String>,
+        baseName: String
     ): String? {
-        val directory = directoryFor(relativePath) ?: return null
-        return directory.audioIndex[displayName.lowercase(Locale.ROOT)]
-    }
-
-    fun resolveNearbyCoverReference(
-        relativePath: String?,
-        displayName: String
-    ): String? {
-        val directory = directoryFor(relativePath) ?: return null
-        val baseName = displayName.substringBeforeLast('.', displayName)
         val extensions = listOf("jpg", "jpeg", "png", "webp")
 
         fun findSpecific(index: Map<String, String>): String? {
@@ -244,38 +242,48 @@ internal class MediaStoreSidecarResolver(
 
         var directoryUri = folderUri
         relativeSegments.forEach { segment ->
-            val child = children(directoryUri).firstOrNull {
+            val parent = children(directoryUri) ?: return null
+            val child = parent.children.firstOrNull {
                 it.isDirectory && it.displayName.equals(segment, ignoreCase = true)
             }
             if (child == null) {
-                if (directoryCache.size < MEDIA_STORE_SIDECAR_CACHE_MAX_DIRECTORIES) {
-                    directoryCache[cacheKey] = null
-                }
+                // 截断的目录里没列出来，再问一次也是同样的结果
+                cacheDirectory(cacheKey, null)
                 return null
             }
             directoryUri = child.documentUri
         }
 
-        val directChildren = children(directoryUri)
-        val lyricsDirectory = directChildren.firstOrNull {
-            it.isDirectory && it.displayName.equals("Lyrics", ignoreCase = true)
+        val direct = children(directoryUri) ?: return null
+        var complete = !direct.truncated
+        var failed = false
+        fun nested(name: String): List<QueriedFolderChild> {
+            val folder = direct.children.firstOrNull {
+                it.isDirectory && it.displayName.equals(name, ignoreCase = true)
+            } ?: return emptyList()
+            val result = children(folder.documentUri)
+            if (result == null) failed = true
+            if (result == null || result.truncated) complete = false
+            return result?.children.orEmpty()
         }
-        val lyricsChildren = lyricsDirectory?.let { children(it.documentUri) }.orEmpty()
-        val coversDirectory = directChildren.firstOrNull {
-            it.isDirectory && it.displayName.equals("Covers", ignoreCase = true)
-        }
-        val coversChildren = coversDirectory?.let { children(it.documentUri) }.orEmpty()
         val resolved = DirectorySidecarIndex(
-            directIndex = buildDocumentNameIndex(directChildren),
-            lyricsIndex = buildDocumentNameIndex(lyricsChildren),
-            coverIndex = buildDocumentNameIndex(coversChildren),
-            metadataIndex = buildDocumentMetadataIndex(directChildren),
-            audioIndex = buildDocumentAudioIndex(directChildren)
+            directIndex = buildDocumentNameIndex(direct.children),
+            lyricsIndex = buildDocumentNameIndex(nested("Lyrics")),
+            coverIndex = buildDocumentNameIndex(nested("Covers")),
+            metadataIndex = buildDocumentMetadataIndex(direct.children),
+            audioIndex = buildDocumentAudioIndex(direct.children),
+            complete = complete,
+            isRoot = relativeSegments.isEmpty()
         )
-        if (directoryCache.size < MEDIA_STORE_SIDECAR_CACHE_MAX_DIRECTORIES) {
-            directoryCache[cacheKey] = resolved
-        }
+        if (!failed || failedQueries >= MEDIA_STORE_SIDECAR_MAX_FAILED_QUERIES) cacheDirectory(cacheKey, resolved)
         return resolved
+    }
+
+    private fun cacheDirectory(key: String, index: DirectorySidecarIndex?) {
+        directoryCache[key] = index
+        if (directoryCache.size > MEDIA_STORE_SIDECAR_CACHE_MAX_DIRECTORIES) {
+            directoryCache.remove(directoryCache.keys.first())
+        }
     }
 
     internal fun buildDocumentMetadataIndex(
@@ -303,17 +311,19 @@ internal class MediaStoreSidecarResolver(
         return best.mapValues { (_, value) -> value.second }
     }
 
-    internal fun children(parentUri: Uri): List<QueriedFolderChild> {
+    internal fun children(parentUri: Uri): SidecarChildrenQueryResult? {
         val key = parentUri.toString()
         childrenCache[key]?.let { return it }
+        // 偶尔失败会重试，一直读不出来就不再为每首歌查一次
+        if (failedQueries >= MEDIA_STORE_SIDECAR_MAX_FAILED_QUERIES) return null
         val documentId = runCatching { DocumentsContract.getDocumentId(parentUri) }
             .getOrElse {
                 runCatching { DocumentsContract.getTreeDocumentId(parentUri) }.getOrNull()
             }
-        if (documentId.isNullOrBlank()) return emptyList()
+        if (documentId.isNullOrBlank()) return null
         val childrenUri = runCatching {
             DocumentsContract.buildChildDocumentsUriUsingTree(parentUri, documentId)
-        }.getOrNull() ?: return emptyList()
+        }.getOrNull() ?: return null
         val queryResult = runCatching {
             context.contentResolver.query(
                 childrenUri,
@@ -390,67 +400,25 @@ internal class MediaStoreSidecarResolver(
                 )
             }
         }
-        if (queryResult.isFailure) {
-            val error = queryResult.exceptionOrNull()
-            NPLogger.d(TAG, "MediaStore sidecar index unavailable: ${error?.message}")
-            return emptyList()
+        val queried = queryResult.getOrElse { error ->
+            if (error is CancellationException) throw error
+            NPLogger.d(TAG, "MediaStore sidecar index unavailable: ${error.message}")
+            null
         }
-        val queried = queryResult.getOrNull() ?: run {
-            NPLogger.d(TAG, "MediaStore sidecar index unavailable: null cursor")
-            return emptyList()
+        if (queried == null) {
+            failedQueries++
+            return null
         }
-        val result = queried.children
-        if (queried.truncated) {
-            // 截断结果只作为本次解析的有界快照缓存，避免每首歌重复触发 Binder
-            // 查询，完整性仍保持未知，后续刷新会重新建立索引
-            val remainingCapacity = (
-                MEDIA_STORE_SIDECAR_CACHE_MAX_CHILDREN_TOTAL - cachedChildrenCount
-            ).coerceAtLeast(0)
-            if (childrenCache.size < MEDIA_STORE_SIDECAR_CACHE_MAX_DIRECTORIES &&
-                result.size <= remainingCapacity
-            ) {
-                childrenCache[key] = result
-                cachedChildrenCount += result.size
-            }
-            return result
-        }
-        val previousSize = childrenCache[key]?.size ?: 0
-        if (key !in childrenCache &&
-            childrenCache.size >= MEDIA_STORE_SIDECAR_CACHE_MAX_DIRECTORIES
+        childrenCache[key] = queried
+        cachedChildrenCount += queried.children.size
+        while (childrenCache.size > MEDIA_STORE_SIDECAR_CACHE_MAX_DIRECTORIES ||
+            cachedChildrenCount > MEDIA_STORE_SIDECAR_CACHE_MAX_CHILDREN_TOTAL
         ) {
-            NPLogger.d(
-                TAG,
-                "MediaStore sidecar directory cache limit reached: " +
-                    "directories=${childrenCache.size}, uri=$key"
-            )
-            return result
+            val oldest = childrenCache.entries.iterator()
+            cachedChildrenCount -= oldest.next().value.children.size
+            oldest.remove()
         }
-        val remainingCapacity = (
-            MEDIA_STORE_SIDECAR_CACHE_MAX_CHILDREN_TOTAL -
-                cachedChildrenCount + previousSize
-            ).coerceAtLeast(0)
-        val bounded = boundMediaStoreSidecarChildrenForCache(
-            children = result,
-            maxEntries = minOf(
-                MEDIA_STORE_SIDECAR_CACHE_MAX_CHILDREN_PER_DIRECTORY,
-                remainingCapacity
-            )
-        )
-        if (bounded.size < result.size) {
-            NPLogger.d(
-                TAG,
-                "MediaStore sidecar directory cache bounded: " +
-                    "uri=$key, children=${result.size}, cached=${bounded.size}"
-            )
-        }
-        if (bounded.size < result.size) {
-            // 裁剪结果只能用于判断是否值得缓存，不能作为真实目录结果返回
-            // 否则未命中的音频会被误判为不存在
-            return result
-        }
-        childrenCache[key] = result
-        cachedChildrenCount += result.size - previousSize
-        return result
+        return queried
     }
 
     internal data class DirectorySidecarIndex(
@@ -458,7 +426,9 @@ internal class MediaStoreSidecarResolver(
         val lyricsIndex: Map<String, String>,
         val coverIndex: Map<String, String>,
         val metadataIndex: Map<String, String>,
-        val audioIndex: Map<String, String>
+        val audioIndex: Map<String, String>,
+        val complete: Boolean,
+        val isRoot: Boolean
     )
 
     internal companion object {

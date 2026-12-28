@@ -10,7 +10,6 @@ import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -71,7 +70,8 @@ class SettingsDpiHighScaleLayoutTest {
     }
 
     private fun assertActionsAndApply(expectedMaximum: Float) {
-        val dialog = composeRule.onNode(isDialog()).getUnclippedBoundsInRoot()
+        // 弹窗的窗口占满高度，看得见的卡片是带面板标题的那一层
+        val dialog = composeRule.onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.PaneTitle)).getUnclippedBoundsInRoot()
         for (resource in listOf(CoreCommonR.string.action_apply, CoreCommonR.string.action_reset)) {
             val label = context.getString(resource)
             val action = composeRule.onNodeWithText(label)

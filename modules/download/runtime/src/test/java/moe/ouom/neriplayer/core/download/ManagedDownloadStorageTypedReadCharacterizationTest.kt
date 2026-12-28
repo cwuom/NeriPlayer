@@ -4,6 +4,7 @@ import android.content.ContentResolver
 import android.content.Context
 import java.io.FileNotFoundException
 import java.io.File
+import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.download.storage.backend.SafStorageBackend
@@ -12,6 +13,7 @@ import moe.ouom.neriplayer.data.model.download.storage.StorageReference
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.ArgumentMatchers.any
@@ -127,6 +129,28 @@ class ManagedDownloadStorageTypedReadCharacterizationTest {
             assertTrue(cacheDirectory.listFiles().orEmpty().isEmpty())
         } finally {
             sourceDirectory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `migration keeps the consumer exception separate from storage failures`() = runBlocking {
+        val file = Files.createTempFile("migration-source", ".mp3").toFile()
+        try {
+            file.writeBytes(byteArrayOf(42))
+            val entry = StoredEntry(file.name, file.absolutePath, file.toURI().toString(),
+                file.absolutePath, file.length(), file.lastModified())
+            val failure = IOException("destination full")
+            val lookup = ManagedDownloadStorage.readStoredEntryForMigration<Unit>(
+                mock(Context::class.java), entry
+            ) { input ->
+                assertEquals(42, input.read())
+                throw failure
+            }
+
+            val found = lookup as StorageLookupResult.Found<Result<Unit>>
+            assertSame(failure, found.value.exceptionOrNull())
+        } finally {
+            file.delete()
         }
     }
 

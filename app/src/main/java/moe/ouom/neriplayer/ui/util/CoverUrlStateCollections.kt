@@ -325,15 +325,11 @@ fun rememberLocalArtistDisplayCoverUrl(
         }
 
         val resolvedCover = withContext(embeddedCoverResolutionDispatcher) {
-            artist.songs.asSequence()
-                .mapNotNull { song ->
-                    song.displayCoverUrl(appContext, resolveLocalFallback)
-                        ?.takeIf {
-                            isAllowedCoverCandidate(it, song.allowsRemoteCoverFallback())
-                        }
-                        ?.takeIf { isUsableCoverReference(appContext, it) }
-                }
-                .firstOrNull()
+            resolveArtistCoverCandidates(artist.songs) { song ->
+                song.displayCoverUrl(appContext, resolveLocalFallback)
+                    ?.takeIf { isAllowedCoverCandidate(it, song.allowsRemoteCoverFallback()) }
+                    ?.takeIf { isUsableCoverReference(appContext, it) }
+            }
         }
         if (!resolvedCover.isNullOrBlank() || immediateCover.isNullOrBlank()) {
             if (cache.publish(resolvedCover)) coverUrl = resolvedCover
@@ -341,6 +337,22 @@ fun rememberLocalArtistDisplayCoverUrl(
     }
 
     return coverUrl
+}
+
+internal suspend fun resolveArtistCoverCandidates(
+    songs: List<SongItem>,
+    resolve: (SongItem) -> String?
+): String? {
+    val context = currentCoroutineContext()
+    var cover: String? = null
+    for (song in songs) {
+        context.ensureActive()
+        cover = resolve(song)
+        if (cover != null) break
+    }
+    // 最后一次同步读取期间也可能离屏，取消后不能用结果更新缓存
+    context.ensureActive()
+    return cover
 }
 
 internal fun cachedStableResolvedCover(
@@ -457,11 +469,23 @@ private fun LocalArtistSummary.coverResolutionKey(
     ).joinToString("|")
 }
 
-internal fun playlistCoverResolutionSignature(songs: List<SongItem>): Long =
-    songs.fold(1_125_899_906_842_597L) { signature, song -> signature.mixCoverSignature(song) }
+// LocalPlaylist 要求 MutableList，AbstractList 默认拒绝写入，只有这份独立副本可以复用签名
+internal class PlaylistCoverSongSnapshot(songs: List<SongItem>) : java.util.AbstractList<SongItem>(), RandomAccess {
+    private val items = songs.toList()
+    override val size: Int get() = items.size
+    override fun get(index: Int): SongItem = items[index]
 
-private fun playlistCoverVisualSignature(songs: List<SongItem>): Long =
-    songs.fold(1_125_899_906_842_597L) { signature, song -> signature.mixCoverVisualSignature(song) }
+    val resolutionSignature = playlistCoverResolutionSignature(items)
+    val visualSignature = playlistCoverVisualSignature(items)
+}
+
+internal fun playlistCoverResolutionSignature(songs: List<SongItem>): Long =
+    if (songs is PlaylistCoverSongSnapshot) songs.resolutionSignature
+    else songs.fold(1_125_899_906_842_597L) { signature, song -> signature.mixCoverSignature(song) }
+
+internal fun playlistCoverVisualSignature(songs: List<SongItem>): Long =
+    if (songs is PlaylistCoverSongSnapshot) songs.visualSignature
+    else songs.fold(1_125_899_906_842_597L) { signature, song -> signature.mixCoverVisualSignature(song) }
 
 private fun Long.mixCoverSignature(song: SongItem): Long = mixCoverVisualSignature(song)
     .mixSignature(song.name)

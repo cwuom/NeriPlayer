@@ -41,7 +41,8 @@ internal class LocalPlaylistPublication(
         syncMutation: LocalPlaylistSyncMutation = LocalPlaylistSyncMutation(),
         markLocalMutation: Boolean = triggerSync
     ) {
-        val normalized = normalization.normalizePlaylistOrder(playlists)
+        val versioned = if (markLocalMutation) keepSeenVersions(playlists) else playlists
+        val normalized = normalization.normalizePlaylistOrder(versioned)
         val stateChanged = normalized != state.playlists.value
         if (markLocalMutation) {
             // 先确认用户意图，让已经捕获的同步结果在墓碑确认失败时也失效
@@ -139,6 +140,15 @@ internal class LocalPlaylistPublication(
             if (!settled) return
         } else if (triggerSync && autoSyncEnabled) {
             outbox.scheduleAutoSync()
+        }
+    }
+
+    // 时钟落后时编辑过的歌单不能退回见过的版本之前，否则早先的删除记录会再次生效
+    private fun keepSeenVersions(playlists: List<LocalPlaylist>): List<LocalPlaylist> {
+        val seen = state.playlists.value.associate { it.id to it.modifiedAt }
+        return playlists.map { playlist ->
+            val version = seen[playlist.id] ?: return@map playlist
+            if (version > playlist.modifiedAt) playlist.copy(modifiedAt = version) else playlist
         }
     }
 

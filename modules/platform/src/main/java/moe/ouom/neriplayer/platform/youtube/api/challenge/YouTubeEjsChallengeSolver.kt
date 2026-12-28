@@ -37,15 +37,22 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.runInterruptible
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import moe.ouom.neriplayer.network.http.awaitResponse
 import moe.ouom.neriplayer.platform.youtube.api.transport.YOUTUBE_TEXT_RESPONSE_MAX_BYTES
 import moe.ouom.neriplayer.platform.youtube.api.transport.readTextWithLimit
 import moe.ouom.neriplayer.common.logging.NPLogger
@@ -464,6 +471,7 @@ class YouTubeEjsChallengeSolver(
     private val playerScriptCacheLock = Any()
     private val challengeCacheLock = Any()
     private val playerScriptCache = linkedMapOf<String, String>()
+    private val pendingScripts = mutableMapOf<String, PendingScript>()
     private val playerScriptStore = runCatching { YouTubePlayerScriptStore(appContext) }.getOrNull()
     private val webViewFallbackSolver by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         YouTubeEjsWebViewFallbackSolver(appContext)
@@ -741,7 +749,9 @@ class YouTubeEjsChallengeSolver(
         }
         return runCatching {
             solverLock.withNewestFirst {
-                warmPlayerSession(resolvedPlayerJsUrl)
+                val sandbox = warmupSandbox() ?: return@withNewestFirst false
+                val script = getPlayerScript(resolvedPlayerJsUrl)
+                warmPlayerSession(sandbox, resolvedPlayerJsUrl, script)
             }
         }.getOrElse { error ->
             propagateYouTubeJsChallengeCancellation(error); NPLogger.fallback(TAG, "Warm EJS sandbox session failed", error)
@@ -776,8 +786,10 @@ class YouTubeEjsChallengeSolver(
                 }
                 val sandboxWarmup = async(Dispatchers.IO) {
                     runCatching {
-                        solverLock.withNewestFirstCancellable {
-                            warmPlayerSession(resolvedPlayerJsUrl)
+                        solverLock.withTicket {
+                            val sandbox = runInterruptible { warmupSandbox() } ?: return@withTicket false
+                            val script = awaitPlayerScript(resolvedPlayerJsUrl)
+                            runInterruptible { warmPlayerSession(sandbox, resolvedPlayerJsUrl, script) }
                         }
                     }.getOrElse { error ->
                         propagateYouTubeJsChallengeCancellation(error); NPLogger.fallback(TAG, "Warm EJS sandbox session failed", error)
@@ -847,17 +859,17 @@ class YouTubeEjsChallengeSolver(
         }
     }
 
-    private fun warmPlayerSession(playerJsUrl: String): Boolean {
+    private fun warmupSandbox(): JavaScriptSandbox? {
         val nowMs = System.currentTimeMillis()
         if (nowMs < sandboxDisabledUntilMs) {
-            return false
+            return null
         }
         if (!JavaScriptSandbox.isSupported()) {
             sandboxFailureResult(
                 status = YouTubeJsChallengeSolveStatus.JAVASCRIPT_SANDBOX_UNSUPPORTED,
                 detail = "JavaScriptSandbox is not supported on this device"
             )
-            return false
+            return null
         }
         val sandbox = runCatching {
             obtainSharedSandbox(appContext)
@@ -872,7 +884,7 @@ class YouTubeEjsChallengeSolver(
                 detail = "Failed to connect JavaScriptSandbox",
                 cause = error
             )
-            return false
+            return null
         }
         val hasPromiseSupport = sandbox.isFeatureSupported(JavaScriptSandbox.JS_FEATURE_PROMISE_RETURN)
         val hasArrayBufferSupport = sandbox.isFeatureSupported(
@@ -883,14 +895,12 @@ class YouTubeEjsChallengeSolver(
                 status = YouTubeJsChallengeSolveStatus.MISSING_SANDBOX_FEATURES,
                 detail = "promise=$hasPromiseSupport, arrayBuffer=$hasArrayBufferSupport"
             )
-            return false
+            return null
         }
-        val playerScript = runCatching {
-            getPlayerScript(playerJsUrl)
-        }.getOrElse { error ->
-            propagateYouTubeJsChallengeCancellation(error); NPLogger.w(TAG, "Warm EJS player script fetch failed", error)
-            return false
-        }
+        return sandbox
+    }
+
+    private fun warmPlayerSession(sandbox: JavaScriptSandbox, playerJsUrl: String, playerScript: String): Boolean {
         return runCatching {
             withPreparedPlayerSession(
                 sandbox = sandbox,
@@ -916,9 +926,13 @@ class YouTubeEjsChallengeSolver(
         }
     }
 
+    private suspend fun webViewPlayerScript(playerJsUrl: String): String? = withContext(Dispatchers.IO) {
+        if (webViewFallbackSolver.isAvailable()) awaitPlayerScript(playerJsUrl) else null
+    }
+
     private suspend fun warmWebViewFallbackPlayerSession(playerJsUrl: String): Boolean {
         val playerScript = try {
-            withContext(Dispatchers.IO) { getPlayerScript(playerJsUrl) }
+            webViewPlayerScript(playerJsUrl) ?: return false
         } catch (error: Throwable) {
             propagateYouTubeJsChallengeCancellation(error)
             NPLogger.w(TAG, "Warm EJS WebView player script failed", error)
@@ -929,7 +943,6 @@ class YouTubeEjsChallengeSolver(
                 playerJsUrl = playerJsUrl,
                 playerScript = playerScript
             )
-            true
         } catch (error: Throwable) {
             propagateYouTubeJsChallengeCancellation(error)
             NPLogger.w(TAG, "Warm EJS WebView session failed", error)
@@ -1004,7 +1017,10 @@ class YouTubeEjsChallengeSolver(
         throttlingParameter: String?
     ): YouTubeJsChallengeSolveResult {
         val playerScript = try {
-            withContext(Dispatchers.IO) { getPlayerScript(playerJsUrl) }
+            webViewPlayerScript(playerJsUrl) ?: return YouTubeJsChallengeSolveResult(
+                status = YouTubeJsChallengeSolveStatus.SCRIPT_EVALUATION_FAILED,
+                detail = "local WebView EJS fallback failed"
+            )
         } catch (error: Throwable) {
             propagateYouTubeJsChallengeCancellation(error)
             return YouTubeJsChallengeSolveResult(
@@ -1035,14 +1051,52 @@ class YouTubeEjsChallengeSolver(
         return result.also { NPLogger.d(TAG, "WebView EJS fallback finished: ${it.summary()}") }
     }
 
-    private fun getPlayerScript(playerJsUrl: String): String {
-        synchronized(playerScriptCacheLock) {
-            playerScriptCache[playerJsUrl]?.let { cached ->
-                playerScriptCache.remove(playerJsUrl)
-                playerScriptCache[playerJsUrl] = cached
-                return cached
+    private class PendingScript(val result: Deferred<Result<String>>, var readers: Int = 0)
+
+    private fun getPlayerScript(playerJsUrl: String): String =
+        cachedPlayerScript(playerJsUrl) ?: runBlocking { awaitPlayerScript(playerJsUrl) }
+
+    private fun cachedPlayerScript(playerJsUrl: String): String? = synchronized(playerScriptCacheLock) {
+        playerScriptCache.remove(playerJsUrl)?.also { playerScriptCache[playerJsUrl] = it }
+    }
+
+    private suspend fun awaitPlayerScript(playerJsUrl: String): String {
+        var retried = false
+        while (true) {
+            var owner = false
+            val pending = synchronized(playerScriptCacheLock) {
+                cachedPlayerScript(playerJsUrl)?.let { return it }
+                pendingScripts.getOrPut(playerJsUrl) {
+                    owner = true
+                    // 下载由所有等待者共同持有，不能跟着最先到达的预热分支一起取消
+                    PendingScript(CoroutineScope(Dispatchers.IO).async(start = CoroutineStart.LAZY) {
+                        runCatching { readPlayerScript(playerJsUrl) }
+                    })
+                }.also { it.readers++ }
             }
+            val result = try {
+                pending.result.await()
+            } finally {
+                releasePlayerScript(playerJsUrl, pending)
+            }
+            if (owner || result.isSuccess || retried) return result.getOrThrow()
+            retried = true
         }
+    }
+
+    private fun releasePlayerScript(playerJsUrl: String, pending: PendingScript) {
+        val lastReader = synchronized(playerScriptCacheLock) {
+            pending.readers--
+            // 失败后的重试可能已经登记了同一地址的新请求
+            if ((pending.readers == 0 || pending.result.isCompleted) && pendingScripts[playerJsUrl] === pending) {
+                pendingScripts.remove(playerJsUrl)
+            }
+            pending.readers == 0
+        }
+        if (lastReader) pending.result.cancel()
+    }
+
+    private suspend fun readPlayerScript(playerJsUrl: String): String {
         // 存档读取与网络请求都放在锁外, 不阻塞 sig/n 的缓存命中
         playerScriptStore?.read(playerJsUrl)?.let { persisted ->
             synchronized(playerScriptCacheLock) {
@@ -1054,7 +1108,8 @@ class YouTubeEjsChallengeSolver(
             .url(playerJsUrl)
             .header("User-Agent", "Mozilla/5.0")
             .build()
-        val script = okHttpClient.newCall(request).execute().use { response ->
+        currentCoroutineContext().ensureActive()
+        val script = okHttpClient.newCall(request).awaitResponse { response ->
             if (!response.isSuccessful) {
                 throw IOException("Failed to fetch player JS: ${response.code}")
             }

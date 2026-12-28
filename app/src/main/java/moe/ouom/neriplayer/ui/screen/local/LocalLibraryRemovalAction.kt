@@ -1,15 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.local
 
 import android.content.Context
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material3.Icon
 import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -18,6 +13,7 @@ import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
@@ -27,26 +23,21 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledAlertDialog as AlertDialog
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
-import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 
-/** 多选之后的移除按钮；[scope] 要比选择状态活得久，确认后会马上退出多选 */
+/** 移除选中的歌之前的确认；[scope] 要比选择状态活得久，确认后会马上退出多选 */
 @Composable
-internal fun LocalLibraryRemovalAction(
+internal fun LocalLibraryRemovalDialog(
     collection: LocalSongCollection,
     selectedSongs: List<SongItem>,
     repository: LocalPlaylistRepository,
     scope: CoroutineScope,
+    onDismiss: () -> Unit,
     onConfirmed: () -> Unit
 ) {
     val context = LocalContext.current
-    var confirming by remember { mutableStateOf(false) }
-    HapticIconButton(onClick = { confirming = true }, enabled = selectedSongs.isNotEmpty()) {
-        Icon(Icons.Filled.Delete, contentDescription = stringResource(AppR.string.local_library_remove))
-    }
-    if (!confirming || selectedSongs.isEmpty()) return
     AlertDialog(
-        onDismissRequest = { confirming = false },
+        onDismissRequest = onDismiss,
         title = { Text(stringResource(AppR.string.local_library_remove)) },
         text = {
             DialogMessage(pluralStringResource(AppR.plurals.local_library_remove_confirm, selectedSongs.size, selectedSongs.size))
@@ -54,7 +45,7 @@ internal fun LocalLibraryRemovalAction(
         confirmButton = {
             HapticTextButton(
                 onClick = {
-                    confirming = false
+                    onDismiss()
                     scope.launchLocalPlaylistMutation(
                         operation = "removeFromLocalLibrary",
                         onResult = { showLocalLibraryRemoval(context, it) }
@@ -66,7 +57,7 @@ internal fun LocalLibraryRemovalAction(
             ) { Text(stringResource(AppR.string.local_library_remove_action)) }
         },
         dismissButton = {
-            HapticTextButton(onClick = { confirming = false }) { Text(stringResource(CoreCommonR.string.action_cancel)) }
+            HapticTextButton(onClick = onDismiss) { Text(stringResource(CoreCommonR.string.action_cancel)) }
         }
     )
 }
@@ -117,13 +108,18 @@ private fun removeLocalFolder(context: Context, path: String) {
     }
 }
 
-/** 只选了一部分歌曲时文件夹还留着，继续自动扫描 */
+/** 确认之前文件夹里可能又扫到了新歌。只要还有一首没有选，文件夹就还留着，继续自动扫描 */
 private fun stopScanningOf(
     collection: LocalSongCollection,
     selectedSongs: List<SongItem>
 ): (suspend () -> (suspend () -> Unit))? {
-    val folder = collection.folderPath?.takeIf { selectedSongs.size == collection.songs.size } ?: return null
+    val folder = folderEmptiedBy(collection, selectedSongs) ?: return null
     return { AppContainer.localLibraryAutoRefresh.forgetFolder(folder) }
+}
+
+internal fun folderEmptiedBy(collection: LocalSongCollection, removing: List<SongItem>): String? {
+    val removed = removing.mapTo(HashSet()) { it.stableKey() }
+    return collection.folderPath?.takeIf { collection.songs.all { it.stableKey() in removed } }
 }
 
 private fun showLocalLibraryRemoval(context: Context, result: Result<LocalLibraryRemoval>) {

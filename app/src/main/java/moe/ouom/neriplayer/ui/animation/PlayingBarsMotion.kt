@@ -5,14 +5,17 @@ import androidx.compose.animation.core.withInfiniteAnimationFrameNanos
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 
 private const val NanosPerMilli = 1_000_000L
 internal const val PLAYING_BARS_SETTLE_DURATION_MILLIS = 180
+internal val LocalPlayingBarsCovered = staticCompositionLocalOf<State<Boolean>?> { null }
 
 /** 单条指示条的往返节奏, 对应 infiniteRepeatable(tween(durationMillis, delayMillis), RepeatMode.Reverse) */
 internal data class PlayingBarSpec(
@@ -70,7 +73,7 @@ internal fun rememberPlayingBarsState(
     flatValue: Float,
     animate: Boolean
 ): PlayingBarsState {
-    val running = animate && LocalPageOnScreen.current
+    val running = animate && LocalPageOnScreen.current && LocalPlayingBarsCovered.current?.value != true
     val state = remember(specs) {
         PlayingBarsState(specs.map { if (running) it.from else flatValue })
     }

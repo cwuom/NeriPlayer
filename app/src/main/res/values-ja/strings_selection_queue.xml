@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_queue_next">次に再生</string>
+    <string name="selection_queue_end">キューに追加</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="other">%d曲を次に再生します</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="other">%d曲をキューに追加しました</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="other">%d曲はルームに追加できませんでした</item>
+    </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="other">%d曲をお気に入りに追加しました</item>
+    </plurals>
+    <string name="selection_favorite_already">選択した曲はすべてお気に入り済みです</string>
+</resources>

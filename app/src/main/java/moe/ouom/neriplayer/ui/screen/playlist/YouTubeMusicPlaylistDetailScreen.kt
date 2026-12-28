@@ -48,14 +48,12 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -70,7 +68,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
@@ -105,13 +102,15 @@ import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistExportSheet
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistLoadErrorDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayScaffold
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
-import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
@@ -196,14 +195,13 @@ fun YouTubeMusicPlaylistDetailScreen(
     val keyboardController = LocalSoftwareKeyboardController.current
     var selectionMode by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(favoriteSnapshot) { favoriteSnapshot?.let { selectedKeys = retainExistingSongSelectionKeys(it.songs, selectedKeys) } }
     fun toggleSelect(key: String) {
         selectedKeys = if (selectedKeys.contains(key)) selectedKeys - key else selectedKeys + key
     }
     fun clearSelection() { selectedKeys = emptySet() }
     fun selectAll() {
-        if (requestedAllTracksLoaded) {
-            selectedKeys = visibleTracks.map { it.stableKey() }.toSet()
-        }
+        if (requestedAllTracksLoaded) selectedKeys = visibleTracks.map { it.stableKey() }.toSet()
     }
     fun exitSelection() { selectionMode = false; clearSelection() }
     fun showWaitForFullLoadMessage() {
@@ -218,7 +216,6 @@ fun YouTubeMusicPlaylistDetailScreen(
     val downloadTaskSummary by GlobalDownloadManager.downloadTaskSummary.collectAsState()
     val hasDownloadManagerEntry = downloadTaskSummary.hasDownloadManagerEntry
 
-    var showExportSheet by remember { mutableStateOf(false) }
     var showExportAllSheet by remember { mutableStateOf(false) }
     val repo = remember(context) { LocalPlaylistRepository.getInstance(context) }
     val allPlaylists by repo.playlists.collectAsState()
@@ -338,9 +335,14 @@ fun YouTubeMusicPlaylistDetailScreen(
         )
     }
 
-    Scaffold(
-        contentWindowInsets = NavigationHostPageContentWindowInsets,
-        containerColor = Color.Transparent,
+    SelectionTrayScaffold(
+        selectionMode, { visibleTracks.filter { it.stableKey() in selectedKeys } }, ::exitSelection,
+        SelectionTools(
+            onDownload = { songs, onStarted ->
+                showDownloadManager = true
+                GlobalDownloadManager.startBatchDownload(context, songs, onStarted)
+            }
+        ),
         snackbarHost = {
             NeriSnackbarHost(
                 hostState = snackbarHostState,
@@ -455,22 +457,6 @@ fun YouTubeMusicPlaylistDetailScreen(
                         }
                     },
                     actions = {
-                        HapticIconButton(
-                            onClick = {
-                                if (selectedKeys.isNotEmpty()) {
-                                    val selectedSongs = visibleTracks.filter { it.stableKey() in selectedKeys }
-                                    showDownloadManager = true
-                                    GlobalDownloadManager.startBatchDownload(context, selectedSongs)
-                                    exitSelection()
-                                }
-                            },
-                            enabled = selectedKeys.isNotEmpty()
-                        ) {
-                            Icon(
-                                Icons.Outlined.Download,
-                                contentDescription = stringResource(CoreCommonR.string.cd_download_selected)
-                            )
-                        }
                         PlaylistSelectionActions(
                             allSelected = allSelected,
                             onToggleSelectAll = {
@@ -482,7 +468,6 @@ fun YouTubeMusicPlaylistDetailScreen(
                                     showWaitForFullLoadMessage()
                                 }
                             },
-                            canExport = selectedKeys.isNotEmpty(), onExport = { showExportSheet = true },
                             selectedSongs = { visibleTracks.filter { it.stableKey() in selectedKeys } }
                         )
                     },
@@ -596,7 +581,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                     ) {
                     LazyColumn(
                         state = listState,
-                        contentPadding = PaddingValues(bottom = miniPlayerHeight + 24.dp),
+                        contentPadding = PaddingValues(bottom = miniPlayerHeight + 24.dp).aboveSelectionTray(listState),
                         modifier = Modifier.fillMaxSize()
                     ) {
                         item(key = PLAYLIST_HEADER_KEY) {
@@ -760,42 +745,8 @@ fun YouTubeMusicPlaylistDetailScreen(
             }
         }
         
-        if (showExportSheet) {
-            PlaylistExportSheet(
-                title = stringResource(CoreCommonR.string.playlist_export_to_local),
-                playlists = allPlaylists.filterNot {
-                    LocalFilesPlaylist.isSystemPlaylist(it, context)
-                },
-                selectedCount = selectedKeys.size,
-                onDismissRequest = { showExportSheet = false },
-                onCreateAndExport = { name ->
-                    val songs = visibleTracks
-                        .filter { selectedKeys.contains(it.stableKey()) }
-                    scope.launchExportToNewLocalPlaylist(
-                        operation = "createPlaylistFromYouTubeMusic",
-                        context = context,
-                        snackbarHostState = snackbarHostState,
-                        repository = repo,
-                        name = name,
-                        songs = songs
-                    )
-                },
-                onExportToPlaylist = { playlist ->
-                    val songs = visibleTracks
-                        .filter { selectedKeys.contains(it.stableKey()) }
-                    scope.launchExportToLocalPlaylist(
-                        operation = "exportSongsFromYouTubeMusic",
-                        context = context,
-                        snackbarHostState = snackbarHostState,
-                        repository = repo,
-                        target = playlist,
-                        songs = songs
-                    )
-                }
-            )
-        }
-
         if (showExportAllSheet) {
+            val exportSongs by rememberPlaylistExportSongs(visibleTracks) { showExportAllSheet = false }
             PlaylistExportSheet(
                 title = stringResource(CoreCommonR.string.playlist_export_to_local),
                 playlists = allPlaylists.filterNot {
@@ -804,7 +755,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                 selectedCount = visibleTracks.size,
                 onDismissRequest = { showExportAllSheet = false },
                 onCreateAndExport = { name ->
-                    val songs = visibleTracks
+                    val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                     scope.launchExportToNewLocalPlaylist(
                         operation = "createPlaylistFromYouTubeMusicAll",
                         context = context,
@@ -816,7 +767,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                     showExportAllSheet = false
                 },
                 onExportToPlaylist = { playlist ->
-                    val songs = visibleTracks
+                    val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                     scope.launchExportToLocalPlaylist(
                         operation = "exportAllSongsFromYouTubeMusic",
                         context = context,

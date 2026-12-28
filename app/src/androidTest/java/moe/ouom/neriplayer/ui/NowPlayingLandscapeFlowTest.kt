@@ -24,7 +24,9 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertContentDescriptionEquals
@@ -39,8 +41,10 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.isPopup
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -69,6 +73,7 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.lifecycle.Lifecycle
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -87,6 +92,7 @@ import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
+import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.settings.SettingsRepository
@@ -100,6 +106,7 @@ import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.theme.NeriMotionStyle
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.testutil.grantRuntimePermissions
+import moe.ouom.neriplayer.testutil.performNativeBack
 import moe.ouom.neriplayer.testutil.performNativeClick
 import moe.ouom.neriplayer.testutil.playbackRuntimePermissions
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
@@ -131,7 +138,7 @@ class NowPlayingLandscapeFlowTest {
     @Test
     fun selectedSettingsSearch_opensRealLandscapePlayerWithoutSelectionOverlay() {
         assumeComposeHostAvailable()
-        assumeTrue("仅在 API 35 模拟器运行真实播放流程", Build.VERSION.SDK_INT == 35 &&
+        assumeTrue("仅在 API 35 及以上的模拟器运行真实播放流程", Build.VERSION.SDK_INT >= 35 &&
             Build.HARDWARE in setOf("ranchu", "goldfish"))
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val uiStyle = InstrumentationRegistry.getArguments().getString("playerUiStyle")
@@ -180,6 +187,8 @@ class NowPlayingLandscapeFlowTest {
                 settings.setNowPlayingCoverBlurBackgroundEnabled(false)
                 settings.setNowPlayingImmersiveMode(false)
                 settings.setShowCoverSourceBadge(true)
+                // 工具栏上有歌词按钮时更多菜单不再列出它，先收起来才能检查菜单里的入口
+                settings.setNowPlayingToolbarItems(PlaybackToolbarItem.defaults - PlaybackToolbarItem.LYRICS)
                 autoSettings.setNowPlayingCoverLyricsEnabled(true)
                 autoSettings.setNowPlayingProgressShowQualitySwitch(true)
                 autoSettings.setNowPlayingProgressShowAudioCodec(true)
@@ -500,7 +509,7 @@ class NowPlayingLandscapeFlowTest {
         val coverTag = "nowPlayingLandscapeCoverPage"
         val lyricsTag = "nowPlayingLandscapeLyricsPage"
         openMoreOptions(scenario, localized)
-        val lyrics = scrollPausedOptionIntoView(localized.getString(CoreCommonR.string.lyrics_title))
+        val lyrics = scrollPausedOptionIntoView(openLyricsOption(localized), "open lyrics page")
         val input = InstrumentationRegistry.getInstrumentation()
         input.sendKeyDownUpSync(KeyEvent.KEYCODE_TAB)
         lyrics.assertIsDisplayed().requestFocus()
@@ -581,7 +590,7 @@ class NowPlayingLandscapeFlowTest {
             scrollPausedOptionIntoView(summary).assertIsDisplayed()
             val scales = runBlocking { settings.lyricFontScalesFlow.first() }
             expected.forEach { (target, value) -> assertEquals("字号不能写入另一页面: $target", value, scales.scaleFor(target), 0.001f) }
-            Espresso.pressBack()
+            composeRule.onNodeWithText(fontTitle).performNativeBack()
             advanceNativeAnimation(scenario, 512L)
             composeRule.onNodeWithText(fontTitle).assertDoesNotExist()
             composeRule.onNodeWithTag("nowPlayingLandscapeCoverPage", useUnmergedTree = true).assertIsDisplayed()
@@ -616,7 +625,7 @@ class NowPlayingLandscapeFlowTest {
                 composeRule.onAllNodesWithText(title).fetchSemanticsNodes().size == 1
             }
             composeRule.mainClock.advanceTimeBy(512L)
-            composeRule.onNodeWithText(localized.getString(CoreCommonR.string.lyrics_title)).assertDoesNotExist()
+            composeRule.onAllNodes(openLyricsOption(localized)).assertCountEquals(0)
             scrollPausedOptionIntoView(title).assertIsDisplayed().performClick()
             composeRule.mainClock.advanceTimeBy(512L)
         }
@@ -632,22 +641,10 @@ class NowPlayingLandscapeFlowTest {
         composeRule.onNodeWithText(phonetics).assertIsDisplayed()
         if (pageTag == "nowPlayingLandscapeCoverPage") {
             val settings = SettingsRepository(context)
-            composeRule.onNodeWithText(translation).performClick()
-            composeRule.waitUntil(5_000L) {
-                composeRule.mainClock.advanceTimeBy(64L)
-                !runBlocking { settings.showLyricTranslationFlow.first() }
-            }
-            composeRule.onNodeWithText(translation).performClick()
-            composeRule.waitUntil(5_000L) {
-                composeRule.mainClock.advanceTimeBy(64L)
-                runBlocking { settings.showLyricTranslationFlow.first() }
-            }
+            toggleLyricSetting(translation, false, settings.showLyricTranslationFlow)
+            toggleLyricSetting(translation, true, settings.showLyricTranslationFlow)
             val previousPhonetic = runBlocking { settings.lyricTranslationUsePhoneticFlow.first() }
-            composeRule.onNodeWithText(phonetics).performClick()
-            composeRule.waitUntil(5_000L) {
-                composeRule.mainClock.advanceTimeBy(64L)
-                runBlocking { settings.lyricTranslationUsePhoneticFlow.first() } != previousPhonetic
-            }
+            toggleLyricSetting(phonetics, !previousPhonetic, settings.lyricTranslationUsePhoneticFlow)
         }
         val done = composeRule.onNodeWithText(doneText)
         done.assertIsDisplayed()
@@ -655,7 +652,7 @@ class NowPlayingLandscapeFlowTest {
         done.performClick()
         composeRule.mainClock.advanceTimeBy(512L)
         composeRule.onNodeWithText(translation).assertDoesNotExist()
-        Espresso.pressBack()
+        composeRule.onNodeWithText(title).performNativeBack()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
             composeRule.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty()
@@ -669,15 +666,26 @@ class NowPlayingLandscapeFlowTest {
             composeRule.onAllNodesWithText(doneText).fetchSemanticsNodes().isNotEmpty()
         }
         composeRule.mainClock.advanceTimeBy(500L)
-        Espresso.pressBack()
+        composeRule.onNodeWithText(doneText).performNativeBack()
         composeRule.mainClock.advanceTimeBy(512L)
         composeRule.onNodeWithText(translation).assertDoesNotExist()
-        Espresso.pressBack()
+        composeRule.onNodeWithText(title).performNativeBack()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
             composeRule.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty()
         }
         assertEquals("返回应只关闭歌词调整", pageBounds, page.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+    }
+
+    /** 点一下开关所在的行，等设置写入并且开关也换成新状态；只等写入时，下一次点击用的还是旧状态 */
+    private fun toggleLyricSetting(label: String, expected: Boolean, saved: Flow<Boolean>) {
+        composeRule.onNodeWithText(label).performClick()
+        val switch = composeRule.onNode(isToggleable() and hasAnyAncestor(hasText(label)))
+        composeRule.waitUntil(5_000L) {
+            composeRule.mainClock.advanceTimeBy(64L)
+            runBlocking { saved.first() } == expected &&
+                switch.fetchSemanticsNode().config[SemanticsProperties.ToggleableState] == ToggleableState(expected)
+        }
     }
 
     private fun assertPlaybackInformationVisible(codecVisible: Boolean, pageTag: String? = null, specVisible: Boolean = true) {
@@ -778,7 +786,7 @@ class NowPlayingLandscapeFlowTest {
         if (!save.isDisplayed()) scrollPausedEditorIntoView(save, "song-edit-fields")
         save.assertIsDisplayed()
         capture(context, "phone-edit-keyboard")
-        Espresso.pressBack()
+        titleField.performNativeBack()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
             automation.windows.none { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
@@ -796,7 +804,7 @@ class NowPlayingLandscapeFlowTest {
             composeRule.onAllNodesWithTag("song-edit-layout").fetchSemanticsNodes().isEmpty() &&
                 composeRule.onAllNodesWithText(editLabel).fetchSemanticsNodes().size == 1
         }
-        Espresso.pressBack()
+        composeRule.onNodeWithText(editLabel).performNativeBack()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
             composeRule.onAllNodesWithText(editLabel).fetchSemanticsNodes().isEmpty()
@@ -831,7 +839,7 @@ class NowPlayingLandscapeFlowTest {
         input.performTouchInput { swipeDown() }
         assertEquals(originalDraft, input.fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         capture(context, "phone-lyrics-editor-keyboard")
-        Espresso.pressBack()
+        input.performNativeBack()
         composeRule.waitUntil(PLAYER_TIMEOUT_MS) {
             composeRule.mainClock.advanceTimeBy(64L)
             automation.windows.none { it.type == AccessibilityWindowInfo.TYPE_INPUT_METHOD }
@@ -864,11 +872,20 @@ class NowPlayingLandscapeFlowTest {
         }
     }
 
-    private fun scrollPausedOptionIntoView(label: String): SemanticsNodeInteraction {
+    /** 更多菜单里打开歌词页的一项；播放页背后的设置搜索结果也写着“歌词”，只在菜单自己的滚动区里找 */
+    private fun openLyricsOption(localized: Context): SemanticsMatcher {
+        val menu = hasScrollAction() and
+            hasAnyDescendant(hasText(localized.getString(CoreCommonR.string.lyrics_adjust_behavior)))
+        return hasText(localized.getString(CoreCommonR.string.lyrics_title)) and hasAnyAncestor(menu)
+    }
+
+    private fun scrollPausedOptionIntoView(label: String) = scrollPausedOptionIntoView(hasText(label), label)
+
+    private fun scrollPausedOptionIntoView(option: SemanticsMatcher, description: String): SemanticsNodeInteraction {
         // 测试时钟暂停后，performScrollTo 可能在同一帧反复滚动，短屏要等每次滚动完成再测量
-        val target = composeRule.onNodeWithText(label)
+        val target = composeRule.onNode(option)
         val scroller = target.onAncestors().filter(hasScrollAction()).onFirst()
-        return scrollPausedIntoView(target, scroller, label)
+        return scrollPausedIntoView(target, scroller, description)
     }
 
     private fun scrollPausedEditorIntoView(

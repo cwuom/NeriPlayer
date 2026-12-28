@@ -17,6 +17,8 @@ import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 import moe.ouom.neriplayer.core.download.StoredEntry
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 
 class ManagedDownloadTreeChildRegistryDocumentTest {
     @get:Rule
@@ -210,6 +212,21 @@ class ManagedDownloadTreeChildRegistryDocumentTest {
                 assertSame(treeDirectory, registry.toDocumentFile(context, parent, child("Covers", directoryUri, isDirectory = true)))
                 assertNull(registry.toDocumentFile(context, parent, child("Lyrics", opaqueDirectoryUri, isDirectory = true)))
             }
+        }
+    }
+
+    @Test
+    fun `an unresolved document is never replaced by a different file with the same name`() {
+        val missing = child("Song.mp3", uri("content://provider/document/gone"), isDirectory = false)
+        val replacement = document(uri("content://provider/document/replacement"))
+        `when`(parent.findFile(missing.name)).thenReturn(replacement)
+
+        mockStatic(DocumentFile::class.java).use { documents ->
+            documents.`when`<DocumentFile?> { DocumentFile.fromSingleUri(context, missing.documentUri) }
+                .thenReturn(null)
+
+            assertNull(registry.toDocumentFile(context, parent, missing))
+            verify(parent, never()).findFile(missing.name)
         }
     }
 

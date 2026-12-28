@@ -87,6 +87,7 @@ import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.core.player.timer.sleepTimerNotificationKey
 import kotlinx.coroutines.flow.first
@@ -112,7 +113,6 @@ import moe.ouom.neriplayer.data.settings.playback.PlaybackServiceIdleShutdownPre
 import moe.ouom.neriplayer.data.settings.playback.readPlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.core.player.ltw.toSongItem
 import moe.ouom.neriplayer.data.ltw.playback.currentTrack
-import moe.ouom.neriplayer.core.player.presentation.widget.playbackWidgetProgressRefreshBucket
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionCallback
 import moe.ouom.neriplayer.core.player.service.car.CarMediaSessionControlPort
 import moe.ouom.neriplayer.core.player.service.car.UCAR_ACTION_COLLECT
@@ -726,7 +726,8 @@ class AudioPlayerService : Service() {
         override fun resume() = resumeFromMediaSession()
         override fun playSelection(selection: CarPlaybackSelection) = playCarSelection(selection)
         override fun playQueueItem(id: Long) {
-            val index = carQueueIndex(playerHost.currentQueueFlow.value, id) ?: return
+            val queue = playerHost.currentQueueSnapshot()
+            val index = carQueueIndex(queue.playlist, id, queue.currentIndex) ?: return
             if (!promoteMediaSessionPlayback()) return
             playerHost.playFromQueue(index)
             updateAll()
@@ -1139,15 +1140,14 @@ class AudioPlayerService : Service() {
         }
         serviceScope.launch {
             playerHost.playbackPositionFlow
-                .map(::playbackWidgetProgressRefreshBucket)
-                .distinctUntilChanged()
+                .filter(presentationOwner::shouldRefreshWidgetProgress)
                 .collectSafely("playbackWidgetPositionFlow") {
                     updatePlaybackWidgetProgress()
                 }
         }
         serviceScope.launch {
             playerHost.playbackSoundStateFlow.collectSafely("playbackSoundStateFlow") {
-                updatePlaybackState()
+                updatePlaybackSoundPresentation()
             }
         }
 
@@ -1537,6 +1537,12 @@ class AudioPlayerService : Service() {
         if (!LanPlaybackBinding.active || !LanPlaybackBinding.isHost()) return
         val bitmap = snapshot.mediaBitmap.takeIf { snapshot.mediaReady }
         LanPlaybackArtwork.update(bitmap?.let { LanPlaybackBinding.track(song)?.stableKey }, bitmap)
+    }
+
+    private fun updatePlaybackSoundPresentation() {
+        updatePlaybackState()
+        // 变速时立即切换小组件的计时方式
+        updatePlaybackWidget()
     }
 
     private fun updatePlaybackWidget(force: Boolean = false) {

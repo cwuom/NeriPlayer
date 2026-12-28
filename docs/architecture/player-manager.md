@@ -19,7 +19,9 @@
 | `playerPreferences` | `PlayerPreferencesOwner`（`preferences`） | 设置快照：音质、歌词来源、歌词输出、播放行为、输出路由；按主题原子更新，返回旧值供观察者比较 |
 | `playbackVolume` | `PlaybackVolumeOwner`（`playback/volume`） | 淡入淡出、延迟暂停、音频路由丢失时的静音与恢复 |
 | `playbackAttempt` | `PlaybackAttemptOwner`（`playback/attempt`） | 当前起播：请求令牌、`playJob`、待加载状态、候选地址、失败计数、位置代数、曲目结束去重 |
-| `songPlaybackStart` | `SongPlaybackStart`（`playback/start`） | 起播请求、地址解析与候选选择、媒体项装载和起播位置 |
+| `songPlaybackStart` | `SongPlaybackStart`（`playback/start`） | 按顺序走完一次起播，自己不做事，只决定走到哪一步停下 |
+| 起播的各个阶段 | `PlaybackStartAdmission` / `PlaybackRequestOpening` / `PlaybackStartPrefetch` / `PlayerMediaLoading` / `PlaybackStartAnnouncement` | 能不能放和从哪里放；换上新的请求编号；让后台预取让路；播放器先停下；界面、通知和存档先换歌 |
+| 找地址和收尾 | `PlaybackStartRun` / `PlaybackSourceResolution` / `ResolvedMediaStart` / `UnplayableSongHandling` / `PlaybackSongHydration` | 后台找地址并按结果分派；选候选地址并交给播放器；放不成时跳过、停下或提示；顺手补封面和歌曲信息 |
 | `managedStart` | `ManagedPlaybackStart`（`playback/start`） | 起播淡入、主线程操作、USB 音频路由与引擎循环模式同步 |
 | `playbackTransport` | `PlaybackTransport`（`playback`） | 播放、暂停、继续、保留队列停止与等待共享音源 |
 | `progressUpdates` | `PlaybackProgressUpdates`（`playback`） | 播放进度轮询、自动跳过、歌词同步和进度落盘 |
@@ -53,12 +55,13 @@
 | `currentSongFavorites` / `localMetadataBaseline` | `CurrentSongFavorites` / `LocalMetadataBaseline` | 当前曲目收藏和加入歌单，本地元数据原始值保留 |
 | `usbRoutePlayerSnapshots` / `lateLongFormResume` / `platformPlayHistoryObserver` | `UsbRoutePlayerSnapshots` / `LateLongFormResume` / `PlatformPlayHistoryObserver` | USB 播放快照、长音频延迟续播、平台播放历史上报 |
 | `statePersistence` | `PlayerStatePersistence` | 播放状态快照、延时与即时写入、队列恢复、冷启动续播与本地音源校验 |
-| `queueCommands` | `PlaybackQueueCommands` | 队列展示快照、插入、移动、移除与远端队列应用 |
+| `queueCommands` | `PlaybackQueueCommands` | 队列展示快照、单首与批量插入、移动、移除与远端队列应用 |
 | `mutations` / `metadataPublication` | `SongMetadataMutations` / `SongMetadataPublication` | 串行提交元数据，发布到队列、当前曲目与各仓库 |
 | `customMetadata` / `localAssets` | `SongCustomMetadata` / `LocalSongAssetWriter` | 手动元数据编辑、本地标签和词图写入 |
 | `lyricPersistence` | `SongLyricPersistence` | 歌词与译文修改、侧载保存、应用已提交的歌词覆盖 |
 | `heartbeat` / `seek` | `PlaybackHeartbeat` / `PlaybackSeek` | 心动模式的开关与续填、进度跳转及输出同步 |
-| `listenTogetherStreams` / `networkResume` | `ListenTogetherStreams` / `PlaybackNetworkResume` | 一起听共享及回退音源、断网等待与自动续播 |
+| `listenTogetherStreams` | `ListenTogetherStreams` | 一起听共享及回退音源 |
+| `sourceHold` | `PlaybackSourceHold`（`hold`） | `PlaybackNetworkResume` 在网络恢复后尝试续播，`PlaybackStorageHold` 在存储卡或 U 盘重新挂载且文件可读后尝试续播 |
 | `serviceRestart` / `outputSettings` | `PlaybackServiceRestart` / `OutputSettingsObservers` | 服务重启前保存播放位置与意图，订阅输出与 USB 设置 |
 | `serverRecovery` / `dlnaPlayback` | `ServerPlaybackRecovery` / `DlnaPlaybackBridge` | 服务器音源失败后的重试位置、DLNA 播放衔接与缓存读取 |
 

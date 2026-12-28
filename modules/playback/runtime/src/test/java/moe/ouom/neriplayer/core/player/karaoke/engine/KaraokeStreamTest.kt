@@ -311,6 +311,52 @@ class KaraokeStreamTest {
     }
 
     @Test
+    fun `full lookahead amortizes compaction without changing PCM or accepting extra frames`() {
+        checkFullLookahead(48_000, C.ENCODING_PCM_16BIT, 1_024)
+        checkFullLookahead(192_000, C.ENCODING_PCM_FLOAT, 4_096)
+    }
+
+    private fun checkFullLookahead(rate: Int, encoding: Int, blockFrames: Int) {
+        val frameBytes = checkNotNull(KaraokePcmFormat.of(rate, 2, encoding)).frameBytes
+        val buffered = 15 * rate * frameBytes
+        val block = blockFrames * frameBytes
+        val capacity = buffered + KARAOKE_CHUNK_FRAMES * frameBytes
+        val input = SlidingBytes(capacity)
+        val source = ByteBuffer.wrap(ByteArray(buffered + 100 * block) { (it * 31 + it / 251).toByte() })
+        val expected = source.duplicate()
+        input.append(source, buffered)
+        val output = ByteBuffer.allocate(block)
+        var moved = 0L
+        repeat(100) {
+            output.clear()
+            input.copyTo(0, output, block)
+            output.flip()
+            expected.limit(expected.position() + block)
+            assertEquals(expected, output)
+            expected.position(expected.limit())
+            input.drop(block)
+            input.append(source, block)
+            if (input.offsetOf(0) == 0) moved += buffered - block
+        }
+        assertTrue("moved $moved bytes at $rate Hz", moved in 1L..(4L * buffered))
+        assertTrue(input.view.capacity() <= capacity + (1 shl 20))
+        assertEquals(capacity - buffered, input.free)
+        expected.limit(expected.capacity())
+        val remaining = input.view.duplicate()
+        remaining.position(input.offsetOf(0))
+        remaining.limit(input.offsetOf(input.size))
+        assertEquals(expected, remaining)
+
+        input.drop(buffered - frameBytes)
+        input.resize(block)
+        assertEquals(block - frameBytes, input.free)
+        assertEquals(expected.get(expected.limit() - frameBytes), input.view.get(input.offsetOf(0)))
+        input.clear()
+        assertEquals(block, input.free)
+        assertEquals(0, input.offsetOf(0))
+    }
+
+    @Test
     fun `changing the lookahead keeps the buffered audio and its vocals`() {
         val longer = 8 * 44_100
         stream.flush(holdForVocals = true)

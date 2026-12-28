@@ -92,38 +92,46 @@ class MediaStoreSidecarIndexLookupTest {
 
         assertNull(resolver.directoryFor("Music"))
         assertNull(resolver.directoryFor("Podcasts/Album"))
-        assertNull(resolver.resolve(relativePath = "Podcasts/Album", displayName = "song.mp3"))
-        assertNull(resolver.resolveAudioReference(relativePath = "Music", displayName = "song.mp3"))
-        assertNull(resolver.resolveNearbyCoverReference(relativePath = "Music", displayName = "song.mp3"))
+        assertNull(resolver.resolveRow(relativePath = "Podcasts/Album", displayName = "song.mp3"))
+        assertNull(resolver.resolveRow(relativePath = "Music", displayName = "song.mp3"))
     }
 
     @Test
-    fun `an unreadable selected folder yields an empty sidecar index`() = withPlainUriDecoding {
+    fun `an unreadable selected folder stays unknown until an empty listing succeeds`() = withPlainUriDecoding {
         val resolver = resolver("Music/Album")
+        assertNull(resolver.directoryFor(null))
+        assertNull(resolver.resolveRow(null, "song.mp3"))
+        assertTrue(resolver.directoryCache.isEmpty())
+        resolver.childrenCache[ROOT] = MediaStoreSidecarResolver.SidecarChildrenQueryResult(emptyList(), false)
         val empty = MediaStoreSidecarResolver.DirectorySidecarIndex(
             directIndex = emptyMap(),
             lyricsIndex = emptyMap(),
             coverIndex = emptyMap(),
             metadataIndex = emptyMap(),
-            audioIndex = emptyMap()
+            audioIndex = emptyMap(),
+            complete = true,
+            isRoot = true
         )
 
         assertEquals(empty, resolver.directoryFor(null))
         assertEquals(
             LocalKnownSidecarReferences(lyrics = NearbyLyricReferences(null, null, null)),
-            resolver.resolve(relativePath = "Music/Album", displayName = "song.mp3")
+            resolver.resolveRow(relativePath = "Music/Album", displayName = "song.mp3")?.sidecars
         )
-        assertNull(resolver.resolveAudioReference(relativePath = null, displayName = "song.mp3"))
-        assertNull(resolver.resolveNearbyCoverReference(relativePath = null, displayName = "song.mp3"))
+        assertNull(resolver.resolveRow(relativePath = null, displayName = "song.mp3")?.audio)
+        assertNull(resolver.resolveRow(relativePath = null, displayName = "song.mp3")?.cover)
     }
 
     @Test
     fun `missing subfolders are remembered as absent`() = withPlainUriDecoding {
-        val resolver = resolver("Music/Album")
+        for (truncated in listOf(true, false)) {
+            val resolver = resolver("Music/Album")
+            resolver.childrenCache[ROOT] = MediaStoreSidecarResolver.SidecarChildrenQueryResult(emptyList(), truncated)
 
-        assertNull(resolver.directoryFor("Music/Album/Disc 1"))
-        assertTrue(resolver.directoryCache.containsKey("disc 1"))
-        assertNull(resolver.directoryCache["disc 1"])
+            assertNull(resolver.directoryFor("Music/Album/Disc 1"))
+            assertTrue(resolver.directoryCache.containsKey("disc 1"))
+            assertNull(resolver.directoryCache["disc 1"])
+        }
     }
 
     @Test
@@ -164,7 +172,7 @@ class MediaStoreSidecarIndexLookupTest {
 
     private fun resolver(selectedRelativePath: String) = MediaStoreSidecarResolver(
         context = mock(Context::class.java),
-        folderUri = mock(Uri::class.java),
+        folderUri = mock(Uri::class.java).also { doReturn(ROOT).`when`(it).toString() },
         selectedRelativePath = selectedRelativePath
     )
 
@@ -184,5 +192,9 @@ class MediaStoreSidecarIndexLookupTest {
             uri.`when`<String> { Uri.decode(anyString()) }.thenAnswer { it.getArgument<String>(0) }
             block()
         }
+    }
+
+    private companion object {
+        const val ROOT = "content://tree/root"
     }
 }

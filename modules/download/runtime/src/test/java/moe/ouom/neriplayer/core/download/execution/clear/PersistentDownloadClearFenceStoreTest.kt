@@ -21,8 +21,8 @@ import org.mockito.ArgumentMatchers.anyBoolean
 import org.mockito.ArgumentMatchers.anyInt
 import org.mockito.ArgumentMatchers.anyLong
 import org.mockito.ArgumentMatchers.anyString
-import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 
 class PersistentDownloadClearFenceStoreTest {
     @get:Rule
@@ -226,6 +226,99 @@ class PersistentDownloadClearFenceStoreTest {
         assertTrue(store.isBlocked(context, stableKey = " key-1 "))
         assertTrue(store.isBlocked(context, operationId = "op-1"))
         assertFalse(store.isBlocked(context, stableKey = "key-2", operationId = "op-2"))
+    }
+
+    @Test
+    fun `a delete intent blocks downloads before the clear fence is persisted`() {
+        val context = fenceContext()
+        assertTrue(PersistentDownloadedSongDeleteIntentStore.begin(context, "root", listOf(song())))
+        try {
+            assertTrue(store.isActive(context))
+            assertFalse(store.hasPersistedFence(context))
+
+            store.beginClear(DownloadClearPurpose.FULL_LIBRARY_DELETE)
+            assertTrue(store.activate(context))
+            assertTrue(store.hasPersistedFence(context))
+        } finally {
+            assertTrue(PersistentDownloadedSongDeleteIntentStore.clear(context))
+        }
+    }
+
+    @Test
+    fun `failed owner capture keeps unrelated downloads blocked until the write succeeds`() {
+        val preferences = DownloadExecutionHostTestSupport.StatefulSharedPreferences()
+        val context = fenceContext(preferences)
+        val epoch = store.beginClear()
+        assertTrue(store.activate(context))
+        val rejecting = fenceContext(object : SharedPreferences by preferences {
+            override fun edit(): SharedPreferences.Editor =
+                object : SharedPreferences.Editor by preferences.edit() {
+                    override fun commit() = false
+                }
+        })
+        val owners = DownloadClearOwnership(setOf("op-1"), setOf("key-1"))
+
+        assertFalse(store.setOwnership(rejecting, epoch, owners))
+        assertFalse(store.isOwnershipCaptureComplete(context))
+        assertNull(store.ownership(context))
+        assertTrue(store.isBlocked(context, operationId = "op-2"))
+
+        assertTrue(store.setOwnership(context, epoch, owners))
+        assertEquals(owners, store.ownership(context))
+        assertTrue(store.isOwnershipCaptureComplete(context))
+        assertFalse(store.isBlocked(context, operationId = "op-2"))
+    }
+
+    @Test
+    fun `capture preserves incomplete or unreadable owners until both sets can be merged`() {
+        val preferences = DownloadExecutionHostTestSupport.StatefulSharedPreferences()
+        val context = fenceContext(preferences)
+        val epoch = store.beginClear()
+        assertTrue(store.activate(context))
+        val incoming = DownloadClearOwnership(setOf("op-2"), setOf("key-2"))
+        preferences.values[OWNER_OPERATION_IDS_KEY] = setOf("op-1")
+        val partial = preferences.values.toMap()
+        assertFalse(store.setOwnership(context, epoch, incoming))
+        assertEquals(partial, preferences.values)
+
+        preferences.values[OWNER_STABLE_KEYS_KEY] = setOf("key-1")
+        val unreadable = fenceContext(object : SharedPreferences by preferences {
+            override fun getStringSet(key: String, defValues: MutableSet<String>?): MutableSet<String>? =
+                throw ClassCastException(key)
+        })
+        val original = preferences.values.toMap()
+        assertFalse(store.setOwnership(unreadable, epoch, incoming))
+        assertEquals(original, preferences.values)
+        assertFalse(store.isOwnershipCaptureComplete(context))
+
+        assertTrue(store.setOwnership(context, epoch, incoming))
+        assertEquals(
+            DownloadClearOwnership(setOf("op-1", "op-2"), setOf("key-1", "key-2")),
+            store.ownership(context)
+        )
+        assertTrue(store.isOwnershipCaptureComplete(context))
+    }
+
+    @Test
+    fun `retrying an active clear preserves its cutoff and owners even when upgrading to full deletion`() {
+        val preferences = DownloadExecutionHostTestSupport.StatefulSharedPreferences()
+        val context = fenceContext(preferences)
+        val epoch = store.beginClear()
+        assertTrue(store.activate(context))
+        val owners = DownloadClearOwnership(setOf("old"), setOf("old-key"))
+        assertTrue(store.setOwnership(context, epoch, owners))
+        preferences.values[REQUESTED_AT_MS_KEY] = 1234L
+        val captured = preferences.values.toMap()
+        val later = DownloadClearOwnership(setOf("new"), setOf("new-key"))
+
+        assertTrue(store.activate(context, later))
+        assertEquals(captured, preferences.values)
+        assertFalse(store.isBlocked(context, operationId = "new"))
+
+        assertEquals(epoch, store.beginClear(DownloadClearPurpose.FULL_LIBRARY_DELETE))
+        assertTrue(store.activate(context, later))
+        assertEquals(captured + (PURPOSE_KEY to DownloadClearPurpose.FULL_LIBRARY_DELETE.name), preferences.values)
+        assertTrue(store.isBlocked(context, operationId = "new"))
     }
 
     private fun resetFence() {
