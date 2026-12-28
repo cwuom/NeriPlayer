@@ -235,6 +235,7 @@ class PlaybackHeartbeatTest {
             override fun stableKey(song: SongItem): String = HeartbeatSongIdentity.identityKey(song)
             override fun sameIdentity(song: SongItem, other: SongItem?): Boolean =
                 other != null && stableKey(song) == stableKey(other)
+            override fun matchKeys(song: SongItem): Set<String> = setOf(stableKey(song))
         }
         val queue = PlayerQueueStateStore(identity).apply { publish(listOf(seed), 0) }
         private val port = object : PlaybackHeartbeatPort {

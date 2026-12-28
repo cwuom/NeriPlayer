@@ -25,6 +25,9 @@ data class InsertQueueEdit(
     val insertedIndex: Int,
 )
 
+/** 一次放很多首歌进队列的结果：放进去了几首，有几首一起听房间不收 */
+data class QueueBatchResult(val queued: Int, val refusedByRoom: Int = 0)
+
 enum class QueueInsertPlacement(val logName: String) {
     NEXT("addToQueueNext"),
     END("addToQueueEnd"),

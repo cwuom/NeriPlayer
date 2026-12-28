@@ -3,7 +3,6 @@
     <string name="download_title">Download</string>
     <string name="download_manager">Gestione download</string>
     <string name="download_to_local">Scarica</string>
-    <string name="download_selected_videos">Scarica selezionati</string>
     <string name="download_progress">Avanzamento download</string>
     <string name="download_failed">Download non riuscito</string>
     <string name="download_failed_tasks_summary">Download interrotti. Tocca il pulsante accanto a un brano per riprovare.</string>

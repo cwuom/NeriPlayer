@@ -31,5 +31,4 @@
     <string name="explore_exit_selection">Auswahl beenden</string>
     <string name="explore_select_all">Alle auswählen</string>
     <string name="explore_deselect_all">Alle abwählen</string>
-    <string name="explore_export_to_playlist">In Playlist exportieren</string>
 </resources>

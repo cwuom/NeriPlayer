@@ -49,6 +49,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -115,8 +119,8 @@ internal class PlaylistModernDetailSearch(
     val holdFocus: Boolean = false
 )
 
+/** 歌单、专辑这类歌曲列表页共用的框架，多选时底部升起处理选中歌曲的托盘 */
 @Composable
-@OptIn(ExperimentalMaterial3Api::class)
 internal fun PlaylistModernDetailFrame(
     header: PlaylistModernDetailHeader,
     search: PlaylistModernDetailSearch,
@@ -124,7 +128,10 @@ internal fun PlaylistModernDetailFrame(
     snackbarHostState: SnackbarHostState,
     onBack: () -> Unit,
     selectionCount: Int?,
+    /** 选中的歌，按页面上的先后 */
+    selectedSongs: () -> List<SongItem>,
     onExitSelection: () -> Unit,
+    selectionTools: SelectionTools,
     onLocatePlaying: (() -> Unit)?,
     searchPlaceholder: String? = null,
     modifier: Modifier = Modifier,
@@ -135,6 +142,35 @@ internal fun PlaylistModernDetailFrame(
     playbackActions: @Composable () -> Unit,
     content: LazyListScope.() -> Unit,
     overlays: @Composable () -> Unit = {}
+) {
+    SelectionTrayHost(selectionCount != null, selectedSongs, onDone = onExitSelection, selectionTools, modifier) {
+        PlaylistModernDetailFrame(
+            header, search, listState, snackbarHostState, onBack, selectionCount, onExitSelection, onLocatePlaying,
+            searchPlaceholder, Modifier, listModifier, normalActions, selectionActions, beforeList, playbackActions, content, overlays
+        )
+    }
+}
+
+@Composable
+@OptIn(ExperimentalMaterial3Api::class)
+private fun PlaylistModernDetailFrame(
+    header: PlaylistModernDetailHeader,
+    search: PlaylistModernDetailSearch,
+    listState: LazyListState,
+    snackbarHostState: SnackbarHostState,
+    onBack: () -> Unit,
+    selectionCount: Int?,
+    onExitSelection: () -> Unit,
+    onLocatePlaying: (() -> Unit)?,
+    searchPlaceholder: String?,
+    modifier: Modifier,
+    listModifier: Modifier,
+    normalActions: @Composable RowScope.(Color) -> Unit,
+    selectionActions: @Composable RowScope.() -> Unit,
+    beforeList: @Composable ColumnScope.(Color) -> Unit,
+    playbackActions: @Composable () -> Unit,
+    content: LazyListScope.() -> Unit,
+    overlays: @Composable () -> Unit
 ) {
     val headerCover = header.coverUrl
     val offlineMode = header.offlineMode
@@ -431,7 +467,7 @@ internal fun PlaylistModernDetailFrame(
                                 ) {
                                     LazyColumn(
                                         state = listState,
-                                        contentPadding = PaddingValues(bottom = 24.dp + miniPlayerHeight),
+                                        contentPadding = PaddingValues(bottom = 24.dp + miniPlayerHeight).aboveSelectionTray(listState),
                                         modifier = Modifier
                                             .fillMaxSize()
                                             .then(listModifier)
@@ -461,10 +497,7 @@ internal fun PlaylistModernDetailFrame(
                                 onClick = onLocatePlaying,
                                 modifier = Modifier
                                     .align(Alignment.BottomEnd)
-                                    .padding(
-                                        bottom = 16.dp + miniPlayerHeight,
-                                        end = 16.dp
-                                    )
+                                    .padding(bottom = 16.dp + miniPlayerHeight, end = 16.dp)
                             ) {
                                 Icon(
                                     Icons.AutoMirrored.Outlined.PlaylistPlay,
@@ -472,8 +505,6 @@ internal fun PlaylistModernDetailFrame(
                                 )
                             }
                         }
-
-
                     }
                 }
 

@@ -3,7 +3,6 @@
     <string name="download_title">ดาวน์โหลด</string>
     <string name="download_manager">ตัวจัดการดาวน์โหลด</string>
     <string name="download_to_local">ดาวน์โหลด</string>
-    <string name="download_selected_videos">ดาวน์โหลดที่เลือก</string>
     <string name="download_progress">ความคืบหน้าการดาวน์โหลด</string>
     <string name="download_failed">ดาวน์โหลดไม่สำเร็จ</string>
     <string name="download_failed_tasks_summary">การดาวน์โหลดเหล่านี้หยุดลง แตะปุ่มข้างเพลงเพื่อลองใหม่</string>
