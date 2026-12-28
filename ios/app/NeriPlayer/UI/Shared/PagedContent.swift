@@ -30,8 +30,8 @@ struct PagedResults {
     init() {}
 
     init(_ first: SearchPage) {
-        songs = first.songs
-        collections = first.collections
+        songs = Self.new(first.songs, beside: [], by: \.key)
+        collections = Self.new(first.collections, beside: [], by: \.key)
         episodes = first.episodes
         cursor = first.cursor
         hasMore = first.hasMore
@@ -40,15 +40,21 @@ struct PagedResults {
 
     /// 翻页期间平台的排序会变，同一首可能出现两次
     mutating func append(_ next: SearchPage) {
-        let known = Set(songs.map(\.key)), knownCollections = Set(collections.map(\.key)), count = songs.count + collections.count
-        songs += next.songs.filter { !known.contains($0.key) }
-        collections += next.collections.filter { !knownCollections.contains($0.key) }
+        let count = songs.count + collections.count
+        songs += Self.new(next.songs, beside: songs, by: \.key)
+        collections += Self.new(next.collections, beside: collections, by: \.key)
         episodes.merge(next.episodes) { $1 }
         page += 1
         cursor = next.cursor
         hasMore = next.hasMore
         isLoadingMore = false
         barrenPages = songs.count + collections.count > count ? 0 : barrenPages + 1
+    }
+
+    /// 同一页里也会有重复的，YouTube 的歌单可以把一首歌加进去两次
+    private static func new<Item>(_ items: [Item], beside known: [Item], by key: (Item) -> String) -> [Item] {
+        var seen = Set(known.map(key))
+        return items.filter { seen.insert(key($0)).inserted }
     }
 
     /// 取到一半离开了，不算失败，回来接着取

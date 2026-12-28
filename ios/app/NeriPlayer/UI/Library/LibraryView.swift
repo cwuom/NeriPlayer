@@ -212,7 +212,8 @@ private struct SavedShelf: View {
     @ViewBuilder
     private func list(_ items: [CollectionRef]?, empty: LocalizedStringKey, symbol: String) -> some View {
         if let items {
-            if items.count > 8 { FilterField(text: $filter).padding(.horizontal, 20) }
+            // 筛着的时候取消收藏，剩得再少也要能把字删掉
+            if items.count > 8 || !filter.isEmpty { FilterField(text: $filter).padding(.horizontal, 20) }
             let shown = items.filter { matches($0.title + " " + $0.subtitle, filter) }
             if items.isEmpty {
                 ContentUnavailableView("还没有收藏", systemImage: symbol, description: Text(empty)).padding(.top, 40)

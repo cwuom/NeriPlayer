@@ -33,6 +33,15 @@ struct SearchView: View {
         var attempt: Int
         /// YouTube 的地区、语言和要不要藏起露骨内容
         var rules: String
+        /// 本地的歌删了、改了名都要跟上
+        var library: Int64
+    }
+
+    /// 联想的是哪里的词，换了地方就不能再用原来的
+    private struct Typing: Equatable {
+        var word: String
+        var platform: Platform
+        var source: String?
     }
 
     private var platforms: [Platform] { app.searchPlatforms }
@@ -47,7 +56,7 @@ struct SearchView: View {
     /// 没选过服务器，或者选的那台删掉了，就用第一台
     private var server: String? { app.accounts.servers.first { $0.id == serverId }?.id ?? app.accounts.servers.first?.id }
     private var source: String? { platform == .mod ? modSource?.accountKey : platform == .subsonic ? server : nil }
-    private var wanted: SearchKey { SearchKey(query: query, platform: platform, kind: kind, modKind: ownKind?.id, source: source, attempt: attempt, rules: platform == .youtube ? app.settings.content.feedKey : "") }
+    private var wanted: SearchKey { SearchKey(query: query, platform: platform, kind: kind, modKind: ownKind?.id, source: source, attempt: attempt, rules: platform == .youtube ? app.settings.content.feedKey : "", library: platform == .local ? app.libraryRevision : 0) }
     private var kinds: [SearchKind] {
         switch platform {
         case .netease: [.songs, .playlists, .albums, .artists, .podcasts]
@@ -91,7 +100,8 @@ struct SearchView: View {
         .onChange(of: text) { _, value in if value.isEmpty { withAnimation(Motion.gentle) { query = "" } } }
         .onChange(of: platform) { _, _ in if !kinds.contains(kind) { kind = .songs } }
         .task { history = (try? await app.core.searchHistory()) ?? [] }
-        .task(id: typed) { await suggest() }
+        .onChange(of: Typing(word: "", platform: platform, source: source)) { suggestions = [] }
+        .task(id: Typing(word: typed, platform: platform, source: source)) { await suggest() }
         .task(id: wanted) { await search() }
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
     }
@@ -325,9 +335,13 @@ struct SearchView: View {
         let wanted = wanted
         // 从歌单里退回来时搜的还是同一个，翻过的几页都留着
         guard found != wanted || query.isEmpty else { return }
-        found = nil
+        // 只是本地的歌变了，换上新的就行，不用先清空
+        var known = found
+        known?.library = wanted.library
+        let isRefresh = known == wanted && !query.isEmpty
+        if !isRefresh { found = nil }
         guard !query.isEmpty else { return results = .ready(PagedResults()) }
-        results = .loading
+        if !isRefresh { results = .loading }
         do {
             if isLink(query), let content = try await app.core.catalog.openLink(text: query) {
                 guard !Task.isCancelled else { return }
@@ -339,6 +353,7 @@ struct SearchView: View {
             let first = PagedResults(page)
             withAnimation(Motion.gentle) { results = .ready(first) }
             found = wanted
+            if isSelecting { selection.formIntersection(first.songs.map(\.key)) }
             if first.goesOn { loadMore() }
         } catch {
             guard !Task.isCancelled, !error.isCancellation else { return }

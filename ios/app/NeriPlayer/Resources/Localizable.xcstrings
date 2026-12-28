@@ -53233,6 +53233,94 @@
         }
       }
     },
+    "只有这台服务器上的歌能加进去，其余 %lld 首会跳过": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Songs auf diesem Server lassen sich hinzufügen. Übersprungen werden: %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only songs on this server can be added. Others will be skipped: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se pueden añadir canciones de este servidor. Se omitirán: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seuls les titres de ce serveur peuvent être ajoutés. Titres ignorés : %lld"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hanya lagu di server ini yang bisa ditambahkan. Yang dilewati: %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si possono aggiungere solo i brani di questo server. Brani saltati: %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追加できるのはこのサーバーにある曲だけです。残りの%lld曲はスキップします"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 서버에 있는 곡만 추가할 수 있습니다. 나머지 %lld곡은 건너뜁니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só dá para adicionar músicas deste servidor. Serão ignoradas: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Можно добавить только песни с этого сервера. Будет пропущено: %lld"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพิ่มได้เฉพาะเพลงในเซิร์ฟเวอร์นี้ ระบบจะข้ามเพลงที่เหลือ %lld เพลง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca bu sunucudaki şarkılar eklenebilir. Atlanacak şarkı sayısı: %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ thêm được bài hát trên máy chủ này. Số bài sẽ bỏ qua: %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有這台伺服器上的歌能加入，其餘 %lld 首會略過"
+          }
+        }
+      }
+    },
     "只清空这个歌单相关的操作记录，其他歌单的记录和歌单本身都不受影响。": {
       "localizations": {
         "en": {

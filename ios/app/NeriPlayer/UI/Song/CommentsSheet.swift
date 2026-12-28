@@ -155,7 +155,9 @@ private struct CommentList<Header: View>: View {
         self.open = open
         self.reload = reload
         self.header = header()
-        _draft = State(initialValue: CommentDrafts.kept[CommentDrafts.key(song, replyingTo)] ?? "")
+        let kept = CommentDrafts.kept[CommentDrafts.key(song, replyingTo)]
+        _draft = State(initialValue: kept?.text ?? "")
+        _target = State(initialValue: kept?.target)
     }
 
     private var rights: CommentRights { app.commentRights(for: song) }
@@ -239,7 +241,13 @@ private struct CommentList<Header: View>: View {
         .padding(.vertical, 10)
         .background(.bar)
         .onChange(of: isWriting) { _, writing in if !writing, draft.isEmpty { target = nil } }
-        .onChange(of: draft) { _, text in CommentDrafts.kept[CommentDrafts.key(song, replyingTo)] = text.isEmpty ? nil : text }
+        .onChange(of: draft, keep)
+        .onChange(of: target, keep)
+    }
+
+    /// 回复谁也一起记着，不然再打开时发出去的就成了单独一条
+    private func keep() {
+        CommentDrafts.kept[CommentDrafts.key(song, replyingTo)] = draft.isEmpty ? nil : .init(text: draft, target: target)
     }
 
     private func begin(_ comment: SongComment) {
@@ -252,7 +260,7 @@ private struct CommentList<Header: View>: View {
         // 在回复页里都挂在这条主评论下；在列表里回复别人，主评论就是那个人的这条
         let root = replyingTo ?? target
         let parent = target ?? replyingTo
-        let kept = CommentDrafts.key(song, replyingTo)
+        let kept = CommentDrafts.key(song, replyingTo), addressee = target
         isSending = true
         Task {
             defer { isSending = false }
@@ -261,9 +269,13 @@ private struct CommentList<Header: View>: View {
                 let isListed = replyingTo != nil || target == nil
                 if isListed, let sent { feed.insert(sent) } else { app.show("已发送") }
                 if isListed, sent == nil { reload() }
+                // 等的时候又写了别的，那是下一条的，不能一起清掉
+                guard CommentDrafts.kept[kept]?.text.trimmingCharacters(in: .whitespacesAndNewlines) == text else { return }
                 // 面板可能已经关了，那时改 draft 不会再通知到草稿，要直接清掉，否则下次打开像是没发出去
                 CommentDrafts.kept[kept] = nil
                 draft = ""
+                // 已经点了回复另一个人的，接着写
+                guard target == addressee else { return }
                 target = nil
                 isWriting = false
             } catch {
@@ -276,7 +288,12 @@ private struct CommentList<Header: View>: View {
 
 /// 没发出去的话，每首歌、每一楼各记一份，退出应用就不留了
 private enum CommentDrafts {
-    static var kept: [String: String] = [:]
+    struct Draft {
+        var text: String
+        var target: SongComment?
+    }
+
+    static var kept: [String: Draft] = [:]
     static func key(_ song: Song, _ root: SongComment?) -> String { "\(song.key)|\(root?.id ?? "")" }
 }
 

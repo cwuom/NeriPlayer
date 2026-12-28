@@ -87,6 +87,8 @@ final class AppModel {
     private(set) var dislikes: [Dislike] = []
     /// 曲库改动计数，页面用它当刷新标识
     private(set) var libraryRevision: Int64 = 0
+    /// 往网易云的歌单里加过几次歌，键是歌单的编号，空的是“我喜欢的音乐”
+    private var neteaseEdits: [String: Int] = [:]
     @ObservationIgnored private var knownFavorites: Set<String>?
     /// 自动那次没有对成，等有网时再来
     @ObservationIgnored private var needsLikesSync = false
@@ -670,11 +672,19 @@ final class AppModel {
     }
 
     /// `target` 为空时加进网易云的“我喜欢的音乐”
+    /// 歌单在这里改过几次，开着的那一页跟着重新取
+    func edits(of playlist: CollectionRef) -> Int {
+        guard playlist.platform == .netease else { return servers.edits(of: playlist) }
+        // 加进“我喜欢的音乐”时不知道它是哪一张，开着的都重新取一次
+        return neteaseEdits[playlist.id, default: 0] + neteaseEdits["", default: 0]
+    }
+
     func copyToNetease(_ songs: [Song], target: CollectionRef?) {
         let name = target?.title ?? String(localized: "我喜欢的音乐")
         show("正在收藏到「\(name)」", symbol: "icloud.and.arrow.up")
         perform {
             let report = try await self.core.likes.addSongs(songs: songs, playlistId: target?.id ?? "")
+            if report.added > 0 { self.neteaseEdits[target?.id ?? "", default: 0] += 1 }
             if report.failed > 0, !report.reason.isEmpty {
                 self.show("网易云拒绝添加 \(report.failed) 首：\(report.reason)", symbol: "exclamationmark.triangle")
             } else if report.failed > 0 {

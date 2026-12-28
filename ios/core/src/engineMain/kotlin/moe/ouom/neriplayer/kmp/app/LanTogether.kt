@@ -111,6 +111,8 @@ class LanTogether internal constructor(
     private var room: LanPlayer? = null
 
     internal val isActive: Boolean get() = state.value.isActive
+    /** 在别人的房间里 */
+    internal val isFollowing: Boolean get() = state.value.let { it.isActive && !it.isHost }
 
     val current: LanState get() = state.value
 

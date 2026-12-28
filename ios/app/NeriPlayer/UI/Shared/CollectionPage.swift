@@ -68,7 +68,7 @@ struct CollectionPage: View {
         } message: { if ref.platform == .subsonic { Text("会直接改动服务器上的歌单") } else { Text("会直接改动你在这个音源的账号") } }
         .modifier(ServerListQuestions(ref: shown, asks: $asks))
         .task(id: "\(attempt)-\(owner ?? "")") { await load() }
-        .task(id: app.servers.edits(of: ref)) { await reloadEdited() }
+        .task(id: app.edits(of: ref)) { await reloadEdited() }
         .task {
             guard ref.platform == .subsonic, isArtist, about == nil, let found = try? await app.core.servers.about(artist: ref) else { return }
             withAnimation(Motion.gentle) { about = found }
@@ -87,16 +87,22 @@ struct CollectionPage: View {
         let own = (detail.value?.ref.coverUrl ?? ref.coverUrl).flatMap { URL(string: $0)?.lastPathComponent }
         return results.songs.count { $0.coverUrl.flatMap { URL(string: $0)?.lastPathComponent } != own } * 2 > results.songs.count
     }
-    /// 播客有没有订阅、云盘里有什么都跟着账号走
-    private var owner: String? { isPodcast || ref.kind == .cloudDrive ? app.accounts.netease?.userId ?? "" : ref.modSource.flatMap(app.mods.source)?.owner }
+    /// 播客有没有订阅、云盘和稍后再看里有什么都跟着账号走
+    private var owner: String? {
+        switch ref.kind {
+        case .podcast, .cloudDrive: app.accounts.netease?.userId ?? ""
+        case .watchLater: app.accounts.bilibili?.userId ?? ""
+        default: ref.modSource.flatMap(app.mods.source)?.owner
+        }
+    }
     private var canRemove: Bool {
         guard (detail.value?.ref ?? ref).isEditable else { return false }
         return ref.platform == .subsonic || ref.modSource.flatMap(app.mods.source)?.canRemove == true
     }
 
-    /// 歌单在这台设备上改过了，悄悄换成新的样子
+    /// 歌单在这台设备上改过了，悄悄换成新的样子。这次没取到，下次回到这一页再取
     private func reloadEdited() async {
-        let edits = app.servers.edits(of: ref)
+        let edits = app.edits(of: ref)
         guard edits != loadedEdits, detail.value != nil else { return loadedEdits = edits }
         guard let value = try? await app.core.catalog.detail(ref: ref), !Task.isCancelled else { return }
         loadedEdits = edits
@@ -105,8 +111,8 @@ struct CollectionPage: View {
 
     private func remove(_ songs: [Song], from playlist: CollectionRef) {
         app.perform {
-            if playlist.platform == .subsonic { return try await app.servers.remove(songs, from: playlist) }
-            try await app.mods.remove(songs, from: playlist)
+            if playlist.platform == .subsonic { try await app.servers.remove(songs, from: playlist) } else { try await app.mods.remove(songs, from: playlist) }
+            // 服务器的歌单随后会重新取一遍，没取到时至少移走的不再留着
             let gone = Set(songs.map(\.key))
             withAnimation(Motion.gentle) { results.songs.removeAll { gone.contains($0.key) } }
         }

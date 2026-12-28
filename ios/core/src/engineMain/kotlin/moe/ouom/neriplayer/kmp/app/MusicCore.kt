@@ -313,7 +313,8 @@ class MusicCore internal constructor(
     /** 和朋友同步听歌 */
     val together: ListenTogether = ListenTogether(
         scope, player, library, resolveOnline = { song -> withContext(Dispatchers.Default) { resolveOnline(song, playbackOptions.quality(song.platform)) } },
-        mainDispatcher = mainDispatcher, isMainThread = ::isMainThread, onJoining = { lan.leaveForCloud() }, onJoined = ::stopStations
+        mainDispatcher = mainDispatcher, isMainThread = ::isMainThread, onJoining = { lan.leaveForCloud() },
+        isFollowing = { lan.isFollowing }, onJoined = ::stopStations
     )
 
     /** 和同一个 Wi-Fi 里的设备一起出声 */
@@ -486,6 +487,7 @@ class MusicCore internal constructor(
     /** 上次成功载入的内容，打开应用时先用它，断网也有东西看。只要 [sinceMs] 之后载入的 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun cachedShelf(id: ShelfId, sinceMs: Long): Shelf? = guarded {
+        if (id == ShelfId.SERVER_RANDOM) return@guarded shelfGate.withLock { lastRandom }
         if (sinceMs > (library.value("${shelfKey(id)}_at")?.toLongOrNull() ?: 0L)) return@guarded null
         library.value(shelfKey(id))?.let { text ->
             runCatching { LenientJson.decodeFromString(Shelf.serializer(), text) }.getOrNull()
@@ -497,8 +499,10 @@ class MusicCore internal constructor(
         withContext(Dispatchers.Default) {
             val turn = shelfGate.withLock { shelfTurn }
             loadShelf(id).also { shelf ->
-                // 随机歌曲每次都不同，存了反而像没刷新
-                if (id != ShelfId.SERVER_RANDOM && (shelf.songs.isNotEmpty() || shelf.collections.isNotEmpty())) {
+                // 随机歌曲每次都不同，存了反而像没刷新。只记着这一批，首页点进完整列表时才对得上
+                if (id == ShelfId.SERVER_RANDOM) {
+                    shelfGate.withLock { if (turn == shelfTurn) lastRandom = shelf }
+                } else if (shelf.songs.isNotEmpty() || shelf.collections.isNotEmpty()) {
                     shelfGate.withLock {
                         if (turn == shelfTurn) {
                             library.setValue(shelfKey(id), LenientJson.encodeToString(Shelf.serializer(), shelf))
@@ -512,10 +516,12 @@ class MusicCore internal constructor(
 
     private val shelfGate = Mutex()
     private var shelfTurn = 0
+    private var lastRandom: Shelf? = null
 
     /** 换了账号，上一个人的推荐不能再拿出来，还在路上的回来了也不存 */
     private suspend fun forgetShelves(vararg ids: ShelfId) = shelfGate.withLock {
         shelfTurn++
+        if (ShelfId.SERVER_RANDOM in ids) lastRandom = null
         ids.forEach { library.setValue(shelfKey(it), null) }
     }
 
@@ -973,7 +979,7 @@ class MusicCore internal constructor(
     private suspend fun saveServers(servers: List<ServerAccount>) {
         vault.write(KEY_SERVERS, encodeServers(servers))
         useServers(servers)
-        forgetShelves(ShelfId.SERVER_RECENT)
+        forgetShelves(ShelfId.SERVER_RECENT, ShelfId.SERVER_RANDOM)
         accounts.update { state -> state.copy(servers = servers.map { it.toInfo() }) }
     }
 
