@@ -26,6 +26,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.first
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.screen.tab.library.rememberSignedOutLibraryTabs
@@ -291,6 +292,7 @@ private fun ObserveSettingsSearchScroll(
     queryState: MutableState<String>,
     listState: LazyListState
 ) {
+    MiniPlayerRevealOnPageChange { queryState.value.isBlank() }
     val owner = SettingsSearchScrollOwner(queryState) { listState.scrollToItem(0) }
     LaunchedEffect(listState) { owner.observe() }
 }

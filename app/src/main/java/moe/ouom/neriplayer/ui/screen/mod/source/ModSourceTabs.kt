@@ -157,6 +157,7 @@ private fun ModSourcePane(
     val page = look.pageOf(selected)?.let { rememberModPage(it, look.active, shownMods) }
     val shown = if (page == null) selected.id else "${selected.id}#page"
     var shownId by rememberSaveable { mutableStateOf(shown) }
+    MiniPlayerRevealOnPageChange { shown }
     LaunchedEffect(shown) {
         // 几个来源共用一个滚动位置，换了来源，或者在页面和搜索结果之间来回时就从头看起
         if (shownId != shown) listState.scrollToItem(0)
