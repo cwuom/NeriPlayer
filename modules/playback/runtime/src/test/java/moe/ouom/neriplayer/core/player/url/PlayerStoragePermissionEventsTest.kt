@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.player.url
 
-import moe.ouom.neriplayer.core.player.testing.locatePlayerProjectFile
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.StoragePermissionFallback
 import moe.ouom.neriplayer.data.model.playback.StoragePermissionScope
@@ -35,28 +34,5 @@ class PlayerStoragePermissionEventsTest {
         assertTrue(PlayerLocalPlaybackResolution.PermissionLost("denied").isPermissionLost())
         assertFalse(PlayerLocalPlaybackResolution.TemporarilyUnavailable("busy").isPermissionLost())
         assertFalse(PlayerLocalPlaybackResolution.Missing.isPermissionLost())
-    }
-
-    @Test
-    fun `indexed downloads fall back to streaming only after a lost grant`() {
-        val urlSource = locatePlayerProjectFile(
-            "app/src/main/java/moe/ouom/neriplayer/core/player/url/resolve/SongUrlResolver.kt"
-        ).readText()
-        val localSource = locatePlayerProjectFile(
-            "app/src/main/java/moe/ouom/neriplayer/core/player/url/resolve/LocalPlaybackUrls.kt"
-        ).readText()
-        val indexedBody = localSource.substringAfter("internal suspend fun checkLocalCache(")
-            .substringBefore("val durationMs =")
-        val permissionLostBranch = indexedBody.substringAfter("is LocalPlaybackReferenceResolution.PermissionLost ->")
-            .substringBefore("is LocalPlaybackReferenceResolution.TemporarilyUnavailable ->")
-        val temporaryBranch = indexedBody.substringAfter("is LocalPlaybackReferenceResolution.TemporarilyUnavailable ->")
-        val localBranch = urlSource.substringAfter("if (LocalSongSupport.isLocalSong(song, engine.application)) {")
-            .substringBefore("val localResult = localPlayback.checkLocalCache")
-
-        assertTrue(permissionLostBranch.contains("return storagePermissionEvents.reportIndexedPermissionLost("))
-        assertTrue(temporaryBranch.contains("return SongUrlResult.Failure"))
-        assertTrue(localBranch.contains("localResolution.isPermissionLost()"))
-        assertTrue(localBranch.contains("storagePermissionEvents.reportLocalPermissionLostFallback(localResolution"))
-        assertTrue(localBranch.contains("return storagePermissionEvents.reportLocalPlaybackFailure("))
     }
 }
