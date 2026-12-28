@@ -292,7 +292,7 @@ private fun ObserveSettingsSearchScroll(
     queryState: MutableState<String>,
     listState: LazyListState
 ) {
-    MiniPlayerRevealOnPageChange { queryState.value.isBlank() }
+    MiniPlayerRevealOnPageChange { queryState.value }
     val owner = SettingsSearchScrollOwner(queryState) { listState.scrollToItem(0) }
     LaunchedEffect(listState) { owner.observe() }
 }

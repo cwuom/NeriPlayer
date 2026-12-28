@@ -160,7 +160,6 @@ fun RecentScreen(
 
     val recentSongs = rememberRecentSongs(history)
     val hasHistory = history.isNotEmpty()
-    MiniPlayerRevealOnPageChange { hasHistory }
 
     val context = LocalContext.current
     val mini = LocalMiniPlayerHeight.current
@@ -201,6 +200,7 @@ fun RecentScreen(
     // 搜索
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    MiniPlayerRevealOnPageChange { hasHistory to query }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val autoShowKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsStateWithLifecycle(

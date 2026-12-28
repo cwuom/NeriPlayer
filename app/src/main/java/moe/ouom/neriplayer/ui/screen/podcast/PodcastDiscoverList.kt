@@ -56,7 +56,7 @@ internal fun PodcastDiscoverList(
     val search by vm.search.collectAsStateWithLifecycle()
     // 输入框直接用本地状态，等 ViewModel 传回来会打断输入法
     var query by rememberSaveable { mutableStateOf("") }
-    MiniPlayerRevealOnPageChange { state.categoryId to query.isBlank() }
+    MiniPlayerRevealOnPageChange { state.categoryId }
     LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
     LaunchedEffect(vm, query, offlineMode) { vm.search(query) }
     val opener = LocalPodcastOpener.current
