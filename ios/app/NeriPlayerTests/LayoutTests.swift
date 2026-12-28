@@ -229,6 +229,18 @@ struct LayoutTests {
         #expect(EvenGrid.columns(for: 5, fitting: 3) == 3)
     }
 
+    /// 字很大时一个标签就可能比屏幕还宽，要在里面换行，不能伸出去
+    @MainActor @Test
+    func aTagWiderThanTheScreenWraps() {
+        func height(_ tags: [String]) -> CGFloat {
+            UIHostingController(rootView: FlowLayout { ForEach(tags, id: \.self) { Text(verbatim: $0) } }).sizeThatFits(in: CGSize(width: 200, height: CGFloat.infinity)).height
+        }
+        let line = height(["短"])
+        #expect(line > 0 && height(["短", "也短"]) == line)
+        #expect(height([String(repeating: "很长的标签", count: 20)]) > line * 4)
+        #expect(height([String(repeating: "很长的标签", count: 20), "短"]) > line * 5)
+    }
+
     /// 引导里的歌词预览唱完要接着从头滚，暂停多久都停在原处
     @MainActor @Test
     func theSampleSongGoesRoundAndKeepsItsPlaceWhilePaused() {

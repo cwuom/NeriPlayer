@@ -205,9 +205,14 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     private var list: some View {
-        List(selection: $selection) {
+        let words = words
+        let shown = words.isEmpty ? listing.lines : listing.lines.filter { isShown($0.song, words) }
+        // 一首都没找到时，下一层的文件夹、专辑这些还留着，页面不会整个空掉
+        let hidesExtra = isSelecting || isFiltering && !shown.isEmpty
+        return List(selection: $selection) {
             VStack(spacing: 18) {
-                if isFiltering { buttons.frame(maxWidth: 460) } else { top }
+                // 只对找到的这些歌生效，和多选里的“全选”一样，藏起来的不会跟着被下载
+                if isFiltering { buttons(shown.map(\.song)).frame(maxWidth: 460) } else { top }
                 if !isSelecting, !isFiltering, let place, app.mods.cards[place.bar]?.isEmpty == false { ModCards(bar: place.bar, about: place.about, spacing: 18).environment(\.pageInset, 0) }
             }
                 .listRowSeparator(.hidden)
@@ -216,7 +221,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 .selectionDisabled()
                 .moveDisabled(true)
                 .deleteDisabled(true)
-            if !isSelecting, !isFiltering, !extraFollowsSongs { extra.listRowBackground(Color.clear) }
+            if !hidesExtra, !extraFollowsSongs { extra.listRowBackground(Color.clear) }
             if !isSelecting, let songsTitle { titleRow(songsTitle).listRowBackground(Color.clear) }
             switch content {
             case .loading:
@@ -224,12 +229,12 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             case .failed(let kind):
                 FailureView(kind: kind, source: source?.modSource, retry: retry).listRowSeparator(.hidden).listRowBackground(Color.clear)
             case .ready(let list) where list.isEmpty && more == nil:
-                if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) }
+                if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) } else if !words.isEmpty { nothingFound }
             case .ready:
-                rows
+                rows(shown, words)
                 if let more { footer(more).listRowBackground(Color.clear) }
             }
-            if !isSelecting, !isFiltering, extraFollowsSongs { extra.listRowBackground(Color.clear) }
+            if !hidesExtra, extraFollowsSongs { extra.listRowBackground(Color.clear) }
         }
         .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
         .listStyle(.plain)
@@ -327,7 +332,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 VStack(alignment: .leading, spacing: 14) {
                     titles.multilineTextAlignment(.leading)
                     chips
-                    buttons.frame(maxWidth: 460, alignment: .leading)
+                    buttons(songs).frame(maxWidth: 460, alignment: .leading)
                 }
                 Spacer(minLength: 0)
             }
@@ -337,7 +342,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 cover
                 titles.multilineTextAlignment(.center)
                 chips
-                buttons.frame(maxWidth: 460)
+                buttons(songs).frame(maxWidth: 460)
             }
             .frame(maxWidth: .infinity)
         }
@@ -373,7 +378,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             if let count = header.playCount, count > 0 { chip("play.fill", Text(count == 1 ? "播放 1 次" : "播放 \(compactCount(count)) 次")) }
             if let sorting, let label = sorting.label { Button(action: sorting.open) { chip(sorting.isDescending ? "arrow.down" : "arrow.up", Text(label), isOn: true) }.buttonStyle(.plain) }
         }
-        .lineLimit(1)
+        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
         .minimumScaleFactor(0.8)
     }
 
@@ -391,14 +396,14 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     @ViewBuilder
-    private var buttons: some View {
+    private func buttons(_ songs: [Song]) -> some View {
         // 只有专辑没有歌的歌手页，几个按钮都用不上
         if case .ready(let list) = content, list.isEmpty {
             // 没有歌可放，只留下管这张列表的操作
             if Actions.self != EmptyView.self {
                 Menu { actions } label: { CircleGlyph(symbol: "ellipsis") }.buttonStyle(.borderless).accessibilityLabel("更多操作").padding(.top, 2)
             }
-        } else if !songs.isEmpty || emptyText != nil { playButtons }
+        } else if !songs.isEmpty || isFiltering || emptyText != nil { playButtons(songs) }
     }
 
     @ViewBuilder
@@ -423,23 +428,23 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         } else { ContentUnavailableView(text, systemImage: header.symbol) }
     }
 
-    private var playButtons: some View {
+    private func playButtons(_ songs: [Song]) -> some View {
         Group {
             if typeSize.isAccessibilitySize {
                 // 字很大时播放单独一行，和四个圆按钮挤在一起看不全
                 VStack(spacing: 12) {
-                    playAll
+                    playAll(songs)
                     HStack(spacing: 10) {
-                        shuffleAll
-                        tools
+                        shuffleAll(songs)
+                        tools(songs)
                         Spacer(minLength: 0)
                     }
                 }
             } else {
                 HStack(spacing: 10) {
-                    shuffleAll
-                    playAll
-                    tools
+                    shuffleAll(songs)
+                    playAll(songs)
+                    tools(songs)
                 }
             }
         }
@@ -449,14 +454,14 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .padding(.top, 2)
     }
 
-    private var shuffleAll: some View { CircleButton("随机播放", symbol: "shuffle") { app.player.shuffle(songs, playlist: playlist, from: source) } }
+    private func shuffleAll(_ songs: [Song]) -> some View { CircleButton("随机播放", symbol: "shuffle") { app.player.shuffle(songs, playlist: playlist, from: source) } }
 
-    private var playAll: some View {
+    private func playAll(_ songs: [Song]) -> some View {
         PillButton(more == nil ? "全部播放" : "播放", symbol: "play.fill", isProminent: true) { app.player.play(songs, playlist: playlist, from: source) }.frame(maxWidth: .infinity)
     }
 
     /// 排序、多选和更多
-    private var tools: some View {
+    private func tools(_ songs: [Song]) -> some View {
         Group {
             if let sorting {
                 Button(action: sorting.open) { CircleGlyph(symbol: "arrow.up.arrow.down", isOn: sorting.label != nil) }
@@ -495,10 +500,10 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         words.isEmpty || matches("\(song.title) \(song.artist) \(song.album)", words)
     }
 
+    private var nothingFound: some View { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden).listRowBackground(Color.clear) }
+
     @ViewBuilder
-    private var rows: some View {
-        let words = words
-        let shown = words.isEmpty ? listing.lines : listing.lines.filter { isShown($0.song, words) }
+    private func rows(_ shown: [Listing.Line], _ words: String) -> some View {
         // 筛选、换了排序或者模组整理过时，行号和原列表对不上，不能拖动
         let move: ((IndexSet, Int) -> Void)? = words.isEmpty && order == .original && arranging == 0 && sorting?.label == nil && isSelecting && editing?.move != nil ? { source, target in
             var keys = listing.lines.map(\.id)
@@ -513,7 +518,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         } else {
             ForEach(shown) { row($0) }.onMove(perform: move)
         }
-        if shown.isEmpty, !words.isEmpty, more == nil { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden).listRowBackground(Color.clear) }
+        if shown.isEmpty, !words.isEmpty, more == nil { nothingFound }
     }
 
     private func row(_ line: Listing.Line) -> some View {
