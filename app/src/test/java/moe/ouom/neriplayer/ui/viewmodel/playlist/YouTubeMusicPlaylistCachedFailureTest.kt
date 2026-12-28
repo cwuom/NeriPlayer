@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -148,6 +149,21 @@ class YouTubeMusicPlaylistCachedFailureTest {
         assertEquals(PlaylistLoadFailure.Network, state.error)
         assertEquals(0, prefetches.size)
         assertEquals(0, gateway.detailRequests)
+    }
+
+    @Test
+    fun `a new preview replacing stale cache stays loading until the full request ends`() = runTest {
+        val preview = remoteDetail(fullyLoaded = false)
+        val gateway = FakeGateway(previewResult = CompletableDeferred(preview), detail = remoteDetail())
+        val states = mutableListOf<YouTubeMusicPlaylistDetailUiState>()
+        lateinit var vm: YouTubeMusicPlaylistDetailViewModel
+        vm = YouTubeMusicPlaylistDetailViewModel(application, localRepo, cacheRepo, { gateway }) { _, _, _ ->
+            states += vm.uiState.value
+        }
+        viewModels += vm
+        vm.start(playlist())
+        vm.viewModelScope.coroutineContext[Job]?.children?.toList()?.forEach { it.join() }
+        assertEquals(listOf(true to false, false to true), states.map { it.loading to it.allTracksLoaded })
     }
 
     @Test

@@ -13,6 +13,8 @@ import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.lyrics.FloatingLyricsOverlayManager
@@ -21,13 +23,16 @@ import moe.ouom.neriplayer.core.player.lyrics.floating.island.SideLyricsIslandVi
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
+import moe.ouom.neriplayer.core.player.usb.recovery.UsbExclusiveLivenessOwner
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsPreferences
 import moe.ouom.neriplayer.data.model.settings.lyrics.FloatingLyricsSideIsland
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
@@ -49,6 +54,82 @@ class PlayerManagerBufferedSeekTest {
     private val streamUrl = "https://rr1.googlevideo.com/videoplayback?source=youtube&mime=audio%2Fwebm&pot=resolved&expire=1"
     private val cacheKey = "ytmusic-buffered-video-high"
 
+    @Test fun backwardSeekBeforeFirstProgressUsesTheNewPositionOnlyForDirectPlayback() = runTest {
+        withPlayback { fake ->
+            val uri = "file:///music/book.mp3"
+            manager.nowPlaying.publishCurrentSong(SongItem(7L, "Book", "Author", "", 0L, 3_600_000L, null, mediaUri = uri))
+            manager.currentMedia.publishMediaUrl(uri)
+            fake.mediaItem = MediaItem.fromUri(uri)
+            fake.durationMs = 3_600_000L
+            fake.positionMs = 1_800_000L
+            manager.playbackAttempt.resetProgressBaseline(fake.positionMs)
+            advanceTimeBy(200L)
+            assertBackgroundProgressAfterSeek(fake)
+
+            manager.seekTo(200_000L)
+            assertTrue(manager.playbackAttempt.progressAdvanceReported)
+            assertEquals(300_000L, manager.playbackAttempt.progressBaselinePositionMs)
+            manager.playbackAttempt.resetProgressBaseline(200_000L)
+            manager.playbackAttempt.overrideForTest { copy(pendingMediaLoadActive = true) }
+            manager.seekTo(100_000L)
+            assertEquals(200_000L, fake.positionMs)
+            assertEquals(200_000L, manager.playbackAttempt.progressBaselinePositionMs)
+        }
+    }
+
+    private fun TestScope.assertBackgroundProgressAfterSeek(fake: FakeExoPlayer) {
+        val liveness = manager.usbExclusiveLivenessOwner
+        val visible = manager.engine.interactiveNowPlayingVisible
+        val resume = manager.resumePlaybackRequested
+        val duration = manager.playbackProgressOwner.duration.value
+        val startup = manager.playbackStartupWatchdog.snapshotForTest()
+        val runtime = manager.playbackRuntimeWatchdog.snapshotForTest()
+        val schedule = manager.statePersistence.replaceScheduleForTest { _, _, _ -> }
+        try {
+            manager.runtimeSession.installForTest(usbExclusiveLivenessOwner = mock(UsbExclusiveLivenessOwner::class.java))
+            manager.updateInteractiveNowPlayingVisible(false)
+            manager.playbackResume.updateResumeRequested(true)
+            fake.playWhenReady = true
+            manager.seekTo(300_000L)
+            assertEquals(300_000L, fake.positionMs)
+            fake.playbackState = Player.STATE_BUFFERING
+            manager.progressUpdates.startProgressUpdates()
+            runCurrent()
+            assertFalse(manager.playbackAttempt.progressAdvanceReported)
+
+            fake.playbackState = Player.STATE_READY
+            fake.isPlaying = true
+            fake.positionMs = 300_500L
+            manager.progressUpdates.startProgressUpdates()
+            runCurrent()
+            assertFalse(manager.playbackAttempt.progressAdvanceReported)
+            fake.positionMs++
+            advanceTimeBy(80L)
+            runCurrent()
+            assertTrue(manager.playbackAttempt.progressAdvanceReported)
+            assertEquals(300_501L, manager.playbackRuntimeWatchdog.snapshotForTest().lastProgressPositionMs)
+            assertTrue(manager.playbackRuntimeWatchdog.isRunning())
+
+            fake.positionMs += 3_000L
+            advanceTimeBy(2_999L)
+            runCurrent()
+            assertEquals(300_501L, manager.playbackPositionFlow.value)
+            advanceTimeBy(1L)
+            runCurrent()
+            assertEquals(fake.positionMs, manager.playbackPositionFlow.value)
+        } finally {
+            manager.progressUpdates.stopProgressUpdatesImpl()
+            manager.playbackRuntimeWatchdog.restoreForTest(runtime)
+            manager.playbackStartupWatchdog.restoreForTest(startup)
+            manager.playbackProgressOwner.setDuration(duration)
+            manager.playbackProgressOwner.resetStatsClock()
+            manager.playbackResume.updateResumeRequested(resume)
+            manager.updateInteractiveNowPlayingVisible(visible)
+            manager.runtimeSession.installForTest(usbExclusiveLivenessOwner = liveness)
+            manager.statePersistence.replaceScheduleForTest(schedule)
+        }
+    }
+
     @Test fun bufferedYouTubeSeekKeepsTheLoadedRepresentationEvenNearExpiry() = runTest {
         withPlayback { fake ->
             val loadedItem = fake.mediaItem
@@ -66,8 +147,10 @@ class PlayerManagerBufferedSeekTest {
 
     @Test fun outsideBufferStillRequestsYouTubeRecovery() = runTest {
         withPlayback { fake ->
+            manager.playbackAttempt.resetProgressBaseline(fake.positionMs)
             manager.seekTo(650_000L)
 
+            assertEquals(120_000L, manager.playbackAttempt.progressBaselinePositionMs)
             assertEquals(listOf("seekTo(650000)"), fake.commands)
             assertNotNull(manager.urlRefresh.inFlightSemantics())
             assertEquals(650_000L, manager.pendingSeekPositionOrNull())
@@ -185,15 +268,7 @@ class PlayerManagerBufferedSeekTest {
                 manager.engine.installForTest(initialized = previousInitialized)
                 manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
-                manager.playbackAttempt.overrideForTest {
-                    copy(
-                        requestToken = previousAttempt.requestToken,
-                        loadedMediaRequestToken = previousAttempt.loadedMediaRequestToken,
-                        positionGeneration = previousAttempt.positionGeneration,
-                        pendingMediaLoadActive = previousAttempt.pendingMediaLoadActive,
-                        pendingMediaLoadPositionMs = previousAttempt.pendingMediaLoadPositionMs
-                    )
-                }
+                manager.playbackAttempt.restoreForTest(previousAttempt)
                 manager.clearPendingSeekPosition()
                 previousPendingSeek?.let(manager::rememberPendingSeekPosition)
                 manager.currentMedia.publishMediaUrl(previousMediaUrl)

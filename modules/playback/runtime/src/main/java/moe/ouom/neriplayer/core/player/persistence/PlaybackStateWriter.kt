@@ -10,7 +10,7 @@ internal class PlaybackStateWriter(
 ) {
     private sealed interface Confirmation {
         class Unconfirmed : Confirmation
-        data class Room(val snapshot: PlaybackStatePersistenceSnapshot) : Confirmation
+        data class Room(val snapshot: PlaybackStatePersistenceSnapshot, val shuffleRestoreIndex: Int?) : Confirmation
         data object Legacy : Confirmation
     }
 
@@ -33,12 +33,17 @@ internal class PlaybackStateWriter(
         if (write == PlaybackStateWrite.NONE) return PlaybackQueuePersistTarget.NONE
 
         try {
+            val restoreIndex = if (previous is Confirmation.Room && snapshot.sameRestoreSelection(previous.snapshot)) {
+                previous.shuffleRestoreIndex
+            } else {
+                snapshot.shuffleRestoreIndex
+            }
             val target = persistPlaybackQueueWithRoomFallback(
                 roomStore = roomStore,
                 legacyStore = legacyStore,
                 queueState = null,
                 playbackState = snapshot.playback,
-                shuffleRestoreIndex = snapshot.shuffleRestoreIndex,
+                shuffleRestoreIndex = restoreIndex,
                 shouldWriteQueueState = write != PlaybackStateWrite.UPDATE_PLAYBACK,
                 shouldWritePlaybackState = true,
                 onRoomFailure = onRoomFailure,
@@ -46,7 +51,7 @@ internal class PlaybackStateWriter(
             )
             currentCoroutineContext().ensureActive()
             val next = when (target) {
-                PlaybackQueuePersistTarget.ROOM -> Confirmation.Room(snapshot)
+                PlaybackQueuePersistTarget.ROOM -> Confirmation.Room(snapshot, restoreIndex)
                 PlaybackQueuePersistTarget.LEGACY_JSON -> Confirmation.Legacy
                 PlaybackQueuePersistTarget.NONE -> previous
             }

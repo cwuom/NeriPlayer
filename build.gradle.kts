@@ -64,4 +64,5 @@ tasks.register("verifyModularization") {
     dependsOn(verifyTestReflectionBudget, verifyMaintainabilityScore)
     dependsOn(":app:verifyDomainDependencies", ":app:verifyCrap", verifyLint)
     dependsOn(gradle.includedBuild("build-logic").task(":convention:test"))
+    dependsOn(gradle.includedBuild("build-logic").task(":jacoco-filters:test"))
 }

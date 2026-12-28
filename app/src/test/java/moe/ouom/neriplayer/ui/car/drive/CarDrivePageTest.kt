@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionContent
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollectionSource
+import moe.ouom.neriplayer.ui.bigscreen.collection.CollectionPlayRequest
 import moe.ouom.neriplayer.ui.bigscreen.home.BigQuickPlay
 import moe.ouom.neriplayer.ui.bigscreen.library.BigLibraryItem
 import moe.ouom.neriplayer.ui.car.CarTestEnvironment
@@ -114,6 +115,24 @@ class CarDrivePageTest {
         verify(environment.playback).playSongsAndOpenNowPlaying(songs, 0, null)
     }
 
+    @Test
+    fun skippingATrackCancelsTheWaitingDriveTile() {
+        var arrived by mutableStateOf(false)
+        val starting = CarStarting(environment.screen) {
+            BigCollectionSource(if (arrived) BigCollectionContent(songs) else BigCollectionContent(loading = true))
+        }
+        showTiles(starting)
+        rule.onNodeWithText("First album").performClick()
+        settle()
+        assertTrue(starting.busy(album))
+        rule.runOnIdle { PlayerManager.next() }
+        settle()
+        assertFalse(starting.busy(album))
+        rule.runOnIdle { arrived = true }
+        settle()
+        verifyNoInteractions(environment.playback)
+    }
+
     /** 等着的时候又点一次同一个歌单，不从头取，也不会放两遍 */
     @Test
     fun tappingAWaitingListAgainKeepsWaiting() {
@@ -163,6 +182,19 @@ class CarDrivePageTest {
     /** 语音还在找的时候按了随机播放，找到的只列出来 */
     @Test
     fun aSlowAnswerDoesNotReplaceWhatWasChosenLater() {
+        answerAfter { environment.screen.play(others, 0) }
+        verify(environment.playback).playSongsAndOpenNowPlaying(others, 0, null)
+        verifyNoMoreInteractions(environment.playback)
+    }
+
+    /** 媒体键和模组换歌不经过界面 */
+    @Test
+    fun aSlowAnswerDoesNotReplaceASongChangedElsewhere() {
+        answerAfter { PlayerManager.next() }
+        verifyNoInteractions(environment.playback)
+    }
+
+    private fun answerAfter(action: () -> Unit) {
         val found = CountDownLatch(1)
         val question = ask("song")
         var answer = CarVoiceAnswer()
@@ -174,15 +206,13 @@ class CarDrivePageTest {
                 }
             }
         }
-        rule.runOnIdle { environment.screen.play(others, 0) }
+        rule.runOnIdle(action)
         found.countDown()
         rule.waitUntil(5_000) { answer.songs == songs }
         settle()
-        verify(environment.playback).playSongsAndOpenNowPlaying(others, 0, null)
-        verifyNoMoreInteractions(environment.playback)
     }
 
-    private fun ask(words: String) = CarVoiceQuestion(words, environment.screen.requestPlay())
+    private fun ask(words: String) = CarVoiceQuestion(words, CollectionPlayRequest(environment.screen))
 
     @Test
     fun nothingIsSearchedOnlineWhileOffline() {

@@ -202,4 +202,20 @@ class UsbExclusiveManualPlaybackRoutePolicyTest {
             )
         )
     }
+
+    @Test
+    fun `DAC recovery stays on the managed index when another entry holds the same song`() {
+        fun index(current: Int, size: Int, matches: Boolean, ofSong: Int) = resolveUsbExclusiveInterruptedPlaybackQueueIndex(
+            currentQueueIndex = current,
+            queueSize = size,
+            currentQueueIndexMatchesCurrentSong = matches,
+            currentSongQueueIndex = ofSong
+        )
+
+        assertEquals(6, index(current = 6, size = 8, matches = true, ofSong = 2))
+        assertEquals("the first entry counts", 0, index(current = 0, size = 8, matches = false, ofSong = -1))
+        assertEquals("the song itself is first", 0, index(current = 3, size = 8, matches = false, ofSong = 0))
+        assertEquals("behind the last entry", 2, index(current = 8, size = 8, matches = true, ofSong = 2))
+        assertNull(index(current = 8, size = 8, matches = true, ofSong = 8))
+    }
 }

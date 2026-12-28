@@ -87,6 +87,26 @@ class PlaybackQueueRoomStoreRobolectricTest {
     }
 
     @Test
+    fun `main and shuffle queues share the labels of their songs after a restore`() = runBlocking {
+        val songs = (1L..150L).map { song(it, null).copy(artist = "one artist", album = "one album", coverUrl = "https://example.test/c.jpg") }
+        val state = PersistedState(
+            playlist = songs, index = 0, shuffleEnabled = true, shuffleRestorePlaylist = songs.reversed(), shuffleRestoreIndex = 0
+        )
+        store.replaceSnapshot(state, now = 20L)
+
+        val restored = requireNotNull(store.readIfRoomPrimary())
+
+        assertEquals(state, restored)
+        val before = requireNotNull(restored.shuffleRestorePlaylist).reversed()
+        restored.playlist.forEachIndexed { index, song ->
+            assertSame(restored.playlist[0].artist, song.artist)
+            assertSame(restored.playlist[0].album, song.album)
+            assertSame(restored.playlist[0].coverUrl, song.coverUrl)
+            assertSame(song.name, before[index].name)
+        }
+    }
+
+    @Test
     fun `main and shuffle queues share lyric text after a restore`() = runBlocking {
         val lyric = "[00:01.00]队列里的同一段歌词\n".repeat(20)
         val edited = song(1L, MusicPlatform.QQ_MUSIC).copy(

@@ -16,8 +16,28 @@ class UsbExclusiveDeviceIdentityTest {
     fun `device keys use the first usable usb label`() {
         assertEquals("usb:7:8:fiio_k7", usbDevice(productName = " FiiO K7 ", manufacturerName = "FiiO").usbExclusiveDeviceKey())
         assertEquals("usb:7:8:fiio_electronics", usbDevice(productName = null, manufacturerName = "FiiO Electronics").usbExclusiveDeviceKey())
-        assertEquals("usb:7:8:dev_bus_usb_001_002", usbDevice(productName = " ", manufacturerName = null).usbExclusiveDeviceKey())
-        assertEquals("usb:7:8:dev_bus_usb_001_002", usbDevice(productName = null, manufacturerName = " ").usbExclusiveDeviceKey())
+        assertEquals("usb:7:8:@vidpid", usbDevice(productName = " ", manufacturerName = null).usbExclusiveDeviceKey())
+        assertEquals("usb:7:8:@vidpid", usbDevice(productName = null, manufacturerName = " ").usbExclusiveDeviceKey())
+    }
+
+    @Test
+    fun `only unnamed devices accept a saved usbfs path after reconnect`() {
+        val device = usbDevice(null, null)
+        val key = device.usbExclusiveDeviceKey()
+        val old = "usb:7:8:dev_bus_usb_001_002"
+        `when`(device.deviceName).thenReturn("/dev/bus/usb/001/003")
+        assertEquals(key, device.usbExclusiveDeviceKey())
+        assertTrue(device.matchesUsbExclusiveDeviceKey(key))
+        assertTrue(device.matchesUsbExclusiveDeviceKey(old))
+        assertFalse(device.matchesUsbExclusiveDeviceKey("usb:7:9:dev_bus_usb_001_002"))
+        assertFalse(device.matchesUsbExclusiveDeviceKey("usb:7:8:dev_bus_usb_001_002_dac"))
+        assertFalse(device.matchesUsbExclusiveDeviceKey("usb:7:8:vidpid"))
+        assertNull(usbExclusiveDeviceLabelFromKey(key))
+        for (named in listOf(usbDevice("@vidpid", null), usbDevice(null, "Maker"))) {
+            assertFalse(named.matchesUsbExclusiveDeviceKey(key))
+            assertFalse(named.matchesUsbExclusiveDeviceKey(old))
+            assertTrue(named.matchesUsbExclusiveDeviceKey(named.usbExclusiveDeviceKey()))
+        }
     }
 
     @Test

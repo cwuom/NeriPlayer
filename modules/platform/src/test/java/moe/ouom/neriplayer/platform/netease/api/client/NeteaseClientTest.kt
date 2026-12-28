@@ -1,15 +1,90 @@
 package moe.ouom.neriplayer.platform.netease.api.client
 
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseCloudParams
 import okhttp3.Cookie
+import okhttp3.FormBody
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.OkHttpClient
+import okhttp3.Protocol
+import okhttp3.Request
+import okhttp3.Response
+import okhttp3.ResponseBody.Companion.toResponseBody
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
 
 class NeteaseClientTest {
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun songDetailBatchesKeepTheCallerSessionAndPrepareWeapiOffThread() = runTest {
+        val caller = Thread.currentThread()
+        val store = mock(NeteaseRequestSessionStore::class.java)
+        val session = mock(NeteaseRequestSession::class.java)
+        val snapshots = ConcurrentLinkedQueue<Thread>()
+        val preparations = ConcurrentLinkedQueue<Thread>()
+        val callerReads = AtomicInteger()
+        val requests = ConcurrentLinkedQueue<Request>()
+        val url = "https://music.163.com/weapi/v3/song/detail".toHttpUrl()
+        `when`(store.currentSession()).thenAnswer {
+            snapshots.add(Thread.currentThread())
+            session
+        }
+        // 构造请求时读取 csrf，位置在加密之后、填充表单之前
+        `when`(session.requestCookiesForUrl(url)).thenAnswer {
+            preparations.add(Thread.currentThread())
+            mapOf("__csrf" to "original")
+        }
+        val http = OkHttpClient.Builder().addInterceptor { chain ->
+            requests.add(chain.request())
+            Response.Builder().request(chain.request()).protocol(Protocol.HTTP_1_1).code(200).message("OK")
+                .body("""{"code":200}""".toResponseBody()).build()
+        }.build()
+        `when`(session.okHttpClient).thenReturn(http)
+        val client = NeteaseClient(commentCheckToken = { error("unexpected token") }, sessionStore = store)
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        try {
+            (0 until 10).map { page ->
+                async(Dispatchers.Main) {
+                    client.getSongDetailCancellable(object : AbstractList<Long>() {
+                        override val size = 300
+                        override fun get(index: Int): Long {
+                            if (Thread.currentThread() === caller) callerReads.incrementAndGet()
+                            return page * 300L + index + 1
+                        }
+                    })
+                }
+            }.awaitAll()
+            assertEquals(List(10) { caller }, snapshots.toList())
+            assertEquals(0, callerReads.get())
+            assertEquals(10, preparations.size)
+            assertFalse(preparations.contains(caller))
+            assertEquals(10, requests.size)
+            requests.forEach { request ->
+                assertEquals("original", request.url.queryParameter("csrf_token"))
+                val form = request.body as FormBody
+                assertEquals(listOf("params", "encSecKey"), (0 until form.size).map(form::name))
+            }
+        } finally {
+            Dispatchers.resetMain()
+            http.dispatcher.executorService.shutdown()
+            http.connectionPool.evictAll()
+        }
+    }
 
     @Test
     fun mergeRequestCookies_keepsRuntimeSessionCookies() {
