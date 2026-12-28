@@ -58,7 +58,8 @@
 | `customMetadata` / `localAssets` | `SongCustomMetadata` / `LocalSongAssetWriter` | 手动元数据编辑、本地标签和词图写入 |
 | `lyricPersistence` | `SongLyricPersistence` | 歌词与译文修改、侧载保存、应用已提交的歌词覆盖 |
 | `heartbeat` / `seek` | `PlaybackHeartbeat` / `PlaybackSeek` | 心动模式的开关与续填、进度跳转及输出同步 |
-| `listenTogetherStreams` / `networkResume` | `ListenTogetherStreams` / `PlaybackNetworkResume` | 一起听共享及回退音源、断网等待与自动续播 |
+| `listenTogetherStreams` | `ListenTogetherStreams` | 一起听共享及回退音源 |
+| `sourceHold` | `PlaybackSourceHold`（`hold`） | `PlaybackNetworkResume` 在网络恢复后尝试续播，`PlaybackStorageHold` 在存储卡或 U 盘重新挂载且文件可读后尝试续播 |
 | `serviceRestart` / `outputSettings` | `PlaybackServiceRestart` / `OutputSettingsObservers` | 服务重启前保存播放位置与意图，订阅输出与 USB 设置 |
 | `serverRecovery` / `dlnaPlayback` | `ServerPlaybackRecovery` / `DlnaPlaybackBridge` | 服务器音源失败后的重试位置、DLNA 播放衔接与缓存读取 |
 
