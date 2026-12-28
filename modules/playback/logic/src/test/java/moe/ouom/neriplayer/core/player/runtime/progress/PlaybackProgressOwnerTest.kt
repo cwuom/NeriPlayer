@@ -206,7 +206,23 @@ class PlaybackProgressOwnerTest {
         coverUrl = null
     )
 
+    @Test
+    fun `a song continues where it is, or where it was about to start`() {
+        val port = RecordingPort().apply { reportedPosition = 30_000L; pendingLoadPosition = 12_000L }
+        val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 0L }
+
+        port.playerPosition = 45_000L
+        assertEquals(45_000L, owner.resumePositionMs())
+        port.playerHasSong = false
+        assertEquals("nothing is loaded yet", 30_000L, owner.resumePositionMs())
+        port.playerHasSong = true
+        port.pendingLoad = true
+        assertEquals("the player still has the previous song", 12_000L, owner.resumePositionMs())
+    }
+
     private class RecordingPort : PlaybackProgressPort {
+        var playerPosition: Long? = null
+        var playerHasSong = true
         var current: SongItem? = null
         var reportedPosition = 0L
         var playerDuration: Long? = null
@@ -229,7 +245,8 @@ class PlaybackProgressOwnerTest {
         }
         override fun currentSong(): SongItem? = current
         override fun reportedPositionMs(): Long = reportedPosition
-        override fun playerPositionMs(): Long? = reportedPosition
+        override fun playerPositionMs(): Long? =
+            (playerPosition ?: reportedPosition).takeIf { playerHasSong }
         override fun playerDurationMs(): Long? = playerDuration
         override fun updateQueuedDurationIfUnknown(song: SongItem, durationMs: Long): Boolean {
             queueUpdates++

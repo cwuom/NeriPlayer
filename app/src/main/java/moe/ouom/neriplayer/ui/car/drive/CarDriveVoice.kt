@@ -32,6 +32,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.bigscreen.collection.CollectionPlayRequest
 import moe.ouom.neriplayer.ui.bigscreen.collection.uniqueSongKeys
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSurfaceDefaults
 import moe.ouom.neriplayer.ui.bigscreen.search.rememberBigPlatformSearch
@@ -50,7 +51,7 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
 private const val AnswerLimit = 6
 
 /** 说的一句话。每说一次都是新的，同样的话再说一遍也重新找。[request] 用来认出后来有没有点别的 */
-internal class CarVoiceQuestion(val words: String, val request: Int)
+internal class CarVoiceQuestion(val words: String, val request: CollectionPlayRequest)
 
 @Immutable
 internal data class CarVoiceAnswer(val songs: List<SongItem> = emptyList(), val searching: Boolean = false, val failed: Boolean = false)
@@ -73,7 +74,7 @@ internal fun rememberCarVoiceAnswer(question: CarVoiceQuestion, find: (Context, 
         if (played || answer.songs.isEmpty()) return@LaunchedEffect
         played = true
         // 还在找的时候按了随机播放，就只列出来，不换掉正在放的
-        if (question.request == screen.playRequest) screen.play(answer.songs, 0)
+        if (question.request.isCurrent()) screen.play(answer.songs, 0)
     }
     return answer
 }

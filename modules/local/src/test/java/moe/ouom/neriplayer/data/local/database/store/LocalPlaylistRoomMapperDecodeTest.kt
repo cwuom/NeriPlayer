@@ -1,10 +1,13 @@
 package moe.ouom.neriplayer.data.local.database.store
 
+import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 
 class LocalPlaylistRoomMapperDecodeTest {
@@ -68,6 +71,31 @@ class LocalPlaylistRoomMapperDecodeTest {
         val restored = loaded.single().songs.single()
         assertEquals(11L, restored.id)
         assertNull(restored.matchedLyricSource)
+    }
+
+    @Test
+    fun `songs of all playlists share the texts they have in common`() {
+        fun member(id: Long) = song(id).copy(
+            artist = "one artist", album = "one album", coverUrl = "https://example.test/cover.jpg",
+            neteaseArtists = listOf(NeteaseArtistSummary(5L, "one artist")),
+            syncMembershipTokens = listOf(SyncCausalToken("one device", id))
+        )
+        val playlists = listOf(playlist(1L, "first", member(11L), member(12L)), playlist(2L, "second", member(11L)))
+        val snapshot = mapper.toSnapshot(playlists)
+        val tokens = snapshot.memberTokens.map { it.copy(deviceId = String(it.deviceId.toCharArray())) }
+
+        val loaded = mapper.toDomain(snapshot.playlists, snapshot.tracks, snapshot.members, tokens)
+
+        assertEquals(playlists, loaded)
+        val songs = loaded.flatMap { it.songs }
+        songs.drop(1).forEach { song ->
+            assertSame(songs[0].artist, song.artist)
+            assertSame(songs[0].album, song.album)
+            assertSame(songs[0].coverUrl, song.coverUrl)
+            assertSame(songs[0].neteaseArtists, song.neteaseArtists)
+            assertSame(songs[0].syncMembershipTokens!!.single().deviceId, song.syncMembershipTokens!!.single().deviceId)
+        }
+        assertSame(loaded[0].songs[0].name, loaded[1].songs[0].name)
     }
 
     private fun moe.ouom.neriplayer.data.local.database.entity.PlaylistMemberEntity.songId(): Long {

@@ -26,7 +26,7 @@ internal class ListeningStore(private val context: LibraryContext) {
     suspend fun record(shown: Song, heardMs: Long, session: ListeningSession) = database.transaction {
         if (heardMs <= 0) return@transaction
         val song = ShownLabels.original(shown)
-        saveSongs(listOf(song))
+        saveSongUpdates(listOf(song))
         val writer = Writer(this, song, context.now())
         val previous = writer.track()
         val sessionMs = session.heardMs + heardMs

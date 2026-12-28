@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_queue_next">下一首播放</string>
+    <string name="selection_queue_end">加入佇列</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="other">接下來播放這 %d 首歌</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="other">已將 %d 首歌加入佇列</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="other">有 %d 首歌沒能放進房間</item>
+    </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="other">已收藏 %d 首歌</item>
+    </plurals>
+    <string name="selection_favorite_already">選取的歌都已經收藏過了</string>
+</resources>

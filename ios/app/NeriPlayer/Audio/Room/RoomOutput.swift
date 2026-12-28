@@ -4,7 +4,8 @@ import os
 
 /// 局域网一起听的播放器：先停在约好的位置把声音备好，到了约好的时刻从那里响起来。
 ///
-/// 时刻用系统的主机时钟说，播放器按人听到声音的那一刻对齐，蓝牙和扬声器的延迟由系统扣掉
+/// 时刻用系统的主机时钟说，播放器按人听到声音的那一刻对齐，蓝牙和扬声器的延迟由系统扣掉。
+/// 位置都按房间的说法，和播放器自己的进度差着 `trim`
 final class RoomOutput: LanOutput {
     private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "room")
 
@@ -20,6 +21,8 @@ final class RoomOutput: LanOutput {
     private var loader: StreamLoader?
     private var file: RoomAudioFile?
     private var item: AVPlayerItem?
+    /// 系统在开头猜着多裁掉的一小段，别的设备没有裁
+    private var trim = CMTime.zero
     private var work: Task<Void, Never>?
     private var isLoaded = false
     /// 已经发令，正在响或者马上要响
@@ -117,6 +120,10 @@ final class RoomOutput: LanOutput {
         while item.status == .unknown, !Task.isCancelled { try? await Task.sleep(for: .milliseconds(20)) }
         guard !Task.isCancelled else { return nil }
         guard item.status == .readyToPlay else { return problem(with: item) }
+        let (file, loader) = (file, loader)
+        let trim = await GuessedTrim.length(in: item.asset) { file?.honorsDelay ?? loader?.honorsDelay }
+        guard !Task.isCancelled else { return nil }
+        self.trim = trim
         return await settle(at: positionMs) ? nil : item.status == .failed ? problem(with: item) : "LOCAL_TRANSFER"
     }
 
@@ -130,7 +137,7 @@ final class RoomOutput: LanOutput {
     private func settle(at positionMs: Int64) async -> Bool {
         guard let item else { return false }
         player.pause()
-        let target = CMTime(value: positionMs, timescale: 1000)
+        let target = max(.zero, playerTime(positionMs))
         if player.currentTime() != target {
             let isThere = await withCheckedContinuation { continuation in
                 item.cancelPendingSeeks()
@@ -159,6 +166,9 @@ final class RoomOutput: LanOutput {
         return range.map { $0.end - time } ?? .zero
     }
 
+    /// 房间说的位置落在播放器进度的哪里。最开头的一小段播放器里没有，会是负的
+    private func playerTime(_ positionMs: Int64) -> CMTime { CMTime(value: positionMs, timescale: 1000) - trim }
+
     func cue(positionMs: Int64, onReady: @escaping (KotlinBoolean) -> Void) {
         isStarted = false
         player.pause()
@@ -181,7 +191,9 @@ final class RoomOutput: LanOutput {
     func start(positionMs: Int64, delayMs: Int64) {
         guard isLoaded, item?.status == .readyToPlay else { return }
         isStarted = true
-        player.setRate(1, time: CMTime(value: positionMs, timescale: 1000), atHostTime: Self.hostTime + CMTime(value: delayMs, timescale: 1000))
+        let time = playerTime(positionMs), due = Self.hostTime + CMTime(value: delayMs, timescale: 1000)
+        // 被裁掉的那一小段放不出来，等它过去再出声
+        player.setRate(1, time: max(.zero, time), atHostTime: due - min(.zero, time))
     }
 
     private static var hostTime: CMTime { CMClockGetTime(CMClockGetHostTimeClock()) }
@@ -203,14 +215,14 @@ final class RoomOutput: LanOutput {
     func setGain(gain: Float) { player.volume = gain }
 
     func isPlaying() -> Bool { isStarted && player.rate != 0 && player.timeControlStatus == .playing }
-    func exactPositionMs() -> Double { max(0, player.currentTime().seconds * 1000) }
+    func exactPositionMs() -> Double { max(0, (player.currentTime() + trim).seconds * 1000) }
 
     func bufferedMs() -> Int64 {
         let now = player.currentTime()
-        return Self.milliseconds(now + buffered(from: now))
+        return Self.milliseconds(now + buffered(from: now) + trim)
     }
 
-    func durationMs() -> Int64 { item.map { Self.milliseconds($0.duration) } ?? 0 }
+    func durationMs() -> Int64 { item.map { Self.milliseconds($0.duration + trim) } ?? 0 }
 
     private static func milliseconds(_ time: CMTime) -> Int64 { time.isNumeric ? max(0, Int64(time.seconds * 1000)) : 0 }
 
@@ -220,6 +232,7 @@ final class RoomOutput: LanOutput {
         pause()
         isLoaded = false
         item = nil
+        trim = .zero
         player.replaceCurrentItem(with: nil)
         (sound, loader, file) = (nil, nil, nil)
     }

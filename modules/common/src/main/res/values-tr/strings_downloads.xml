@@ -3,7 +3,6 @@
     <string name="download_title">İndirilenler</string>
     <string name="download_manager">İndirme yöneticisi</string>
     <string name="download_to_local">İndir</string>
-    <string name="download_selected_videos">Seçilenleri indir</string>
     <string name="download_progress">İndirme ilerlemesi</string>
     <string name="download_failed">İndirilemedi</string>
     <string name="download_failed_tasks_summary">Bu indirmeler durdu. Yeniden denemek için şarkının yanındaki düğmeye dokunun.</string>

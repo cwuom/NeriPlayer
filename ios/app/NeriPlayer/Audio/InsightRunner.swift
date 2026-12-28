@@ -9,6 +9,7 @@ final class InsightRunner {
     private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "insight")
 
     private let core: MusicCore
+    private let local: LocalLibrary
     private let player: PlayerModel
     private let cache: StreamCache
     private var task: Task<Void, Never>?
@@ -16,8 +17,9 @@ final class InsightRunner {
     /// 还没开始放时，已经把存着的结论拿出来过的那一首
     private var shown: String?
 
-    init(core: MusicCore, player: PlayerModel, cache: StreamCache) {
+    init(core: MusicCore, player: PlayerModel, cache: StreamCache, local: LocalLibrary) {
         self.core = core
+        self.local = local
         self.player = player
         self.cache = cache
         player.trackObservers.append { [weak self] in self?.update() }
@@ -81,7 +83,7 @@ final class InsightRunner {
         do {
             let started = ContinuousClock.now
             let analysis = try await Self.listen(to: file)
-            let embedded = song.platform == .local ? await LocalLibrary.lyrics(for: song) : nil
+            let embedded = await local.lyrics(for: song)
             let found = try await core.insights.finish(song: song, durationMs: durationMs, analysis: analysis, embeddedLyrics: embedded)
             Self.log.info("analyzed in \(started.duration(to: .now).description, privacy: .public)")
             publish(found, for: song)

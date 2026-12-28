@@ -32,4 +32,12 @@ class LocalStorageRootGenerationTest {
 
         assertNotEquals(upper, lower)
     }
+
+    @Test
+    fun `a blank root counts as none`() {
+        val initial = LocalStorageRootGeneration.current()
+
+        assertEquals(initial, LocalStorageRootGeneration.update("  "))
+        assertEquals(null, LocalStorageRootGeneration.currentIdentity())
+    }
 }

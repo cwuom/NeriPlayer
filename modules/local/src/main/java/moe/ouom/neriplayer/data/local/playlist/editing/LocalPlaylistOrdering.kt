@@ -348,11 +348,14 @@ internal class LocalPlaylistOrdering(
 
                 val deletedIds = deleted.map { it.playlist.id }
                 val updated = current.filterNot { it.id in deletedIds }
+                // 重放待提交事务时不能把删除时间推到其他设备后来的编辑之后
+                val now = System.currentTimeMillis().coerceAtLeast(1L)
                 publication.publishLocked(
                     playlists = updated,
                     syncMutation = LocalPlaylistSyncMutation(
                         deletedPlaylistIds = deletedIds,
-                        clearedPlaylistDeletionIds = deletedIds
+                        clearedPlaylistDeletionIds = deletedIds,
+                        deletedPlaylistTimestamps = deleted.associate { it.playlist.id to maxOf(now, it.playlist.modifiedAt) }
                     )
                 )
                 deleted
@@ -378,19 +381,16 @@ internal class LocalPlaylistOrdering(
                     return@commitPlaylistMutation false
                 }
 
-                val restoredModifiedAt = System.currentTimeMillis()
-                    .coerceAtMost(Long.MAX_VALUE - 1L) + 1L
+                val now = System.currentTimeMillis()
+                val deletedAt = membership.deletedPlaylistTimestamps()
                 val restored = current.toMutableList()
                 restoreResults.forEach { result ->
                     val insertIndex = result.index.coerceIn(0, restored.size)
                     restored.add(
                         insertIndex,
                         result.playlist.copy(
-                            modifiedAt = maxOf(
-                                restoredModifiedAt,
-                                result.playlist.modifiedAt
-                                    .coerceAtMost(Long.MAX_VALUE - 1L) + 1L
-                            )
+                            modifiedAt = maxOf(now, result.playlist.modifiedAt, deletedAt[result.playlist.id] ?: 0L)
+                                .coerceAtMost(Long.MAX_VALUE - 1L) + 1L
                         )
                     )
                 }

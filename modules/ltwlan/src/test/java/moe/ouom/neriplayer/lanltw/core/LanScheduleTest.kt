@@ -20,5 +20,9 @@ class LanScheduleTest {
         assertEquals(0L, localCompensation.delayMs); assertEquals(10.0, localCompensation.positionSeconds, .00001)
         val boundary = LanSchedule.play(1000.0, 0.0, 0, 0.0, 1050.0, 10.0)
         assertEquals(50L, boundary.delayMs)
+        val justInTime = LanSchedule.play(1000.0, 0.0, 0, 40.0, 1050.0, 10.0)
+        assertEquals(LanSchedule.Plan(0, 10.0), justInTime)
+        val tooLate = LanSchedule.play(1000.0, 0.0, 0, 40.0, 1049.0, 10.0)
+        assertEquals(201L, tooLate.delayMs)
     }
 }

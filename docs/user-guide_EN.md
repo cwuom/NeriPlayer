@@ -50,7 +50,7 @@ If you run into a problem with a Nightly prerelease, you’re welcome to [report
 
 > CI on the master branch uploads an `arm64-v8a` APK by default.
 
-**iPhone and iPad**: stable releases and Nightlies also carry the iOS preview, a file with `iOS-preview` in its name that ends in `.ipa`. For the latest changes, download `neri-ios-preview` from the most recent successful [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) build. The preview has not been tested thoroughly, and you sign it with your own Apple ID to install it. [Follow these steps](../README_EN.md#iphone-and-ipad-preview).
+**iPhone and iPad**: stable releases and Nightlies also carry the iOS preview, a file with `iOS-preview` in its name that ends in `.ipa`. For the latest changes, download `neri-ios-preview` from [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml): open the most recent run in which Build IPA ran and look under Artifacts at the bottom. Commits that do not change the iOS app skip Build IPA, so their runs have no file. The preview has not been tested thoroughly, and you sign it with your own Apple ID to install it. [Follow these steps](../README_EN.md#iphone-and-ipad-preview).
 
 ### d. Local build
 
@@ -140,7 +140,11 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 - **Import and batch artwork**: share import and folder scanning, plus one-tap batch matching and embedding of lyrics and artwork for local songs.
 - **Batch song completion**: an entry at the top of every playlist recognizes songs from Bilibili video titles and fills in the title, artist, cover, lyrics, and translation. It can also listen to the vocals to pick the matching lyrics and generate word timing. Every result can be checked before saving, and the original title and cover can be restored. Titles and covers saved for songs in platform playlists stay on the device and are not synced. While matching runs, songs are already sorted into ready, to check and the rest, and the number of songs handled at once can be changed.
 - **Local artists and playlists**: grouped by display artist, with sorting, block insertion, and undo for deletions.
+- **Handle several songs at once**: long-press a song in a playlist, album, podcast, play history, the download manager or a music server to select songs. A tray rises at the bottom.
+  - **Play next** and **Add to queue** place them all in one go. They keep the order of the page, songs already in the queue move there, and the song that is playing stays where it is.
+  - The icons above add the songs to your favorites or to a playlist and download them; where the list can be changed, they can be deleted or removed as well. Songs that are already favorites are skipped, and the notice offers an undo. There is no download when only local files are selected.
 - Playlist sorting by album or track number and the local Albums view ignore source prefixes such as `Netease`, `网易云-` and `QQ-`. The original album metadata stays intact.
+- Songs downloaded from NetEase get their track number, disc number and album artist written into the file, so a local album follows the order of the original one and duets stay in it. For older downloads without this information, opening the local library looks them up once on NetEase Cloud Music by song ID. The result is kept on the device and the files are not changed. Nothing is looked up in offline mode or with “Local music only” on.
 - **Song encyclopedia**: genres, language, BPM, credits, comment previews, similar songs, and related playlists.
 
 ### ⬇️ Downloads, cache, and storage

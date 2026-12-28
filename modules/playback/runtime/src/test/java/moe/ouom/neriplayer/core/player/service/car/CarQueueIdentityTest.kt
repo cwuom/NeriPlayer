@@ -13,6 +13,19 @@ import org.junit.Test
 
 class CarQueueIdentityTest {
     @Test
+    fun `selecting in the last published window initializes no other ids`() {
+        val songs = List(10_000) { song(it.toLong()) }
+        val entries = carQueueEntries(songs)
+        val window = carQueueWindow(entries, songs.lastIndex)
+        val ids = window.map { it.id }
+
+        assertEquals(9_950, carQueueIndex(songs, ids[50], songs.lastIndex))
+        assertEquals(100, entries.count { it.idInitialized })
+        assertEquals(9_950, carQueueIndex(songs, ids[50], 0))
+        assertNull(carQueueIndex(songs.dropLast(100), ids[50], 0))
+    }
+
+    @Test
     fun `ids follow songs after reorder and reject a removed song`() {
         val songs = listOf(song(1), song(2), song(3))
         val ids = carQueueEntries(songs).associate { it.song.id to it.id }

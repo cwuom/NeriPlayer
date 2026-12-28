@@ -5,11 +5,25 @@ import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.tween
+import androidx.compose.runtime.AbstractApplier
+import androidx.compose.runtime.BroadcastFrameClock
+import androidx.compose.runtime.Composition
+import androidx.compose.runtime.Recomposer
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.ui.AppNowPlayingState
+import moe.ouom.neriplayer.ui.ProvideUnderlayPlayingBarsVisibility
+import moe.ouom.neriplayer.ui.component.common.PredictiveDismissState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
@@ -79,6 +93,87 @@ class PlayingBarsMotionTest {
         composeRule.runOnIdle { animate = false }
         composeRule.mainClock.advanceTimeBy(400L)
         state.snapshot().forEach { assertEquals(0.35f, it, 1e-6f) }
+    }
+
+    @Test
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun `only full coverage stops frame requests and revealing the underlay resumes them`() = runTest {
+        var requests = 0
+        val frames = BroadcastFrameClock { requests++ }
+        val recomposer = Recomposer(coroutineContext + frames)
+        val composition = Composition(EmptyApplier(), recomposer)
+        val runner = launch(frames) { recomposer.runRecomposeAndApplyChanges() }
+        val player = AppNowPlayingState(
+            show = mutableStateOf(true), overlayMounted = mutableStateOf(true),
+            dismissState = PredictiveDismissState(), backRevealing = mutableStateOf(false),
+            showLyrics = mutableStateOf(false), sourceRoute = mutableStateOf(null),
+            restoreLyricsAfterAlbumBack = mutableStateOf(false), lyricsAlbumRouteObserved = mutableStateOf(false)
+        )
+        val morph = mutableFloatStateOf(0.99f)
+        val flight = SharedCoverFlightState().apply { nowPlayingMorphProgressState = morph }
+        var playing by mutableStateOf(true)
+        lateinit var bars: PlayingBarsState
+        var time = 0L
+        fun advance(count: Int) {
+            repeat(count) {
+                Snapshot.sendApplyNotifications()
+                runCurrent()
+                time += 16_000_000L
+                frames.sendFrame(time)
+                runCurrent()
+            }
+        }
+        fun assertMoving() {
+            advance(3)
+            val before = bars.snapshot().toList()
+            val start = requests
+            advance(5)
+            assertTrue(requests > start)
+            assertNotEquals(before, bars.snapshot().toList())
+        }
+        fun assertSettled() {
+            advance(16)
+            bars.snapshot().forEach { assertEquals(0.35f, it, 1e-6f) }
+            val start = requests
+            advance(10)
+            assertEquals(start, requests)
+        }
+        try {
+            composition.setContent {
+                ProvideUnderlayPlayingBarsVisibility(player, flight) {
+                    bars = rememberPlayingBarsState(specs, 0.35f, playing)
+                }
+            }
+            assertMoving()
+            flight.beginLinked()
+            morph.floatValue = 1f
+            assertMoving()
+            flight.endLinked()
+            assertSettled()
+            player.dismissState.progress = 0.001f
+            assertMoving()
+            player.dismissState.reset()
+            assertSettled()
+            flight.dragOpenProgress = 0.99f
+            assertMoving()
+            playing = false
+            advance(5)
+            assertTrue(bars[1] > 0.35f)
+            assertSettled()
+        } finally {
+            composition.dispose()
+            recomposer.cancel()
+            runner.cancelAndJoin()
+            recomposer.join()
+        }
+    }
+
+    private class EmptyApplier : AbstractApplier<Unit>(Unit) {
+        override fun insertTopDown(index: Int, instance: Unit) = Unit
+        override fun insertBottomUp(index: Int, instance: Unit) = Unit
+        override fun remove(index: Int, count: Int) = Unit
+        override fun move(from: Int, to: Int, count: Int) = Unit
+        override fun onClear() = Unit
     }
 
     @Test

@@ -4,7 +4,6 @@
     <string name="download_title">Downloads</string>
     <string name="download_manager">Download manager</string>
     <string name="download_to_local">Download</string>
-    <string name="download_selected_videos">Download selected</string>
     <string name="download_progress">Download progress</string>
     <string name="download_failed">Download failed</string>
     <string name="download_failed_tasks_summary">These downloads stopped. Tap the button next to a song to retry.</string>

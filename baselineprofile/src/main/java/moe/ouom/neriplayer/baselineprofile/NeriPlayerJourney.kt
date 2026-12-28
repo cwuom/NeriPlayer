@@ -13,6 +13,7 @@ import androidx.test.uiautomator.StaleObjectException
 import androidx.test.uiautomator.UiDevice
 import androidx.test.uiautomator.UiObject2
 import androidx.test.uiautomator.Until
+import org.xmlpull.v1.XmlPullParser
 import java.util.Locale
 import java.util.regex.Pattern
 
@@ -27,7 +28,6 @@ private const val UI_TIMEOUT_MS = 15_000L
 private const val FIXTURE_ATTEMPTS = 3
 private const val FIXTURE_RETRY_DELAY_MS = 500L
 
-// 导航文案从被测包读取，应用只提供中英文资源，两种语言都要能匹配
 private val navigationLabelNames = listOf("nav_home", "nav_explore", "nav_library", "nav_settings")
 private val navigationLabels: List<Pattern> by lazy { navigationLabelNames.map { localizedLabel(it) } }
 
@@ -38,22 +38,33 @@ private val settingsPageLabels: List<Pattern> by lazy {
 
 private val settingsSearchLabel: Pattern by lazy { localizedLabel("settings_search_hint") }
 
-private fun localizedLabel(vararg names: String): Pattern {
-    val instrumentationContext = InstrumentationRegistry.getInstrumentation().context
-    val packageContext = instrumentationContext.createPackageContext(targetPackage, 0)
-    val labels = listOf(Locale.SIMPLIFIED_CHINESE, Locale.ENGLISH).flatMap { locale ->
-        val localized = packageContext.createConfigurationContext(
-            Configuration(packageContext.resources.configuration).apply { setLocale(locale) }
-        )
-        names.map { localized.string(it) }
+// 被测应用可以单独设语言，从它声明的语言里解析文案，不依赖测试进程的语言
+private val localizedContexts: List<Context> by lazy {
+    val target = InstrumentationRegistry.getInstrumentation().context.createPackageContext(targetPackage, 0)
+    target.resources.getXml(target.resourceId("locales_config", "xml")).use { parser ->
+        buildList {
+            while (parser.next() != XmlPullParser.END_DOCUMENT) {
+                if (parser.eventType != XmlPullParser.START_TAG || parser.name != "locale") continue
+                val tag = requireNotNull(parser.getAttributeValue("http://schemas.android.com/apk/res/android", "name"))
+                add(target.createConfigurationContext(Configuration().apply { setLocale(Locale.forLanguageTag(tag)) }))
+            }
+            check(isNotEmpty()) { "no locales declared in $targetPackage" }
+        }
+    }
+}
+
+internal fun localizedLabel(vararg names: String): Pattern {
+    val ids = names.map { localizedContexts.first().resourceId(it, "string") }
+    val labels = localizedContexts.flatMap { localized ->
+        ids.map { localized.getString(it) }
     }.distinct()
     return Pattern.compile(labels.joinToString("|") { Pattern.quote(it) })
 }
 
-private fun Context.string(name: String): String {
-    val id = resources.getIdentifier(name, "string", targetPackage)
-    check(id != 0) { "string/$name not found in $targetPackage" }
-    return getString(id)
+private fun Context.resourceId(name: String, type: String): Int {
+    val id = resources.getIdentifier(name, type, targetPackage)
+    check(id != 0) { "$type/$name not found in $targetPackage" }
+    return id
 }
 
 /** 通过 benchmark 变体里的 fixture 设置首启引导状态，返回前写入已落盘。 */

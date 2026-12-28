@@ -21,6 +21,7 @@ internal data class LanQueueChange(
 internal class LanRoomQueue {
     var state: LanQueueState? = null
         private set
+    private val emptyQueue = LanQueueState(acceptsBatch = true)
     private var nextId = 0L
     private var shuffleRestore: List<String>? = null
     private val idPattern = Regex("[0-9a-z]{1,13}")
@@ -38,7 +39,7 @@ internal class LanRoomQueue {
     )
 
     fun edit(edit: LanQueueEdit, host: Boolean, allowed: Boolean): LanQueueChange {
-        val before = state ?: LanQueueState()
+        val before = state ?: emptyQueue
         admissionError(edit, host, allowed, before)?.let { return rejected(it) }
         sourceIssue(edit.tracks, host, before)?.let { return LanQueueChange(error = "SOURCE", sourceIssue = it) }
         val tracks = edit.tracks.map(::cleanTrack)
@@ -82,7 +83,7 @@ internal class LanRoomQueue {
     private fun mutationError(edit: LanQueueEdit) =
         if (edit.type in setOf("SELECT", "MOVE", "REORDER")) "STALE" else "INVALID"
 
-    private fun fitsSnapshot(queue: LanQueueState) =
+    private fun fitsSnapshot(queue: LanQueueState) = queue.entries.size <= MAX_ENTRIES &&
         LanCodec.encode(LanMessage("LAN_QUEUE_STATE", queueState = queue)).toByteArray(Charsets.UTF_8).size <= LanQueueTransfer.MAX_BYTES
 
     private fun playbackChange(edit: LanQueueEdit, before: LanQueueState, committed: LanQueueState): LanQueueChange {
@@ -96,7 +97,7 @@ internal class LanRoomQueue {
             (edit.type == "INSERT" && before.entries.isEmpty())
 
     fun selectTrack(track: ListenTogetherTrack, allowAppend: Boolean): Boolean {
-        val before = state ?: LanQueueState()
+        val before = state ?: emptyQueue
         val previousId = nextId
         val selected = matchingCurrent(before, track) ?: findTrack(before, track.stableKey)
             ?: appendableEntry(before, track, allowAppend) ?: return false
@@ -240,12 +241,44 @@ internal class LanRoomQueue {
     }
 
     private fun insert(edit: LanQueueEdit, tracks: List<ListenTogetherTrack>, before: LanQueueState): LanQueueState? {
-        val track = tracks.singleOrNull() ?: return null
         if (edit.placement !in setOf("next", "end")) return null
+        val track = tracks.singleOrNull() ?: return insertAll(edit, tracks, before)
         val existing = findTrack(before, track.stableKey)
         if (keepsCurrentSlot(edit, before, existing)) return before
         val added = existing?.copy(track = track) ?: appendableEntry(before, track, allowed = true) ?: return null
         return insertedSelection(edit, before, added)
+    }
+
+    /**
+     * 一次插入很多首，先后与 [tracks] 一致。正在播放的歌留在原处，队列里已经有的挪到新位置
+     *
+     * 队列里原来就重复的歌只挪第一份，其余的别人还能按编号操作，与一首一首插入的结果相同
+     */
+    private fun insertAll(edit: LanQueueEdit, tracks: List<ListenTogetherTrack>, before: LanQueueState): LanQueueState? {
+        if (tracks.isEmpty()) return null
+        val wanted = exceptPlaying(tracks, before)
+        val seen = HashSet<String>()
+        val (moved, kept) = before.entries.partition { it.track.stableKey in wanted && seen.add(it.track.stableKey) }
+        val added = entriesFor(wanted.values, moved)
+        val index = insertionIndex(edit, kept, before.currentId)
+        return before.copy(entries = kept.take(index) + added + kept.drop(index),
+            currentId = before.currentId ?: added.first().id)
+    }
+
+    private fun exceptPlaying(tracks: List<ListenTogetherTrack>, before: LanQueueState): Map<String, ListenTogetherTrack> {
+        val playing = findEntry(before, before.currentId)?.track?.stableKey
+        return tracks.filter { it.stableKey != playing }.associateBy { it.stableKey }
+    }
+
+    /** 挪动的歌沿用原来的编号，各端按编号认得出是同一项 */
+    private fun entriesFor(tracks: Collection<ListenTogetherTrack>, moved: List<LanQueueEntry>): List<LanQueueEntry> {
+        val reusable = moved.associateBy { it.track.stableKey }
+        return tracks.map { track -> reusable[track.stableKey]?.copy(track = track) ?: entry(track) }
+    }
+
+    private fun insertionIndex(edit: LanQueueEdit, kept: List<LanQueueEntry>, currentId: String?): Int {
+        val anchor = kept.indexOfFirst { it.id == currentId }
+        return if (edit.placement == "next" && anchor >= 0) anchor + 1 else kept.size
     }
 
     private fun keepsCurrentSlot(edit: LanQueueEdit, before: LanQueueState, existing: LanQueueEntry?): Boolean =
@@ -253,9 +286,7 @@ internal class LanRoomQueue {
 
     private fun insertedSelection(edit: LanQueueEdit, before: LanQueueState, added: LanQueueEntry): LanQueueState {
         val entries = withoutEntry(before.entries, added.id).toMutableList()
-        val anchor = entries.indexOfFirst { it.id == before.currentId }
-        val index = if (edit.placement == "next" && anchor >= 0) anchor + 1 else entries.size
-        entries.add(index, added)
+        entries.add(insertionIndex(edit, entries, before.currentId), added)
         return before.copy(entries = entries, currentId = before.currentId ?: added.id)
     }
 
@@ -327,5 +358,5 @@ internal class LanRoomQueue {
     private fun entry(track: ListenTogetherTrack) = LanQueueEntry((++nextId).toString(36), track)
     private fun rejected(code: String) = LanQueueChange(error = code)
 
-    companion object { const val MAX_ENTRIES = 2_000 }
+    companion object { const val MAX_ENTRIES = LanRoomPolicy.MAX_QUEUE_SONGS }
 }

@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
@@ -27,7 +28,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,7 +56,6 @@ import moe.ouom.neriplayer.ui.bigscreen.component.BigRetryMore
 import moe.ouom.neriplayer.ui.bigscreen.component.BigSongRow
 import moe.ouom.neriplayer.ui.bigscreen.component.BigText
 import moe.ouom.neriplayer.ui.bigscreen.component.nearEnd
-import moe.ouom.neriplayer.ui.bigscreen.component.rememberBigPaging
 import moe.ouom.neriplayer.ui.bigscreen.component.rememberMoved
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
@@ -83,16 +82,18 @@ internal fun BigCollectionPage(collection: BigCollection) {
     val screen = LocalBigScreen.current
     val source = rememberBigCollection(collection, screen.offlineMode)
     val content = source.content
+    val state = rememberLazyListState()
+    val playback = rememberCollectionPlayback(collection, source, screen, state::nearEnd)
     BoxWithConstraints(Modifier.fillMaxSize()) {
-        val songs = rememberMoved<Unit> { BigCollectionBody(collection, source) }
+        val songs = rememberMoved<Unit> { BigCollectionBody(source, state, playback) }
         if (maxWidth >= TwoColumnWidth && maxHeight >= TwoColumnHeight) {
             Row(Modifier.fillMaxSize().padding(start = BigMetrics.edge, top = BigMetrics.top)) {
-                BigCollectionHero(collection, content, Modifier.width(HeroWidth))
+                BigCollectionHero(collection, content, playback.playAll, Modifier.width(HeroWidth))
                 Box(Modifier.weight(1f).fillMaxHeight().padding(start = 28.dp)) { songs(Unit) }
             }
         } else {
             Column(Modifier.fillMaxSize().padding(top = BigMetrics.top)) {
-                BigCollectionHeader(collection, content, buttonsBelow = this@BoxWithConstraints.maxWidth < HeaderRowWidth)
+                BigCollectionHeader(collection, content, playback.playAll, buttonsBelow = this@BoxWithConstraints.maxWidth < HeaderRowWidth)
                 Box(Modifier.weight(1f).fillMaxWidth().padding(start = BigMetrics.edge - 14.dp)) { songs(Unit) }
             }
         }
@@ -100,11 +101,11 @@ internal fun BigCollectionPage(collection: BigCollection) {
 }
 
 @Composable
-private fun BigCollectionBody(collection: BigCollection, source: BigCollectionSource) {
+private fun BigCollectionBody(source: BigCollectionSource, state: LazyListState, playback: BigCollectionPlayback) {
     val screen = LocalBigScreen.current
     val content = source.content
     when {
-        content.songs.isNotEmpty() -> BigCollectionSongs(collection, content, source.more)
+        content.songs.isNotEmpty() -> BigCollectionSongs(state, content, source.more, playback)
         content.loading -> BigLoading()
         content.error != null -> BigNotice(
             title = stringResource(AppR.string.playlist_error_title),
@@ -120,7 +121,7 @@ private fun BigCollectionBody(collection: BigCollection, source: BigCollectionSo
 
 /** 地方窄时封面缩成一小块，和播放按钮排在列表上面。再窄一些就把按钮放到歌单名下面，名字才看得全 */
 @Composable
-private fun BigCollectionHeader(collection: BigCollection, content: BigCollectionContent, buttonsBelow: Boolean) = Row(
+private fun BigCollectionHeader(collection: BigCollection, content: BigCollectionContent, playAll: (Boolean) -> Unit, buttonsBelow: Boolean) = Row(
     modifier = Modifier.fillMaxWidth().focusGroup().padding(start = BigMetrics.edge, end = BigMetrics.edge, bottom = 8.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(14.dp)
@@ -134,58 +135,39 @@ private fun BigCollectionHeader(collection: BigCollection, content: BigCollectio
         }
         if (buttonsBelow) FlowRow(
             Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) { BigHeaderButtons(collection, content) }
+        ) { BigHeaderButtons(content, playAll) }
     }
-    if (!buttonsBelow) BigHeaderButtons(collection, content)
+    if (!buttonsBelow) BigHeaderButtons(content, playAll)
 }
 
 @Composable
-private fun BigHeaderButtons(collection: BigCollection, content: BigCollectionContent) {
+private fun BigHeaderButtons(content: BigCollectionContent, playAll: (Boolean) -> Unit, modifier: Modifier = Modifier) {
     if (content.songs.isEmpty() && !content.loading) return
-    BigCollectionPlay(collection, content, Modifier)
-    BigCollectionShuffle(collection, content, Modifier)
-}
-
-@Composable
-private fun songCountText(content: BigCollectionContent): String =
-    if (content.total > 0) pluralStringResource(AppR.plurals.library_song_count, content.total, content.total) else ""
-
-@Composable
-private fun BigCollectionPlay(collection: BigCollection, content: BigCollectionContent, modifier: Modifier) {
-    val screen = LocalBigScreen.current
     BigButton(
         text = stringResource(CoreCommonR.string.player_play_all),
         icon = Icons.Rounded.PlayArrow,
         focusKey = "play_all",
         enabled = content.songs.isNotEmpty(),
         modifier = modifier,
-        onClick = {
-            // 上一次点过随机播放的话，这里要按歌单原来的顺序放
-            PlayerManager.setShuffle(false)
-            screen.playCollection(collection, content, 0, askForPart = false)
-        }
+        onClick = { playAll(false) }
     )
-}
-
-@Composable
-private fun BigCollectionShuffle(collection: BigCollection, content: BigCollectionContent, modifier: Modifier) {
-    val screen = LocalBigScreen.current
     BigButton(
         text = stringResource(CoreCommonR.string.player_shuffle_play),
         icon = Icons.Rounded.Shuffle,
         focusKey = "shuffle",
         enabled = content.songs.isNotEmpty(),
         modifier = modifier,
-        onClick = {
-            PlayerManager.setShuffle(true)
-            screen.playCollection(collection, content, content.songs.indices.random(), askForPart = false)
-        }
+        onClick = { playAll(true) }
     )
 }
 
+@Composable
+private fun songCountText(content: BigCollectionContent): String =
+    if (content.total > 0) pluralStringResource(AppR.plurals.library_song_count, content.total, content.total) else ""
+
 /** 歌单名和按钮要占多高就占多高，剩下的都给封面，按钮不会顶到屏幕底边 */
 @Composable
-private fun BigCollectionHero(collection: BigCollection, content: BigCollectionContent, modifier: Modifier) {
+private fun BigCollectionHero(collection: BigCollection, content: BigCollectionContent, playAll: (Boolean) -> Unit, modifier: Modifier) {
     val cover = content.coverUrl ?: collection.coverUrl
     Column(modifier.fillMaxHeight().padding(bottom = HeroBottom).focusGroup()) {
         BigCover(cover, HeroWidth, Modifier.weight(1f, fill = false).aspectRatio(1f), shape = BigMetrics.cardShape)
@@ -204,8 +186,7 @@ private fun BigCollectionHero(collection: BigCollection, content: BigCollectionC
         // 歌曲还没到时先占好位置，封面不会忽大忽小
         if (content.songs.isNotEmpty() || content.loading) {
             Column(Modifier.padding(top = 14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                BigCollectionPlay(collection, content, Modifier.fillMaxWidth())
-                BigCollectionShuffle(collection, content, Modifier.fillMaxWidth())
+                BigHeaderButtons(content, playAll, Modifier.fillMaxWidth())
             }
         }
     }
@@ -227,15 +208,14 @@ internal fun BigEnvironment.playCollection(
 }
 
 @Composable
-private fun BigCollectionSongs(collection: BigCollection, content: BigCollectionContent, more: BigMore) {
+private fun BigCollectionSongs(state: LazyListState, content: BigCollectionContent, more: BigMore, playback: BigCollectionPlayback) {
     val screen = LocalBigScreen.current
-    val state = rememberLazyListState()
     val playing by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
     val playingKey = remember(playing) { playing?.stableKey() }
     val downloads by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
     val songKeys = remember(content.songs) { uniqueSongKeys(content.songs) }
     val count = content.songs.size
-    val paging = rememberBigPaging(collection.key, count, more, state::nearEnd)
+    val paging = playback.paging
     LazyColumn(
         state = state,
         modifier = Modifier.fillMaxSize().focusRestorer(),
@@ -250,7 +230,7 @@ private fun BigCollectionSongs(collection: BigCollection, content: BigCollection
                 playing = playingKey != null && song.stableKey() == playingKey,
                 modifier = with(paging) { Modifier.landing(index) },
                 focusKey = songKeys[index],
-                onClick = { screen.playCollection(collection, content, index, askForPart = true) },
+                onClick = { playback.playSong(index) },
                 onLongClick = { screen.showSongMenu(song) }
             )
         }
