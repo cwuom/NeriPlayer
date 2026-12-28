@@ -26,6 +26,8 @@ struct EqualizerBoard: View {
                     Text(verbatim: dragging == band ? SoundFormat.signed(levels[band]) : label(SoundShape.bands[band]))
                         .font(.caption2.weight(dragging == band ? .bold : .regular).monospacedDigit())
                         .foregroundStyle(dragging == band ? .primary : .secondary)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.5)
                         .frame(maxWidth: .infinity)
                 }
             }

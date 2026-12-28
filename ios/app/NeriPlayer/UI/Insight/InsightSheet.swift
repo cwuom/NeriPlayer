@@ -79,7 +79,7 @@ struct InsightSheet: View {
                 Text("高潮").font(.headline)
                 ForEach(Array(value.chorus.enumerated()), id: \.offset) { index, mark in
                     HStack {
-                        Text(verbatim: "\(clock(mark.startMs)) – \(clock(mark.endMs))").monospacedDigit()
+                        Text(verbatim: "\(clock(mark.startMs)) – \(clock(mark.endMs))").monospacedDigit().oneLine()
                         if index == 0 { Text(value.isChorusTentative ? "大概位置" : "主要的一段").font(.footnote).foregroundStyle(.secondary) }
                         Spacer()
                         Button("从这里听", systemImage: "play.fill") { listen(from: mark.startMs) }

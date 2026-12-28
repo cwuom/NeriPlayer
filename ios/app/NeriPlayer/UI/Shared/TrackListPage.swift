@@ -676,6 +676,8 @@ struct PillButton: View {
             }
             .font(.subheadline.weight(.semibold))
             .lineLimit(1)
+            .minimumScaleFactor(0.6)
+            .padding(.horizontal, 10)
             .frame(maxWidth: .infinity)
             .frame(height: 44)
             .foregroundStyle(isProminent ? AnyShapeStyle(onAccent) : AnyShapeStyle(.tint))

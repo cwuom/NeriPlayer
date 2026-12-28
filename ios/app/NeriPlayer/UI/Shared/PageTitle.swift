@@ -24,6 +24,8 @@ private struct PageTitle: ViewModifier {
     @State private var hasSideBars = false
     @State private var isScrolled = false
     @State private var barTop: CGFloat?
+    /// 一个按钮连同两边的空隙。导航栏的按钮跟着字号变大，到最大一档普通字号为止
+    @ScaledMetric(relativeTo: .body) private var buttonRoom = 48.0
 
     /// 竖着拿的手机
     private var isUpright: Bool { !hasSideBars && sizeClass == .compact && UIDevice.current.userInterfaceIdiom == .phone }
@@ -56,7 +58,7 @@ private struct PageTitle: ViewModifier {
                 .minimumScaleFactor(0.6)
                 .accessibilityAddTraits(.isHeader)
                 .accessibilityHidden(isScrolled || isSearching)
-                .frame(width: max(80, page.size.width - 40 - CGFloat(buttons) * 48), height: BarProbe.height, alignment: .leading)
+                .frame(width: max(80, page.size.width - 40 - CGFloat(buttons) * min(buttonRoom, 66)), height: BarProbe.height, alignment: .leading)
                 .padding(.leading, 20)
                 .offset(y: top - page.frame(in: .global).minY)
                 .opacity(isScrolled || isSearching ? 0 : 1)
