@@ -212,6 +212,7 @@ class NeriAppStateHoldersTest {
         storedUsbExclusivePlayback = storedUsbExclusivePlayback,
         usbExclusiveBackgroundPermissionPromptSuppressed = promptSuppressed,
         allowMixedPlayback = mutableStateOf(false),
-        preemptAudioFocus = mutableStateOf(true)
+        preemptAudioFocus = mutableStateOf(true),
+        miniPlayerAutoHideOnScroll = mutableStateOf(false)
     )
 }

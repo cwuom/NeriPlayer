@@ -179,6 +179,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 - **Mods on the TV and in the car**: install and manage them under Settings → Mods, LX Music source scripts included. Choose "Send from your phone", scan the code, then pick a file or paste a link on the phone while both devices are on the same network. You can also type a link or pick a file on the device itself. The permissions are listed for you to confirm, as on the phone. To edit a mod or write your own, use the phone and send the finished file over. Buttons that mods put on Home and Explore appear in a row on Home and Search, and the pages they put in Library each get a section there
 - **Changing the interface**: the app picks the phone, TV, or car interface by itself. If it guesses wrong, or you want every option of the phone interface, change it under Settings → Theme and display → Interface. On a TV or in the car it is under Settings → Interface
+- **Auto-hide mini player on scroll**: enable “Auto-hide mini player on scroll” under Settings → Theme and display → Display (off by default). When enabled, scrolling down hides the bottom playback card, and scrolling up, switching pages, or jumping back to the top shows it again. It stays visible while you are selecting several songs.
 - The system navigation bar stays visible by default. On tablets, you can enable “Hide system navigation bar in landscape” under Settings → Theme and display. If this option appears on a car display, leave it off to keep vehicle controls accessible.
 
 ### 👥 Listen Together

@@ -12,6 +12,8 @@ class AppMiniPlayerVisibilityTest {
         assertFalse(shouldShowMiniPlayer(hasSong = false, showNowPlaying = false))
         assertFalse(shouldShowMiniPlayer(hasSong = true, showNowPlaying = true))
         assertTrue(shouldShowMiniPlayer(hasSong = true, showNowPlaying = false))
+        assertFalse(shouldShowMiniPlayer(hasSong = true, showNowPlaying = false, scrollCollapsed = true))
+        assertFalse(shouldShowMiniPlayer(hasSong = false, showNowPlaying = false, scrollCollapsed = true))
     }
 
     @Test
