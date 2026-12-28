@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lan.LanQueueEdit
 import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
+import moe.ouom.neriplayer.lanltw.core.LanQueueCapacity
 import moe.ouom.neriplayer.lanltw.core.LanRoomPolicy
 
 /**
@@ -18,9 +19,9 @@ internal class LanQueueBatch(requested: List<SongItem>, private val queue: LanQu
 
     init {
         val shareable = requested.mapNotNull { song -> sharedTrack(song)?.let { song to it } }
-        val fitting = shareable.map { it.second.stableKey }.distinct().filterNot(queued::contains)
-            .take((LanRoomPolicy.MAX_QUEUE_SONGS - queue.entries.size).coerceAtLeast(0)).toSet()
-        offered = shareable.filter { (_, track) -> track.stableKey in queued || track.stableKey in fitting }
+        val fitting = LanQueueCapacity.fitting(queue, shareable.map { it.second }.distinctBy { it.stableKey })
+            .mapTo(HashSet()) { it.stableKey }
+        offered = shareable.filter { (_, track) -> track.stableKey in fitting }
     }
 
     /** 房间收下的歌，正在播放的那首也算 */

@@ -338,13 +338,25 @@ class PlayerQueueEditOwnerTest {
     }
 
     @Test
-    fun `a song given twice is added once and every other copy in the queue is replaced`() {
+    fun `a song given twice is added once and only its first copy in the queue moves`() {
         val edit = editOwner.insertAll(
             queue(listOf(second, first, second, first, third), 3), listOf(second, second, fourth), first, QueueInsertPlacement.NEXT
         )
 
-        assertEquals(listOf(first, first, second, fourth, third), edit?.queue?.playlist)
-        assertEquals("the second copy of the playing song is the one that plays", 1, edit?.queue?.currentIndex)
+        assertEquals(listOf(first, second, first, second, fourth, third), edit?.queue?.playlist)
+        assertEquals("the second copy of the playing song is the one that plays", 2, edit?.queue?.currentIndex)
+    }
+
+    @Test
+    fun `many songs end up where adding them one by one puts them`() {
+        val original = queue(listOf(first, second, second, third, second), 0)
+        val chosen = listOf(third, second, fourth)
+        fun oneByOne(songs: List<SongItem>, placement: QueueInsertPlacement) =
+            songs.fold(original) { queue, song -> checkNotNull(editOwner.insert(queue, song, first, placement)).queue }.playlist
+        fun together(placement: QueueInsertPlacement) = editOwner.insertAll(original, chosen, first, placement)?.queue?.playlist
+
+        assertEquals(oneByOne(chosen, QueueInsertPlacement.END), together(QueueInsertPlacement.END))
+        assertEquals(oneByOne(chosen.asReversed(), QueueInsertPlacement.NEXT), together(QueueInsertPlacement.NEXT))
     }
 
     @Test
@@ -383,6 +395,12 @@ class PlayerQueueEditOwnerTest {
         assertEquals(offered, editOwner.fitting(full, offered, limit = 10))
         val twice = listOf(fourth, fourth, song(5, "Fifth"))
         assertEquals("a repeated song takes one place", twice, editOwner.fitting(full, twice, limit = 5))
+
+        val copies = queue(listOf(first, second, second), 0)
+        val wanted = listOf(second, third, fourth)
+        val fitting = editOwner.fitting(copies, wanted, limit = 4)
+        assertEquals(listOf(second, third), fitting)
+        assertEquals("the queue is full, not over it", 4, editOwner.insertAll(copies, fitting, first, QueueInsertPlacement.END)?.queue?.playlist?.size)
     }
 
     @Test

@@ -7,6 +7,6 @@ interface QueueSongIdentity {
     // 本地歌曲可能通过不同引用指向同一来源，不能用 key 相等代替
     fun sameIdentity(song: SongItem, other: SongItem?): Boolean
 
-    /** 两首歌只要有一个 key 相同就是同一首，与 [sameIdentity] 结论一致，供一次比对很多首歌时建索引 */
-    fun matchKeys(song: SongItem): Set<String> = setOf(stableKey(song))
+    /** 两首歌只要有一个 key 相同就是同一首，结论必须与 [sameIdentity] 一致，供一次比对很多首歌时建索引 */
+    fun matchKeys(song: SongItem): Set<String>
 }

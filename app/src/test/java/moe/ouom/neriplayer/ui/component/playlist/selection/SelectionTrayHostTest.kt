@@ -59,6 +59,7 @@ import moe.ouom.neriplayer.data.model.extension.ModSongInfo
 import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
 import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.haptic.HapticFloatingActionButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.theme.NeriTheme
@@ -90,8 +91,10 @@ class SelectionTrayHostTest {
     private val raised = RaisedSelectionTrays()
     private var tools by mutableStateOf(SelectionTools())
     private var accept = true
+    private var agree: () -> Unit = {}
     private var startAtEnd = true
     private var leftColumn by mutableStateOf(0.dp)
+    private var onScreen by mutableStateOf(true)
 
     @Before
     fun bindCovers() = LocalMediaHostAccess.bind(
@@ -172,7 +175,7 @@ class SelectionTrayHostTest {
     fun `songs a mod marks as unplayable are explained and not queued`() {
         val blocked = songs[0].copy(modInfo = ModSongInfo(disabled = "Not available here"))
 
-        assertEquals(0, queueSelectedSongs(application, listOf(blocked), QueueInsertPlacement.END))
+        assertEquals(0, queueSelectedSongs(application, listOf(blocked), QueueInsertPlacement.END) { error("nothing was asked") })
 
         assertEquals("Not available here", ShadowToast.getTextOfLatestToast())
     }
@@ -205,6 +208,32 @@ class SelectionTrayHostTest {
 
         composeRule.runOnIdle { assertEquals(true, selecting) }
         composeRule.onNodeWithTag(SELECTION_TRAY_TAG).assertIsDisplayed()
+    }
+
+    @Test
+    fun `songs that needed a question first leave the selection once they are in`() {
+        accept = false
+        showPage()
+        val add = composeRule.onNodeWithText(resources.getString(R.string.selection_queue_end))
+        composeRule.runOnIdle { selected = listOf(songs[1]) }
+        add.performClick()
+        composeRule.runOnIdle { assertEquals("still being asked", true, selecting); agree() }
+        composeRule.runOnIdle { assertEquals(false, selecting) }
+
+        composeRule.runOnIdle { selecting = true; selected = listOf(songs[2]) }
+        add.performClick()
+        composeRule.runOnIdle { selected = listOf(songs[2], songs[3]) }
+        composeRule.runOnIdle { agree() }
+        composeRule.runOnIdle { assertEquals("other songs were chosen in the meantime", true, selecting) }
+    }
+
+    @Test
+    fun `a tray on a page that is not shown leaves the notices of other pages alone`() {
+        showPage()
+        composeRule.runOnIdle { selected = listOf(songs[1]) }
+        composeRule.runOnIdle { assertEquals(SelectionTrayTallHeight + SelectionTrayGap, raised.reserved); onScreen = false }
+        composeRule.runOnIdle { assertEquals(0.dp to 0.dp, raised.reserved to raised.lift.height); onScreen = true }
+        composeRule.runOnIdle { assertEquals(SelectionTrayTallHeight + SelectionTrayGap, raised.reserved) }
     }
 
     @Test
@@ -280,7 +309,7 @@ class SelectionTrayHostTest {
 
         heart.performClick()
         composeRule.onNodeWithText(resources.getString(CoreCommonR.string.local_song_sync_confirm_title)).assertIsDisplayed()
-        composeRule.onNodeWithText(resources.getString(CoreCommonR.string.favorite_add)).performClick()
+        composeRule.onNodeWithText(resources.getString(CoreCommonR.string.action_confirm)).performClick()
         composeRule.runOnIdle { assertEquals(listOf(listOf(songs[1], localSong)) to false, favorited.toList() to selecting) }
     }
 
@@ -367,15 +396,16 @@ class SelectionTrayHostTest {
 
     private fun showPage(chosen: @Composable () -> () -> List<SongItem> = { { selected } }) = composeRule.setContent {
         Theme {
-            CompositionLocalProvider(LocalMiniPlayerHeight provides MINI_PLAYER, LocalRaisedSelectionTrays provides raised) {
+            CompositionLocalProvider(LocalMiniPlayerHeight provides MINI_PLAYER, LocalRaisedSelectionTrays provides raised, LocalPageOnScreen provides onScreen) {
                 SelectionTrayHost(
                     selecting = selecting,
                     songs = chosen(),
                     onDone = { selecting = false; selected = emptyList() },
                     tools = tools,
                     modifier = Modifier.fillMaxSize().testTag(PAGE),
-                    queue = { _, chosen, placement ->
+                    queue = { _, chosen, placement, onLater ->
                         queued += chosen to placement
+                        agree = onLater
                         if (accept) chosen.size else 0
                     },
                     favorite = { _, chosen -> favorited += chosen }

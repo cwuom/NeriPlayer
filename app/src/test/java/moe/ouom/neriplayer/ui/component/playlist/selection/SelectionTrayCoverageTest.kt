@@ -25,6 +25,13 @@ class SelectionTrayCoverageTest {
     }
 
     @Test
+    fun `the shared pages that others rely on bring the tray themselves`() {
+        for (shared in listOf("PlaylistModernDetailFrame.kt", "BiliVideoPartsPicker.kt")) {
+            assertTrue(shared, trays.take(2).any(pages.getValue(shared)::contains))
+        }
+    }
+
+    @Test
     fun `lists under the tray leave room for it`() {
         val covered = pages.filterValues { text -> trays.filterNot { it == FRAME || it == PARTS }.any(text::contains) }
             // 下载管理的列表单独放在一个文件里

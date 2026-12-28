@@ -348,19 +348,27 @@ internal class PlaybackQueueCommands(
         addToQueueImpl(song, QueueInsertPlacement.END)
     }
 
-    /** 一次放进很多首歌，队列只改一次。正在播放的那首留在原处，也算放进去了 */
-    internal fun addAllToQueueImpl(songs: List<SongItem>, placement: QueueInsertPlacement): QueueBatchResult {
+    /**
+     * 一次放进很多首歌，队列只改一次。正在播放的那首留在原处，也算放进去了
+     *
+     * 队列是空的、又要先确认音量时返回 0，等用户确认、歌放起来了再调用 [onQueuedLater]
+     */
+    internal fun addAllToQueueImpl(
+        songs: List<SongItem>, placement: QueueInsertPlacement, onQueuedLater: (QueueBatchResult) -> Unit
+    ): QueueBatchResult {
         if (songs.isEmpty()) return QueueBatchResult(0)
         port.ensureInitialized()
         if (!engine.initialized) return QueueBatchResult(0)
-        return LanPlayerQueueBinding.insertAll(songs, placement.roomName) ?: addAllToOwnQueue(songs, placement)
+        return LanPlayerQueueBinding.insertAll(songs, placement.roomName) ?: addAllToOwnQueue(songs, placement, onQueuedLater)
     }
 
-    private fun addAllToOwnQueue(songs: List<SongItem>, placement: QueueInsertPlacement): QueueBatchResult {
+    private fun addAllToOwnQueue(
+        songs: List<SongItem>, placement: QueueInsertPlacement, onQueuedLater: (QueueBatchResult) -> Unit
+    ): QueueBatchResult {
         if (port.shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return QueueBatchResult(0)
         val allowed = if (port.isListenTogetherActive()) takenByRoom(songs) else songs
-        val queued = if (allowed.isEmpty() || !queueAll(allowed, placement)) 0 else allowed.size
-        return QueueBatchResult(queued, refusedByRoom = songs.size - allowed.size)
+        val done = QueueBatchResult(allowed.size, refusedByRoom = songs.size - allowed.size)
+        return if (allowed.isNotEmpty() && queueAll(allowed, placement) { onQueuedLater(done) }) done else done.copy(queued = 0)
     }
 
     /** 云端房间里其他人放不了的歌不收。队列超过上限时房间会截掉一段，放不下的也不收，原来的歌才都还在 */
@@ -370,10 +378,13 @@ internal class PlaybackQueueCommands(
     }
 
     /** 返回歌有没有进队列。原来队列是空的就从第一首放起，要先确认音量时还没有进 */
-    private fun queueAll(songs: List<SongItem>, placement: QueueInsertPlacement): Boolean {
+    private fun queueAll(songs: List<SongItem>, placement: QueueInsertPlacement, onQueuedLater: () -> Unit): Boolean {
         if (queueStore.snapshot().playlist.isEmpty()) {
             NPLogger.d("NERI-PlayerManager", "${placement.logName}(): queue empty, play the added songs, size=${songs.size}")
-            return port.startQueue(queueEdits.withoutRepeats(songs))
+            var asking = false
+            val started = port.startQueue(queueEdits.withoutRepeats(songs)) { if (asking) onQueuedLater() }
+            asking = !started
+            return started
         }
         applyBatchInsertion(songs, placement)
         return true
@@ -385,7 +396,9 @@ internal class PlaybackQueueCommands(
             queueEdits.insertAll(snapshot, songs, nowPlaying.currentSong.value, placement)
                 ?.also { existingIndex = it.existingIndex }
                 ?.queue
-        } ?: return
+        }
+        // 只选了正在播放的歌时队列不用改，但用户说了要留着它，关掉心动模式时不能再把它拿走
+        if (updatedQueue == null) return songs.forEach(heartbeat::releaseHeartbeatOwnership)
         NPLogger.d(
             "NERI-PlayerManager",
             "${placement.logName}(): added=${songs.size}, existingIndex=$existingIndex, queueSize=${updatedQueue.playlist.size}, " +
@@ -496,8 +509,12 @@ private val QueueInsertPlacement.roomName: String
 internal interface PlaybackQueueCommandsPort {
     fun ensureInitialized()
     fun playPlaylist(list: List<SongItem>, startIndex: Int, commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL)
-    /** 按 [songs] 的先后从第一首放起，开着随机播放也不打乱，与放进已有的队列一致。返回有没有真的放起来 */
-    fun startQueue(songs: List<SongItem>): Boolean
+    /**
+     * 按 [songs] 的先后从第一首放起，开着随机播放也不打乱，与放进已有的队列一致。返回有没有真的放起来
+     *
+     * [onStarting] 在换队列之前调用，要先确认音量时等用户确认了才调用
+     */
+    fun startQueue(songs: List<SongItem>, onStarting: () -> Unit): Boolean
     fun shouldBlockLocalRoomControl(commandSource: PlaybackCommandSource): Boolean
     fun shouldBlockLocalSongSwitch(song: SongItem, commandSource: PlaybackCommandSource): Boolean
     fun isListenTogetherActive(): Boolean

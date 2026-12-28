@@ -111,12 +111,13 @@ private fun SelectionPlaylistSheet(songs: List<SongItem>, scope: CoroutineScope,
 
 /** 一次收藏选中的歌，提示里可以撤销。分 P 面板点完就关上，写入不能跟着面板一起取消 */
 internal fun favoriteSelectedSongs(context: Context, songs: List<SongItem>) {
-    AppContainer.launchBackgroundIo {
-        val repository = LocalPlaylistRepository.getInstance(context)
-        runLocalPlaylistMutationSafely("favoriteSelectedSongs") { addMissingFavorites(context, repository, songs) }
-            .onSuccess { added -> showFavorited(context, repository, added) }
-            .onFailure { AppFeedback.show(context, context.getString(CoreCommonR.string.server_action_failed)) }
-    }
+    AppContainer.launchBackgroundIo { favoriteSongs(context, LocalPlaylistRepository.getInstance(context), songs) }
+}
+
+internal suspend fun favoriteSongs(context: Context, repository: LocalPlaylistRepository, songs: List<SongItem>) {
+    runLocalPlaylistMutationSafely("favoriteSelectedSongs") { addMissingFavorites(context, repository, songs) }
+        .onSuccess { added -> showFavorited(context, repository, added) }
+        .onFailure { AppFeedback.show(context, context.getString(CoreCommonR.string.server_action_failed)) }
 }
 
 /** 返回新收藏的歌，已经收藏过的不再加一遍 */

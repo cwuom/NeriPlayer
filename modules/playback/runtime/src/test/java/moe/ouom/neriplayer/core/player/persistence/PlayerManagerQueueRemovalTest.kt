@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.persistence
 
 import android.app.Application
+import android.media.AudioManager
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
@@ -16,6 +17,7 @@ import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.LanPlayerAdapter
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.data.model.lan.LanQueueEdit
 import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
 import moe.ouom.neriplayer.data.model.lan.LanQueueState
@@ -351,6 +353,64 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `a playing song heartbeat brought in stays once the user queues it`() {
+        val brought = song(2)
+        withQueue(listOf(song(1), brought), currentIndex = 1) { _, _ ->
+            val previousKeys = manager.heartbeat.heartbeatInsertedKeysSnapshot()
+            val previousMode = manager.heartbeatModeFlow.value
+            try {
+                val keys = listOf(song(1), brought).map(HeartbeatSongIdentity::identityKey)
+                manager.heartbeat.restoreHeartbeatModeFromState(previousMode, keys)
+
+                assertEquals(QueueBatchResult(1), manager.addToQueueNext(listOf(brought)))
+
+                assertEquals("only the chosen song", keys.take(1), manager.heartbeat.heartbeatInsertedKeysSnapshot())
+            } finally {
+                manager.heartbeat.restoreHeartbeatModeFromState(previousMode, previousKeys)
+            }
+        }
+    }
+
+    @Test
+    fun `songs that wait for the volume question count only after the user agreed`() {
+        withQueue(listOf(song(1)), currentIndex = 0) { fake, _ ->
+            val output = manager.playerPreferences.output
+            val audio = ApplicationProvider.getApplicationContext<Application>().getSystemService(AudioManager::class.java)
+            val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+            try {
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0)
+                manager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = true) }
+                manager.publishCurrentQueue(emptyList(), -1)
+                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
+                fake.isPlaying = false
+                val later = mutableListOf<QueueBatchResult>()
+                val chosen = listOf(song(5), song(6))
+                fun question() = manager.usbExclusiveLoudPlaybackConfirmationFlow.value
+
+                assertEquals(QueueBatchResult(0), manager.addToQueueEnd(chosen) { later += it })
+                manager.cancelUsbExclusiveLoudPlayback(requireNotNull(question()).id)
+                assertTrue(later.isEmpty())
+                assertTrue(manager.currentPlaylist.isEmpty())
+
+                assertEquals(QueueBatchResult(0), manager.addToQueueNext(chosen) { later += it })
+                assertTrue("not before the answer", later.isEmpty())
+                manager.confirmUsbExclusiveLoudPlayback(requireNotNull(question()).id)
+                assertEquals(listOf(QueueBatchResult(2)), later)
+                assertEquals(chosen, manager.currentPlaylist)
+
+                manager.publishCurrentQueue(emptyList(), -1)
+                manager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = false) }
+                assertEquals(QueueBatchResult(2), manager.addToQueueEnd(chosen) { later += it })
+                assertEquals("told once by the result itself", 1, later.size)
+            } finally {
+                manager.usbExclusiveLoudPlaybackConfirmationFlow.value?.let { manager.cancelUsbExclusiveLoudPlayback(it.id) }
+                manager.playerPreferences.updateOutput { output }
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
+            }
+        }
+    }
+
+    @Test
     fun `restricted cloud members cannot add many songs`() {
         withQueue(listOf(song(1)), currentIndex = 0, listenTogether = cloudMember(allowControl = false)) { _, commands ->
             assertEquals("the room has its own notice for this", QueueBatchResult(0), manager.addToQueueEnd(listOf(song(2), song(3))))
@@ -449,6 +509,22 @@ class PlayerManagerQueueRemovalTest {
             assertEquals(QueueBatchResult(2, refusedByRoom = 1), manager.addToQueueEnd(listOf(song(5_001), song(7), song(5_002))))
 
             assertEquals(listOf("netease:5001", "netease:7"), edits.single().tracks.map { it.stableKey })
+        }
+    }
+
+    @Test
+    fun `songs with long names stop at the size a LAN room can carry and the rest is counted`() {
+        val songs = listOf(song(1), song(2))
+        withQueue(songs, currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(songs, 0, acceptsBatch = true)
+            val long = List(1_500) { song(100L + it).copy(name = "N".repeat(512), artist = "R".repeat(512), album = "A".repeat(512)) }
+
+            val result = manager.addToQueueEnd(long)
+
+            assertTrue("$result", result.queued in 1 until long.size)
+            assertEquals(long.size - result.queued, result.refusedByRoom)
+            assertEquals("what is told is what is sent", long.take(result.queued).map { "netease:${it.id}" },
+                edits.single().tracks.map { it.stableKey })
         }
     }
 

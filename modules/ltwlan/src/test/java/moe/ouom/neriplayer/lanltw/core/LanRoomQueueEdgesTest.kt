@@ -163,6 +163,19 @@ class LanRoomQueueEdgesTest {
         }
     }
 
+    @Test fun insertingManySongsLeavesOtherCopiesInTheQueueAsSingleInsertsDo() {
+        for (placement in listOf("next", "end")) {
+            val batch = queue(listOf(1, 2, 2, 3), 0)
+            val single = queue(listOf(1, 2, 2, 3), 0)
+            val copies = batch.state!!.entries.map { it.id }
+            val chosen = listOf(2, 3).map(::track)
+            assertNull(edit(batch, LanQueueEdit("INSERT", tracks = chosen, placement = placement)).error)
+            for (track in if (placement == "next") chosen.asReversed() else chosen) edit(single, LanQueueEdit("INSERT", tracks = listOf(track), placement = placement))
+            assertEquals(placement, keys(single), keys(batch))
+            assertEquals("nobody loses an entry they can still see", copies.toSet(), batch.state!!.entries.map { it.id }.toSet())
+        }
+    }
+
     @Test fun insertingManySongsIntoAnEmptyQueueStartsWithTheFirst() {
         for (placement in listOf("next", "end")) {
             val queue = queue(emptyList())

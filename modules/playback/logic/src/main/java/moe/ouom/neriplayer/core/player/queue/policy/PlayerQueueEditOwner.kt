@@ -21,7 +21,7 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
     }
 
     /**
-     * 一次放进很多首歌，顺序与 [songs] 一致。已经在队列里的歌挪到新位置，不会出现两份
+     * 一次放进很多首歌，顺序与 [songs] 一致。已经在队列里的歌挪到新位置，不会多出一份
      *
      * 正在播放的歌留在原处：把它也挪到队尾的话，中间还没播的歌会被整段跳过。没有歌需要放时返回 null
      */
@@ -35,9 +35,7 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
         val playingIndex = playingIndex(queue, currentSong)
         val addition = QueueAddition(songs, queue.playlist.getOrNull(playingIndex))
         if (addition.songs.isEmpty()) return null
-        val replaced = queue.playlist.indices.filterTo(LinkedHashSet()) {
-            it != playingIndex && addition.replaces(queue.playlist[it])
-        }
+        val replaced = addition.copiesToMove(queue.playlist, playingIndex)
         val kept = queue.playlist.filterIndexed { index, _ -> index !in replaced }
         val currentIndex = playingIndex - replaced.count { it < playingIndex }
         val insertIndex = if (placement == QueueInsertPlacement.NEXT) currentIndex + 1 else kept.size
@@ -75,15 +73,23 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
     /** 去掉重复和正在播放的歌以后，真正要放进队列的那些 */
     private inner class QueueAddition(requested: List<SongItem>, playing: SongItem?) {
         private val playingKeys = playing?.let(identity::matchKeys).orEmpty()
-        private val keys = HashSet<String>()
+        private val keysByKey = HashMap<String, Set<String>>()
         val songs = requested.filter { song ->
             val songKeys = identity.matchKeys(song)
-            val fresh = songKeys.none { it in playingKeys || it in keys }
-            if (fresh) keys += songKeys
+            val fresh = songKeys.none { it in playingKeys || it in keysByKey }
+            if (fresh) songKeys.forEach { keysByKey[it] = songKeys }
             fresh
         }
 
-        fun replaces(song: SongItem): Boolean = identity.matchKeys(song).any(keys::contains)
+        /** 队列里原来就重复的歌只挪第一份，其余的留着，与一首一首放进去的结果相同 */
+        fun copiesToMove(playlist: List<SongItem>, playingIndex: Int): Set<Int> {
+            val waiting = keysByKey.keys.toHashSet()
+            return playlist.indices.filterTo(LinkedHashSet()) { index ->
+                val found = if (index == playingIndex) emptyList() else identity.matchKeys(playlist[index]).filter(waiting::contains)
+                found.forEach { waiting -= keysByKey.getValue(it) }
+                found.isNotEmpty()
+            }
+        }
     }
 
     fun replaceCurrent(queue: PlayerQueueSnapshot, song: SongItem): ReplaceCurrentQueueEdit? {

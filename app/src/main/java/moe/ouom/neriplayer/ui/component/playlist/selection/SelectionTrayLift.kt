@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import kotlin.math.roundToInt
 
 internal val SelectionTrayHeight = 60.dp
@@ -79,10 +80,14 @@ internal class RaisedSelectionTrays {
     /** 有托盘时是它停稳后的高度，升降途中也不变 */
     val reserved: Dp by derivedStateOf { if (lift.height > 0.dp) lift.size.value + SelectionTrayGap else 0.dp }
 
+    /** 切到别的标签页以后这一页还留着，托盘已经看不见，不能再把那边的提示条抬起来 */
     @Composable
-    fun Register(tray: SelectionTrayLift) = DisposableEffect(this, tray) {
-        trays += tray
-        onDispose { trays -= tray }
+    fun Register(tray: SelectionTrayLift) {
+        if (!LocalPageOnScreen.current) return
+        DisposableEffect(this, tray) {
+            trays += tray
+            onDispose { trays -= tray }
+        }
     }
 }
 

@@ -56,7 +56,8 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
  * 能多选歌曲的页面用它做最外层，代替原来的 Surface 或 Box。选中第一首时托盘升起，全部取消或退出多选时收回
  *
  * [songs] 是选中的歌，按页面上的先后。放进队列、收藏或开始下载以后调用 [onDone]，页面在那里退出多选。
- * [tools] 是这一页还能对选中的歌做什么。[queue] 返回放进队列的歌曲数，0 表示没有放进去，这时选中的歌留着
+ * [tools] 是这一页还能对选中的歌做什么。[queue] 返回放进队列的歌曲数，0 表示没有放进去，这时选中的歌留着；
+ * 要先问用户一句的，问完放进去了再调用 onLater
  */
 @Composable
 internal fun SelectionTrayHost(
@@ -65,7 +66,7 @@ internal fun SelectionTrayHost(
     onDone: () -> Unit,
     tools: SelectionTools,
     modifier: Modifier = Modifier,
-    queue: (Context, List<SongItem>, QueueInsertPlacement) -> Int = ::queueSelectedSongs,
+    queue: (Context, List<SongItem>, QueueInsertPlacement, onLater: () -> Unit) -> Int = ::queueSelectedSongs,
     favorite: (Context, List<SongItem>) -> Unit = ::favoriteSelectedSongs,
     content: @Composable BoxScope.() -> Unit
 ) {
@@ -91,6 +92,8 @@ internal fun SelectionTrayHost(
             onDone()
         }
     }
+    // 问的时候用户可能已经改选了别的歌，那时不能替他退出多选
+    fun finishLater(asked: List<SongItem>) = act { it == asked }
     CompositionLocalProvider(LocalSelectionTrayLift provides lift) {
         // 点到页面的空白处时不能落到下面那一页上，这一点与 Surface 相同
         Box(modifier.onPlaced { lift.page = it }.pointerInput(Unit) {}) {
@@ -117,7 +120,7 @@ internal fun SelectionTrayHost(
                         onRemove = { remove -> act { remove(); false } }
                     )
                 },
-                onQueue = { placement -> act { queue(context, it, placement) > 0 } }
+                onQueue = { placement -> act { songs -> queue(context, songs, placement) { finishLater(songs) } > 0 } }
             )
         }
     }
@@ -203,17 +206,18 @@ private class LastSelection {
     var songs = emptyList<SongItem>()
 }
 
-internal fun queueSelectedSongs(context: Context, songs: List<SongItem>, placement: QueueInsertPlacement): Int =
-    queueSelectedSongs(songs, placement, context.resources) { AppFeedback.show(context, it) }
+internal fun queueSelectedSongs(context: Context, songs: List<SongItem>, placement: QueueInsertPlacement, onLater: () -> Unit): Int =
+    queueSelectedSongs(songs, placement, context.resources, onLater) { AppFeedback.show(context, it) }
 
 /** 从弹出的面板里放歌时用它，应用的提示条在面板后面，看不见 */
-internal fun queueSelectedSongsFromSheet(context: Context, songs: List<SongItem>, placement: QueueInsertPlacement): Int =
-    queueSelectedSongs(songs, placement, context.resources) { AppFeedback.show(context, it, preferSnackbar = false) }
+internal fun queueSelectedSongsFromSheet(context: Context, songs: List<SongItem>, placement: QueueInsertPlacement, onLater: () -> Unit): Int =
+    queueSelectedSongs(songs, placement, context.resources, onLater) { AppFeedback.show(context, it, preferSnackbar = false) }
 
 private fun queueSelectedSongs(
     songs: List<SongItem>,
     placement: QueueInsertPlacement,
     resources: Resources,
+    onLater: () -> Unit,
     show: (String) -> Unit
 ): Int {
     // 模组标明放不了的歌不进队列，不然放到它时会停下来，与播放全部一致
@@ -227,9 +231,11 @@ private fun queueSelectedSongs(
         show(problem)
         return 0
     }
+    fun tell(result: QueueBatchResult) = queueBatchMessage(resources, result, placement)?.let(show)
+    val later = { result: QueueBatchResult -> tell(result); onLater() }
     val next = placement == QueueInsertPlacement.NEXT
-    val result = if (next) PlayerManager.addToQueueNext(playable) else PlayerManager.addToQueueEnd(playable)
-    queueBatchMessage(resources, result, placement)?.let(show)
+    val result = if (next) PlayerManager.addToQueueNext(playable, later) else PlayerManager.addToQueueEnd(playable, later)
+    tell(result)
     return result.queued
 }
 

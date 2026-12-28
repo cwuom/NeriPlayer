@@ -249,11 +249,16 @@ internal class LanRoomQueue {
         return insertedSelection(edit, before, added)
     }
 
-    /** 一次插入很多首，先后与 [tracks] 一致。正在播放的歌留在原处，队列里已经有的挪到新位置 */
+    /**
+     * 一次插入很多首，先后与 [tracks] 一致。正在播放的歌留在原处，队列里已经有的挪到新位置
+     *
+     * 队列里原来就重复的歌只挪第一份，其余的别人还能按编号操作，与一首一首插入的结果相同
+     */
     private fun insertAll(edit: LanQueueEdit, tracks: List<ListenTogetherTrack>, before: LanQueueState): LanQueueState? {
         if (tracks.isEmpty()) return null
         val wanted = exceptPlaying(tracks, before)
-        val (moved, kept) = before.entries.partition { it.track.stableKey in wanted }
+        val seen = HashSet<String>()
+        val (moved, kept) = before.entries.partition { it.track.stableKey in wanted && seen.add(it.track.stableKey) }
         val added = entriesFor(wanted.values, moved)
         val index = insertionIndex(edit, kept, before.currentId)
         return before.copy(entries = kept.take(index) + added + kept.drop(index),
