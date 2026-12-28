@@ -1,8 +1,13 @@
 package moe.ouom.neriplayer.core.download.manager.commit
 
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.StoredEntry
@@ -23,6 +28,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadStatus
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -183,35 +189,55 @@ class DownloadCoreCommitTest {
     }
 
     @Test
-    fun `ordinary core commit returns while enrichment is waiting for the same song lock`() = runBlocking {
+    fun `enrichment waits for the song lock after admission and continues when it is released`() = runBlocking {
         val manager = env.manager
-        val queue = AssetEnrichmentCoordinator(this, parallelism = 1)
+        val scheduler = TestCoroutineScheduler()
+        val scope = CoroutineScope(coroutineContext + StandardTestDispatcher(scheduler))
+        val queue = AssetEnrichmentCoordinator(scope, parallelism = 1)
+        val enriched = mutableListOf<String>()
+        val enrichment = mock(DownloadEnrichment::class.java) { call ->
+            enriched.add(call.getArgument<String>(4))
+            Unit
+        }
         val pump = PostCoreDownloadRecoveryWorker.scheduleCoordinator
         requireNotNull(pump.reserveImmediate())
         try {
             val core = coreCommit(
                 manager.admission, queue, manager.downloadedAudioMetadataStore,
-                mock(DownloadTaskPresentationUpdates::class.java)
+                mock(DownloadTaskPresentationUpdates::class.java), enrichment
             )
             manager.executionState.songExecutionMutex(env.key).withLock {
-                try {
-                    withTimeout(10_000L) {
-                        core.completeCoreDownloadAndEnqueueEnrichment(
-                            env.context, env.song, audio, null, null, null, id,
-                            allowMissingTask = true, directoryMutationLeaseOwned = false,
-                            directoryUri = null, admissionTicket = manager.downloadAdmissionGate.ticket()
-                        )
-                    }
+                withTimeout(10_000L) {
+                    core.completeCoreDownloadAndEnqueueEnrichment(
+                        env.context, env.song, audio, null, null, null, id,
+                        allowMissingTask = true, directoryMutationLeaseOwned = false,
+                        directoryUri = null, admissionTicket = manager.downloadAdmissionGate.ticket()
+                    )
+                }
 
-                    assertEquals("ASSETS_ENRICHING", env.fixture.state(id))
-                    assertTrue(queue.isActive(id))
-                    assertEquals(audio, env.playbackAudio)
+                assertEquals("ASSETS_ENRICHING", env.fixture.state(id))
+                assertEquals(audio, env.playbackAudio)
+                scheduler.runCurrent()
+                // 准入槽仍被占用，说明任务已启动并停在增强入口之前
+                val idle = async(start = CoroutineStart.UNDISPATCHED) { manager.downloadAdmissionGate.awaitIdle() }
+                try {
+                    assertFalse(idle.isCompleted)
+                    assertTrue(enriched.isEmpty())
                 } finally {
-                    assertTrue(queue.cancelAllAndJoin(timeoutMs = 10_000L))
+                    idle.cancel()
                 }
             }
+            scheduler.runCurrent()
+            assertEquals(listOf(id), enriched)
+            assertTrue(queue.awaitCompletion(listOf(id), timeoutMs = 10_000L))
         } finally {
-            pump.invalidate()
+            queue.cancelAll()
+            scheduler.runCurrent()
+            try {
+                assertTrue(queue.cancelAllAndJoin(timeoutMs = 10_000L))
+            } finally {
+                pump.invalidate()
+            }
         }
     }
 
@@ -289,7 +315,8 @@ class DownloadCoreCommitTest {
         admission: DownloadAdmission,
         queue: AssetEnrichmentCoordinator,
         metadata: DownloadedAudioMetadataStore,
-        updates: DownloadTaskPresentationUpdates
+        updates: DownloadTaskPresentationUpdates,
+        enrichment: DownloadEnrichment = env.manager.enrichment
     ): DownloadCoreCommit {
         val manager = env.manager
         return DownloadCoreCommit(
@@ -303,7 +330,7 @@ class DownloadCoreCommitTest {
             corePublicationCoordinator = manager.corePublicationCoordinator,
             corePublicationRecovery = mock(DownloadCorePublicationRecovery::class.java),
             downloadedAudioMetadataStore = metadata,
-            enrichment = manager.enrichment,
+            enrichment = enrichment,
             executionState = manager.executionState,
             managedDownloadArtifactCoordinator = manager.managedDownloadArtifactCoordinator,
             existingAudio = mock(DownloadExistingAudio::class.java),

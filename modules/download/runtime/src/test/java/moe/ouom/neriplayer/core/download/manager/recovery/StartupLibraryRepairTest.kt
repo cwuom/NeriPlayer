@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.download.manager.recovery
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
@@ -39,6 +40,7 @@ import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.PENDING_AUDIO_WRITE_MARKER
 import moe.ouom.neriplayer.core.download.storage.PENDING_METADATA_SUFFIX
+import moe.ouom.neriplayer.core.download.storage.backend.PieDocumentsProvider
 import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
 import moe.ouom.neriplayer.data.local.database.entity.ManagedDownloadArtifactEntity
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
@@ -46,6 +48,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.execution.FinalizedDownloadPublicationResult
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -96,15 +99,40 @@ class StartupLibraryRepairTest {
     fun `denied cancellation cleanup stops recovery before scanning the migration source`() = runBlocking {
         val operation = request(testSong(SONG_ID).copy(sourceStableKey = STABLE_KEY))
         harness.fixture.upsert(operation, "CANCELLED")
-        storePendingSong(finalized = false, operationId = operation.operationId)
+        val card = PieDocumentsProvider.insert(directory.newFolder("source"))
+        val pending = storePendingSong(false, operation.operationId, card.file(""))
+        val metadata = card.file("$AUDIO_NAME$PENDING_METADATA_SUFFIX")
+        val audioBytes = pending.readBytes()
+        val metadataBytes = metadata.readBytes()
+        var listings = 0
+        card.afterListing = { listings++ }
+        val resolver = context.contentResolver
+        val grant = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        check(resolver.persistedUriPermissions.none { it.uri == card.tree })
+        resolver.takePersistableUriPermission(card.tree, grant)
+        try {
+            val summary = recovery.recoverPendingAudioWritesFromRoot(
+                context, directoryMutationLeaseOwned = true, directoryUri = card.tree.toString(), admissionTicket = null
+            )
 
-        val summary = recovery.recoverPendingAudioWritesFromRoot(
-            context, directoryMutationLeaseOwned = true, admissionTicket = null
-        )
+            assertFalse(summary.initialScanComplete)
+            assertEquals(0, summary.attemptedAudioCount)
+            assertEquals(1, summary.failedAudioCount)
+            assertEquals(0, listings)
+            assertArrayEquals(audioBytes, pending.readBytes())
+            assertArrayEquals(metadataBytes, metadata.readBytes())
 
-        assertFalse(summary.initialScanComplete)
-        assertEquals(0, summary.attemptedAudioCount)
-        assertEquals(1, summary.failedAudioCount)
+            // 确认同一目录可读，实际扫描会经过这个提供方
+            val scan = ManagedDownloadStorage.scanPendingAudioWrites(
+                context, forceRefresh = true, directoryUri = card.tree.toString()
+            )
+            assertTrue(listings > 0)
+            assertEquals(pending.name, scan.entries.single().name)
+        } finally {
+            card.afterListing = {}
+            resolver.releasePersistableUriPermission(card.tree, grant)
+            ManagedDownloadStorage.directoryAccessForTest().clearTreeDirectoryCache()
+        }
     }
 
     @Test
@@ -398,8 +426,11 @@ class StartupLibraryRepairTest {
         downloadExistingAudio = buildDownloadExistingAudio(buildAudioDownloadCollaborators(), manager.catalogPlayback)
     )
 
-    private fun storePendingSong(finalized: Boolean, operationId: String? = null): File {
-        val root = libraryRoot()
+    private fun storePendingSong(
+        finalized: Boolean,
+        operationId: String? = null,
+        root: File = libraryRoot()
+    ): File {
         val metadata = JSONObject()
             .put("stableKey", STABLE_KEY)
             .put("songId", SONG_ID)

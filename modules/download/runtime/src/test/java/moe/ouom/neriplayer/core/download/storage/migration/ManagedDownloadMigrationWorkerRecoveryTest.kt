@@ -39,7 +39,7 @@ class ManagedDownloadMigrationWorkerRecoveryTest {
     val directory = TemporaryFolder()
     private val harness = FolderScanTestHarness(directory)
     private val processing = ManagedLibraryProcessingCoordinator
-    private val workerContext by lazy { MigrationWorkerContext(harness.context) }
+    private val workerContext by lazy { MigrationWorkerContext(harness.migrationContext) }
 
     @Before
     fun setUp() = harness.setUp()
@@ -159,7 +159,7 @@ class ManagedDownloadMigrationWorkerRecoveryTest {
             val newer = request.copy(workId = UUID.randomUUID().toString(), autoResume = true)
             val active = mutableListOf(migrationWorkInfo(request.workId))
             if (anotherWorker) active += migrationWorkInfo(newer.workId)
-            val preferences = harness.context.getSharedPreferences("managed_library_processing", Context.MODE_PRIVATE)
+            val preferences = harness.migrationContext.getSharedPreferences("managed_library_processing", Context.MODE_PRIVATE)
             check(preferences.all.isEmpty())
             try {
                 check(preferences.edit()
@@ -180,7 +180,6 @@ class ManagedDownloadMigrationWorkerRecoveryTest {
                 assertEquals(shouldComplete, preferences.all.isEmpty())
             } finally {
                 workerContext.onProcessingAccess = {}
-                preferences.edit().clear().commit()
             }
         }
     }

@@ -4,11 +4,13 @@ import android.app.Application
 import androidx.work.ListenableWorker
 import androidx.work.workDataOf
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
@@ -60,18 +62,19 @@ class ManagedDownloadMigrationWorkerTest {
     fun `cancelling a migration waiting for a download consumes one retry`() = runBlocking {
         val fence = ManagedDownloadDirectoryMutationFence
         val worker = migration.worker()
-        checkNotNull(fence.acquireRecoveryLeaseOrNull(migration.context)).use {
-            val work = launch { worker.doWork() }
-            try {
-                withTimeout(10_000L) {
-                    while (!fence.isChangeRequested()) {
-                        check(work.isActive)
-                        yield()
-                    }
+        val lease = checkNotNull(fence.acquireRecoveryLeaseOrNull(migration.context))
+        val work = launch { worker.doWork() }
+        try {
+            withTimeout(10_000L) {
+                while (!fence.isChangeRequested()) {
+                    check(work.isActive)
+                    yield()
                 }
-            } finally {
-                work.cancelAndJoin()
             }
+        } finally {
+            work.cancel()
+            lease.close()
+            withContext(NonCancellable) { work.join() }
         }
 
         val request = checkNotNull(migration.checkpoints.readRequest())

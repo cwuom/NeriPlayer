@@ -41,6 +41,12 @@ import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 import moe.ouom.neriplayer.core.download.execution.DownloadExecutionHostTestSupport
 import moe.ouom.neriplayer.core.download.execution.host.DownloadTransferAdmissionDeferredException
 import moe.ouom.neriplayer.core.player.download.playback.AudioDownloadPlaybackCoordinator
+import moe.ouom.neriplayer.core.download.ownership.AudioDownloadOperationRegistry
+import moe.ouom.neriplayer.core.download.ownership.AudioDownloadReferenceOwnership
+import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReferences
+import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressPublisher
+import moe.ouom.neriplayer.core.player.download.progress.AudioDownloadProgressStore
+import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadAttemptFailure
 import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadAttemptPreparation
 import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadAttempts
 import moe.ouom.neriplayer.core.player.download.runtime.AudioDownloadCancellation
@@ -118,34 +124,45 @@ class AudioDownloadServerIntegrationTest {
     fun `a missing source on an offline network leaves the next lookup to durable retry`() = runBlocking<Unit> {
         val context = mock(Context::class.java)
         `when`(context.getString(R.string.download_no_url, song.name)).thenReturn("No source")
-        val resolver = mock(AudioDownloadAttemptPreparation::class.java)
+        var lookups = 0
+        val resolver = mock(AudioDownloadAttemptPreparation::class.java) {
+            if (++lookups > 1) throw AssertionError("unexpected immediate source retry")
+            null
+        }
         val quality = DownloadAudioQualitySelection("lossless", "high", "hires")
-        val state = DownloadExecutionAttemptState()
-        `when`(resolver.resolveDownloadSourceForAttempt(song, quality, false, false, state)).thenReturn(null)
+        val state = DownloadExecutionAttemptState(activeWorkingFileName = "song.aac")
+        val localCancellation = mock(AudioDownloadCancellation::class.java)
+        val publisher = mock(AudioDownloadProgressPublisher::class.java)
+        val registry = AudioDownloadOperationRegistry(AudioDownloadReferenceOwnership())
+        val progress = AudioDownloadProgressStore(bufferCapacity = 2)
+        val localReferences = mock(AudioDownloadReferences::class.java)
         val attempts = with(AudioDownloadManager) {
             AudioDownloadAttempts(
-                cancellation = mock(AudioDownloadCancellation::class.java),
-                progressPublisher = progressPublisher,
-                references = references,
+                cancellation = localCancellation,
+                progressPublisher = publisher,
+                references = localReferences,
                 preparation = resolver,
-                failure = failure,
+                failure = AudioDownloadAttemptFailure(
+                    localCancellation, publisher, retrySignal, localReferences, httpClient, registry, progress, hlsResumeStore
+                ),
                 transferCycle = transferCycle,
                 payloadTransfer = payloadTransfer,
                 coreCommit = coreCommit,
-                operationRegistry = operationRegistry,
-                progressStore = progressStore,
+                operationRegistry = registry,
+                progressStore = progress,
                 transferWatchdog = transferWatchdog,
                 coreCommitSemaphore = coreCommitSemaphore
             )
         }
 
         val error = runCatching {
-            attempts.executeDownloadAttempt(context, song, null, null, "", quality, false, false, state)
+            attempts.runDownloadAttempts(context, song, null, null, "", quality, false, false, state)
         }.exceptionOrNull()
 
         assertTrue(error is RetryableDownloadFailureException)
         assertTrue((error as RetryableDownloadFailureException).networkUnavailable)
         assertEquals("DOWNLOAD_SOURCE_MISSING", error.errorCode)
+        assertEquals(1, lookups)
         verify(resolver).resolveDownloadSourceForAttempt(song, quality, false, false, state)
     }
 

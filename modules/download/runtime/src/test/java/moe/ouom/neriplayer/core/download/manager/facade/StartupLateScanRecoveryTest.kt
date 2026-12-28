@@ -43,6 +43,7 @@ import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadCatalogPublication
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadCatalogPublicationPort
 import moe.ouom.neriplayer.core.download.manager.catalog.DownloadOptimisticCatalogEntry
+import moe.ouom.neriplayer.core.download.manager.catalog.captureCatalogForTest
 import moe.ouom.neriplayer.core.download.manager.catalog.metadata.DownloadCatalogScan
 import moe.ouom.neriplayer.core.download.manager.catalog.metadata.DownloadCatalogScanPort
 import moe.ouom.neriplayer.core.download.manager.commit.TerminalCleanupFixture
@@ -116,6 +117,7 @@ class StartupLateScanRecoveryTest {
     @Volatile
     private var betweenScanRounds: () -> Unit = {}
 
+    private val restoreCatalog = captureCatalogForTest()
     private val admission by lazy {
         DownloadAdmission(
             scope = scope,
@@ -178,7 +180,11 @@ class StartupLateScanRecoveryTest {
         scanMayFinish.complete(Unit)
         runBlocking { scope.coroutineContext.job.cancelAndJoin() }
         ManagedDownloadStorage.invalidateSnapshotForTest()
-        harness.tearDown()
+        try {
+            harness.tearDown()
+        } finally {
+            restoreCatalog()
+        }
     }
 
     @Test

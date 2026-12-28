@@ -14,7 +14,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -27,7 +26,6 @@ import moe.ouom.neriplayer.core.download.manager.catalog.metadata.FolderScanTest
 import moe.ouom.neriplayer.core.download.manager.commit.PendingCoreAudio
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
 import moe.ouom.neriplayer.core.download.storage.migration.MigrationWorkerContext
-import moe.ouom.neriplayer.core.download.storage.migration.runMigrationStep
 import moe.ouom.neriplayer.core.download.storage.migration.sourceRequest
 import moe.ouom.neriplayer.core.download.storage.migration.withMigrationWorker
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -53,7 +51,7 @@ class MigrationSourceRecoveryTest {
     @get:Rule
     val directory = TemporaryFolder()
     private val harness = FolderScanTestHarness(directory)
-    private val context get() = harness.context
+    private val context get() = harness.migrationContext
     private val card get() = harness.card
     private val fixture get() = harness.fixture
     private val song = testSong(752L)
@@ -249,21 +247,20 @@ class MigrationSourceRecoveryTest {
         }
 
         // 普通恢复排队后留在槽位外，直到可以核对它与源目录复查的先后顺序
-        GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
-            harness.withMigrationWorker(workerContext) { worker, _ ->
-                val previous = scope.children.toSet()
-                assertEquals(ListenableWorker.Result.retry(), worker.doWork())
-                val queued = scope.children.filterNot { it in previous }.single()
-                assertTrue(rechecks.isNotEmpty())
-                assertTrue(rechecks.none { queued in it })
-                assertTrue(audio.pending.isFile)
-                assertFalse(fence.isChangeRequested())
-            }
+        harness.withMigrationWorker(workerContext, pausePendingRecovery = true) { worker, _ ->
+            val previous = scope.children.toSet()
+            assertEquals(ListenableWorker.Result.retry(), worker.doWork())
+            val queued = scope.children.filterNot { it in previous }.single()
+            assertTrue(rechecks.isNotEmpty())
+            assertTrue(rechecks.none { queued in it })
+            assertTrue(audio.pending.isFile)
+            assertFalse(fence.isChangeRequested())
         }
     }
 
     @Test
     fun `standalone preflight drains writers and stays waiting when its final scan loses access`() = runBlocking {
+        check(processing.state.value.operationId == null)
         val writer = requireNotNull(fence.acquireCommitLeaseOrNull(context, "finishing"))
         var waiting: String? = null
         try {
@@ -348,28 +345,26 @@ class MigrationSourceRecoveryTest {
 
     @Test
     fun `a deferred migration recovers its source and stops retrying when the budget runs out`() = runBlocking {
-        GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
-            for (offset in listOf(1, 2)) {
-                val workerContext = MigrationWorkerContext(context)
-                val listed = AtomicBoolean()
-                card.afterListing = { listed.set(true) }
-                harness.withMigrationWorker(workerContext) { worker, store ->
-                    val request = worker.sourceRequest().copy(retryAttemptOffset = offset)
-                    store.recordRequest(request)
-                    workerContext.deferPreflight()
+        for (offset in listOf(1, 2)) {
+            val workerContext = MigrationWorkerContext(context)
+            val listed = AtomicBoolean()
+            card.afterListing = { listed.set(true) }
+            harness.withMigrationWorker(workerContext, pausePendingRecovery = true) { worker, store ->
+                val request = worker.sourceRequest().copy(retryAttemptOffset = offset)
+                store.recordRequest(request)
+                workerContext.deferPreflight()
 
-                    val result = runMigrationStep { worker.doWork() }
-                    assertTrue(listed.get())
-                    assertFalse(fence.isChangeRequested())
-                    if (offset == 1) {
-                        assertEquals(ListenableWorker.Result.retry(), result)
-                        assertEquals(request, store.readRequest())
-                        assertTrue(processing.state.value is ManagedLibraryProcessingState.WaitingForRetry)
-                    } else {
-                        assertTrue(result is ListenableWorker.Result.Failure)
-                        assertEquals(request.copy(autoResume = false), store.readRequest())
-                        assertEquals(ManagedLibraryProcessingState.Idle, processing.state.value)
-                    }
+                val result = worker.doWork()
+                assertTrue(listed.get())
+                assertFalse(fence.isChangeRequested())
+                if (offset == 1) {
+                    assertEquals(ListenableWorker.Result.retry(), result)
+                    assertEquals(request, store.readRequest())
+                    assertTrue(processing.state.value is ManagedLibraryProcessingState.WaitingForRetry)
+                } else {
+                    assertTrue(result is ListenableWorker.Result.Failure)
+                    assertEquals(request.copy(autoResume = false), store.readRequest())
+                    assertEquals(ManagedLibraryProcessingState.Idle, processing.state.value)
                 }
             }
         }

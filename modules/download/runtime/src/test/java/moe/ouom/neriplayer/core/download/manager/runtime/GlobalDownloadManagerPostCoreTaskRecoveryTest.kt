@@ -69,6 +69,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
@@ -349,15 +350,32 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
 
     @Test
     fun `a rejected enrichment update releases the audio lease when the ticket expires`() = runBlocking {
-        fixture.upsert(transfer, "CANCELLED")
-        var admitted = false
-        callback.commit { id ->
-            // 允许尝试写入，取消行拒绝更新后票据失效
-            id == null || (!admitted).also { admitted = true }
+        fixture.upsert(transfer, "CORE_COMMITTED")
+        val db = fixture.database.openHelper.writableDatabase
+        // 只有实际尝试登记增强时才让取消抢先落库，并拒绝原更新
+        db.execSQL("""
+            CREATE TRIGGER cancel_before_enrichment BEFORE UPDATE OF state ON download_operation
+            WHEN OLD.operation_id = '$operationId' AND NEW.state = 'ASSETS_ENRICHING'
+            BEGIN
+                UPDATE download_operation SET state = 'CANCELLED', last_error_code = 'USER_CANCELLED'
+                WHERE operation_id = OLD.operation_id;
+                SELECT RAISE(IGNORE);
+            END
+        """.trimIndent())
+        fun cancelled() = db.query(
+            "SELECT state FROM download_operation WHERE operation_id = ?", arrayOf(operationId)
+        ).use { it.moveToFirst() && it.getString(0) == "CANCELLED" }
+
+        var expired = false
+        callback.commit {
+            expired = cancelled()
+            !expired
         }
 
-        assertTrue(admitted)
-        assertEquals("CANCELLED", fixture.state(operationId))
+        assertTrue(expired)
+        val rejected = fixture.row(operationId)
+        assertEquals("USER_CANCELLED", rejected.lastErrorCode)
+        assertEquals("CANCELLED", rejected.state)
         assertFalse(callback.releaseLease())
         assertFalse(callback.ownsCore)
         assertFalse(callback.queued)
@@ -379,8 +397,15 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
 
     @Test
     fun `an unconfirmed audio commit keeps the file and requests recovery after releasing the transfer`() = runBlocking {
+        val leasesAtRecovery = mutableListOf<Boolean>()
+        doAnswer {
+            leasesAtRecovery.add(callback.releaseLease())
+            null
+        }.`when`(callback.admission).scheduleStartupArtifactRecovery(fixture.context)
+
         callback.commit(ManagedDownloadArtifactMutationResult.EXPECTED_LEASE_NOT_FOUND)
 
+        assertEquals(listOf(false), leasesAtRecovery)
         assertEquals(64L, callback.file.length())
         assertEquals("CORE_COMMITTED", fixture.state(operationId))
         assertEquals(DownloadStatus.QUEUED, callback.task.status)

@@ -120,6 +120,7 @@ class DownloadDeletionCancellationTest {
             testScheduler.runCurrent()
             assertFalse(state.isCancelled(key))
             verify(scheduling).wakeDownloadExecutionPump(harness.context, "single_cancel_converged")
+            verifyNoMoreInteractions(scheduling)
             assertTrue(job.isCompleted)
             assertFalse(job.isCancelled)
         } finally {

@@ -11,11 +11,17 @@ import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.execution.host.DefaultDownloadExecutionHost
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.persistence.request
+import moe.ouom.neriplayer.core.download.manager.admission.DownloadAdmission
+import moe.ouom.neriplayer.core.download.manager.batch.prepare.DownloadBatchPreparation
+import moe.ouom.neriplayer.core.download.manager.catalog.DownloadCatalogPublication
+import moe.ouom.neriplayer.core.download.manager.runtime.GlobalDownloadManagerNetworkPolicyPort
+import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionRequest
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionSchedule
+import org.mockito.Mockito.mock
 import org.robolectric.annotation.Implementation
 import org.robolectric.annotation.Implements
 import org.robolectric.annotation.Resetter
@@ -80,6 +86,19 @@ class BatchHostShadow {
             onSchedule = accept
         }
     }
+}
+
+internal fun GlobalDownloadManagerRuntimeWiring.batchPreparationForTest(
+    admission: DownloadAdmission
+): DownloadBatchPreparation {
+    val manager = GlobalDownloadManager
+    return DownloadBatchPreparation(
+        admission, manager.batchPresentation, manager.batchPresentations, manager.batchRequests,
+        mock(DownloadCatalogPublication::class.java), manager.downloadRuntime, manager.executionState,
+        manager.managedDownloadArtifactCoordinator, manager.networkPolicy, manager.requestGenerationTracker,
+        manager.taskStore, downloadBatchRecovery, downloadBatchHostScheduling,
+        GlobalDownloadManagerNetworkPolicyPort, downloadBatchArtifactPreparation
+    )
 }
 
 internal suspend fun queuedBatchSession(

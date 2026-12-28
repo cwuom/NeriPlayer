@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.download.storage.ManagedDownloadStorageJsonCodec
 import moe.ouom.neriplayer.core.download.storage.PENDING_DOWNLOAD_QUEUE_FILE_NAME
 import moe.ouom.neriplayer.data.identity.stableKey
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
@@ -46,6 +47,10 @@ class DownloadRecoveryRoomStoreTest {
     @Test
     fun `ordinary queue edits and reads leave legacy downloads and cancellations for bootstrap`() = runTest {
         writeLegacyFiles()
+        val queue = File(files.root, PENDING_DOWNLOAD_QUEUE_FILE_NAME)
+        val cancellations = File(files.root, CANCELLED_DOWNLOAD_KEYS_FILE_NAME)
+        val queueBytes = queue.readBytes()
+        val cancelledBytes = cancellations.readBytes()
         val other = testSong(2L)
         val (kept, removed) = store.upsertPendingDownloadQueue(listOf(song, other))
         assertNull(metadata(queueKey))
@@ -59,6 +64,14 @@ class DownloadRecoveryRoomStoreTest {
         assertEquals(listOf(kept), store.listPendingQueuedDownloads().map { it.operationId })
         assertNull(metadata(queueKey))
         assertNull(metadata(cancelledKey))
+        assertArrayEquals(queueBytes, queue.readBytes())
+        assertArrayEquals(cancelledBytes, cancellations.readBytes())
+
+        store.bootstrapLegacyFilesOnce()
+
+        assertEquals("QUEUED", fixture.state("legacy"))
+        assertEquals(testSong(3L).stableKey(), fixture.row("legacy").stableKey)
+        assertEquals("CANCEL_REQUESTED", fixture.state(kept))
     }
 
     @Test

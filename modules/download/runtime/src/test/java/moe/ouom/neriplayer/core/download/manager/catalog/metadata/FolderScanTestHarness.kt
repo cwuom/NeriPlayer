@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.core.download.manager.state.DownloadedSongCatalogStat
 import moe.ouom.neriplayer.core.download.reconcile.ManagedLibraryReconciler
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.backend.PieDocumentsProvider
+import moe.ouom.neriplayer.core.download.storage.migration.MigrationProcessingContext
 import moe.ouom.neriplayer.data.local.database.entity.ManagedDownloadArtifactEntity
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
@@ -49,6 +50,8 @@ internal class FolderScanTestHarness(directory: TemporaryFolder) {
 
     val catalog = DownloadedSongCatalogState()
     val context: Context get() = clearHarness.context
+    private val processing = lazy { MigrationProcessingContext(context) }
+    val migrationContext by processing
     val fixture get() = clearHarness.fixture
 
     lateinit var card: PieDocumentsProvider
@@ -116,7 +119,11 @@ internal class FolderScanTestHarness(directory: TemporaryFolder) {
             ManagedDownloadStorage.directoryAccessForTest().clearTreeDirectoryCache()
             ManagedDownloadStorage.invalidateSnapshotForTest()
         } finally {
-            clearHarness.tearDown()
+            try {
+                clearHarness.tearDown()
+            } finally {
+                if (processing.isInitialized()) runBlocking { migrationContext.clearProcessing() }
+            }
         }
     }
 

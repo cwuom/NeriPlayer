@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.download.playback
 
 import android.net.Uri
 import java.io.File
+import java.time.Duration
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
@@ -26,6 +27,8 @@ import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.LooperMode
+import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -80,20 +83,27 @@ class AudioDownloadPlaybackIndexTest {
     }
 
     @Test
-    fun `an immediate retry of a missing song reuses the previous directory scan`() = runBlocking {
+    @LooperMode(LooperMode.Mode.PAUSED)
+    @Config(instrumentedPackages = ["moe.ouom.neriplayer.core.player.download.playback.AudioDownloadPlaybackCoordinator"])
+    fun `a missing download is looked up again exactly when the 1500 ms cooldown expires`() = runBlocking {
         val root = ManagedDownloadStorage.rootResolverForTest().createDefaultRoot(context).dir
         val staging = directory.newFolder("incoming")
-        publishAudio(staging)
+        val audio = publishAudio(staging)
         val moves = requireNotNull(staging.listFiles()).map { it to File(root, it.name) }
         assertEquals(2, moves.size)
         assertEquals(LocalPlaybackReferenceResolution.Missing,
             coordinator.resolvePermittedLocalPlayback(context, song, song.localFilePath))
         moves.forEach { (source, target) -> check(source.renameTo(target)) }
 
+        ShadowSystemClock.advanceBy(Duration.ofMillis(1_499))
         val retry = coordinator.resolvePermittedLocalPlayback(context, song, song.localFilePath)
 
         assertEquals(LocalPlaybackReferenceResolution.Missing, retry)
         assertNull(ManagedDownloadStorage.peekDownloadedAudio(song))
+
+        ShadowSystemClock.advanceBy(Duration.ofMillis(1))
+        val found = coordinator.resolvePermittedLocalPlayback(context, song, song.localFilePath)
+        assertEquals(LocalPlaybackReferenceResolution.Playable(Uri.fromFile(File(root, audio.name)).toString()), found)
     }
 
     @Test

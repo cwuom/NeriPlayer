@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.manager.wiring.GlobalDownloadManagerRuntimeWiring
 import moe.ouom.neriplayer.core.player.download.wiring.buildAudioDownloadCollaborators
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
+import moe.ouom.neriplayer.core.download.admission.DownloadAdmissionGate
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactClaim
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactCoordinator
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
@@ -64,6 +65,7 @@ import moe.ouom.neriplayer.data.local.database.entity.DownloadBatchMemberTermina
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionSchedule
 import moe.ouom.neriplayer.data.model.download.DownloadStatus
+import moe.ouom.neriplayer.data.model.download.DownloadedAudioEmbeddingState
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.data.traffic.currentDownloadNetworkTypeOrNull
 import okhttp3.OkHttpClient
@@ -82,7 +84,9 @@ import org.mockito.Mockito.any
 import org.mockito.Mockito.anyBoolean
 import org.mockito.Mockito.anyList
 import org.mockito.Mockito.anyString
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.eq
+import org.mockito.Mockito.spy
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.never
@@ -181,13 +185,15 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         val file = partialDownload(song, "partial-op")
         val restored = ManagedDownloadStorage.listPendingResumableDownloads(context).single().song
         val startup = mock(DownloadBatchStartup::class.java)
-        val gate = manager.downloadAdmissionGate
+        val ticket = manager.downloadAdmissionGate.ticket()
+        val gate = mock(DownloadAdmissionGate::class.java)
+        `when`(gate.ticket()).thenReturn(ticket + 1)
+        `when`(gate.openTicketOrNull()).thenReturn(ticket + 1)
         val recovery = DownloadPendingRecovery(
             manager.admission, manager.batchPresentation, manager.batchRequests, gate, coordinator,
             mock(DownloadScheduling::class.java), manager.startupRecoveryState, manager.taskStore,
             runtimeWiring.downloadBatchHostScheduling, startup, runtimeWiring.downloadBatchFinalizationLookup
         )
-        val ticket = gate.ticket()
 
         recovery.recoverPendingResumableDownloads(context, "partial", admissionTicket = ticket)
 
@@ -766,6 +772,63 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         assertEquals("STOPPED", fixture.state(session.operationIdsBySongKey.values.single()))
     }
 
+    @Test
+    @Config(shadows = [BatchHostShadow::class], instrumentedPackages = [BATCH_HOST_CLASS])
+    fun `a rejected artifact claim drops the empty batch without preparing a transfer`() = runBlocking {
+        val queued = testSong(95_013L)
+        val running = testSong(95_014L)
+        val session = sessionFor(listOf(queued, running))
+        // 两首歌都要绑定任务，只有排队中的歌曲需要领取文件
+        fixture.rewrite(session.operationIdsBySongKey.getValue(running.stableKey())) { it.copy(state = "RUNNING") }
+        val admission = spy(manager.admission)
+        val keys = listOf(queued.stableKey())
+        var rejected = false
+        doAnswer {
+            rejected = true
+            false
+        }.`when`(admission).admitDownloadMutationForStableKeys(
+            eq(context) ?: context, eq(session.admissionTicket), eq(keys) ?: keys,
+            any<suspend (Set<String>) -> Unit>() ?: { _ -> }
+        )
+
+        runtimeWiring.batchPreparationForTest(admission).prepareAndScheduleBatchDownloadSession(session)
+
+        assertTrue(rejected)
+        assertTrue(artifacts.findAllByStableKey(queued.stableKey()).isEmpty())
+        assertTrue(session.pendingSongs.isEmpty())
+        assertTrue(BatchHostShadow.requests.isEmpty())
+        assertFalse(session.batchPresentationId in manager.batchPresentations.presentations.value)
+    }
+
+    @Test
+    @Config(shadows = [BatchHostShadow::class], instrumentedPackages = [BATCH_HOST_CLASS])
+    fun `a rejected first window drops its empty card without handing the tail to the pump`() = runBlocking {
+        val window = resolveDownloadDispatchWindow(currentDownloadParallelism(context))
+        val songs = List(window + 1) { testSong(95_100L + it) }
+        val session = sessionFor(songs)
+        val first = songs.first().stableKey()
+        val request = session.operationRequestsBySongKey.getValue(first)
+        val admission = spy(manager.admission)
+        var rejected = false
+        doAnswer {
+            rejected = true
+            false
+        }.`when`(admission).isDownloadAdmissionTicketCurrent(
+            context, session.admissionTicket, first, request.operationId
+        )
+
+        ManagedDownloadDirectoryMutationFence.closeAndDrain().use {
+            runtimeWiring.batchPreparationForTest(admission).prepareAndScheduleBatchDownloadSession(session)
+        }
+
+        assertTrue(rejected)
+        assertEquals(request.artifactLeaseId, artifacts.findAllByStableKey(first).single().leaseId)
+        assertTrue(session.pendingSongs.isEmpty())
+        assertTrue(BatchHostShadow.requests.isEmpty())
+        assertFalse(session.shouldYieldToSharedPump)
+        assertFalse(session.batchPresentationId in manager.batchPresentations.presentations.value)
+    }
+
     private suspend fun assertEmptyBatchRemoved(session: BatchDownloadSession) {
         val other = manager.batchPresentation.beginBatchDownloadPresentation(listOf(testSong(95_012L)))
         val cards = manager.batchPresentations.presentations
@@ -790,6 +853,34 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
 
         assertSame(first, second)
         assertTrue((first.audioEntries + first.audioEntriesWithoutMetadata).any { it.name == audio.name })
+    }
+
+    @Test
+    fun `a file found after the batch claim completes the queued song without another transfer`() = runBlocking {
+        val song = testSong(96_010L).copy(durationMs = 2_000L)
+        val key = song.stableKey()
+        val session = sessionFor(listOf(song))
+        val request = session.operationRequestsBySongKey.getValue(key)
+        assertTrue(runtimeWiring.downloadBatchPreparation.prepareBatchDownloadTasks(session, listOf(song)))
+        session.artifactClaims.putAll(coordinator.prepareMissingArtifacts(
+            context, listOf(song), mapOf(key to request.artifactLeaseId)
+        ))
+        assertTrue(session.artifactClaims[key] is ManagedDownloadArtifactClaim.Acquired)
+        val audio = writeFormalAudio(context, song)
+        assertTrue(manager.downloadedAudioMetadataStore.persist(
+            context, audio, song, downloadFinalized = true, resolveExistingSidecars = false,
+            metadataEmbeddingState = DownloadedAudioEmbeddingState.EMBEDDED_VERIFIED
+        ))
+        val snapshot = ManagedDownloadStorage.buildDownloadLibrarySnapshot(context, forceRefresh = true)
+
+        runtimeWiring.downloadBatchArtifactPreparation.prepareBatchDownloadSongAdmitted(session, song, snapshot)
+
+        assertEquals("COMPLETED", fixture.state(request.operationId))
+        val artifact = artifacts.findAllByStableKey(key).single()
+        assertEquals("FINALIZED", artifact.state)
+        assertEquals(audio.reference, artifact.audioReference)
+        assertEquals(setOf(key), session.settledSongKeys)
+        assertTrue(session.pendingSongs.isEmpty())
     }
 
     @Test

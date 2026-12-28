@@ -175,8 +175,9 @@ class FinalizedDownloadedAudioProbeTest {
         with(publication) {
             assertEquals(FinalizedDownloadPublicationResult.PUBLISHED, result)
             assertEquals(listOf(pending), reads)
-            assertEquals(listOf(promoted), commits)
-            assertEquals(listOf(promoted), publications)
+            val expected = listOf(PublishedAudio(stored = promoted, playback = promoted))
+            assertEquals(expected, commits)
+            assertEquals(expected, publications)
         }
     }
 
@@ -193,13 +194,15 @@ class FinalizedDownloadedAudioProbeTest {
         }
     }
 
+    private data class PublishedAudio(val stored: StoredEntry, val playback: StoredEntry?)
+
     private data class Publication(
         val result: FinalizedDownloadPublicationResult,
         val pending: StoredEntry,
         val promoted: StoredEntry,
         val reads: List<StoredEntry?>,
-        val commits: List<StoredEntry?>,
-        val publications: List<StoredEntry?>,
+        val commits: List<PublishedAudio>,
+        val publications: List<PublishedAudio>,
         val playback: StoredEntry?
     )
 
@@ -224,8 +227,8 @@ class FinalizedDownloadedAudioProbeTest {
             `when`(promotion.promoteBeforePublication(env.context, song, pending)).thenReturn(promoted)
             val metadata = checkNotNull(env.manager.downloadedAudioMetadataStore.read(env.context, promoted))
             val reads = mutableListOf<StoredEntry?>()
-            val commits = mutableListOf<StoredEntry?>()
-            val publications = mutableListOf<StoredEntry?>()
+            val commits = mutableListOf<PublishedAudio>()
+            val publications = mutableListOf<PublishedAudio>()
             val metadataStore = spy(env.manager.downloadedAudioMetadataStore)
             doAnswer { call ->
                 assertEquals(promoted, call.getArgument<StoredEntry>(1))
@@ -241,12 +244,12 @@ class FinalizedDownloadedAudioProbeTest {
                 completedAudioReferences = env.registry,
                 corePublicationCoordinator = promotion,
                 downloadRuntime = mock(DownloadRuntime::class.java) {
-                    publications.add(env.playbackAudio)
+                    publications.add(PublishedAudio(it.getArgument<StoredEntry>(2), env.playbackAudio))
                     null
                 },
                 downloadedAudioMetadataStore = metadataStore,
                 managedDownloadArtifactCoordinator = mock(ManagedDownloadArtifactCoordinator::class.java) {
-                    commits.add(env.playbackAudio)
+                    commits.add(PublishedAudio(it.getArgument<StoredEntry>(2), env.playbackAudio))
                     ManagedDownloadArtifactMutationResult.APPLIED
                 },
                 taskStore = env.manager.taskStore,

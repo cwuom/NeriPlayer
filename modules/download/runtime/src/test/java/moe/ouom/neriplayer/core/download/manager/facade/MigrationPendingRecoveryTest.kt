@@ -4,7 +4,6 @@ import android.app.Application
 import androidx.work.ListenableWorker
 import java.io.File
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.execution.clear.ManagedDownloadDirectoryMutationFence
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
@@ -42,7 +41,7 @@ class MigrationPendingRecoveryTest {
     @get:Rule
     val directory = TemporaryFolder()
     private val folders = FolderScanTestHarness(directory)
-    private val context get() = folders.context
+    private val context get() = folders.migrationContext
     private val journal = DownloadExecutionRoomStore
 
     @Before
@@ -60,6 +59,7 @@ class MigrationPendingRecoveryTest {
     @Test
     fun `preflight keeps the waiting directory change and ignores metadata without audio`() = runBlocking {
         val processing = ManagedLibraryProcessingCoordinator
+        check(processing.state.value.operationId == null)
         val id = requireNotNull(processing.ensureWaitingForRetry(context, DIRECTORY_CHANGE))
         try {
             val metadata = File(folders.defaultFolder, "alone.mp3$PENDING_METADATA_SUFFIX")
@@ -115,27 +115,25 @@ class MigrationPendingRecoveryTest {
     fun `blocked migration waits without copying and stops automatic retries when its budget is spent`() = runBlocking {
         val source = pending(105L, "STOPPED")
         // 将迁移结束后触发的普通下载恢复留到检查点核对完毕
-        GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot.withLock {
-            folders.withMigrationWorker(
-                workerContext = context, sourceDirectory = null, targetDirectory = folders.card.tree.toString()
-            ) { worker, store ->
-                val first = runMigrationStep { worker.doWork() }
+        folders.withMigrationWorker(
+            pausePendingRecovery = true, sourceDirectory = null, targetDirectory = folders.card.tree.toString()
+        ) { worker, store ->
+            val first = worker.doWork()
 
-                assertEquals(ListenableWorker.Result.retry(), first)
-                assertTrue(ManagedLibraryProcessingCoordinator.restore(context) is WaitingForRetry)
-                val request = requireNotNull(store.readRequest())
-                assertTrue(request.autoResume)
-                assertEquals(worker.id.toString(), request.workId)
-                assertTrue(source.all { it.isFile })
-                assertTrue(folders.card.file("").listFiles().orEmpty().isEmpty())
+            assertEquals(ListenableWorker.Result.retry(), first)
+            assertTrue(ManagedLibraryProcessingCoordinator.restore(context) is WaitingForRetry)
+            val request = requireNotNull(store.readRequest())
+            assertTrue(request.autoResume)
+            assertEquals(worker.id.toString(), request.workId)
+            assertTrue(source.all { it.isFile })
+            assertTrue(folders.card.file("").listFiles().orEmpty().isEmpty())
 
-                store.recordRequest(request.copy(retryAttemptOffset = 2))
-                val retry = migrationWorker(context, worker.id, worker.inputData)
-                val last = runMigrationStep { retry.doWork() }
-                val message = last.outputData.getString(ManagedDownloadMigrationWorker.KEY_ERROR_MESSAGE)
-                assertTrue(message.orEmpty().contains(MIGRATION_PENDING_ARTIFACT_BLOCKED_ERROR_CODE))
-                assertFalse(requireNotNull(store.readRequest()).autoResume)
-            }
+            store.recordRequest(request.copy(retryAttemptOffset = 2))
+            val retry = migrationWorker(context, worker.id, worker.inputData)
+            val last = retry.doWork()
+            val message = last.outputData.getString(ManagedDownloadMigrationWorker.KEY_ERROR_MESSAGE)
+            assertTrue(message.orEmpty().contains(MIGRATION_PENDING_ARTIFACT_BLOCKED_ERROR_CODE))
+            assertFalse(requireNotNull(store.readRequest()).autoResume)
         }
     }
 

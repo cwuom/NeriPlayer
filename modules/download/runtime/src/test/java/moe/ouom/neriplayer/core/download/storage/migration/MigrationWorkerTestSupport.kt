@@ -18,6 +18,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
@@ -53,13 +54,31 @@ internal fun migrationWorker(
     return ManagedDownloadMigrationWorker(context, params)
 }
 
-// 目录恢复可能在不可取消的清理阶段等待租约，调用方需要独立的截止时间
-internal suspend fun <T> runMigrationStep(block: suspend () -> T): T {
-    val worker = CoroutineScope(Dispatchers.IO).async { block() }
-    return try {
+internal suspend fun <T> runMigrationStep(block: suspend () -> T): T = supervisorScope {
+    val worker = async(Dispatchers.IO) { block() }
+    try {
         withTimeout(10_000L) { worker.await() }
     } finally {
-        withContext(NonCancellable) { withTimeout(10_000L) { worker.cancelAndJoin() } }
+        // 迁移退出时仍要刷盘和释放目录租约，必须等它结束才能关闭数据库
+        withContext(NonCancellable) { worker.cancelAndJoin() }
+    }
+}
+
+internal class MigrationProcessingContext(base: Context) : ContextWrapper(base) {
+    private val preferencesName = "managed_library_processing_${UUID.randomUUID()}"
+
+    override fun getApplicationContext(): Context = this
+
+    override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+        super.getSharedPreferences(if (name == "managed_library_processing") preferencesName else name, mode)
+
+    suspend fun clearProcessing() {
+        val owned = getSharedPreferences(preferencesName, Context.MODE_PRIVATE)
+        try {
+            owned.getString("operation_id", null)?.let { ManagedLibraryProcessingCoordinator.complete(this, it) }
+        } finally {
+            deleteSharedPreferences(preferencesName)
+        }
     }
 }
 
@@ -84,14 +103,7 @@ internal class MigrationWorkerTestSupport(directory: TemporaryFolder) {
     private val id = UUID.randomUUID()
     val workerId = id.toString()
     val otherId = UUID.randomUUID().toString()
-    private val processingPreferences = "managed_library_processing_$workerId"
-    val context: Context by lazy {
-        object : ContextWrapper(harness.context) {
-            override fun getApplicationContext(): Context = this
-            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-                super.getSharedPreferences(if (name == "managed_library_processing") processingPreferences else name, mode)
-        }
-    }
+    val context by lazy { MigrationProcessingContext(harness.context) }
     val scannedCatalog get() = harness.manager.catalogRefresh.scanSequence() > previousScan
     val checkpoints by lazy { ManagedDownloadMigrationCheckpointStore(context) }
 
@@ -118,11 +130,7 @@ internal class MigrationWorkerTestSupport(directory: TemporaryFolder) {
             previousProgress?.let { ManagedDownloadStorage.migrationProgressSessionForTest().restoreIfIdle(it) }
             ManagedDownloadStorage.updateConfiguredTreeUri(previousDirectory)
             checkpoints.clearCompleted(listOf(workerId, otherId))
-            val owned = context.getSharedPreferences(processingPreferences, Context.MODE_PRIVATE)
-            owned.getString("operation_id", null)?.let { operationId ->
-                runBlocking { ManagedLibraryProcessingCoordinator.complete(context, operationId) }
-            }
-            context.deleteSharedPreferences(processingPreferences)
+            runBlocking { context.clearProcessing() }
             ManagedDownloadStorage.directoryAccessForTest().clearTreeDirectoryCache()
             ManagedDownloadStorage.invalidateSnapshotForTest()
         }
@@ -130,7 +138,8 @@ internal class MigrationWorkerTestSupport(directory: TemporaryFolder) {
 }
 
 internal suspend fun FolderScanTestHarness.withMigrationWorker(
-    workerContext: Context = ContextWrapper(context),
+    workerContext: Context = migrationContext,
+    pausePendingRecovery: Boolean = false,
     sourceDirectory: String? = card.tree.toString(),
     targetDirectory: String? = null,
     onForeground: () -> Unit = {},
@@ -148,14 +157,24 @@ internal suspend fun FolderScanTestHarness.withMigrationWorker(
     val scope = GlobalDownloadManager.scope.coroutineContext.job
     val previous = scope.children.toSet()
     check(store.readRequest() == null && processing.state.value.operationId == null)
+    val slot = GlobalDownloadManager.startupRecoveryState.pendingDownloadRecoverySlot
+    if (pausePendingRecovery) check(slot.tryLock())
     try {
         withTimeout(10_000L) { block(worker, store) }
     } finally {
-        restoreEnvironment()
-        scope.children.filterNot { it in previous }.toList().forEach { it.cancelAndJoin() }
-        processing.state.value.operationId?.let { processing.complete(context, it) }
-        store.clearRequest()
-        store.clear(worker.id.toString())
+        val jobs = scope.children.filterNot { it in previous }.toList()
+        try {
+            jobs.forEach { it.cancel() }
+        } finally {
+            if (pausePendingRecovery) slot.unlock()
+        }
+        withContext(NonCancellable) {
+            jobs.forEach { it.join() }
+            restoreEnvironment()
+            migrationContext.clearProcessing()
+            store.clearRequest()
+            store.clear(worker.id.toString())
+        }
     }
 }
 

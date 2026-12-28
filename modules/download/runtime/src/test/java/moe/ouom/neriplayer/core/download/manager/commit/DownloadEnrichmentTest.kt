@@ -8,10 +8,13 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.execution.worker.DownloadPumpCompletion
 import moe.ouom.neriplayer.core.download.execution.worker.PostCoreDownloadRecoveryWorker
 import moe.ouom.neriplayer.core.download.manager.admission.DownloadAdmission
+import moe.ouom.neriplayer.core.download.manager.batch.writeFormalAudio
 import moe.ouom.neriplayer.core.download.manager.recovery.DownloadInvalidCoreRecovery
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.operation.content.toStoredEntry
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
+import moe.ouom.neriplayer.core.player.download.playback.AudioDownloadPlaybackCoordinator
+import moe.ouom.neriplayer.core.player.download.playback.LocalPlaybackReferenceResolution
 import moe.ouom.neriplayer.core.player.download.sidecar.AudioDownloadSidecars
 import moe.ouom.neriplayer.data.local.database.entity.ManagedDownloadArtifactEntity
 import moe.ouom.neriplayer.data.model.download.DownloadExecutionPumpResult
@@ -21,6 +24,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.data.model.download.execution.FinalizedDownloadPublicationResult
 import org.json.JSONObject
 import org.junit.After
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -49,7 +53,7 @@ class DownloadEnrichmentTest {
         FinalizedDownloadPublicationResult.STALE
     }
     private var generation: Long? = null
-    private lateinit var audio: StoredEntry
+    private val audio by lazy { env.audioFile("song.webm").apply { writeText("audio") }.toStoredEntry() }
     private lateinit var root: String
 
     @Before
@@ -58,12 +62,7 @@ class DownloadEnrichmentTest {
         // 占住当前轮次，下一次恢复请求会留给同一宿主接手
         generation = requireNotNull(pump.reserveImmediate())
         root = ManagedDownloadStorage.currentSnapshotRootKey(env.context)
-        audio = env.audioFile("song.webm").apply { writeText("audio") }.toStoredEntry()
         DownloadExecutionRoomStore.upsert(env.context, operation, "CORE_COMMITTED")
-        env.artifacts.upsert(ManagedDownloadArtifactEntity(
-            root, env.key, "core", "CORE_COMMITTED", leaseId = operation.artifactLeaseId,
-            audioReference = audio.reference, audioName = audio.name
-        ))
         manager.taskStore.ensureDownloadTasks(listOf(env.song), status = DownloadStatus.DOWNLOADING,
             durableAttemptIds = mapOf(env.key to 71L))
     }
@@ -78,10 +77,29 @@ class DownloadEnrichmentTest {
 
     @Test
     fun `failed sidecars keep playable audio queued for a single retry`() = runBlocking {
-        enrich { throw java.io.IOException("cover unavailable") }
+        val sample = writeFormalAudio(env.context, env.song)
+        val file = env.audioFile(sample.name)
+        val original = file.readBytes()
+        var requested = false
+        enrich(audio = sample) {
+            requested = true
+            throw java.io.IOException("cover unavailable")
+        }
 
+        assertTrue(requested)
         assertEquals("DEGRADED_COMPLETE", env.fixture.state(id))
-        assertEquals("DEGRADED_COMPLETE", env.artifacts.find(root, env.key)?.state)
+        val artifact = requireNotNull(env.artifacts.find(root, env.key))
+        assertEquals("DEGRADED_COMPLETE", artifact.state)
+        assertEquals(sample.reference, artifact.audioReference)
+        assertArrayEquals(original, file.readBytes())
+        val playback = AudioDownloadPlaybackCoordinator(
+            env.registry, env.operations::isSongDownloadActive, directoryMutationWaitMs = 1L,
+            explicitLocalFileReference = { false }
+        )
+        assertEquals(
+            LocalPlaybackReferenceResolution.Playable(sample.reference),
+            playback.resolvePermittedLocalPlayback(env.context, env.song, artifact.audioReference)
+        )
         val card = requireNotNull(manager.taskStore.findTask(env.key))
         assertEquals(DownloadStatus.QUEUED, card.status)
         assertEquals(DownloadStage.WAITING_RETRY, card.progress?.stage)
@@ -142,8 +160,13 @@ class DownloadEnrichmentTest {
 
     private suspend fun enrich(
         previous: DownloadedAudioMetadata? = null,
+        audio: StoredEntry = this.audio,
         sidecars: () -> DownloadedSidecarReferences
     ) {
+        env.artifacts.upsert(ManagedDownloadArtifactEntity(
+            root, env.key, "core", "CORE_COMMITTED", leaseId = operation.artifactLeaseId,
+            audioReference = audio.reference, audioName = audio.name
+        ))
         val enrichment = DownloadEnrichment(
             admission = mock(DownloadAdmission::class.java),
             audioSidecars = mock(AudioDownloadSidecars::class.java) { sidecars() },
