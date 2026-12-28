@@ -88,6 +88,42 @@ class CompactAlertContentTest {
         assertEquals(before.value, bounds("field").width.value, 0.5f)
     }
 
+    /** 只剩一小条时，内容放得下就照常留白，放不下才把留白让出来 */
+    @Test
+    fun `the card keeps its padding while the content fits`() {
+        room = 150.dp
+        var lines by mutableStateOf(1)
+        show { Text("line\n".repeat(lines)) }
+        fun padding() = bounds("dialog").bottom - bounds("actions").bottom
+        assertEquals(22f, padding().value, 1f)
+        lines = 60
+        rule.waitForIdle()
+        assertEquals(4f, padding().value, 1f)
+    }
+
+    /** 三行按钮把高度占满时，先让出留白，标题还要看得见 */
+    @Test
+    fun `the padding gives way before the title does`() {
+        room = 210.dp
+        show(buttons = 164.dp) { Text("line") }
+        rule.onNodeWithTag("title").assertIsDisplayed()
+        assertTrue(bounds("title").run { bottom - top } >= 20.dp)
+        assertTrue(bounds("actions").bottom <= bounds("dialog").bottom)
+    }
+
+    /** 键盘打开以后又高了一截时，按钮只能跟着往上，不能因为留白变少反而往下掉 */
+    @Test
+    fun `the buttons only move up while the keyboard grows`() {
+        room = 240.dp
+        show { Text("line\n".repeat(60)) }
+        val bottoms = (240 downTo 160 step 8).map {
+            room = it.dp
+            rule.waitForIdle()
+            bounds("actions").bottom
+        }
+        assertTrue("$bottoms", bottoms.zipWithNext().all { (before, after) -> after < before })
+    }
+
     /** 键盘弹出来只剩一点高度时，宁可不画图标，按钮也要按得到 */
     @Test
     fun `an icon gives way to the buttons`() {

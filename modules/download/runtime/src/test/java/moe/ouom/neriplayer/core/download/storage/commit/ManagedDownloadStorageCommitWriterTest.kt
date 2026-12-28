@@ -26,6 +26,8 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.verifyNoInteractions
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
+import org.junit.Assert.assertThrows
 
 class ManagedDownloadStorageCommitWriterTest {
 
@@ -636,6 +638,35 @@ class ManagedDownloadStorageCommitWriterTest {
             assertTrue(vanished is IOException)
             assertFalse(target.exists())
         }
+    }
+
+    @Test
+    fun `an interrupted lyric stream leaves the previous file intact and no temporary file`() {
+        val root = tempFolder.newFolder("download")
+        val lyrics = File(root, LYRIC_SUBDIRECTORY).apply { mkdirs() }
+        val target = File(lyrics, "song.lrc").apply { writeText("original") }
+        val writer = ManagedDownloadStorageCommitWriter(
+            mock(ManagedDownloadTreeChildRegistry::class.java),
+            mock(ManagedDownloadTreeDirectories::class.java),
+            "test"
+        )
+        val input = object : ByteArrayInputStream("partial".toByteArray()) {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (available() == 0) throw IOException("interrupted lyric stream")
+                return super.read(buffer, offset, length)
+            }
+        }
+
+        assertThrows(IOException::class.java) {
+            writer.writeSubdirectoryStream(
+                mock(Context::class.java), ManagedDownloadRootHandle.FileRoot(root),
+                LYRIC_SUBDIRECTORY, target.name, "text/plain", input
+            )
+        }
+
+        assertEquals(0, input.available())
+        assertEquals("original", target.readText())
+        assertEquals(listOf(target.name), lyrics.list().orEmpty().toList())
     }
 
     @Test

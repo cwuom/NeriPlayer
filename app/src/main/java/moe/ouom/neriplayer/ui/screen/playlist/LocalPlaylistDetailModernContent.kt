@@ -805,8 +805,9 @@ internal fun LocalPlaylistDetailModernContent(
                         },
                         confirmButton = {
                             HapticTextButton(
-                                enabled = !deletesDownloadedSongs || !deletionInProgress,
+                                enabled = count > 0 && (!deletesDownloadedSongs || !deletionInProgress),
                                 onClick = {
+                                    if (selectedKeysState.value.isEmpty()) return@HapticTextButton
                                     if (deletesDownloadedSongs) {
                                         val songsToDelete = selectedDownloadedSongsForAction
                                         deletingSongCount = songsToDelete.size
@@ -868,9 +869,8 @@ internal fun LocalPlaylistDetailModernContent(
                                     val expectedSongs = if (removeAll) {
                                         emptyList()
                                     } else {
-                                        songsToRemove = localSongs.filter {
-                                            it.stableKey() in selectedKeys
-                                        }
+                                        songsToRemove = selectedSongsInSourceOrder(previousSongs, selectedKeys)
+                                        if (songsToRemove.isEmpty()) return@HapticTextButton
                                         val removeIdentities =
                                             songsToRemove.map { it.identity() }.toSet()
                                         localSongs.filterNot { it.identity() in removeIdentities }
@@ -924,10 +924,7 @@ internal fun LocalPlaylistDetailModernContent(
                         selectedCount = request.songs.size,
                         onDismissRequest = { exportRequest = null },
                         onCreateAndExport = { name ->
-                            val songs = selectedStoredLocalSongsForExport(
-                                storedSongs = tabSongs,
-                                selectedKeys = selectedKeysState.value
-                            )
+                            val songs = request.songs
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to
@@ -949,10 +946,7 @@ internal fun LocalPlaylistDetailModernContent(
                             }
                         },
                         onExportToPlaylist = { target ->
-                            val songs = selectedStoredLocalSongsForExport(
-                                storedSongs = tabSongs,
-                                selectedKeys = selectedKeysState.value
-                            )
+                            val songs = request.songs
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to,
@@ -981,6 +975,7 @@ internal fun LocalPlaylistDetailModernContent(
                 }
 
                 if (showExportAllSheet) {
+                    val exportSongs by rememberPlaylistExportSongs(tabSongs) { showExportAllSheet = false }
                     PlaylistExportSheet(
                         title = stringResource(CoreCommonR.string.playlist_export_to_local),
                         playlists = allPlaylists.filter {
@@ -992,7 +987,7 @@ internal fun LocalPlaylistDetailModernContent(
                         selectedCount = tabSongs.size,
                         onDismissRequest = { showExportAllSheet = false },
                         onCreateAndExport = { name ->
-                            val songs = tabSongs
+                            val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to
@@ -1014,7 +1009,7 @@ internal fun LocalPlaylistDetailModernContent(
                             }
                         },
                         onExportToPlaylist = { target ->
-                            val songs = tabSongs
+                            val songs = exportSongs.ifEmpty { return@PlaylistExportSheet }
                             launchWithLocalSyncWarning(
                                 songs = songs,
                                 actionLabel = CoreCommonR.string.playlist_add_to,

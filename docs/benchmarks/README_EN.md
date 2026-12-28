@@ -170,6 +170,33 @@ Environment A, internal storage; source: log. Synthetic library of 1,000 songs, 
 
 The rows were measured on different commits; #1072 does not change scanning. Downloading has no comparison under equal conditions, adding a single song was not timed separately, and SD cards and other phones were not tested. Estimates for the first approach are not listed here; see Sections 3.7 and 8.6 of [library management](../research/saf-download-storage_EN.md). The other figures are in its Sections 3 and 8.
 
+## 9. Test integrity
+
+The subject is this repository: the 611 pull requests that were merged from 2025-09-20 to the evening of 2026-12-27 and are one commit on the main line (610 changes), judged again with the rules of [NeriGuard](https://github.com/cwuom/NeriGuard) 1.0.0; source: public, [data and scripts](https://github.com/cwuom/NeriGuard/tree/main/study). The labels come from two models and not from independent people. 400 of the changes were used to tune the rules, so the share of false alarms is probably too good; what it is in another project is unknown.
+
+| Static check | Result |
+|---|---:|
+| Changes with a finding that a person should look at | 71 / 610 (11.6%) |
+| Changes that really weakened an existing test or gate | 5 / 610 (0.8%) |
+| Changes that brought something new without the check it should have | 5 / 610 (0.8%) |
+| Findings that need a decision and are wrong ↓ | 46 / 217 (21%) |
+| Changes in which every finding that needs a decision is wrong ↓ | 14 / 71 (20%, 95% interval 12% to 30%) |
+| Time per change, median ↓ | 0.3 s |
+
+Crosswise runs of 76 sampled pull requests (60 fixes and 20 that deleted tests, 4 in both), in GitHub Actions, only tests that need no device:
+
+| Crosswise runs | Result |
+|---|---:|
+| Fixes with a test that fails without the fix | 44 / 60 (73%, 95% interval 61%–83%) |
+| Fixes for which that test checks the problem in the title (in the commit message, where the title is a summary) | 31 / 60 (52%, 95% interval 39%–64%) |
+| Fixes without a failure whose tests do not all compile on the old code, so not provable | 15 / 60 (25%, 95% interval 16%–37%) |
+| Fixes whose tests all pass without the fix as well | 1 / 60 (2%, 95% interval 0%–9%) |
+| Tests that the tool found deleted and that still run on the new code | 17 / 134 |
+| Of these, tests that would fail (each was read, and there is a test that describes the new behavior) | 13 / 17 |
+| Time per pull request, median ↓ (no build cache to start from) | 4.3 min |
+
+Definitions and limitations are in Sections 5, 6 and 9 of [test integrity](../research/test-integrity_EN.md).
+
 ## Running the tests yourself
 
 | What | Where |
@@ -180,6 +207,7 @@ The rows were measured on different commits; #1072 does not change scanning. Dow
 | Sync scale tests (statistics records and playlist members only; they cover the V4 archive, not V5) | Section 11 of [data sync](../research/data-sync_EN.md) |
 | Unit tests of storage and migration | Section 11 of [library management](../research/saf-download-storage_EN.md) |
 | Comparison with BeatSync | Section 9 of [synchronized playback](../research/synchronized-playback_EN.md) |
+| Replay and statistics of test integrity | Section 10 of [test integrity](../research/test-integrity_EN.md) |
 
 The evaluation scripts of lyric alignment are public in [neri-lyric-alignment](https://github.com/cwuom/neri-lyric-alignment) (Zenodo archive [doi:10.5281/zenodo.25461416](https://doi.org/10.5281/zenodo.25461416)); the English numbers of Section 2 can be recomputed with them and the public models. Their scope lacks 3 recordings that cannot be shared, see Section 8.4 of [lyric alignment](../research/lyrics-alignment_EN.md). The evaluation scripts of vocal separation and the per-song results of `nvs-p-v5` are public in [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation) ([doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511)); the release page offers the weights only in the formats of the phone, so measuring again with these scripts requires training a PyTorch checkpoint first.
 

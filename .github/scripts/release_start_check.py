@@ -40,6 +40,12 @@ def run(command, check=True, timeout=60) -> str:
     return result.stdout
 
 
+def device_abis() -> list[str]:
+    """Return the ABIs of the device, best first. An emulator can drop out for a moment between two checks."""
+    run(["adb", "wait-for-device"])
+    return run(["adb", "shell", "getprop", "ro.product.cpu.abilist"]).strip().split(",")
+
+
 def apk_abis(apk: Path) -> set[str]:
     with zipfile.ZipFile(apk) as archive:
         return {match.group(1) for name in archive.namelist() if (match := re.match(r"lib/([^/]+)/", name))}
@@ -120,7 +126,7 @@ def main(argv=None) -> int:
     parser.add_argument("--seconds", type=int, default=20, help="how long the app has to stay up after a start")
     arguments = parser.parse_args(argv)
     arguments.output.mkdir(parents=True, exist_ok=True)
-    supported = run(["adb", "shell", "getprop", "ro.product.cpu.abilist"]).strip().split(",")
+    supported = device_abis()
     apk = choose_apk(list(arguments.apk_dir.rglob("*.apk")), supported)
     print(f"Starting {apk.name} on a device with {supported}", flush=True)
     with tempfile.TemporaryDirectory() as directory:
