@@ -366,8 +366,10 @@ def relaxed_domains(before, after, old_sources, new_sources, moved):
 
 def new_exemptions(before, after):
     """Return the functions that are free of the length limit now. A new reason, fewer functions or a narrower pattern relax nothing."""
-    return [f"new exemption from the function length limit: {rule['path']} {name}" for rule in after.get("exempt", [])
-            for name in rule.get("functions") or ["*"] if not exempted(rule["path"], name, before.get("exempt", []))]
+    old, new = ([(rule["path"], name) for rule in side.get("exempt", []) for name in rule.get("functions") or ["*"]] for side in (before, after))
+    # 新规则里的 * 能代表好几个字符，换成两个再比，旧规则里的 ? 就盖不住它
+    return [f"new exemption from the function length limit: {path} {name}" for path, name in new if (path, name) not in old
+            and not exempted(path.replace("*", "**"), name.replace("*", "**"), before.get("exempt", []))]
 
 
 def registers(change):
