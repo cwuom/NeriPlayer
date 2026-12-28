@@ -50,7 +50,7 @@ If you run into a problem with a Nightly prerelease, you’re welcome to [report
 
 > CI on the master branch uploads an `arm64-v8a` APK by default.
 
-**iPhone and iPad**: stable releases and Nightlies also carry the iOS preview, a file with `iOS-preview` in its name that ends in `.ipa`. For the latest changes, download `neri-ios-preview` from the most recent successful [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml) build. The preview has not been tested thoroughly, and you sign it with your own Apple ID to install it. [Follow these steps](../README_EN.md#iphone-and-ipad-preview).
+**iPhone and iPad**: stable releases and Nightlies also carry the iOS preview, a file with `iOS-preview` in its name that ends in `.ipa`. For the latest changes, download `neri-ios-preview` from [iOS preview](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_ipa.yml): open the most recent run in which Build IPA ran and look under Artifacts at the bottom. Commits that do not change the iOS app skip Build IPA, so their runs have no file. The preview has not been tested thoroughly, and you sign it with your own Apple ID to install it. [Follow these steps](../README_EN.md#iphone-and-ipad-preview).
 
 ### d. Local build
 

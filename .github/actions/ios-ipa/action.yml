@@ -45,9 +45,9 @@ runs:
         init_dir="${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
         mkdir -p "$init_dir"
         cp "$GITHUB_ACTION_PATH/../../scripts/maven-central-mirror.init.gradle" "$init_dir/"
-        # 单独先编译一次：下载失败可以重试，后面 Xcode 直接用这份结果
+        # 单独先编译一次：要下载的东西都在这一步，失败可以重试。链接留给 Xcode，它不认这里链接好的框架，会再做一遍
         python3 -B "$GITHUB_ACTION_PATH/../../scripts/retry_on_network_failure.py" -- \
-          ./gradlew :core:linkReleaseFrameworkIosArm64 --stacktrace
+          ./gradlew :core:compileKotlinIosArm64 --stacktrace
 
     - name: Archive and package the app
       shell: bash
