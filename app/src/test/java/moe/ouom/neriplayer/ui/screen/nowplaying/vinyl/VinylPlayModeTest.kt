@@ -10,8 +10,9 @@ import org.junit.Test
 class VinylPlayModeTest {
     private class Recorder : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
         val calls = mutableListOf<String>()
-        override fun setRepeatMode(mode: Int) { calls += "repeat $mode" }
-        override fun setShuffle(enabled: Boolean) { calls += "shuffle $enabled" }
+        override fun setModes(repeatMode: Int?, shuffleEnabled: Boolean?) {
+            calls += listOfNotNull(shuffleEnabled?.let { "shuffle $it" }, repeatMode?.let { "repeat $it" }).joinToString(" and ")
+        }
         override fun setHeartbeatEnabled(enabled: Boolean) { calls += "heartbeat $enabled" }
     }
 
@@ -46,13 +47,16 @@ class VinylPlayModeTest {
     }
 
     @Test
-    fun onlyWhatDiffersIsChanged() {
+    fun onlyWhatDiffersIsChangedAndAllOfItAtOnce() {
         fun calls(target: VinylPlayMode, now: NowPlayingModes) = Recorder().also { it.applyVinylPlayMode(target, now) }.calls
 
         assertEquals(listOf("repeat 1"), calls(VinylPlayMode.ONE, modes(Player.REPEAT_MODE_ALL)))
-        assertEquals(listOf("shuffle true", "repeat 2"), calls(VinylPlayMode.SHUFFLE, modes(Player.REPEAT_MODE_ONE)))
+        assertEquals(listOf("shuffle true and repeat 2"), calls(VinylPlayMode.SHUFFLE, modes(Player.REPEAT_MODE_ONE)))
         assertEquals(listOf("shuffle false", "heartbeat true"), calls(VinylPlayMode.HEARTBEAT, modes(Player.REPEAT_MODE_ALL, shuffle = true)))
         assertEquals(listOf("heartbeat false", "repeat 0"), calls(VinylPlayMode.ORDER, modes(Player.REPEAT_MODE_ALL, heartbeat = true)))
+        assertEquals(listOf("shuffle false and repeat 0"), calls(VinylPlayMode.ORDER, modes(Player.REPEAT_MODE_ALL, shuffle = true)))
+        assertEquals(listOf("shuffle false and repeat 2", "heartbeat true"),
+            calls(VinylPlayMode.HEARTBEAT, modes(Player.REPEAT_MODE_ONE, shuffle = true)))
         assertEquals(emptyList<String>(), calls(VinylPlayMode.LIST, modes(Player.REPEAT_MODE_ALL)))
     }
 
@@ -63,7 +67,7 @@ class VinylPlayModeTest {
         repeat(12) {
             val target = nextVinylPlayMode(vinylPlayMode(now), heartbeatAvailable = true)
             val calls = Recorder().also { it.applyVinylPlayMode(target, now) }.calls
-            calls.forEach { call ->
+            calls.flatMap { it.split(" and ") }.forEach { call ->
                 val value = call.substringAfter(' ')
                 now = when (call.substringBefore(' ')) {
                     "repeat" -> now.copy(repeatMode = value.toInt())

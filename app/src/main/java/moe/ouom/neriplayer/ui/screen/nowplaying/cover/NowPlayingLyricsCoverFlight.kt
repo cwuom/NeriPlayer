@@ -41,7 +41,6 @@ import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.animation.CoverFlightFrame
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.animation.turnedCoverScale
-import moe.ouom.neriplayer.ui.animation.uprightTurn
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylPlayer
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -115,6 +114,9 @@ class NowPlayingLyricsCoverFlight internal constructor(
 
     /** 有值时播放页上的封面是唱片中间的标签：圆的，而且已经转过一个角度 */
     internal var vinyl by mutableStateOf<VinylPlayer?>(null)
+
+    /** 唱片正在滑动时，标签还因此多转了多少度 */
+    internal var vinylRoll by mutableStateOf<(() -> Float)?>(null)
     private val parentFrameProvider: () -> CoverFlightFrame? = { parentFrame() }
 
     private val coverCornerProgress: Float
@@ -131,7 +133,10 @@ class NowPlayingLyricsCoverFlight internal constructor(
 
     /** 从标签的角度一路转正，飞到歌词页顶上时正好是正的 */
     internal val turn: Float
-        get() = uprightTurn(vinyl?.spin?.angle ?: 0f) * coverCornerProgress
+        get() {
+            val spin = vinyl?.spin ?: return 0f
+            return spin.flightTurn(vinylRoll?.invoke() ?: 0f) * coverCornerProgress
+        }
 
     internal fun cornerSmoothing(width: Float, height: Float): Float =
         if (vinyl == null && continuousCoverCorners && supportsContinuousCornerOutline(width, height)) {

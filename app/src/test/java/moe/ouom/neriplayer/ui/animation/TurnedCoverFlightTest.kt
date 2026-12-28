@@ -49,7 +49,7 @@ class TurnedCoverFlightTest {
     fun theFlightEndsAsACircleAtTheAngleOfTheRecord() {
         val state = SharedCoverFlightState()
         state.reportSource(Rect(16f, 700f, 64f, 748f), 8f, null)
-        state.reportTarget(Rect(100f, 200f, 300f, 400f), 24f) { 350f }
+        state.reportTarget(Rect(100f, 200f, 300f, 400f), 24f) { uprightTurn(350f) }
         runBlocking { state.progress.snapTo(1f) }
         val end = requireNotNull(state.currentFrame())
         assertEquals(100f, end.cornerPx, 0f)

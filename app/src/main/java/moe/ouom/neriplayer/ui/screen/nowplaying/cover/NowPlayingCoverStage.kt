@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -108,7 +109,8 @@ internal fun NowPlayingCoverStage(
     content: @Composable BoxScope.(NowPlayingCoverPlacement) -> Unit
 ) {
     val vinyl = LocalVinylPlayer.current
-    val deck = rememberCoverDeck(vinyl?.deckStyle)
+    val shown by rememberUpdatedState(song)
+    val deck = rememberCoverDeck(remember(vinyl) { vinyl?.deckStyle?.invoke { shown } })
     if (vinyl == null) return CoverRow(deck, owner, songKey, song, loading, sideRoom, resting, modifier, content)
     vinyl.spin.turnTo(songKey)
     Box(modifier) {

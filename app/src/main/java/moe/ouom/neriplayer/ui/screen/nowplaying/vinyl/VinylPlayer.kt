@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingStyle
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
@@ -25,7 +26,8 @@ private val VinylMotion = CoverMotion(
 )
 
 /** 播放页打开的第一帧就要画对样子，封面才知道该飞去哪里，所以由常驻的地方提前读好 */
-private var shownStyle by mutableStateOf(NowPlayingStyle.COVER)
+internal var shownStyle by mutableStateOf(NowPlayingStyle.COVER)
+    private set
 
 /** 一直跟着设置走，应用的最外层和播放页都放一个 */
 @Composable
@@ -36,9 +38,11 @@ internal fun FollowNowPlayingStyle(settings: SettingsRepository) {
 /** 用着「经典唱片」样式时有值，画封面、转场和按键的地方都从这里问 */
 internal val LocalVinylPlayer = compositionLocalOf<VinylPlayer?> { null }
 
-/** 「经典唱片」样式。[onTap] 是点一下唱片要做的事，为 null 时照原来的样子打开封面大图 */
+/**
+ * 「经典唱片」样式。[deckStyle] 要知道画面上正在放的是哪一首；[onTap] 是点一下唱片要做的事，为 null 时照原来的样子打开封面大图
+ */
 @Stable
-internal class VinylPlayer(val deckStyle: CoverDeckStyle, val onTap: (() -> Unit)?, val spin: VinylSpin, val arm: VinylArm)
+internal class VinylPlayer(val deckStyle: (() -> SongItem?) -> CoverDeckStyle, val onTap: (() -> Unit)?, val spin: VinylSpin, val arm: VinylArm)
 
 /** 设置里选的是别的样式时返回 null。[canSwitch] 为 false 时不能滑动换歌 */
 @Composable
@@ -69,11 +73,16 @@ internal fun rememberVinylPlayer(
     }
 }
 
+/** 在房间里说清楚要哪一首，见 [PlayerScriptPort.pickInRoom]；平时就是上一首和下一首 */
 internal fun vinylDeckStyle(
     source: NowPlayingPlaybackSource,
     canSwitch: Boolean,
-    canStep: (Boolean) -> Boolean = PlayerScriptPort::hasSongTowards
-) = CoverDeckStyle(
-    VinylMotion,
-    CoverSteps(canStep) { forward -> if (forward) source.next() else source.previous() }.takeIf { canSwitch }
-)
+    canStep: (Boolean) -> Boolean = PlayerScriptPort::hasSongTowards,
+    pickInRoom: (SongItem, Int) -> Boolean = PlayerScriptPort::pickInRoom
+): (() -> SongItem?) -> CoverDeckStyle = { shown ->
+    val steps = CoverSteps(canStep) { forward, distance ->
+        val picked = shown()?.let { pickInRoom(it, distance) } == true
+        if (!picked) if (forward) source.next() else source.previous()
+    }
+    CoverDeckStyle(VinylMotion, steps.takeIf { canSwitch })
+}

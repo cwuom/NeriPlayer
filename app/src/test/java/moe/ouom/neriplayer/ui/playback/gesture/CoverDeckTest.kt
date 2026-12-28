@@ -49,6 +49,7 @@ class CoverDeckTest {
 
     private var own by mutableStateOf<CoverDeckStyle?>(null)
     private val steps = mutableListOf<Boolean>()
+    private val distances = mutableListOf<Int>()
 
     private fun show(motion: ModCoverMotion? = null, drag: Boolean = true) = composeRule.setContent {
         CompositionLocalProvider(
@@ -256,8 +257,13 @@ class CoverDeckTest {
     }
 
     private fun ownStyle(drag: Boolean = true) = CoverDeckStyle(
-        CoverMotion(ModCoverMotion(always = true)), if (drag) CoverSteps({ true }) { steps += it } else null
+        CoverMotion(ModCoverMotion(always = true)), if (drag) CoverSteps({ true }, ::stepped) else null
     )
+
+    private fun stepped(forward: Boolean, distance: Int) {
+        steps += forward
+        distances += distance
+    }
 
     @Test
     fun `a style of the app itself can be dragged without any mod`() {
@@ -270,6 +276,31 @@ class CoverDeckTest {
         flick(left = false)
         songKey = "a"
         assertEquals(listOf(true, false), steps)
+        assertAtRest(0)
+    }
+
+    /** 歌还没换过来时又拖了一次：说出来的是停在中间的那一张，不是又一次「下一首」 */
+    @Test
+    fun `it says how far the card that was let go is from the song still playing`() {
+        own = ownStyle()
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        fun flickAndLook(left: Boolean) {
+            flick(left)
+            repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
+        }
+        repeat(2) { flickAndLook(left = true) }
+        assertEquals(listOf(1, 2), distances)
+        songKey = "b"
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        flickAndLook(left = false)
+        assertEquals("back to the one that came in meanwhile", listOf(1, 2, 0), distances)
+        composeRule.mainClock.autoAdvance = true
+        assertAtRest(1)
+        flick(left = false)
+        songKey = "a"
+        assertEquals(-1, distances.last())
         assertAtRest(0)
     }
 

@@ -60,8 +60,12 @@ private const val CAMERA_DISTANCE = 14f
 /** 应用自己的滑动，没有模组改过渡时用它 */
 private val PlainMotion = CoverMotion(ModCoverMotion())
 
-/** 拖动封面时问谁、告诉谁。[canStep] 说那一边还有没有歌，[step] 在松手后换歌 */
-internal class CoverSteps(val canStep: (Boolean) -> Boolean, val step: (Boolean) -> Unit)
+/**
+ * 拖动封面时问谁、告诉谁。[canStep] 说那一边还有没有歌，[step] 在松手后换歌
+ *
+ * [step] 的第二个参数是滑到中间的那张和正在放的隔着几首。歌还没换过来时又拖了一次，就不止一首
+ */
+internal class CoverSteps(val canStep: (Boolean) -> Boolean, val step: (Boolean, Int) -> Unit)
 
 /** 应用自己的样式想让封面怎样动。[steps] 是 null 时换歌仍有过渡，但不能用手拖 */
 internal class CoverDeckStyle(val motion: CoverMotion, val steps: CoverSteps?)
@@ -84,7 +88,7 @@ internal fun rememberCoverDeck(own: CoverDeckStyle? = null): CoverDeck? {
     return deck
 }
 
-private fun ModGestures.coverSteps() = CoverSteps(canStep) { forward ->
+private fun ModGestures.coverSteps() = CoverSteps(canStep) { forward, _ ->
     perform(GestureArea.Cover, GestureKind.Drag, if (forward) "next" else "previous")
 }
 
@@ -207,7 +211,7 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         val regretted = abs(velocity) >= fling && sign(velocity) == sign(pulled)
         if (pulled != 0f && !regretted && (far || thrown) && canStep(forward)) {
             target += if (forward) 1 else -1
-            steps?.step?.invoke(forward)
+            steps?.step?.invoke(forward, target - base)
             awaitSong()
         }
         fly((-velocity / (width * motion.span)).coerceIn(-MAX_SPEED, MAX_SPEED))

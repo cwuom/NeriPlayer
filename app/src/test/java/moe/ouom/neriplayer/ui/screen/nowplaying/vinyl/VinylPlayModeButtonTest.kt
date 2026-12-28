@@ -25,8 +25,7 @@ class VinylPlayModeButtonTest {
 
     private val calls = mutableListOf<String>()
     private val source = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
-        override fun setRepeatMode(mode: Int) { calls += "repeat $mode" }
-        override fun setShuffle(enabled: Boolean) { calls += "shuffle $enabled" }
+        override fun setModes(repeatMode: Int?, shuffleEnabled: Boolean?) { calls += "shuffle $shuffleEnabled, repeat $repeatMode" }
         override fun setHeartbeatEnabled(enabled: Boolean) { calls += "heartbeat $enabled" }
     }
 
@@ -39,9 +38,9 @@ class VinylPlayModeButtonTest {
     }
 
     @Test
-    fun heartbeatComesAfterShuffle() = assertEquals(listOf("shuffle false", "heartbeat true"), press(roomActive = false))
+    fun heartbeatComesAfterShuffle() = assertEquals(listOf("shuffle false, repeat null", "heartbeat true"), press(roomActive = false))
 
     /** 房间会拒绝心动模式，停在那里就再也按不到顺序播放 */
     @Test
-    fun aRoomGoesStraightToPlayingInOrder() = assertEquals(listOf("shuffle false", "repeat 0"), press(roomActive = true))
+    fun aRoomGoesStraightToPlayingInOrder() = assertEquals(listOf("shuffle false, repeat 0"), press(roomActive = true))
 }

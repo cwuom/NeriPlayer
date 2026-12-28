@@ -37,22 +37,19 @@ class VinylStyleTest {
             FollowNowPlayingStyle(settings)
             if (open) seen += rememberVinylPlayer(settings, PlayerManagerNowPlayingPlaybackSource, true, null) != null
         }
-        openAfterSettling()
+        openOnceKnown(NowPlayingStyle.VINYL)
         assertEquals(true, seen.first())
 
         rule.runOnIdle { open = false }
         choose(NowPlayingStyle.COVER)
         seen.clear()
-        openAfterSettling()
+        openOnceKnown(NowPlayingStyle.COVER)
         assertEquals(false, seen.first())
     }
 
-    private fun openAfterSettling() {
-        // 设置在别的线程上读出来
-        repeat(20) {
-            Thread.sleep(10L)
-            rule.waitForIdle()
-        }
+    /** 设置在别的线程上读出来，常驻的那一处收到了才打开。只看它收到没有，播放页自己第一帧画成什么样留给断言 */
+    private fun openOnceKnown(style: NowPlayingStyle) {
+        rule.waitUntil(timeoutMillis = 10_000L) { shownStyle == style }
         rule.runOnIdle { open = true }
         rule.waitForIdle()
     }

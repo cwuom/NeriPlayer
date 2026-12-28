@@ -8,6 +8,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -15,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -97,6 +99,11 @@ class StartupVinylPlayerComposeTest {
     private fun modeName(): String =
         tag("nowPlayingPlayModeButton").fetchSemanticsNode().config[SemanticsProperties.StateDescription]
 
+    /** 滚到外面去的也算，不裁 */
+    private fun keysBottom() = tag("nowPlayingVinylControls").getUnclippedBoundsInRoot().bottom
+
+    private fun pageBottom() = tag("nowPlayingVinylPage").getBoundsInRoot().bottom
+
     @Test
     fun onlyTheEverydayKeysAreOnThePage() {
         render()
@@ -173,9 +180,28 @@ class StartupVinylPlayerComposeTest {
 
     @Test
     @Config(qualifiers = "w320dp-h480dp-xhdpi")
-    fun aVeryShortScreenStillShowsTheRecordAndCanBeScrolled() {
+    fun aSmallScreenMakesTheRecordSmallerSoThatEverythingFits() {
         render()
         assertTrue(tag("nowPlayingVinylDisc").getBoundsInRoot().width >= 100.dp)
-        button(CoreCommonR.string.player_mode).assertExists()
+        assertTrue("${keysBottom()} of ${pageBottom()}", keysBottom() <= pageBottom())
+        button(CoreCommonR.string.player_mode).assertIsDisplayed()
+    }
+
+    /** 分屏时窗口可能比这还矮，唱片不能再小了，按键就要滚一下才看得到 */
+    @Test
+    @Config(qualifiers = "w320dp-h300dp-land-xhdpi")
+    fun inAVeryShortWindowEveryKeyCanBeReachedByScrolling() {
+        render()
+        assertTrue(tag("nowPlayingVinylDisc").getBoundsInRoot().width >= 100.dp)
+        assertTrue("it does not fit without scrolling: ${keysBottom()} of ${pageBottom()}", keysBottom() > pageBottom() + 20.dp)
+
+        tag("nowPlayingVinylPage").performTouchInput { swipeUp(startY = centerY, endY = top) }
+        settle()
+        assertTrue("the end of the page is in sight: ${keysBottom()} of ${pageBottom()}", keysBottom() <= pageBottom() + 1.dp)
+        listOf(CoreCommonR.string.player_previous, CoreCommonR.string.player_next, CoreCommonR.string.playlist_queue)
+            .forEach { button(it).assertIsDisplayed() }
+        tag("nowPlayingPlayModeButton").assertIsDisplayed().performClick()
+        settle()
+        assertEquals(context.getString(CoreCommonR.string.playlist_mode_repeat_all), modeName())
     }
 }

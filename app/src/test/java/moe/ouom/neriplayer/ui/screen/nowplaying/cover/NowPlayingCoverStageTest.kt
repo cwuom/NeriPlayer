@@ -9,6 +9,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.updateTransition
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
@@ -22,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -38,6 +40,7 @@ import coil.request.SuccessResult
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.identity.playbackVisualKeyAliases
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.manifest.GestureArea
@@ -46,6 +49,8 @@ import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
 import moe.ouom.neriplayer.mod.manifest.ModCoverPose
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
+import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
+import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.playback.gesture.GestureFixture
 import moe.ouom.neriplayer.ui.playback.gesture.LocalModGestures
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
@@ -55,6 +60,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.PlayerManagerNowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VINYL_LABEL_FRACTION
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylArm
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylPlayer
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylSpin
@@ -111,9 +117,21 @@ class NowPlayingCoverStageTest {
     private val spin = VinylSpin()
     private val arm = VinylArm()
 
-    private fun vinyl(source: NowPlayingPlaybackSource) = VinylPlayer(vinylDeckStyle(source, true) { true }, { }, spin, arm)
+    private var inRoom = false
+    private val picked = mutableListOf<Pair<String, Int>>()
+    private val shared = SharedCoverFlightState()
+    private lateinit var lyricsFlight: NowPlayingLyricsCoverFlight
 
-    private fun show(motion: ModCoverMotion? = null, vinyl: Boolean = false) {
+    private fun pick(from: SongItem, distance: Int): Boolean {
+        if (inRoom) picked += from.name to distance
+        return inRoom
+    }
+
+    private fun vinyl(source: NowPlayingPlaybackSource) =
+        VinylPlayer(vinylDeckStyle(source, true, { true }, ::pick), { }, spin, arm)
+
+    /** [flights] 为 true 时也接上飞去小播放条和歌词页的两段转场 */
+    private fun show(motion: ModCoverMotion? = null, vinyl: Boolean = false, flights: Boolean = false) {
         val queue = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
             override val currentQueueFlow: StateFlow<List<SongItem>> = queueSongs
             override val playbackControlPlayingFlow: StateFlow<Boolean> = requested
@@ -124,11 +142,13 @@ class NowPlayingCoverStageTest {
         val style = vinyl(queue).takeIf { vinyl }
         composeRule.setContent {
             val owner = rememberNowPlayingCoverOwner()
+            lyricsFlight = rememberNowPlayingLyricsCoverFlight(updateTransition(false, label = "lyrics"))
             MaterialTheme(lightColorScheme(primaryContainer = Color.Yellow, onPrimaryContainer = Color.Yellow)) {
                 CompositionLocalProvider(
                     LocalNowPlayingPlaybackSource provides queue,
                     LocalSongBeside provides { from, distance -> queueSongs.value.let { it.getOrNull(it.indexOf(from) + distance) } },
                     LocalVinylPlayer provides style,
+                    LocalSharedCoverFlight provides shared.takeIf { flights },
                     LocalModGestures provides mod.gestures(GestureArea.Cover to GestureKind.Drag).takeIf { !vinyl },
                     LocalSystemPowerPressure provides SystemPowerPressure(powerSaveMode = false, thermalThrottling = false),
                     LocalModVisuals provides ModVisuals(ModAppearance(coverMotion = motion), NoWatch)
@@ -140,8 +160,10 @@ class NowPlayingCoverStageTest {
                                 NowPlayingCoverPanel(
                                     owner, buildNowPlayingCoverSource(song.coverUrl, key, listOf(key), 0L, 0L, song), song, null, false,
                                     this@SharedTransitionLayout, this@AnimatedVisibility, false, false, null, {},
-                                    Modifier.size(300.dp, 160.dp), preferredSize = 120.dp
+                                    Modifier.size(300.dp, 160.dp), preferredSize = 120.dp,
+                                    coverFlight = lyricsFlight.takeIf { flights }
                                 )
+                                if (flights) NowPlayingLyricsCoverFlightLayer(lyricsFlight) { Box(it) }
                             }
                         }
                     }
@@ -357,6 +379,50 @@ class NowPlayingCoverStageTest {
         val end = row()
         assertEquals(COVERS["blue"], end[end.size / 2])
         assertTrue("only one record is left", end.none { it == COVERS["red"] || it == COVERS["green"] })
+    }
+
+    /** 房间里的队列别人随时会改，只说「下一首」的话，放出来的可能不是滑到中间的那张 */
+    @Test
+    fun inARoomTheRecordThatWasSeenIsTheOneAskedFor() {
+        inRoom = true
+        song = songs[0]
+        show(vinyl = true)
+        composeRule.mainClock.autoAdvance = false
+        flickLeft()
+        runFor(80)
+        flickLeft()
+        runFor(80)
+        assertEquals("the room has not answered yet", listOf("red" to 1, "red" to 2), picked)
+        song = songs[2]
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        flickLeft()
+        assertEquals("blue" to 1, picked.last())
+        assertTrue("never just next", stepped.isEmpty())
+    }
+
+    /** 唱片边滑边滚，滑到一半就关掉播放页或者打开歌词，封面要从看到的那个角度飞走 */
+    @Test
+    fun aCoverLeavesARecordOnItsWayAtTheAngleItHasThere() {
+        show(vinyl = true, flights = true)
+        runBlocking { shared.progress.snapTo(1f) }
+        shared.reportSource(Rect(16f, 700f, 64f, 748f), 8f, null)
+        val rest = requireNotNull(shared.currentFrame())
+        assertEquals(0f, rest.turn, 0.01f)
+        assertEquals(0f, lyricsFlight.turn, 0.01f)
+
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("page").performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(-20f * density, 0f)) }
+        }
+        runFor(100)
+        val frame = requireNotNull(shared.currentFrame())
+        // 滑过一张的距离是唱片直径的 1.17 倍，标签滚 70 度
+        val slid = (frame.bounds.center.x - rest.bounds.center.x) / (rest.bounds.width / VINYL_LABEL_FRACTION) / (1.05f / 0.9f)
+        assertTrue("the record is on its way: $slid", slid < -0.15f)
+        assertEquals(70f * slid, frame.turn, 1f)
+        assertEquals(70f * slid, lyricsFlight.turn, 1f)
     }
 
     /** 从列表里隔着一首点过来，还没滑完就往回拖：松手会换到队列里的上一首，看到的就得是它 */

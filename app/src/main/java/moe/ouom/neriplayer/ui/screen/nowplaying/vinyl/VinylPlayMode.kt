@@ -27,7 +27,8 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingModes
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingShuffleMode
-import moe.ouom.neriplayer.ui.screen.nowplaying.applyShuffleMode
+import moe.ouom.neriplayer.ui.screen.nowplaying.ShuffleModeStep
+import moe.ouom.neriplayer.ui.screen.nowplaying.planShuffleModeSteps
 import moe.ouom.neriplayer.ui.screen.nowplaying.rememberPlaybackRoomActive
 import moe.ouom.neriplayer.ui.screen.nowplaying.resolveNowPlayingShuffleMode
 import moe.ouom.neriplayer.ui.screen.nowplaying.toolbar.icon
@@ -61,10 +62,15 @@ internal fun nextVinylPlayMode(current: VinylPlayMode, heartbeatAvailable: Boole
     return offered[(offered.indexOf(current) + 1) % offered.size]
 }
 
-/** 只改和现在不一样的，一起听的房间里不会多发一次 */
+/** 只改和现在不一样的。心动最先关、最后开，原因见 [planShuffleModeSteps]；随机和循环一起换，房间不会停在两者之间 */
 internal fun NowPlayingPlaybackSource.applyVinylPlayMode(target: VinylPlayMode, modes: NowPlayingModes) {
-    applyShuffleMode(target.shuffle, modes.shuffleEnabled, modes.heartbeatEnabled)
-    if (target.repeatMode != modes.repeatMode) setRepeatMode(target.repeatMode)
+    val steps = planShuffleModeSteps(target.shuffle, modes.shuffleEnabled, modes.heartbeatEnabled)
+    val heartbeat = steps.firstNotNullOfOrNull { it as? ShuffleModeStep.Heartbeat }?.enabled
+    val shuffle = steps.firstNotNullOfOrNull { it as? ShuffleModeStep.Shuffle }?.enabled
+    val repeat = target.repeatMode.takeIf { it != modes.repeatMode }
+    if (heartbeat == false) setHeartbeatEnabled(false)
+    if (repeat != null || shuffle != null) setModes(repeat, shuffle)
+    if (heartbeat == true) setHeartbeatEnabled(true)
 }
 
 /** 图标和朗读都说现在是哪一种。哪一种都算正常，所以不用强调色 */

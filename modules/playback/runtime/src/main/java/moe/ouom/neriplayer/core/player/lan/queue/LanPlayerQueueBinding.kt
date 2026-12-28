@@ -260,6 +260,11 @@ internal object LanPlayerQueueBinding {
         LanQueueEdit("MODE", shuffleEnabled = enabled)
     }
 
+    /** 随机和循环一次提交，null 的不变 */
+    fun modes(repeatMode: Int?, shuffleEnabled: Boolean?, source: PlaybackCommandSource): Boolean = consume(source) {
+        LanQueueEdit("MODE", repeatMode = repeatMode, shuffleEnabled = shuffleEnabled)
+    }
+
     /** 不在房间里时是 null */
     fun hasStep(forward: Boolean): Boolean? = projectedState?.hasStep(forward)
 

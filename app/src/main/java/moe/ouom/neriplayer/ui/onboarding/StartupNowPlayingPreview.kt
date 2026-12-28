@@ -435,8 +435,9 @@ internal class StartupPreviewPlaybackSource(
         heartbeat.value = if (enabled) HeartbeatMode.ON else HeartbeatMode.OFF
     }
 
-    override fun setRepeatMode(mode: Int) {
-        repeat.value = mode
+    override fun setModes(repeatMode: Int?, shuffleEnabled: Boolean?) {
+        if (repeatMode != null) repeat.value = repeatMode
+        if (shuffleEnabled != null) shuffle.value = shuffleEnabled
     }
 
     override fun cycleRepeatMode() {

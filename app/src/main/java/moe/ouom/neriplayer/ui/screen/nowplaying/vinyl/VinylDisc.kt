@@ -9,12 +9,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -113,12 +115,25 @@ private fun VinylDisc(
     val flying = rememberVinylFlying(flight)
     val turning = rememberVinylTurning(row, flight)
     LaunchedEffect(spin, turning, flying) { if (flying) spin.halt() else spin.run(turning) }
+    val roll = rememberVinylRoll(row, flight)
     val tapLabel = if (vinyl.onTap == null) null else stringResource(CoreCommonR.string.lyrics_title)
     NowPlayingCoverFrame(vinylColor(), onTap, onLongPress, Modifier.fillMaxSize(), CircleShape, tapLabel) {
         VinylGrooves()
-        VinylLabel({ spin.angle + row.roll() }, endpoint.sharedCoverTarget(NowPlayingCoverCornerRadius, spin::angle), cover)
+        VinylLabel({ spin.angle + roll() }, endpoint.sharedCoverTarget(NowPlayingCoverCornerRadius) { spin.flightTurn(roll()) }, cover)
         VinylLabelRim()
     }
+}
+
+/** 唱片还在滑的时候就可能去看歌词或者关掉播放页，封面要从现在的角度飞走，所以也告诉 [flight] */
+@Composable
+private fun rememberVinylRoll(row: VinylRow, flight: NowPlayingLyricsCoverFlight?): () -> Float {
+    val current by rememberUpdatedState(row)
+    val roll = remember { { current.roll() } }
+    DisposableEffect(flight, roll) {
+        flight?.vinylRoll = roll
+        onDispose { if (flight?.vinylRoll === roll) flight.vinylRoll = null }
+    }
+    return roll
 }
 
 /** 旁边的一张，只看不点 */

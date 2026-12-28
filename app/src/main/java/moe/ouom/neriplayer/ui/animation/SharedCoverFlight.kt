@@ -165,7 +165,7 @@ class SharedCoverFlightState {
 
     private fun targetFrame(bounds: Rect): CoverFlightFrame {
         val turn = targetTurn ?: return CoverFlightFrame(bounds, targetCornerPx)
-        return CoverFlightFrame(bounds, bounds.minDimension / 2f, continuousCorners = false, turn = uprightTurn(turn()))
+        return CoverFlightFrame(bounds, bounds.minDimension / 2f, continuousCorners = false, turn = turn())
     }
 
     private fun visualTargetFrame(destination: LayoutCoordinates? = null): CoverFlightFrame? {
@@ -423,7 +423,8 @@ fun Modifier.sharedCoverSource(
 /**
  * Marks the Now Playing cover as the flight destination and hides it while a flight runs.
  *
- * [turn] is only given for a round cover that spins: the flight then ends as a circle at that angle.
+ * [turn] is only given for a round cover that spins: the flight then ends as a circle at that angle, and turns back
+ * through all of it on the way, so it should already be the short way round (see [uprightTurn]).
  */
 fun Modifier.sharedCoverTarget(cornerRadius: Dp, turn: (() -> Float)? = null): Modifier = composed {
     val state = LocalSharedCoverFlight.current ?: return@composed this

@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
 
 /** 模组接口用到、界面用不到的几个操作 */
@@ -60,13 +61,35 @@ object PlayerScriptPort {
 
     /** 和 [song] 隔着 [distance] 首的那一首，正数往后。没有，或者现在还不知道是哪一首时是 null */
     fun songBeside(song: SongItem, distance: Int): SongItem? {
+        val index = indexOf(song) ?: return null
+        return indexBeside(index, distance)?.let(PlayerManager.currentQueueFlow.value::getOrNull)
+    }
+
+    /**
+     * 在房间里换到 [songBeside] 说的那一首，那边没有歌就不换。不在房间里，或者队列里找不到 [song] 时返回 false，照平常的上一首、下一首切
+     *
+     * 房间的队列别人随时会改，只说往哪边切的话，房主那边可能换成没有露出来过的歌，到头了还会让所有人暂停。
+     * 所以说清楚要哪一首，它已经不在队列里时房主不会换
+     */
+    fun pickInRoom(song: SongItem, distance: Int): Boolean {
+        val from = indexOf(song)
+        if (!queueIsRemote || from == null) return false
+        val index = indexBeside(from, distance) ?: return true
+        return LanPlaybackBinding.playlist(PlayerManager.currentQueueFlow.value, index, PlaybackCommandSource.LOCAL, fromCurrentQueue = true)
+    }
+
+    /** 同一首歌排了几次时，先认正在放的那一次 */
+    private fun indexOf(song: SongItem): Int? {
         val queue = PlayerManager.currentQueueFlow.value
-        val index = queueIndex.takeIf { queue.getOrNull(it)?.sameIdentityAs(song) == true }
-            ?: queue.indexOfFirst { it.sameIdentityAs(song) }.takeIf { it >= 0 } ?: return null
-        val beside = PlayerQueueNavigationOwner.indexBeside(
-            queue.size, index, distance, PlayerManager.repeatModeFlow.value, PlayerManager.shuffleModeFlow.value
-        )
-        return beside?.let(queue::getOrNull)
+        return queueIndex.takeIf { queue.getOrNull(it)?.sameIdentityAs(song) == true }
+            ?: queue.indexOfFirst { it.sameIdentityAs(song) }.takeIf { it >= 0 }
+    }
+
+    private fun indexBeside(index: Int, distance: Int): Int? {
+        val size = PlayerManager.currentQueueFlow.value.size
+        // 房间的队列绕回开头时不会重新洗牌，知道是哪一首
+        val reshuffles = PlayerManager.shuffleModeFlow.value && !queueIsRemote
+        return PlayerQueueNavigationOwner.indexBeside(size, index, distance, PlayerManager.repeatModeFlow.value, reshuffles)
     }
 
     /** 正在唱的一行，先用 [provideLyricLines] 打开才有内容 */
@@ -131,6 +154,14 @@ object PlayerScriptPort {
 
     /** 直接设为指定的循环方式，已经是这种方式时什么也不做 */
     fun setRepeatMode(mode: Int) = PlayerManager.queueNavigation.setRepeatModeImpl(mode)
+
+    /** 随机和循环一起换，null 的不变。房间里合成一次提交，中间断了线也不会让大家停在谁都没有选过的方式上 */
+    fun setModes(repeatMode: Int?, shuffleEnabled: Boolean?) {
+        if (shuffleEnabled != null) PlayerManager.eventChannels.noteShuffleChoice(shuffleEnabled, PlaybackCommandSource.LOCAL)
+        if (LanPlayerQueueBinding.modes(repeatMode, shuffleEnabled, PlaybackCommandSource.LOCAL)) return
+        if (shuffleEnabled != null) PlayerManager.setShuffle(shuffleEnabled)
+        if (repeatMode != null) setRepeatMode(repeatMode)
+    }
 
     /** 原文、翻译和罗马音，都是逐行的 LRC 文本，没有的是空字符串 */
     suspend fun lyricTexts(song: SongItem): List<String> {
