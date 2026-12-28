@@ -53,7 +53,7 @@ internal suspend fun BiliApi.video(ref: CollectionRef, library: LibraryStore): C
     val detail = video(ref)
     val song = detail.songs.singleOrNull() ?: return detail
     val earlier = song.copy(partId = onlyPart(song.id) ?: return detail)
-    return if (library.isKnown(earlier.key)) detail.copy(songs = listOf(earlier)) else detail
+    return if (library.prefers(earlier.key, over = song.key)) detail.copy(songs = listOf(earlier)) else detail
 }
 
 /** 各平台的搜索、歌单、专辑和歌手页 */

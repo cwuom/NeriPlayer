@@ -942,7 +942,11 @@ class MusicCore internal constructor(
         val state = accounts.value
         withContext(Dispatchers.Default) {
             when {
-                platform == Platform.NETEASE && state.netease != null -> neteaseLibrary.followedArtists(neteaseLogin.value?.session)
+                platform == Platform.NETEASE && state.netease != null -> {
+                    // 退出时先清登录，界面上的账号晚一步才没有
+                    val login = neteaseLogin.value ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease login needed")
+                    neteaseLibrary.followedArtists(login.session)
+                }
                 platform == Platform.YOUTUBE && state.youtube != null -> youtubeCatalog.followed()
                 else -> emptyList()
             }

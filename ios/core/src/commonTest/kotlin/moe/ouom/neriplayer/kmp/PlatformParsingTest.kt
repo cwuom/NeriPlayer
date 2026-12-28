@@ -253,6 +253,13 @@ class PlatformParsingTest {
         AudioQuality.options(Platform.NETEASE).forEach { assertEquals(it, AudioQuality.fromKey(Platform.NETEASE, it.key(Platform.NETEASE))) }
     }
 
+    /** 登录着读自己的名单 */
+    private suspend fun <T> FakeHttp.mine(read: suspend NeteaseLibrary.(session: Any) -> T): T {
+        val transport = NeteaseTransport(this)
+        transport.setCookies(mapOf("MUSIC_U" to "a", "__csrf" to "x"))
+        return NeteaseLibrary(transport).read(checkNotNull(transport.pin()))
+    }
+
     @Test
     fun cloudDriveFallsBackToUploadedTags() = runTest {
         val http = FakeHttp {
@@ -260,7 +267,7 @@ class PlatformParsingTest {
                 {"songId":186016,"songName":"晴天","artist":"周杰伦","album":"叶惠美","simpleSong":{"id":186016,"name":"晴天","ar":[{"id":6452,"name":"周杰伦"}],"al":{"id":18905,"name":"叶惠美","picUrl":"http://p3.music.126.net/a.jpg"},"dt":269000}},
                 {"songId":77,"songName":"自己录的歌","artist":"我","album":"","fileName":"a.mp3","simpleSong":{"id":77,"name":null,"ar":[{"id":0,"name":""}],"al":{"id":0,"name":null},"dt":61000}}]}"""
         }
-        val drive = NeteaseLibrary(NeteaseTransport(http)).cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "0", "云盘"))
+        val drive = http.mine { cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "0", "云盘"), it) }
         assertEquals(listOf("晴天" to "周杰伦", "自己录的歌" to "我"), drive.songs.map { it.title to it.artist })
         assertEquals("netease:77", drive.songs[1].key)
         assertEquals(listOf(269_000L, 61_000L), drive.songs.map { it.durationMs })
@@ -275,7 +282,7 @@ class PlatformParsingTest {
             val rows = if (++page == 1) 1..200 else 201..350
             """{"code":200,"count":350,"data":[${rows.joinToString(",") { """{"songId":$it,"songName":"歌$it","duration":1000}""" }}]}"""
         }
-        val drive = NeteaseLibrary(NeteaseTransport(http)).cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "0", "云盘"))
+        val drive = http.mine { cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "0", "云盘"), it) }
         assertEquals(350 to 2, drive.songs.size to page)
         assertEquals(1_000L, drive.songs.last().durationMs)
     }
@@ -287,13 +294,13 @@ class PlatformParsingTest {
             page++
             """{"code":200,"hasMore":${page < 3},"data":[${(1..100).joinToString(",") { """{"id":${page * 1000 + it},"name":"歌手$it"}""" }}]}"""
         }
-        assertEquals(300 to 3, NeteaseLibrary(NeteaseTransport(http)).followedArtists().size to page)
+        assertEquals(300 to 3, http.mine { followedArtists(it) }.size to page)
     }
 
     @Test
     fun theSamePageAgainEndsTheList() = runTest {
         val http = FakeHttp { """{"code":200,"hasMore":true,"data":[{"id":1,"name":"歌手"}]}""" }
-        assertEquals(1 to 2, NeteaseLibrary(NeteaseTransport(http)).followedArtists().size to http.requests.size)
+        assertEquals(1 to 2, http.mine { followedArtists(it) }.size to http.requests.size)
     }
 
     /** 读第二页之前又传了一首，第一页的最后一首会挪到第二页；不说有没有下一页时按总数算 */
@@ -304,7 +311,7 @@ class PlatformParsingTest {
             val rows = if (++page == 1) 1..200 else 200..250
             """{"code":200,"count":251,"hasMore":null,"data":[${rows.joinToString(",") { """{"songId":$it,"songName":"歌$it","duration":61000,"simpleSong":{"id":$it,"name":null,"dt":0}}""" }}]}"""
         }
-        val drive = NeteaseLibrary(NeteaseTransport(http)).cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "0", "云盘"))
+        val drive = http.mine { cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "0", "云盘"), it) }
         assertEquals((1..250).map { "netease:$it" }, drive.songs.map { it.key })
         assertEquals(setOf(61_000L), drive.songs.map { it.durationMs }.toSet())
     }
@@ -321,7 +328,7 @@ class PlatformParsingTest {
             }
             """{"code":200,"hasMore":${page < 3},"data":[${rows.joinToString(",")}]}"""
         }
-        val drive = NeteaseLibrary(NeteaseTransport(http)).cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "0", "云盘"))
+        val drive = http.mine { cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "0", "云盘"), it) }
         assertEquals(listOf("1", "2", "3", "6"), drive.songs.map { it.id })
     }
 
@@ -345,7 +352,7 @@ class PlatformParsingTest {
     /** 读完第一页时换了账号 */
     @Test
     fun listsAreNeverMixedFromTwoAccounts() = runTest {
-        suspend fun check(answer: String, read: suspend NeteaseLibrary.(session: Any?) -> Unit) {
+        suspend fun check(answer: String, read: suspend NeteaseLibrary.(session: Any) -> Unit) {
             var asked = 0
             lateinit var transport: NeteaseTransport
             transport = NeteaseTransport(object : HttpTransport {
@@ -356,7 +363,7 @@ class PlatformParsingTest {
                 }
             })
             transport.setCookies(mapOf("MUSIC_U" to "a", "__csrf" to "x"))
-            val before = transport.pin()
+            val before = checkNotNull(transport.pin())
             assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { NeteaseLibrary(transport).read(before) }.kind)
             assertEquals(1, asked)
         }
@@ -364,6 +371,7 @@ class PlatformParsingTest {
             cloudDrive(CollectionRef(Platform.NETEASE, CollectionKind.CLOUD_DRIVE, "1", "云盘"), it)
         }
         check("""{"code":200,"data":{"mainCollectInfo":{"mineAllTabDto":{"dataList":[{"dataInfo":{"data":{"id":5,"name":"甲收藏的专辑"}}}]}}}}""") { savedAlbums(1, it) }
+        check("""{"code":200,"hasMore":true,"data":[{"id":6,"name":"甲关注的歌手"}]}""") { followedArtists(it) }
     }
 
     @Test

@@ -42,8 +42,8 @@ internal class NeteasePage<T>(val items: List<T>, private val answered: List<Jso
 
 /** 登录后才有的内容：收藏的专辑、关注的歌手、云盘，以及私人漫游和雷达歌单 */
 internal class NeteaseLibrary(private val transport: NeteaseTransport) {
-    /** [pinned] 之后换过账号时直接失败，下同 */
-    suspend fun savedAlbums(userId: Long, pinned: Any? = null): List<CollectionRef> = all(MAX_LISTED, { it.key }) { savedAlbums(userId, it, 1000, pinned) }
+    /** 要翻好几页的都得说明是哪一次登录，[pinned] 之后换过账号时直接失败，免得把两个人的拼在一起。下同 */
+    suspend fun savedAlbums(userId: Long, pinned: Any): List<CollectionRef> = all(MAX_LISTED, { it.key }) { savedAlbums(userId, it, 1000, pinned) }
 
     /** 从头读到最后一页，翻页时重上的只留一份。平台一直说还有下一页，或者翻来翻去都是同一页时也会停下 */
     private suspend fun <T> all(limit: Int, key: (T) -> String, load: suspend (offset: Int) -> NeteasePage<T>): List<T> {
@@ -77,7 +77,7 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         return NeteasePage(albums, rows, hasMore = rows.isNotEmpty())
     }
 
-    suspend fun followedArtists(pinned: Any? = null): List<CollectionRef> = all(MAX_LISTED, { it.key }) { followedArtists(it, 100, pinned) }
+    suspend fun followedArtists(pinned: Any): List<CollectionRef> = all(MAX_LISTED, { it.key }) { followedArtists(it, 100, pinned) }
 
     suspend fun followedArtists(offset: Int, limit: Int, pinned: Any? = null): NeteasePage<CollectionRef> {
         val root = transport.weapi("/artist/sublist", pinned) {
@@ -117,8 +117,7 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
         answer.requireNeteaseOk("subscribe")
     }
 
-    /** [pinned] 之后换过账号时直接失败，免得把两个人上传的拼在一起 */
-    suspend fun cloudDrive(ref: CollectionRef, pinned: Any? = null): CollectionDetail {
+    suspend fun cloudDrive(ref: CollectionRef, pinned: Any): CollectionDetail {
         val songs = all(MAX_CLOUD_SONGS, Song::key) { cloudSongs(it, pinned) }
         return CollectionDetail(ref.copy(trackCount = songs.size, coverUrl = songs.firstNotNullOfOrNull { it.coverUrl }), songs = songs)
     }

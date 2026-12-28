@@ -15,13 +15,17 @@ import moe.ouom.neriplayer.kmp.app.ImportItem
 import moe.ouom.neriplayer.kmp.app.ImportOrder
 import moe.ouom.neriplayer.kmp.app.ImportPick
 import moe.ouom.neriplayer.kmp.app.PlaylistImports
+import moe.ouom.neriplayer.kmp.app.video
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.library.Database
+import moe.ouom.neriplayer.kmp.library.DownloadRecord
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
+import moe.ouom.neriplayer.kmp.model.CollectionKind
+import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
@@ -82,6 +86,27 @@ class PlaylistImportsTest {
         val item = found.await()
         assertEquals(id to 0, imports.save("外部歌单", listOf(ImportPick(item, item.choices.first()))) {}.let { it.playlistId to it.added })
         assertEquals(listOf(old.key), store.playlistSongs(id).map { it.key })
+        scope.cancel()
+    }
+
+    /** 新编号的先下载好、收藏了，备份再带来旧编号的播放记录，视频页还要认得原来那份。旧编号也在歌单里时用旧的 */
+    @Test
+    fun aKeptVideoIsStillFoundAfterAnOldBackup() = runTest {
+        val new = song("BV1xx411c7mD", platform = Platform.BILIBILI)
+        val old = new.copy(partId = 11)
+        suspend fun shown() = BiliApi(http).video(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, new.id, ""), store).songs.single().key
+        assertEquals(new.key, shown())
+        store.recordPlay(old)
+        assertEquals(old.key, shown())
+        store.saveDownload(DownloadRecord(new, "a.m4a", 1, null, null))
+        assertEquals(new.key, shown())
+        store.saveDownload(DownloadRecord(old, "b.m4a", 1, null, null))
+        assertEquals(old.key, shown())
+        store.setFavorite(new, true)
+        store.removeDownload(new.key)
+        assertEquals(new.key, shown())
+        store.importInto("外部歌单", listOf(old))
+        assertEquals(old.key, shown())
         scope.cancel()
     }
 }
