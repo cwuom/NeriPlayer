@@ -44,14 +44,31 @@ class LanMedia3AudioEngineOutputLossTest {
         assertEquals(listOf("interrupted"), player.reports)
     }
 
+    @Test fun theSameLossIsReportedOnceEvenIfThePlayerRepeatsItAfterAPause() = playingEngine { player ->
+        player.pausesItsOutput()
+        player.explains { onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) }
+        player.explains { onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        player.explains { onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) }
+        advance(2_000)
+        assertEquals(listOf("interrupted"), player.reports)
+
+        player.explains { onPlayWhenReadyChanged(true, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST) }
+        player.explains { onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) }
+        advance(0)
+        assertEquals("the next start lost the focus again", listOf("interrupted", "interrupted"), player.reports)
+    }
+
     @Test fun aPhoneCallIsOnlyAnInterruption() = playingEngine { player ->
         player.pausesItsOutput()
         advance(400)
 
         player.explains { onPlaybackSuppressionReasonChanged(Player.PLAYBACK_SUPPRESSION_REASON_TRANSIENT_AUDIO_FOCUS_LOSS) }
         advance(2_000)
-
         assertEquals(listOf("interrupted"), player.reports)
+
+        player.explains { onPlayWhenReadyChanged(false, Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) }
+        advance(2_000)
+        assertEquals("another player took over during the call", listOf("interrupted"), player.reports)
     }
 
     @Test fun aPauseThePlayerDoesNotExplainIsReportedOnceAsAFault() = playingEngine { player ->

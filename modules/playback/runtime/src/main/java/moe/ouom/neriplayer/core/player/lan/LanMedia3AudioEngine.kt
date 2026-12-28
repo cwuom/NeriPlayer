@@ -102,6 +102,7 @@ internal class LanMedia3AudioEngine(
         committedOutputGeneration = generation
     }
 
+    private var focusLossReported = false
     private var reportedErrorGeneration = Long.MIN_VALUE
     private var sleepMuted = false
     private val stalls = LanAudioStallDiagnostics()
@@ -159,7 +160,10 @@ internal class LanMedia3AudioEngine(
             }
 
             override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-                if (activeSource != null && !playWhenReady && reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
+                if (playWhenReady) focusLossReported = false
+                // 失去焦点后，来电转为永久失去、或本类再次 pause()，Media3 都会再报一遍；再次播放之前都不是新的中断
+                if (activeSource != null && !focusLossReported && !playWhenReady &&
+                    reason == Player.PLAY_WHEN_READY_CHANGE_REASON_AUDIO_FOCUS_LOSS) {
                     NPLogger.i(LOG_TAG, "audio focus lost, room audio interrupted")
                     reportInterruption()
                 }
@@ -228,6 +232,7 @@ internal class LanMedia3AudioEngine(
     private fun reportInterruption() {
         // 已按中断上报，同一次暂停不再算作输出丢失
         committedOutputGeneration = null
+        focusLossReported = true
         onInterrupted()
     }
 

@@ -43,6 +43,7 @@ class LanFocusLossInstrumentedTest {
         focusLossIsReportedAsAnInterruption(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT) { audio ->
             assertTrue(audio.diagnostics(), audio.liveNudgeSupported)
             audio.changeNudge(40)
+            assertTrue("the change was not taken up: ${audio.diagnostics()}", audio.liveNudgeSupported)
         }
 
     private fun focusLossIsReportedAsAnInterruption(gain: Int, before: (LanMedia3AudioEngine) -> Unit = {}) = withSong { file ->
@@ -72,7 +73,12 @@ class LanFocusLossInstrumentedTest {
     }
 
     @Test(timeout = 60_000L)
-    fun aMembersPhoneCallDoesNotStopTheRoom() = withSong { file ->
+    fun aMembersPhoneCallDoesNotStopTheRoom() = focusLossDoesNotStopTheRoom(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+
+    @Test(timeout = 60_000L)
+    fun anotherPlayerOnAMembersPhoneDoesNotStopTheRoom() = focusLossDoesNotStopTheRoom(AudioManager.AUDIOFOCUS_GAIN)
+
+    private fun focusLossDoesNotStopTheRoom(gain: Int) = withSong { file ->
         val http = OkHttpClient()
         val hostPort = LanEngineRoomPort(context, takesAudioFocus = false, file)
         val memberPort = LanEngineRoomPort(context, takesAudioFocus = true)
@@ -91,7 +97,7 @@ class LanFocusLossInstrumentedTest {
                 assertTrue("the room did not start: ${diagnostics()}", hostPort.isPlaying() && memberPort.isPlaying())
                 val revision = checkNotNull(host.state.value.room).playback.revision
 
-                loseAudioFocusWhileTheMainThreadIsBusy(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT, memberPort::audioDiagnostics) {
+                loseAudioFocusWhileTheMainThreadIsBusy(gain, memberPort::audioDiagnostics) {
                     withTimeoutOrNull(3_000) { while (memberPort.reports.isEmpty()) delay(20) }
                     delay(1_500)
                     assertEquals(diagnostics(), listOf("AUDIO_SUSPENDED"), memberPort.reports)
@@ -103,6 +109,11 @@ class LanFocusLossInstrumentedTest {
                     assertTrue(diagnostics(), playback.playing)
                     assertEquals(diagnostics(), revision, playback.revision)
                 }
+
+                member.sync()
+                withTimeoutOrNull(10_000) { while (!hostPort.isPlaying() || !memberPort.isPlaying()) delay(20) }
+                assertTrue("the room did not play together again: ${diagnostics()}", hostPort.isPlaying() && memberPort.isPlaying())
+                assertFalse(diagnostics(), member.state.value.audioSuspended)
             }
         } finally {
             withContext(Dispatchers.Main) { member.leave(); host.leave() }
