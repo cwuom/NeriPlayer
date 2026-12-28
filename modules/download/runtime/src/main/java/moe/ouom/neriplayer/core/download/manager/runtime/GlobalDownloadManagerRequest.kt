@@ -419,7 +419,7 @@ internal class DownloadUserRequests(
         request: TrafficRiskDownloadRequest
     ) {
         if (request.isBatch) {
-            downloadBatchStartup.startBatchDownload(context, request.songs, skipTrafficRiskPrompt = true)
+            downloadBatchStartup.startBatchDownload(context, request.songs, skipTrafficRiskPrompt = true, onStarted = request.onStarted)
             return
         }
         request.songs.firstOrNull()?.let { song ->

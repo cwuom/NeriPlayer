@@ -5,6 +5,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -29,12 +30,14 @@ import moe.ouom.neriplayer.mod.manifest.ModManifest
 import moe.ouom.neriplayer.mod.sandbox.IsolateBoot
 import moe.ouom.neriplayer.mod.sandbox.IsolateOutbox
 import moe.ouom.neriplayer.mod.sandbox.Sandbox
+import moe.ouom.neriplayer.mod.sandbox.SandboxConnector
 import moe.ouom.neriplayer.mod.store.InstalledMod
 import moe.ouom.neriplayer.mod.store.ModStore
 import moe.ouom.neriplayer.mod.trace.ModTraces
 import moe.ouom.neriplayer.mod.trace.TraceFile
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -87,14 +90,14 @@ class ModRuntimeTest {
         override fun update(modId: String, change: (JsonObject) -> JsonObject) = Unit
     }
 
-    private fun TestScope.runtime(): ModRuntime {
+    private fun TestScope.runtime(connector: SandboxConnector = SandboxConnector { sandbox }): ModRuntime {
         val mod = InstalledMod(ModManifest(id = MOD, name = MOD, version = "1", kind = ModKind.Neri), sha256 = "", enabled = true)
         val read = Operation(null) { _, _ ->
             reads += currentCoroutineContext()[ModRehearsal] != null
             JsonNull
         }
         return ModRuntime(
-            backgroundScope, { sandbox },
+            backgroundScope, connector,
             ModBroker({ mod }, ModHttp(OkHttpClient(), LocalConnections { false }), data, listOf(mapOf("history" to read, "slow" to Operation(null) { _, _ -> slow.await() }))),
             events, ModTraces(TraceFile(ModStore(folder.root)) { false }, backgroundScope, { mod }, { null }, { 0L }),
             loadBoot = { if (bootable) IsolateBoot("{}", emptyList()) else throw IOException("no script") },
@@ -110,6 +113,95 @@ class ModRuntimeTest {
     private fun TestScope.request(start: Int, id: Int, operation: String = "history") {
         outboxes[start - 1].message("request", """{"id":$id,"operation":"$operation"}""")
         runCurrent()
+    }
+
+    @Test
+    fun everyCheckStopsBeforeTheNextWithoutRetiringThePlayingMod() = runTest {
+        val checks = mutableListOf<IsolateOutbox>()
+        var connections = 0
+        val shared = object : Sandbox by sandbox {
+            override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
+                if (boot.checksOnly) checks += inbox else sandbox.start(modId, boot, inbox)
+            }
+        }
+        val runtime = runtime {
+            connections++
+            shared
+        }
+        val boot = IsolateBoot("", emptyList())
+        assertEquals(1, runtime.use())
+
+        val good = async(start = CoroutineStart.UNDISPATCHED) { runtime.check(boot) }
+        checks.single().message("checked", null)
+        assertNull(good.await())
+        assertEquals(listOf("check"), stopped)
+
+        val bad = async(start = CoroutineStart.UNDISPATCHED) { runtime.check(boot) }
+        checks.last().fault(ScriptFailure.Script, "invalid")
+        assertEquals("invalid", bad.await())
+        assertEquals(2, stopped.size)
+
+        val cancelled = async(start = CoroutineStart.UNDISPATCHED) { runtime.check(boot) }
+        val next = async(start = CoroutineStart.UNDISPATCHED) { runtime.check(boot) }
+        assertEquals(3, checks.size)
+        cancelled.cancelAndJoin()
+        assertEquals(3, stopped.size)
+        checks[2].fault(ScriptFailure.Script, "late")
+        assertNull(next.await())
+        assertEquals(4, checks.size)
+        assertEquals(List(4) { "check" }, stopped)
+        assertEquals(1, runtime.use())
+        assertEquals(1, connections)
+    }
+
+    @Test
+    fun failedCheckStartStillStopsTheInstanceAndKeepsOnlyTheConnectionWarm() = runTest {
+        var closed = 0
+        val broken = object : Sandbox by sandbox {
+            override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
+                throw IOException("start failed")
+            }
+
+            override fun close() { closed++ }
+        }
+        val runtime = runtime { broken }
+        val failure = runCatching { runtime.check(IsolateBoot("", emptyList())) }.exceptionOrNull()
+        assertEquals("start failed", failure?.message)
+        assertEquals(listOf("check"), stopped)
+        advanceTimeBy(MINUTE - 1)
+        assertEquals(0, closed)
+        advanceTimeBy(1)
+        runCurrent()
+        assertEquals(1, closed)
+    }
+
+    @Test
+    fun aDisconnectedCheckCannotStopAnythingOnTheReplacementSandbox() = runTest {
+        lateinit var disconnect: (Set<String>) -> Unit
+        lateinit var check: IsolateOutbox
+        val oldStops = mutableListOf<String>()
+        val old = object : Sandbox by sandbox {
+            override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) { check = inbox }
+            override fun stop(modId: String) {
+                oldStops += modId
+                throw IOException("disconnected")
+            }
+        }
+        var first = true
+        val runtime = runtime { died ->
+            disconnect = died
+            if (first) old.also { first = false } else sandbox
+        }
+        val checking = async(start = CoroutineStart.UNDISPATCHED) { runtime.check(IsolateBoot("", emptyList())) }
+        disconnect(emptySet())
+        runCurrent()
+        assertEquals(1, runtime.use())
+        check.message("checked", null)
+
+        assertNull(checking.await())
+        assertEquals(listOf("check"), oldStops)
+        assertTrue(stopped.isEmpty())
+        assertEquals(1, runtime.use())
     }
 
     @Test

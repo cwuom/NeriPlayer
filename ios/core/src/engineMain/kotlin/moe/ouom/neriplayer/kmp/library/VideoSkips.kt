@@ -82,7 +82,7 @@ class VideoSkips internal constructor(
     }
 
     private suspend fun ranges(video: Video): List<SkipRange> =
-        VideoSkipRules.ranges(context.database.use { carriedSync().biliVideoSkipRules }, video.id, video.part).map { (start, end) -> SkipRange(start, end) }
+        VideoSkipRules.ranges(context.database.use { carriedSkipRules() }, video.id, video.part).map { (start, end) -> SkipRange(start, end) }
 
     private fun SkipRange.endOf(durationMs: Long): Long = if (durationMs > 0) minOf(endMs, durationMs) else endMs
 }

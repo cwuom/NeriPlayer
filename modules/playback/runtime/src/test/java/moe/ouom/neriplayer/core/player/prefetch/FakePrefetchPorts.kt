@@ -47,6 +47,8 @@ internal class FakePrefetchCachePort : PrefetchCachePort {
     var cacheSize = 0L
     var cacheSizeFailure: RuntimeException? = null
     var writable = true
+    var onWriteCheck: () -> Unit = {}
+    var onCompleteCheck: (String) -> Unit = {}
     var upstream: ConditionalHttpDataSourceFactory? = null
     private val cacheSizeReadCount = AtomicInteger()
     val cacheSizeReads: Int get() = cacheSizeReadCount.get()
@@ -59,9 +61,15 @@ internal class FakePrefetchCachePort : PrefetchCachePort {
         return cacheSize
     }
 
-    override fun canWriteCache(): Boolean = writable
+    override fun canWriteCache(): Boolean {
+        onWriteCheck()
+        return writable
+    }
     override fun upstreamFactory(): ConditionalHttpDataSourceFactory? = upstream
-    override fun hasCompleteCache(cacheKey: String): Boolean = cacheKey in completeKeys
+    override fun hasCompleteCache(cacheKey: String): Boolean {
+        onCompleteCheck(cacheKey)
+        return cacheKey in completeKeys
+    }
 
     override suspend fun prepareForPrefetch(
         cacheKey: String,

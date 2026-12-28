@@ -1,12 +1,15 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying
 
 import android.app.Application
+import android.media.AudioDeviceInfo
+import android.media.AudioManager
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Headset
+import androidx.compose.material.icons.filled.SpeakerGroup
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -19,10 +22,15 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.unit.dp
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaCastState
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaConnectionStatus
 import moe.ouom.neriplayer.data.model.playback.dlna.DlnaDevice
+import moe.ouom.neriplayer.data.model.playback.effects.AudioEffectsOutput
+import moe.ouom.neriplayer.data.model.playback.effects.AudioOutputRoute
 import moe.ouom.neriplayer.ui.effect.LocalSystemPowerPressure
 import moe.ouom.neriplayer.ui.effect.SystemPowerPressure
 import moe.ouom.neriplayer.ui.effect.rememberSystemPowerPressure
@@ -30,6 +38,8 @@ import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.`when`
+import org.mockito.Mockito.mock
 import org.robolectric.annotation.Config
 
 @RunWith(AndroidJUnit4::class)
@@ -37,6 +47,56 @@ import org.robolectric.annotation.Config
 class NowPlayingSharedObserversTest {
     @get:Rule
     val rule = createComposeRule()
+
+    private val context = ApplicationProvider.getApplicationContext<Application>()
+
+    private fun device(type: Int, name: String) = mock(AudioDeviceInfo::class.java).also {
+        `when`(it.type).thenReturn(type)
+        `when`(it.productName).thenReturn(name)
+    }
+
+    @Test
+    fun `USB and LE audio are named before the player has a route`() {
+        val manager = mock(AudioManager::class.java)
+        for (type in listOf(AudioDeviceInfo.TYPE_USB_HEADSET, AudioDeviceInfo.TYPE_USB_DEVICE,
+            AudioDeviceInfo.TYPE_BLE_HEADSET, AudioDeviceInfo.TYPE_HEARING_AID, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP)) {
+            val headphones = device(type, "Headphones")
+            `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(arrayOf(headphones))
+            assertEquals("Headphones" to Icons.Default.Headset, getCurrentAudioDevice(manager, context))
+        }
+    }
+
+    @Test
+    fun `the media route wins over connected devices and ambiguous names are ignored`() {
+        val usb = device(AudioDeviceInfo.TYPE_USB_HEADSET, "DAC")
+        val ble = device(AudioDeviceInfo.TYPE_BLE_HEADSET, "LE buds")
+        val classic = device(AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, "Car")
+        fun output(route: AudioOutputRoute, name: String? = null) =
+            localAudioDevice(context, AudioEffectsOutput(route, name), arrayOf(classic, ble, usb))
+
+        assertEquals("DAC" to Icons.Default.Headset, output(AudioOutputRoute.USB))
+        assertEquals("LE buds" to Icons.Default.Headset, output(AudioOutputRoute.BLUETOOTH, "LE buds"))
+        assertEquals("Receiver" to Icons.Default.SpeakerGroup, output(AudioOutputRoute.HDMI, "Receiver"))
+        assertEquals(context.getString(CoreCommonR.string.nowplaying_phone_speaker) to Icons.Default.SpeakerGroup,
+            output(AudioOutputRoute.SPEAKER))
+        assertEquals(context.getString(CoreCommonR.string.nowplaying_bluetooth_device), output(AudioOutputRoute.BLUETOOTH).first)
+        assertEquals(context.getString(CoreCommonR.string.nowplaying_wired_headset), output(AudioOutputRoute.WIRED).first)
+        assertEquals(context.getString(CoreCommonR.string.device_external_audio), output(AudioOutputRoute.OTHER).first)
+        assertEquals(context.getString(R.string.audio_effects_route_hdmi), output(AudioOutputRoute.HDMI).first)
+    }
+
+    @Test
+    fun `restricted names retain the routed category and headset icon`() {
+        val manager = mock(AudioManager::class.java)
+        `when`(manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenThrow(SecurityException())
+        assertEquals(context.getString(CoreCommonR.string.nowplaying_phone_speaker), getCurrentAudioDevice(manager, context).first)
+        val headset = device(AudioDeviceInfo.TYPE_BLE_HEADSET, "")
+        `when`(headset.productName).thenThrow(SecurityException())
+        val bluetooth = localAudioDevice(context, AudioEffectsOutput(AudioOutputRoute.BLUETOOTH), arrayOf(headset))
+        assertEquals(context.getString(CoreCommonR.string.nowplaying_bluetooth_device) to Icons.Default.Headset, bluetooth)
+        val usb = localAudioDevice(context, AudioEffectsOutput(AudioOutputRoute.USB, " "), emptyArray())
+        assertEquals(context.getString(CoreCommonR.string.device_usb_audio) to Icons.Default.Headset, usb)
+    }
 
     @Test
     fun `casting progress does not invalidate the host and renderer changes are visible`() {

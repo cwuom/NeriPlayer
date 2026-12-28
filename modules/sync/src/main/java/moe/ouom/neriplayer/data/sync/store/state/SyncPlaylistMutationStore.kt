@@ -16,7 +16,8 @@ internal class SyncPlaylistMutationStore(encryptedPrefs: SharedPreferences,
         removedSongDeletions: List<Pair<Long, Collection<SongIdentity>>>,
         deletedPlaylistIds: List<Long>,
         clearedPlaylistDeletionIds: List<Long>,
-        restoredPlaylistIds: Set<Long>
+        restoredPlaylistIds: Set<Long>,
+        deletedPlaylistTimestamps: Map<Long, Long>
     ): Long {
         synchronized(syncMutationLock) {
             var playlistDeletions = songs.getPlaylistSongDeletions()
@@ -42,10 +43,14 @@ internal class SyncPlaylistMutationStore(encryptedPrefs: SharedPreferences,
             val deletedTimestamps = playlists.readDeletedPlaylistTimestampsLocked().toMutableMap()
             deletedPlaylistIds.forEach { playlistId ->
                 deletedIds += playlistId
-                deletedTimestamps.putIfAbsent(
-                    playlistId,
-                    System.currentTimeMillis().coerceAtLeast(1L)
-                )
+                val known = deletedTimestamps[playlistId]
+                val deletedAt = deletionTime(playlistId, deletedPlaylistTimestamps)
+                // 恢复到一半时旧记录还在，再次删除要用新的时间；没带时间的旧事务重放时沿用第一次的
+                deletedTimestamps[playlistId] = when {
+                    known == null -> deletedAt
+                    playlistId in deletedPlaylistTimestamps -> maxOf(known, deletedAt)
+                    else -> known
+                }
             }
             restoredPlaylistIds.forEach { playlistId ->
                 deletedIds -= playlistId
@@ -61,6 +66,9 @@ internal class SyncPlaylistMutationStore(encryptedPrefs: SharedPreferences,
             return nextVersion
         }
     }
+
+    private fun deletionTime(playlistId: Long, timestamps: Map<Long, Long>): Long =
+        timestamps[playlistId] ?: System.currentTimeMillis().coerceAtLeast(1L)
 
     private fun normalizePlaylistSongDeletions(
         deletions: List<SyncPlaylistSongDeletion>

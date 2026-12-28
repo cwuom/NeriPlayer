@@ -550,7 +550,8 @@ internal class DownloadBatchHostScheduling(
         songs: List<SongItem>,
         isBatch: Boolean,
         skipTrafficRiskPrompt: Boolean,
-        networkType: TrafficNetworkType? = context.currentDownloadNetworkTypeOrNull()
+        networkType: TrafficNetworkType? = context.currentDownloadNetworkTypeOrNull(),
+        onStarted: () -> Unit = {}
     ): Boolean {
         if (skipTrafficRiskPrompt) {
             return false
@@ -573,7 +574,8 @@ internal class DownloadBatchHostScheduling(
         networkPolicy.emitTrafficRiskRequest(
             songs = distinctSongs,
             networkType = networkType,
-            isBatch = isBatch
+            isBatch = isBatch,
+            onStarted = onStarted
         )
         return true
     }

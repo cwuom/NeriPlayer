@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.download
  */
 
 
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
@@ -122,7 +123,7 @@ internal fun DownloadedSongsList(
                     end = 16.dp,
                     top = 16.dp,
                     bottom = 16.dp + miniPlayerHeight
-                ),
+                ).aboveSelectionTray(listState),
             ) {
                 items(filteredSongs, key = { it.deletionIdentity() }) { song ->
                     DownloadedSongItem(

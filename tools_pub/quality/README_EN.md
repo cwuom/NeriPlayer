@@ -5,7 +5,7 @@
 These tools check method complexity, source ownership, and dependency boundaries.
 
 - Requires JDK 17, an Android build environment, and Python 3
-- The Python scripts use only the standard library
+- The Python scripts use only the standard library; the quick check and `guard_tool.py` need Python 3.11 or newer, and the network the first time
 - Gates that run `:playback:runtime` JVM tests also need a Gradle-discoverable JDK 21
 - Production compilation still targets 17
 
@@ -19,8 +19,9 @@ These tools check method complexity, source ownership, and dependency boundaries
 | `verifyTestReflectionBudget` | Keeps each module's test lookups of non-public members by name from growing |
 | `verifyMaintainabilityScore` | Keeps each of the six dimensions of the maintainability score (0-100) from dropping below its ratcheted floor; see [Maintainability score](../../docs/architecture/maintainability_EN.md) |
 | `mutationTest` | Changes production code one spot at a time and lists the changes no unit test noticed; runs weekly, see [Mutation testing](#mutation-testing) |
-| `change_guard.py` | Points out edits that turn checks green without making the code better; see [No shortcuts](#no-shortcuts) |
-| `behavior_evidence.py` | Runs both versions of code and tests against each other, to show that a fix is covered and a refactor changed nothing |
+| [NeriGuard](https://github.com/cwuom/NeriGuard) `check` | Points out edits that turn checks green without making the code better; see [No shortcuts](#no-shortcuts) |
+| NeriGuard `verify` | Runs both versions of code and tests against each other, to show that a fix is covered and a refactor changed nothing |
+| `project_guard.py` | Points out edits that relax the limits only this project has: CRAP scope, dependency rules, god objects, functions exempt from the length limit, mutation scope |
 | `quick_check.py` | Every check that answers within seconds or minutes; the same command before a push and in CI |
 
 ## Commands
@@ -157,7 +158,7 @@ Each `methods.json` entry has the signature, location, complexity, coverage, sco
 ## Quick check
 
 ```bash
-# Seconds: structure checks and change_guard, no Android SDK needed
+# Seconds: structure checks, NeriGuard check and project_guard, no Android SDK needed
 python3 -B tools_pub/quality/quick_check.py --title "fix: the planned pull request title"
 # Minutes: also compile and run the affected tests
 python3 -B tools_pub/quality/quick_check.py --tests
@@ -170,46 +171,56 @@ python3 -B tools_pub/quality/quick_check.py --tests
 
 ## No shortcuts
 
-`change_guard.py` compares the commits before and after a change. It only reads files and never runs code of the pull request.
+Two jobs look after this. Both rely on [NeriGuard](https://github.com/cwuom/NeriGuard), with the settings of this project in [neriguard.toml](../../neriguard.toml):
+
+| Job | Runs | What it does |
+| --- | --- | --- |
+| Change guard | `neriguard check` and `project_guard.py` | Compares the commits before and after a change. It only reads files and never runs code of the pull request |
+| Old and new behavior | `neriguard verify` | Runs both versions of code and tests against each other |
+
+You can run them before a push. The second command compiles and swaps files of the working tree meanwhile, so it needs a tree without uncommitted changes:
+
+```bash
+python3 -B tools_pub/quality/quick_check.py --title "fix: the planned pull request title"
+python3 -B tools_pub/quality/guard_tool.py verify --title "fix: the planned pull request title"
+```
+
+`guard_tool.py` reads the pinned commit of NeriGuard from [change_guard.yml](../../.github/workflows/change_guard.yml), downloads it into `build/neriguard/` the first time, and passes its arguments on. To update NeriGuard, change only that line.
+
+### Change guard
 
 | Stopped | Examples |
 | --- | --- |
-| Relaxed limits | Raising a budget or length limit, leaving the CRAP scope (also with only some methods still listed, or without one of several coroutines of the same name), deleting a dependency rule, letting it cover fewer classes, allowing a whole class instead of some of its members or moving it into a subfolder that is never read, allowing a whole library, lowering the score floor |
-| Checks that can no longer fail | `continue-on-error`, `\|\| true`, `-x` tasks, lint baselines, a check dropped from a workflow or for one module, a check moved to a workflow that pull requests do not start, narrower `paths`/`branches`/`types` that leave some pull requests unchecked, fewer classes in mutation testing, a changed threshold or command of a gate |
-| Weakened tests | Deleting, `@Ignore`, `assume` (also in `@Before`), losing more than half of the assertions, only checking "not null" or a range, checking only `if` a condition holds, no longer expecting an exception, no longer waiting for the result, catching the failed assertion, assertions in a function that nothing calls, a test class that no longer extends `TestCase`, new tests without an assertion; also inside a helper of the same file and in the Python tests of the gate scripts |
-| Hidden problems | Suppressed lint findings that crash, also widened from a method to its class, an empty `catch`, production code that asks whether it runs in a test |
-| A gate edited to fit the code | One pull request changes gate scripts and product code |
+| Relaxed limits | Raising a budget or length limit, lowering the score floor, reweighing the score; leaving the CRAP scope (also with only some methods still listed, or without one of several coroutines of the same name), deleting a dependency rule, letting it cover fewer classes, allowing a whole library, a larger god object, fewer classes in mutation testing |
+| Checks that can no longer fail | `continue-on-error`, `\|\| true`, `-x` tasks, lint baselines, a check dropped from a workflow or for one module, narrower `paths`/`branches`/`types` that leave some pull requests unchecked, retries for tests, a changed threshold or command of a gate |
+| Weakened tests | Deleting, `@Ignore`, `assume`, losing more than half of the assertions, only checking "not null" or a range, checking only `if` a condition holds, no longer expecting an exception, no longer waiting for the result, catching the failed assertion, assertions in a function that nothing calls, new tests without an assertion; also inside a helper of the same file, and in Python, JavaScript and Swift tests |
+| Hidden problems | Suppressed lint findings that crash, an empty `catch`, production code that asks whether it runs in a test |
+| A gate edited to fit the code | One pull request changes product code and also a gate script, `neriguard.toml` or `change_guard.yml` |
 | Fixes without a test | The title says `fix` and no test changed |
 
-- [change_guard.yml](../../.github/workflows/change_guard.yml) judges pull requests with the scripts of the default branch, so editing the scripts in a pull request does not change its own result
+- The workflow, the settings and `project_guard.py` come from the default branch, so editing them in a pull request does not change its own result
 - Red means that the maintainer should look; it does not block the merge. "Worth a look" is only a list
-- Tests removed together with their feature, renamed or moved tests, assertions moved into a helper, and assertions on both sides of an `if` are not reported
-- Every shortcut has a case in `test_change_guard.py`. When you find a new way around, add a failing case there first
+- When it is wrong, or when you find a new way around: general rules are changed in the repository of NeriGuard, followed by a new commit hash here. For `neriguard.toml`, add a failing case to `test_guard_tool.py` first; for the limits that `project_guard.py` looks after, to `test_project_guard.py`
+- A new check in a workflow needs a name that is recognized, or nobody hears about it when it is removed later. Names like `verify…`, `test…UnitTest`, `connected…AndroidTest` and `mutationTest` of `gradlew` or `*_check.py` are known; add others to `[checks]` in `neriguard.toml`
 
-What it cannot see:
+What it cannot see is listed [by NeriGuard](https://github.com/cwuom/NeriGuard/blob/v1.0.0/docs/limits.md). This project adds these:
 
-- An assertion of the same form with an unrelated expected value (listed under "Worth a look")
-- Assertions in a helper of another file that became weaker there
-- Another condition around `if (a != b) fail(…)`
 - Complex logic moved to a new file outside the CRAP scope
-- A check that is still there but runs less often because of another new `if` (only conditions that exclude pull requests by `event_name` are recognized)
-- Relaxing and using it in two pull requests; the one that relaxes still turns red
-- A fix whose title does not say `fix`
+- Sources that move to another package or module without a change of the build script, so that mutation testing no longer covers them
+- A renamed file whose single methods are taken out of the CRAP scope in the same change
 
-`behavior_evidence.py` runs on every pull request that changes both code and unit tests; the title decides what turns red:
+### Old and new behavior
 
-```bash
-python3 -B tools_pub/quality/behavior_evidence.py --title "fix: the planned pull request title"
-```
+It runs on every pull request that changes both code and JVM unit tests; the title decides what turns red. Emulator, iOS and Python tests do not run here: a pull request that changes only those is not compared, and next to unit tests they are listed as not run, and a `fix` whose unit tests all pass on the old code is only not provable then
 
-- **New tests on the old code**: at least one has to fail, otherwise nothing guards the fix; when all pass, a `fix` turns red
-- **Old tests on the new code**: every failure is behavior that changed; red for a `refactor`, and with any title when a deleted test would fail now
-- Tests that need a new class or method do not compile on the old code; they are listed as not provable and do not turn red. Old tests that no longer fit the new code are listed the same way
-- A class or method that is missing while the app runs counts as a failure; when the test itself looks it up by name, it counts as not comparable
-- When the tests of a `fix` pass on the old code and library versions or the build changed too, it tries once more with the old versions; it cannot put a moved submodule back and says so
-- When only a test helper, test fixture or test resource changed, the tests that use it run; at most 60 classes are added this way, and the result says how many were left out
+- **New tests on the old code**: at least one has to fail, otherwise nothing guards the fix; when all pass, a `fix` turns red. A failed test runs once more on the new code, and one that fails on both sides is no proof
+- **Old tests on the new code**: every failure is behavior that changed; red for a `refactor`. A deleted test that would fail now is red with any title. A failed test runs once more on the old code, and one that fails on both sides does not count
+- **Not provable, stays green**: tests that do not compile on the old code, were skipped, gave no result, or failed with a helper of the other version
+- A build that could not start, or a run of more than 30 minutes, turns the job red: nothing was compared, and that is not the same as no problem
+- When a `fix` also changes library versions or the build, it goes back to the old ones first. Only when the new tests do not run with those, it tries the new ones, and a failure is no proof then. It cannot put a moved submodule back and says so
+- When only a test helper, test fixture or test resource changed, the tests that use it run, at most 60 classes
 - The title counts as it is when the job runs; run the job again after you change it to `fix` or `refactor`
-- It swaps files of the working tree and puts them back, so it needs a tree without uncommitted changes; after a forced kill, run `git restore .` and delete the old files that are left over
+- On your machine it puts the files back when it is done. A file that you edit meanwhile is saved separately and the result is withdrawn; only the files of this comparison are watched, so better do not edit code while it runs. After a forced kill, look at `git diff` first and keep your own edits, then use `git restore` and delete the old files that are left over
 
 ## Mutation testing
 
@@ -255,6 +266,7 @@ Entry point: `verifyDomainDependencies`.
 - Uses `javap` to verify full JVM signatures of host bridge members
 - Platform protocols must not read account repositories, Room, or player state
 - Playback/download rules, sync calculations, lyric parsing, and local storage calculations each keep their own allowlists
+- Helper classes that the compiler adds by itself are in `COMPILER_HELPERS` of `domain_dependencies.py` and shared by all domains. Extend it only when a Kotlin upgrade brings a new one, never for something the source can refer to
 
 ### Domain configuration and scope
 

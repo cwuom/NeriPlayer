@@ -35,7 +35,7 @@
 ## 2. 检查（由快到慢）
 
 ```bash
-# 秒级：全部结构检查，加上有没有放宽门禁、删弱测试（只看已提交的改动）
+# 秒级：全部结构检查，加上有没有放宽门禁、删弱测试（只看已提交的改动；需要 Python 3.11，第一次要联网）
 python3 -B tools_pub/quality/quick_check.py --title "fix: 打算用的 PR 标题"
 
 # 分钟级：再编译并运行改动碰到的模块和测试
@@ -49,9 +49,9 @@ python3 -B tools_pub/quality/quick_check.py --tests
 
 门禁变红时：
 
-- 改代码或补测试，不要改门禁。放宽上限、移出检查范围、加抑制或 lint 基线、删除或跳过测试、把断言改松，Change guard 都会拦下来
+- 改代码或补测试，不要改门禁。放宽上限、移出检查范围、加抑制或 lint 基线、删除或跳过测试、把断言改松，Change guard 作业（[NeriGuard](https://github.com/cwuom/NeriGuard) 加上本项目自己的规则）都会拦下来
 - 确实需要放宽，或者认为门禁判断错了：停下来，保持红灯，在 PR 描述里写明原因，由维护者决定。不要换一种写法绕过去
-- 修复要带一个在旧代码上会失败的测试，重构不能改已有测试的预期结果。Old and new behavior 作业会把新旧代码和测试交叉跑一遍
+- 修复要带一个在旧代码上会失败的测试，重构不能改已有测试的预期结果。Old and new behavior 作业会把新旧代码和测试交叉跑一遍，推送前可以自己跑：`python3 -B tools_pub/quality/guard_tool.py verify --title "fix: …"`
 
 Native、DSP、Worker 的命令见贡献指南"提交前检查"。
 

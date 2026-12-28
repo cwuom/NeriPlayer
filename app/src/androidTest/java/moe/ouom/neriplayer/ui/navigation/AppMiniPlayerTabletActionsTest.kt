@@ -43,6 +43,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.testutil.closeKeyboardAndSettle
 import moe.ouom.neriplayer.testutil.UiFailureDiagnostics
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
 import moe.ouom.neriplayer.testing.TestComposeActivity
@@ -120,7 +121,7 @@ class AppMiniPlayerTabletActionsTest {
             nicknameField.assertIsEnabled().performClick()
             nicknameField.performTextReplacement("测试听友 mini-player")
             nicknameField.assertTextContains("测试听友 mini-player")
-            Espresso.closeSoftKeyboard()
+            composeRule.closeKeyboardAndSettle(nicknameField)
             dismissPanelWithBack()
             openPanel(Panel.Volume)
             assertPanelContent(Panel.Volume)

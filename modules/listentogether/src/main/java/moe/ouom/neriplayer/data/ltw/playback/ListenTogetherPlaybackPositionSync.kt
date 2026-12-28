@@ -11,7 +11,7 @@ internal class ListenTogetherPlaybackPositionSync(
     private val playback: ListenTogetherPlaybackHost,
     songMapper: ListenTogetherSongMapper,
     private val config: ListenTogetherPlayerStateApplierConfig,
-    private val serverClockOffset: () -> Long
+    private val serverNowMs: () -> Long
 ) : ListenTogetherSongMapper by songMapper {
     fun plan(state: ListenTogetherRoomState, causeType: String?, expectedPositionMs: Long?, queue: ListenTogetherQueueSyncSnapshot, contextChanged: Boolean, switchGraceActive: Boolean): ListenTogetherPlayerSyncPlan {
         val expected = expectedPosition(state, queue.targetSong, expectedPositionMs)
@@ -40,7 +40,7 @@ internal class ListenTogetherPlaybackPositionSync(
     }
 
     private fun expectedPosition(state: ListenTogetherRoomState, song: SongItem, overridePosition: Long?): Long {
-        val raw = overridePosition ?: state.playback.expectedPositionMs(serverClockOffsetMs = serverClockOffset(), durationMs = song.durationMs)
+        val raw = overridePosition ?: state.playback.expectedPositionMs(nowMs = serverNowMs(), durationMs = song.durationMs)
         val repeatAware = wrapListenTogetherSingleTrackRepeatPosition(raw, state.playback.repeatMode, song.durationMs)
         return clampListenTogetherPositionMs(repeatAware, song.durationMs)
     }

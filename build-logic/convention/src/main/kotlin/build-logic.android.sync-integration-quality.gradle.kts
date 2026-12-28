@@ -5,7 +5,7 @@ import org.gradle.testing.jacoco.plugins.JacocoTaskExtension
 import org.gradle.testing.jacoco.tasks.JacocoReport
 
 plugins {
-    id("jacoco")
+    id("build-logic.coverage")
 }
 
 val repositoryTests = providers.provider { tasks.named<Test>("testDebugUnitTest").get() }

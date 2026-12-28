@@ -35,7 +35,7 @@ A single entry page for maintainers and AI agents: where a change goes, which ch
 ## 2. Checks, fastest first
 
 ```bash
-# seconds: every structure check, plus relaxed gates and weakened tests (committed changes only)
+# seconds: every structure check, plus relaxed gates and weakened tests (committed changes only; needs Python 3.11, and the network the first time)
 python3 -B tools_pub/quality/quick_check.py --title "fix: the planned pull request title"
 
 # minutes: also compile and run the modules and tests this change touches
@@ -49,9 +49,9 @@ Run the first two before you push. The Quick check job in CI runs the same tests
 
 When a gate is red:
 
-- Change the code or add a test, not the gate. Change guard stops raised limits, removed scopes, new suppressions or lint baselines, deleted or skipped tests, and assertions that check less
+- Change the code or add a test, not the gate. The Change guard job ([NeriGuard](https://github.com/cwuom/NeriGuard) plus the rules of this project) stops raised limits, removed scopes, new suppressions or lint baselines, deleted or skipped tests, and assertions that check less
 - When a limit really has to give, or the gate is wrong: stop, leave it red, and explain why in the pull request description. The maintainer decides. Do not look for another way around it
-- A fix needs a test that fails on the old code, and a refactor must not change the expected results of existing tests. The Old and new behavior job runs both versions of code and tests against each other
+- A fix needs a test that fails on the old code, and a refactor must not change the expected results of existing tests. The Old and new behavior job runs both versions of code and tests against each other; to do so before a push, run `python3 -B tools_pub/quality/guard_tool.py verify --title "fix: …"`
 
 Native, DSP and Worker commands are listed under "Pre-submit checks" in the contribution guide.
 

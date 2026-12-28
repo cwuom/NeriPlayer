@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.ui.component.playlist
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.MoreVert
@@ -28,12 +27,11 @@ import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.screen.mod.place.LocalModMenu
 
+/** 多选时顶栏右侧的操作。加入歌单、下载、移除在底部的托盘上 */
 @Composable
 internal fun PlaylistSelectionActions(
     allSelected: Boolean,
     onToggleSelectAll: () -> Unit,
-    canExport: Boolean,
-    onExport: () -> Unit,
     canSync: Boolean = false,
     onSync: (() -> Unit)? = null,
     canInsert: Boolean = false,
@@ -59,12 +57,6 @@ internal fun PlaylistSelectionActions(
                         CoreCommonR.string.action_select_all
                     }
                 )
-            )
-        }
-        HapticIconButton(onClick = onExport, enabled = canExport) {
-            Icon(
-                Icons.AutoMirrored.Outlined.PlaylistAdd,
-                contentDescription = stringResource(CoreCommonR.string.cd_export_playlist)
             )
         }
         if (hasOwnMenu || forMods != null) {

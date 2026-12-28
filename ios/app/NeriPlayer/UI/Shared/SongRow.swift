@@ -21,8 +21,31 @@ struct SongRow: View {
 
     @Environment(AppModel.self) private var app
 
+    /// 最外面固定只有一个视图。这里直接写 `if` 的话，列表不知道每首歌占几个，取第几行都要从头数一遍，
+    /// 几千首的歌单滑到后面每一帧都要数上千行
     var body: some View {
-        if isSelecting { summary(app.player.isCurrent(song)).padding(.trailing, 12) } else { interactive }
+        let isCurrent = app.player.isCurrent(song)
+        // 整行按钮和“更多”并排放，嵌套在一起时点“更多”可能变成播放
+        HStack(spacing: 4) {
+            if isSelecting { summary(isCurrent).padding(.trailing, 12) } else { buttons(isCurrent) }
+        }
+        .buttonStyle(.plain)
+        .heldMenu(covers: [song.coverUrl].compactMap { $0 }, title: Text(verbatim: song.title), detail: Text(verbatim: song.artistLine)) {
+            if !isSelecting { SongMenu(song: song) }
+        }
+        .swipeActions(edge: .leading) {
+            if !isSelecting {
+                Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext([song]) }
+                    .tint(.indigo)
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+            if !isSelecting {
+                let liked = app.isFavorite(song)
+                Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { app.toggleFavorite(song) }
+                    .tint(.pink)
+            }
+        }
     }
 
     private func summary(_ isCurrent: Bool) -> some View {
@@ -38,32 +61,11 @@ struct SongRow: View {
         .contentShape(.rect)
     }
 
-    private var interactive: some View {
-        let isCurrent = app.player.isCurrent(song)
-        // 整行按钮和“更多”并排放，嵌套在一起时点“更多”可能变成播放
-        return HStack(spacing: 4) {
-            Button { if let reason = song.blockedReason { app.refuse(reason) } else { play() } } label: { summary(isCurrent).opacity(song.blockedReason == nil ? 1 : 0.45) }
+    @ViewBuilder
+    private func buttons(_ isCurrent: Bool) -> some View {
+        Button { if let reason = song.blockedReason { app.refuse(reason) } else { play() } } label: { summary(isCurrent).opacity(song.blockedReason == nil ? 1 : 0.45) }
             .accessibilityAddTraits(isCurrent ? .isSelected : [])
-            Menu { SongMenu(song: song) } label: {
-                Image(systemName: "ellipsis")
-                    .font(.body)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 36, height: 44)
-                    .contentShape(.rect)
-            }
-            .accessibilityLabel("更多操作")
-        }
-        .buttonStyle(.plain)
-        .heldMenu(covers: [song.coverUrl].compactMap { $0 }, title: Text(verbatim: song.title), detail: Text(verbatim: song.artistLine)) { SongMenu(song: song) }
-        .swipeActions(edge: .leading) {
-            Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext([song]) }
-                .tint(.indigo)
-        }
-        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-            let liked = app.isFavorite(song)
-            Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { app.toggleFavorite(song) }
-                .tint(.pink)
-        }
+        MoreButton(song: song)
     }
 
     private func titles(_ isCurrent: Bool) -> some View {
@@ -123,6 +125,50 @@ struct SongRow: View {
                     }
                 }
         }
+    }
+}
+
+extension View {
+    /// 用在歌曲列表上：滑动时新露出来的行先不建“更多”菜单，停下来再补上。菜单占了一行将近一半的开销
+    func buildsRowMenusAtRest() -> some View { modifier(RowMenusAtRest()) }
+}
+
+private struct RowMenusAtRest: ViewModifier {
+    @State private var rest = ScrollRest()
+
+    func body(content: Content) -> some View {
+        content
+            .environment(rest)
+            .onScrollPhaseChange { _, phase in rest.isResting = phase == .idle }
+    }
+}
+
+@Observable
+private final class ScrollRest {
+    var isResting = true
+}
+
+/// 一行右边的“更多”
+private struct MoreButton: View {
+    let song: Song
+    @Environment(ScrollRest.self) private var rest: ScrollRest?
+    /// 建过就一直留着，再滑起来时不拆
+    @State private var isBuilt = false
+
+    var body: some View {
+        if isBuilt || rest?.isResting != false {
+            Menu { SongMenu(song: song) } label: { dots }
+                .accessibilityLabel("更多操作")
+                .onAppear { isBuilt = true }
+        } else { dots }
+    }
+
+    private var dots: some View {
+        Image(systemName: "ellipsis")
+            .font(.body)
+            .foregroundStyle(.secondary)
+            .frame(width: 36, height: 44)
+            .contentShape(.rect)
     }
 }
 

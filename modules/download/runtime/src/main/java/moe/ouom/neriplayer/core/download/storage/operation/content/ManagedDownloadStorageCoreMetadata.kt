@@ -45,6 +45,19 @@ import moe.ouom.neriplayer.data.model.download.storage.StorageWriteResult
 import moe.ouom.neriplayer.data.model.stableKey
 import org.json.JSONObject
 
+internal fun pendingMetadataCleanupFileEntries(
+    children: Array<out File>,
+    audioName: String
+): List<StoredEntry> = children.asSequence()
+    .filter { file ->
+        val name = file.name
+        (pendingAudioWriteNames.isPendingAudioWriteName(name) && pendingAudioWriteNames.logicalAudioName(name) == audioName) ||
+            (name.contains(".pending", ignoreCase = true) && ManagedDownloadTreeNaming.isPendingMetadataName(name, audioName))
+    }
+    .map(ManagedDownloadStoredEntryMapper::fromFile)
+    .filterNot(StoredEntry::isDirectory)
+    .toList()
+
 internal class ManagedDownloadStorageCoreMetadata(
     private val snapshotCacheStore: ManagedDownloadSnapshotCacheStore,
     private val treeChildRegistry: ManagedDownloadTreeChildRegistry,
@@ -126,8 +139,7 @@ internal class ManagedDownloadStorageCoreMetadata(
     ): Boolean {
         val rootEntries = when (root) {
             is RootHandle.FileRoot -> {
-                root.dir.listFiles()?.map(ManagedDownloadStoredEntryMapper::fromFile)
-                    ?: return false
+                pendingMetadataCleanupFileEntries(root.dir.listFiles() ?: return false, audioName)
             }
             is RootHandle.TreeRoot -> {
                 val refresh = treeChildRegistry.peekTreeChildren(root.tree)?.let { children ->

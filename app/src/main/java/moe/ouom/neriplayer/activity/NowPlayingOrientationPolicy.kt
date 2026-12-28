@@ -40,6 +40,12 @@ internal interface TemporaryOrientationHost {
 internal fun resolveActivityOrientation(policyOrientation: Int, temporaryOrientation: Int?): Int =
     temporaryOrientation ?: policyOrientation
 
+internal fun phoneLandscapeBack(
+    usesPortraitLock: Boolean,
+    multiWindow: Boolean,
+    returnToPortrait: () -> Unit
+): (() -> Unit)? = if (usesPortraitLock && !multiWindow) returnToPortrait else null
+
 internal fun shouldHideTabletNavigationBar(
     smallestScreenWidthDp: Int,
     isLandscape: Boolean,

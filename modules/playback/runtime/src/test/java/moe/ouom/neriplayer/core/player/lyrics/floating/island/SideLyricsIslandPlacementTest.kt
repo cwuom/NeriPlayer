@@ -66,6 +66,30 @@ class SideLyricsIslandPlacementTest {
         )
     }
 
+    @Test
+    fun `without room to move the island stays at the top`() {
+        assertEquals(0f, sideIslandPositionY(100, SideIslandArea(1000, 100, 300), handleHeight = 200))
+    }
+
+    @Test
+    fun `each edge has its own inset`() {
+        val area = SideIslandArea(1000, 100, 2100, leftInset = 30, rightInset = 70)
+        assertEquals(30, area.edgeInset(onRightEdge = false))
+        assertEquals(70, area.edgeInset(onRightEdge = true))
+    }
+
+    @Test
+    fun `released exactly in the middle it stays on its edge`() {
+        assertEquals(SideIslandRelease(onRightEdge = true, collapsed = false), release(420f, 420f))
+    }
+
+    @Test
+    fun `a flick collapses from the edge itself and at the required speed`() {
+        assertEquals(true, release(0f, 840f, outwardVelocity = 1000f).collapsed)
+        assertEquals(false, release(0f, 840f, outwardVelocity = 999f).collapsed)
+        assertEquals(false, release(1f, 839f, outwardVelocity = 1000f).collapsed)
+    }
+
     private fun release(edgeOffset: Float, oppositeOffset: Float, outwardVelocity: Float = 0f) =
         resolveSideIslandRelease(
             onRightEdge = true,

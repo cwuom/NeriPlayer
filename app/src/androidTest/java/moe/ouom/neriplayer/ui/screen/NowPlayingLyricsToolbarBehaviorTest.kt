@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen
 
 import android.view.KeyEvent
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
@@ -36,15 +37,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.Dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
-import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -55,6 +56,7 @@ import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScalePage
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
 import moe.ouom.neriplayer.testutil.FittedTestViewport
 import moe.ouom.neriplayer.testutil.assumeComposeHostAvailable
+import moe.ouom.neriplayer.testutil.performNativeBack
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsFontSettings
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsLyricContent
 import moe.ouom.neriplayer.ui.screen.nowplaying.MoreOptionsSheet
@@ -74,7 +76,7 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class NowPlayingLyricsToolbarBehaviorTest {
     @get:Rule
-    val composeRule = createComposeRule()
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context = instrumentation.targetContext
@@ -115,7 +117,7 @@ class NowPlayingLyricsToolbarBehaviorTest {
     fun narrowTabletMoreReturnsToMenuWithoutSwitchingPages() {
         render(wideLandscape = true, width = 400.dp, height = 300.dp)
         openLyricBehavior()
-        Espresso.pressBack()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.settings_show_lyric_translation)).performNativeBack()
         assertBackAtMenu()
     }
 
@@ -181,9 +183,13 @@ class NowPlayingLyricsToolbarBehaviorTest {
             composeRule.onNodeWithText(context.getString(item.titleRes)).performScrollTo().performClick()
             composeRule.waitUntil(UiTimeoutMs) { !sheetVisible.value }
             composeRule.onNodeWithText(context.getString(control)).assertIsDisplayed()
-            Espresso.pressBack()
+            // 更多面板和音效面板交接窗口焦点，返回键必须等音效面板自己拿到焦点再发
+            composeRule.onNodeWithText(context.getString(control)).performNativeBack()
             composeRule.waitForIdle()
             composeRule.onNodeWithText(context.getString(control)).assertDoesNotExist()
+            // 宿主页面跟着退出或退到后台时面板同样会消失，要分开检查
+            assertFalse("返回键只应关闭音效面板", composeRule.activity.isFinishing)
+            assertEquals("宿主页面应仍在前台", Lifecycle.State.RESUMED, composeRule.activityRule.scenario.state)
         }
         composeRule.runOnIdle {
             assertEquals(CoverPage, currentPage.intValue)
@@ -297,7 +303,7 @@ class NowPlayingLyricsToolbarBehaviorTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.settings_show_lyric_translation)).assertDoesNotExist()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior)).assertExists()
-        Espresso.pressBack()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.lyrics_adjust_behavior)).performNativeBack()
         composeRule.waitUntil(UiTimeoutMs) { !sheetVisible.value }
         composeRule.runOnIdle {
             assertEquals(CoverPage, currentPage.intValue)

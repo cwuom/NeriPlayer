@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.ui.component.control.Button
 import moe.ouom.neriplayer.ui.component.control.OutlinedButton
 import moe.ouom.neriplayer.ui.component.control.IconButton
 import moe.ouom.neriplayer.ui.component.control.FilledIconButton
+import moe.ouom.neriplayer.ui.component.control.FilledTonalButton
 import moe.ouom.neriplayer.ui.component.control.FloatingActionButton
 import moe.ouom.neriplayer.ui.component.control.neriFilledButtonColors
 import androidx.compose.runtime.Composable
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.foundation.BorderStroke
 import moe.ouom.neriplayer.ui.component.overlay.DialogActionTextButton
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.theme.neriOutlinedButtonBorder
 
 private const val VIBRATION_EFFECT_CLICK = 0
@@ -171,6 +173,23 @@ fun HapticButton(
 }
 
 @Composable
+internal fun HapticFilledTonalButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = ButtonDefaults.ContentPadding,
+    content: @Composable RowScope.() -> Unit
+) {
+    FilledTonalButton(
+        onClick = hapticClick(LocalContext.current, HapticFeedbackEffect.Confirm, onClick),
+        modifier = modifier,
+        enabled = enabled,
+        contentPadding = contentPadding,
+        content = content
+    )
+}
+
+@Composable
 fun HapticTextButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -220,7 +239,7 @@ fun HapticFloatingActionButton(
 ) {
     FloatingActionButton(
         onClick = hapticClick(LocalContext.current, hapticEffect, onClick),
-        modifier = modifier,
+        modifier = modifier.aboveSelectionTray(),
         content = content
     )
 }
