@@ -8,15 +8,18 @@ import android.view.ViewGroup
 import android.view.WindowInsets
 import android.view.WindowInsetsAnimation
 import android.view.WindowManager
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.boundsInWindow
@@ -31,6 +34,7 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.theme.NeriTheme
@@ -50,8 +54,10 @@ class DialogPlacementTest {
     private lateinit var decor: View
     private lateinit var card: LayoutCoordinates
     private var open by mutableStateOf(true)
+    private var lines by mutableIntStateOf(1)
 
     private fun show(style: UiStyle, lines: Int = 1, properties: DialogProperties? = null) {
+        this.lines = lines
         rule.setContent {
             NeriTheme(
                 followSystemDark = false, forceDark = false, dynamicColor = false,
@@ -63,7 +69,7 @@ class DialogPlacementTest {
                     title = { Text("Name") },
                     text = {
                         decor = checkNotNull(LocalView.current.findOverlayDialogWindow()).decorView
-                        Column(Modifier.fillMaxWidth()) { repeat(lines) { Text("line", Modifier.height(24.dp)) } }
+                        Column(Modifier.fillMaxWidth()) { repeat(this@DialogPlacementTest.lines) { Text("line", Modifier.height(24.dp)) } }
                     },
                     confirmButton = { Text("OK") },
                     properties = properties
@@ -78,10 +84,11 @@ class DialogPlacementTest {
         rule.waitForIdle()
     }
 
-    private fun sendKeyboard(height: Int) {
+    private fun sendKeyboard(height: Int, bars: Int = 0) {
         ViewCompat.dispatchApplyWindowInsets(
             decor.findCompose(),
             WindowInsetsCompat.Builder().setInsets(WindowInsetsCompat.Type.ime(), Insets.of(0, 0, 0, height))
+                .setInsets(WindowInsetsCompat.Type.systemBars(), Insets.of(0, bars, 0, bars))
                 .setVisible(WindowInsetsCompat.Type.ime(), height > 0).build()
         )
     }
@@ -102,22 +109,11 @@ class DialogPlacementTest {
 
     @Test
     fun theCardGoesAsFarAsTheKeyboard() {
-        assertEquals(200, KeyboardMotion(shown = 0, from = 0, to = 800).between(200, 100))
-        assertEquals(150, KeyboardMotion(shown = 400, from = 0, to = 800).between(200, 100))
-        assertEquals(100, KeyboardMotion(shown = 800, from = 0, to = 800).between(200, 100))
-        assertEquals(125, KeyboardMotion(shown = 600, from = 800, to = 0).between(100, 200))
-        assertEquals("键盘没动时就在该在的地方", 200, KeyboardMotion(shown = 0, from = 0, to = 0).between(100, 200))
-    }
-
-    /** 新的高度正好落在两帧之间，按上一帧算起就会走过头再回来 */
-    @Test
-    fun theCardStartsOverWhenTheKeyboardChangesItsMind() {
-        val opening = KeyboardMotion(shown = 388, from = 0, to = 480)
-        assertEquals(KeyboardMotion(shown = 405, from = 0, to = 480), opening.advance(405, 480))
-        val changed = opening.advance(405, 396)
-        assertEquals(KeyboardMotion(shown = 405, from = 405, to = 396), changed)
-        assertEquals(73, changed.between(73, 48))
-        assertEquals(48, changed.advance(396, 396).between(73, 48))
+        assertEquals(200, dialogCardStep(start = 200, end = 100, from = 0, to = 800, shown = 0))
+        assertEquals(150, dialogCardStep(start = 200, end = 100, from = 0, to = 800, shown = 400))
+        assertEquals(100, dialogCardStep(start = 200, end = 100, from = 0, to = 800, shown = 800))
+        assertEquals(125, dialogCardStep(start = 100, end = 200, from = 800, to = 0, shown = 600))
+        assertEquals("键盘没动时就在该在的地方", 200, dialogCardStep(start = 100, end = 200, from = 0, to = 0, shown = 0))
     }
 
     /** 系统说了键盘要停在多高，动画却一直没有放完 */
@@ -144,32 +140,153 @@ class DialogPlacementTest {
     @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
     fun theMaterialCardGoesStraightToItsPlaceInLandscape() = checkPath(UiStyle.Material, lines = 2)
 
+    /** 左右排时没占满，换回上下排又要高出一截 */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun aMediumCardGoesStraightToItsPlaceInLandscape() = checkPath(UiStyle.Clean, lines = 5)
+
     @Test
     @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
     fun aLongCardGoesStraightToItsPlaceInLandscape() = checkPath(UiStyle.Clean, lines = 40)
 
-    /** 键盘打开、又高一截、变矮、收起，每一段里卡片只朝一个方向走，一步也不大 */
+    /** 打字时搜索结果变少或变多，原来记下的高度不能再用。这时只能边走边估，可以改主意，但不能一下子跳过去 */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun aCardThatBecameShortNeverJumpsInLandscape() = checkChangedText(before = 40, after = 1)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun aCardThatBecameShorterNeverJumpsInLandscape() = checkChangedText(before = 40, after = 5)
+
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun aCardThatBecameTallerNeverJumpsInLandscape() = checkChangedText(before = 8, after = 40)
+
+    private fun checkChangedText(before: Int, after: Int) {
+        show(UiStyle.Clean, lines = before)
+        val height = decor.height
+        keyboard(height * 52 / 100)
+        rule.runOnIdle { lines = after }
+        rule.waitForIdle()
+        rule.mainClock.autoAdvance = false
+        val frames = sendAndStep(0, frames = 40)
+        checkClear(height * 52 / 100, 0, frames)
+        assertTrue("$frames", frames.zipWithNext().all { (from, to) -> abs(to.top - from.top) <= 48 })
+        assertEquals("$frames", height / 2f, frames.last().center.y, 1f)
+    }
+
+    /** 键盘换成矮一些的面板，正文刚好放得下了，还是左右排 */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun aCardThatFitsUnderALowerKeyboardGoesStraightToItsPlaceInLandscape() {
+        show(UiStyle.Clean, lines = 8)
+        keyboard(decor.height * 58 / 100)
+        rule.mainClock.autoAdvance = false
+        checkMove(decor.height * 58 / 100, decor.height * 33 / 100)
+    }
+
+    /** 键盘还没升到顶，就改成只升一半 */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun aCardStaysClearWhenTheKeyboardSettlesForLessInLandscape() {
+        show(UiStyle.Clean, lines = 5)
+        val height = decor.height
+        rule.mainClock.autoAdvance = false
+        val less = height * 33 / 100
+        for (steps in 2..7) {
+            sendAndStep(height * 45 / 100, frames = steps)
+            val shown = systemKeyboard(0, height * 45 / 100, steps - 1)
+            val frames = sendAndStep(less, frames = 40)
+            frames.forEachIndexed { i, bounds ->
+                // 弹窗自己的动画会晚一两帧起步
+                val covered = minOf(systemKeyboard(shown, less, i), systemKeyboard(shown, less, maxOf(i - 2, 0)))
+                assertTrue("$steps: 第 $i 帧键盘有 $covered, $frames", bounds.bottom <= height - covered)
+            }
+            assertEquals("$steps: $frames", (height - less) / 2f, frames.last().center.y, 1f)
+            sendAndStep(0, frames = 40)
+        }
+    }
+
+    /** 键盘还没停下就换了高度，或者刚打开就收起 */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun aCardThatIsInterruptedEndsInTheRightPlaceInLandscape() {
+        show(UiStyle.Clean, lines = 2)
+        val rest = rule.runOnIdle { card.boundsInRoot() }
+        val height = decor.height
+        rule.mainClock.autoAdvance = false
+        listOf(52, 45, 0, 52, 0).forEach { sendAndStep(height * it / 100, frames = 5) }
+        assertEquals(rest, sendAndStep(0, frames = 40).last())
+    }
+
+    /** 没有键盘时，窗口打开后才收到系统栏的高度 */
+    @Test
+    @Config(qualifiers = "w891dp-h411dp-land-xhdpi")
+    fun theCardStaysInTheMiddleWhenTheSystemBarsArrive() {
+        show(UiStyle.Clean, lines = 8)
+        val before = rule.runOnIdle { card.boundsInRoot() }
+        rule.runOnIdle { sendKeyboard(0, bars = decor.height / 8) }
+        rule.waitForIdle()
+        rule.runOnIdle {
+            val after = card.boundsInRoot()
+            assertTrue("$before -> $after", after.height < before.height)
+            assertEquals("$before -> $after", decor.height / 2f, after.center.y, 1f)
+        }
+    }
+
+    /** 键盘打开、又高一截、变矮、收起，再一下子打开、收起 */
     private fun checkPath(style: UiStyle, lines: Int) {
         show(style, lines)
         val height = rule.runOnIdle { decor.height }
         val rest = rule.runOnIdle { card.boundsInRoot() }
         rule.mainClock.autoAdvance = false
-        var before = 0
-        listOf(45, 52, 45, 0).map { height * it / 100 }.forEach { keyboard ->
-            val frames = mutableListOf(card.boundsInRoot())
-            rule.runOnIdle { sendKeyboard(keyboard) }
-            repeat(40) {
-                rule.mainClock.advanceTimeByFrame()
-                rule.runOnIdle { frames += card.boundsInRoot() }
-            }
-            val steps = frames.zipWithNext { from, to -> to.top - from.top }
-            assertTrue("$before -> $keyboard: $frames", steps.none { it > 1f } || steps.none { it < -1f })
-            val length = abs(frames.last().top - frames.first().top)
-            assertTrue("$before -> $keyboard: $frames", steps.all { abs(it) <= length / 3 + 1 })
-            assertTrue("$before -> $keyboard: $frames", frames.last().bottom <= height - keyboard)
-            before = keyboard
-        }
+        listOf(0, 45, 52, 45, 0, 52, 0).map { height * it / 100 }.zipWithNext { before, keyboard -> checkMove(before, keyboard) }
         assertEquals(rest, card.boundsInRoot())
+    }
+
+    /** 键盘从 [before] 走到 [keyboard]，卡片只朝一个方向走，一步也不大。键盘往下走时卡片一直露在它上面 */
+    private fun checkMove(before: Int, keyboard: Int) {
+        val height = decor.height
+        val frames = sendAndStep(keyboard, frames = 40)
+        val course = "$before -> $keyboard: $frames"
+        // 键盘只矮一截时，事先不知道空出来的地方够不够换成平时的排法，卡片可能往下挪了一点才换
+        val switched = keyboard in 1 until before && frames.zipWithNext().any { (from, to) -> to.height - from.height > before - keyboard }
+        if (!switched) {
+            assertTrue(course, frames.map { it.top }.staysOnCourse(1f))
+            val length = abs(frames.last().top - frames.first().top)
+            assertTrue(course, frames.zipWithNext().all { (from, to) -> abs(to.top - from.top) <= length / 3 + 1 })
+        }
+        assertTrue(course, frames.last().bottom <= height - keyboard)
+        if (keyboard < before) checkClear(before, keyboard, frames)
+    }
+
+    private fun checkClear(before: Int, keyboard: Int, frames: List<Rect>) = frames.forEachIndexed { i, bounds ->
+        val covered = systemKeyboard(before, keyboard, i)
+        assertTrue("第 $i 帧键盘盖住了 $covered, $before -> $keyboard: $frames", bounds.bottom <= decor.height - covered)
+    }
+
+    private fun sendAndStep(keyboard: Int, frames: Int): List<Rect> {
+        val seen = mutableListOf(card.boundsInRoot())
+        rule.runOnIdle { sendKeyboard(keyboard) }
+        repeat(frames) {
+            rule.mainClock.advanceTimeByFrame()
+            rule.runOnIdle { seen += card.boundsInRoot() }
+        }
+        return seen
+    }
+
+    /** 系统的键盘从 [from] 走到 [to]，第 [frame] 帧有多高 */
+    private fun systemKeyboard(from: Int, to: Int, frame: Int): Int =
+        from + ((to - from) * CubicBezierEasing(0.2f, 0f, 0f, 1f).transform((frame * 16 / 285f).coerceAtMost(1f))).roundToInt()
+
+    /** 每一步都和走得最远的地方比，一点一点退回去也算退 */
+    private fun List<Float>.staysOnCourse(slack: Float): Boolean {
+        val rising = last() < first()
+        var farthest = first()
+        return all {
+            farthest = if (rising) minOf(farthest, it) else maxOf(farthest, it)
+            abs(it - farthest) <= slack
+        }
     }
 
     @Test fun theCleanWindowKeepsItsSizeWhenTheKeyboardOpens() = checkKeyboard(UiStyle.Clean, lines = 1)

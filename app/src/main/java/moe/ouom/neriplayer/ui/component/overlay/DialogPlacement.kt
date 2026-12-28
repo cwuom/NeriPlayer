@@ -42,7 +42,7 @@ import moe.ouom.neriplayer.ui.theme.NeriMotion
  * 按钮留在键盘后面。窗口的大小和键盘无关，一次排版就能到位
  *
  * [compact] 的弹窗（横屏和小窗）高度一变就可能换一种排法。跟着键盘一点点缩的话，会先挪上去，换完排法又挪一次。
- * 所以键盘一动就照它停下来的高度排好，之后只挪位置
+ * 所以键盘一来就照它停下来的高度排好，之后只挪位置。键盘走的时候正相反，挪开多少才占回多少，按钮不会先掉到它后面
  *
  * 由系统避开状态栏的弹窗不用这一套，那里没有输入框
  */
@@ -68,18 +68,10 @@ internal fun Modifier.dialogPlacement(properties: DialogProperties, compact: Boo
         // 自定宽度的弹窗为了试探这一点，量内容时多给了一像素
         val spare = if (properties.usePlatformDefaultWidth) 0 else 1
         outside.consumeWindowInsets(WindowInsets.safeDrawing).layout { measurable, constraints ->
-            with(card) { place(measurable, constraints, bars, spare, follower.follow(keyboard.getBottom(this@layout)), compact) }
+            val target = keyboard.getBottom(this@layout)
+            with(card) { place(measurable, constraints, bars, spare, follower.follow(target), target, compact) }
         }
     }
-
-/** 弹窗让出的键盘高度，正从 [from] 走到 [to] */
-internal data class KeyboardMotion(val shown: Int, val from: Int, val to: Int) {
-    /** 从 [start] 挪到 [end]，和键盘走到同样的地方 */
-    fun between(start: Int, end: Int): Int = if (from == to) end else start + (end - start) * (shown - from) / (to - from)
-
-    /** 键盘走到了 [shown]。半路上换了要停的高度，就从这里重新算起 */
-    fun advance(shown: Int, to: Int) = KeyboardMotion(shown, if (shown == to) to else if (to == this.to) from else shown, to)
-}
 
 /**
  * 键盘要停在多高，系统一开始就会说。弹窗自己走过去，快慢和系统的键盘动画一样
@@ -90,12 +82,8 @@ internal data class KeyboardMotion(val shown: Int, val from: Int, val to: Int) {
 @OptIn(ExperimentalAnimatableApi::class)
 private class KeyboardFollower(private val scope: CoroutineScope) {
     private val height = DeferredTargetAnimation(Int.VectorConverter)
-    private var motion: KeyboardMotion? = null
 
-    fun follow(target: Int): KeyboardMotion {
-        val shown = height.updateTarget(target, scope, KeyboardSpec)
-        return (motion?.advance(shown, target) ?: KeyboardMotion(shown, shown, target)).also { motion = it }
-    }
+    fun follow(target: Int): Int = height.updateTarget(target, scope, KeyboardSpec)
 
     private companion object {
         val KeyboardSpec = tween<Int>(285, easing = NeriMotion.Emphasized)
@@ -105,32 +93,71 @@ private class KeyboardFollower(private val scope: CoroutineScope) {
 private class DialogCard {
     private var bounds = IntRect.Zero
     private var window = 0
-    private var keyboard = 0
+    private var target = 0
+    private var covered = 0
 
-    /** 键盘开始动的时候卡片的顶边 */
+    /** 卡片从 [start] 挪到 [end]，起步时键盘有 [from] 高 */
     private var start = 0
+    private var end = 0
+    private var from = 0
+
+    /** 没有键盘的时候卡片有多高，0 是不知道 */
+    private var rest = 0
+
+    /** 卡片是不是把能用的地方都占满了 */
+    private var filled = false
 
     operator fun contains(position: Offset): Boolean = bounds.contains(position.round())
 
-    /** [compact] 的卡片一开始就按键盘停下来的高度排，再从原来的位置挪过去，别的一路跟着键盘变 */
+    /**
+     * 键盘现在有 [shown] 高，要停在 [to]
+     *
+     * [compact] 的卡片在键盘来的时候一次让够，再从原来的位置挪过去。键盘走的时候，先定好顶边走到了哪，
+     * 卡片只用顶边和键盘之间的地方，按钮就不会掉到键盘后面。别的一路跟着键盘变
+     */
     fun MeasureScope.place(
-        measurable: Measurable, constraints: Constraints, bars: WindowInsets, spare: Int, motion: KeyboardMotion, compact: Boolean
+        measurable: Measurable, constraints: Constraints, bars: WindowInsets, spare: Int, shown: Int, to: Int, compact: Boolean
     ): MeasureResult {
         val left = bars.getLeft(this, layoutDirection)
-        val top = bars.getTop(this)
-        val bottom = maxOf(bars.getBottom(this), if (compact) motion.to else motion.shown)
         val sides = left + bars.getRight(this, layoutDirection)
-        val placeable = measurable.measure(constraints.shrink(sides, top + bottom + spare))
-        val width = placeable.width + sides
+        val top = bars.getTop(this)
+        val low = bars.getBottom(this)
+        val room = if (constraints.hasBoundedHeight) constraints.maxHeight - spare else 0
+        val leaving = compact && shown > to && room > 0 && room == window
+        val upper = if (leaving) approach(dialogCardTop(room, heightAt(to), top, maxOf(low, to)), shown, to) else top
+        val keyboard = if (compact) maxOf(shown, to) else shown
+        val bottom = maxOf(low, keyboard)
+        val placeable = measurable.measure(constraints.shrink(sides, upper + bottom + spare))
         // 预览和测试里窗口可能没有限制高度，那时跟着内容走
-        val height = if (constraints.hasBoundedHeight) constraints.maxHeight - spare else placeable.height + top + bottom
+        val height = if (constraints.hasBoundedHeight) room else placeable.height + top + bottom
         val goal = dialogCardTop(height, placeable.height, top, bottom)
-        if (height != window) start = goal else if (motion.to != keyboard) start = bounds.top
+        if (height != window) bounds = IntRect(0, goal, 0, 0)
+        // 键盘还没升到顶就改了主意、只升一半，空出来的地方可能让卡片变高，这时也不能伸到键盘后面
+        val lowest = height - maxOf(low, shown) - placeable.height
+        val y = if (leaving) upper else if (compact) approach(goal, shown, to).coerceAtMost(lowest).coerceAtLeast(top) else goal
+        // 窗口换了大小，键盘没动内容自己变了高，或者比记下的还高，原来记下的就不算数了
+        val changed = height != window || keyboard == covered && placeable.height != bounds.height || placeable.height > rest
+        if (keyboard == 0) rest = placeable.height else if (changed) rest = 0
         window = height
-        keyboard = motion.to
-        val y = if (compact) motion.between(start, goal) else goal
+        covered = keyboard
+        // 左右排的上下留白要对半分，会差一像素
+        filled = placeable.height + 1 >= height - upper - bottom
         bounds = IntRect(left, y, left + placeable.width, y + placeable.height)
-        return layout(width, height) { placeable.place(left, y) }
+        return layout(placeable.width + sides, height) { placeable.place(left, y) }
+    }
+
+    /** 键盘停在 [keyboard] 时卡片大概有多高。没记过的话，占满了地方的还会占满，没占满的不会再变 */
+    private fun heightAt(keyboard: Int): Int = if (keyboard == 0 && rest > 0) rest else if (filled) window else bounds.height
+
+    /** 往 [goal] 挪，和键盘同时到。目的地变了就从现在的位置重新挪起，不会一下子跳过去 */
+    private fun approach(goal: Int, shown: Int, to: Int): Int {
+        if (goal != end || to != target) {
+            start = bounds.top
+            end = goal
+            from = shown
+            target = to
+        }
+        return dialogCardStep(start, end, from, to, shown)
     }
 
     private fun Constraints.shrink(width: Int, height: Int) = Constraints(
@@ -142,3 +169,7 @@ private class DialogCard {
 /** 平时在屏幕正中。键盘占住下半边以后，挪到状态栏和键盘之间的正中 */
 internal fun dialogCardTop(window: Int, card: Int, top: Int, bottom: Int): Int =
     minOf((window - card) / 2, (top + window - bottom - card) / 2).coerceAtLeast(top)
+
+/** 键盘从 [from] 走到 [to]，现在有 [shown] 高，卡片也从 [start] 往 [end] 走到同样的地方 */
+internal fun dialogCardStep(start: Int, end: Int, from: Int, to: Int, shown: Int): Int =
+    if (from == to) end else start + (end - start) * (shown - from) / (to - from)

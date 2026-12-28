@@ -177,19 +177,32 @@ class DialogKeyboardMotionTest {
         val steps = frames.zipWithNext()
         assertEquals("窗口跟着键盘变了: $frames", 1, frames.distinctBy { it.window }.size)
         if (compact) {
-            // 矮窗口里的排法随高度变，键盘每报出一个新高度最多换一次，之后只挪位置
-            val targets = steps.count { (before, after) -> before.keyboard != after.keyboard }
-            val layouts = steps.count { (before, after) -> before.cardHeight != after.cardHeight }
-            assertTrue("键盘动的时候换了 $layouts 次排法: $frames", layouts <= targets)
+            // 矮窗口里的排法随高度变。键盘来的时候一次让够，之后只挪位置。变矮或者走的时候跟着它一点点占回去，只会越来越高
+            var lowering = false
+            var layouts = 0
+            steps.forEach { (before, after) ->
+                if (after.keyboard != before.keyboard) {
+                    lowering = after.keyboard < before.keyboard
+                    layouts = 0
+                }
+                if (after.cardHeight != before.cardHeight) layouts++
+                assertTrue("键盘来的时候换了 $layouts 次排法: $before -> $after, $frames", lowering || layouts <= 1)
+                assertTrue("键盘走的时候卡片又缩了回去: $before -> $after, $frames", !lowering || after.cardHeight >= before.cardHeight)
+            }
         }
-        // 键盘停在一个高度之前，每条边只能朝一个方向走。取整会差一两像素
+        // 键盘停在一个高度之前，每条边只能朝一个方向走。取整会差一两像素，要和走得最远的地方比，一点一点退回去也算退
         val directions = IntArray(frames.first().edges.size)
+        var farthest = frames.first().edges
         steps.forEach { (before, after) ->
-            if (after.keyboard != before.keyboard) directions.fill(0)
-            before.edges.zip(after.edges).forEachIndexed { i, (from, to) ->
+            if (after.keyboard != before.keyboard) {
+                directions.fill(0)
+                farthest = before.edges
+            }
+            farthest = farthest.zip(after.edges).mapIndexed { i, (from, to) ->
                 val direction = if (abs(to - from) <= 2) 0 else if (to > from) 1 else -1
                 assertTrue("卡片来回跳: $before -> $after, $frames", direction * directions[i] >= 0)
-                if (direction != 0) directions[i] = direction
+                if (directions[i] == 0) directions[i] = direction
+                if ((to - from) * directions[i] > 0) to else from
             }
         }
     }
