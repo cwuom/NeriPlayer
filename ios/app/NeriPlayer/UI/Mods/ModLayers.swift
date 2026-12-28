@@ -1,6 +1,7 @@
 import MetalKit
 import NeriCore
 import SwiftUI
+import Synchronization
 
 /// 模组画在播放页上的几层，[slot] 一样的叠在一起。只是画，不拦截触摸，也不影响朗读
 struct ModLayers: View {
@@ -120,6 +121,7 @@ final class ModPictureView: UIView {
     private var lastFrame: Double = 0
     private var level: Float = 0
     private var beat: Float = 0
+    private let brush = ModBrush()
     private var coverImage: UIImage?
     private var coverTexture: (any MTLTexture)?
     /// 着色器要画频谱或波形时才有
@@ -331,7 +333,7 @@ final class ModPictureView: UIView {
         let opacity = shader.usesImage ? 1 : Float(layerShown.alpha * min(1, time / Self.fade))
         return ModPictureEngine.shared?.draw(
             on: surface, with: pipeline, inputs: values, frame: SIMD4(Float(size.width), Float(size.height), opacity, 0), images: [shader.usesImage ? coverTexture : nil, sound?.spectrum, sound?.waveform],
-            owner: ObjectIdentifier(self)
+            owner: ObjectIdentifier(self), brush: brush
         ) == true
     }
 
@@ -427,6 +429,11 @@ struct ModFrameGuard {
     }
 }
 
+/// 显卡那边画完了没有
+nonisolated final class ModBrush: Sendable {
+    let isBusy = Atomic(false)
+}
+
 /// 所有模组画面共用的显卡队列。同样的源码只编译一次
 final class ModPictureEngine {
     static let shared = ModPictureEngine()
@@ -470,9 +477,12 @@ final class ModPictureEngine {
     /// 上一帧在显卡上花了几秒
     func lastCost(of owner: ObjectIdentifier) -> Double { costs.removeValue(forKey: owner) ?? 0 }
 
-    /// 系统暂时不给画布时返回假
-    func draw(on surface: CAMetalLayer, with pipeline: any MTLRenderPipelineState, inputs: [Float], frame: SIMD4<Float>, images: [(any MTLTexture)?], owner: ObjectIdentifier) -> Bool {
-        guard surface.drawableSize.width > 0, let drawable = surface.nextDrawable(), let buffer = queue.makeCommandBuffer() else { return false }
+    /// 系统暂时不给画布时返回假。上一帧还没画完也是：再要一张画布会在主线程上一直等，画面重的时候手指也跟着卡
+    func draw(on surface: CAMetalLayer, with pipeline: any MTLRenderPipelineState, inputs: [Float], frame: SIMD4<Float>, images: [(any MTLTexture)?], owner: ObjectIdentifier, brush: ModBrush) -> Bool {
+        guard surface.drawableSize.width > 0, !brush.isBusy.exchange(true, ordering: .acquiring) else { return false }
+        var isSent = false
+        defer { if !isSent { brush.isBusy.store(false, ordering: .releasing) } }
+        guard let drawable = surface.nextDrawable(), let buffer = queue.makeCommandBuffer() else { return false }
         let pass = MTLRenderPassDescriptor()
         pass.colorAttachments[0].texture = drawable.texture
         pass.colorAttachments[0].loadAction = .dontCare
@@ -490,9 +500,11 @@ final class ModPictureEngine {
         buffer.addCompletedHandler { @Sendable [weak self] done in
             // 显卡报错多半是画得太久被系统掐断了
             let cost = done.error == nil ? done.gpuEndTime - done.gpuStartTime : 1
+            brush.isBusy.store(false, ordering: .releasing)
             Task { @MainActor in self?.costs[owner] = cost }
         }
         buffer.commit()
+        isSent = true
         return true
     }
 }

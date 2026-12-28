@@ -111,7 +111,7 @@ struct EditSongSheet: View {
     }
 
     private var coverMenu: some View {
-        HStack(spacing: 12) {
+        ButtonRow {
             PhotosPicker(selection: $picked, matching: .images) { Label("选照片", systemImage: "photo") }
             Button("用链接", systemImage: "link") {
                 link = cover.flatMap { $0.hasPrefix("http") ? $0 : nil } ?? ""
