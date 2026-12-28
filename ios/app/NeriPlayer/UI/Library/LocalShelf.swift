@@ -178,6 +178,8 @@ struct FolderRow: View {
             }
         }
         .buttonStyle(.plain)
+        // 放在文件夹页的列表里时，系统会在外面再加一个箭头，被切掉一半
+        .navigationLinkIndicatorVisibility(.hidden)
         .heldMenu(covers: [folder.coverUrl].compactMap { $0 }, symbol: "folder.fill", title: Text(verbatim: name), detail: Text("\(folder.songCount) 首")) {
             Button("从本地库移除", systemImage: "minus.circle", role: .destructive) { isRemoving = true }
         }
