@@ -251,16 +251,16 @@ private struct WidePlayer: View {
         // 手机横过来高度很紧，封面和歌名并排才放得下全部按键；平板照常上下排
         let isShort = size.height < 520
         let left = fold?.minX ?? size.width * 0.48
-        let width = isShort ? min(max(size.width * 0.38, 280), 360) : max(260, min(size.width * 0.4, left - 48, size.height - 300, 560))
+        let width = isShort ? min(max(size.width * 0.38, left - 24), 360) : max(260, min(size.width * 0.4, left - 48, size.height - 300, 560))
         return HStack(spacing: fold?.width ?? 0) {
             VStack(spacing: 0) {
                 TopBar(stage: stage).frame(width: width).measured(.bar, in: $room)
                 Spacer(minLength: 0)
                 if isShort {
                     HStack(spacing: 14) {
-                        BigCover(stage: stage, size: min(max(size.height - 240, 64), 132), shared: shared)
-                        SongTitles(titleFont: .headline, artistFont: .subheadline, shared: shared)
-                        Spacer(minLength: 0)
+                        BigCover(stage: stage, size: min(max(size.height - 240, 64), 120), shared: shared)
+                        // 占满剩下的宽度。旁边再放 Spacer 会白占一份间距，歌名只剩两三个字
+                        SongTitles(titleFont: .headline, artistFont: .subheadline, shared: shared).frame(maxWidth: .infinity, alignment: .leading)
                         FavoriteButton().claimsTouches()
                     }
                     .frame(width: width)
