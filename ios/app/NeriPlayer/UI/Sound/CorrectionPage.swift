@@ -23,7 +23,7 @@ struct CorrectionPage: View {
                 SoundSlider(title: "整体音量", note: "均衡器提升太多出现破音时，在这里整体调低一点", value: $sound.shape.preampDb, range: -12...6, step: 0.5, format: SoundFormat.decibels)
             }
             Section {
-                ForEach(BandPlace.list(bands)) { place in
+                ForEach(BandPlace.list(bands, editing: editing)) { place in
                     Button { editing = place.index } label: { BandRow(band: place.band) }.foregroundStyle(Color.primary)
                 }
                 .onDelete { sound.shape.parametricBands.remove(atOffsets: $0) }
@@ -71,14 +71,16 @@ private struct BandPlace: Identifiable {
     struct ID: Hashable { let band: ToneBand; let copy: Int }
     let id: ID
     let index: Int
-    var band: ToneBand { id.band }
+    let band: ToneBand
 
-    static func list(_ bands: [ToneBand]) -> [BandPlace] {
+    /// 正在改的那一段一直是同一行，拖滑块时不会一下一下换成新的
+    static func list(_ bands: [ToneBand], editing: Int?) -> [BandPlace] {
         var seen: [ToneBand: Int] = [:]
         return bands.enumerated().map { index, band in
+            if index == editing { return BandPlace(id: ID(band: ToneBand(), copy: -1), index: index, band: band) }
             let copy = seen[band, default: 0]
             seen[band] = copy + 1
-            return BandPlace(id: ID(band: band, copy: copy), index: index)
+            return BandPlace(id: ID(band: band, copy: copy), index: index, band: band)
         }
     }
 }
