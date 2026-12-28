@@ -21,7 +21,7 @@ These tools check method complexity, source ownership, and dependency boundaries
 | `mutationTest` | Changes production code one spot at a time and lists the changes no unit test noticed; runs weekly, see [Mutation testing](#mutation-testing) |
 | [NeriGuard](https://github.com/cwuom/NeriGuard) `check` | Points out edits that turn checks green without making the code better; see [No shortcuts](#no-shortcuts) |
 | NeriGuard `verify` | Runs both versions of code and tests against each other, to show that a fix is covered and a refactor changed nothing |
-| `project_guard.py` | Points out edits that relax the limits only this project has: CRAP scope, dependency rules, god objects, mutation scope |
+| `project_guard.py` | Points out edits that relax the limits only this project has: CRAP scope, dependency rules, god objects, functions exempt from the length limit, mutation scope |
 | `quick_check.py` | Every check that answers within seconds or minutes; the same command before a push and in CI |
 
 ## Commands
@@ -200,22 +200,27 @@ python3 -B tools_pub/quality/guard_tool.py verify --title "fix: the planned pull
 
 - The workflow, the settings and `project_guard.py` come from the default branch, so editing them in a pull request does not change its own result
 - Red means that the maintainer should look; it does not block the merge. "Worth a look" is only a list
-- When it is wrong, or when you find a new way around: general rules are changed in the repository of NeriGuard, followed by a new commit hash here. For `neriguard.toml`, add a failing case to `test_guard_tool.py` first; for the four limits that only this project has (CRAP scope, dependency rules, god objects, mutation scope), to `test_project_guard.py`
+- When it is wrong, or when you find a new way around: general rules are changed in the repository of NeriGuard, followed by a new commit hash here. For `neriguard.toml`, add a failing case to `test_guard_tool.py` first; for the limits that `project_guard.py` looks after, to `test_project_guard.py`
 - A new check in a workflow needs a name that is recognized, or nobody hears about it when it is removed later. Names like `verify…` and `…Test` of `gradlew` or `*_check.py` are known; add others to `[checks]` in `neriguard.toml`
 
-What it cannot see is listed [by NeriGuard](https://github.com/cwuom/NeriGuard/blob/v1.0.0/docs/limits.md). This project adds one: complex logic moved to a new file outside the CRAP scope.
+What it cannot see is listed [by NeriGuard](https://github.com/cwuom/NeriGuard/blob/v1.0.0/docs/limits.md). This project adds these:
+
+- Complex logic moved to a new file outside the CRAP scope
+- Sources that move to another package or module without a change of the build script, so that mutation testing no longer covers them
+- A renamed file whose single methods are taken out of the CRAP scope in the same change
 
 ### Old and new behavior
 
-It runs on every pull request that changes both code and unit tests; the title decides what turns red:
+It runs on every pull request that changes both code and JVM unit tests; the title decides what turns red. Emulator, iOS and Python tests do not run here: a pull request that changes only those is not compared, and next to unit tests they are listed as not run.
 
 - **New tests on the old code**: at least one has to fail, otherwise nothing guards the fix; when all pass, a `fix` turns red. A failed test runs once more on the new code, and one that fails on both sides is no proof
-- **Old tests on the new code**: every failure is behavior that changed; red for a `refactor`. A deleted test that would fail now is red with any title
-- **Not provable, stays green**: tests that do not compile on the old code, were skipped, gave no result, or failed with a helper of the other version. Emulator, iOS and Python tests do not run here, so a fix that only they guard is listed as not provable too
-- When the tests of a `fix` pass on the old code and library versions or the build changed too, it tries once more with the old versions; it cannot put a moved submodule back and says so
+- **Old tests on the new code**: every failure is behavior that changed; red for a `refactor`. A deleted test that would fail now is red with any title. A failed test runs once more on the old code, and one that fails on both sides does not count
+- **Not provable, stays green**: tests that do not compile on the old code, were skipped, gave no result, or failed with a helper of the other version
+- A build that could not start, or a run of more than 30 minutes, turns the job red: nothing was compared, and that is not the same as no problem
+- When a `fix` also changes library versions or the build, it goes back to the old ones first. Only when the new tests do not run with those, it tries the new ones, and a failure is no proof then. It cannot put a moved submodule back and says so
 - When only a test helper, test fixture or test resource changed, the tests that use it run, at most 60 classes
 - The title counts as it is when the job runs; run the job again after you change it to `fix` or `refactor`
-- On your machine it puts the files back when it is done. A file that you edit meanwhile is saved separately and the result is withdrawn; after a forced kill, run `git restore .` and delete the old files that are left over
+- On your machine it puts the files back when it is done. A file that you edit meanwhile is saved separately and the result is withdrawn; only the files of this comparison are watched, so better do not edit code while it runs. After a forced kill, look at `git diff` first and keep your own edits, then use `git restore` and delete the old files that are left over
 
 ## Mutation testing
 

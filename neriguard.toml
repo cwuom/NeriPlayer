@@ -1,6 +1,7 @@
 # NeriGuard 的设置，用法见 tools_pub/quality/README.md 的“防止走捷径”，每一项的含义见
 # https://github.com/cwuom/NeriGuard/blob/v1.0.0/docs/configuration.md
-# 要对照源码才能判断的限制（CRAP 范围、依赖规则、上帝对象、变异测试范围）在 tools_pub/quality/project_guard.py
+# 要对照源码才能判断的限制（CRAP 范围、依赖规则、上帝对象、变异测试范围）
+# 和函数长度的豁免名单在 tools_pub/quality/project_guard.py
 
 [paths]
 tests = [
@@ -9,7 +10,7 @@ tests = [
 ]
 product = [
     "**/src/main/**.kt", "**/src/main/**.java", "**/src/main/**.cpp", "**/src/main/**.cc", "**/src/main/**.c", "**/src/main/**.h", "**/src/main/**.xml",
-    "**/src/debug/**.kt", "**/src/release/**.kt", "ios/**.kt", "ios/**.swift",
+    "**/src/debug/**", "**/src/release/**", "ios/**.kt", "ios/**.swift",
 ]
 # 构建用的代码也在 src/main 下面，但不会装到用户手机上
 build_code = ["build-logic/**", "buildSrc/**"]
@@ -21,7 +22,10 @@ switched_off = ["ManualInstrumentedTest"]
 # 判断对错的脚本；它们和产品代码不能在同一个 PR 里改。这个文件和 change_guard.yml 总是算在内
 [gates]
 paths = [
-    "tools_pub/quality/*.py", ".github/scripts/quality_ratchets.py", ".github/workflows/change_guard.yml",
+    # 只写首字母：测试 test_*.py 不是裁判，可以和产品代码一起改。test_guard_tool.py 会检查有没有漏掉的脚本
+    "tools_pub/quality/c*.py", "tools_pub/quality/d*.py", "tools_pub/quality/f*.py", "tools_pub/quality/g*.py",
+    "tools_pub/quality/m*.py", "tools_pub/quality/p*.py", "tools_pub/quality/q*.py", "tools_pub/quality/r*.py",
+    ".github/scripts/quality_ratchets.py", ".github/workflows/change_guard.yml",
     "build-logic/**/src/main/**uality**", "build-logic/**/src/main/**return-value**", "build-logic/**/src/main/**utation**",
     "build-logic/**/src/main/**rap**", "build-logic/**/src/main/**overage**",
 ]
@@ -29,8 +33,9 @@ paths = [
 # 工作流里少跑一项就会报告；常见的测试和检查命令 NeriGuard 自己认得
 [checks]
 names = [
-    'guard_tool\.py (?:check|verify)\b(?!.*--plan)',
-    'crapReport', 'testSyncIntegration',
+    # 先问有没有可比的，再真的去比；两步都不能少，也不能加上让它不报错的参数
+    'guard_tool\.py verify\b.*--plan', 'guard_tool\.py verify\b(?!.*--(?:plan|no-fail|no-control))',
+    'crapReport', 'testSyncIntegration', '(?::[\w-]+)+:jvmTest\b',
     '(?:usb-profile|dsp-sanitizer)[ =]\w[\w-]*',
     '(?:[a-z]+_)*(?:check|gates|guard|boundaries|budget|score|objects|ratchets|length|tests)\.py\b',
 ]
@@ -73,11 +78,6 @@ looser = "higher"
 [[ratchet.limits]]
 file = "config/quality/test-reflection-budget.json"
 looser = "higher"
-
-[[ratchet.lists]]
-file = "config/quality/function-length.json"
-key = "exempt"
-looser = "longer"
 
 # 新旧代码和测试交叉跑时，只跑不需要手机的单元测试；ios/ 是另一个 Gradle 工程，不能混在一起
 [[verify.runner]]

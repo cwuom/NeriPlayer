@@ -1,7 +1,7 @@
-"""Find limits of this project that a change relaxed and that NeriGuard cannot judge, because that takes the sources too.
+"""Find limits of this project that a change relaxed and that NeriGuard cannot judge, because that takes more than numbers.
 
-These are the registers in config/quality that name shipped code (CRAP scope, dependency rules, god objects) and the
-classes that mutation testing covers. NeriGuard compares everything else, see neriguard.toml. Only reads git objects and
+These are the registers in config/quality that name shipped code (CRAP scope, dependency rules, god objects, functions
+without a length limit) and the classes that mutation testing covers. NeriGuard compares everything else, see neriguard.toml. Only reads git objects and
 never runs code of the compared commits. "Decide" findings fail the check, "look" findings are only listed.
 """
 
@@ -23,6 +23,7 @@ from function_length import mask, match_braces
 
 QUALITY = "config/quality/"
 GOD_OBJECTS = QUALITY + "god-objects.json"
+FUNCTION_LENGTH = QUALITY + "function-length.json"
 TARGET_CLASSES = re.compile(r'\btargetClasses\s*(?:\.\s*(set|add|addAll)\s*\(|\+?=)')
 RULES = {
     "relaxed-setting": ("A quality limit was relaxed",
@@ -362,6 +363,14 @@ def relaxed_domains(before, after, old_sources, new_sources, moved):
     return problems + [problem for earlier, name in sorted(successors) for problem in widened(name, old[earlier], new[name])]
 
 
+def exempted(before, after):
+    """Return the functions that are free of the length limit now. A new reason or fewer functions relax nothing."""
+    # function_length.py 把空列表也当成“全部函数”
+    known = {(rule.get("path"), name) for rule in before.get("exempt", []) for name in rule.get("functions") or ["*"]}
+    return [f"new exemption from the function length limit: {rule.get('path')} {name}" for rule in after.get("exempt", [])
+            for name in rule.get("functions") or ["*"] if not {(rule.get("path"), name), (rule.get("path"), "*")} & known]
+
+
 def registers(change):
     """Return the findings about config/quality."""
     changed, found = [path for path in change.paths if path.startswith(QUALITY) and path.endswith(".json")], []
@@ -371,6 +380,9 @@ def registers(change):
         found += [Finding("relaxed-setting", GOD_OBJECTS, problem) for problem in raised(before, {key: after[key] for key in after if key in before}, "god-objects")]
         found += [Finding("relaxed-setting", GOD_OBJECTS, f"{key} is no longer limited") for key in sorted(set(before) - set(after))
                   if before[key]["path"] in change.tree(change.head)]
+    if FUNCTION_LENGTH in changed:
+        found += [Finding("relaxed-setting", FUNCTION_LENGTH, problem) for problem in
+                  exempted(*(json.loads(change.read(commit, FUNCTION_LENGTH) or "{}") for commit in (change.base, change.head)))]
     if any(path.startswith(QUALITY + "domain-dependencies/") for path in changed):
         old, new = change.register("domain-dependencies")
         found += [Finding("relaxed-setting", QUALITY + "domain-dependencies/", problem) for problem in
@@ -421,7 +433,7 @@ def report(findings):
             entries = [finding for finding in chosen if finding.rule == rule]
             lines += [f"**{title}** ({len(entries)}). {way_out}", "", *(f"- {code(one.path)} {code(one.text)}" for one in entries[:15]),
                       *([f"- … and {len(entries) - 15} more"] if len(entries) > 15 else []), ""]
-    return "\n".join(lines) or "No limit of the project was relaxed: CRAP scope, dependency rules, god objects, mutation testing."
+    return "\n".join(lines) or "No limit of the project was relaxed: CRAP scope, dependency rules, god objects, function length exemptions, mutation testing."
 
 
 def main(argv=None):

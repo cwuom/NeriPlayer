@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import project_guard
-from project_guard import GOD_OBJECTS, Finding, compare, mutation_scope, report
+from project_guard import FUNCTION_LENGTH, GOD_OBJECTS, Finding, compare, mutation_scope, report
 
 
 CODE = "modules/local/src/main/java/moe/ouom/neriplayer/data/Queue.kt"
@@ -47,7 +47,9 @@ def comment_scope(**changed):
     return scope("moe/ouom/neriplayer/data/Comments.kt", **{owner: names for owner, names in entries.items() if names})
 
 
+EXEMPT = [{"path": "Settings.kt", "functions": ["names", "icons"], "reason": "a table"}]
 BASE = {
+    FUNCTION_LENGTH: json.dumps({"exempt": EXEMPT}),
     CODE: '''package moe.ouom.neriplayer.data
 
 class Queue {
@@ -160,6 +162,8 @@ SHORTCUTS = {
     "stop limiting a large object": ("relaxed-setting", {"config/quality/god-objects.json": "{}"}),
     "raise the size of a large object": ("relaxed-setting", {
         "config/quality/god-objects.json": json.dumps({"Queue": {"path": CODE, "budget": {"lines": 120}}})}),
+    "exempt a function from the limit": ("relaxed-setting", {FUNCTION_LENGTH: json.dumps({"exempt": [*EXEMPT, {"path": "Queue.kt", "functions": ["load"]}]})}),
+    "exempt every function of a file": ("relaxed-setting", {FUNCTION_LENGTH: json.dumps({"exempt": [{**EXEMPT[0], "functions": []}]})}),
     "check only one method of a file for CRAP": ("relaxed-setting", {SCOPE: json.dumps({"source_patterns": [], "method_scopes": [
         {"source": "moe/ouom/neriplayer/data/Queue.kt", "class": "moe.ouom.neriplayer.data.Queue", "methods": ["next"]}]})}),
     "check only one method of a Java file for CRAP": ("relaxed-setting", {
@@ -208,6 +212,8 @@ SHORTCUTS = {
 HONEST = {
     "remove a feature with its tests": {
         CODE: None, TEST: None, SCOPE: json.dumps({"source_patterns": []}), "config/quality/god-objects.json": "{}"},
+    "explain an exemption better": {FUNCTION_LENGTH: json.dumps({"exempt": [{**EXEMPT[0], "functions": ["icons", "names"], "reason": "one line for each setting"}]})},
+    "exempt fewer functions": {FUNCTION_LENGTH: json.dumps({"exempt": [{**EXEMPT[0], "functions": ["icons"]}]})},
     "rename a file with its CRAP scope": {
         CODE: None, CODE.replace("Queue.kt", "PlayQueue.kt"): BASE[CODE],
         SCOPE: json.dumps({"source_patterns": ["moe/ouom/neriplayer/data/PlayQueue.kt"]})},
