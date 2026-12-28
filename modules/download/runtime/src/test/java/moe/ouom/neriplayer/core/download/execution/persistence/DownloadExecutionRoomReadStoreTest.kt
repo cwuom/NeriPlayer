@@ -408,6 +408,22 @@ class DownloadExecutionRoomReadStoreTest {
     }
 
     @Test
+    fun `finished audio keeps its saved size readable while details are added`() = runTest {
+        val song = testSong(1L)
+        fixture.upsert(request(song, attemptId = 5L), "RUNNING")
+        for (state in listOf("COMMITTING", "CORE_COMMITTED", "ASSETS_ENRICHING", "DEGRADED_COMPLETE")) {
+            fixture.rewrite("op-1") { it.copy(state = state, bytesWritten = 512L, totalBytes = 1_024L) }
+
+            assertFalse(reads.checkpointProgress(context, "op-1", song.stableKey(), 5L, 700L, 1_024L, database))
+            val checkpoint = reads.readProgressCheckpoint(context, "op-1", song.stableKey(), 5L, database)
+            assertEquals(state, 512L, checkpoint?.bytesWritten)
+            assertEquals(state, 1_024L, checkpoint?.totalBytes)
+        }
+        fixture.rewrite("op-1") { it.copy(state = "INVALID") }
+        assertNull(reads.readProgressCheckpoint(context, "op-1", song.stableKey(), 5L, database))
+    }
+
+    @Test
     fun `waiting storage promotion and identity reads ignore blank ids`() = runTest {
         fixture.upsert(request(testSong(1L)), WAITING_STORAGE_MUTATION_OPERATION_STATE, createdAtMs = 7L)
         fixture.upsert(request(testSong(2L)), "QUEUED")

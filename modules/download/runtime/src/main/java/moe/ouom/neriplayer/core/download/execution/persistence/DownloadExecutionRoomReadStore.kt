@@ -29,9 +29,10 @@ internal class DownloadExecutionRoomReadStore(
     private val networkPolicyCache: DownloadExecutionNetworkPolicyCache
 ) {
     private val failedProgressStates = setOf("INVALID", METADATA_ACTION_REQUIRED_OPERATION_STATE)
-    private val progressRestoreStates = access.PROGRESS_CHECKPOINT_OPERATION_STATES +
-        listOf("COMMITTING", "CORE_COMMITTED", "ASSETS_ENRICHING", "DEGRADED_COMPLETE") +
-        failedProgressStates
+    /** 音频下载完以后不再写进度，但补封面和歌词期间仍要读出已存的大小 */
+    private val readableProgressStates = access.PROGRESS_CHECKPOINT_OPERATION_STATES +
+        listOf("COMMITTING", "CORE_COMMITTED", "ASSETS_ENRICHING", "DEGRADED_COMPLETE")
+    private val progressRestoreStates = readableProgressStates + failedProgressStates
     suspend fun read(
         context: Context,
         operationId: String,
@@ -409,7 +410,7 @@ internal class DownloadExecutionRoomReadStore(
         val header = dao.findHeader(operationId) ?: return null
         if (
             header.stableKey != normalizedKey ||
-                header.state !in access.PROGRESS_CHECKPOINT_OPERATION_STATES
+                header.state !in readableProgressStates
         ) {
             return null
         }
