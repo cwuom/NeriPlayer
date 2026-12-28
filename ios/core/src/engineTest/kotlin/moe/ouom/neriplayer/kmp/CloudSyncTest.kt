@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -20,6 +21,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
+import moe.ouom.neriplayer.data.sync.engine.SyncFailure
+import moe.ouom.neriplayer.data.sync.engine.SyncProblem
 import moe.ouom.neriplayer.kmp.app.CloudSync
 import moe.ouom.neriplayer.kmp.app.CoreConfig
 import moe.ouom.neriplayer.kmp.app.CredentialVault
@@ -65,8 +68,8 @@ private class Phone(name: String, now: () -> Long = { Clock.System.now().toEpoch
 
     fun close() = scope.cancel()
 
-    suspend fun automatic(scope: CoroutineScope, send: suspend (SyncTarget) -> Result<SyncResult>): CloudSync {
-        val automatic = CloudSync(scope, context, config, vault, syncTarget = { send(it) }) {}
+    suspend fun automatic(scope: CoroutineScope, onRequest: (Boolean) -> Unit = {}, send: suspend (SyncTarget) -> Result<SyncResult>): CloudSync {
+        val automatic = CloudSync(scope, context, config, vault, syncTarget = { target, isRequested -> onRequest(isRequested); send(target) }) {}
         automatic.restoreTargets(SavedTargets(listOf("owner", "repo", "test"), listOf("https://example.test", "sync", "user", "test")))
         return automatic
     }
@@ -163,6 +166,49 @@ class CloudSyncTest {
         assertEquals(both + both, calls)
         sync.syncEdits()
         assertEquals(4, calls.size)
+        phone.close()
+    }
+
+    /** 服务器说账号不对以后，自动同步不能每听一首就拿它再试一次；锁屏时读不到密码的不算 */
+    @Test
+    fun aRejectedAccountIsNotTriedAgainByItself() = runTest {
+        val phone = Phone("手机")
+        val calls = mutableListOf<SyncTarget>()
+        var problem = SyncProblem.NOT_CONFIGURED
+        val sync = phone.automatic(this) { target ->
+            calls += target
+            if (target == SyncTarget.WEBDAV) Result.failure(SyncFailure(problem, "no")) else Result.success(SyncResult(true, "ok"))
+        }
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        val afterLock = calls.size
+        problem = SyncProblem.SIGN_IN_FAILED
+        sync.syncEdits()
+        assertTrue(calls.drop(afterLock).contains(SyncTarget.WEBDAV), "锁屏时读不到密码的，下次还要试")
+        val rejected = calls.size
+        phone.library.createPlaylist("又改了")
+        sync.syncEdits()
+        assertEquals(listOf(SyncTarget.GITHUB), calls.drop(rejected))
+        sync.run(SyncTarget.WEBDAV)
+        assertEquals(SyncTarget.WEBDAV, calls.last(), "用户自己点的照样去试")
+        problem = SyncProblem.OFFLINE
+        sync.run(SyncTarget.WEBDAV)
+        val usable = calls.size
+        sync.syncEdits()
+        assertTrue(calls.drop(usable).contains(SyncTarget.WEBDAV), "账号又能用了就恢复自动同步")
+        phone.close()
+    }
+
+    /** 自己点的同步要一直做到两边一样，自动的那种可以留到下一次 */
+    @Test
+    fun onlySyncsTheUserAskedForAreMarkedAsRequested() = runTest {
+        val phone = Phone("手机")
+        val requested = mutableListOf<Boolean>()
+        val sync = phone.automatic(this, onRequest = { requested += it }) { Result.success(SyncResult(true, "ok")) }
+        phone.library.createPlaylist("待同步")
+        sync.syncEdits()
+        sync.run(SyncTarget.WEBDAV)
+        assertEquals(listOf(false, false, true), requested)
         phone.close()
     }
 

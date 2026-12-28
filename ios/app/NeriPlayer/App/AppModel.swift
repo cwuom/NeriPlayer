@@ -325,9 +325,10 @@ final class AppModel {
     }
 
     private func accountsChanged(_ state: AccountsState) {
-        let isNewListener = state.netease != nil && state.netease?.userId != accounts.netease?.userId
+        // 换了人要读，登录失效以后重新登录的同一个人也要读，不然红心一直是灭的
+        let isNewLogin = state.netease != nil && state.netease?.isExpired == false && (state.netease?.userId != accounts.netease?.userId || accounts.netease?.isExpired == true || needsLikesSync)
         accounts = state
-        if isNewListener { Task { await syncLikes() } }
+        if isNewLogin { Task { await syncLikes() } }
     }
 
     private func libraryChanged(_ revision: Int64) {

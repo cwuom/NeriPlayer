@@ -1,7 +1,10 @@
 package moe.ouom.neriplayer.kmp.app
 
 import kotlin.concurrent.Volatile
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.SongEditStore
@@ -32,6 +35,11 @@ internal class HeartKeeper(
 
     val shown = MutableStateFlow(Hearts(isEpisode = isEpisode))
 
+    private class Tap(val song: Song, val isLiked: Boolean)
+
+    /** 点了还没存好的，按点的先后。别的红心存好了重新读一遍时，它们仍照点下去的样子显示 */
+    private val taps = MutableStateFlow<List<Tap>>(emptyList())
+
     @Volatile
     var target = FavoriteTarget.LOCAL
 
@@ -39,33 +47,46 @@ internal class HeartKeeper(
 
     suspend fun refresh() {
         val local = library.favoriteKeys()
-        if (!isCloudOnly) {
-            shown.value = Hearts(local, isEpisode = isEpisode)
-            return
+        val saved = if (!isCloudOnly) Hearts(local, isEpisode = isEpisode) else {
+            val episodes = library.neteaseFavorites().filterValues { it }.keys.map { "netease:$it" }
+            Hearts(local.filterTo(HashSet()) { !it.startsWith("netease:") } + episodes, likes().cloudKeys(), isEpisode)
         }
-        val episodes = library.neteaseFavorites().filterValues { it }.keys.map { "netease:$it" }
-        shown.value = Hearts(local.filterTo(HashSet()) { !it.startsWith("netease:") } + episodes, likes().cloudKeys(), isEpisode)
+        shown.value = taps.value.fold(saved) { hearts, tap -> hearts.with(tap.song, tap.isLiked) }
     }
 
     suspend fun set(song: Song, isLiked: Boolean) {
         // 先改界面状态再落库，点红心立刻有反应；写失败时退回去
-        val before = shown.value
-        shown.value = before.with(song, isLiked)
-        val neteaseId = song.id.toLongOrNull()?.takeIf { song.platform == Platform.NETEASE && target != FavoriteTarget.LOCAL && isSignedIn() }
-        val isLocalOnly: Boolean
-        try {
-            // 从别的页面点进来的，样子可能认不出是单集，本机收藏里存着的那份认得出
-            isLocalOnly = neteaseId != null && (isEpisode(song) || !isLiked && library.neteaseFavorites()[neteaseId] == true)
-            if (isCloudOnly && neteaseId != null && !isLocalOnly) return likes().setCloudOnly(neteaseId, isLiked)
-            library.setFavorite(song, isLiked)
+        val tap = Tap(song, isLiked)
+        taps.update { it + tap }
+        shown.update { it.with(song, isLiked) }
+        val carryOver = try {
+            save(song, isLiked)
         } catch (error: Throwable) {
-            shown.value = before
+            taps.update { it - tap }
+            // 这时可能还有别的红心正在存，不能连它们一起退回去，所以照存着的重新读
+            withContext(NonCancellable) { runCatching { refresh() } }
             throw error
         }
-        when {
-            neteaseId == null -> Unit
-            isLocalOnly -> if (!isLiked) likes().withdraw(neteaseId)
-            target == FavoriteTarget.BOTH -> likes().setLiked(neteaseId, isLiked)
+        taps.update { it - tap }
+        carryOver()
+    }
+
+    /** 存到本机或者账号里，返回接着要带到另一边的 */
+    private suspend fun save(song: Song, isLiked: Boolean): suspend () -> Unit {
+        val neteaseId = song.id.toLongOrNull()?.takeIf { song.platform == Platform.NETEASE && target != FavoriteTarget.LOCAL && isSignedIn() }
+        // 从别的页面点进来的，样子可能认不出是单集，本机收藏里存着的那份认得出
+        val isLocalOnly = neteaseId != null && (isEpisode(song) || !isLiked && library.neteaseFavorites()[neteaseId] == true)
+        if (isCloudOnly && neteaseId != null && !isLocalOnly) {
+            likes().setCloudOnly(neteaseId, isLiked)
+            return {}
+        }
+        library.setFavorite(song, isLiked)
+        return {
+            when {
+                neteaseId == null -> Unit
+                isLocalOnly -> if (!isLiked) likes().withdraw(neteaseId)
+                target == FavoriteTarget.BOTH -> likes().setLiked(neteaseId, isLiked)
+            }
         }
     }
 }

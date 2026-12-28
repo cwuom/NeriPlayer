@@ -4,13 +4,13 @@ import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
@@ -97,6 +97,7 @@ internal class SongStation<Mode : Any>(
     }
 
     private suspend fun keepFilled(mode: Mode, account: String) {
+        var wait = RETRY_MS
         while (true) {
             val queue = player.state.first { !it.queue.isOurs() || it.queue.remaining <= REFILL_AT }.queue
             if (!queue.isOurs() || accountOf(mode) != account) break
@@ -104,15 +105,20 @@ internal class SongStation<Mode : Any>(
                 collect(mode, given, queue.songs)
             } catch (cancelled: CancellationException) {
                 throw cancelled
-            } catch (_: NeriException) {
+            } catch (error: NeriException) {
+                // 登录失效了，再问多少遍都一样
+                if (error.kind == ErrorKind.LOGIN_REQUIRED) break
                 emptyList()
             }
             if (!player.current.queue.isOurs() || accountOf(mode) != account) break
             if (more.isEmpty()) {
-                // 断网或暂时没有新歌，过一会儿再试，不能连着请求
-                delay(RETRY_MS)
+                // 断网或暂时没有新歌，过一会儿再试，越等越久；换了一首就马上再试，不能真的放到没歌
+                val index = queue.index
+                withTimeoutOrNull(wait) { player.state.first { it.queue.index != index } }
+                wait = (wait * 2).coerceAtMost(RETRY_LIMIT_MS)
                 continue
             }
+            wait = RETRY_MS
             given += more.map { it.key }
             player.append(more)
         }
@@ -142,5 +148,6 @@ internal class SongStation<Mode : Any>(
         const val BATCH = 3
         const val MAX_ROUNDS = 4
         const val RETRY_MS = 20_000L
+        const val RETRY_LIMIT_MS = 300_000L
     }
 }

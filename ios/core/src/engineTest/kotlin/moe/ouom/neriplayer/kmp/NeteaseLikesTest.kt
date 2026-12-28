@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.kmp
 
+import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -33,6 +34,7 @@ class NeteaseLikesTest {
     private var afterUpload: List<Int>? = null
     /** 接下来几次读红心都回空表 */
     private var emptyAnswers = 0
+    private var damaged: String? = null
     private var addCode = 200
     private var likeCode = 200
     private var known = 1..100
@@ -41,7 +43,7 @@ class NeteaseLikesTest {
     private val http = FakeHttp { request ->
         onRequest(request.url)
         when {
-            "/song/like/get" in request.url -> """{"code":200,"ids":${if (emptyAnswers-- > 0) emptyList() else liked}}"""
+            "/song/like/get" in request.url -> """{"code":200,"ids":${damaged ?: if (emptyAnswers-- > 0) emptyList() else liked}}"""
             "/song/detail" in request.url -> known.joinToString(",", """{"code":200,"songs":[""", "]}") { """{"id":$it,"name":"歌$it","ar":[],"al":{}}""" }
             "/manipulate/tracks" in request.url -> {
                 if (addCode == 200) liked = afterUpload ?: liked
@@ -54,7 +56,8 @@ class NeteaseLikesTest {
     }
     private val transport = NeteaseTransport(http)
     private var login: NeteaseLogin? = runBlocking { signIn(7) }
-    private val likes = NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }) {}
+    private var isMirrored = true
+    private val likes = NeteaseLikes(store, NeteaseApi(transport), NeteaseLibrary(transport), login = { login }, likedPlaylist = { "99" }, isMirrored = { isMirrored }) {}
 
     private suspend fun signIn(user: Long): NeteaseLogin {
         transport.setCookies(mapOf("MUSIC_U" to "account-$user", "__csrf" to "0"))
@@ -172,6 +175,71 @@ class NeteaseLikesTest {
         login = signIn(7)
         assertEquals(2, likes.sync(retrySkipped = false).removed)
         assertEquals(3, sent("/radio/like"))
+    }
+
+    /** 正在等歌曲信息时退出了，或者关掉了同步：本机的收藏不能再跟着变 */
+    @Test
+    fun leavingDuringTheSyncLeavesTheDeviceAlone() = runTest {
+        store.ensureFavorites()
+        known = 3..3
+        like(1, 2)
+        liked = listOf(1, 2)
+        likes.sync(retrySkipped = false)
+        liked = listOf(1, 3)
+        val signedIn = login
+        onRequest = { if ("/song/detail" in it) login = null }
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { likes.sync(retrySkipped = false) }.kind)
+        assertEquals(setOf(1, 2), local())
+        login = signedIn
+        onRequest = { if ("/song/detail" in it) isMirrored = false }
+        assertFailsWith<CancellationException> { likes.sync(retrySkipped = false) }
+        assertEquals(setOf(1, 2), local())
+        onRequest = {}
+        isMirrored = true
+        likes.sync(retrySkipped = false)
+        assertEquals(setOf(1, 3), local(), "再打开以后接着做")
+    }
+
+    /** 断着网取消又点亮，最后是亮着的，联网以后要带到网易云，不能反过来把本机的灭掉 */
+    @Test
+    fun aHeartLitAgainOfflineIsKept() = runTest {
+        store.ensureFavorites()
+        known = 1..1
+        liked = listOf(1)
+        likes.sync(retrySkipped = false)
+        likeCode = 500
+        for (isLiked in listOf(true, false, true)) {
+            store.setFavorite(song("5"), isLiked)
+            assertFailsWith<NeriException> { likes.setLiked(5, isLiked) }
+        }
+        likeCode = 200
+        afterUpload = listOf(5, 1)
+        likes.sync(retrySkipped = false)
+        assertEquals(setOf(1, 5) to listOf(5, 1), local() to liked)
+    }
+
+    /** 名单里有一项读不出来时宁可不同步，少读的那首会被当成用户取消了 */
+    @Test
+    fun aDamagedListIsNotTakenForRemovals() = runTest {
+        store.ensureFavorites()
+        known = 1..9
+        like(1, 2, 3)
+        liked = listOf(1, 2, 3)
+        likes.sync(retrySkipped = false)
+        damaged = "[1,null,3]"
+        assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { likes.sync(retrySkipped = false) }.kind)
+        assertEquals(setOf(1, 2, 3), local())
+    }
+
+    /** 登录失效时整批一起停，不拆成一首首去试 */
+    @Test
+    fun anExpiredLoginIsNotTriedSongBySong() = runTest {
+        for (code in listOf(301, 302, 50000005)) {
+            addCode = code
+            val before = sent("/manipulate/tracks")
+            assertEquals(20, likes.addSongs((11..30).map { song("$it") }, "99").failed)
+            assertEquals(1, sent("/manipulate/tracks") - before, "$code")
+        }
     }
 
     @Test

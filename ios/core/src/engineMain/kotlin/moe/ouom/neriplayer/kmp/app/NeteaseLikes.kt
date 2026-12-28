@@ -46,8 +46,12 @@ internal fun planLikes(local: Set<Long>, remote: Set<Long>, shared: Set<Long>, e
 /** 限流或服务暂时不可用，等一下再试；-1 是没有拿到能用的响应 */
 private val TRANSIENT = setOf(-1, -444, -445, -446, -447, -448, -449, -460, -461, -462, 405, 406, 408, 415, 416, 429, 503)
 
+/** 登录失效的几种写法。共用的批量规则只认 301，别的会被拆成一首首再试 */
+private val SIGNED_OUT = setOf(301, 302, 50_000_005)
+
 internal fun NeteaseAnswer.toOutcome(): NeteasePlaylistAddOutcome = when {
     code == 200 -> NeteasePlaylistAddOutcome.Ok
+    code in SIGNED_OUT -> NeteasePlaylistAddOutcome.Rejected(301, message)
     code in TRANSIENT -> NeteasePlaylistAddOutcome.Transient(code, message)
     else -> NeteasePlaylistAddOutcome.Rejected(code, message)
 }
@@ -63,6 +67,8 @@ class NeteaseLikes internal constructor(
     private val cloud: NeteaseLibrary,
     private val login: () -> NeteaseLogin?,
     private val likedPlaylist: suspend (NeteaseLogin) -> String,
+    /** 现在还要不要两边保持一致，同步到一半可能被关掉 */
+    private val isMirrored: () -> Boolean = { true },
     private val onChange: suspend () -> Unit
 ) {
     private val mutex = Mutex()
@@ -71,6 +77,12 @@ class NeteaseLikes internal constructor(
     private var refused = emptySet<Long>()
 
     private fun requireLogin(): NeteaseLogin = login() ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease login needed")
+
+    /** 联网的这段时间里换了账号、退出了，或者不再要两边一致，就不能再动本机的收藏 */
+    private fun requireStillWanted(started: NeteaseLogin) {
+        if (login()?.userId != started.userId) throw NeriException(ErrorKind.LOGIN_REQUIRED, "the netease account changed during the sync")
+        if (!isMirrored()) throw CancellationException("hearts are no longer mirrored")
+    }
 
     private suspend fun likedIds(login: NeteaseLogin): List<Long> = cloud.likedIds(login.userId, login.session)
 
@@ -136,7 +148,8 @@ class NeteaseLikes internal constructor(
     internal suspend fun setLiked(songId: Long, liked: Boolean) = mutex.withLock {
         val login = requireLogin()
         val user = login.userId
-        if (!liked) saveShared(user, shared(user) + songId)
+        // 断网时取消了又点亮，先前留的记号要去掉，不然下次同步会当成网易云那边取消的
+        saveShared(user, if (liked) shared(user) - songId else shared(user) + songId)
         netease.setLiked(songId.toString(), liked, login.session)
         saveShared(user, if (liked) shared(user) + songId else shared(user) - songId)
         refused -= songId
@@ -190,12 +203,14 @@ class NeteaseLikes internal constructor(
             val wanted = remote.filter { it in plan.addLocal && it !in ignored }
             val songs = wanted.chunked(DETAIL_BATCH).flatMap { netease.songDetails(it) }
             skipped += wanted - songs.mapNotNullTo(HashSet()) { it.id.toLongOrNull() }
+            requireStillWanted(login)
             if (songs.isNotEmpty()) library.addToPlaylist(FAVORITES_ID, songs)
             if (plan.removeLocal.isNotEmpty()) library.removeFromPlaylist(FAVORITES_ID, plan.removeLocal.map { "netease:$it" })
 
             val uploads = (plan.addRemote - ignored).toList()
             var isThrottled = false
             if (uploads.isNotEmpty()) {
+                requireStillWanted(login)
                 val result = add(login, likedPlaylist(login), uploads, isLiked = true)
                 // 以重新读到的为准：没生效的歌一旦记成两边都有，下次会把本机收藏当成已取消而删掉
                 val now = likedIds(login).toHashSet()
@@ -210,6 +225,7 @@ class NeteaseLikes internal constructor(
             }
             // 上传要好一会儿，这期间又点亮的不取消
             val unwanted = plan.removeRemote - library.neteaseFavorites().keys
+            if (unwanted.isNotEmpty()) requireStillWanted(login)
             if (!isThrottled) skipped += unlike(login, unwanted) { id ->
                 confirmed -= id
                 shared -= id

@@ -1,9 +1,13 @@
 package moe.ouom.neriplayer.kmp.app
 
+import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.debounce
@@ -29,7 +33,7 @@ import moe.ouom.neriplayer.kmp.playback.Subscription
 enum class SyncTarget { WEBDAV, GITHUB }
 
 /** 同步停下来的原因，界面按它给出说明 */
-enum class SyncTrouble { SIGN_IN_FAILED, ACCESS_DENIED, NOT_FOUND, OFFLINE, RATE_LIMITED, OLD_FORMAT, UNKNOWN }
+enum class SyncTrouble { SIGN_IN_FAILED, PUBLIC_REPOSITORY, ACCESS_DENIED, NOT_FOUND, OFFLINE, RATE_LIMITED, OLD_FORMAT, UNKNOWN }
 
 data class SyncConnection(
     val target: SyncTarget,
@@ -53,8 +57,8 @@ class CloudSync internal constructor(
     private val context: LibraryContext,
     private val config: CoreConfig,
     private val vault: CredentialVault,
-    private val syncTarget: suspend SyncEngine.(SyncTarget) -> Result<SyncResult> = { target ->
-        if (target == SyncTarget.WEBDAV) syncWebDav() else syncGitHub()
+    private val syncTarget: suspend SyncEngine.(SyncTarget, isRequested: Boolean) -> Result<SyncResult> = { target, isRequested ->
+        if (target == SyncTarget.WEBDAV) syncWebDav(isRequested) else syncGitHub(isRequested)
     },
     private val onApplied: suspend () -> Unit
 ) {
@@ -76,6 +80,12 @@ class CloudSync internal constructor(
 
     /** 每个目标已经带走的改动，对应 [LibraryContext.edits]。分开记，关掉过自动同步的那个再打开时才知道还欠着 */
     private var handledEdits = emptyMap<SyncTarget, Long>()
+
+    /** 服务器说账号不对的。自动同步不再拿它去试，用户重新连接、自己点了同步或者重启应用才再试 */
+    private var rejected = emptySet<SyncTarget>()
+
+    @Volatile
+    private var connecting: Job? = null
 
     fun observe(onChange: (List<SyncConnection>) -> Unit): Subscription = Subscription(scope.launch { connections.collect { onChange(it) } })
 
@@ -118,21 +128,36 @@ class CloudSync internal constructor(
     }
 
     private fun hasPendingEdits(): Boolean =
-        connections.value.any { it.isAutomatic && (handledEdits[it.target] ?: 0L) != context.edits.value }
+        connections.value.any { it.runsItself && (handledEdits[it.target] ?: 0L) != context.edits.value }
+
+    private val SyncConnection.runsItself: Boolean get() = isAutomatic && target !in rejected
 
     /** 成功返回 null。地址、账号先向服务器确认过才保存，接着马上同步一次 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun connectWebDav(address: String, folder: String, username: String, password: String): SyncTrouble? =
         connect(SyncTarget.WEBDAV) { connectWebDav(address, folder, username, password) }
 
-    /** [repository] 不存在时会新建一个私有仓库 */
+    /** [repository] 不存在时会新建一个私有仓库；已经有了而且是公开的，要 [allowsPublic] 才用它 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun connectGitHub(token: String, repository: String): SyncTrouble? =
-        connect(SyncTarget.GITHUB) { connectGitHub(token.trim(), repository.trim()) }
+    suspend fun connectGitHub(token: String, repository: String, allowsPublic: Boolean): SyncTrouble? =
+        connect(SyncTarget.GITHUB) { connectGitHub(token.trim(), repository.trim(), allowsPublic) }
+
+    /** 还在等服务器回答时点了取消，这次就不算 */
+    fun stopConnecting() {
+        connecting?.cancel()
+    }
 
     private suspend fun connect(target: SyncTarget, action: suspend SyncEngine.() -> Result<Unit>): SyncTrouble? = guarded {
-        val trouble = lock.withLock { withContext(Dispatchers.Default) { engine.action() }.exceptionOrNull()?.trouble() }
-        refresh()
+        // 单独起一个任务，界面上的取消才停得下它
+        val work = scope.async(Dispatchers.Default) { lock.withLock { engine.action() }.exceptionOrNull()?.trouble() }
+        connecting = work
+        val trouble = try {
+            work.await()
+        } finally {
+            // 刚存好就被取消了的，也要显示出来
+            withContext(NonCancellable) { refresh() }
+        }
+        rejected = rejected - target
         if (trouble == null) scope.launch { run(target) }
         trouble
     }
@@ -169,6 +194,8 @@ class CloudSync internal constructor(
                     SyncTarget.WEBDAV -> engine.webDav.clear()
                     SyncTarget.GITHUB -> engine.github.clear()
                 }
+                // 登录失效时自动同步会被关掉，换了新的登录再连上要重新开着
+                store(target).setAutoSyncEnabled(true)
             }
             // 下次连上的可能是另一个地方，那里什么都还没有
             handledEdits = handledEdits - target
@@ -185,10 +212,10 @@ class CloudSync internal constructor(
     /** 立即同步；正在同步时排在后面 */
     @Throws(CancellationException::class)
     suspend fun run(target: SyncTarget) {
-        lock.withLock { runLocked(target) }
+        lock.withLock { runLocked(target, isRequested = true) }
     }
 
-    private suspend fun runLocked(target: SyncTarget) {
+    private suspend fun runLocked(target: SyncTarget, isRequested: Boolean) {
         if (connections.value.none { it.target == target }) return
         lastAttemptAt = context.now()
         // 同步期间的新改动不一定带得走，只认开始之前的
@@ -196,22 +223,26 @@ class CloudSync internal constructor(
         mark(target) { it.copy(isRunning = true, trouble = null) }
         var trouble: SyncTrouble? = null
         try {
-            val result = attempt(target)
-            trouble = result.exceptionOrNull()?.trouble()
+            val result = attempt(target, isRequested)
+            val failure = result.exceptionOrNull()
+            trouble = failure?.trouble()
+            rejected = if ((failure as? SyncFailure)?.problem == SyncProblem.SIGN_IN_FAILED) rejected + target else rejected - target
             val synced = result.getOrNull() ?: return
             if (synced.success && synced.messageKind != SyncResultMessage.LOCAL_CHANGES_PENDING) handledEdits = handledEdits + (target to edits)
         } finally {
             val syncedAt = runCatching { store(target).getLastSyncTime() }.getOrNull()
-            mark(target) { it.copy(isRunning = false, trouble = trouble, lastSyncedAt = syncedAt ?: it.lastSyncedAt) }
+            // 令牌失效时底下会把自动同步关掉，开关要跟着变
+            val isAutomatic = runCatching { store(target).isAutoSyncEnabled() }.getOrNull()
+            mark(target) { it.copy(isRunning = false, trouble = trouble, lastSyncedAt = syncedAt ?: it.lastSyncedAt, isAutomatic = isAutomatic ?: it.isAutomatic) }
         }
     }
 
     /** 自动同步没有人接异常，存储满了、数据库读不出来也只能变成一条提示 */
-    private suspend fun attempt(target: SyncTarget): Result<SyncResult> = try {
-        var result = sync(target)
-        // 同步期间用户又改了歌单，这次的结果没有写回来，马上再来一次
-        var retries = MAX_RETRIES
-        while (result.getOrNull()?.messageKind == SyncResultMessage.LOCAL_CHANGES_PENDING && retries-- > 0) result = sync(target)
+    private suspend fun attempt(target: SyncTarget, isRequested: Boolean): Result<SyncResult> = try {
+        var result = sync(target, isRequested)
+        // 同步期间用户又改了歌单，这次的结果没有写回来，马上再来一次。用户自己点的，里面已经补过几轮
+        var retries = if (isRequested) 0 else MAX_RETRIES
+        while (result.getOrNull()?.messageKind == SyncResultMessage.LOCAL_CHANGES_PENDING && retries-- > 0) result = sync(target, isRequested)
         if (result.isSuccess) onApplied()
         result
     } catch (cancelled: CancellationException) {
@@ -220,16 +251,16 @@ class CloudSync internal constructor(
         Result.failure(error)
     }
 
-    private suspend fun sync(target: SyncTarget): Result<SyncResult> =
-        withContext(Dispatchers.Default) { engine.syncTarget(target) }
+    private suspend fun sync(target: SyncTarget, isRequested: Boolean): Result<SyncResult> =
+        withContext(Dispatchers.Default) { engine.syncTarget(target, isRequested) }
 
     // 进入后台时等上一轮结束再判断是否还要补传
     private suspend fun runAutomatic(onlyEdits: Boolean = false) = lock.withLock {
         if (onlyEdits && !hasPendingEdits()) return@withLock
         attemptedEdits = context.edits.value
-        for (connection in connections.value.filter { it.isAutomatic }) {
+        for (connection in connections.value.filter { it.runsItself }) {
             // 这一轮里可能刚被关掉
-            if (connections.value.any { it.target == connection.target && it.isAutomatic }) runLocked(connection.target)
+            if (connections.value.any { it.target == connection.target && it.isAutomatic }) runLocked(connection.target, isRequested = false)
         }
     }
 
@@ -254,6 +285,7 @@ class CloudSync internal constructor(
 
     private fun Throwable.trouble(): SyncTrouble = when ((this as? SyncFailure)?.problem) {
         SyncProblem.SIGN_IN_FAILED, SyncProblem.NOT_CONFIGURED -> SyncTrouble.SIGN_IN_FAILED
+        SyncProblem.PUBLIC_REPOSITORY -> SyncTrouble.PUBLIC_REPOSITORY
         SyncProblem.ACCESS_DENIED -> SyncTrouble.ACCESS_DENIED
         SyncProblem.NOT_FOUND -> SyncTrouble.NOT_FOUND
         SyncProblem.OFFLINE -> SyncTrouble.OFFLINE

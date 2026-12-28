@@ -5,6 +5,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.settings.playback.FavoriteTarget
@@ -134,6 +136,25 @@ class HeartKeeperTest {
         likeCode = 200
         assertEquals(1, likes.sync(retrySkipped = false).removed)
         assertEquals(emptySet(), store.favoriteKeys())
+    }
+
+    /** 网很慢时连着点亮两首，都没成功就都要灭掉，成功的那首不受另一首影响 */
+    @Test
+    fun heartsLitTogetherAreTakenBackOneByOne() = runTest {
+        choose(FavoriteTarget.NETEASE)
+        likeCode = 500
+        val both = listOf("1", "2").map { id -> async { runCatching { hearts.set(song(id), true) } } }
+        assertTrue(both.awaitAll().all { it.isFailure })
+        assertFalse(isLit(song("1")) || isLit(song("2")))
+
+        likeCode = 200
+        hearts.set(song("1"), true)
+        likeCode = 500
+        assertFailsWith<NeriException> { hearts.set(song("2"), true) }
+        assertTrue(isLit(song("1")))
+        assertFalse(isLit(song("2")))
+        assertFailsWith<NeriException> { hearts.set(song("1"), false) }
+        assertTrue(isLit(song("1")), "没取消成的还亮着")
     }
 
     @Test

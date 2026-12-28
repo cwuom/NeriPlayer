@@ -236,7 +236,7 @@ class MusicCore internal constructor(
         dress = { edits.decorate(it) },
         plain = ShownLabels::original,
         skips = videoSkips.source,
-        watcher = PlayReporter(scope, http, neteaseTransport, bili, subsonic, config.deviceName, libraryContext.now) { playbackOptions },
+        watcher = PlayReporter(scope, http, neteaseTransport, bili, subsonic, config.deviceName, libraryContext.now, ::accountOn) { playbackOptions },
         journal = object : PlaybackJournal {
             /** 模组还没答应记下的那首。长音频边放边记位置，这时也不能替它记 */
             private var withheld: String? = null
@@ -335,6 +335,14 @@ class MusicCore internal constructor(
         withContext(Dispatchers.Default) { neteaseLibrary.heartbeat(seed.id, likedPlaylist(login)) }
     }
 
+    private fun accountOn(platform: Platform): String? = accounts.value.let { state ->
+        when (platform) {
+            Platform.NETEASE -> state.netease?.userId
+            Platform.BILIBILI -> state.bilibili?.userId
+            else -> null
+        }
+    }
+
     /** 红心歌单的编号不会变，换账号才重新查 */
     private var likedPlaylist: Pair<Long, String>? = null
 
@@ -354,7 +362,8 @@ class MusicCore internal constructor(
     }
 
     val likes: NeteaseLikes = NeteaseLikes(
-        library, netease, neteaseLibrary, login = { neteaseLogin.value }, likedPlaylist = ::likedPlaylist
+        library, netease, neteaseLibrary, login = { neteaseLogin.value }, likedPlaylist = ::likedPlaylist,
+        isMirrored = { hearts.target == FavoriteTarget.BOTH }
     ) { hearts.refresh() }
 
     /** “我喜欢的音乐”和音乐服务器上的星标互相同步 */
@@ -844,22 +853,23 @@ class MusicCore internal constructor(
             password = password
         )
         subsonic.ping(account)
-        saveServers(readServers() + account)
+        switchAccount { saveServers(readServers() + account) }
         account.toInfo()
     }
 
     /** 改名字或重新登录，[password] 留空则不变。换地址或用户名等于换了一套曲库，要另外添加 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun updateServer(id: String, name: String, password: String) = guarded {
-        val servers = readServers()
-        val old = servers.firstOrNull { it.id == id } ?: throw NeriException(ErrorKind.UNAVAILABLE, "music server is gone")
-        val changed = old.copy(name = name.trim().ifEmpty { old.name }, password = password.ifEmpty { old.password })
-        if (changed.password != old.password) subsonic.ping(changed)
-        saveServers(servers.map { if (it.id == id) changed else it })
+        fun known() = readServers().also { list -> if (list.none { it.id == id }) throw NeriException(ErrorKind.UNAVAILABLE, "music server is gone") }
+        fun ServerAccount.changed() = copy(name = name.trim().ifEmpty { this.name }, password = password.ifEmpty { this.password })
+        val old = known().first { it.id == id }
+        if (old.changed().password != old.password) subsonic.ping(old.changed())
+        // 等服务器回答的工夫里可能已经移除了它，也可能加了别的
+        switchAccount { saveServers(known().map { if (it.id == id) it.changed() else it }) }
     }
 
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun removeServer(id: String) = guarded { saveServers(readServers().filter { it.id != id }) }
+    suspend fun removeServer(id: String) = guarded { switchAccount { saveServers(readServers().filter { it.id != id }) } }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun signOut(platform: Platform) = guarded {

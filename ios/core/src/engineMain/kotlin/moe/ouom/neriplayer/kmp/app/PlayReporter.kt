@@ -35,6 +35,8 @@ internal class PlayReporter(
     private val servers: SubsonicApi,
     private val deviceName: String,
     private val now: () -> Long,
+    /** 现在登录的是谁 */
+    private val accountOf: (Platform) -> String?,
     private val options: () -> PlaybackOptions
 ) : PlaybackWatcher {
     private val writer = PlayRecordWriter(now)
@@ -43,6 +45,9 @@ internal class PlayReporter(
     /** 这一次收听里上次告诉哔哩哔哩时已经听了多久 */
     private var reportedMs = 0f
     private var reportedSession: PlaySession? = null
+
+    /** 这一次收听开始时登录的是谁。听到一半换了账号，剩下的不能算到新账号头上 */
+    private var listener: Pair<PlaySession, String?>? = null
 
     init {
         scope.launch(Dispatchers.Default) {
@@ -59,6 +64,7 @@ internal class PlayReporter(
     }
 
     override fun onHeard(session: PlaySession) {
+        if (listener?.first !== session) listener = session to accountOf(session.song.platform)
         if (session.song.platform != Platform.BILIBILI || !options().reportsBilibili) return
         if (reportedSession !== session) {
             reportedSession = session
@@ -97,13 +103,20 @@ internal class PlayReporter(
     private fun reportProgress(session: PlaySession, positionMs: Long) {
         val video = session.stream.videoId ?: return
         val part = session.stream.videoPart
-        queue.trySend { bili.reportProgress(video, part, if (positionMs < 0) -1 else positionMs / 1000) }
+        enqueue(session) { bili.reportProgress(video, part, if (positionMs < 0) -1 else positionMs / 1000) }
+    }
+
+    /** 真的要发的时候再看一遍账号，排队的工夫也可能换 */
+    private fun enqueue(session: PlaySession, send: suspend () -> Unit) {
+        val platform = session.song.platform
+        val account = listener?.takeIf { it.first === session }?.second ?: return
+        queue.trySend { if (accountOf(platform) == account) send() }
     }
 
     private fun reportNetease(session: PlaySession, completed: Boolean) {
         val id = session.song.id.toLongOrNull() ?: return
         val record = PlayRecord(id, (session.heardMs / 1000).toLong(), session.durationMs / 1000, completed)
-        queue.trySend { uploadNetease(record) }
+        enqueue(session) { uploadNetease(record) }
     }
 
     private suspend fun uploadNetease(record: PlayRecord) {
