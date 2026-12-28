@@ -29,7 +29,8 @@ internal object PlayerManagerPlaybackProgressPort : PlaybackProgressPort {
     override fun reportedPositionMs(): Long = PlayerManager.playbackPositionFlow.value
 
     override fun playerPositionMs(): Long? {
-        if (!PlayerManager.isPlayerInitialized()) return null
+        // 播放器里没有歌时它总是报 0，恢复出来但还没播放的进度只在界面状态里
+        if (!PlayerManager.isPlayerInitialized() || PlayerManager.player.currentMediaItem == null) return null
         return PlayerManager.player.currentPositionMsOrZero
     }
 
