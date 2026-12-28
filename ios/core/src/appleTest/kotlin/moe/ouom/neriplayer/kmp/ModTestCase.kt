@@ -49,8 +49,12 @@ internal abstract class ModTestCase {
 
     /** 钥匙串写不进去时不报错，只是内容没变 */
     protected var refusesSecrets = false
+    protected var onSecretRead: (String) -> Unit = {}
     protected val vault = object : CredentialVault {
-        override fun read(name: String) = secrets[name]
+        override fun read(name: String): String? {
+            onSecretRead(name)
+            return secrets[name]
+        }
         override fun write(name: String, value: String?) {
             if (refusesSecrets) return
             if (value == null) secrets.remove(name) else secrets[name] = value

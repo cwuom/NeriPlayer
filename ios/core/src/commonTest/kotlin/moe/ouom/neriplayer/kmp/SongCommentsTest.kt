@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.kmp.comments.SongComments
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 
 class SongCommentsTest {
@@ -94,11 +95,15 @@ class SongCommentsTest {
         val bili = BiliApi(http)
         val source = comments(http, bili)
         val video = song("BV17x411w7KC", platform = Platform.BILIBILI)
-        val refused = assertFailsWith<NeriException> { source.setLiked(video, "11", true) }
+        val refused = assertFailsWith<NeriException> { source.setLiked(video, "11", true, "42") }
         assertEquals(ErrorKind.LOGIN_REQUIRED, refused.kind)
         assertTrue(http.requests.isEmpty())
-        bili.setCookies(mapOf("SESSDATA" to "s", "bili_jct" to "token"))
-        source.send(video, "好听 & 喜欢", rootId = "11", parentId = null)
+        bili.setCookies(mapOf("SESSDATA" to "s", "bili_jct" to "token"), "42")
+        // 写这句话的不是现在登录的人
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.send(video, "好听", null, null, "41") }.kind)
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.setLiked(video, "11", true, "41") }.kind)
+        assertTrue(http.requests.isEmpty())
+        source.send(video, "好听 & 喜欢", rootId = "11", parentId = null, userId = "42")
         assertEquals(
             "type=1&oid=170001&message=%E5%A5%BD%E5%90%AC%20%26%20%E5%96%9C%E6%AC%A2&root=11&parent=11&plat=1&csrf=token",
             http.requests.single().body?.decodeToString()
@@ -114,20 +119,26 @@ class SongCommentsTest {
             }
         }
         val transport = NeteaseTransport(http)
-        val source = SongComments(NeteaseComments(transport), BiliComments(BiliApi(http)))
+        var login: NeteaseLogin? = null
+        val source = SongComments(NeteaseComments(transport) { login }, BiliComments(BiliApi(http)))
         var asked = 0
         var token: String? = "checked"
         source.useGuard(object : NeteaseGuard {
             override fun token(userAgent: String?, done: (String?) -> Unit) { asked++; done(token) }
         })
-        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.send(song("1"), "好听", null, null) }.kind)
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.send(song("1"), "好听", null, null, "42") }.kind)
+
+        transport.setCookies(mapOf("MUSIC_U" to "u", "__csrf" to "c"))
+        login = NeteaseLogin(42, checkNotNull(transport.pin()))
+        // 写这句话的不是现在登录的人
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.send(song("1"), "好听", null, null, "41") }.kind)
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.setLiked(song("1"), "7", true, "41") }.kind)
         assertEquals(0, asked)
         assertTrue(http.requests.isEmpty())
 
-        transport.setCookies(mapOf("MUSIC_U" to "u", "__csrf" to "c"))
-        assertEquals("好听", source.send(song("1"), "好听", null, null)?.text)
-        source.send(song("1"), "是的", rootId = "7", parentId = null)
-        source.setLiked(song("1"), "7", liked = false)
+        assertEquals("好听", source.send(song("1"), "好听", null, null, "42")?.text)
+        source.send(song("1"), "是的", rootId = "7", parentId = null, userId = "42")
+        source.setLiked(song("1"), "7", liked = false, userId = "42")
         assertEquals(3, asked)
         assertEquals(
             listOf("/weapi/resource/comments/add", "/weapi/v1/resource/comments/reply", "/weapi/v1/comment/unlike"),
@@ -135,7 +146,7 @@ class SongCommentsTest {
         )
         // 校验没过就不发，免得白白触发风控
         token = null
-        assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { source.setLiked(song("1"), "7", liked = true) }.kind)
+        assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { source.setLiked(song("1"), "7", liked = true, userId = "42") }.kind)
         assertEquals(3, http.requests.size)
     }
 

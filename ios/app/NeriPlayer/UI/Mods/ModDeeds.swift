@@ -38,7 +38,7 @@ extension AppModel {
         switch song.platform {
         case .netease: accounts.netease?.userId ?? ""
         case .bilibili: accounts.bilibili?.userId ?? ""
-        default: song.modId.map { id in mods.sources.filter { $0.id.hasPrefix(id) }.map(\.owner).joined(separator: ",") } ?? ""
+        default: song.modId.flatMap(mods.source)?.owner ?? ""
         }
     }
 

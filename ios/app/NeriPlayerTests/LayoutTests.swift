@@ -83,6 +83,22 @@ struct LayoutTests {
         #expect(PagedResults(first).list != list && PagedResults().list != list)
     }
 
+    /// 列表改过以后悄悄重新取的那一份，只能换到它要换的那一张上；连着改两次时，先改的那次晚到了也不算
+    @Test func aLateRefreshDoesNotUndoANewerOne() {
+        func song(_ id: String) -> Song {
+            Song(platform: .netease, id: id, title: id, artist: "", album: "", durationMs: 1000, coverUrl: nil, artists: [], albumId: nil,
+                 partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil)
+        }
+        var results = PagedResults(SearchPage(songs: [song("1")], collections: [], hasMore: false, cursor: nil, episodes: [:]))
+        let list = results.list
+        let second = results.refresh([song("1"), song("2"), song("3")], edits: 2, of: list)
+        let first = results.refresh([song("1"), song("2")], edits: 1, of: list)
+        #expect(second && !first && results.songs.map(\.id) == ["1", "2", "3"] && results.edits == 2 && results.list == list)
+        var next = PagedResults()
+        let other = next.refresh([song("1")], edits: 3, of: list)
+        #expect(!other && next.songs.isEmpty)
+    }
+
     /// 载入时占的地方和真的那一排一样高，不然到了以后会把下面的内容顶开
     @MainActor @Test(arguments: [375.0, 402, 834], [4, 6, 12]) func featuredPlaceholderIsAsTallAsTheRealShelf(width: CGFloat, count: Int) async throws {
         let lists = (0..<count).map { CollectionRef.make(platform: .netease, kind: .playlist, id: "\($0)", title: "名字很长很长很长很长的一张歌单", coverUrl: nil) }

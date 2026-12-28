@@ -32,7 +32,7 @@ struct CommentsSheet: View {
             }
         }
         .environment(likes)
-        .onChange(of: app.reader(on: song)) { likes.marks = [:] }
+        .onChange(of: app.reader(on: song)) { likes.restart() }
         // 登录以后看得到的多一些，也才有自己点过的赞
         .task(id: Query(sort: sort, reader: app.reader(on: song))) {
             let core = app.core, song = song, sort = sort
@@ -84,15 +84,39 @@ private struct CommentThreadPage: View {
 
 /// 在这里点过的赞，按评论记着：列表里点了，进到回复页顶上那条也是点过的
 @Observable
-private final class CommentLikes {
-    var marks: [String: Bool] = [:]
+final class CommentLikes {
+    private(set) var marks: [String: Bool] = [:]
     /// 正在告诉平台的那几条。列表和回复页里是同一条，不能两边各发一次
-    var sending: Set<String> = []
+    private(set) var sending: Set<String> = []
+    @ObservationIgnored private var turn = 0
+
+    /// 换了账号从头记起。上一个人还没得到回音的那几下，后面怎么样都不再写进来
+    func restart() {
+        turn += 1
+        (marks, sending) = ([:], [])
+    }
+
+    /// 先变样子，平台没答应再退回去，用 `failed` 说一声。这期间换过账号就都不管了
+    @discardableResult
+    func set(_ id: String, _ isLiked: Bool, tell: @escaping () async throws -> Void, failed: @escaping (any Error) -> Void) -> Task<Void, Never> {
+        let turn = turn
+        marks[id] = isLiked
+        sending.insert(id)
+        return Task {
+            var failure: (any Error)?
+            do { try await tell() } catch { failure = error }
+            guard turn == self.turn else { return }
+            sending.remove(id)
+            guard let failure else { return }
+            marks[id] = !isLiked
+            failed(failure)
+        }
+    }
 }
 
 /// 一页接一页往下读
 @Observable
-private final class CommentFeed {
+final class CommentFeed {
     typealias Fetch = (Int32, String?) async throws -> CommentPage
 
     private(set) var comments: [SongComment] = []
@@ -107,8 +131,8 @@ private final class CommentFeed {
     @ObservationIgnored private var page: Int32 = 0
     @ObservationIgnored private var cursor: String?
     @ObservationIgnored private var fetch: Fetch?
-    /// 换排序后，上一种排序迟到的结果不能混进来
-    @ObservationIgnored private var turn = 0
+    /// 每次从头读都是新的一张。换排序、换账号以后，前一张迟到的结果不能混进来
+    @ObservationIgnored private(set) var turn = 0
 
     func restart(_ fetch: @escaping Fetch) async {
         self.fetch = fetch
@@ -129,13 +153,18 @@ private final class CommentFeed {
 
     func again() async { if let fetch { await restart(fetch) } }
 
-    /// 刚发出去的排在最前面
-    func insert(_ comment: SongComment) {
+    /// 刚发出去的排在最前面。`turn` 是发送时的那一张，等的时候重新读过，这条就可能已经在里面了，不再加
+    func insert(_ comment: SongComment, into turn: Int) -> Bool {
+        guard turn == self.turn else { return false }
         withAnimation(Motion.gentle) { comments.insert(comment, at: 0) }
         total += 1
+        return true
     }
 
-    func addReply(to id: String) { withAnimation(Motion.gentle) { replied[id, default: 0] += 1 } }
+    func addReply(to id: String, in turn: Int) {
+        guard turn == self.turn else { return }
+        withAnimation(Motion.gentle) { replied[id, default: 0] += 1 }
+    }
 
     private func load() async {
         guard let fetch else { return }
@@ -292,7 +321,7 @@ private struct CommentList<Header: View>: View {
     }
 
     private func send() {
-        let place = place, text = draft.trimmed, addressee = draft.target
+        let place = place, account = app.commenter(on: song), list = feed.turn, text = draft.trimmed, addressee = draft.target
         // 在回复页里都挂在这条主评论下；在列表里回复别人，主评论就是那个人的这条
         let root = replyingTo ?? addressee
         let parent = addressee ?? replyingTo
@@ -300,15 +329,17 @@ private struct CommentList<Header: View>: View {
         Task {
             defer { drafts[place].isSending = false }
             do {
-                let sent = try await app.core.comments.send(song: song, text: text, rootId: root?.id, parentId: parent?.id)
+                let sent = try await app.core.comments.send(song: song, text: text, rootId: root?.id, parentId: parent?.id, userId: account)
                 let isListed = replyingTo != nil || addressee == nil
-                if isListed, let sent { feed.insert(sent) } else { app.show("已发送") }
-                if isListed, sent == nil { reload() }
-                if !isListed, let addressee { feed.addReply(to: addressee.id) }
+                let isShown = isListed && sent.map { feed.insert($0, into: list) } == true
+                if !isShown { app.show("已发送") }
+                // 等的时候换过排序或账号，那张新的列表已经是后来读的了
+                if isListed, sent == nil, list == feed.turn { reload() }
+                if !isListed, let addressee { feed.addReply(to: addressee.id, in: list) }
                 // 等的时候又写了别的，那是下一条的，不能一起清掉
                 guard drafts[place].trimmed == text else { return }
                 (drafts[place].text, drafts[place].target) = ("", nil)
-                isWriting = false
+                if place == self.place { isWriting = false }
             } catch {
                 // 断在半路时可能已经发出去了，不能自动再发一遍
                 if [.offline, .timeout].contains(error.kind) { app.show("没收到平台的回应，先刷新看看有没有发出去", symbol: "exclamationmark.bubble") } else { app.report(error) }
@@ -393,18 +424,10 @@ private struct CommentRow: View {
                 Button(action: reply) { Image(systemName: "bubble.right").frame(minWidth: 44, minHeight: 44).contentShape(.rect) }.accessibilityLabel("回复")
             }
             Button {
-                let wanted = !isLiked, reader = app.reader(on: song)
-                // 先变样子，接口失败再退回去
-                marks.marks[comment.id] = wanted
-                marks.sending.insert(comment.id)
-                Task {
-                    defer { marks.sending.remove(comment.id) }
-                    do { try await app.core.comments.setLiked(song: song, commentId: comment.id, liked: wanted) } catch {
-                        // 等的时候换了账号，后一个人点没点过已经重新读过
-                        if reader == app.reader(on: song) { marks.marks[comment.id] = !wanted }
-                        app.report(error)
-                    }
-                }
+                let wanted = !isLiked, account = app.commenter(on: song)
+                marks.set(comment.id, wanted) {
+                    try await app.core.comments.setLiked(song: song, commentId: comment.id, liked: wanted, userId: account)
+                } failed: { app.report($0) }
             } label: {
                 Label { if likes > 0 { Text(compactCount(likes)).monospacedDigit() } } icon: { Image(systemName: isLiked ? "hand.thumbsup.fill" : "hand.thumbsup") }
                     .frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(.rect)

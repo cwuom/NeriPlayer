@@ -22,8 +22,8 @@ internal class BiliComments(private val bili: BiliApi) {
     suspend fun replies(videoId: String, rootId: String, page: Int): CommentPage =
         load("/reply", page, target(videoId) + ("root" to rootId))
 
-    suspend fun setLiked(videoId: String, commentId: String, liked: Boolean) {
-        bili.act("$URL/action", target(videoId) + mapOf("rpid" to commentId, "action" to if (liked) "1" else "0"))
+    suspend fun setLiked(videoId: String, commentId: String, liked: Boolean, userId: String) {
+        bili.act("$URL/action", target(videoId) + mapOf("rpid" to commentId, "action" to if (liked) "1" else "0"), userId)
     }
 
     /**
@@ -31,10 +31,11 @@ internal class BiliComments(private val bili: BiliApi) {
      *
      * 返回刚发出去的那条；平台要先审核时可能没有
      */
-    suspend fun send(videoId: String, text: String, rootId: String?, parentId: String?): SongComment? {
+    suspend fun send(videoId: String, text: String, rootId: String?, parentId: String?, userId: String): SongComment? {
         val sent = bili.act(
             "$URL/add",
-            target(videoId) + mapOf("message" to text, "root" to (rootId ?: "0"), "parent" to (parentId ?: rootId ?: "0"), "plat" to "1")
+            target(videoId) + mapOf("message" to text, "root" to (rootId ?: "0"), "parent" to (parentId ?: rootId ?: "0"), "plat" to "1"),
+            userId
         )
         return sent["data"]["reply"]?.toComment()
     }

@@ -18,8 +18,6 @@ struct CollectionPage: View {
     /// 服务器上的歌手，简介和热门歌曲比专辑晚到
     @State private var about: ServerArtistAbout?
     @State private var asks: ServerListQuestion?
-    /// 取到的内容是在服务器上改过几次以后的
-    @State private var loadedEdits = 0
 
     var body: some View {
         let shown = detail.value?.ref ?? ref
@@ -103,12 +101,11 @@ struct CollectionPage: View {
 
     /// 歌单在这台设备上改过了，悄悄换成新的样子。这次没取到，下次回到这一页再取
     private func reloadEdited() async {
-        let edits = app.edits(of: ref), asked = owner
+        let edits = app.edits(of: ref), list = results.list
         // 还在第一次取的时候改了，等取完再看，那时会从 load 里过来
-        guard edits != loadedEdits, detail.value != nil else { return }
-        guard let value = try? await app.core.catalog.detail(ref: ref), !Task.isCancelled, asked == owner else { return }
-        loadedEdits = edits
-        withAnimation(Motion.gentle) { (results.songs, detail) = (value.songs, .ready(value)) }
+        guard edits > results.edits, detail.value != nil else { return }
+        guard let value = try? await app.core.catalog.detail(ref: ref), !Task.isCancelled else { return }
+        withAnimation(Motion.gentle) { if results.refresh(value.songs, edits: edits, of: list) { detail = .ready(value) } }
     }
 
     private func remove(_ songs: [Song], from playlist: CollectionRef) {
@@ -164,7 +161,7 @@ struct CollectionPage: View {
                 guard !Task.isCancelled else { return }
                 results = PagedResults(SearchPage(songs: value.songs, collections: [], hasMore: value.next != nil, cursor: value.next, episodes: value.episodes))
                 if isPodcast, let owner, !owner.isEmpty { app.podcasts.learn(value.isSubscribed, ref.id, for: owner, asked: turn) }
-                loadedEdits = edits
+                results.edits = edits
                 withAnimation(Motion.gentle) { detail = .ready(value) }
                 try? await app.core.recordOpen(ref: value.ref)
                 await reloadEdited()

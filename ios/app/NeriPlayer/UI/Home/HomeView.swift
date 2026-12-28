@@ -13,8 +13,8 @@ struct HomeView: View {
             } else if let owner = app.mods.homeTurn?.owner, let page = owner.page {
                 ModHomePage(owner: owner, link: page).id(page.id)
             } else {
-                // 换了账号就从头来，上一个人的推荐不能留在页面上，更不能点了就放
-                OwnHome(zoom: zoom).id("\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")")
+                // 换了账号就从头来，上一个人的推荐不能留在页面上，更不能点了就放。服务器的歌只取排在最前的那一台
+                OwnHome(zoom: zoom).id("\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")-\(app.accounts.servers.first?.id ?? "")")
             }
         }
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }

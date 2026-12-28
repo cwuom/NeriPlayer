@@ -14,6 +14,8 @@ struct PagedResults {
     var cursor: String?
     var hasMore = false
     var isLoadingMore = false
+    /// 这些歌是列表在这里改过几次以后的
+    var edits = 0
     /// 下一页没取到的原因
     private(set) var failure: ErrorKind?
     var hasFailed: Bool { failure != nil }
@@ -51,6 +53,13 @@ struct PagedResults {
         hasMore = next.hasMore
         isLoadingMore = false
         barrenPages = songs.count + collections.count > count ? 0 : barrenPages + 1
+    }
+
+    /// 列表改过以后又取了一遍。等的时候换成了别的一张，或者更晚的改动先取到了，就不能再换上去
+    mutating func refresh(_ songs: [Song], edits: Int, of list: UUID) -> Bool {
+        guard list == self.list, edits > self.edits else { return false }
+        (self.songs, self.edits) = (songs, edits)
+        return true
     }
 
     /// 同一页里也会有重复的，YouTube 的歌单可以把一首歌加进去两次

@@ -48,12 +48,18 @@ internal data class BiliProfile(val mid: Long, val name: String, val avatarUrl: 
 internal class BiliApi(private val http: HttpTransport) {
     private val lock = Mutex()
     private var loginCookies: Map<String, String> = emptyMap()
+
+    /** [loginCookies] 是哪个账号的 */
+    private var loginUser: String? = null
     private var anonymousCookies: Map<String, String> = emptyMap()
     private var anonymousAt = 0L
     private var mixinKey: String? = null
     private var mixinAt = 0L
 
-    suspend fun setCookies(cookies: Map<String, String>) = lock.withLock { loginCookies = cookies }
+    suspend fun setCookies(cookies: Map<String, String>, userId: String? = null) = lock.withLock {
+        loginCookies = cookies
+        loginUser = userId
+    }
 
     // region 搜索与列表
 
@@ -346,9 +352,10 @@ internal class BiliApi(private val http: HttpTransport) {
         parseJsonObject(response.requireSuccess("bilibili").text())
     }
 
-    /** 以登录的账号做一次操作。结果不明时不重试，免得同一条评论发两遍 */
-    internal suspend fun act(url: String, form: Map<String, String>): JsonObject = withContext(Dispatchers.Default) {
-        val cookies = lock.withLock { loginCookies }
+    /** 以登录的账号做一次操作，写明了 [userId] 就只能是那个账号。结果不明时不重试，免得同一条评论发两遍 */
+    internal suspend fun act(url: String, form: Map<String, String>, userId: String? = null): JsonObject = withContext(Dispatchers.Default) {
+        val (cookies, owner) = lock.withLock { loginCookies to loginUser }
+        if (userId != null && userId != owner) throw NeriException(ErrorKind.LOGIN_REQUIRED, "not signed in to this bilibili account")
         val csrf = cookies["bili_jct"].takeUnless { cookies["SESSDATA"].isNullOrBlank() || it.isNullOrBlank() }
             ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "bilibili login needed")
         val response = http.execute(
