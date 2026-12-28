@@ -40,19 +40,30 @@ class LanQueueCapacityTest {
 
     @Test
     fun aRoomThatIsFullInBytesStillLetsItsOwnSongsMove() {
-        val full = queueOf(LanQueueCapacity.fitting(LanQueueState(), List(1_500) { longTrack(it) }))
+        val full = fullOf(List(1_500) { longTrack(it) })
 
         assertEquals(listOf(longTrack(7)), LanQueueCapacity.fitting(full, listOf(longTrack(2_000), longTrack(7), longTrack(2_001))))
     }
 
     @Test
     fun aSongThatGrewCountsWithItsNewSize() {
-        val full = LanQueueCapacity.fitting(LanQueueState(), List(1_500) { longTrack(it) })
+        val full = fullOf(List(1_500) { longTrack(it) }).entries.map { it.track }
         val queue = queueOf(full.dropLast(1) + track(4_000))
         val grown = longTrack(4_000).copy(album = "A".repeat(4_000))
 
         assertEquals(listOf(track(4_000)), LanQueueCapacity.fitting(queue, listOf(track(4_000))))
         assertEquals(emptyList<ListenTogetherTrack>(), LanQueueCapacity.fitting(queue, listOf(grown)))
+    }
+
+    /** 每首歌的大小是往多里估的，放完一轮还能再放几首，一直放到真的放不下 */
+    private fun fullOf(tracks: List<ListenTogetherTrack>): LanQueueState {
+        var queue = LanQueueState()
+        while (true) {
+            val queued = queue.entries.map { it.track }
+            val more = LanQueueCapacity.fitting(queue, tracks.drop(queued.size))
+            if (more.isEmpty()) return queue
+            queue = queueOf(queued + more)
+        }
     }
 
     private fun queueOf(tracks: List<ListenTogetherTrack>) = LanQueueState(

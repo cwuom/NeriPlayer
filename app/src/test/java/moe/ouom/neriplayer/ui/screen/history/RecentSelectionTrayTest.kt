@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.playlist.selection.SELECTION_TRAY_TAG
 import moe.ouom.neriplayer.ui.feedback.AppFeedbackHostEffect
+import moe.ouom.neriplayer.ui.feedback.AppFeedbackRule
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -51,7 +52,7 @@ class RecentSelectionTrayTest {
     private val rule = createComposeRule()
 
     @get:Rule
-    val rules: RuleChain = RuleChain.outerRule(SettingsAppRule()).around(rule)
+    val rules: RuleChain = RuleChain.outerRule(SettingsAppRule()).around(AppFeedbackRule()).around(rule)
 
     private val context = ApplicationProvider.getApplicationContext<Application>()
     private val songs = List(4) { SongItem(7_310_001L + it, "Tray song $it", "Artist $it", "Album", 1L, 200_000L, null) }

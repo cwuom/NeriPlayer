@@ -400,7 +400,8 @@ class SelectionTrayHostTest {
                     .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
                 val text = layouts.single()
                 // 不换行的文字量出来总是说自己放不下，所以直接比宽度
-                if (text.multiParagraph.maxIntrinsicWidth > text.size.width + 1f) cut += "$tag at $width dp, text x$fontScale: $label"
+                val needed = text.multiParagraph.maxIntrinsicWidth
+                if (needed > text.size.width + 1f) cut += "$tag at $width dp, text x$fontScale: $label needs $needed, has ${text.size.width}"
             }
         }
         assertEquals(emptyList<String>(), cut)

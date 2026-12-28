@@ -35,9 +35,9 @@ internal data class SelectionTrayPlan(
 ) {
     val height: Dp get() = if (stacked) SelectionTrayTallHeight else SelectionTrayHeight
 
-    /** 文字宽 [label] 的按钮至少要多宽 */
+    /** 文字画出来宽 [label] 的按钮至少要多宽 */
     fun buttonWidth(label: Dp): Dp =
-        SelectionTrayButtonPadding * 2 + label * labelScale + if (showIcons) SelectionTrayIconSize + SelectionTrayIconGap else 0.dp
+        SelectionTrayButtonPadding * 2 + label + if (showIcons) SelectionTrayIconSize + SelectionTrayIconGap else 0.dp
 }
 
 /**

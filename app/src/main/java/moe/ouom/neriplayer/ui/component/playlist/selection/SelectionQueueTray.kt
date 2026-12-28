@@ -140,7 +140,7 @@ internal fun SelectionQueueTray(
                 modifier = place.padding(start = SelectionCoverStart)
             )
         }
-        val buttons: @Composable RowScope.() -> Unit = { QueueButtons(plan, labels, widths, style, onQueue) }
+        val buttons: @Composable RowScope.() -> Unit = { QueueButtons(plan, labels, style, onQueue) }
         if (plan.stacked) {
             Column(Modifier.height(plan.height).padding(SelectionTrayEdge), Arrangement.SpaceBetween) {
                 Row(Modifier.fillMaxWidth().height(SelectionToolSize), verticalAlignment = Alignment.CenterVertically) {
@@ -181,12 +181,12 @@ private fun ToolButtons(tools: List<SelectionTool>, modifier: Modifier) {
 private fun RowScope.QueueButtons(
     plan: SelectionTrayPlan,
     labels: List<String>,
-    widths: List<Dp>,
     style: TextStyle,
     onQueue: (QueueInsertPlacement) -> Unit
 ) {
     // 两排时按钮占满一排：放得下就一样宽，放不下再按文字的长短分，不然长的那个会被截断
-    val needed = widths.map(plan::buttonWidth)
+    // 字宽不完全随字号等比缩小，所以按缩好以后的字来量
+    val needed = labels.map { plan.buttonWidth(rememberWidestLabel(listOf(it), style)) }
     val even = needed.max() * 2 + SelectionTrayButtonGap + SelectionTrayEdge * 2 <= plan.width
     fun place(width: Dp) = Modifier.height(TrayButtonHeight)
         .then(if (plan.stacked) Modifier.weight(if (even) 1f else width.value) else Modifier)
