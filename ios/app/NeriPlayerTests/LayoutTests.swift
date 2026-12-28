@@ -32,6 +32,12 @@ struct LayoutTests {
         #expect(short.visible == 1 && short.pages(1) == 1 && short.width == 335)
     }
 
+    /// 名次的位数越多，字放大到的上限越小，不会把歌名挤没
+    @Test func longerRanksGrowLess() {
+        #expect([1, 10, 100, 1_000].map(rankSize) == [.accessibility5, .accessibility1, .xxLarge, .xLarge])
+        #expect(rankSize(9) == rankSize(1) && rankSize(99) == rankSize(10))
+    }
+
     /// 横着的一排按最高的那张占地方，排在很后面的也算；还没有卡片时留给载入和重试的那一格
     @MainActor @Test func railsLeaveRoomForTheirTallestCard() {
         func height(_ view: some View) -> CGFloat { UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: 375, height: 10_000)).height }
