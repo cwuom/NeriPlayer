@@ -103,7 +103,8 @@ struct ReportingPage: View {
             section("同步到音乐服务器", isOn: $settings.playback.reportsServers, isAvailable: !app.accounts.servers.isEmpty,
                     note: "一首歌听满 30 秒或播完后，计入音乐服务器的最近播放与常听排行。", missing: "添加音乐服务器后才能开启", action: "添加") { addsServer = true }
             if !app.accounts.servers.isEmpty { ServerLikesSection() }
-            if app.accounts.netease?.isExpired == false { FavoriteSyncSection() }
+            // 登录过期了也要能改回“仅本地”，不然红心一直点不上
+            if app.accounts.netease != nil { FavoriteSyncSection() }
             ForEach(app.mods.list, id: \.id) { ModSyncSection(mod: $0, isNamed: true) }
         }
         .navigationTitle("听歌记录传给平台")
