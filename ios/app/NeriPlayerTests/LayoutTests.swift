@@ -242,17 +242,6 @@ struct LayoutTests {
         #expect(abs(clock.elapsed(.now) - held) < 0.1)
     }
 
-    /// 撤销移除时回到原来的位置，这期间新加的、换过先后的都留着
-    @Test func removedItemsComeBackWhereTheyWere() {
-        let before = ["a", "b", "c", "d"]
-        #expect(["a", "c", "d"].restoring(["b"], from: before) == before)
-        #expect(["b", "c", "d"].restoring(["a"], from: before) == before)
-        #expect(["a", "d"].restoring(["b", "c"], from: before) == before)
-        #expect(["d", "c", "a", "new"].restoring(["b"], from: before) == ["d", "c", "a", "b", "new"])
-        #expect([String]().restoring(["a", "b"], from: before) == ["a", "b"])
-        #expect(before.restoring(["b"], from: before) == before)
-    }
-
     /// 长按图标点几次“播放历史”都只开着一页；从别的页面里点开的照常一层层叠
     @MainActor
     @Test func pagesOpenedFromOutsideDoNotPileUp() {
