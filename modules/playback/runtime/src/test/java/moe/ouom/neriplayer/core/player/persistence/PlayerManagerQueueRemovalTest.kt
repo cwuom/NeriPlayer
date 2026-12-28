@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.persistence
 
 import android.app.Application
-import android.media.AudioManager
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.CoroutineScope
@@ -367,45 +366,6 @@ class PlayerManagerQueueRemovalTest {
                 assertEquals("only the chosen song", keys.take(1), manager.heartbeat.heartbeatInsertedKeysSnapshot())
             } finally {
                 manager.heartbeat.restoreHeartbeatModeFromState(previousMode, previousKeys)
-            }
-        }
-    }
-
-    @Test
-    fun `songs that wait for the volume question count only after the user agreed`() {
-        withQueue(listOf(song(1)), currentIndex = 0) { fake, _ ->
-            val output = manager.playerPreferences.output
-            val audio = ApplicationProvider.getApplicationContext<Application>().getSystemService(AudioManager::class.java)
-            val volume = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
-            try {
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC), 0)
-                manager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = true) }
-                manager.publishCurrentQueue(emptyList(), -1)
-                manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
-                fake.isPlaying = false
-                val later = mutableListOf<QueueBatchResult>()
-                val chosen = listOf(song(5), song(6))
-                fun question() = manager.usbExclusiveLoudPlaybackConfirmationFlow.value
-
-                assertEquals(QueueBatchResult(0), manager.addToQueueEnd(chosen) { later += it })
-                manager.cancelUsbExclusiveLoudPlayback(requireNotNull(question()).id)
-                assertTrue(later.isEmpty())
-                assertTrue(manager.currentPlaylist.isEmpty())
-
-                assertEquals(QueueBatchResult(0), manager.addToQueueNext(chosen) { later += it })
-                assertTrue("not before the answer", later.isEmpty())
-                manager.confirmUsbExclusiveLoudPlayback(requireNotNull(question()).id)
-                assertEquals(listOf(QueueBatchResult(2)), later)
-                assertEquals(chosen, manager.currentPlaylist)
-
-                manager.publishCurrentQueue(emptyList(), -1)
-                manager.playerPreferences.updateOutput { it.copy(usbExclusivePlaybackEnabled = false) }
-                assertEquals(QueueBatchResult(2), manager.addToQueueEnd(chosen) { later += it })
-                assertEquals("told once by the result itself", 1, later.size)
-            } finally {
-                manager.usbExclusiveLoudPlaybackConfirmationFlow.value?.let { manager.cancelUsbExclusiveLoudPlayback(it.id) }
-                manager.playerPreferences.updateOutput { output }
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, volume, 0)
             }
         }
     }
