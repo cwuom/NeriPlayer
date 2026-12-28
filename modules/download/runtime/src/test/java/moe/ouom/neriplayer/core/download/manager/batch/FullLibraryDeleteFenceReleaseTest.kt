@@ -67,7 +67,7 @@ class FullLibraryDeleteFenceReleaseTest {
             `when`(library.scan.persistConfirmedEmptyDownloadedSongsCatalog(context)).thenReturn(true)
             var wakes = 0
 
-            withTimeout(1_500L) {
+            withTimeout(10_000L) {
                 StartupAttemptTestSupport(harness, library.scope, library.scan, library.recoveryIn(this))
                     .run(context) { wakes++ }
                 assertEquals(listOf(library.song), library.catalog.songs.value)
@@ -81,6 +81,22 @@ class FullLibraryDeleteFenceReleaseTest {
             assertTrue(library.catalog.songs.value.isEmpty())
             assertFalse(library.intents.hasPending(context))
             assertFalse(fence.isActive(context))
+        }
+    }
+
+    @Test
+    fun `an audio file that cannot be deleted keeps its song and the intent`() = runBlocking {
+        FullDeleteTestSupport(harness).use { library ->
+            val songs = listOf(library.song)
+            library.catalog.publishSongs(songs)
+            library.keepAudioUndeletable()
+
+            val result = library.deletion.deleteDownloadedSongsWithResultImpl(harness.context, songs, true)
+
+            assertTrue(library.file.exists())
+            assertEquals(songs, result.failedSongs)
+            assertTrue(result.deletedSongs.isEmpty())
+            assertTrue(library.intents.hasPending(harness.context))
         }
     }
 

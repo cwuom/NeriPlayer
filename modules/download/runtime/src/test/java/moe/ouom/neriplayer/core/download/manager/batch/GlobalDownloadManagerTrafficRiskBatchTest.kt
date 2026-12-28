@@ -828,9 +828,11 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         batchKeys.add(song.stableKey())
         DownloadExecutionRoomStore.upsert(context, request, "CORE_COMMITTED")
         val audio = writeFormalAudio(context, song)
-        val finalization = mock(DownloadFinalization::class.java) {
+        val handedOver = mutableListOf<Boolean>()
+        val finalization = mock(DownloadFinalization::class.java) { call ->
             runBlocking {
                 val lease = requireNotNull(fixture.read(request.operationId)).artifactLeaseId
+                handedOver += lease in call.arguments
                 check(coordinator.markCoreCommitted(context, song, audio, lease).isApplied)
                 fixture.rewrite(request.operationId) { it.copy(state = "ASSETS_ENRICHING") }
             }
@@ -843,6 +845,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         )
 
         assertFalse(settled)
+        assertEquals("finalization has to use the lease taken for the recovery", listOf(true), handedOver)
         assertEquals("ASSETS_ENRICHING", fixture.state(request.operationId))
         val artifact = artifacts.findAllByStableKey(song.stableKey()).single()
         assertEquals("CORE_COMMITTED", artifact.state)

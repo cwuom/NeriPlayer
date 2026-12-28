@@ -413,6 +413,8 @@ class GlobalDownloadManagerPostCoreTaskRecoveryTest {
         assertEquals(claim.leaseOwnerId, fixture.read(operationId)?.artifactLeaseId)
         assertEquals(claim.leaseOwnerId, fixture.database.managedDownloadArtifactDao()
             .find(original.rootKey, original.stableKey)?.leaseId)
+        val afterRestart = manager.recoveryLease.claimArtifactForRecovery(fixture.context, song, operationId)
+        assertEquals(claim.leaseOwnerId, afterRestart?.leaseOwnerId)
     }
 
     @Test
