@@ -33,6 +33,10 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerAlbum
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
@@ -98,7 +102,7 @@ fun MusicServerScreen(
     val listState = if (selectionMode) selectionListState else browserListState
     SideEffect { onListStateAvailable(listState) }
     var selectedKeys by remember(location) { mutableStateOf(emptySet<String>()) }
-    var exportSongs by remember(location) { mutableStateOf<List<SongItem>?>(null) }
+    var exportSongs by remember(location) { mutableStateOf<SongsToAdd?>(null) }
     val snackbar = remember { SnackbarHostState() }
     val scope = rememberStorageSafeScope()
     val libraryActions = rememberServerLibraryActions(snackbar)
@@ -113,10 +117,10 @@ fun MusicServerScreen(
     val downloadedKeys = remember(songs, downloadPresenceVersion) {
         songs.filter { it.isLocalSong() || hasCachedLocalDownload(it) }.map { it.stableKey() }.toSet()
     }
-    fun downloadSongs(targets: List<SongItem>) {
+    fun downloadSongs(targets: List<SongItem>, onStarted: () -> Unit = {}) {
         val pending = targets.filterNot { it.isLocalSong() || hasCachedLocalDownload(it) }
-        if (pending.size == 1) GlobalDownloadManager.startDownload(context, pending.single())
-        else if (pending.isNotEmpty()) GlobalDownloadManager.startBatchDownload(context, pending)
+        if (pending.size == 1 && !selectionMode) GlobalDownloadManager.startDownload(context, pending.single())
+        else if (pending.isNotEmpty()) GlobalDownloadManager.startBatchDownload(context, pending, onStarted)
         showDownloadManager = true
     }
     LaunchedEffect(songs) { selectedKeys = selectedKeys.intersect(songs.map { it.stableKey() }.toSet()) }
@@ -165,7 +169,11 @@ fun MusicServerScreen(
             PlayerManager.playPlaylist(songs, index)
         }
     }
-    Box(modifier.fillMaxSize()) {
+    SelectionTrayHost(
+        selectionMode, { selectedSongs }, ::exitSelection,
+        SelectionTools(onAddToPlaylist = { exportSongs = it }, onDownload = ::downloadSongs),
+        modifier.fillMaxSize()
+    ) {
         Column(Modifier.fillMaxSize()) {
             if (selectionMode) {
                 Surface(
@@ -178,7 +186,7 @@ fun MusicServerScreen(
                             songs, selectedSongs.size, true, songs.isNotEmpty() && selectedSongs.size == songs.size,
                             state.hasMore,
                             onPlay = { PlayerManager.playPlaylist(selectedSongs, 0) },
-                            onAddToPlaylist = { exportSongs = selectedSongs.toList() },
+                            onAddToPlaylist = { exportSongs = SongsToAdd(selectedSongs.toList()) },
                             onDownload = { downloadSongs(selectedSongs) },
                             onSelection = ::exitSelection, onSelectAll = ::selectAll
                         )
@@ -191,7 +199,7 @@ fun MusicServerScreen(
                 contentPadding = PaddingValues(
                     start = horizontalPadding, end = horizontalPadding, top = 12.dp,
                     bottom = bottomPadding + NeriDesign.tokens.sectionSpacing
-                )
+                ).aboveSelectionTray(listState)
             ) {
                 if (showTitle && !selectionMode) item(key = "browser-header") {
                     ServerBrowserHeader(
@@ -257,7 +265,7 @@ fun MusicServerScreen(
                                 ServerSongActions(
                                     songs, selectedSongs.size, false, false, state.hasMore,
                                     onPlay = { playSongs(false) }, onShufflePlay = { playSongs(true) },
-                                    onAddToPlaylist = { exportSongs = songs.toList() },
+                                    onAddToPlaylist = { exportSongs = SongsToAdd(songs.toList()) },
                                     onDownload = { downloadSongs(songs) },
                                     onSelection = { enterSelection() }, onSelectAll = ::selectAll
                                 )
@@ -269,7 +277,7 @@ fun MusicServerScreen(
                                     key in favoriteKeys, key in songFavorites.busyKeys, selectionMode, key in selectedKeys,
                                     downloaded = key in downloadedKeys,
                                     onClick = { PlayerManager.playPlaylist(songs, index) }, onSelect = { select(song) },
-                                    onFavorite = { songFavorites.toggle(song) }, onAddToPlaylist = { exportSongs = listOf(song) },
+                                    onFavorite = { songFavorites.toggle(song) }, onAddToPlaylist = { exportSongs = SongsToAdd(listOf(song)) },
                                     onPlayNext = { PlayerManager.addToQueueNext(song) }, onAddToQueue = { PlayerManager.addToQueueEnd(song) },
                                     onDownload = { downloadSongs(listOf(song)) }, onPlaySimilar = { similarSongs.play(song) },
                                     onShare = { session.share(song) },
@@ -303,7 +311,7 @@ fun MusicServerScreen(
         val tasks by GlobalDownloadManager.downloadTasks.collectAsStateWithLifecycle()
         BatchDownloadManagerSheet(downloadTasks = tasks, onDismiss = { showDownloadManager = false })
     }
-    exportSongs?.takeIf { it.isNotEmpty() }?.let { snapshot ->
-        ServerAlbumExportSheet(snapshot, playlists, repository, snackbar, scope, libraryActions) { exportSongs = null }
+    exportSongs?.takeIf { it.songs.isNotEmpty() }?.let { request ->
+        ServerAlbumExportSheet(request, playlists, repository, snackbar, scope, libraryActions) { exportSongs = null }
     }
 }

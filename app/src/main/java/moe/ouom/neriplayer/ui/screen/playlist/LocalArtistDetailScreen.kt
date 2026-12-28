@@ -4,6 +4,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentPreferences
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
+import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
+import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -22,7 +26,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
@@ -31,16 +34,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
 import androidx.compose.material.icons.automirrored.outlined.PlaylistPlay
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.outlined.Download
 import moe.ouom.neriplayer.ui.component.control.Checkbox
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -245,7 +245,7 @@ fun LocalArtistDetailScreen(
     )
     var selectionMode by remember(artistKey) { mutableStateOf(false) }
     var selectedKeys by remember(artistKey) { mutableStateOf<Set<String>>(emptySet()) }
-    var showExportSheet by remember(artistKey) { mutableStateOf(false) }
+    var exportSongs by remember(artistKey) { mutableStateOf<SongsToAdd?>(null) }
     var showDownloadManager by remember(artistKey) { mutableStateOf(false) }
     val downloadTaskSummary by GlobalDownloadManager.downloadTaskSummary.collectAsState()
     val hasDownloadManagerEntry = downloadTaskSummary.hasDownloadManagerEntry
@@ -254,9 +254,6 @@ fun LocalArtistDetailScreen(
         derivedStateOf {
             selectedSongsInSourceOrder(songs, selectedKeys)
         }
-    }
-    val selectedDownloadableSongs = remember(selectedSongsForAction) {
-        playlistDownloadCandidates(selectedSongsForAction)
     }
 
     fun toggleSelect(song: SongItem) {
@@ -323,7 +320,14 @@ fun LocalArtistDetailScreen(
         }
     }
 
-    Surface(Modifier.fillMaxSize(), color = androidx.compose.ui.graphics.Color.Transparent) {
+    SelectionTrayHost(
+        selectionMode, { selectedSongsForAction }, ::exitSelectionMode,
+        SelectionTools(
+            onAddToPlaylist = { exportSongs = it },
+            onDownload = { songs, onStarted -> showDownloadManager = startMissingSongDownloads(context, songs, onStarted) }
+        ),
+        Modifier.fillMaxSize()
+    ) {
         Scaffold(
             contentWindowInsets = NavigationHostPageContentWindowInsets,
             containerColor = androidx.compose.ui.graphics.Color.Transparent,
@@ -432,35 +436,6 @@ fun LocalArtistDetailScreen(
                                     }
                                 )
                             }
-                            HapticIconButton(
-                                onClick = {
-                                    if (selectedKeys.isNotEmpty()) {
-                                        showExportSheet = true
-                                    }
-                                },
-                                enabled = selectedKeys.isNotEmpty()
-                            ) {
-                                Icon(
-                                    Icons.AutoMirrored.Outlined.PlaylistAdd,
-                                    contentDescription = stringResource(CoreCommonR.string.cd_export_playlist)
-                                )
-                            }
-                            if (selectedDownloadableSongs.isNotEmpty()) {
-                                HapticIconButton(
-                                    onClick = {
-                                        val selectedSongs = selectedDownloadableSongs
-                                        if (selectedSongs.isNotEmpty()) {
-                                            showDownloadManager = startMissingSongDownloads(context, selectedSongs)
-                                            exitSelectionMode()
-                                        }
-                                    }
-                                ) {
-                                    Icon(
-                                        Icons.Outlined.Download,
-                                        contentDescription = stringResource(CoreCommonR.string.cd_download_selected)
-                                    )
-                                }
-                            }
                             ModMoreButton { ModSubject.Songs(selectedSongsForAction) }
                         },
                         windowInsets = WindowInsets.statusBars,
@@ -516,16 +491,15 @@ fun LocalArtistDetailScreen(
             )
         }
 
-        if (showExportSheet) {
+        exportSongs?.let { request ->
             PlaylistExportSheet(
                 title = stringResource(CoreCommonR.string.local_playlist_export_to),
                 playlists = playlists.filterNot {
                     LocalFilesPlaylist.isSystemPlaylist(it, context)
                 },
-                selectedCount = selectedKeys.size,
-                onDismissRequest = { showExportSheet = false },
+                selectedCount = request.songs.size,
+                onDismissRequest = { exportSongs = null },
                 onCreateAndExport = { name ->
-                    val selectedSongs = songs.filter { it.stableKey() in selectedKeys }
                     scope.launchLocalPlaylistMutation(
                         operation = "createPlaylistFromLocalArtist",
                         onResult = { result ->
@@ -535,14 +509,13 @@ fun LocalArtistDetailScreen(
                                 repository = repo,
                                 result = result
                             )
+                            if (result.isSuccess) request.onAdded()
                         }
                     ) {
-                        repo.createPlaylistWithPreparedSongs(name, selectedSongs)
+                        repo.createPlaylistWithPreparedSongs(name, request.songs)
                     }
-                    exitSelectionMode()
                 },
                 onExportToPlaylist = { target ->
-                    val selectedSongs = songs.filter { it.stableKey() in selectedKeys }
                     scope.launchLocalPlaylistMutation(
                         operation = "exportSongsFromLocalArtist",
                         onResult = { result ->
@@ -554,11 +527,11 @@ fun LocalArtistDetailScreen(
                                 targetPlaylistName = target.name,
                                 result = result
                             )
+                            if (result.isSuccess) request.onAdded()
                         }
                     ) {
-                        repo.addPreparedSongsToPlaylistWithResult(target.id, selectedSongs)
+                        repo.addPreparedSongsToPlaylistWithResult(target.id, request.songs)
                     }
-                    exitSelectionMode()
                 }
             )
         }
@@ -635,7 +608,7 @@ internal fun LocalArtistDetailContent(
                     end = 16.dp,
                     top = 12.dp,
                     bottom = if (tabletLayout) 12.dp else 12.dp + miniPlayerHeight
-                ),
+                ).aboveSelectionTray(listState),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
                 modifier = Modifier.weight(1f).fillMaxWidth()
             ) {

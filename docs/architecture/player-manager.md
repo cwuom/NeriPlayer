@@ -53,7 +53,7 @@
 | `currentSongFavorites` / `localMetadataBaseline` | `CurrentSongFavorites` / `LocalMetadataBaseline` | 当前曲目收藏和加入歌单，本地元数据原始值保留 |
 | `usbRoutePlayerSnapshots` / `lateLongFormResume` / `platformPlayHistoryObserver` | `UsbRoutePlayerSnapshots` / `LateLongFormResume` / `PlatformPlayHistoryObserver` | USB 播放快照、长音频延迟续播、平台播放历史上报 |
 | `statePersistence` | `PlayerStatePersistence` | 播放状态快照、延时与即时写入、队列恢复、冷启动续播与本地音源校验 |
-| `queueCommands` | `PlaybackQueueCommands` | 队列展示快照、插入、移动、移除与远端队列应用 |
+| `queueCommands` | `PlaybackQueueCommands` | 队列展示快照、单首与批量插入、移动、移除与远端队列应用 |
 | `mutations` / `metadataPublication` | `SongMetadataMutations` / `SongMetadataPublication` | 串行提交元数据，发布到队列、当前曲目与各仓库 |
 | `customMetadata` / `localAssets` | `SongCustomMetadata` / `LocalSongAssetWriter` | 手动元数据编辑、本地标签和词图写入 |
 | `lyricPersistence` | `SongLyricPersistence` | 歌词与译文修改、侧载保存、应用已提交的歌词覆盖 |

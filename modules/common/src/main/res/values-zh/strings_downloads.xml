@@ -4,7 +4,6 @@
     <string name="download_title">下载管理</string>
     <string name="download_manager">下载管理器</string>
     <string name="download_to_local">下载到本地</string>
-    <string name="download_selected_videos">下载选中视频</string>
     <string name="download_progress">下载进度</string>
     <string name="download_failed">下载失败</string>
     <string name="download_failed_tasks_summary">这些歌曲已停止自动重试，可点击歌曲旁的按钮再次尝试</string>

@@ -38,7 +38,7 @@ internal class LanQueueSender(scope: CoroutineScope, private val send: (LanMessa
     fun offer(message: LanMessage): Boolean {
         if (!worker.isActive) return false
         if (message.type == "LAN_QUEUE_STATE") pending.removeAll { it.type == "LAN_QUEUE_STATE" }
-        if (pending.size >= 32) return false
+        if (pending.size >= LanQueueTransfer.MAX_ENTRIES) return false
         pending.addLast(message)
         return available.trySend(Unit).isSuccess
     }
@@ -48,7 +48,12 @@ internal class LanQueueSender(scope: CoroutineScope, private val send: (LanMessa
     private suspend fun transmit(frames: List<LanMessage>): Boolean {
         for (frame in frames) {
             if (!send(frame)) return false
-            val chunk = frame.queueChunk ?: continue
+            val chunk = frame.queueChunk
+            if (chunk == null) {
+                // 主控一秒收到太多消息会断开连接。旧版主控只能一首一首地收歌，发很多首时要隔开
+                if (frame.type == "LAN_QUEUE_EDIT") delay(EDIT_GAP_MS)
+                continue
+            }
             val acknowledged = withTimeoutOrNull(5000) {
                 var matched = false
                 while (!matched) {
@@ -61,10 +66,12 @@ internal class LanQueueSender(scope: CoroutineScope, private val send: (LanMessa
                 NPLogger.w("LAN-Session", "stage=queue-ack-timeout kind=${chunk.kind} chunk=${chunk.index + 1}/${chunk.count}")
                 return false
             }
-            delay(25)
+            delay(EDIT_GAP_MS)
         }
         return true
     }
+
+    private companion object { const val EDIT_GAP_MS = 25L }
 
     fun close() { worker.cancel(); pending.clear(); available.close(); acknowledgements.close() }
 }

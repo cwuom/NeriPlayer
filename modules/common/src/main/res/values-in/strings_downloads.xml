@@ -3,7 +3,6 @@
     <string name="download_title">Unduhan</string>
     <string name="download_manager">Pengelola unduhan</string>
     <string name="download_to_local">Unduh</string>
-    <string name="download_selected_videos">Unduh yang dipilih</string>
     <string name="download_progress">Progres unduhan</string>
     <string name="download_failed">Unduhan gagal</string>
     <string name="download_failed_tasks_summary">Unduhan ini berhenti. Ketuk tombol di samping lagu untuk coba lagi.</string>

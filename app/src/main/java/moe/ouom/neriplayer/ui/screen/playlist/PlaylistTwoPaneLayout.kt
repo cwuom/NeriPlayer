@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.coerceAtLeast
 import androidx.compose.ui.unit.coerceAtMost
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
+import moe.ouom.neriplayer.ui.component.playlist.selection.holdsSelectionTray
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.AppNavigationRailWidth
 import moe.ouom.neriplayer.ui.navigation.shouldUseAppNavigationRail
@@ -133,6 +134,7 @@ internal fun PlaylistTwoPaneBody(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxHeight()
+                .holdsSelectionTray()
         ) {
             list()
         }
