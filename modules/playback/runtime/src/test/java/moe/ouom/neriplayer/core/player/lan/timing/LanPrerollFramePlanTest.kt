@@ -146,6 +146,11 @@ class LanPrerollFramePlanTest {
         assertEquals(96_000L, meets.firstMusicFrame)
         assertEquals(0, meets.silenceFramesToWrite(960))
     }
+    @Test fun musicMayStartWithTheVeryFirstFrame() {
+        val plan = LanPrerollFramePlan(48_000)
+        assertTrue(plan.commit(0, 1_050.0, 1_050.0, 1_000.0))
+        assertEquals(0L, plan.firstMusicFrame)
+    }
     @Test fun anEmptyBufferNeedsNoSilence() {
         val plan = LanPrerollFramePlan(48_000)
         plan.recordSilence(0)

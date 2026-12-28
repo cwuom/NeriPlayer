@@ -63,6 +63,7 @@ class VideoTitleTextTest {
         assertTrue("周杰伦 晴天".standsAlone("晴天"))
         assertFalse("大晴天".standsAlone("晴天"))
         assertFalse("晴天霹雳".standsAlone("晴天"))
+        assertFalse("one more character is enough", "晴天霹".standsAlone("晴天"))
         assertFalse("晴天".standsAlone(" "))
     }
 }
