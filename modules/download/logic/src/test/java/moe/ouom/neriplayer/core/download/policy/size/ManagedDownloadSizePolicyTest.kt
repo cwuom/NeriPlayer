@@ -9,6 +9,7 @@ class ManagedDownloadSizePolicyTest {
     @Test
     fun `unknown size does not accept empty data and maximum size tolerance cannot overflow`() {
         assertFalse(ManagedDownloadSizePolicy.isTransferSizeComplete(null, -1L))
+        assertFalse(ManagedDownloadSizePolicy.isTransferSizeComplete(null, 0L))
         assertTrue(ManagedDownloadSizePolicy.isTransferSizeComplete(0L, 1L))
         assertTrue(ManagedDownloadSizePolicy.isTransferSizeComplete(-1L, 1L))
         assertEquals(0L, ManagedDownloadSizePolicy.toleranceBytesFor(0L))
@@ -23,6 +24,7 @@ class ManagedDownloadSizePolicyTest {
     @Test
     fun `tolerance uses a bounded relative allowance`() {
         assertEquals(0L, ManagedDownloadSizePolicy.toleranceBytesFor(3L))
+        assertEquals(1L, ManagedDownloadSizePolicy.toleranceBytesFor(4L))
         assertEquals(1L, ManagedDownloadSizePolicy.toleranceBytesFor(256L))
         assertEquals(1_000L, ManagedDownloadSizePolicy.toleranceBytesFor(1_000_000L))
         assertEquals(

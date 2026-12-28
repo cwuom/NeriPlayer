@@ -79,6 +79,9 @@ import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayer
 import moe.ouom.neriplayer.ui.component.playback.NeriMiniPlayerDefaults
 import moe.ouom.neriplayer.ui.component.playback.MiniPlayerTabletControls
 import moe.ouom.neriplayer.ui.component.playback.resolvePlaybackWaiting
+import moe.ouom.neriplayer.ui.component.playlist.selection.LocalRaisedSelectionTrays
+import moe.ouom.neriplayer.ui.component.playlist.selection.LocalSelectionTrayLift
+import moe.ouom.neriplayer.ui.component.playlist.selection.RaisedSelectionTrays
 import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassBackdrops
 import moe.ouom.neriplayer.ui.effect.glass.captureAdvancedGlassBackdrop
@@ -168,6 +171,15 @@ internal fun appSnackbarStartInset(useNavigationRail: Boolean, playbackOverlayVi
 private fun positiveBottomBarHeight(nextHeight: Int, previousHeight: Int): Int =
     if (nextHeight > 0) nextHeight else previousHeight
 
+/** 播放页盖住底下的页面时 [trays] 为空，提示条不用再让着那里的托盘 */
+@Composable
+private fun AppSnackbarHost(hostState: SnackbarHostState, trays: RaisedSelectionTrays?, start: Dp, bottom: Dp) {
+    val lift = trays?.lift ?: LocalSelectionTrayLift.current
+    CompositionLocalProvider(LocalSelectionTrayLift provides lift) {
+        NeriSnackbarHost(hostState, Modifier.padding(start = start), bottomPadding = bottom)
+    }
+}
+
 /** [miniPlayer] 每换一首歌要变几次，只在迷你播放器里读，页面内容不跟着重组 */
 @Composable
 internal fun AppNavigationScaffold(
@@ -188,8 +200,12 @@ internal fun AppNavigationScaffold(
     val hasSong by remember { derivedStateOf { latestMiniPlayer().hasSong } }
     val autoHideOnScroll by remember { derivedStateOf { latestMiniPlayer().autoHideOnScroll } }
     val miniPlayerReservesSpace = hasSong && !yieldsToIme
+    val trays = remember { RaisedSelectionTrays() }
+    // 选歌托盘停在卡片上面，它升起时卡片留在原处，不然托盘下面空出一截，提示条也会盖住托盘
+    val trayRaised by remember { derivedStateOf { trays.reserved > 0.dp } }
+    val hidesOnScroll = autoHideOnScroll && miniPlayerReservesSpace && !trayRaised
     val scrollVisibility = rememberMiniPlayerScrollVisibilityState(
-        active = autoHideOnScroll && miniPlayerReservesSpace,
+        active = hidesOnScroll,
         showNowPlaying = bottomBar.showNowPlaying
     )
     val latestOnMainTabSelected by rememberUpdatedState(onMainTabSelected)
@@ -200,7 +216,7 @@ internal fun AppNavigationScaffold(
         }
     }
     MiniPlayerScrollResetEffect(
-        active = autoHideOnScroll && miniPlayerReservesSpace,
+        active = hidesOnScroll,
         showNowPlaying = bottomBar.showNowPlaying,
         navigationKey = bottomBar.currentNavigationKey,
         onReveal = scrollVisibility::reveal
@@ -215,12 +231,11 @@ internal fun AppNavigationScaffold(
             contentColor = MaterialTheme.colorScheme.onSurface,
             snackbarHost = {
                 val showNowPlaying = bottomBar.showNowPlaying()
-                NeriSnackbarHost(
+                AppSnackbarHost(
                     hostState = snackbarHostState,
-                    modifier = Modifier.padding(
-                        start = appSnackbarStartInset(useNavigationRail, showNowPlaying)
-                    ),
-                    bottomPadding = reservedMiniPlayerHeight(
+                    trays = trays.takeUnless { showNowPlaying },
+                    start = appSnackbarStartInset(useNavigationRail, showNowPlaying),
+                    bottom = reservedMiniPlayerHeight(
                         miniPlayerReservesSpace,
                         showNowPlaying || scrollVisibility.collapsed,
                         configuration.smallestScreenWidthDp
@@ -257,6 +272,7 @@ internal fun AppNavigationScaffold(
             AppMiniPlayerSnackbarChrome(
                 layoutInsets = layoutInsets,
                 start = appSnackbarStartInset(useNavigationRail, playbackOverlayVisible = false),
+                tray = { trays.reserved },
                 covered = bottomBar.showNowPlaying,
                 scrollCollapsed = { scrollVisibility.collapsed }
             )
@@ -275,6 +291,7 @@ internal fun AppNavigationScaffold(
             CompositionLocalProvider(
                 LocalMiniPlayerHeight provides layoutInsets.screenBottomInset,
                 LocalAppDragBounds provides dragBounds,
+                LocalRaisedSelectionTrays provides trays,
                 LocalMiniPlayerScrollReveal provides (scrollVisibility::reveal).takeIf { autoHideOnScroll },
                 LocalMiniPlayerScrollSceneSuppressor provides
                     (scrollVisibility::suppressNextPostScroll).takeIf { autoHideOnScroll },
@@ -313,6 +330,7 @@ internal fun AppNavigationScaffold(
 private fun AppMiniPlayerSnackbarChrome(
     layoutInsets: BottomBarLayoutInsets,
     start: Dp,
+    tray: () -> Dp,
     covered: () -> Boolean,
     scrollCollapsed: () -> Boolean
 ) {
@@ -324,6 +342,7 @@ private fun AppMiniPlayerSnackbarChrome(
     SnackbarChrome(
         bottom = bottom,
         start = start,
+        tray = tray,
         covered = covered
     )
 }

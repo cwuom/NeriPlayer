@@ -402,8 +402,11 @@ private class PlaylistReverter(private val session: Database.Session, private va
         )
         order.add(diff.place.coerceIn(0, order.size), diff.playlistId)
         executeEach("UPDATE playlists SET position = ? WHERE id = ?", order.withIndex().toList()) { (index, id) -> arrayOf(index + 1L, id) }
+        // 删除记录可能来自时钟更快的设备，恢复后的版本要比它新，否则下次同步又会被删掉
+        val deletedAt = queryOne("SELECT deleted_at FROM playlist_deletions WHERE playlist_id = ?", diff.playlistId) { it.getLong(0) } ?: 0L
         execute("DELETE FROM playlist_deletions WHERE playlist_id = ?", diff.playlistId)
         putBack(diff.playlistId, diff.removed)
+        touchPlaylist(diff.playlistId, maxOf(now, deletedAt + 1))
         applied++
     }
 
@@ -432,7 +435,7 @@ private class PlaylistReverter(private val session: Database.Session, private va
             // 之后又改过名，或者原来的名字已经被别的歌单用了，保持现状
             name != diff.nameAfter || isNameTaken(original, diff.playlistId) -> skipped++
             else -> {
-                execute("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ?", original, now, diff.playlistId)
+                execute("UPDATE playlists SET name = ?, $NEXT_VERSION WHERE id = ?", original, now, diff.playlistId)
                 applied++
             }
         }

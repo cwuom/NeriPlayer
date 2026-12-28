@@ -127,4 +127,23 @@ class UsbExclusiveOpenGatePolicyTest {
             )
         )
     }
+
+    @Test
+    fun `the same generation is neither a new attach nor a stale detach`() {
+        assertFalse(
+            shouldHandleUsbAudioAttachAfterDetach(
+                hasAudioStreamingInterface = true,
+                matchesSelectedDevice = true,
+                lastDetachGeneration = 8L,
+                lastAttachGeneration = 8L
+            )
+        )
+        assertFalse(
+            shouldIgnoreStaleUsbDeviceDetachOpenBlock(
+                incomingReason = "native_failure:native_open_deferred:usb_device_detached",
+                lastDetachGeneration = 5L,
+                lastAttachGeneration = 5L
+            )
+        )
+    }
 }

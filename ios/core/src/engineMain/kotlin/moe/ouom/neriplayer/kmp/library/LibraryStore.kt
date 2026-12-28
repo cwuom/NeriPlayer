@@ -51,6 +51,12 @@ class HiddenSongs internal constructor(internal val rows: List<Row>) {
     )
 }
 
+/** 登记过的一个本地文件。[stamp] 是最近一次扫描看到的“大小:修改时间”，位置上换了别的文件就对不上 */
+data class KnownFile(val path: String, val stamp: String) {
+    /** 扫描时大小没变就还当作那个文件，这里用同一条规则 */
+    internal fun hasSize(bytes: Long): Boolean = stamp.substringBefore(':') == bytes.toString()
+}
+
 /** 扫描到的一个本地文件 */
 data class LocalFile(
     val song: Song, val relativePath: String, val sizeBytes: Long, val modifiedAt: Long,
@@ -59,6 +65,20 @@ data class LocalFile(
 )
 
 data class PlayedSong(val song: Song, val playCount: Int, val lastPlayedAt: Long)
+
+private fun Database.Session.registeredPath(key: String): String? =
+    queryOne("SELECT relative_path FROM local_songs WHERE song_key = ?", key) { it.getText(0) }
+
+/** 只有扫描能更新路径。只从列表隐藏的歌没有登记行，路径还留在歌曲信息里 */
+internal fun Database.Session.saveSongUpdates(songs: List<Song>) {
+    if (songs.none { it.platform == Platform.LOCAL }) return saveSongs(songs)
+    saveSongs(songs.map { song ->
+        if (song.platform != Platform.LOCAL) return@map song
+        val path = registeredPath(song.key)
+            ?: queryOne("SELECT payload FROM songs WHERE song_key = ?", song.key) { it.getText(0) }?.let(::decodeSong)?.relativePath
+        if (path == null || path == song.relativePath) song else song.copy(relativePath = path)
+    })
+}
 
 internal class LibraryStore(private val context: LibraryContext) {
     private val database get() = context.database
@@ -132,7 +152,7 @@ internal class LibraryStore(private val context: LibraryContext) {
     suspend fun renamePlaylistFreely(id: Long, name: String): String = context.edit { freePlaylistName(name, exceptId = id).also { rename(id, it) } }
 
     private fun Database.Session.rename(id: Long, title: String) = recording(listOf(id), now()) {
-        execute("UPDATE playlists SET name = ?, updated_at = ? WHERE id = ? AND is_favorites = 0", title, now(), id)
+        execute("UPDATE playlists SET name = ?, $NEXT_VERSION WHERE id = ? AND is_favorites = 0", title, now(), id)
     }
 
     suspend fun deletePlaylists(ids: List<Long>) = context.edit {
@@ -146,7 +166,7 @@ internal class LibraryStore(private val context: LibraryContext) {
         if (ordered == current) return@edit
         val time = context.now()
         // 歌单之间的顺序属于全局状态，全部刷新修改时间，同步才看得出顺序变了
-        executeEach("UPDATE playlists SET position = ?, updated_at = ? WHERE id = ?", ordered.withIndex().toList()) { (index, id) ->
+        executeEach("UPDATE playlists SET position = ?, $NEXT_VERSION WHERE id = ?", ordered.withIndex().toList()) { (index, id) ->
             arrayOf(index + 1L, time, id)
         }
     }
@@ -237,7 +257,7 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     /** [playedAt] 是什么时候放的，为 null 时是刚刚放的，一定排在最前面 */
     suspend fun recordPlay(song: Song, playedAt: Long? = null): Unit = context.change {
-        saveSongs(listOf(song))
+        saveSongUpdates(listOf(song))
         val keys = SongMapping.toSync(song)?.deletionKeys().orEmpty()
         // 只清掉本机的删除记录不够，云端那条可能已经传上去了，所以时间要排到它后面
         val deletedAt = keys.mapNotNull { syncRow(SyncRowKind.PLAY_DELETION, it, SyncRecentPlayDeletion.serializer())?.deletedAt }.maxOrNull()
@@ -326,8 +346,15 @@ internal class LibraryStore(private val context: LibraryContext) {
         query(LOCAL_SONGS, map = ::readSong).filterNotNull()
     }
 
-    suspend fun localPath(key: String): String? = database.use {
-        queryOne("SELECT relative_path FROM local_songs WHERE song_key = ?", key) { it.getText(0) }
+    suspend fun localPath(key: String): String? = database.use { registeredPath(key) }
+
+    suspend fun localFiles(keys: List<String>): Map<String, KnownFile> = database.use {
+        keys.chunked(MAX_ARGUMENTS).flatMap { part ->
+            query(
+                "SELECT song_key, relative_path, size_bytes, modified_at FROM local_songs WHERE song_key IN (${part.joinToString(",") { "?" }})",
+                *part.toTypedArray()
+            ) { it.getText(0) to KnownFile(it.getText(1), "${it.getLong(2)}:${it.getLong(3)}") }
+        }.toMap()
     }
 
     /** 相对路径对应的修改时间和大小，扫描时跳过没变的文件 */
@@ -343,6 +370,12 @@ internal class LibraryStore(private val context: LibraryContext) {
     /** 从列表里移走、但文件还留着的。扫描时当作没变过的文件，不会又冒出来 */
     private fun Database.Session.hiddenFiles(): Map<String, String> =
         value(KEY_HIDDEN)?.let { runCatching { LenientJson.decodeFromString(HIDDEN_FILES, it) }.getOrNull() }.orEmpty()
+
+    /** 移走的歌还能从别的歌单播放。按标识找最新的位置，旧队列里记的路径可能已经是另一首歌 */
+    suspend fun hiddenFile(key: String): KnownFile? = database.use {
+        val path = queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong)?.relativePath
+        hiddenFiles()[path]?.let { KnownFile(path.orEmpty(), it) }
+    }
 
     suspend fun hiddenFileCount(): Int = database.use { hiddenFiles().size }
 
@@ -483,7 +516,7 @@ internal class LibraryStore(private val context: LibraryContext) {
 
     suspend fun saveDownload(record: DownloadRecord) {
         context.change {
-            saveSongs(listOf(record.song))
+            saveSongUpdates(listOf(record.song))
             execute(
                 "INSERT OR REPLACE INTO downloads(song_key, file_name, size_bytes, mime_type, quality, completed_at) " +
                     "VALUES (?, ?, ?, ?, ?, ?)",

@@ -92,13 +92,14 @@ internal fun Modifier.takesSnackbarRoom(): Modifier {
     return onGloballyPositioned { room.place(key, window, it.positionOnScreen().y.takeIf { _ -> it.size.height > 0 }) }
 }
 
-/** 主界面的底栏和导航栏占了多少，[covered] 是播放页有没有盖住它们 */
+/** 主界面的底栏和导航栏占了多少，[tray] 是页面上的多选托盘又占了多高，[covered] 是播放页有没有盖住它们 */
 @Composable
-internal fun SnackbarChrome(bottom: Dp, start: Dp, covered: () -> Boolean) {
+internal fun SnackbarChrome(bottom: Dp, start: Dp, tray: () -> Dp = { 0.dp }, covered: () -> Boolean) {
     val room = LocalSnackbarRoom.current?.takeIf(SnackbarRoom::active) ?: return
     val hidden = covered()
+    val height = bottom + tray()
     SideEffect {
-        room.chrome = if (hidden) 0.dp else bottom
+        room.chrome = if (hidden) 0.dp else height
         room.start = if (hidden) 0.dp else start
     }
 }

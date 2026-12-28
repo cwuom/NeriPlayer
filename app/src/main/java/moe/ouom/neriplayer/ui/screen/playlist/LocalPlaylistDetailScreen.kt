@@ -130,6 +130,7 @@ import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
+import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistSongDeleteResult
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -458,7 +459,7 @@ fun LocalPlaylistDetailScreen(
 
             var showDeletePlaylistConfirm by remember { mutableStateOf(false) }
             var showDeleteMultiConfirm by remember { mutableStateOf(false) }
-            var showExportSheet by remember { mutableStateOf(false) }
+            var exportRequest by remember { mutableStateOf<SongsToAdd?>(null) }
             var showExportAllSheet by remember { mutableStateOf(false) }
             var detailSong by remember { mutableStateOf<SongItem?>(null) }
             var pendingSyncConfirmAction by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -1312,8 +1313,8 @@ fun LocalPlaylistDetailScreen(
                 showDeleteMultiConfirmState = LocalPlaylistDetailMutableValue(
                     { showDeleteMultiConfirm }, { showDeleteMultiConfirm = it }
                 ),
-                showExportSheetState = LocalPlaylistDetailMutableValue(
-                    { showExportSheet }, { showExportSheet = it }
+                exportRequestState = LocalPlaylistDetailMutableValue(
+                    { exportRequest }, { exportRequest = it }
                 ),
                 showExportAllSheetState = LocalPlaylistDetailMutableValue(
                     { showExportAllSheet }, { showExportAllSheet = it }

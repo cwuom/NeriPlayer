@@ -31,6 +31,19 @@ class RegionSignalsTest {
         assertMainland(false, sim = "us", network = "us", locale = "zh-CN", timeZone = "America/Los_Angeles")
     }
 
+    @Test
+    fun `signals that cancel each other out count as international`() {
+        assertMainland(false, sim = "", network = "jp", locale = "zh-CN", timeZone = "Asia/Tokyo")
+        assertMainland(true, sim = "", network = "", locale = "zh-CN", timeZone = "Asia/Tokyo")
+    }
+
+    @Test
+    fun `the script decides about traditional Chinese and the country only when it is missing`() {
+        fun traditional(tag: String) = Locale.forLanguageTag(tag).usesTraditionalChinese
+        listOf("zh-TW", "zh-HK", "zh-MO", "zh-Hant", "zh-Hant-CN").forEach { assertEquals(it, true, traditional(it)) }
+        listOf("zh", "zh-CN", "zh-SG", "zh-Hans-HK", "en-TW", "ja-Hant").forEach { assertEquals(it, false, traditional(it)) }
+    }
+
     private fun assertMainland(expected: Boolean, sim: String, network: String, locale: String, timeZone: String) {
         val signals = RegionSignals(sim, network, Locale.forLanguageTag(locale), timeZone)
         assertEquals(signals.toString(), expected, signals.isMainlandChina)

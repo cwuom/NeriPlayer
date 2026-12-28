@@ -7,6 +7,8 @@ import android.net.NetworkCapabilities
 import androidx.work.CoroutineWorker
 import androidx.work.Data
 import androidx.work.ListenableWorker.Result as WorkResult
+import androidx.work.OneTimeWorkRequest
+import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
@@ -15,7 +17,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.sync.SyncResult
 import moe.ouom.neriplayer.data.model.sync.SyncWorkerOutcome
 import moe.ouom.neriplayer.data.sync.github.GitHubSyncManager
@@ -35,10 +42,85 @@ import org.mockito.ArgumentMatchers.anyString
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockConstruction
+import org.mockito.Mockito.mockingDetails
 import org.mockito.Mockito.verify
 import org.mockito.Mockito.verifyNoInteractions
 
 class SyncWorkerExecutionBoundaryTest {
+    @Test
+    fun `startup changes get one playback follow up then stop reading until pause on both providers`() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        for (provider in Provider.entries) {
+            val workerClass = when (provider) {
+                Provider.GITHUB -> GitHubSyncWorker::class.java
+                Provider.WEBDAV -> WebDavSyncWorker::class.java
+            }
+            val manager = mock(WorkManager::class.java)
+            val scheduler = SyncWorkScheduler(workerClass, "sync", "periodic", { manager }, { true }, {})
+            val host = RecordingHost().apply { playback = true }
+            var revision = 0
+            var reads = 0
+            var commits = 0
+            var input = startupInput()
+            host.synchronizeAction = {
+                withContext(dispatcher) {
+                    val captured = revision
+                    reads++
+                    val progress = launch {
+                        while (host.playback) {
+                            delay(15_000L)
+                            revision++
+                        }
+                    }
+                    delay(20_000L)
+                    progress.cancelAndJoin()
+                    if (captured == revision) {
+                        commits++
+                    } else {
+                        scheduler.scheduleFollowUp(host.startup, 5_000L, host.playback)
+                    }
+                    Result.success(SyncResult(captured == revision, "sync"))
+                }
+            }
+            host.onDefer = { scheduler.scheduleDelayed(false, false, 60_000L, true) }
+            repeat(5) { index ->
+                withWorker(provider, input, host) { assertEquals(WorkResult.success(), it.doWork()) }
+                val requests = mockingDetails(manager).invocations.toList()
+                assertEquals(index + 1, requests.size)
+                val invocation = requests.last()
+                assertEquals(if (index == 0) "sync_startup" else "sync", invocation.getArgument<String>(0))
+                val request = invocation.getArgument<OneTimeWorkRequest>(2)
+                input = request.workSpec.input
+                delay(request.workSpec.initialDelay)
+            }
+            assertEquals(2, reads)
+            assertEquals(3, host.calls.count { it == "defer" })
+            assertEquals(0, commits)
+            host.playback = false
+            withWorker(provider, input, host) { assertEquals(WorkResult.success(), it.doWork()) }
+            assertEquals(3, reads)
+            assertEquals(1, commits)
+        }
+    }
+
+    @Test
+    fun `a failed playback follow up waits for the pause instead of reading again on retry`() = runTest {
+        for (provider in Provider.entries) {
+            val manager = mock(WorkManager::class.java)
+            val scheduler = SyncWorkScheduler(GitHubSyncWorker::class.java, "sync", "periodic", { manager }, { true }, {})
+            scheduler.scheduleFollowUp(true, 5_000L, true)
+            val input = mockingDetails(manager).invocations.single().getArgument<OneTimeWorkRequest>(2).workSpec.input
+            val host = RecordingHost().apply {
+                playback = true
+                result = Result.failure(IOException("timeout"))
+            }
+            withWorker(provider, input, host) { assertEquals(WorkResult.retry(), it.doWork()) }
+            withWorker(provider, input, host, attempt = 1) { assertEquals(WorkResult.success(), it.doWork()) }
+            assertEquals(1, host.calls.count { it == "sync" })
+            assertEquals(1, host.calls.count { it == "defer" })
+        }
+    }
+
     @Test
     fun `default GitHub worker runs the GitHub backend with the startup origin`() = runBlocking(Dispatchers.IO) {
         withReadyBackends { context, gitHub, webDav ->
@@ -176,8 +258,11 @@ class SyncWorkerExecutionBoundaryTest {
 
     private fun startupInput(): Data = Data.Builder().putBoolean("trigger_by_app_startup", true).build()
 
-    private fun workerParameters(input: Data): WorkerParameters =
-        mock(WorkerParameters::class.java).also { `when`(it.inputData).thenReturn(input) }
+    private fun workerParameters(input: Data, attempt: Int = 0): WorkerParameters =
+        mock(WorkerParameters::class.java).also {
+            `when`(it.inputData).thenReturn(input)
+            `when`(it.runAttemptCount).thenReturn(attempt)
+        }
 
     private suspend fun withReadyBackends(
         action: suspend (Context, GitHubSyncManager, WebDavSyncManager) -> Unit
@@ -239,15 +324,17 @@ class SyncWorkerExecutionBoundaryTest {
         provider: Provider,
         input: Data,
         host: RecordingHost,
+        attempt: Int = 0,
         action: suspend (CoroutineWorker) -> Unit
     ) {
         val context = mock(Context::class.java)
-        val parameters = workerParameters(input)
+        val parameters = workerParameters(input, attempt)
         val startup = input.getBoolean("trigger_by_app_startup", false)
         val passedOrigins = mutableListOf<Boolean>()
         val hostFactory: (Context, Boolean) -> SyncWorkerHost = { actualContext, actualStartup ->
             assertEquals(context, actualContext)
             passedOrigins += actualStartup
+            host.startup = actualStartup
             host
         }
         val worker = when (provider) {
@@ -262,6 +349,7 @@ class SyncWorkerExecutionBoundaryTest {
 
     private class RecordingHost : SyncWorkerHost {
         val calls = mutableListOf<String>()
+        var startup = false
         var automatic = true
         var configured = true
         var approved = true
@@ -269,6 +357,7 @@ class SyncWorkerExecutionBoundaryTest {
         var network = true
         var result = Result.success(SyncResult(true, "synced"))
         var synchronizeAction: suspend () -> Result<SyncResult> = { result }
+        var onDefer: () -> Unit = {}
         var failureOutcome = SyncWorkerOutcome.RETRY
         var failure: Triple<Throwable?, Boolean, Boolean>? = null
         override fun autoSyncEnabled(): Boolean { calls += "automatic"; return automatic }
@@ -276,7 +365,7 @@ class SyncWorkerExecutionBoundaryTest {
         override suspend fun protocolUpgradeApproved(): Boolean { calls += "approval"; return approved }
         override fun playbackActive(): Boolean { calls += "playback"; return playback }
         override fun validatedNetwork(): Boolean { calls += "network"; return network }
-        override fun deferForPlayback() { calls += "defer" }
+        override fun deferForPlayback() { calls += "defer"; onDefer() }
         override suspend fun synchronize(): Result<SyncResult> { calls += "sync"; return synchronizeAction() }
         override suspend fun handleFailure(error: Throwable?, manual: Boolean, unexpected: Boolean): SyncWorkerOutcome {
             failure = Triple(error, manual, unexpected)

@@ -30,6 +30,8 @@ class ListenTogetherSocketHealthOwner(
     private val elapsedRealtimeMs: () -> Long,
     private val wallTimeMs: () -> Long
 ) {
+    private class ClockSample(val wallOffsetMs: Long, val elapsedOffsetMs: Long, val roundTrip: Boolean)
+
     private var keepAliveJob: Job? = null
     private var foregroundProbeJob: Job? = null
     private var pingSentAtWallMs = 0L
@@ -39,15 +41,24 @@ class ListenTogetherSocketHealthOwner(
     var lastMessageAtElapsedMs = 0L
         private set
     @Volatile
-    var serverClockOffsetMs = 0L
-        private set
-    @Volatile
-    private var hasRoundTripOffset = false
+    private var clock: ClockSample? = null
+    private var connectionStartedAtMs = 0L
+    val serverClockOffsetMs: Long get() = clock?.wallOffsetMs ?: 0L
     @Volatile
     var pendingRefreshAfterReconnect = false
 
     fun noteMessage() {
         lastMessageAtElapsedMs = elapsedRealtimeMs()
+    }
+
+    internal fun serverNowMs(): Long {
+        val sample = clock ?: return wallTimeMs()
+        return elapsedRealtimeMs() + sample.elapsedOffsetMs
+    }
+
+    internal fun onSocketOpened() {
+        resetClock()
+        noteMessage()
     }
 
     fun clearLastMessage() {
@@ -85,6 +96,8 @@ class ListenTogetherSocketHealthOwner(
         updateOffset(serverNowMs, sentAtWallMs, sentAtElapsedMs, wallTimeMs(), elapsedRealtimeMs(), reason)
     }
 
+    // HTTP 回包和新连接可能同时到达，旧连接的样本不能在重置后重新生效
+    @Synchronized
     private fun updateOffset(
         serverNowMs: Long?,
         sentAtWallMs: Long,
@@ -94,18 +107,26 @@ class ListenTogetherSocketHealthOwner(
         reason: String
     ) {
         val hasRoundTrip = sentAtWallMs > 0L && sentAtElapsedMs > 0L
+        val previous = clock
         // one-way samples omit the network delay, so they only seed the offset before the first round trip
-        if (!hasRoundTrip && hasRoundTripOffset) return
+        if (!hasRoundTrip && previous?.roundTrip == true) return
         val sample = offsetSample(serverNowMs, hasRoundTrip, sentAtWallMs, sentAtElapsedMs, nowWallMs, nowElapsedMs, reason)
             ?: return
-        serverClockOffsetMs = blendedOffset(sample, hasRoundTrip)
-        if (hasRoundTrip) hasRoundTripOffset = true
-        NPLogger.d(TAG, "updateServerClockOffsetFromRoundTrip(): reason=$reason, offset=$serverClockOffsetMs, sample=$sample")
+        clock = blend(previous, sample)
+        NPLogger.d(TAG, "updateServerClockOffsetFromRoundTrip(): reason=$reason, offset=$serverClockOffsetMs, sample=${sample.wallOffsetMs}")
     }
 
-    private fun blendedOffset(sample: Long, hasRoundTrip: Boolean): Long {
-        val previous = serverClockOffsetMs
-        if (previous == 0L || hasRoundTrip && !hasRoundTripOffset) return sample
+    private fun blend(previous: ClockSample?, sample: ClockSample): ClockSample {
+        if (previous == null || sample.roundTrip && !previous.roundTrip) return sample
+        return ClockSample(
+            blendedOffset(previous.wallOffsetMs, sample.wallOffsetMs),
+            blendedOffset(previous.elapsedOffsetMs, sample.elapsedOffsetMs),
+            sample.roundTrip
+        )
+    }
+
+    private fun blendedOffset(previous: Long, sample: Long): Long {
+        if (previous == 0L) return sample
         return (previous * 7 + sample * 3) / 10
     }
 
@@ -117,24 +138,19 @@ class ListenTogetherSocketHealthOwner(
         nowWallMs: Long,
         nowElapsedMs: Long,
         reason: String
-    ): Long? {
+    ): ClockSample? {
         if (serverNowMs == null || serverNowMs <= 0L) return null
-        val rtt = if (hasRoundTrip) nowElapsedMs - sentAtElapsedMs else 0L
+        if (!hasRoundTrip) return ClockSample(serverNowMs - nowWallMs, serverNowMs - nowElapsedMs, false)
+        if (sentAtElapsedMs < connectionStartedAtMs) return null
+        val rtt = nowElapsedMs - sentAtElapsedMs
         if (rtt < 0L) return null
         if (rtt > MAX_RTT_MS) {
             NPLogger.w(TAG, "updateServerClockOffsetFromRoundTrip(): ignore stale sample, reason=$reason, rtt=$rtt")
             return null
         }
-        val reference = clientReferenceWallTime(hasRoundTrip, sentAtWallMs, rtt, nowWallMs)
-        return serverNowMs - reference
+        // 在单调时钟上平滑偏移，系统校时不会混入下一次位置估计
+        return ClockSample(serverNowMs - sentAtWallMs - rtt / 2, serverNowMs - sentAtElapsedMs - rtt / 2, true)
     }
-
-    private fun clientReferenceWallTime(
-        hasRoundTrip: Boolean,
-        sentAtWallMs: Long,
-        rtt: Long,
-        nowWallMs: Long
-    ): Long = if (hasRoundTrip) sentAtWallMs + rtt / 2 else nowWallMs
 
     fun handleUnsupportedPing(errorMessage: String): Boolean {
         if (!errorMessage.contains("unsupported event type: np_ping", ignoreCase = true)) return false
@@ -154,11 +170,16 @@ class ListenTogetherSocketHealthOwner(
 
     fun resetConnectionTiming() {
         lastMessageAtElapsedMs = 0L
+        resetClock()
+        resetProtocolSupport()
+    }
+
+    @Synchronized
+    private fun resetClock() {
         pingSentAtWallMs = 0L
         pingSentAtElapsedMs = 0L
-        serverClockOffsetMs = 0L
-        hasRoundTripOffset = false
-        resetProtocolSupport()
+        connectionStartedAtMs = elapsedRealtimeMs()
+        clock = null
     }
 
     fun startKeepAlive() {

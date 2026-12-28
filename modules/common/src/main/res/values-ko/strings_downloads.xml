@@ -3,7 +3,6 @@
     <string name="download_title">다운로드</string>
     <string name="download_manager">다운로드 관리자</string>
     <string name="download_to_local">다운로드</string>
-    <string name="download_selected_videos">선택 항목 다운로드</string>
     <string name="download_progress">다운로드 진행률</string>
     <string name="download_failed">다운로드 실패</string>
     <string name="download_failed_tasks_summary">중단된 다운로드입니다. 곡 옆의 버튼을 탭해 다시 시도하세요.</string>

@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -47,6 +48,8 @@ import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.navigation.Destinations
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
+import moe.ouom.neriplayer.ui.component.playlist.selection.LocalRaisedSelectionTrays
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayLift
 import moe.ouom.neriplayer.ui.navigation.AppBottomBarPresentation
 import moe.ouom.neriplayer.ui.navigation.AppMiniPlayerPresentation
 import moe.ouom.neriplayer.ui.navigation.AppNavigationScaffold
@@ -79,6 +82,7 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
     private var hostDetailSelected by mutableStateOf(false)
     private var emptyPage by mutableStateOf(false)
     private var uiStyle by mutableStateOf(UiStyle.Material)
+    private val trayRise = mutableFloatStateOf(0f)
     private var navigationKeyReads = 0
     private val coverFlight = SharedCoverFlightState()
     private lateinit var composeView: View
@@ -279,6 +283,31 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
     }
 
     @Test
+    fun raisedSelectionTrayBringsTheCardBackAndKeepsItUntilTheTrayIsGone() {
+        autoHideOnScroll = true
+        showScrollableScaffold()
+        scrollListDown()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsNotDisplayed()
+
+        // 选中第一首歌，托盘停在卡片上面，卡片要先回来
+        composeRule.runOnIdle { trayRise.floatValue = 1f }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsDisplayed()
+
+        // 选歌时往下翻，托盘不动，它下面的卡片也不动
+        val before = composeRule.runOnIdle { observedListState.firstVisibleItemIndex }
+        scrollListDown()
+        composeRule.runOnIdle { assertTrue(observedListState.firstVisibleItemIndex > before) }
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsDisplayed()
+
+        composeRule.runOnIdle { trayRise.floatValue = 0f }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsDisplayed()
+        scrollListDown()
+        composeRule.onNodeWithTag("appMiniPlayer").assertIsNotDisplayed()
+    }
+
+    @Test
     fun navigationKeyAndHostTransitionRestoreMiniPlayerWhileBlockedSceneCannotCollapse() {
         autoHideOnScroll = true
         navigationKey = "mod_entry_1"
@@ -381,6 +410,7 @@ class AppNavigationScaffoldScrollHideMiniPlayerTest {
                     onMainTabSelected = {},
                     onExpandNowPlaying = {}
                 ) {
+                    LocalRaisedSelectionTrays.current.Register(remember { SelectionTrayLift(trayRise) })
                     val miniPlayerHeight = LocalMiniPlayerHeight.current
                     val bounds = LocalAppDragBounds.current.value
                     val reveal = LocalMiniPlayerScrollReveal.current

@@ -14,6 +14,38 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ListenTogetherSocketHealthOwnerTest {
     @Test
+    fun `server time follows elapsed time through wall changes and resets on a new socket`() = runTest {
+        val port = FakePort()
+        val owner = owner(this, port)
+        owner.onPong(null, null)
+        assertEquals(port.wallMs, owner.serverNowMs())
+        owner.onServerMessage(10_100L, "welcome")
+        port.wallMs += 10_000L
+        port.elapsedMs += 50L
+        assertEquals(10_150L, owner.serverNowMs())
+
+        owner.onRoundTrip(10_200L, 10_000L, 1_000L, "http_state")
+        assertEquals(10_225L, owner.serverNowMs())
+        port.elapsedMs += 100L
+        port.wallMs -= 10_000L
+        owner.onPong(10_275L, 1_050L)
+        assertEquals(10_325L, owner.serverNowMs())
+        owner.onServerMessage(90_000L, "late_one_way")
+        assertEquals(10_325L, owner.serverNowMs())
+
+        owner.onSocketOpened()
+        owner.onRoundTrip(10_300L, 10_000L, 1_050L, "previous_connection")
+        owner.onServerMessage(null, "legacy")
+        assertEquals(port.wallMs, owner.serverNowMs())
+        owner.onServerMessage(20_000L, "welcome")
+        assertEquals(20_000L, owner.serverNowMs())
+        owner.onServerMessage(20_100L, "room_state_updated")
+        assertEquals(20_030L, owner.serverNowMs())
+        owner.resetConnectionTiming()
+        assertEquals(port.wallMs, owner.serverNowMs())
+    }
+
+    @Test
     fun `pong estimates offset and stale round trips do not replace it`() = runTest {
         val port = FakePort()
         val owner = owner(this, port)

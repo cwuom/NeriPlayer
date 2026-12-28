@@ -8,6 +8,7 @@ object LanCodec {
     private val queueRequestId = Regex("[A-Za-z0-9_-]{1,64}")
     private val json = Json { ignoreUnknownKeys = true; encodeDefaults = false }
     fun encode(message: LanMessage): String = json.encodeToString(LanMessage.serializer(), message)
+    internal fun size(message: LanMessage): Int = encode(message).toByteArray(Charsets.UTF_8).size
     fun decode(text: String): LanMessage? {
         if (text.length > MAX_BYTES || text.toByteArray(Charsets.UTF_8).size > MAX_BYTES) return null
         return decoded(text)
