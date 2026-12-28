@@ -8,10 +8,8 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.AlertDialog as MaterialAlertDialog
 import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.BottomSheetDefaults
@@ -113,18 +111,11 @@ internal fun DensityScaledAlertDialog(
     val surfaceScale = LocalOverlaySurfaceScale.current
     val compact = text != null && useCompactAlertLayout()
     val isClean = NeriDesign.isClean
-    // 让系统在首帧前给 Material 浮窗定位，避免系统栏边距改变窗口高度后再次居中
     val windowProperties = properties ?: DialogProperties(
-        decorFitsSystemWindows = !isClean,
+        decorFitsSystemWindows = false,
         usePlatformDefaultWidth = !compact
     )
-    // 让弹窗的可用高度跟随键盘，避免系统只平移到输入框而遮住底部操作
-    val safeSurface = when {
-        !windowProperties.decorFitsSystemWindows -> Modifier.safeDrawingPadding()
-        properties == null -> Modifier.imePadding()
-        else -> Modifier
-    }
-    val dialogModifier = safeSurface.steadyWidth().scaleOverlaySurfaceWidth(surfaceScale, windowProperties).then(modifier).focusRing()
+    val cardModifier = Modifier.steadyWidth().scaleOverlaySurfaceWidth(surfaceScale, windowProperties).then(modifier).focusRing()
     if (isClean) {
         CleanAlertDialog(
             onDismissRequest = onDismissRequest,
@@ -132,7 +123,7 @@ internal fun DensityScaledAlertDialog(
                 ApplyOverlayWindowNavigationBarPolicy()
                 confirmButton()
             },
-            modifier = dialogModifier,
+            modifier = cardModifier,
             dismissButton = dismissButton,
             icon = icon,
             title = title,
@@ -143,6 +134,7 @@ internal fun DensityScaledAlertDialog(
         )
         return
     }
+    val dialogModifier = Modifier.dialogPlacement(windowProperties, compact, onDismissRequest).then(cardModifier)
     if (compact) {
         CompactMaterialAlertDialog(onDismissRequest, windowProperties, dialogModifier, shape, containerColor, tonalElevation) {
             CompactAlertContent(icon, title, text, iconContentColor, titleContentColor, textContentColor) {
