@@ -184,8 +184,9 @@ class CloudSync internal constructor(
             }
             // 补上的是新的登录，之前那个被拒绝过不算数。没有动过的不会因此就好了
             val now = savedTargets()
-            if (now.github != before.github) rejected = rejected - SyncTarget.GITHUB
-            if (now.webDav != before.webDav) rejected = rejected - SyncTarget.WEBDAV
+            val replaced = setOfNotNull(SyncTarget.GITHUB.takeIf { now.github != before.github }, SyncTarget.WEBDAV.takeIf { now.webDav != before.webDav })
+            rejected = rejected - replaced
+            replaced.forEach { target -> mark(target) { it.copy(trouble = null) } }
         }
         refresh()
     }
