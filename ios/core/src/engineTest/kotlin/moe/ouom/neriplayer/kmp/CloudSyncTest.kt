@@ -243,7 +243,7 @@ class CloudSyncTest {
         phone.close()
     }
 
-    /** 登录失效以后断开，再从备份里恢复一个能用的，不用重启应用也要接着自动同步 */
+    /** 登录失效以后断开，再从备份里恢复一个能用的，不用重启应用也要接着自动同步。没有断开的不会被换掉，也就不用再试 */
     @Test
     fun aRestoredConnectionIsTriedAgain() = runTest {
         val phone = Phone("手机")
@@ -256,17 +256,13 @@ class CloudSyncTest {
         phone.library.createPlaylist("待同步")
         sync.syncEdits()
         isExpired = false
-        for (disconnects in listOf(true, false)) {
-            if (disconnects) sync.disconnect(SyncTarget.GITHUB)
+        for ((name, isDisconnected) in listOf("没断开" to false, "断开过" to true)) {
+            if (isDisconnected) sync.disconnect(SyncTarget.GITHUB)
             sync.restoreTargets(SavedTargets(github = listOf("owner", "repo", "new")))
             calls.clear()
-            phone.library.createPlaylist("又改了 $disconnects")
+            phone.library.createPlaylist(name)
             sync.syncEdits()
-            assertTrue(SyncTarget.GITHUB in calls, "断开过：$disconnects")
-            isExpired = true
-            phone.library.createPlaylist("失效 $disconnects")
-            sync.syncEdits()
-            isExpired = false
+            assertEquals(isDisconnected, SyncTarget.GITHUB in calls, name)
         }
         phone.close()
     }

@@ -175,12 +175,15 @@ class CloudSync internal constructor(
     /** 这台设备已经连着的不动，只补上没有的 */
     internal suspend fun restoreTargets(saved: SavedTargets) {
         lock.withLock {
-            // 补上的是新的登录，之前那个被拒绝过不算数
-            rejected = emptySet()
             withContext(Dispatchers.Default) {
-                if (saved.github.size == 3 && engine.github.getRepoName().isNullOrBlank()) saved.github.let { (owner, name, token) -> engine.github.save(owner, name, token) }
+                // 补上的是新的登录，之前那个被拒绝过不算数
+                if (saved.github.size == 3 && engine.github.getRepoName().isNullOrBlank()) {
+                    saved.github.let { (owner, name, token) -> engine.github.save(owner, name, token) }
+                    rejected = rejected - SyncTarget.GITHUB
+                }
                 if (saved.webDav.size == 4 && engine.webDav.getServerUrl().isNullOrBlank()) {
                     saved.webDav.let { (server, path, user, password) -> engine.webDav.save(server, path, user, password) }
+                    rejected = rejected - SyncTarget.WEBDAV
                 }
             }
         }
