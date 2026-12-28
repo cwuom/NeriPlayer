@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.core.startup
 
+import android.app.Application
 import android.content.Context
+import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteException
 import android.database.sqlite.SQLiteFullException
 import androidx.room.Room
@@ -9,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.startup.legacy.LegacyJsonCleanupCoordinator
+import moe.ouom.neriplayer.data.local.database.DatabaseOpenException
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -34,6 +37,23 @@ class LegacyJsonCleanupStorageFailureTest {
         assertThrows("nobody else catches it", SQLiteException::class.java) { runBlocking { coordinator.buildPlan() } }
         assertNull(LegacyJsonCleanupScheduler.storageStepOrNull { coordinator.buildPlan() })
         database.close()
+    }
+
+    /** 装回旧版本时，数据库是更新的版本写的，连打开都不行 */
+    @Test
+    fun aDatabaseThatCannotBeOpenedWaitsAsWell() = runBlocking {
+        val opened = NeriUserDataDatabase.replaceForTest(null)
+        // 没有清单时不知道主进程叫什么，数据库会先因为这个打不开
+        context.applicationInfo.processName = Application.getProcessName()
+        val file = context.getDatabasePath(NeriUserDataDatabase.DATABASE_NAME).apply { parentFile?.mkdirs() }
+        try {
+            SQLiteDatabase.openOrCreateDatabase(file, null).use { it.version = 9_999 }
+            assertThrows(DatabaseOpenException::class.java) { LegacyJsonCleanupCoordinator(context) }
+            assertNull(LegacyJsonCleanupScheduler.storageStepOrNull { LegacyJsonCleanupCoordinator(context) })
+        } finally {
+            NeriUserDataDatabase.replaceForTest(opened)
+            context.deleteDatabase(NeriUserDataDatabase.DATABASE_NAME)
+        }
     }
 
     @Test
