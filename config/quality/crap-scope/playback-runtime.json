@@ -417,6 +417,38 @@
       ]
     },
     {
+      "source": "moe/ouom/neriplayer/core/player/usb/session/PlayerPcmReports.kt",
+      "class": "moe.ouom.neriplayer.core.player.usb.session.PlayerPcmReports",
+      "methods": [
+        "<init>",
+        "remember",
+        "clear",
+        "latestFor",
+        "sampledAt",
+        "shouldSample",
+        "shouldEmitState",
+        "stateEmittedAt",
+        "takeBackpressureLogTurn",
+        "takeShortWriteLogTurn"
+      ]
+    },
+    {
+      "source": "moe/ouom/neriplayer/core/player/usb/session/PlayerPcmTransfer.kt",
+      "class": "moe.ouom.neriplayer.core.player.usb.session.PlayerPcmTransfer",
+      "methods": [
+        "<init>",
+        "write",
+        "drain",
+        "reportForWritePlanning",
+        "completedFrames",
+        "queuedFrames",
+        "freeBytes",
+        "isPlayerSession",
+        "onShortWrite",
+        "onFullWrite"
+      ]
+    },
+    {
       "source": "moe/ouom/neriplayer/core/player/usb/session/UsbExclusiveSessionController.kt",
       "class": "moe.ouom.neriplayer.core.player.usb.session.UsbExclusiveSessionController",
       "methods": [
