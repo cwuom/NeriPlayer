@@ -3,13 +3,13 @@ package moe.ouom.neriplayer.core.player.download.playback
 import android.net.Uri
 import java.io.File
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
+import moe.ouom.neriplayer.core.download.manager.catalog.PlaybackCatalogTestSupport
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotRoomStore
@@ -37,10 +37,7 @@ class AudioDownloadPlaybackIndexTest {
     private val cache = ManagedDownloadStorage.snapshotCacheStoreForTest()
     private val previousDirectory = ManagedDownloadStorage.configuredDirectoryUri()
     private val previousJobs = ManagedDownloadStorage.snapshotJobsForTest()
-    private val restoreCatalog = GlobalDownloadManager.downloadedSongCatalog.captureIndexStateForTest()
-    private val refresh = GlobalDownloadManager.catalogRefresh
-    private val previousRefresh = refresh.refreshJob
-    private val ongoingScan = Job()
+    private val catalog = PlaybackCatalogTestSupport()
     private val coordinator = AudioDownloadPlaybackCoordinator(
         AudioDownloadReferenceRegistry(30_000L, 16),
         isSongDownloadActive = { false },
@@ -55,7 +52,7 @@ class AudioDownloadPlaybackIndexTest {
         ManagedDownloadStorage.settingsForTest().updateDirectoryUri(null)
         cache.putSnapshot(context, cache.currentKey(context), emptyDownloadLibrarySnapshot())
         // 让后台刷新复用已有扫描，避免它抢先发布新文件
-        refresh.attachRefreshJob(ongoingScan)
+        catalog.holdRefresh()
         song = SongItem(
             id = 618L, name = "Song", artist = "Artist", album = "Netease",
             albumId = 0L, durationMs = 1_000L, coverUrl = null,
@@ -66,9 +63,7 @@ class AudioDownloadPlaybackIndexTest {
 
     @After
     fun tearDown() = runBlocking {
-        ongoingScan.cancelAndJoin()
-        previousRefresh?.let(refresh::attachRefreshJob) ?: refresh.clearRefreshJob()
-        restoreCatalog()
+        catalog.restore()
         cache.invalidate()
         (ManagedDownloadStorage.snapshotJobsForTest() - previousJobs).forEach { it.cancelAndJoin() }
         ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectory)
@@ -86,9 +81,14 @@ class AudioDownloadPlaybackIndexTest {
 
     @Test
     fun `an immediate retry of a missing song reuses the previous directory scan`() = runBlocking {
+        val root = ManagedDownloadStorage.rootResolverForTest().createDefaultRoot(context).dir
+        val staging = directory.newFolder("incoming")
+        publishAudio(staging)
+        val moves = requireNotNull(staging.listFiles()).map { it to File(root, it.name) }
+        assertEquals(2, moves.size)
         assertEquals(LocalPlaybackReferenceResolution.Missing,
             coordinator.resolvePermittedLocalPlayback(context, song, song.localFilePath))
-        publishAudio()
+        moves.forEach { (source, target) -> check(source.renameTo(target)) }
 
         val retry = coordinator.resolvePermittedLocalPlayback(context, song, song.localFilePath)
 
@@ -113,8 +113,9 @@ class AudioDownloadPlaybackIndexTest {
         assertEquals(moved.absolutePath, ManagedDownloadStorage.peekDownloadedAudio(song)?.localFilePath)
     }
 
-    private fun publishAudio(): File {
-        val root = ManagedDownloadStorage.rootResolverForTest().createDefaultRoot(context).dir
+    private fun publishAudio(
+        root: File = ManagedDownloadStorage.rootResolverForTest().createDefaultRoot(context).dir
+    ): File {
         val audio = File(root, "Song.mp3").apply { writeBytes(byteArrayOf(1, 2, 3)) }
         File(root, audio.name + METADATA_SUFFIX).writeText(
             """{"stableKey":"618|netease|","songId":618,"channelId":"netease","audioId":"618","downloadFinalized":true}"""

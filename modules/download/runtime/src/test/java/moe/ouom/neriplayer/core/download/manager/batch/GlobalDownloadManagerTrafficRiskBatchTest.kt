@@ -76,7 +76,9 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.Mockito.any
+import org.mockito.Mockito.anyBoolean
 import org.mockito.Mockito.anyList
+import org.mockito.Mockito.anyString
 import org.mockito.Mockito.eq
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
@@ -103,6 +105,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
     private var previousDatabase: NeriUserDataDatabase? = null
     private var previousHosts: DownloadHostBindings? = null
     private var previousManagerJobs = emptySet<Job>()
+    private lateinit var restoreScheduledWork: () -> Unit
     private var previousSnapshotJobs = emptySet<Job>()
     private var previousTaskAttempts = emptyMap<String, Long>()
     private lateinit var context: Context
@@ -179,7 +182,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         val gate = manager.downloadAdmissionGate
         val recovery = DownloadPendingRecovery(
             manager.admission, manager.batchPresentation, manager.batchRequests, gate, coordinator,
-            manager.scheduling, manager.startupRecoveryState, manager.taskStore,
+            mock(DownloadScheduling::class.java), manager.startupRecoveryState, manager.taskStore,
             runtimeWiring.downloadBatchHostScheduling, startup, runtimeWiring.downloadBatchFinalizationLookup
         )
         val ticket = gate.ticket()
@@ -201,7 +204,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         batchKeys.addAll(songs.map(SongItem::stableKey))
         val scheduling = mock(DownloadScheduling::class.java)
         val wakes = mutableListOf<Map<String, String>>()
-        `when`(scheduling.wakeDownloadExecutionPump(context, "batch_first_durable_page")).thenAnswer {
+        `when`(scheduling.wakeDownloadExecutionPump(any() ?: context, anyString(), anyBoolean())).thenAnswer {
             wakes.add(runBlocking { fixture.operationDao.findAll().associate { it.stableKey to it.state } })
             true
         }
@@ -227,7 +230,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         )).join()
 
         assertEquals("QUEUED", fixture.operationDao.findAll().single().state)
-        verify(scheduling, never()).wakeDownloadExecutionPump(context, "batch_first_durable_page")
+        verify(scheduling, never()).wakeDownloadExecutionPump(any() ?: context, anyString(), anyBoolean())
     }
 
     @Test
@@ -243,7 +246,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         )).join()
 
         assertEquals("QUEUED", fixture.operationDao.findAll().single().state)
-        verify(scheduling, never()).wakeDownloadExecutionPump(context, "batch_first_durable_page")
+        verify(scheduling, never()).wakeDownloadExecutionPump(any() ?: context, anyString(), anyBoolean())
     }
 
     @Test
@@ -569,6 +572,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
     }
 
     @Test
+    @Config(shadows = [BatchHostShadow::class], instrumentedPackages = [BATCH_HOST_CLASS])
     fun `the first visible batch already has every member in Room`() = runBlocking {
         val songs = listOf(testSong(92_004L), testSong(92_005L))
         val firstCard = async(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
@@ -866,6 +870,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
 
     @Before
     fun prepareFixture() {
+        restoreScheduledWork = manager.catalogPersistence.captureScheduledWorkForTest()
         previousManagerJobs = checkNotNull(manager.scope.coroutineContext[Job]).children.toSet()
         previousSnapshotJobs = ManagedDownloadStorage.snapshotJobsForTest()
         previousTaskAttempts = manager.taskStore.currentTasks().associate { it.song.stableKey() to it.attemptId }
@@ -927,6 +932,7 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
             AudioDownloadManager.operationRegistry.removeNetworkPolicyPaused(createdTasks.keys)
             manager.clearBatchDownloadPresentation()
         } finally {
+            restoreScheduledWork()
             BatchHostShadow.reset()
             DownloadHosts.replaceForTest(previousHosts)
             NeriUserDataDatabase.replaceForTest(previousDatabase)

@@ -11,17 +11,19 @@ import androidx.work.workDataOf
 import com.google.common.util.concurrent.ListenableFuture
 import java.util.Locale
 import java.util.UUID
-import java.util.concurrent.ExecutionException
-import java.util.concurrent.FutureTask
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.manager.batch.DownloadClearTestHarness
+import moe.ouom.neriplayer.core.download.manager.catalog.captureCatalogForTest
 import moe.ouom.neriplayer.core.download.manager.catalog.metadata.FolderScanTestHarness
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoordinator
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationRequest
@@ -52,16 +54,12 @@ internal fun migrationWorker(
 }
 
 // 目录恢复可能在不可取消的清理阶段等待租约，调用方需要独立的截止时间
-internal fun <T> runMigrationStep(block: suspend () -> T): T {
-    val task = FutureTask<T> { runBlocking { block() } }
-    val thread = Thread(task, "migration test").apply { isDaemon = true }
-    thread.start()
+internal suspend fun <T> runMigrationStep(block: suspend () -> T): T {
+    val worker = CoroutineScope(Dispatchers.IO).async { block() }
     return try {
-        task.get(10, TimeUnit.SECONDS)
-    } catch (error: ExecutionException) {
-        throw error.cause ?: error
+        withTimeout(10_000L) { worker.await() }
     } finally {
-        task.cancel(true)
+        withContext(NonCancellable) { withTimeout(10_000L) { worker.cancelAndJoin() } }
     }
 }
 
@@ -81,26 +79,26 @@ internal class MigrationWorkerTestSupport(directory: TemporaryFolder) {
     private val harness = DownloadClearTestHarness(directory)
     private val previousDirectory = ManagedDownloadStorage.configuredDirectoryUri()
     private val previousProgress = ManagedDownloadStorage.migrationProgressFlow.value
-    private val catalog = harness.manager.downloadedSongCatalog
-    private val restoreIndex = catalog.captureIndexStateForTest()
-    private val previousSongs = catalog.songs.value
-    private val previousClips = catalog.legacyPreviewClips.value
-    private val previousRevision = catalog.persistenceRevision()
-    private val previousMetadata = catalog.metadataRevision()
-    private val previousPresence = catalog.presenceVersion.value
+    private val restoreCatalog = captureCatalogForTest()
     private val previousScan = harness.manager.catalogRefresh.scanSequence()
-    private val previousGeneration = harness.manager.catalogPersistence.persistGeneration()
-    private val restoreScheduledWork = harness.manager.catalogPersistence.captureScheduledWorkForTest()
     private val id = UUID.randomUUID()
     val workerId = id.toString()
     val otherId = UUID.randomUUID().toString()
-    val context get() = harness.context
+    private val processingPreferences = "managed_library_processing_$workerId"
+    val context: Context by lazy {
+        object : ContextWrapper(harness.context) {
+            override fun getApplicationContext(): Context = this
+            override fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
+                super.getSharedPreferences(if (name == "managed_library_processing") processingPreferences else name, mode)
+        }
+    }
     val scannedCatalog get() = harness.manager.catalogRefresh.scanSequence() > previousScan
     val checkpoints by lazy { ManagedDownloadMigrationCheckpointStore(context) }
 
     fun setUp() {
         harness.setUp()
         restoreEnvironment = captureWorkerEnvironment(context)
+        check(ManagedLibraryProcessingCoordinator.state.value.operationId == null)
         ManagedDownloadStorage.invalidateSnapshotForTest()
     }
 
@@ -114,23 +112,17 @@ internal class MigrationWorkerTestSupport(directory: TemporaryFolder) {
             harness.tearDown()
         } finally {
             restoreEnvironment()
-            synchronized(catalog.mutationLock) {
-                restoreIndex()
-                catalog.publishSongs(previousSongs)
-                catalog.updateLegacyPreviewClips(previousClips)
-                catalog.restoreCountersForTest(previousRevision, previousMetadata, previousPresence)
-            }
-            harness.manager.catalogRefresh.restoreScanSequenceForTest(previousScan)
-            harness.manager.catalogPersistence.restorePersistGenerationForTest(previousGeneration)
-            restoreScheduledWork()
+            restoreCatalog()
             ManagedDownloadStorage.endMigrationProgressSession(workerId)
             ManagedDownloadStorage.endMigrationProgressSession(otherId)
             previousProgress?.let { ManagedDownloadStorage.migrationProgressSessionForTest().restoreIfIdle(it) }
             ManagedDownloadStorage.updateConfiguredTreeUri(previousDirectory)
             checkpoints.clearCompleted(listOf(workerId, otherId))
-            ManagedLibraryProcessingCoordinator.state.value.operationId?.let { operationId ->
+            val owned = context.getSharedPreferences(processingPreferences, Context.MODE_PRIVATE)
+            owned.getString("operation_id", null)?.let { operationId ->
                 runBlocking { ManagedLibraryProcessingCoordinator.complete(context, operationId) }
             }
+            context.deleteSharedPreferences(processingPreferences)
             ManagedDownloadStorage.directoryAccessForTest().clearTreeDirectoryCache()
             ManagedDownloadStorage.invalidateSnapshotForTest()
         }

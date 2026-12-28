@@ -30,6 +30,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.verify
+import org.mockito.Mockito.verifyNoMoreInteractions
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
@@ -43,6 +45,9 @@ class DownloadEnrichmentTest {
     private val operation = env.operation.copy(attemptId = 71L)
     private val id = operation.operationId
     private val pump = PostCoreDownloadRecoveryWorker.scheduleCoordinator
+    private val publication = mock(DownloadFinalizedPublication::class.java) {
+        FinalizedDownloadPublicationResult.STALE
+    }
     private var generation: Long? = null
     private lateinit var audio: StoredEntry
     private lateinit var root: String
@@ -114,8 +119,14 @@ class DownloadEnrichmentTest {
     fun `stale publication leaves final metadata bound to the retry and preserves the original audio owner`() = runBlocking {
         val previous = DownloadedAudioMetadata(stableKey = env.key, operationId = "original",
             artifactState = "CORE_COMMITTED", downloadFinalized = false)
-        enrich(previous) { DownloadedSidecarReferences() }
+        val sidecars = DownloadedSidecarReferences()
+        enrich(previous) { sidecars }
 
+        verify(publication).publishFinalizedDownload(
+            env.context, env.song, audio, sidecars, operation.attemptId, id, operation.artifactLeaseId,
+            allowMissingTask = false
+        )
+        verifyNoMoreInteractions(publication)
         val disk = JSONObject(env.audioFile(audio.name + METADATA_SUFFIX).readText())
         assertEquals(id, disk.getString("operationId"))
         assertEquals("original", disk.getString("audioPublicationOwnerId"))
@@ -142,9 +153,7 @@ class DownloadEnrichmentTest {
             downloadCancellation = manager.downloadCancellation,
             downloadedAudioMetadataStore = manager.downloadedAudioMetadataStore,
             executionState = manager.executionState,
-            finalizedPublication = mock(DownloadFinalizedPublication::class.java) {
-                FinalizedDownloadPublicationResult.STALE
-            },
+            finalizedPublication = publication,
             managedDownloadArtifactCoordinator = manager.managedDownloadArtifactCoordinator,
             invalidCoreRecovery = mock(DownloadInvalidCoreRecovery::class.java)
         )

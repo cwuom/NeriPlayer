@@ -1,10 +1,7 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
-import android.content.Context
-import android.content.ContextWrapper
 import android.content.SharedPreferences
 import android.util.Log
-import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -13,6 +10,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.download.DownloadClearSettlement
+import moe.ouom.neriplayer.core.download.ManagedDownloadStorage
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactCoordinator
 import moe.ouom.neriplayer.core.download.artifact.ManagedDownloadArtifactState
 import moe.ouom.neriplayer.core.download.execution.clear.DownloadClearOwnership
@@ -26,6 +24,8 @@ import moe.ouom.neriplayer.core.download.ownership.AudioDownloadOperationRegistr
 import moe.ouom.neriplayer.core.download.ownership.AudioDownloadReferenceOwnership
 import moe.ouom.neriplayer.core.download.resource.DownloadStorageSpaceDeferredException
 import moe.ouom.neriplayer.core.download.resource.DownloadStorageSpaceFailureKind
+import moe.ouom.neriplayer.core.download.storage.backend.PieDocumentsProvider
+import moe.ouom.neriplayer.core.download.storage.root.DownloadDirectoryGrants
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootResolver
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
 import moe.ouom.neriplayer.core.player.download.DownloadExecutionAttemptState
@@ -104,32 +104,38 @@ class GlobalDownloadManagerClearSettlementCharacterizationTest {
         val song = testSong(93_101L)
         val key = song.stableKey()
         usedSongKeys += key
-        var rootReads = 0
-        val context = object : ContextWrapper(harness.context) {
-            override fun getApplicationContext(): Context = this
-            override fun getExternalFilesDir(type: String?): File? {
-                rootReads++
-                return super.getExternalFilesDir(type)
-            }
-        }
+        val context = harness.context
+        val card = PieDocumentsProvider.insert(directory.newFolder("card"))
+        val previous = ManagedDownloadStorage.configuredDirectoryUri()
+        val hadGrant = context.contentResolver.persistedUriPermissions.any { it.uri == card.tree }
+        var scans = 0
+        card.afterListing = { scans++ }
         val state = DownloadExecutionAttemptState()
         val failure = attemptFailure(cancelled = true)
-        val cancelled = runCatching {
-            failure.handleDownloadAttemptFailure(
-                context, song, null, null, "cancel-once", false, state, CancellationException()
-            )
-        }.exceptionOrNull()
-        check(cancelled is CancellationException)
-        val firstReads = rootReads
-        assertTrue(firstReads > 0)
+        if (!hadGrant) DownloadDirectoryGrants.take(context, card.tree)
+        try {
+            ManagedDownloadStorage.updateConfiguredTreeUri(card.tree.toString())
+            val cancelled = runCatching {
+                failure.handleDownloadAttemptFailure(
+                    context, song, null, null, "cancel-once", false, state, CancellationException()
+                )
+            }.exceptionOrNull()
+            check(cancelled is CancellationException)
+            assertEquals(1, scans)
 
-        val propagated = runCatching {
-            failure.handleDownloadSongFailure(
-                context, song, key, "cancel-once", null, state, cancelled
-            )
-        }.exceptionOrNull()
-        assertTrue(propagated is CancellationException)
-        assertEquals(firstReads, rootReads)
+            val propagated = runCatching {
+                failure.handleDownloadSongFailure(
+                    context, song, key, "cancel-once", null, state, cancelled
+                )
+            }.exceptionOrNull()
+            assertTrue(propagated is CancellationException)
+            assertEquals(1, scans)
+        } finally {
+            card.afterListing = {}
+            ManagedDownloadStorage.updateConfiguredTreeUri(previous)
+            ManagedDownloadStorage.directoryAccessForTest().clearTreeDirectoryCache()
+            if (!hadGrant) DownloadDirectoryGrants.release(context, card.tree.toString())
+        }
     }
 
     @Test

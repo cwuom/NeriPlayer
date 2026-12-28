@@ -86,10 +86,11 @@ class BatchDownloadExecutionHostCharacterizationTest {
 
     @Test
     @Config(shadows = [BatchHostShadow::class], instrumentedPackages = [BATCH_HOST_CLASS])
-    fun `a member cannot be scheduled with a lease from another operation`() = withPreparedBatch { wiring, session ->
+    fun `a prepared request for another operation cannot be scheduled`() = withPreparedBatch { wiring, session ->
         val (first, other) = session.pendingSongs
-        session.scheduleMetadataBySongKey[first.song.stableKey()] =
-            session.scheduleMetadataBySongKey.getValue(other.song.stableKey())
+        val key = first.song.stableKey()
+        session.scheduleMetadataBySongKey[key] =
+            session.scheduleMetadataBySongKey.getValue(key).copy(operationId = other.operationId)
 
         ManagedDownloadDirectoryMutationFence.closeAndDrain().use {
             wiring.downloadBatchHostScheduling.schedulePendingBatchDownload(session, first, session.preparedAttemptIds)

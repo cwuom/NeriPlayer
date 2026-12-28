@@ -26,7 +26,6 @@ import moe.ouom.neriplayer.core.download.manager.commit.DownloadPublicationTestS
 import moe.ouom.neriplayer.core.download.manager.commit.inspectFinalizedDownloadedAudio
 import moe.ouom.neriplayer.core.download.manager.facade.DownloadTaskPresentationUpdates
 import moe.ouom.neriplayer.core.download.manager.runtime.DownloadRuntime
-import moe.ouom.neriplayer.core.download.metadata.DownloadedAudioMetadataStore
 import moe.ouom.neriplayer.core.download.storage.METADATA_SUFFIX
 import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.data.identity.identity
@@ -45,7 +44,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.mockito.Mockito.any
+import org.mockito.Mockito.doAnswer
+import org.mockito.Mockito.eq
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.spy
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -168,6 +171,39 @@ class FinalizedDownloadedAudioProbeTest {
 
     @Test
     fun `only verified promoted audio bridges playback through catalog publication`() = runTest {
+        val publication = publishPromotedAudio()
+        with(publication) {
+            assertEquals(FinalizedDownloadPublicationResult.PUBLISHED, result)
+            assertEquals(listOf(pending), reads)
+            assertEquals(listOf(promoted), commits)
+            assertEquals(listOf(promoted), publications)
+        }
+    }
+
+    @Test
+    fun `promoted audio with the wrong duration needs recovery without changing playback or publishing`() = runTest {
+        val publication = publishPromotedAudio(durationUs = 180_000_000L)
+        with(publication) {
+            assertEquals(FinalizedDownloadPublicationResult.RECOVERY_REQUIRED, result)
+            assertTrue(reads.isNotEmpty())
+            assertTrue(reads.all { it == pending })
+            assertEquals(pending, playback)
+            assertTrue(commits.isEmpty())
+            assertTrue(publications.isEmpty())
+        }
+    }
+
+    private data class Publication(
+        val result: FinalizedDownloadPublicationResult,
+        val pending: StoredEntry,
+        val promoted: StoredEntry,
+        val reads: List<StoredEntry?>,
+        val commits: List<StoredEntry?>,
+        val publications: List<StoredEntry?>,
+        val playback: StoredEntry?
+    )
+
+    private suspend fun publishPromotedAudio(durationUs: Long? = null): Publication {
         val env = DownloadPublicationTestSupport(temporaryFolder)
         env.setUp()
         try {
@@ -182,13 +218,20 @@ class FinalizedDownloadedAudioProbeTest {
             assertTrue(pendingFile.renameTo(target))
             val promoted = entry(target)
             writeFinalMetadata(env, target)
+            if (durationUs != null) extractorDurationUs = durationUs
 
             val promotion = mock(DownloadCorePublicationCoordinator::class.java)
             `when`(promotion.promoteBeforePublication(env.context, song, pending)).thenReturn(promoted)
             val metadata = checkNotNull(env.manager.downloadedAudioMetadataStore.read(env.context, promoted))
-            var duringValidation: StoredEntry? = null
-            var atArtifactCommit: StoredEntry? = null
-            var atCatalogPublication: StoredEntry? = null
+            val reads = mutableListOf<StoredEntry?>()
+            val commits = mutableListOf<StoredEntry?>()
+            val publications = mutableListOf<StoredEntry?>()
+            val metadataStore = spy(env.manager.downloadedAudioMetadataStore)
+            doAnswer { call ->
+                assertEquals(promoted, call.getArgument<StoredEntry>(1))
+                reads.add(env.playbackAudio)
+                metadata
+            }.`when`(metadataStore).read(eq(env.context) ?: env.context, any() ?: promoted, eq(null))
             val publication = DownloadFinalizedPublication(
                 admission = env.manager.admission,
                 audioOperations = env.operations,
@@ -198,15 +241,12 @@ class FinalizedDownloadedAudioProbeTest {
                 completedAudioReferences = env.registry,
                 corePublicationCoordinator = promotion,
                 downloadRuntime = mock(DownloadRuntime::class.java) {
-                    atCatalogPublication = env.playbackAudio
+                    publications.add(env.playbackAudio)
                     null
                 },
-                downloadedAudioMetadataStore = mock(DownloadedAudioMetadataStore::class.java) {
-                    duringValidation = env.playbackAudio
-                    metadata
-                },
+                downloadedAudioMetadataStore = metadataStore,
                 managedDownloadArtifactCoordinator = mock(ManagedDownloadArtifactCoordinator::class.java) {
-                    atArtifactCommit = env.playbackAudio
+                    commits.add(env.playbackAudio)
                     ManagedDownloadArtifactMutationResult.APPLIED
                 },
                 taskStore = env.manager.taskStore,
@@ -218,10 +258,7 @@ class FinalizedDownloadedAudioProbeTest {
                 operationId = id, expectedArtifactLeaseId = null, allowMissingTask = true
             )
 
-            assertEquals(FinalizedDownloadPublicationResult.PUBLISHED, result)
-            assertEquals(pending, duringValidation)
-            assertEquals(promoted, atArtifactCommit)
-            assertEquals(promoted, atCatalogPublication)
+            return Publication(result, pending, promoted, reads, commits, publications, env.playbackAudio)
         } finally {
             env.tearDown()
         }

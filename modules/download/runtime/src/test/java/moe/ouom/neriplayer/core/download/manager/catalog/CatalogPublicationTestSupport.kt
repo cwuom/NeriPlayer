@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.download.manager.catalog
 
+import java.lang.management.ManagementFactory
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CoroutineScope
@@ -29,13 +30,19 @@ internal fun <T> DownloadedSongCatalogState.publishWhileContended(
     currentWrite: () -> Unit
 ): T {
     val task = FutureTask<T> { competingWrite() }
-    val writer = Thread({ task.run() }, "catalog writer")
+    val writer = Thread({ task.run() }, "catalog writer ${System.identityHashCode(task)}")
+    val threads = ManagementFactory.getThreadMXBean()
     try {
         synchronized(mutationLock) {
             writer.start()
             // 等另一方进入锁竞争，确保它在这次发布之后才能提交
             val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-            while (writer.state != Thread.State.BLOCKED && !task.isDone) {
+            while (true) {
+                check(!task.isDone) { "Catalog writer finished before the current publication" }
+                if (writer.state == Thread.State.BLOCKED) {
+                    val info = threads.getThreadInfo(threads.allThreadIds).firstOrNull { it?.threadName == writer.name }
+                    if (info?.lockInfo?.identityHashCode == System.identityHashCode(mutationLock)) break
+                }
                 check(System.nanoTime() < deadline) { "Catalog writer did not reach publication" }
                 Thread.yield()
             }

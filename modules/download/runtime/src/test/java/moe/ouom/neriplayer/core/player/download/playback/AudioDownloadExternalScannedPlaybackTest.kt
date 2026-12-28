@@ -48,6 +48,7 @@ import org.mockito.Mockito.mock
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.manager.catalog.PlaybackCatalogTestSupport
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.storage.snapshot.ManagedDownloadSnapshotIndex
 import org.junit.Assert.assertNull
@@ -80,9 +81,8 @@ class AudioDownloadExternalScannedPlaybackTest {
     private lateinit var context: Context
     private lateinit var audio: File
     private lateinit var metadata: File
-    private val previousRefreshJob = GlobalDownloadManager.catalogRefresh.refreshJob
+    private val catalog = PlaybackCatalogTestSupport()
     private val previousSnapshots = ManagedDownloadStorage.snapshotJobsForTest()
-    private val restoreCatalog = GlobalDownloadManager.downloadedSongCatalog.captureIndexStateForTest()
     private val completedReferences = AudioDownloadReferenceRegistry(30_000L, 16)
     private val coordinator = AudioDownloadPlaybackCoordinator(
         completedReferences,
@@ -95,6 +95,7 @@ class AudioDownloadExternalScannedPlaybackTest {
 
     @Before
     fun setUp() = runBlocking {
+        catalog.holdRefresh()
         previousMediaAccess = LocalMediaHostAccess.replaceForTest(null)
         previousDirectoryUri = ManagedDownloadStorage.configuredDirectoryUri()
         val resolver = mock(ContentResolver::class.java)
@@ -178,17 +179,10 @@ class AudioDownloadExternalScannedPlaybackTest {
 
     @After
     fun tearDown() = runBlocking {
-        val refresh = GlobalDownloadManager.catalogRefresh
-        refresh.refreshJob?.takeUnless { it === previousRefreshJob }?.let { job ->
-            job.cancelAndJoin()
-            synchronized(GlobalDownloadManager) {
-                if (refresh.refreshJob === job) refresh.clearRefreshJob()
-            }
-        }
         ManagedDownloadStorage.settingsForTest().updateDirectoryUri(previousDirectoryUri)
         ManagedDownloadStorage.snapshotCacheStoreForTest().invalidate()
         (ManagedDownloadStorage.snapshotJobsForTest() - previousSnapshots).forEach { it.cancelAndJoin() }
-        restoreCatalog()
+        catalog.restore()
         LocalMediaHostAccess.replaceForTest(previousMediaAccess)
         LocalMediaSupport.clearLyricsLookupCache()
     }
@@ -635,13 +629,11 @@ class AudioDownloadExternalScannedPlaybackTest {
         val refresh = GlobalDownloadManager.catalogRefresh
 
         // 在扫描结束清空任务前检查刷新状态
-        synchronized(GlobalDownloadManager) {
-            assertNull(refresh.refreshJob)
+        catalog.observeRefresh {
             assertEquals(currentAudioUri.toString(), coordinator.getLocalPlaybackUri(context, song))
             val scheduled = checkNotNull(refresh.refreshJob)
             assertTrue(scheduled.isActive)
             assertEquals(false, refresh.activeForceRefresh)
-            scheduled.cancel()
         }
     }
 

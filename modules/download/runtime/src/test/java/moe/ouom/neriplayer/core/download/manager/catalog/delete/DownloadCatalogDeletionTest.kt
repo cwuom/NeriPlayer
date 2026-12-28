@@ -112,6 +112,34 @@ class DownloadCatalogDeletionTest {
     }
 
     @Test
+    fun `full deletion keeps a refused audio file in failed songs and leaves the delete intent pending`() = runBlocking {
+        folders.useCard()
+        val card = folders.card
+        val targets = listOf("Keep", "Remove").mapIndexed { index, name ->
+            folders.storeSong(card.file(""), name)
+            val audio = card.file("$name.mp3")
+            DownloadedSong(101L + index, name, "Artist", "Album", card.document(audio.name).toString(),
+                audio.length(), audio.lastModified(), stableKey = "$name|netease|")
+        }
+        val (refused, removed) = targets
+        card.deleteDenied = card.file("Keep.mp3")
+
+        val result = try {
+            deleteFiles(targets, full = true)
+        } finally {
+            card.deleteDenied = null
+        }
+
+        assertEquals(listOf(refused), result.failedSongs)
+        assertEquals(listOf(removed), result.deletedSongs)
+        assertTrue(card.file("Keep.mp3").isFile)
+        assertFalse(card.file("Remove.mp3").exists())
+        assertTrue(PersistentDownloadedSongDeleteIntentStore.hasPending(context))
+        val intent = requireNotNull(PersistentDownloadedSongDeleteIntentStore.read(context))
+        assertTrue(refused.filePath in intent.ownedReferences)
+    }
+
+    @Test
     fun `full deletion clears uncatalogued artifacts before saving the empty catalog`() = runBlocking {
         val targets = listOf(song(101L), song(102L))
         val root = folders.rootKey()

@@ -41,12 +41,19 @@ class FullLibraryDeleteFenceReleaseTest {
     val directory = TemporaryFolder()
     private val harness = DownloadClearTestHarness(directory)
     private val fence = PersistentDownloadClearFenceStore
+    private val restoreScheduledWork = harness.manager.catalogPersistence.captureScheduledWorkForTest()
 
     @Before
     fun setUp() = harness.setUp()
 
     @After
-    fun tearDown() = harness.tearDown()
+    fun tearDown() {
+        try {
+            harness.tearDown()
+        } finally {
+            restoreScheduledWork()
+        }
+    }
 
     @Test
     fun `startup replays a full delete after fence release without requeueing old transfers`() = runBlocking {
@@ -213,13 +220,10 @@ class FullLibraryDeleteFenceReleaseTest {
         persistFullLibraryDeleteFence()
 
         // 进程内的非强制清空请求会复用 FULL 恢复流程，而不是走启动时的强制收敛
-        harness.manager.requestAllDownloadTaskCancellation(DownloadClearPurpose.FULL_LIBRARY_DELETE)
-
-        val released = withTimeoutOrNull(RELEASE_TIMEOUT_MS) {
-            while (fence.hasPersistedFence(context)) delay(POLL_MS)
-            true
-        } == true
-        assertTrue("finished full delete must not keep blocking downloads", released)
+        harness.manager.requestAllDownloadTaskCancellation(DownloadClearPurpose.FULL_LIBRARY_DELETE).awaitClearRound()
+        // 栅栏释放后，清空协程还会登记后台对账
+        awaitFullLibraryDeleteRecovery()
+        assertFalse(fence.hasPersistedFence(context))
         assertFalse(fence.isActive(context))
         assertFalse(fence.isBlocked(context, stableKey = SONG_KEY))
     }
@@ -249,6 +253,10 @@ class FullLibraryDeleteFenceReleaseTest {
 
     private suspend fun runFullLibraryDeleteRecovery() {
         harness.manager.clearRecovery.scheduleDeferredFullLibraryDeleteRecovery(harness.context)
+        awaitFullLibraryDeleteRecovery()
+    }
+
+    private suspend fun awaitFullLibraryDeleteRecovery() {
         withTimeoutOrNull(RELEASE_TIMEOUT_MS) {
             while (harness.manager.downloadClear.isDeferredFullDeleteRecoveryScheduled()) delay(POLL_MS)
         }

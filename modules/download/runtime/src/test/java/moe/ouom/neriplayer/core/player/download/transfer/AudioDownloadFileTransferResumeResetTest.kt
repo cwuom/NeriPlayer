@@ -26,15 +26,20 @@ class AudioDownloadFileTransferResumeResetTest {
 
     @Test
     fun `a direct resume rejected with 416 discards the stale file and fingerprint`() {
-        assertRejectedResumeIsDiscarded("https://example.test/song.m4a")
+        assertRejectedResumeIsDiscarded("https://example.test/song.m4a") { range ->
+            assertEquals("bytes=1024-", range)
+        }
     }
 
     @Test
     fun `a chunked resume rejected with 416 discards the stale file and fingerprint`() {
-        assertRejectedResumeIsDiscarded(CURRENT_SOURCE_URL)
+        assertRejectedResumeIsDiscarded(CURRENT_SOURCE_URL) { range ->
+            val end = requireNotNull(Regex("bytes=1024-([0-9]+)").matchEntire(range)).groupValues[1]
+            assertTrue(end.toLong() >= 1_024L)
+        }
     }
 
-    private fun assertRejectedResumeIsDiscarded(url: String) {
+    private fun assertRejectedResumeIsDiscarded(url: String, checkRange: (String) -> Unit) {
         val workingFile = File(tempFolder.newFolder(), "song.m4a.download")
         workingFile.writeBytes(ByteArray(1_024))
         assertTrue(
@@ -47,7 +52,7 @@ class AudioDownloadFileTransferResumeResetTest {
         )
         val client = OkHttpClient.Builder().addInterceptor { chain ->
             val request = chain.request()
-            assertTrue(request.header("Range").orEmpty().startsWith("bytes=1024-"))
+            checkRange(requireNotNull(request.header("Range")))
             Response.Builder().request(request).protocol(Protocol.HTTP_1_1)
                 .code(416).message("Range Not Satisfiable")
                 .header("Content-Range", "bytes */512")

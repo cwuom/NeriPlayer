@@ -210,9 +210,7 @@ class DownloadCorePublicationTest {
         val audio = PendingCoreAudio(harness.defaultFolder, song, operation)
         audio.receipt.writeText(JSONObject().put("stableKey", testSong(755L).stableKey()).toString())
         fixture.upsert(request(song, operation), "COMMITTING")
-        // 恢复凭据落盘后不再准入后台重试
-        `when`(admission.isDownloadAdmissionTicketCurrent(context, ticket, song.stableKey(), operation))
-            .thenReturn(true, true, false)
+        admitUntilStagingIsProtected()
 
         ManagedDownloadDirectoryMutationFence.closeAndDrain().use {
             commit(audio, owned = true)
@@ -259,12 +257,15 @@ class DownloadCorePublicationTest {
         assertTrue(audio.pendingReceipt.isFile)
     }
 
+    private fun admitUntilStagingIsProtected() {
+        `when`(admission.isDownloadAdmissionTicketCurrent(context, ticket, song.stableKey(), operation))
+            .thenAnswer { runBlocking { !requireNotNull(fixture.read(operation)).preserveStaging } }
+    }
+
     private suspend fun deferPublication(audio: PendingCoreAudio, lease: String) {
         fixture.upsert(request(song, operation, artifactLeaseId = lease), "CORE_COMMITTED")
         assertFalse(requireNotNull(fixture.read(operation)).preserveStaging)
-        // 写完恢复凭据就结束准入，避免启动后台任务
-        `when`(admission.isDownloadAdmissionTicketCurrent(context, ticket, song.stableKey(), operation))
-            .thenReturn(true, false)
+        admitUntilStagingIsProtected()
         recovery(promoter).deferPendingCorePublication(
             context, song, audio.entry(), audio.metadata, lease, expectedAttemptId = null,
             operationId = operation, admissionTicket = ticket, reason = "CORE_PUBLICATION_HOST_CANCELLED"

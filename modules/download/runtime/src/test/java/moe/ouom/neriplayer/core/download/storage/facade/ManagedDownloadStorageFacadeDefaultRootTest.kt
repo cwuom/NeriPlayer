@@ -45,6 +45,7 @@ import moe.ouom.neriplayer.core.download.storage.migration.recovery.ManagedDownl
 import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageAudioCommit
 import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageCoreMetadata
 import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageDeletion
+import moe.ouom.neriplayer.core.download.storage.operation.content.ManagedDownloadStorageMetadata
 import moe.ouom.neriplayer.core.download.storage.operation.content.rewritePendingMetadataAudioFileName
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageSettings
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.ManagedDownloadStorageSnapshotBuilder
@@ -61,6 +62,8 @@ import moe.ouom.neriplayer.data.model.download.storage.StorageTarget
 import moe.ouom.neriplayer.data.model.download.storage.StorageWriteResult
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
+import org.mockito.ArgumentCaptor
+import org.mockito.Mockito.any
 import org.mockito.Mockito.atLeastOnce
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.spy
@@ -407,7 +410,7 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
         val result = pending.cancelledCleanup(metadata = metadata)
             .cleanupCancelledPendingDownloadArtifacts(context, "key", "op")
 
-        verify(metadata, atLeastOnce()).parseDownloadedAudioMetadataEntriesBatch(context, listOf(expected))
+        assertOnlyMetadataRead(metadata, expected)
         assertEquals(2, result.cleanedCount)
     }
 
@@ -418,8 +421,16 @@ class ManagedDownloadStorageFacadeDefaultRootTest {
 
         val result = pending.cancelledCleanup(metadata = metadata).cleanupUnownedPendingDownloadArtifactsForClear(context)
 
-        verify(metadata, atLeastOnce()).parseDownloadedAudioMetadataEntriesBatch(context, listOf(expected))
+        assertOnlyMetadataRead(metadata, expected)
         assertEquals(2, result.cleanedCount)
+    }
+
+    private suspend fun assertOnlyMetadataRead(metadata: ManagedDownloadStorageMetadata, expected: StoredEntry) {
+        val batches = ArgumentCaptor.captor<Collection<StoredEntry>>()
+        verify(metadata, atLeastOnce()).parseDownloadedAudioMetadataEntriesBatch(
+            any(Context::class.java) ?: context, batches.capture() ?: emptyList()
+        )
+        assertEquals(setOf(expected), batches.allValues.flatten().toSet())
     }
 
     @Test

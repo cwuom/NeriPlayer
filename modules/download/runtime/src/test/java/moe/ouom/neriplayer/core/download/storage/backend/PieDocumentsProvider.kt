@@ -57,7 +57,10 @@ class PieDocumentsProvider : DocumentsProvider() {
 
         override fun insert(uri: Uri, values: ContentValues?): Uri? = null
 
-        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?) = 0
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int {
+            if (provider.deleteDenied != null) provider.checkDeleteAllowed(DocumentsContract.getDocumentId(uri))
+            return 0
+        }
 
         override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?) = 0
     }
@@ -68,6 +71,7 @@ class PieDocumentsProvider : DocumentsProvider() {
     /** 安卓 10 起改名后不再查旧名字 */
     var renameWorks = false
     var queriesDenied = false
+    var deleteDenied: File? = null
     var hiddenFromDirectQuery: Uri? = null
 
     /** 应用能否直接看到这张卡，U 盘通常不能 */
@@ -125,8 +129,15 @@ class PieDocumentsProvider : DocumentsProvider() {
     override fun openDocument(documentId: String, mode: String, signal: CancellationSignal?): ParcelFileDescriptor =
         ParcelFileDescriptor.open(fileOf(documentId), ParcelFileDescriptor.parseMode(mode))
 
-    override fun deleteDocument(documentId: String) {
+    private fun checkDeleteAllowed(documentId: String): File {
         val file = fileOf(documentId)
+        // 递归删除父目录也不能绕过文件的删除限制
+        if (deleteDenied?.startsWith(file) == true) throw SecurityException("Cannot delete $file")
+        return file
+    }
+
+    override fun deleteDocument(documentId: String) {
+        val file = checkDeleteAllowed(documentId)
         check(file.deleteRecursively()) { "Failed to delete $file" }
     }
 

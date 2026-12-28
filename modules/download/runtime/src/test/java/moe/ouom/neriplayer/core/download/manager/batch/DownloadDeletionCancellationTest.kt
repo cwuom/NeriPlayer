@@ -1,9 +1,10 @@
 package moe.ouom.neriplayer.core.download.manager.batch
 
 import java.io.File
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -88,25 +89,36 @@ class DownloadDeletionCancellationTest {
     }
 
     @Test
-    fun `durable cancellation waits for at most four operation snapshots at once`() = runTest {
+    fun `durable cancellation waits for at most four operation snapshots at once`() = runTest(timeout = 10.seconds) {
         val cancellation = buildDownloadTaskCancellation(
             buildAudioDownloadCollaborators(), manager.catalogArtifacts, manager.clearCoordinator, manager.commitArtifacts
         )
-        val entries = (1..9).map { DownloadTaskCancellationEntry("cancel-$it", null, null) }
+        val entries = (1..9).map { DownloadTaskCancellationEntry("${directory.root.name}-$it", null, null) }
+        val release = entries.associate { it.songKey to CompletableDeferred<Set<String>>() }
+        val replacementStarted = CompletableDeferred<Unit>()
         // 延迟启动的快照只有在清理协程等待它时才会开始
         val snapshots = entries.associate { entry ->
-            entry.songKey to async<Set<String>>(start = CoroutineStart.LAZY) { awaitCancellation() }
+            entry.songKey to async(start = CoroutineStart.LAZY) {
+                if (release.values.any { it.isCompleted }) replacementStarted.complete(Unit)
+                release.getValue(entry.songKey).await()
+            }
         }
         val state = manager.downloadCancellation
         val job = launch { cancellation.cancelDownloadTasksDurably(harness.context, entries) }
         try {
             snapshots.forEach { (key, snapshot) -> check(state.putSnapshotJobIfAbsent(key, snapshot) == null) }
             testScheduler.runCurrent()
-            assertEquals(DOWNLOAD_CANCEL_CLEANUP_PARALLELISM, snapshots.values.count { it.isActive })
+            val first = snapshots.filterValues { it.isActive }.keys
+            assertEquals(4, first.size)
+            release.getValue(first.first()).complete(emptySet())
+            replacementStarted.await()
+            testScheduler.runCurrent()
+            assertEquals(4, snapshots.values.count { it.isActive })
         } finally {
             job.cancelAndJoin()
             snapshots.forEach { (key, snapshot) ->
                 state.removeSnapshotJob(key, snapshot)
+                state.clearSnapshotResolved(key)
                 snapshot.cancelAndJoin()
             }
         }

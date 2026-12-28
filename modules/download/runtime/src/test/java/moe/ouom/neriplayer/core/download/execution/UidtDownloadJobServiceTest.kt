@@ -60,7 +60,8 @@ class UidtDownloadJobServiceTest {
     private val system get() = Shadow.extract<ShadowJobService>(service)
     private val released = CompletableFuture<Thread>()
     private val releasedAll = CompletableFuture<Thread>()
-    private val stopped = CompletableFuture<Pair<String, Thread>>()
+    private data class Stop(val operationId: String, val thread: Thread, val preventReschedule: Boolean)
+    private val stopped = CompletableFuture<Stop>()
     private val pending = mutableMapOf<String, CancellableContinuation<DownloadExecutionResult>>()
     private var onCancellation: (String) -> Unit = {}
     private val finished = mutableListOf<String>()
@@ -81,7 +82,7 @@ class UidtDownloadJobServiceTest {
             }
 
             override fun stop(context: Context, operationId: String, preventReschedule: Boolean) {
-                stopped.complete(operationId to Thread.currentThread())
+                stopped.complete(Stop(operationId, Thread.currentThread(), preventReschedule))
             }
         }
         // 先初始化进程级收尾作用域，仅让服务自己的协程使用虚拟时间
@@ -134,7 +135,7 @@ class UidtDownloadJobServiceTest {
         dispatcher.scheduler.runCurrent()
         assertTrue(UidtDownloadJobService.hasPendingJob(context, "track-1"))
         assertFalse(service.onStopJob(params))
-        assertEquals("track-1", stopped.get(10, TimeUnit.SECONDS).first)
+        assertEquals("track-1", stopped.get(10, TimeUnit.SECONDS).operationId)
         assertNotSame(Thread.currentThread(), released.get(10, TimeUnit.SECONDS))
         assertNotSame(Thread.currentThread(), destroy())
     }
@@ -165,8 +166,9 @@ class UidtDownloadJobServiceTest {
             assertFalse(registry.isExecutionHostPaused(id))
 
             assertFalse(service.onStopJob(params))
-            val (stoppedId, thread) = stopped.get(10, TimeUnit.SECONDS)
+            val (stoppedId, thread, preventReschedule) = stopped.get(10, TimeUnit.SECONDS)
             assertEquals(id, stoppedId)
+            assertTrue(preventReschedule)
             assertNotSame(Thread.currentThread(), thread)
             assertTrue(pausedAtCancellation)
             assertNotSame(Thread.currentThread(), released.get(10, TimeUnit.SECONDS))
