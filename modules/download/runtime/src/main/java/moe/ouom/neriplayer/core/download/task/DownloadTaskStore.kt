@@ -247,8 +247,8 @@ internal class DownloadTaskStore(
                 taskIndex,
                 currentTask.copy(progress = effectiveProgress)
             )
+            // 只换了进度，歌曲和次序都没变，索引继续用
             downloadTasks.value = updatedTasks
-            songKeyIndex = buildSongKeyIndex(updatedTasks)
             true
         }
     }
@@ -280,17 +280,17 @@ internal class DownloadTaskStore(
                 taskIndex,
                 currentTask.copy(progress = effectiveProgress)
             )
+            // 只换了进度，歌曲和次序都没变，索引继续用
             downloadTasks.value = updatedTasks
-            songKeyIndex = buildSongKeyIndex(updatedTasks)
             true
         }
     }
 
     /**
-     * 批量回填持久化进度，只复制和重建一次任务索引
+     * 批量回填持久化进度，只复制一次任务列表
      *
      * 启动恢复可能同时包含数百个任务，逐项调用 restoreProgress 会重复复制
-     * 整个列表并重复重建索引，导致页面首帧和恢复变慢
+     * 整个列表，导致页面首帧和恢复变慢
      */
     fun restoreProgressBatch(
         progresses: Collection<DownloadProgress>
@@ -320,10 +320,7 @@ internal class DownloadTaskStore(
                 updatedTasks[taskIndex] = currentTask.copy(progress = effectiveProgress)
                 changed = true
             }
-            if (changed) {
-                downloadTasks.value = updatedTasks
-                songKeyIndex = buildSongKeyIndex(updatedTasks)
-            }
+            if (changed) downloadTasks.value = updatedTasks
             acceptedCount
         }
     }

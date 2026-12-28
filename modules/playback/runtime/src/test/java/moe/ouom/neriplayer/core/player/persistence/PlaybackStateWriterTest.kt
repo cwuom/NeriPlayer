@@ -7,6 +7,7 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
 import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
+import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
 import moe.ouom.neriplayer.core.player.persistence.withPlaybackState
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
@@ -18,6 +19,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 
 class PlaybackStateWriterTest {
     @get:Rule
@@ -99,6 +102,53 @@ class PlaybackStateWriterTest {
         assertEquals(PlaybackQueuePersistTarget.NONE, writer.write(snapshot(queue, 2_000L), room, legacy))
         assertEquals(listOf("replace", "update"), room.operations)
         assertEquals(2_000L, room.state?.positionMs)
+    }
+
+    @Test
+    fun `progress saves reuse the owned shuffle order and confirmed selection without rereading songs`() = runTest {
+        val songs = List(10_000) { SongItem(it + 1L, "Track $it", "Artist", "Album", 1L, 180_000L, null) }
+        var reads = 0
+        val counted = object : AbstractList<SongItem>() {
+            override val size = songs.size
+            override fun get(index: Int): SongItem {
+                reads++
+                return songs[index]
+            }
+        }
+        val restore = mock(PlayerQueueSnapshot::class.java)
+        `when`(restore.playlist).thenReturn(counted)
+        val queue = PlayerQueueSnapshot.from(songs.reversed(), 0)
+        val session = PlayerQueueSessionSnapshot(queue, true, restore)
+        val writer = PlaybackStateWriter()
+        val room = MemoryRoomStore()
+        val legacy = legacyStore()
+        suspend fun save(current: PlayerQueueSessionSnapshot, progress: Long) {
+            val playback = PersistedPlaybackState(current.queue.currentIndex, positionMs = progress)
+            writer.write(PlaybackStatePersistenceSnapshot(current, playback, true), room, legacy)
+        }
+
+        save(session, 0L)
+        assertTrue(reads >= songs.size)
+        reads = 0
+        repeat(10) { save(session, it + 1L) }
+        save(session, 10L)
+        assertEquals(0, reads)
+        assertEquals(9_999, room.state?.shuffleRestoreIndex)
+        assertEquals(listOf("replace") + List(10) { "update" }, room.operations)
+
+        val next = session.copy(queue = queue.selecting(1))
+        save(next, 11L)
+        assertEquals(9_998, room.state?.shuffleRestoreIndex)
+        // 换歌后把原来的顺序从头到尾找一遍
+        assertEquals(10_000, reads)
+        val replaced = PlayerQueueSnapshot.from(listOf(songs[1], songs[0]), 1)
+        save(next.copy(queue = replaced), 12L)
+        assertEquals(0, room.state?.shuffleRestoreIndex)
+        assertEquals("replace", room.operations.last())
+        save(next, 13L)
+        save(next.copy(shuffleRestore = queue), 14L)
+        assertEquals(1, room.state?.shuffleRestoreIndex)
+        assertEquals("replace", room.operations.last())
     }
 
     @Test

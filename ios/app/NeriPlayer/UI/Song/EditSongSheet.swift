@@ -17,7 +17,7 @@ struct EditSongSheet: View {
     @State private var isAskingLink = false
     @State private var link = ""
     @State private var isMatching = false
-    @State private var target: SongFileWriter.Target?
+    @State private var hasFile = false
     @State private var asksWhere = false
     @State private var isSaving = false
     @State private var failure: LocalizedStringResource?
@@ -39,7 +39,7 @@ struct EditSongSheet: View {
                     field("歌名", text: $title, original: original?.title)
                     field("歌手名", text: $artist, original: original?.artist)
                 } footer: {
-                    if target == nil {
+                    if !hasFile {
                         Text("只改你自己看到的样子，平台上的歌不会动。开了同步的话，其他设备也会跟着改。")
                     } else {
                         Text("平台上的歌不会动。保存时可以选要不要一起写进这台设备上的文件。")
@@ -68,7 +68,7 @@ struct EditSongSheet: View {
                     if isSaving {
                         ProgressView()
                     } else {
-                        Button("保存") { if target != nil, isDirty { asksWhere = true } else { save(toFile: false) } }
+                        Button("保存") { if hasFile, isDirty { asksWhere = true } else { save(toFile: false) } }
                             .disabled(original == nil || title.trimmed.isEmpty)
                             .confirmationDialog("要一起写进文件吗？", isPresented: $asksWhere, titleVisibility: .visible) {
                                 Button("写进文件") { save(toFile: true) }
@@ -152,7 +152,7 @@ struct EditSongSheet: View {
             failure = nil
         } catch { failure = error.kind.text }
         edit = try? await app.core.details.edit(song: song)
-        target = await writer.target(of: song)
+        hasFile = await writer.target(of: song) != nil
     }
 
     private var writer: SongFileWriter { SongFileWriter(app) }
@@ -176,11 +176,11 @@ struct EditSongSheet: View {
         app.perform {
             defer { isSaving = false }
             _ = try await app.core.details.save(song: song, edit: change)
-            guard toFile, let target else {
+            guard toFile else {
                 app.show("已保存")
                 return dismiss()
             }
-            let isWritten = (try? await writer.write(title: title.trimmed, artist: artist.trimmed, cover: newCover, of: song, to: target)) ?? false
+            let isWritten = (try? await writer.write(title: title.trimmed, artist: artist.trimmed, cover: newCover, of: song)) ?? false
             if isWritten { app.show("已保存，也写进了文件") } else { app.show("已保存。这个文件写不进去，只在应用里改了") }
             dismiss()
         }

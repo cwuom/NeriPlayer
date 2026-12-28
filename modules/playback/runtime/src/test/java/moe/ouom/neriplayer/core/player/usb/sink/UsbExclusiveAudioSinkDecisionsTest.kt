@@ -240,6 +240,17 @@ class UsbExclusiveAudioSinkDecisionsTest {
     }
 
     @Test
+    fun `unsupported channels require a reachable system DAC for fallback`() {
+        val reason = "channel_count_unsupported:input=1 supported=[2]"
+        val held = reason.heldWithoutSystemUsbOutput { false }
+        assertEquals("no_system_usb_output:$reason", held)
+        assertTrue(shouldSuppressSystemFallbackForUsbExclusiveFailure(true, held))
+        assertNull(nativeFormatWarningMessageResId(held))
+        assertEquals(reason, reason.heldWithoutSystemUsbOutput { true })
+        assertFalse(shouldSuppressSystemFallbackForUsbExclusiveFailure(true, reason))
+    }
+
+    @Test
     fun `a dac the system cannot reach is held instead of playing from the phone speaker`() {
         val mismatch = "no_compatible_usb_audio_format:uac1={} uac2={}"
         assertEquals(mismatch, mismatch.heldWithoutSystemUsbOutput { true })

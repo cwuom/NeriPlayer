@@ -12,11 +12,13 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -144,12 +146,24 @@ internal class ModRuntime(
                 answer.complete(message)
             }
         }
-        lifecycle.withLock {
-            checkedAt = now()
-            connected().start(CHECK_ID, boot, inbox)
-            watchIdle()
+        var owner: Sandbox? = null
+        try {
+            lifecycle.withLock {
+                checkedAt = now()
+                val target = connected()
+                owner = target
+                // 即使启动中途断开，也要让空闲连接按时回收
+                watchIdle()
+                target.start(CHECK_ID, boot, inbox)
+            }
+            withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
+        } finally {
+            // 只保温连接，下一次检查会复用标识，取消时也要在放锁前停掉原沙箱里的实例
+            withContext(NonCancellable) {
+                runCatching { owner?.stop(CHECK_ID) }
+                    .onFailure { NPLogger.w(TAG, "could not stop syntax check", it) }
+            }
         }
-        withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) { answer.await() }
     }
 
     /**

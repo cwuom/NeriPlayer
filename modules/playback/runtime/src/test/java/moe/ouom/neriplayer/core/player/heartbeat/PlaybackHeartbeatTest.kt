@@ -219,7 +219,7 @@ class PlaybackHeartbeatTest {
         assertEquals(listOf(fixture.seed), fixture.queue.snapshot().playlist)
     }
 
-    private class Fixture(scope: TestScope) {
+    internal class Fixture(scope: TestScope) {
         val seed = song(1)
         val candidate = song(2)
         val selected = CompletableDeferred<List<SongItem>>()
@@ -235,6 +235,7 @@ class PlaybackHeartbeatTest {
             override fun stableKey(song: SongItem): String = HeartbeatSongIdentity.identityKey(song)
             override fun sameIdentity(song: SongItem, other: SongItem?): Boolean =
                 other != null && stableKey(song) == stableKey(other)
+            override fun matchKeys(song: SongItem): Set<String> = setOf(stableKey(song))
         }
         val queue = PlayerQueueStateStore(identity).apply { publish(listOf(seed), 0) }
         private val port = object : PlaybackHeartbeatPort {

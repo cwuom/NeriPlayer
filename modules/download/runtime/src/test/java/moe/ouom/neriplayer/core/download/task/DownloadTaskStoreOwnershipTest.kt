@@ -220,6 +220,30 @@ class DownloadTaskStoreOwnershipTest {
         assertNull(store.findTask(key)?.progress?.durableBytesRead)
     }
 
+    @Test
+    fun `progress keeps finding its song while other songs come and go`() = withStore(progressEmitIntervalNs = 0L) { store ->
+        val songs = List(4) { song(it + 1L) }
+        val attempts = songs.associate { it.stableKey() to it.id * 10 }
+        store.ensureDownloadTasks(songs, durableAttemptIds = attempts)
+        songs.forEach { store.updateTaskStatus(it.stableKey(), DownloadStatus.DOWNLOADING) }
+
+        fun report(song: SongItem, bytes: Long) =
+            assertTrue(store.updateProgress(progress(song, song.id * 10, bytesRead = bytes)))
+
+        report(songs[2], 100L)
+        report(songs[3], 200L)
+        store.removeDownloadTask(songs[0].stableKey())
+        report(songs[2], 300L)
+        store.ensureDownloadTasks(listOf(song(9L)), durableAttemptIds = mapOf(song(9L).stableKey() to 90L))
+        assertTrue(store.restoreProgress(progress(songs[3], 40L, bytesRead = 400L)))
+
+        assertEquals(
+            mapOf(2L to null, 3L to 300L, 4L to 400L, 9L to null),
+            store.currentTasks().associate { it.song.id to it.progress?.bytesRead }
+        )
+        store.currentTasks().forEach { assertSame(it, store.findTask(it.song.stableKey())) }
+    }
+
     private fun withStore(
         progressEmitIntervalNs: Long = Long.MAX_VALUE,
         block: (DownloadTaskStore) -> Unit

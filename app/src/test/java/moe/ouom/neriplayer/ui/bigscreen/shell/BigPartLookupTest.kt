@@ -14,7 +14,8 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class BigPartLookupTest {
     private val answers = List(2) { CompletableDeferred<VideoBasicInfo?>() }
-    private val lookup = BigPartLookup(TestScope(UnconfinedTestDispatcher())) { answers[it.id.toInt()].await() }
+    private var controls = 0L
+    private val lookup = BigPartLookup(TestScope(UnconfinedTestDispatcher()), { controls }) { answers[it.id.toInt()].await() }
     private val events = mutableListOf<String>()
 
     private fun click(id: Int) = lookup.start(
@@ -49,6 +50,17 @@ class BigPartLookupTest {
         lookup.cancel()
         answers[0].complete(info(parts = 3))
         assertEquals(emptyList<String>(), events)
+    }
+
+    /** 媒体键、车机和模组换歌不经过界面，不会来取消查询 */
+    @Test
+    fun `a song started elsewhere is not replaced by the late answer`() {
+        click(0)
+        controls++
+        answers[0].complete(info(parts = 1))
+        click(1)
+        answers[1].complete(info(parts = 1))
+        assertEquals(listOf("play 1"), events)
     }
 
     @Test

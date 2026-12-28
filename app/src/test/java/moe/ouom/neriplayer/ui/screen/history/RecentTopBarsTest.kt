@@ -91,7 +91,6 @@ class RecentTopBarsTest {
     @Test
     fun `selection bar toggles select all and acts only on visible selected songs`() {
         var selected by mutableStateOf(setOf(songs[1].stableKey()))
-        val deleted = mutableListOf<List<SongItem>>()
         val played = mutableListOf<List<SongItem>>()
         composeRule.setContent {
             MaterialTheme {
@@ -100,18 +99,14 @@ class RecentTopBarsTest {
                     selectedKeys = selected,
                     onExitSelection = { events += "exit" },
                     onSelectedKeysChange = { selected = it },
-                    onRequestDelete = { deleted += it },
                     onPlaySelected = { played += it }
                 )
             }
         }
 
         composeRule.onNodeWithText(selectedCount(1)).assertExists()
-        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_delete))
-            .performClick()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.player_play_selected))
             .performClick()
-        assertEquals(listOf(listOf(songs[1])), deleted)
         assertEquals(listOf(listOf(songs[1])), played)
 
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.action_select_all)).performClick()
@@ -119,20 +114,15 @@ class RecentTopBarsTest {
         composeRule.onNodeWithText(selectedCount(3)).assertExists()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.action_deselect_all)).performClick()
         assertEquals(emptySet<String>(), selected)
-        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_delete))
-            .assertIsNotEnabled()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.player_play_selected))
             .assertIsNotEnabled()
 
         selected = setOf("hidden-by-search")
-        composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.action_delete))
-            .performClick()
         composeRule.onNodeWithText(context.getString(CoreCommonR.string.player_play_selected))
             .performClick()
         composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.cd_exit_select))
             .performClick()
 
-        assertEquals(1, deleted.size)
         assertEquals(1, played.size)
         assertEquals(listOf("exit"), events)
     }

@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="selection_queue_next">Lire ensuite</string>
+    <string name="selection_queue_end">Ajouter à la file</string>
+    <plurals name="selection_queue_next_done">
+        <item quantity="one">%d titre sera lu ensuite</item>
+        <item quantity="other">%d titres seront lus ensuite</item>
+    </plurals>
+    <plurals name="selection_queue_end_done">
+        <item quantity="one">%d titre ajouté à la file</item>
+        <item quantity="other">%d titres ajoutés à la file</item>
+    </plurals>
+    <plurals name="selection_queue_refused">
+        <item quantity="one">%d titre non ajouté au salon</item>
+        <item quantity="other">%d titres non ajoutés au salon</item>
+    </plurals>
+    <plurals name="selection_favorite_done">
+        <item quantity="one">%d titre ajouté aux favoris</item>
+        <item quantity="other">%d titres ajoutés aux favoris</item>
+    </plurals>
+    <string name="selection_favorite_already">Ces titres sont déjà en favoris</string>
+</resources>

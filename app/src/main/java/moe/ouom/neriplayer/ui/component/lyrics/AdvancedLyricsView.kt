@@ -40,6 +40,7 @@ import com.mocharealm.accompanist.lyrics.core.model.karaoke.KaraokeSyllable
 import com.mocharealm.accompanist.lyrics.core.model.synced.SyncedLine
 import com.mocharealm.accompanist.lyrics.core.parser.AutoParser
 import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.KaraokeLyricsView
+import com.mocharealm.accompanist.lyrics.ui.composable.lyrics.movesWithEveryFrame
 import moe.ouom.neriplayer.data.settings.lyrics.scaledLyricFontSize
 import kotlin.math.abs
 import kotlin.math.max
@@ -147,16 +148,22 @@ fun AdvancedLyricsView(
         initialAdvancedLyricIndex(syncedLyrics.lines, safeCurrentPosition.toInt(), animateViewportScroll)
     }
     val listState = rememberLazyListState(initialFirstVisibleItemIndex = initialIndex)
-    val renderPositionProvider = rememberInterpolatedPlaybackPositionProvider(
-        currentTimeMs = safeCurrentPosition,
-        isPlaying = isPlaying,
-        playbackSpeed = playbackSpeed,
-        frameIntervalNanos = if (lowPowerRendering) {
-            InterpolatedPlaybackLowPowerFrameIntervalNanos
-        } else {
-            InterpolatedPlaybackDefaultFrameIntervalNanos
-        }
-    )
+    val movesWithEveryFrame = remember(syncedLyrics) { syncedLyrics.movesWithEveryFrame() }
+    // 没有逐字歌词也没有呼吸点时，没有内容需要逐帧时间，不必让屏幕一直唤醒
+    val renderPositionProvider = if (movesWithEveryFrame) {
+        rememberInterpolatedPlaybackPositionProvider(
+            currentTimeMs = safeCurrentPosition,
+            isPlaying = isPlaying,
+            playbackSpeed = playbackSpeed,
+            frameIntervalNanos = if (lowPowerRendering) {
+                InterpolatedPlaybackLowPowerFrameIntervalNanos
+            } else {
+                InterpolatedPlaybackDefaultFrameIntervalNanos
+            }
+        )
+    } else {
+        null
+    }
 
     BoxWithConstraints(modifier = modifier) {
         val density = LocalDensity.current

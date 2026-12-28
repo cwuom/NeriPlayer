@@ -32,6 +32,47 @@ class ManagedDownloadStorageMetadataHelpersTest {
     private val context = mock(Context::class.java)
 
     @Test
+    fun `pending cleanup reads file attributes only for the requested pending names`() {
+        var unrelatedReads = 0
+        val files = List<File>(6_000) { index ->
+            val name = if (index % 2 == 0) "$index.mp3" else "$index.mp3.npmeta.json"
+            object : File(name) {
+                override fun length(): Long {
+                    unrelatedReads++
+                    return 1L
+                }
+
+                override fun lastModified(): Long {
+                    unrelatedReads++
+                    return 1L
+                }
+
+                override fun isDirectory(): Boolean {
+                    unrelatedReads++
+                    return false
+                }
+            }
+        }
+        val candidates = listOf(
+            "song.mp3.npdl_pending.7",
+            "song.mp3.npmeta.pending.json",
+            "song.mp3.npmeta.pending (1).json",
+            "song.mp3.npmeta.pending.json (2)"
+        )
+        val directory = temporaryFolder.newFolder()
+        val children = files + candidates.map { File(directory, it).apply { writeText("pending") } } +
+            File(directory, "other.mp3.npmeta.pending.json") +
+            File(directory, "other.mp3.npdl_pending.7") +
+            File(directory, "song.mp3.npmeta.pending (3).json").apply { mkdir() }
+
+        val entries = pendingMetadataCleanupFileEntries(children.toTypedArray(), "song.mp3")
+
+        assertEquals(0, unrelatedReads)
+        assertEquals(candidates, entries.map { it.name })
+        assertTrue(entries.first().isPendingAudioWrite)
+    }
+
+    @Test
     fun `migration target index prefers canonical metadata and can skip parsing`() {
         val rootDir = temporaryFolder.newFolder("target")
         File(rootDir, "Song.mp3").writeText("audio")

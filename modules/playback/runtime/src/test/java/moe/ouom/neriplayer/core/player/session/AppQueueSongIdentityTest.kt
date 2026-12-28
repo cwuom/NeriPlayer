@@ -38,6 +38,30 @@ class AppQueueSongIdentityTest {
     }
 
     @Test
+    fun `match keys agree with same-source matching`() {
+        val local = SongItem(
+            10L, "Local", "Artist", "Local Files", 0L, 100L, null,
+            mediaUri = "content://media/external/audio/media/42", channelId = "local", audioId = "10"
+        )
+        val songs = listOf(
+            local,
+            local.copy(id = 20L, localFilePath = "/music/local.mp3", audioId = "20"),
+            local.copy(id = 30L, mediaUri = "content://media/external/audio/media/43", audioId = "30"),
+            SongItem(10L, "Online", "Artist", "Album", 1L, 100L, null),
+            SongItem(10L, "Online, renamed", "Artist", "Album", 1L, 100L, null),
+            SongItem(11L, "Another", "Artist", "Album", 1L, 100L, null)
+        )
+
+        for (one in songs) for (other in songs) {
+            assertEquals(
+                "$one / $other",
+                AppQueueSongIdentity.sameIdentity(one, other),
+                AppQueueSongIdentity.matchKeys(one).any(AppQueueSongIdentity.matchKeys(other)::contains)
+            )
+        }
+    }
+
+    @Test
     fun `queue repeat modes preserve the Media3 command values`() {
         assertEquals(Player.REPEAT_MODE_OFF, QueueRepeatMode.OFF)
         assertEquals(Player.REPEAT_MODE_ONE, QueueRepeatMode.ONE)

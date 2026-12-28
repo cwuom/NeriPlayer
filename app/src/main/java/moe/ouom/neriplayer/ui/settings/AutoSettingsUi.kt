@@ -187,11 +187,11 @@ private fun AutoSettingsBoundSwitch(
 }
 
 @Composable
-private fun autoSettingsIconPainter(iconRes: Int): Painter? {
+internal fun autoSettingsIconPainter(iconRes: Int): Painter? {
     return if (iconRes == 0) null else painterResource(iconRes)
 }
 
-private fun autoSettingsIconVector(icon: AutoSettingIcon): ImageVector? {
+internal fun autoSettingsIconVector(icon: AutoSettingIcon): ImageVector? {
     return when (icon) {
         AutoSettingIcon.None -> null
         AutoSettingIcon.AccountCircle -> Icons.Filled.AccountCircle
@@ -276,7 +276,7 @@ private fun AutoSettingsSwitchItem(
 }
 
 @Composable
-private fun AutoSettingsIcon(
+internal fun AutoSettingsIcon(
     painter: Painter?,
     imageVector: ImageVector?,
     contentDescription: String,

@@ -3,6 +3,9 @@
 package moe.ouom.neriplayer.core.player.usb.sink
 
 import android.content.Context
+import android.hardware.usb.UsbConstants
+import android.hardware.usb.UsbDevice
+import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
@@ -288,6 +291,97 @@ class UsbExclusiveAudioSinkFallbackTest {
         verify(fallbackSink, never()).configure(any())
         verify(fallbackSink, never()).play()
         assertEquals("usb_device_detached", UsbExclusiveAudioPathTracker.state.value.fallbackReason)
+    }
+
+    @Test
+    fun `channel fallback never plays or writes without the selected system DAC`() {
+        val other = usbOutput("Other")
+        for (outputs in listOf(emptyArray<AudioDeviceInfo>(), arrayOf(other))) {
+            val sink = formatFallbackSink(outputs)
+            val pcm = ByteBuffer.allocateDirect(4)
+            sink.play()
+            assertFalse(sink.handleBuffer(pcm, 0L, 1))
+            verify(fallbackSink, never()).configure(any())
+            verify(fallbackSink, never()).play()
+            verify(fallbackSink, never()).handleBuffer(pcm, 0L, 1)
+        }
+    }
+
+    @Test
+    fun `channel fallback keeps the selected DAC as the preferred output`() {
+        val target = usbOutput("Target")
+        val sink = formatFallbackSink(arrayOf(target))
+        val pcm = ByteBuffer.allocateDirect(4)
+        `when`(fallbackSink.handleBuffer(pcm, 0L, 1)).thenReturn(true)
+        sink.play()
+        assertTrue(sink.handleBuffer(pcm, 0L, 1))
+        verify(fallbackSink).setPreferredDevice(target)
+        verify(fallbackSink).play()
+    }
+
+    @Test
+    fun `unsupported 8 bit PCM only falls back to the selected system DAC`() {
+        val reason = "bit_depth_unsupported:requested=8 native=16,24,32"
+        val format = rawPcmFormat().buildUpon().setPcmEncoding(C.ENCODING_PCM_8BIT).build()
+        val pcm = ByteBuffer.allocateDirect(4)
+        for (outputs in listOf(emptyArray<AudioDeviceInfo>(), arrayOf(usbOutput("Other")))) {
+            val sink = formatFallbackSink(outputs, reason, format)
+            sink.play()
+            assertFalse(sink.handleBuffer(pcm, 0L, 1))
+            assertEquals("no_system_usb_output:$reason", UsbExclusiveAudioPathTracker.state.value.fallbackReason)
+            verify(fallbackSink, never()).configure(any())
+            verify(fallbackSink, never()).play()
+            verify(fallbackSink, never()).handleBuffer(pcm, 0L, 1)
+        }
+
+        val target = usbOutput("Target")
+        val sink = formatFallbackSink(arrayOf(target), reason, format)
+        sink.play()
+        verify(fallbackSink).setPreferredDevice(target)
+        verify(fallbackSink).configure(sinkConfig(format))
+        verify(fallbackSink).play()
+    }
+
+    private fun usbOutput(name: String): AudioDeviceInfo = mock(AudioDeviceInfo::class.java).also {
+        `when`(it.type).thenReturn(AudioDeviceInfo.TYPE_USB_DEVICE)
+        `when`(it.isSink).thenReturn(true)
+        `when`(it.productName).thenReturn(name)
+    }
+
+    private fun formatFallbackSink(
+        outputs: Array<AudioDeviceInfo>,
+        reason: String = "channel_count_unsupported:input=1 supported=[2]",
+        format: Format = rawPcmFormat().buildUpon().setChannelCount(1).build()
+    ): UsbExclusiveAudioSink {
+        PlayerManager.playerPreferences.updateOutput {
+            it.copy(
+                usbExclusivePlaybackEnabled = true,
+                usbExclusivePreferences = it.usbExclusivePreferences.copy(selectedDeviceKey = "usb:7:8:target")
+            )
+        }
+        val context = mock(Context::class.java)
+        val usb = mock(UsbManager::class.java)
+        val audio = mock(AudioManager::class.java)
+        val device = mock(UsbDevice::class.java)
+        val streaming = mock(UsbInterface::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        `when`(context.getSystemService(Context.USB_SERVICE)).thenReturn(usb)
+        `when`(context.getSystemService(Context.AUDIO_SERVICE)).thenReturn(audio)
+        `when`(usb.deviceList).thenReturn(hashMapOf("dac" to device))
+        `when`(usb.hasPermission(device)).thenReturn(true)
+        `when`(device.deviceName).thenReturn("dac")
+        `when`(device.vendorId).thenReturn(7)
+        `when`(device.productId).thenReturn(8)
+        `when`(device.productName).thenReturn("Target")
+        `when`(device.interfaceCount).thenReturn(1)
+        `when`(device.getInterface(0)).thenReturn(streaming)
+        `when`(streaming.interfaceClass).thenReturn(UsbConstants.USB_CLASS_AUDIO)
+        `when`(streaming.interfaceSubclass).thenReturn(2)
+        `when`(audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)).thenReturn(outputs)
+        UsbExclusiveAudioPathTracker.forceSystemFallback(reason)
+        return UsbExclusiveAudioSink(context, fallbackSink, observeSystemVolume = false).also {
+            it.configure(sinkConfig(format))
+        }
     }
 
     @Test

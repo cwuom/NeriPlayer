@@ -4,8 +4,11 @@ import kotlin.coroutines.Continuation
 import kotlin.coroutines.resume
 import kotlin.coroutines.suspendCoroutine
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.asContextElement
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -28,10 +31,83 @@ class YouTubePrefetchOwnerTest {
     private val cachePort = FakePrefetchCachePort()
     private val demand = PlaybackDemandTracker()
 
+    private val inIo = ThreadLocal<Boolean>()
+
     private fun TestScope.fixture(): Pair<YouTubePrefetchOwner, FakeYouTubePrefetchPort> {
-        val port = FakeYouTubePrefetchPort(this)
-        val owner = YouTubePrefetchOwner(port, cachePort, PlayerCacheMediaPrefetcher(cachePort, demand), demand)
+        val port = FakeYouTubePrefetchPort(CoroutineScope(coroutineContext + inIo.asContextElement(true)))
+        val owner = YouTubePrefetchOwner(
+            port, cachePort, PlayerCacheMediaPrefetcher(cachePort, demand), demand, StandardTestDispatcher(testScheduler)
+        )
         return owner to port
+    }
+
+    @Test
+    fun `click and playback share one cancellable IO check for the same quality`() = runTest {
+        val (owner, port) = fixture()
+        val checks = mutableListOf<String>()
+        cachePort.onCompleteCheck = {
+            assertEquals(true, inIo.get())
+            checks += it
+        }
+        cachePort.completeKeys += "yt-v0-high"
+        owner.prefetchPlayableUrlWindow(PLAYLIST, 0, "click")
+        owner.kickoffPlaybackIntentWarmup(PLAYLIST[0], "play")
+        owner.cancelForPlaybackDemand(PLAYLIST[0], "play")
+        assertTrue(checks.isEmpty())
+        runCurrent()
+        assertEquals(listOf("yt-v0-high"), checks)
+        assertTrue(port.kickedOff.isEmpty())
+        assertTrue(port.bootstrapWarmups.isEmpty())
+
+        port.quality = "low"
+        owner.kickoffPlaybackIntentWarmup(PLAYLIST[0], "play")
+        runCurrent()
+        assertEquals(listOf("yt-v0-high", "yt-v0-low"), checks)
+        assertEquals(listOf("v0" to "low"), port.kickedOff)
+    }
+
+    @Test
+    fun `changing quality or closing the window discards pending URL checks`() = runTest {
+        val (owner, port) = fixture()
+        val checks = mutableListOf<String>()
+        cachePort.onCompleteCheck = { checks += it }
+        owner.prefetchPlayableUrlWindow(PLAYLIST, 0, "click")
+        port.quality = "low"
+        owner.kickoffPlaybackIntentWarmup(PLAYLIST[0], "play")
+        runCurrent()
+        assertEquals(listOf("yt-v0-low"), checks)
+        assertEquals(listOf("v0" to "low"), port.kickedOff)
+        assertTrue(port.bootstrapWarmups.isEmpty())
+
+        owner.prefetchPlayableUrlWindow(PLAYLIST, 1, "next")
+        owner.cancelQueueWindow()
+        runCurrent()
+        assertEquals(listOf("yt-v0-low"), checks)
+        assertEquals(listOf("v0" to "low"), port.kickedOff)
+    }
+
+    @Test
+    fun `a track change during a cache probe cannot restart cancelled resolves`() = runTest {
+        val (owner, port) = fixture()
+        val checks = mutableListOf<String>()
+        cachePort.onCompleteCheck = { key ->
+            assertEquals(true, inIo.get())
+            checks += key
+            if (key == "yt-v0-high") {
+                owner.kickoffPlaybackIntentWarmup(PLAYLIST[1], "next")
+                owner.cancelForPlaybackDemand(PLAYLIST[1], "next")
+            }
+        }
+        owner.prefetchPlayableUrlWindow(PLAYLIST, 0, "click")
+        runCurrent()
+        assertEquals(listOf("yt-v0-high", "yt-v1-high"), checks)
+        assertEquals(listOf("v1" to "high"), port.kickedOff)
+        assertTrue(port.bootstrapWarmups.isEmpty())
+
+        owner.prefetchQueueWindow(PLAYLIST.take(1), 0, "queue")
+        runCurrent()
+        assertEquals(listOf("v1" to "high", "v1" to "high"), port.kickedOff)
+        assertTrue(port.resolvedVideoIds.isEmpty())
     }
 
     @Test
@@ -58,13 +134,13 @@ class YouTubePrefetchOwnerTest {
 
         owner.prefetchQueueWindow(PLAYLIST, 0, "queue")
 
-        assertEquals(1, port.bootstrapWarmups.size)
-        assertEquals(listOf("v0" to "high", "v1" to "high"), port.kickedOff)
         assertEquals(setOf("v0", "v1"), owner.windowVideoIds)
         assertNotNull(owner.windowJob)
 
         runCurrent()
 
+        assertEquals(1, port.bootstrapWarmups.size)
+        assertEquals(listOf("v0" to "high", "v1" to "high"), port.kickedOff)
         assertEquals(listOf("yt-v0-high", "yt-v1-high"), cachePort.preparedKeys.sorted())
         assertTrue("complete cache needs no resolve: ${port.resolvedVideoIds}", port.resolvedVideoIds.isEmpty())
         assertNull(owner.windowJob)
@@ -79,6 +155,7 @@ class YouTubePrefetchOwnerTest {
 
         owner.prefetchQueueWindow(PLAYLIST, 0, "queue")
         owner.prefetchPlayableUrlWindow(PLAYLIST, 0, "visible")
+        runCurrent()
 
         assertTrue(port.bootstrapWarmups.isEmpty())
         assertTrue(port.kickedOff.isEmpty())
@@ -86,6 +163,7 @@ class YouTubePrefetchOwnerTest {
 
         cachePort.completeKeys -= "yt-v1-very_high"
         owner.prefetchQueueWindow(PLAYLIST, 0, "queue")
+        runCurrent()
 
         assertEquals(listOf("v1" to "high"), port.kickedOff)
         owner.cancelQueueWindow()
@@ -111,6 +189,7 @@ class YouTubePrefetchOwnerTest {
         val (owner, port) = fixture()
 
         owner.prefetchPlayableUrlWindow(PLAYLIST, 1, "visible")
+        runCurrent()
 
         assertEquals(listOf("v1" to "high"), port.kickedOff)
         assertNull("url only warmup does not start a media window", owner.windowJob)
@@ -123,7 +202,9 @@ class YouTubePrefetchOwnerTest {
         owner.kickoffPlaybackIntentWarmup(OTHER_SONG, "play")
         cachePort.completeKeys += "yt-v0-high"
         owner.kickoffPlaybackIntentWarmup(PLAYLIST[0], "play")
+        runCurrent()
         owner.kickoffPlaybackIntentWarmup(PLAYLIST[1], "play")
+        runCurrent()
 
         assertEquals(listOf("v1" to "high"), port.kickedOff)
     }
@@ -212,8 +293,11 @@ class YouTubePrefetchOwnerTest {
         port.youTubeTrack = { true }
 
         owner.kickoffPlaybackIntentWarmup(PLAYLIST[0].copy(audioId = "audio-id"), "play")
+        runCurrent()
         owner.kickoffPlaybackIntentWarmup(PLAYLIST[1].copy(audioId = " "), "play")
+        runCurrent()
         owner.kickoffPlaybackIntentWarmup(OTHER_SONG, "play")
+        runCurrent()
 
         assertEquals(listOf("audio-id" to "high", "v1" to "high"), port.kickedOff)
     }

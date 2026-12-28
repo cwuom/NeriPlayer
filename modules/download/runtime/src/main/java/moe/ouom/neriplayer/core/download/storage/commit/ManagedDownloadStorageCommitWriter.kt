@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.core.download.storage.migration.plan.StoredWriteResul
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRegistry
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeDirectories
+import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
 import moe.ouom.neriplayer.core.download.storage.tree.query.ManagedDownloadTreeChildQuery
 import moe.ouom.neriplayer.core.download.storage.backend.FileStorageBackend
@@ -598,7 +599,8 @@ internal class ManagedDownloadStorageCommitWriter(
                     // 不会像 rename 那样替换掉别人刚放下的文件；不支持硬链接时也只失败，不退回替换
                     return createFileIfAbsent(root.dir, target, displayName, encoded)
                 }
-                writeFileEntry(root = root.dir, target = target, displayName = displayName) { output ->
+                val metadataSize = encoded.size.toLong().takeIf { ManagedDownloadTreeNaming.isMetadataName(displayName) }
+                writeFileEntry(root.dir, target, displayName, expectedSizeBytes = metadataSize) { output ->
                     output.write(encoded)
                 }
                 val verifiedSize = ManagedDownloadCommitIo.verifyFileCommittedLength(
@@ -774,12 +776,14 @@ internal class ManagedDownloadStorageCommitWriter(
         root: File,
         target: File,
         displayName: String,
+        expectedSizeBytes: Long? = null,
         writer: suspend (java.io.OutputStream) -> Unit
     ) {
         val logicalPath = target.relativeTo(root).path
         val result = runBlocking(Dispatchers.IO) {
             FileStorageBackend(root).writeRecoverable(
                 target = StorageTarget.FileTarget(logicalPath),
+                expectedSizeBytes = expectedSizeBytes,
                 writer = writer
             )
         }

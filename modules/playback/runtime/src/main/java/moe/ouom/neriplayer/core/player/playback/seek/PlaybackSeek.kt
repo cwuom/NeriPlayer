@@ -221,7 +221,12 @@ internal class PlaybackSeek(
     }
 
     private fun seekPlayerIfReady(positionMs: Long, action: SeekExecutionAction) {
-        if (action.seekPlayerNow) engine.player.seekTo(positionMs)
+        if (!action.seekPlayerNow) return
+        // 直接跳转本身不算播放前进，刷新地址时由新媒体建立基线
+        if (!action.refreshUrlInBackground && !playbackAttempt.progressAdvanceReported) {
+            playbackAttempt.resetProgressBaseline(positionMs)
+        }
+        engine.player.seekTo(positionMs)
     }
 
     private fun syncSeekOutputs(positionMs: Long) {

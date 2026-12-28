@@ -482,7 +482,7 @@ internal class DownloadBatchPresentation(
                 }
                 changed = true
                 val updatedOperationIds = progress.operationId
-                    ?.takeIf(String::isNotBlank)
+                    ?.takeIf { operationId -> operationId.isNotBlank() && operationId != expectedOperationId }
                     ?.let { operationId -> presentation.memberOperationIds + (songKey to operationId) }
                     ?: presentation.memberOperationIds
                 presentation.copy(
