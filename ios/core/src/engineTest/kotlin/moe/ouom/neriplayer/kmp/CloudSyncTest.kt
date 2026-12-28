@@ -45,10 +45,17 @@ private class Phone(name: String, now: () -> Long = { Clock.System.now().toEpoch
     private val folder = temporaryDatabasePath() + "-files"
     private val config = CoreConfig("$folder/db", "$folder/documents", "$folder/downloads", "$folder/sync", "$folder/cache", name)
     var credentialsAvailable = true
+
+    /** 钥匙串写不进去时不报错，只是内容没变 */
+    var refusedSecret: String? = null
+    var unreadableSecret: String? = null
     val vault = object : CredentialVault {
         val values = HashMap<String, String>()
-        override fun read(name: String): String? = if (credentialsAvailable) values[name] else null
-        override fun write(name: String, value: String?) { if (value == null) values.remove(name) else values[name] = value }
+        override fun read(name: String): String? = if (credentialsAvailable && name != unreadableSecret) values[name] else null
+        override fun write(name: String, value: String?) {
+            if (name == refusedSecret) return
+            if (value == null) values.remove(name) else values[name] = value
+        }
         override fun clear() = values.clear()
     }
     private val context = LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher()), now)
@@ -261,7 +268,6 @@ class CloudSyncTest {
         new.vault.write(MusicCore.KEY_BILI, "{\"SESSDATA\":\"new\"}")
         new.sync.restoreTargets(SavedTargets(github = listOf("other", "other-sync", "kept")))
 
-        fun server(id: String, password: String) = ServerAccount(id, id, "https://$id.example.com", "neri", password)
         old.vault.write(MusicCore.KEY_SERVERS, encodeServers(listOf(server("a", "从文件来"))))
         new.vault.write(MusicCore.KEY_SERVERS, encodeServers(listOf(server("a", "旧的"), server("b", "后来加的"))))
 
@@ -300,5 +306,187 @@ class CloudSyncTest {
         assertEquals(listOf("a" to "旧的", "c" to "刚加的"), decodeServers(new.vault.read(MusicCore.KEY_SERVERS)).map { it.id to it.password }, "导入之后删掉的不能又回来")
         old.close()
         new.close()
+    }
+
+    private fun server(id: String, password: String) = ServerAccount(id, id, "https://$id.example.com", "neri", password)
+
+    private suspend fun Phone.signIn(key: String, secret: String, user: String) {
+        vault.write(key, secret)
+        library.setValue("account_$key", "{\"userId\":\"$user\",\"name\":\"听众 $user\"}")
+    }
+
+    /** 另一台设备上登了三个平台、加了两台服务器、连着 GitHub，导出的一份 */
+    private suspend fun fullBackup(): String {
+        val phone = Phone("旧手机")
+        phone.open()
+        listOf(MusicCore.KEY_NETEASE, MusicCore.KEY_BILI, MusicCore.KEY_YOUTUBE).forEach { phone.signIn(it, "文件里的", "1") }
+        phone.vault.write(MusicCore.KEY_SERVERS, encodeServers(listOf(server("a", "文件里的"), server("b", "文件里的"))))
+        phone.sync.restoreTargets(SavedTargets(github = listOf("someone", "neri-sync", "token"), manual = listOf("GITHUB")))
+        return phone.logins().export().also { phone.close() }
+    }
+
+    /** 导入以后又换过的登录、服务器和同步，撤销时要留着。自己续期换了内容的不算换过 */
+    @Test
+    fun whatWasChangedAfterAnImportSurvivesItsUndo() = runBlocking {
+        val imported = fullBackup()
+        val phone = Phone("新手机")
+        phone.open()
+        phone.signIn(MusicCore.KEY_YOUTUBE, "原来的", "7")
+        val before = phone.logins().export()
+        phone.logins().restore(imported)
+        phone.signIn(MusicCore.KEY_NETEASE, "后来登的", "2")
+        phone.vault.write(MusicCore.KEY_BILI, null)
+        phone.vault.write(MusicCore.KEY_YOUTUBE, "续过期的")
+        phone.vault.write(MusicCore.KEY_SERVERS, encodeServers(listOf(server("a", "改过的"), server("b", "文件里的"))))
+        phone.sync.disconnect(SyncTarget.GITHUB)
+        val later = listOf("me", "later", "mine")
+        phone.sync.restoreTargets(SavedTargets(github = later))
+        phone.logins().rewind(before, imported)
+        assertEquals("后来登的", phone.vault.read(MusicCore.KEY_NETEASE))
+        assertTrue("听众 2" in phone.library.value("account_${MusicCore.KEY_NETEASE}").orEmpty())
+        assertNull(phone.vault.read(MusicCore.KEY_BILI))
+        assertEquals("原来的", phone.vault.read(MusicCore.KEY_YOUTUBE))
+        assertTrue("听众 7" in phone.library.value("account_${MusicCore.KEY_YOUTUBE}").orEmpty())
+        assertEquals(listOf("a" to "改过的"), decodeServers(phone.vault.read(MusicCore.KEY_SERVERS)).map { it.id to it.password })
+        assertEquals(later, phone.sync.savedTargets().github)
+        phone.close()
+    }
+
+    /** 换手机以后只剩地址、等着重新登录的，导入又撤销以后地址还在 */
+    @Test
+    fun anAddressWithoutItsLoginComesBackWhenAnImportIsUndone() = runBlocking {
+        val imported = fullBackup()
+        val phone = Phone("新手机")
+        phone.open()
+        phone.sync.restoreTargets(SavedTargets(github = listOf("me", "mine", "lost"), webDav = listOf("https://example.test", "sync", "user", "lost")))
+        phone.vault.write("sync_github_token", null)
+        phone.vault.write("sync_webdav_password", null)
+        val before = phone.logins().export()
+        assertEquals(mapOf("GITHUB" to listOf("me", "mine"), "WEBDAV" to listOf("https://example.test", "sync", "user")), phone.sync.savedTargets().addresses)
+        assertTrue(phone.sync.savedTargets().github.isEmpty() && phone.sync.savedTargets().webDav.isEmpty())
+        phone.logins().restore(imported)
+        assertEquals("neri-sync", phone.sync.savedTargets().github[1])
+        assertEquals(listOf("GITHUB"), phone.sync.savedTargets().manual)
+        phone.logins().rewind(before, imported)
+        assertEquals(before, phone.logins().export())
+        // 登录那一步没成，已经换好的同步也要换回来
+        phone.refusedSecret = MusicCore.KEY_NETEASE
+        assertFailsWith<NeriException> { phone.logins().restore(imported) }
+        phone.logins().rewind(before, imported)
+        assertEquals(before, phone.logins().export())
+        phone.close()
+    }
+
+    /** 密码没存进钥匙串，地址和开关就都不能换 */
+    @Test
+    fun aTargetWhoseLoginCannotBeSavedIsNotConnected() = runBlocking {
+        val phone = Phone("新手机")
+        phone.open()
+        phone.sync.restoreTargets(SavedTargets(webDav = listOf("https://example.test", "sync", "user", "lost")))
+        phone.vault.write("sync_webdav_password", null)
+        val before = phone.logins().export()
+        phone.refusedSecret = "sync_webdav_password"
+        val wanted = SavedTargets(webDav = listOf("https://other.test", "sync", "user", "secret"), manual = listOf("WEBDAV"))
+        assertEquals(ErrorKind.STORAGE, assertFailsWith<NeriException> { phone.sync.restoreTargets(wanted) }.kind)
+        assertEquals(before, phone.logins().export())
+        phone.close()
+    }
+
+    /** 有一项换不回来时要说出来，别的照样换回来 */
+    @Test
+    fun oneLoginThatCannotBeUndoneDoesNotKeepTheRest() = runBlocking {
+        val imported = fullBackup()
+        val phone = Phone("新手机")
+        phone.open()
+        val before = phone.logins().export()
+        phone.logins().restore(imported)
+        phone.refusedSecret = MusicCore.KEY_NETEASE
+        assertEquals(ErrorKind.STORAGE, assertFailsWith<NeriException> { phone.logins().rewind(before, imported) }.kind)
+        assertEquals("文件里的", phone.vault.read(MusicCore.KEY_NETEASE))
+        assertNull(phone.vault.read(MusicCore.KEY_BILI))
+        assertNull(phone.vault.read(MusicCore.KEY_SERVERS))
+        assertTrue(phone.sync.savedTargets().github.isEmpty())
+        phone.close()
+    }
+
+    /** 两个同步是分开的，一个的令牌删不掉，另一个也要换回来 */
+    @Test
+    fun oneTargetThatCannotBeUndoneDoesNotKeepTheOther() = runBlocking {
+        val phone = Phone("新手机")
+        phone.open()
+        val before = phone.sync.savedTargets()
+        val imported = SavedTargets(github = listOf("someone", "neri-sync", "token"), webDav = listOf("https://example.test", "sync", "user", "secret"))
+        phone.sync.restoreTargets(imported)
+        phone.refusedSecret = "sync_github_token"
+        assertEquals(ErrorKind.STORAGE, assertFailsWith<NeriException> { phone.sync.rewindTargets(before, imported) }.kind)
+        val left = phone.sync.savedTargets()
+        assertEquals(imported.github to emptyList(), left.github to left.webDav, "没删掉的还算连着，界面上看得到")
+        phone.close()
+    }
+
+    /** 导入以后去同步页拨过开关，这个连接就算是用户自己的了 */
+    @Test
+    fun aTargetWhoseSwitchWasMovedStaysAfterTheUndo() = runBlocking {
+        val phone = Phone("新手机")
+        phone.open()
+        val before = phone.sync.savedTargets()
+        val login = listOf("someone", "neri-sync", "token")
+        for (manual in listOf(null, listOf("GITHUB"))) for (isMoved in listOf(true, false)) {
+            val imported = SavedTargets(github = login, manual = manual)
+            phone.sync.restoreTargets(imported)
+            if (isMoved) phone.sync.setAutomatic(SyncTarget.GITHUB, enabled = manual != null)
+            phone.sync.rewindTargets(before, imported)
+            assertEquals(if (isMoved) login else emptyList(), phone.sync.savedTargets().github, "$manual $isMoved")
+            phone.sync.disconnect(SyncTarget.GITHUB)
+            phone.sync.setAutomatic(SyncTarget.GITHUB, enabled = true)
+        }
+        phone.close()
+    }
+
+    /** 和云端合并过的歌单撤销不了，“撤销”的提示还在时先不自己同步 */
+    @Test
+    fun nothingIsSyncedByItselfWhileAnImportCanBeUndone() = runTest {
+        val phone = Phone("手机")
+        val calls = mutableListOf<SyncTarget>()
+        val sync = phone.automatic(this) { target -> calls += target; Result.success(SyncResult(true, "ok")) }
+        phone.library.createPlaylist("待同步")
+        sync.hold(true)
+        sync.syncEdits()
+        assertEquals(emptyList(), calls)
+        sync.hold(false)
+        sync.syncEdits()
+        assertEquals(listOf(SyncTarget.WEBDAV, SyncTarget.GITHUB), calls, "放开以后补上，只补一次")
+        phone.close()
+    }
+
+    /** 以前导出的可能带着空密码，不能拿它换掉这里等着重新登录的地址 */
+    @Test
+    fun aTargetWithoutAPasswordInTheFileIsLeftOut() = runBlocking {
+        val phone = Phone("新手机")
+        phone.open()
+        phone.sync.restoreTargets(SavedTargets(webDav = listOf("https://example.test", "sync", "user", "lost")))
+        phone.vault.write("sync_webdav_password", null)
+        val before = phone.logins().export()
+        phone.sync.restoreTargets(SavedTargets(github = listOf("someone", "neri-sync", " "), webDav = listOf("https://other.test", "sync", "user", "")))
+        assertEquals(before, phone.logins().export())
+        phone.sync.restoreTargets(SavedTargets(github = listOf("someone", "", "token"), webDav = listOf("", "sync", "user", "secret")))
+        assertEquals(before, phone.logins().export())
+        phone.close()
+    }
+
+    /** 钥匙串一时读不出来，不能当成一台服务器都没有 */
+    @Test
+    fun serversThatCannotBeReadAreNotWipedByAnUndo() = runBlocking {
+        val imported = fullBackup()
+        val phone = Phone("新手机")
+        phone.open()
+        phone.vault.write(MusicCore.KEY_SERVERS, encodeServers(listOf(server("c", "自己的"))))
+        val before = phone.logins().export()
+        phone.logins().restore(imported)
+        phone.unreadableSecret = MusicCore.KEY_SERVERS
+        phone.logins().rewind(before, imported)
+        phone.unreadableSecret = null
+        assertEquals(listOf("c", "a", "b"), decodeServers(phone.vault.read(MusicCore.KEY_SERVERS)).map { it.id })
+        phone.close()
     }
 }

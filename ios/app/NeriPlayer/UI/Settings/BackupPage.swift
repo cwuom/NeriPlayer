@@ -123,11 +123,12 @@ struct BackupPage: View {
             let settings = (try? JSONSerialization.jsonObject(with: opened.settings) as? [String: Any]) ?? [:]
             guard let logins = opened.logins else { return apply(.init(settings: settings)) }
             let before = try await app.core.logins.export()
-            app.holdLikes()
-            do { try await app.core.logins.restore(text: logins) } catch {
-                // 只换了一半的账号比没换更糟，全部换回来
-                try? await app.core.logins.rewind(text: before, imported: logins)
-                throw error
+            try await app.likesHold.during {
+                do { try await app.core.logins.restore(text: logins) } catch {
+                    // 只换了一半的账号比没换更糟，全部换回来
+                    try? await app.core.logins.rewind(text: before, imported: logins)
+                    throw error
+                }
             }
             apply(.init(settings: settings)) { try await app.core.logins.rewind(text: before, imported: logins) }
         }
@@ -136,14 +137,19 @@ struct BackupPage: View {
     /// 文件里有账号时，`rewind` 把登录信息换回导入之前的
     private func apply(_ content: SettingsFile.Content, rewind: (() async throws -> Void)? = nil) {
         let before = app.settings.copy()
-        app.holdLikes()
+        app.likesHold.start()
         app.settings.restore(content.settings)
         app.settingsRestored()
         app.show("设置已导入", action: .init(title: "撤销") {
             app.perform {
-                try await rewind?()
-                app.settings.take(from: before)
-                app.settingsRestored()
+                try await app.likesHold.during {
+                    // 账号没能全换回来时，设置照样要换
+                    defer {
+                        app.settings.take(from: before)
+                        app.settingsRestored()
+                    }
+                    try await rewind?()
+                }
                 app.show("已换回原来的设置", symbol: "arrow.uturn.backward")
             }
         })

@@ -99,6 +99,9 @@ nonisolated final class CurationRunner: CurationFiles, @unchecked Sendable {
             }
             do {
                 guard try AudioTags.write(fields, cover: picture, to: destination, keepsRest: true) else { return false }
+                // 文件是自己改的，后面哪一步没成再来一次时，不能当成被换过
+                let written = Self.stamp(of: destination)
+                self.inspected.withLock { $0[song.key] = written }
                 if target.isDownload {
                     let size = try target.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0
                     try await self.core.setDownloadSize(key: song.key, bytes: Int64(size))

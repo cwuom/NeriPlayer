@@ -98,6 +98,20 @@ class ServerLikesTest {
         assertEquals(0, server.count("star"))
     }
 
+    /** 导入带来的服务器还可能被撤销，那时收藏已经合到一起就收不回来了 */
+    @Test
+    fun aServerThatMayStillBeUndoneIsNotSynced() = likesTest {
+        server.starred += "s2"
+        device.library.setFavorite(song("s1"), true)
+        likes.setEnabled(true)
+        likes.hold(true)
+        signIn()
+        delay(1_500)
+        assertEquals(setOf("s1") to 0, local() to server.count("star"))
+        likes.hold(false)
+        until("留下来的照样对") { local() == setOf("s1", "s2") && server.starred == setOf("s1", "s2") }
+    }
+
     @Test
     fun songsBroughtInBySyncAreMarkedInTheHistory() = likesTest {
         server.starred += "s2"

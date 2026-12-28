@@ -5,7 +5,10 @@ import android.os.SystemClock
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,9 +52,12 @@ class ServerLikes internal constructor(
 ) {
     /** 界面还没说开没开之前是空的。先当成关着会把上次的记录清掉 */
     private val enabled = MutableStateFlow<Boolean?>(null)
+
+    /** 刚换过服务器，还可能换回来。对过就改了两边的收藏，换回来也收不回，所以先当成没有换 */
+    private val held = MutableStateFlow(false)
     private val records = ServerFavoriteRecords(preferences)
     private val local = LocalPlaylistRepository(library, described, onChange)
-    private val sync = ServerFavoriteSync(enabled.filterNotNull(), server, records, clock) { local }
+    private val sync = ServerFavoriteSync(enabled.filterNotNull(), Settled(server, held), records, clock) { local }
 
     val isOn: Boolean get() = enabled.value == true
 
@@ -64,6 +70,10 @@ class ServerLikes internal constructor(
 
     fun setEnabled(on: Boolean) {
         enabled.value = on
+    }
+
+    fun hold(on: Boolean) {
+        held.value = on
     }
 
     /** 回到前台时调用；刚对过就跳过 */
@@ -88,6 +98,12 @@ class ServerLikes internal constructor(
         val id = key.removePrefix(SERVER_KEYS).takeIf { it != key && !it.startsWith(Song.STATION) }
         val media = id?.let { ServerSongRef(it.substringBefore('/'), it.substringAfter('/')).mediaUri }
         return SongItem(id = 0, name = "", artist = "", album = "", albumId = 0, durationMs = 0, coverUrl = null, mediaUri = media)
+    }
+
+    /** [held] 期间服务器有增减也先不说 */
+    private class Settled(server: ServerFavorites, held: Flow<Boolean>) : ServerFavorites by server {
+        override val profileIds: Flow<List<String>> =
+            combine(server.profileIds, held) { ids, isHeld -> ids.takeUnless { isHeld } }.filterNotNull().distinctUntilChanged()
     }
 
     internal companion object {

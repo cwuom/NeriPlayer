@@ -240,6 +240,43 @@ struct ImportTests {
         #expect(try Data(contentsOf: first) == other)
     }
 
+    /// 标签写进去了、后一步没成，再试一次不能当成文件被人换过
+    @MainActor
+    @Test func aTagWriteCanBeTriedAgain() async throws {
+        let core = makeCore(database: scratch.folder)
+        let runner = CurationRunner(core: core, local: LocalLibrary(core: core, root: library)) { _, _ in }
+        let song = file("A.mp3", size: 1).song, url = try album("library", [:]).appending(path: "A.mp3")
+        try (Data([0xff, 0xfb, 0x90, 0x64]) + Data(count: 413)).write(to: url)
+        runner.use([song.key: .init(url: url, isDownload: true)])
+        let seen: Bool = await withCheckedContinuation { continuation in runner.inspect(song: song) { @Sendable in continuation.resume(returning: $0 != nil) } }
+        #expect(seen)
+        for words in ["first try", "second one"] {
+            // 数据库打不开，大小记不进去
+            let isDone: Bool = await withCheckedContinuation { continuation in
+                runner.write(song: song, tags: [FileTag(name: "LYRICS", value: words)], cover: nil) { @Sendable in continuation.resume(returning: $0.boolValue) }
+            }
+            #expect(!isDone)
+            #expect(try Data(contentsOf: url).range(of: Data(words.utf8)) != nil)
+        }
+    }
+
+    /// 文件夹里有一部分读不了，读得到的也要出现在曲库里，还要让人知道缺了
+    @MainActor
+    @Test func whatCouldBeCopiedShowsUpEvenIfTheRestCouldNot() async throws {
+        let core = makeCore(), local = LocalLibrary(core: core, root: library)
+        let folder = try album("专辑", [:]), closed = try album("专辑/锁着", ["c.wav": "c"]), other = try album("另一张", [:])
+        try sound(1100).write(to: folder.appending(path: "a.wav"))
+        try sound(1200).write(to: other.appending(path: "b.wav"))
+        let manager = FileManager.default
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: closed.path)
+        defer { try? manager.setAttributes([.posixPermissions: 0o755], ofItemAtPath: closed.path) }
+        let broken = folder.appending(path: "0.wav")
+        try sound(1300).write(to: broken)
+        try manager.setAttributes([.posixPermissions: 0], ofItemAtPath: broken.path)
+        await #expect(throws: CocoaError.self) { try await local.importFiles([folder, other]) }
+        #expect(Set(try await core.localSongs().map(\.title)) == ["a", "b"])
+    }
+
     @MainActor
     @Test func deletionStopsOnScanOrLookupFailure() async throws {
         let original = file("A.mp3", size: 1)

@@ -62041,6 +62041,94 @@
         }
       }
     },
+    "和安卓端的歌单备份是同一种文件，两边可以互相导入。恢复时只会添加，不会删掉现在有的。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same file format as the Android app's playlist backup, so each can import the other's. Restoring only adds; nothing you have is removed."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Même format de sauvegarde que sur Android : chaque appli peut importer celle de l’autre. La restauration ajoute seulement, sans rien supprimer."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dasselbe Format wie das Playlist-Backup der Android-App, beide Seiten können es importieren. Beim Wiederherstellen wird nur hinzugefügt, nichts gelöscht."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тот же формат, что у копии плейлистов на Android: файлы подходят в обе стороны. Восстановление только добавляет и ничего не удаляет."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android'deki liste yedeğiyle aynı dosya biçimi, ikisi de diğerininkini açar. Geri yükleme yalnızca ekler, hiçbir şeyi silmez."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es el mismo formato que la copia de listas de Android, así que son compatibles. Al restaurar solo se añade; no se borra nada."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "É o mesmo formato do backup de playlists do Android, então um importa o do outro. Restaurar só adiciona; nada é apagado."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È lo stesso formato del backup playlist di Android, quindi sono compatibili. Il ripristino aggiunge soltanto; non elimina nulla."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "和 Android 版的播放清單備份是同一種檔案，兩邊可以互相匯入。還原時只會新增，不會刪掉現有的。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android版のプレイリストバックアップと同じ形式で、相互にインポートできます。復元は追加のみで、今あるものは削除しません。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android 앱의 재생목록 백업과 같은 파일 형식이라 서로 가져올 수 있습니다. 복원은 추가만 하며 기존 항목은 삭제하지 않습니다."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formatnya sama dengan cadangan playlist di Android, jadi bisa saling impor. Pemulihan hanya menambah, tidak menghapus yang sudah ada."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cùng định dạng với bản sao lưu danh sách phát trên Android nên nhập qua lại được. Khôi phục chỉ thêm, không xóa gì đang có."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เป็นไฟล์รูปแบบเดียวกับข้อมูลสำรองเพลย์ลิสต์บน Android จึงนำเข้าข้ามกันได้ การคืนค่าจะเพิ่มอย่างเดียว ไม่ลบของเดิม"
+          }
+        }
+      }
+    },
     "和安卓端的歌单备份是同一种文件，两边可以互相导入。恢复时只会添加，不会删掉现在有的。导入到这台设备的本地歌曲不在备份里，换手机时要另外拷贝。": {
       "localizations": {
         "en": {

@@ -32,6 +32,11 @@ final class LocalLibrary {
         if let scanTask { return try await scanTask.value }
         isScanning = true
         let task = Task {
+            // 在这里收尾，等它的人醒来时一定已经不在扫了，再扫就是新的一遍
+            defer {
+                scanTask = nil
+                isScanning = false
+            }
             let known = try await core.localFileStamps()
             let found = await LocalScanner.scan(root: root, covers: Self.covers, known: known)
             // 每次回到前台都会扫，没有变化就别惊动曲库
@@ -40,10 +45,6 @@ final class LocalLibrary {
             return found.changed.count
         }
         scanTask = task
-        defer {
-            scanTask = nil
-            isScanning = false
-        }
         return try await task.value
     }
 
@@ -53,13 +54,16 @@ final class LocalLibrary {
         importing = (0, urls.count)
         defer { importing = nil }
         var paths: [String] = []
+        // 有一个没拷全，别的照样拷，拷进来的也要出现在曲库里，最后再说缺了
+        var failure: (any Error)?
         for (index, url) in urls.enumerated() {
-            paths += try await LocalScanner.copy(url, into: target)
+            do { paths += try await LocalScanner.copy(url, into: target) } catch { failure = failure ?? error }
             importing = (index + 1, urls.count)
         }
         // 正在跑的扫描可能已经走过了这个文件夹，等它结束再扫一遍
         _ = try? await scanTask?.value
         let added = try await scan()
+        if let failure { throw failure }
         let songs = Dictionary(try await core.localSongs().map { ($0.relativePath ?? "", $0) }) { first, _ in first }
         return (added, paths.compactMap { songs["Music/\($0)"] })
     }
@@ -267,11 +271,13 @@ nonisolated enum LocalScanner {
                 try manager.createDirectory(at: parent, withIntermediateDirectories: true)
                 for file in files {
                     let lyric = file.deletingPathExtension().appendingPathExtension("lrc")
-                    let name = try place(file, lyric: manager.fileExists(atPath: lyric.path) ? lyric : nil, in: parent)
-                    placed.append(isDirectory ? "\(parent.lastPathComponent)/\(name)" : name)
+                    do {
+                        let name = try place(file, lyric: manager.fileExists(atPath: lyric.path) ? lyric : nil, in: parent)
+                        placed.append(isDirectory ? "\(parent.lastPathComponent)/\(name)" : name)
+                    } catch { failure = failure ?? error }
                 }
                 // 读得到的都拷进来了，但要让人知道还缺一部分
-                if !unread.isEmpty { failure = CocoaError(.fileReadUnknown) }
+                if !unread.isEmpty { failure = failure ?? CocoaError(.fileReadUnknown) }
             } catch { failure = error }
         }
         if let error = coordinationError ?? failure { throw error }
