@@ -586,7 +586,7 @@ struct ShelfButtonLabel: View {
         }
         .font(.footnote.weight(.semibold))
         .lineLimit(1)
-        .minimumScaleFactor(0.6)
+        .minimumScaleFactor(0.5)
         .padding(.horizontal, 6)
         .frame(maxWidth: .infinity)
         .frame(height: 38)

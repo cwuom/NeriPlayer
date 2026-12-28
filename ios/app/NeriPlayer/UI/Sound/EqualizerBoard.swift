@@ -28,6 +28,7 @@ struct EqualizerBoard: View {
                         .foregroundStyle(dragging == band ? .primary : .secondary)
                         .lineLimit(1)
                         .minimumScaleFactor(0.5)
+                        .padding(.horizontal, 2)
                         .frame(maxWidth: .infinity)
                 }
             }
