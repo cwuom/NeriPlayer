@@ -711,10 +711,7 @@ internal class UsbExclusiveAudioSink(
                 UsbExclusiveSessionController.state.value.lastError
                     ?.takeUnless { it.isBlank() || it == "none" }
                     ?: "native_open_failed"
-                ).heldWithoutSystemUsbOutput {
-                    compatibility.systemUsbOutput = systemUsbAudioOutput(context, host.usbExclusivePreferences.selectedDeviceKey)
-                    compatibility.systemUsbOutput != null
-                }
+                ).checkedForSystemUsbOutput()
             if (isTransientUsbExclusiveOpenGate(openError)) {
                 holdSystemFallbackForTransientOpenGate(openError, inputFormat)
                 return
@@ -768,6 +765,11 @@ internal class UsbExclusiveAudioSink(
         )
     }
 
+    private fun String.checkedForSystemUsbOutput(): String = heldWithoutSystemUsbOutput {
+        compatibility.systemUsbOutput = systemUsbAudioOutput(context, host.usbExclusivePreferences.selectedDeviceKey)
+        compatibility.systemUsbOutput != null
+    }
+
     private fun configureFallback(fallbackReason: String?) {
         val inputFormat = configuredFormat
         if (isTransientUsbExclusiveOpenGate(fallbackReason.orEmpty())) {
@@ -815,7 +817,7 @@ internal class UsbExclusiveAudioSink(
             return
         }
         closeNative()
-        if (!reportedFallbackReason.isUsbFormatMismatch()) compatibility.systemUsbOutput = null
+        if (!reportedFallbackReason.requiresSystemUsbOutput()) compatibility.systemUsbOutput = null
         compatibility.applyToFallback(volume)
         compressedOutput = systemOffload?.takeIf { inputFormat.blocksPassthrough() }
         compressedOutput.watchSystemWrite {
@@ -875,7 +877,9 @@ internal class UsbExclusiveAudioSink(
         inputFormat: Format,
         outputChannels: IntArray?
     ): String? {
-        UsbExclusiveAudioPathTracker.forcedSystemFallbackReason()?.let { return it }
+        UsbExclusiveAudioPathTracker.forcedSystemFallbackReason()?.let {
+            return if (host.usbExclusivePlaybackEnabled) it.checkedForSystemUsbOutput() else it
+        }
         if (host.usbExclusivePlaybackEnabled && useMixedSystemOutput()) return MIXED_SYSTEM_OUTPUT
         if (!isUsbNativePcmFormat(inputFormat)) return "unsupported_input_format"
         if (outputChannels != null) return "channel_mapping_requires_system_processor"
