@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.lan
 import android.content.Context
 import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.os.ParcelFileDescriptor
 import android.os.SystemClock
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -18,10 +19,12 @@ import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.data.model.lan.LanAction
 import moe.ouom.neriplayer.lanltw.session.LanSessionManager
 import okhttp3.OkHttpClient
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -29,6 +32,11 @@ import org.junit.runner.RunWith
 class LanFocusLossInstrumentedTest {
     private val instrumentation = InstrumentationRegistry.getInstrumentation()
     private val context: Context = instrumentation.targetContext
+
+    /** Android 15 起系统拒绝不在前台的应用取得音频焦点，而这里的测试没有界面 */
+    @Before fun allowAudioFocus() = appOps("set ${context.packageName} TAKE_AUDIO_FOCUS allow")
+
+    @After fun resetAudioFocus() = appOps("reset ${context.packageName}")
 
     @Test(timeout = 30_000L)
     fun aPhoneCallWhileTheMainThreadIsBusyIsReportedAsAnInterruption() =
@@ -46,7 +54,20 @@ class LanFocusLossInstrumentedTest {
             assertTrue("the change was not taken up: ${audio.diagnostics()}", audio.liveNudgeSupported)
         }
 
-    private fun focusLossIsReportedAsAnInterruption(gain: Int, before: (LanMedia3AudioEngine) -> Unit = {}) = withSong { file ->
+    @Test(timeout = 30_000L)
+    fun aStartWithoutTheFocusAfterALossIsReportedAgain() =
+        focusLossIsReportedAsAnInterruption(AudioManager.AUDIOFOCUS_GAIN, after = { audio, reports ->
+            withContext(Dispatchers.IO) { appOps("set ${context.packageName} TAKE_AUDIO_FOCUS ignore") }
+            assertFalse(audio.diagnostics(), audio.arm(LanAction("PLAY", checkNotNull(audio.mediaId), 2.0), 0))
+            delay(700)
+            assertEquals(audio.diagnostics(), listOf("interrupted", "interrupted"), reports)
+        })
+
+    private fun focusLossIsReportedAsAnInterruption(
+        gain: Int,
+        after: suspend (LanMedia3AudioEngine, List<String>) -> Unit = { _, _ -> },
+        before: (LanMedia3AudioEngine) -> Unit = {},
+    ) = withSong { file ->
         withContext(Dispatchers.Main) {
             val reports = mutableListOf<String>()
             val audio = LanMedia3AudioEngine(context, true, { _, _, _ -> }, {}, { reports += "ended" }, { reports += "error" },
@@ -68,6 +89,7 @@ class LanFocusLossInstrumentedTest {
                     assertEquals(audio.diagnostics(), listOf("interrupted"), reports)
                 }
                 assertFalse(audio.playing)
+                after(audio, reports)
             } finally { audio.release() }
         }
     }
@@ -137,6 +159,11 @@ class LanFocusLossInstrumentedTest {
         } finally {
             manager.abandonAudioFocusRequest(request)
         }
+    }
+
+    private fun appOps(command: String) {
+        val output = instrumentation.uiAutomation.executeShellCommand("appops $command")
+        ParcelFileDescriptor.AutoCloseInputStream(output).use { it.readBytes() }
     }
 
     private fun withSong(block: suspend (File) -> Unit): Unit = runBlocking {
