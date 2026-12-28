@@ -20,7 +20,11 @@ enum DeepLink {
             let arrival = router.arrivals
             app.perform {
                 await app.start()
-                let content = try await app.core.catalog.openLink(text: link)
+                let content: LinkContent?
+                do { content = try await app.core.catalog.openLink(text: link) } catch {
+                    guard arrival == router.arrivals else { return }
+                    throw error
+                }
                 guard arrival == router.arrivals else { return }
                 guard let content else { return app.show("认不出这个链接", symbol: "link") }
                 if let page = content.collection {
@@ -31,6 +35,7 @@ enum DeepLink {
                 }
             }
         case "listen-together":
+            router.arrivals += 1
             app.perform {
                 await app.start()
                 app.together.read(url.absoluteString)
