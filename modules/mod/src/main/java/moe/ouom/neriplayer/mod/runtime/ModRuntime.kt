@@ -477,7 +477,7 @@ internal class ModRuntime(
         private fun request(message: JsonObject) {
             val id = message.long("id") ?: return
             val operation = message.primitive("operation")?.contentOrNull ?: return
-            if (requests.size >= MAX_CONCURRENT_REQUESTS) dropAbandoned()
+            makeRoom(MAX_CONCURRENT_REQUESTS - 1)
             if (requests.size >= MAX_CONCURRENT_REQUESTS) {
                 settle(id, null, IOException("too many concurrent requests"))
                 return
@@ -510,19 +510,22 @@ internal class ModRuntime(
         }
 
         /**
-         * 登记了新的请求、有一次调用结束，这两件事之后都要看一次。切歌时它们几乎同时发生，
+         * 正在进行的超过 [limit] 时，从最早的开始停掉没人等的请求：发起它的那次调用已经有别的来源答上了，或者用户切走了
+         *
+         * 同一台服务器的名额用完时才停。脚本常常让几次调用共用一个请求，例如取一次登录令牌，马上停会连累还在等的那一次。
+         * 登记了新的请求、有一次调用结束，这两件事之后都要看一次：切歌时它们几乎同时发生，
          * 只看一边的话，新的请求先到就找不到能停的，之后一直排队到超时
          */
-        private fun makeRoom() = repeat(requests.size - MAX_REQUESTS_PER_HOST) { dropAbandoned() }
-
-        /**
-         * 停掉最早一个没人等的请求：发起它的那次调用已经有别的来源答上了，或者用户切走了
-         *
-         * 同一台服务器的名额快用完时才停。脚本常常让几次调用共用一个请求，例如取一次登录令牌，马上停会连累还在等的那一次
-         */
-        private fun dropAbandoned() {
-            val oldest = requests.entries.filter { it.value.call != 0 && !calls.containsKey(it.value.call) }.minByOrNull { it.key }
-            if (oldest != null) requests.remove(oldest.key)?.job?.cancel()
+        private fun makeRoom(limit: Int = MAX_REQUESTS_PER_HOST) {
+            while (true) {
+                // 几次调用可能同时结束，每停一个都重新数，不能各停各的停过了头
+                val oldest = synchronized(requests) {
+                    if (requests.size <= limit) return
+                    val left = requests.entries.filter { it.value.call != 0 && !calls.containsKey(it.value.call) }
+                    left.minByOrNull { it.key }?.let { requests.remove(it.key) } ?: return
+                }
+                oldest.job.cancel()
+            }
         }
 
         /** 脚本说了是哪一次调用就按它说的，没说而又只有一次正在进行时就是那一次，其余的说不准 */
