@@ -153,6 +153,20 @@ class LibraryBackupTest {
         assertEquals(listOf(listOf("1"), listOf(), listOf("9")), listOf("第一张", "空的", "第三张").map { tablet.songsOf(it) })
     }
 
+    /** 本机已经有“Mix”，备份里的“mix”会改名成“mix 2”，不能和备份里本来就叫“mix 2”的那张混在一起 */
+    @Test
+    fun aRenamedPlaylistDoesNotSwallowAnother() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        for ((name, id) in listOf("mix" to "1", "mix 2" to "2")) phone.library.addToPlaylist(phone.library.createPlaylist(name), listOf(song(id)))
+        phone.backup().write(path)
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        tablet.library.addToPlaylist(tablet.library.createPlaylist("Mix"), listOf(song("3")))
+        assertEquals(RestoreReport(2, 0, 2), tablet.backup().restore(path))
+        assertEquals(setOf(listOf("1"), listOf("2"), listOf("3")), tablet.names().filter { it.startsWith("mix", ignoreCase = true) }.map { tablet.songsOf(it) }.toSet())
+        // 再恢复一次还认得出是哪两张
+        assertEquals(RestoreReport(0, 0, 0), tablet.backup().restore(path))
+    }
+
     /** 现在是永久的，备份里那条限时的就算改得更晚也不能换掉它 */
     @Test
     fun aPermanentDislikeIsNotLoosenedByABackup() = runTest {
