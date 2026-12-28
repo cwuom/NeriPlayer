@@ -34,11 +34,15 @@ struct BackupPage: View {
         .navigationTitle("备份与恢复")
         .navigationBarTitleDisplayMode(.inline)
         .fileMover(isPresented: .init(get: { exported != nil }, set: { if !$0 { exported = nil } }), file: exported) { result in
-            if case .success = result { app.show("已存好") }
+            switch result {
+            case .success: app.show("已存好")
+            case .failure(let error): complain(error)
+            }
         }
         .fileImporter(isPresented: .init(get: { importing != nil }, set: { _ in }), allowedContentTypes: [.json, .plainText, .data], allowsMultipleSelection: false) { result in
             let kind = importing
             importing = nil
+            if case .failure(let error) = result { complain(error) }
             guard case .success(let urls) = result, let url = urls.first else { return }
             if kind == .library { restoreLibrary(url) } else { openSettings(url) }
         } onCancellation: { importing = nil }
@@ -48,6 +52,12 @@ struct BackupPage: View {
             Button("取消", role: .cancel) {}
             Button("导入") { importSettings(data, password: password) }
         } message: { _ in Text("导出这份设置时加了密码。") }
+    }
+
+    /// 文件没存成或者读不出来。自己点了取消时不用说
+    private func complain(_ error: any Error) {
+        guard (error as? CocoaError)?.code != .userCancelled else { return }
+        app.report(error)
     }
 
     private func work(_ body: @escaping () async throws -> Void) {
