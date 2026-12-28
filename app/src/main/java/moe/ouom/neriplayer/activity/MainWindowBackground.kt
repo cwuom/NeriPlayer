@@ -1,16 +1,21 @@
 package moe.ouom.neriplayer.activity
 
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.os.Build
 import android.view.Window
 import android.view.WindowInsetsController
-import androidx.core.graphics.drawable.toDrawable
 import androidx.core.graphics.toColorInt
+
+/** 每个窗口只装一次，之后只改颜色；单独成类是为了不误改主题里共用的背景 */
+private class MainWindowColor(color: Int) : ColorDrawable(color)
 
 /** 窗口底色跟随主题，系统栏保持透明且不叠加系统对比度遮罩，浅色模式下手势条才能沉浸 */
 internal fun Window.applyMainWindowBackground(isDark: Boolean) {
     val bgColor = if (isDark) "#121212".toColorInt() else Color.WHITE
-    setBackgroundDrawable(bgColor.toDrawable())
+    val installed = decorView.background as? MainWindowColor
+    // 换背景对象会让系统重新布置整个窗口，播放页每次开合都会走到这里，部分手机会跟着黑一下
+    if (installed != null) installed.color = bgColor else setBackgroundDrawable(MainWindowColor(bgColor))
     applyNeriSystemBarTransparency()
 }
 

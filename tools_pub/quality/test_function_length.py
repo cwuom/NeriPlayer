@@ -6,7 +6,7 @@ import tempfile
 import textwrap
 import unittest
 
-from function_length import check, functions, mask
+from function_length import TEMPLATE_EDGE, check, functions, mask
 
 
 SCRIPT = Path(__file__).with_name("function_length.py")
@@ -39,7 +39,8 @@ class MaskTest(unittest.TestCase):
         source = 'val a = "x${f("y")}z" // ${g()}\nval b = """ ${h { it }} """\n'
         comment = " " * len(" // ${g()}")
         self.assertEqual(f'val a = "___________"{comment}\nval b = """_____________"""\n', mask(source))
-        self.assertEqual(f'val a = "_  f("_") _"{comment}\nval b = """_  h {{ it }} _"""\n',
+        edge = TEMPLATE_EDGE
+        self.assertEqual(f'val a = "_{edge * 2}f("_"){edge}_"{comment}\nval b = """_{edge * 2}h {{ it }}{edge}_"""\n',
                          mask(source, keep_template_code=True))
 
     def test_can_treat_template_syntax_as_plain_string_text(self):
@@ -131,6 +132,12 @@ class FunctionParserTest(unittest.TestCase):
             "Outer.Companion.make(String)", "Outer.run(()->Unit,Long)",
             "Outer.run.local()", "Outer.run(Int)", "List<T>.top(Int)", "<anonymous>.run()",
         }, set(found))
+
+    def test_spaces_around_type_arguments_do_not_change_the_key(self):
+        for source in ("fun f(a: Map<String, Int> = emptyMap(), b: Long) = Unit\n",
+                       "fun f(a: Map <String, Int> = emptyMap(), b: Long) = Unit\n",
+                       "fun f(a: Map <String, Int>, b: Long = if (c < 1) 2 else 3) = Unit\n"):
+            self.assertEqual({"f(Map<String,Int>,Long)"}, set(lengths(source)))
 
     def test_disambiguates_identical_signatures_by_order(self):
         found = lengths('''\

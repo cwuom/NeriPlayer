@@ -57,18 +57,18 @@ looser = "lower"
 
 [[ratchet.limits]]
 file = "config/quality/maintainability.json"
-keys = ["tolerance", "fileLineLimit"]
+keys = ["tolerance"]
 looser = "higher"
 
-# 权重和参考值往哪边改都会让分数没法和以前比
+# 权重、界线和参考值往哪边改都会让分数没法和以前比
 [[ratchet.limits]]
 file = "config/quality/maintainability.json"
-keys = ["*weight*", "reference.*"]
+keys = ["*weight*", "limits.*", "reference.*"]
 looser = "higher"
 
 [[ratchet.limits]]
 file = "config/quality/maintainability.json"
-keys = ["*weight*", "reference.*"]
+keys = ["*weight*", "limits.*", "reference.*"]
 looser = "lower"
 
 [[ratchet.limits]]

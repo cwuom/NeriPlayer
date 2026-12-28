@@ -26,6 +26,62 @@ class DownloadExecutionRoomBatchFenceTest {
     }
 
     @Test
+    fun `retrying a clear only captures batches older than the clear epoch`() = runTest {
+        val store = DownloadExecutionRoomStore
+        val (old, current, later) = (4L..6L).map { epoch ->
+            store.createBatchSnapshot(context, listOf(testSong(epoch)), clearEpoch = epoch, database = database)
+        }
+
+        repeat(2) {
+            val capture = store.beginBatchClear(context, 5L, database)
+            assertEquals(listOf(old), capture.identities)
+            assertTrue(fixture.batchStateBits(old) and DownloadBatchState.CLEARING != 0)
+        }
+        assertTrue(store.finalizeBatchClear(context, listOf(old), database))
+        assertEquals(DownloadBatchState.CANCELLED, fixture.batchStateBits(old))
+        assertEquals(DownloadBatchState.OPEN, fixture.batchStateBits(current))
+        assertEquals(DownloadBatchState.OPEN, fixture.batchStateBits(later))
+    }
+
+    @Test
+    fun `wifi release leaves clearing batches and mobile consent untouched`() = runTest {
+        val clearing = fixture.createBatch(listOf(testSong(1L)))
+        val consent = fixture.createBatch(listOf(testSong(2L)))
+        val waiting = fixture.createBatch(listOf(testSong(3L)))
+        val newer = fixture.createBatch(listOf(testSong(4L)))
+        assertEquals(1, markWaiting(listOf(newer), 9L, null))
+        assertEquals(3, markWaiting(listOf(clearing, consent, waiting), 2L, null))
+        assertEquals(1, allowMobile(listOf(consent), 2L, 2L))
+        val dao = fixture.batchDao
+        assertEquals(1, dao.markBatchClearingCAS(clearing.batchId, clearing.generation, 1L, 123L))
+        val before = requireNotNull(dao.findBatch(clearing.batchId, clearing.generation))
+
+        assertEquals(1, DownloadExecutionRoomStore.clearAllOpenBatchNetworkPolicyFences(context, 5L, database))
+
+        assertEquals(before, dao.findBatch(clearing.batchId, clearing.generation))
+        assertEquals(DownloadBatchState.OPEN or DownloadBatchState.NETWORK_WAIT, fixture.batchStateBits(newer))
+        assertEquals(DownloadBatchState.OPEN or DownloadBatchState.USER_MOBILE_ALLOWED, fixture.batchStateBits(consent))
+        assertEquals(DownloadBatchState.OPEN, fixture.batchStateBits(waiting))
+    }
+
+    @Test
+    fun `a network wait installed after pump selection prevents a stale start`() = runTest {
+        val store = DownloadExecutionRoomStore
+        val songs = listOf(testSong(7L))
+        val batch = fixture.createBatch(songs, networkGeneration = 1L)
+        fixture.enqueueBatchMembers(batch, songs)
+        val page = store.listSchedulableForPumpPage(context, null, limit = 1, database = database)
+        val id = page.requests.single().operationId
+        assertEquals(1, markWaiting(listOf(batch), 2L, expected = 1L))
+
+        assertFalse(store.tryStart(context, id, currentNetworkGeneration = 1L, database = database))
+        assertEquals("QUEUED", fixture.state(id))
+        assertEquals(1, store.clearAllOpenBatchNetworkPolicyFences(context, 2L, database))
+        assertTrue(store.tryStart(context, id, currentNetworkGeneration = 2L, database = database))
+        assertEquals("RUNNING", fixture.state(id))
+    }
+
+    @Test
     fun `stable key network waits fence only batches that contain the key`() = runTest {
         val shared = testSong(1L)
         val other = testSong(2L)

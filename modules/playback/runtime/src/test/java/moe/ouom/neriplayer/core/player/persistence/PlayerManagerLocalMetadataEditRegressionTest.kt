@@ -95,6 +95,13 @@ import java.net.URI
 import java.util.IdentityHashMap
 import java.util.concurrent.ConcurrentLinkedQueue
 import kotlin.coroutines.CoroutineContext
+import moe.ouom.neriplayer.core.player.url.resolve.LocalPlaybackResolverFixture
+import moe.ouom.neriplayer.core.player.url.resolve.LocalPlaybackUrlsLibraryCopyTest.FakeDownloads
+import moe.ouom.neriplayer.data.model.playback.PlayerEvent
+import moe.ouom.neriplayer.data.model.playback.SongUrlResult
+import moe.ouom.neriplayer.data.model.playback.StoragePermissionFallback
+import moe.ouom.neriplayer.data.model.playback.StoragePermissionScope
+import moe.ouom.neriplayer.data.model.playback.storage.PlayerLocalPlaybackResolution
 
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28], manifest = Config.NONE)
@@ -194,6 +201,28 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         denyLocalPlayback = true
 
         assertNull(manager.localAssets.resolveLocalSidecarWriteSong(song))
+    }
+
+    @Test
+    fun `a downloaded song that falls back to Netease reports the original revoked reference`() = runTest {
+        val reference = "content://provider/document/song.flac"
+        val remote = SongItem(7L, "song", "artist", "Netease", 0L, 180_000L, null, channelId = "netease", audioId = "7")
+        val local = remote.copy(mediaUri = reference, sourceStableKey = "7|netease|")
+        // 只有确认不是手动导入的文件，才允许改用在线音源
+        assertEquals(false, LocalPlaylistRepository.peekExplicitLocalFileReference(reference))
+        val downloads = FakeDownloads(PlayerLocalPlaybackResolution.NotIndexed) {
+            PlayerLocalPlaybackResolution.PermissionLost("revoked")
+        }
+        val playback = LocalPlaybackResolverFixture(downloads)
+        val stream = SongUrlResult.Success("https://cdn.test/song.flac")
+        `when`(playback.mediaItems.computeCacheKey(remote, youtubePreferM4aOverride = false)).thenReturn("netease-7")
+        `when`(playback.prefetch.consume("netease-7", remote)).thenReturn(stream)
+
+        assertEquals(stream, playback.resolver.resolveSongUrl(local))
+
+        assertEquals(listOf(remote), downloads.indexedSongs)
+        val lost = PlayerEvent.StoragePermissionLost(StoragePermissionScope.LOCAL_MEDIA, StoragePermissionFallback.STREAMING, reference)
+        assertEquals(listOf(lost), playback.events)
     }
 
     @Test
@@ -851,6 +880,21 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             assertEquals("first original", writes.single().originalLyric)
             assertNull(writes.single().originalTranslatedLyric)
             assertNull(writes.single().originalRomanizedLyric)
+        }
+    }
+
+    @Test
+    fun `denied local audio is neither inspected nor written during a lyric edit`() = runTest {
+        val audio = temporaryFolder.newFile("denied.mp3").apply { writeText("audio") }
+        val song = localSong(audio.path).copy(matchedLyric = "edited original", lyricSyncEdited = true)
+        val lyrics = LocalLyricsScanMetadata("original", null, null, embeddedSourceResolved = true)
+        denyLocalPlayback = true
+
+        withCapturedPlatformWrite(lyrics) { write, writes, inspectionCount ->
+            assertEquals(LocalMediaMetadataWriteOutcome.NOT_WRITABLE, write(song))
+            assertEquals(audio.path, editSourceContext?.reference)
+            assertEquals(0, inspectionCount())
+            assertTrue(writes.isEmpty())
         }
     }
 

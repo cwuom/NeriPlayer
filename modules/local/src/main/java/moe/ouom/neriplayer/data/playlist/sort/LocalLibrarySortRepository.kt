@@ -18,6 +18,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
+import moe.ouom.neriplayer.data.settings.BackgroundFirstRead
 
 /**
  * 一个文件夹页或专辑页的排序设置
@@ -43,9 +44,11 @@ private val Context.localLibrarySortDataStore by preferencesDataStore(
  * 页面上的歌可能来自好几个歌单，没有哪个歌单能存下这份先后，所以单独存；
  * 和歌单的排序方式一样只是展示偏好，不参与同步
  */
-class LocalLibrarySortRepository(private val store: DataStore<Preferences>) {
+class LocalLibrarySortRepository(store: DataStore<Preferences>) {
     constructor(context: Context) : this(context.applicationContext.localLibrarySortDataStore)
 
+    /** 页面在主线程上读它，第一次读取要放到后台，免得同一个线程上再有谁停下来等它时两边等死 */
+    private val store: DataStore<Preferences> = BackgroundFirstRead(store)
     private val cache = ConcurrentHashMap<String, LocalLibrarySort>()
 
     fun sortFlow(pageKey: String): Flow<LocalLibrarySort> =

@@ -103,6 +103,7 @@ internal fun SongItem.toPlayedEntry(now: Long): PlayedEntry {
         sourceStableKey = sourceStableKey,
         explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(this),
         playedAt = now,
+        youtubeContentLabel = youtubeContentLabel,
         modInfo = modInfo
     )
 }
@@ -143,6 +144,7 @@ fun PlayedEntry.toSongItem(): SongItem {
         explicitLocalSourceReference = LocalSongSupport.validExplicitLocalSourceReference(
             localFilePath, mediaUri, explicitLocalSourceReference
         ),
+        youtubeContentLabel = youtubeContentLabel,
         modInfo = modInfo
     )
 }
@@ -513,7 +515,10 @@ class PlayHistoryRepository private constructor(
                     before.mergeSongMetadata(song, playedAt = if (withheldPlay == null) playedAt else maxOf(before.playedAt, playedAt))
                 } else {
                     NPLogger.d("PlayHistoryRepo", "Creating new entry")
-                    song.toPlayedEntry(playedAt).copy(resumePositionMs = reachedMs)
+                    song.toPlayedEntry(playedAt).copy(
+                        resumePositionMs = reachedMs,
+                        youtubeContentLabel = song.newPlayLabel(current)
+                    )
                 }
 
                 val updated = buildList {
@@ -643,11 +648,12 @@ class PlayHistoryRepository private constructor(
         // 时间也要往后走，和已经同步的那条一样的话，合并会留下位置更大的，往回拖的进度就丢了
         val playedAt = existingEntry?.playedAt?.takeIf { isWithheld }
             ?: song.timeOutlivingDeletion(current.timeForNewPlay(now))
-        val latestEntry = (existingEntry?.mergeSongMetadata(song, playedAt = playedAt)
-            ?: song.toPlayedEntry(playedAt)).copy(
-            resumePositionMs = normalizedPositionMs,
-            playedAt = playedAt
-        )
+        val latestEntry = existingEntry?.mergeSongMetadata(song, playedAt = playedAt)
+            ?.copy(resumePositionMs = normalizedPositionMs)
+            ?: song.toPlayedEntry(playedAt).copy(
+                resumePositionMs = normalizedPositionMs,
+                youtubeContentLabel = song.newPlayLabel(current)
+            )
         val updated = buildList {
             add(latestEntry)
             current.forEachIndexed { index, entry ->
@@ -769,6 +775,7 @@ class PlayHistoryRepository private constructor(
             val normalized = entries
                 .sortedByDescending { it.playedAt }
                 .distinctBy { it.identityKey() }
+                .withKnownYouTubeLabels(_history.value)
             NPLogger.d("PlayHistoryRepo", "updateHistory() setting history to ${normalized.size} entries, latest: ${normalized.firstOrNull()?.name}")
             publishUiHistory(normalized)
             persistSnapshot(normalized)
@@ -810,6 +817,7 @@ class PlayHistoryRepository private constructor(
             val normalized = entries
                 .sortedByDescending { it.playedAt }
                 .distinctBy { it.identityKey() }
+                .withKnownYouTubeLabels(_history.value)
             persistSnapshotChecked(normalized)
             currentCoroutineContext().ensureActive()
             _history.value = normalized
@@ -869,6 +877,7 @@ class PlayHistoryRepository private constructor(
             sourceStableKey = song.sourceStableKey,
             explicitLocalSourceReference = selectedReference,
             playedAt = playedAt,
+            youtubeContentLabel = song.youtubeContentLabel ?: youtubeContentLabel,
             modInfo = song.modInfo ?: modInfo
         )
     }

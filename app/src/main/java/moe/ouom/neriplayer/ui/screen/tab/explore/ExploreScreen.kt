@@ -177,6 +177,7 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerArtist
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
@@ -244,6 +245,7 @@ internal fun ExploreSearchPagerEffect(
     selectedSource: SearchSource,
     onSourceChange: (SearchSource) -> Unit
 ) {
+    MiniPlayerRevealOnPageChange { pager.currentPage }
     LaunchedEffect(pager, sources, selectedSource) {
         val targetPage = sources.indexOf(selectedSource)
         if (targetPage < 0) return@LaunchedEffect
@@ -718,6 +720,8 @@ fun ExploreScreen(
         )
     }
 
+    // 换了关键词或结果类型相当于换了一页，清空或没有结果时没有内容可以上滑
+    MiniPlayerRevealOnPageChange { currentSearchScrollContextKey }
     DisposableEffect(currentSearchScrollContextKey) {
         onDispose { pendingPartsLookup?.cancel() }
     }

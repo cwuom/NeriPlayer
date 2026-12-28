@@ -33,6 +33,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.engine.PlaybackExtractorsFactory
 import moe.ouom.neriplayer.core.player.lan.timing.LanHardwareRenderersFactory
+import moe.ouom.neriplayer.core.player.lan.timing.LanOutputPhaseLogGate
 import moe.ouom.neriplayer.core.player.lan.timing.LanPrerollMediaAnchor
 import moe.ouom.neriplayer.core.player.lan.timing.LanRoomOutputTiming
 import moe.ouom.neriplayer.core.player.lifecycle.buildLanAudioLoadControl
@@ -106,6 +107,7 @@ internal class LanMedia3AudioEngine(
     private var reportedErrorGeneration = Long.MIN_VALUE
     private var sleepMuted = false
     private val stalls = LanAudioStallDiagnostics()
+    private val phaseLog = LanOutputPhaseLogGate()
     private var activeSource: String? = null
     private var reportedAudioFormat: Format? = null
     val mediaId: String? get() = player.currentMediaItem?.mediaId
@@ -199,12 +201,22 @@ internal class LanMedia3AudioEngine(
                     if (committedOutputLost()) reportLostOutput()
                 }
                 if (player.isPlaying) {
-                    if (nudgeJob?.isActive != true) timing.observe(generation, now())
+                    if (nudgeJob?.isActive != true) observeOutput()
                     publish()
                 }
                 delay(if (player.playWhenReady) 200 else 500)
             }
         }
+    }
+
+    private fun observeOutput() {
+        val elapsed = now()
+        timing.observe(generation, elapsed)
+        if (committedOutputGeneration != generation) return
+        val error = timing.errorMs
+        if (!phaseLog.due(generation, elapsed, hasValue = error != null)) return
+        NPLogger.i(LOG_TAG, "stage=output-phase generation=$generation positionMs=${player.currentPosition} " +
+            "phaseErrorMs=$error output=${timing.hardware.status} nudgeMs=$currentNudgeMs")
     }
 
     fun updateRoomClock(offsetMs: Double, elapsedMs: Long) = timing.updateClock(offsetMs, elapsedMs)

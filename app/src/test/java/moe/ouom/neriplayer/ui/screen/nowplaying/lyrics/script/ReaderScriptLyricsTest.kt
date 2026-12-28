@@ -112,6 +112,7 @@ class ReaderScriptLyricsTest {
         assertEquals(source.phoneticLyrics, shown.phoneticLyrics)
         assertEquals(source.rawLyrics, shown.rawLyrics)
         assertEquals(listOf(line), source.lyrics)
+        assertSame(source.lyrics, shown.originalLyrics)
         assertSame(shown, source.inScript(converter))
     }
 

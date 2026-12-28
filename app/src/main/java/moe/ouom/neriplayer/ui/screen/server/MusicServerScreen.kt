@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.nowplaying.hasCachedLocalDownload
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumExportSheet
@@ -88,6 +89,7 @@ fun MusicServerScreen(
         FavoritesPlaylist.firstOrNull(playlists, context)?.songs.orEmpty().map { it.stableKey() }.toSet()
     }
     val location = vm.locationKey
+    MiniPlayerRevealOnPageChange { location }
     val positionKey = musicServerListPositionKey(location, showTitle)
     var selectionMode by remember(location) { mutableStateOf(false) }
     val enabledProfiles = profiles.filter { it.enabled }

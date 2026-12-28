@@ -9,14 +9,22 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.history.PlayedEntry
+import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
+import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -24,6 +32,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import moe.ouom.neriplayer.R as AppR
 
 @RunWith(AndroidJUnit4::class)
@@ -46,6 +55,53 @@ class RecentTopBarsTest {
         )
     }
     private val events = mutableListOf<String>()
+
+    @Test
+    @Config(application = PlaylistHostTestApplication::class, qualifiers = "w430dp-h920dp-mdpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `a pending deletion drops removed history rows even if the same video is replayed`() {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        val processName = application.applicationInfo.processName
+        application.applicationInfo.processName = Application.getProcessName()
+        try {
+            if (!AppContainer.isInitialized()) AppContainer.initialize(application)
+            val search = PlayedEntry(
+                id = 7, name = "Search play", artist = "Artist", album = "Search", durationMs = 60_000,
+                coverUrl = null, mediaUri = buildYouTubeMusicMediaUri("video7"), playedAt = 2
+            )
+            val playlist = search.copy(
+                name = "Playlist play", album = "Playlist", mediaUri = buildYouTubeMusicMediaUri("video7", "PL7"), playedAt = 1
+            )
+            fun publish(vararg entries: PlayedEntry) = runTest {
+                AppContainer.playHistoryRepo.updateHistory(entries.toList())
+            }
+            fun awaitText(text: String) = composeRule.waitUntil(5_000L) {
+                composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+            publish(search, playlist)
+            composeRule.setContent {
+                MaterialTheme { RecentScreen(onSongClick = { _, _ -> }, offlineMode = true) }
+            }
+            awaitText(search.name)
+            composeRule.onNodeWithText(search.name).performTouchInput { longClick() }
+            clickAction(CoreCommonR.string.common_delete_selected)
+            val title = context.getString(AppR.string.dialog_confirm_delete)
+            composeRule.onNodeWithText(title).assertExists()
+
+            publish(playlist)
+            val remaining = context.getString(CoreCommonR.string.download_delete_confirm, playlist.name)
+            awaitText(remaining)
+            val replay = search.copy(playedAt = 3)
+            publish(replay, playlist)
+            awaitText(search.name)
+            composeRule.onNodeWithText(remaining).assertExists()
+            publish(replay)
+            composeRule.waitUntil(5_000L) { composeRule.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty() }
+            composeRule.onNodeWithText(search.name).assertExists()
+        } finally {
+            application.applicationInfo.processName = processName
+        }
+    }
 
     @Test
     fun `browse bar plays shuffles clears and disables playback actions without songs`() {

@@ -51,6 +51,9 @@ internal fun applyTransparentPlaybackWidgetStyle(
             views.setColorStateList(R.id.widget_progress, "setProgressTintList", ColorStateList.valueOf(Color.WHITE))
             views.setColorStateList(R.id.widget_progress, "setProgressBackgroundTintList",
                 ColorStateList.valueOf(0x66FFFFFF))
+        } else if (PlaybackWidgetHostCompat.usesBasicViews) {
+            views.setInt(R.id.widget_progress, "setColorFilter", Color.WHITE)
+            views.setInt(R.id.widget_progress, "setBackgroundResource", R.drawable.widget_progress_track_transparent)
         }
     }
 }

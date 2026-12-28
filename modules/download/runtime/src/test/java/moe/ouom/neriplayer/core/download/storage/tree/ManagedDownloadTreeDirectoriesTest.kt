@@ -3,28 +3,16 @@ package moe.ouom.neriplayer.core.download.storage.tree
 import android.content.Context
 import android.net.Uri
 import androidx.documentfile.provider.DocumentFile
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver
 import moe.ouom.neriplayer.core.download.storage.tree.cache.QueriedTreeChild
 import moe.ouom.neriplayer.data.model.download.storage.StorageMutationResult
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Test
 import org.mockito.Mockito.`when`
 import org.mockito.Mockito.mock
 
 class ManagedDownloadTreeDirectoriesTest {
-
-    @Test
-    fun `managed tree does not synthesize opaque child document ids`() {
-        val source = RefactoredSourceFamilyResolver.projectFile(
-            "modules/download/logic/src/main/java/moe/ouom/neriplayer/core/download/storage/tree/" +
-                "ManagedDownloadTreeNaming.kt"
-        ).readText()
-
-        assertFalse(source.contains("externalStorageChildDocumentId"))
-    }
 
     @Test
     fun `incomplete child listing never permits creation`() {

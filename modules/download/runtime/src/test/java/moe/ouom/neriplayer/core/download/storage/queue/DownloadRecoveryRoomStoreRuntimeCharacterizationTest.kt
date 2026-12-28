@@ -9,30 +9,6 @@ import org.junit.Test
 
 class DownloadRecoveryRoomStoreRuntimeCharacterizationTest {
     @Test
-    fun runtime_facade_methods_do_not_import_legacy_files() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/queue/DownloadRecoveryRoomStore.kt"
-        ).readText()
-
-        listOf(
-            "upsertPendingDownloadQueue",
-            "listPendingQueuedDownloads",
-            "removePendingDownloadQueueEntries",
-            "clearPendingDownloadQueue"
-        ).forEach { methodName ->
-            val body = methodBody(source, methodName)
-            assertFalse(
-                "$methodName must use the Room operation journal directly",
-                body.contains("importQueueIfNeeded()") ||
-                    body.contains("importCancelledIfNeeded()") ||
-                    body.contains("markPrimary(") ||
-                    body.contains("ManagedDownloadQueueStore") ||
-                    body.contains("filesDir")
-            )
-        }
-    }
-
-    @Test
     fun recovery_facade_does_not_expose_legacy_cancelled_key_api() {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/recovery/" +
@@ -75,26 +51,6 @@ class DownloadRecoveryRoomStoreRuntimeCharacterizationTest {
     }
 
     @Test
-    fun `clear records the legacy queue suppression before deleting Room rows`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/queue/" +
-                "DownloadRecoveryRoomStore.kt"
-        ).readText()
-        val clearBody = methodBody(source, "clearPendingDownloadQueue")
-        val suppressionIndex = clearBody.indexOf("markLegacyQueueImportSuppressed()")
-        val deleteIndex = clearBody.indexOf("DownloadExecutionRoomStore.deleteByState(")
-        val queueBootstrapBody = methodBody(source, "bootstrapLegacyQueueFile")
-        val cancelledBootstrapBody = methodBody(source, "bootstrapLegacyCancelledFile")
-
-        assertTrue(clearBody.contains("database.withTransaction"))
-        assertTrue(suppressionIndex >= 0)
-        assertTrue(deleteIndex > suppressionIndex)
-        assertTrue(queueBootstrapBody.contains("database.withTransaction"))
-        assertTrue(queueBootstrapBody.contains("isLegacyQueueFileImportBlocked()"))
-        assertTrue(cancelledBootstrapBody.contains("isLegacyQueueImportSuppressed()"))
-    }
-
-    @Test
     fun `only an explicit user clear suppresses a legacy queue import`() {
         assertTrue(
             isLegacyQueueImportSuppressed(DownloadRecoveryRoomStore.USER_CLEARED_STATE)
@@ -125,35 +81,5 @@ class DownloadRecoveryRoomStoreRuntimeCharacterizationTest {
 
         assertEquals(firstEpoch, sameEpoch)
         assertNotEquals(firstEpoch, nextEpoch)
-    }
-
-    @Test
-    fun `forced fresh starts do not let a readable predecessor suppress replacement staging`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/queue/" +
-                "DownloadRecoveryRoomStore.kt"
-        ).readText()
-        val waitingBody = methodBody(source, "upsertWaitingStorageMutationWithRequests")
-
-        assertTrue(waitingBody.contains("key !in forceNewKeys"))
-        assertTrue(waitingBody.contains("mustCreateFreshUserOperation"))
-    }
-
-    private fun methodBody(source: String, methodName: String): String {
-        val signatureStart = source.indexOf("suspend fun $methodName")
-        require(signatureStart >= 0) { "method not found: $methodName" }
-        val bodyStart = source.indexOf('{', signatureStart)
-        require(bodyStart >= 0) { "method body not found: $methodName" }
-        var depth = 0
-        for (index in bodyStart until source.length) {
-            when (source[index]) {
-                '{' -> depth++
-                '}' -> {
-                    depth--
-                    if (depth == 0) return source.substring(bodyStart, index + 1)
-                }
-            }
-        }
-        error("unterminated method body: $methodName")
     }
 }

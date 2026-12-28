@@ -87,6 +87,16 @@ internal fun displayLyriconPositionMs(
     )
 }
 
+/**
+ * [displayLyriconPositionMs] 反过来算: 媒体进度走到哪里时该显示 [lyricMs] 处的歌词
+ * 末行的结束时间可能是 Long.MAX_VALUE
+ */
+internal fun mediaPositionToDisplay(lyricMs: Long, lyricOffsetMs: Long): Long = when {
+    lyricMs == Long.MAX_VALUE -> lyricMs
+    lyricMs <= LYRICON_DISPLAY_LEAD_MS -> 0L
+    else -> (lyricMs - LYRICON_DISPLAY_LEAD_MS - lyricOffsetMs).coerceAtLeast(0L)
+}
+
 private fun saturatingAddLyriconPositionMs(value: Long, delta: Long): Long {
     return when {
         delta > 0L && value > Long.MAX_VALUE - delta -> Long.MAX_VALUE

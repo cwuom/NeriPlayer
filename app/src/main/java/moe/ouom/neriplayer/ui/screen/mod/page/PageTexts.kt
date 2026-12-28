@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -47,6 +46,7 @@ import moe.ouom.neriplayer.mod.page.PageTextAlign
 import moe.ouom.neriplayer.mod.page.PageTextStyle
 import moe.ouom.neriplayer.mod.page.ParagraphKind
 import moe.ouom.neriplayer.mod.page.TextBlock
+import moe.ouom.neriplayer.ui.component.focus.SelectableText
 import moe.ouom.neriplayer.ui.component.focus.readingStop
 import moe.ouom.neriplayer.ui.viewmodel.mod.ModPageViewModel
 
@@ -57,7 +57,7 @@ internal fun PageText(block: TextBlock, scene: PageScene, modifier: Modifier = M
     val outer = (if (nested) modifier else modifier.fillMaxWidth().padding(horizontal = wordInset)).readingStop()
     val boxed = outer.pageBox(block.box)
     OnPageFill(block.box) {
-        if (block.selectable) SelectionContainer(boxed) { PageWords(block, scene, Modifier) } else PageWords(block, scene, boxed)
+        if (block.selectable) SelectableText(boxed) { PageWords(block, scene, Modifier) } else PageWords(block, scene, boxed)
     }
 }
 

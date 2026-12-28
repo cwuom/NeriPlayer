@@ -237,12 +237,10 @@ data class ModDateRange(val from: String, val to: String = from) {
 @Serializable
 data class ModTheme(val color: String, val followCover: Boolean = false) {
     /** 不带井号的六位色值，写错了就是 null */
-    val seedHex: String? get() = color.removePrefix("#").uppercase().takeIf(HEX::matches)
-
-    private companion object {
-        val HEX = Regex("[0-9A-F]{6}")
-    }
+    val seedHex: String? get() = color.removePrefix("#").uppercase().takeIf(HEX_COLOR::matches)
 }
+
+private val HEX_COLOR = Regex("[0-9A-F]{6}")
 
 /**
  * 换歌时播放页的封面怎样过渡
