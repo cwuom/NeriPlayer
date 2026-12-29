@@ -18,7 +18,7 @@ data class BiliPagedItems<T>(
     val unfinished: Boolean = false
 ) {
     val isComplete: Boolean
-        get() = missingPages == 0
+        get() = missingPages == 0 && !unfinished
 }
 
 class BiliHttpStatusException(

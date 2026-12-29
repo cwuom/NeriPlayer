@@ -31,7 +31,7 @@ class BiliAccountLibraryTest {
     private var refusedVideo: String? = null
     private var refusal = """{"code":-403,"message":"no access"}"""
     private val repeatable = mutableListOf<Boolean>()
-    private val answers = HashMap<String, String>()
+    private val answers = hashMapOf("resource/ids" to """{"code":0,"data":[]}""")
     private var cookies = mapOf("SESSDATA" to "session", "bili_jct" to "token", "DedeUserID" to "42")
 
     private val http = OkHttpClient.Builder().addInterceptor { chain ->
@@ -130,6 +130,43 @@ class BiliAccountLibraryTest {
             "resource/batch-del" to mapOf("resources" to "11:2,12:2", "media_id" to "1001", "platform" to "web", "csrf" to "token"),
             writes.single()
         )
+    }
+
+    private fun folderNaming(ids: IntRange) =
+        """{"code":0,"data":[${ids.joinToString(",") { """{"id":$it,"type":2}""" }}]}"""
+
+    @Test
+    fun `a video behind the first thousand of a large folder can be removed`(): Unit = runBlocking {
+        // 编号接口最多给 1000 个，第 1015 个要翻页才看得到
+        answers["resource/ids"] = folderNaming(1..1000)
+        for (page in 1..51) answers["resource/list?pn=$page"] = folderPage(1015, (page - 1) * 20 + 1..minOf(page * 20, 1015))
+
+        assertEquals(2, library.remove("1001", listOf(video("7"), video("1015"), video("2000"))))
+        assertEquals("7:2,1015:2", writes.single().second["resources"])
+
+        answers["resource/list?pn=2"] = """{"code":-412,"message":"slow down"}"""
+        assertRefused("could not be read completely") { library.remove("1001", listOf(video("7"), video("1015"))) }
+        assertEquals("nothing is removed while the folder cannot be read", 1, writes.size)
+    }
+
+    @Test
+    fun `a video behind the first thousand of a large folder does not stop the others from going in`(): Unit = runBlocking {
+        answers["resource/ids"] = folderNaming(1..1000)
+        refusedVideo = "1015"
+        refusal = """{"code":11201,"message":"already saved"}"""
+
+        assertEquals("only new ones count", 1, library.add("1001", listOf(video("1015"), video("2000"))))
+        assertEquals(listOf("1015", "2000"), writes.map { it.second["rid"] })
+    }
+
+    @Test
+    fun `nothing is written while the folder does not say what is in it`(): Unit = runBlocking {
+        for (answer in listOf("""{"code":0,"data":null}""", """{"code":-403,"message":"no access"}""")) {
+            answers["resource/ids"] = answer
+            assertThrows(answer, IOException::class.java) { runBlocking { library.add("1001", listOf(video("11"))) } }
+            assertThrows(answer, IOException::class.java) { runBlocking { library.remove("1001", listOf(video("11"))) } }
+        }
+        assertTrue(writes.isEmpty())
     }
 
     @Test
