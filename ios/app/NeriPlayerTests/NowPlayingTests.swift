@@ -64,8 +64,10 @@ import Testing
         show(song("2"))
         #expect(star.isEnabled && star.isActive)
         // 房间里别人设备上的歌收藏不了
-        show(song("borrowed:2"))
-        #expect(!star.isEnabled && !star.isActive)
+        let borrowed = song("lan-session:2")
+        lit.insert(borrowed.id)
+        show(borrowed)
+        #expect(borrowed.isBorrowed && !star.isEnabled && !star.isActive)
     }
 
     /// 按一下收藏，再按一下取消。系统说了要取消的，本来就没收藏时什么都不做
