@@ -9,6 +9,7 @@ import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BiliFolderListsTest {
+    private val detailsWanted = mutableListOf<Boolean>()
     private val shown = listOf(
         playlist(1L, BiliPlaylistKind.CREATED_FAVORITE),
         playlist(2L, BiliPlaylistKind.COLLECTED_FAVORITE),
@@ -39,6 +40,20 @@ class BiliFolderListsTest {
 
         assertEquals(listOf(10L, 1L, 20L, 2L, 3L), loaded.playlists.map { it.mediaId })
         assertEquals("cut short", loaded.error)
+    }
+
+    @Test
+    fun `after a refusal the folders are shown from the list without asking for their details`() = runTest {
+        val shownWithCover = shown.map { it.copy(coverUrl = "https://img/${it.mediaId}.jpg") }
+        val loaded = load(shownWithCover, created = { all(folder(1L), folder(10L)) }, collected = { firstOf(folder(2L)) })
+
+        assertEquals(listOf(false, false), detailsWanted)
+        assertEquals(listOf("https://img/1.jpg", "", "https://img/2.jpg", "https://img/3.jpg"), loaded.playlists.map { it.coverUrl })
+
+        detailsWanted.clear()
+        // 前后数目对不上、平台却没有拒绝时，照常补全
+        load(shown, created = { BiliPagedItems(listOf(folder(10L)), missingPages = 1) }, collected = { all() })
+        assertEquals(listOf(true, true), detailsWanted)
     }
 
     @Test
@@ -89,7 +104,10 @@ class BiliFolderListsTest {
         created: suspend () -> BiliPagedItems<FavFolder>,
         collected: suspend () -> BiliPagedItems<FavFolder>
     ): LibraryBilibiliLoadResult.Loaded =
-        loadLibraryBiliFolders(shown, created, collected) { folders, kind -> folders.map { playlist(it.mediaId, kind) } }
+        loadLibraryBiliFolders(shown, created, collected) { folders, kind, withDetails ->
+            detailsWanted += withDetails
+            folders.map { playlist(it.mediaId, kind) }
+        }
 
     private fun playlist(id: Long, kind: BiliPlaylistKind) =
         BiliPlaylist(mediaId = id, fid = id * 10, mid = 7L, title = "Folder $id", count = 1, coverUrl = "", kind = kind)
