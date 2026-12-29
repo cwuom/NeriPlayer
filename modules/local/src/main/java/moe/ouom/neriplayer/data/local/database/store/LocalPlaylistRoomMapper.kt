@@ -38,12 +38,6 @@ internal data class LocalPlaylistRoomValidationResult(
     val firstMismatch: String?
 )
 
-internal data class LocalPlaylistMemberPosition(
-    val playlistId: Long,
-    val identityKey: String,
-    val displayPosition: Int
-)
-
 /**
  * 成员行和歌曲行都带着整首歌的 JSON。这里只记下怎样生成，取到哪一行才生成哪一行，
  * 大曲库恢复或首次同步时不会把所有歌词的 JSON 同时留在内存里。
@@ -65,7 +59,8 @@ internal class LocalPlaylistRoomWriteSet {
     val removedPlaylistIds = ArrayList<Long>()
     val removedMembers = LinkedHashMap<Long, MutableList<String>>()
     val members = LocalPlaylistPendingRows<PlaylistMemberEntity>()
-    val positions = ArrayList<LocalPlaylistMemberPosition>()
+    /** 成员或先后变了的歌单，按新的先后列出全部歌曲；写进库里的位置由 [LocalPlaylistMemberWriter] 定 */
+    val orders = LinkedHashMap<Long, List<String>>()
     val removedTokens = ArrayList<PlaylistMemberTokenEntity>()
     val memberTokens = ArrayList<PlaylistMemberTokenEntity>()
     val tracks = LocalPlaylistPendingRows<TrackEntity>()
@@ -137,17 +132,19 @@ internal class LocalPlaylistRoomMapper(
         if (sameOrderedIdentities(previous, next)) {
             next.forEachIndexed { position, song ->
                 if (previous[position] != song) {
-                    appendMemberUpdate(playlistId, song.stableKey(), previous[position], position, song, position, changes)
+                    appendMemberUpdate(playlistId, song.stableKey(), previous[position], song, position, changes)
                 }
             }
             return
         }
-        val remaining = previous.withIndex().associateByTo(linkedMapOf()) { it.value.stableKey() }
+        val remaining = previous.associateByTo(linkedMapOf()) { it.stableKey() }
+        val order = LinkedHashSet<String>(next.size)
         next.forEachIndexed { position, song ->
             val identityKey = song.stableKey()
-            val old = remaining.remove(identityKey)
-            appendMemberUpdate(playlistId, identityKey, old?.value, old?.index, song, position, changes)
+            order += identityKey
+            appendMemberUpdate(playlistId, identityKey, remaining.remove(identityKey), song, position, changes)
         }
+        changes.orders[playlistId] = order.toList()
         remaining.forEach { (identityKey, _) ->
             changes.removedMembers.getOrPut(playlistId) { ArrayList() } += identityKey
             changes.orphanCandidates += identityKey
@@ -165,7 +162,6 @@ internal class LocalPlaylistRoomMapper(
         playlistId: Long,
         identityKey: String,
         previous: SongItem?,
-        previousPosition: Int?,
         next: SongItem,
         nextPosition: Int,
         changes: LocalPlaylistRoomWriteSet
@@ -176,8 +172,6 @@ internal class LocalPlaylistRoomMapper(
             changes.members.add { next.toMemberEntity(playlistId, identityKey, nextPosition) }
             changes.touchedTrackIdentities += identityKey
             appendTokenChanges(playlistId, identityKey, previous, next, changes)
-        } else if (previousPosition != nextPosition) {
-            changes.positions += LocalPlaylistMemberPosition(playlistId, identityKey, nextPosition)
         }
     }
 
