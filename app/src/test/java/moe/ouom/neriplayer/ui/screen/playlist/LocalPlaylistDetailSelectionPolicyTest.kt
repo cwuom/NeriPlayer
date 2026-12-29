@@ -226,6 +226,7 @@ class LocalPlaylistDetailSelectionScreenTest {
         if (!AppContainer.isInitialized()) AppContainer.initialize(application)
         val repository = mock(LocalPlaylistRepository::class.java)
         `when`(repository.playlists).thenReturn(published)
+        `when`(repository.initializationReadyFlow).thenReturn(MutableStateFlow(true))
         runTest {
             `when`(repository.awaitInitialized()).thenReturn(true)
             doAnswer { call ->
