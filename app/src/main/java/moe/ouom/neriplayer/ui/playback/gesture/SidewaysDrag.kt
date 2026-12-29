@@ -14,6 +14,9 @@ import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import kotlin.math.abs
 import kotlin.math.sign
 
+/** 手指停了这么久才抬起来，前面走得再快也不算甩 */
+private const val STILL_MILLIS = 40L
+
 /** 松手的时候。[speed] 是每秒往右走多少像素；[sideways] 为 false 时整段路其实是上下走的 */
 internal class SidewaysRelease(val speed: Float, val sideways: Boolean)
 
@@ -45,6 +48,7 @@ internal suspend fun PointerInputScope.detectSidewaysDrag(drag: SidewaysDrag) = 
 /** 一根手指走过的路。它抬起来而别的还按着时接着看另一根，位移照样往下加 */
 private class SidewaysTrack(var finger: PointerId) {
     private val velocity = VelocityTracker()
+    private var movedAt = 0L
     var moved = Offset.Zero
         private set
 
@@ -52,6 +56,7 @@ private class SidewaysTrack(var finger: PointerId) {
         val step = change.positionChange()
         moved += step
         velocity.addPointerInputChange(change)
+        if (step.x != 0f) movedAt = change.uptimeMillis
         return step
     }
 
@@ -60,7 +65,10 @@ private class SidewaysTrack(var finger: PointerId) {
         velocity.resetTracking()
     }
 
-    fun release() = SidewaysRelease(velocity.calculateVelocity().x, sideways = abs(moved.x) > abs(moved.y))
+    fun release(up: PointerInputChange) = SidewaysRelease(
+        speed = if (up.uptimeMillis - movedAt > STILL_MILLIS) 0f else velocity.calculateVelocity().x,
+        sideways = abs(moved.x) > abs(moved.y)
+    )
 }
 
 /** 确定是左右拖动时返回越过门槛的那一点位移，不是或者被别人拿走了时返回 null */
@@ -86,7 +94,7 @@ private suspend fun AwaitPointerEventScope.followSideways(track: SidewaysTrack, 
     while (true) {
         val change = awaitChange(track)
         if (change == null || change.isConsumed) return null
-        if (!change.pressed) return track.release()
+        if (!change.pressed) return track.release(change)
         val step = track.add(change)
         // 上下的也一起收下，不然外面的滚动会在半路接手
         change.consume()

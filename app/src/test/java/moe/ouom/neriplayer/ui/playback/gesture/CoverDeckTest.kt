@@ -244,6 +244,27 @@ class CoverDeckTest {
         assertTrue(steps.isEmpty())
     }
 
+    private fun shortDrag(stillMillis: Long) = touch {
+        down(center)
+        repeat(3) { moveBy(Offset(-20f, 0f)) }
+        if (stillMillis > 0L) advanceEventTime(stillMillis)
+        up()
+    }
+
+    /** 拖了一小段以后停住想了想再松手，前面走得再快也不是甩 */
+    @Test
+    fun `a cover held still before it is let go was not thrown`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        shortDrag(stillMillis = 400L)
+        assertAtRest(0)
+        assertTrue("it was put back: $steps", steps.isEmpty())
+        shortDrag(stillMillis = 0L)
+        assertEquals("the same way without waiting is a throw", listOf(true), steps)
+        songKey = "b"
+        assertAtRest(1)
+    }
+
     @Test
     fun `changing fingers in the middle of a drag is not a throw`() {
         own = ownStyle(always = false)
