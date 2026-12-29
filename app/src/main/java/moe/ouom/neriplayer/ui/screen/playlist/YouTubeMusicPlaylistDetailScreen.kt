@@ -652,10 +652,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                             ) { index, song ->
                                 val isCurrent = currentSong?.sameIdentityAs(song) == true
                                 val isFavoriteSong = favoriteSongLookup.contains(song)
-                                PlaylistModernListItemSurface(
-                                    coverUrl = resolvedPlaylist.coverUrl,
-                                    offlineMode = offlineMode
-                                ) {
+                                PlaylistModernListItemSurface(resolvedPlaylist.coverUrl, offlineMode, current = isCurrent) {
                                     YouTubeMusicSongRow(
                                         downloadPresenceVersion = downloadPresenceVersion,
                                         index = index + 1,

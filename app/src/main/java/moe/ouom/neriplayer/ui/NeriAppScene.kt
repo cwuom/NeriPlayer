@@ -15,6 +15,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.structuralEqualityPolicy
 import moe.ouom.neriplayer.ui.animation.LocalPlayingBarsCovered
+import moe.ouom.neriplayer.ui.animation.LocalUnderFullPlayer
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.component.focus.focusUnderlay
 import moe.ouom.neriplayer.ui.component.lyrics.LocalLyricLineSpacingScale
@@ -399,7 +400,12 @@ internal fun ProvideUnderlayPlayingBarsVisibility(
             )
         }
     }
-    CompositionLocalProvider(LocalPlayingBarsCovered provides covered, content = content)
+    val underPlayer = remember(nowPlaying, flight) { derivedStateOf(structuralEqualityPolicy()) { nowPlaying.coversApp(flight) } }
+    CompositionLocalProvider(
+        LocalPlayingBarsCovered provides covered,
+        LocalUnderFullPlayer provides underPlayer,
+        content = content
+    )
 }
 
 @Composable

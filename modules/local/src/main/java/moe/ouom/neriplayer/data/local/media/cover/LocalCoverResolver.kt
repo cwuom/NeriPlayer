@@ -580,10 +580,36 @@ internal fun embeddedCoverCacheKeys(
     resolved: ResolvedInspectableLocalMedia
 ): List<String> = embeddedCoverCacheKeys(uri.toString(), resolved.resolvedPath)
 
-internal fun embeddedCoverFile(context: Context, uriKey: String): File {
-    val coverDir = File(context.filesDir, "local_audio_covers")
-    return File(coverDir, "${stableKey(uriKey)}.jpg")
+internal const val EMBEDDED_COVER_DIRECTORY = "local_audio_covers"
+
+internal fun embeddedCoverFileName(uriKey: String): String = "${stableKey(uriKey)}.jpg"
+
+internal fun embeddedCoverFile(context: Context, uriKey: String): File =
+    File(File(context.filesDir, EMBEDDED_COVER_DIRECTORY), embeddedCoverFileName(uriKey))
+
+internal fun readPictureWithRetriever(context: Context, resolved: ResolvedInspectableLocalMedia): ByteArray? {
+    val retriever = MediaMetadataRetriever()
+    return try {
+        retriever.setDataSource(context, resolved.playableUri)
+        retriever.embeddedPicture
+    } finally {
+        runCatching { retriever.release() }
+    }
 }
+
+internal fun readPictureWithTagLib(context: Context, uri: Uri, resolved: ResolvedInspectableLocalMedia): ByteArray? =
+    openTagLibDescriptor(context, resolved.playableUri, resolved.file)?.use { descriptor ->
+        runCatching {
+            val metadata = TagLib.getMetadata(descriptor.dup().detachFd(), true)
+            metadata?.pictures
+                ?.firstOrNull { it.pictureType.equals("Front Cover", ignoreCase = true) }
+                ?.data
+                ?: metadata?.pictures?.firstOrNull()?.data
+        }.getOrElse {
+            NPLogger.w(LOCAL_MEDIA_TAG, "TagLib cover failed for $uri: ${it.message}")
+            null
+        }
+    }
 
 private fun ensureEmbeddedCoverDirectory(directory: File): Boolean {
     if (directory.isDirectory || directory.mkdirs()) return true
@@ -698,15 +724,11 @@ internal class EmbeddedCoverCache {
     ): String? {
         val uriKey = resolved.resolvedPath ?: uri.toString()
         findCachedEmbeddedCover(context, uriKey)?.let { return it }
-        val retriever = MediaMetadataRetriever()
         return try {
-            retriever.setDataSource(context, resolved.playableUri)
-            saveEmbeddedCover(context, uriKey, retriever.embeddedPicture)
+            saveEmbeddedCover(context, uriKey, readPictureWithRetriever(context, resolved))
         } catch (error: Exception) {
             NPLogger.w(LOCAL_MEDIA_TAG, "resolve embedded cover failed for $uri: ${error.message}")
             null
-        } finally {
-            runCatching { retriever.release() }
         }
     }
 
@@ -717,19 +739,7 @@ internal class EmbeddedCoverCache {
     ): String? {
         val uriKey = "${resolved.resolvedPath ?: uri}#taglib"
         findCachedEmbeddedCover(context, uriKey)?.let { return it }
-        val coverBytes = openTagLibDescriptor(context, resolved.playableUri, resolved.file)?.use { descriptor ->
-            runCatching {
-                val metadata = TagLib.getMetadata(descriptor.dup().detachFd(), true)
-                metadata?.pictures
-                    ?.firstOrNull { it.pictureType.equals("Front Cover", ignoreCase = true) }
-                    ?.data
-                    ?: metadata?.pictures?.firstOrNull()?.data
-            }.getOrElse {
-                NPLogger.w(LOCAL_MEDIA_TAG, "TagLib cover failed for $uri: ${it.message}")
-                null
-            }
-        }
-        return saveEmbeddedCover(context, uriKey, coverBytes)
+        return saveEmbeddedCover(context, uriKey, readPictureWithTagLib(context, uri, resolved))
     }
 
     internal fun findCachedEmbeddedCover(context: Context, uriKey: String): String? = synchronized(embeddedCoverCacheLock) {

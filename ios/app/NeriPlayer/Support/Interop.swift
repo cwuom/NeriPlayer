@@ -99,7 +99,12 @@ extension LanState: @retroactive @unchecked Sendable {}
 extension LanPerson: @retroactive @unchecked Sendable {}
 extension LanRules: @retroactive @unchecked Sendable {}
 extension LanNearbyRoom: @retroactive @unchecked Sendable {}
+extension SongGuess: @retroactive @unchecked Sendable {}
+extension HearingState: @retroactive @unchecked Sendable {}
+// 一次录音只有一条线程往里交
+extension RecognitionSink: @retroactive @unchecked Sendable {}
 // 对外只有挂起函数和线程安全的状态流
+extension SongRecognition: @retroactive @unchecked Sendable {}
 extension ListenTogether: @retroactive @unchecked Sendable {}
 extension LanTogether: @retroactive @unchecked Sendable {}
 extension MusicCore: @retroactive @unchecked Sendable {}

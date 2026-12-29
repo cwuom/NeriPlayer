@@ -58,6 +58,7 @@ modules/common/src/main/java/moe/ouom/neriplayer/common/logging/LogFailure.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/insight/*.kt
 modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/insight/NeteaseMoodTags.kt
 modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/analysis/*.kt
+modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/analysis/mood/*.kt
 modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/live/*.kt
 modules/local/src/main/java/moe/ouom/neriplayer/data/stats/insight/MoodListening.kt
 modules/local/src/main/java/moe/ouom/neriplayer/data/stats/insight/TrackInsightCodec.kt
@@ -170,3 +171,11 @@ modules/model/src/main/java/moe/ouom/neriplayer/data/model/library/*.kt
 modules/local/src/main/java/moe/ouom/neriplayer/data/local/library/LocalAlbumBuilder.kt
 modules/local/src/main/java/moe/ouom/neriplayer/data/local/library/LocalFolderTreeBuilder.kt
 modules/local/src/main/java/moe/ouom/neriplayer/data/local/library/LocalSongLocation.kt
+
+# 听歌识曲：指纹、识别流程、排序和找歌
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/recognition/**/*.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/api/client/NeteaseApiException.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/api/request/NeteaseAudioMatchRequest.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/mapping/NeteaseArtistJson.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/mapping/NeteaseAudioMatchMapping.kt
+modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/mapping/NeteaseSongMapping.kt

@@ -45,6 +45,10 @@ internal class SelectionTools(
     val canDownload: Boolean = true,
     /** 这一页就是我喜欢的音乐时不用再收藏一遍 */
     val canFavorite: Boolean = true,
+    /** 移到歌单里的某个位置，排好的顺序不能改时不传 */
+    val onMove: SelectionAction? = null,
+    /** 同步到网易云的歌单 */
+    val onSync: SelectionAction? = null,
     val removal: SelectionRemoval? = null,
     /** 页面正在改歌单，做完之前不能下载和移除 */
     val busy: Boolean = false
@@ -57,6 +61,10 @@ internal class SelectionTools(
  */
 @Immutable
 internal class SongsToAdd(val songs: List<SongItem>, val onAdded: () -> Unit = {})
+
+/** 由页面自己的面板或对话框接着办的事，什么时候退出多选也由页面决定 */
+@Immutable
+internal class SelectionAction(val enabled: Boolean = true, val onClick: () -> Unit)
 
 /** 把选中的歌从这一页拿掉。有的页面只是移出歌单，有的会删除文件，确认由页面自己来问 */
 @Immutable

@@ -8,6 +8,7 @@ import androidx.compose.ui.unit.IntOffset
 import java.io.File
 import kotlin.math.abs
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -39,12 +40,27 @@ class NeriMotionSpringTest {
     fun `nothing builds a spring behind the back of NeriMotion`() {
         val sources = File("src/main/java")
         assertTrue("source root not found from ${File(".").absolutePath}", sources.isDirectory)
-        // Compose 自带的 spring 会在离终点 0.01 处停下再跳过去，放大到整张卡片就是一次闪动
-        val direct = Regex("""^import androidx\.compose\.animation\.core\.(spring|\*)$""", RegexOption.MULTILINE)
         val offenders = sources.walkTopDown()
-            .filter { it.extension == "kt" && direct.containsMatchIn(it.readText()) }
+            .filter { it.extension == "kt" && composeSpring.containsMatchIn(it.readText()) }
             .map { it.relativeTo(sources).invariantSeparatorsPath }
             .toList()
         assertTrue("use NeriMotion.spring in: $offenders", offenders.isEmpty())
     }
+
+    @Test
+    fun `the check sees the spring of Compose however it is written`() {
+        listOf(
+            "import androidx.compose.animation.core.spring\n",
+            "import androidx.compose.animation.core.spring as composeSpring\n",
+            "import androidx.compose.animation.core.*\n",
+            "val spec = androidx.compose.animation.core.spring(0.8f)"
+        ).forEach { assertTrue(it, composeSpring.containsMatchIn(it)) }
+        assertFalse(composeSpring.containsMatchIn("import androidx.compose.animation.core.tween\nval spec = NeriMotion.spring(0.8f, 380f)"))
+    }
+
+    /** Compose 自带的 spring 会在离终点 0.01 处停下再跳过去，放大到整张卡片就是一次闪动 */
+    private val composeSpring = Regex(
+        """^import androidx\.compose\.animation\.core\.(spring( as \w+)?|\*)$|androidx\.compose\.animation\.core\.spring\(""",
+        RegexOption.MULTILINE
+    )
 }

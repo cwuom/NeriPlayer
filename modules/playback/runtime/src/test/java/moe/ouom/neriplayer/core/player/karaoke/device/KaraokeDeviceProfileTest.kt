@@ -116,6 +116,25 @@ class KaraokeDeviceProfileTest {
     }
 
     @Test
+    fun `severe heat lowers chosen parameters but never raises them`() {
+        val advice = adviseKaraoke(midRange)
+        val tuner = KaraokeAutoTuner()
+        val severe = KaraokePowerCondition(thermalStatus = 3)
+        val quality = KaraokeSettings(performanceMode = KaraokePerformanceMode.QUALITY)
+        assertEquals(advice.quality, tuner.resolve(quality, advice, KaraokePowerCondition(thermalStatus = 2)))
+        assertFalse(tuner.powerLimited)
+        assertEquals(advice.efficient.copy(cpuBudgetPercent = 50), tuner.resolve(quality, advice, severe))
+        assertTrue(tuner.powerLimited)
+
+        val light = advice.quality.copy(threads = 1, lookaheadSeconds = 10)
+        val custom = KaraokeSettings(performanceMode = KaraokePerformanceMode.CUSTOM, customTuning = light)
+        val limited = tuner.resolve(custom, advice, severe)
+        assertEquals(1, limited.threads)
+        assertEquals(10, limited.lookaheadSeconds)
+        assertEquals(advice.efficient.overlapPercent, limited.overlapPercent)
+    }
+
+    @Test
     fun `a persistent one and a half times speed cannot cancel heat or battery limits`() {
         val advice = adviseKaraoke(profile(List(4) { 2_800_000 } + List(4) { 1_800_000 }, 8_192))
         for (power in listOf(KaraokePowerCondition(false, 2), KaraokePowerCondition(true, 0), KaraokePowerCondition(true, 2))) {

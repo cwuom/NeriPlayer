@@ -29,11 +29,13 @@ import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
+import moe.ouom.neriplayer.ui.playback.isSameCopyAs
+import moe.ouom.neriplayer.ui.playback.playingCopyOf
+import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
 import moe.ouom.neriplayer.ui.animation.rememberPlayingBarsState
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -131,6 +133,9 @@ import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.component.download.SongDownloadSubtitle
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
+import moe.ouom.neriplayer.ui.component.song.playingRowAccentColor
+import moe.ouom.neriplayer.ui.component.song.playingRowHighlight
+import moe.ouom.neriplayer.ui.component.song.playingRowTitleColor
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
@@ -240,6 +245,7 @@ fun RecentScreen(
 
     // 当前播放态
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val playingRow = remember(recentSongs, currentSong) { currentSong?.let(recentSongs.songs::playingCopyOf) }
     val isPlaying by PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
     val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
 
@@ -330,14 +336,15 @@ fun RecentScreen(
                         val song = row.song
                         val songKey = row.selectionKey
                         val isFavoriteSong = favoriteSongLookup?.contains(song) == true
+                        val isCurrentSong = playingRow?.isSameCopyAs(song) == true
                         RecentRowRich(
                             index = index + 1,
                             song = song,
                             downloadPresenceVersion = downloadPresenceVersion,
                             selectionMode = selectionMode,
                             selected = songKey in selectedKeys,
-                            isCurrentSong = currentSong?.sameIdentityAs(song) == true,
-                            isPlaying = currentSong?.sameIdentityAs(song) == true && isPlaying,
+                            isCurrentSong = isCurrentSong,
+                            isPlaying = isCurrentSong && isPlaying,
                             onToggleSelect = { toggleSelect(songKey) },
                             onLongPress = {
                                 if (!selectionMode) {
@@ -685,7 +692,8 @@ internal fun RecentRowRich(
         label = "recent-row-scale"
     )
     val rowShape = neriRoundedShape(18.dp)
-    val rowContainerColor = if (selected) {
+    // 正在播放的行已经有底色，再盖一层选中色会发脏，有复选框就够了
+    val rowContainerColor = if (selected && !isCurrentSong) {
         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
     } else {
         Color.Transparent
@@ -696,6 +704,7 @@ internal fun RecentRowRich(
             .graphicsLayer { scaleX = rowScale; scaleY = rowScale }
             .fillMaxWidth()
             .clip(rowShape)
+            .playingRowHighlight(isCurrentSong, LocalNeriTargetColorScheme.current.primary)
             .background(rowContainerColor)
             .combinedClickable(
                 onClick = recentRowClickAction(selectionMode, onToggleSelect, onClick),
@@ -724,6 +733,7 @@ internal fun RecentRowRich(
             primaryTitle = primaryTitle,
             secondaryText = secondaryText,
             downloadPresenceVersion = downloadPresenceVersion,
+            isCurrentSong = isCurrentSong,
             modifier = Modifier.weight(1f)
         )
 
@@ -771,7 +781,7 @@ private fun RecentRowLeading(
             )
         } else if (isCurrentSong) {
             PlayingIndicator(
-                color = MaterialTheme.colorScheme.primary,
+                color = playingRowAccentColor(LocalNeriTargetColorScheme.current.primary),
                 animate = isPlaying
             )
         } else {
@@ -812,12 +822,14 @@ private fun RecentRowText(
     primaryTitle: String,
     secondaryText: String,
     downloadPresenceVersion: Int,
+    isCurrentSong: Boolean,
     modifier: Modifier
 ) {
     Column(modifier) {
         val downloaded = rememberSongDownloaded(song, downloadPresenceVersion)
         Text(
             primaryTitle,
+            color = recentSongTitleColor(isCurrentSong),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.titleMedium
@@ -830,6 +842,10 @@ private fun RecentRowText(
     }
 }
 
+@Composable
+private fun recentSongTitleColor(current: Boolean): Color =
+    if (current) playingRowTitleColor(LocalNeriTargetColorScheme.current.primary, MaterialTheme.colorScheme.onSurface)
+    else Color.Unspecified
 
 private val RecentPlayingBarSpecs = listOf(
     PlayingBarSpec(from = 6f, to = 18f, durationMillis = 520),

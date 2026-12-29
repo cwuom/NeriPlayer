@@ -13,6 +13,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.PlaylistAdd
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.FavoriteBorder
+import androidx.compose.material.icons.rounded.LowPriority
+import androidx.compose.material.icons.rounded.Sync
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -46,6 +48,7 @@ import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.ui.component.download.startMissingSongDownloads
 import moe.ouom.neriplayer.ui.component.playback.lan.lanPlaybackControls
 import moe.ouom.neriplayer.ui.component.song.disabledReason
+import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.ui.feedback.lanErrorText
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
@@ -79,6 +82,7 @@ internal fun SelectionTrayHost(
         animationSpec = if (chosen.isEmpty()) NeriMotion.snappy() else NeriMotion.smooth(),
         label = "selection-tray-rise"
     )
+    val glass = rememberSelectionTrayBackdrop(rise)
     val size = remember { mutableStateOf(SelectionTrayHeight) }
     val lift = remember(rise) { SelectionTrayLift(rise, size) }
     LocalRaisedSelectionTrays.current.Register(lift)
@@ -103,10 +107,10 @@ internal fun SelectionTrayHost(
     }
     CompositionLocalProvider(LocalSelectionTrayLift provides lift) {
         // 点到页面的空白处时不能落到下面那一页上，这一点与 Surface 相同
-        Box(modifier.onPlaced { lift.page = it }.pointerInput(Unit) {}) {
-            content()
+        Box(modifier.onPlaced { lift.page = it }.pointerInput(Unit) {}, propagateMinConstraints = true) {
+            Box(Modifier.behindSelectionTray(glass), content = content)
             RisingTray(
-                chosen, rise, size, lift.column,
+                chosen, rise, size, lift.column, glass,
                 tools = { shown ->
                     trayTools(
                         tools, shown,
@@ -123,7 +127,7 @@ internal fun SelectionTrayHost(
                                 playlistDownloadCandidates(songs).takeIf { it.isNotEmpty() }?.let { download(it, finishLater(songs)) }
                             }
                         },
-                        onRemove = { remove -> handover.offer { remove() } }
+                        onPage = { act -> handover.offer { act() } }
                     )
                 },
                 onQueue = { placement ->
@@ -210,7 +214,7 @@ private fun trayTools(
     onFavorite: () -> Unit,
     onAddToPlaylist: () -> Unit,
     onDownload: () -> Unit,
-    onRemove: (() -> Unit) -> Unit
+    onPage: (() -> Unit) -> Unit
 ): List<SelectionTool> = buildList {
     if (page.canFavorite) add(SelectionTool(Icons.Rounded.FavoriteBorder, CoreCommonR.string.favorite_add, onClick = onFavorite))
     add(SelectionTool(Icons.AutoMirrored.Rounded.PlaylistAdd, CoreCommonR.string.playlist_add_to, onClick = onAddToPlaylist))
@@ -218,7 +222,13 @@ private fun trayTools(
         val downloadable = songs.any { !it.isLocalSong() }
         add(SelectionTool(Icons.Rounded.Download, CoreCommonR.string.cd_download_selected, downloadable, !page.busy, onDownload))
     }
-    page.removal?.let { add(SelectionTool(it.icon, it.label, enabled = it.enabled && !page.busy) { onRemove(it.onRemove) }) }
+    page.onSync?.let {
+        add(SelectionTool(Icons.Rounded.Sync, CoreCommonR.string.local_playlist_sync_netease_playlist, enabled = it.enabled) { onPage(it.onClick) })
+    }
+    page.onMove?.let {
+        add(SelectionTool(Icons.Rounded.LowPriority, R.string.playlist_insert_action, enabled = it.enabled && !page.busy) { onPage(it.onClick) })
+    }
+    page.removal?.let { add(SelectionTool(it.icon, it.label, enabled = it.enabled && !page.busy) { onPage(it.onRemove) }) }
 }
 
 @Composable
@@ -227,6 +237,7 @@ private fun BoxScope.RisingTray(
     rise: State<Float>,
     size: MutableState<Dp>,
     column: SelectionTrayColumn,
+    glass: AdvancedGlassBackdrop?,
     tools: (List<SongItem>) -> List<SelectionTool>,
     onQueue: (QueueInsertPlacement) -> Unit
 ) {
@@ -240,7 +251,8 @@ private fun BoxScope.RisingTray(
         Modifier
             .align(Alignment.BottomCenter)
             .absolutePadding(left = with(density) { column.left.toDp() }, right = with(density) { column.right.toDp() })
-            .padding(bottom = LocalMiniPlayerHeight.current + SelectionTrayGap)
+            .padding(bottom = LocalMiniPlayerHeight.current + SelectionTrayGap),
+        contentAlignment = Alignment.BottomCenter
     ) {
         SelectionQueueTray(
             songs = last.songs,
@@ -249,7 +261,8 @@ private fun BoxScope.RisingTray(
             onQueue = onQueue,
             tools = tools(last.songs),
             short = LocalConfiguration.current.screenHeightDp < SHORT_WINDOW_DP,
-            size = size
+            size = size,
+            glass = glass
         )
     }
 }

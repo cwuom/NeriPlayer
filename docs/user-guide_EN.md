@@ -127,6 +127,18 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
   - On Android 12 and later, with window blur enabled by the system, it uses a glass look that follows the system light or dark mode. When blur is unavailable, for example in battery saver, it falls back to a solid cover color.
 - **ColorOS lock-screen lyrics**: experimental; needs Root or Shizuku and depends on ROM support.
 
+### 🎙️ Song recognition
+
+Tap the microphone icon at the top right of Explore. There are three ways to listen:
+
+- **Microphone**: hears what is playing around you. If NeriPlayer itself is playing, it pauses and goes on afterwards. In a Listen Together room it does not pause, because that would stop the whole room.
+- **Other apps**: hears the sound of another app on the phone, on Android 10 and later. The system asks whether to share the screen. Only the sound is used, not the picture. After allowing it, switch to the other app and play the song. A notification tells you the result. Some apps do not let others record their sound; use the microphone then.
+- **File**: pick an audio or video file. Only its first minute is used.
+
+The app asks after 6 seconds of sound, and goes on to 9 and 15 seconds when the answer is not certain. Results are sorted by confidence and marked high, medium or low, and several versions are listed so you can compare them. Tap one to play it: it takes the place of the current song, and the rest of the queue is kept. The menu on the right adds to favorites, downloads and queues.
+
+NetEase Cloud Music is the recognition service for now, and no login is needed. After too many tries in a short time it refuses for a while, so wait a minute. Humming, live covers and very noisy places are usually not recognized.
+
 ### 🗂️ Library and local management
 
 - **Add to NetEase playlists**: while playing a NetEase song, open the top-right three-dot menu, choose “Add to NetEase playlist”, and pick one of your playlists.
@@ -501,6 +513,7 @@ For the full protocol, event model, and deployment details, see [np-submodule/Ne
 - NetEase playlist sync is off by default. When enabled, it sends the playlist ID and your decision to add or remove it to the signed-in NetEase account. Configuration exports exclude this switch.
 - Audio cache, downloaded files, cookies, and playback tokens are never uploaded to the developer.
 - When a lyrics search in the library finds nothing on the device, the typed text is sent to NetEase Cloud Music and QQ Music without your account. Nothing is sent in offline mode or with “Local music only” on.
+- Song recognition records only after you tap start. The recording is thrown away afterwards and never written to a file. Only a sound fingerprint computed from it is sent to NetEase Cloud Music, without your account, and the sound cannot be rebuilt from it.
 - Playback history and stats are not sent to third-party platforms by default. Only after you enable listening history sync in Settings → Accounts are song / video IDs, listening time, and playback progress sent to NetEase Cloud Music or Bilibili under your account. NetEase also gets a playback device named after this phone (its device name in system settings, or the maker and model), whose ID is derived from the login and that name, not from hardware identifiers.
 - Configuration exports exclude login state by default; including it exports auth and sync credentials, so set a password and keep it private.
 - Android system cloud backup and device transfer are disabled by default.

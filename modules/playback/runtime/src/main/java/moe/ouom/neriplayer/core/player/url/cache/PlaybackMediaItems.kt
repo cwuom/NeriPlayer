@@ -61,6 +61,8 @@ internal class PlaybackMediaItems(
         }
         // 出错重试时存下的是 M4A，哪台设备都能放
         PlaybackAudioSource.YOUTUBE_MUSIC -> listOf(YOUTUBE_PLAYBACK_PREFER_M4A, true).map { cacheKeyFor(song, quality, preferM4a = it) }
+        // 没写明分 P 的歌以前不看歌名就存
+        PlaybackAudioSource.BILIBILI -> cacheKeyFor(song, quality).let { listOfNotNull(it, PlaybackMediaItemFactory.sharedBiliKey(song, it)) }
         else -> listOf(cacheKeyFor(song, quality))
     }
 

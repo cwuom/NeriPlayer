@@ -254,7 +254,7 @@ internal fun AdvancedGlassHost(
                 radiusPx = blurRadiusPx,
                 renderRegions = renderRegionState.background,
                 renderEffectSession = backgroundRenderEffectSession,
-                lens = lensSpec
+                lens = lensSpec, cropAboveRegions = backgroundBackdrop.cropsAboveRegions
             )
         }
     }

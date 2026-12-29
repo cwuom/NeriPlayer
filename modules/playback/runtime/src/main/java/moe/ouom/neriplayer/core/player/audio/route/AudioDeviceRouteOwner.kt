@@ -56,6 +56,7 @@ internal interface AudioDeviceRoutePort {
     fun muteListenTogetherListener(): Boolean
     fun suppressPlayback(reason: String)
     fun pausePlayback(reason: String)
+    fun dropWaitingPlayback()
     fun stopUsbPlayback(reason: String)
     fun applyUsbPolicy(reconfigureSink: Boolean)
     fun scheduleUsbResumeAfterAttach(reason: String)
@@ -322,6 +323,7 @@ internal class AudioDeviceRouteOwner(
         previous: AudioDevice?,
         next: AudioDevice
     ) {
+        if (dropsWaitingPlaybackOnDisconnect(state, previous?.type, next.type)) port.dropWaitingPlayback()
         if (shouldPauseForBluetoothDisconnect(state, previous, next)) {
             schedulePauseForBluetoothDisconnect(previous, "device_changed_to_${next.type}")
         } else if (shouldPauseForImmediateOutputDisconnect(state, previous, next)) {

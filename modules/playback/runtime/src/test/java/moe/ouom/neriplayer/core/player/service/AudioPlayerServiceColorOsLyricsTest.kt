@@ -95,6 +95,46 @@ class AudioPlayerServiceColorOsLyricsTest {
     }
 
     @Test
+    fun `widget progress rests while the screen is off and catches up once when it turns on`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val previousPosition = PlayerManager.playbackPositionFlow.value
+        fun playTo(seconds: IntRange) = seconds.forEach { second ->
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, second * 1_000L)
+            runCurrent()
+        }
+        try {
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 0L)
+            Fixture(backgroundScope, widgetSpeed = 1f).use { fixture ->
+                fixture.start()
+                runCurrent()
+                fixture.progress.clear()
+
+                fixture.screenInteractive(false)
+                playTo(1..50)
+                assertEquals("nobody sees the progress bar", emptyList<Long>(), fixture.progress)
+
+                fixture.screenInteractive(true)
+                runCurrent()
+                assertEquals("one refresh with the current position", listOf(50_000L), fixture.progress)
+
+                playTo(51..60)
+                assertEquals("regular refreshes go on", listOf(50_000L, 60_000L), fixture.progress)
+
+                // 熄屏时换了歌，亮屏时新歌正好也放到一分钟出头
+                fixture.screenInteractive(false)
+                fixture.changeSong(SongItem(7_300_002L, "Longer song", "Artist", "Album", 0L, 180_000L, null))
+                playTo(0..64)
+                fixture.screenInteractive(true)
+                runCurrent()
+                assertEquals("the new song does not stay at its start", listOf(50_000L, 60_000L, 64_000L), fixture.progress)
+            }
+        } finally {
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun `ColorOS-only timeline updates repost metadata while Bluetooth payload stays unchanged`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
@@ -186,7 +226,8 @@ class AudioPlayerServiceColorOsLyricsTest {
         private val previousEnabled = PlayerManager.playerPreferences.colorOsLockscreenLyricsEnabled
         private val previousQueue = PlayerManager.currentQueueSnapshot()
         private val previousEnvironment = PlayerDependencies.replaceForTest(null)
-        private val song = SongItem(7_300_001L, "Song", "Artist", "Album", 0L, 60_000L, null)
+        private var song = SongItem(7_300_001L, "Song", "Artist", "Album", 0L, 60_000L, null)
+        private val artwork = mock(PlaybackArtworkOwner::class.java)
         private val service: AudioPlayerService
         val metadata = mutableListOf<MediaMetadata>()
         val progress = mutableListOf<Long>()
@@ -206,8 +247,7 @@ class AudioPlayerServiceColorOsLyricsTest {
             val downloads = mock(PlayerDownloadAccess::class.java)
             `when`(downloads.downloadPresenceVersion).thenReturn(MutableStateFlow(0))
             PlayerTestEnvironment.install(repositories = repositories, downloads = downloads)
-            PlayerManager.nowPlaying.publishCurrentSong(song)
-            PlayerManager.publishCurrentQueue(listOf(song), 0)
+            changeSong(song)
             PlayerManager.playerPreferences.setColorOsLockscreenLyricsEnabled(true)
             PlayerManager.externalLyricOutput.colorOsLyricTimelineOwner.begin(null)
             service = Robolectric.buildService(AudioPlayerService::class.java).get()
@@ -227,10 +267,6 @@ class AudioPlayerServiceColorOsLyricsTest {
                 override fun publishNotification(inputs: PlaybackServiceNotificationRenderInputs) { notifications++ }
                 override fun localizedString(resId: Int, arg: String?) = "action"
             }
-            val artwork = mock(PlaybackArtworkOwner::class.java)
-            val emptyArtwork = PlaybackArtworkSnapshot(null, null, null, false, false, false)
-            `when`(artwork.observe(song)).thenReturn(emptyArtwork)
-            `when`(artwork.snapshotFor(song)).thenReturn(emptyArtwork)
             service.presentationOwnerDelegate = lazy { PlaybackServicePresentationOwner(source, port, artwork, scope) }
             service.isForegroundStarted = true
         }
@@ -238,6 +274,15 @@ class AudioPlayerServiceColorOsLyricsTest {
         fun start() {
             assertFalse(service.playerRuntimeReady)
             service.finishPlayerRuntimeSetup()
+        }
+
+        fun changeSong(next: SongItem) {
+            val emptyArtwork = PlaybackArtworkSnapshot(null, null, null, false, false, false)
+            `when`(artwork.observe(next)).thenReturn(emptyArtwork)
+            `when`(artwork.snapshotFor(next)).thenReturn(emptyArtwork)
+            song = next
+            PlayerManager.nowPlaying.publishCurrentSong(next)
+            PlayerManager.publishCurrentQueue(listOf(next), 0)
         }
 
         fun resumeNormalSpeed() {

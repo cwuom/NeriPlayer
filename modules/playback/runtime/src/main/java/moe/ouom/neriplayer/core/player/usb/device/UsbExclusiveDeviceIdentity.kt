@@ -3,28 +3,23 @@ package moe.ouom.neriplayer.core.player.usb.device
 import android.hardware.usb.UsbDevice
 import android.media.AudioDeviceInfo
 import moe.ouom.neriplayer.data.model.settings.usb.DEFAULT_USB_EXCLUSIVE_DEVICE_KEY
+import moe.ouom.neriplayer.data.model.settings.usb.UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL
 import moe.ouom.neriplayer.data.model.settings.usb.normalizeUsbExclusiveDeviceKey
 import java.util.Locale
 
-// 名称规范化后不会含有 @，无名设备的键不会和真实产品名冲突
-private const val UNNAMED_LABEL = "@vidpid"
-private val legacyUsbPath = Regex("dev_bus_usb_[0-9]{3}_[0-9]{3}")
-
 internal fun UsbDevice.usbExclusiveDeviceKey(product: String? = productName): String {
-    val label = stableUsbDeviceLabel(product)?.let(::normalizeUsbExclusiveDeviceLabel) ?: UNNAMED_LABEL
+    val label = stableUsbDeviceLabel(product)?.let(::normalizeUsbExclusiveDeviceLabel) ?: UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL
     return "usb:$vendorId:$productId:$label"
 }
 
 internal fun String.unnamedUsbDeviceKeyOrNull(): String? {
     val selection = parseUsbExclusiveDeviceKey(this) ?: return null
     if (!selection.isUnnamed) return null
-    return "usb:${selection.vendorId}:${selection.productId}:$UNNAMED_LABEL"
+    return "usb:${selection.vendorId}:${selection.productId}:$UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL"
 }
 
-internal fun matchesSelectedUsbHostKey(currentKey: String, selectedKey: String): Boolean {
-    val normalized = normalizeUsbExclusiveDeviceKey(selectedKey)
-    return currentKey == normalized || currentKey == normalized.unnamedUsbDeviceKeyOrNull()
-}
+internal fun matchesSelectedUsbHostKey(currentKey: String, selectedKey: String): Boolean =
+    currentKey == normalizeUsbExclusiveDeviceKey(selectedKey)
 
 // 无名设备只能靠型号识别，同型号的未授权设备也会造成歧义
 internal fun <T> List<T>.hasAmbiguousUnnamedUsbHost(
@@ -60,7 +55,7 @@ internal fun usbExclusiveDeviceKeyMatchesLabel(deviceKey: String, label: String)
 
 internal fun usbExclusiveDeviceLabelFromKey(deviceKey: String): String? {
     return parseUsbExclusiveDeviceKey(deviceKey)?.label
-        ?.takeUnless { it == UNNAMED_LABEL }
+        ?.takeUnless { it == UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL }
         ?.replace('_', ' ')
         ?.takeIf(String::isNotBlank)
 }
@@ -138,11 +133,11 @@ private data class UsbExclusiveDeviceSelection(
     val productId: Int,
     val label: String
 ) {
-    val isUnnamed: Boolean get() = label == UNNAMED_LABEL || legacyUsbPath.matches(label)
+    val isUnnamed: Boolean get() = label == UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL
 }
 
 private fun parseUsbExclusiveDeviceKey(deviceKey: String): UsbExclusiveDeviceSelection? {
-    val parts = deviceKey.split(':', limit = 4)
+    val parts = normalizeUsbExclusiveDeviceKey(deviceKey).split(':', limit = 4)
     if (parts.size != 4 || parts[0] != "usb") return null
     val vendorId = parts[1].toIntOrNull() ?: return null
     val productId = parts[2].toIntOrNull() ?: return null

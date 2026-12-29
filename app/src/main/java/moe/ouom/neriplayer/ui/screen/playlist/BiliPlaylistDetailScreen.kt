@@ -85,6 +85,7 @@ import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import moe.ouom.neriplayer.platform.bilibili.favorite.toCanonicalBiliSongItem
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliVideoNumberOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
@@ -479,11 +480,9 @@ fun BiliPlaylistDetailScreen(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
                 ) {
-                    val activeSong = currentSong
-                    val currentVideoIndex = remember(displayedVideos, activeSong) {
-                        if (activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true) {
-                            displayedVideos.indexOfFirst { it.id == activeSong.id }
-                        } else -1
+                    val activeAvid = remember(currentSong) { currentSong?.biliVideoNumberOrNull() }
+                    val currentVideoIndex = remember(displayedVideos, activeAvid) {
+                        if (activeAvid == null) -1 else displayedVideos.indexOfFirst { it.id == activeAvid }
                     }
 
                     PlaylistModernVisualColorsProvider(
@@ -616,21 +615,16 @@ fun BiliPlaylistDetailScreen(
                                 ) { index, item ->
                                     val songItem = remember(item, savedSongInfo) { item.toSongItem() }
                                     val isFavoriteSong = favoriteSongLookup.contains(songItem)
-                                    PlaylistModernListItemSurface(
-                                        coverUrl = displayHeaderCoverUrl,
-                                        offlineMode = offlineMode
-                                    ) {
+                                    val isCurrent = activeAvid == item.id
+                                    PlaylistModernListItemSurface(displayHeaderCoverUrl, offlineMode, current = isCurrent) {
                                         VideoRow(
                                             index = index + 1,
                                             video = item,
                                             songItem = songItem,
                                             isFavorite = isFavoriteSong,
                                             onFavoriteToggle = ::toggleSongFavorite,
-                                            isCurrentSong = activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true &&
-                                                activeSong.id == item.id,
-                                            animatePlayingIndicator = activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true &&
-                                                activeSong.id == item.id &&
-                                                isPlaying,
+                                            isCurrentSong = isCurrent,
+                                            animatePlayingIndicator = isCurrent && isPlaying,
                                             selectionMode = selectionMode,
                                             selected = selectedIds.contains(item.dedupeKey()),
                                             onToggleSelect = { toggleSelect(item.dedupeKey()) },

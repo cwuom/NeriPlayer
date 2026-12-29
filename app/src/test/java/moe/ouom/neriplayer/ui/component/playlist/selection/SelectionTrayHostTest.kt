@@ -37,6 +37,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -307,6 +308,27 @@ class SelectionTrayHostTest {
     }
 
     @Test
+    fun `moving and syncing are the page's own business and the selection stays`() {
+        tools = SelectionTools(onMove = SelectionAction { handled += "move" to selected }, onSync = SelectionAction { handled += "sync" to selected })
+        showPage()
+        val chosen = listOf(songs[1], songs[2])
+        composeRule.runOnIdle { selected = chosen }
+        val move = composeRule.onNodeWithContentDescription(resources.getString(R.string.playlist_insert_action))
+        val sync = composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.local_playlist_sync_netease_playlist))
+        sync.performClick()
+        move.performClick()
+        composeRule.runOnIdle { assertEquals(listOf("sync" to chosen, "move" to chosen) to true, handled.toList() to selecting) }
+
+        composeRule.runOnIdle { tools = SelectionTools(onMove = SelectionAction {}, onSync = SelectionAction(enabled = false) {}, busy = true) }
+        move.assertIsNotEnabled()
+        sync.assertIsNotEnabled()
+
+        composeRule.runOnIdle { tools = SelectionTools() }
+        move.assertDoesNotExist()
+        sync.assertDoesNotExist()
+    }
+
+    @Test
     fun `the download icon does nothing any more once only local files are left`() {
         tools = SelectionTools(onDownload = { songs, _ -> handled += "download" to songs })
         showPage()
@@ -440,6 +462,24 @@ class SelectionTrayHostTest {
     }
 
     @Test
+    fun `a sheet with only a few songs grows until the whole tray fits`() {
+        composeRule.setContent {
+            Theme {
+                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.BottomCenter) {
+                    SelectionTrayHost(selecting, { selected }, onDone = {}, tools, Modifier.testTag(PAGE)) {
+                        Box(Modifier.fillMaxWidth().height(48.dp))
+                    }
+                }
+            }
+        }
+        composeRule.runOnIdle { selected = listOf(songs[1]) }
+
+        val tray = composeRule.onNodeWithTag(SELECTION_TRAY_TAG).getUnclippedBoundsInRoot()
+        assertEquals(SelectionTrayTallHeight, tray.bottom - tray.top)
+        assertTrue("$tray", tray.top >= composeRule.onNodeWithTag(PAGE).getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
     fun `no language loses a part of its button text`() {
         var shown by mutableStateOf(Language("en", 411, 1f))
         composeRule.setContent {
@@ -450,23 +490,30 @@ class SelectionTrayHostTest {
             val localized = LocalContext.current.createConfigurationContext(configuration)
             CompositionLocalProvider(
                 LocalContext provides localized, LocalConfiguration provides configuration, LocalResources provides localized.resources,
-                LocalDensity provides Density(LocalDensity.current.density, shown.fontScale)
+                // 系统把大字放大得少一些，这样建出来的才和真机一样
+                LocalDensity provides Density(localized)
             ) {
                 Theme {
                     // 测试窗口只有手机那么宽，宽屏的样子要不受它限制才量得准
                     Box(Modifier.wrapContentWidth(unbounded = true).requiredWidth(shown.width.dp)) {
                         SelectionQueueTray(
                             songs.take(3), remember { mutableFloatStateOf(1f) }, shown.width.dp, onQueue = {},
-                            tools = List(4) { SelectionTool(Icons.Rounded.Download, R.string.selection_queue_next) {} }, short = shown.width > 500
+                            tools = List(shown.tools) { SelectionTool(Icons.Rounded.Download, R.string.playlist_insert_action) {} }, short = shown.width > 450
                         )
                     }
                 }
             }
         }
         val cut = mutableListOf<String>()
-        for (tag in LANGUAGES) for ((width, fontScale) in listOf(320 to 1f, 360 to 1f, 411 to 1f, 360 to 1.3f, 320 to 1.5f, 640 to 1f, 1000 to 1f)) {
-            composeRule.runOnIdle { shown = Language(tag, width, fontScale) }
+        // 267 是 320 dp 的手机把界面放大到 120%，240 是分屏和小窗
+        val sizes = listOf(320 to 1f, 360 to 1f, 411 to 1f, 360 to 1.3f, 320 to 1.5f, 510 to 1f, 640 to 1f, 1000 to 1f) +
+            listOf(240 to 1f, 267 to 1f, 360 to 2f, 510 to 2f, 640 to 2f)
+        for (tag in LANGUAGES) for ((width, fontScale) in sizes) {
+            composeRule.runOnIdle { shown = Language(tag, width, fontScale, tools = if (width in listOf(240, 267, 510) || fontScale == 2f) 6 else 4) }
             val localized = application.createConfigurationContext(Configuration().apply { setLocale(Locale.forLanguageTag(tag)) })
+            val icons = composeRule.onAllNodesWithContentDescription(localized.getString(R.string.playlist_insert_action)).fetchSemanticsNodes()
+            val narrowest = icons.minOf { it.size.width / it.layoutInfo.density.density }
+            if (narrowest < 32f) cut += "$tag at $width dp: an icon is only $narrowest dp wide"
             for (label in listOf(R.string.selection_queue_next, R.string.selection_queue_end).map(localized::getString)) {
                 val layouts = mutableListOf<TextLayoutResult>()
                 composeRule.onNodeWithText(label, useUnmergedTree = true)
@@ -528,7 +575,7 @@ class SelectionTrayHostTest {
 
     private fun song(id: Long) = SongItem(id, "Song $id", "Artist", "Album", 1L, 1_000L, null)
 
-    private data class Language(val tag: String, val width: Int, val fontScale: Float)
+    private data class Language(val tag: String, val width: Int, val fontScale: Float, val tools: Int = 4)
 
     private companion object {
         val LANGUAGES = listOf("en", "zh-CN", "zh-TW", "de", "es", "fr", "id", "it", "ja", "ko", "pt", "ru", "th", "tr", "vi")

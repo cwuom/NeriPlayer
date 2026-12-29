@@ -6,22 +6,34 @@ import android.app.NotificationManager
 import android.app.job.JobParameters
 import android.app.job.JobService
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.PersistableBundle
+import androidx.work.ForegroundInfo
+import androidx.work.ForegroundUpdater
+import androidx.work.WorkerParameters
+import androidx.work.workDataOf
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.core.download.execution.notification.DOWNLOAD_EXECUTION_NOTIFICATION_CHANNEL_ID
+import moe.ouom.neriplayer.core.download.execution.notification.DOWNLOAD_EXECUTION_NOTIFICATION_ID
 import moe.ouom.neriplayer.core.download.execution.notification.DownloadExecutionNotificationSnapshot
 import moe.ouom.neriplayer.core.download.execution.notification.buildDownloadExecutionNotification
+import java.io.IOException
 import java.util.Locale
+import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
+import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomFixture
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtDownloadJobService
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtNotificationOwners
 import moe.ouom.neriplayer.core.download.execution.worker.DownloadExecutionNotificationIds
+import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
+import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -113,6 +125,44 @@ class DownloadExecutionNotificationLocaleTest {
                 controller.destroy()
             }
         }
+    }
+
+    /**
+     * createForegroundInfo 换掉共用的通知编号或渠道就会红：通知栏多出一张不再更新的下载卡片
+     * buildDownloadExecutionNotification 去掉 setOnlyAlertOnce(true) 也会红：渠道开了声音的用户，每刷新一次进度就响一次
+     */
+    @Test
+    fun `the background worker shows the shared card and progress updates do not alert again`() = runBlocking {
+        // 进程级通知观察者会留着这个上下文，用例结束后的刷新只能落到替身上
+        val notifications = mock(NotificationManager::class.java)
+        val workerContext = object : ContextWrapper(context) {
+            override fun getApplicationContext(): Context = this
+            override fun getSystemService(name: String): Any? =
+                if (name == NOTIFICATION_SERVICE) notifications else super.getSystemService(name)
+        }
+        val shown = mutableListOf<ForegroundInfo>()
+        val params = mock(WorkerParameters::class.java)
+        `when`(params.id).thenReturn(UUID.randomUUID())
+        `when`(params.inputData).thenReturn(workDataOf(ForegroundDownloadWorker.OPERATION_ID_KEY to "worker-song"))
+        `when`(params.foregroundUpdater).thenReturn(ForegroundUpdater { _, _, info ->
+            shown += info
+            // 已收到系统前台请求，不启动实际下载
+            throw IOException("stop before the transfer")
+        })
+        val fixture = DownloadExecutionRoomFixture()
+        val previousDatabase = NeriUserDataDatabase.replaceForTest(fixture.database)
+        try {
+            ForegroundDownloadWorker(workerContext, params).doWork()
+        } finally {
+            NeriUserDataDatabase.replaceForTest(previousDatabase)
+            fixture.close()
+        }
+
+        val card = shown.single()
+        assertEquals("the job service posts to another card", DownloadExecutionNotificationIds.uidt("job-song"), card.notificationId)
+        assertEquals("progress goes to another card", DOWNLOAD_EXECUTION_NOTIFICATION_ID, card.notificationId)
+        assertEquals(DOWNLOAD_EXECUTION_NOTIFICATION_CHANNEL_ID, card.notification.channelId)
+        assertEquals(Notification.FLAG_ONLY_ALERT_ONCE, card.notification.flags and Notification.FLAG_ONLY_ALERT_ONCE)
     }
 
     @Test
