@@ -144,7 +144,8 @@ class OldestAndroidJourneyTest {
 
     private fun localSong() = SongItem(
         id = 28L,
-        name = "Oldest Android tone",
+        // 文件里没有标题，应用读过文件以后会改用文件名；一开始就用它，前后才是同一个名字
+        name = tone.nameWithoutExtension,
         artist = "androidTest",
         album = LocalSongSupport.LOCAL_ALBUM_IDENTITY,
         albumId = 0L,
