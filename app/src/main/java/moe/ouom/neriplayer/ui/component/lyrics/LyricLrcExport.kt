@@ -31,6 +31,7 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import java.io.File
 import java.io.IOException
+import java.io.OutputStream
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
@@ -367,17 +368,48 @@ private fun deleteStagedLrcFile(context: Context, requestId: String) {
 }
 
 private fun saveLyricLrc(context: Context, uri: Uri, content: String): Boolean {
-    val created = isNewDocument(context, uri)
+    val bytes = content.toByteArray(Charsets.UTF_8)
+    // 打开来写的那一刻，已有文件的内容就清空了。先留一份，写到一半断掉时放回去；留不下来就不动它
+    val old = if (isNewDocument(context, uri)) null else copyOldContent(context, uri) ?: return false
+    var opened = false
     return try {
-        val output = context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No output stream")
-        output.bufferedWriter(Charsets.UTF_8).use { it.write(content) }
+        openEmptied(context, uri).use { output ->
+            opened = true
+            output.write(bytes)
+        }
         true
     } catch (error: Exception) {
         // 文件由别的应用提供，除了 IO 和权限异常，它自己的运行时异常也会原样抛到这里
         NPLogger.w("LyricExport", "Could not write LRC", error)
-        if (created) deleteDocument(context, uri)
+        // 没能打开的还是原来的样子，再写一遍反而可能弄坏
+        if (old == null) deleteDocument(context, uri) else if (opened) putBack(context, uri, old)
         false
+    } finally {
+        old?.delete()
     }
+}
+
+private fun openEmptied(context: Context, uri: Uri): OutputStream =
+    context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No output stream")
+
+/** 读不出来，或者手机已经放不下这一份时是 null */
+private fun copyOldContent(context: Context, uri: Uri): File? {
+    val copy = File(File(context.cacheDir, StagedLrcDirName), "${UUID.randomUUID()}.old")
+    return runCatching {
+        copy.parentFile?.mkdirs()
+        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("No input stream")
+        input.use { source -> copy.outputStream().use { source.copyTo(it) } }
+        copy
+    }.onFailure { error ->
+        copy.delete()
+        NPLogger.w("LyricExport", "Could not keep a copy of the existing file, so it is not replaced", error)
+    }.getOrNull()
+}
+
+/** 存储卡已经拔掉，或者提供文件的应用不再回答时，也放不回去 */
+private fun putBack(context: Context, uri: Uri, old: File) {
+    runCatching { openEmptied(context, uri).use { output -> old.inputStream().use { it.copyTo(output) } } }
+        .onFailure { error -> NPLogger.w("LyricExport", "Could not put the existing file back", error) }
 }
 
 /**

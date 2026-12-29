@@ -80,6 +80,8 @@ class LyricLrcExportWriteTest {
         }
     }
 
+    private fun cached(): List<String> = File(context.cacheDir, "lyric_lrc_export").list().orEmpty().toList()
+
     @Test
     fun `a longer file is replaced completely`() {
         file.writeText("[00:01.00]a much longer lyric from before")
@@ -87,6 +89,7 @@ class LyricLrcExportWriteTest {
         assertTrue(export("[00:01.00]new"))
 
         assertEquals("[00:01.00]new", file.readText())
+        assertEquals("no copies are left behind", emptyList<String>(), cached())
     }
 
     @Test
@@ -113,6 +116,41 @@ class LyricLrcExportWriteTest {
     fun `an existing file is not deleted when writing it breaks off`() {
         file.writeText("old lyrics")
         provider.open = { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
+
+        assertFalse(export("[00:01.00]new"))
+
+        assertEquals("old lyrics", file.readText())
+    }
+
+    /** 存储满了、存储卡松了：文件已经清空，新的只写进去一点 */
+    private fun breaksOffOnce(): () -> ParcelFileDescriptor {
+        var broken = false
+        return {
+            if (broken) ParcelFileDescriptor.open(file, ParcelFileDescriptor.parseMode("wt")) else {
+                broken = true
+                file.writeText("[00:0")
+                ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            }
+        }
+    }
+
+    @Test
+    fun `an existing file gets its old lyrics back when writing breaks off halfway`() {
+        val old = "[00:01.00]old lyrics\n".repeat(20_000)
+        file.writeText(old)
+        val open = breaksOffOnce()
+        provider.open = { open() }
+
+        assertFalse(export("[00:01.00]new"))
+
+        assertEquals(old, file.readText())
+        assertEquals("no copies are left behind", emptyList<String>(), cached())
+    }
+
+    @Test
+    fun `an existing file is not touched when no copy of it can be kept`() {
+        file.writeText("old lyrics")
+        provider.read = { throw FileNotFoundException("offline") }
 
         assertFalse(export("[00:01.00]new"))
 
@@ -163,10 +201,11 @@ internal class OneDocumentProvider : ContentProvider() {
     var open: (File) -> ParcelFileDescriptor = {
         ParcelFileDescriptor.open(it, ParcelFileDescriptor.parseMode("wt"))
     }
+    var read: (File) -> ParcelFileDescriptor = { ParcelFileDescriptor.open(it, ParcelFileDescriptor.MODE_READ_ONLY) }
 
     override fun onCreate() = true
 
-    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = open(file)
+    override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor = if (mode == "r") read(file) else open(file)
 
     override fun query(
         uri: Uri,
