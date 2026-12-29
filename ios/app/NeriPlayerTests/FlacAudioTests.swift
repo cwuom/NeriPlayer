@@ -258,22 +258,40 @@ struct FlacAudioTests {
         #expect(server.sent.withLock { $0 } < data.count * 3 / 4)
     }
 
-    /// 服务器只会从头发整个文件，歌里又带着很大的封面：等它发过封面就好。再去要只会又从头发，要几次都不成，就换回会跳错地方的原样了
-    @Test @MainActor func aBigCoverIsWaitedForWhenTheWholeFileIsComing() async throws {
+    /// 封面有两兆，紧跟在第一块说明后面
+    private func songWithBigCover() throws -> Data {
         let plain = try song().flac, cover = Data((0..<2 << 20).map { UInt8(truncatingIfNeeded: $0 &* 31 ^ $0 >> 7) })
-        // 紧跟在第一块说明后面
         var data = Data(plain.prefix(42))
         data[4] &= 0x7F
         data.append(plain[4] & 0x80 | 6)
         data.append(withUnsafeBytes(of: UInt32(cover.count).bigEndian) { Data($0.suffix(3)) })
         data.append(cover)
         data.append(plain[42...])
-        let (server, loader) = try await open(data, pace: 8 << 20)
+        return data
+    }
+
+    /// 服务器只会从头发整个文件，歌里又带着很大的封面：等它发过封面就好。再去要只会又从头发，要几次都不成，就换回会跳错地方的原样了
+    @Test @MainActor func aBigCoverIsWaitedForWhenTheWholeFileIsComing() async throws {
+        let (server, loader) = try await open(songWithBigCover(), pace: 8 << 20)
         server.manner.withLock { $0 = .wholeFile }
         let duration = try await loader.makeAsset().load(.duration)
         #expect(abs(duration.seconds - Double(Self.seconds)) < 0.01)
         #expect(loader.unpackedLength != nil)
         #expect(server.requests.withLock { $0.count } == 1)
+    }
+
+    /// 上次刚下完开头就断了，这次再打开：开头不用再等，封面还是要等服务器从头发过来
+    @Test @MainActor func aBigCoverIsWaitedForWhenOnlyTheStartWasKept() async throws {
+        let server = try await RangeServer(songWithBigCover(), type: "audio/flac", pace: 8 << 20)
+        let cache = StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 30), network = StreamNetwork(queue: cache.queue, isLocal: true)
+        func opened() -> StreamLoader { StreamLoader(source: StreamSource(key: "song", url: server.url, fileExtension: "flac"), cache: cache, network: network) }
+        _ = try await opened().open()
+        server.manner.withLock { $0 = .wholeFile }
+        let loader = opened()
+        let duration = try await loader.makeAsset().load(.duration)
+        #expect(abs(duration.seconds - Double(Self.seconds)) < 0.01)
+        #expect(loader.unpackedLength != nil)
+        #expect(server.requests.withLock { $0.count } <= 3)
     }
 
     /// 听过开头的歌再打开，服务器却总是从头发整个文件：等它发到要的地方，不能一遍遍重来
