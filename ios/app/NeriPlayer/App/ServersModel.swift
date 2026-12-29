@@ -32,6 +32,8 @@ final class ServersModel {
     // MARK: 喜欢的歌和服务器互相同步
 
     func setSyncsLikes(_ isOn: Bool) { likes.setEnabled(on: isOn) }
+    /// 导入和撤销时服务器会换来换去，先不照新的对
+    func holdLikes(_ isOn: Bool) { likes.hold(on: isOn) }
     func refreshLikes() { Task { [likes] in try? await likes.refresh() } }
 
     // MARK: 哪些内容变了

@@ -100,6 +100,17 @@ final class AppModel {
     @ObservationIgnored private var knownFavorites: Set<String>?
     /// 自动那次没有对成，等有网时再来
     @ObservationIgnored private var needsLikesSync = false
+    /// 刚导入设置，还能撤销，红心先不对，也先不自动同步
+    @ObservationIgnored lazy var likesHold = LikesHold { [weak self] in
+        self?.servers.holdLikes(true)
+        self?.core.sync.hold(on: true)
+    } onEnd: { [weak self] in
+        guard let self else { return }
+        core.sync.hold(on: false)
+        servers.holdLikes(false)
+        servers.setSyncsLikes(settings.syncsServerLikes)
+        await syncLikes()
+    }
     let podcasts = PodcastSubscriptions()
     private(set) var isOnCellular = false
     /// 断网要稳定一会儿才算，切换网络时不闪一下
@@ -486,7 +497,7 @@ final class AppModel {
         core.content = settings.content.choices
         core.syncsNeteasePlaylists = settings.syncsNeteasePlaylists
         core.sync.historyIntervalMinutes = Int32(settings.historySyncMinutes)
-        servers.setSyncsLikes(settings.syncsServerLikes)
+        if !likesHold.isOn { servers.setSyncsLikes(settings.syncsServerLikes) }
         NetworkRoute.apply(settings.network)
         Task {
             try? await core.setFavoriteTarget(target: settings.favoriteTarget)
@@ -745,7 +756,9 @@ final class AppModel {
 
     /// 本机的喜欢和网易云红心互相对齐。启动和换账号时自动跑一次，那时不打扰人
     func syncLikes(isManual: Bool = false) async {
-        guard settings.favoriteTarget != .local, let account = accounts.netease, isManual || !account.isExpired else { return }
+        // 自己点的不用等“撤销”过去，但正在换账号时不知道会对到谁那里
+        if isManual { await likesHold.settled() }
+        guard settings.favoriteTarget != .local, let account = accounts.netease, isManual || (!account.isExpired && !likesHold.isOn) else { return }
         needsLikesSync = false
         do {
             if settings.favoriteTarget == .netease {

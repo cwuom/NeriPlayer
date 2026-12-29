@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.kmp.app
 
+import java.io.IOException
 import kotlin.concurrent.Volatile
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +30,7 @@ import moe.ouom.neriplayer.data.sync.store.SyncSecrets
 import moe.ouom.neriplayer.data.sync.store.SyncTargetStore
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibrarySync
+import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.guarded
 import moe.ouom.neriplayer.kmp.playback.Subscription
@@ -98,6 +100,15 @@ class CloudSync internal constructor(
 
     /** 刚连上、那次连接还没收尾的，不列出来也不同步，取消了就要去掉。本来就连着、只是换了登录的不在里面。往里加要拿着 [lock] */
     private val unsettled = MutableStateFlow(emptyMap<SyncTarget, Any>())
+
+    /** 刚导入了设置，还能撤销。撤销换得回连接，换不回已经和云端合并的歌单，这一阵先不自己同步 */
+    @Volatile
+    private var isHeld = false
+
+    fun hold(on: Boolean) {
+        isHeld = on
+        if (!on) scope.launch { syncEdits() }
+    }
 
     fun observe(onChange: (List<SyncConnection>) -> Unit): Subscription = Subscription(scope.launch { connections.collect { onChange(it) } })
 
@@ -203,29 +214,78 @@ class CloudSync internal constructor(
     internal suspend fun savedTargets(): SavedTargets = withContext(Dispatchers.Default) {
         val github = engine.github
         val webDav = engine.webDav
+        val repository = if (github.getRepoName().isNullOrBlank()) emptyList() else listOf(github.getRepoOwner().orEmpty(), github.getRepoName().orEmpty())
+        val folder = if (webDav.getServerUrl().isNullOrBlank()) emptyList()
+            else listOf(webDav.getServerUrl().orEmpty(), webDav.getBasePath(), webDav.getUsername().orEmpty())
+        // 换手机以后地址可能跟着系统备份过来了，令牌和密码没有，这样不算连着
+        val token = github.getToken()?.takeIf { it.isNotBlank() && repository.isNotEmpty() }
+        val password = webDav.getPassword()?.takeIf { it.isNotBlank() && folder.isNotEmpty() }
         SavedTargets(
-            github = github.getToken()?.let { listOf(github.getRepoOwner().orEmpty(), github.getRepoName().orEmpty(), it) }.orEmpty(),
-            webDav = webDav.getPassword()?.let { listOf(webDav.getServerUrl().orEmpty(), webDav.getBasePath(), webDav.getUsername().orEmpty(), it) }.orEmpty()
+            github = token?.let { repository + it }.orEmpty(),
+            webDav = password?.let { folder + it }.orEmpty(),
+            manual = SyncTarget.entries.filterNot { store(it).isAutoSyncEnabled() }.map { it.name },
+            addresses = mapOf(
+                SyncTarget.GITHUB.name to repository.takeIf { token == null }.orEmpty(), SyncTarget.WEBDAV.name to folder.takeIf { password == null }.orEmpty()
+            ).filterValues { it.isNotEmpty() }
         )
     }
 
     /** 这台设备已经连着的不动，只补上没有的 */
-    internal suspend fun restoreTargets(saved: SavedTargets) {
-        lock.withLock {
-            val before = savedTargets()
-            withContext(Dispatchers.Default) {
-                if (saved.github.size == 3 && engine.github.getRepoName().isNullOrBlank()) saved.github.let { (owner, name, token) -> engine.github.save(owner, name, token) }
-                if (saved.webDav.size == 4 && engine.webDav.getServerUrl().isNullOrBlank()) {
-                    saved.webDav.let { (server, path, user, password) -> engine.webDav.save(server, path, user, password) }
-                }
-            }
-            // 补上的是新的登录，之前那个被拒绝过不算数。没有动过的不会因此就好了
-            val now = savedTargets()
-            val replaced = setOfNotNull(SyncTarget.GITHUB.takeIf { now.github != before.github }, SyncTarget.WEBDAV.takeIf { now.webDav != before.webDav })
-            rejected = rejected - replaced
-            replaced.forEach { target -> mark(target) { it.copy(trouble = null) } }
+    internal suspend fun restoreTargets(saved: SavedTargets) = changeTargets {
+        val now = savedTargets()
+        fun automatic(target: SyncTarget) = saved.manual?.let { target.name !in it }
+        // 以前导出的可能缺了令牌、密码或地址，那样连不上，也就不能拿它换掉这里的地址
+        if (saved.github.size == 3 && saved.github.none { it.isBlank() } && now.github.isEmpty()) {
+            saved.github.let { (owner, name, token) -> engine.github.save(owner, name, token, automatic(SyncTarget.GITHUB)) }
         }
-        refresh()
+        if (saved.webDav.size == 4 && saved.webDav.first().isNotBlank() && saved.webDav.last().isNotBlank() && now.webDav.isEmpty()) {
+            saved.webDav.let { (server, path, user, password) -> engine.webDav.save(server, path, user, password, automatic(SyncTarget.WEBDAV)) }
+        }
+    }
+
+    /** 撤销 [restoreTargets]：把那次从 [imported] 连上的换回 [before] 的样子。本来就连着的、后来又自己连的、拨过自动同步开关的都不动 */
+    internal suspend fun rewindTargets(before: SavedTargets, imported: SavedTargets) = changeTargets {
+        val now = savedTargets()
+        // 以前导出的没有记开关，导入时也就没有动它
+        val manual = (imported.manual ?: before.manual).orEmpty()
+        var failure: IOException? = null
+        fun rewind(target: SyncTarget, login: SavedTargets.() -> List<String>, change: (address: List<String>?, automatic: Boolean) -> Unit) {
+            val isImported = before.login().isEmpty() && now.login().isNotEmpty() && now.login() == imported.login()
+            if (!isImported || (target.name in now.manual.orEmpty()) != (target.name in manual)) return
+            // 有一个换不回来，另一个照样要换
+            try {
+                change(before.addresses[target.name], target.name !in before.manual.orEmpty())
+                handledEdits = handledEdits - target
+            } catch (error: IOException) {
+                failure = failure ?: error
+            }
+        }
+        rewind(SyncTarget.GITHUB, { github }) { address, automatic ->
+            address?.let { (owner, name) -> engine.github.save(owner, name, null, automatic) } ?: engine.github.clear(automatic)
+        }
+        rewind(SyncTarget.WEBDAV, { webDav }) { address, automatic ->
+            address?.let { (server, path, user) -> engine.webDav.save(server, path, user, null, automatic) } ?: engine.webDav.clear(automatic)
+        }
+        failure?.let { throw it }
+    }
+
+    /** 换完、界面和自动同步都看到新的样子以后才放开锁，不然排在后面的自动同步会照旧的开关去连新的地方 */
+    private suspend fun changeTargets(change: suspend () -> Unit) = lock.withLock {
+        val before = savedTargets()
+        try {
+            withContext(Dispatchers.Default) { change() }
+        } catch (error: IOException) {
+            throw NeriException(ErrorKind.STORAGE, "sync target: ${error.message}", error)
+        } finally {
+            withContext(NonCancellable) {
+                // 换上的是新的登录，之前那个被拒绝过不算数。没有动过的不会因此就好了
+                val now = savedTargets()
+                val replaced = setOfNotNull(SyncTarget.GITHUB.takeIf { now.github != before.github }, SyncTarget.WEBDAV.takeIf { now.webDav != before.webDav })
+                rejected = rejected - replaced
+                refresh()
+                replaced.forEach { target -> mark(target) { it.copy(trouble = null) } }
+            }
+        }
     }
 
     /** 只断开这台设备，云端的数据留着 */
@@ -236,20 +296,17 @@ class CloudSync internal constructor(
     private suspend fun clear(target: SyncTarget, attempt: Any? = null) {
         fun isWanted() = attempt == null || unsettled.value[target] === attempt
         if (!isWanted()) return
-        lock.withLock {
-            if (!isWanted()) return
-            withContext(Dispatchers.Default) {
-                when (target) {
-                    SyncTarget.WEBDAV -> engine.webDav.clear()
-                    SyncTarget.GITHUB -> engine.github.clear()
-                }
+        changeTargets {
+            if (!isWanted()) return@changeTargets
+            when (target) {
+                SyncTarget.WEBDAV -> engine.webDav.clear()
+                SyncTarget.GITHUB -> engine.github.clear()
             }
             // 下次连上的可能是另一个地方，那里什么都还没有
             handledEdits = handledEdits - target
             rejected = rejected - target
             unsettled.update { it - target }
         }
-        refresh()
     }
 
     @Throws(NeriException::class, CancellationException::class)
@@ -328,7 +385,7 @@ class CloudSync internal constructor(
 
     // 进入后台时等上一轮结束再判断是否还要补传
     private suspend fun runAutomatic(onlyEdits: Boolean = false) = lock.withLock {
-        if (onlyEdits && !hasPendingEdits()) return@withLock
+        if (isHeld || onlyEdits && !hasPendingEdits()) return@withLock
         attemptedEdits = context.edits.value
         for (connection in connections.value.filter { it.runsItself }) {
             // 这一轮里可能刚被关掉

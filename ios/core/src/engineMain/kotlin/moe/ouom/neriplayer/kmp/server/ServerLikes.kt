@@ -5,8 +5,15 @@ import android.os.SystemClock
 import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -49,9 +56,15 @@ class ServerLikes internal constructor(
 ) {
     /** 界面还没说开没开之前是空的。先当成关着会把上次的记录清掉 */
     private val enabled = MutableStateFlow<Boolean?>(null)
+
+    /**
+     * 刚换过服务器，还可能换回来。对过就改了两边的收藏，换回来也收不回，所以这时当成一台服务器都没有，用户点的只记下。
+     * 正对到一半的马上取消：名单是从原来的账号读的，剩下的不能写到换上来的账号里。继续之后从头对一遍
+     */
+    private val held = MutableStateFlow(false)
     private val records = ServerFavoriteRecords(preferences)
     private val local = LocalPlaylistRepository(library, described, onChange)
-    private val sync = ServerFavoriteSync(enabled.filterNotNull(), server, records, clock) { local }
+    private val sync = ServerFavoriteSync(enabled.filterNotNull(), Settled(server, held), records, clock) { local }
 
     val isOn: Boolean get() = enabled.value == true
 
@@ -59,16 +72,23 @@ class ServerLikes internal constructor(
     internal fun start() {
         context.database.onFavoritesChange = ::note
         scope.launch(Dispatchers.Default) { context.revision.collect { if (isOn) runCatchingApi { local.reload() } else local.forget() } }
-        scope.launch(Dispatchers.Default) { sync.observe() }
+        scope.launch(Dispatchers.Default) { held.collectLatest { sync.observe() } }
     }
 
     fun setEnabled(on: Boolean) {
         enabled.value = on
     }
 
+    fun hold(on: Boolean) {
+        held.value = on
+    }
+
     /** 回到前台时调用；刚对过就跳过 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun refresh() = guarded { if (enabled.value != null) withContext(Dispatchers.Default) { sync.refresh() } }
+    @OptIn(ExperimentalCoroutinesApi::class)
+    suspend fun refresh() = guarded {
+        if (enabled.value != null) withContext(Dispatchers.Default) { held.mapLatest { sync.refresh() }.first() }
+    }
 
     fun observe(onChange: (ServerLikesStatus) -> Unit): Subscription = Subscription(scope.launch {
         sync.status.collect { onChange(ServerLikesStatus.valueOf(it.name)) }
@@ -88,6 +108,11 @@ class ServerLikes internal constructor(
         val id = key.removePrefix(SERVER_KEYS).takeIf { it != key && !it.startsWith(Song.STATION) }
         val media = id?.let { ServerSongRef(it.substringBefore('/'), it.substringAfter('/')).mediaUri }
         return SongItem(id = 0, name = "", artist = "", album = "", albumId = 0, durationMs = 0, coverUrl = null, mediaUri = media)
+    }
+
+    private class Settled(server: ServerFavorites, held: Flow<Boolean>) : ServerFavorites by server {
+        override val profileIds: Flow<List<String>> =
+            combine(server.profileIds, held) { ids, isHeld -> if (isHeld) emptyList() else ids }.distinctUntilChanged()
     }
 
     internal companion object {

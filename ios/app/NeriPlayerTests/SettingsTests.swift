@@ -70,6 +70,22 @@ struct SettingsTests {
         #expect(reopened.look == LookSettings() && reopened.hasConsented)
     }
 
+    /// 没改过的设置也要能换回来，存的地方里本来没有它们
+    @Test func undoingAnImportBringsBackWhatWasNeverChanged() throws {
+        let name = "test.undo.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store)
+        settings.look.controlSize = .large
+        let before = settings.copy()
+        settings.restore(["look.appearance": "dark", "look.accent": "pink", "sync.history.minutes": 30, "favorites.target": "LOCAL"])
+        settings.sound.levels = true
+        #expect(settings.appearance == .dark && settings.historySyncMinutes == 30)
+        settings.take(from: before)
+        #expect(settings.appearance == .system && settings.historySyncMinutes == 10 && settings.sound == SoundSettings())
+        #expect(settings.accent == .neri && settings.favoriteTarget == before.favoriteTarget && settings.look.controlSize == .large)
+        #expect(AppSettings(store: store).appearance == .system)
+    }
+
     /// 只崩过一次可能是碰巧，连着两次才停下来，用上了才重新算
     @Test func safeModeWaitsForTheSecondCrash() throws {
         let name = "test.launch.\(UUID())", store = try #require(UserDefaults(suiteName: name))
