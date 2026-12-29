@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.WorkRequest
 import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
@@ -563,12 +564,71 @@ class PlaylistSourceSyncManagerTest {
         val manager = manager(targetStore, gateway, clock = { now })
         manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
 
-        assertFalse(manager.runPeriodicSync())
+        assertFalse(manager.runPeriodicSync(isRetry = false))
 
+        // 升级前就排好的任务只隔半分钟重试，比自动同步的冷却时间短得多
+        now += WorkRequest.DEFAULT_BACKOFF_DELAY_MILLIS
+        assertFalse(manager.runPeriodicSync(isRetry = true))
         now += periodicPlaylistSourceSyncRequest().workSpec.backoffDelayDuration
         gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(listOf(netease1), "n1")
-        assertTrue(manager.runPeriodicSync())
+        assertTrue(manager.runPeriodicSync(isRetry = true))
+        assertEquals(3, gateway.fetchCount[NETEASE_KEY])
         assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `a retry leaves alone the sources that were already fetched`() = runTest {
+        val targetStore = FakeTargetStore(
+            LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()),
+            LocalPlaylist(id = 11L, name = "Fine", songs = mutableListOf())
+        )
+        val other = neteaseCandidate.copy(remoteId = 51L)
+        val broken = neteaseCandidate.copy(remoteId = 52L)
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(
+                NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"),
+                other.sourceKey to PlaylistSourceFetchResult.Updated(listOf(netease2), "m1"),
+                broken.sourceKey to PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.NETWORK_ERROR)
+            )
+        )
+        var now = 1_000_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate, broken), triggerImmediateSync = false)
+        manager.saveConfigAndSync(11L, true, listOf(other), triggerImmediateSync = false)
+
+        assertFalse(manager.runPeriodicSync(isRetry = false))
+        repeat(2) {
+            now += PlaylistSourceSyncManager.FOREGROUND_COOLDOWN_MS * 2
+            assertFalse(manager.runPeriodicSync(isRetry = true))
+        }
+
+        assertEquals(mapOf(NETEASE_KEY to 1, other.sourceKey to 1, broken.sourceKey to 3), gateway.fetchCount)
+        assertEquals("the songs of the other source stay", setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `a retry picks up the playlists an aborted background sync never reached`() = runTest {
+        val targetStore = FakeTargetStore(
+            LocalPlaylist(id = 10L, name = "First", songs = mutableListOf()),
+            LocalPlaylist(id = 11L, name = "Second", songs = mutableListOf())
+        )
+        val second = neteaseCandidate.copy(remoteId = 51L)
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(
+                NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"),
+                second.sourceKey to PlaylistSourceFetchResult.Updated(listOf(netease2), "m1")
+            )
+        )
+        var now = 1_000_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        manager.saveConfigAndSync(11L, true, listOf(second), triggerImmediateSync = false)
+        targetStore.interruptBeforeWriting { manager.runPeriodicSync(isRetry = false) }
+
+        now += 1_000L
+        assertTrue(manager.runPeriodicSync(isRetry = true))
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+        assertEquals(setOf(netease2.stableKey()), targetStore.songKeys(11L))
     }
 
     @Test
@@ -588,7 +648,8 @@ class PlaylistSourceSyncManagerTest {
         )) {
             now += PlaylistSourceSyncManager.FOREGROUND_COOLDOWN_MS
             gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Failed(status)
-            assertTrue("$status", manager.runPeriodicSync())
+            assertTrue("$status", manager.runPeriodicSync(isRetry = false))
+            assertTrue("$status", manager.runPeriodicSync(isRetry = true))
         }
         assertEquals(4, gateway.fetchCount[NETEASE_KEY])
     }

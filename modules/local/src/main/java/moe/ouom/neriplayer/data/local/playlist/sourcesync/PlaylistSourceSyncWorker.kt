@@ -16,8 +16,8 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 
 /** 由 AppContainer 绑定的周期同步宿主，避免 :local 反向依赖 :app。 */
 interface PlaylistSourceSyncWorkHost {
-    /** 返回 false 表示有来源因为网络没拉到，值得过一会儿再试 */
-    suspend fun runPeriodicSync(): Boolean
+    /** 返回 false 表示有来源因为网络没拉到，值得过一会儿再试；[isRetry] 时只补上次没拉到的 */
+    suspend fun runPeriodicSync(isRetry: Boolean): Boolean
 }
 
 object PlaylistSourceSyncWorkHosts {
@@ -75,7 +75,7 @@ internal fun periodicPlaylistSourceSyncRequest(): PeriodicWorkRequest =
 private const val WORK_NAME = "neri_playlist_source_sync_periodic"
 private const val PERIODIC_INTERVAL_HOURS = 6L
 
-/** 要比自动同步的冷却时间长，否则重试时歌单还在冷却，等于没试 */
+/** 默认只隔半分钟，网络多半还没恢复 */
 private const val RETRY_BACKOFF_MINUTES = 20L
 
 class PlaylistSourceSyncWorker(
@@ -85,7 +85,7 @@ class PlaylistSourceSyncWorker(
     override suspend fun doWork(): Result {
         val host = PlaylistSourceSyncWorkHosts.current() ?: return Result.success()
         return try {
-            if (host.runPeriodicSync()) Result.success() else retryIfAvailable()
+            if (host.runPeriodicSync(isRetry = runAttemptCount > 0)) Result.success() else retryIfAvailable()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {

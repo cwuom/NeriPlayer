@@ -807,7 +807,7 @@ object AppContainer {
             moe.ouom.neriplayer.core.startup.LegacyJsonCleanupScheduler::schedule
         )
         PlaylistSourceSyncWorkHosts.bind(object : PlaylistSourceSyncWorkHost {
-            override suspend fun runPeriodicSync(): Boolean = playlistSourceSyncManager.runPeriodicSync()
+            override suspend fun runPeriodicSync(isRetry: Boolean): Boolean = playlistSourceSyncManager.runPeriodicSync(isRetry)
         })
         mods.start()
         AudioDownloadManager.initialize(app)

@@ -26,9 +26,19 @@ class PlaylistSourceSyncWorkerTest {
         assertEquals(listOf(Result.success(), Result.success(), Result.success()), runAttempts { true })
     }
 
-    private suspend fun runAttempts(sync: () -> Boolean): List<Result> {
+    @Test
+    fun `only the attempts after the first one are retries`() = runTest {
+        val retries = mutableListOf<Boolean>()
+        runAttempts { isRetry ->
+            retries += isRetry
+            false
+        }
+        assertEquals(listOf(false, true, true), retries)
+    }
+
+    private suspend fun runAttempts(sync: (isRetry: Boolean) -> Boolean): List<Result> {
         PlaylistSourceSyncWorkHosts.bind(object : PlaylistSourceSyncWorkHost {
-            override suspend fun runPeriodicSync(): Boolean = sync()
+            override suspend fun runPeriodicSync(isRetry: Boolean): Boolean = sync(isRetry)
         })
         val context = ApplicationProvider.getApplicationContext<Context>()
         return (0..2).map { attempt ->

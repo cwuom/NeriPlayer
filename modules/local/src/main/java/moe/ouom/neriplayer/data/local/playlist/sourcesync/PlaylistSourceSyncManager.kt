@@ -306,21 +306,27 @@ class PlaylistSourceSyncManager internal constructor(
         }
     }
 
-    /** 后台定时同步；返回 false 表示有来源因为网络没拉到，值得过一会儿再试 */
-    suspend fun runPeriodicSync(): Boolean = syncAllAutoEnabled(reason = "periodic").none { result ->
-        result.sourceOutcomes.any { it.status == PlaylistSyncSourceStatus.NETWORK_ERROR }
-    }
+    /**
+     * 后台定时同步；返回 false 表示有来源因为网络没拉到，值得过一会儿再试
+     *
+     * [isRetry] 时只拉上次没连上和还没轮到的来源，已经拉好的不再请求一遍；多久后重试由系统排，不受冷却限制
+     */
+    suspend fun runPeriodicSync(isRetry: Boolean): Boolean =
+        syncAllAutoEnabled(reason = if (isRetry) "periodic retry" else "periodic", isRetry = isRetry).none { result ->
+            result.sourceOutcomes.any { it.status == PlaylistSyncSourceStatus.NETWORK_ERROR }
+        }
 
     suspend fun syncAllAutoEnabled(
         reason: String,
         forceRefresh: Boolean = false,
-        cooldownMs: Long = FOREGROUND_COOLDOWN_MS
+        cooldownMs: Long = FOREGROUND_COOLDOWN_MS,
+        isRetry: Boolean = false
     ): List<PlaylistSourceSyncResult> = withContext(Dispatchers.IO) {
         if (isOffline()) return@withContext emptyList()
         if (!targetStore.awaitInitialized()) return@withContext emptyList()
         val existingIds = targetStore.allPlaylistIds()
         val configs = syncRepo.getConfigs().filter { config ->
-            config.playlistId in existingIds && config.autoSyncEnabled && config.enabledSources.isNotEmpty()
+            config.playlistId in existingIds && config.autoSyncEnabled && config.sourcesToSync(isRetry).isNotEmpty()
         }
         if (configs.isEmpty()) return@withContext emptyList()
         NPLogger.d(TAG, "Start multi-playlist source sync: reason=$reason, playlists=${configs.size}")
@@ -329,13 +335,17 @@ class PlaylistSourceSyncManager internal constructor(
             syncPlaylistInternal(
                 playlistId = config.playlistId,
                 forceRefresh = forceRefresh,
-                respectCooldown = !forceRefresh,
+                respectCooldown = !forceRefresh && !isRetry,
                 cooldownMs = cooldownMs,
                 roundCache = roundCache,
-                requireAutoSyncEnabled = true
+                requireAutoSyncEnabled = true,
+                isRetry = isRetry
             )
         }
     }
+
+    private fun PlaylistSyncConfig.sourcesToSync(isRetry: Boolean): List<PlaylistSyncSource> =
+        if (isRetry) enabledSources.filter { it.isWorthRetrying(clock()) } else enabledSources
 
     suspend fun syncPlaylist(
         playlistId: Long,
@@ -359,7 +369,8 @@ class PlaylistSourceSyncManager internal constructor(
         cooldownMs: Long,
         roundCache: ConcurrentHashMap<String, PlaylistSourceFetchResult>?,
         waitIfBusy: Boolean = false,
-        requireAutoSyncEnabled: Boolean = false
+        requireAutoSyncEnabled: Boolean = false,
+        isRetry: Boolean = false
     ): PlaylistSourceSyncResult {
         if (isOffline()) {
             return PlaylistSourceSyncResult(
@@ -396,12 +407,12 @@ class PlaylistSourceSyncManager internal constructor(
             val (config, interruptedSourceKeys) = stateMutex.withLock {
                 syncRepo.getConfig(playlistId) to syncRepo.getInterruptedSourceKeys(playlistId)
             }
-            val enabledSources = config?.enabledSources.orEmpty()
+            val enabledSources = config?.sourcesToSync(isRetry).orEmpty()
             if (config == null || enabledSources.isEmpty() || (requireAutoSyncEnabled && !config.autoSyncEnabled)) {
                 return PlaylistSourceSyncResult(playlistId = playlistId, unchanged = true, completedAt = now)
             }
 
-            if (respectCooldown) lastAutoAttemptMs[playlistId] = now
+            if (respectCooldown || isRetry) lastAutoAttemptMs[playlistId] = now
             publishSyncing(playlistId, true)
             val result = executePlaylistSync(
                 playlist = playlist,
@@ -568,6 +579,17 @@ class PlaylistSourceSyncManager internal constructor(
         const val FOREGROUND_COOLDOWN_MS = 15L * 60L * 1000L
         const val ENTER_PLAYLIST_COOLDOWN_MS = 3L * 60L * 1000L
     }
+}
+
+/** 够一轮定时同步连同它的重试做完，又比两轮之间的间隔短 */
+private const val RETRY_ROUND_MS = 3L * 60L * 60L * 1000L
+
+/** 登录失效、来源没了、被限流的，马上再拉也是一样，留给下一个周期 */
+private fun PlaylistSyncSource.isWorthRetrying(now: Long): Boolean = when (lastStatus) {
+    PlaylistSyncSourceStatus.NETWORK_ERROR -> true
+    // 上一次中途停下时排在后面的来源还没轮到，记录里是更早一轮的结果
+    PlaylistSyncSourceStatus.IDLE, PlaylistSyncSourceStatus.SUCCESS -> now - lastSyncedAt !in 0L until RETRY_ROUND_MS
+    else -> false
 }
 
 private fun PlaylistSyncSource.withSnapshot(snapshot: PlaylistSourceFetchResult, now: Long): PlaylistSyncSource =
