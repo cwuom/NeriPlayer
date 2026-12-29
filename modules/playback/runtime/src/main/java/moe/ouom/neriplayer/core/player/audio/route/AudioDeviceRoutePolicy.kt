@@ -95,3 +95,19 @@ internal fun pausesForBluetoothDisconnect(
     if (previousType == null || !requiresDisconnectConfirmation(previousType)) return false
     return nextType == null || nextType == AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
 }
+
+/**
+ * 还没出声时断开耳机，播放器没有可暂停的，但等着加载的点播要作废，条件和正在放歌时会暂停的一样
+ *
+ * 蓝牙没有声音要保住，不用等着确认是不是一闪
+ */
+internal fun dropsWaitingPlaybackOnDisconnect(
+    state: AudioDeviceRouteSnapshot,
+    previousType: Int?,
+    nextType: Int?
+): Boolean {
+    if (state.playbackActiveForNoisyRoute()) return false
+    val playing = state.copy(isPlaying = true)
+    return pausesForImmediateOutputDisconnect(playing, previousType, nextType) ||
+        pausesForBluetoothDisconnect(playing, previousType, nextType)
+}

@@ -108,6 +108,34 @@ class LanRoomOutputLossTest {
     }
 
     @Test
+    fun `a playlist chosen while nothing plays does not start on the speaker after unplugging either`() {
+        for (output in listOf(wired, usb, bluetooth)) outsideRoom(output, playing = false) { phone ->
+            val chosen = manager.localControlVersion.value
+            phone.unplug()
+            advanceTimeBy(2_000L)
+            assertNotEquals("the waiting request of ${output.name} was kept", chosen, manager.localControlVersion.value)
+            assertFalse("a paused player needs no muting", manager.audioRouteMuteSuppressedFlow.value)
+            assertEquals(0.8f, fake.volume, 0f)
+        }
+    }
+
+    @Test
+    fun `plugging headphones in keeps the playlist the big screen is loading`() = outsideRoom(speaker, playing = false) { phone ->
+        val chosen = manager.localControlVersion.value
+        phone.plug(wired)
+        phone.plug(bluetooth)
+        assertEquals(chosen, manager.localControlVersion.value)
+    }
+
+    @Test
+    fun `a host who unplugs headphones does not start the playlist that is still loading`() = inRoom(host = true) { phone ->
+        phone.owner.register()
+        val chosen = manager.localControlVersion.value
+        phone.unplug()
+        assertNotEquals(chosen, manager.localControlVersion.value)
+    }
+
+    @Test
     fun `a Bluetooth headset that only flickers keeps the playlist the big screen is loading`() = outsideRoom(bluetooth) { phone ->
         val chosen = manager.localControlVersion.value
         phone.unplug()
@@ -153,12 +181,13 @@ class LanRoomOutputLossTest {
         fake.installInto(manager) { block(Phone(backgroundScope, output)) }
     }
 
-    private fun outsideRoom(output: AudioDevice, block: TestScope.(Phone) -> Unit) = runTest {
+    private fun outsideRoom(output: AudioDevice, playing: Boolean = true, block: TestScope.(Phone) -> Unit) = runTest {
         manager.runtimeSession.installForTest(mainScope = backgroundScope)
         // 暂停时会顺手启动真正的播放器，这里只看路由变化后的处理
         manager.engine.installForTest(initializationInProgress = true)
-        fake.playWhenReady = true
-        roomPlays(true)
+        fake.playWhenReady = playing
+        if (!playing) manager.playbackResume.updateResumeRequested(false)
+        roomPlays(playing)
         fake.installInto(manager) {
             val phone = Phone(backgroundScope, output)
             phone.owner.register()

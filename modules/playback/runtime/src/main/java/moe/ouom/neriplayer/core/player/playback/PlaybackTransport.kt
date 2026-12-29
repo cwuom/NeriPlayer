@@ -110,8 +110,6 @@ internal class PlaybackTransport(
             )
             return
         }
-        // 大屏可能还在等歌单加载，作废这次点播，否则加载完会从扬声器响起来
-        eventChannels.noteControl(PlaybackCommandSource.LOCAL)
         nowPlaying.publishPlayWhenReady(false)
         playbackStatus.publishPlaying(PlaybackStatusWriter.PLAYBACK_CONTROL, false)
         if (playerPreferences.lyricOutput.lyriconEnabled) {
@@ -131,6 +129,12 @@ internal class PlaybackTransport(
             debugReason = "audio_route_loss:$reason",
             flushPlayerOutput = true,
         )
+    }
+
+    /** 大屏可能还在等歌单加载。耳机没了就作废这次点播，否则加载完会从扬声器响起来。投屏时声音不从这台设备出来 */
+    fun dropWaitingPlayback() {
+        if (moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager.isCastingActive()) return
+        eventChannels.noteControl(PlaybackCommandSource.LOCAL)
     }
 
     private fun persistPausedPlaybackState(
