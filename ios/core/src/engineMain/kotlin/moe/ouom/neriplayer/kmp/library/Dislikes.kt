@@ -183,6 +183,11 @@ class Dislikes internal constructor(private val context: LibraryContext, private
             return true
         }
 
+        /** 这次拦下的条目里，[counted] 已经有的不再算跳过，没有的记进去 */
+        fun countOnce(counted: MutableSet<DislikeEntryRevision>) {
+            rejected.removeAll { !counted.add(it) }
+        }
+
         /** 记下这一批跳过了谁，[songs] 是真正用上的。屏蔽次数用完、这次放回来的歌提示一次 */
         suspend fun accept(songs: List<Song>) {
             val back = songs.mapNotNull { song -> released[song.key]?.let { it to song } }.distinctBy { it.first }.toMap()

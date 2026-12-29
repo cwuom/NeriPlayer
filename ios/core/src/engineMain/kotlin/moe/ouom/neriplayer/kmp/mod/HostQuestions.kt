@@ -22,6 +22,7 @@ import moe.ouom.neriplayer.core.player.mods.ModFailureGate
 import moe.ouom.neriplayer.data.model.extension.ModLimitAnswer
 import moe.ouom.neriplayer.data.model.extension.ModRecovery
 import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntryRevision
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
 import moe.ouom.neriplayer.kmp.app.PlaybackDislikes
 import moe.ouom.neriplayer.kmp.model.AudioQuality
@@ -109,7 +110,8 @@ internal class HostQuestions(
 
     /** 放到最后一首时就问，等放完再问会断开。每次放到结尾只问一次，用户自己加了歌或者打开循环就不用问了 */
     private suspend fun extendQueue() {
-        // 名单里的歌接上去也会被跳过，所以不要。同一首歌上问几次都只算跳过一次
+        // 名单里的歌接上去也会被跳过，所以不要。同一首歌上问几次，每个条目都只算跳过一次
+        val counted = HashSet<DislikeEntryRevision>()
         var countedAt: String? = null
         // 把后面的歌都标成不喜欢，也就放到结尾了
         val endings = combine(player.state.map { it.queue }, dislikes.blocked) { queue, _ -> queue to (player.songAhead(queue) == null) }
@@ -117,7 +119,8 @@ internal class HostQuestions(
             old.songs === new.songs && old.current?.key == new.current?.key && old.repeat == new.repeat && wasLast == isLast
         }.collectLatest { (queue) ->
             val song = queue.current ?: return@collectLatest
-            if (countedAt != song.key) countedAt = null
+            if (countedAt != song.key) counted.clear()
+            countedAt = song.key
             awaitPlaying()
             delay(ENDING_SETTLE_MILLIS)
             var waiting = emptyList<Song>()
@@ -128,8 +131,8 @@ internal class HostQuestions(
                 val screening = dislikes.screen()
                 val (more, held) = answer.partition(screening::allows)
                 if (!isEnding(queue)) return@collectLatest
-                if (countedAt == null) dislikes.accept(screening, more) else dislikes.accept(dislikes.screen().also { more.forEach(it::allows) }, more)
-                if (held.isNotEmpty()) countedAt = song.key
+                screening.countOnce(counted)
+                dislikes.accept(screening, more)
                 if (more.isNotEmpty()) return@collectLatest withContext(main) { player.append(more) }
                 // 什么也没答时，之前拦下的还留着。其中有放出来的，同一首歌上也值得再问一次
                 waiting = held.ifEmpty { waiting }

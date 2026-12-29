@@ -15,7 +15,7 @@ internal class DislikeRules(val entries: List<DislikeEntry>) {
     private val artists = ordered.filter { it.value.kind == DislikeKind.ARTIST }.groupBy { it.value.key }
 
     /** 按标记时记下的歌手名再查一份 */
-    private val artistsByName = artists.values.flatten().filter { !it.value.title.isNullOrBlank() }.groupBy { nameKey(it.value.title.orEmpty()) }
+    private val artistsByName = ordered.filter { it.value.nameKey != null }.groupBy { it.value.nameKey }
 
     val isEmpty: Boolean get() = entries.isEmpty()
 
@@ -32,12 +32,16 @@ internal class DislikeRules(val entries: List<DislikeEntry>) {
         val keys = (numbered.map(::artistKey) + names.filter { it.isNotBlank() }.map(::nameKey)).distinct()
         val byKey = keys.flatMap { artists[it].orEmpty() }
         if (song.platform != Platform.NETEASE || numbered.isNotEmpty()) return byKey
-        // 历史、歌单和同步来的歌只存了歌手名，没有编号可对。几位歌手之间也可能是带空格的斜杠，AC/DC 这样的名字自己就有斜杠
-        return byKey + (keys + song.artist.split(" / ").map(::nameKey)).distinct().flatMap { artistsByName[it].orEmpty() }
+        // 历史、歌单和同步来的歌只存了歌手名，没有编号可对。几位歌手之间是带空格的斜杠，AC/DC 这样的名字不能再拆，不然会对上名叫 DC 的另一位
+        return byKey + song.artist.split(" / ").map(::nameKey).distinct().flatMap { artistsByName[it].orEmpty() }
     }
 
     /** 正拦着这首歌的那一条 */
     fun blocking(song: Song, now: Long): DislikeEntry? = matching(song).firstOrNull { it.isBlockingAt(now) }
+
+    /** 正拦着的歌和歌手。歌手另有一个名字键：没有编号的歌按它对，名字一变，拦着的歌也就变了 */
+    fun blockingKeys(now: Long): Set<Pair<DislikeKind, String>> =
+        entries.filter { it.isBlockingAt(now) }.flatMapTo(HashSet()) { entry -> listOfNotNull(entry.key, entry.nameKey).map { entry.kind to it } }
 
     /** [now] 之后最早有条目按天数到期的时刻，之前的判定都不会变 */
     fun nextDeadline(now: Long): Long = entries.mapNotNull { it.blockUntilMs }.filter { it > now }.minOrNull() ?: Long.MAX_VALUE
@@ -46,6 +50,9 @@ internal class DislikeRules(val entries: List<DislikeEntry>) {
         private val ArtistRef.hasNumber: Boolean get() = (id.toLongOrNull() ?: 0L) > 0L
 
         private fun nameKey(name: String): String = dislikeArtistKey(0L, name)
+
+        /** 用标记时记下的歌手名算出的键 */
+        private val DislikeEntry.nameKey: String? get() = title?.takeIf { kind == DislikeKind.ARTIST && it.isNotBlank() }?.let(::nameKey)
 
         fun artistKey(artist: ArtistRef): String = dislikeArtistKey(artist.id.toLongOrNull() ?: 0L, artist.name)
     }

@@ -34,7 +34,7 @@ internal class PlaybackDislikes(
     private var rules = NOTHING
     private val blockedNow = MutableStateFlow(emptySet<Pair<DislikeKind, String>>())
 
-    /** 正拦着哪些歌和歌手。只有次数变了而还拦着时，它不变 */
+    /** 正拦着哪些歌和歌手，见 [DislikeRules.blockingKeys]。只有次数变了而还拦着时，它不变 */
     val blocked: StateFlow<Set<Pair<DislikeKind, String>>> = blockedNow.asStateFlow()
 
     @Volatile
@@ -52,7 +52,7 @@ internal class PlaybackDislikes(
         rules = list
         while (true) {
             val time = now()
-            val next = list.entries.filter { it.isBlockingAt(time) }.mapTo(HashSet()) { it.kind to it.key }
+            val next = list.blockingKeys(time)
             if (next != blockedNow.value) {
                 blockedNow.value = next
                 player.onFilterChanged()

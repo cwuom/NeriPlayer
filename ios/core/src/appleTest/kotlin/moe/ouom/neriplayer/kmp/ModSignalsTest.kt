@@ -7,6 +7,8 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.kmp.library.Dislike
+import moe.ouom.neriplayer.kmp.library.DislikeRule
 import moe.ouom.neriplayer.kmp.mod.ModNeeds
 import moe.ouom.neriplayer.kmp.mod.ModShownText
 import moe.ouom.neriplayer.kmp.playback.RepeatMode
@@ -171,6 +173,43 @@ internal class ModSignalsTest : ModPlayerCase() {
         assertEquals(listOf("乙"), queue)
         core.dislikes.toggle(file("戊"))
         until("the other song is added") { queue == listOf("乙", "丁", "戊") }
+    }
+
+    /** 同一首歌后面问第二次才出现的歌，它的条目也要算一次；前面算过的不再算 */
+    @Test
+    fun everyEntryCountsOnceAfterTheSameSong() = withPlayer {
+        val id = install(
+            script(
+                "late", listOf("playback.modify", "player.read"),
+                """
+                let known = []
+                let asked = 0
+                neri.hook('queue.ending', async ({ song }) => {
+                  const { items } = await neri.player.queue()
+                  if (items.length > 2) known = items
+                  console.log('asked at ' + song.title)
+                  if (song.title !== '乙') return null
+                  asked += 1
+                  return known.filter((it) => it.title !== (asked === 1 ? '戊' : '丙'))
+                })
+                """
+            ), "playback.modify", "player.read"
+        )
+        var list = emptyList<Dislike>()
+        val watching = core.dislikes.observe { list = it }
+        fun skipped(title: String) = list.firstOrNull { it.key == file(title).key }?.skipped
+        delay(300)
+        play("丙", "丁", "戊", index = 2)
+        until("the mod is asked") { "asked at 戊" in said(id) }
+        for (title in listOf("丙", "丁", "戊")) core.dislikes.toggle(file(title))
+        until("all are on the list") { list.size == 3 }
+        core.dislikes.apply(DislikeRule(isPermanent = false, skips = 3, days = 0), list.filter { it.key != file("丙").key }.map { it.id })
+        play("乙")
+        until("the first answer is counted") { skipped("丁") == 1 }
+        core.dislikes.toggle(file("丙"))
+        until("the song that came later is counted") { skipped("戊") == 1 }
+        assertEquals(1, skipped("丁"))
+        watching.cancel()
     }
 
     /** 后面的歌都标成不喜欢，就是放到结尾了 */

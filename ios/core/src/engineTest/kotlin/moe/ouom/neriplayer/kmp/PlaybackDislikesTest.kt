@@ -17,12 +17,15 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntryRevision
 import moe.ouom.neriplayer.kmp.app.PlaybackDislikes
 import moe.ouom.neriplayer.kmp.library.Dislike
 import moe.ouom.neriplayer.kmp.library.DislikeRelease
 import moe.ouom.neriplayer.kmp.library.DislikeRule
 import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.library.ShownLabels
+import moe.ouom.neriplayer.kmp.library.dislikeBook
+import moe.ouom.neriplayer.kmp.library.saveDislikeBook
 import moe.ouom.neriplayer.kmp.model.ArtistRef
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
@@ -71,7 +74,8 @@ class PlaybackDislikesTest {
         private val dispatcher = StandardTestDispatcher(test.testScheduler)
         private val now = { 1_790_000_000_000L + test.testScheduler.currentTime }
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
-        val dislikes = Dislikes(Device("手机", now).context, scope)
+        val context = Device("手机", now).context
+        val dislikes = Dislikes(context, scope)
         var failing = emptySet<String>()
         val engine = RecordingEngine()
         val player = PlayerController(
@@ -387,7 +391,6 @@ class PlaybackDislikesTest {
         fun blocks(artist: String, platform: Platform = Platform.NETEASE, artists: List<ArtistRef> = emptyList()) =
             setup.playback.blocks(song("1", platform = platform).copy(artist = artist, artists = artists))
         assertTrue(blocks("别人 / 吵闹"))
-        assertTrue(blocks("别人/吵闹"))
         assertTrue(blocks("别人 / AC/DC"))
         assertTrue(blocks("AC/DC"))
         assertTrue(blocks("吵闹", artists = listOf(ArtistRef("", "吵闹"))))
@@ -398,6 +401,57 @@ class PlaybackDislikesTest {
         // 模组改了显示的名字，认的还是原来的
         val original = song("1").copy(artist = "吵闹")
         assertTrue(setup.playback.blocks(ShownLabels.remember(original, original.copy(artist = "Loud"))))
+    }
+
+    @Test
+    fun aNameWithASlashIsNotTakenApart() = setup { setup ->
+        fun blocks(artist: String) = setup.playback.blocks(song("1").copy(artist = artist, artists = emptyList()))
+        setup.dislikes.toggle(ArtistRef("7", "DC"), null)
+        runCurrent()
+        assertFalse(blocks("AC/DC"), "DC 是另一位")
+        assertTrue(blocks("Queen / DC"))
+    }
+
+    /** 同步来的歌手改了名字，拦着的歌就变了，接好的下一首要重新挑 */
+    @Test
+    fun aNewArtistNameFromTheCloudChangesTheNextSong() = setup { setup ->
+        suspend fun rename(name: String) {
+            setup.context.edit { saveDislikeBook(dislikeBook().run { copy(entries = entries.map { it.copy(title = name) }) }) }
+            setup.dislikes.load()
+            advanceTimeBy(60_000)
+            runCurrent()
+        }
+        setup.dislikes.toggle(ArtistRef("7", "Old"), null)
+        runCurrent()
+        setup.play(listOf(song("1"), song("2").copy(artist = "New", artists = emptyList()), song("3")))
+        advanceTimeBy(60_000)
+        runCurrent()
+        assertEquals("2", setup.engine.queued?.song?.id)
+        rename("New")
+        assertEquals("3", setup.engine.queued?.song?.id)
+        val changes = setup.player.current.filterChanges
+        rename("NEW")
+        assertEquals(changes, setup.player.current.filterChanges, "大小写不同还是同一个名字")
+    }
+
+    /** 模组在同一首歌后面问几次，每个条目都只算一次，后来才出现的也要算 */
+    @Test
+    fun everyEntryCountsOnceForTheSameSong() = setup { setup ->
+        val (first, second) = songs(2)
+        setup.dislike(first, second, skips = 3)
+        val counted = HashSet<DislikeEntryRevision>()
+        suspend fun answer(vararg songs: Song) {
+            val screening = setup.playback.screen()
+            songs.forEach(screening::allows)
+            screening.countOnce(counted)
+            screening.accept(emptyList())
+            runCurrent()
+        }
+        answer(first)
+        answer(first, second)
+        answer(first, second)
+        assertEquals(1, setup.used(first))
+        assertEquals(1, setup.used(second))
     }
 
     /** 歌和歌手都按次数屏蔽时，算在排前面的歌手那条上，和安卓一样 */
