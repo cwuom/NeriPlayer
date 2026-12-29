@@ -16,7 +16,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.core.download.admission.DownloadAdmissionGate
 import moe.ouom.neriplayer.core.download.admission.DownloadClearVisibility.ClearPhase
-import moe.ouom.neriplayer.data.model.stableKey
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.ui.screen.tab.DownloadManagerRule
 import org.junit.After
 import org.junit.Before
