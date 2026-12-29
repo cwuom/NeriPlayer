@@ -57,6 +57,30 @@ class GpuFrameJudgeTest {
         assertEquals(GpuVerdict.Unknown, verdict?.verdict)
     }
 
+    /** 播放条画着，GPU 降了频慢慢画，十帧里有一帧拖到快赶不上；其实每帧都按时画完 */
+    @Test
+    fun `an hour of music with an animation of 60 frames does not make a 120 Hz phone slow`() {
+        assertNotSlow(throttled(seconds = 3600f) { frame -> if (frame % 10 == 0) 16f else 11f })
+        assertNotSlow(throttled(seconds = 3600f) { frame -> if (frame % 2 == 0) 16.5f else 14f })
+        assertNotSlow(throttled(seconds = 3600f) { 16f })
+    }
+
+    /** 真的有几帧没赶上，可其余时间 GPU 都闲着 */
+    @Test
+    fun `a second of trouble every minute does not make a phone slow while music plays`() {
+        assertNotSlow(throttled(seconds = 3600f) { frame -> if (frame % 3600 in 100 until 130) 25f else 9f })
+        assertNotSlow(throttled(seconds = 3600f) { frame -> if (frame % 10 == 0) 20f else 9f })
+    }
+
+    @Test
+    fun `a phone that cannot even draw 60 frames on its 120 Hz screen is slow`() {
+        assertEquals(GpuVerdict.TooSlow, GpuFrameJudge().watch(throttled(seconds = 20f) { 18.5f })?.verdict)
+    }
+
+    /** 自己只画 60 帧的动画 */
+    private fun throttled(seconds: Float, gpuMs: (Int) -> Float) =
+        SimulatedScreen().scroll(120f, seconds, everyNthRefresh = 2, gpuMs = gpuMs)
+
     @Test
     fun `phones that do not report GPU time stay as they are`() {
         listOf(0L, -1L).forEach { unreported ->

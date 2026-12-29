@@ -73,7 +73,7 @@ internal class MeasuredBlurStore(context: Context, systemBuild: String = Build.V
 
     companion object {
         /** 判断办法或各档画质的开销变了就加一 */
-        private const val MEASURING_RULES = 1
+        private const val MEASURING_RULES = 2
         private const val KEY_BASIS = "basis"
         private const val KEY_QUALITY = "quality"
         private const val KEY_PROVEN_HZ = "proven_hz"

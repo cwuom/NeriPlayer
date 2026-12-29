@@ -22,12 +22,22 @@ internal sealed interface GpuVerdict {
  *
  * 只看 GPU 自己的用时：主线程慢也会掉帧，但那时换更省的模糊没有用
  *
+ * 播放条这类动画自己只画 60 帧，屏幕是 120 Hz 时 GPU 会趁空闲降频慢慢画，偶尔还有一帧拖得更久。
+ * 这种画面说明不了 GPU 有多快，只挑里面慢的那几帧来数，放着歌几个小时总能凑够。
+ * 所以先把连着的十帧放在一起看，大半都说明得了问题才算数，算数就连快的慢的一起算
+ *
  * [provenHz] 是已经确认跟得上的刷新率，不高于它的画面不用再看
  */
 internal class GpuFrameJudge(private val provenHz: Float = 0f) {
     private var lastVsyncNanos = 0L
     private var warmUpLeft = WARM_UP_FRAMES
     private var uselessFrames = 0
+
+    /** 正在凑的十帧；[groupTellingFrames] 是来不及的，加上按满刷新率画也来得及的 */
+    private var groupFrames = 0
+    private var groupLateFrames = 0
+    private var groupTellingFrames = 0
+    private var groupLowestHz = Float.MAX_VALUE
 
     private var windowFrames = 0
     private var windowLateFrames = 0
@@ -41,8 +51,11 @@ internal class GpuFrameJudge(private val provenHz: Float = 0f) {
     fun onFrame(vsyncNanos: Long, gpuNanos: Long, refreshRateHz: Float): GpuVerdict? {
         val spacingNanos = vsyncNanos - lastVsyncNanos
         lastVsyncNanos = vsyncNanos
-        val late = if (isWarmedUp(spacingNanos)) isGpuLate(spacingNanos, gpuNanos, refreshRateHz) else null
-        return if (late == null) skipFrame() else countFrame(late, refreshRateHz)
+        // 有些机器拿不到 GPU 用时，报 0 或负数
+        val usable = isWarmedUp(spacingNanos) && gpuNanos > 0L && refreshRateHz > provenHz + SAME_RATE_TOLERANCE_HZ
+        if (!usable) return skipFrames(1)
+        addToGroup(spacingNanos, gpuNanos, refreshRateHz)
+        return if (groupFrames < GROUP_FRAMES) null else closeGroup()
     }
 
     /** 刚回前台、动画刚开始时 GPU 还没升频，头几帧慢不算数 */
@@ -55,29 +68,45 @@ internal class GpuFrameJudge(private val provenHz: Float = 0f) {
         return warmUpLeft == 0
     }
 
-    /** 这一帧的 GPU 有没有来不及；说明不了问题的帧返回空 */
-    private fun isGpuLate(spacingNanos: Long, gpuNanos: Long, refreshRateHz: Float): Boolean? {
-        // 有些机器拿不到 GPU 用时，报 0 或负数
-        if (gpuNanos <= 0L || !(refreshRateHz > provenHz + SAME_RATE_TOLERANCE_HZ)) return null
+    private fun addToGroup(spacingNanos: Long, gpuNanos: Long, refreshRateHz: Float) {
         val refreshNanos = NANOS_PER_SECOND / refreshRateHz
-        // 播放条这类动画自己只画 60 帧，GPU 会趁空闲降频慢慢画；几乎没歇着才算来不及
-        if (gpuNanos > max(refreshNanos, spacingNanos * BUSY_GPU_SHARE)) return true
         val fullRate = spacingNanos < refreshNanos * FULL_RATE_SPACING
-        return if (fullRate) false else null
+        // 用时里算上了排队。比这一帧能用的时间还长，说明下一帧开始画时它还没画完，越积越多
+        val limitNanos = if (fullRate) max(refreshNanos, spacingNanos.toFloat()) else spacingNanos * QUEUED_GPU_SHARE
+        val late = gpuNanos > limitNanos
+        groupFrames++
+        if (late) groupLateFrames++
+        if (late || fullRate) groupTellingFrames++
+        groupLowestHz = min(groupLowestHz, refreshRateHz)
     }
 
-    private fun skipFrame(): GpuVerdict? {
-        if (++uselessFrames < GIVE_UP_FRAMES) return null
+    private fun closeGroup(): GpuVerdict? {
+        val telling = groupTellingFrames >= TELLING_GROUP_FRAMES
+        if (telling) {
+            uselessFrames = 0
+            windowFrames += groupFrames
+            windowLateFrames += groupLateFrames
+            lowestHz = min(lowestHz, groupLowestHz)
+        }
+        groupFrames = 0
+        groupLateFrames = 0
+        groupTellingFrames = 0
+        groupLowestHz = Float.MAX_VALUE
+        return when {
+            !telling -> skipFrames(GROUP_FRAMES)
+            windowFrames < WINDOW_FRAMES -> null
+            else -> closeWindow()
+        }
+    }
+
+    private fun skipFrames(count: Int): GpuVerdict? {
+        uselessFrames += count
+        if (uselessFrames < GIVE_UP_FRAMES) return null
         uselessFrames = 0
+        // 隔这么久才零星出现几帧慢的，和之后的凑成一窗没有意义
+        windowFrames = 0
+        windowLateFrames = 0
         return GpuVerdict.Unknown
-    }
-
-    private fun countFrame(late: Boolean, refreshRateHz: Float): GpuVerdict? {
-        uselessFrames = 0
-        lowestHz = min(lowestHz, refreshRateHz)
-        windowFrames++
-        if (late) windowLateFrames++
-        return if (windowFrames < WINDOW_FRAMES) null else closeWindow()
     }
 
     private fun closeWindow(): GpuVerdict? {
@@ -100,6 +129,10 @@ internal class GpuFrameJudge(private val provenHz: Float = 0f) {
         /** GPU 升频和首次上传贴图大约要这么多帧 */
         const val WARM_UP_FRAMES = 10
 
+        /** 真跟不上时排队越来越长，十帧里至少五帧来不及；空闲多的动画偶尔才有一帧 */
+        const val GROUP_FRAMES = 10
+        const val TELLING_GROUP_FRAMES = 5
+
         /** 120 Hz 下半秒，60 Hz 下一秒；偶发的一次卡顿最多毁掉一窗 */
         const val WINDOW_FRAMES = 60
 
@@ -115,8 +148,8 @@ internal class GpuFrameJudge(private val provenHz: Float = 0f) {
         /** 净十二个顺畅的窗：120 Hz 下 6 秒，60 Hz 下 12 秒。结论会一直用到系统升级，所以要得多一些 */
         const val FAST_ENOUGH_WINDOWS = 12
 
-        /** GPU 忙到帧间隔的九成就是在满负荷运转 */
-        const val BUSY_GPU_SHARE = 0.9f
+        /** 隔得开的帧，GPU 降频后贴着间隔画完很平常；真的在排队时会超出一截 */
+        const val QUEUED_GPU_SHARE = 1.1f
 
         /** 隔了不到一个半刷新周期，说明动画每个周期都要一帧 */
         const val FULL_RATE_SPACING = 1.5f
