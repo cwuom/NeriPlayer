@@ -15,6 +15,7 @@ import java.nio.ByteBuffer
 import moe.ouom.neriplayer.core.player.audio.output.sinkConfig
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -44,9 +45,9 @@ class LanRecordingTimelineSinkTest {
     private val sink = LanRecordingTimelineSink(received)
     private val block = ByteBuffer.allocateDirect(4_096)
 
-    private fun pcm(delay: Int, padding: Int = 0): Format =
+    private fun pcm(delay: Int, padding: Int = 0, rate: Int = 48_000): Format =
         Format.Builder().setSampleMimeType(MimeTypes.AUDIO_RAW).setPcmEncoding(C.ENCODING_PCM_16BIT)
-            .setSampleRate(48_000).setChannelCount(2).setEncoderDelay(delay).setEncoderPadding(padding).build()
+            .setSampleRate(rate).setChannelCount(2).setEncoderDelay(delay).setEncoderPadding(padding).build()
 
     @Test fun theStatedLeadMovesTheTimeInsteadOfBeingCut() {
         sink.configure(sinkConfig(pcm(delay = 1_024, padding = 500)))
@@ -59,6 +60,25 @@ class LanRecordingTimelineSinkTest {
         sink.flush()
         assertTrue(sink.handleBuffer(block, 33_300_000, 1))
         assertEquals(listOf(-21_333L, 33_278_667L), received.timesUs)
+    }
+
+    /** 12 kHz 的语音 AAC 空白有 176 毫秒，提前这么多就拿不到起播位置，整个房间会等到超时 */
+    @Test fun aRecordingWithAVeryLongLeadStillStarts() {
+        sink.configure(sinkConfig(pcm(delay = 2_112, padding = 500, rate = 12_000)))
+        assertTrue(sink.handleBuffer(block, 60_000_000, 1))
+
+        assertNotNull(LanPrerollMediaAnchor.create(60_000_000, received.timesUs.single()))
+        assertEquals("the lead is cut as before", 2_112, received.format?.encoderDelay)
+        assertEquals(500, received.format?.encoderPadding)
+    }
+
+    @Test fun theLongestLeadThatIsMovedCanStillStart() {
+        sink.configure(sinkConfig(pcm(delay = 7_200)))
+        assertTrue(sink.handleBuffer(block, 60_000_000, 1))
+
+        assertEquals(0, received.format?.encoderDelay)
+        assertEquals(listOf(59_850_000L), received.timesUs)
+        assertNotNull(LanPrerollMediaAnchor.create(60_000_000, received.timesUs.single()))
     }
 
     @Test fun everythingElseInTheConfigurationIsPassedOn() {

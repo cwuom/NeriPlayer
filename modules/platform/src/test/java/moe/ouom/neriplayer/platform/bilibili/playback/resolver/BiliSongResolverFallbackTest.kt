@@ -71,6 +71,18 @@ class BiliSongResolverFallbackTest {
         assertNull(request.url.queryParameter("aid"))
     }
 
+    /** 旧版的 id 是视频编号乘一万再加分 P 序号，下载记录还会把它当成来源编号存下来 */
+    @Test
+    fun `videos are compared by the number their BV id stands for`() {
+        val legacy = song(album = "Bilibili|279787|BV17x411w7KC").copy(id = 1_700_010_003L, audioId = null)
+
+        assertEquals(170_001L, legacy.biliVideoNumberOrNull())
+        assertEquals(170_001L, legacy.copy(audioId = "1700010003").biliVideoNumberOrNull())
+        assertEquals(116_516_876_124_856L, desktopSong().biliVideoNumberOrNull())
+        assertEquals("an unreadable BV id is ignored", 9L, song(album = "Bilibili||BV1part", audioId = "9").biliVideoNumberOrNull())
+        assertNull(song(album = "Album").copy(channelId = "netease").biliVideoNumberOrNull())
+    }
+
     @Test
     fun `desktop BV source honors a stored cid without falling back to another part or video`() = biliClientTest(
         route = { request -> json(DESKTOP_VIDEO).takeIf { request.url.encodedPath == VIEW_PATH } }

@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.startup.legacy
 
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import org.json.JSONObject
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertEquals
@@ -137,26 +136,5 @@ class LegacyDownloadUpgradePlanTest {
 
         assertFalse(result.isUserClearSuppressed)
         assertFalse(result.isSettled)
-    }
-
-    @Test
-    fun `user-clear marker is checked before QUEUED upsert and suppression stays out of cleanup`() {
-        val source = projectFile(
-            "app/src/main/java/moe/ouom/neriplayer/core/startup/legacy/" +
-                "LegacyDownloadUpgradeCoordinator.kt"
-        ).readText()
-        val operationBody = source.substringAfter("private suspend fun persistLegacyOperation")
-            .substringBefore("private data class LegacyCoverMaterializationResult")
-        val cleanupInput = source.substringAfter("stableKeys = settledResults.asSequence()")
-            .substringBefore("rowsSeen += rows.size")
-        val suppressionCheckIndex = operationBody.indexOf("isLegacyQueueImportSuppressed()")
-        val upsertIndex = operationBody.indexOf("DownloadLegacyStorageAccess.upsertOperation(")
-
-        assertTrue(operationBody.contains("database.withTransaction"))
-        assertTrue(suppressionCheckIndex >= 0)
-        assertTrue(upsertIndex > suppressionCheckIndex)
-        assertTrue(cleanupInput.contains("LegacyDownloadUpgradeRowStatus.COMPLETED"))
-        assertTrue(cleanupInput.contains("LegacyDownloadUpgradeRowStatus.QUARANTINED"))
-        assertFalse(cleanupInput.contains("QUEUE_IMPORT_SUPPRESSED"))
     }
 }

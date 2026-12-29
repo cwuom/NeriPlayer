@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackPreferenceSnapshot
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.navigation.Destinations
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.destination
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostBindings
@@ -60,11 +61,12 @@ class SettingsAppRule : ExternalResource() {
 
     override fun before() {
         val application = ApplicationProvider.getApplicationContext<Application>()
+        // First: a container that starts with the other database in place keeps using it after it was closed.
+        startTestContainer(application)
         val database = Room.inMemoryDatabaseBuilder(application, NeriUserDataDatabase::class.java).build()
         own = database
         previous = NeriUserDataDatabase.replaceForTest(database)
         earlierSaves = ManagedDownloadStorage.snapshotJobsForTest()
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
     }
 
     override fun after() {

@@ -384,7 +384,7 @@ class MusicCore internal constructor(
     val recognition: SongRecognition = SongRecognition(scope, netease, bili, http, library, edits, player)
 
     /** 歌单、历史和统计的备份文件，和安卓通用 */
-    val backup: LibraryArchive = LibraryArchive(libraryContext, config) { reloadLibrary() }
+    val backup: LibraryArchive = LibraryArchive(libraryContext, config, { sync.hasSynced }) { reloadLibrary() }
 
     /** 用户安装的模组和自带的模组，界面准备好以后调用 [Mods.start] */
     val mods: Mods = createMods(
@@ -639,11 +639,11 @@ class MusicCore internal constructor(
             val path = library.localPath(song.key) ?: hiddenPath(song) ?: song.relativePath ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
             return localStream(song, "${config.documentsPath}/$path")
         }
-        library.download(song.key)?.let { record ->
+        library.download(song)?.let { record ->
             val path = "${config.downloadsPath}/${record.fileName}"
             if (File(path).isFile) return localStream(song, path).copy(quality = record.quality?.let { AudioQuality.fromName(it) })
             // 用户在“文件”应用里删掉了，改回在线播放
-            library.removeDownload(song.key)
+            library.removeDownload(record.song.key)
         }
         val quality = options.quality(song.platform)
         // 用户让模组优先时先问模组
@@ -1236,7 +1236,7 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) = guarded {
-        library.syncLocalFiles(changed, existingPaths)
+        if (library.syncLocalFiles(changed, existingPaths)) edits.loadRenamed()
         hearts.refresh()
     }
 
@@ -1255,6 +1255,14 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun downloads(): List<DownloadRecord> = guarded { library.downloads() }
+
+    /** 只找一首时用。几千首下载全读出来要好一会儿 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun downloadOf(song: Song): DownloadRecord? = guarded { library.download(song) }
+
+    /** 一次查一批，没下载的不在里面 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun downloadsOf(songs: List<Song>): Map<String, DownloadRecord> = guarded { library.downloadsOf(songs) }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun saveDownload(record: DownloadRecord) = guarded { library.saveDownload(record) }

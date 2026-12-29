@@ -182,6 +182,11 @@ internal class LibrarySync(
         onPlaylistsApplied: () -> Unit
     ): Boolean {
         if (context.mutationVersion != expectedMutationVersion) return false
+        // 把恢复回来的排到那些删除之后，这次的结果作废，马上会再合并一次：既留得下来，也传得出去
+        database.use { overruledDeletions(dataset.data) }?.let { found ->
+            context.edit { found.write(this) }
+            return false
+        }
         val planned = plan(dataset.data)
         var isChanged = false
         val applied = database.transaction {
@@ -273,6 +278,9 @@ internal class LibrarySync(
     private class PlaylistChange(val id: Long, val row: SyncPlaylist, val place: Int, val songs: List<Song>, val current: List<Item>, val items: List<Item>) {
         val changesItems = items.size != current.size || items.indices.any { !items[it].sameAs(current[it]) }
 
+        /** 歌没变的只写名字和先后。拖动会改到每一张歌单，全部连着歌词留到写完的话，要多占几十兆 */
+        fun withoutUnchangedItems() = if (changesItems) this else PlaylistChange(id, row, place, emptyList(), emptyList(), emptyList())
+
         /**
          * 每首歌的位置。只看先后，中间空着几个数没关系，所以从后往前尽量沿用原来的数：
          * 别的设备在最上面加了一首时，只有它自己要写
@@ -298,7 +306,8 @@ internal class LibrarySync(
             val items = keepLocalOnly(songs.map { (sync, song) ->
                 Item(song.key, song.platform == Platform.LOCAL, 0L, sync.addedAt, sync.syncMembershipTokens.toText(), SyncSong.serializer().pack(sync), song)
             }, current)
-            PlaylistChange(id, row, place, songs.map { it.second }, current, items).takeIf { it.changesItems || known[id] != Triple(row.name, place, row.modifiedAt) }
+            PlaylistChange(id, row, place, songs.map { it.second }, current, items)
+                .takeIf { it.changesItems || known[id] != Triple(row.name, place, row.modifiedAt) }?.withoutUnchangedItems()
         }
     }
 

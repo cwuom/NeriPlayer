@@ -17,8 +17,7 @@ internal fun lanServerTrack(song: SongItem): ListenTogetherTrack? {
     val id = if (isLanTemporaryServerSong(song)) {
         song.audioId ?: return null
     } else {
-        MessageDigest.getInstance("SHA-256").digest((ownIdOf(song) ?: return null).toByteArray())
-            .joinToString("") { "%02x".format(it) }
+        MessageDigest.getInstance("SHA-256").digest((ownIdOf(song) ?: return null).toByteArray()).toHexString()
     }
     return ListenTogetherTrack("subsonic:$id", ServerSongRef.CHANNEL, id, name = song.displayName(),
         artist = song.displayArtist(), album = song.album, durationMs = song.durationMs)

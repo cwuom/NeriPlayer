@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.platform.lyrics.api.codec
 
 import java.io.ByteArrayOutputStream
 import java.util.Base64
+import java.util.Locale
 import java.util.zip.DeflaterOutputStream
 import java.util.zip.ZipException
 import org.json.JSONObject
@@ -94,6 +95,22 @@ class KugouLyricCodecBoundaryTest {
             payload?.lyrics
         )
         assertEquals("[00:01.00]Love you\n[00:02.00]plain\n[01:05.00]Sixty five", payload?.translatedLyrics)
+    }
+
+    @Test
+    fun `translations keep plain digits when the phone writes Arabic ones`() {
+        val phone = Locale.getDefault()
+        Locale.setDefault(Locale.forLanguageTag("ar-EG"))
+        try {
+            assertEquals("this test needs a locale with its own digits", "\u0661", "%d".format(1))
+            val language = languageTag("""{"content":[{"type":1,"lyricContent":[["Hello"]]}]}""")
+
+            val payload = decodeKrc("[language:$language]\n[65120,900]<0,300,0>A")
+
+            assertEquals("[01:05.12]Hello", payload?.translatedLyrics)
+        } finally {
+            Locale.setDefault(phone)
+        }
     }
 
     @Test

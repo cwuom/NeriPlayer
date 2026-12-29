@@ -109,7 +109,7 @@ object AppConfigBackupCodec {
     }
 
     fun generateFileName(now: Long = System.currentTimeMillis()): String {
-        val formatter = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault())
+        val formatter = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT)
         return "${CONFIG_FILE_PREFIX}_${formatter.format(Date(now))}$CONFIG_FILE_EXTENSION"
     }
 

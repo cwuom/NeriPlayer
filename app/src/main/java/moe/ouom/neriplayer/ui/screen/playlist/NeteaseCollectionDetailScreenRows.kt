@@ -108,7 +108,8 @@ internal fun SongRow(
     onPlayNext: () -> Unit,
     onAddToQueueEnd: () -> Unit,
     snackbarHostState: SnackbarHostState,
-    offlineMode: Boolean
+    offlineMode: Boolean,
+    modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
@@ -116,7 +117,7 @@ internal fun SongRow(
     val scope = rememberStorageSafeScope()
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .combinedClickable(
                 onClick = hapticRowAction(context, if (selectionMode) onToggleSelect else onClick),
@@ -141,7 +142,7 @@ internal fun SongRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.titleMedium,
-                color = playlistModernListPrimaryContentColor()
+                color = playlistSongTitleColor(isCurrentSong)
             )
             Text(
                 text = neteaseSongSubtitle(song.displayArtist(), song.album),
@@ -221,7 +222,7 @@ private fun SongRowTrailing(
 ) {
     if (isCurrentSong) {
         PlayingIndicator(
-            color = MaterialTheme.colorScheme.primary,
+            color = playlistPlayingAccentColor(),
             animate = animatePlayingIndicator
         )
     } else {
