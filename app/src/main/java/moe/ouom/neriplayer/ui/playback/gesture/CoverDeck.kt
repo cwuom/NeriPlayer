@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.playback.gesture
 
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.animate
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -20,8 +19,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -315,19 +312,18 @@ internal fun Modifier.coverCard(deck: CoverDeck, index: Int): Modifier {
 
 /** 封面跟着手指左右走，松手时把方向交给 [CoverSteps]。位移和回弹都在这里，接手的只决定要不要换歌 */
 internal fun Modifier.coverDrag(deck: CoverDeck): Modifier =
-    if (deck.draggable) pointerInput(deck) { readDrag(deck) } else this
+    if (deck.draggable) pointerInput(deck) { detectSidewaysDrag(DeckDrag(deck, this)) } else this
 
-private suspend fun PointerInputScope.readDrag(deck: CoverDeck) {
-    val velocity = VelocityTracker()
-    detectHorizontalDragGestures(
-        onDragStart = {
-            velocity.resetTracking()
-            deck.grab()
-        },
-        onDragEnd = { deck.release(velocity.calculateVelocity().x, FlingSpeed.toPx(), size.width.toFloat()) },
-        onDragCancel = deck::cancel
-    ) { change, amount ->
-        velocity.addPointerInputChange(change)
-        deck.pull(amount, size.width.toFloat())
-    }
+private class DeckDrag(private val deck: CoverDeck, private val touched: PointerInputScope) : SidewaysDrag {
+    private val width: Float get() = touched.size.width.toFloat()
+
+    override fun start() = deck.grab()
+
+    override fun move(amount: Float) = deck.pull(amount, width)
+
+    // 拖起来以后又往下拉走了，不是想换歌
+    override fun end(release: SidewaysRelease) =
+        if (release.sideways) deck.release(release.speed, with(touched) { FlingSpeed.toPx() }, width) else deck.cancel()
+
+    override fun cancel() = deck.cancel()
 }

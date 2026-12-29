@@ -55,6 +55,9 @@ class CoverDeckTest {
     private val steps = mutableListOf<Boolean>()
     private val distances = mutableListOf<Int>()
 
+    /** 外面的下拉关闭收到了多少 */
+    private var pulledDown = 0f
+
     private fun show(motion: ModCoverMotion? = null, drag: Boolean = true) =
         show(motion, if (drag) mod.gestures(GestureArea.Cover to GestureKind.Drag) else null)
 
@@ -63,7 +66,7 @@ class CoverDeckTest {
             LocalModGestures provides gestures,
             LocalModVisuals provides ModVisuals(ModAppearance(coverMotion = motion), NoWatch)
         ) {
-            Box(Modifier.size(300.dp).testTag("frame").draggable(rememberDraggableState { }, Orientation.Vertical)) {
+            Box(Modifier.size(300.dp).testTag("frame").draggable(rememberDraggableState { pulledDown += it }, Orientation.Vertical)) {
                 val current = rememberCoverDeck(own)
                 SideEffect { deck = current }
                 if (current != null) {
@@ -199,6 +202,62 @@ class CoverDeckTest {
         touch { cancel() }
         assertAtRest(0)
         assertTrue(mod.told.isEmpty())
+    }
+
+    /** 往下拉关闭播放页时手指很少走得笔直 */
+    @Test
+    fun `a pull down at a slant belongs to the page and never changes the song`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        for (sideways in listOf(-90f, 90f)) {
+            pulledDown = 0f
+            touch { swipe(center, center + Offset(sideways, 130f), durationMillis = 100) }
+            assertAtRest(0)
+            assertTrue("nothing was asked for: $steps", steps.isEmpty())
+            assertTrue("the page got the pull: $pulledDown", pulledDown > 90f)
+        }
+    }
+
+    @Test
+    fun `a swipe that is not quite level still changes the song`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        touch { swipe(center, center + Offset(-140f, 60f), durationMillis = 120) }
+        songKey = "b"
+        assertEquals(listOf(true), steps)
+        assertEquals("the page does not get a part of it", 0f, pulledDown, 0f)
+        assertAtRest(1)
+    }
+
+    @Test
+    fun `a drag that turns into a pull down springs back`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        touch {
+            down(center)
+            repeat(2) { moveBy(Offset(-50f, 0f)) }
+            repeat(3) { moveBy(Offset(0f, 45f)) }
+            advanceEventTime(300L)
+            up()
+        }
+        assertAtRest(0)
+        assertTrue(steps.isEmpty())
+    }
+
+    @Test
+    fun `changing fingers in the middle of a drag is not a throw`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        touch {
+            down(0, center)
+            repeat(3) { moveBy(0, Offset(-15f, 0f)) }
+            down(1, center + Offset(-120f, 0f))
+            up(0)
+            repeat(3) { moveBy(1, Offset(-2f, 0f)) }
+            up(1)
+        }
+        assertAtRest(0)
+        assertTrue(steps.isEmpty())
     }
 
     @Test

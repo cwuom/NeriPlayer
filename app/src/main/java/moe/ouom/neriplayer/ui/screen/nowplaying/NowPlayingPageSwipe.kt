@@ -6,10 +6,12 @@ import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
+import moe.ouom.neriplayer.ui.playback.gesture.SidewaysDrag
+import moe.ouom.neriplayer.ui.playback.gesture.SidewaysRelease
+import moe.ouom.neriplayer.ui.playback.gesture.detectSidewaysDrag
 
 // 拖进度条时手指常滑出 48dp 触摸区, 过小的阈值会把调进度误判成切页或返回 (#717)
 internal val NowPlayingPageSwipeThreshold = 96.dp
@@ -41,7 +43,7 @@ internal fun isNowPlayingPageSwipe(
 }
 
 /**
- * 横向切页手势: 只在抬手时按累计位移判断, 中途回拖或被系统取消都不触发
+ * 横向切页手势: 只在抬手时按累计位移判断, 中途回拖或被系统取消都不触发, 斜着往下拉也不算
  */
 @Composable
 internal fun Modifier.nowPlayingPageSwipe(
@@ -67,15 +69,21 @@ private fun Modifier.pageSwipeInput(
     onSwipe: () -> Unit
 ): Modifier = pointerInput(key, direction) {
     val thresholdPx = NowPlayingPageSwipeThreshold.toPx()
-    var totalDragPx = 0f
-    detectHorizontalDragGestures(
-        onDragStart = { totalDragPx = 0f },
-        onDragCancel = { totalDragPx = 0f },
-        onDragEnd = {
-            val shouldSwipe = isNowPlayingPageSwipe(totalDragPx, thresholdPx, direction)
+    detectSidewaysDrag(object : SidewaysDrag {
+        private var totalDragPx = 0f
+
+        override fun start() {
             totalDragPx = 0f
-            if (shouldSwipe) onSwipe()
-        },
-        onHorizontalDrag = { _, dragAmount -> totalDragPx += dragAmount }
-    )
+        }
+
+        override fun move(amount: Float) {
+            totalDragPx += amount
+        }
+
+        override fun end(release: SidewaysRelease) {
+            if (release.sideways && isNowPlayingPageSwipe(totalDragPx, thresholdPx, direction)) onSwipe()
+        }
+
+        override fun cancel() = Unit
+    })
 }
