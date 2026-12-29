@@ -202,6 +202,24 @@ class LyricLrcExportWriteTest {
         assertEquals("no copies are left behind", emptyList<String>(), cached())
     }
 
+    /** 写是写进去了，可系统没有把它公开出来，过几天还会删掉 */
+    @Test
+    fun `old lyrics stay in the app when the file in the Downloads folder never becomes visible`() {
+        val working = provider.open
+        file.writeText("old lyrics")
+        provider.open = { breakOff() }
+        downloads.publishes = false
+
+        assertFalse(export("[00:01.00]new"))
+        assertEquals(emptyMap<String, String>(), downloads.saved())
+
+        downloads.publishes = true
+        provider.open = working
+        assertTrue(export("[00:01.00]new"))
+
+        assertEquals(mapOf("song.lrc" to "old lyrics"), downloads.saved())
+    }
+
     @Test
     fun `old lyrics of an export the system killed halfway come back with the next export`() {
         val entry = File(copyDirectories().last(), "0a1b2c").apply { mkdirs() }
@@ -336,6 +354,7 @@ class LyricLrcExportWriteTest {
 internal class DownloadsProvider : ContentProvider() {
     lateinit var directory: File
     var full = false
+    var publishes = true
     private val names = mutableMapOf<Long, String>()
     private val pending = mutableSetOf<Long>()
 
@@ -359,6 +378,7 @@ internal class DownloadsProvider : ContentProvider() {
     }
 
     override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int {
+        if (!publishes) return 0
         if (values?.getAsInteger(MediaStore.MediaColumns.IS_PENDING) == 0) pending -= ContentUris.parseId(uri)
         return 1
     }

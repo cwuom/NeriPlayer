@@ -109,7 +109,9 @@ private fun insertIntoDownloads(context: Context, copy: File): String {
     try {
         val output = resolver.openOutputStream(uri) ?: throw IOException("No output stream")
         output.use { target -> copy.inputStream().use { it.copyTo(target) } }
-        resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        // 没有公开的文件别的应用看不到，过几天系统还会删掉，那样不算存好
+        val published = resolver.update(uri, ContentValues().apply { put(MediaStore.MediaColumns.IS_PENDING, 0) }, null, null)
+        if (published != 1) throw IOException("The file in Downloads could not be published")
     } catch (error: Exception) {
         runCatching { resolver.delete(uri, null, null) }
         throw error
