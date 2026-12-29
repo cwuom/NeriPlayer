@@ -25,18 +25,29 @@ internal class LocalPlaylistAddUndo(
     private val membership: LocalPlaylistMembership
 ) {
     /** 返回歌单里有没有少掉歌；全都另有别处也加过时一首都不会少 */
-    suspend fun undoAddedSongs(playlistId: Long, added: List<SongItem>): Boolean = undo(playlistId, added, created = null)
+    suspend fun undoAddedSongs(playlistId: Long, added: List<SongItem>): Boolean = undo(playlistId, marksOf(added), created = null)
+
+    /** 从操作记录撤销；旧记录没存标识，由 [unmarked] 挑出能确认是那一次加的歌 */
+    suspend fun undoRecordedSongs(playlistId: Long, marks: Set<SyncCausalToken>, unmarked: (SongItem) -> Boolean): Boolean =
+        undo(playlistId, marks, created = null, unmarked)
 
     /** 新建的歌单里只有那一次加的歌时连歌单一起删掉，之后又动过的只拿掉那一次加的歌 */
-    suspend fun undoCreatedPlaylist(created: LocalPlaylist): Boolean = undo(created.id, created.songs.toList(), created)
+    suspend fun undoCreatedPlaylist(created: LocalPlaylist): Boolean = undo(created.id, marksOf(created.songs), created)
 
-    private suspend fun undo(playlistId: Long, added: List<SongItem>, created: LocalPlaylist?): Boolean =
+    private fun marksOf(added: List<SongItem>): Set<SyncCausalToken> =
+        added.flatMapTo(HashSet()) { it.syncMembershipTokens.orEmpty() }
+
+    private suspend fun undo(
+        playlistId: Long,
+        marks: Set<SyncCausalToken>,
+        created: LocalPlaylist?,
+        unmarked: (SongItem) -> Boolean = { false }
+    ): Boolean =
         withContext(Dispatchers.IO) {
-            val marks = added.flatMapTo(HashSet()) { it.syncMembershipTokens.orEmpty() }
             bootstrap.commitPlaylistMutation {
                 val playlists = state.playlists.value
                 val playlist = playlists.firstOrNull { it.id == playlistId } ?: return@commitPlaylistMutation false
-                val split = splitAddedSongs(playlist.songs, marks)
+                val split = splitAddedSongs(playlist.songs, marks, unmarked)
                 val now = System.currentTimeMillis().coerceAtLeast(1L)
                 if (created != null && split.kept.isEmpty() && isStillAsCreated(playlist, created)) {
                     publication.publishLocked(
@@ -69,11 +80,19 @@ internal class LocalPlaylistAddUndo(
 internal class AddedSongSplit(val kept: List<SongItem>, val taken: List<SongItem>)
 
 /** 同一首歌还有别的标识时，说明别处也加过它，歌留下，只去掉 [marks] 里的标识 */
-internal fun splitAddedSongs(songs: List<SongItem>, marks: Set<SyncCausalToken>): AddedSongSplit {
+internal fun splitAddedSongs(
+    songs: List<SongItem>,
+    marks: Set<SyncCausalToken>,
+    unmarked: (SongItem) -> Boolean = { false }
+): AddedSongSplit {
     val taken = ArrayList<SongItem>()
     val kept = songs.mapNotNull { song ->
         val (mine, others) = song.syncMembershipTokens.orEmpty().partition { it in marks }
-        if (mine.isEmpty()) return@mapNotNull song
+        if (mine.isEmpty() && !unmarked(song)) return@mapNotNull song
+        if (mine.isEmpty()) {
+            taken += song
+            return@mapNotNull null
+        }
         taken += song.copy(syncMembershipTokens = mine)
         song.copy(syncMembershipTokens = others).takeIf { others.isNotEmpty() }
     }

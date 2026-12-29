@@ -131,7 +131,7 @@ class LocalPlaylistRepository private constructor(
     private val metadata = LocalPlaylistMetadata(context, state, bootstrap, publication, membership, syncStorage)
     private val ordering = LocalPlaylistOrdering(context, state, bootstrap, publication, membership, metadata)
     private val addUndo = LocalPlaylistAddUndo(context, state, bootstrap, publication, membership)
-    private val historyReverter = LocalPlaylistHistoryReverter(context, history, state, ordering)
+    private val historyReverter = LocalPlaylistHistoryReverter(context, history, state, ordering, addUndo)
 
     val playlists: StateFlow<List<LocalPlaylist>> get() = state.playlists
     val playlistCount: StateFlow<Int> get() = state.playlistCount

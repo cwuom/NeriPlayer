@@ -207,7 +207,8 @@ private fun SongItem.historyRef(index: Int, key: String = stableKey()) = LocalPl
     key = key,
     name = customName ?: name,
     artist = customArtist ?: artist,
-    index = index
+    index = index,
+    tokens = syncMembershipTokens?.takeIf { it.isNotEmpty() }
 )
 
 /**
