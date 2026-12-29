@@ -22,6 +22,8 @@ internal class SidewaysRelease(val speed: Float, val sideways: Boolean)
 
 /** 左右拖动的几个时刻，位移的单位都是像素，往右为正 */
 internal interface SidewaysDrag {
+    /** 手指刚按下来时是 true，还不知道要做什么；抬起来，或者确定不归这里管了是 false */
+    fun touch(down: Boolean) = Unit
     fun start()
     fun move(amount: Float)
     fun end(release: SidewaysRelease)
@@ -38,7 +40,16 @@ internal interface SidewaysDrag {
  */
 internal suspend fun PointerInputScope.detectSidewaysDrag(drag: SidewaysDrag) = awaitEachGesture {
     val track = SidewaysTrack(awaitFirstDown(requireUnconsumed = false).id)
-    val over = awaitSidewaysSlop(track) ?: return@awaitEachGesture
+    drag.touch(true)
+    try {
+        followTouch(track, drag)
+    } finally {
+        drag.touch(false)
+    }
+}
+
+private suspend fun AwaitPointerEventScope.followTouch(track: SidewaysTrack, drag: SidewaysDrag) {
+    val over = awaitSidewaysSlop(track) ?: return
     var release: SidewaysRelease? = null
     drag.start()
     try {

@@ -155,6 +155,10 @@ internal class CoverDeck(private val scope: CoroutineScope) {
     /** 手指正按着 */
     var held by mutableStateOf(false)
         private set
+    private var touched by mutableStateOf(false)
+
+    /** 正在动，或者手指已经放上来了，两边的封面随时会露出来 */
+    val awake: Boolean get() = touched || moving
 
     /** 能不能用手拖，只改了过渡时不能 */
     var draggable by mutableStateOf(false)
@@ -231,6 +235,10 @@ internal class CoverDeck(private val scope: CoroutineScope) {
     /** 不是拖动引起的换歌，从现在的位置过去 */
     fun follow() {
         if (!held && scroll != target.toFloat() && (flight?.isActive != true || goal != target)) fly(speed)
+    }
+
+    fun touch(down: Boolean) {
+        touched = down
     }
 
     fun grab() {
@@ -364,6 +372,8 @@ internal fun Modifier.coverDrag(deck: CoverDeck): Modifier =
 
 private class DeckDrag(private val deck: CoverDeck, private val touched: PointerInputScope) : SidewaysDrag {
     private val width: Float get() = touched.size.width.toFloat()
+
+    override fun touch(down: Boolean) = deck.touch(down)
 
     override fun start() = deck.grab()
 

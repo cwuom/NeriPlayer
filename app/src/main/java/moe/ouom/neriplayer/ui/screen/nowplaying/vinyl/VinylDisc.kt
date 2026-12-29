@@ -52,6 +52,9 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingCoverSurface
 /** 中间那张封面占唱片直径的多少 */
 internal const val VINYL_LABEL_FRACTION = 0.64f
 
+/** 封面占整个封面区域的多少，不是「经典唱片」样式时占满 */
+internal fun VinylPlayer?.coverFraction(): Float = if (this == null) 1f else VINYL_LABEL_FRACTION
+
 /** 声槽从这里到这里，以半径为 1 */
 private const val GROOVES_START = 0.70f
 private const val GROOVES_END = 0.968f

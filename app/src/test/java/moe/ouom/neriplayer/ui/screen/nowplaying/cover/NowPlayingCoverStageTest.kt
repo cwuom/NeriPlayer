@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
+import android.app.ActivityManager
+import android.app.Application
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color as Argb
@@ -38,8 +40,10 @@ import coil.Coil
 import coil.ImageLoader
 import coil.decode.DataSource
 import coil.request.SuccessResult
+import coil.size.Dimension
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
@@ -78,6 +82,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -99,13 +104,20 @@ class NowPlayingCoverStageTest {
     private var song by mutableStateOf(songs[1])
     private val asked = mutableListOf<String>()
 
+    /** 每次要的是哪张封面、边长多少 */
+    private val sizes = mutableListOf<Pair<String, Int>>()
+
+    /** 假的封面原图有多大 */
+    private var pictureSide = 64
+
     @Before
     fun answerWithPlainColors() = Coil.setImageLoader(
         ImageLoader.Builder(ApplicationProvider.getApplicationContext()).components {
             add { chain ->
                 val name = chain.request.data.toString().substringAfterLast('/')
                 asked += name
-                val bitmap = Bitmap.createBitmap(64, 64, Bitmap.Config.ARGB_8888).apply { eraseColor(COVERS.getValue(name)) }
+                sizes += name to ((chain.size.width as? Dimension.Pixels)?.px ?: -1)
+                val bitmap = Bitmap.createBitmap(pictureSide, pictureSide, Bitmap.Config.ARGB_8888).apply { eraseColor(COVERS.getValue(name)) }
                 SuccessResult(BitmapDrawable(chain.request.context.resources, bitmap), chain.request, DataSource.MEMORY)
             }
         }.build()
@@ -145,10 +157,11 @@ class NowPlayingCoverStageTest {
 
     /**
      * [byMod] 为 false 时没有模组，由应用自己换歌；[flights] 为 true 时也接上飞去小播放条和歌词页的两段转场；
-     * [panel] 是放封面的那一栏有多宽，封面自己宽 120
+     * [panel] 是放封面的那一栏有多宽，封面自己宽 [cover]
      */
     private fun show(
-        motion: ModCoverMotion? = null, vinyl: Boolean = false, flights: Boolean = false, byMod: Boolean = !vinyl, panel: Dp = 300.dp
+        motion: ModCoverMotion? = null, vinyl: Boolean = false, flights: Boolean = false, byMod: Boolean = !vinyl, panel: Dp = 300.dp,
+        cover: Dp = 120.dp
     ) {
         val queue = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
             override val currentQueueFlow: StateFlow<List<SongItem>> = queueSongs
@@ -181,7 +194,7 @@ class NowPlayingCoverStageTest {
                                 NowPlayingCoverPanel(
                                     owner, buildNowPlayingCoverSource(song.coverUrl, key, listOf(key), 0L, 0L, song), song, null, false,
                                     this@SharedTransitionLayout, this@AnimatedVisibility, false, false, null, {},
-                                    Modifier.size(panel, 160.dp), preferredSize = 120.dp,
+                                    Modifier.size(panel, 160.dp), preferredSize = cover,
                                     coverFlight = lyricsFlight.takeIf { flights }
                                 )
                                 if (flights) NowPlayingLyricsCoverFlightLayer(lyricsFlight) { Box(it) }
@@ -541,13 +554,14 @@ class NowPlayingCoverStageTest {
     fun theSameCoverOnBothSidesIsDecodedOnce() {
         queueSongs.value = listOf(songs[0], songs[1], songs[0])
         show(byMod = false)
-        assertEquals(listOf("green", "red"), asked.sorted())
+        assertEquals(1, asked.count { it == "red" })
     }
 
     /** 按下一首、自动放到下一首时封面不滑动，还是原地渐变，只是旁边备好的那张不用再解码一遍 */
     @Test
     fun aSongThatChangesByItselfFadesToTheCoverThatWasReady() {
         show(byMod = false)
+        val greens = asked.count { it == "green" }
         composeRule.mainClock.autoAdvance = false
         position.value = 2
         song = songs[2]
@@ -563,7 +577,65 @@ class NowPlayingCoverStageTest {
             Thread.sleep(10L)
         }
         assertEquals("the cover that was ready is the one that is shown", 1, asked.count { it == "blue" })
-        assertEquals("and the one that was left stays ready beside it", 1, asked.count { it == "green" })
+        assertEquals("and the one that was left stays ready beside it", greens, asked.count { it == "green" })
+    }
+
+    @Test
+    @Config(qualifiers = "+xxxhdpi")
+    fun aCoverIsLoadedAsBigAsItIsShown() {
+        show(byMod = false)
+        assertEquals(setOf(480), sizes.map { it.second }.toSet())
+    }
+
+    /** 唱片中间的标签比整张唱片小得多，照整张的大小解码，三张封面白占一倍多的内存 */
+    @Test
+    @Config(qualifiers = "+xxxhdpi")
+    fun aRecordLoadsItsCoverAsBigAsItsLabel() {
+        show(vinyl = true)
+        assertEquals("three covers", setOf("red", "green", "blue"), sizes.map { it.first }.toSet())
+        assertEquals(setOf((480 * VINYL_LABEL_FRACTION).roundToInt()), sizes.map { it.second }.toSet())
+    }
+
+    private fun settle() = repeat(10) {
+        runFor(100)
+        Thread.sleep(10L)
+        composeRule.waitForIdle()
+    }
+
+    /** 停着时看不到旁边两张，内存小的手机不为它们多占几兆；手指一放上来就换成清楚的 */
+    @Test
+    @Config(qualifiers = "+xxxhdpi")
+    fun aSmallPhoneOnlyLoadsTheBigCoversWhenAFingerIsDown() {
+        shadowOf(ApplicationProvider.getApplicationContext<Application>().getSystemService(ActivityManager::class.java)).setIsLowRamDevice(true)
+        pictureSide = 640
+        show(byMod = false, cover = 160.dp)
+        composeRule.mainClock.autoAdvance = false
+        assertEquals("a small copy of each side", setOf("red" to 512, "green" to 640, "blue" to 512), sizes.toSet())
+
+        sizes.clear()
+        val page = composeRule.onNodeWithTag("page")
+        page.performTouchInput { down(center) }
+        settle()
+        assertEquals("sharp before anything moves", setOf("red" to 640, "blue" to 640), sizes.toSet())
+        page.performTouchInput { cancel() }
+        settle()
+        page.performTouchInput { down(center) }
+        settle()
+        assertEquals("they were let go while nobody touched the cover", 2, sizes.count { it == "blue" to 640 })
+        page.performTouchInput { cancel() }
+        settle()
+
+        sizes.clear()
+        flickLeft()
+        repeat(60) { frame ->
+            if (frame == 6) song = songs[2]
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            assertPlain(frame, row())
+        }
+        settle()
+        assertEquals(COVERS["blue"], row().let { it[it.size / 2] })
+        assertTrue("the cover in the middle is the sharp one: $sizes", "blue" to 640 in sizes)
     }
 
     /** 唱片边滑边滚，滑到一半就关掉播放页或者打开歌词，封面要从看到的那个角度飞走 */

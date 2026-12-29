@@ -196,8 +196,9 @@ private fun BoxScope.SideCovers(
     val beside = (minOf(base, deck.target) - 1..maxOf(base, deck.target) + 1).filter { abs(it - base) <= COVERS_AHEAD }
     val shown = (shelf.leaving.keys + beside).filter { it != base }.associateWith { shelf.leaving[it] ?: around[it - base] }
     SideEffect { shelf.keepOnly(shown.values.mapNotNullTo(HashSet()) { it?.key }) }
+    val sideLoading = sideCoverLoading(loading, deck)
     for ((index, song) in shown) key(index) {
-        if (song != null) PrepareCover(shelf, song, loading, deck)
+        if (song != null) PrepareCover(shelf, song, sideLoading, deck)
         // 那一边没有歌时什么也不画。有歌但还不知道是哪一首时先放一张占位的
         if (song != null || deck.hasSong(index - base)) {
             val cover = song?.let { shelf[it.key] }

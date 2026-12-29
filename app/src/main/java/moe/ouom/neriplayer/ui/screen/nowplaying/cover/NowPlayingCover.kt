@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.coverFraction
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.NowPlayingCoverMount
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
@@ -574,9 +575,10 @@ private fun NowPlayingCoverSizedPanel(
                 viewport.wideLandscape, viewport.landscape, viewport.windowWidth, maxWidth, maxHeight
             )
         }
-        val requestSizePx = with(density) { coverSize.roundToPx().coerceAtLeast(256) }
-        val sharedCoverFlight = LocalSharedCoverFlight.current
         val vinyl = LocalVinylPlayer.current
+        // 「经典唱片」里封面只是中间的标签，照标签的大小取就够清楚了
+        val requestSizePx = with(density) { (coverSize * vinyl.coverFraction()).roundToPx().coerceAtLeast(256) }
+        val sharedCoverFlight = LocalSharedCoverFlight.current
         val playbackRequested by LocalNowPlayingPlaybackSource.current.collectPlaybackRequested()
         val restScale by animateFloatAsState(
             targetValue = nowPlayingCoverRestScale(
