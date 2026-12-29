@@ -351,6 +351,28 @@ class SelectionTrayHostTest {
     }
 
     @Test
+    fun `a slow action from the round before does not end the new one`() {
+        accept = false
+        var added: () -> Unit = {}
+        tools = SelectionTools(onAddToPlaylist = { added = it.onAdded })
+        showPage()
+        val slowActions = listOf<Pair<() -> Unit, () -> Unit>>(
+            { composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.playlist_add_to)).performClick() } to { added() },
+            { composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.favorite_add)).performClick() } to { favoriteWritten(true) },
+            { composeRule.onNodeWithText(resources.getString(R.string.selection_queue_end)).performClick() } to { agree() }
+        )
+        for ((start, finish) in slowActions) {
+            composeRule.runOnIdle { selecting = true; selected = listOf(songs[1], songs[2]) }
+            start()
+            composeRule.runOnIdle { selecting = false; selected = emptyList() }
+            composeRule.runOnIdle { selecting = true; selected = listOf(songs[2]) }
+            composeRule.runOnIdle { finish() }
+            composeRule.runOnIdle { assertEquals(true to listOf(songs[2]), selecting to selected); selecting = false; selected = emptyList() }
+            composeRule.waitForIdle()
+        }
+    }
+
+    @Test
     fun `favorites are added at once unless a local file needs a word about sync`() {
         showPage()
         val heart = composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.favorite_add))

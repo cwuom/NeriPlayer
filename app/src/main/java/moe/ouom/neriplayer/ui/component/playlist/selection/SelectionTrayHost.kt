@@ -87,15 +87,19 @@ internal fun SelectionTrayHost(
     val handover = remember { SelectionHandover() }
     handover.chosen = { chosen }
     handover.leave = onDone
+    if (chosen.isEmpty()) handover.startOver()
 
-    fun save(songs: List<SongItem>) = handover.save(songs) {
-        favorite(context, songs) { saved -> scope.launch { handover.saved(songs, saved) } }
+    fun save(songs: List<SongItem>) = handover.save(songs) { onSaved ->
+        favorite(context, songs) { saved -> scope.launch { onSaved(saved) } }
     }
     // 本地文件没法同步时先说一声
     fun favoriteOrAsk(songs: List<SongItem>) {
         if (shouldConfirmFavoriteSync(songs, context)) sheets.confirmingFavorite = songs else save(songs)
     }
-    fun finishLater(songs: List<SongItem>): () -> Unit = { scope.launch { handover.finish(songs) } }
+    fun finishLater(songs: List<SongItem>): () -> Unit {
+        val finish = handover.finisher(songs)
+        return { scope.launch { finish() } }
+    }
     CompositionLocalProvider(LocalSelectionTrayLift provides lift) {
         // 点到页面的空白处时不能落到下面那一页上，这一点与 Surface 相同
         Box(modifier.onPlaced { lift.page = it }.pointerInput(Unit) {}) {
@@ -136,6 +140,12 @@ private class SelectionHandover {
     var leave: () -> Unit = {}
     private var handled = emptyList<SongItem>()
     private var saving: List<SongItem>? = null
+    private var round = 0
+
+    /** 选中的歌清空了，之后再选就是新的一轮 */
+    fun startOver() {
+        round++
+    }
 
     /** 点下去的那一刻再看一眼选中的歌：托盘收回的途中还能点到，那时已经没有了，或者还是刚处理过的那批 */
     fun offer(take: (List<SongItem>) -> Unit) {
@@ -152,16 +162,21 @@ private class SelectionHandover {
         leave()
     }
 
-    /** 连点两下爱心时，上一次写完之前不再写同一批 */
-    fun save(songs: List<SongItem>, write: () -> Unit) {
-        if (saving === songs) return
-        saving = songs
-        write()
+    /** 给要等结果的操作用。等到的时候已经是新的一轮了，就算选的是同几首歌也不能替用户退出 */
+    fun finisher(songs: List<SongItem>): () -> Unit {
+        val asked = round
+        return { if (round == asked) finish(songs) }
     }
 
-    fun saved(songs: List<SongItem>, done: Boolean) {
-        saving = null
-        if (done) finish(songs)
+    /** 连点两下爱心时，上一次写完之前不再写同一批 */
+    fun save(songs: List<SongItem>, write: (onSaved: (Boolean) -> Unit) -> Unit) {
+        if (saving === songs) return
+        saving = songs
+        val finish = finisher(songs)
+        write { done ->
+            if (saving === songs) saving = null
+            if (done) finish()
+        }
     }
 }
 
