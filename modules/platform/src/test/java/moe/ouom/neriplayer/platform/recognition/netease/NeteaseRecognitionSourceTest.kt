@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.platform.recognition.netease
 import java.io.IOException
 import java.util.Collections
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -17,6 +18,7 @@ import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class NeteaseRecognitionSourceTest {
     private val asked = Collections.synchronizedList(mutableListOf<Int>())
 
