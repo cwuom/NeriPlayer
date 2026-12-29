@@ -301,6 +301,7 @@ private struct LanVolumeRow: View {
 struct LanNudgeRow: View {
     let nudgeMs: Int
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
@@ -310,12 +311,18 @@ struct LanNudgeRow: View {
                 Text("\(nudgeMs) ms").monospacedDigit().foregroundStyle(.secondary).contentTransition(.numericText(value: Double(nudgeMs))).animation(Motion.snappy, value: nudgeMs)
                 Button("归零") { app.lan.nudge(by: -nudgeMs) }.disabled(nudgeMs == 0).oneLine()
             }
-            HStack(spacing: 6) {
-                ForEach([-100, -50, -10, 10, 50, 100], id: \.self) { step in
-                    Button { app.lan.nudge(by: step) } label: {
-                        Text(verbatim: step.formatted(.number.sign(strategy: .always()))).font(.footnote.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+            // 字很大时六个一行看不清，分成慢和快两行
+            let row = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 6)) : AnyLayout(HStackLayout(spacing: 6))
+            row {
+                ForEach([[-100, -50, -10], [10, 50, 100]], id: \.self) { steps in
+                    HStack(spacing: 6) {
+                        ForEach(steps, id: \.self) { step in
+                            Button { app.lan.nudge(by: step) } label: {
+                                Text(verbatim: step.formatted(.number.sign(strategy: .always()))).font(.footnote.monospacedDigit()).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth: .infinity)
+                            }
+                            .buttonStyle(.bordered)
+                        }
                     }
-                    .buttonStyle(.bordered)
                 }
             }
             Text("比别人慢就点正数，比别人快就点负数。改完大家会重新对齐一次").font(.footnote).foregroundStyle(.secondary)

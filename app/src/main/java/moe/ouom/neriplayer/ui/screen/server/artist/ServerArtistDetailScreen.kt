@@ -57,6 +57,7 @@ import moe.ouom.neriplayer.ui.feedback.NeriOverlaySnackbarHost
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.screen.artist.CreatorDetailAdaptiveLayout
@@ -96,6 +97,7 @@ fun ServerArtistDetailScreen(
     var showSearch by rememberSaveable(location) { mutableStateOf(false) }
     val inputState = rememberServerArtistSearchInputState(location)
     val query = inputState.value.text
+    MiniPlayerRevealOnPageChange { query }
     val snackbar = remember { SnackbarHostState() }
     val actions = rememberServerLibraryActions(snackbar)
     val similarSongs = rememberServerSimilarSongs(snackbar)

@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 /** 列表自带 8dp 边距，再补 8dp，标签和搜索框才与页面标题、顶部标签左边对齐 */
@@ -30,6 +31,7 @@ internal fun LibrarySecondaryTabs(
     onSelected: (Int) -> Unit,
     modifier: Modifier = Modifier
 ) {
+    MiniPlayerRevealOnPageChange { selectedIndex }
     if (NeriDesign.isClean) {
         CleanSegmentedTabs(
             labels = labels,

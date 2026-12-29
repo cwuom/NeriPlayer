@@ -105,15 +105,17 @@ nonisolated struct FragmentedAudio {
             let size = head.number(at: list + row * 12, bytes: 4), length = head.number(at: list + row * 12 + 4, bytes: 4)
             // 最高位是 1 说明指向的是另一份目录
             guard size > 8, size < 1 << 31 else { return nil }
-            let units = length * timescale, unit = scale * frameDuration
+            // 坏掉的文件里什么数都可能有，乘出来放不下就当认不出
+            let (units, isTooLong) = length.multipliedReportingOverflow(by: timescale), (unit, isTooFine) = scale.multipliedReportingOverflow(by: frameDuration)
+            guard !isTooLong, !isTooFine, units > 0, unit > 0 else { return nil }
             // 只有最后一段可以不是整数帧
-            guard units > 0, units % unit == 0 || row == count - 1 else { return nil }
-            let frames = (units + unit - 1) / unit
+            guard units % unit == 0 || row == count - 1, units / unit < 1 << 31 else { return nil }
+            let frames = units / unit + (units % unit == 0 ? 0 : 1)
             result.append(Fragment(offset: offset, size: size, firstFrame: frame, frames: frames))
             offset += Int64(size)
             frame += frames
         }
-        return offset <= fileLength ? result : nil
+        return offset <= fileLength && frame < 1 << 31 ? result : nil
     }
 
     // MARK: 写目录
@@ -281,8 +283,12 @@ nonisolated struct Mp4Fragment {
 nonisolated private extension Data {
     /// 大端的整数。调用的地方保证没有越界
     func number(at offset: Int, bytes: Int) -> Int {
-        self[startIndex + offset..<startIndex + offset + bytes].reduce(0) { $0 << 8 | Int($1) }
+        let value = self[startIndex + offset..<startIndex + offset + bytes].reduce(0) { $0 << 8 | Int($1) }
+        // 八个字节的数大得不像话，或者当成负数了，都收到一个加减不会溢出的大数，后面自然对不上
+        return 0...Self.farAway ~= value ? value : Self.farAway
     }
+
+    private static var farAway: Int { 1 << 56 }
 
     func name(at offset: Int) -> String { String(decoding: self[startIndex + offset..<startIndex + offset + 4], as: UTF8.self) }
 

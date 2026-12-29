@@ -21,6 +21,7 @@ struct EditLyricsPage: View {
     @State private var part = Part.lyric
     @State private var texts: [Part: String] = [:]
     @State private var original: [Part: String]?
+    @State private var opened: LyricTexts?
     @State private var asksReset = false
     @State private var asksToLeave = false
     @State private var failure: ErrorKind?
@@ -54,6 +55,8 @@ struct EditLyricsPage: View {
                     }
             }
         }
+        // 存的是点下去那一刻的内容，这时再打的字会丢
+        .disabled(isSaving)
         .navigationTitle("编辑歌词")
         .navigationBarBackButtonHidden(isDirty)
         .navigationBarTitleDisplayMode(.inline)
@@ -76,7 +79,7 @@ struct EditLyricsPage: View {
                         Button("只在应用里改") { save(to: nil) }
                     }
             }
-            ToolbarItem(placement: .secondaryAction) { Button("恢复平台的歌词", systemImage: "arrow.uturn.backward", role: .destructive) { asksReset = true } }
+            ToolbarItem(placement: .secondaryAction) { Button("恢复平台的歌词", systemImage: "arrow.uturn.backward", role: .destructive) { asksReset = true }.disabled(isSaving) }
             ToolbarItemGroup(placement: .keyboard) { Spacer(); Button("收起键盘", systemImage: "keyboard.chevron.compact.down") { isTyping = false } }
         }
         .alert("恢复平台的歌词？", isPresented: $asksReset) {
@@ -87,9 +90,9 @@ struct EditLyricsPage: View {
         .task(id: attempt) {
             guard original == nil else { return }
             failure = nil
-            let embedded = await app.local.lyrics(for: song)
             do {
-                let found = try await app.core.lyrics.texts(song: song, embedded: embedded)
+                let found = try await app.local.withLyrics(of: song) { $0.lyric.isEmpty } load: { try await app.core.lyrics.texts(song: song, embedded: $0) }
+                opened = found
                 texts = [.lyric: found.lyric, .translation: found.translation, .romanization: found.romanization]
             } catch {
                 if !Task.isCancelled { failure = error.kind }
@@ -105,11 +108,11 @@ struct EditLyricsPage: View {
     private var writer: SongFileWriter { SongFileWriter(app) }
 
     private func save(to place: SongFileWriter.Lyrics?) {
-        let edited = LyricTexts(lyric: texts[.lyric] ?? "", translation: texts[.translation] ?? "", romanization: texts[.romanization] ?? "")
+        let edited = LyricTexts(lyric: texts[.lyric] ?? "", translation: texts[.translation] ?? "", romanization: texts[.romanization] ?? "", source: opened?.source)
         finish("已保存") {
-            try await app.core.lyrics.save(song: song, texts: edited)
+            let saved = try await app.core.lyrics.save(song: song, texts: edited, opened: opened)
             guard let place else { return nil }
-            let isWritten = (try? await writer.write(edited, as: place, of: song)) ?? false
+            let isWritten = (try? await writer.write(saved, opened: opened, as: place, of: song)) ?? false
             return isWritten ? "已保存，也写进了文件" : "已保存。这个文件写不进去，只在应用里改了"
         }
     }

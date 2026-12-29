@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.kmp.library.SongInsight
 import moe.ouom.neriplayer.kmp.library.SongMoodLine
 import moe.ouom.neriplayer.kmp.library.TagTime
 import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.guarded
@@ -48,7 +49,7 @@ class SongInsights internal constructor(
     private val context: LibraryContext,
     private val listening: ListeningStore,
     private val facts: NeteaseSongFacts,
-    private val lyrics: suspend (Song, String?) -> List<TimedLyric>
+    private val lyrics: suspend (Song, LyricTexts?) -> List<TimedLyric>
 ) {
     private val database get() = context.database
 
@@ -123,7 +124,7 @@ class SongInsights internal constructor(
 
     /** 整首都送进 [analysis] 之后调用。解出来的时长和正在播放的对不上时不保存，那是另一版录音 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun finish(song: Song, durationMs: Long, analysis: AudioAnalysis, embeddedLyrics: String?): SongInsight? = guarded {
+    suspend fun finish(song: Song, durationMs: Long, analysis: AudioAnalysis, embeddedLyrics: LyricTexts?): SongInsight? = guarded {
         withContext(Dispatchers.Default) {
             val features = analysis.finish()
             val audioMs = (features.durationSeconds * 1000).toLong()

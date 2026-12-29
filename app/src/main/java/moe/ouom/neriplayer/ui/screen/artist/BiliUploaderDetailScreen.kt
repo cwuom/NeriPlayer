@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.artist
  */
 
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
@@ -204,6 +205,7 @@ fun BiliUploaderDetailScreen(
         1 -> collectionsListState
         else -> seriesListState
     }
+    MiniPlayerRevealOnPageChange { selectedTab }
 
     LaunchedEffect(uploader.mid) {
         viewModel.start(uploader)

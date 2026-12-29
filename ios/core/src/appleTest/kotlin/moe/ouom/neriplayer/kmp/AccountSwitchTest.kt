@@ -5,17 +5,26 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.kmp.app.AccountsState
+import moe.ouom.neriplayer.kmp.app.MusicCore
+import moe.ouom.neriplayer.kmp.comments.NeteaseGuard
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
 import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.Shelf
 import moe.ouom.neriplayer.kmp.model.ShelfId
+import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.HttpRequest
 import moe.ouom.neriplayer.kmp.net.NeriException
 
@@ -30,6 +39,9 @@ internal class AccountSwitchTest : ModTestCase() {
     override fun reply(request: HttpRequest): String = when {
         "/nuser/account/get" in request.url -> if (request.login == "2") runBlocking { late.await() } else profile(request.login)
         "/recommend/songs" in request.url -> runBlocking { late.await() }
+        "/x/web-interface/nav" in request.url -> """{"code":0,"data":{"isLogin":true,"mid":42,"uname":"甲"}}"""
+        "/x/v2/reply" in request.url -> """{"code":0}"""
+        "/rest/" in request.url -> """{"subsonic-response":{"status":"ok","version":"1.16.1","randomSongs":{"song":[{"id":"s1","title":"歌"}]}}}"""
         else -> """{"code":200}"""
     }
 
@@ -120,5 +132,72 @@ internal class AccountSwitchTest : ModTestCase() {
             assertEquals(1, songs.await().songs.size)
             assertNull(core.cachedShelf(ShelfId.DAILY_SONGS, 0))
         }
+    }
+
+    /** 点了发送到真正发出去之间可能换了账号，话不能由后一个人说 */
+    @Test
+    fun commentsAreOnlySentByTheAccountThatWroteThem() = withMods {
+        core.comments.useGuard(object : NeteaseGuard {
+            override fun token(userAgent: String?, done: (String?) -> Unit) = done("checked")
+        })
+        signIn("1")
+        core.signIn(Platform.BILIBILI, mapOf("SESSDATA" to "s", "bili_jct" to "x"))
+        val places = listOf(Triple(song("5").copy(albumId = "1"), "1", "comment"), Triple(song("BV17x411w7KC", platform = Platform.BILIBILI), "42", "/x/v2/reply"))
+        // 刚登录的和从存下来的登录里恢复的都要认得是谁
+        repeat(2) {
+            for ((song, mine, path) in places) {
+                fun sent() = http.requests.count { path in it.url }
+                val before = sent()
+                for (other in listOf("3", "")) {
+                    assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { core.comments.send(song, "好听", null, null, other) }.kind)
+                    assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { core.comments.setLiked(song, "7", true, other) }.kind)
+                }
+                assertEquals(before, sent())
+                core.comments.send(song, "好听", null, null, mine)
+                core.comments.setLiked(song, "7", true, mine)
+                assertEquals(before + 2, sent())
+            }
+            core.logins.restore(core.logins.export())
+        }
+    }
+
+    /** 恢复备份以后，导出之后才添加的服务器排到了前面，首页的歌要从它那里来 */
+    @Test
+    fun songsOfAnotherServerAreNotKeptWhenABackupReordersThem() = withMods {
+        core.addServer("甲", "https://a.example.com", "user", "pass")
+        val backup = core.logins.export()
+        core.addServer("乙", "https://b.example.com", "user", "pass")
+        val before = core.shelf(ShelfId.SERVER_RANDOM)
+        assertEquals(1, before.songs.size)
+        assertEquals(before, core.cachedShelf(ShelfId.SERVER_RANDOM, 0))
+        core.logins.restore(backup)
+        assertNull(core.cachedShelf(ShelfId.SERVER_RANDOM, 0))
+        val after = core.shelf(ShelfId.SERVER_RANDOM)
+        assertNotEquals(before.songs, after.songs)
+        // 服务器还是那几台，首页上摆着的那一批就还算数
+        core.logins.restore(backup)
+        assertEquals(after, core.cachedShelf(ShelfId.SERVER_RANDOM, 0))
+    }
+
+    /** 恢复到一半时来取，不能又从换掉的那台取一批存下来 */
+    @Test
+    fun songsAskedForWhileABackupIsRestoredComeFromTheNewServer() = withMods {
+        core.addServer("甲", "https://a.example.com", "user", "pass")
+        val backup = core.logins.export()
+        core.addServer("乙", "https://b.example.com", "user", "pass")
+        val before = core.shelf(ShelfId.SERVER_RANDOM)
+        var early: Deferred<Shelf>? = null
+        onSecretRead = { name ->
+            // 读到这一项时，账号还是换之前的
+            if (name == MusicCore.KEY_YOUTUBE && early == null) {
+                val asked = CoroutineScope(Dispatchers.Default).async { core.shelf(ShelfId.SERVER_RANDOM) }
+                early = asked
+                runBlocking { withTimeoutOrNull(500) { asked.join() } }
+            }
+        }
+        core.logins.restore(backup)
+        val asked = early!!.await()
+        assertNotEquals(before.songs, asked.songs)
+        assertEquals(asked, core.cachedShelf(ShelfId.SERVER_RANDOM, 0))
     }
 }

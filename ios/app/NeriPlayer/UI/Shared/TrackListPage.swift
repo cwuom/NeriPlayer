@@ -103,8 +103,17 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         let run: () -> Void
     }
 
+    /// 列哪些歌、怎么排，两样里选一样。一直在歌曲上面，搜索时也能换
+    struct Choice {
+        let title: LocalizedStringKey
+        let first: LocalizedStringKey
+        let second: LocalizedStringKey
+        let isSecond: Binding<Bool>
+    }
+
     let header: Header
     let content: Loadable<[Song]>
+    var choice: Choice?
     /// 从本地歌单里播放时记下是哪一张，用来统计歌单的播放次数
     var playlist: Int64 = 0
     /// 平台上的歌单和专辑，播放时记下来，队列里能回到这一页
@@ -139,13 +148,19 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.verticalSizeClass) private var heightClass
+    @Environment(\.dynamicTypeSize) private var typeSize
     /// 页面自己有多宽。竖着拿 iPad 又开着侧栏时，剩下的地方和手机差不多
     @State private var width: CGFloat?
     private var isWide: Bool { width.map { $0 >= 600 } ?? (sizeClass == .regular) }
+    /// 手机横过来时封面收小，不然播放键一打开就压在迷你播放器底下
+    private var coverSide: CGFloat { heightClass == .compact ? 132 : isWide ? 220 : 196 }
     @State private var palette: Palette?
     @State private var showsTitle = false
     @State private var showsDescription = false
     @State private var filter = ""
+    /// 正在列表里找歌。键盘占去半屏，封面和歌名让开，找到的才看得见
+    @State private var isFiltering = false
     /// 筛选时从第几页开始往后找的
     @State private var searchedFrom: Int32 = 0
     @State private var order = SongOrder.original
@@ -177,6 +192,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .onChange(of: songs.count) { checkPlaying() }
         .onChange(of: filter) { old, _ in
             if old.isEmpty { searchedFrom = more?.page ?? 0 }
+            if isFiltering == words.isEmpty { withAnimation(Motion.gentle) { isFiltering = !words.isEmpty } }
             checkPlaying()
         }
     }
@@ -198,10 +214,16 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     private var list: some View {
-        List(selection: $selection) {
+        let words = words
+        let shown = words.isEmpty ? listing.lines : listing.lines.filter { isShown($0.song, words) }
+        // 搜到歌时先列歌，下载进度、专辑这些排到后面；一首都没找到时留在原处，页面不会整个空掉
+        let extraIsLast = extraFollowsSongs || !words.isEmpty && !shown.isEmpty
+        let isMissing = isFiltering && shown.isEmpty && !words.isEmpty && more == nil && hasNothingElseToSay
+        return List(selection: $selection) {
             VStack(spacing: 18) {
-                top
-                if !isSelecting, let place, app.mods.cards[place.bar]?.isEmpty == false { ModCards(bar: place.bar, about: place.about, spacing: 18).environment(\.pageInset, 0) }
+                // 只对找到的这些歌生效，和多选里的“全选”一样，藏起来的不会跟着被下载
+                if isFiltering { buttons(shown.map(\.song)).frame(maxWidth: 460) } else { top }
+                if !isSelecting, !isFiltering, let place, app.mods.cards[place.bar]?.isEmpty == false { ModCards(bar: place.bar, about: place.about, spacing: 18).environment(\.pageInset, 0) }
             }
                 .listRowSeparator(.hidden)
                 .listRowBackground(Color.clear)
@@ -209,8 +231,20 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 .selectionDisabled()
                 .moveDisabled(true)
                 .deleteDisabled(true)
-            if !isSelecting, !extraFollowsSongs { extra.listRowBackground(Color.clear) }
-            if !isSelecting, let songsTitle { titleRow(songsTitle).listRowBackground(Color.clear) }
+            if !isSelecting, let choice {
+                Picker(choice.title, selection: choice.isSecond) {
+                    Text(choice.first).tag(false)
+                    Text(choice.second).tag(true)
+                }
+                .pickerStyle(.segmented)
+                .listRowSeparator(.hidden)
+                .listRowBackground(Color.clear)
+                .selectionDisabled()
+            }
+            // 排在最前面，不然会被键盘挡住
+            if isMissing { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden).listRowBackground(Color.clear) }
+            if !isSelecting, !extraIsLast { extra.listRowBackground(Color.clear) }
+            if !isSelecting, let songsTitle, !isMissing || songsTitle.all != nil { titleRow(songsTitle).listRowBackground(Color.clear) }
             switch content {
             case .loading:
                 SkeletonRows().listRowBackground(Color.clear)
@@ -219,10 +253,10 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             case .ready(let list) where list.isEmpty && more == nil:
                 if let emptyText { emptiness(emptyText).listRowSeparator(.hidden).listRowBackground(Color.clear) }
             case .ready:
-                rows
+                rows(shown, words)
                 if let more { footer(more).listRowBackground(Color.clear) }
             }
-            if !isSelecting, extraFollowsSongs { extra.listRowBackground(Color.clear) }
+            if !isSelecting, extraIsLast { extra.listRowBackground(Color.clear) }
         }
         .environment(\.editMode, .constant(isSelecting ? .active : .inactive))
         .listStyle(.plain)
@@ -230,15 +264,15 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         .contentMargins(.bottom, isSelecting ? 84 : 24, for: .scrollContent)
         .background(alignment: .top) { glow }
         .scrollContentBackground(.hidden)
-        .navigationTitle(isSelecting ? String(localized: "已选 \(selection.count) 首") : (showsTitle ? header.title : ""))
+        .navigationTitle(isSelecting ? String(localized: "已选 \(selection.count) 首") : (showsTitle || isFiltering ? header.title : ""))
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(isSelecting)
         .searchable(text: $filter, placement: .navigationBarDrawer(displayMode: .automatic), prompt: "在列表里找")
         // 默认搜索时会把顶栏收起来，多选的“全选”和“完成”就按不到了
         .searchPresentationToolbarBehavior(.avoidHidingContent)
         .toolbar { if isSelecting { selectionToolbar } }
-        .toolbar { if !isSelecting, let place { ToolbarItemGroup(placement: .topBarTrailing) { ModBarButtons(bar: place.bar, about: place.about) } } }
-        .modifier(CurationEntry(songs: curable, isHidden: isSelecting))
+        .toolbar { if !isSelecting, !isFiltering, let place { ToolbarItemGroup(placement: .topBarTrailing) { ModBarButtons(bar: place.bar, about: place.about) } } }
+        .modifier(CurationEntry(songs: curable, isHidden: isSelecting || isFiltering))
         // 底下换成批量操作，不和页签、迷你播放器叠三层
         .toolbarVisibility(isSelecting && sizeClass != .regular ? .hidden : .automatic, for: .tabBar)
         .overlay(alignment: .bottom) { if isSelecting { selectionBar } }
@@ -248,7 +282,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 stopSelecting()
             }
         }
-        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > (isWide ? 200 : 270) } action: { _, past in
+        .onScrollGeometryChange(for: Bool.self) { $0.contentOffset.y + $0.contentInsets.top > (isWide ? coverSide - 20 : 270) } action: { _, past in
             withAnimation(Motion.snappy) { showsTitle = past }
         }
         .onChange(of: content.value, initial: true) { _, list in
@@ -311,7 +345,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
 
     @ViewBuilder
     private var top: some View {
-        let side: CGFloat = isWide ? 220 : 196
+        let side = coverSide
         let cover = MosaicCover(covers: header.covers, size: side, cornerRadius: header.isRound ? side / 2 : 14, symbol: header.symbol)
             .shadow(color: .black.opacity(0.22), radius: 22, y: 12)
         if isWide {
@@ -320,7 +354,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 VStack(alignment: .leading, spacing: 14) {
                     titles.multilineTextAlignment(.leading)
                     chips
-                    buttons.frame(maxWidth: 460, alignment: .leading)
+                    buttons(songs).frame(maxWidth: 460, alignment: .leading)
                 }
                 Spacer(minLength: 0)
             }
@@ -330,7 +364,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 cover
                 titles.multilineTextAlignment(.center)
                 chips
-                buttons.frame(maxWidth: 460)
+                buttons(songs).frame(maxWidth: 460)
             }
             .frame(maxWidth: .infinity)
         }
@@ -352,7 +386,9 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     private var chips: some View {
-        HStack(spacing: 8) {
+        // 字很大时一行放不下几个，换行排
+        let row = typeSize.isAccessibilitySize ? AnyLayout(FlowLayout(isCentered: !isWide)) : AnyLayout(HStackLayout(spacing: 8))
+        return row {
             if !songs.isEmpty {
                 if more == nil { chip("clock", Text(listeningTime(listing.durationMs))) }
                 // 播客有几期没有音频，列不出来，总数照平台说的写
@@ -364,7 +400,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
             if let count = header.playCount, count > 0 { chip("play.fill", Text(count == 1 ? "播放 1 次" : "播放 \(compactCount(count)) 次")) }
             if let sorting, let label = sorting.label { Button(action: sorting.open) { chip(sorting.isDescending ? "arrow.down" : "arrow.up", Text(label), isOn: true) }.buttonStyle(.plain) }
         }
-        .lineLimit(1)
+        .lineLimit(typeSize.isAccessibilitySize ? 2 : 1)
         .minimumScaleFactor(0.8)
     }
 
@@ -382,14 +418,14 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     @ViewBuilder
-    private var buttons: some View {
+    private func buttons(_ songs: [Song]) -> some View {
         // 只有专辑没有歌的歌手页，几个按钮都用不上
         if case .ready(let list) = content, list.isEmpty {
             // 没有歌可放，只留下管这张列表的操作
-            if Actions.self != EmptyView.self {
+            if Actions.self != EmptyView.self, !isFiltering {
                 Menu { actions } label: { CircleGlyph(symbol: "ellipsis") }.buttonStyle(.borderless).accessibilityLabel("更多操作").padding(.top, 2)
             }
-        } else if !songs.isEmpty || emptyText != nil { playButtons }
+        } else if !songs.isEmpty || isFiltering || emptyText != nil { playButtons(songs) }
     }
 
     @ViewBuilder
@@ -414,10 +450,41 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         } else { ContentUnavailableView(text, systemImage: header.symbol) }
     }
 
-    private var playButtons: some View {
-        HStack(spacing: 10) {
-            CircleButton("随机播放", symbol: "shuffle") { app.player.shuffle(songs, playlist: playlist, from: source) }
-            PillButton(more == nil ? "全部播放" : "播放", symbol: "play.fill", isProminent: true) { app.player.play(songs, playlist: playlist, from: source) }.frame(maxWidth: .infinity)
+    private func playButtons(_ songs: [Song]) -> some View {
+        Group {
+            if typeSize.isAccessibilitySize {
+                // 字很大时播放单独一行，和四个圆按钮挤在一起看不全
+                VStack(spacing: 12) {
+                    playAll(songs)
+                    HStack(spacing: 10) {
+                        shuffleAll(songs)
+                        tools(songs)
+                        Spacer(minLength: 0)
+                    }
+                }
+            } else {
+                HStack(spacing: 10) {
+                    shuffleAll(songs)
+                    playAll(songs)
+                    tools(songs)
+                }
+            }
+        }
+        // 菜单和圆按钮挤在一行里，不指定样式时点一下会触发整行
+        .buttonStyle(.borderless)
+        .disabled(songs.isEmpty || isSelecting)
+        .padding(.top, 2)
+    }
+
+    private func shuffleAll(_ songs: [Song]) -> some View { CircleButton("随机播放", symbol: "shuffle") { app.player.shuffle(songs, playlist: playlist, from: source) } }
+
+    private func playAll(_ songs: [Song]) -> some View {
+        PillButton(more == nil ? "全部播放" : "播放", symbol: "play.fill", isProminent: true) { app.player.play(songs, playlist: playlist, from: source) }.frame(maxWidth: .infinity)
+    }
+
+    /// 排序、多选和更多
+    private func tools(_ songs: [Song]) -> some View {
+        Group {
             if let sorting {
                 Button(action: sorting.open) { CircleGlyph(symbol: "arrow.up.arrow.down", isOn: sorting.label != nil) }
                     .buttonStyle(.pressable)
@@ -440,15 +507,14 @@ struct TrackListPage<Actions: View, Extra: View>: View {
                 // 后面还有没载入的，说清楚只算已经载入的这些
                 Button(more == nil ? "全部添加到歌单…" : "添加已载入的 \(songs.count) 首到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: songs) }
                 Button(more == nil ? "全部下载" : "下载已载入的 \(songs.count) 首", systemImage: "arrow.down.circle") { app.download(songs) }
-                actions
-                if app.mods.hasMenu { ModMenuSection(about: place?.about) }
+                // 这些管的是整张列表，搜着的时候放在一起，会以为只动找到的几首
+                if !isFiltering {
+                    actions
+                    if app.mods.hasMenu { ModMenuSection(about: place?.about) }
+                }
             } label: { CircleGlyph(symbol: "ellipsis") }
                 .accessibilityLabel("更多操作")
         }
-        // 菜单和圆按钮挤在一行里，不指定样式时点一下会触发整行
-        .buttonStyle(.borderless)
-        .disabled(songs.isEmpty || isSelecting)
-        .padding(.top, 2)
     }
 
     // MARK: 列表
@@ -459,10 +525,13 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         words.isEmpty || matches("\(song.title) \(song.artist) \(song.album)", words)
     }
 
+    /// 载入好了，也没有自己的一句“这里是空的”
+    private var hasNothingElseToSay: Bool {
+        if case .ready(let list) = content { !list.isEmpty || emptyText == nil } else { false }
+    }
+
     @ViewBuilder
-    private var rows: some View {
-        let words = words
-        let shown = words.isEmpty ? listing.lines : listing.lines.filter { isShown($0.song, words) }
+    private func rows(_ shown: [Listing.Line], _ words: String) -> some View {
         // 筛选、换了排序或者模组整理过时，行号和原列表对不上，不能拖动
         let move: ((IndexSet, Int) -> Void)? = words.isEmpty && order == .original && arranging == 0 && sorting?.label == nil && isSelecting && editing?.move != nil ? { source, target in
             var keys = listing.lines.map(\.id)
@@ -477,7 +546,6 @@ struct TrackListPage<Actions: View, Extra: View>: View {
         } else {
             ForEach(shown) { row($0) }.onMove(perform: move)
         }
-        if shown.isEmpty, !words.isEmpty, more == nil { ContentUnavailableView.search(text: filter).listRowSeparator(.hidden) }
     }
 
     private func row(_ line: Listing.Line) -> some View {
@@ -498,7 +566,7 @@ struct TrackListPage<Actions: View, Extra: View>: View {
     }
 
     private func titleRow(_ title: SongsTitle) -> some View {
-        SectionTitle(title.text) { if let all = title.all { Button("查看全部") { router.open(all) }.buttonStyle(.borderless) } }
+        SectionTitle(title.text) { if let all = title.all { Button { router.open(all) } label: { Text("查看全部").easyToTap() }.buttonStyle(.borderless) } }
             .listRowInsets(.init(top: 14, leading: 0, bottom: 6, trailing: 0))
             .listRowSeparator(.hidden)
             .selectionDisabled()
@@ -676,6 +744,8 @@ struct PillButton: View {
             }
             .font(.subheadline.weight(.semibold))
             .lineLimit(1)
+            .minimumScaleFactor(0.5)
+            .padding(.horizontal, 8)
             .frame(maxWidth: .infinity)
             .frame(height: 44)
             .foregroundStyle(isProminent ? AnyShapeStyle(onAccent) : AnyShapeStyle(.tint))
@@ -782,13 +852,14 @@ private struct BatchFace: View {
     private let title: LocalizedStringKey
     private let symbol: String
     private let role: ButtonRole?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     init(_ title: LocalizedStringKey, symbol: String, role: ButtonRole? = nil) { (self.title, self.symbol, self.role) = (title, symbol, role) }
 
     var body: some View {
         VStack(spacing: 5) {
             Image(systemName: symbol).font(.system(size: 18, weight: .medium)).frame(height: 22)
-            Text(title).font(.caption2).lineLimit(1)
+            Text(title).font(.caption2).lineLimit(typeSize.isAccessibilitySize ? 2 : 1).minimumScaleFactor(0.6).multilineTextAlignment(.center)
         }
         .foregroundStyle(role == .destructive ? AnyShapeStyle(.red) : AnyShapeStyle(.primary))
         .frame(maxWidth: .infinity)

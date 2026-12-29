@@ -6,6 +6,8 @@ import java.net.ConnectException
 import java.net.SocketTimeoutException
 import java.net.UnknownHostException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.api.sync.github.GitHubApiClient
 import moe.ouom.neriplayer.api.sync.github.GitHubApiException
 import moe.ouom.neriplayer.api.sync.github.GitHubFileNotFoundException
@@ -43,7 +45,7 @@ import moe.ouom.neriplayer.data.sync.webdav.WebDavSyncBackend
 import okhttp3.OkHttpClient
 
 /** 界面按原因给出提示，原文只写进日志 */
-enum class SyncProblem { NOT_CONFIGURED, SIGN_IN_FAILED, ACCESS_DENIED, NOT_FOUND, OFFLINE, RATE_LIMITED, OLD_FORMAT, BUSY, UNKNOWN }
+enum class SyncProblem { NOT_CONFIGURED, SIGN_IN_FAILED, PUBLIC_REPOSITORY, ACCESS_DENIED, NOT_FOUND, OFFLINE, RATE_LIMITED, OLD_FORMAT, BUSY, UNKNOWN }
 
 class SyncFailure(val problem: SyncProblem, message: String, cause: Throwable? = null) : IOException(message, cause)
 
@@ -93,10 +95,11 @@ class SyncEngine private constructor(
     private val cacheDirectory: File,
     secrets: SyncSecrets,
     private val local: SyncLocalDataStore,
-    private val client: OkHttpClient
+    private val client: OkHttpClient,
+    private val gitHubAddress: String
 ) {
-    constructor(statePath: String, cachePath: String, secrets: SyncSecrets, local: SyncLocalDataStore) :
-        this(File(statePath), File(cachePath), secrets, local, OkHttpClient())
+    constructor(statePath: String, cachePath: String, secrets: SyncSecrets, local: SyncLocalDataStore, gitHubAddress: String = "https://api.github.com") :
+        this(File(statePath), File(cachePath), secrets, local, OkHttpClient(), gitHubAddress)
 
     /** 统计先写进临时文件再合并，几万行也不占内存 */
     companion object {
@@ -106,32 +109,57 @@ class SyncEngine private constructor(
     val github = SecureTokenStorage(stateDirectory, secrets)
     val webDav = WebDavStorage(stateDirectory, secrets)
 
-    suspend fun syncGitHub(): Result<SyncResult> = run(::createGitHubBackend)
+    /** [isRequested] 是用户自己点的：本机没跟上时当场再来，不等下一次自动同步 */
+    suspend fun syncGitHub(isRequested: Boolean = false): Result<SyncResult> = run("github".takeIf { isRequested }, ::createGitHubBackend)
 
-    suspend fun syncWebDav(): Result<SyncResult> = run(::createWebDavBackend)
+    suspend fun syncWebDav(isRequested: Boolean = false): Result<SyncResult> = run("webdav".takeIf { isRequested }, ::createWebDavBackend)
 
-    /** 建好仓库再保存；仓库已经存在就直接用，另一台设备可能刚建过 */
-    suspend fun connectGitHub(token: String, repository: String): Result<Unit> = explained {
+    /** 上一次查出来是公开的那个仓库和当时的令牌，用户答应的是它 */
+    @Volatile
+    private var askedPublic: Pair<String, String>? = null
+
+    /**
+     * 建好仓库再保存；仓库已经存在就直接用，另一台设备可能刚建过。
+     *
+     * 公开的仓库谁都能看，先拒绝一次，用户说了可以、再带着 [allowsPublic] 来才用。中间换过令牌或仓库名的要重新问。
+     *
+     * 服务器认了才轮到 [commit] 来存，等服务器的时候不占着别的同步
+     */
+    suspend fun connectGitHub(
+        token: String, repository: String, allowsPublic: Boolean = false, commit: suspend (save: () -> Unit) -> Unit = { it() }
+    ): Result<Unit> = explained {
+        val asked = token to repository
+        val isAgreed = allowsPublic && askedPublic == asked
+        askedPublic = null
         val api = gitHubClient(token)
         val owner = api.validateToken().getOrThrow()
         val existing = api.checkRepository(owner, repository).getOrElse { error ->
             if (error is GitHubFileNotFoundException || (error as? GitHubApiException)?.statusCode == 404) null else throw error
         }
+        currentCoroutineContext().ensureActive()
         val target = existing ?: api.createRepository(repository).getOrThrow()
-        github.save(target.owner, target.name, token)
+        if (!target.isPrivate && !isAgreed) {
+            askedPublic = asked
+            throw SyncFailure(SyncProblem.PUBLIC_REPOSITORY, "The repository is public")
+        }
+        currentCoroutineContext().ensureActive()
+        commit { github.save(target.owner, target.name, token) }
     }
 
-    suspend fun connectWebDav(serverUrl: String, basePath: String, username: String, password: String): Result<Unit> = explained {
+    suspend fun connectWebDav(
+        serverUrl: String, basePath: String, username: String, password: String, commit: suspend (save: () -> Unit) -> Unit = { it() }
+    ): Result<Unit> = explained {
         try {
             WebDavApiClient.buildRemoteFileUrl(serverUrl.trim(), basePath.trim())
         } catch (error: IllegalArgumentException) {
             throw SyncFailure(SyncProblem.NOT_FOUND, "Invalid WebDAV address", error)
         }
         webDavClient(username, password).validateConnection(serverUrl.trim(), basePath.trim()).getOrThrow()
-        webDav.save(serverUrl, basePath, username, password)
+        currentCoroutineContext().ensureActive()
+        commit { webDav.save(serverUrl, basePath, username, password) }
     }
 
-    private suspend fun <T> run(backend: () -> SyncBackend<T>): Result<SyncResult> = explained {
+    private suspend fun <T> run(requestedTarget: String?, backend: () -> SyncBackend<T>): Result<SyncResult> = explained {
         val session = SyncSession(
             local = local,
             merger = SyncDataMerger(MergeHost),
@@ -139,7 +167,8 @@ class SyncEngine private constructor(
             noChangeMessage = "No change",
             initialUploadMessage = MergeHost.initialUploadMessage,
             inProgressError = { SyncFailure(SyncProblem.BUSY, "Another sync is running") },
-            deferredMessage = "Local data changed during sync"
+            deferredMessage = "Local data changed during sync",
+            requestedTargetId = requestedTarget
         )
         session.execute(backend).getOrThrow()
     }
@@ -184,7 +213,7 @@ class SyncEngine private constructor(
     }
 
     private fun gitHubClient(token: String) =
-        GitHubApiClient(token, client, "GitHub token was rejected", checkpointDirectory = File(cacheDirectory, "github-staging"))
+        GitHubApiClient(token, client, "GitHub token was rejected", gitHubAddress, checkpointDirectory = File(cacheDirectory, "github-staging"))
 
     private fun webDavClient(username: String, password: String) =
         WebDavApiClient(username, password, client, authFailureMessage = "WebDAV sign-in was rejected")

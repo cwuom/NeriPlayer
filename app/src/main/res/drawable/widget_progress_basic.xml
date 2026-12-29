@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- 给 ImageView 用的已播部分，靠 setImageLevel 改长度，底色是 widget_progress_track_basic。
+     两层不能合成一个 layer-list：桌面缓存图片后，新建的 layer-list 会带着上一个小部件的进度 -->
+<clip xmlns:android="http://schemas.android.com/apk/res/android"
+    android:clipOrientation="horizontal"
+    android:gravity="start">
+    <shape android:shape="rectangle">
+        <corners android:radius="2dp" />
+        <solid android:color="@color/widget_text_primary" />
+    </shape>
+</clip>

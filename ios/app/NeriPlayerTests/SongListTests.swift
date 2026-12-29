@@ -27,6 +27,67 @@ struct SongListTests {
         return (window, try #require(find(UICollectionView.self, in: window).first))
     }
 
+    /// 排在页面上哪个位置，要靠一个认得出来的视图
+    private struct Marker: UIViewRepresentable {
+        final class Mark: UIView {}
+        func makeUIView(context: Context) -> Mark { Mark() }
+        func updateUIView(_ view: Mark, context: Context) {}
+        func sizeThatFits(_ size: ProposedViewSize, uiView: Mark, context: Context) -> CGSize? { CGSize(width: 40, height: 40) }
+    }
+
+    private func search(_ text: String, in window: UIWindow) async throws {
+        // 搜索框没拉下来时不在画面里，从导航栏上找
+        var owners = [try #require(window.rootViewController)], pages: [UINavigationController] = []
+        while let next = owners.popLast() {
+            if let page = next as? UINavigationController { pages.append(page) }
+            owners += next.children
+        }
+        let search = pages.compactMap { $0.topViewController?.navigationItem.searchController }.first
+        let field = try #require(search).searchBar.searchTextField
+        field.text = text
+        field.sendActions(for: .editingChanged)
+        try await Task.sleep(for: .milliseconds(100))
+    }
+
+    /// 找到歌以后先列歌，下载进度这些排到后面，不能就此不见；没找到时留在原处
+    @Test func theRestOfThePageStaysReachableWhileSearching() async throws {
+        let (window, list) = try await show(
+            TrackListPage(
+                header: .init(title: "下载", songCount: Self.songs.count), content: .ready(Self.songs), more: .init(page: 1, isBarren: true) {}, retry: {}
+            ) { EmptyView() } extra: { Marker() }
+        )
+        defer { close(window) }
+        /// 标记排在第几行，一共几行。最上面是按钮，最下面是“继续往后找”
+        func place() -> [Int]? {
+            let marks = list.visibleCells.filter { !find(Marker.Mark.self, in: $0).isEmpty }
+            guard marks.count == 1, let path = list.indexPath(for: marks[0]) else { return nil }
+            return [path.item, list.numberOfItems(inSection: 0)]
+        }
+        func settles(at wanted: [Int]) async throws -> Bool {
+            for _ in 0..<60 where place() != wanted { try await Task.sleep(for: .milliseconds(50)) }
+            return place() == wanted
+        }
+        #expect(try await settles(at: [1, Self.songs.count + 3]))
+        try await search("第 199 首", in: window)
+        #expect(try await settles(at: [3, 4]))
+        try await search("没有这首", in: window)
+        #expect(try await settles(at: [1, 3]))
+        try await search("", in: window)
+        #expect(try await settles(at: [1, Self.songs.count + 3]))
+    }
+
+    /// 字很大时时长写在第二行，放不了的歌也要看得到
+    @Test func aLockedSongStillShowsItsLength() {
+        let locked = Song(platform: .netease, id: "1", title: "歌", artist: "歌手", album: "专辑", durationMs: 200_000, coverUrl: nil, artists: [], albumId: "1",
+                          partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: "没有版权")
+        func width(showsDuration: Bool) -> CGFloat {
+            let row = SongRow(song: locked, showsCover: false, showsDuration: showsDuration, isSelecting: true) {}.fixedSize()
+                .environment(AppModel.shared).environment(Router.shared).environment(\.dynamicTypeSize, .accessibility1)
+            return UIHostingController(rootView: row).sizeThatFits(in: CGSize(width: CGFloat.infinity, height: .infinity)).width
+        }
+        #expect(width(showsDuration: true) > width(showsDuration: false) + 20)
+    }
+
     private func close(_ window: UIWindow) {
         window.isHidden = true
         window.rootViewController = nil

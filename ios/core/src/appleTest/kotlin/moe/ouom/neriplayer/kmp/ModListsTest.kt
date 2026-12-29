@@ -8,7 +8,6 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.kmp.library.Database
 import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
-import moe.ouom.neriplayer.kmp.library.SongEdit
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
 import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.library.value
@@ -94,7 +93,7 @@ internal class ModListsTest : ModTestCase() {
         assertEquals("【4K】晴天", core.playlistSongs(FAVORITES_ID).single().title)
         assertEquals("【4K】晴天", core.originals(listOf(shown)).single().title)
         // 用户自己改过歌名以后，以用户的为准
-        core.details.save(shown, SongEdit(title = "晴天（我的）"))
+        core.details.save(shown, title = "晴天（我的）", artist = null, coverUrl = null)
         assertEquals("晴天（我的）", core.catalog.search(Platform.NETEASE, "晴天", SearchKind.SONGS, 0, null, null).songs.single().title)
     }
 
@@ -219,7 +218,7 @@ internal class ModListsTest : ModTestCase() {
 
         // 改过名的歌再由用户编辑，只留下用户改的那一样
         val shown = core.player.current.queue.songs.first()
-        val edited = core.details.save(shown, SongEdit(artist = "我写的"))
+        val edited = core.details.save(shown, title = null, artist = "我写的", coverUrl = null)
         assertEquals("甲" to "我写的", edited.title to edited.artist)
         assertEquals("官方 MV 甲" to "我写的", core.originals(listOf(edited)).single().run { title to artist })
 

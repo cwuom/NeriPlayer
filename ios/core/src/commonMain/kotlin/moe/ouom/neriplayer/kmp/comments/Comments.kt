@@ -44,7 +44,9 @@ data class CommentPage(
     val total: Long,
     val hasMore: Boolean,
     /** 下一页要带回来 */
-    val cursor: String?
+    val cursor: String?,
+    /** 读回复时平台一起给的主评论，点没点过赞以它为准 */
+    val root: SongComment? = null
 )
 
 const val COMMENT_PAGE_SIZE: Int = 20

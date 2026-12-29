@@ -320,10 +320,11 @@ private fun SongCompletion.appliedTo(song: Song, before: StoredEdit?): SongEdit 
     // 歌词的版本号由曲库在写的时候给
     val after = song.toItem(before).completedBy(this, lyricRevision = 0L)
     val described = (before?.edit ?: SongEdit()).copy(title = after.customName, artist = after.customArtist, coverUrl = after.customCoverUrl)
-    if (lyrics == null) return described
+    val found = lyrics ?: return described
     return described.copy(
         lyric = after.matchedLyric, translation = after.matchedTranslatedLyric, romanization = after.matchedRomanizedLyric,
-        lyricOffsetMs = after.userLyricOffsetMs, lyricSource = after.matchedLyricSource?.name, lyricSongId = after.matchedSongId
+        lyricOffsetMs = after.userLyricOffsetMs, lyricSource = after.matchedLyricSource?.name, lyricSongId = after.matchedSongId,
+        lyricOrigin = found.source.lyricSource.name
     )
 }
 

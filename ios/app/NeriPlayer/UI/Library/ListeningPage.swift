@@ -51,6 +51,7 @@ struct ListeningPage: View {
             }
             .padding(.vertical, 12)
         }
+        .buildsRowMenusAtRest()
         .navigationTitle("听歌统计")
         .toolbar {
             Menu("更多", systemImage: "ellipsis") {
@@ -61,8 +62,7 @@ struct ListeningPage: View {
                     Button("自选日期…", systemImage: "calendar") { picksDates = true }
                 }
                 if let value = report.value, value.songCount > 0 {
-                    // 换了时段、新的还没到时，手里的仍是上一段的数字，日期要跟着它
-                    let document = ListeningDocument(report: value, period: shown)
+                    let document = ListeningDocument(period: period) { [core = app.core, range = period.range] in try await core.listening(range: range, order: .time, limit: 100) }
                     ShareLink(item: document, preview: SharePreview(document.name)) { Label("导出听歌报告", systemImage: "square.and.arrow.up") }
                 }
                 Button("清空统计…", systemImage: "trash", role: .destructive) { confirmsClear = true }
@@ -73,7 +73,7 @@ struct ListeningPage: View {
             Button("清空", role: .destructive) { app.perform { try await app.core.clearListening() } }
             Button("取消", role: .cancel) {}
         } message: { Text("时长、次数和排行都会清零，不能恢复。连接了同步的其他设备也会一起清掉。") }
-        .task(id: Query(period: period, order: order, revision: app.libraryRevision)) { await load() }
+        .task(id: Query(period: period, order: order, revision: app.activityRevision)) { await load() }
     }
 
     private struct Query: Equatable {
@@ -86,11 +86,11 @@ struct ListeningPage: View {
     private var switcher: some View {
         HStack {
             if period.unit != nil, period.unit != .all {
-                Button("上一个时段", systemImage: "chevron.left") { period = period.shifted(-1) }
+                Button { period = period.shifted(-1) } label: { Label("上一个时段", systemImage: "chevron.left").easyToTap(16) }
             }
             Text(period.title).font(.subheadline.weight(.medium)).monospacedDigit().contentTransition(.numericText()).frame(maxWidth: .infinity)
             if period.unit != nil, period.unit != .all {
-                Button("下一个时段", systemImage: "chevron.right") { period = period.shifted(1) }.disabled(!period.canGoForward)
+                Button { period = period.shifted(1) } label: { Label("下一个时段", systemImage: "chevron.right").easyToTap(16) }.disabled(!period.canGoForward)
             }
         }
         .labelStyle(.iconOnly)
@@ -201,6 +201,7 @@ struct ListeningPage: View {
                             .foregroundStyle(index < 3 ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
+                            .dynamicTypeSize(...rankSize(index + 1))
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 5) {
                             SongRow(song: item.song, detail: "\(measure(item)) · \(item.song.artist)") { app.player.play(list, at: index) }

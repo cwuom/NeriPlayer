@@ -12,6 +12,7 @@ import androidx.media3.exoplayer.audio.AudioOffloadSupport
 import androidx.media3.exoplayer.audio.AudioSink
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.audio.output.SystemAudioOffload
+import moe.ouom.neriplayer.core.player.audio.output.sinkConfig
 import moe.ouom.neriplayer.core.player.engine.SteadyFeedAudioRenderer
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.usb.path.UsbExclusiveAudioPathTracker
@@ -90,7 +91,7 @@ class UsbExclusiveAudioSinkTest {
         `when`(fallback.getFormatOffloadSupport(format)).thenReturn(supported)
         assertTrue(sink.getFormatOffloadSupport(format).isFormatSupported)
         sink.setOffloadMode(AudioSink.OFFLOAD_MODE_ENABLED_GAPLESS_NOT_REQUIRED)
-        sink.configure(format, 0, null)
+        sink.configure(sinkConfig(format))
         val input = ByteBuffer.allocateDirect(100)
         val failure = AudioSink.WriteException(-6, format, true)
         `when`(fallback.handleBuffer(input, 10_000L, 1)).thenThrow(failure).thenReturn(true)
@@ -98,7 +99,7 @@ class UsbExclusiveAudioSinkTest {
         assertFalse(sink.getFormatOffloadSupport(format).isFormatSupported)
         assertEquals(0, input.position())
         sink.setOffloadMode(AudioSink.OFFLOAD_MODE_DISABLED)
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
         assertTrue(sink.handleBuffer(input, 10_000L, 1))
     }
 
@@ -113,8 +114,8 @@ class UsbExclusiveAudioSinkTest {
         val supported = AudioOffloadSupport.Builder().setIsFormatSupported(true).build()
         `when`(fallback.getFormatOffloadSupport(format)).thenReturn(supported)
         val failure = AudioSink.ConfigurationException("unavailable", format)
-        doThrow(failure).`when`(fallback).configure(format, 0, null)
-        assertEquals(failure, runCatching { sink.configure(format, 0, null) }.exceptionOrNull())
+        doThrow(failure).`when`(fallback).configure(sinkConfig(format))
+        assertEquals(failure, runCatching { sink.configure(sinkConfig(format)) }.exceptionOrNull())
         route = AudioOutputRoute.BLUETOOTH
         val error = PlaybackException("output", failure, PlaybackException.ERROR_CODE_AUDIO_TRACK_INIT_FAILED)
         assertTrue(policy.retryAsPcm(error, FakeExoPlayer().player))
@@ -204,9 +205,9 @@ class UsbExclusiveAudioSinkTest {
         verify(fallbackSink, never()).play()
         assertFalse(sink.isPlayingSystemPcm())
 
-        sink.configure(format, 0, null)
+        sink.configure(sinkConfig(format))
 
-        verify(fallbackSink).configure(format, 0, null)
+        verify(fallbackSink).configure(sinkConfig(format))
         verify(fallbackSink).play()
         assertTrue(sink.isPlayingSystemPcm())
     }
@@ -226,7 +227,7 @@ class UsbExclusiveAudioSinkTest {
         )
         val highRateFormat = rawPcmFormat().buildUpon().setSampleRate(192_000).build()
 
-        sink.configure(highRateFormat, 0, null)
+        sink.configure(sinkConfig(highRateFormat))
         assertEquals(dynamicDelayUs, steadyRenderer.getDurationToProgressUs(0L, 0L))
 
         sink.play()
@@ -240,7 +241,7 @@ class UsbExclusiveAudioSinkTest {
         assertEquals(dynamicDelayUs, steadyRenderer.getDurationToProgressUs(0L, 0L))
 
         sink.play()
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
         assertEquals(dynamicDelayUs, steadyRenderer.getDurationToProgressUs(0L, 0L))
     }
 
@@ -259,7 +260,7 @@ class UsbExclusiveAudioSinkTest {
             highRateSystemOutput = sink::isPlayingHighRateSystemPcm
         )
 
-        sink.configure(rawPcmFormat(), 0, null)
+        sink.configure(sinkConfig(rawPcmFormat()))
         assertEquals(500_000L, output.getDurationToProgressUs(0L, 0L))
         sink.play()
         visualizer = true
@@ -274,7 +275,7 @@ class UsbExclusiveAudioSinkTest {
 
         val encoded = Format.Builder().setSampleMimeType(MimeTypes.AUDIO_AC3)
             .setSampleRate(48_000).setChannelCount(2).build()
-        sink.configure(encoded, 0, null)
+        sink.configure(sinkConfig(encoded))
         `when`(renderer.getDurationToProgressUs(0L, 0L)).thenReturn(500_000L)
         assertEquals(500_000L, output.getDurationToProgressUs(0L, 0L))
     }

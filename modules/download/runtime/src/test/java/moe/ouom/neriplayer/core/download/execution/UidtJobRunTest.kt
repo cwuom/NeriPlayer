@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.execution
 
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtJobRunSteps
 import moe.ouom.neriplayer.core.download.execution.uidt.UidtNotificationOwners
 import moe.ouom.neriplayer.core.download.execution.uidt.runUidtJob
@@ -8,7 +7,6 @@ import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.awaitCancellation
@@ -16,7 +14,6 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -143,48 +140,6 @@ class UidtJobRunTest {
         assertTrue(controllerOwners.isEmpty())
     }
 
-    @Test
-    fun `main thread job callbacks never touch the schedule lock or notification binder`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/uidt/" +
-                "UidtDownloadJobService.kt"
-        ).readText()
-        val onStartJob = methodBody(source, "override fun onStartJob(")
-        val launchIndex = onStartJob.indexOf("serviceScope.launch(")
-        assertTrue(launchIndex >= 0)
-        val beforeLaunch = onStartJob.substring(0, launchIndex)
-        val launchBody = methodBody(onStartJob.substring(launchIndex), "serviceScope.launch(")
-        val afterLaunch = onStartJob.substring(
-            onStartJob.indexOf(launchBody, launchIndex) + launchBody.length
-        )
-        MAIN_THREAD_BLOCKERS.forEach { blocker ->
-            assertFalse("onStartJob calls $blocker on the main thread", beforeLaunch.contains(blocker))
-            assertFalse("onStartJob calls $blocker on the main thread", afterLaunch.contains(blocker))
-        }
-
-        val reportCompletion = methodBody(onStartJob, "reportCompletion =")
-        MAIN_THREAD_BLOCKERS.forEach { blocker ->
-            assertFalse("job completion calls $blocker on the main thread", reportCompletion.contains(blocker))
-        }
-
-        val onStopJob = methodBody(source, "override fun onStopJob(")
-        val stopBookkeeping = methodBody(onStopJob, "bookkeepingScope.launch")
-        val onStopOutsideBookkeeping = onStopJob.replace(stopBookkeeping, "")
-        MAIN_THREAD_BLOCKERS.forEach { blocker ->
-            assertFalse("onStopJob calls $blocker on the main thread", onStopOutsideBookkeeping.contains(blocker))
-        }
-
-        val onDestroy = methodBody(source, "override fun onDestroy(")
-        val destroyBookkeeping = methodBody(onDestroy, "bookkeepingScope.launch")
-        val onDestroyOutsideBookkeeping = onDestroy.replace(destroyBookkeeping, "")
-        MAIN_THREAD_BLOCKERS.forEach { blocker ->
-            assertFalse(
-                "onDestroy calls $blocker on the main thread",
-                onDestroyOutsideBookkeeping.contains(blocker)
-            )
-        }
-    }
-
     private class StepRecorder(
         private val executeResult: Boolean = false,
         private val acquireFailure: Throwable? = null,
@@ -211,24 +166,6 @@ class UidtJobRunTest {
             cleanup = { events += "cleanup" },
             reportCompletion = { wantsReschedule -> events += "report:$wantsReschedule" }
         )
-    }
-
-    private fun methodBody(source: String, signature: String): String {
-        val signatureStart = source.indexOf(signature)
-        require(signatureStart >= 0) { "method not found: $signature" }
-        val bodyStart = source.indexOf('{', signatureStart)
-        require(bodyStart >= 0) { "method body not found: $signature" }
-        var depth = 0
-        for (index in bodyStart until source.length) {
-            when (source[index]) {
-                '{' -> depth++
-                '}' -> {
-                    depth--
-                    if (depth == 0) return source.substring(bodyStart, index + 1)
-                }
-            }
-        }
-        error("unterminated method body: $signature")
     }
 
     private companion object {

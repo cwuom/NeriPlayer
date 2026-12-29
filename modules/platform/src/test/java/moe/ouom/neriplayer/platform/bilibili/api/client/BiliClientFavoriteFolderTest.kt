@@ -6,6 +6,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionMeta
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
+import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage
 import org.junit.Assert.assertEquals
@@ -15,6 +16,24 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BiliClientFavoriteFolderTest {
+    @Test
+    fun `resource ids keep type and id and reject failed responses`() {
+        biliClientTest(
+            route = { json("""{"code":0,"data":[{"id":11,"type":2,"bvid":"BV11"},null,{"id":0,"type":2},{"id":12},{"id":500,"type":21}]}""") }
+        ) { http, client ->
+            assertEquals(listOf(FavResourceId(2, 11L), FavResourceId(21, 500L)), client.getFavFolderResourceIds(100L))
+            assertEquals("100", http.requestsTo("/x/v3/fav/resource/ids").single().url.queryParameter("media_id"))
+        }
+        biliClientTest(route = { json("""{"code":0,"data":[]}""") }) { _, client ->
+            assertTrue(client.getFavFolderResourceIds(100L).isEmpty())
+        }
+        listOf("""{"code":-403,"message":"访问权限不足"}""", """{"code":0,"data":null}""").forEach { failure ->
+            biliClientTest(route = { json(failure) }) { _, client ->
+                assertTrue(runCatching { client.getFavFolderResourceIds(100L) }.exceptionOrNull() is IOException)
+            }
+        }
+    }
+
     @Test
     fun `created folders distinguish refusal from an empty account`() = biliClientTest(
         route = { request ->

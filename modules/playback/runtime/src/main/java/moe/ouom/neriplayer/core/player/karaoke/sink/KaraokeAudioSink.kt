@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.player.karaoke.sink
 
-import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
@@ -28,8 +27,6 @@ internal interface KaraokeSinkHost {
     fun onFormatSupport(supported: Boolean)
 }
 
-private class PendingConfigure(val format: Format, val bufferSize: Int, val outputChannels: IntArray?)
-
 /**
  * 卡拉 OK 处理级，排在音效和输出之前
  *
@@ -53,19 +50,19 @@ internal class KaraokeAudioSink(
     private var forwardedInFormat = false
     private var endRequested = false
     private var endForwarded = false
-    private var pendingConfigure: PendingConfigure? = null
+    private var pendingConfigure: AudioSink.AudioSinkConfig? = null
     private var deferredError: Exception? = null
 
-    override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
         val current = stream
         if (current != null && (current.hasBufferedInput || pendingOutput != null)) {
             // 格式中途变化：旧格式缓冲的音频要先放完，新配置等它放完再交给下游
             current.markEnded()
-            pendingConfigure = PendingConfigure(inputFormat, specifiedBufferSize, outputChannels)
+            pendingConfigure = audioSinkConfig
             return
         }
         pendingConfigure = null
-        applyConfigure(inputFormat, specifiedBufferSize, outputChannels)
+        applyConfigure(audioSinkConfig)
     }
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
@@ -130,7 +127,7 @@ internal class KaraokeAudioSink(
         if (pending != null) {
             releaseStream()
             try {
-                applyConfigure(pending.format, pending.bufferSize, pending.outputChannels)
+                applyConfigure(pending)
             } catch (error: AudioSink.ConfigurationException) {
                 deferredError = error
             }
@@ -154,13 +151,14 @@ internal class KaraokeAudioSink(
         super.release()
     }
 
-    private fun applyConfigure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+    private fun applyConfigure(config: AudioSink.AudioSinkConfig) {
+        val inputFormat = config.format
         releaseStream()
         passthroughInput = null
         forwardedInFormat = false
         format = KaraokePcmFormat.from(inputFormat)
         host.onFormatSupport(format != null)
-        super.configure(inputFormat, specifiedBufferSize, outputChannels)
+        super.configure(config)
     }
 
     private fun engage(state: KaraokeRuntimeSnapshot): KaraokeStream? {
@@ -284,7 +282,7 @@ internal class KaraokeAudioSink(
         val pending = pendingConfigure ?: return
         pendingConfigure = null
         try {
-            applyConfigure(pending.format, pending.bufferSize, pending.outputChannels)
+            applyConfigure(pending)
         } catch (error: AudioSink.ConfigurationException) {
             // 这里不在 configure 的调用栈里，换成播放器能当作播放错误处理的异常
             throw IllegalStateException("audio output rejected the new format", error)

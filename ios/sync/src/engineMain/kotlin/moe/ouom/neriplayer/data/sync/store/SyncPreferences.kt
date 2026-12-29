@@ -14,6 +14,20 @@ interface SyncSecrets {
     fun write(name: String, value: String?)
 }
 
+/** 凭据和 [save] 要存的地址要么都换掉，要么都不变 */
+internal inline fun SyncSecrets.replace(name: String, value: String?, save: () -> Unit) {
+    val old = read(name)
+    try {
+        write(name, value)
+        // 钥匙串写不进去时不会报错，读回来看一眼
+        if (read(name) != value) throw IOException("The credential could not be saved")
+        save()
+    } catch (error: Exception) {
+        write(name, old)
+        throw error
+    }
+}
+
 /** 整份替换，写到一半断电仍是上一份 */
 internal fun File.replaceText(text: String) {
     parentFile?.mkdirs()
@@ -77,10 +91,12 @@ abstract class SyncTargetStore internal constructor(internal val preferences: Sy
     /** 组成目标身份的几个字段，全为空表示还没配置 */
     protected abstract fun target(): List<String>
 
-    protected fun changeTarget(next: List<String>, save: (MutableMap<String, String>) -> Unit) = synchronized(lock) {
+    /** [automatic] 和地址一起写进去，中途断了也不会多出一个自己同步起来的目标。为 null 时开关保持原样 */
+    protected fun changeTarget(next: List<String>, automatic: Boolean? = null, save: (MutableMap<String, String>) -> Unit) = synchronized(lock) {
         preferences.edit { values ->
             if (values[KEY_TARGET] != targetKey(next)) TARGET_KEYS.forEach(values::remove)
             save(values)
+            if (automatic != null) values[KEY_AUTO] = automatic.toString()
             values[KEY_TARGET] = targetKey(next)
             values[KEY_GENERATION] = (preferences.long(KEY_GENERATION) + 1L).toString()
         }

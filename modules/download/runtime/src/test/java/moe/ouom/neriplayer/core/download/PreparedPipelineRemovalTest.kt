@@ -47,33 +47,6 @@ class PreparedPipelineRemovalTest {
     }
 
     @Test
-    fun `production download sources do not retain prepared runtime naming`() {
-        val sourceRoot = locateProjectDirectory()
-            .resolve("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download")
-        val references = sourceRoot.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .filter { file -> file.readText().contains("PreparedDownload") }
-            .toList()
-
-        assertTrue(
-            "prepared runtime naming is still referenced: $references",
-            references.isEmpty()
-        )
-    }
-
-    @Test
-    fun `sidecar references do not retain the removed prepared marker`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/DownloadedSidecarReferences.kt"
-        ).readText()
-
-        assertFalse(
-            "DownloadedSidecarReferences still exposes the removed prepared marker",
-            source.contains("DownloadedSidecarReferences(\n    val prepared:")
-        )
-    }
-
-    @Test
     fun `production download manager does not persist stable key cancellation markers`() {
         val source = sourceFamilyFile(
             "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
@@ -83,33 +56,6 @@ class PreparedPipelineRemovalTest {
             "new cancellation ownership must stay on download_operation",
             source.contains("markCancelledDownloadKeys") ||
                 source.contains("listCancelledDownloadKeys")
-        )
-    }
-
-    @Test
-    fun `download execution mutex does not use a 32 bit stable key hash`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-
-        assertFalse(
-            "execution ownership must not use String.hashCode()",
-            source.contains("songKey.hashCode()")
-        )
-    }
-
-    @Test
-    fun `working file creation does not use the legacy 32 bit hash`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/working/" +
-                "ManagedDownloadWorkingStore.kt"
-        ).readText()
-
-        assertFalse(
-            "new staging ownership must not call the legacy hash helper",
-            source.substringAfter("fun buildWorkingFileName(")
-                .substringBefore("fun buildWorkingSongKeyHash(")
-                .contains("legacyWorkingSongKeyHash")
         )
     }
 

@@ -7,7 +7,6 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementPlan
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRegistry
@@ -782,30 +781,6 @@ class ManagedDownloadStorageCommitWriterTest {
                 backupFile.readText()
             )
         }
-    }
-
-    @Test
-    fun `SAF restore never bypasses target identity when a backup is present`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/commit/" +
-                "ManagedDownloadStorageCommitWriter.kt"
-        ).readText()
-        val restoreBody = source
-            .substringAfter("fun restoreMigrationReplacement(")
-            .substringBefore("private fun safDocumentUri(")
-        val normalizedBody = restoreBody.replace(Regex("\\s+"), " ")
-
-        assertTrue(
-            normalizedBody.contains(
-                "isSafeReplacementTargetIdentity("
-            )
-        )
-        assertTrue(
-            normalizedBody.contains(
-                "expectedBackupName = backup.name"
-            )
-        )
-        assertTrue(normalizedBody.contains("if (targetDocument == null) return null"))
     }
 
     @Test

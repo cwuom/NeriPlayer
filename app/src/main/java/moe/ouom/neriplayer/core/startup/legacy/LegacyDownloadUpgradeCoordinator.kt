@@ -348,6 +348,15 @@ internal class LegacyDownloadUpgradeCoordinator(
         NeriUserDataDatabase.getInstance(context.applicationContext),
     private val launchCounter: LegacyUpgradeLaunchCounter = LegacyUpgradeLaunchCounter()
 ) {
+    /** 是否还有要处理的旧行；用户已清空队列而挂起的行不算 */
+    suspend fun hasRowsToUpgrade(): Boolean = withContext(Dispatchers.IO) {
+        val sqliteDatabase = database.openHelper.writableDatabase
+        tableExists(sqliteDatabase) && countPayloadRows(
+            database = sqliteDatabase,
+            excludeUserClearSuppressedRows = isLegacyQueueImportSuppressed()
+        ) > 0
+    }
+
     suspend fun execute(
         onProgress: suspend (processed: Int, total: Int) -> Unit = { _, _ -> }
     ): LegacyDownloadUpgradeResult = withContext(Dispatchers.IO) {
@@ -629,6 +638,15 @@ internal class LegacyDownloadUpgradeCoordinator(
             ?: "row:$fallbackIndex"
     }
 
+    /** 救回后又被隔离多半还是同样结果，每次扫描完都重排会让横幅反复弹出；存储也可能只是暂时读不到，换次启动再试 */
+    private fun QuarantineRequeueCandidate.countedForThisLaunch(): QuarantineRequeueCandidate? {
+        val payload = JSONObject(canonicalPayloadJson)
+        val earlier = payload.optString(REQUEUE_LAUNCHES_KEY)
+        if (launchCounter.failedLaunchesBeforeThisProcess(earlier) >= MAX_REQUEUE_LAUNCHES) return null
+        val requeues = launchCounter.recordFailure(earlier) ?: return null
+        return copy(canonicalPayloadJson = payload.put(REQUEUE_LAUNCHES_KEY, requeues).toString())
+    }
+
     suspend fun requeueResolvableQuarantinedRows(
         snapshot: DownloadLibrarySnapshot
     ): Int = withContext(Dispatchers.IO) {
@@ -679,7 +697,7 @@ internal class LegacyDownloadUpgradeCoordinator(
         }
         val uniqueCandidates = candidates.groupBy(QuarantineRequeueCandidate::canonicalStableKey)
             .values
-            .mapNotNull { matches -> matches.singleOrNull() }
+            .mapNotNull { matches -> matches.singleOrNull()?.countedForThisLaunch() }
         if (uniqueCandidates.isEmpty()) return@withContext 0
 
         createPayloadTable(sqliteDatabase)
@@ -1827,6 +1845,8 @@ internal class LegacyDownloadUpgradeCoordinator(
         internal const val QUARANTINE_TABLE = "legacy_download_upgrade_quarantine"
         private const val USER_CLEAR_SUPPRESSION_METADATA_KEY_PREFIX =
             "legacy_download_upgrade_queue_suppressed:"
+        private const val REQUEUE_LAUNCHES_KEY = "legacyQuarantineRequeueLaunches"
+        private const val MAX_REQUEUE_LAUNCHES = 2
         private const val ROW_BATCH_SIZE = 64
         private const val ROW_PROCESS_PARALLELISM = 8
         private const val PROGRESS_UPDATE_INTERVAL = 16

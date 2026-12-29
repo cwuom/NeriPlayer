@@ -10,6 +10,7 @@ struct ServerLoginView: View {
     @State private var password = ""
     @State private var isConnecting = false
     @State private var failure: ErrorKind?
+    @State private var form = OpenForm()
 
     var body: some View {
         NavigationStack {
@@ -31,7 +32,12 @@ struct ServerLoginView: View {
             .navigationTitle("添加音乐服务器")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        form.close()
+                        dismiss()
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     if isConnecting { ProgressView() } else { Button("连接", action: connect).disabled(address.isEmpty || username.isEmpty) }
                 }
@@ -46,10 +52,10 @@ struct ServerLoginView: View {
         Task {
             defer { isConnecting = false }
             do {
-                let server = try await app.core.addServer(name: name, address: address, username: username, password: password)
+                let server = try await app.core.addServer(name: name, address: address, username: username, password: password, form: form)
                 app.show("已连接 \(server.name)")
                 dismiss()
-            } catch { failure = error.kind }
+            } catch { if !error.isCancellation { failure = error.kind } }
         }
     }
 }
@@ -66,6 +72,7 @@ struct ServerEditView: View {
     @State private var isSaving = false
     @State private var confirmsRemoval = false
     @State private var failure: ErrorKind?
+    @State private var form = OpenForm()
 
     var body: some View {
         NavigationStack {
@@ -91,7 +98,12 @@ struct ServerEditView: View {
             .navigationTitle("编辑服务器")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        form.close()
+                        dismiss()
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) { if isSaving { ProgressView() } else { Button("保存", action: save) } }
             }
         }
@@ -105,9 +117,9 @@ struct ServerEditView: View {
         Task {
             defer { isSaving = false }
             do {
-                try await app.core.updateServer(id: server.id, name: name, password: password)
+                try await app.core.updateServer(id: server.id, name: name, password: password, form: form)
                 dismiss()
-            } catch { failure = error.kind }
+            } catch { if !error.isCancellation { failure = error.kind } }
         }
     }
 }

@@ -60,7 +60,7 @@ struct PresetSection: View {
         let sound = app.sound
         ForEach(sound.settings.effects.userPresets) { preset in
             Button {
-                withAnimation(Motion.gentle) { sound.choose(preset.id, preset.sound) }
+                withAnimation(Motion.gentle) { sound.choose(preset) }
             } label: {
                 HStack {
                     Text(verbatim: preset.name).foregroundStyle(Color.primary)

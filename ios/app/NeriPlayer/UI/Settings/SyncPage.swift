@@ -89,10 +89,12 @@ extension SyncTrouble {
     var text: LocalizedStringResource {
         switch self {
         case .signInFailed: "账号或密码不对，或登录已经失效"
+        case .publicRepository: "这个仓库是公开的"
         case .accessDenied: "没有读写权限，请检查账号的权限"
         case .notFound: "找不到这个地址或目录"
         case .offline: "连不上，请检查网络和地址"
         case .rateLimited: "请求太频繁，请过一会儿再试"
+        case .stillChanging: "同步时又有新的改动，还没有全部同步完，请再试一次"
         case .oldFormat: "云端还是旧版格式。请先把安卓或电脑版更新到最新，同步一次后再试"
         default: "同步没有成功，请稍后再试"
         }
@@ -120,7 +122,7 @@ private struct WebDavForm: View {
                     Text("地址和目录要和安卓上填的一样。密码只存在这台设备的钥匙串里。")
                 }
             }
-        } connect: {
+        } connect: { _ in
             try await app.core.sync.connectWebDav(address: address, folder: folder, username: username, password: password)
         }
     }
@@ -138,8 +140,8 @@ private struct GitHubForm: View {
                 TextField("仓库名", text: $repository)
                 Link("去 GitHub 创建访问令牌", destination: URL(string: "https://github.com/settings/tokens/new?scopes=repo&description=NeriPlayer")!)
             } footer: { Text("令牌需要勾选 repo 权限。仓库不存在时会新建一个私有仓库。令牌只存在这台设备的钥匙串里。") }
-        } connect: {
-            try await app.core.sync.connectGitHub(token: token, repository: repository)
+        } connect: { allowsPublic in
+            try await app.core.sync.connectGitHub(token: token, repository: repository, allowsPublic: allowsPublic)
         }
     }
 }
@@ -150,11 +152,13 @@ private struct ConnectForm<Fields: View>: View {
     /// 填过东西就不让一划就关
     let hasInput: Bool
     @ViewBuilder let fields: Fields
-    let connect: () async throws -> SyncTrouble?
+    /// 传的是公开的仓库能不能用
+    let connect: (Bool) async throws -> SyncTrouble?
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var isConnecting = false
     @State private var problem: LocalizedStringResource?
+    @State private var asksPublic = false
 
     var body: some View {
         NavigationStack {
@@ -167,21 +171,40 @@ private struct ConnectForm<Fields: View>: View {
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("取消") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("取消") {
+                        // 等页面收起来再停就晚了，这时服务器可能刚好回答
+                        if isConnecting { app.core.sync.stopConnecting() }
+                        dismiss()
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
-                    if isConnecting { ProgressView() } else { Button("连接", action: run).disabled(!canConnect) }
+                    if isConnecting { ProgressView() } else { Button("连接") { run() }.disabled(!canConnect) }
                 }
             }
+            .alert("这个仓库是公开的", isPresented: $asksPublic) {
+                Button("取消", role: .cancel) {}
+                Button("仍然连接", role: .destructive) { run(allowsPublic: true) }
+            } message: { Text("谁都能看到你的歌单、收藏和播放记录。可以换一个仓库名，或者先去 GitHub 把它改成私有的。") }
         }
         .interactiveDismissDisabled(isConnecting || hasInput)
+        // 还没连上就关掉，等服务器回答了也不能再算数
+        .onDisappear { if isConnecting { app.core.sync.stopConnecting() } }
     }
 
-    private func run() {
+    private func run(allowsPublic: Bool = false) {
         isConnecting = true
         problem = nil
         Task {
             defer { isConnecting = false }
-            do { problem = try await connect()?.text } catch { problem = error.kind.text }
+            do {
+                let trouble = try await connect(allowsPublic)
+                if trouble == .publicRepository { return asksPublic = true }
+                problem = trouble?.text
+            } catch {
+                guard !error.isCancellation else { return }
+                problem = error.kind.text
+            }
             guard problem == nil else { return }
             app.show("已连接，正在同步", symbol: "arrow.triangle.2.circlepath")
             dismiss()

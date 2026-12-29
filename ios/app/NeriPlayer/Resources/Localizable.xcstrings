@@ -22489,6 +22489,94 @@
         }
       }
     },
+    "仍然连接": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Trotzdem verbinden"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connect anyway"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar de todos modos"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connecter quand même"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tetap hubungkan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Connetti comunque"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このまま接続"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그래도 연결"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Conectar mesmo assim"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Всё равно подключить"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เชื่อมต่อต่อไป"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yine de bağlan"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vẫn kết nối"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "仍然連接"
+          }
+        }
+      }
+    },
     "从 %@ 取歌曲或封面": {
       "localizations": {
         "en": {
@@ -27589,6 +27677,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "คุณข้ามสิทธิ์ที่ไม่จำเป็นได้ และเปลี่ยนภายหลังได้จากคุณสมบัติที่เกี่ยวข้องหรือการตั้งค่าระบบ"
+          }
+        }
+      }
+    },
+    "你后来自己改过歌词的没有覆盖：%d 首": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zwischenzeitlich von dir geänderte Songtexte behalten: %d"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kept the lyrics you changed in the meantime: %d"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letras que cambiaste mientras tanto y se han conservado: %d"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Paroles modifiées entre-temps et conservées : %d"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lirik yang kamu ubah sementara itu tetap dipertahankan: %d"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testi modificati nel frattempo e mantenuti: %d"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "その間に自分で変更した歌詞はそのまま残しました：%d 曲"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "그사이 직접 바꾼 가사는 그대로 두었습니다: %d곡"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letras que você alterou nesse meio-tempo e foram mantidas: %d"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тексты, изменённые вами за это время, сохранены: %d"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เนื้อเพลงที่คุณแก้ไขระหว่างนั้นถูกเก็บไว้: %d"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu arada değiştirdiğin sözler korundu: %d"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã giữ lời bài hát bạn đổi trong lúc đó: %d"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "你後來自己改過歌詞的沒有覆蓋：%d 首"
           }
         }
       }
@@ -52881,94 +53057,6 @@
         }
       }
     },
-    "只有少数视频有杜比全景声，没有的会自动用别的音质。": {
-      "localizations": {
-        "en": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Few videos have Dolby Atmos. Others fall back to a different quality."
-          }
-        },
-        "fr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Peu de vidéos ont le Dolby Atmos. Les autres passent à une autre qualité."
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur wenige Videos haben Dolby Atmos. Sonst wird eine andere Qualität genutzt."
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dolby Atmos есть лишь у немногих видео, у остальных будет другое качество."
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dolby Atmos yalnızca bazı videolarda var, diğerlerinde başka kalite kullanılır."
-          }
-        },
-        "es": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pocos videos tienen Dolby Atmos; los demás usan otra calidad automáticamente."
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Poucos vídeos têm Dolby Atmos; os outros usam outra qualidade automaticamente."
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Pochi video hanno Dolby Atmos; gli altri usano automaticamente un'altra qualità."
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "只有少數影片有杜比全景聲，沒有的會自動用其他音質。"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dolby Atmosに対応する動画はごく一部です。非対応の場合は別の音質を使います。"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dolby Atmos를 지원하는 동영상은 일부이며, 없으면 다른 음질을 사용합니다."
-          }
-        },
-        "id": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Hanya sedikit video yang punya Dolby Atmos. Lainnya otomatis memakai kualitas lain."
-          }
-        },
-        "vi": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ít video có Dolby Atmos. Video không có sẽ tự dùng chất lượng khác."
-          }
-        },
-        "th": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "มีวิดีโอไม่มากที่มี Dolby Atmos ที่เหลือจะใช้คุณภาพอื่นแทน"
-          }
-        }
-      }
-    },
     "只有房主能修改": {
       "localizations": {
         "en": {
@@ -53229,6 +53317,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ถ้ามีอุปกรณ์นี้เครื่องเดียว เข้าสู่ระบบผ่านเว็บจะสะดวกกว่า"
+          }
+        }
+      }
+    },
+    "只有这台服务器上的歌能加进去，其余 %lld 首会跳过": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Songs auf diesem Server lassen sich hinzufügen. Übersprungen werden: %lld"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Only songs on this server can be added. Others will be skipped: %lld"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Solo se pueden añadir canciones de este servidor. Se omitirán: %lld"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seuls les titres de ce serveur peuvent être ajoutés. Titres ignorés : %lld"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hanya lagu di server ini yang bisa ditambahkan. Yang dilewati: %lld"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Si possono aggiungere solo i brani di questo server. Brani saltati: %lld"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "追加できるのはこのサーバーにある曲だけです。残りの%lld曲はスキップします"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 서버에 있는 곡만 추가할 수 있습니다. 나머지 %lld곡은 건너뜁니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Só dá para adicionar músicas deste servidor. Serão ignoradas: %lld"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Можно добавить только песни с этого сервера. Будет пропущено: %lld"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เพิ่มได้เฉพาะเพลงในเซิร์ฟเวอร์นี้ ระบบจะข้ามเพลงที่เหลือ %lld เพลง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yalnızca bu sunucudaki şarkılar eklenebilir. Atlanacak şarkı sayısı: %lld"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chỉ thêm được bài hát trên máy chủ này. Số bài sẽ bỏ qua: %lld"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "只有這台伺服器上的歌能加入，其餘 %lld 首會略過"
           }
         }
       }
@@ -57905,6 +58081,94 @@
         }
       }
     },
+    "同步时又有新的改动，还没有全部同步完，请再试一次": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Während der Sync gab es neue Änderungen, er ist noch nicht vollständig. Bitte erneut starten."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "New changes came in during the sync, so it isn’t complete yet. Sync again."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hubo cambios nuevos durante la sincronización y aún no está completa. Vuelve a sincronizar."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "De nouvelles modifications sont arrivées pendant la synchro, elle est incomplète. Relancez-la."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ada perubahan baru saat sinkronisasi, jadi belum selesai semua. Coba sinkronkan lagi"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ci sono state nuove modifiche durante la sincronizzazione, che non è ancora completa. Riprova."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同期中に新しい変更があり、まだすべて同期できていません。もう一度お試しください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "동기화하는 동안 새 변경 사항이 생겨 아직 다 동기화되지 않았습니다. 다시 시도하세요"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Houve novas alterações durante a sincronização e ela ainda não está completa. Sincronize de novo."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Во время синхронизации появились новые изменения, она ещё не завершена. Запустите её ещё раз"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "มีการเปลี่ยนแปลงใหม่ระหว่างซิงค์ จึงยังซิงค์ไม่ครบ โปรดลองอีกครั้ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Senkronizasyon sırasında yeni değişiklikler oldu, henüz tamamlanmadı. Yeniden senkronize edin."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Có thay đổi mới trong lúc đồng bộ nên vẫn chưa xong hết. Hãy đồng bộ lại"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "同步時又有新的改動，還沒有全部同步完，請再試一次"
+          }
+        }
+      }
+    },
     "同步没有成功": {
       "localizations": {
         "en": {
@@ -62125,6 +62389,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เป็นไฟล์รูปแบบเดียวกับข้อมูลสำรองเพลย์ลิสต์บน Android จึงนำเข้าข้ามกันได้ การคืนค่าจะเพิ่มอย่างเดียว ไม่ลบของเดิม"
+          }
+        }
+      }
+    },
+    "和安卓端的歌单备份是同一种文件，两边可以互相导入。恢复时只会添加，不会删掉现在有的。导入到这台设备的本地歌曲不在备份里，换手机时要另外拷贝。": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The same file format as the Android app's playlist backup, so each can import the other's. Restoring only adds; nothing you have is removed. Local songs you imported on this device aren't included, so copy those files yourself when you change phones."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Même format de sauvegarde que sur Android : chaque appli peut importer celle de l’autre. La restauration ajoute seulement, sans rien supprimer. Les morceaux locaux importés sur cet appareil n’y sont pas : copiez ces fichiers vous-même si vous changez de téléphone."
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dasselbe Format wie das Playlist-Backup der Android-App, beide Seiten können es importieren. Beim Wiederherstellen wird nur hinzugefügt, nichts gelöscht. Lokale Songs, die du auf dieses Gerät importiert hast, sind nicht enthalten. Kopiere diese Dateien beim Handywechsel selbst."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Тот же формат, что у копии плейлистов на Android: файлы подходят в обе стороны. Восстановление только добавляет и ничего не удаляет. Локальных песен, импортированных на это устройство, в копии нет: при смене телефона перенесите эти файлы сами."
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android'deki liste yedeğiyle aynı dosya biçimi, ikisi de diğerininkini açar. Geri yükleme yalnızca ekler, hiçbir şeyi silmez. Bu cihaza aktardığın yerel şarkılar yedekte yer almaz. Telefon değiştirirken bu dosyaları kendin kopyala."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es el mismo formato que la copia de listas de Android, así que son compatibles. Al restaurar solo se añade; no se borra nada. Las canciones locales importadas en este dispositivo no se incluyen: copia esos archivos aparte al cambiar de teléfono."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "É o mesmo formato do backup de playlists do Android, então um importa o do outro. Restaurar só adiciona; nada é apagado. As músicas locais importadas neste aparelho não entram no backup. Copie esses arquivos à parte ao trocar de celular."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "È lo stesso formato del backup playlist di Android, quindi sono compatibili. Il ripristino aggiunge soltanto; non elimina nulla. I brani locali importati su questo dispositivo non sono inclusi: se cambi telefono, copia quei file a parte."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "和 Android 版的播放清單備份是同一種檔案，兩邊可以互相匯入。還原時只會新增，不會刪掉現有的。匯入到這台裝置的本機歌曲不在備份裡，換手機時要另外複製。"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android版のプレイリストバックアップと同じ形式で、相互にインポートできます。復元は追加のみで、今あるものは削除しません。このデバイスに取り込んだローカルの曲は含まれません。機種変更のときは、ファイルを別途コピーしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Android 앱의 재생목록 백업과 같은 파일 형식이라 서로 가져올 수 있습니다. 복원은 추가만 하며 기존 항목은 삭제하지 않습니다. 이 기기로 가져온 로컬 곡은 백업에 포함되지 않으므로, 휴대폰을 바꿀 때 파일을 따로 복사하세요."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formatnya sama dengan cadangan playlist di Android, jadi bisa saling impor. Pemulihan hanya menambah, tidak menghapus yang sudah ada. Lagu lokal yang diimpor ke perangkat ini tidak termasuk, jadi salin sendiri filenya saat ganti ponsel."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cùng định dạng với bản sao lưu danh sách phát trên Android nên nhập qua lại được. Khôi phục chỉ thêm, không xóa gì đang có. Bài hát trên máy đã nhập vào thiết bị này không nằm trong bản sao lưu, hãy tự chép các tệp đó khi đổi điện thoại."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เป็นไฟล์รูปแบบเดียวกับข้อมูลสำรองเพลย์ลิสต์บน Android จึงนำเข้าข้ามกันได้ การคืนค่าจะเพิ่มอย่างเดียว ไม่ลบของเดิม เพลงในเครื่องที่นำเข้ามาไว้ในอุปกรณ์นี้ไม่รวมอยู่ในข้อมูลสำรอง เมื่อเปลี่ยนโทรศัพท์ต้องคัดลอกไฟล์เอง"
           }
         }
       }
@@ -85013,6 +85365,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "บันทึกแล้ว รวมถึงในไฟล์"
+          }
+        }
+      }
+    },
+    "已保存，但封面没取到，文件里还是原来那张": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gespeichert, aber das Cover ließ sich nicht laden. Die Datei behält das alte"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Saved, but the cover could not be loaded. The file keeps the old one"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Guardado, pero no se pudo cargar la carátula. El archivo conserva la anterior"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enregistré, mais la pochette n’a pas pu être chargée. Le fichier garde l’ancienne"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tersimpan, tetapi sampul gagal dimuat. File tetap memakai yang lama"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvato, ma non è stato possibile caricare la copertina. Il file mantiene la precedente"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "保存しましたが、カバーを読み込めませんでした。ファイルのカバーは元のままです"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "저장했지만 커버를 불러오지 못했습니다. 파일에는 이전 커버가 남아 있습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Salvo, mas não foi possível carregar a capa. O arquivo mantém a anterior"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Сохранено, но обложку загрузить не удалось. В файле осталась прежняя"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บันทึกแล้ว แต่โหลดปกไม่ได้ ไฟล์ยังใช้ปกเดิม"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kaydedildi ama kapak yüklenemedi. Dosyada eski kapak kaldı"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã lưu, nhưng không tải được ảnh bìa. Tệp vẫn giữ ảnh cũ"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已儲存，但封面沒取到，檔案裡還是原來那張"
           }
         }
       }
@@ -209886,6 +210326,94 @@
         }
       }
     },
+    "谁都能看到你的歌单、收藏和播放记录。可以换一个仓库名，或者先去 GitHub 把它改成私有的。": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle könnten deine Playlists, Favoriten und deinen Verlauf sehen. Nimm einen anderen Repository-Namen oder stelle es auf GitHub zuerst auf privat."
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anyone could see your playlists, favorites and listening history. Use another repository name, or make it private on GitHub first."
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cualquiera podría ver tus listas, favoritos e historial. Usa otro nombre de repositorio o hazlo privado primero en GitHub."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tout le monde pourrait voir vos playlists, vos favoris et votre historique. Choisissez un autre nom de dépôt ou rendez-le d’abord privé sur GitHub."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Siapa pun bisa melihat playlist, favorit, dan riwayat putar Anda. Gunakan nama repositori lain, atau jadikan privat dulu di GitHub."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiunque potrebbe vedere playlist, preferiti e cronologia. Usa un altro nome per il repository oppure rendilo prima privato su GitHub."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "プレイリスト、お気に入り、再生履歴が誰にでも見えてしまいます。別のリポジトリ名を使うか、先に GitHub で非公開にしてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "누구나 플레이리스트, 즐겨찾기, 재생 기록을 볼 수 있습니다. 다른 저장소 이름을 쓰거나 먼저 GitHub에서 비공개로 바꾸세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualquer pessoa poderia ver suas playlists, seus favoritos e seu histórico. Use outro nome de repositório ou torne-o privado no GitHub primeiro."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Кто угодно сможет увидеть ваши плейлисты, избранное и историю. Укажите другое имя репозитория или сначала сделайте его приватным на GitHub."
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใคร ๆ ก็เห็นเพลย์ลิสต์ รายการโปรด และประวัติการเล่นของคุณได้ ใช้ชื่อรีโพซิทอรีอื่น หรือเปลี่ยนให้เป็นส่วนตัวบน GitHub ก่อน"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çalma listelerini, favorilerini ve geçmişini herkes görebilir. Başka bir depo adı kullan ya da önce GitHub’da gizli yap."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ai cũng có thể xem playlist, mục yêu thích và lịch sử nghe của bạn. Hãy dùng tên kho khác, hoặc chuyển nó sang riêng tư trên GitHub trước."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "誰都能看到你的歌單、收藏和播放紀錄。可以換一個儲存庫名稱，或者先去 GitHub 把它改成私人的。"
+          }
+        }
+      }
+    },
     "调好歌词的字号和翻译，预览会立即反映你的选择": {
       "localizations": {
         "en": {
@@ -216890,6 +217418,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ไฟล์ ZIP นี้เสียหายหรืออ่านไม่ได้"
+          }
+        }
+      }
+    },
+    "这个仓库是公开的": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Repository ist öffentlich"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "This repository is public"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este repositorio es público"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ce dépôt est public"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Repositori ini bersifat publik"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Questo repository è pubblico"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "このリポジトリは公開されています"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "이 저장소는 공개되어 있습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Este repositório é público"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Этот репозиторий публичный"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "รีโพซิทอรีนี้เป็นสาธารณะ"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bu depo herkese açık"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kho này đang công khai"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "這個儲存庫是公開的"
           }
         }
       }

@@ -34,6 +34,8 @@ final class ImportModel {
     var name = ""
 
     private(set) var saved: Int?
+    /// 用户不要这次导入了
+    @ObservationIgnored private var isAbandoned = false
     private(set) var result: ImportResult?
     var failure: LocalizedStringResource?
 
@@ -103,6 +105,15 @@ final class ImportModel {
         isMatching = false
     }
 
+    /// 都补齐了，正在写进歌单。一口气写完，这时不能再放弃
+    var isWriting: Bool { saved.map { $0 >= picks.count } ?? false }
+
+    /// 正在补封面和歌名时也不再往歌单里写
+    func abandon() {
+        isAbandoned = true
+        stop()
+    }
+
     func pick(_ choice: ImportChoice?, for item: ImportItem) {
         picks[item.index] = choice
         if let choice { chosen[item.index] = choice }
@@ -124,12 +135,18 @@ final class ImportModel {
         let chosen = items.compactMap { item in picks[item.index].map { ImportPick(item: item, choice: $0) } }
         guard !chosen.isEmpty else { return failure = "请选择要导入的歌曲" }
         saved = 0
+        isAbandoned = false
         failure = nil
         let name = name
         Task {
             defer { saved = nil }
             do {
-                result = try await app.core.imports.save(name: name, picks: chosen) { done in MainActor.assumeIsolated { self.saved = done.intValue } }
+                result = try await app.core.imports.save(name: name, picks: chosen) { done in
+                    MainActor.assumeIsolated {
+                        self.saved = done.intValue
+                        return KotlinBoolean(bool: !self.isAbandoned)
+                    }
+                }
                 step = .done
             } catch {
                 guard !error.isCancellation else { return }
@@ -172,9 +189,10 @@ struct ImportSheet: View {
                 ToolbarItem(placement: .cancellationAction) {
                     if model.step != .done {
                         Button("取消") { if model.step == .review { confirmsLeave = true } else { dismiss() } }
+                            .disabled(model.isWriting)
                             .confirmationDialog("放弃本次导入？", isPresented: $confirmsLeave, titleVisibility: .visible) {
                                 Button("放弃", role: .destructive) {
-                                    model.stop()
+                                    model.abandon()
                                     dismiss()
                                 }
                                 Button("继续导入", role: .cancel) {}
@@ -332,6 +350,8 @@ private struct ImportReview: View {
             }
         }
         .listStyle(.insetGrouped)
+        // 已经在写了，这时改选哪首都不算数
+        .disabled(model.saved != nil)
         .safeAreaInset(edge: .bottom) { bar }
         .sheet(item: .init(get: { choosing.map(Choosing.init) }, set: { choosing = $0?.item })) { ChoiceSheet(model: model, item: $0.item) }
     }
@@ -377,6 +397,7 @@ private struct ImportReview: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 10) {
                 TextField("歌单名称", text: $model.name)
+                    .disabled(model.saved != nil)
                     .submitLabel(.done)
                     .padding(.horizontal, 14)
                     .frame(height: 44)
@@ -397,7 +418,7 @@ private struct ImportReview: View {
                 Text(failure).font(.footnote).foregroundStyle(.red)
             } else if model.saved != nil {
                 Text("正在补充封面和歌名").font(.footnote).foregroundStyle(.secondary)
-            } else if app.playlists.contains(where: { !$0.isSystem && $0.name == model.name.trimmed }) {
+            } else if app.playlists.contains(where: { !$0.isSystem && $0.name.trimmed.caseInsensitiveCompare(model.name.trimmed) == .orderedSame }) {
                 Text("已存在同名歌单，歌曲将添加到该歌单").font(.footnote).foregroundStyle(.secondary)
             }
         }

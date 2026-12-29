@@ -40,9 +40,10 @@ struct TrafficPage: View {
                         Text(size(wifi + cellular)).font(.system(size: 34, weight: .bold, design: .rounded)).contentTransition(.numericText())
                     }
                     if span > 0 { chart(shown) }
-                    HStack(spacing: 18) {
-                        legend("Wi‑Fi", Self.wifi, wifi)
-                        legend("移动网络", Self.cellular, cellular)
+                    // 一行放不下时上下排
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 18) { legends(wifi, cellular) }
+                        VStack(alignment: .leading, spacing: 6) { legends(wifi, cellular) }
                     }
                 }
                 .padding(.vertical, 6)
@@ -116,6 +117,12 @@ struct TrafficPage: View {
             }
         }
         .frame(height: 150)
+    }
+
+    @ViewBuilder
+    private func legends(_ wifi: Int64, _ cellular: Int64) -> some View {
+        legend("Wi‑Fi", Self.wifi, wifi)
+        legend("移动网络", Self.cellular, cellular)
     }
 
     private func legend(_ title: LocalizedStringKey, _ color: Color, _ bytes: Int64) -> some View {

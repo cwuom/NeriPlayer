@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">Pede a taxa máxima. O sistema ainda pode limitar.</string>
     <string name="settings_hide_tablet_navigation_bar">Ocultar barra de navegação na horizontal</string>
     <string name="settings_hide_tablet_navigation_bar_desc">Só tablets. Deixe desativado em telas de carro.</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">Ocultar miniplayer ao rolar</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">Oculta o cartão de reprodução inferior ao rolar para baixo e o exibe novamente ao rolar para cima ou trocar de página</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Encerrar após ficar pausado por</string>
     <string name="settings_playback_idle_shutdown_off">Nunca</string>
     <string name="settings_playback_background_recovery">Retomar em segundo plano</string>

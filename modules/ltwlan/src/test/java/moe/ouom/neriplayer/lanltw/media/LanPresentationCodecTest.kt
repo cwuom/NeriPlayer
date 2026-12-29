@@ -16,6 +16,15 @@ class LanPresentationCodecTest {
         }
     }
 
+    @Test fun translationsThatDoNotFitLeaveTheOriginalLyrics() {
+        val line = LanSharedLyricLine("words", 0, 1000)
+        val value = LanSharedPresentation("Song", "Artist", "Album", lyrics = listOf(line))
+        val long = List(180) { line.copy(text = "字".repeat(16_000)) }
+        for (extra in listOf(value.copy(translations = long), value.copy(romanized = long), value.copy(romanized = listOf(line.copy(startTimeMs = -1))))) {
+            assertEquals(value, LanPresentationCodec.decode(LanPresentationCodec.encodeForTransfer(extra)))
+        }
+    }
+
     @Test fun roundTripRetainsResolvedUserMetadataAndWordTimings() {
         val line = LanSharedLyricLine("custom lyric", 100, 500,
             listOf(LanSharedWordTiming(100, 500, 12)), "translation")

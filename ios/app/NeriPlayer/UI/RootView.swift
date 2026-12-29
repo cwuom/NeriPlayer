@@ -7,6 +7,7 @@ struct RootView: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Namespace private var playerZoom
 
+    /// 这里只读整个应用共用的几样。读了“现在是哪个标签”“播放页开着没有”的话，切标签、开播放页时四个页面都要跟着重算
     var body: some View {
         @Bindable var router = router
         VStack(spacing: 0) {
@@ -16,7 +17,7 @@ struct RootView: View {
                 if let failure = app.startupFailure {
                     FailureView(kind: failure) { Task { await app.start() } }
                 } else if app.settings.hasConsented {
-                    tabs
+                    MainTabs(zoom: playerZoom)
                 } else {
                     // 同意使用说明之前不建首页，免得它先去各平台取内容
                     Color(.systemGroupedBackground).ignoresSafeArea()
@@ -26,10 +27,10 @@ struct RootView: View {
         .fullScreenCover(isPresented: $router.showsPlayer) {
             NowPlayingView()
                 .navigationTransition(.zoom(sourceID: "player", in: playerZoom))
-                .modifier(CommonSheets())
+                .modifier(CommonSheets(isInPlayer: true))
         }
         .fullScreenCover(isPresented: .init(get: { app.isReady && !(app.settings.hasOnboarded && app.settings.hasConsented) }, set: { _ in })) { WelcomeView() }
-        .modifier(CommonSheets(isActive: !router.showsPlayer && app.settings.hasOnboarded && app.settings.hasConsented))
+        .modifier(CommonSheets(isInPlayer: false))
         .onChange(of: sizeClass) { _, size in
             if size == .compact { router.leaveSidebar(app.playlists) }
         }
@@ -38,31 +39,38 @@ struct RootView: View {
             if case .playlist(let id) = router.tab, !ids.contains(id) { router.leaveSidebar(app.playlists) }
         }
     }
+}
+
+private struct MainTabs: View {
+    let zoom: Namespace.ID
+    @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
+    @Environment(\.horizontalSizeClass) private var sizeClass
 
     private var hasTopTabs: Bool { sizeClass == .regular && UIDevice.current.userInterfaceIdiom == .pad }
 
-    private var tabs: some View {
+    var body: some View {
         @Bindable var router = router
-        return TabView(selection: $router.tab) {
+        TabView(selection: $router.tab) {
             Tab(value: AppTab.home) {
-                NavigationStack(path: $router.homePath) { HomeView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: playerZoom))
-            } label: { TabLabel(title: "首页", symbol: "music.note.house", slot: "nav.home", isSelected: router.tab == .home) }
+                NavigationStack(path: $router.homePath) { HomeView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: zoom))
+            } label: { TabLabel(title: "首页", symbol: "music.note.house", slot: "nav.home", tab: .home) }
             Tab(value: AppTab.explore) {
-                NavigationStack(path: $router.explorePath) { SearchView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: playerZoom))
-            } label: { TabLabel(title: "探索", symbol: "magnifyingglass", slot: "nav.explore", isSelected: router.tab == .explore) }
+                NavigationStack(path: $router.explorePath) { SearchView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: zoom))
+            } label: { TabLabel(title: "探索", symbol: "magnifyingglass", slot: "nav.explore", tab: .explore) }
             Tab(value: AppTab.library) {
-                NavigationStack(path: $router.libraryPath) { LibraryView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: playerZoom))
-            } label: { TabLabel(title: "媒体库", symbol: "square.stack", slot: "nav.library", isSelected: router.tab == .library) }
+                NavigationStack(path: $router.libraryPath) { LibraryView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: zoom))
+            } label: { TabLabel(title: "媒体库", symbol: "square.stack", slot: "nav.library", tab: .library) }
             Tab(value: AppTab.settings) {
-                NavigationStack(path: $router.settingsPath) { SettingsView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: playerZoom))
-            } label: { TabLabel(title: "设置", symbol: "gearshape", slot: "nav.settings", isSelected: router.tab == .settings) }
+                NavigationStack(path: $router.settingsPath) { SettingsView().pageBackdrop() }.modifier(LegacyMiniPlayer(zoom: zoom))
+            } label: { TabLabel(title: "设置", symbol: "gearshape", slot: "nav.settings", tab: .settings) }
             // 平板的侧栏里把本地歌单也列出来，一点就到。折叠屏没有侧栏，列了会多出一个“更多”页
             if hasTopTabs {
                 TabSection("本地歌单") {
                     ForEach(app.playlists, id: \.id) { playlist in
                         Tab(playlist.displayName, systemImage: playlist.symbol, value: AppTab.playlist(playlist.id)) {
                             NavigationStack(path: $router.playlistPath) { SidebarPlaylist(playlist: playlist).pageBackdrop() }
-                                .modifier(LegacyMiniPlayer(zoom: playerZoom))
+                                .modifier(LegacyMiniPlayer(zoom: zoom))
                         }
                     }
                 }
@@ -71,9 +79,16 @@ struct RootView: View {
             }
         }
         .tabViewStyle(.sidebarAdaptable)
-        .onChange(of: router.tab) { router.playlistPath = [] }
-        .modifier(MiniPlayerAccessory(zoom: playerZoom))
+        .modifier(PlaylistPathReset())
+        .modifier(MiniPlayerAccessory(zoom: zoom))
     }
+}
+
+/// 换标签时，侧栏里那张歌单打开过的页面收回去
+private struct PlaylistPathReset: ViewModifier {
+    @Environment(Router.self) private var router
+
+    func body(content: Content) -> some View { content.onChange(of: router.tab) { router.playlistPath = [] } }
 }
 
 /// 底部导航的图标，模组可以换成自己画的
@@ -81,11 +96,12 @@ private struct TabLabel: View {
     let title: LocalizedStringKey
     let symbol: String
     let slot: String
-    let isSelected: Bool
+    let tab: AppTab
     @Environment(AppModel.self) private var app
+    @Environment(Router.self) private var router
 
     var body: some View {
-        if let icon = app.mods.icon(slot, isSelected: isSelected) { Label { Text(title) } icon: { Image(uiImage: icon) } } else { Label(title, systemImage: symbol) }
+        if let icon = app.mods.icon(slot, isSelected: router.tab == tab) { Label { Text(title) } icon: { Image(uiImage: icon) } } else { Label(title, systemImage: symbol) }
     }
 }
 
@@ -128,9 +144,12 @@ private struct SidebarPlaylist: View {
 
 /// 添加到歌单和围绕一首歌的面板，两处都可能弹；播放页盖在上面时由播放页自己弹
 private struct CommonSheets: ViewModifier {
-    var isActive = true
+    /// 播放页盖着的时候由播放页来弹，底下那份不动
+    let isInPlayer: Bool
     @Environment(Router.self) private var router
     @Environment(AppModel.self) private var app
+
+    private var isActive: Bool { isInPlayer || !router.showsPlayer && app.settings.hasOnboarded && app.settings.hasConsented }
 
     func body(content: Content) -> some View {
         content
