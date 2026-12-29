@@ -123,6 +123,7 @@ class LyriconPlaybackOutputBehaviorTest {
         assertEquals(listOf(false), sink.playing)
         assertEquals(listOf(0L), sink.offsets)
         assertEquals(listOf(0L), sink.positions)
+        assertEquals(1, sink.cleared)
         assertFalse(output.hasPendingUpdate())
     }
 
@@ -325,9 +326,10 @@ class LyriconPlaybackOutputBehaviorTest {
         val playing = mutableListOf<Boolean>()
         val offsets = mutableListOf<Long>()
         val positions = mutableListOf<Long>()
+        var cleared = 0
 
-        override fun updateSong(song: SongItem, lyrics: List<LyricEntry>?, translatedLyrics: List<LyricEntry>?, lyricOffsetMs: Long) {
-            updates += Update(song, lyrics, lyricOffsetMs)
+        override fun updateSong(song: SongItem?, lyrics: List<LyricEntry>?, translatedLyrics: List<LyricEntry>?, lyricOffsetMs: Long) {
+            if (song == null) cleared++ else updates += Update(song, lyrics, lyricOffsetMs)
         }
         override fun setPlaybackState(playing: Boolean) { this.playing += playing }
         override fun setLyricOffset(offsetMs: Long) { offsets += offsetMs }

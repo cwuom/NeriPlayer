@@ -58,6 +58,7 @@ internal class NeriAppPreferences(
     enhancedAdvancedBlurEnabled: State<Boolean>,
     enhancedAdvancedBlurRadiusDp: State<Float>,
     advancedBlurQuality: State<AdvancedBlurQuality>,
+    advancedBlurQualityChosen: State<Boolean?>,
     nowPlayingAudioReactiveEnabled: State<Boolean>,
     nowPlayingDynamicBackgroundEnabled: State<Boolean>,
     nowPlayingCoverBlurBackgroundEnabled: State<Boolean>,
@@ -103,6 +104,7 @@ internal class NeriAppPreferences(
     val enhancedAdvancedBlurEnabled by enhancedAdvancedBlurEnabled
     val enhancedAdvancedBlurRadiusDp by enhancedAdvancedBlurRadiusDp
     val advancedBlurQuality by advancedBlurQuality
+    val advancedBlurQualityChosen by advancedBlurQualityChosen
     val nowPlayingAudioReactiveEnabled by nowPlayingAudioReactiveEnabled
     val nowPlayingDynamicBackgroundEnabled by nowPlayingDynamicBackgroundEnabled
     val nowPlayingCoverBlurBackgroundEnabled by nowPlayingCoverBlurBackgroundEnabled
@@ -193,6 +195,8 @@ internal fun rememberNeriAppPreferences(
     val advancedBlurQuality = repo.advancedBlurQualityFlow.collectAsStateWithLifecycle(
         initialValue = initialAdvancedBlurQuality
     )
+    val advancedBlurQualityChosen: State<Boolean?> = repo.advancedBlurQualityChosenFlow
+        .collectAsStateWithLifecycle(initialValue = null)
     val nowPlayingAudioReactiveEnabled = repo.nowPlayingAudioReactiveEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     val nowPlayingDynamicBackgroundEnabled = repo.nowPlayingDynamicBackgroundEnabledFlow.collectAsStateWithLifecycle(initialValue = true)
     val nowPlayingCoverBlurBackgroundEnabled = repo.nowPlayingCoverBlurBackgroundEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
@@ -255,6 +259,7 @@ internal fun rememberNeriAppPreferences(
             enhancedAdvancedBlurEnabled = enhancedAdvancedBlurEnabled,
             enhancedAdvancedBlurRadiusDp = enhancedAdvancedBlurRadiusDp,
             advancedBlurQuality = advancedBlurQuality,
+            advancedBlurQualityChosen = advancedBlurQualityChosen,
             nowPlayingAudioReactiveEnabled = nowPlayingAudioReactiveEnabled,
             nowPlayingDynamicBackgroundEnabled = nowPlayingDynamicBackgroundEnabled,
             nowPlayingCoverBlurBackgroundEnabled = nowPlayingCoverBlurBackgroundEnabled,

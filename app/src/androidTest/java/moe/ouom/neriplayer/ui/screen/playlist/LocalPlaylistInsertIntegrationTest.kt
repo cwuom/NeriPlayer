@@ -244,8 +244,7 @@ class LocalPlaylistInsertIntegrationTest {
     }
 
     private fun openInsertPreview(position: Int) {
-        composeRule.onNodeWithContentDescription(text(CoreCommonR.string.cd_more_actions)).performClick()
-        composeRule.onNodeWithText(text(AppR.string.playlist_insert_action)).performClick()
+        composeRule.onNodeWithContentDescription(text(AppR.string.playlist_insert_action)).performClick()
         composeRule.onNode(hasSetTextAction()).performTextReplacement(position.toString())
         composeRule.onNodeWithText(text(AppR.string.playlist_insert_preview_action)).performClick()
         composeRule.onNodeWithText(text(AppR.string.playlist_insert_preview_title)).assertIsDisplayed()

@@ -29,7 +29,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import moe.ouom.neriplayer.R as AppR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.library.buildLocalAlbums
 import moe.ouom.neriplayer.data.local.library.buildLocalFolderTree
@@ -41,6 +40,7 @@ import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortField
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSortOrder
 import moe.ouom.neriplayer.data.playlist.sort.LocalLibrarySort
 import moe.ouom.neriplayer.data.playlist.sort.LocalLibrarySortRepository
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.host.LibrarySelectedItem
 import moe.ouom.neriplayer.ui.screen.playlist.insert.createPlaylistInsertPreview
 import moe.ouom.neriplayer.ui.screen.playlist.sort.PlaylistSortablePlaybackBar
@@ -360,9 +360,8 @@ class LocalSongCollectionSortTest {
     fun `showing a dragged order outside search does not read through the playback queue`() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val process = app.applicationInfo.processName
-        app.applicationInfo.processName = Application.getProcessName()
         try {
-            if (!AppContainer.isInitialized()) AppContainer.initialize(app)
+            startTestContainer(app)
             val original = folder(listOf(one, two, ten))
             val moved = original.reordered(listOf(ten, one, two).map { it.stableKey() })
             var tailReads = 0

@@ -26,6 +26,7 @@ import moe.ouom.neriplayer.data.model.bilibili.playback.BiliAudioStreamInfo
 import moe.ouom.neriplayer.data.model.bilibili.playback.ResolvedBiliSong
 import moe.ouom.neriplayer.data.model.bilibili.skip.BiliSponsorBlockTarget
 import moe.ouom.neriplayer.data.model.bilibili.skip.BiliVideoSkipTarget
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlayerEvent
 import moe.ouom.neriplayer.data.model.playback.SongUrlResult
@@ -63,7 +64,7 @@ internal class BiliPlaybackUrls(
             val streams = resolveBiliStreamsWithSpeculativePlayUrl(
                 storedIds = song.biliStoredPlaybackIdsOrNull(),
                 speculationScope = runtimeSession.ioScope,
-                resolveSong = { resolveBiliSong(song, biliClient()) },
+                resolveSong = { resolvePart(song) },
                 onResolved = { resolved -> publishResolvedBiliSkipTargets(song, resolved, playbackRequestTokenOverride) },
                 fetchStreams = { bvid, cid ->
                     biliRepo().getAudioWithDecision(
@@ -132,9 +133,12 @@ internal class BiliPlaybackUrls(
         }
     }
 
+    /** 模组改了显示的歌名也按原来的找，否则刷新地址会换成另一个分 P，接在同一份缓存后面。播放历史和跳过片段也要这样找 */
+    private suspend fun resolvePart(song: SongItem): ResolvedBiliSong? = resolveBiliSong(SongLabels.original(song), biliClient())
+
     /** 最低音质的地址，取不到时为空 */
     internal suspend fun lowestQualityUrls(song: SongItem): List<String> = withContext(Dispatchers.IO) {
-        val resolved = resolveBiliSong(song, biliClient())?.takeIf { it.cid != 0L }
+        val resolved = resolvePart(song)?.takeIf { it.cid != 0L }
         if (resolved == null) emptyList() else lowestQualityUrls(BiliStoredPlaybackIds(resolved.videoInfo.bvid, resolved.cid))
     }
 
@@ -145,7 +149,7 @@ internal class BiliPlaybackUrls(
 
     /** 平台现在按用户选的音质能给到哪一档；认不出视频时为空 */
     internal suspend fun availableQuality(song: SongItem): String? = withContext(Dispatchers.IO) {
-        val ids = song.biliStoredPlaybackIdsOrNull() ?: resolveBiliSong(song, biliClient())
+        val ids = song.biliStoredPlaybackIdsOrNull() ?: resolvePart(song)
             ?.takeIf { it.cid != 0L }
             ?.let { BiliStoredPlaybackIds(it.videoInfo.bvid, it.cid) }
             ?: return@withContext null
@@ -163,7 +167,10 @@ internal class BiliPlaybackUrls(
         resolved: ResolvedBiliSong,
         playbackRequestTokenOverride: Long?
     ) {
-        if (listenTogetherGate.isActive() || nowPlaying.currentSong.value?.sameIdentityAs(song) != true) return
+        val current = nowPlaying.currentSong.value
+        if (listenTogetherGate.isActive() || current?.sameIdentityAs(song) != true) return
+        // 预取下一首时也会来到这里，同一视频的另一个分 P 不能换掉正在放的
+        if (PlaybackMediaItemFactory.biliPartTag(current) != PlaybackMediaItemFactory.biliPartTag(song)) return
         val requestToken = playbackRequestTokenOverride ?: playbackAttempt.requestToken
         BiliSponsorBlockPlaybackController.onBiliTrackResolved(
             song = song,
@@ -217,7 +224,7 @@ internal class BiliPlaybackUrls(
     internal suspend fun resolveBiliListenTogetherShareableStreams(
         song: SongItem
     ): ShareableListenTogetherStreamResolution = withContext(Dispatchers.IO) {
-        val resolvedSong = resolveBiliSong(song, biliClient())
+        val resolvedSong = resolvePart(song)
             ?: return@withContext ShareableListenTogetherStreamResolution(emptyList(), false)
         if (resolvedSong.cid == 0L) {
             return@withContext ShareableListenTogetherStreamResolution(emptyList(), false)

@@ -31,6 +31,25 @@ class TrackFeatures(
     val cellCount: Int get() = loudness.size
     val durationSeconds: Float get() = cellCount * cellSeconds
 
+    /** 取出连续的几格 */
+    fun part(cells: IntRange): TrackFeatures {
+        val onsets = cellSeconds * onsetRate
+        fun FloatArray.cut(width: Int) = copyOfRange(cells.first * width, (cells.last + 1) * width)
+        fun FloatArray.cutOnsets() = copyOfRange((cells.first * onsets).toInt().coerceAtMost(size), ((cells.last + 1) * onsets).toInt().coerceAtMost(size))
+        return TrackFeatures(
+            cellSeconds = cellSeconds,
+            loudness = loudness.cut(1),
+            bands = bands.cut(BAND_COUNT),
+            fineChroma = fineChroma.cut(FINE_CHROMA),
+            centroid = centroid.cut(1),
+            centerRatio = centerRatio.cut(1),
+            harmonicity = harmonicity.cut(1),
+            onset = onset.cutOnsets(),
+            onsetRate = onsetRate,
+            moodOnset = moodOnset.cutOnsets()
+        )
+    }
+
     companion object {
         const val BAND_COUNT = 20
         const val FINE_CHROMA = 36

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_recognition_title">Nhận diện bài hát</string>
+    <string name="song_recognition_input_microphone">Micrô</string>
+    <string name="song_recognition_input_system">Ứng dụng khác</string>
+    <string name="song_recognition_input_file">Tệp</string>
+    <string name="song_recognition_start_microphone">Chạm để nghe</string>
+    <string name="song_recognition_start_system">Chạm rồi phát bài hát trong ứng dụng khác</string>
+    <string name="song_recognition_start_file">Chọn tệp âm thanh hoặc video</string>
+    <string name="song_recognition_hint_microphone">Đưa điện thoại lại gần nguồn âm thanh. Nếu NeriPlayer đang phát, nhạc sẽ tạm dừng trong lúc nghe.</string>
+    <string name="song_recognition_hint_system">Android sẽ hỏi về việc chia sẻ màn hình. Chỉ âm thanh được dùng. Một số ứng dụng không cho ghi âm thanh của họ.</string>
+    <string name="song_recognition_hint_file">Chỉ dùng phút đầu tiên.</string>
+    <string name="song_recognition_stop">Dừng</string>
+    <string name="song_recognition_waiting">Đang chờ âm thanh…</string>
+    <string name="song_recognition_listening">Đang nghe…</string>
+    <string name="song_recognition_matching">Đang nhận diện…</string>
+    <string name="song_recognition_privacy">Bản ghi chỉ nằm trên thiết bị này. NetEase chỉ nhận dấu vân âm thanh được tính ra, không kèm tài khoản của bạn.</string>
+    <string name="song_recognition_others">Cũng có thể là</string>
+    <string name="song_recognition_no_match">Không tìm thấy bài hát. Hãy lại gần nguồn âm thanh hoặc thử lại ở đoạn điệp khúc.</string>
+    <string name="song_recognition_silent_microphone">Micrô không thu được gì. Có thể ứng dụng khác đang dùng micrô.</string>
+    <string name="song_recognition_silent_system">Không có âm thanh từ ứng dụng khác. Có thể ứng dụng đó không cho ghi âm. Hãy thử micrô.</string>
+    <string name="song_recognition_busy">Thử quá nhiều lần trong thời gian ngắn. Hãy đợi một phút rồi thử lại.</string>
+    <string name="song_recognition_unavailable">Dịch vụ nhận diện không phản hồi. Hãy kiểm tra mạng rồi thử lại.</string>
+    <string name="song_recognition_capture_failed">Việc ghi âm bị gián đoạn. Hãy thử lại.</string>
+    <string name="song_recognition_file_unreadable">Không đọc được âm thanh từ tệp này.</string>
+    <string name="song_recognition_permission">NeriPlayer cần quyền micrô để nghe. Bạn có thể cấp quyền trong cài đặt hệ thống.</string>
+    <string name="song_recognition_unplayable">Đây là “%1$s”, nhưng NetEase và Bilibili không có bản nào phát được.</string>
+    <string name="song_recognition_notification_listening">Đang nghe ứng dụng khác</string>
+    <string name="song_recognition_again">Nhận diện bài khác</string>
+    <string name="song_recognition_play">Phát %1$s</string>
+</resources>

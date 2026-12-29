@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_recognition_title">Şarkıyı tanı</string>
+    <string name="song_recognition_input_microphone">Mikrofon</string>
+    <string name="song_recognition_input_system">Diğer uygulamalar</string>
+    <string name="song_recognition_input_file">Dosya</string>
+    <string name="song_recognition_start_microphone">Dinlemek için dokunun</string>
+    <string name="song_recognition_start_system">Dokunun, sonra şarkıyı diğer uygulamada çalın</string>
+    <string name="song_recognition_start_file">Ses veya video dosyası seçin</string>
+    <string name="song_recognition_hint_microphone">Telefonu sese yaklaştırın. NeriPlayer çalıyorsa dinlerken duraklatılır.</string>
+    <string name="song_recognition_hint_system">Android ekran paylaşımı için sorar. Yalnızca ses kullanılır. Bazı uygulamalar seslerinin kaydedilmesine izin vermez.</string>
+    <string name="song_recognition_hint_file">Yalnızca ilk dakika kullanılır.</string>
+    <string name="song_recognition_stop">Durdur</string>
+    <string name="song_recognition_waiting">Ses bekleniyor…</string>
+    <string name="song_recognition_listening">Dinleniyor…</string>
+    <string name="song_recognition_matching">Tanınıyor…</string>
+    <string name="song_recognition_privacy">Kayıt bu cihazda kalır. NetEase’e yalnızca kayıttan hesaplanan ses parmak izi, hesabınız olmadan gönderilir.</string>
+    <string name="song_recognition_others">Diğer olasılıklar</string>
+    <string name="song_recognition_no_match">Şarkı bulunamadı. Sese yaklaşın veya nakaratta tekrar deneyin.</string>
+    <string name="song_recognition_silent_microphone">Mikrofon hiçbir şey duymadı. Başka bir uygulama kullanıyor olabilir.</string>
+    <string name="song_recognition_silent_system">Diğer uygulamalardan ses gelmedi. Uygulama kayda izin vermiyor olabilir. Mikrofonu deneyin.</string>
+    <string name="song_recognition_busy">Kısa sürede çok fazla deneme yapıldı. Bir dakika bekleyip tekrar deneyin.</string>
+    <string name="song_recognition_unavailable">Tanıma hizmeti yanıt vermedi. Ağı kontrol edip tekrar deneyin.</string>
+    <string name="song_recognition_capture_failed">Kayıt kesildi. Tekrar deneyin.</string>
+    <string name="song_recognition_file_unreadable">Bu dosyadan ses okunamadı.</string>
+    <string name="song_recognition_permission">NeriPlayer’ın dinlemesi için mikrofon izni gerekir. Sistem ayarlarından izin verebilirsiniz.</string>
+    <string name="song_recognition_unplayable">Bu şarkı “%1$s”, ancak NetEase ve Bilibili’de çalınabilecek bir sürümü yok.</string>
+    <string name="song_recognition_notification_listening">Diğer uygulamalar dinleniyor</string>
+    <string name="song_recognition_again">Başka bir şarkı tanı</string>
+    <string name="song_recognition_play">%1$s çal</string>
+</resources>

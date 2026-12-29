@@ -86,7 +86,7 @@ class BackupManager internal constructor(
 ) {
     constructor(context: Context) : this(context, storageFactory = ::SecureTokenStorage)
     private val gson = Gson()
-    private val dateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault())
+    private val dateFormat = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT)
 
     /**
      * 名单仓库。
@@ -141,7 +141,7 @@ class BackupManager internal constructor(
          */
         val dislikeEntries: List<SyncDislikeEntry>? = emptyList(),
         val dislikeDeletions: List<SyncDislikeDeletion>? = emptyList(),
-        val exportDate: String? = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.getDefault()).format(Date())
+        val exportDate: String? = SimpleDateFormat("yyyy-MM-dd_HH-mm-ss", Locale.ROOT).format(Date())
     )
     
     /**

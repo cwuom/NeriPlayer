@@ -111,7 +111,7 @@ internal class KaraokeRuntimeSnapshot(
     val blocker: KaraokeBlocker? = null,
     /** 保存算好的人声，重播时直接使用 */
     val reuseResults: Boolean = false,
-    /** 自动档受温度或省电限制时，缓冲不足也不能取消节流 */
+    /** 受温度或省电限制时，缓冲不足也不能取消节流 */
     val powerLimited: Boolean = false
 ) {
     val separates: Boolean

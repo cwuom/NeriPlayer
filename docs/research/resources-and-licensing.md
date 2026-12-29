@@ -83,7 +83,7 @@
 
 ## 4. 模型与训练数据
 
-模型不包含在安装包中，由应用按需下载或由用户导入。模型权重既不适用仓库的 GPL-3.0，也不适用 native 替代授权。
+模型不包含在安装包中，由应用按需下载或由用户导入。模型权重既不适用仓库的 GPL-3.0，也不适用 native 替代授权。唯一的例外是情绪识别的小网络：它只有 754 个参数，写在 Kotlin 源码中，按 GPL-3.0 提供。它由 1,663 首 CC0、公有领域、CC BY 与 CC BY-SA 的 FMA 曲目训练，标签由 GPT-6.3 Astra 听出，逐首署名见[训练歌曲表](./mood-training-data.csv)。
 
 ### 4.1 已公开的文件
 
@@ -108,7 +108,7 @@
 
 | 名称 | 用途 | 许可或条件 |
 |---|---|---|
-| [FMA](https://github.com/mdeff/fma) | 分离与对齐的训练音频 | 逐首不同，只选用表中列出的类别 |
+| [FMA](https://github.com/mdeff/fma) | 分离、对齐与情绪识别的训练音频 | 逐首不同，只选用表中列出的类别 |
 | [MUSDB18-HQ](https://doi.org/10.5281/zenodo.3338373) | 训练部分用于微调极致模型，测试部分只用于评测 | 非商业用途 |
 | [MUSDB18](https://doi.org/10.5281/zenodo.1117372) 及其[歌词标注](https://zenodo.org/records/3989267) | 训练部分 88 首用于 `nla-c-v3`，测试部分用于对齐评测 | 音频限非商业与教育用途；标注为 CC BY-NC-SA 4.0，供研究使用 |
 | [GTSinger](https://github.com/AaronZ345/GTSinger)、[M4Singer](https://github.com/M4Singer/M4Singer) | 对齐训练；微调极致模型 `nvs-p-v5` | CC BY-NC-SA 4.0，另有使用条款 |

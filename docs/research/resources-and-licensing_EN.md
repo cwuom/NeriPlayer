@@ -83,7 +83,7 @@ The corresponding code of vocal separation is published as [neri-vocal-separatio
 
 ## 4. Models and training data
 
-Models are not included in the APK; the app downloads them on demand or the user imports them. The weights are covered neither by the repository's GPL-3.0 nor by the alternative native licence.
+Models are not included in the APK; the app downloads them on demand or the user imports them. The weights are covered neither by the repository's GPL-3.0 nor by the alternative native licence. The only exception is the small network for moods: it has just 754 parameters, is written in the Kotlin source and is provided under GPL-3.0. It was trained on 1,663 FMA tracks under CC0, public domain, CC BY and CC BY-SA with labels heard by GPT-6.3 Astra; every track is credited in the [list of training songs](./mood-training-data.csv).
 
 ### 4.1 Public files
 
@@ -108,7 +108,7 @@ The FMA tracks behind both kinds of models are credited one by one in files on t
 
 | Name | Used for | Licence or conditions |
 |---|---|---|
-| [FMA](https://github.com/mdeff/fma) | Training audio for separation and alignment | Differs per track; only the categories listed above were used |
+| [FMA](https://github.com/mdeff/fma) | Training audio for separation, alignment and moods | Differs per track; only the categories listed above were used |
 | [MUSDB18-HQ](https://doi.org/10.5281/zenodo.3338373) | The training part for fine-tuning the Ultra model, the test part for evaluation only | Non-commercial use |
 | [MUSDB18](https://doi.org/10.5281/zenodo.1117372) and its [lyrics annotations](https://zenodo.org/records/3989267) | 88 tracks of the training part for `nla-c-v3`, the test part for evaluating the aligner | Audio for non-commercial and educational use; annotations CC BY-NC-SA 4.0, for research |
 | [GTSinger](https://github.com/AaronZ345/GTSinger), [M4Singer](https://github.com/M4Singer/M4Singer) | Training the aligner; fine-tuning the Ultra model `nvs-p-v5` | CC BY-NC-SA 4.0, with additional terms of use |

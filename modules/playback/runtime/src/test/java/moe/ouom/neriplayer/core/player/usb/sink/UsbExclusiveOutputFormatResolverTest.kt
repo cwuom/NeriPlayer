@@ -420,7 +420,7 @@ class UsbExclusiveOutputFormatResolverTest {
             preferred = preferred
         )
 
-        assertTrue(candidates.all { it.bitDepth == 32 && it.subslotBytes == 4 })
+        assertEquals(setOf(32 to 4), candidates.map { it.bitDepth to it.subslotBytes }.toSet())
     }
 
     @Test

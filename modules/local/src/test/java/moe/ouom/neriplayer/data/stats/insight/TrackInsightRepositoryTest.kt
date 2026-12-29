@@ -189,8 +189,9 @@ class TrackInsightRepositoryTest {
     fun `chorus reuse is limited to compatible local upgrades`() {
         val previous = record(InsightSource.Local, mood = mood(MusicMood.Sad, InsightSource.Local), revision = 4)
         assertEquals(previous.copy(mood = null, revision = 5), previous.reusableAt(5))
-        assertEquals(previous.copy(mood = null, revision = 6), previous.reusableAt(6))
-        assertNull(previous.reusableAt(7))
+        val current = TrackInsightRecord.LOCAL_REVISION
+        assertEquals(previous.copy(mood = null, revision = current), previous.reusableAt(current))
+        assertNull(previous.reusableAt(current + 1))
         assertNull(previous.reusableAt(3))
         assertNull(previous.copy(source = InsightSource.Netease).reusableAt(5))
     }

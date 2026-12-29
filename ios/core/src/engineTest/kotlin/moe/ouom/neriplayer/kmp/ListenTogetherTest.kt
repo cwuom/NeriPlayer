@@ -224,7 +224,7 @@ class ListenTogetherTest {
     }
 
     private fun room(rules: TogetherRules = TogetherRules(pausesOnChange = false), durationMs: Long = 200_000, block: suspend (Phone, Phone) -> Unit) = runBlocking {
-        val server = testEnvironment("NERI_ROOM_URL")?.takeIf { it.isNotBlank() } ?: return@runBlocking
+        val server = optionalService("NERI_ROOM_URL") ?: return@runBlocking
         val host = Phone("房主")
         val guest = Phone("听众")
         try {

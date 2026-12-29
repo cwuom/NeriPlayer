@@ -850,20 +850,21 @@ where $m$ is the model memory stated in the manifest and $R$ the total memory, b
 
 #### Automatic mode
 
-Automatic mode starts from the balanced set and adjusts the parameters in response to three kinds of signal. Manually selected settings are applied as chosen, but overheating stops separation in that case as well.
+Automatic mode starts from the balanced set and adjusts the parameters in response to three kinds of signal. Manually selected settings are applied as chosen until the temperature reaches SEVERE. From there the load is reduced in every mode, and at CRITICAL separation stops in every mode.
 
 | Signal | Condition | Action | Recovery |
 |---|---|---|---|
 | Too slow | 2 consecutive windows below 1.6 times real time, unless "at least 1.0 times real time with a reserve of at least $c$ plus 2 s" holds | Step one: 1 more thread and a load limit of 100%. Step two: the largest recommended number of threads and 6% overlap. If that is insufficient, mark the model as too slow and switch to a lighter one | 4 consecutive windows of at least 2.0 times with sufficient reserve undo one step |
 | Temperature MODERATE | The system thermal status reaches 2 | Efficient set, load limit 50%, prefer a lighter model | Thermal status back to 0 |
-| Temperature SEVERE | The system thermal status reaches 3 | Stop separating, continue playback | Thermal status below 2 |
+| Temperature SEVERE | The system thermal status reaches 3 | Treat manually selected settings like the row above | Thermal status below 2 |
+| Temperature CRITICAL | The system thermal status reaches 4 | Stop separating, continue playback | Thermal status below 3 |
 | Battery saver | Enabled | Efficient set, load limit 70%, prefer a lighter model | Battery saver disabled |
 
 The thermal status comes from a system interface available since Android 10; earlier versions are treated as normal. Entry and exit conditions differ to prevent oscillation at the boundary. Threads are added only when the thermal status is 0 and the battery saver is off. Speeds measured under a limit are excluded, because low speed under such conditions does not show that the model cannot run at normal temperature. Changing the model or the processor, or re-enabling the mode, resets the speed record.
 
 The Xiaomi 14 Pro, for example, falls into the second row: its efficient set uses 2 threads and 70%, reduced to 50% when the phone is warm. According to the time budget above, a cycle then takes 4.95 s, still below 7.21 s, so separation can continue; with only 1 thread a cycle would take 7.58 s and fall behind.
 
-In model selection, a memory shortage triggers a change in every mode, whereas temperature, battery saver and insufficient speed do so only in automatic mode. When the phone is warm or saving power, the lightest model that meets the conditions is selected; otherwise the heaviest model lighter than the current one. If no lighter model is available, a memory shortage stops separation, and in the other cases the current model remains in use.
+In model selection, a memory shortage triggers a change in every mode, whereas temperature MODERATE, battery saver and insufficient speed do so only in automatic mode. From SEVERE on, temperature does so in every mode. When the phone is warm or saving power, the lightest model that meets the conditions is selected; otherwise the heaviest model lighter than the current one. If no lighter model is available, a memory shortage stops separation, and in the other cases the current model remains in use.
 
 ### 5.8 Inference runtimes
 
