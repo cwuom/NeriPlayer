@@ -787,15 +787,13 @@ fun DetailScreen(
                                     itemsIndexed(
                                         displayedTracks,
                                         key = { _, it -> it.stableKey() }) { index, item ->
-                                        PlaylistModernListItemSurface(
-                                            coverUrl = displayCoverUrl,
-                                            offlineMode = offlineMode
-                                        ) {
+                                        val isCurrent = currentSong?.sameIdentityAs(item) == true
+                                        PlaylistModernListItemSurface(displayCoverUrl, offlineMode, current = isCurrent) {
                                             SongRow(
                                                 downloadPresenceVersion = downloadPresenceVersion,
                                                 index = index + 1,
                                                 song = item,
-                                                isCurrentSong = currentSong?.sameIdentityAs(item) == true,
+                                                isCurrentSong = isCurrent,
                                                 animatePlayingIndicator = isPlaying,
                                                 isFavorite = { favoriteSongLookup.contains(item) },
                                                 onFavoriteToggle = ::toggleSongFavorite,

@@ -94,6 +94,31 @@ class LegacyDownloadUpgradeStateTest {
     }
 
     @Test
+    fun `an old waiting download is queued again`() = runBlocking {
+        insertLegacyRow("7|netease|", waitingDownload("7|netease|"))
+
+        assertEquals(1, coordinator.execute().rowsCompleted)
+
+        val operation = database.downloadOperationDao().findAll().single()
+        assertEquals("7|netease|" to "QUEUED", operation.stableKey to operation.state)
+    }
+
+    @Test
+    fun `an old waiting download stays away after the user cleared the queue`() = runBlocking {
+        insertLegacyRow("7|netease|", waitingDownload("7|netease|"))
+        markCleared(DownloadLegacyStorageAccess.PENDING_QUEUE_CUTOVER_STATE_KEY)
+
+        val result = coordinator.execute()
+
+        assertTrue(database.downloadOperationDao().findAll().isEmpty())
+        // 旧行只是搁置，不能当成已导入删掉
+        assertEquals(0, result.rowsCompleted)
+        assertEquals(1, result.rowsSuppressedByUserClear)
+        assertTrue(result.isUserClearSuppressed)
+        assertFalse(coordinator.hasRowsToUpgrade())
+    }
+
+    @Test
     fun `an upgrade that was cut off after its rows still finishes the index`() = runBlocking {
         val operationId = checkNotNull(
             ManagedLibraryProcessingCoordinator.tryBeginExclusive(
@@ -212,6 +237,11 @@ class LegacyDownloadUpgradeStateTest {
             )
         }
     }
+
+    private fun waitingDownload(stableKey: String) = """
+        {"stableKey":"$stableKey","download_pending_queue":
+        {"stable_key":"$stableKey","name":"Pending","artist":"Artist","queue_order":3}}
+    """.trimIndent()
 
     private suspend fun markCleared(key: String) = database.syncMetadataDao().upsertMigrationMetadata(
         MigrationMetadataEntity(key = key, value = DownloadLegacyStorageAccess.USER_CLEARED_STATE, updatedAt = 1L)

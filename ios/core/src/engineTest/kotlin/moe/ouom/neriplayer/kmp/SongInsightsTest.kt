@@ -11,6 +11,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.audio.analysis.TimedLyric
+import moe.ouom.neriplayer.data.model.insight.InsightRevision
 import moe.ouom.neriplayer.kmp.insight.AudioAnalysis
 import moe.ouom.neriplayer.kmp.insight.SongInsights
 import moe.ouom.neriplayer.kmp.library.Database
@@ -123,6 +124,35 @@ class SongInsightsTest {
         assertFalse(insights.needsAnalysis(local, 60_000))
         assertTrue(insights.needsAnalysis(local, 90_000), "换了另一版录音要重新分析")
         assertTrue(http.requests.isEmpty())
+    }
+
+    /** 换了新算法以后只重算情绪，算过的高潮留着；没开情绪时整首歌都不用重听 */
+    @Test
+    fun aNewVersionOnlyRenewsTheMood() = runTest {
+        val local = song("a", durationMs = 60_000, platform = Platform.LOCAL)
+        insights.finish(local, 60_000, tune(seconds = 60), null)
+        context.database.use {
+            execute("UPDATE track_insights SET revision = ?, chorus = '10000,20000,15000,900', moods = 'tense,1000', audio_ms = 60100", InsightRevision.LOCAL - 1)
+        }
+        insights.showsMood = false
+        assertFalse(insights.needsAnalysis(local, 60_000))
+        insights.showsMood = true
+        assertTrue(insights.needsAnalysis(local, 60_000))
+        val found = assertNotNull(insights.finish(local, 60_000, tune(seconds = 60), null))
+        assertEquals(10_000, found.chorus.single().startMs)
+        assertTrue(found.moods.none { it.mood == "tense" && it.weight == 1f }, "$found")
+        assertFalse(insights.needsAnalysis(local, 60_000))
+    }
+
+    /** 旧高潮和解出来的声音对得上，和正在播放的时长却对不上：重新找一次，不然每次播放都会再听一遍 */
+    @Test
+    fun aChorusThatDoesNotFitThePlayingLengthIsFoundAgain() = runTest {
+        val local = song("a", durationMs = 65_000, platform = Platform.LOCAL)
+        insights.finish(local, 60_000, tune(seconds = 60), null)
+        context.database.use { execute("UPDATE track_insights SET chorus = '10000,20000,15000,900', audio_ms = 55000") }
+        assertTrue(insights.needsAnalysis(local, 65_000))
+        insights.finish(local, 65_000, tune(seconds = 60), null)
+        assertFalse(insights.needsAnalysis(local, 65_000))
     }
 
     @Test

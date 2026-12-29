@@ -256,17 +256,34 @@ private struct DislikeMenu: View {
     }
 }
 
+extension EnvironmentValues {
+    /// 听歌识曲找来的歌，标题往往是视频的。菜单里真要用它时，先从这里换成记好了正经歌名的那一首
+    @Entry var settledSong: (() async throws -> Song)?
+}
+
 /// 歌曲菜单，长按和“更多”按钮共用
 struct SongMenu: View {
     let song: Song
     var showsQueueActions = true
 
+    @Environment(\.settledSong) private var settled
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
 
     var body: some View {
         // 在别人手机里的歌，这边收不进歌单，也下不了
         if song.isBorrowed { copyButton } else { actions }
+    }
+
+    private func playNow() {
+        guard let settled else { return app.player.playNow(song) }
+        app.perform { try await app.player.playNow(settled) }
+    }
+
+    /// 要放、要收、要下载之前，先换成可以用的那一首
+    private func use(_ action: @escaping (Song) -> Void) {
+        guard let settled else { return action(song) }
+        app.perform { action(try await settled()) }
     }
 
     private var copyButton: some View {
@@ -279,15 +296,15 @@ struct SongMenu: View {
     private var actions: some View {
         if showsQueueActions {
             Section {
-                Button("立刻播放，保留列表", systemImage: "play") { app.player.playNow(song) }
-                Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { app.playNext([song]) }
-                Button("加到播放列表末尾", systemImage: "text.append") { app.enqueue([song]) }
+                Button("立刻播放，保留列表", systemImage: "play") { playNow() }
+                Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") { use { app.playNext([$0]) } }
+                Button("加到播放列表末尾", systemImage: "text.append") { use { app.enqueue([$0]) } }
             }
         }
         Section {
             let liked = app.isFavorite(song)
-            Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { app.toggleFavorite(song) }
-            Button("添加到歌单…", systemImage: "text.badge.plus") { router.addingToPlaylist = AddRequest(songs: [song]) }
+            Button(liked ? "取消喜欢" : "喜欢", systemImage: liked ? "heart.slash" : "heart") { use { app.toggleFavorite($0) } }
+            Button("添加到歌单…", systemImage: "text.badge.plus") { use { router.addingToPlaylist = AddRequest(songs: [$0]) } }
             if song.canDownload {
                 if app.downloads.isDownloaded(song) {
                     Button("删除下载", systemImage: "trash", role: .destructive) {
@@ -297,7 +314,7 @@ struct SongMenu: View {
                         }
                     }
                 } else {
-                    Button("下载歌曲", systemImage: "arrow.down.circle") { app.download([song]) }
+                    Button("下载歌曲", systemImage: "arrow.down.circle") { use { app.download([$0]) } }
                 }
             }
         }

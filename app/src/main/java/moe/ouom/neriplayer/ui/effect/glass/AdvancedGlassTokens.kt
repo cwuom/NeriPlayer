@@ -35,6 +35,16 @@ internal fun advancedGlassTokens(
             },
             edgeAlpha = if (liquid) 0.07f else 0.12f
         )
+        AdvancedGlassRole.SelectionTray -> AdvancedGlassTokens(
+            blurRadiusDp = adjustableRadiusDp ?: 24f,
+            // 图标直接画在玻璃上，后面又常有深色封面，要比迷你播放器厚一些才看得清
+            tintAlpha = when {
+                liquid -> if (isDarkTheme) 0.42f else 0.48f
+                isDarkTheme -> 0.50f
+                else -> 0.56f
+            },
+            edgeAlpha = if (liquid) 0.06f else 0.10f
+        )
         AdvancedGlassRole.NavigationRail,
         AdvancedGlassRole.ScreenTopTab -> AdvancedGlassTokens(
             blurRadiusDp = adjustableRadiusDp ?: 22f,

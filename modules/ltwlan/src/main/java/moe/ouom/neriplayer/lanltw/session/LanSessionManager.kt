@@ -505,7 +505,7 @@ class LanSessionManager(
         offset = result.offset
         if (result.synced) (playback as? LanScheduledAudioPort)?.updateAudioClock(offset, receivedAt)
         mutable.value = state.value.copy(synced = result.synced, rttMs = result.rtt, phase = if (result.synced) "CONNECTED" else "SYNCING")
-        if (firstSync) send(LanMessage("SYNC"))
+        if (firstSync) send(LanMessage("SYNC", intent = LAN_SYNC_CLOCK))
     }
     private fun updateRoom(room: LanRoom) {
         if (room.id != (state.value.room?.id ?: room.id)) return

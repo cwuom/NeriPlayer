@@ -5,7 +5,7 @@ package moe.ouom.neriplayer.kmp.crypto
  *
  * 只在请求参数上使用，单次几 KB，用纯 Kotlin 实现可以让各平台跑同一份代码和同一组测试
  */
-internal object Aes128 {
+object Aes128 {
     private val sbox = IntArray(256)
     val inverseSbox = IntArray(256)
 

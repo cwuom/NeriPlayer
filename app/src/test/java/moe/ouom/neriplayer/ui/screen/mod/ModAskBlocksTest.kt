@@ -41,7 +41,6 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
 import moe.ouom.neriplayer.core.mod.AppModScreen
@@ -69,6 +68,7 @@ import moe.ouom.neriplayer.mod.page.PageRow
 import moe.ouom.neriplayer.mod.page.SongsBlock
 import moe.ouom.neriplayer.mod.page.SwitchBlock
 import moe.ouom.neriplayer.mod.page.TextBlock
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.mod.ask.ModAskPhase
 import moe.ouom.neriplayer.ui.screen.mod.ask.askColors
 import moe.ouom.neriplayer.ui.screen.mod.ask.modNameLine
@@ -153,8 +153,7 @@ class ModAskBlocksTest {
     fun aSongInsideClosesTheDialogBeforeItPlays() {
         // 歌曲行要看歌在不在收藏里，数据库只肯在主进程里打开
         val application = ApplicationProvider.getApplicationContext<Application>()
-        application.applicationInfo.processName = Application.getProcessName()
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
+        startTestContainer(application)
         LocalMediaHostAccess.bind(AndroidLocalMediaDownloads, AndroidLocalMediaCovers, CrashLogCleanup(ExceptionHandler::clearCrashLogs))
         val played = mutableListOf<Pair<String, Boolean>>()
         val player = PageSongPlayer(play = { songs, index, _ -> played += songs[index].name to (screen.ask.value == null) }, playNow = {}, playNext = {}, playLast = {})

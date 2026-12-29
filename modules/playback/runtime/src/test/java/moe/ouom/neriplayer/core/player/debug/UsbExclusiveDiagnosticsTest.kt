@@ -194,7 +194,7 @@ class UsbExclusiveDiagnosticsTest {
         connect(dac)
         outputs(output(3, "USB-Audio - USB Device 0x07:0x08"))
         val snapshot = UsbExclusiveDiagnostics.snapshot(context)
-        assertEquals(legacyKey, snapshot.selectedDeviceKey)
+        assertEquals("usb:7:8:@vidpid", snapshot.selectedDeviceKey)
         assertEquals("usb:7:8:@vidpid", snapshot.selectedUsbHostDevice?.deviceKey)
         assertTrue(snapshot.canRequestPermission)
 

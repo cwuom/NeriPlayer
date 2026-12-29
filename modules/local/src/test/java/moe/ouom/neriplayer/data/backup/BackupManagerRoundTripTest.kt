@@ -7,6 +7,7 @@ import com.google.gson.stream.JsonWriter
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.StringWriter
+import java.util.Locale
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
@@ -191,6 +192,18 @@ class BackupManagerRoundTripTest {
                 verifyNoInteractions(fixture.playlists, fixture.history, fixture.stats)
                 assertTrue(fixture.cache.walkTopDown().none { it.isFile })
             }
+        }
+    }
+
+    @Test fun playlistBackupNameUsesPlainDigitsWhenThePhoneLanguageHasItsOwnDigits() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ar-EG"))
+            val fileName = Fixture().manager.generateBackupFileName()
+
+            assertTrue(fileName, Regex("neriplayer_backup_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\\.json").matches(fileName))
+        } finally {
+            Locale.setDefault(previous)
         }
     }
 

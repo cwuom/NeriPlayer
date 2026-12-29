@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.core.player.service.AudioPlayerService
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.core.player.url.cache.OFFLINE_CACHE_URL_PREFIX
+import moe.ouom.neriplayer.core.player.url.cache.keepForPart
 import moe.ouom.neriplayer.core.player.url.readCachedPlaybackDescriptor
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.core.player.url.songUrlResultLabel
@@ -350,7 +351,7 @@ internal class DlnaPlaybackBridge(
                 } else null
                 if (normalCached != null) {
                     if (DlnaProtocolInfo.supportsDeliveryMime(sinkInfo, normalCached.mimeType)) {
-                        val extracted = extractFromSimpleCache(normalKey)
+                        val extracted = extractFromSimpleCache(normalKey, song)
                         if (extracted != null) {
                             publishResolvedAudioInfoIfCurrent(song, forPrequeue, normalCached)
                             return DlnaUrlResolution.Success(
@@ -409,7 +410,7 @@ internal class DlnaPlaybackBridge(
                         DlnaProtocolInfo.supportsDeliveryMime(sinkInfo, cachedMime)
 
                     if (rendererCompatible) {
-                        val extractedFile = extractFromSimpleCache(cacheKey)
+                        val extractedFile = extractFromSimpleCache(cacheKey, song)
                         if (extractedFile != null) {
                             publishResolvedAudioInfoIfCurrent(song, forPrequeue, initial)
                             return DlnaUrlResolution.Success(
@@ -597,10 +598,12 @@ internal class DlnaPlaybackBridge(
         return true
     }
 
-    private suspend fun extractFromSimpleCache(cacheKey: String): File? = withContext(Dispatchers.IO) {
+    private suspend fun extractFromSimpleCache(cacheKey: String, song: SongItem): File? = withContext(Dispatchers.IO) {
         val mediaCache = engine.awaitPlaybackMediaCache() ?: return@withContext null
         val contentLength = ContentMetadata.getContentLength(mediaCache.getContentMetadata(cacheKey))
         if (contentLength <= 0L) return@withContext null
+        // 预排的下一首也算用上了，宁可别的歌重新下载，也不能两首都放这一份
+        if (!mediaCache.keepForPart(cacheKey, song)) return@withContext null
         val stagingDir = File(engine.application.cacheDir, "dlna_staging").apply { mkdirs() }
         val keyPrefix = cacheKeyToExportFileName(cacheKey).removeSuffix(".audio")
         val versionToken = computeVerifiedCacheVersionToken(mediaCache, cacheKey, contentLength)

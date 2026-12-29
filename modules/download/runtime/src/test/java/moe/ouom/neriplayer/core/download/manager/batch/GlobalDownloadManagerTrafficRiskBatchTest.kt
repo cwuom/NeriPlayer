@@ -1151,6 +1151,35 @@ class GlobalDownloadManagerTrafficRiskBatchTest {
         assertEquals(1, started.get())
     }
 
+    /** 去掉 prepareBatchDownloadStartup 里 preparedSnapshot == null 的提前返回就会红：页面先听到“已开始”，启动协程随后抛异常 */
+    @Test
+    fun `a batch the full storage refuses is not announced and can be tried again`() = runBlocking {
+        val song = testSong(99_131L)
+        batchKeys.add(song.stableKey())
+        val started = AtomicInteger()
+        val startup = runtimeWiring.batchStartupForTest(this)
+        suspend fun tryBatch() = requireNotNull(startup.startBatchDownload(
+            context, listOf(song), skipTrafficRiskPrompt = true, onStarted = started::incrementAndGet
+        )).join()
+        val storage = fixture.database.openHelper.writableDatabase
+        storage.execSQL(
+            "CREATE TRIGGER storage_full BEFORE INSERT ON download_batch BEGIN SELECT RAISE(ABORT, 'disk full'); END"
+        )
+
+        tryBatch()
+
+        assertEquals("the page must not say that the download started", 0, started.get())
+        assertTrue(fixture.operationDao.findAll().isEmpty())
+        assertTrue(manager.taskStore.currentTasks().isEmpty())
+        assertTrue(manager.batchPresentations.presentations.value.isEmpty())
+
+        storage.execSQL("DROP TRIGGER storage_full")
+        tryBatch()
+
+        assertEquals(1, started.get())
+        assertEquals("QUEUED", fixture.operationDao.findAll().single().state)
+    }
+
     @Test
     fun `wifi admission retains wifi policy when the network changes before staging`() = runBlocking {
         useNetwork(TrafficNetworkType.MOBILE)

@@ -25,8 +25,9 @@ import kotlin.math.roundToInt
 
 internal data class AdvancedGlassBackdropFilter(val effect: RenderEffect, val topPx: Int)
 
+/** [cropsAboveRegions] 用于玻璃都在底部的取样层：上面没有玻璃的部分直接显示，不经过滤镜 */
 @Stable
-internal class AdvancedGlassBackdrop internal constructor() {
+internal class AdvancedGlassBackdrop internal constructor(internal val cropsAboveRegions: Boolean = false) {
     internal var positionInWindow: Offset by mutableStateOf(Offset.Unspecified)
     internal var scaleInWindow: Offset by mutableStateOf(Offset(1f, 1f))
     internal var filter: AdvancedGlassBackdropFilter? by mutableStateOf(null)

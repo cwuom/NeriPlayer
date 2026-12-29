@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.LenientJson
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.runCatchingApi
+import moe.ouom.neriplayer.lyrics.parser.exportedLrcShiftMs
 import moe.ouom.neriplayer.lyrics.parser.hasRealLineTimes
 import moe.ouom.neriplayer.lyrics.parser.parseNeteaseLyricsAuto
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
@@ -79,8 +80,8 @@ internal class LyricsRepository(
     /** 不管用户改没改过，平台上原本的歌词；[embedded] 是本机文件里带的 */
     suspend fun original(song: Song, embedded: LyricTexts?): Lyrics {
         if (embedded != null && embedded.lyric.isNotBlank()) {
-            val own = LyricsAssembler.fromText(embedded.lyric, song.durationMs, embedded.translation, embedded.romanization)
-            if (own.lines.isNotEmpty()) return own.copy(source = LyricSource.FILE)
+            val own = given(embedded.copy(source = LyricSource.FILE), song)
+            if (own.lines.isNotEmpty()) return own
         }
         // 电台报的是台名，按台名找来的歌词只会是别的歌
         if (song.isStation) return Lyrics.EMPTY
@@ -109,7 +110,7 @@ internal class LyricsRepository(
     /** 手上已经有的歌词：改过的、旁边的 [sidecar] 文件，或者以前取过的。不联网，没有时返回空 */
     suspend fun saved(song: Song, sidecar: String?): LyricTexts? = withContext(Dispatchers.Default) {
         val edit = edits.edit(song.key)
-        val lyrics = edited(song, edit) ?: sidecar?.takeIf { it.isNotBlank() }?.let { LyricsAssembler.fromText(it, song.durationMs) } ?: cached(cacheKey(song, preferences))
+        val lyrics = edited(song, edit) ?: sidecar?.takeIf { it.isNotBlank() }?.let { given(LyricTexts(it, source = LyricSource.FILE), song) } ?: cached(cacheKey(song, preferences))
         lyrics?.takeIf { it.lines.isNotEmpty() }?.let { textsOf(it, edit) }
     }
 
@@ -162,8 +163,18 @@ internal class LyricsRepository(
         val source = sourceOf(edit)
         // 用户清空了歌词，就是不想看到它
         if (text.isBlank()) return Lyrics(source = source, isEdited = true)
-        val lyrics = LyricsAssembler.fromText(text, song.durationMs, edit.translation, edit.romanization)
-        return lyrics.takeIf { it.lines.isNotEmpty() }?.copy(source = source, isEdited = true)
+        val lyrics = given(LyricTexts(text, edit.translation.orEmpty(), edit.romanization.orEmpty(), source), song)
+        return lyrics.takeIf { it.lines.isNotEmpty() }?.copy(isEdited = true)
+    }
+
+    /**
+     * 文件里的，或者用户自己填的。安卓导出的 LRC 时间已经提前过，解析时会先还原，和译文才对得上。
+     * 网易云和 QQ 音乐的播放时会再照默认提前；别的来源默认不提前，要按文件里写的时间显示
+     */
+    private fun given(texts: LyricTexts, song: Song): Lyrics {
+        val lyrics = LyricsAssembler.fromText(texts.lyric, song.durationMs, texts.translation, texts.romanization).copy(source = texts.source)
+        val isAdvancedLater = texts.source == LyricSource.NETEASE || texts.source == LyricSource.QQ
+        return if (isAdvancedLater) lyrics else lyrics.earlier(exportedLrcShiftMs(texts.lyric))
     }
 
     private suspend fun fetch(song: Song, wanted: LyricPreferences): Lyrics {

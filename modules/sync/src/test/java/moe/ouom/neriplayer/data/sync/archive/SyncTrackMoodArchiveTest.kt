@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.data.sync.archive
 
 import java.io.File
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.insight.InsightRevision
 import moe.ouom.neriplayer.data.model.sync.SyncData
 import moe.ouom.neriplayer.data.model.sync.SyncTrackMood
 import moe.ouom.neriplayer.data.model.sync.SyncTrackStat
@@ -21,7 +22,7 @@ import org.junit.rules.TemporaryFolder
 class SyncTrackMoodArchiveTest {
     @get:Rule val temporary = TemporaryFolder()
 
-    private val local = SyncTrackMood("local", "sad,700;calm,300", bpm = 90, revision = 6)
+    private val local = SyncTrackMood("local", "sad,700;calm,300", bpm = 90, revision = InsightRevision.LOCAL)
     private val netease = SyncTrackMood("netease", "happy,1000", "流行\n电子", 120, "9", 2)
 
     private fun library(vararg moods: Pair<Int, List<SyncTrackMood>>): SyncData {
@@ -73,7 +74,7 @@ class SyncTrackMoodArchiveTest {
     @Test fun moodsThisVersionCannotUseAreCarriedWithoutRepeatedWork() = runBlocking {
         val store = FileSyncPlaybackDatasetStore(temporary.newFolder())
         val merger = SyncDatasetMerger(SyncDataMerger(TestSyncMergeHost()) { 100L }, store)
-        val newer = library(100 to listOf(local.copy(revision = 7)))
+        val newer = library(100 to listOf(local.copy(revision = InsightRevision.LOCAL + 1)))
         store.fromLegacy(library(100 to listOf(local))).use { mine -> store.fromLegacy(newer).use { remote ->
             merger.merge(mine, remote, 0L).dataset.use { merged ->
                 assertEquals(newer.playbackStats, merged.readForTest().playbackStats)

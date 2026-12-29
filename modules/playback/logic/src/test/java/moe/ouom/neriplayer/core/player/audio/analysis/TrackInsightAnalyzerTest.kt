@@ -254,7 +254,9 @@ class TrackInsightAnalyzerTest {
 
     @Test
     fun theTitleIsAWeakFallbackOnlyWhenLyricsAreMissing() {
-        val track = pop(verse(), chorus()).features()
+        // 小调主歌接大调副歌：只凭声音时快乐不会占满，才看得出题目和歌词各推了多少
+        val minor = SongSection(8, listOf(0, 8, 5, 7), listOf(0, 3, 2, 0), 0.5f, drums = true, minor = true)
+        val track = SyntheticSong(108f, listOf(minor, chorus(0.7f))).features()
         val wanted = InsightParts(chorus = false, mood = true)
         fun read(title: String, vararg lyrics: String) = requireNotNull(
             TrackInsightAnalyzer.analyze(track, lyrics.map { line(0f, it) }, title, wanted)?.mood
@@ -360,7 +362,7 @@ class TrackInsightAnalyzerTest {
     }
 
     @Test
-    fun aSlowMinorProgressionCanLeadWithMelancholyWithoutLyrics() {
+    fun aSlowMinorProgressionLeadsWithLonelinessWithoutLyrics() {
         val roots = listOf(0, 8, 5, 7)
         val song = SyntheticSong(
             62f,
@@ -370,7 +372,7 @@ class TrackInsightAnalyzerTest {
             )
         )
         val mood = moodOf(song)
-        assertEquals(MusicMood.Melancholy, mood.moods.first().mood)
+        assertEquals("$mood", MusicMood.Lonely, mood.moods.first().mood)
         assertTrue(mood.moods.all { it.weight.isFinite() && it.weight > 0f })
     }
 

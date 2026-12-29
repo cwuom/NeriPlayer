@@ -26,7 +26,7 @@ private fun parseNeteaseSongArray(songs: JSONArray): List<SongItem> {
     return songs.mapObjectsNotNull(::parseNeteaseSong)
 }
 
-private fun parseNeteaseSong(song: JSONObject): SongItem? {
+internal fun parseNeteaseSong(song: JSONObject): SongItem? {
     val songId = song.optLong("id", 0L)
     val name = song.optString("name", "")
     if (songId <= 0L || name.isBlank()) return null

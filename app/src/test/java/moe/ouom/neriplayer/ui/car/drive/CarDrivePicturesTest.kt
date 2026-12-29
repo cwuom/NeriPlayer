@@ -27,8 +27,6 @@ import moe.ouom.neriplayer.ui.playback.visual.NowPlayingCoverAssetRefresh
 import moe.ouom.neriplayer.ui.playback.visual.PlaybackVisualCoverState
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeUsageSnapshot
 import moe.ouom.neriplayer.ui.theme.NeriTheme
-import org.junit.After
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,18 +45,6 @@ class CarDrivePicturesTest {
     private val environment = CarTestEnvironment()
     private val lists = listOf("开车就听这些", "周末去海边", "雨天车载合集：慢歌与钢琴", "Road Trip Anthems", "九十年代")
     private var playing by mutableStateOf(true)
-    private var processName: String? = null
-
-    @Before
-    fun openTheDatabase() {
-        processName = environment.application.applicationInfo.processName
-        environment.application.applicationInfo.processName = Application.getProcessName()
-    }
-
-    @After
-    fun restoreTheProcessName() {
-        environment.application.applicationInfo.processName = processName
-    }
 
     @Test
     @Config(qualifiers = "zh-w1024dp-h600dp-land-mdpi")

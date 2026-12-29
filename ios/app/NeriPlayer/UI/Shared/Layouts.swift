@@ -57,6 +57,32 @@ nonisolated struct FlowLayout: Layout {
     }
 }
 
+/// 居中的一段字换行时，每一行尽量一样长，最后一行不会只剩一两个字。
+/// 限了行数的字要再放一份不限行数的在后面，只用来量：光看高度分不清是换行还是省略了
+nonisolated struct BalancedText: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
+        subviews.first?.sizeThatFits(Self.fitted(subviews, within: proposal)) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
+        let fitted = Self.fitted(subviews, within: proposal)
+        for text in subviews { text.place(at: CGPoint(x: bounds.midX, y: bounds.midY), anchor: .center, proposal: fitted) }
+    }
+
+    /// 行数不变的前提下，能收到多窄就收到多窄。本来就放不下、有省略的，用足宽度
+    private static func fitted(_ subviews: Subviews, within proposal: ProposedViewSize) -> ProposedViewSize {
+        guard let shown = subviews.first, let text = subviews.last, let room = proposal.width, room.isFinite, text.sizeThatFits(.unspecified).width > room else { return proposal }
+        let whole = ProposedViewSize(width: room, height: nil), widest = text.sizeThatFits(whole)
+        guard shown.sizeThatFits(whole).height > widest.height - 0.5 else { return whole }
+        var narrow = widest.width / 2, enough = widest.width
+        while enough - narrow > 3 {
+            let middle = (narrow + enough) / 2
+            if text.sizeThatFits(ProposedViewSize(width: middle, height: nil)).height > widest.height + 0.5 { narrow = middle } else { enough = middle }
+        }
+        return ProposedViewSize(width: enough.rounded(.up), height: nil)
+    }
+}
+
 /// 大小一样的卡片排成网格。能整除就整除，除不尽时最后一行拉宽补满，不留缺口
 nonisolated struct EvenGrid: Layout {
     var minimum: CGFloat

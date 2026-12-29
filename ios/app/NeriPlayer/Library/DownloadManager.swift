@@ -267,7 +267,7 @@ final class DownloadManager {
             guard let registered = try? await local.registeredFile(for: song) else { return nil }
             url = registered
         } else {
-            guard let record = try? await core.downloads().first(where: { $0.song.key == song.key }) else { return nil }
+            guard let record = try? await core.downloadOf(song: song) else { return nil }
             url = Self.folder.appending(path: record.fileName)
         }
         return FileManager.default.fileExists(atPath: url.path) ? url : nil
@@ -275,7 +275,7 @@ final class DownloadManager {
 
     /// 一次查一批，没有文件的不在里面
     func files(of songs: [Song]) async -> [String: SongFileWriter.Target] {
-        let records = Dictionary((try? await core.downloads())?.map { ($0.song.key, $0.fileName) } ?? []) { first, _ in first }
+        let records = ((try? await core.downloadsOf(songs: songs)) ?? [:]).mapValues(\.fileName)
         let paths = ((try? await local.registeredFiles(for: songs)) ?? [:]).mapValues(\.path)
         let root = local.root
         // 几千首逐个问文件系统，不能占着界面

@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_recognition_title">Identificar canción</string>
+    <string name="song_recognition_input_microphone">Micrófono</string>
+    <string name="song_recognition_input_system">Otras apps</string>
+    <string name="song_recognition_input_file">Archivo</string>
+    <string name="song_recognition_start_microphone">Toca para escuchar</string>
+    <string name="song_recognition_start_system">Toca y reproduce la canción en la otra app</string>
+    <string name="song_recognition_start_file">Elige un archivo de audio o vídeo</string>
+    <string name="song_recognition_hint_microphone">Acerca el teléfono al sonido. Si NeriPlayer está reproduciendo, se pausa mientras escucha.</string>
+    <string name="song_recognition_hint_system">Android pregunta si quieres compartir la pantalla. Solo se usa el sonido. Algunas apps no permiten grabar su sonido.</string>
+    <string name="song_recognition_hint_file">Solo se usa el primer minuto.</string>
+    <string name="song_recognition_stop">Detener</string>
+    <string name="song_recognition_waiting">Esperando sonido…</string>
+    <string name="song_recognition_listening">Escuchando…</string>
+    <string name="song_recognition_matching">Identificando…</string>
+    <string name="song_recognition_privacy">La grabación se queda en este dispositivo. A NetEase solo se envía una huella del sonido, sin tu cuenta.</string>
+    <string name="song_recognition_others">También podría ser</string>
+    <string name="song_recognition_no_match">No se encontró la canción. Acércate al sonido o inténtalo de nuevo en el estribillo.</string>
+    <string name="song_recognition_silent_microphone">El micrófono no captó nada. Puede que otra app lo esté usando.</string>
+    <string name="song_recognition_silent_system">No llegó sonido de otras apps. Puede que la app no permita grabarlo. Prueba con el micrófono.</string>
+    <string name="song_recognition_busy">Demasiados intentos en poco tiempo. Espera un minuto e inténtalo de nuevo.</string>
+    <string name="song_recognition_unavailable">El servicio de identificación no respondió. Comprueba la red e inténtalo de nuevo.</string>
+    <string name="song_recognition_capture_failed">La grabación se interrumpió. Inténtalo de nuevo.</string>
+    <string name="song_recognition_file_unreadable">No se pudo leer sonido de este archivo.</string>
+    <string name="song_recognition_permission">NeriPlayer necesita el permiso de micrófono para escuchar. Puedes concederlo en los ajustes del sistema.</string>
+    <string name="song_recognition_unplayable">Es «%1$s», pero NetEase y Bilibili no tienen ninguna versión para reproducir.</string>
+    <string name="song_recognition_notification_listening">Escuchando otras apps</string>
+    <string name="song_recognition_again">Identificar otra</string>
+    <string name="song_recognition_play">Reproducir %1$s</string>
+</resources>

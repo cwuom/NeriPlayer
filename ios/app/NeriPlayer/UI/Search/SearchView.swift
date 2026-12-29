@@ -99,7 +99,7 @@ private struct SearchContent: View {
             if isSelecting { BatchBar(songs: foundSongs.filter { selection.contains($0.key) }, onDone: stopSelecting) { EmptyView() } }
         }
         .onChange(of: foundSongs.isEmpty) { _, isEmpty in if isEmpty { stopSelecting() } }
-        .pageTitle(isSelecting ? Text("已选 \(selection.count) 首") : Text("探索"), buttons: 1 + min(2, app.mods.bars[.explore]?.count ?? 0), isOwn: !isSelecting)
+        .pageTitle(isSelecting ? Text("已选 \(selection.count) 首") : Text("探索"), buttons: 2 + min(2, app.mods.bars[.explore]?.count ?? 0), isOwn: !isSelecting)
         // 位置交给系统决定时，iOS 27 的标签栏布局里会没有输入框
         .searchable(text: $text, placement: .navigationBarDrawer(displayMode: .always), prompt: "歌曲、歌手、专辑，或粘贴链接")
         .onSubmit(of: .search) { submit(text) }
@@ -157,7 +157,12 @@ private struct SearchContent: View {
     @ToolbarContentBuilder
     private var selectionToolbar: some ToolbarContent {
         let songs = foundSongs
-        if !isSelecting { ToolbarItemGroup(placement: .topBarTrailing) { ModBarButtons(bar: .explore) } }
+        if !isSelecting {
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                ModBarButtons(bar: .explore)
+                Button("听歌识曲", systemImage: "waveform.badge.magnifyingglass") { router.open(.recognition) }
+            }
+        }
         if isSelecting {
             ToolbarItem(placement: .topBarLeading) {
                 let isAll = selection.count == songs.count

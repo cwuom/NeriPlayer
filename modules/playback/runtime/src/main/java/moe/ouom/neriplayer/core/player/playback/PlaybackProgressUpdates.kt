@@ -181,6 +181,8 @@ internal class PlaybackProgressUpdates(
 
     private fun reportFirstProgressAdvanceIfNeeded(actualMs: Long) {
         if (playbackAttempt.progressAdvanceReported) return
+        // 缓冲时报告的还是请求的位置，真正播起来才知道落在哪里
+        if (player.isPlaying) playbackAttempt.lowerProgressBaseline(actualMs)
         reportFirstProgressAdvanceIfDetected(actualMs)
     }
 

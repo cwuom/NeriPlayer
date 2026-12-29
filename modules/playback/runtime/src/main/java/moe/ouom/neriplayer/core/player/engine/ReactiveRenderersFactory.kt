@@ -202,6 +202,8 @@ open class ReactiveRenderersFactory(
         val systemSink = object : ForwardingAudioSink(fallbackSink) {
             // Media3 只从未包装的 AudioTrack provider 查询路由能力
             override fun getAudioCapabilities() = outputProvider.audioCapabilities
+
+            override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) = super.configure(audioSinkConfig.withPlayableChannels())
         }
         val usbSink = UsbExclusiveAudioSink(
             context.applicationContext,

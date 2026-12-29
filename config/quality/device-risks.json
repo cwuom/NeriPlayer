@@ -45,6 +45,11 @@
     "try": "Open the player folded and unfolded; use the TV layout with the remote only"
   },
   {
+    "area": "Song recognition",
+    "paths": ["/core/recognition/", "/(screen|viewmodel|platform)/recognition/"],
+    "try": "Identify a song with the microphone while NeriPlayer plays, then the sound of another app; stop once from the notification"
+  },
+  {
     "area": "On-device models",
     "paths": ["/core/player/(inference|karaoke|insight)/", "^modules/native/src/main/cpp/(vocalsep|lyricalign)/"],
     "try": "Separate the vocals of one song and make word-timed lyrics; watch heat and memory"
