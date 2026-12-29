@@ -30,6 +30,7 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -77,6 +78,7 @@ import org.junit.Test
 import org.junit.rules.RuleChain
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class, qualifiers = "en-w411dp-h1400dp-mdpi")
@@ -122,6 +124,13 @@ class PodcastScreensTest {
         query.value = word
         rule.waitForIdle()
         rule.mainClock.advanceTimeBy(1_000)
+    }
+
+    /** 停下输入后要等一会儿才搜，走的是主线程的时钟 */
+    private fun waitPastTheSearchDelay() {
+        rule.waitForIdle()
+        ShadowLooper.idleMainLooper(1, TimeUnit.SECONDS)
+        rule.waitForIdle()
     }
 
     private fun text(id: Int, vararg arguments: Any) = context.getString(id, *arguments)
@@ -291,8 +300,7 @@ class PodcastScreensTest {
         requests.answer = browse
         query.value = "night"
         showExplore(active = false)
-        rule.mainClock.advanceTimeBy(1_000)
-        rule.waitForIdle()
+        waitPastTheSearchDelay()
         assertEquals(0, requests.calls.count { it.startsWith("search") })
     }
 
@@ -303,14 +311,13 @@ class PodcastScreensTest {
         query.value = "https://example.test/v/1"
         selected.value = false
         showExplore()
-        rule.mainClock.advanceTimeBy(1_000)
-        rule.waitForIdle()
+        waitPastTheSearchDelay()
         assertEquals(0, requests.calls.count { it.startsWith("search") })
 
         selected.value = true
         search("night")
-        rule.waitUntil(5_000) { requests.calls.count { it.startsWith("search") && "night" in it } == 2 }
-        assertEquals(2, requests.calls.count { it.startsWith("search") })
+        rule.waitUntil(5_000) { count("Episode 6") == 1 }
+        assertEquals(setOf("search radios:night", "search episodes:night"), requests.calls.filter { it.startsWith("search") }.toSet())
     }
 
     @Test

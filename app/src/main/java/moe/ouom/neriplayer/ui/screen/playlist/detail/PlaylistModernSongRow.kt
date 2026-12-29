@@ -156,6 +156,8 @@ internal fun PlaylistModernSongRow(
                         } else if (!compact) {
                             Text(
                                 formatDuration(song.durationMs),
+                                // 第二行写满时，不和时长挨在一起
+                                modifier = Modifier.padding(start = 8.dp),
                                 color = playlistModernListSecondaryContentColor(),
                                 style = MaterialTheme.typography.bodySmall
                             )

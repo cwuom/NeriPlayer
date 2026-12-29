@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.podcast
 
 import android.text.format.DateUtils
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -59,7 +60,7 @@ internal fun PodcastCard(radio: NeteasePodcastRadio, offlineMode: Boolean, onCli
                 model = cover,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
+                modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(shape).background(MaterialTheme.colorScheme.surfaceContainerHighest)
             )
             Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
                 Text(
@@ -133,7 +134,7 @@ private fun PodcastRow(
             },
             contentDescription = null,
             contentScale = ContentScale.Crop,
-            modifier = Modifier.size(56.dp).clip(neriRoundedShape(8.dp))
+            modifier = Modifier.size(56.dp).clip(neriRoundedShape(8.dp)).background(MaterialTheme.colorScheme.surfaceContainerHighest)
         )
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
