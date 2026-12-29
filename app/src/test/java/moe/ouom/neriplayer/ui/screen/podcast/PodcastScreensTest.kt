@@ -302,8 +302,8 @@ class PodcastScreensTest {
         rule.waitForIdle()
         assertEquals(0, requests.calls.count { it.startsWith("search") })
 
-        query.value = "night"
         selected.value = true
+        search("night")
         rule.waitUntil(5_000) { requests.calls.count { it.startsWith("search") && "night" in it } == 2 }
         assertEquals(2, requests.calls.count { it.startsWith("search") })
     }

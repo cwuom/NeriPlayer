@@ -1,8 +1,10 @@
 package moe.ouom.neriplayer.ui.screen.server.album
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -318,13 +320,13 @@ internal fun RemoteSongCollectionScreen(
 private fun LazyListScope.endItem(collection: RemoteSongCollection, empty: Boolean) {
     val loadMore = collection.onLoadMore
     if (collection.error != null) item(key = "album-error") {
-        ServerBrowseMessage(collection.error, error = true, onRetry = collection.onRetry)
+        Box(Modifier.padding(horizontal = 16.dp)) { ServerBrowseMessage(collection.error, error = true, onRetry = collection.onRetry) }
     }
     else if (loadMore != null) item(key = "album-more:${collection.songs.size}") {
         LaunchedEffect(collection.songs.size) { loadMore() }
     }
     else if (!collection.loading && empty) item(key = "album-empty") {
-        ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results))
+        Box(Modifier.padding(horizontal = 16.dp)) { ServerBrowseMessage(stringResource(CoreCommonR.string.server_no_results)) }
     }
 }
 
