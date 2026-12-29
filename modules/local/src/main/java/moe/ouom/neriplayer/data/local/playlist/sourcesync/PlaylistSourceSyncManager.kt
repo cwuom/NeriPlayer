@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.editing.ApplySyncedSongs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceSyncResult
@@ -87,10 +88,7 @@ interface PlaylistSourceTargetStore {
     fun observePlaylistIds(): Flow<Set<Long>>
     suspend fun <T> commitSyncedPlaylistUpdate(
         playlistId: Long,
-        block: suspend (
-            currentPlaylist: LocalPlaylist?,
-            applySongs: suspend (songsToAdd: List<SongItem>, songsToRemove: List<SongItem>) -> Pair<Int, Int>
-        ) -> T
+        block: suspend (currentPlaylist: LocalPlaylist?, applySongs: ApplySyncedSongs) -> T
     ): T
 }
 
@@ -111,10 +109,7 @@ class LocalPlaylistRepositorySourceTargetStore(
 
     override suspend fun <T> commitSyncedPlaylistUpdate(
         playlistId: Long,
-        block: suspend (
-            currentPlaylist: LocalPlaylist?,
-            applySongs: suspend (songsToAdd: List<SongItem>, songsToRemove: List<SongItem>) -> Pair<Int, Int>
-        ) -> T
+        block: suspend (currentPlaylist: LocalPlaylist?, applySongs: ApplySyncedSongs) -> T
     ): T = repository().commitSyncedPlaylistUpdate(playlistId, block)
 }
 
@@ -246,7 +241,7 @@ class PlaylistSourceSyncManager internal constructor(
                     val songs = currentPlaylist?.songs.orEmpty()
                     val exclusiveKeys = syncRepo.getExclusiveSyncedKeys(playlistId, sourceKey, songs)
                     val toRemove = songs.filter { it.stableKey() in exclusiveKeys }
-                    val removed = if (toRemove.isNotEmpty()) applySongs(emptyList(), toRemove).second else 0
+                    val removed = if (toRemove.isNotEmpty()) applySongs(emptyList(), toRemove) {}.second else 0
                     syncRepo.removeSource(playlistId, sourceKey, now = clock())
                     removed
                 }
@@ -476,16 +471,10 @@ class PlaylistSourceSyncManager internal constructor(
                         previousTracksBySource = syncRepo.getTracksBySource(playlist.id, latestPlaylist.songs)
                     )
 
-                    if (plan.songsToAdd.isNotEmpty()) {
-                        val addedKeys = plan.songsToAdd.mapTo(HashSet(plan.songsToAdd.size)) { it.stableKey() }
-                        syncRepo.markTracksAdding(
-                            playlist.id,
-                            plan.nextTracksBySource.mapValues { (_, tracks) -> tracks.keys.intersect(addedKeys) }
-                        )
-                    }
-
                     val (addedCount, removedCount) = if (plan.hasPlaylistChanges) {
-                        applySongs(plan.songsToAdd, plan.songsToRemove)
+                        applySongs(plan.songsToAdd, plan.songsToRemove) { added ->
+                            syncRepo.markTracksAdding(playlist.id, plan.nextTracksBySource, added)
+                        }
                     } else {
                         0 to 0
                     }

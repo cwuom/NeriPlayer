@@ -151,11 +151,21 @@ class PlaylistSourceSyncRepository(
             .keys
     }
 
-    /** 往歌单写歌之前先记下来，写完歌但状态没存上时，下次才不会把它们当成用户自己加的 */
-    suspend fun markTracksAdding(playlistId: Long, keysBySource: Map<String, Set<String>>) {
+    /**
+     * 往歌单写歌之前先记下来，写完歌但状态没存上时，下次才不会把它们当成用户自己加的。
+     * [added] 带着这次写入用的成员标识：没写成的话，用户之后自己加的同一首歌标识不同。
+     */
+    internal suspend fun markTracksAdding(
+        playlistId: Long,
+        tracksBySource: Map<String, PlaylistSourceTracks>,
+        added: List<SongItem>
+    ) {
         val sourceKeys = dao.getSourcesForPlaylist(playlistId).mapTo(HashSet()) { it.sourceKey }
-        val rows = keysBySource.filterKeys { it in sourceKeys }.flatMap { (sourceKey, keys) ->
-            keys.map { trackEntity(playlistId, sourceKey, it, PlaylistSyncTrackState.ADDING) }
+        val tokenByKey = added.membershipTokenByKey()
+        val rows = tracksBySource.filterKeys { it in sourceKeys }.flatMap { (sourceKey, tracks) ->
+            tokenByKey.filterKeys { it in tracks }.map { (identityKey, token) ->
+                trackEntity(playlistId, sourceKey, identityKey, PlaylistSyncTrackState.ADDING, token)
+            }
         }
         if (rows.isNotEmpty()) dao.upsertManagedTracks(rows)
     }
@@ -205,7 +215,7 @@ class PlaylistSourceSyncRepository(
         }
         // 大歌单每次同步大多没有变化，没变的来源不重写
         val storedTracks = dao.getManagedTracksForPlaylist(playlistId).groupByTo(HashMap()) { it.sourceKey }
-        val tokenByKey = songs.associate { it.stableKey() to it.membershipTokens().firstOrNull() }
+        val tokenByKey = songs.membershipTokenByKey()
         val changedTracks = tracksBySource
             .filterKeys { it in existingSourcesByKey }
             .mapValues { (sourceKey, tracks) ->
@@ -261,11 +271,18 @@ private fun trackEntity(
 private fun LocalPlaylistSyncManagedTrackEntity.trackState(currentTokens: List<String>?): PlaylistSyncTrackState {
     val stored = PlaylistSyncTrackState.entries.firstOrNull { it.name == state } ?: PlaylistSyncTrackState.DETACHED
     if (currentTokens == null) return stored
-    val addedAgain = stored == PlaylistSyncTrackState.SYNCED && membershipToken != null &&
-        membershipToken !in currentTokens
+    val addedByUser = when (stored) {
+        PlaylistSyncTrackState.SYNCED -> membershipToken != null && membershipToken !in currentTokens
+        // 没确认写成的，标识对得上才是同步加的；早先的记录没有标识，分不清也归用户
+        PlaylistSyncTrackState.ADDING -> membershipToken == null || membershipToken !in currentTokens
+        else -> false
+    }
     // 多出来的标识来自云同步合并：用户在另一台设备上也加过这首歌
-    return if (addedAgain || currentTokens.size > 1) PlaylistSyncTrackState.DETACHED else stored
+    return if (addedByUser || currentTokens.size > 1) PlaylistSyncTrackState.DETACHED else stored
 }
+
+private fun List<SongItem>.membershipTokenByKey(): Map<String, String?> =
+    associate { it.stableKey() to it.membershipTokens().firstOrNull() }
 
 /** 每次加进歌单都会得到新的成员标识 */
 private fun SongItem.membershipTokens(): List<String> =

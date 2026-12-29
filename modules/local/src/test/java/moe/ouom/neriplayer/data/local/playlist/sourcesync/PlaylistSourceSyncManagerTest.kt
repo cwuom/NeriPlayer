@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -25,6 +26,10 @@ import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.PlaylistSourceSyncDao
+import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncConfigEntity
+import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncManagedTrackEntity
+import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncSourceEntity
+import moe.ouom.neriplayer.data.local.playlist.editing.ApplySyncedSongs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -535,8 +540,8 @@ class PlaylistSourceSyncManagerTest {
         )
         val manager = manager(targetStore, gateway)
         manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
-        // 记下要加的歌之后、写进歌单之前被打断
-        syncRepo.markTracksAdding(10L, mapOf(NETEASE_KEY to setOf(netease1.stableKey())))
+        targetStore.interruptBeforeWriting { manager.syncPlaylist(10L) }
+        gateway.forcedFetches.clear()
 
         manager.syncAllAutoEnabled(reason = "periodic", cooldownMs = 0L)
 
@@ -547,6 +552,79 @@ class PlaylistSourceSyncManagerTest {
             syncRepo.getTracksBySource(10L, targetStore.findPlaylist(10L)!!.songs)
                 .getValue(NETEASE_KEY).getValue(netease1.stableKey())
         )
+    }
+
+    @Test
+    fun `song the user added after an interrupted sync stays when the source drops it`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"))
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        targetStore.interruptBeforeWriting { manager.syncPlaylist(10L) }
+        targetStore.setSongs(10L, netease1.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", 500L))))
+
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(emptyList(), "n2")
+        val result = manager.syncPlaylist(10L)
+
+        assertEquals(0, result.removedCount)
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `unlinking with songs leaves a song the user added after an interrupted sync`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"))
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        targetStore.interruptBeforeWriting { manager.syncPlaylist(10L) }
+        targetStore.setSongs(10L, netease1.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", 500L))))
+
+        assertEquals(0, manager.removeSource(10L, NETEASE_KEY, removeExclusiveSongs = true))
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `song written before the sync state was saved still follows its source`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"))
+        )
+        val dao = database.playlistSourceSyncDao()
+        val interrupted = manager(targetStore, gateway, syncRepo = PlaylistSourceSyncRepository(
+            object : PlaylistSourceSyncDao by dao {
+                override suspend fun commitSyncState(
+                    config: LocalPlaylistSyncConfigEntity,
+                    updatedSources: List<LocalPlaylistSyncSourceEntity>,
+                    managedTracksBySource: Map<String, List<LocalPlaylistSyncManagedTrackEntity>>
+                ): Unit = throw SQLiteException("disk I/O error")
+            }
+        ))
+        assertTrue(runCatching { interrupted.saveConfigAndSync(10L, true, listOf(neteaseCandidate)) }.isFailure)
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(emptyList(), "n2")
+        assertEquals(1, manager(targetStore, gateway).syncPlaylist(10L).removedCount)
+        assertTrue(targetStore.songKeys(10L).isEmpty())
+    }
+
+    @Test
+    fun `unfinished add recorded without a token never claims a song that is in the playlist`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(emptyList(), "n1")))
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        val adding = PlaylistSyncTrackState.ADDING.name
+        database.playlistSourceSyncDao().upsertManagedTracks(
+            listOf(LocalPlaylistSyncManagedTrackEntity(10L, NETEASE_KEY, netease1.stableKey(), adding))
+        )
+        targetStore.setSongs(10L, netease1.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", 500L))))
+
+        assertEquals(0, manager.syncPlaylist(10L).removedCount)
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
     }
 
     @Test
@@ -719,6 +797,7 @@ class PlaylistSourceSyncManagerTest {
         targetStore: FakeTargetStore,
         gateway: FakeRemoteGateway,
         scheduler: FakeScheduler = FakeScheduler(),
+        syncRepo: PlaylistSourceSyncRepository = this.syncRepo,
         clock: () -> Long = System::currentTimeMillis
     ) = PlaylistSourceSyncManager(
         scope = CoroutineScope(SupervisorJob()),
@@ -745,6 +824,7 @@ class PlaylistSourceSyncManagerTest {
         private val map = initial.associateBy { it.id }.toMutableMap()
         var initialized: suspend () -> Boolean = { true }
         private var insertCounter = 0L
+        private var failNextWrite = false
         private val playlistIds = MutableStateFlow(map.keys.toSet())
 
         fun setSongs(playlistId: Long, vararg songs: SongItem) {
@@ -753,6 +833,13 @@ class PlaylistSourceSyncManagerTest {
 
         fun songKeys(playlistId: Long): Set<String> =
             map.getValue(playlistId).songs.mapTo(LinkedHashSet()) { it.stableKey() }
+
+        /** 记下要加的歌之后、写进歌单之前被打断 */
+        suspend fun interruptBeforeWriting(sync: suspend () -> Unit) {
+            failNextWrite = true
+            assertTrue(runCatching { sync() }.exceptionOrNull() is IOException)
+            failNextWrite = false
+        }
 
         fun deletePlaylist(playlistId: Long) {
             map.remove(playlistId)
@@ -771,11 +858,8 @@ class PlaylistSourceSyncManagerTest {
 
         override suspend fun <T> commitSyncedPlaylistUpdate(
             playlistId: Long,
-            block: suspend (
-                currentPlaylist: LocalPlaylist?,
-                applySongs: suspend (songsToAdd: List<SongItem>, songsToRemove: List<SongItem>) -> Pair<Int, Int>
-            ) -> T
-        ): T = block(map[playlistId]) { songsToAdd, songsToRemove ->
+            block: suspend (currentPlaylist: LocalPlaylist?, applySongs: ApplySyncedSongs) -> T
+        ): T = block(map[playlistId]) { songsToAdd, songsToRemove, beforeAdding ->
             val playlist = map[playlistId] ?: return@block 0 to 0
             val removeKeys = songsToRemove.mapTo(HashSet()) { it.stableKey() }
             val kept = playlist.songs.filterNot { it.stableKey() in removeKeys }
@@ -784,6 +868,8 @@ class PlaylistSourceSyncManagerTest {
             // 和真实歌单一样，每次加进来都换一个新的成员标识
             val added = songsToAdd.filter { it.stableKey() !in existingKeys }
                 .map { it.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", ++insertCounter))) }
+            if (added.isNotEmpty()) beforeAdding(added)
+            if (failNextWrite) throw IOException("playlist write failed")
             map[playlistId] = playlist.copy(songs = (added + kept).toMutableList())
             added.size to removed
         }
