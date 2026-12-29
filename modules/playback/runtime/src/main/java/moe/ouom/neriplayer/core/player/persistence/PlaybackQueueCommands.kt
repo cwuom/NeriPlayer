@@ -174,10 +174,7 @@ internal class PlaybackQueueCommands(
             "NERI-PlayerManager",
             "moveQueueItem(): from=$fromIndex, to=$toIndex, queueSize=${updatedQueue.playlist.size}, oldIndex=$oldIndex, currentIndex=${updatedQueue.currentIndex}, shuffle=${engine.player.shuffleModeEnabled}, stack=[${port.debugStackHint()}]"
         )
-        emitQueueUpdateCommand()
-        genericUrlPrefetch.retargetNextTrack()
-
-        persistence.scheduleStatePersist(debounceMs = 0L)
+        finishQueueEdit()
     }
 
     internal fun removeQueueItemImpl(index: Int) = removeQueueItemsImpl(setOf(index))
@@ -240,9 +237,7 @@ internal class PlaybackQueueCommands(
             return
         }
         port.setCurrentSongForPlayback(queueStore.snapshot().playlist.getOrNull(queueStore.snapshot().currentIndex))
-        emitQueueUpdateCommand()
-        genericUrlPrefetch.retargetNextTrack()
-        persistence.scheduleStatePersist(debounceMs = 0L)
+        finishQueueEdit()
     }
 
     private fun stopAfterQueueRemoval() {
@@ -334,9 +329,7 @@ internal class PlaybackQueueCommands(
         }
         NPLogger.d("NERI-PlayerManager", "rearrangeQueue(): oldSize=${expected.size}, wantedSize=${wanted.size}, done=${updated != null}")
         if (updated == null) return false
-        emitQueueUpdateCommand()
-        genericUrlPrefetch.retargetNextTrack()
-        persistence.scheduleStatePersist(debounceMs = 0L)
+        finishQueueEdit()
         return true
     }
 
@@ -411,9 +404,7 @@ internal class PlaybackQueueCommands(
     private fun finishInsertion(songs: List<SongItem>, existingIndex: Int) {
         port.noteSongPlacedInQueue(existingIndex)
         songs.forEach(heartbeat::releaseHeartbeatOwnership)
-        emitQueueUpdateCommand()
-        genericUrlPrefetch.retargetNextTrack()
-        persistence.scheduleStatePersist(debounceMs = 0L)
+        finishQueueEdit()
     }
 
     /** 队列没变，哪些歌归心动模式所有却变了。不马上存，应用被清掉以后又会算回心动模式的 */
@@ -466,6 +457,13 @@ internal class PlaybackQueueCommands(
             "${placement.logName}(): song=${song.name}/${song.id}, existingIndex=$existingIndex, insertIndex=$insertedIndex, queueSize=${updatedQueue.playlist.size}, currentIndex=${updatedQueue.currentIndex}, shuffle=${engine.player.shuffleModeEnabled}, stack=[${port.debugStackHint()}]"
         )
         finishInsertion(listOf(song), existingIndex)
+    }
+
+    /** 队列改完、当前歌没换时的三步：告诉一起听的人、重新对准下一首、马上存。当前歌换了时，起播和停止自己会做后两步 */
+    private fun finishQueueEdit() {
+        emitQueueUpdateCommand()
+        genericUrlPrefetch.retargetNextTrack()
+        persistence.scheduleStatePersist(debounceMs = 0L)
     }
 
     private fun emitQueueUpdateCommand(shouldPlay: Boolean? = null) {
