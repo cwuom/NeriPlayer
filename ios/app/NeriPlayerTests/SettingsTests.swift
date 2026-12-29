@@ -17,6 +17,13 @@ struct SettingsTests {
         #expect(!AppSettings(store: store).syncsServerLikes)
     }
 
+    /// 杜比在这里选不了，一起听时房主放的可能就是它，名字要照实显示
+    @Test func aStreamIsNamedByWhatItReallyIs() {
+        #expect(AudioQuality.dolby.title(on: .bilibili).key == "杜比全景声")
+        #expect(!AudioQuality.options(for: .bilibili).contains(.dolby))
+        #expect(AudioQuality.dolby.title(on: .youtube).key == AudioQuality.lossless.title(on: .youtube).key)
+    }
+
     @Test func plainFileLeavesLoginsOut() throws {
         let data = try SettingsFile.write(.init(settings: ["accent": "indigo"], logins: "secret"), password: nil)
         #expect(!String(decoding: data, as: UTF8.self).contains("secret"))

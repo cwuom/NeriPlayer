@@ -92,6 +92,19 @@ internal class LibraryStore(private val context: LibraryContext) {
     private val database get() = context.database
     private fun now() = context.now()
 
+    /** 收藏、听过或者下载过的 */
+    suspend fun isKnown(key: String): Boolean = database.use { queryOne("SELECT 1 FROM songs WHERE song_key = ?", key) { true } ?: false }
+
+    /**
+     * 同一首歌有新旧两种编号，[earlier] 是不是比 [over] 更该用。先看哪个在歌单里，不然红心会不见、还会再加一首一样的；
+     * 再看哪个下载好了。两样都没有时，听过旧的就用旧的。备份和同步随时会带来旧编号的播放记录，不能因此换掉正在用的那个
+     */
+    suspend fun prefers(earlier: String, over: String): Boolean = isKnown(earlier) && database.use {
+        fun has(table: String, key: String) = queryOne("SELECT 1 FROM $table WHERE song_key = ? LIMIT 1", key) { true } ?: false
+        val held = listOf("playlist_items", "downloads").firstOrNull { has(it, earlier) || has(it, over) }
+        held == null || has(held, earlier)
+    }
+
     // region 歌单
 
     /** 我喜欢的音乐在最前，本地文件在最后，中间是自己建的 */

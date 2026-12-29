@@ -53,6 +53,9 @@ internal class BiliApi(private val http: HttpTransport) {
     private var mixinKey: String? = null
     private var mixinAt = 0L
 
+    /** 看过详情的单 P 视频，要放的时候不用再问一遍它的那一 P */
+    private val onlyParts = LinkedHashMap<String, Long>()
+
     suspend fun setCookies(cookies: Map<String, String>) = lock.withLock { loginCookies = cookies }
 
     // region 搜索与列表
@@ -111,12 +114,14 @@ internal class BiliApi(private val http: HttpTransport) {
         val title = data.string("title") ?: ref.title
         val cover = httpsUrl(data.string("pic")) ?: ref.coverUrl
         val pages = data.list("pages")
+        pages.singleOrNull().long("cid")?.let { rememberOnlyPart(ref.id, it) }
         val songs = pages.mapNotNull { page ->
             val cid = page.long("cid") ?: return@mapNotNull null
             Song(
                 platform = Platform.BILIBILI,
                 id = ref.id,
-                partId = cid,
+                // 只有一 P 的和搜索结果、收藏夹里的是同一首，安卓也这样认
+                partId = if (pages.size > 1) cid else 0,
                 title = if (pages.size > 1) page.string("part") ?: title else title,
                 artist = owner.string("name").orEmpty(),
                 album = if (pages.size > 1) title else "",
@@ -207,7 +212,12 @@ internal class BiliApi(private val http: HttpTransport) {
     }
 
     suspend fun profile(): BiliProfile? {
-        val data = get(NAV_URL)["data"]
+        val answer = get(NAV_URL)
+        if (answer.int("code") == SIGNED_OUT) return null
+        // 被风控拦下来不等于没登录
+        if (answer.asksForVerification()) throw NeriException(ErrorKind.RATE_LIMITED, "bilibili wants a verification")
+        val data = answer.requireBiliOk("profile")["data"]
+        if (data.string("isLogin") == null) throw NeriException(ErrorKind.BAD_RESPONSE, "bilibili did not say who is signed in")
         if (!data.bool("isLogin")) return null
         return BiliProfile(
             mid = data.long("mid") ?: return null,
@@ -264,10 +274,20 @@ internal class BiliApi(private val http: HttpTransport) {
         return song.partId.takeIf { it > 0 } ?: partId(bvid, page)
     }
 
-    private suspend fun partId(bvid: String, page: Int): Long =
-        get(appendQuery("https://api.bilibili.com/x/player/pagelist", mapOf("bvid" to bvid)))
+    /** 看过详情、只有一 P 的视频，那一 P 的编号 */
+    internal suspend fun onlyPart(bvid: String): Long? = lock.withLock { onlyParts[bvid] }
+
+    private suspend fun rememberOnlyPart(bvid: String, cid: Long) = lock.withLock {
+        if (onlyParts.size >= MAX_ONLY_PARTS) onlyParts.remove(onlyParts.keys.first())
+        onlyParts[bvid] = cid
+    }
+
+    private suspend fun partId(bvid: String, page: Int): Long {
+        if (page == 1) onlyPart(bvid)?.let { return it }
+        return get(appendQuery("https://api.bilibili.com/x/player/pagelist", mapOf("bvid" to bvid)))
             .requireBiliOk("page list").list("data").getOrNull(page - 1).long("cid")
             ?: throw NeriException(ErrorKind.UNAVAILABLE, "bilibili video has no part $page: $bvid")
+    }
 
     private suspend fun audioStreams(bvid: String, cid: Long): List<BiliAudioStreamInfo> {
         repeat(EMPTY_AUDIO_RETRIES) { attempt ->
@@ -445,6 +465,8 @@ internal class BiliApi(private val http: HttpTransport) {
         internal val STREAM_HEADERS = mapOf("Referer" to REFERER, "User-Agent" to USER_AGENT)
         private const val NAV_URL = "https://api.bilibili.com/x/web-interface/nav"
         private const val MUSIC_ZONE = "3"
+        private const val SIGNED_OUT = -101
+        private const val MAX_ONLY_PARTS = 200
         /** DASH 16 与 Hi-Res 相关标志位 */
         private const val DASH_FLAGS = "4048"
         private const val VERIFICATION_RETRIES = 2

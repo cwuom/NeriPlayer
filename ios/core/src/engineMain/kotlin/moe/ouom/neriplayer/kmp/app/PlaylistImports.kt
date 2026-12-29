@@ -87,7 +87,7 @@ class PlaylistImports internal constructor(
     private val library: LibraryStore,
     private val edits: SongEditStore
 ) {
-    private val importer = PlaylistImporter(Catalog(netease, bili))
+    private val importer = PlaylistImporter(Catalog(netease, bili, library))
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun preview(text: String, order: ImportOrder, firstLineIsSong: Boolean): ImportPreview = guarded {
@@ -147,7 +147,7 @@ class PlaylistImports internal constructor(
         return ImportResult(id, added)
     }
 
-    private class Catalog(private val netease: NeteaseApi, private val bili: BiliApi) : ImportCatalog {
+    private class Catalog(private val netease: NeteaseApi, private val bili: BiliApi, private val library: LibraryStore) : ImportCatalog {
         override suspend fun searchNetease(keyword: String): List<ImportTrack> =
             netease.search(keyword, SearchKind.SONGS, page = 0).songs.mapNotNull { it.toTrack() }
 
@@ -162,7 +162,7 @@ class PlaylistImports internal constructor(
             bili.searchVideos(keyword, page = 0, duration = 1).first.ifEmpty { bili.searchVideos(keyword, page = 0).first }.mapNotNull { (song, plays) -> song.toTrack(plays) }
 
         override suspend fun biliVideo(bvid: String, page: Int?): ImportTrack? =
-            bili.video(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, bvid, title = "")).songs.let { it.getOrNull((page ?: 1) - 1) ?: it.firstOrNull() }?.toTrack()
+            bili.video(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, bvid, title = ""), library).songs.let { it.getOrNull((page ?: 1) - 1) ?: it.firstOrNull() }?.toTrack()
 
         override suspend fun biliFavorite(id: Long): ImportTrackList = bili.favoriteFolder(ref(Platform.BILIBILI, CollectionKind.FAVORITE_FOLDER, id)).toList()
 
