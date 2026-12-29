@@ -148,14 +148,23 @@ internal object LanPlayerQueueBinding {
             anchorId = anchorId.takeUnless { placement == "prepend" || placement == "end" }, placement = placement))
     }
 
-    /** 同一首歌在房间里有好几份时按编号挪用户点的那一份。只有一份时返回 false，照常交给主控决定位置 */
-    fun moveCopy(row: Int, song: SongItem, placement: QueueInsertPlacement): Boolean {
-        val target = occurrenceId(row, song) ?: return false
+    /**
+     * 同一首歌在房间里有好几份时按编号挪用户点的那一份。只有一份时返回 false，照常交给主控决定位置
+     *
+     * [current] 是界面上的队列，确定要挪才拿来换掉手上的旧内容：逐首对照很长的队列会卡住点击
+     */
+    fun moveCopy(row: Int, song: SongItem, placement: QueueInsertPlacement, current: List<SongItem>): Boolean {
         val queue = projectedState ?: return false
+        val target = repeatedEntry(row, song, queue) ?: return false
+        if (placement == QueueInsertPlacement.NEXT && target == queue.currentId) return true
+        refreshVisibleSongs(current)
+        // 旧版主控的 INSERT 只认第一份，只能按编号挪到这台设备看到的当前歌曲后面。恰好在这时切歌会排在新的那首前面，再点一次就好
+        return if (placement == QueueInsertPlacement.END) moveEntry(target, null, "end") else moveEntry(target, queue.currentId, "after")
+    }
+
+    private fun repeatedEntry(row: Int, song: SongItem, queue: LanQueueState): String? = occurrenceId(row, song)?.takeIf {
         val key = queue.entries[row].track.stableKey
-        if (queue.entries.count { it.track.stableKey == key } < 2) return false
-        if (placement == QueueInsertPlacement.END) return moveEntry(target, null, "end")
-        return target == queue.currentId || moveEntry(target, queue.currentId, "after")
+        queue.entries.count { it.track.stableKey == key } > 1
     }
 
     private fun stageOrderEdit(edit: LanQueueEdit): Boolean {

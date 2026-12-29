@@ -430,11 +430,8 @@ internal class PlaybackQueueCommands(
         addToQueueIfSongAllowed(song, placement, row)
     }
 
-    private fun moveRoomCopy(row: Int, song: SongItem, placement: QueueInsertPlacement): Boolean {
-        if (row < 0) return false
-        LanPlayerQueueBinding.refreshVisibleSongs(queueStore.playlistFlow.value)
-        return LanPlayerQueueBinding.moveCopy(row, song, placement)
-    }
+    private fun moveRoomCopy(row: Int, song: SongItem, placement: QueueInsertPlacement): Boolean =
+        row >= 0 && LanPlayerQueueBinding.moveCopy(row, song, placement, queueStore.playlistFlow.value)
 
     private fun addToQueueIfSongAllowed(song: SongItem, placement: QueueInsertPlacement, row: Int) {
         if (port.shouldBlockLocalSongSwitch(song, PlaybackCommandSource.LOCAL)) return
