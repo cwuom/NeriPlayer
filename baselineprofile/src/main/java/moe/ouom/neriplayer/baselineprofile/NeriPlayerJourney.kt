@@ -81,6 +81,9 @@ internal fun MacrobenchmarkScope.setOnboardingCompleted(completed: Boolean) {
 /** 换播放页的样式，正在运行的应用会马上跟着换。[id] 见 NowPlayingStyle */
 internal fun MacrobenchmarkScope.setNowPlayingStyle(id: String) = sendStartupFixture("--es playerStyle $id")
 
+/** 没登录时，海外地区看不到播客那一页；跑在哪里的设备都要走同一条路 */
+internal fun MacrobenchmarkScope.useMainlandContent() = sendStartupFixture("--es contentRegion MAINLAND_CHINA")
+
 private fun MacrobenchmarkScope.sendStartupFixture(extra: String) {
     val command = "am broadcast -a $FIXTURE_ACTION -n $targetPackage/$FIXTURE_RECEIVER $extra"
     // 刚 force-stop 的进程可能还在退出，广播会落到旧进程上丢失，短暂等待后重发
