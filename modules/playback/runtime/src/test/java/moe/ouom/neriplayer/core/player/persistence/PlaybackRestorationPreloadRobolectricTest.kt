@@ -333,6 +333,33 @@ class PlaybackRestorationPreloadRobolectricTest {
     }
 
     @Test
+    fun `a length found after a restart does not move the playing copy when shuffle is turned off`() {
+        val original = listOf(11L, 12L, 11L, 13L).map { id ->
+            queue().playlist.single().copy(id = id, audioId = id.toString(), durationMs = 0L)
+        }
+        val shuffled = listOf(original[0], original[3], original[1], original[2])
+        for ((playing, position) in listOf(0 to 0, 0 to 2, 3 to 0, 3 to 2)) {
+            runBlocking {
+                store.replaceSnapshot(queue().copy(
+                    playlist = shuffled, index = playing, shuffleEnabled = true,
+                    shuffleRestorePlaylist = original, shuffleRestoreIndex = position
+                ))
+            }
+            val queue = PlayerQueueStateStore(AppQueueSongIdentity)
+            PlayerQueueSessionBindings(queue).restore(assertCompletedSnapshot(preload()))
+
+            val measured = queue.updatePlayingOrFirst(queue.snapshot().playlist[playing]) { it.copy(durationMs = 180_000L) }
+
+            assertEquals("the place saved for the next restart", position, PlaybackStatePersistenceSnapshot(
+                queue.sessionSnapshot(), PersistedPlaybackState(playing), keepShuffleMode = true
+            ).shuffleRestoreIndex)
+            queue.setLocalShuffle(false, measured)
+            assertEquals(listOf(11L, 12L, 11L, 13L), queue.snapshot().playlist.map { it.id })
+            assertEquals("row $playing was at $position", position, queue.snapshot().currentIndex)
+        }
+    }
+
+    @Test
     fun `persisted empty queue remains a snapshot with its playback mode`() {
         runBlocking { store.replaceSnapshot(queue().copy(playlist = emptyList(), index = -1), now = 10L) }
 

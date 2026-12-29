@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.queue.state
 import moe.ouom.neriplayer.core.player.queue.TestQueueSongIdentity
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
+import moe.ouom.neriplayer.core.player.queue.policy.sharingSongs
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -122,6 +123,27 @@ class PlayerQueueSessionTest {
             assertEquals(measured, restored.playlist[restored.currentIndex])
             assertEquals(listOf(2L, 1L, 1L, 3L), restored.playlist.map { it.id })
         }
+    }
+
+    @Test
+    fun `an order read from disk still tells the copies apart once the playing one gets its length`() {
+        val saved = listOf(songs[0], songs[1], songs[0], songs[2])
+        for (start in listOf(0, 2)) {
+            val queue = PlayerQueueSnapshot.from(listOf(songs[0], songs[2], songs[1], songs[0]).map { it.copy() }, 0)
+            val order = queue.sharingSongs(saved.map { it.copy() }, start, TestQueueSongIdentity)
+            assertEquals(saved, order)
+            val store = PlayerQueueStateStore(TestQueueSongIdentity)
+            store.restoreSession(queue, true, PlayerQueueSnapshot.from(order, start))
+
+            val measured = store.updatePlayingOrFirst(songs[0]) { it.copy(durationMs = 180_000L) }
+            store.setLocalShuffle(false, measured)
+
+            assertEquals(saved.map { it.id }, store.snapshot().playlist.map { it.id })
+            assertEquals("start $start", start, store.snapshot().currentIndex)
+            assertEquals(180_000L, store.snapshot().playlist[start].durationMs)
+        }
+        val unrelated = listOf(songs[0])
+        assertSame(unrelated, PlayerQueueSnapshot.from(songs, 0).sharingSongs(unrelated, 0, TestQueueSongIdentity))
     }
 
     @Test
