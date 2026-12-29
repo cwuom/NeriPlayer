@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.kmp.model
 
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.Transient
 
 @Serializable
 enum class Platform { LOCAL, NETEASE, BILIBILI, YOUTUBE, SUBSONIC, MOD }
@@ -45,15 +46,16 @@ data class Song(
     /** 这首歌现在放不了的原因，由模组写给用户看。能放时为空 */
     val blockedReason: String? = null
 ) {
-    val key: String
-        get() = when (platform) {
-            Platform.LOCAL -> "local:$id"
-            Platform.NETEASE -> "netease:$id"
-            Platform.BILIBILI -> if (partId > 0) "bili:$id:$partId" else "bili:$id"
-            Platform.YOUTUBE -> "youtube:$id"
-            Platform.SUBSONIC -> "subsonic:$id"
-            Platform.MOD -> "mod:$id"
-        }
+    /** 列表、队列和收藏到处拿它比对，一次就是上千首，每次现拼很慢 */
+    @Transient
+    val key: String = when (platform) {
+        Platform.LOCAL -> "local:$id"
+        Platform.NETEASE -> "netease:$id"
+        Platform.BILIBILI -> if (partId > 0) "bili:$id:$partId" else "bili:$id"
+        Platform.YOUTUBE -> "youtube:$id"
+        Platform.SUBSONIC -> "subsonic:$id"
+        Platform.MOD -> "mod:$id"
+    }
 
     /** 在局域网里跟着别人的手机听的歌，这台设备上没有，不能收藏、下载，也不进历史 */
     val isBorrowed: Boolean get() = platform == Platform.LOCAL && id.startsWith(BORROWED)
@@ -215,8 +217,8 @@ enum class AudioQuality {
     companion object {
         fun fromName(name: String?): AudioQuality = entries.firstOrNull { it.name == name } ?: HIGH
 
-        /** 这个平台能选的档位，从低到高 */
-        fun options(platform: Platform): List<AudioQuality> = keys(platform).keys.toList()
+        /** 这个平台能选的档位，从低到高。B 站那种封装的杜比全景声系统播放器解不了，选了也放不出来，不列 */
+        fun options(platform: Platform): List<AudioQuality> = keys(platform).keys.filter { it != DOLBY }
 
         internal fun fromKey(platform: Platform, key: String): AudioQuality? = keys(platform).entries.firstOrNull { it.value == key }?.key
 

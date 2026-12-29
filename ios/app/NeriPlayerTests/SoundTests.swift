@@ -164,4 +164,12 @@ struct SoundTests {
         memory.record("a", NeriLoudness(rms: 0.3, peak: 0.6, seconds: 30))
         #expect(memory["a"].rms == 0.1, "短的结果不能盖掉长的")
     }
+
+    /// 倍速菜单里总有现在用的这一种，常用的不会出现两次
+    @Test func theSpeedInUseIsAlwaysInTheMenu() {
+        #expect(PlaybackSpeed.choices(with: 1) == PlaybackSpeed.usual)
+        #expect(PlaybackSpeed.choices(with: 1.35) == [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.35, 1.5, 2])
+        #expect(PlaybackSpeed.choices(with: 1.2501).count == PlaybackSpeed.usual.count)
+        #expect(PlaybackSpeed.choices(with: 3).last == 3)
+    }
 }

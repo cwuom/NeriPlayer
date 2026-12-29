@@ -13,8 +13,8 @@ struct HomeView: View {
             } else if let owner = app.mods.homeTurn?.owner, let page = owner.page {
                 ModHomePage(owner: owner, link: page).id(page.id)
             } else {
-                // 换了账号就从头来，上一个人的推荐不能留在页面上，更不能点了就放
-                OwnHome(zoom: zoom).id("\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")")
+                // 换了账号就从头来，上一个人的推荐不能留在页面上，更不能点了就放。服务器的歌只取排在最前的那一台
+                OwnHome(zoom: zoom).id("\(app.accounts.netease?.userId ?? "")-\(app.accounts.youtube?.userId ?? "")-\(app.accounts.servers.first?.id ?? "")")
             }
         }
         .navigationDestination(for: Route.self) { RouteView(route: $0, zoom: zoom) }
@@ -28,6 +28,9 @@ struct OwnHome: View {
     @State private var model = HomeModel()
     /// 还没读出来时是空的
     @State private var kept: Mine?
+    /// `kept` 是曲库哪一版时读的。切到别的标签再回来，没有变过就不用再读
+    @State private var keptAt: Reading?
+    @State private var reads = ReadOrder<Mine>()
     @State private var refreshes = 0
     @State private var width: CGFloat = 0
     /// 推荐到了第几批，早上六点以后要重新取
@@ -35,7 +38,7 @@ struct OwnHome: View {
     @Environment(\.scenePhase) private var scenePhase
 
     /// 从本机读出来的那部分
-    struct Mine {
+    struct Mine: Equatable {
         var recent: [Song] = []
         var opened: [RecentCollection] = []
         var favorites: LocalPlaylist?
@@ -81,6 +84,7 @@ struct OwnHome: View {
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
         // 上面的内容后到时，停在顶部的页面不能被顶到中间去
         .defaultScrollAnchor(.top, for: .sizeChanges)
+        .buildsRowMenusAtRest()
         .refreshable {
             refreshes += 1
             try? await Task.sleep(for: .milliseconds(600))
@@ -91,7 +95,7 @@ struct OwnHome: View {
             ToolbarItemGroup { ModBarButtons(bar: .home) }
             ToolbarItem { Button("刷新", systemImage: "arrow.clockwise") { refreshes += 1 }.haptic(.selection, trigger: refreshes) }
         }
-        .task(id: app.libraryRevision) { await loadMine() }
+        .task(id: "\(app.activityRevision)-\(refreshes)") { await loadMine() }
         .task {
             // 本机的内容迟迟读不出来时，页面也不能一直空着
             guard (try? await Task.sleep(for: .milliseconds(400))) != nil, kept == nil else { return }
@@ -105,6 +109,8 @@ struct OwnHome: View {
         .task(id: scenePhase) {
             // 断网时没换成的，回到应用时再试一次
             if scenePhase == .active { retry() }
+            // 锁着屏听了半天，回来时常听的歌手可能换了先后。刚打开时上面那个会读，不用读两遍
+            if scenePhase == .active, kept != nil { await loadMine() }
             while scenePhase == .active, !Task.isCancelled {
                 batch = Date.now.recommendationBatch
                 try? await Task.sleep(for: .seconds(Date.now.untilNextRecommendations))
@@ -188,28 +194,59 @@ struct OwnHome: View {
         blocks.lazy.compactMap { if case .shelf(let id) = $0, id != .dailySongs, isOpen(id), !model.isBlank(id) { id } else { nil } }.first { model.failure($0) != nil }
     }
 
+    /// 过了零点，“最近 30 天”也换了一段
+    private struct Reading: Equatable { let revision, listened: Int64; let refreshes: Int; let day: Date }
+
     private func loadMine() async {
+        let reading = Reading(revision: app.activityRevision, listened: app.core.listenedVersion, refreshes: refreshes, day: Calendar.current.startOfDay(for: .now))
+        guard keptAt != reading else { return }
+        let read = reads.start()
         async let recent = app.core.recentlyPlayed(limit: 12)
         async let opened = app.core.recentCollections(limit: 12)
         async let playlists = app.core.playlists()
         async let report = app.core.listening(range: .recent(30), order: .time, limit: 30)
-        var next = Mine(
-            recent: ((try? await recent) ?? []).map(\.song),
-            opened: (try? await opened) ?? [],
-            favorites: ((try? await playlists) ?? []).first { $0.isFavorites },
-            artists: kept?.artists ?? []
-        )
+        // 读不出来的留着上次的，下次回到首页再读一遍
+        let songs = try? await recent, collections = try? await opened, lists = try? await playlists
         guard !Task.isCancelled else { return }
+        var next = kept ?? Mine()
+        reads.put(songs?.map(\.song), at: \.recent, of: &next, from: read)
+        reads.put(collections, at: \.opened, of: &next, from: read)
+        reads.put(lists.map { $0.first { $0.isFavorites } }, at: \.favorites, of: &next, from: read)
         show(next)
         // 常听的歌手要翻统计，慢一些，又排在下面，不让整页等它
-        next.artists = (try? await report)?.artists ?? []
+        let heard = try? await report
         guard !Task.isCancelled else { return }
+        // 等的这会儿别的那次可能已经换过上面几样
+        next = kept ?? next
+        reads.put(heard?.artists, at: \.artists, of: &next, from: read)
         show(next)
+        if songs != nil, collections != nil, lists != nil, heard != nil, reads.isLatest(read) { keptAt = reading }
     }
 
     private func show(_ next: Mine) {
+        guard next != kept else { return }
         withAnimation(kept == nil ? .easeOut(duration: 0.2) : Motion.gentle) { kept = next }
     }
+}
+
+/// 听歌和回到应用都会去读，同时有几次时先开始的可能后读完。每一样各记各的，比已经摆出来的还早就不要了
+struct ReadOrder<Kept> {
+    private var started = 0
+    private var shown: [PartialKeyPath<Kept>: Int] = [:]
+
+    mutating func start() -> Int {
+        started += 1
+        return started
+    }
+
+    /// 没读出来的传空。它不占位置，先开始的那次读出来了照样能用
+    mutating func put<Value>(_ value: Value?, at place: WritableKeyPath<Kept, Value>, of kept: inout Kept, from read: Int) {
+        guard let value, read >= shown[place, default: 0] else { return }
+        shown[place] = read
+        kept[keyPath: place] = value
+    }
+
+    func isLatest(_ read: Int) -> Bool { read == started }
 }
 
 /// 首页的一行。宽屏上每日推荐和私人漫游挨着时并排放

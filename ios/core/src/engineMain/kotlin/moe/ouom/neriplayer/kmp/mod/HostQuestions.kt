@@ -62,8 +62,10 @@ internal class HostGate(
         return options.with(song.platform, if (AudioQuality.options(song.platform).isEmpty()) wanted else wanted.fit(song.platform))
     }
 
+    override val asksWhenLimited: Boolean get() = playback.asksWhenLimited
+
     override suspend fun limited(song: Song, stream: ResolvedStream?): LimitAnswer? {
-        val limit = if (playback.asksWhenLimited) limitOf(song, stream) else null
+        val limit = if (asksWhenLimited) limitOf(song, stream) else null
         return when (playback.limited(songs.item(song), limit ?: return null)) {
             ModLimitAnswer.Play -> LimitAnswer.PLAY
             ModLimitAnswer.Skip -> LimitAnswer.SKIP

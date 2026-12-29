@@ -37,6 +37,8 @@ struct VocalToolButton: View {
 /// 卡拉 OK 面板：开关、两路响度、处理情况和模型
 struct VocalSheet: View {
     @Environment(AppModel.self) private var app
+    /// 很浅的主题色上白字看不清
+    @Environment(\.onAccent) private var onAccent
     @Environment(\.dismiss) private var dismiss
     @State private var confirmsRemoval = false
 
@@ -69,7 +71,7 @@ struct VocalSheet: View {
                 Image(systemName: "music.microphone")
                     .font(.system(size: 20, weight: .medium))
                     .symbolEffect(.pulse, isActive: vocals.isOn && vocals.report.phase == .preparing)
-                    .foregroundStyle(vocals.isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.secondary))
+                    .foregroundStyle(vocals.isOn ? AnyShapeStyle(onAccent) : AnyShapeStyle(.secondary))
                     .frame(width: 46, height: 46)
                     .background(vocals.isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .circle)
                 VStack(alignment: .leading, spacing: 2) {
@@ -110,7 +112,7 @@ struct VocalSheet: View {
                     let isOn = vocals.preset == preset
                     Button { withAnimation(Motion.snappy) { vocals.choose(preset) } } label: {
                         Text(preset.title).font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
-                            .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                            .foregroundStyle(isOn ? AnyShapeStyle(onAccent) : AnyShapeStyle(.primary))
                             .frame(maxWidth: .infinity, minHeight: 34)
                             .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .capsule)
                     }

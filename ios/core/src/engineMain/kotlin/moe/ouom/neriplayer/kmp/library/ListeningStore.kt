@@ -19,22 +19,27 @@ internal class ListeningStore(private val context: LibraryContext) {
     private val database get() = context.database
 
     /**
-     * 听歌途中每半分钟写一次，不通知界面，免得列表跟着反复重读。
+     * 听歌途中每半分钟写一次，算作一次播放时才通知界面，免得列表跟着反复重读。
      *
      * 一次播放听满 30 秒算播放一次；没听满，但累计时长又凑满一整首，也算一次
      */
-    suspend fun record(shown: Song, heardMs: Long, session: ListeningSession) = database.transaction {
-        if (heardMs <= 0) return@transaction
+    suspend fun record(shown: Song, heardMs: Long, session: ListeningSession) {
+        if (heardMs <= 0) return
         val song = ShownLabels.original(shown)
-        saveSongUpdates(listOf(song))
-        val writer = Writer(this, song, context.now())
-        val previous = writer.track()
-        val sessionMs = session.heardMs + heardMs
-        val counts = !session.counted && (sessionMs >= COUNTED_AFTER_MS || completesAnotherPass(previous, song, heardMs))
-        writer.add(previous, heardMs, plays = if (counts) 1 else 0)
-        if (counts) countForPlaylist(session.playlistId, song.key, writer)
-        session.heardMs = sessionMs
-        session.counted = session.counted || counts
+        val (isRenewed, counts) = database.transaction {
+            val isRenewed = renewSong(song)
+            val writer = Writer(this, song, context.now())
+            val previous = writer.track()
+            val sessionMs = session.heardMs + heardMs
+            val counts = !session.counted && (sessionMs >= COUNTED_AFTER_MS || completesAnotherPass(previous, song, heardMs))
+            writer.add(previous, heardMs, plays = if (counts) 1 else 0)
+            if (counts) countForPlaylist(session.playlistId, song.key, writer)
+            session.heardMs = sessionMs
+            session.counted = session.counted || counts
+            isRenewed to counts
+        }
+        context.noteListening(counts)
+        if (isRenewed) context.notifyChanged()
     }
 
     private fun completesAnotherPass(previous: SyncTrackStat?, song: Song, heardMs: Long): Boolean {
