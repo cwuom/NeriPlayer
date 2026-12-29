@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRecorder
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
@@ -515,6 +516,28 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         val deleted = syncStore.applied.flatMap { it.addedSongDeletions }.associate { it.songId to it.removedMembershipTokens }
         assertEquals("the other device keeps its own copy of the song", mine, deleted[8L])
         assertEquals(setOf(8L, 9L), deleted.keys)
+    }
+
+    @Test
+    fun `a song another device also added stays after it was deleted and restored`() = runBlocking {
+        val tablet = SyncCausalToken(deviceId = "tablet", counter = 7L)
+        val f = fixture(syncStore = RecordingSyncMutationStore())
+        val restoreWays = listOf<suspend (List<LocalPlaylistSongDeleteResult>) -> Unit>(
+            { deleted -> assertTrue(f.repository.restoreDeletedSongs(deleted)) },
+            { f.repository.undoHistoryEntry(f.latestId()) }
+        )
+        restoreWays.forEachIndexed { index, restore ->
+            val shared = 8L + 10 * index
+            f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(remoteNeteaseSong(id = shared), remoteNeteaseSong(id = shared + 1)))
+            val addId = f.latestId()
+            f.changeSong(shared) { it.copy(syncMembershipTokens = it.syncMembershipTokens.orEmpty() + tablet) }
+            restore(f.repository.removeSongsFromPlaylistByIdentityWithResult(PLAYLIST_ID, listOf(f.song(shared), f.song(shared + 1))))
+            assertTrue(setOf(shared, shared + 1).all { it in f.songIds() })
+
+            assertEquals(LocalPlaylistHistoryRevertStatus.PARTIAL, f.repository.undoHistoryEntry(addId).status)
+            assertTrue("the tablet added it too", shared in f.songIds())
+            assertTrue("only this device added it", shared + 1 !in f.songIds())
+        }
     }
 
     @Test

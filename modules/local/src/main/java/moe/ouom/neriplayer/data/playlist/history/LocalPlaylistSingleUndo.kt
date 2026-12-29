@@ -78,7 +78,9 @@ internal suspend fun LocalPlaylistHistoryRecorder.removalOf(deleted: LocalPlayli
 private suspend fun LocalPlaylistHistoryRecorder.changesOf(entryId: Long, playlistId: Long): List<LocalPlaylistHistoryChange> =
     load(entryId)?.changes.orEmpty().filter { it.playlistId == playlistId }
 
+/** 有一个标识不认得，就是别的设备也加过这首歌，放回来以后不再算是那一次加的 */
 private fun LocalPlaylistHistoryChange.keysTakenOut(marks: Set<SyncCausalToken>): List<String> {
     val songs = removed.map { it.song } + deletedPlaylist?.songs.orEmpty()
-    return songs.filter { song -> song.syncMembershipTokens.orEmpty().any { it in marks } }.map { it.stableKey() }
+    return songs.filter { song -> !song.syncMembershipTokens.isNullOrEmpty() && marks.containsAll(song.syncMembershipTokens.orEmpty()) }
+        .map { it.stableKey() }
 }
