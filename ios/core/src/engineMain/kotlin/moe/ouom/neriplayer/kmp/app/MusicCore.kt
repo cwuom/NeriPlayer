@@ -637,7 +637,7 @@ class MusicCore internal constructor(
             val path = library.localPath(song.key) ?: hiddenPath(song) ?: song.relativePath ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
             return localStream(song, "${config.documentsPath}/$path")
         }
-        bili.downloadOf(song, library)?.let { record ->
+        library.download(song)?.let { record ->
             val path = "${config.downloadsPath}/${record.fileName}"
             if (File(path).isFile) return localStream(song, path).copy(quality = record.quality?.let { AudioQuality.fromName(it) })
             // 用户在“文件”应用里删掉了，改回在线播放
@@ -1256,7 +1256,11 @@ class MusicCore internal constructor(
 
     /** 只找一首时用。几千首下载全读出来要好一会儿 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun download(key: String): DownloadRecord? = guarded { library.download(key) }
+    suspend fun downloadOf(song: Song): DownloadRecord? = guarded { library.download(song) }
+
+    /** 一次查一批，没下载的不在里面 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun downloadsOf(songs: List<Song>): Map<String, DownloadRecord> = guarded { library.downloadsOf(songs) }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun saveDownload(record: DownloadRecord) = guarded { library.saveDownload(record) }

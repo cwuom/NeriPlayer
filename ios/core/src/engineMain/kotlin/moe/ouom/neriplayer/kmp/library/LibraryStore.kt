@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.kmp.library
 
 import androidx.sqlite.SQLiteStatement
+import kotlin.math.abs
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -572,13 +573,29 @@ internal class LibraryStore(private val context: LibraryContext) {
         ) { row -> readDownload(row)?.let { FinishedDownload(it, row.getLong(5)) } }.filterNotNull()
     }
 
-    suspend fun download(key: String): DownloadRecord? = database.use {
-        query(
-            "SELECT s.payload, d.file_name, d.size_bytes, d.mime_type, d.quality FROM downloads d " +
-                "JOIN songs s ON s.song_key = d.song_key WHERE d.song_key = ?",
-            key, map = ::readDownload
-        ).firstOrNull()
+    suspend fun download(key: String): DownloadRecord? = database.use { downloadsWhere("d.song_key = ?", key) }.firstOrNull()
+
+    /** 这首歌下载好的那份。单 P 视频有新旧两种编号，存的是一种、放的是另一种也要找得到 */
+    suspend fun download(song: Song): DownloadRecord? = download(song.key) ?: if (song.platform != Platform.BILIBILI) null else
+        database.use { downloadsWhere("d.song_key LIKE ?", "bili:${song.id}%") }.singleOrNull { it.song.isSameVideo(song) }
+
+    suspend fun downloadsOf(songs: List<Song>): Map<String, DownloadRecord> {
+        val records = downloads()
+        val byKey = records.associateBy { it.song.key }
+        val videos = records.filter { it.song.platform == Platform.BILIBILI }.groupBy { it.song.id }
+        return songs.mapNotNull { song ->
+            (byKey[song.key] ?: videos[song.id]?.singleOrNull { it.song.isSameVideo(song) })?.let { song.key to it }
+        }.toMap()
     }
+
+    /** 一个写着是哪一 P、一个没写。断网时问不了有几 P，看长度：和整个视频一样长，就是只有这一 P */
+    private fun Song.isSameVideo(other: Song): Boolean = platform == other.platform && id == other.id && (partId == 0L) != (other.partId == 0L) &&
+        durationMs > 0 && other.durationMs > 0 && abs(durationMs - other.durationMs) <= SAME_LENGTH_MS
+
+    private fun Database.Session.downloadsWhere(condition: String, value: String): List<DownloadRecord> = query(
+        "SELECT s.payload, d.file_name, d.size_bytes, d.mime_type, d.quality FROM downloads d JOIN songs s ON s.song_key = d.song_key WHERE $condition",
+        value, map = ::readDownload
+    ).filterNotNull()
 
     suspend fun saveDownload(record: DownloadRecord) {
         context.change {
@@ -658,6 +675,7 @@ internal class LibraryStore(private val context: LibraryContext) {
         const val COVER_CANDIDATES = 12
         const val MAX_SEARCHES = 20
         const val MAX_ARGUMENTS = 500
+        const val SAME_LENGTH_MS = 2_000L
         const val KEY_HIDDEN = "hidden_files"
         const val LOCAL_PREFIX = "local:"
         val COPY_NUMBER = Regex("""([\s_-]+[(（]?|[(（])(\d{1,2}|副本|copy)[)）]?$""", RegexOption.IGNORE_CASE)

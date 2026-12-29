@@ -8,11 +8,9 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.sync.SyncFavoritePlaylist
 import moe.ouom.neriplayer.kmp.app.Catalog
-import moe.ouom.neriplayer.kmp.app.downloadOf
 import moe.ouom.neriplayer.kmp.bilibili.BiliApi
 import moe.ouom.neriplayer.kmp.library.CollectionStore
 import moe.ouom.neriplayer.kmp.library.Database
-import moe.ouom.neriplayer.kmp.library.DownloadRecord
 import moe.ouom.neriplayer.kmp.library.LibraryContext
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.createDatabaseDispatcher
@@ -86,21 +84,6 @@ class CatalogTest {
         store.ensureFavorites()
         store.setFavorite(song.copy(partId = 11), true)
         assertEquals("bili:BV1xx:11", catalog.detail(page).songs.single().key)
-    }
-
-    /** 歌单里和下载时用的编号不是同一种，也要放下载好的那份，不再用流量。别的 P 是另一首，不能拿来放 */
-    @Test
-    fun aVideoDownloadedUnderItsOtherNumberIsStillFound() = runTest {
-        answer = onePart
-        val bili = BiliApi(http)
-        val song = bili.video(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, "BV1xx", "一首歌")).songs.single()
-        val earlier = song.copy(partId = 11)
-        for ((downloaded, played) in listOf(earlier to song, song to earlier)) {
-            val store = LibraryStore(LibraryContext(Database(temporaryDatabasePath(), createSqliteDriver(), createDatabaseDispatcher())))
-            store.saveDownload(DownloadRecord(downloaded, "video.m4a", 99, "audio/mp4", null))
-            assertEquals("video.m4a", bili.downloadOf(played, store)?.fileName)
-            assertNull(bili.downloadOf(song.copy(partId = 12), store))
-        }
     }
 
     /** 别的平台的歌手和歌单存下后再读出来，编号要原样回来，安卓那边才认得是同一个 */

@@ -348,6 +348,27 @@ class LibraryStoreTest {
         assertTrue(again.downloads().isEmpty())
     }
 
+    /** 单 P 视频的编号里有时带着那一 P。歌单里是一种、下载时是另一种，刚启动又没有网也要找得到。别的 P 是另一首，不能拿来放 */
+    @Test
+    fun aVideoDownloadedUnderItsOtherNumberIsStillFound() = runTest {
+        val video = song("BV1GJ411x7h7", platform = Platform.BILIBILI).copy(durationMs = 213_000)
+        val part = video.copy(partId = 11, durationMs = 212_000)
+        val longVideo = video.copy(durationMs = 900_000)
+        val another = video.copy(id = "BV1GJ411x7h")
+        for ((downloaded, played, strangers) in listOf(
+            Triple(part, video, listOf(part.copy(partId = 12), longVideo, another)),
+            Triple(video, part, listOf(another)),
+            Triple(longVideo, longVideo, listOf(part, another))
+        )) {
+            val store = store()
+            store.saveDownload(DownloadRecord(downloaded, "video.m4a", 99, "audio/mp4", null))
+            assertEquals("video.m4a", store.download(played)?.fileName)
+            for (stranger in strangers) assertNull(store.download(stranger), stranger.key)
+            assertEquals(mapOf(played.key to "video.m4a"), store.downloadsOf(listOf(played)).mapValues { it.value.fileName })
+            assertTrue(store.downloadsOf(strangers).isEmpty())
+        }
+    }
+
     @Test
     fun searchHistoryIsRecentFirstAndUnique() = runTest {
         val store = store()
