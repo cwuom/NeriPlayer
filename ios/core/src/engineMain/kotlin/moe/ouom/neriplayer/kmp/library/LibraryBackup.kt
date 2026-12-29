@@ -34,7 +34,7 @@ data class RestoreReport(val createdPlaylists: Int, val mergedPlaylists: Int, va
  *
  * 恢复只添不减：已有的歌单补上缺的歌，没有的新建，播放次数取大的那份
  */
-internal class LibraryBackup(private val context: LibraryContext, private val sync: LibrarySync) {
+internal class LibraryBackup(private val context: LibraryContext, private val sync: LibrarySync, private val hasSynced: () -> Boolean) {
     private val database = context.database
 
     /** 安卓不认识的字段会跳过，所以多写了一项收藏的歌单和专辑 */
@@ -136,7 +136,8 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
                 created++
                 if (it == knownId) adopted += it
             }
-            val isAsBackedUp = id in adopted || isUntouched(id)
+            // 每台设备都有“我喜欢的音乐”，还没和云端对过时，里面的几首是刚装好时点的
+            val isAsBackedUp = id in adopted || isUntouched(id) || (id == FAVORITES_ID && !hasSynced())
             val added = addSongs(id, playlist.normalizedForDisplayOrder().songs, edits)
             // 恢复不算在这里改过，修改时间还是备份里的。算成刚改的话，第一次同步就会用旧的顺序和歌曲信息盖掉云端更新的
             if (isAsBackedUp && added > 0) setVersion(id, playlist.modifiedAt)

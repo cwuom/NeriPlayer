@@ -42,7 +42,7 @@ class LibraryBackupTest {
     private val clock = { time++ }
     private val path = temporaryDatabasePath() + ".json"
 
-    private fun Device.backup() = LibraryBackup(context, sync)
+    private fun Device.backup(hasSynced: Boolean = false) = LibraryBackup(context, sync) { hasSynced }
 
     @Test
     fun restoringOnAnotherDeviceBringsEverythingBack() = runTest {
@@ -123,6 +123,32 @@ class LibraryBackupTest {
             assertEquals(listOf("7", "BV1GJ411x7h7", "9", "8"), device.songsOf("我喜欢的音乐"))
             assertEquals("后来改的名字", device.library.playlistSongs(device.library.playlists().single { it.name == "跑步" }.id).single { it.id == "2" }.title)
         }
+    }
+
+    /** 新装的平板上先点了两首喜欢，再恢复旧备份、连上同步：备份里的歌还是跟着手机上后来的样子，平板自己点的也在 */
+    @Test
+    fun heartsMadeBeforeARestoreDoNotBringTheOldOrderBack() = runTest {
+        val phone = Device("手机", clock).also { it.library.ensureFavorites() }
+        phone.library.addToPlaylist(-1001, listOf(song("8"), song("9")))
+        phone.backup().write(path)
+        phone.library.reorderPlaylist(-1001, listOf("9", "8").map { song(it).key })
+        SongEditStore(phone.context).save(song("8"), SongEdit(title = "后来改的名字"))
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        tablet.library.setFavorite(song("5"), true)
+        tablet.backup().restore(path)
+        phone.passHistoryTo(tablet)
+        tablet.passHistoryTo(phone)
+        for (device in listOf(phone, tablet)) {
+            assertEquals(listOf("9", "8"), device.songsOf("我喜欢的音乐") - "5")
+            assertEquals(3, device.songsOf("我喜欢的音乐").size)
+            assertEquals("后来改的名字", device.library.playlistSongs(-1001).single { it.id == "8" }.title)
+        }
+        // 已经在同步的设备上，恢复就是在这里往歌单里加歌
+        val before = tablet.sync.snapshot().use { it.data.playlists.first().modifiedAt }
+        phone.library.addToPlaylist(-1001, listOf(song("6")))
+        phone.backup().write(path)
+        tablet.backup(hasSynced = true).restore(path)
+        assertTrue(tablet.sync.snapshot().use { it.data.playlists.first().modifiedAt } > before)
     }
 
     /** 反过来云端是很久以前的，备份才是最新的，就要听备份的 */

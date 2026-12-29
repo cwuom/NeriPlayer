@@ -382,7 +382,7 @@ class MusicCore internal constructor(
     val imports: PlaylistImports = PlaylistImports(scope, netease, bili, library, edits)
 
     /** 歌单、历史和统计的备份文件，和安卓通用 */
-    val backup: LibraryArchive = LibraryArchive(libraryContext, config) { reloadLibrary() }
+    val backup: LibraryArchive = LibraryArchive(libraryContext, config, { sync.hasSynced }) { reloadLibrary() }
 
     /** 用户安装的模组和自带的模组，界面准备好以后调用 [Mods.start] */
     val mods: Mods = createMods(
