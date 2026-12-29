@@ -21,6 +21,8 @@ class LanDiscovery(context: Context) {
     private val manager = context.applicationContext.getSystemService(NsdManager::class.java)
     private val lock = Any()
     private val rooms = mutableMapOf<String, LanDiscoveredRoom>()
+    /** Outlives a scan, see [showKnown]. */
+    private val known = mutableMapOf<String, LanDiscoveredRoom>()
     private val mutable = MutableStateFlow<List<LanDiscoveredRoom>>(emptyList())
     val nearby: StateFlow<List<LanDiscoveredRoom>> = mutable
     private var registration: NsdManager.RegistrationListener? = null
@@ -64,7 +66,7 @@ class LanDiscovery(context: Context) {
         }
         override fun onStopDiscoveryFailed(type: String, code: Int) = Unit
         override fun onServiceFound(info: NsdServiceInfo) {
-            ifCurrent(ticket) { found.add(info.serviceName); pending.addLast(info); resolveNext() }
+            ifCurrent(ticket) { found.add(info.serviceName); showKnown(info.serviceName); pending.addLast(info); resolveNext() }
         }
         override fun onServiceLost(info: NsdServiceInfo) {
             ifCurrent(ticket) { forget(info.serviceName) }
@@ -75,9 +77,18 @@ class LanDiscovery(context: Context) {
         if (generation == ticket) action()
     }
     private fun forget(service: String) {
-        found.remove(service); rooms.remove(service); publish()
+        found.remove(service); rooms.remove(service); known.remove(service); publish()
         pending.removeAll { it.serviceName == service }
         if (lookup?.service == service) { withdrawLookup(); resolveNext() }
+    }
+    /**
+     * On older systems the lookup in progress may never answer, see [withdrawLookup]. A refresh would then lose
+     * a room that was in the list, so it shows with the address it had until its own turn comes.
+     */
+    private fun showKnown(service: String) {
+        if (lookup == null) return
+        rooms[service] = known[service] ?: return
+        publish()
     }
     private fun resolveNext() {
         if (lookup != null) return
@@ -110,7 +121,8 @@ class LanDiscovery(context: Context) {
         if (address == null) return
         if (version != LAN_PROTOCOL_VERSION.toString() || id.length > 64) return
         val name = info.attributes["name"]?.toString(Charsets.UTF_8)?.take(24) ?: info.serviceName
-        rooms[info.serviceName] = LanDiscoveredRoom(id, name, address, info.port)
+        val room = LanDiscoveredRoom(id, name, address, info.port)
+        rooms[info.serviceName] = room; known[info.serviceName] = room
         publish()
     }
     private fun publish() { mutable.value = rooms.values.distinctBy { it.key }.sortedBy { it.name } }
