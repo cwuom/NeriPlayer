@@ -371,8 +371,8 @@ fun NeteaseCloudScreen(
                 val playingIndex = displayedTracks.indexOfFirst { song ->
                     currentSong?.sameIdentityAs(song) == true
                 }
-                val selectedSongs = remember(tracks, displayedTracks, selectedIds) {
-                    selectedInPageOrder(displayedTracks, tracks, selectedIds) { it.id }
+                val selectedSongs = remember(tracks, selectedIds) {
+                    tracks.filter { it.id in selectedIds }
                 }
                 val displayedIds = remember(displayedTracks) { neteaseCloudSongIds(displayedTracks) }
 

@@ -78,7 +78,6 @@ import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.playlist.areDisplayedSongKeysSelected
-import moe.ouom.neriplayer.ui.screen.playlist.selectedInPageOrder
 import moe.ouom.neriplayer.ui.screen.playlist.toggleDisplayedSongSelection
 
 internal const val DOWNLOAD_MANAGER_STATS_TAG = "downloadManagerStats"
@@ -336,8 +335,7 @@ internal fun DownloadManagerContent(
     SelectionTrayHost(
         selecting = selection.selectionMode,
         songs = {
-            selectedInPageOrder(displayedSongs, downloadedSongs, selection.selectedSongKeys, DownloadedSong::deletionIdentity)
-                .map(playable::of)
+            downloadedSongs.filter { it.deletionIdentity() in selection.selectedSongKeys }.map(playable::of)
         },
         onDone = selection::exitSelectionMode,
         tools = SelectionTools(

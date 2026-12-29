@@ -449,7 +449,7 @@ fun DetailScreen(
             buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
         )
         SelectionTrayHost(
-            selectionMode, { selectedInPageOrder(displayedTracks, tracks, selectedIds) { it.id } }, ::exitSelection,
+            selectionMode, { tracks.filter { it.id in selectedIds } }, ::exitSelection,
             SelectionTools(
                 onDownload = { songs, onStarted -> showDownloadManager = startMissingSongDownloads(context, songs, onStarted) }
             ),

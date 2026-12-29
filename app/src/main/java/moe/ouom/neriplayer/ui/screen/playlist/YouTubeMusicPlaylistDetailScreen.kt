@@ -332,7 +332,7 @@ fun YouTubeMusicPlaylistDetailScreen(
     }
 
     SelectionTrayScaffold(
-        selectionMode, { selectedInPageOrder(displayedTracks, visibleTracks, selectedKeys) { it.stableKey() } }, ::exitSelection,
+        selectionMode, { visibleTracks.filter { it.stableKey() in selectedKeys } }, ::exitSelection,
         SelectionTools(
             onDownload = { songs, onStarted ->
                 showDownloadManager = true

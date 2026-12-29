@@ -957,8 +957,8 @@ fun LocalPlaylistDetailScreen(
             val currentSong by PlayerManager.currentSongFlow.collectAsState()
             val currentSongLookup = rememberPlayingSongLookup(currentSong)
             val currentIndexInDisplay = currentSongLookup.rememberFirstIndexIn(displayedSongs)
-            val selectedSongsForAction by remember(tabSongs, displayedSongs, selectedKeysState.value) {
-                derivedStateOf { selectedInPageOrder(displayedSongs, tabSongs, selectedKeysState.value) { it.stableKey() } }
+            val selectedSongsForAction by remember(tabSongs, selectedKeysState.value) {
+                derivedStateOf { selectedSongsInSourceOrder(tabSongs, selectedKeysState.value) }
             }
             val selectedDownloadedSongsForAction by remember(
                 selectedSongsForAction,
