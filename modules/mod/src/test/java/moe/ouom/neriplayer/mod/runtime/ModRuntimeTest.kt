@@ -21,7 +21,7 @@ import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import moe.ouom.neriplayer.mod.broker.LocalConnections
-import moe.ouom.neriplayer.mod.broker.MAX_REQUESTS_PER_HOST
+import moe.ouom.neriplayer.mod.broker.MAX_CONCURRENT_REQUESTS
 import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModHttp
 import moe.ouom.neriplayer.mod.broker.ModPrivateData
@@ -66,8 +66,8 @@ class ModRuntimeTest {
     private val slow = CompletableDeferred<JsonElement>()
     private var saves = 0
 
-    /** 第一次启动的脚本提出的请求里，有几个已经得到回答，被停掉的也算 */
-    private val settled: Int get() = sent.count { it == "1:settle" }
+    /** 已经得到回答的请求，按得到回答的先后。被停掉和被拒绝的也算 */
+    private val settled = mutableListOf<Int>()
 
     private val sandbox = object : Sandbox {
         override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
@@ -78,6 +78,7 @@ class ModRuntimeTest {
         override fun deliver(modId: String, type: String, payload: String?) {
             sent += "${outboxes.size}:$type"
             val id = (Json.parseToJsonElement(payload.orEmpty()) as JsonObject)["id"]
+            if (type == "settle") settled += (id as JsonPrimitive).content.toInt()
             if (type == "invoke" && answers) outboxes.last().message("reply", """{"id":$id,"ok":true,"value":${outboxes.size}}""")
         }
 
@@ -495,27 +496,27 @@ class ModRuntimeTest {
         assertEquals("afterwards it is a normal use again", listOf("2:event"), sent.drop(3))
     }
 
-    /** 切歌时新的一首可能先提出请求，上一首的那次调用随后才结束 */
+    /** 切歌时新的一首可能先提出请求，上一首的那次调用随后才结束。它剩下的请求没人等了，不能占满了让别的什么都做不成 */
     @Test
     fun aCallThatEndsAfterTheNextOneAskedStillGivesUpItsPlaces() = runTest {
         val runtime = runtime()
         answers = false
-        val (waiting, skipped, next) = List(3) { ask(runtime) }
-        repeat(MAX_REQUESTS_PER_HOST) { fetch(id = it + 1, call = it % 2 + 1) }
-        repeat(3) { fetch(id = 101 + it, call = 3) }
-        assertEquals("everyone is still waiting", 0, settled)
-        skipped.cancel()
+        val (left, page) = List(2) { ask(runtime) }
+        repeat(2) { fetch(id = it + 1, call = 1) }
+        repeat(MAX_CONCURRENT_REQUESTS - 2) { fetch(id = it + 3, call = 2) }
+        fetch(id = 101, call = 2)
+        assertEquals("everyone is still waiting, so the new one is turned away", listOf(101), settled)
+        left.cancel()
         runCurrent()
-        assertEquals("one place for each of the three", 3, settled)
-        waiting.cancel()
-        runCurrent()
-        assertEquals("nothing is stopped while there is room", 3, settled)
-        next.cancel()
+        assertEquals("nobody needs the room yet", listOf(101), settled)
+        repeat(3) { fetch(id = 102 + it, call = 2) }
+        assertEquals("one is stopped for each new one, then there is nothing left to stop", listOf(101, 1, 2, 104), settled)
+        page.cancel()
     }
 
     /**
-     * 登录到期时只续一次，后面的歌等的是第一首发出去的那个请求，它们接着做的事脚本也都算在第一首头上。
-     * 第一首切走以后不能把这些停掉，不然正要听的这首也放不出来
+     * 登录到期时只续一次，后面的歌等的是第一首发出去的那个请求。第一首切走以后不能把它停掉，不然正要听的这首也放不出来，
+     * 哪怕页面上还有很多请求，这首歌自己也在读设置、发别的请求
      */
     @Test
     fun skippingASongLeavesTheSignInTheNextOneIsWaitingFor() = runTest {
@@ -523,17 +524,13 @@ class ModRuntimeTest {
         answers = false
         val (skipped, next, page) = List(3) { ask(runtime) }
         fetch(id = 1, call = 1)
-        repeat(MAX_REQUESTS_PER_HOST) { fetch(id = 2 + it, call = 3) }
+        repeat(MAX_CONCURRENT_REQUESTS - 2) { fetch(id = 2 + it, call = 3) }
         skipped.cancel()
         runCurrent()
-        assertEquals("the next song still needs it", 0, settled)
-        fetch(id = 101, call = 1)
-        fetch(id = 102, call = 3)
-        assertEquals("nor is what it asks for afterwards stopped", 0, settled)
-        next.cancel()
-        runCurrent()
-        assertEquals("now nobody waits for the two", 2, settled)
-        page.cancel()
+        request(start = 1, id = 101, operation = "storage.set", call = 2)
+        fetch(id = 102, call = 2)
+        assertEquals("only what was saved has an answer", listOf(101), settled)
+        listOf(next, page).forEach { it.cancel() }
     }
 
     /** 停下来一会儿再保存是常见的写法，这时发起它的那次调用早就答完了。别的请求再多再慢，这一次也要存进去 */
@@ -543,11 +540,25 @@ class ModRuntimeTest {
         assertEquals(1, runtime.use())
         answers = false
         val page = ask(runtime)
-        repeat(MAX_REQUESTS_PER_HOST) { fetch(id = it + 1, call = 2) }
+        repeat(MAX_CONCURRENT_REQUESTS - 1) { fetch(id = it + 1, call = 2) }
         request(start = 1, id = 101, operation = "storage.set", call = 1)
-        assertEquals(1 to 1, saves to settled)
         fetch(id = 102, call = 1)
-        assertEquals("what it fetches waits in line", 1, settled)
+        assertEquals(1 to listOf(101), saves to settled)
+        page.cancel()
+    }
+
+    /** 正在写的设置停在一半，用户的改动就没了 */
+    @Test
+    fun atTheLimitNothingThatIsBeingSavedIsStopped() = runTest {
+        val runtime = runtime()
+        answers = false
+        val (left, page) = List(2) { ask(runtime) }
+        request(start = 1, id = 1, operation = "slow", call = 1)
+        repeat(MAX_CONCURRENT_REQUESTS - 1) { fetch(id = it + 2, call = 2) }
+        left.cancel()
+        runCurrent()
+        fetch(id = 101, call = 2)
+        assertEquals(listOf(101), settled)
         page.cancel()
     }
 
