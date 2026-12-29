@@ -87,6 +87,9 @@ SHORTCUTS = {
     "no longer check that every device test ran": ("relaxed-build", edited(ANDROID, ".github/scripts/verify_instrumentation.py build", ".github/scripts/release_artifacts.py build")),
     "no longer test one module of the iOS core": ("relaxed-build", edited(IOS, " :lan:jvmTest", "")),
     "no longer test the iOS core on Apple": ("relaxed-build", edited(IPA, "./gradlew :core:macosArm64Test", "./gradlew :core:tasks")),
+    "no longer test the rooms on Apple": ("relaxed-build", edited(IPA, " :lan:macosArm64Test", "")),
+    "no longer compile the sync tests for Apple": ("relaxed-build", edited(IPA, " :sync:compileTestKotlinMacosArm64", "")),
+    "no longer compile the mod tests for Apple": ("relaxed-build", edited(IPA, ":mods:compileTestKotlinMacosArm64 ", "")),
     "no longer try these settings when only an iOS workflow changes": ("relaxed-build", edited(
         AUTOMATION, "        run: python3 -B -m unittest discover -s tools_pub/quality -p 'test_guard_tool.py'\n", "        run: 'true'\n")),
     "no longer test the native USB host with one profile": ("relaxed-build", edited(ANDROID, " --usb-profile tsan", "")),

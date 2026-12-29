@@ -37,7 +37,7 @@ paths = [
 names = [
     # 先问有没有可比的（quality/guard_tool.py），再真的去比（guard_tool.py）；两步都不能少，也不能加上让它不报错的参数
     'quality/guard_tool\.py verify\b(?=.*--plan)', 'guard_tool\.py verify\b(?!.*--(?:plan|no-fail|no-control))',
-    'crapReport', 'testSyncIntegration', '(?::[\w-]+)+:(?:jvm|macosArm64)Test\b', 'node --test\b', '\bverify_\w+\.py\b',
+    'crapReport', 'testSyncIntegration', '(?::[\w-]+)+:(?:(?:jvm|macosArm64)Test|compileTestKotlinMacosArm64)\b', 'node --test\b', '\bverify_\w+\.py\b',
     '(?:usb-profile|dsp-sanitizer)[ =]\w[\w-]*',
     '(?:[a-z]+_)*(?:check|gates|guard|boundaries|budget|score|objects|ratchets|length|tests)\.py\b',
 ]

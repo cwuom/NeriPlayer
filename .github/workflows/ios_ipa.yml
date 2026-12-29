@@ -110,13 +110,16 @@ jobs:
 
       # ios_core.yml 只有 JVM 那一半，苹果平台上的测试编译不过也没人知道；借这台已经开着的 Mac 跑
       # 放在上传之后：测试没过这个作业照样变红，但已经打好的 IPA 还能下载
+      # 同步和模组跑的就是安卓自己的测试，这里只确认苹果平台上还编译得过。--continue：一处没过，其余的也要有结果
+      # 开发用的 Mac 上从头跑完不到 5 分钟，工具链打包时已经下载过
       - name: Test the shared core on Apple
         id: apple-tests
         working-directory: ios
         timeout-minutes: 30
         run: >-
           python3 -B ../.github/scripts/retry_on_network_failure.py --log build/ci/apple-tests.log --
-          ./gradlew :core:macosArm64Test --stacktrace
+          ./gradlew :core:macosArm64Test :lan:macosArm64Test :sync:compileTestKotlinMacosArm64
+          :mods:compileTestKotlinMacosArm64 --continue --stacktrace
 
       - name: List all failures
         if: ${{ failure() && steps.apple-tests.outcome == 'failure' }}
@@ -129,6 +132,6 @@ jobs:
           name: neri-ios-test-reports
           path: |
             ios/build/ci/apple-tests.log
-            ios/core/build/reports/tests/**
-            ios/core/build/test-results/**/*.xml
+            ios/*/build/reports/tests/**
+            ios/*/build/test-results/**/*.xml
           if-no-files-found: ignore
