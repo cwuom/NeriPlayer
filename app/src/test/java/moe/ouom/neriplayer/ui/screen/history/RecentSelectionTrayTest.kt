@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.testing.emptyPlayHistory
 import moe.ouom.neriplayer.ui.component.playlist.selection.SELECTION_TRAY_TAG
 import moe.ouom.neriplayer.ui.feedback.AppFeedbackHostEffect
 import moe.ouom.neriplayer.ui.feedback.AppFeedbackRule
@@ -59,8 +60,8 @@ class RecentSelectionTrayTest {
 
     @Before
     fun playSomeSongs() {
-        runBlocking { assertTrue(LocalPlaylistRepository.getInstance(context).awaitInitialized() && AppContainer.playHistoryRepo.awaitInitialized()) }
-        AppContainer.playHistoryRepo.clear()
+        runBlocking { assertTrue(LocalPlaylistRepository.getInstance(context).awaitInitialized()) }
+        emptyPlayHistory()
         songs.reversed().forEachIndexed { index, song -> AppContainer.playHistoryRepo.record(song, now = 1_000L * (index + 1)) }
         rule.waitUntil(WAIT_MS) { AppContainer.playHistoryRepo.historyFlow.value.size == songs.size }
         rule.setContent {
