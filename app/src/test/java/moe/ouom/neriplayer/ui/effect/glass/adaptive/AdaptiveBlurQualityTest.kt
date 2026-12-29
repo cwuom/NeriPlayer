@@ -6,6 +6,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -177,6 +178,54 @@ class AdaptiveBlurQualityTest {
         phone.switchWhileHidden()
 
         assertEquals(Low, phone.shown())
+    }
+
+    /** 不滚就没有东西可看，也就不该看；挂着监听看一首歌的播放条是白费电 */
+    @Test
+    fun `a quiet screen is left alone until it scrolls faster than what is already settled`() = runTest {
+        val phone = openApp()
+        val scrolls = Channel<Unit>()
+        val waitedAbove = mutableListOf<Float>()
+        val screens = ArrayDeque(
+            listOf(
+                screen.scroll(60f, seconds = 13f, gpuMs = 11f),
+                screen.scroll(60f, seconds = 60f, gpuMs = 11f),
+                screen.scroll(120f, seconds = 1f, gpuMs = 11f) + screen.scroll(60f, seconds = 60f, gpuMs = 11f),
+                screen.scroll(120f, seconds = 10f, gpuMs = 11f)
+            )
+        )
+        val measuring = launch {
+            phone.keepMeasuring(
+                load = BlurLoad(120f, enhanced = false),
+                nextScroll = { provenHz ->
+                    waitedAbove += provenHz
+                    scrolls.receive()
+                }
+            ) { judge -> checkNotNull(judge.watch(screens.removeFirst().asSequence())) }
+        }
+        runCurrent()
+        assertEquals("one look while nothing scrolls", listOf(60f), waitedAbove)
+
+        scrolls.send(Unit)
+        runCurrent()
+        assertEquals("a short scroll does not tell enough", listOf(60f, 60f), waitedAbove)
+
+        scrolls.send(Unit)
+        measuring.join()
+        phone.switchWhileHidden()
+        assertEquals(Low, phone.shown())
+    }
+
+    @Test
+    fun `a phone that does not report GPU time is not watched again`() = runTest {
+        val phone = openApp()
+        val silent = screen.scroll(120f, seconds = 60f, gpuMs = 20f).map { it.copy(gpuNanos = 0L) }
+        phone.keepMeasuring(BlurLoad(120f, enhanced = false), nextScroll = { error("nothing to wait for") }) { judge ->
+            checkNotNull(judge.watch(silent.asSequence()))
+        }
+
+        assertEquals(Default, phone.shown())
+        assertStopsWatching(phone)
     }
 
     @Test

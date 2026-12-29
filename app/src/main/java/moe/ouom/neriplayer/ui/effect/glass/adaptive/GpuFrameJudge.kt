@@ -13,8 +13,11 @@ internal sealed interface GpuVerdict {
     /** 满刷新率的动画也跟得上；[refreshRateHz] 是这次见过的最低刷新率，更高的还没有验证 */
     data class FastEnough(val refreshRateHz: Float) : GpuVerdict
 
-    /** 很久没有等到能用来判断的画面，先不看了 */
+    /** 很久没有等到能用来判断的画面，先不看了，等画面又动起来再看 */
     data object Unknown : GpuVerdict
+
+    /** 这台机器不报 GPU 用时，等多久也看不出来 */
+    data object NotReported : GpuVerdict
 }
 
 /**
@@ -32,6 +35,7 @@ internal class GpuFrameJudge(private val provenHz: Float = 0f) {
     private var lastVsyncNanos = 0L
     private var warmUpLeft = WARM_UP_FRAMES
     private var uselessFrames = 0
+    private var gpuTimeSeen = false
 
     /** 正在凑的十帧；[groupTellingFrames] 是来不及的，加上按满刷新率画也来得及的 */
     private var groupFrames = 0
@@ -52,6 +56,7 @@ internal class GpuFrameJudge(private val provenHz: Float = 0f) {
         val spacingNanos = vsyncNanos - lastVsyncNanos
         lastVsyncNanos = vsyncNanos
         // 有些机器拿不到 GPU 用时，报 0 或负数
+        if (gpuNanos > 0L) gpuTimeSeen = true
         val usable = isWarmedUp(spacingNanos) && gpuNanos > 0L && refreshRateHz > provenHz + SAME_RATE_TOLERANCE_HZ
         if (!usable) return skipFrames(1)
         addToGroup(spacingNanos, gpuNanos, refreshRateHz)
@@ -106,7 +111,7 @@ internal class GpuFrameJudge(private val provenHz: Float = 0f) {
         // 隔这么久才零星出现几帧慢的，和之后的凑成一窗没有意义
         windowFrames = 0
         windowLateFrames = 0
-        return GpuVerdict.Unknown
+        return if (gpuTimeSeen) GpuVerdict.Unknown else GpuVerdict.NotReported
     }
 
     private fun closeWindow(): GpuVerdict? {

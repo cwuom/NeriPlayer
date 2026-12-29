@@ -95,6 +95,7 @@ internal class AdaptiveBlurQuality(private val store: MeasuredBlurStore) {
     private var measured = store.load()
     private var judge: GpuFrameJudge? = null
     private var judgedLoad: BlurLoad? = null
+    private var gpuTimeReported = true
 
     /** 正在用的画质；量出更合适的也先不动，等界面看不见了再换 */
     private var inUse by mutableStateOf(measured.quality)
@@ -102,13 +103,32 @@ internal class AdaptiveBlurQuality(private val store: MeasuredBlurStore) {
     fun qualityFor(conditions: BlurConditions): AdvancedBlurQuality =
         if (conditions.adaptable) inUse else conditions.storedQuality
 
-    /** 量到有结论为止；[watch] 把看到的每一帧交给判断器 */
+    /**
+     * 模糊露在外面时一直量下去
+     *
+     * 放着歌不动时屏幕会降到 60 Hz，或者只有播放条在动，看多久也说明不了什么，[measure] 就先停下。
+     * 等 [nextScroll] 等到界面又滚起来，而且刷新率高过已经确认的，再接着看
+     */
+    suspend fun keepMeasuring(
+        load: BlurLoad,
+        nextScroll: suspend (provenHz: Float) -> Unit,
+        watch: suspend (GpuFrameJudge) -> GpuVerdict
+    ) {
+        measure(load, watch)
+        while (needsMeasuring(load)) {
+            nextScroll(measured.provenHzFor(load))
+            measure(load, watch)
+        }
+    }
+
+    /** 量到有结论，或者没有东西可看为止；[watch] 把看到的每一帧交给判断器 */
     suspend fun measure(load: BlurLoad, watch: suspend (GpuFrameJudge) -> GpuVerdict) {
         while (needsMeasuring(load)) {
             when (val verdict = watch(judgeFor(load))) {
                 GpuVerdict.TooSlow -> record(MeasuredBlur(inUse.cheaper() ?: return))
                 is GpuVerdict.FastEnough -> record(MeasuredBlur(inUse, verdict.refreshRateHz, load.enhanced))
                 GpuVerdict.Unknown -> return
+                GpuVerdict.NotReported -> gpuTimeReported = false
             }
         }
     }
@@ -128,7 +148,7 @@ internal class AdaptiveBlurQuality(private val store: MeasuredBlurStore) {
     }
 
     private fun needsMeasuring(load: BlurLoad): Boolean =
-        inUse == measured.quality && inUse.cheaper() != null &&
+        gpuTimeReported && inUse == measured.quality && inUse.cheaper() != null &&
             measured.provenHzFor(load) < load.maxRefreshRateHz - SAME_RATE_TOLERANCE_HZ
 
     /** 量到一半被播放页盖住或退到后台，回来接着量 */

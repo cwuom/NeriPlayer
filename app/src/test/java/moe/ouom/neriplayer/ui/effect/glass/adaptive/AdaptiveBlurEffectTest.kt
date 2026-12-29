@@ -4,11 +4,23 @@ import android.app.Application
 import android.view.Display
 import android.view.FrameMetrics
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -67,6 +79,22 @@ class AdaptiveBlurEffectTest {
         scroll(gpuMs = 11f, seconds = 15f)
 
         shadowOf(display()).setRefreshRate(120f)
+        scroll(gpuMs = 11f, seconds = 15f)
+        leaveAndReturn()
+
+        assertEquals(listOf(Default, Low), shown)
+    }
+
+    /** 放着歌不动，屏幕一直停在 60 Hz，早就看不出什么了；手一滑回到 120 Hz 才跟不上 */
+    @Test
+    fun `scrolling after a long quiet time at 60 Hz is measured again`() {
+        offer120Hz()
+        openApp()
+        repeat(4) { scroll(gpuMs = 11f, seconds = 15f) }
+
+        shadowOf(display()).setRefreshRate(120f)
+        composeRule.onNodeWithTag(PAGE).performTouchInput { swipeUp() }
+        composeRule.waitForIdle()
         scroll(gpuMs = 11f, seconds = 15f)
         leaveAndReturn()
 
@@ -136,6 +164,9 @@ class AdaptiveBlurEffectTest {
             val quality = adaptive.qualityFor(conditions)
             SideEffect { if (shown.lastOrNull() != quality) shown += quality }
             AdaptiveBlurEffect(adaptive, conditions) { blurOnScreen }
+            Column(Modifier.testTag(PAGE).size(200.dp).verticalScroll(rememberScrollState())) {
+                Spacer(Modifier.height(4000.dp))
+            }
         }
         composeRule.waitForIdle()
     }
@@ -168,5 +199,9 @@ class AdaptiveBlurEffectTest {
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
         composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
         composeRule.waitForIdle()
+    }
+
+    private companion object {
+        const val PAGE = "page"
     }
 }

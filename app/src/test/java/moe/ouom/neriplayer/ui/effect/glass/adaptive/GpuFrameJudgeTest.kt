@@ -86,7 +86,7 @@ class GpuFrameJudgeTest {
         listOf(0L, -1L).forEach { unreported ->
             val frames = SimulatedScreen().scroll(120f, seconds = 60f, gpuMs = 20f).map { it.copy(gpuNanos = unreported) }
 
-            assertEquals(GpuVerdict.Unknown, GpuFrameJudge().watch(frames)?.verdict)
+            assertEquals(GpuVerdict.NotReported, GpuFrameJudge().watch(frames)?.verdict)
         }
     }
 

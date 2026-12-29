@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Process
 import android.view.FrameMetrics
+import android.view.ViewTreeObserver
 import android.view.Window
 import androidx.activity.compose.LocalActivity
 import androidx.annotation.RequiresApi
@@ -55,7 +56,12 @@ private fun MeasureBlurEffect(
     LaunchedEffect(adaptive, window, enhanced, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow { latestBlurOnScreen() }.collectLatest { onScreen ->
-                if (onScreen) adaptive.measure(BlurLoad(maxRefreshRate(window), enhanced)) { watchGpu(window, it) }
+                if (!onScreen) return@collectLatest
+                adaptive.keepMeasuring(
+                    load = BlurLoad(maxRefreshRate(window), enhanced),
+                    nextScroll = { provenHz -> awaitScrollAbove(window, provenHz) },
+                    watch = { judge -> watchGpu(window, judge) }
+                )
             }
         }
     }
@@ -65,6 +71,22 @@ private fun MeasureBlurEffect(
 private fun maxRefreshRate(window: Window): Float {
     val display = window.decorView.display ?: return 0f
     return max(display.refreshRate, display.supportedModes.maxOfOrNull { it.refreshRate } ?: 0f)
+}
+
+/** Compose 滚动时也会通知窗口的滚动监听；不滚的时候这里什么开销都没有 */
+private suspend fun awaitScrollAbove(window: Window, provenHz: Float) {
+    val decor = window.decorView
+    val scrolled = CompletableDeferred<Unit>()
+    val listener = ViewTreeObserver.OnScrollChangedListener {
+        val refreshRateHz = decor.display?.refreshRate ?: 0f
+        if (refreshRateHz > provenHz + SAME_RATE_TOLERANCE_HZ) scrolled.complete(Unit)
+    }
+    decor.viewTreeObserver.addOnScrollChangedListener(listener)
+    try {
+        scrolled.await()
+    } finally {
+        decor.viewTreeObserver.removeOnScrollChangedListener(listener)
+    }
 }
 
 /** 把窗口画出来的每一帧交给 [judge]，有结论就摘掉监听 */
