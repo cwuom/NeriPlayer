@@ -20,6 +20,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.FutureTask
 import java.util.concurrent.TimeUnit
@@ -728,6 +729,39 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `a compiled network waits until the setup nobody wanted has been let go`() {
+        val networks = folder.newFolder("network-b")
+        val stored = compiledOnPhone.copy(accelerated = compiledOnPhone.accelerated?.copy(networks = networks))
+        val compiling = CountDownLatch(1)
+        val checked = CountDownLatch(1)
+        val othersClosed = Collections.synchronizedList(ArrayList<Boolean>())
+        factory.onCreate = {
+            othersClosed += factory.created.all { it.closed }
+            if (othersClosed.size == 1) {
+                // 编译结果已经写好，核对还没有做完
+                File(networks, "a.bin").writeText("network")
+                compiling.countDown()
+                assertTrue(checked.await(5, TimeUnit.SECONDS))
+            }
+        }
+        attachWithAudio(frames = 4 * layout.windowFrames)
+        snapshot = wanted(spec = stored)
+        assertFalse(engine.step())
+        assertTrue(compiling.await(5, TimeUnit.SECONDS))
+        snapshot = wanted()
+        assertTrue(engine.step())
+
+        snapshot = wanted(spec = stored)
+        assertFalse(engine.step())
+        assertEquals(2, factory.attempts)
+        checked.countDown()
+        waitUntil { engine.step() }
+
+        assertEquals(listOf(true, true, true), othersClosed.toList())
+        assertEquals(1, factory.created.count { !it.closed })
+    }
+
+    @Test
     fun `a network compiled before is loaded like any other one even after another model rested`() {
         val networks = folder.newFolder("network-a")
         val stored = compiledOnPhone.copy(accelerated = compiledOnPhone.accelerated?.copy(networks = networks))
@@ -757,7 +791,8 @@ class KaraokeEngineTest {
         attachWithAudio(frames = 2 * layout.windowFrames)
         waitUntil { engine.step() }
 
-        assertEquals(1, listener.setups.get())
+        // 准备线程先交出网络，再报告做完
+        waitUntil { listener.setups.get() == 1 }
         assertEquals(1, factory.attempts)
         assertEquals(0.001, listener.windows.single().second, 1e-9)
     }

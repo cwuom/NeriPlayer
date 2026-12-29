@@ -4,11 +4,14 @@ import java.io.File
 import java.security.MessageDigest
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -96,6 +99,9 @@ class KaraokeControllerTest {
 
     /** 读写文件的任务排到后面执行，用来检查先后顺序 */
     private var ioRunsLater = false
+
+    /** 不为 null 时总控在它上面运行 */
+    private var controllerThread: HeldDispatcher? = null
 
     /** 不为空时从这个地址下载，否则用发布页 */
     private var releaseUrl: String? = null
@@ -808,6 +814,39 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `trying again is not undone by an older answer that arrives late`() {
+        stored.value = """{"compute":"NPU"}"""
+        val weights = KaraokeRemoteFile("npu.gguf", 7L, sha256(ByteArray(7)))
+        val networks = checkNotNull(KaraokeAssetStore(root, catalog).networksDirectory(dimensityRuntime, weights)).apply { mkdirs() }
+        File(networks, "a.rejected").writeText("wrong results")
+        ioRunsLater = true
+        val thread = HeldDispatcher().also { controllerThread = it }
+
+        npuTest(runtimes = listOf(dimensityRuntime)) { controller ->
+            assertEquals(KaraokeAcceleratorIssue.FAILED, controller.state.value.accelerated.issue)
+
+            thread.holding = true
+            port.listener.onSetupEnded()
+            thread.waiting.removeFirst().run()
+            runCurrent()
+            // 读到的还是重试之前的记录，但要等重试做完才轮到它
+            val olderAnswer = thread.waiting.removeFirst()
+            controller.retryAccelerator()
+            while (thread.waiting.isNotEmpty()) {
+                thread.waiting.removeFirst().run()
+                runCurrent()
+            }
+            assertNull(controller.state.value.accelerated.issue)
+
+            thread.holding = false
+            olderAnswer.run()
+            runCurrent()
+            assertNull(controller.state.value.accelerated.issue)
+            assertTrue(controller.state.value.accelerated.active)
+        }
+    }
+
+    @Test
     fun `a model that ran short of memory is tried again when the setup has ended`() = npuTest(runtimes = listOf(dimensityRuntime)) { controller ->
         val onCpu = modelInUse()
         port.listener.onMemoryShort(onCpu)
@@ -1460,7 +1499,7 @@ class KaraokeControllerTest {
             val downloader = KaraokeDownloader(OkHttpClient())
             val controller = KaraokeController(
                 KaraokeEnvironment(
-                    scope = backgroundScope,
+                    scope = controllerThread?.let(backgroundScope::plus) ?: backgroundScope,
                     ioDispatcher = if (ioRunsLater) StandardTestDispatcher(testScheduler) else UnconfinedTestDispatcher(testScheduler),
                     runtime = port,
                     runtimeStats = MutableStateFlow(KaraokeRuntimeStats()),
@@ -1515,6 +1554,16 @@ class KaraokeControllerTest {
     private fun manifestJson(hash: String, size: Int): String =
         """{"schema":1,"runtime":{"id":"${KaraokeRuntimeCatalog.RUNTIME_ID}","packages":{}},""" +
             """"models":[{"id":"m","tier":"standard","file":"m.pte","size":$size,"sha256":"$hash"}]}"""
+
+    /** 平时来一件做一件；holding 时先攒着，由测试决定先后 */
+    private class HeldDispatcher : CoroutineDispatcher() {
+        var holding = false
+        val waiting = ArrayDeque<Runnable>()
+
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            if (holding) waiting += block else block.run()
+        }
+    }
 
     private class FakePort : KaraokeRuntimePort {
         var last = KaraokeRuntimeSnapshot()
