@@ -594,7 +594,10 @@ class NowPlayingCoverStageTest {
             composeRule.waitForIdle()
             row().let { it[it.size / 2] }
         }
-        assertTrue("it fades from one to the other: ${middle.map(Integer::toHexString)}", middle.count { Argb.green(it) > 20 && Argb.blue(it) > 20 } >= 5)
+        val mixed = middle.dropWhile { it == COVERS["green"] }.takeWhile { it != COVERS["blue"] }
+        // 没有备好时也是这样渐变：220 毫秒，每 16 毫秒看一眼，两种颜色混着的正好有 12 帧
+        assertEquals("it fades from one to the other as slowly as ever: ${middle.map(Integer::toHexString)}", 12, mixed.size)
+        assertTrue("a little more of the new one in every frame", mixed.zipWithNext().all { (a, b) -> Argb.blue(b) > Argb.blue(a) && Argb.green(b) <= Argb.green(a) })
         assertEquals(COVERS["blue"], middle.last())
         repeat(10) {
             runFor(100)
