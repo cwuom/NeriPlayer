@@ -136,6 +136,12 @@ internal fun resolveNeteaseCloudCoverUrl(tracks: List<SongItem>): String? =
 internal fun neteaseCloudSongIds(tracks: List<SongItem>): Set<Long> =
     tracks.mapTo(mutableSetOf()) { it.id }
 
+/** 按云盘列表顺序取出被选中的歌曲，保证导出到本地歌单后的顺序与页面一致。 */
+internal fun selectNeteaseCloudSongs(
+    tracks: List<SongItem>,
+    selectedIds: Set<Long>
+): List<SongItem> = tracks.filter { it.id in selectedIds }
+
 /**
  * 云盘播放/导出只接受完整加载的列表：前缀列表入队或导出都会得到残缺歌单。
  */
@@ -372,7 +378,7 @@ fun NeteaseCloudScreen(
                     currentSong?.sameIdentityAs(song) == true
                 }
                 val selectedSongs = remember(tracks, selectedIds) {
-                    tracks.filter { it.id in selectedIds }
+                    selectNeteaseCloudSongs(tracks, selectedIds)
                 }
                 val displayedIds = remember(displayedTracks) { neteaseCloudSongIds(displayedTracks) }
 
