@@ -40,7 +40,7 @@ jobs:
 
       # 写完整的提交号：标签可以被人移走，移走就等于换了裁判。guard_tool.py 也从这一行读版本
       - name: Look for weakened tests and relaxed checks
-        uses: cwuom/NeriGuard@e3fe4171e11335db077a2ee25a0027e764f943a6 # v1.1.0
+        uses: cwuom/NeriGuard@8ae65303337185d003545d46194b288277bf2e2e # v1.1.0
         with:
           base: ${{ steps.sides.outputs.merge_base }}
           # 这里检出的是默认分支，所以设置也来自默认分支；早就开出去的 PR 里还没有这个文件
