@@ -498,6 +498,11 @@ class NeteasePlaylistSourceFetcherTest {
         assertEquals(0, cachedGateway.songDetailBatches.size)
         assertEquals(listOf("Cached One"), (cachedResult as PlaylistSourceFetchResult.Updated).songs.map { it.name })
 
+        val limited = NeteasePlaylistSourceFetcher(
+            FakeNeteaseGateway(detailRaw = "", detailError = IOException("HTTP 429: slow down"))
+        ).fetchPlaylist(88L)
+        assertEquals("an answer is not a dead network", PlaylistSyncSourceStatus.FAILED, (limited as PlaylistSourceFetchResult.Failed).status)
+
         val emptyJson = """{"code":200,"playlist":{"id":88,"name":"Empty","trackCount":0,"tracks":[],"trackIds":[]}}"""
         val emptyResult = NeteasePlaylistSourceFetcher(FakeNeteaseGateway(detailRaw = emptyJson)).fetchPlaylist(88L)
         assertTrue(emptyResult is PlaylistSourceFetchResult.Updated)

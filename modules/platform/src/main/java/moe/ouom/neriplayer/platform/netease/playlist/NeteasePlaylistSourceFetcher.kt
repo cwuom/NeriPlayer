@@ -368,7 +368,11 @@ private fun parseNeteasePlaylistFailure(root: JSONObject): PlaylistSourceFetchRe
 private fun classifyNeteaseException(error: Exception): PlaylistSourceFetchResult.Failed {
     val status = when (error) {
         is NeteaseApiException -> classifyNeteaseApiCode(error.code)
-        is IOException -> PlaylistSyncSourceStatus.NETWORK_ERROR
+        // 平台答了话只是不肯给，马上再拉也是一样；没连上的才值得过一会儿再试
+        is IOException -> when {
+            error.message.orEmpty().startsWith("HTTP 4") -> PlaylistSyncSourceStatus.FAILED
+            else -> PlaylistSyncSourceStatus.NETWORK_ERROR
+        }
         else -> PlaylistSyncSourceStatus.FAILED
     }
     return PlaylistSourceFetchResult.Failed(status = status, message = error.message)

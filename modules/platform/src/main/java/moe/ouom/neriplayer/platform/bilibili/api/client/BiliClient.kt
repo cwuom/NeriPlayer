@@ -205,9 +205,9 @@ class BiliClient(
         /** 分页批次之间的间隔 */
         private const val PAGE_CHUNK_GAP_MS = 250L
 
-        /** B 站风控拦截请求时返回的 HTTP 状态码 */
-        private const val HTTP_RISK_CONTROL = 412
-        private const val BUSINESS_RISK_CONTROL = -412
+        /** B 站嫌请求太多或可疑时给的 HTTP 状态码和业务码，再发只会更糟 */
+        private val HTTP_RISK_CONTROL = listOf(412, 429)
+        private val BUSINESS_RISK_CONTROL = listOf(-412, -352, -509, -799)
 
         /** WebTicket HMAC key */
         private const val WEB_TICKET_KEY = "XgwSnGZ1p"
@@ -1158,8 +1158,8 @@ class BiliClient(
         }
 
     private fun Throwable.isRiskControl(): Boolean =
-        (this is BiliHttpStatusException && statusCode == HTTP_RISK_CONTROL) ||
-            (this is BiliBusinessException && code == BUSINESS_RISK_CONTROL)
+        (this is BiliHttpStatusException && statusCode in HTTP_RISK_CONTROL) ||
+            (this is BiliBusinessException && code in BUSINESS_RISK_CONTROL)
 
     private fun MutableMap<String, String>.putCommonParams(opts: PlayOptions) {
         opts.qn?.let { put("qn", it.toString()) }

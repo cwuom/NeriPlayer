@@ -299,18 +299,20 @@ class BiliClientFavoriteFolderTest {
     }
 
     @Test
-    fun `only business code minus 412 skips later folder batches`() = biliClientTest(
+    fun `only risk control skips later folder batches`() = biliClientTest(
         route = { request ->
             val page = checkNotNull(request.url.queryParameter("pn")).toLong()
-            if (page == 3L) {
-                val code = if (request.url.queryParameter("media_id") == "1001") -412 else -403
-                json("""{"code":$code,"message":"refused"}""")
-            } else {
-                json(resourcePage(160, hasMore = true, page))
+            if (page != 3L) {
+                json(resourcePage(160, hasMore = page < 8, page))
+            } else when (request.url.queryParameter("media_id")) {
+                "1001" -> json("""{"code":-412,"message":"refused"}""")
+                "1003" -> json("""{"code":-352,"message":"refused"}""")
+                "1004" -> BiliTestReply("too many requests", code = 429)
+                else -> json("""{"code":-403,"message":"refused"}""")
             }
         }
     ) { http, client ->
-        for ((folder, lastPage) in listOf(1001L to 4, 1002L to 8)) {
+        for ((folder, lastPage) in listOf(1001L to 4, 1002L to 8, 1003L to 4, 1004L to 4)) {
             val result = client.getAllFavFolderItemsResult(folder, client.getFavFolderContents(folder))
             val pages = http.requestsTo(RESOURCE_LIST_PATH).filter { it.url.queryParameter("media_id") == folder.toString() }
             assertEquals((1..lastPage).toList(), pages.map { checkNotNull(it.url.queryParameter("pn")).toInt() }.sorted())
