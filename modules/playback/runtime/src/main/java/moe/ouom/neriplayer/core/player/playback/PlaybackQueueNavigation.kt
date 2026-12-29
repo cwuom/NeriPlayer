@@ -239,6 +239,7 @@ internal class PlaybackQueueNavigation(
             skips = skips,
         )
         if (action == QueueTrackCompletion.STOP) {
+            PlaybackDislikes.installed?.onFinished(queueStore.snapshot())
             playbackTransport.stopPlaybackPreservingQueueImpl()
             return
         }
@@ -289,6 +290,7 @@ internal class PlaybackQueueNavigation(
         commandSource: PlaybackCommandSource,
     ) {
         if (action == PlaybackFailureAdvanceAction.STOP) {
+            PlaybackDislikes.installed?.onFinished(queueStore.snapshot())
             playbackTransport.stopPlaybackPreservingQueueImpl(clearMediaUrl = true)
             return
         }

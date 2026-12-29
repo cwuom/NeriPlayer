@@ -256,6 +256,18 @@ class PlayerQueueNavigationOwnerTest {
         assertNull("not at the end yet", PlayerQueueNavigationOwner.repeatAllShuffle(queue(songs, 0), skipping(1)))
     }
 
+    @Test
+    fun `removing the playing song goes on with one that may play`() {
+        val songs = listOf(first, second, third)
+        fun chosen(index: Int, vararg skipped: Int) =
+            PlayerQueueNavigationOwner.afterRemoval(queue(songs, index), skipping(*skipped)).currentIndex
+        assertEquals(1, chosen(1))
+        assertEquals(2, chosen(0, 0, 1))
+        assertEquals("nothing further on, so the closest one before", 0, chosen(2, 1, 2))
+        assertEquals("nothing else is left", 1, chosen(1, 0, 1, 2))
+        assertEquals(-1, chosen(-1, 0))
+    }
+
     private fun skipping(vararg positions: Int): QueueSkips = { it in positions }
 
     private fun queue(songs: List<SongItem>, index: Int) = PlayerQueueSnapshot.from(songs, index)

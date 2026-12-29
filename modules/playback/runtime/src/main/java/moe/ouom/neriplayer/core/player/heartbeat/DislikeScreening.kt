@@ -36,8 +36,8 @@ internal fun dislikeRulesOf(entries: List<DislikeEntry>): DislikeRuleIndex<Disli
  * 筛的时候只记在这里，不写盘。结果真的用上以后再调用 [accept]，作废的那一批不算跳过
  */
 class DislikeScreening internal constructor(
-    private val rules: DislikeRuleIndex<DislikeEntryRule>,
-    private val nowMs: Long,
+    private val rules: () -> DislikeRuleIndex<DislikeEntryRule>,
+    private val nowMs: () -> Long,
 ) {
     private val rejected = mutableSetOf<DislikeEntryRevision>()
     private val released = mutableMapOf<String, DislikeEntryRevision>()
@@ -47,8 +47,9 @@ class DislikeScreening internal constructor(
         private set
 
     fun allows(song: SongItem): Boolean {
-        val matching = rules.matching(song)
-        val blocking = matching.firstOrNull { it.entry.isBlockingAt(nowMs) }
+        val matching = rules().matching(song)
+        val now = nowMs()
+        val blocking = matching.firstOrNull { it.entry.isBlockingAt(now) }
         if (blocking != null) {
             filteredAny = true
             if (!blocking.permanent && blocking.suppressCount != null) rejected.add(blocking.entry.revision)

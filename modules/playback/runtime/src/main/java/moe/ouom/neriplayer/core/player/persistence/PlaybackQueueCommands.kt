@@ -4,6 +4,7 @@ package moe.ouom.neriplayer.core.player.persistence
 
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
@@ -11,6 +12,7 @@ import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
 import moe.ouom.neriplayer.core.player.ltw.toListenTogetherTrackOrNull
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
+import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.queue.policy.buildPlayerQueueDisplayState
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
@@ -201,7 +203,7 @@ internal class PlaybackQueueCommands(
             val planned = queueEdits.remove(snapshot, indices) ?: return@updateCurrentQueue null
             removedCurrent = snapshot.currentIndex >= 0 && snapshot.currentIndex in indices
             removedCount = snapshot.playlist.size - planned.playlist.size
-            planned
+            if (removedCurrent) PlayerQueueNavigationOwner.afterRemoval(planned, queueSkipsIn(planned.playlist)) else planned
         } ?: return
         applyCommittedQueueRemoval(updatedQueue, removedCurrent, removedCount)
     }

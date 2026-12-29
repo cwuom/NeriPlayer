@@ -37,7 +37,9 @@ class OfficialHeartbeatSource(
         currentQueue: List<SongItem>,
         limit: Int,
     ): HeartbeatBatchSelection {
-        val screening = DislikeScreening(readRules(), System.currentTimeMillis())
+        val rules = readRules()
+        val now = System.currentTimeMillis()
+        val screening = DislikeScreening({ rules }, { now })
         val pending = PendingBatch(HeartbeatSongIdentity.identityKey(currentSong), screening)
         val batch = if (repository.isLoggedIn()) loadBatch(currentSong, currentQueue, limit, pending)
         else HeartbeatBatchSelection(emptyList())

@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -36,8 +37,10 @@ internal suspend fun askWhilePlaying(manager: ModManager, playback: ModPlayback)
 
 /** 放到最后一首时就问，等放完再问会断开。每次放到结尾只问一次，用户自己加了歌或者打开循环就不用问了 */
 private suspend fun extendQueue(playback: ModPlayback) = combine(
-    PlayerManager.currentSongFlow.distinctUntilChangedBy { it?.stableKey() }, PlayerManager.currentQueueFlow, PlayerManager.repeatModeFlow, ::Triple
-).collectLatest { (song, queue, _) ->
+    PlayerManager.currentSongFlow.distinctUntilChangedBy { it?.stableKey() }, PlayerManager.currentQueueFlow, PlayerManager.repeatModeFlow,
+    // 把后面的歌都标成不喜欢，也就放到结尾了
+    PlaybackDislikes.installed?.blocked ?: flowOf(emptySet())
+) { song, queue, _, _ -> song to queue }.collectLatest { (song, queue) ->
     if (song == null) return@collectLatest
     awaitPlaying()
     delay(ENDING_SETTLE_MILLIS)

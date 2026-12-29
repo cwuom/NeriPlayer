@@ -320,6 +320,7 @@ internal class DlnaPlaybackBridge(
                 }
             }
             QueueTrackCompletion.STOP -> {
+                PlaybackDislikes.installed?.onFinished(queueStore.snapshot())
                 DlnaCastManager.onQueueFinishedStop()
             }
         }

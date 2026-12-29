@@ -6,7 +6,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -123,11 +123,88 @@ class PlaybackDislikesTest {
 
         assertEquals(2, fixture.dislikes.startIndexOf(songs, shuffled = false))
         fixture.settle()
-        assertEquals(listOf(setOf(rule.revision)), fixture.rejected)
-        assertEquals(setOf(2, 3, 4), (0..99).mapTo(HashSet()) { fixture.dislikes.startIndexOf(songs, shuffled = true, Random(it)) })
+        assertTrue("nothing plays yet, it may still be cancelled", fixture.rejected.isEmpty())
+        fixture.dislikes.onStarting(songs[2])
+        fixture.dislikes.onStarting(songs[2])
         fixture.settle()
-        assertEquals("a random start passes nothing", 1, fixture.rejected.size)
+        assertEquals("a second start is one the user picked", listOf(setOf(rule.revision)), fixture.rejected)
+
+        assertEquals(setOf(2, 3, 4), (0..99).mapTo(HashSet()) { fixture.dislikes.startIndexOf(songs, shuffled = true, Random(it)) })
+        fixture.dislikes.onStarting(songs[fixture.dislikes.startIndexOf(songs, shuffled = true)])
+        assertEquals(2, fixture.dislikes.startIndexOf(songs, shuffled = false))
+        fixture.dislikes.onStarting(songs[4])
+        fixture.settle()
+        assertEquals("a random start passes nothing, and neither does another song", 1, fixture.rejected.size)
         assertEquals(0, fixture.dislikes.startIndexOf(emptyList(), shuffled = true))
+    }
+
+    @Test
+    fun `a list that starts with a song that is back announces it`() {
+        val spent = dislikedSong(songs[0], count = 1, used = 1)
+        val fixture = DislikesFixture(spent)
+
+        assertEquals(0, fixture.dislikes.startIndexOf(songs, shuffled = false))
+        fixture.dislikes.onStarting(songs[0])
+        fixture.settle()
+
+        assertEquals(listOf(songs[0] to spent), fixture.notices)
+    }
+
+    @Test
+    fun `stopping in front of disliked songs spends their skips too`() {
+        val last = dislikedSong(songs[4], count = 1)
+        val fixture = DislikesFixture(last)
+
+        fixture.dislikes.onFinished(songs at 4)
+        fixture.dislikes.onFinished(songs at 3)
+        fixture.settle()
+        assertEquals(listOf(setOf(last.revision)), fixture.rejected)
+
+        fixture.shared = true
+        fixture.dislikes.onFinished(songs at 3)
+        fixture.settle()
+        assertEquals(1, fixture.rejected.size)
+    }
+
+    @Test
+    fun `a rule that runs out by itself frees its song and says so`() {
+        val timed = dislikedSong(songs[1]).copy(permanent = false, blockUntilMs = 1_000L)
+        val fixture = DislikesFixture(timed)
+        assertEquals(listOf(1), fixture.skipped(songs))
+
+        fixture.wait(999L)
+        assertEquals(listOf(1), fixture.skipped(songs))
+        assertEquals(1, fixture.blockingChanges)
+        fixture.wait(1L)
+        assertEquals(emptyList<Int>(), fixture.skipped(songs))
+        assertEquals(2, fixture.blockingChanges)
+        assertTrue(fixture.dislikes.blocked.value.isEmpty())
+    }
+
+    @Test
+    fun `a batch is screened with the list as it is when its songs arrive`() {
+        val fixture = DislikesFixture()
+        val screening = fixture.dislikes.screen()
+        assertTrue(screening.allows(songs[1]))
+
+        fixture.entries.value = listOf(dislikedSong(songs[1]))
+        fixture.settle()
+        assertFalse(screening.allows(songs[1]))
+        assertTrue(screening.filteredAny)
+    }
+
+    @Test
+    fun `positions are not looked up again until the queue or the list changes`() {
+        val fixture = DislikesFixture(dislikedSong(songs[1]))
+        assertSame(fixture.dislikes.skipsIn(songs), fixture.dislikes.skipsIn(songs))
+
+        val other = songs.reversed()
+        assertEquals(listOf(3), fixture.skipped(other))
+        assertEquals(listOf(1), fixture.skipped(songs))
+        fixture.entries.value += dislikedSong(songs[0])
+        fixture.settle()
+        assertEquals(listOf(0, 1), fixture.skipped(songs))
+        assertFalse("there is no such position", fixture.dislikes.skipsIn(songs)(songs.size))
     }
 
     @Test
@@ -156,11 +233,10 @@ class PlaybackDislikesTest {
         fixture.entries.value = listOf(rule.copy(suppressUsed = 2))
         fixture.settle()
         assertEquals(2, fixture.blockingChanges)
-        val before = fixture.dislikes.changes.value
+        assertTrue(fixture.dislikes.blocked.value.isEmpty())
         fixture.enabled.value = false
         fixture.settle()
         assertEquals("nothing was blocked any more", 2, fixture.blockingChanges)
-        assertNotEquals(before, fixture.dislikes.changes.value)
     }
 
     private infix fun List<SongItem>.at(index: Int) = PlayerQueueSnapshot.from(this, index)

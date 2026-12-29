@@ -139,6 +139,13 @@ object PlayerQueueNavigationOwner {
         return (queueSize - 1 downTo 0).firstOrNull { !skips(it) } ?: (queueSize - 1)
     }
 
+    /** 正在放的那首删掉以后选哪一首：从 [queue] 选中的位置往后找不用跳过的，后面没有再往前找 */
+    fun afterRemoval(queue: PlayerQueueSnapshot, skips: QueueSkips): PlayerQueueSnapshot {
+        val at = queue.currentIndex.takeIf { it >= 0 } ?: return queue
+        val playable = (at..queue.playlist.lastIndex).firstOrNull { !skips(it) } ?: (at - 1 downTo 0).firstOrNull { !skips(it) }
+        return if (playable == null || playable == at) queue else queue.selecting(playable)
+    }
+
     fun nextRepeatMode(currentMode: Int): Int = when (currentMode) {
         QueueRepeatMode.OFF -> QueueRepeatMode.ALL
         QueueRepeatMode.ALL -> QueueRepeatMode.ONE

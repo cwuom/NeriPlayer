@@ -3,13 +3,17 @@ package moe.ouom.neriplayer.core.player.heartbeat
 import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.queue.heartbeat.DislikeRuleIndex
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.core.player.queue.policy.NoQueueSkips
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.queue.policy.QueueSkips
@@ -38,29 +42,46 @@ class PlaybackDislikes(
     private val onBlockingChanged: () -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
-    private val rules = MutableStateFlow(dislikeRulesOf(emptyList()))
+    @Volatile
+    private var rules = dislikeRulesOf(emptyList())
+    private val blockedKeys = MutableStateFlow(emptySet<Pair<String, DislikeKind>>())
 
-    /** 名单或开关变了就换一个值 */
-    val changes: StateFlow<Any> = rules.asStateFlow()
+    /** 正拦着哪些歌和歌手。只有次数变了而还拦着时，它不变 */
+    val blocked: StateFlow<Set<Pair<String, DislikeKind>>> = blockedKeys.asStateFlow()
+
+    @Volatile
+    private var lastQueue: QueueBlocks? = null
+
+    @Volatile
+    private var opening: Opening? = null
 
     init {
         scope.launch {
-            var blocking = emptySet<Pair<String, DislikeKind>>()
-            combine(entries, enabled) { list, on -> if (on) list else emptyList() }.collect { list ->
-                rules.value = dislikeRulesOf(list)
-                val now = nowMs()
-                val next = list.filter { it.isBlockingAt(now) }.mapTo(HashSet()) { it.key to it.kind }
-                if (next != blocking) {
-                    blocking = next
-                    onBlockingChanged()
+            combine(entries, enabled) { list, on -> if (on) list else emptyList() }.collectLatest { list ->
+                rules = dislikeRulesOf(list)
+                // 按天数屏蔽的到期时名单本身不会变，要自己等着
+                while (true) {
+                    val now = nowMs()
+                    publishBlocked(list, now)
+                    val deadline = rules.nextDeadline(now)
+                    if (deadline == Long.MAX_VALUE) return@collectLatest
+                    delay(deadline - now)
                 }
             }
         }
     }
 
-    fun blocks(song: SongItem): Boolean = rules.value.blocking(song, nowMs()) != null
+    private fun publishBlocked(list: List<DislikeEntry>, now: Long) {
+        val next = list.filter { it.isBlockingAt(now) }.mapTo(HashSet()) { it.key to it.kind }
+        if (next == blockedKeys.value) return
+        blockedKeys.value = next
+        onBlockingChanged()
+    }
 
-    fun screen(): DislikeScreening = DislikeScreening(rules.value, nowMs())
+    fun blocks(song: SongItem): Boolean = rules.blocking(song, nowMs()) != null
+
+    /** 筛一批歌。取歌要走网络，期间名单可能变了，所以每首歌都按那一刻的名单筛 */
+    fun screen(): DislikeScreening = DislikeScreening({ rules }, nowMs)
 
     /** 在后台记下 [screening] 的结果，次数用完、这次放回来的歌提示一次 */
     fun accept(screening: DislikeScreening, songs: List<SongItem>) {
@@ -79,16 +100,36 @@ class PlaybackDislikes(
 
     /** 整个队列都在名单里时一首也不跳：只能是用户自己选来听的，跳的话放完一首就停了 */
     fun skipsIn(queue: List<SongItem>): QueueSkips {
-        val current = rules.value
+        val current = rules
         if (current.isEmpty || queueIsShared()) return NoQueueSkips
         val now = nowMs()
-        val blocked: QueueSkips = { at -> queue.getOrNull(at)?.let { current.blocking(it, now) } != null }
-        return if (queue.indices.all(blocked)) NoQueueSkips else blocked
+        val blocks = lastQueue?.takeIf { it.covers(queue, current, now) } ?: QueueBlocks(queue, current, now).also { lastQueue = it }
+        return blocks.skips
+    }
+
+    /** 队列和名单都没变时不重新判。拖动封面的每一帧都会问，队列可能有上万首 */
+    private class QueueBlocks(
+        private val queue: List<SongItem>,
+        private val rules: DislikeRuleIndex<DislikeEntryRule>,
+        private val from: Long,
+    ) : QueueSkips {
+        /** 到这一刻有规则到期，要重新判 */
+        private val until = rules.nextDeadline(from)
+        private val known = arrayOfNulls<Boolean>(queue.size)
+        val skips: QueueSkips by lazy { if (queue.indices.all(this)) NoQueueSkips else this }
+
+        fun covers(queue: List<SongItem>, rules: DislikeRuleIndex<DislikeEntryRule>, now: Long): Boolean =
+            queue === this.queue && queue.size == known.size && rules === this.rules && now in from until until
+
+        override fun invoke(at: Int): Boolean {
+            if (at !in known.indices) return false
+            return known[at] ?: (rules.blocking(queue[at], from) != null).also { known[at] = it }
+        }
     }
 
     /** 从 [before] 的当前位置换到了 [after] 的当前位置。随机播放绕回开头时会重新洗牌，两个队列的顺序可能不同 */
     fun onAdvanced(before: PlayerQueueSnapshot, after: PlayerQueueSnapshot) {
-        if (rules.value.isEmpty || queueIsShared()) return
+        if (idle()) return
         val from = before.currentIndex
         val to = after.currentIndex
         val passed = if (before.playlist == after.playlist) {
@@ -98,6 +139,20 @@ class PlaybackDislikes(
         }
         onPassed(passed, after.playlist.getOrNull(to))
     }
+
+    /** 后面没有要放的歌，[queue] 放到这里停下了。剩下的歌也轮到过，不算的话排在最后的歌次数永远用不完 */
+    fun onFinished(queue: PlayerQueueSnapshot) {
+        if (!idle()) onPassed(queue.playlist.drop(queue.currentIndex + 1), playing = null)
+    }
+
+    /** 一个列表从 [song] 开始放了。是 [startIndexOf] 选的开头时，前面越过的歌这时才算跳过：选好以后用户还可能取消 */
+    fun onStarting(song: SongItem) {
+        val chosen = opening ?: return
+        opening = null
+        if (!idle() && HeartbeatSongIdentity.identityKey(song) == chosen.songKey) onPassed(chosen.passed, song)
+    }
+
+    private fun idle(): Boolean = rules.isEmpty || queueIsShared()
 
     private fun onPassed(passed: List<SongItem>, playing: SongItem?) {
         val screening = screen()
@@ -111,12 +166,15 @@ class PlaybackDislikes(
     /** 播放整个列表时从哪一首开始。名单里的歌不当第一首，除非整个列表都是 */
     fun startIndexOf(songs: List<SongItem>, shuffled: Boolean, random: Random = Random): Int {
         if (songs.isEmpty()) return 0
-        val skips = skipsIn(songs)
-        if (shuffled) return songs.indices.filterNot(skips).random(random)
-        val first = songs.indices.first { !skips(it) }
-        if (first > 0) onPassed(songs.take(first), songs[first])
+        // 界面上的列表可能原地改过，不能沿用上次判过的
+        val skips = if (idle()) NoQueueSkips else QueueBlocks(songs, rules, nowMs()).skips
+        val first = if (shuffled) songs.indices.filterNot(skips).random(random) else songs.indices.first { !skips(it) }
+        opening = Opening(HeartbeatSongIdentity.identityKey(songs[first]), if (shuffled) emptyList() else songs.take(first))
         return first
     }
+
+    /** [startIndexOf] 选好的开头，和它前面越过的歌 */
+    private class Opening(val songKey: String, val passed: List<SongItem>)
 
     companion object {
         /** 由 `app` 启动时装上；没装上时什么都不跳 */

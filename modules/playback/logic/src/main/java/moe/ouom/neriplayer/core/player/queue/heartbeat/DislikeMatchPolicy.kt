@@ -36,6 +36,7 @@ fun DislikeBlockingRule.isBlockingAt(nowMs: Long): Boolean {
 class DislikeRuleIndex<T : DislikeBlockingRule>(rules: List<T>) {
     private val songs = rules.indexFor(DislikeTarget.SONG)
     private val artists = rules.indexFor(DislikeTarget.ARTIST)
+    private val deadlines = rules.mapNotNull { it.blockUntilMs }
 
     val isEmpty: Boolean get() = songs.isEmpty() && artists.isEmpty()
 
@@ -45,6 +46,9 @@ class DislikeRuleIndex<T : DislikeBlockingRule>(rules: List<T>) {
         val byArtist = if (artists.isEmpty()) emptyList() else song.dislikeArtistKeys().flatMap { artists[it].orEmpty() }
         return (bySong + byArtist).sortedBy { it.index }.map { it.value }
     }
+
+    /** [nowMs] 之后最早有规则到期的时刻，之前的判定都不会变。没有就是 [Long.MAX_VALUE] */
+    fun nextDeadline(nowMs: Long): Long = deadlines.filter { it > nowMs }.minOrNull() ?: Long.MAX_VALUE
 
     /** 正拦着这首歌的第一条规则 */
     fun blocking(song: SongItem, nowMs: Long): T? = matching(song).firstOrNull { it.isBlockingAt(nowMs) }

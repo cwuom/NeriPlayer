@@ -57,6 +57,7 @@ import moe.ouom.neriplayer.ui.playback.gesture.coverThickness
 import moe.ouom.neriplayer.ui.playback.gesture.rememberCoverDeck
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
 import moe.ouom.neriplayer.ui.playback.visual.mod.modCoverEffect
+import moe.ouom.neriplayer.ui.playback.visual.rememberSkippedSongs
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylArmOnStage
@@ -249,7 +250,7 @@ private fun BoxScope.SideCovers(
     return base
 }
 
-/** 键是隔着几首。队列和播放方式变了才重新找 */
+/** 键是隔着几首。队列、播放方式和要跳过的歌变了才重新找 */
 @Composable
 private fun rememberSongsAround(current: SongOnStage?): Map<Int, SongOnStage?> {
     val source = LocalNowPlayingPlaybackSource.current
@@ -257,7 +258,7 @@ private fun rememberSongsAround(current: SongOnStage?): Map<Int, SongOnStage?> {
     val queue by source.currentQueueFlow.collectAsStateWithLifecycle()
     val repeat by source.repeatModeFlow.collectAsStateWithLifecycle()
     val shuffled by source.shuffleModeFlow.collectAsStateWithLifecycle()
-    return remember(current, beside, queue, repeat, shuffled) {
+    return remember(current, beside, queue, repeat, shuffled, rememberSkippedSongs()) {
         if (current == null) emptyMap() else (-REACH..REACH).filter { it != 0 }.associateWith { distance ->
             beside(current.song, distance)?.let { SongOnStage.of(it, it.playbackVisualKeyAliases().firstOrNull()) }
         }

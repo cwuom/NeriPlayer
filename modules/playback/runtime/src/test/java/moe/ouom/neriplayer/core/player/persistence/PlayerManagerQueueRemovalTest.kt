@@ -13,6 +13,8 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.core.player.heartbeat.DislikesFixture
+import moe.ouom.neriplayer.core.player.heartbeat.dislikedSong
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.LanPlayerAdapter
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
@@ -594,6 +596,30 @@ class PlayerManagerQueueRemovalTest {
             assertEquals(1, fake.commands.count { it == "stop" })
             assertFalse(fake.commands.any { it == "play" || it == "prepare" })
             assertEquals(false, commands.single().shouldPlay)
+        }
+    }
+
+    @Test
+    fun `mods the cover and a removal all go past a disliked song`() {
+        val songs = List(4) { song(it + 1L) }
+        withQueue(songs, currentIndex = 0) { fake, _ ->
+            manager.nowPlaying.publishPlayWhenReady(false)
+            fake.isPlaying = false
+            fake.playWhenReady = false
+            assertSame(songs[1], PlayerScriptPort.songAhead)
+            DislikesFixture(dislikedSong(songs[1]), dislikedSong(songs[3])).installedDuring {
+                assertSame(songs[2], PlayerScriptPort.songAhead)
+                assertSame(songs[2], PlayerScriptPort.songBeside(songs[0], 1))
+                assertTrue(PlayerScriptPort.canStep(forward = true))
+                assertFalse(PlayerScriptPort.canStep(forward = false))
+
+                manager.queueCommands.removeQueueItemImpl(0)
+
+                assertSame(songs[2], manager.currentSongFlow.value)
+                assertNull("only a disliked one is left", PlayerScriptPort.songAhead)
+                assertFalse(PlayerScriptPort.canStep(forward = true))
+                assertEquals("the queue itself keeps them", songs.drop(1), manager.currentPlaylist)
+            }
         }
     }
 

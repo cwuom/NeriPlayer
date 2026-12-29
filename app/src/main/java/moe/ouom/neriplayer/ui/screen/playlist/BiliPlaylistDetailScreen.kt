@@ -69,7 +69,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import kotlin.random.Random
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
@@ -322,11 +321,7 @@ fun BiliPlaylistDetailScreen(
     )
     fun playBiliPlaylist(shuffle: Boolean) {
         if (vm.uiState.value.error != null) return
-        val startIndex = resolvePlaylistPlaybackStartIndex(
-            songCount = ui.videos.size,
-            shuffleEnabled = shuffle,
-            randomIndex = if (ui.videos.isEmpty()) 0 else Random.nextInt(ui.videos.size)
-        )
+        val startIndex = resolvePlaylistPlaybackStartIndex(ui.videos.map(BiliVideoItem::toSongItem), shuffle)
         if (startIndex < 0) return
         PlayerManager.setShuffle(shuffle)
         onPlayAudio(ui.videos, startIndex)

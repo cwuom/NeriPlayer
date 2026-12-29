@@ -173,6 +173,15 @@ class DislikeMatchPolicyTest {
     private fun matchBlockingEntry(rules: List<TestRule>, song: SongItem, nowMs: Long): TestRule? =
         DislikeRuleIndex(rules).blocking(song, nowMs)
 
+    @Test
+    fun `the next deadline is the earliest one still ahead`() {
+        val rules = listOf(rule("a", DislikeTarget.SONG, blockUntilMs = 3_000L), rule("b", DislikeTarget.ARTIST, blockUntilMs = 1_000L))
+        assertEquals(1_000L, DislikeRuleIndex(rules).nextDeadline(999L))
+        assertEquals(3_000L, DislikeRuleIndex(rules).nextDeadline(1_000L))
+        assertEquals(Long.MAX_VALUE, DislikeRuleIndex(rules).nextDeadline(3_000L))
+        assertEquals(Long.MAX_VALUE, DislikeRuleIndex(emptyList<TestRule>()).nextDeadline(0L))
+    }
+
     /** 测试替身：只承载判定需要的字段，与运行时的映射结构等价。 */
     private data class TestRule(
         override val key: String,

@@ -119,8 +119,9 @@ class NeteaseRoamingStationTest {
     @Test
     fun `a station with nothing but disliked songs says so after the usual number of requests`() = runTest {
         val rule = disliked(song(1), count = 3)
-        val env = StationEnv(this, batches = { listOf(song(1)) })
-        val list = env.dislike(rule)
+        var calls = 0L
+        val env = StationEnv(this, batches = { listOf(song(1), song(100 + calls++)) })
+        val list = env.dislike(rule, *Array(9) { disliked(song(100L + it)) })
 
         env.station.start(mode)
         runCurrent()
@@ -130,6 +131,71 @@ class NeteaseRoamingStationTest {
         assertNull(env.station.state.value.mode)
         assertTrue(env.port.queue.value.isEmpty())
         assertEquals("the same song came back every time but was skipped once", listOf(setOf(rule.revision)), list.rejected)
+    }
+
+    @Test
+    fun `a source that keeps giving the same disliked songs is not asked over and over`() = runTest {
+        val env = StationEnv(this, batches = { listOf(song(1), song(2)) })
+        env.dislike(disliked(song(1)), disliked(song(2)))
+
+        env.station.start(mode)
+        runCurrent()
+
+        assertEquals(2, env.fetchCount)
+        assertEquals(listOf(NeteaseRoamingFailure.ALL_DISLIKED), env.failures)
+    }
+
+    @Test
+    fun `the last song gets more behind it as soon as the list lets some through`() = runTest {
+        var calls = 0
+        val env = StationEnv(this, batches = { if (++calls == 1) listOf(song(1)) else listOf(song(9)) })
+        val rule = disliked(song(9), count = 5)
+        val list = env.dislike(rule)
+        env.station.start(mode)
+        runCurrent()
+        assertEquals(listOf(1L), env.port.queue.value.map { it.id })
+        val asked = env.fetchCount
+
+        list.entries.value += disliked(song(77))
+        runCurrent()
+        assertEquals("one more on the list helps nobody", asked, env.fetchCount)
+        list.entries.value = emptyList()
+        runCurrent()
+
+        assertEquals(listOf(1L, 9L), env.port.queue.value.map { it.id })
+    }
+
+    @Test
+    fun `a rule that ends while a batch is on its way lets the batch through`() = runTest {
+        val env = StationEnv(this)
+        val list = env.dislike(disliked(song(2)))
+        val gate = CompletableDeferred<Unit>()
+        env.beforeFetchReturns = { gate.await() }
+        env.station.start(mode)
+        runCurrent()
+
+        list.entries.value = emptyList()
+        runCurrent()
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(listOf(1L, 2L, 3L), env.port.queue.value.take(3).map { it.id })
+    }
+
+    @Test
+    fun `nothing more is asked for once another playlist plays`() = runTest {
+        val env = StationEnv(this, batches = { listOf(song(1)) })
+        env.dislike(disliked(song(1)))
+        val gate = CompletableDeferred<Unit>()
+        env.beforeFetchReturns = { gate.await() }
+        env.station.start(mode)
+        runCurrent()
+
+        env.port.replaceQueue(song(101), song(102))
+        gate.complete(Unit)
+        runCurrent()
+
+        assertEquals(1, env.fetchCount)
     }
 
     @Test
@@ -145,10 +211,10 @@ class NeteaseRoamingStationTest {
 
         env.port.moveTo(index = 1)
         runCurrent()
-        assertEquals("the skip count moved, but that alone must not ask again", 1 + ROAMING_MAX_FETCH_ROUNDS, env.fetchCount)
+        assertEquals("the skip count moved, but that alone must not ask again", 3, env.fetchCount)
         env.port.moveTo(index = 2)
         runCurrent()
-        assertEquals(1 + 2 * ROAMING_MAX_FETCH_ROUNDS, env.fetchCount)
+        assertEquals(5, env.fetchCount)
         assertEquals(mode, env.station.state.value.mode)
     }
 

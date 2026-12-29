@@ -4,6 +4,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
@@ -40,8 +41,14 @@ internal class DislikesFixture(vararg entries: DislikeEntry) {
 
     fun settle() = scope.runCurrent()
 
+    fun wait(ms: Long) {
+        now += ms
+        scope.advanceTimeBy(ms)
+        settle()
+    }
+
     /** [block] 期间切歌看这份名单 */
-    fun installedDuring(block: () -> Unit) {
+    inline fun installedDuring(block: () -> Unit) {
         PlaybackDislikes.installed = dislikes
         try {
             block()

@@ -128,6 +128,8 @@ class DislikedSongsQueueTest {
     @Test
     fun `playback stops when only disliked songs are left`() = playingFrom(0, songs.take(3)) {
         navigation.handleTrackEnded()
+        dislikes.settle()
+        assertEquals("the ones at the end were due as well", listOf(setOf(counted.revision)), dislikes.rejected)
         navigation.advanceAfterPlaybackFailure("test")
         assertEquals(listOf("stop", "stop"), events)
 
