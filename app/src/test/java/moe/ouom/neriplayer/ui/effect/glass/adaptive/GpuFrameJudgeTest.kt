@@ -122,6 +122,21 @@ class GpuFrameJudgeTest {
         assertEquals(GpuVerdict.TooSlow, judge.watch(mixed)?.verdict)
     }
 
+    /** 列表滑到带封面的那几行时画不完，一秒只剩 75 帧左右。每次慢下来以后，画面要隔一会儿才回到满刷新率 */
+    @Test
+    fun `a phone that drops frames in a part of every scroll is slow`() {
+        val scroll = screen.scroll(120f, seconds = 20f) { frame -> if (frame % 10 < 3) 25f else 7f }
+
+        assertEquals(GpuVerdict.TooSlow, GpuFrameJudge().watch(scroll)?.verdict)
+    }
+
+    @Test
+    fun `a phone that drops fewer frames is not remembered as one that keeps up`() {
+        val scroll = screen.scroll(120f, seconds = 60f) { frame -> if (frame % 10 < 2) 25f else 7f }
+
+        assertNull(GpuFrameJudge().watch(scroll))
+    }
+
     @Test
     fun `being fast at 60 Hz does not hide being slow at 120 Hz`() {
         // 放着歌不动时屏幕降到 60 Hz，同样的画面轻松画完；手一滑回到 120 Hz 就跟不上

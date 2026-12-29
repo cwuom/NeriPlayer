@@ -27,7 +27,8 @@ internal sealed interface GpuVerdict {
  *
  * 播放条这类动画自己只画 60 帧，屏幕是 120 Hz 时 GPU 会趁空闲降频慢慢画，偶尔还有一帧拖得更久。
  * 这种画面说明不了 GPU 有多快，只挑里面慢的那几帧来数，放着歌几个小时总能凑够。
- * 所以先把连着的十帧放在一起看，大半都说明得了问题才算数，算数就连快的慢的一起算
+ * 所以先把连着的十帧放在一起看，大半都说明得了问题才算数，算数就连快的慢的一起算。
+ * 慢帧后面隔得开、又算不上来不及的那几帧，既不能证明慢，也不能拿来证明快
  *
  * [provenHz] 是已经确认跟得上的刷新率，不高于它的画面不用再看
  */
@@ -45,6 +46,7 @@ internal class GpuFrameJudge(private val provenHz: Float = 0f) {
 
     private var windowFrames = 0
     private var windowLateFrames = 0
+    private var windowTellingFrames = 0
     private var lowestHz = Float.MAX_VALUE
 
     /** 慢窗往上加，顺畅的窗往下减，先碰到哪一头就是哪个结论 */
@@ -91,6 +93,7 @@ internal class GpuFrameJudge(private val provenHz: Float = 0f) {
             uselessFrames = 0
             windowFrames += groupFrames
             windowLateFrames += groupLateFrames
+            windowTellingFrames += groupTellingFrames
             lowestHz = min(lowestHz, groupLowestHz)
         }
         groupFrames = 0
@@ -109,20 +112,31 @@ internal class GpuFrameJudge(private val provenHz: Float = 0f) {
         if (uselessFrames < GIVE_UP_FRAMES) return null
         uselessFrames = 0
         // 隔这么久才零星出现几帧慢的，和之后的凑成一窗没有意义
-        windowFrames = 0
-        windowLateFrames = 0
+        startWindow()
         return if (gpuTimeSeen) GpuVerdict.Unknown else GpuVerdict.NotReported
     }
 
     private fun closeWindow(): GpuVerdict? {
-        balance += if (windowLateFrames >= SLOW_WINDOW_LATE_FRAMES) SLOW_WINDOW_WEIGHT else -1
-        windowFrames = 0
-        windowLateFrames = 0
+        balance += windowWeight()
+        startWindow()
         return when {
             balance >= TOO_SLOW_BALANCE -> GpuVerdict.TooSlow
             balance <= -FAST_ENOUGH_WINDOWS -> GpuVerdict.FastEnough(lowestHz)
             else -> null
         }
+    }
+
+    /** 顺畅要有足够多按满刷新率画也来得及的帧，凑不够就不表态 */
+    private fun windowWeight(): Int = when {
+        windowLateFrames * SLOW_WINDOW_LATE_PART >= windowTellingFrames -> SLOW_WINDOW_WEIGHT
+        windowTellingFrames - windowLateFrames >= SMOOTH_WINDOW_FRAMES -> -1
+        else -> 0
+    }
+
+    private fun startWindow() {
+        windowFrames = 0
+        windowLateFrames = 0
+        windowTellingFrames = 0
     }
 
     private companion object {
@@ -142,7 +156,8 @@ internal class GpuFrameJudge(private val provenHz: Float = 0f) {
         const val WINDOW_FRAMES = 60
 
         /** 三分之一的帧来不及时，每秒少掉的帧已经一眼能看出来 */
-        const val SLOW_WINDOW_LATE_FRAMES = WINDOW_FRAMES / 3
+        const val SLOW_WINDOW_LATE_PART = 3
+        const val SMOOTH_WINDOW_FRAMES = WINDOW_FRAMES * 2 / 3
 
         /** 慢窗算两份，所以超过三分之一的时间在掉帧就会往慢的一头走，不会一直没有结论 */
         const val SLOW_WINDOW_WEIGHT = 2
