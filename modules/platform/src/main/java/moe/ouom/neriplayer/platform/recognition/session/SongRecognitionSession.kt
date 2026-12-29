@@ -38,7 +38,7 @@ private const val FILE_FIRST_START = 30.0
 private val stallTimeout = 5.seconds
 
 /** 识别和找歌各自都有时限，这里只防万一 */
-private val answerTimeout = 25.seconds
+private val answerTimeout = 30.seconds
 
 /** 淡出最长能设成三秒；投到别的设备上时可能一直没有回音，不能无限等 */
 private val fadeTimeout = 4.seconds

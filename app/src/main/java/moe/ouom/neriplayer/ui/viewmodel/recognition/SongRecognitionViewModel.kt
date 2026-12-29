@@ -19,7 +19,7 @@ import moe.ouom.neriplayer.platform.recognition.session.SongRecognitionSession
 import moe.ouom.neriplayer.platform.recognition.session.SongRecognitionState
 import moe.ouom.neriplayer.platform.recognition.session.Soundprint
 
-/** 流程都在 [SongRecognitionSession] 里，这里接上设备，并让它跟着页面走 */
+/** 流程都在 [SongRecognitionSession] 里，这里接上设备。它跟着窗口走，页面来去时由页面告诉它 */
 internal class SongRecognitionViewModel(
     application: Application,
     private val saved: SavedStateHandle
@@ -72,6 +72,8 @@ internal class SongRecognitionViewModel(
     fun onHidden(appVisible: Boolean) {
         visible = false
         if (appVisible || input.value == RecognitionInput.MICROPHONE) session.stopHearing()
+        // 没听出来的提示看过就行，下次打开不用再看到；去系统设置里开权限的，回来还要照着做
+        if (appVisible && state.value.problem != null) session.clear()
     }
 
     private fun announce(result: SongRecognitionState) {
@@ -89,6 +91,7 @@ internal class SongRecognitionViewModel(
     }
 
     private companion object {
-        const val INPUT = "input"
+        /** 窗口的保存状态是大家共用的，名字要认得出是谁的 */
+        const val INPUT = "song_recognition_input"
     }
 }
