@@ -16,8 +16,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.IntSize
 import androidx.test.core.app.ApplicationProvider
 import kotlinx.coroutines.MainScope
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.AppPlaybackActions
 import moe.ouom.neriplayer.ui.bigscreen.component.BigPanelState
 import moe.ouom.neriplayer.ui.bigscreen.component.LocalBigSpace
@@ -35,7 +35,7 @@ internal class CarTestEnvironment {
     val screen = BigEnvironment(application, MainScope(), BigNavigator(mutableStateOf(BigSection.Home)), panels, playback) {}
 
     init {
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
+        startTestContainer(application)
     }
 }
 

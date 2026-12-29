@@ -17,9 +17,9 @@ import moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaBasicInfo
 import moe.ouom.neriplayer.data.model.encyclopedia.SongEncyclopedia
 import moe.ouom.neriplayer.data.model.encyclopedia.encyclopediaSongKey
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.platform.netease.encyclopedia.SongEncyclopediaRepository
 import moe.ouom.neriplayer.platform.netease.encyclopedia.SongEncyclopediaResult
+import moe.ouom.neriplayer.testing.startTestContainer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -219,8 +219,6 @@ class NowPlayingViewModelEncyclopediaTest {
 
     @Before
     fun setUp() {
-        if (!AppContainer.isInitialized()) {
-            AppContainer.initialize(ApplicationProvider.getApplicationContext())
-        }
+        startTestContainer(ApplicationProvider.getApplicationContext())
     }
 }
