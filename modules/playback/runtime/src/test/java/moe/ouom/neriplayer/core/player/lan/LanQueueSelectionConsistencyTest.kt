@@ -155,6 +155,28 @@ class LanQueueSelectionConsistencyTest {
         assertEquals(false to false, sides())
     }
 
+    /** 同一首歌排了两次：歌没有变，但放到的已经是另一项了 */
+    @Test fun theSameSongTwiceInAQueueIsTwoPlaces() = withPlayer {
+        val songs = listOf(song(1), song(1), song(2))
+        manager.publishCurrentQueue(songs, 0)
+        fun places() = listOf(0, 1, 2).map { distance -> PlayerScriptPort.queuedBeside(songs[0], distance)?.let { it.index to it.entryId } }
+        assertEquals(listOf(0 to null, 1 to null, 2 to null), places())
+        manager.selectQueueIndex(1)
+        assertEquals(1, PlayerScriptPort.queueIndexFlow.value)
+        assertEquals(listOf(1 to null, 2 to null, null), places())
+
+        val adapter = LanPlayerAdapter { true }
+        val entries = listOf(LanQueueEntry("first", track(songs[0])), LanQueueEntry("second", track(songs[1])), LanQueueEntry("other", track(songs[2])))
+        LanPlayerQueueBinding.remember(songs)
+        adapter.sharedQueue(LanQueueState(1, entries, "first"))
+        assertEquals(listOf(0 to "first", 1 to "second", 2 to "other"), places())
+        adapter.sharedQueue(LanQueueState(2, entries, "second"))
+        assertEquals(1, PlayerScriptPort.queueIndexFlow.value)
+        assertEquals(listOf(1 to "second", 2 to "other", null), places())
+        manager.publishCurrentQueue(manager.currentQueueFlow.value, 2)
+        assertNull("the song and the queue do not match right now", PlayerScriptPort.queuedBeside(songs[0], 0)?.index)
+    }
+
     /** 只说「下一首」的话，房主照自己那边现在的队列算，可能换成没有看到过的歌，到头了还会让整个房间暂停 */
     @Test fun theRoomIsAskedForTheVerySongThatWasShown() = withPlayer {
         val songs = listOf(song(1), song(2), song(3))

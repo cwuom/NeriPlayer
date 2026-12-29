@@ -67,6 +67,16 @@ private val PlainMotion = CoverMotion(ModCoverMotion())
  */
 internal class CoverSteps(val canStep: (Boolean) -> Boolean, val step: (Boolean, Int) -> Unit)
 
+/**
+ * 队列里的一个位置。[song] 是哪一首歌；同一首歌可以排好几次，[place] 说的是哪一次，说不准时是 null
+ *
+ * 自己的队列改动以后，同一首歌的 [place] 会跟着变，那不是换了歌，所以只有 [queue] 一样时才比 [place]
+ */
+internal data class CoverSpot(val song: String, val place: String? = null, val queue: Int = 0) {
+    fun isSameAs(other: CoverSpot): Boolean =
+        song == other.song && (place == other.place || place == null || other.place == null || queue != other.queue)
+}
+
 /** 应用自己想让封面怎样动。[steps] 是 null 时不能用手拖，[motion] 自带纵深，见 [TurntableMotion] */
 internal class CoverDeckStyle(val steps: CoverSteps?, val motion: CoverMotion = TurntableMotion)
 
@@ -106,8 +116,8 @@ private fun ModGestures.coverSteps(own: CoverSteps?): CoverSteps? = when {
 @Stable
 internal class CoverDeck(private val scope: CoroutineScope) {
     private var steps: CoverSteps? = null
-    private var song: String? = null
-    private var beside: (Int) -> String? = { null }
+    private var spot: CoverSpot? = null
+    private var beside: (Int) -> CoverSpot? = { null }
     private var base = 0
     private var start = 0f
     private var pulled = 0f
@@ -157,19 +167,17 @@ internal class CoverDeck(private val scope: CoroutineScope) {
      *
      * [beside] 说出和它隔着几首的是哪一首
      */
-    fun place(song: String?, beside: (Int) -> String?): Int {
-        val before = this.song
-        if (song != before) {
-            this.song = song
-            if (before != null && song != null) turn(song)
-        }
+    fun place(spot: CoverSpot?, beside: (Int) -> CoverSpot?): Int {
+        val before = this.spot
+        this.spot = spot
+        if (before != null && spot != null && !spot.isSameAs(before)) turn(spot)
         this.beside = beside
         return base
     }
 
-    private fun turn(song: String) {
+    private fun turn(spot: CoverSpot) {
         val waited = target - base
-        val distance = distanceTo(song, waited)
+        val distance = distanceTo(spot, waited)
         when {
             waited != 0 -> {
                 base += distance ?: waited.sign
@@ -187,8 +195,8 @@ internal class CoverDeck(private val scope: CoroutineScope) {
     }
 
     /** 先看松手时去的方向，两边是同一首歌时才不会认错 */
-    private fun distanceTo(song: String, waited: Int): Int? =
-        listOf(waited, waited.sign, 1, -1, 2, -2).firstOrNull { it != 0 && beside(it) == song }
+    private fun distanceTo(spot: CoverSpot, waited: Int): Int? =
+        listOf(waited, waited.sign, 1, -1, 2, -2).firstOrNull { it != 0 && beside(it)?.isSameAs(spot) == true }
 
     /** 不是拖动引起的换歌，从现在的位置过去 */
     fun follow() {
@@ -220,16 +228,20 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         held = false
         grip.comeForward()
         val forward = pulled > 0f
-        val far = abs(pulled) * motion.span >= COMMIT_FRACTION
-        val thrown = abs(velocity) >= fling && sign(velocity) == -sign(pulled)
-        // 往回甩是反悔了
-        val regretted = abs(velocity) >= fling && sign(velocity) == sign(pulled)
-        if (pulled != 0f && !regretted && (far || thrown) && canStep(forward)) {
+        if (isMeant(velocity, fling) && canStep(forward)) {
             target += if (forward) 1 else -1
             steps?.step?.invoke(forward, target - base)
             awaitSong()
         }
         fly((-velocity / (width * motion.span)).coerceIn(-MAX_SPEED, MAX_SPEED))
+    }
+
+    /** 拖得够远或者甩出去了，就是真的想换歌 */
+    private fun isMeant(velocity: Float, fling: Float): Boolean {
+        if (pulled == 0f) return false
+        val fast = abs(velocity) >= fling
+        // 往回甩是反悔了
+        return if (fast) sign(velocity) == -sign(pulled) else abs(pulled) * motion.span >= COMMIT_FRACTION
     }
 
     /** 手势被系统或别的控件收走了，不管拖了多远都不算数 */

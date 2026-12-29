@@ -10,6 +10,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -45,7 +46,11 @@ class CoverDeckTest {
     val composeRule = createComposeRule()
 
     private val mod = GestureFixture()
-    private val queue = listOf("y", "z", "a", "b", "c", "d")
+    private var queue by mutableStateOf(listOf("y", "z", "a", "b", "c", "d"))
+
+    /** 正在放队列里的第几首。不写时照歌名去找，同一首歌排了几次才要写 */
+    private var place by mutableStateOf<Int?>(null)
+    private var edits by mutableIntStateOf(0)
     private var songKey by mutableStateOf("a")
     private var deck: CoverDeck? = null
     private var base = 0
@@ -70,8 +75,8 @@ class CoverDeckTest {
                 val current = rememberCoverDeck(own)
                 SideEffect { deck = current }
                 if (current != null) {
-                    val key = songKey
-                    val index = current.place(key) { queue.getOrNull(queue.indexOf(key) + it) }
+                    val around = (-2..2).associateWith(::spot)
+                    val index = current.place(around[0]) { around[it] }
                     LaunchedEffect(current, index, current.target) { current.follow() }
                     Box(Modifier.fillMaxSize().coverDrag(current).coverPress(current).coverCard(current, index).testTag("cover"))
                     SideEffect {
@@ -81,6 +86,12 @@ class CoverDeckTest {
                 }
             }
         }
+    }
+
+    private fun spot(distance: Int): CoverSpot? {
+        if (distance == 0) return CoverSpot(songKey, place?.toString(), edits)
+        val at = (place ?: queue.indexOf(songKey)) + distance
+        return queue.getOrNull(at)?.let { CoverSpot(it, at.toString().takeIf { place != null }, edits) }
     }
 
     private fun touch(action: TouchInjectionScope.() -> Unit) = composeRule.onNodeWithTag("frame").performTouchInput(action)
@@ -389,6 +400,36 @@ class CoverDeckTest {
         songKey = "a"
         assertEquals(-1, distances.last())
         assertAtRest(0)
+    }
+
+    @Test
+    fun `the same song queued twice in a row is two cards`() {
+        own = ownStyle(always = false)
+        queue = listOf("a", "a", "b")
+        place = 0
+        show(drag = false)
+        flick(left = true)
+        place = 1
+        assertAtRest(1)
+        flick(left = true)
+        assertEquals("the song after it is one step away, not two", listOf(1, 1), distances)
+        place = 2
+        songKey = "b"
+        assertAtRest(2)
+    }
+
+    @Test
+    fun `sorting the queue does not slide the song that keeps playing`() {
+        own = ownStyle()
+        place = 2
+        show(drag = false)
+        queue = listOf("a", "y", "z", "b")
+        place = 0
+        edits++
+        assertAtRest(0)
+        place = 1
+        songKey = "y"
+        assertAtRest(1)
     }
 
     @Test

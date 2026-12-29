@@ -43,6 +43,7 @@ import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.player.QueuedSong
 import moe.ouom.neriplayer.data.identity.playbackVisualKeyAliases
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.manifest.GestureArea
@@ -115,6 +116,18 @@ class NowPlayingCoverStageTest {
 
     private val stepped = mutableListOf<Boolean>()
     private val queueSongs = MutableStateFlow(songs)
+
+    /** 队列放到第几首。用例换歌时不改它，就和真的换歌那一下一样，歌先到，序号后到 */
+    private val position = MutableStateFlow(1)
+    private val order = object : CoverQueue {
+        override val index: StateFlow<Int> = position
+        override fun beside(song: SongItem, distance: Int): QueuedSong? {
+            val queue = queueSongs.value
+            val exact = position.value.takeIf { queue.getOrNull(it) == song }
+            val from = exact ?: queue.indexOf(song).takeIf { it >= 0 } ?: return null
+            return queue.getOrNull(from + distance)?.let { QueuedSong(it, exact?.plus(distance), null) }
+        }
+    }
     private val requested = MutableStateFlow(false)
     private val playing = MutableStateFlow(false)
     private val spin = VinylSpin()
@@ -153,7 +166,7 @@ class NowPlayingCoverStageTest {
             MaterialTheme(lightColorScheme(primaryContainer = Color.Yellow, onPrimaryContainer = Color.Yellow)) {
                 CompositionLocalProvider(
                     LocalNowPlayingPlaybackSource provides queue,
-                    LocalSongBeside provides { from, distance -> queueSongs.value.let { it.getOrNull(it.indexOf(from) + distance) } },
+                    LocalCoverQueue provides order,
                     LocalCoverSongSwitch provides switch,
                     LocalVinylPlayer provides style,
                     LocalSharedCoverFlight provides shared.takeIf { flights },
@@ -476,6 +489,33 @@ class NowPlayingCoverStageTest {
         flickLeft()
         assertEquals("blue" to 1, picked.last())
         assertTrue("never just next", stepped.isEmpty())
+    }
+
+    /** 同一首歌在队列里挨着排了两次：换到第二次以后，旁边的是它后面那首，再拖一次也只走一首 */
+    @Test
+    fun theSameSongTwiceInARowIsTwoCards() {
+        inRoom = true
+        queueSongs.value = listOf(songs[0], songs[0], songs[1])
+        position.value = 0
+        song = songs[0]
+        show(byMod = false)
+        composeRule.mainClock.autoAdvance = false
+        flickLeft()
+        runFor(80)
+        position.value = 1
+        runFor(600)
+        flickLeft()
+        repeat(10) {
+            runFor(16)
+            Thread.sleep(10L)
+        }
+        assertEquals("one step from where the queue is now", listOf("red" to 1, "red" to 1), picked)
+        assertTrue("and it is the next song that comes in", row().any { it == COVERS["green"] })
+        position.value = 2
+        song = songs[1]
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals(COVERS["green"], row().let { it[it.size / 2] })
     }
 
     /** 唱片边滑边滚，滑到一半就关掉播放页或者打开歌词，封面要从看到的那个角度飞走 */

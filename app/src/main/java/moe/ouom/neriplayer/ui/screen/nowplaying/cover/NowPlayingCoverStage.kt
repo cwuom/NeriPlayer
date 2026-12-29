@@ -16,7 +16,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Rect
@@ -32,7 +31,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.Coil
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -40,8 +38,6 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.core.player.PlayerScriptPort
-import moe.ouom.neriplayer.data.identity.playbackVisualKeyAliases
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
 import moe.ouom.neriplayer.data.model.SongItem
@@ -57,7 +53,6 @@ import moe.ouom.neriplayer.ui.playback.gesture.coverThickness
 import moe.ouom.neriplayer.ui.playback.gesture.rememberCoverDeck
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
 import moe.ouom.neriplayer.ui.playback.visual.mod.modCoverEffect
-import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylArmOnStage
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylMotion
@@ -68,9 +63,6 @@ import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 
 /** 播放页刚打开、歌刚换过来时先忙正事，过这么久再备前后两首的封面 */
 private const val PREPARE_DELAY_MILLIS = 350L
-
-/** 前后各看几首。松手以后歌还没换过来时又拖了一次，才会用到第二首 */
-private const val REACH = 2
 
 /** 连着切歌时，正在滑出去的最多留这么多张 */
 private const val LEAVING_KEPT = 3
@@ -83,9 +75,6 @@ private const val SIDE_FADE_FULL = 0.06f
 
 /** 拖动多远时角标完全隐去，单位是张 */
 private const val BADGE_GONE = 0.25f
-
-/** 和一首歌隔着几首的是哪一首。单独拿界面出来测试时换成假的队列 */
-internal val LocalSongBeside = staticCompositionLocalOf<(SongItem, Int) -> SongItem?> { PlayerScriptPort::songBeside }
 
 /** 封面怎么取。前后几首和正在放的用同样的边长，换过来时直接接上，不用再解码一遍 */
 internal data class NowPlayingCoverLoading(val offlineMode: Boolean, val sizePx: Int)
@@ -151,7 +140,7 @@ private fun CoverRow(
         else -> Modifier.fadeSides(sideRoom, deck)
     }
     Box(modifier.then(sides)) {
-        val base = if (deck == null) 0 else SideCovers(deck, owner, SongOnStage.of(song, songKey), loading, resting, effect)
+        val base = if (deck == null) 0 else SideCovers(deck, owner, rememberSongsAround(song, songKey), loading, resting, effect)
         val placement = NowPlayingCoverPlacement(
             card = if (deck == null) Modifier.graphicsLayer(resting) else Modifier.touched(deck).standingCover(deck, base, resting) { owner.displayedFrame?.decodedBitmap },
             badge = if (deck == null) Modifier else Modifier.graphicsLayer {
@@ -211,30 +200,23 @@ private fun Modifier.fadeSides(room: Dp, deck: CoverDeck): Modifier = drawWithCo
 /** 封面在正中间时边上不淡，离开一点点就淡到底，这样开始和停下时都不会突然变样 */
 internal fun coverSideFade(scroll: Float): Float = (abs(scroll - scroll.roundToInt()) / SIDE_FADE_FULL).coerceAtMost(1f)
 
-private data class SongOnStage(val song: SongItem, val key: String) {
-    companion object {
-        fun of(song: SongItem?, key: String?): SongOnStage? = if (song == null || key == null) null else SongOnStage(song, key)
-    }
-}
-
 /** 画前后几首的封面，返回正在放的那张排在第几 */
 @Composable
 private fun BoxScope.SideCovers(
     deck: CoverDeck,
     owner: NowPlayingCoverOwner,
-    current: SongOnStage?,
+    around: Map<Int, SongOnStage>,
     loading: NowPlayingCoverLoading,
     resting: GraphicsLayerScope.() -> Unit,
     effect: Modifier
 ): Int {
-    val around = rememberSongsAround(current)
-    val base = deck.place(current?.key) { around[it]?.key }
+    val base = deck.place(around[0]?.spot) { around[it]?.spot }
     val shelf = remember(owner) { NowPlayingCoverShelf(owner) }
-    shelf.turn(base, current)
+    shelf.turn(base, around[0])
     // 停下来了，或者又被抓住了：再往旁边拖会换成谁，只听队列的
     if (!deck.moving || deck.held) shelf.settle()
     LaunchedEffect(deck, base, deck.target) { deck.follow() }
-    val beside = (minOf(base, deck.target) - 1..maxOf(base, deck.target) + 1).filter { abs(it - base) <= REACH }
+    val beside = (minOf(base, deck.target) - 1..maxOf(base, deck.target) + 1).filter { abs(it - base) <= COVER_REACH }
     val shown = (shelf.leaving.keys + beside).filter { it != base }.associateWith { shelf.leaving[it] ?: around[it - base] }
     SideEffect { shelf.keepOnly(shown.values.mapNotNullTo(HashSet()) { it?.key }) }
     for ((index, song) in shown) key(index) {
@@ -247,21 +229,6 @@ private fun BoxScope.SideCovers(
         }
     }
     return base
-}
-
-/** 键是隔着几首。队列和播放方式变了才重新找 */
-@Composable
-private fun rememberSongsAround(current: SongOnStage?): Map<Int, SongOnStage?> {
-    val source = LocalNowPlayingPlaybackSource.current
-    val beside = LocalSongBeside.current
-    val queue by source.currentQueueFlow.collectAsStateWithLifecycle()
-    val repeat by source.repeatModeFlow.collectAsStateWithLifecycle()
-    val shuffled by source.shuffleModeFlow.collectAsStateWithLifecycle()
-    return remember(current, beside, queue, repeat, shuffled) {
-        if (current == null) emptyMap() else (-REACH..REACH).filter { it != 0 }.associateWith { distance ->
-            beside(current.song, distance)?.let { SongOnStage.of(it, it.playbackVisualKeyAliases().firstOrNull()) }
-        }
-    }
 }
 
 /** 备好的封面。只留眼前这几首的，离开播放页就全部放掉 */
