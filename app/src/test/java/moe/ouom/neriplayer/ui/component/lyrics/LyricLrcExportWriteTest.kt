@@ -19,15 +19,21 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
 import java.io.FileNotFoundException
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -186,6 +192,30 @@ class LyricLrcExportWriteTest {
         assertFalse(export("[00:01.00]new"))
 
         assertFalse(file.exists())
+    }
+
+    /** 页面的线程要自己一步步往下走，这样才能停在“缓存已经写好、页面还没有接着做”的那一刻 */
+    @Test
+    fun `closing the page while the lyrics are being prepared leaves nothing in the cache`() = runBlocking {
+        val steps = Channel<Runnable>(Channel.UNLIMITED)
+        val page = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                steps.trySend(block)
+            }
+        }
+        val coordinator = LyricLrcExportWriteCoordinator(scope)
+        val exporting = launch(page, CoroutineStart.UNDISPATCHED) {
+            coordinator.stagePayload(REQUEST, context, "[00:01.00]new")
+        }
+        val next = withTimeout(10_000) { steps.receive() }
+        assertEquals(listOf("$REQUEST.lrc"), cached())
+
+        exporting.cancel()
+        next.run()
+        exporting.join()
+        scope.coroutineContext.job.children.toList().joinAll()
+
+        assertEquals(emptyList<String>(), cached())
     }
 
     private companion object {

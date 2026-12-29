@@ -39,11 +39,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -93,15 +91,14 @@ internal class LyricLrcExportWriteCoordinator(
     fun isWriting(ownerId: String): Boolean = states.value[ownerId]?.writing == true
 
     suspend fun stagePayload(requestId: String, appContext: Context, content: String): Boolean {
-        val written = withContext(NonCancellable + Dispatchers.IO) {
-            writeStagedLrcFile(appContext, requestId, content)
+        var staged = false
+        try {
+            staged = withContext(NonCancellable + Dispatchers.IO) { writeStagedLrcFile(appContext, requestId, content) }
+        } finally {
+            // 写的时候页面关了，切回来这一步就会抛出取消异常，之后没有人会再来取这份文件
+            if (!staged) discardStaged(requestId, appContext)
         }
-        if (!written) return false
-        if (!currentCoroutineContext().isActive) {
-            discardStaged(requestId, appContext)
-            return false
-        }
-        return true
+        return staged
     }
 
     fun discardStaged(requestId: String, appContext: Context) {
