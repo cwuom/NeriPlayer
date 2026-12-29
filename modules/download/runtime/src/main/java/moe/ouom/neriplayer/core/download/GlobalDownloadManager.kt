@@ -338,7 +338,8 @@ object GlobalDownloadManager {
         scope = scope,
         admission = admission,
         taskStore = taskStore,
-        requestGenerationTracker = requestGenerationTracker
+        requestGenerationTracker = requestGenerationTracker,
+        progressCheckpoints = progressCheckpoints
     )
 
     internal val cancellationRecovery = DownloadCancellationRecovery(
