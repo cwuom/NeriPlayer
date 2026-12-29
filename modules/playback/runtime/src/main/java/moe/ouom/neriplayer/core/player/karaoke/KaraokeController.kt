@@ -104,8 +104,9 @@ private data class ControllerState(
     ): ControllerState = copy(accelerators = accelerators + (accelerator to transform(accelerators.getValue(accelerator))))
 
     companion object {
-        fun forDevice(supported: Set<KaraokeAccelerator>) = ControllerState(
-            accelerators = supported.ifEmpty { setOf(KaraokeAccelerator.NPU) }.associateWith { KaraokeAcceleratorStatus(it) }
+        fun forDevice(installer: KaraokeInstaller) = ControllerState(
+            accelerators = installer.supportedAccelerators.associateWith { KaraokeAcceleratorStatus(it, installer.usesAutomatically(it)) }
+                .ifEmpty { mapOf(KaraokeAccelerator.NPU to KaraokeAcceleratorStatus()) }
         )
     }
 }
@@ -119,7 +120,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private val advice = adviseKaraoke(environment.profile)
     private val installer = environment.installer
     private val tuner = KaraokeAutoTuner()
-    private val local = MutableStateFlow(ControllerState.forDevice(installer.supportedAccelerators))
+    private val local = MutableStateFlow(ControllerState.forDevice(installer))
     private var catalogJob: Job? = null
     private var installJob: Job? = null
 
@@ -210,7 +211,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     // 改用别的处理器以后，正在给原来那个下载的文件不再是用户要的
     private fun stopUnwantedDownload() {
         val downloading = installingFor.takeIf { installJob?.isActive == true } ?: return
-        if (!local.value.compute.wants(downloading)) cancelInstall()
+        if (!local.value.accelerators.getValue(downloading).wantedBy(local.value.compute)) cancelInstall()
     }
 
     /** 加速处理器出过错之后，用户要求再试一次 */
@@ -227,7 +228,10 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private fun clearAcceleratorIssue(accelerator: KaraokeAccelerator) {
         if (local.value.accelerators.getValue(accelerator).issue == null || acceleratorRetryJob?.isActive == true) return
         acceleratorRetryJob = scope.launch {
-            withContext(environment.ioDispatcher) { environment.guards[accelerator]?.passed() }
+            withContext(environment.ioDispatcher) {
+                environment.guards[accelerator]?.passed()
+                installer.forgetRejection(accelerator)
+            }
             change("${accelerator}_retry") { state -> state.withAccelerator(accelerator) { it.copy(issue = null) } }
         }
     }
@@ -632,6 +636,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     private fun acceleratedStateOf(state: ControllerState) = KaraokeAcceleratorState(
         accelerator = state.accelerated.accelerator,
+        trial = !state.accelerated.automatic,
         offered = selectedModel(state)?.let { installer.offers(state.accelerated.accelerator, it) } == true,
         install = state.accelerated.install,
         pendingBytes = state.accelerated.pendingBytes,

@@ -195,7 +195,7 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
     }
 
     override fun onMemoryShort(model: KaraokeModelSpec) {
-        NPLogger.w(TAG, "not enough free memory for ${model.id}, needs about ${model.workingMemoryMb} MB")
+        NPLogger.w(TAG, "not enough free memory for ${model.id}, needs about ${model.loadingMemoryMb} MB")
         if (model.accelerated != null) events?.onAcceleratorUnavailable(model, KaraokeAcceleratorIssue.LOW_MEMORY) else events?.onMemoryShort(model)
     }
 
@@ -232,7 +232,7 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
         }
 
         override fun hasRoomFor(model: KaraokeModelSpec): Boolean =
-            hasRoomForModel(model.workingMemoryMb, host?.freeMemoryMb?.invoke() ?: Int.MAX_VALUE)
+            hasRoomForModel(model.loadingMemoryMb, host?.freeMemoryMb?.invoke() ?: Int.MAX_VALUE)
     }
 }
 

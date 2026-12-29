@@ -70,6 +70,8 @@
     <string name="karaoke_compute_auto_cpu_desc">Usa la CPU. La GPU es experimental y solo se usa si la eliges.</string>
     <string name="karaoke_compute_npu_desc">Un chip para IA. Más rápido y ahorra batería. Si no, usa la CPU.</string>
     <string name="karaoke_compute_gpu_desc">Experimental. Usa el chip gráfico (GPU). El primer inicio puede tardar. Si no, usa la CPU.</string>
+    <string name="karaoke_compute_auto_trial_npu_desc">Usa la CPU. En este teléfono, el chip de IA (NPU) es experimental y solo se usa si lo eliges.</string>
+    <string name="karaoke_compute_trial_npu_desc">Experimental en este teléfono. Usa el chip de IA (NPU). El primer inicio tarda unos minutos. Si no, usa la CPU.</string>
     <string name="karaoke_compute_cpu_desc">Más lento y gasta más batería. Elígelo si el chip de IA da problemas.</string>
     <string name="karaoke_compute_cpu_plain_desc">El procesador principal del teléfono. Funciona en todos.</string>
     <string name="karaoke_compute_cpu_missing">La versión de CPU no está descargada; se usa el chip de IA. Descárgala en Modelos.</string>

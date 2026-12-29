@@ -70,6 +70,8 @@
     <string name="karaoke_compute_auto_cpu_desc">Memakai CPU. GPU masih percobaan dan hanya dipakai jika Anda memilihnya.</string>
     <string name="karaoke_compute_npu_desc">Chip khusus AI. Lebih cepat dan hemat baterai. Jika gagal, pakai CPU.</string>
     <string name="karaoke_compute_gpu_desc">Percobaan. Memakai chip grafis (GPU). Awal pertama bisa agak lama. Jika gagal, pakai CPU.</string>
+    <string name="karaoke_compute_auto_trial_npu_desc">Memakai CPU. Chip AI (NPU) masih percobaan di ponsel ini dan hanya dipakai jika Anda memilihnya.</string>
+    <string name="karaoke_compute_trial_npu_desc">Percobaan di ponsel ini. Memakai chip AI (NPU). Awal pertama perlu beberapa menit. Jika gagal, pakai CPU.</string>
     <string name="karaoke_compute_cpu_desc">Lebih lambat dan boros baterai. Pilih jika chip AI bermasalah.</string>
     <string name="karaoke_compute_cpu_plain_desc">Prosesor utama ponsel. Berfungsi di semua ponsel.</string>
     <string name="karaoke_compute_cpu_missing">Versi CPU belum diunduh, jadi chip AI tetap dipakai. Unduh di Model.</string>

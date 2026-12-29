@@ -70,6 +70,8 @@
     <string name="karaoke_compute_auto_cpu_desc">使用处理器（CPU）。GPU 还在试验阶段，只有你选了它才会用。</string>
     <string name="karaoke_compute_npu_desc">NPU 是手机里专门跑 AI 的芯片，更快也更省电。用不了时自动换成处理器（CPU）。</string>
     <string name="karaoke_compute_gpu_desc">试验功能。GPU 是手机的图形芯片，第一次启动要多等一会儿。用不了时自动换成处理器（CPU）。</string>
+    <string name="karaoke_compute_auto_trial_npu_desc">使用处理器（CPU）。这台手机的 AI 芯片（NPU）还在试验阶段，只有你选了它才会用。</string>
+    <string name="karaoke_compute_trial_npu_desc">试验功能。NPU 是手机里专门跑 AI 的芯片，第一次启动要准备几分钟。用不了时自动换成处理器（CPU）。</string>
     <string name="karaoke_compute_cpu_desc">CPU 是手机的主处理器。更慢、更耗电，AI 芯片不好用时再选它。</string>
     <string name="karaoke_compute_cpu_plain_desc">CPU 是手机的主处理器，每台手机都能用。</string>
     <string name="karaoke_compute_cpu_missing">还没下载处理器（CPU）用的版本，先继续用 AI 芯片。可以在下方的“模型”里下载。</string>

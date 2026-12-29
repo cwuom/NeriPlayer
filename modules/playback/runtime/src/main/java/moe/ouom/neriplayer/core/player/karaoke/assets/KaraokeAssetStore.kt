@@ -11,6 +11,10 @@ private const val MANIFEST_FILE = "manifest.json"
 private const val PENDING_MANIFEST_FILE = "manifest.pending.json"
 private const val IMPORT_PREFIX = "import-"
 private const val PART_SUFFIX = ".part"
+// 和 neri-vocal-sep/mtk/session.h 里的命名一致
+private const val COMPILED_PREFIX = "neuron-"
+private const val COMPILED_SUFFIX = ".bin"
+private const val REJECTED_SUFFIX = ".rejected"
 private const val RUNTIME_DIRECTORY = "runtime"
 
 /** 刚启动就开始导入时，新副本的修改时间可能和启动时刻几乎一样，留出余量才不会误删 */
@@ -20,6 +24,12 @@ private const val COPY_BUFFER_BYTES = 1 shl 16
 
 /** 卡拉 OK 和歌词对齐共用同一份 CPU 运行库，两边可能同时在装 */
 private val RuntimeInstallLock = Any()
+
+/** 在手机上编译好的网络；装着运行库也可能还没编译过 */
+internal fun compiledNetworksIn(directory: File): List<File> = setupFilesIn(directory, COMPILED_SUFFIX)
+
+private fun setupFilesIn(directory: File, suffix: String): List<File> =
+    directory.listFiles { file -> file.name.startsWith(COMPILED_PREFIX) && file.name.endsWith(suffix) }.orEmpty().toList()
 
 /** 这台设备上还能选的构建，顺序不变；在这台设备上载入失败过的不再选 */
 internal fun usableBuilds(parent: File, builds: List<KaraokeRuntimeBuild>): List<KaraokeRuntimeBuild> =
@@ -173,6 +183,12 @@ internal class KaraokeAssetStore(
     fun isAcceleratorInstalled(runtime: KaraokeAcceleratorRuntime): Boolean =
         runtime.libraries.allIn(acceleratorDirectory(runtime))
 
+    fun compiledNetworks(runtime: KaraokeAcceleratorRuntime): List<File> = compiledNetworksIn(acceleratorDirectory(runtime))
+
+    /** 忘掉“这台手机算不对”的记录，下次重新编译再核对一遍 */
+    fun forgetRejection(runtime: KaraokeAcceleratorRuntime) =
+        setupFilesIn(acceleratorDirectory(runtime), REJECTED_SUFFIX).forEach(File::delete)
+
     private fun List<KaraokeRuntimeLibrary>.allIn(directory: File): Boolean = all { File(directory, it.fileName).isFile }
 
     /** 把校验通过的下载文件放到模型目录 */
@@ -259,7 +275,9 @@ internal class KaraokeAssetStore(
     fun deleteUnreferenced(downloads: List<KaraokeRemoteFile>) {
         val kept = downloads.map { partFile(it).name }.toSet()
         downloadsDirectory.listFiles { file -> file.name.endsWith(PART_SUFFIX) && file.name !in kept }?.forEach(File::delete)
-        val current = setOf(KaraokeRuntimeCatalog.RUNTIME_ID, KaraokeNpuCatalog.RUNTIME_ID, KaraokeGpuCatalog.RUNTIME_ID)
+        val current = setOf(
+            KaraokeRuntimeCatalog.RUNTIME_ID, KaraokeNpuCatalog.RUNTIME_ID, KaraokeDimensityCatalog.RUNTIME_ID, KaraokeGpuCatalog.RUNTIME_ID
+        )
         File(root, RUNTIME_DIRECTORY).listFiles { file -> file.isDirectory && file.name !in current }
             ?.forEach { it.deleteRecursively() }
     }

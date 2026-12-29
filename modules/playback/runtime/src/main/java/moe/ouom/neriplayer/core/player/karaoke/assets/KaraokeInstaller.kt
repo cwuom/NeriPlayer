@@ -44,6 +44,14 @@ internal class KaraokeInstaller(
     /** 这台设备能用哪些加速处理器，不论是否已经下载 */
     val supportedAccelerators: Set<KaraokeAccelerator> get() = accelerators.keys
 
+    /** 自动档会不会用这个加速处理器 */
+    fun usesAutomatically(accelerator: KaraokeAccelerator): Boolean = accelerators[accelerator]?.automatic == true
+
+    /** 用户要求再试一次：以前核对没通过的记录不算数 */
+    fun forgetRejection(accelerator: KaraokeAccelerator) {
+        accelerators[accelerator]?.let(store::forgetRejection)
+    }
+
     fun cachedManifest(): KaraokeManifest? = store.readManifest()?.let(::usableManifest)
 
     fun clearLeftoverImports() = store.clearLeftoverImports()
@@ -153,6 +161,8 @@ internal class KaraokeInstaller(
     ) {
         val inUse = (manifest.models - owners.toSet()).filter(stillUsed).flatMap(::filesOf).map(store::modelFile).toSet()
         files.filter { store.modelFile(it) !in inUse }.forEach(store::deleteModel)
+        // 编译出来的网络离开权重没有用
+        if (manifest.models.none(::hasAcceleratedWeights)) accelerators.values.flatMap(store::compiledNetworks).forEach(File::delete)
     }
 
     private fun filesOf(model: KaraokeManifestModel): List<KaraokeRemoteFile> =
@@ -188,7 +198,11 @@ internal class KaraokeInstaller(
 
     // 新旧版本共用的文件只算一次
     private fun installedBytes(versions: List<KaraokeManifestModel>): Long =
-        versions.flatMap(::filesOf).distinct().filter(store::isInstalled).sumOf { it.sizeBytes }
+        versions.flatMap(::filesOf).distinct().filter(store::isInstalled).sumOf { it.sizeBytes } +
+            if (versions.any(::hasAcceleratedWeights)) accelerators.values.flatMap(store::compiledNetworks).sumOf(File::length) else 0L
+
+    private fun hasAcceleratedWeights(model: KaraokeManifestModel): Boolean =
+        listOfNotNull(model.npu?.file, model.previousNpu?.file).any(store::isInstalled)
 
     private fun KaraokeManifest.idsOf(matches: (KaraokeManifestModel) -> Boolean): Set<String> =
         models.filter(matches).map { it.id }.toSet()
@@ -217,7 +231,8 @@ internal class KaraokeInstaller(
     ) = guardStorage {
         val runtime = accelerators[accelerator] ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
         val weights = model.npu ?: throw KaraokeInstallException(KaraokeInstallFailure.NOT_PUBLISHED)
-        requireSpace(pendingBytes(accelerator, manifest, model))
+        val compiled = runtime.setup?.takeIf { store.compiledNetworks(runtime).isEmpty() }?.storageBytes ?: 0L
+        requireSpace(pendingBytes(accelerator, manifest, model) + compiled)
         if (!store.isAcceleratorInstalled(runtime)) {
             installArchive(manifest.archiveOf(runtime), onProgress) { store.installAccelerator(it, runtime) }
         }

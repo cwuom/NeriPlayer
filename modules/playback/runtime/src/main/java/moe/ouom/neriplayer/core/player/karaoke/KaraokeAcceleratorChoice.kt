@@ -7,15 +7,17 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeCompute
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeInstallState
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeModelTier
 
-/** 这种计算方式要不要主动用 [accelerator]；GPU 还没在足够多的手机上核对过，自动档不用它 */
-internal fun KaraokeCompute.wants(accelerator: KaraokeAccelerator): Boolean = when (accelerator) {
-    KaraokeAccelerator.NPU -> this == KaraokeCompute.AUTO || this == KaraokeCompute.NPU
-    KaraokeAccelerator.GPU -> this == KaraokeCompute.GPU
+/** 这种计算方式要不要主动用 [accelerator]；[automatic] 为 false 的还没在真机上核对过，自动档不用它 */
+internal fun KaraokeCompute.wants(accelerator: KaraokeAccelerator, automatic: Boolean): Boolean = when (this) {
+    KaraokeCompute.AUTO -> automatic
+    KaraokeCompute.NPU -> accelerator == KaraokeAccelerator.NPU
+    KaraokeCompute.GPU -> accelerator == KaraokeAccelerator.GPU
+    KaraokeCompute.CPU -> false
 }
 
-/** 选了 CPU 但 CPU 版还没下载时可以先接着用 NPU，分离不会中断；GPU 只在选了它时才用 */
-internal fun KaraokeCompute.permits(accelerator: KaraokeAccelerator): Boolean =
-    accelerator == KaraokeAccelerator.NPU || wants(accelerator)
+/** 选了 CPU 但 CPU 版还没下载时可以先接着用自动档会用的那个，分离不会中断；其余的只在选了它时才用 */
+internal fun KaraokeCompute.permits(accelerator: KaraokeAccelerator, automatic: Boolean): Boolean =
+    automatic || wants(accelerator, automatic)
 
 /** 设置可能来自另一台手机的备份，这台没有的芯片按自动处理 */
 internal fun KaraokeCompute.on(supported: Set<KaraokeAccelerator>): KaraokeCompute = when {
@@ -45,6 +47,8 @@ internal fun computeChoicesFor(supported: Set<KaraokeAccelerator>): List<Karaoke
 /** 总控里一个加速处理器的状态；它和 CPU 用的文件各自安装，装了其中一个就能用 */
 internal data class KaraokeAcceleratorStatus(
     val accelerator: KaraokeAccelerator = KaraokeAccelerator.NPU,
+    /** 自动档会不会用它 */
+    val automatic: Boolean = accelerator == KaraokeAccelerator.NPU,
     val installedIds: Set<String> = emptySet(),
     /** 可以安装的模型，已经装好的也算 */
     val availableIds: Set<String> = emptySet(),
@@ -53,22 +57,24 @@ internal data class KaraokeAcceleratorStatus(
     /** 试过但用不了，直到用户重新选择之前都用 CPU */
     val issue: KaraokeAcceleratorIssue? = null
 ) {
+    fun wantedBy(compute: KaraokeCompute): Boolean = compute.wants(accelerator, automatic)
+
     /** 这个模型现在要不要用它计算；没装好或用不了时用 CPU */
     fun runs(modelId: String?, compute: KaraokeCompute, cpuIds: Set<String>): Boolean =
-        isUsable(compute) && modelId in installedIds && (compute.wants(accelerator) || modelId !in cpuIds)
+        isUsable(compute) && modelId in installedIds && (wantedBy(compute) || modelId !in cpuIds)
 
     /** 装了就能用的模型，包括没有 CPU 版的；加速处理器用不了时只剩装了 CPU 版的 */
     fun usableIds(compute: KaraokeCompute, cpuIds: Set<String>): Set<String> = if (isUsable(compute)) cpuIds + installedIds else cpuIds
 
-    private fun isUsable(compute: KaraokeCompute): Boolean = issue == null && compute.permits(accelerator)
+    private fun isUsable(compute: KaraokeCompute): Boolean = issue == null && compute.permits(accelerator, automatic)
 
     /** 还没装的模型该下载哪个版本：能用加速处理器就只下载它要的，CPU 版等真正用到时再下载 */
     fun isPreferred(compute: KaraokeCompute, available: Boolean): Boolean =
-        available && issue == null && compute.wants(accelerator)
+        available && issue == null && wantedBy(compute)
 
     /** 按现在的计算方式，这个模型是不是已经不用再下载 */
     fun covers(modelId: String, compute: KaraokeCompute, cpuIds: Set<String>): Boolean =
-        modelId in cpuIds || (compute.wants(accelerator) && modelId in usableIds(compute, cpuIds))
+        modelId in cpuIds || (wantedBy(compute) && modelId in usableIds(compute, cpuIds))
 
     /** 发布页换了权重时，旧的照样能用，但新的还没下载，所以显示为可以下载 */
     fun refreshed(files: KaraokeAcceleratorFiles, targetId: String?, keepRunning: Boolean): KaraokeAcceleratorStatus = copy(

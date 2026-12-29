@@ -70,6 +70,8 @@
     <string name="karaoke_compute_auto_cpu_desc">CPU kullanılır. GPU deneyseldir ve yalnızca siz seçerseniz kullanılır.</string>
     <string name="karaoke_compute_npu_desc">Yapay zeka için tasarlanmış çip. Daha hızlı ve tasarruflu. Olmazsa CPU\'ya geçer.</string>
     <string name="karaoke_compute_gpu_desc">Deneysel. Grafik çipini (GPU) kullanır. İlk başlatma zaman alabilir. Olmazsa CPU\'ya geçer.</string>
+    <string name="karaoke_compute_auto_trial_npu_desc">CPU kullanılır. Bu telefondaki yapay zeka çipi (NPU) deneyseldir ve yalnızca siz seçerseniz kullanılır.</string>
+    <string name="karaoke_compute_trial_npu_desc">Bu telefonda deneysel. Yapay zeka çipini (NPU) kullanır. İlk başlatma birkaç dakika sürer. Olmazsa CPU\'ya geçer.</string>
     <string name="karaoke_compute_cpu_desc">Daha yavaştır ve daha çok pil harcar. Yapay zeka çipi sorun çıkarırsa seçin.</string>
     <string name="karaoke_compute_cpu_plain_desc">Telefonun ana işlemcisi. Her telefonda çalışır.</string>
     <string name="karaoke_compute_cpu_missing">CPU sürümü indirilmediği için hâlâ yapay zeka çipi kullanılıyor. Modeller\'den indirin.</string>

@@ -70,6 +70,8 @@
     <string name="karaoke_compute_auto_cpu_desc">ใช้ CPU ส่วน GPU ยังอยู่ในขั้นทดลอง จะใช้เมื่อคุณเลือกเท่านั้น</string>
     <string name="karaoke_compute_npu_desc">ชิปสำหรับ AI เร็วกว่าและประหยัดแบตเตอรี่ หากใช้ไม่ได้จะใช้ CPU</string>
     <string name="karaoke_compute_gpu_desc">ฟีเจอร์ทดลอง ใช้ชิปกราฟิก (GPU) การเริ่มครั้งแรกอาจใช้เวลาสักครู่ หากใช้ไม่ได้จะใช้ CPU</string>
+    <string name="karaoke_compute_auto_trial_npu_desc">ใช้ CPU ส่วนชิป AI (NPU) ของโทรศัพท์นี้ยังอยู่ในขั้นทดลอง จะใช้เมื่อคุณเลือกเท่านั้น</string>
+    <string name="karaoke_compute_trial_npu_desc">ฟีเจอร์ทดลองบนโทรศัพท์นี้ ใช้ชิป AI (NPU) การเริ่มครั้งแรกใช้เวลาไม่กี่นาที หากใช้ไม่ได้จะใช้ CPU</string>
     <string name="karaoke_compute_cpu_desc">ช้ากว่าและใช้แบตเตอรี่มากกว่า เลือกเมื่อชิป AI มีปัญหา</string>
     <string name="karaoke_compute_cpu_plain_desc">โปรเซสเซอร์หลักของโทรศัพท์ ใช้ได้กับทุกเครื่อง</string>
     <string name="karaoke_compute_cpu_missing">ยังไม่ได้ดาวน์โหลดเวอร์ชัน CPU จึงยังใช้ชิป AI ดาวน์โหลดได้ในส่วนโมเดล</string>

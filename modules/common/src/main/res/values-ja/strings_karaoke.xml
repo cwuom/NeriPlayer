@@ -70,6 +70,8 @@
     <string name="karaoke_compute_auto_cpu_desc">CPUを使います。GPUは試験中のため、選んだときだけ使います。</string>
     <string name="karaoke_compute_npu_desc">AI専用チップで高速・省電力。無理ならCPUを使います。</string>
     <string name="karaoke_compute_gpu_desc">試験機能。グラフィックス用チップ（GPU）を使います。初回の開始には時間がかかります。無理ならCPUを使います。</string>
+    <string name="karaoke_compute_auto_trial_npu_desc">CPUを使います。このスマホのAIチップ（NPU）は試験中のため、選んだときだけ使います。</string>
+    <string name="karaoke_compute_trial_npu_desc">このスマホでは試験機能です。AIチップ（NPU）を使います。初回の開始には数分かかります。無理ならCPUを使います。</string>
     <string name="karaoke_compute_cpu_desc">遅く電力も多く使います。AIチップで問題が出る場合に選んでください。</string>
     <string name="karaoke_compute_cpu_plain_desc">スマホのメインプロセッサ。どの機種でも使えます。</string>
     <string name="karaoke_compute_cpu_missing">CPU版が未ダウンロードのため、AIチップを使用中。「モデル」から入手できます。</string>

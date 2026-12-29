@@ -70,6 +70,8 @@
     <string name="karaoke_compute_auto_cpu_desc">Uses the CPU. The GPU is experimental and is only used if you choose it.</string>
     <string name="karaoke_compute_npu_desc">A chip built for AI. Faster and saves battery. Falls back to the CPU.</string>
     <string name="karaoke_compute_gpu_desc">Experimental. Uses the graphics chip (GPU). The first start can take a while. Falls back to the CPU.</string>
+    <string name="karaoke_compute_auto_trial_npu_desc">Uses the CPU. The AI chip (NPU) is experimental on this phone and is only used if you choose it.</string>
+    <string name="karaoke_compute_trial_npu_desc">Experimental on this phone. Uses the AI chip (NPU). The first start takes a few minutes. Falls back to the CPU.</string>
     <string name="karaoke_compute_cpu_desc">Slower and uses more battery. Choose it if the AI chip causes problems.</string>
     <string name="karaoke_compute_cpu_plain_desc">The phone\'s main processor. Works on every phone.</string>
     <string name="karaoke_compute_cpu_missing">The CPU version isn\'t downloaded, so the AI chip is still used. Get it under Models.</string>

@@ -662,6 +662,51 @@ class KaraokeInstallerTest {
         assertFalse(part.exists())
     }
 
+    @Test
+    fun `networks compiled on the phone count as part of the model and go with its weights`() = runBlocking {
+        importNpuWeights()
+        files["gpu.zip"] = gpuZip
+        val runtime = KaraokeAcceleratorRuntime(
+            NPU, KaraokeDimensityCatalog.RUNTIME_ID, ABI, gpuRuntime.libraries, gpuRuntime.archive,
+            automatic = false, setup = KaraokeAcceleratorSetup(storageBytes = 1_000L, memoryMb = 900)
+        )
+        val installer = installer(listOf(runtime))
+        val manifest = checkNotNull(installer.cachedManifest())
+        val model = manifest.models.single()
+        installer.installFor(NPU, manifest, model) { _, _, _ -> }
+        val before = installer.installedFiles(manifest, model).tierBytes.getValue(model.tier)
+        val spec = checkNotNull(installer.specOf(model, NPU)?.accelerated)
+        assertEquals(900, spec.setupMemoryMb)
+
+        val compiled = File(spec.directory, "neuron-8.0.0-a.bin").apply { writeBytes(ByteArray(300)) }
+        assertEquals(0, spec.setupMemoryMb)
+        assertEquals(before + 300, installer.installedFiles(manifest, model).tierBytes.getValue(model.tier))
+        // 换清单时不能把它当成旧版本清掉
+        store.deleteUnreferenced(emptyList())
+        assertTrue(compiled.exists())
+
+        installer.delete(manifest, model)
+        assertFalse(compiled.exists())
+        assertTrue(store.isAcceleratorInstalled(runtime))
+    }
+
+    @Test
+    fun `room for the network compiled on the phone is asked for before the download`() {
+        val runtime = KaraokeAcceleratorRuntime(
+            NPU, KaraokeDimensityCatalog.RUNTIME_ID, ABI, gpuRuntime.libraries, gpuRuntime.archive,
+            automatic = false, setup = KaraokeAcceleratorSetup(storageBytes = Long.MAX_VALUE / 4, memoryMb = 900)
+        )
+        val error = assertThrows(KaraokeInstallException::class.java) {
+            runBlocking {
+                importNpuWeights()
+                val manifest = checkNotNull(installer(listOf(runtime)).cachedManifest())
+                installer(listOf(runtime)).installFor(NPU, manifest, manifest.models.single()) { _, _, _ -> }
+            }
+        }
+        assertEquals(KaraokeInstallFailure.STORAGE, error.failure)
+        assertFalse(store.isAcceleratorInstalled(runtime))
+    }
+
     private fun stubNpuRuntime() = npuRuntime.libraries.forEach {
         File(store.acceleratorDirectory(npuRuntime), it.fileName).apply { parentFile?.mkdirs() }.writeText("stub")
     }
@@ -683,7 +728,8 @@ class KaraokeInstallerTest {
 
     private fun fileEntry(name: String, bytes: ByteArray) = """"file":"$name","size":${bytes.size},"sha256":"${hash(bytes)}""""
 
-    private fun installer() = KaraokeInstaller(store, KaraokeDownloader(OkHttpClient()), ABI, listOf(npuRuntime, gpuRuntime), url(""))
+    private fun installer(runtimes: List<KaraokeAcceleratorRuntime> = listOf(npuRuntime, gpuRuntime)) =
+        KaraokeInstaller(store, KaraokeDownloader(OkHttpClient()), ABI, runtimes, url(""))
 
     private fun url(name: String) = server.url("/release/$name").toString()
 

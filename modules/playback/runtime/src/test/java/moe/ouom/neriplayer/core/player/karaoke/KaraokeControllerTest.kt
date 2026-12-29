@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorGuard
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAcceleratorRuntime
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeAssetStore
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDownloader
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDimensityCatalog
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeGpuCatalog
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeImportSource
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeInstaller
@@ -90,6 +91,7 @@ class KaraokeControllerTest {
     private var accelerators: List<KaraokeAcceleratorRuntime> = emptyList()
     private val npuRuntime = checkNotNull(KaraokeNpuCatalog.runtime("v81"))
     private val gpuRuntime = checkNotNull(KaraokeGpuCatalog.runtimeFor(profileOf("SM8450"), sdk = 31))
+    private val dimensityRuntime = checkNotNull(KaraokeDimensityCatalog.runtimeFor(profileOf("MT6991"), sdk = 31))
 
     /** 读写文件的任务排到后面执行，用来检查先后顺序 */
     private var ioRunsLater = false
@@ -712,6 +714,33 @@ class KaraokeControllerTest {
             assertEquals(refreshes + 2, pcmRefreshes)
         }
     }
+
+    @Test
+    fun `an npu on trial starts only after it was chosen and a new try forgets that it was wrong`() =
+        npuTest(runtimes = listOf(dimensityRuntime)) { controller ->
+            assertEquals(listOf(KaraokeCompute.AUTO, KaraokeCompute.NPU, KaraokeCompute.CPU), controller.state.value.computeChoices)
+            assertTrue(controller.state.value.accelerated.trial)
+            assertNull(port.last.model?.accelerated)
+
+            controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
+            runCurrent()
+            val spec = checkNotNull(port.last.model?.accelerated)
+            assertEquals(dimensityRuntime.id, spec.runtime.id)
+            assertEquals(900, port.last.model?.loadingMemoryMb)
+
+            val rejected = File(spec.directory, "neuron-8.0.0-a.rejected").apply { writeText("wrong results") }
+            File(spec.directory, "neuron-8.0.0-a.bin").writeText("network")
+            assertEquals(spec.memoryMb, port.last.model?.loadingMemoryMb)
+            port.listener.onAcceleratorUnavailable(modelInUse(), KaraokeAcceleratorIssue.FAILED)
+            runCurrent()
+            assertNull(port.last.model?.accelerated)
+            assertTrue(rejected.exists())
+
+            controller.retryAccelerator()
+            runCurrent()
+            assertFalse(rejected.exists())
+            assertNotNull(port.last.model?.accelerated)
+        }
 
     @Test
     fun `without a model the player still needs pcm while the volume is changed`() = npuTest(cpuFiles = false) { controller ->

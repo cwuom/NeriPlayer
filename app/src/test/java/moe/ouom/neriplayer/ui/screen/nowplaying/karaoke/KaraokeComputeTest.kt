@@ -134,6 +134,19 @@ class KaraokeComputeTest {
     }
 
     @Test
+    fun `an ai chip that was never tried on such a phone is only used when chosen`() {
+        val choices = listOf(KaraokeCompute.AUTO, KaraokeCompute.NPU, KaraokeCompute.CPU)
+        val missing = installed.copy(trial = true, install = KaraokeInstallState.NotInstalled, active = false)
+        fun on(compute: KaraokeCompute, state: KaraokeAcceleratorState = missing) = stateOf(compute, state).copy(computeChoices = choices)
+
+        assertEquals(CoreCommonR.string.karaoke_compute_auto_trial_npu_desc, karaokeComputeNote(on(KaraokeCompute.AUTO)))
+        assertFalse(karaokeOffersAcceleratorDownload(on(KaraokeCompute.AUTO)))
+        assertEquals(CoreCommonR.string.karaoke_compute_npu_missing, karaokeComputeNote(on(KaraokeCompute.NPU)))
+        assertTrue(karaokeOffersAcceleratorDownload(on(KaraokeCompute.NPU)))
+        assertEquals(CoreCommonR.string.karaoke_compute_trial_npu_desc, karaokeComputeNote(on(KaraokeCompute.NPU, installed.copy(trial = true))))
+    }
+
+    @Test
     fun `problems of the gpu are explained with its own name`() {
         val gpu = installed.copy(accelerator = GPU)
 

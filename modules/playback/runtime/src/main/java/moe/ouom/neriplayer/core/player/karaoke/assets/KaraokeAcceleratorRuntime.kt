@@ -25,12 +25,22 @@ internal class KaraokeAcceleratorRuntime(
     /** 处理器这边的库排第一个，载入时只载入它，其余由它自己从同一目录取用 */
     val libraries: List<KaraokeRuntimeLibrary>,
     /** 应用自带地址的压缩包；为 null 时使用发布清单里的 */
-    val archive: KaraokeRemoteFile? = null
+    val archive: KaraokeRemoteFile? = null,
+    /** 自动档会不会用它；还没在真机上核对过的，只在用户自己选了它时才用 */
+    val automatic: Boolean = accelerator == KaraokeAccelerator.NPU,
+    /** 第一次用时要在手机上现场编译网络的，编译需要多少空间和内存 */
+    val setup: KaraokeAcceleratorSetup? = null
 )
+
+/** 编译结果和运行库放在同一个目录，由原生代码按模型和驱动版本命名 */
+internal data class KaraokeAcceleratorSetup(val storageBytes: Long, val memoryMb: Int)
 
 /** 这台设备能用的加速处理器，每种最多一个 */
 internal fun acceleratorRuntimesFor(profile: KaraokeDeviceProfile): List<KaraokeAcceleratorRuntime> =
-    listOfNotNull(KaraokeNpuCatalog.runtimeFor(profile), KaraokeGpuCatalog.runtimeFor(profile))
+    listOfNotNull(
+        KaraokeNpuCatalog.runtimeFor(profile) ?: KaraokeDimensityCatalog.runtimeFor(profile),
+        KaraokeGpuCatalog.runtimeFor(profile)
+    )
 
 /** 把加速处理器的运行库载入当前进程，每种一个进程只载入一次 */
 internal object KaraokeAcceleratorLoader {

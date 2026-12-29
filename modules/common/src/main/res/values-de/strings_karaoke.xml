@@ -70,6 +70,8 @@
     <string name="karaoke_compute_auto_cpu_desc">Nutzt die CPU. Die GPU ist experimentell und läuft nur, wenn du sie wählst.</string>
     <string name="karaoke_compute_npu_desc">Ein Chip für KI. Schneller und sparsamer. Sonst die CPU.</string>
     <string name="karaoke_compute_gpu_desc">Experimentell. Nutzt den Grafikchip (GPU). Der erste Start kann dauern. Sonst die CPU.</string>
+    <string name="karaoke_compute_auto_trial_npu_desc">Nutzt die CPU. Der KI-Chip (NPU) ist auf diesem Handy experimentell und läuft nur, wenn du ihn wählst.</string>
+    <string name="karaoke_compute_trial_npu_desc">Auf diesem Handy experimentell. Nutzt den KI-Chip (NPU). Der erste Start dauert ein paar Minuten. Sonst die CPU.</string>
     <string name="karaoke_compute_cpu_desc">Langsamer und verbraucht mehr. Wähle das bei Problemen mit dem KI-Chip.</string>
     <string name="karaoke_compute_cpu_plain_desc">Der Hauptprozessor des Handys. Läuft auf jedem Gerät.</string>
     <string name="karaoke_compute_cpu_missing">CPU-Version fehlt, daher weiter der KI-Chip. Unter „Modelle“ laden.</string>
