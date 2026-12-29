@@ -309,7 +309,7 @@ class PlaylistSourceSyncManager internal constructor(
     /**
      * 后台定时同步；返回 false 表示有来源因为网络没拉到，值得过一会儿再试
      *
-     * [isRetry] 时只拉上次没连上和还没轮到的来源，已经拉好的不再请求一遍；多久后重试由系统排，不受冷却限制
+     * [isRetry] 时只拉这一轮没连上和还没轮到的来源，拉好的和被拒绝的不再请求一遍；多久后重试由系统排，不受冷却限制
      */
     suspend fun runPeriodicSync(isRetry: Boolean): Boolean =
         syncAllAutoEnabled(reason = if (isRetry) "periodic retry" else "periodic", isRetry = isRetry).none { result ->
@@ -345,7 +345,7 @@ class PlaylistSourceSyncManager internal constructor(
     }
 
     private fun PlaylistSyncConfig.sourcesToSync(isRetry: Boolean): List<PlaylistSyncSource> =
-        if (isRetry) enabledSources.filter { it.isWorthRetrying(clock()) } else enabledSources
+        if (isRetry && triedThisRound(clock())) enabledSources.filter { it.lastStatus in WORTH_RETRYING } else enabledSources
 
     suspend fun syncPlaylist(
         playlistId: Long,
@@ -584,13 +584,11 @@ class PlaylistSourceSyncManager internal constructor(
 /** 够一轮定时同步连同它的重试做完，又比两轮之间的间隔短 */
 private const val RETRY_ROUND_MS = 3L * 60L * 60L * 1000L
 
-/** 登录失效、来源没了、被限流的，马上再拉也是一样，留给下一个周期 */
-private fun PlaylistSyncSource.isWorthRetrying(now: Long): Boolean = when (lastStatus) {
-    PlaylistSyncSourceStatus.NETWORK_ERROR -> true
-    // 上一次中途停下时排在后面的来源还没轮到，记录里是更早一轮的结果
-    PlaylistSyncSourceStatus.IDLE, PlaylistSyncSourceStatus.SUCCESS -> now - lastSyncedAt !in 0L until RETRY_ROUND_MS
-    else -> false
-}
+/** 每同步一次都会更新配置的时间，成不成都算；中途停下时没轮到的歌单，时间和状态都还是更早一轮的 */
+private fun PlaylistSyncConfig.triedThisRound(now: Long): Boolean = now - updatedAt in 0L until RETRY_ROUND_MS
+
+/** 没连上的，和刚绑定还没同步过的。登录失效、来源没了、被限流的，马上再拉也是一样，留给下一个周期 */
+private val WORTH_RETRYING = setOf(PlaylistSyncSourceStatus.NETWORK_ERROR, PlaylistSyncSourceStatus.IDLE)
 
 private fun PlaylistSyncSource.withSnapshot(snapshot: PlaylistSourceFetchResult, now: Long): PlaylistSyncSource =
     when (snapshot) {

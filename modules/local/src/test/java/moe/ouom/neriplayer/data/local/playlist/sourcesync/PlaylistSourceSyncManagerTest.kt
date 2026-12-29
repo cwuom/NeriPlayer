@@ -689,6 +689,36 @@ class PlaylistSourceSyncManagerTest {
 
         gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(emptyList(), "n2")
         val result = manager.syncPlaylist(10L)
+    @Test
+    fun `a retry does not skip a source just because it was refused in an earlier period`() = runTest {
+        val targetStore = FakeTargetStore(
+            LocalPlaylist(id = 10L, name = "First", songs = mutableListOf()),
+            LocalPlaylist(id = 11L, name = "Second", songs = mutableListOf())
+        )
+        val second = neteaseCandidate.copy(remoteId = 51L)
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(
+                NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"),
+                second.sourceKey to PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.INCOMPLETE)
+            )
+        )
+        var now = 1_000_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        manager.saveConfigAndSync(11L, true, listOf(second), triggerImmediateSync = false)
+        assertTrue(manager.runPeriodicSync(isRetry = false))
+
+        // 到了下一个周期，前一个歌单写到一半停下，没轮到的那个来源这时已经恢复
+        now += periodicPlaylistSourceSyncRequest().workSpec.intervalDuration
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(listOf(netease1, netease2), "n2")
+        gateway.responses[second.sourceKey] = PlaylistSourceFetchResult.Updated(listOf(netease2), "m1")
+        targetStore.interruptBeforeWriting { manager.runPeriodicSync(isRetry = false) }
+        now += 60_000L
+
+        assertTrue(manager.runPeriodicSync(isRetry = true))
+        assertEquals(setOf(netease2.stableKey()), targetStore.songKeys(11L))
+    }
+
 
         assertEquals(0, result.removedCount)
         assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
