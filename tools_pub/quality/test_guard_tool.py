@@ -8,6 +8,7 @@ import re
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest.mock import patch
 
@@ -171,16 +172,78 @@ class GuardToolTest(unittest.TestCase):
                 self.assertTrue((folder / "neriguard/cli.py").is_file())
                 self.assertRegex(shown.getvalue(), "trying again in 5 seconds: .*(Connection reset|more than 120 seconds)")
 
+    def compare(self, *attempts, title="feat", given=(), clock=None):
+        """Let NeriGuard answer with these runs, one list per attempt. Return the exit code, what was shown and the folder with the logs."""
+        folder = self.folder("")
+        answers = folder / "answers.json"
+        answers.write_text(json.dumps([[{"experiment": "old tests on the new code", "tool": "gradle", "exit_code": 1, "passed": 0, "failed": 0,
+                                         "not_compiling": [], "problem": "", "log": str(folder / f"gradle-{number}.log"), "text": "", **run}
+                                        for number, run in enumerate(runs, 1)] for runs in attempts]), encoding="utf-8")
+        verify = ("import json, pathlib, sys\n"
+                  "answers = pathlib.Path(sys.argv[1]); left = json.loads(answers.read_text()); runs = left.pop(0); answers.write_text(json.dumps(left))\n"
+                  "for run in runs: pathlib.Path(run['log']).write_text(run['text'])\n"
+                  "report = json.dumps({'intent': sys.argv[2], 'runs': runs})\n"
+                  "pathlib.Path(sys.argv[-1].removeprefix('--json=')).write_text(report)")
+        with redirect_stderr(io.StringIO()) as shown, patch.object(guard_tool.time, "sleep"), \
+                patch.object(guard_tool.time, "monotonic", side_effect=clock or time.monotonic), \
+                patch.object(guard_tool, "command", return_value=[sys.executable, "-c", verify, str(answers), title, *given]):
+            code = guard_tool.main(["verify", *given])
+        self.assertEqual([], json.loads(answers.read_text(encoding="utf-8")), "every attempt has to be used")
+        return code, shown.getvalue(), folder
+
     def test_a_comparison_that_did_not_run_is_no_success(self):
-        root = self.folder("")
-        for code, expected in ((0, ""), (1, ""), (124, "gradle ran out of time"), (127, "gradle could not be started")):
-            report = json.dumps({"runs": [{"experiment": "new tests on the old code", "tool": "gradle", "exit_code": code}]})
-            verify = "import pathlib, sys; pathlib.Path(sys.argv[-1].removeprefix('--json=')).write_text(sys.argv[1])"
-            for given in ([], ["--json", str(root / "report.json")], [f"--json={root / 'report.json'}"]):
-                with self.subTest(code=code, given=given), redirect_stderr(io.StringIO()) as shown, \
-                        patch.object(guard_tool, "command", return_value=[sys.executable, "-c", verify, report, *given]):
-                    self.assertEqual(2 if expected else 0, guard_tool.main(["verify", *given]))
-                    self.assertIn(expected, shown.getvalue())
+        report = self.folder("") / "report.json"
+        for code, reason in ((0, ""), (1, ""), (124, "gradle ran out of time"), (127, "gradle could not be started"), (-9, "gradle was killed")):
+            for given in ([], ["--json", str(report)], [f"--json={report}"]):
+                with self.subTest(code=code, given=given):
+                    result, shown, _ = self.compare(*[[{"exit_code": code}]] * (3 if reason else 1), given=given)
+                    self.assertEqual(2 if reason else 0, result)
+                    self.assertIn(reason, shown)
+
+    def test_one_lost_connection_only_costs_another_attempt(self):
+        lost = {"experiment": "old tests on the old code", "problem": "Gradle failed before any test ran\n> Could not GET 'https://repo'",
+                "text": "FAILURE: Build failed with an exception.\n* What went wrong:\n> Could not GET 'https://repo'. Read timed out\n"}
+        code, shown, folder = self.compare([lost], [{"exit_code": 0, "text": "second"}])
+        self.assertEqual(0, code)
+        self.assertIn("old tests on the old code: gradle lost the network (see gradle-1.log)", shown)
+        self.assertIn("Read timed out", (folder / "attempt-1-gradle-1.log").read_text(encoding="utf-8"))
+        self.assertEqual("second", (folder / "gradle-1.log").read_text(encoding="utf-8"))
+
+    def test_a_connection_that_stays_lost_is_red_and_says_how_to_go_on(self):
+        lost = {"problem": "Gradle failed before any test ran", "text": "Exception in thread \"main\" java.net.UnknownHostException: services.gradle.org\n"}
+        for environment, hint in (({"GITHUB_ACTIONS": "true"}, "::error .*rerun this job; it needs no new commit"), ({"GITHUB_ACTIONS": ""}, "run it again")):
+            with self.subTest(hint), patch.dict(os.environ, environment):
+                code, shown, _ = self.compare([lost], [lost], [lost])
+                self.assertEqual(2, code)
+                self.assertRegex(shown, hint)
+                self.assertIn("did not finish (attempts: 3)", shown)
+
+    def test_there_is_no_new_attempt_when_the_job_would_be_cut_off(self):
+        # 开始、第一次开始、第一次结束：用了 31 分钟，再来一次就超过一个小时
+        self.assertEqual(2, self.compare([{"exit_code": 124}], clock=[0, 0, 31 * 60])[0])
+
+    def test_a_refactoring_needs_an_answer_from_the_old_code(self):
+        broken = [{"passed": 9, "failed": 2}, {"experiment": "old tests on the old code", "problem": "Gradle failed before any test ran\nno main manifest attribute",
+                                              "text": "no main manifest attribute, in gradle-wrapper.jar"}]
+        code, shown, _ = self.compare(broken, broken, broken, title="refactor")
+        self.assertEqual(2, code)
+        self.assertIn("nobody knows whether the refactoring broke them (see gradle-2.log)", shown)
+        silent = [{"passed": 9, "problem": "2 test classes gave no result, for example QueueTest", "text": "FAILURE: Build failed with an exception.\n"}]
+        self.assertEqual(2, self.compare(silent, silent, silent, title="refactor")[0])
+        for runs, title in ((broken, "feat"), ([{"not_compiling": ["QueueTest.kt"]}, {"passed": 9}], "refactor"),
+                            ([{"passed": 9, "failed": 2}, {"experiment": "old tests on the old code", "failed": 2}], "refactor")):
+            with self.subTest(title=title, runs=runs):
+                self.assertEqual((0, ""), self.compare(runs, title=title)[:2])
+
+    def test_a_network_error_in_the_output_of_a_test_is_not_a_lost_connection(self):
+        text = "QueueTest > loads PASSED\n  java.net.SocketTimeoutException: Read timed out\nFAILURE: Build failed with an exception.\n> There were failing tests\n"
+        self.assertEqual((0, ""), self.compare([{"passed": 8, "problem": "1 test classes gave no result", "text": text}])[:2])
+
+    def test_only_a_comparison_needs_a_report(self):
+        for arguments, expected in ((["verify"], 2), (["verify", "--plan"], 0), (["verify", "--help"], 0), (["check"], 0)):
+            with self.subTest(arguments), redirect_stderr(io.StringIO()), patch.object(guard_tool.time, "sleep"), \
+                    patch.object(guard_tool, "command", return_value=[sys.executable, "-c", ""]):
+                self.assertEqual(expected, guard_tool.main(arguments))
 
     def test_an_old_python_looks_for_a_newer_one(self):
         with patch.object(guard_tool.sys, "version_info", (3, 9)):

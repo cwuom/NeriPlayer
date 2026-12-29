@@ -17,6 +17,9 @@ import sys
 import tempfile
 import time
 
+sys.path.append(str(Path(__file__).resolve().parents[2] / ".github/scripts"))
+from retry_on_network_failure import FAILURE_START, NETWORK_FAILURE  # noqa: E402
+
 
 SOURCE = "https://github.com/cwuom/NeriGuard"
 WORKFLOW = Path(".github/workflows/change_guard.yml")
@@ -28,6 +31,15 @@ DOWNLOAD_PAUSES = (5, 20)
 DOWNLOAD_SECONDS = 120
 # NeriGuard 记下的退出码
 UNFINISHED = {124: "ran out of time", 127: "could not be started"}
+# 被信号结束：Popen 记成负数，经过 shell 脚本的记成 128 以上
+KILLED = {134, 137, 139, 143}
+LOST_PROCESS = re.compile(r"[Dd]aemon (?:has )?disappeared|OutOfMemoryError|No space left on device|"
+                          r"finished with non-zero exit value (?:134|137|139|143)\b")
+# 一次对比通常 5 分钟，正常的最长 14 分钟；作业限 90 分钟，还要留出准备环境的时间
+COMPARISONS = 3
+COMPARISON_SECONDS = 60 * 60
+OLD_TESTS = "old tests on the new code"
+CONTROL = "old tests on the old code"
 # -P：工作区里碰巧同名的文件不能顶替它的模块；路径不放进环境变量，不然 verify 启动的测试也会找到这些模块
 START = "import sys; sys.path.insert(0, sys.argv.pop(1)); from neriguard.cli import main; sys.exit(main())"
 
@@ -93,10 +105,81 @@ def interpreter():
     raise RuntimeError("NeriGuard needs Python 3.11 or newer")
 
 
+def interruption(run):
+    """Return why a run broke off, when the reason lies outside the code, or ""."""
+    code = run["exit_code"]
+    if code in UNFINISHED:
+        return UNFINISHED[code]
+    if code < 0 or code in KILLED:
+        return "was killed"
+    if not code or not run["problem"]:
+        return ""
+    log = Path(run["log"])
+    lines = (log.read_text(encoding="utf-8", errors="replace") if log.is_file() else run["problem"]).splitlines()
+    # 测试自己的输出里也会有网络错误，只看 Gradle 最后的说明；没有说明就是 Gradle 自己都没能启动
+    explanation = "\n".join(lines[next((index for index, line in enumerate(lines) if FAILURE_START.search(line)), 0):])
+    if NETWORK_FAILURE.search(explanation):
+        return "lost the network"
+    return "lost its process" if LOST_PROCESS.search(explanation) else ""
+
+
 def unfinished(report):
-    """Return the runs of a comparison that never started or were stopped. NeriGuard calls that not provable, which would look like a pass."""
-    runs = json.loads(report.read_text(encoding="utf-8"))["runs"] if report.is_file() else []
-    return [f"{run['experiment']}: {run['tool']} {UNFINISHED[run['exit_code']]}" for run in runs if run["exit_code"] in UNFINISHED]
+    """Return what a comparison could not find out for reasons that are not in the code.
+
+    NeriGuard only calls that not provable or not comparable, which looks like a pass.
+    """
+    if not report.is_file():
+        return ["there is no report"]
+    done = json.loads(report.read_text(encoding="utf-8"))
+    found = []
+    for run in done["runs"]:
+        reason = interruption(run)
+        # 重构只靠旧测试证明行为没变：它们没跑成，或者失败了却没法在旧代码上核对，都不能算通过
+        if not reason and done["intent"] == "refactor" and run["exit_code"]:
+            if run["experiment"] == CONTROL and not run["passed"] + run["failed"]:
+                reason = "could not repeat the failed tests, so nobody knows whether the refactoring broke them"
+            elif run["experiment"] in (OLD_TESTS, CONTROL) and run["problem"]:
+                reason = run["problem"].splitlines()[0]
+        if reason:
+            found.append(f"{run['experiment']}: {run['tool']} {reason} (see {Path(run['log']).name})")
+    return found
+
+
+def keep_logs(report, attempt):
+    """Rename the logs of an attempt, because the next one writes files with the same names."""
+    for run in json.loads(report.read_text(encoding="utf-8"))["runs"] if report.is_file() else ():
+        log = Path(run["log"])
+        if log.is_file():
+            log.replace(log.with_name(f"attempt-{attempt}-{log.name}"))
+
+
+def compare(root, start, report):
+    """Run a comparison, and again while it breaks off for reasons outside the code. Return its exit code."""
+    environment = {"NERIGUARD_BASE": "origin/master", **os.environ}
+    in_ci = environment.get("GITHUB_ACTIONS") == "true"
+    began = time.monotonic()
+    for attempt in range(1, COMPARISONS + 1):
+        started = time.monotonic()
+        report.unlink(missing_ok=True)
+        code = subprocess.run(start, cwd=root, env=environment).returncode
+        problems = unfinished(report) if code == 0 else []
+        if not problems:
+            return code
+        now = time.monotonic()
+        # 剩下的时间不够再跑这么久，就把已经知道的说清楚，不要等到作业被掐断
+        again = attempt < COMPARISONS and now - began + (now - started) < COMPARISON_SECONDS
+        for problem in problems:
+            print(f"{'::warning title=Comparison broke off::' if in_ci else 'guard_tool: '}{problem}", file=sys.stderr, flush=True)
+        if not again:
+            break
+        print(f"guard_tool: comparing again (attempt {attempt + 1}/{COMPARISONS})", file=sys.stderr, flush=True)
+        keep_logs(report, attempt)
+        time.sleep(30 * attempt)
+    print(("::error title=Old and new behavior were not compared::" if in_ci else "guard_tool: ")
+          + f"The comparison did not finish (attempts: {attempt}), so nobody knows its result. When the network, a killed process or the time was "
+          + ("the reason, rerun this job; it needs no new commit. The logs are in the artifact old-and-new-behavior." if in_ci else "the reason, run it again."),
+          file=sys.stderr, flush=True)
+    return 2
 
 
 def command(root, arguments):
@@ -113,18 +196,16 @@ def main(arguments=None):
         return 2
     options = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     options.add_argument("--json", type=Path)
-    report = options.parse_known_args(arguments)[0].json
-    compares = arguments[:1] == ["verify"]
+    options.add_argument("--plan", action="store_true")
+    options.add_argument("-h", "--help", action="store_true")
+    known = options.parse_known_args(arguments)[0]
+    if arguments[:1] != ["verify"] or known.plan or known.help:
+        return subprocess.run(start, cwd=root, env={"NERIGUARD_BASE": "origin/master", **os.environ}).returncode
+    if known.json:
+        return compare(root, start, root / known.json)
     with tempfile.TemporaryDirectory() as folder:
-        if compares and report is None:
-            report = Path(folder) / "report.json"
-            start += ["--json", str(report)]
-        code = subprocess.run(start, cwd=root, env={"NERIGUARD_BASE": "origin/master", **os.environ}).returncode
-        if compares and code == 0:
-            for problem in unfinished(root / report):
-                print(f"guard_tool: {problem}", file=sys.stderr)
-                code = 2
-    return code
+        report = Path(folder) / "report.json"
+        return compare(root, [*start, "--json", str(report)], report)
 
 
 if __name__ == "__main__":
