@@ -97,6 +97,8 @@ Power consumption and other phone models were not measured. See section 8 of [ly
 | Same, main high point in the same repetition as the label ↑ | 54% / 42% | Same |
 | 214 held-out DEAM clips, correlation of valence / arousal, revision 4 ↑ | 0.710 / 0.706 | Public, [#993](https://github.com/cwuom/NeriPlayer/pull/993) |
 | 43 held-out DEAM songs, same quadrant, revision 6 ↑ | 29 / 43 | Public, [#1040](https://github.com/cwuom/NeriPlayer/pull/1040) |
+| 161 Coimbra excerpts, labelled by people, same quadrant, revision 6 → 7 ↑ | 50.3% → 57.1% | [Music mood](../research/music-emotion-recognition_EN.md) 7.7 |
+| 1,743 DEAM excerpts, labelled by people, same quadrant, revision 6 → 7 ↑ | 64.1% → 60.4% (worse) | Same |
 | Physical phone, CPU time for one analysis per song, revision 3 ↓ | Mostly 2 to 2.6 s | Public, [#971](https://github.com/cwuom/NeriPlayer/pull/971) |
 | Emulator (environment F), 4-minute synthetic signal, without decoding, revision 6 ↓ | 373 ms and 806 ms (two runs) | Public, #1040 |
 

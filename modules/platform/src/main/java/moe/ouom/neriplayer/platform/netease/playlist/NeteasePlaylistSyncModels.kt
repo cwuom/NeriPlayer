@@ -92,6 +92,7 @@ internal fun NeteaseLikeSyncPlan.toLikeSyncResult(
         message = message,
         targetPlaylistId = targetPlaylistId.takeIf { it > 0L },
         rejectedSongIds = rejections.keys.toList(),
-        rejectionMessage = rejections.values.firstOrNull()?.reason
+        rejectionMessage = rejections.values.firstOrNull()?.reason,
+        rejectionCode = rejections.values.firstOrNull()?.code
     )
 }

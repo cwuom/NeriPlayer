@@ -117,6 +117,12 @@ class PlaybackAttemptOwnerTest {
         owner.resetProgressBaseline(-5L)
         assertFalse(owner.progressAdvanceReported)
         assertEquals(0L, owner.progressBaselinePositionMs)
+
+        owner.resetProgressBaseline(300_000L)
+        owner.lowerProgressBaseline(300_200L)
+        assertEquals("playing on must not move the start", 300_000L, owner.progressBaselinePositionMs)
+        owner.lowerProgressBaseline(40L)
+        assertEquals(40L, owner.progressBaselinePositionMs)
         owner.markProgressAdvanceReported()
         assertTrue(owner.progressAdvanceReported)
     }

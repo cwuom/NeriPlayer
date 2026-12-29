@@ -12,8 +12,8 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 import moe.ouom.neriplayer.kmp.net.guarded
 
 /** 把曲库写成一个文件，或者从文件里恢复 */
-class LibraryArchive internal constructor(context: LibraryContext, config: CoreConfig, private val onRestored: suspend () -> Unit) {
-    private val backup by lazy { LibraryBackup(context, LibrarySync(context, SyncEngine.datasetStore("${config.syncCachePath}/backup"), config.deviceName)) }
+class LibraryArchive internal constructor(context: LibraryContext, config: CoreConfig, hasSynced: () -> Boolean, private val onRestored: suspend () -> Unit) {
+    private val backup by lazy { LibraryBackup(context, LibrarySync(context, SyncEngine.datasetStore("${config.syncCachePath}/backup"), config.deviceName), hasSynced) }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun export(path: String) = guarded { withContext(Dispatchers.Default) { backup.write(path) } }

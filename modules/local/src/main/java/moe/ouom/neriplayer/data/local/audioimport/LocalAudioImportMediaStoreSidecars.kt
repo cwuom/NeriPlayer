@@ -1,10 +1,10 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
 import android.content.Context
+import android.database.Cursor
 import android.net.Uri
 import android.provider.DocumentsContract
 import java.util.Locale
-import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeNaming
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
@@ -108,6 +108,7 @@ internal class MediaStoreSidecarResolver(
     internal val childrenCache = LinkedHashMap<String, SidecarChildrenQueryResult>(16, 0.75f, true)
     internal var cachedChildrenCount = 0
     private var failedQueries = 0
+    private val failedDirectories = HashSet<String>()
     internal val directoryCache = LinkedHashMap<String, DirectorySidecarIndex?>(16, 0.75f, true)
 
     internal data class RowReferences(
@@ -314,101 +315,86 @@ internal class MediaStoreSidecarResolver(
     internal fun children(parentUri: Uri): SidecarChildrenQueryResult? {
         val key = parentUri.toString()
         childrenCache[key]?.let { return it }
-        // 偶尔失败会重试，一直读不出来就不再为每首歌查一次
-        if (failedQueries >= MEDIA_STORE_SIDECAR_MAX_FAILED_QUERIES) return null
-        val documentId = runCatching { DocumentsContract.getDocumentId(parentUri) }
-            .getOrElse {
-                runCatching { DocumentsContract.getTreeDocumentId(parentUri) }.getOrNull()
-            }
+        if (!mayQuery(key)) return null
+        val childrenUri = childrenUriOf(parentUri) ?: return null
+        val queried = queryChildren(parentUri, childrenUri)
+        if (queried == null) recordFailedQuery(key) else cacheChildren(key, queried)
+        return queried
+    }
+
+    /** 不是文件夹的地址给出 null。这种没有真的问过，不算一次失败 */
+    private fun childrenUriOf(parentUri: Uri): Uri? {
+        val documentId = resolveDocumentId(parentUri)
         if (documentId.isNullOrBlank()) return null
-        val childrenUri = runCatching {
+        return runCatching {
             DocumentsContract.buildChildDocumentsUriUsingTree(parentUri, documentId)
-        }.getOrNull() ?: return null
-        val queryResult = runCatching {
-            context.contentResolver.query(
-                childrenUri,
-                arrayOf(
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME,
-                    DocumentsContract.Document.COLUMN_MIME_TYPE
-                ),
-                null,
-                null,
-                null
-            )?.use { cursor ->
-                val idIndex = cursor.getColumnIndex(
-                    DocumentsContract.Document.COLUMN_DOCUMENT_ID
-                )
-                val nameIndex = cursor.getColumnIndex(
-                    DocumentsContract.Document.COLUMN_DISPLAY_NAME
-                )
-                val mimeIndex = cursor.getColumnIndex(
-                    DocumentsContract.Document.COLUMN_MIME_TYPE
-                )
-                if (idIndex < 0 || nameIndex < 0 || mimeIndex < 0) {
-                    error("DocumentsProvider returned an incomplete child projection")
+        }.getOrNull()
+    }
+
+    private fun queryChildren(parentUri: Uri, childrenUri: Uri): SidecarChildrenQueryResult? = runCatching {
+        context.contentResolver.query(
+            childrenUri,
+            arrayOf(
+                DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+                DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                DocumentsContract.Document.COLUMN_MIME_TYPE
+            ),
+            null,
+            null,
+            null
+        )?.use { cursor -> readChildren(parentUri, cursor) }
+    }.getOrRethrowCancellation { error ->
+        NPLogger.d(TAG, "MediaStore sidecar index unavailable: ${error.message}")
+    }
+
+    private fun readChildren(parentUri: Uri, cursor: Cursor): SidecarChildrenQueryResult {
+        val idIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+        val nameIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        val mimeIndex = cursor.getColumnIndex(DocumentsContract.Document.COLUMN_MIME_TYPE)
+        if (idIndex < 0 || nameIndex < 0 || mimeIndex < 0) {
+            error("DocumentsProvider returned an incomplete child projection")
+        }
+        var truncated = false
+        val children = buildList {
+            while (cursor.moveToNext()) {
+                if (size >= MEDIA_STORE_SIDECAR_CACHE_MAX_CHILDREN_PER_DIRECTORY) {
+                    // 旁车索引只服务于快速首屏，巨型目录交给后续按需解析
+                    truncated = true
+                    break
                 }
-                var truncated = false
-                val result = buildList {
-                    while (cursor.moveToNext()) {
-                        if (size >= MEDIA_STORE_SIDECAR_CACHE_MAX_CHILDREN_PER_DIRECTORY) {
-                            // 旁车索引只服务于快速首屏，巨型目录交给后续按需解析
-                            truncated = true
-                            break
-                        }
-                        val childId = cursor.getString(idIndex)
-                            ?.takeIf(String::isNotBlank)
-                            ?: continue
-                        val childName = cursor.getString(nameIndex)
-                            ?.takeIf(String::isNotBlank)
-                            ?: continue
-                        val mimeType = cursor.getString(mimeIndex).orEmpty()
-                        val isDirectory = mimeType ==
-                            DocumentsContract.Document.MIME_TYPE_DIR
-                        val extension = childName.substringAfterLast('.', "")
-                            .lowercase(Locale.ROOT)
-                        if (!isDirectory &&
-                            extension !in MEDIA_STORE_SIDECAR_PRIORITY_EXTENSIONS &&
-                            !mimeType.startsWith("audio/", ignoreCase = true) &&
-                            extension !in LOCAL_AUDIO_FILE_EXTENSIONS
-                        ) {
-                            continue
-                        }
-                        add(
-                            QueriedFolderChild(
-                                documentUri = DocumentsContract.buildDocumentUriUsingTree(
-                                    parentUri,
-                                    childId
-                                ),
-                                displayName = childName,
-                                mimeType = mimeType,
-                                isDirectory = isDirectory
-                            )
-                        )
-                    }
-                }
-                if (truncated) {
-                    NPLogger.d(
-                        TAG,
-                        "MediaStore sidecar directory query truncated at " +
-                            "$MEDIA_STORE_SIDECAR_CACHE_MAX_CHILDREN_PER_DIRECTORY: uri=$key"
+                val childId = cursor.getString(idIndex)?.takeIf(String::isNotBlank) ?: continue
+                val childName = cursor.getString(nameIndex)?.takeIf(String::isNotBlank) ?: continue
+                val mimeType = cursor.getString(mimeIndex).orEmpty()
+                if (!belongsInListing(childName, mimeType)) continue
+                add(
+                    QueriedFolderChild(
+                        documentUri = DocumentsContract.buildDocumentUriUsingTree(parentUri, childId),
+                        displayName = childName,
+                        mimeType = mimeType,
+                        isDirectory = mimeType == DocumentsContract.Document.MIME_TYPE_DIR
                     )
-                }
-                SidecarChildrenQueryResult(
-                    children = result,
-                    truncated = truncated
                 )
             }
         }
-        val queried = queryResult.getOrElse { error ->
-            if (error is CancellationException) throw error
-            NPLogger.d(TAG, "MediaStore sidecar index unavailable: ${error.message}")
-            null
+        if (truncated) {
+            NPLogger.d(
+                TAG,
+                "MediaStore sidecar directory query truncated at " +
+                    "$MEDIA_STORE_SIDECAR_CACHE_MAX_CHILDREN_PER_DIRECTORY: uri=$parentUri"
+            )
         }
-        if (queried == null) {
-            failedQueries++
-            return null
-        }
+        return SidecarChildrenQueryResult(children = children, truncated = truncated)
+    }
+
+    /** 只留文件夹、歌曲和旁车，其余文件不占名额 */
+    private fun belongsInListing(name: String, mimeType: String): Boolean {
+        if (mimeType == DocumentsContract.Document.MIME_TYPE_DIR || mimeType.startsWith("audio/", ignoreCase = true)) return true
+        val extension = name.substringAfterLast('.', "").lowercase(Locale.ROOT)
+        return extension in MEDIA_STORE_SIDECAR_PRIORITY_EXTENSIONS || extension in LOCAL_AUDIO_FILE_EXTENSIONS
+    }
+
+    /** 放不下时先丢最久没用过的文件夹 */
+    private fun cacheChildren(key: String, queried: SidecarChildrenQueryResult) {
         childrenCache[key] = queried
         cachedChildrenCount += queried.children.size
         while (childrenCache.size > MEDIA_STORE_SIDECAR_CACHE_MAX_DIRECTORIES ||
@@ -418,7 +404,15 @@ internal class MediaStoreSidecarResolver(
             cachedChildrenCount -= oldest.next().value.children.size
             oldest.remove()
         }
-        return queried
+    }
+
+    /** 偶尔失败会重试，重试次数由所有目录共用；没问过的目录总能问一次，一个坏目录不会连累其他目录 */
+    private fun mayQuery(key: String): Boolean =
+        key !in failedDirectories || failedQueries < MEDIA_STORE_SIDECAR_MAX_FAILED_QUERIES
+
+    private fun recordFailedQuery(key: String) {
+        failedQueries++
+        failedDirectories += key
     }
 
     internal data class DirectorySidecarIndex(

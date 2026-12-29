@@ -21,6 +21,10 @@ class LanDiscovery(context: Context) {
     private val manager = context.applicationContext.getSystemService(NsdManager::class.java)
     private val lock = Any()
     private val rooms = mutableMapOf<String, LanDiscoveredRoom>()
+    /** Outlives a scan, see [showKnown]. */
+    private val known = mutableMapOf<String, LanDiscoveredRoom>()
+    /** Rooms this scan shows from [known] and has not looked up yet. */
+    private val unconfirmed = mutableSetOf<String>()
     private val mutable = MutableStateFlow<List<LanDiscoveredRoom>>(emptyList())
     val nearby: StateFlow<List<LanDiscoveredRoom>> = mutable
     private var registration: NsdManager.RegistrationListener? = null
@@ -64,7 +68,7 @@ class LanDiscovery(context: Context) {
         }
         override fun onStopDiscoveryFailed(type: String, code: Int) = Unit
         override fun onServiceFound(info: NsdServiceInfo) {
-            ifCurrent(ticket) { found.add(info.serviceName); pending.addLast(info); resolveNext() }
+            ifCurrent(ticket) { found.add(info.serviceName); showKnown(info.serviceName); pending.addLast(info); resolveNext() }
         }
         override fun onServiceLost(info: NsdServiceInfo) {
             ifCurrent(ticket) { forget(info.serviceName) }
@@ -75,9 +79,22 @@ class LanDiscovery(context: Context) {
         if (generation == ticket) action()
     }
     private fun forget(service: String) {
-        found.remove(service); rooms.remove(service); publish()
+        found.remove(service); hide(service)
         pending.removeAll { it.serviceName == service }
         if (lookup?.service == service) { withdrawLookup(); resolveNext() }
+    }
+    private fun hide(service: String) {
+        rooms.remove(service); known.remove(service); unconfirmed.remove(service); publish()
+    }
+    /**
+     * On older systems a lookup may never answer, see [withdrawLookup], its own or the one it waits for. A refresh
+     * would then lose a room that was in the list, so it shows with the address it had until its lookup is done.
+     */
+    private fun showKnown(service: String) {
+        if (service in rooms) return
+        rooms[service] = known[service] ?: return
+        unconfirmed.add(service)
+        publish()
     }
     private fun resolveNext() {
         if (lookup != null) return
@@ -90,9 +107,11 @@ class LanDiscovery(context: Context) {
     }
     /** Only the lookup that still holds the slot may free it; a withdrawn one can answer much later. */
     private fun resolved(done: Lookup) = synchronized(lock) {
+        // The room did not answer, so the address it had before is no longer good either
+        if (done.ticket == generation && done.service in unconfirmed) hide(done.service)
         if (lookup === done) { lookup = null; resolveNext() }
     }
-    private inner class Lookup(val service: String, private val ticket: Long) : NsdManager.ResolveListener {
+    private inner class Lookup(val service: String, val ticket: Long) : NsdManager.ResolveListener {
         override fun onResolveFailed(info: NsdServiceInfo, code: Int) {
             NPLogger.w(TAG, "stage=resolve-failed service=${info.serviceName} code=$code")
             resolved(this)
@@ -110,7 +129,8 @@ class LanDiscovery(context: Context) {
         if (address == null) return
         if (version != LAN_PROTOCOL_VERSION.toString() || id.length > 64) return
         val name = info.attributes["name"]?.toString(Charsets.UTF_8)?.take(24) ?: info.serviceName
-        rooms[info.serviceName] = LanDiscoveredRoom(id, name, address, info.port)
+        val room = LanDiscoveredRoom(id, name, address, info.port)
+        rooms[info.serviceName] = room; known[info.serviceName] = room; unconfirmed.remove(info.serviceName)
         publish()
     }
     private fun publish() { mutable.value = rooms.values.distinctBy { it.key }.sortedBy { it.name } }
@@ -118,7 +138,7 @@ class LanDiscovery(context: Context) {
         generation++
         discovery?.let { runCatching { manager.stopServiceDiscovery(it) } }; discovery = null
         withdrawLookup()
-        found.clear(); pending.clear(); rooms.clear(); publish()
+        found.clear(); pending.clear(); rooms.clear(); unconfirmed.clear(); publish()
     }
     /**
      * A lookup for a room that has gone away may never answer, and it would keep every later room waiting.

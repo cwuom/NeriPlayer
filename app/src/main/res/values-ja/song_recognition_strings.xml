@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_recognition_title">曲を調べる</string>
+    <string name="song_recognition_input_microphone">マイク</string>
+    <string name="song_recognition_input_system">他のアプリ</string>
+    <string name="song_recognition_input_file">ファイル</string>
+    <string name="song_recognition_start_microphone">タップして聴き取る</string>
+    <string name="song_recognition_start_system">タップしてから他のアプリで再生</string>
+    <string name="song_recognition_start_file">音声または動画ファイルを選ぶ</string>
+    <string name="song_recognition_hint_microphone">スマートフォンを音源に近づけてください。NeriPlayer で再生中の曲は、聴き取りの間だけ一時停止します。</string>
+    <string name="song_recognition_hint_system">画面の共有を確認されますが、使うのは音だけです。録音を許可していないアプリもあります。</string>
+    <string name="song_recognition_hint_file">最初の 1 分だけを使います。</string>
+    <string name="song_recognition_stop">停止</string>
+    <string name="song_recognition_waiting">音を待っています…</string>
+    <string name="song_recognition_listening">聴き取り中…</string>
+    <string name="song_recognition_matching">調べています…</string>
+    <string name="song_recognition_privacy">録音はこの端末に残り、外には出ません。NetEase に送るのは録音から計算した音の指紋だけで、アカウント情報は付きません。</string>
+    <string name="song_recognition_others">ほかの候補</string>
+    <string name="song_recognition_no_match">曲が見つかりませんでした。音源に近づくか、サビでもう一度お試しください。</string>
+    <string name="song_recognition_silent_microphone">マイクに音が入りませんでした。他のアプリが使用中かもしれません。</string>
+    <string name="song_recognition_silent_system">他のアプリの音が聞こえませんでした。録音が許可されていない可能性があります。マイクをお試しください。</string>
+    <string name="song_recognition_busy">短時間に試しすぎました。1 分ほど待ってからもう一度お試しください。</string>
+    <string name="song_recognition_unavailable">認識サービスから応答がありません。ネットワークを確認してもう一度お試しください。</string>
+    <string name="song_recognition_capture_failed">録音が中断されました。もう一度お試しください。</string>
+    <string name="song_recognition_file_unreadable">このファイルから音を読み取れませんでした。</string>
+    <string name="song_recognition_permission">曲を調べるにはマイクの権限が必要です。システム設定で許可できます。</string>
+    <string name="song_recognition_unplayable">「%1$s」ですが、NetEase と Bilibili に再生できるものがありません。</string>
+    <string name="song_recognition_notification_listening">他のアプリの音を聴き取っています</string>
+    <string name="song_recognition_again">もう 1 曲調べる</string>
+    <string name="song_recognition_play">「%1$s」を再生</string>
+</resources>

@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.insight.ChorusSpan
 import moe.ouom.neriplayer.data.model.insight.InsightParts
+import moe.ouom.neriplayer.data.model.insight.InsightRevision
 import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.MoodShare
 import moe.ouom.neriplayer.data.model.insight.MusicMood
@@ -140,7 +141,7 @@ class TrackInsightOwnerTest {
         repeat(2) { owner.ensure(song, onlyMood) }
         val latest = port.saved.getValue(key)
         assertEquals(1, port.decodeCalls)
-        assertEquals(6, latest.revision)
+        assertEquals(InsightRevision.LOCAL, latest.revision)
         assertEquals(previous.chorus, latest.chorus)
         assertNull(requireNotNull(latest.mood).value)
     }
@@ -159,7 +160,7 @@ class TrackInsightOwnerTest {
         val refreshed = port.saved.getValue(key)
         assertEquals(1, port.decodeCalls)
         assertEquals(listOf(false), port.lyricRequests)
-        assertEquals(6, refreshed.revision)
+        assertEquals(InsightRevision.LOCAL, refreshed.revision)
         assertEquals(InsightAnswer<TrackChorus>(null), refreshed.chorus)
         assertNotNull(refreshed.mood?.value)
     }

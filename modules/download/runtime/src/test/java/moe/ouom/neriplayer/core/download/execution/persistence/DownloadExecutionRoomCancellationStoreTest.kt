@@ -19,7 +19,8 @@ import org.junit.runner.RunWith
 @RunWith(AndroidJUnit4::class)
 class DownloadExecutionRoomCancellationStoreTest {
     private val payloadReads = AtomicInteger()
-    private val fixture = DownloadExecutionRoomFixture(payloadReads)
+    private val mostSqlArguments = AtomicInteger()
+    private val fixture = DownloadExecutionRoomFixture(payloadReads, mostSqlArguments)
     private val context get() = fixture.context
     private val database get() = fixture.database
     private val store = DownloadExecutionRoomStore
@@ -163,6 +164,29 @@ class DownloadExecutionRoomCancellationStoreTest {
         assertNull(fixture.state("op-2"))
         assertNull(fixture.state("op-3"))
         assertEquals("QUEUED", fixture.state("op-4"))
+    }
+
+    @Test
+    fun `cancelled songs queued in two download folders are cleared on Android 9 to 11`() = runTest {
+        val songs = (1L..600L).map(::testSong)
+        fixture.upsert(request(songs.first()), "CANCELLED")
+        val row = fixture.row("op-1")
+        for (folder in listOf("first", "second")) for (song in songs) {
+            fixture.operationDao.upsert(
+                row.copy(operationId = "$folder-${song.id}", stableKey = song.stableKey(), libraryId = folder)
+            )
+        }
+        fixture.operationDao.upsert(row.copy(operationId = "waiting", state = "QUEUED"))
+        mostSqlArguments.set(0)
+
+        DownloadExecutionRoomStore.purgeCancelled(context, songs.map { it.stableKey() }, database)
+
+        assertEquals(emptyList<String>(), fixture.operationDao.findOperationIdsByState("CANCELLED"))
+        assertEquals("QUEUED", fixture.state("waiting"))
+        assertTrue(
+            "SQLite on Android 9 to 11 takes at most 999 arguments: ${mostSqlArguments.get()}",
+            mostSqlArguments.get() in 600..999
+        )
     }
 
     @Test

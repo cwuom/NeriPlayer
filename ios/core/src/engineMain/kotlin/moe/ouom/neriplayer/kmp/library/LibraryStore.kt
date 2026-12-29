@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.kmp.library
 
 import androidx.sqlite.SQLiteStatement
+import kotlin.math.abs
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
@@ -446,8 +447,11 @@ internal class LibraryStore(private val context: LibraryContext) {
             .mapNotNull { song -> files[song.relativePath]?.let { LocalRow(song.key, song.relativePath.orEmpty(), it.substringBefore(':').toLongOrNull() ?: 0, now()) } }
     }
 
-    /** [existingPaths] 之外的记录说明文件已经被删掉，挪了位置或者改了名的除外。从列表里移走的歌也一样，它们可能还在歌单里 */
-    suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) {
+    /**
+     * [existingPaths] 之外的记录说明文件已经被删掉，挪了位置或者改了名的除外。从列表里移走的歌也一样，它们可能还在歌单里。
+     * 返回有没有把改过的歌名、歌词转到另一首歌上
+     */
+    suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>): Boolean =
         context.change {
             val arrived = withoutHidden(changed)
             val hidden = hiddenFiles()
@@ -460,19 +464,20 @@ internal class LibraryStore(private val context: LibraryContext) {
             val stillHidden = hidden.filterKeys { it in existingPaths && it !in arrivedAt }
             if (stillHidden.size < hidden.size) setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, stillHidden))
             // 一首歌挪到了另一首的位置上，原来在那里的那首已经没有了
-            val stale = rows.filter { it.key !in kept && (it.path !in existingPaths || it.path in arrivedAt) }.map { it.key }
+            val stale = rows.filter { it.key !in kept && (it.path !in existingPaths || it.path in arrivedAt) }
             // 路径不能重复，两个文件对调名字时要先把旧的都拿掉
-            executeEach("DELETE FROM local_songs WHERE song_key = ?", stale + kept) { arrayOf(it) }
-            executeEach("DELETE FROM playlist_items WHERE song_key = ?", stale) { arrayOf(it) }
-            executeEach("DELETE FROM history WHERE song_key = ?", stale) { arrayOf(it) }
+            executeEach("DELETE FROM local_songs WHERE song_key = ?", stale.map { it.key } + kept) { arrayOf(it) }
             saveSongs(files.map { it.song })
             val addedAt = rows.associate { it.key to it.addedAt }
             val time = now()
             executeEach("INSERT INTO local_songs(song_key, relative_path, size_bytes, modified_at, added_at, album_artist, year) VALUES (?, ?, ?, ?, ?, ?, ?)", files) {
                 arrayOf(it.song.key, it.relativePath, it.sizeBytes, it.modifiedAt, addedAt[it.song.key] ?: time, it.albumArtist, it.year)
             }
+            val movesEdits = handOver(stale)
+            executeEach("DELETE FROM playlist_items WHERE song_key = ?", stale) { arrayOf(it.key) }
+            executeEach("DELETE FROM history WHERE song_key = ?", stale) { arrayOf(it.key) }
+            movesEdits
         }
-    }
 
     /** 扫描途中被移走的，扫完不能又放回来。大小没变就还是那个文件，顺便记下新的修改时间，下次不用再读 */
     private fun Database.Session.withoutHidden(changed: List<LocalFile>): List<LocalFile> {
@@ -494,11 +499,13 @@ internal class LibraryStore(private val context: LibraryContext) {
     private fun Database.Session.keepIdentity(rows: List<LocalRow>, changed: List<LocalFile>, existingPaths: Set<String>): List<LocalFile> {
         val arrived = changed.associateBy { it.relativePath }
         val displaced = rows.filter { row -> row.path !in existingPaths || arrived[row.path]?.let { it.sizeBytes != row.size } == true }
-            .groupBy { row -> row.size to queryOne("SELECT payload FROM songs WHERE song_key = ?", row.key) { it.getText(0) }?.let(::decodeSong)?.durationMs }
+            .groupBy { it.size to storedDuration(it.key) }
             .mapValues { ArrayDeque(it.value) }
         val byPath = rows.associateBy { it.path }
         val matched = changed.associateWith { file ->
-            displaced[file.sizeBytes to file.song.durationMs]?.removeFirstOrNull()?.key
+            val same = displaced[file.sizeBytes to file.song.durationMs] ?: return@associateWith null
+            // 本来就在这里、大小和时长也没变的还是它自己。换成另一份的标识，它自己的收藏和历史就没了
+            byPath[file.relativePath]?.takeIf { it.size == file.sizeBytes && storedDuration(it.key) == file.song.durationMs }?.key ?: same.removeFirstOrNull()?.key
         }
         val used = matched.values.filterNotNullTo(HashSet())
         // 内容换了但位置没变，多半是改过标签
@@ -518,6 +525,40 @@ internal class LibraryStore(private val context: LibraryContext) {
         }
     }
 
+    private fun Database.Session.storedDuration(key: String): Long? =
+        queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong)?.durationMs
+
+    /**
+     * 文件没了，曲库里还有一模一样的另一份时，用户存在它上面的都转给那一份。多半是删掉了多余的，
+     * 也可能是挪过来盖住了另一份，都还是同一首歌。返回有没有转过改动
+     */
+    private fun Database.Session.handOver(gone: List<LocalRow>): Boolean {
+        if (gone.isEmpty()) return false
+        val sizes = gone.mapTo(HashSet()) { it.size }
+        val left = query("SELECT song_key, size_bytes FROM local_songs ORDER BY added_at DESC") { it.getText(0) to it.getLong(1) }
+            .filter { (_, size) -> size in sizes }.associateBy({ (key, size) -> content(key, size) }, { it.first })
+        return gone.count { row -> left[content(row.key, row.size)]?.let { passOn(row.key, heir = it) } == true } > 0
+    }
+
+    /** 看着是不是同一个文件。歌曲和它的伴奏大小、时长可能一样，还要歌名也对得上 */
+    private fun Database.Session.content(key: String, size: Long): List<Any?> {
+        val song = queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong) ?: return listOf(key)
+        val edited = storedEdit(key)
+        // 没有标签的用文件名当歌名，复制出来的后面会多个序号
+        return listOf(size, song.durationMs, (edited?.title ?: song.title).replace(COPY_NUMBER, ""), edited?.artist ?: song.artist)
+    }
+
+    private fun Database.Session.passOn(gone: String, heir: String): Boolean {
+        for (table in listOf("playlist_items", "track_stats", "day_stats")) execute("UPDATE OR IGNORE $table SET song_key = ? WHERE song_key = ?", heir, gone)
+        // 两份都放过时，留最近一次放的和它的进度
+        execute(
+            "INSERT INTO history(song_key, last_played_at, resume_ms, sync) SELECT ?, last_played_at, resume_ms, sync FROM history WHERE song_key = ? " +
+                "ON CONFLICT(song_key) DO UPDATE SET last_played_at = excluded.last_played_at, resume_ms = excluded.resume_ms, sync = excluded.sync " +
+                "WHERE excluded.last_played_at > history.last_played_at", heir, gone
+        )
+        return passEdit(gone, heir)
+    }
+
     // endregion
 
     // region 下载
@@ -532,13 +573,29 @@ internal class LibraryStore(private val context: LibraryContext) {
         ) { row -> readDownload(row)?.let { FinishedDownload(it, row.getLong(5)) } }.filterNotNull()
     }
 
-    suspend fun download(key: String): DownloadRecord? = database.use {
-        query(
-            "SELECT s.payload, d.file_name, d.size_bytes, d.mime_type, d.quality FROM downloads d " +
-                "JOIN songs s ON s.song_key = d.song_key WHERE d.song_key = ?",
-            key, map = ::readDownload
-        ).firstOrNull()
+    suspend fun download(key: String): DownloadRecord? = database.use { downloadsWhere("d.song_key = ?", key) }.firstOrNull()
+
+    /** 这首歌下载好的那份。单 P 视频有新旧两种编号，存的是一种、放的是另一种也要找得到 */
+    suspend fun download(song: Song): DownloadRecord? = download(song.key) ?: if (song.platform != Platform.BILIBILI) null else
+        database.use { downloadsWhere("d.song_key LIKE ?", "bili:${song.id}%") }.singleOrNull { it.song.isSameVideo(song) }
+
+    suspend fun downloadsOf(songs: List<Song>): Map<String, DownloadRecord> {
+        val records = downloads()
+        val byKey = records.associateBy { it.song.key }
+        val videos = records.filter { it.song.platform == Platform.BILIBILI }.groupBy { it.song.id }
+        return songs.mapNotNull { song ->
+            (byKey[song.key] ?: videos[song.id]?.singleOrNull { it.song.isSameVideo(song) })?.let { song.key to it }
+        }.toMap()
     }
+
+    /** 一个写着是哪一 P、一个没写。断网时问不了有几 P，看长度：和整个视频一样长，就是只有这一 P */
+    private fun Song.isSameVideo(other: Song): Boolean = platform == other.platform && id == other.id && (partId == 0L) != (other.partId == 0L) &&
+        durationMs > 0 && other.durationMs > 0 && abs(durationMs - other.durationMs) <= SAME_LENGTH_MS
+
+    private fun Database.Session.downloadsWhere(condition: String, value: String): List<DownloadRecord> = query(
+        "SELECT s.payload, d.file_name, d.size_bytes, d.mime_type, d.quality FROM downloads d JOIN songs s ON s.song_key = d.song_key WHERE $condition",
+        value, map = ::readDownload
+    ).filterNotNull()
 
     suspend fun saveDownload(record: DownloadRecord) {
         context.change {
@@ -618,8 +675,10 @@ internal class LibraryStore(private val context: LibraryContext) {
         const val COVER_CANDIDATES = 12
         const val MAX_SEARCHES = 20
         const val MAX_ARGUMENTS = 500
+        const val SAME_LENGTH_MS = 2_000L
         const val KEY_HIDDEN = "hidden_files"
         const val LOCAL_PREFIX = "local:"
+        val COPY_NUMBER = Regex("""([\s_-]+[(（]?|[(（])(\d{1,2}|副本|copy)[)）]?$""", RegexOption.IGNORE_CASE)
         val HIDDEN_FILES = MapSerializer(String.serializer(), String.serializer())
         const val LOCAL_SONGS =
             "SELECT s.payload FROM local_songs l JOIN songs s ON s.song_key = l.song_key ORDER BY l.added_at DESC, s.title"

@@ -416,6 +416,9 @@ class CloudSync internal constructor(
     private fun isStored(target: SyncTarget): Boolean =
         !(if (target == SyncTarget.WEBDAV) engine.webDav.getServerUrl() else engine.github.getRepoName()).isNullOrBlank()
 
+    /** 这台设备和现在连着的哪个云端对过一次了 */
+    internal val hasSynced: Boolean get() = SyncTarget.entries.any { isStored(it) && store(it).getLastSyncTime() > 0L }
+
     private fun store(target: SyncTarget): SyncTargetStore = if (target == SyncTarget.WEBDAV) engine.webDav else engine.github
 
     private fun Throwable.trouble(): SyncTrouble = when ((this as? SyncFailure)?.problem) {

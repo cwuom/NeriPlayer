@@ -63,24 +63,25 @@ object NeteaseCrypto {
 
     private fun reverseString(input: String) = input.reversed()
 
+    /** 有几个接口只认没有初始向量的格式；这里图的是格式一致，不靠它保密 */
     @SuppressLint("GetInstance")
+    internal fun encryptEcb(plain: ByteArray, key: String): ByteArray =
+        Cipher.getInstance("AES/ECB/PKCS5Padding").run {
+            init(Cipher.ENCRYPT_MODE, SecretKeySpec(key.toByteArray(StandardCharsets.UTF_8), "AES"))
+            doFinal(plain)
+        }
+
     private fun aesEncrypt(text: String, key: String, ivStr: String, mode: String, format: String): String {
-        val secretKey = SecretKeySpec(key.toByteArray(StandardCharsets.UTF_8), "AES")
-        val cipher: Cipher = when (mode.lowercase(Locale.ROOT)) {
-            "cbc" -> {
-                val ci = Cipher.getInstance("AES/CBC/PKCS5Padding")
-                val ivSpec = IvParameterSpec(ivStr.toByteArray(StandardCharsets.UTF_8))
-                ci.init(Cipher.ENCRYPT_MODE, secretKey, ivSpec)
-                ci
+        val plain = text.toByteArray(StandardCharsets.UTF_8)
+        val encrypted = when (mode.lowercase(Locale.ROOT)) {
+            "cbc" -> Cipher.getInstance("AES/CBC/PKCS5Padding").run {
+                val secretKey = SecretKeySpec(key.toByteArray(StandardCharsets.UTF_8), "AES")
+                init(Cipher.ENCRYPT_MODE, secretKey, IvParameterSpec(ivStr.toByteArray(StandardCharsets.UTF_8)))
+                doFinal(plain)
             }
-            "ecb" -> {
-                val ci = Cipher.getInstance("AES/ECB/PKCS5Padding")
-                ci.init(Cipher.ENCRYPT_MODE, secretKey)
-                ci
-            }
+            "ecb" -> encryptEcb(plain, key)
             else -> throw IllegalArgumentException("未知 AES 模式: $mode")
         }
-        val encrypted = cipher.doFinal(text.toByteArray(StandardCharsets.UTF_8))
         return when (format.lowercase(Locale.ROOT)) {
             "base64" -> Base64.getEncoder().encodeToString(encrypted)
             "hex" -> encrypted.joinToString("") { "%02x".format(it) }

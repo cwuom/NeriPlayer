@@ -197,6 +197,9 @@ internal interface LocalPlaylistSyncMutationStore {
 
     fun deletedPlaylistTimestamps(): Map<Long, Long> = emptyMap()
 
+    /** 从这个歌单移除过的歌当时用的成员标识 */
+    fun removedMembershipTokens(playlistId: Long): Set<SyncCausalToken> = emptySet()
+
     fun apply(mutation: LocalPlaylistSyncMutation)
 
     /** 将墓碑落盘和本地版本推进绑定到同一次存储提交 */
@@ -220,6 +223,11 @@ internal class SecureLocalPlaylistSyncMutationStore(
     override fun markSyncMutation(): Long = storage.markSyncMutation()
 
     override fun deletedPlaylistTimestamps(): Map<Long, Long> = storage.getDeletedPlaylistTimestamps()
+
+    override fun removedMembershipTokens(playlistId: Long): Set<SyncCausalToken> =
+        storage.getPlaylistSongDeletions()
+            .filter { it.playlistId == playlistId }
+            .flatMapTo(HashSet()) { it.removedMembershipTokens.orEmpty() }
 
     override fun apply(mutation: LocalPlaylistSyncMutation) {
         if (mutation.deletedPlaylistTimestamps.isNotEmpty()) {

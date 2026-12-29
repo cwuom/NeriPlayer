@@ -51,6 +51,9 @@ NeriPlayer 按根目录的 [GPL-3.0 许可证](LICENSE) 发布。
 - [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 与 [SoLoader nativeloader](https://github.com/facebook/soloader) 0.13.0
   - 引用：ExecuTorch Android 接口的依赖，fbjni 的原生库随上述运行库一起下载
   - 许可：Apache-2.0
+- [NeteaseCloudMusic-Audio-Recognize-Reverse](https://github.com/XiaoMengXinX/NeteaseCloudMusic-Audio-Recognize-Reverse)
+  - 引用：听歌识曲的声音指纹算法。[`recognition/fingerprint/`](modules/platform/src/main/java/moe/ouom/neriplayer/platform/recognition/fingerprint/) 参照它用 Kotlin 重新实现，不含网易云音乐的二进制文件
+  - 许可：GPL-3.0
 - libc++
   - 引用：随上述运行库一起下载的 `libc++_shared.so`
   - 许可：Apache-2.0 WITH LLVM-exception
@@ -111,6 +114,9 @@ This document covers selected source code and models. Dependencies, submodules, 
 - [fbjni](https://github.com/facebookincubator/fbjni) 0.7.0 and [SoLoader nativeloader](https://github.com/facebook/soloader) 0.13.0
   - Contribution: dependencies of the ExecuTorch Android interface. The native fbjni library is downloaded with the runtime above
   - License: Apache-2.0
+- [NeteaseCloudMusic-Audio-Recognize-Reverse](https://github.com/XiaoMengXinX/NeteaseCloudMusic-Audio-Recognize-Reverse)
+  - Contribution: the audio fingerprint algorithm for song recognition. [`recognition/fingerprint/`](modules/platform/src/main/java/moe/ouom/neriplayer/platform/recognition/fingerprint/) reimplements it in Kotlin and contains no NetEase binaries
+  - License: GPL-3.0
 - libc++
   - Contribution: `libc++_shared.so`, downloaded with the runtime above
   - License: Apache-2.0 WITH LLVM-exception

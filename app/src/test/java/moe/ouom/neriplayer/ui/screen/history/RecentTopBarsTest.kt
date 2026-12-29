@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -62,9 +63,8 @@ class RecentTopBarsTest {
     fun `a pending deletion drops removed history rows even if the same video is replayed`() {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val processName = application.applicationInfo.processName
-        application.applicationInfo.processName = Application.getProcessName()
         try {
-            if (!AppContainer.isInitialized()) AppContainer.initialize(application)
+            startTestContainer(application)
             val search = PlayedEntry(
                 id = 7, name = "Search play", artist = "Artist", album = "Search", durationMs = 60_000,
                 coverUrl = null, mediaUri = buildYouTubeMusicMediaUri("video7"), playedAt = 2

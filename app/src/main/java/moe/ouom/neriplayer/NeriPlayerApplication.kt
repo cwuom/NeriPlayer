@@ -66,6 +66,7 @@ import moe.ouom.neriplayer.core.player.service.lyrics.XiaomiPushRecovery
 import moe.ouom.neriplayer.core.startup.logging.DiagnosticLogCoordinator
 import moe.ouom.neriplayer.util.crash.NativeCrashHandler
 import moe.ouom.neriplayer.core.startup.safemode.SafeModeManager
+import moe.ouom.neriplayer.ui.effect.glass.adaptive.AdaptiveBlurQuality
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.widget.PlaybackWidgetUpdater
 
@@ -175,6 +176,7 @@ class NeriPlayerApplication : Application(), WorkConfiguration.Provider {
             }
 
             NativeCrashHandler.init(this)
+            AdaptiveBlurQuality.preload(this)
             AppContainer.initialize(this)
             AppContainer.startYouTubeRotationScheduling()
             AppContainer.launchBackgroundIo {

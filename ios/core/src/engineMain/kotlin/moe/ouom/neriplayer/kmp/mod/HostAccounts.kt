@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.kmp.mod
 import java.io.IOException
 import kotlinx.serialization.json.JsonObject
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
 import moe.ouom.neriplayer.engine.account.AccountShelf
 import moe.ouom.neriplayer.engine.account.AccountVideo
@@ -162,7 +163,9 @@ internal class BiliRequests(private val bili: BiliApi, private val user: () -> L
         bili.favoriteFolder(ref, isWhole = true).songs.mapNotNull { it.toVideo(null) }
     }
 
-    override suspend fun videoIds(folder: Long): List<Long> = forMods { bili.favoriteIds(folder) }
+    override suspend fun resourceIds(folder: Long): List<FavResourceId> = forMods { bili.favoriteIds(folder).map { (type, id) -> FavResourceId(type, id) } }
+
+    override suspend fun videoIds(folder: Long): List<Long> = forMods { bili.favoriteVideoIds(folder) }
 
     override suspend fun search(query: String, songsOnly: Boolean): List<AccountVideo> = forMods {
         val short = if (songsOnly) find(query, SHORT_VIDEOS) else emptyList()
@@ -176,7 +179,7 @@ internal class BiliRequests(private val bili: BiliApi, private val user: () -> L
 
     override suspend fun create(title: String): Long = forMods { bili.createFavorites(title) }
 
-    override suspend fun add(folder: Long, aid: Long) = forMods { bili.addFavorite(folder, aid) }
+    override suspend fun add(folder: Long, aid: Long): Boolean = forMods { bili.addFavorite(folder, aid) }
 
     override suspend fun remove(folder: Long, aids: List<Long>) = forMods { bili.removeFavorites(folder, aids) }
 

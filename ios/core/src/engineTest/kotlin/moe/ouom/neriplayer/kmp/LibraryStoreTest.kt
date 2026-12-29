@@ -255,11 +255,82 @@ class LibraryStoreTest {
             val list = store.createPlaylist("队列$size")
             store.addToPlaylist(list, listOf(a, b))
             store.syncLocalFiles(listOf(file("b.mp3", 10, 2)), setOf("b.mp3"))
-            assertEquals(listOf(a.key), store.localSongs().map { it.key })
-            assertEquals("b.mp3", store.localPath(a.key))
-            assertEquals(listOf(a.key), store.playlistSongs(list).map { it.key })
+            // 两份一样时看不出是不是真的盖过，位置没变的那首就还是它自己
+            val left = if (size == 10L) b else a
+            assertEquals(listOf(left.key), store.localSongs().map { it.key })
+            assertEquals("b.mp3", store.localPath(left.key))
+            assertEquals(listOf(left.key), store.playlistSongs(list).map { it.key })
             store.syncLocalFiles(emptyList(), emptySet())
         }
+    }
+
+    private fun copyOf(path: String, modified: Long = 1, title: String = path.substringBefore('.')) = LocalFile(
+        song("hash-$path", platform = Platform.LOCAL).copy(title = title, relativePath = path, durationMs = 200_000), path, 10, modified
+    )
+
+    /** 同一首歌存了两份，删掉一份。不管用的是哪一份、另一份又有没有被碰过，留下的那份都接得上 */
+    @Test
+    fun deletingOneOfTwoCopiesKeepsWhatWasSaved() = runTest {
+        val (first, second) = listOf("晴天.mp3", "晴天 2.mp3")
+        val unrelated = copyOf("别的.mp3").copy(sizeBytes = 30)
+        for (saved in listOf(first, second)) for (changed in listOf(emptyList(), listOf(unrelated), listOf(copyOf(second, modified = 2)))) {
+            val case = "用的是 $saved，扫描到 ${changed.map { it.relativePath }}"
+            val context = LibraryContext(open()) { clock++ }
+            val store = LibraryStore(context)
+            store.ensureFavorites()
+            store.syncLocalFiles(listOf(copyOf(first), copyOf(second)), setOf(first, second))
+            val copy = store.localSongs().single { it.relativePath == saved }
+            val list = store.createPlaylist("跑步")
+            store.setFavorite(copy, true)
+            store.addToPlaylist(list, listOf(song("1"), copy))
+            store.recordPlay(copy)
+            ListeningStore(context).record(copy, 60_000, ListeningSession())
+            SongEditStore(context).save(copy, SongEdit(artist = "周杰伦", lyricOffsetMs = 300))
+            val movesEdit = store.syncLocalFiles(changed, setOf(second) + changed.map { it.relativePath })
+            assertEquals(saved == first, movesEdit, case)
+            val left = store.localSongs().single { it.relativePath == second }
+            assertEquals(setOf(left.key), store.favoriteKeys(), case)
+            assertEquals(listOf(song("1").key, left.key), store.playlistSongs(list).map { it.key }, case)
+            assertEquals(listOf(left.key), store.recentlyPlayed(5).map { it.song.key }, case)
+            assertEquals(60_000L to 1, ListeningStore(context).record(left)?.let { it.heardMs to it.playCount }, case)
+            assertEquals(listOf(left.key to 60_000L), ListeningStore(context).report(null, 5).songs.map { it.song.key to it.heardMs }, case)
+            assertEquals("周杰伦" to 300L, SongEditStore(context).edit(left.key)?.let { it.artist to it.lyricOffsetMs }, case)
+            assertEquals("晴天 2" to "周杰伦", left.title to left.artist, case)
+        }
+    }
+
+    /** 两份都放过、都改过：历史留最近一次的进度，时长加在一起，留下的那份自己改过的不动 */
+    @Test
+    fun whatTheRemainingCopyAlreadyHasIsKept() = runTest {
+        val context = LibraryContext(open()) { clock++ }
+        val store = LibraryStore(context)
+        val listening = ListeningStore(context)
+        store.syncLocalFiles(listOf(copyOf("晴天.mp3"), copyOf("晴天 2.mp3")), setOf("晴天.mp3", "晴天 2.mp3"))
+        val (gone, left) = listOf("晴天.mp3", "晴天 2.mp3").map { path -> store.localSongs().single { it.relativePath == path } }
+        for ((song, position) in listOf(left to 90_000L, gone to 30_000L)) {
+            store.recordPlay(song)
+            store.rememberPosition(song, position)
+            listening.record(song, 60_000, ListeningSession())
+            SongEditStore(context).save(song, SongEdit(title = "改过的 ${song.id}"))
+        }
+        val playedAt = store.recentlyPlayed(1).single().lastPlayedAt
+        assertFalse(store.syncLocalFiles(emptyList(), setOf("晴天 2.mp3")))
+        assertEquals(listOf(left.key to playedAt), store.recentlyPlayed(5).map { it.song.key to it.lastPlayedAt })
+        assertEquals(30_000L, store.rememberedPosition(left))
+        assertEquals(120_000L to 2, listening.record(left)?.let { it.heardMs to it.playCount })
+        assertEquals("改过的 ${left.id}", store.localSongs().single().title)
+    }
+
+    /** 歌曲和它的伴奏大小、时长可能一样，删掉一首不能算到另一首头上 */
+    @Test
+    fun anotherSongOfTheSameSizeInheritsNothing() = runTest {
+        val store = store()
+        store.ensureFavorites()
+        store.syncLocalFiles(listOf(copyOf("晴天.mp3"), copyOf("晴天 (伴奏).mp3")), setOf("晴天.mp3", "晴天 (伴奏).mp3"))
+        store.setFavorite(store.localSongs().single { it.title == "晴天 (伴奏)" }, true)
+        store.syncLocalFiles(emptyList(), setOf("晴天.mp3"))
+        assertEquals(listOf("晴天"), store.localSongs().map { it.title })
+        assertTrue(store.favoriteKeys().isEmpty())
     }
 
     @Test
@@ -275,6 +346,27 @@ class LibraryStoreTest {
         assertNull(again.download("netease:8"))
         again.removeDownload("netease:7")
         assertTrue(again.downloads().isEmpty())
+    }
+
+    /** 单 P 视频的编号里有时带着那一 P。歌单里是一种、下载时是另一种，刚启动又没有网也要找得到。别的 P 是另一首，不能拿来放 */
+    @Test
+    fun aVideoDownloadedUnderItsOtherNumberIsStillFound() = runTest {
+        val video = song("BV1GJ411x7h7", platform = Platform.BILIBILI).copy(durationMs = 213_000)
+        val part = video.copy(partId = 11, durationMs = 212_000)
+        val longVideo = video.copy(durationMs = 900_000)
+        val another = video.copy(id = "BV1GJ411x7h")
+        for ((downloaded, played, strangers) in listOf(
+            Triple(part, video, listOf(part.copy(partId = 12), longVideo, another)),
+            Triple(video, part, listOf(another)),
+            Triple(longVideo, longVideo, listOf(part, another))
+        )) {
+            val store = store()
+            store.saveDownload(DownloadRecord(downloaded, "video.m4a", 99, "audio/mp4", null))
+            assertEquals("video.m4a", store.download(played)?.fileName)
+            for (stranger in strangers) assertNull(store.download(stranger), stranger.key)
+            assertEquals(mapOf(played.key to "video.m4a"), store.downloadsOf(listOf(played)).mapValues { it.value.fileName })
+            assertTrue(store.downloadsOf(strangers).isEmpty())
+        }
     }
 
     @Test
