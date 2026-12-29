@@ -29,9 +29,9 @@ class VinylPlayModeButtonTest {
         override fun setHeartbeatEnabled(enabled: Boolean) { calls += "heartbeat $enabled" }
     }
 
-    private fun press(roomActive: Boolean): List<String> {
-        val shuffled = NowPlayingModes(Player.REPEAT_MODE_ALL, shuffleEnabled = true, heartbeatEnabled = false, heartbeatAvailable = true)
-        rule.setContent { MaterialTheme { VinylPlayModeButton(source, shuffled, 48.dp, 24.dp, roomActive) } }
+    private fun press(roomActive: Boolean, shuffled: Boolean = true): List<String> {
+        val modes = NowPlayingModes(Player.REPEAT_MODE_ALL, shuffleEnabled = shuffled, heartbeatEnabled = false, heartbeatAvailable = true)
+        rule.setContent { MaterialTheme { VinylPlayModeButton(source, modes, 48.dp, 24.dp, roomActive) } }
         rule.onNodeWithTag("nowPlayingPlayModeButton").performClick()
         rule.waitForIdle()
         return calls
@@ -43,4 +43,7 @@ class VinylPlayModeButtonTest {
     /** 房间会拒绝心动模式，停在那里就再也按不到顺序播放 */
     @Test
     fun aRoomGoesStraightToPlayingInOrder() = assertEquals(listOf("shuffle false, repeat 0"), press(roomActive = true))
+
+    @Test
+    fun aRoomHearsAboutBothHalvesOfTheMode() = assertEquals(listOf("shuffle false, repeat 1"), press(roomActive = true, shuffled = false))
 }

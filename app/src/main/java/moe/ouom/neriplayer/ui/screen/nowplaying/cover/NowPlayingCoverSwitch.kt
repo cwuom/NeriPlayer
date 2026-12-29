@@ -19,7 +19,7 @@ internal class CoverSongSwitch(
     private val pickInRoom: (SongItem, Int) -> Boolean = PlayerScriptPort::pickInRoom
 ) {
     /** [shown] 是画面上正在放的那一首 */
-    fun steps(shown: () -> SongItem?) = CoverSteps(source::hasSongTowards) { forward, distance ->
+    fun steps(shown: () -> SongItem?) = CoverSteps({ distance -> shown()?.let { source.hasSongBeside(it, distance) } == true }) { forward, distance ->
         val picked = shown()?.let { pickInRoom(it, distance) } == true
         if (!picked) if (forward) source.next() else source.previous()
     }

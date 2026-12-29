@@ -105,6 +105,7 @@ class BaselineProfileGenerator {
         rule.collect(packageName = targetPackage) {
             killProcess()
             setOnboardingCompleted(true)
+            useMainlandContent()
             killProcess()
             pressHome()
             startActivityAndWait()

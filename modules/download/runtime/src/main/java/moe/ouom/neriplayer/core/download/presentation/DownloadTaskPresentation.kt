@@ -636,15 +636,6 @@ private fun currentTaskProgress(
     }
 }
 
-internal fun activeDownloadTaskWithProgress(tasks: List<DownloadTask>): DownloadTask? {
-    return tasks.firstOrNull { task ->
-        task.status == DownloadStatus.DOWNLOADING &&
-            task.progress?.let { progress ->
-                progress.attemptId == null || progress.attemptId == task.attemptId
-            } == true
-    }
-}
-
 fun shouldHideRemoteDownloadAction(
     hasLocalDownload: Boolean,
     task: DownloadTask?

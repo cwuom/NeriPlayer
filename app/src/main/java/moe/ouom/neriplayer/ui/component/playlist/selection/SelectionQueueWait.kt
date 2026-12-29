@@ -37,8 +37,13 @@ internal class SelectionQueueWait(
 
     /** [request] 说的是放哪些歌、放到哪里，连着点同一个按钮只放一遍。没放成时只有最后点的那一下调用 [onFailed] */
     fun start(context: Context, request: Any, onFailed: () -> Unit, add: () -> Unit) {
-        if (taps.lastOrNull()?.request == request) return
-        taps += Tap(request, onFailed, add)
+        val tap = Tap(request, onFailed, add)
+        // 等的时候可能退出多选又选了同一批，放好以后要退出的是后来这一次多选
+        if (taps.lastOrNull()?.request == request) {
+            taps[taps.lastIndex] = tap
+            return
+        }
+        taps += tap
         if (taps.size > 1) return
         launch {
             try {
