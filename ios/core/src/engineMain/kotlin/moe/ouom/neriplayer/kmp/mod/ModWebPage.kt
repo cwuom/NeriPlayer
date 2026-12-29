@@ -49,6 +49,9 @@ class ModWebPage internal constructor(
 
     fun isDone(cookies: Map<String, String>): Boolean = done.isNotEmpty() && done.all { !cookies[it].isNullOrEmpty() }
 
+    /** 等的那几个 Cookie。别的常常自己在变，看不出有没有重新登录 */
+    fun proof(cookies: Map<String, String>): Map<String, String> = cookies.filterKeys { it in done }
+
     private fun addresses(visited: List<String>): List<HttpUrl> {
         val declared = hosts.filter { it != NetworkRule.ANY }.map { "https://${it.replaceFirst("*.", "www.")}/" }
         val pages = (listOf(url) + visited).mapNotNull { it.toHttpUrlOrNull() }.filter(::belongs)
