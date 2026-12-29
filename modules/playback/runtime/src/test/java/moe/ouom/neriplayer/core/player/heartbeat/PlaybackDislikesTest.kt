@@ -3,6 +3,8 @@ package moe.ouom.neriplayer.core.player.heartbeat
 import java.io.IOException
 import kotlin.random.Random
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import org.junit.Assert.assertEquals
@@ -166,6 +168,24 @@ class PlaybackDislikesTest {
         fixture.dislikes.onFinished(songs at 3)
         fixture.settle()
         assertEquals("nothing is skipped in a queue of disliked songs or in a room", 1, fixture.rejected.size)
+    }
+
+    @Test
+    fun `only the songs right behind the last one are due when playback stops`() {
+        val behind = dislikedSong(songs[1], count = 5)
+        val later = dislikedSong(songs[3], count = 5)
+        val fixture = DislikesFixture(behind, later)
+        fixture.dislikes.onFinished(songs at 0)
+        fixture.dislikes.onFinished(songs at 1)
+        fixture.settle()
+        assertEquals("a mod may refuse the others, and those had their turn", listOf(setOf(behind.revision)), fixture.rejected)
+    }
+
+    @Test
+    fun `an artist picked from a full song is skipped in a restored queue`() {
+        val fixture = DislikesFixture(DislikeEntry("netease-artist:7", DislikeKind.ARTIST, permanent = true, title = "Other"))
+        val restored = listOf(songs[0], queuedSong(9L, artist = "Someone / Other"), songs[2])
+        assertEquals(listOf(1), fixture.skipped(restored))
     }
 
     @Test

@@ -182,6 +182,20 @@ class DislikeMatchPolicyTest {
         assertEquals(Long.MAX_VALUE, DislikeRuleIndex(emptyList<TestRule>()).nextDeadline(0L))
     }
 
+    @Test
+    fun `an artist marked by number is found by name in songs that lost the number`() {
+        val entry = rule("netease-artist:11", DislikeTarget.ARTIST, permanent = true).copy(artistName = "First")
+        val nameless = rule("netease-artist:12", DislikeTarget.ARTIST, permanent = true)
+        val rules = listOf(nameless, entry)
+        val restored = song(1L, "Song", "Second / first").copy(channelId = "netease")
+
+        assertSame(entry, matchBlockingEntry(rules, restored, 0L))
+        assertNull(matchBlockingEntry(rules, restored.copy(artist = "Second"), 0L))
+        val namesake = restored.copy(neteaseArtists = listOf(NeteaseArtistSummary(id = 99L, name = "First")))
+        assertNull("another artist with the same name", matchBlockingEntry(rules, namesake, 0L))
+        assertNull("the number says nothing about other sources", matchBlockingEntry(rules, restored.copy(channelId = "local"), 0L))
+    }
+
     /** 测试替身：只承载判定需要的字段，与运行时的映射结构等价。 */
     private data class TestRule(
         override val key: String,
@@ -190,6 +204,7 @@ class DislikeMatchPolicyTest {
         override val suppressUsed: Int = 0,
         override val blockUntilMs: Long? = null,
         override val permanent: Boolean = false,
+        override val artistName: String? = null,
     ) : DislikeBlockingRule
 
     private fun rule(

@@ -144,10 +144,14 @@ class PlaybackDislikes(
         onPassed(passed, after.playlist.getOrNull(to))
     }
 
-    /** 后面没有要放的歌，[queue] 放到这里停下了。剩下的歌也轮到过，不算的话排在最后的歌次数永远用不完 */
+    /**
+     * 后面没有要放的歌，[queue] 放到这里停下了。紧跟着的那几首也轮到过，不算的话排在最后的歌次数永远用不完
+     *
+     * 再往后的不算：模组把能放的都拒绝以后，可能是绕了一圈才停下的，那些已经算过
+     */
     fun onFinished(queue: PlayerQueueSnapshot) {
-        // 整个队列都在名单里时一首也不跳，停下来也就没有越过谁
-        if (skipsIn(queue.playlist) !== NoQueueSkips) onPassed(queue.playlist.drop(queue.currentIndex + 1), playing = null)
+        val passed = (queue.currentIndex + 1..queue.playlist.lastIndex).takeWhile(skipsIn(queue.playlist))
+        if (passed.isNotEmpty()) onPassed(passed.map(queue.playlist::get), playing = null)
     }
 
     /** 睡眠定时停下了。等列表放完才停的，和 [onFinished] 是一回事；只等这一首的，后面的歌还没轮到 */
@@ -194,16 +198,16 @@ class PlaybackDislikes(
     fun startIndexOf(songs: List<SongItem>, shuffled: Boolean, random: Random = Random): Int {
         if (songs.isEmpty()) return 0
         // 界面上的列表可能原地改过，不能沿用上次判过的
-        val skips = if (idle()) NoQueueSkips else QueueBlocks(songs, rules, nowMs()).skips
-        val first = if (shuffled) randomStart(songs.indices, skips, random) else songs.indices.first { !skips(it) }
+        val blocks: QueueSkips = if (idle()) NoQueueSkips else QueueBlocks(songs, rules, nowMs())
+        val first = if (shuffled) randomStart(songs.indices, blocks, random) else songs.indices.firstOrNull { !blocks(it) } ?: 0
         opening = Opening(HeartbeatSongIdentity.identityKey(songs[first]), if (shuffled) emptyList() else songs.take(first))
         return first
     }
 
     /** 名单通常只拦几首，随手抽几次就能抽到能放的，不用把上万首都判一遍。抽中的机会对每首能放的歌都一样 */
-    private fun randomStart(positions: IntRange, skips: QueueSkips, random: Random): Int {
-        repeat(RANDOM_START_TRIES) { positions.random(random).let { if (!skips(it)) return it } }
-        return positions.filterNot(skips).random(random)
+    private fun randomStart(positions: IntRange, blocks: QueueSkips, random: Random): Int {
+        repeat(RANDOM_START_TRIES) { positions.random(random).let { if (!blocks(it)) return it } }
+        return positions.filterNot(blocks).ifEmpty { positions.toList() }.random(random)
     }
 
     /** [startIndexOf] 选好的开头，和它前面越过的歌 */

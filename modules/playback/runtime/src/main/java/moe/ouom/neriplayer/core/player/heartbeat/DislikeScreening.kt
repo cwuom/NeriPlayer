@@ -20,6 +20,7 @@ internal class DislikeEntryRule(val entry: DislikeEntry) : DislikeBlockingRule {
         DislikeKind.SONG -> DislikeTarget.SONG
         DislikeKind.ARTIST -> DislikeTarget.ARTIST
     }
+    override val artistName = entry.title.takeIf { entry.kind == DislikeKind.ARTIST }
     override val suppressCount = entry.suppressCount
     override val suppressUsed = entry.suppressUsed
     override val blockUntilMs = entry.blockUntilMs

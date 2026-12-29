@@ -36,27 +36,34 @@ internal suspend fun askWhilePlaying(manager: ModManager, playback: ModPlayback)
 }
 
 /** 这几样没变，就还是同一次放到结尾。名单里和后面的歌无关的变化不算 */
-private data class QueueMoment(val song: SongItem?, val queue: List<SongItem>, val repeatMode: Int, val atEnd: Boolean)
+private data class QueueMoment(
+    val song: SongItem?, val queue: List<SongItem>, val repeatMode: Int, val atEnd: Boolean, val retry: Int
+)
 
 /** 放到最后一首时就问，等放完再问会断开。每次放到结尾只问一次，用户自己加了歌或者打开循环就不用问了 */
-private suspend fun extendQueue(playback: ModPlayback) = combine(
-    PlayerManager.currentSongFlow.distinctUntilChangedBy { it?.stableKey() }, PlayerManager.currentQueueFlow, PlayerManager.repeatModeFlow,
-    // 把后面的歌都标成不喜欢，也就放到结尾了
-    PlaybackDislikes.installed?.blocked ?: flowOf(emptySet())
-) { song, queue, repeatMode, _ ->
-    QueueMoment(song, queue, repeatMode, atEnd = PlayerScriptPort.songAhead == null)
-}.distinctUntilChanged().collectLatest { (song, queue) ->
-    if (song == null) return@collectLatest
-    awaitPlaying()
-    delay(ENDING_SETTLE_MILLIS)
-    if (!isEnding(queue)) return@collectLatest
-    // 和电台补歌一样，不要「不喜欢」名单里的歌，不然接上去也会被跳过，又要再问一次
+private suspend fun extendQueue(playback: ModPlayback) {
     val dislikes = PlaybackDislikes.installed
-    val screening = dislikes?.screen()
-    val more = newSongs(queue, playback.more(song, queue.size)).filter { screening?.allows(it) != false }
-    withContext(Dispatchers.Main) {
-        val used = isEnding(queue) && (more.isEmpty() || PlayerScriptPort.rearrangeQueue(queue, queue + more))
-        if (used && screening != null) dislikes.accept(screening, more)
+    val emptied = EmptiedAnswers(dislikes)
+    combine(
+        PlayerManager.currentSongFlow.distinctUntilChangedBy { it?.stableKey() }, PlayerManager.currentQueueFlow, PlayerManager.repeatModeFlow,
+        // 把后面的歌都标成不喜欢，也就放到结尾了
+        dislikes?.blocked ?: flowOf(emptySet()), emptied.retries
+    ) { song, queue, repeatMode, _, retry ->
+        QueueMoment(song, queue, repeatMode, atEnd = PlayerScriptPort.songAhead == null, retry)
+    }.distinctUntilChanged().collectLatest { (song, queue) ->
+        if (song == null) return@collectLatest
+        emptied.askingAt(song.stableKey())
+        awaitPlaying()
+        delay(ENDING_SETTLE_MILLIS)
+        if (!isEnding(queue)) return@collectLatest
+        // 和电台补歌一样，不要「不喜欢」名单里的歌，不然接上去也会被跳过，又要再问一次
+        val screening = dislikes?.screen()
+        val (more, held) = newSongs(queue, playback.more(song, queue.size)).partition { screening?.allows(it) != false }
+        withContext(Dispatchers.Main) {
+            if (!isEnding(queue)) return@withContext
+            val used = if (more.isEmpty()) emptied.emptied(song.stableKey(), held) else PlayerScriptPort.rearrangeQueue(queue, queue + more)
+            if (used && screening != null) dislikes.accept(screening, more)
+        }
     }
 }
 

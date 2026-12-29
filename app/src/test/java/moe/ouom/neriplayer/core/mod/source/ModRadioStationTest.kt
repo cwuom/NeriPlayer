@@ -6,9 +6,13 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.core.roaming.RoamingPlayerPort
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModSongRef
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.mod.ModManager
 import moe.ouom.neriplayer.mod.manifest.ModKind
 import moe.ouom.neriplayer.mod.manifest.ModManifest
@@ -50,10 +54,12 @@ class ModRadioStationTest {
         override val queue = MutableStateFlow<List<SongItem>>(emptyList())
         override val currentSong = MutableStateFlow<SongItem?>(null)
         override val pendingStartConfirmation = MutableStateFlow<Any?>(null)
+        override var dislikes: PlaybackDislikes? = null
         override fun accountKey(): String? = throw AssertionError("the account of a built-in platform has nothing to do with it")
         override fun turnOffHeartbeat() = Unit
-        override fun append(songs: List<SongItem>) {
+        override fun append(songs: List<SongItem>): Boolean {
             queue.value += songs
+            return true
         }
 
         override fun play(songs: List<SongItem>) {
@@ -120,6 +126,28 @@ class ModRadioStationTest {
             runCurrent()
             assertEquals("stopped: $stopped", ModRadioState(other.takeUnless { stopped }), station.state.value)
         }
+    }
+
+    /** 新的没开起来，旧的接着放时，再出问题说的是旧的那个 */
+    @Test
+    fun aFailureNamesTheRadioItBelongsTo() = runTest {
+        val disliked = (4..60).map { DislikeEntry(HeartbeatSongIdentity.identityKey(song("$it")), DislikeKind.SONG, permanent = true) }
+        port.dislikes = PlaybackDislikes(
+            MutableStateFlow(disliked), MutableStateFlow(true), backgroundScope, record = { _, _ -> emptyList() },
+            queueIsShared = { false }, onReleased = { _, _ -> }, nowMs = { 0L }
+        )
+        val station = station()
+        station.start(ModRadioMode("c.d"))
+        runCurrent()
+        offline = true
+        station.start(seeded)
+        runCurrent()
+        assertEquals(listOf("a.b START_FAILED"), failures)
+
+        offline = false
+        port.currentSong.value = port.queue.value.last()
+        runCurrent()
+        assertEquals(listOf("a.b START_FAILED", "c.d ALL_DISLIKED"), failures)
     }
 
     @Test

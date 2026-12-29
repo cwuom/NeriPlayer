@@ -145,5 +145,8 @@ data class SongItem(
     fun isNeteaseSource(): Boolean = playbackSourceKey() == ListenTogetherChannels.NETEASE
 }
 
+/** 按网易云歌手编号记的键都这样开头 */
+const val DISLIKE_ARTIST_ID_PREFIX = "netease-artist:"
+
 fun dislikeArtistKey(id: Long, name: String): String =
-    if (id > 0L) "netease-artist:$id" else "artist:${name.trim().lowercase()}"
+    if (id > 0L) "$DISLIKE_ARTIST_ID_PREFIX$id" else "artist:${name.trim().lowercase()}"

@@ -203,6 +203,41 @@ class NeteaseRoamingStationTest {
     }
 
     @Test
+    fun `songs that played already do not hide that the rest is always the same`() = runTest {
+        val played = listOf(song(1), song(2), song(3), song(4))
+        var calls = 0
+        val env = StationEnv(this, batches = { if (calls++ == 0) played else listOf(played[calls % 4], song(9)) })
+        env.dislike(disliked(song(9)))
+        env.station.start(mode)
+        runCurrent()
+        env.port.moveTo(index = 1)
+        runCurrent()
+        assertEquals("the same disliked song twice is enough", 3, env.fetchCount)
+    }
+
+    @Test
+    fun `batches with nothing new do not end the search early`() = runTest {
+        val batches = ArrayDeque(listOf(1L, 9L, 1L, 1L, 10L).map { listOf(song(it), song(it)) })
+        val env = StationEnv(this, batches = { batches.removeFirstOrNull().orEmpty() })
+        env.dislike(disliked(song(9)))
+        env.station.start(mode)
+        runCurrent()
+        assertEquals(listOf(1L, 10L), env.port.queue.value.map { it.id })
+    }
+
+    @Test
+    fun `a request that fails after another playlist started is nobody's business`() = runTest {
+        val env = StationEnv(this)
+        env.beforeFetchReturns = {
+            env.port.replaceQueue(song(101), song(102))
+            throw IOException("offline")
+        }
+        env.station.start(mode)
+        runCurrent()
+        assertTrue(env.failures.isEmpty())
+    }
+
+    @Test
     fun `nothing more is asked for in the name of another account`() = runTest {
         val env = StationEnv(this, batches = { listOf(song(1)) })
         env.dislike(disliked(song(1)))
@@ -249,6 +284,12 @@ class NeteaseRoamingStationTest {
         runCurrent()
         assertEquals(listOf(1L), env.port.queue.value.map { it.id })
         assertTrue(list.rejected.isEmpty())
+
+        env.port.ignoreAppend = false
+        calls = 1
+        list.entries.value = listOf(rule, disliked(song(77)))
+        runCurrent()
+        assertEquals("they were not played, so they may come again", listOf(1L, 12L), env.port.queue.value.take(2).map { it.id })
     }
 
     @Test
@@ -659,7 +700,7 @@ class NeteaseRoamingStationTest {
                 beforeFetchReturns?.invoke()
                 batch
             },
-            onFailure = { failure, _ -> failures += failure }
+            onFailure = { _, failure, _ -> failures += failure }
         )
 
         /** 给电台装上一份名单，写回的跳过次数记在返回值里 */
@@ -720,8 +761,9 @@ class NeteaseRoamingStationTest {
             currentSong.value = songs.firstOrNull()
         }
 
-        override fun append(songs: List<SongItem>) {
+        override fun append(songs: List<SongItem>): Boolean {
             if (!ignoreAppend) queue.value = queue.value + songs
+            return !ignoreAppend
         }
 
         fun answerConfirmation(confirmed: Boolean) {
@@ -761,8 +803,9 @@ class NeteaseRoamingStationTest {
             publishCurrent()
         }
 
-        override fun append(songs: List<SongItem>) = songs.forEach { song ->
-            store.update { edits.insert(it, song, currentSong.value, QueueInsertPlacement.END)?.queue }
+        override fun append(songs: List<SongItem>): Boolean {
+            songs.forEach { song -> store.update { edits.insert(it, song, currentSong.value, QueueInsertPlacement.END)?.queue } }
+            return true
         }
 
         /** 和播放器自动续播走同一条规则；后面没有歌时返回 false */
