@@ -42,6 +42,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.BiliVideoPartsList
 import moe.ouom.neriplayer.ui.screen.playlist.BiliVideoPartsSelection
 import moe.ouom.neriplayer.ui.screen.playlist.BiliVideoPartsTitle
 import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastExploreTab
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import android.app.Application
@@ -179,7 +180,6 @@ import moe.ouom.neriplayer.ui.navigation.MainTabReselectEffect
 import moe.ouom.neriplayer.ui.navigation.MainTabReselectRequests
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
-import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
 import moe.ouom.neriplayer.ui.feedback.NeriSnackbarHost
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -188,7 +188,6 @@ import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreSearchResult
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BilibiliExploreSearchType
-import moe.ouom.neriplayer.ui.screen.podcast.PodcastExploreTab
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseExploreSearchType
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
