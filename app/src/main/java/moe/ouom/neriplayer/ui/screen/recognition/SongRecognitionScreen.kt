@@ -22,6 +22,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -36,7 +37,7 @@ import moe.ouom.neriplayer.ui.viewmodel.recognition.SongRecognitionViewModel
 /** 听歌识曲页：这里只管权限、授权和页面的来去，画面在 [SongRecognitionContent] */
 @Composable
 internal fun SongRecognitionScreen(onBack: () -> Unit) {
-    val viewModel: SongRecognitionViewModel = viewModel()
+    val viewModel = songRecognitionViewModel()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val input by viewModel.input.collectAsStateWithLifecycle()
     val snackbar = remember { SnackbarHostState() }
@@ -73,6 +74,11 @@ internal fun SongRecognitionScreen(onBack: () -> Unit) {
         }
     )
 }
+
+/** 归窗口所有，不归这一页：按了返回，正在等的答复也不会丢，再打开就能看到 */
+@Composable
+internal fun songRecognitionViewModel(): SongRecognitionViewModel =
+    viewModel(viewModelStoreOwner = checkNotNull(LocalActivity.current as? ViewModelStoreOwner))
 
 /** 展开的播放页盖在上面，这一页的生命周期不变；停止按钮已经看不见了，不能还在录音 */
 @Composable

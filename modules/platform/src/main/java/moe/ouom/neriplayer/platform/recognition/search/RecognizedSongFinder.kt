@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.platform.recognition.search
 
 import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseThrottledException
 import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
@@ -27,6 +29,13 @@ private const val MAX_VERSIONS = 3
 /** 只搜一两次，比导入整张歌单时停得短 */
 private const val PACING_MS = 40L
 
+/** 找歌和补封面分开限时：歌已经找到了，不能因为封面来得慢就一起丢掉 */
+private val searchTimeout = 8.seconds
+private val metadataTimeout = 3.seconds
+
+/** 一次 [SearchRecognizedSongFinder.find] 最多要这么久 */
+internal val songLookupTimeout = searchTimeout + metadataTimeout
+
 /** 先搜网易云，不够像再搜 B 站，然后补上规范的歌名、歌手和封面；规则与歌单导入相同 */
 class SearchRecognizedSongFinder(
     private val sources: PlaylistImportSearchSources,
@@ -34,7 +43,7 @@ class SearchRecognizedSongFinder(
 ) : RecognizedSongFinder {
 
     override suspend fun find(track: RecognizedTrack): FoundVersions {
-        var entry = PlaylistImportEntry(
+        val entry = PlaylistImportEntry(
             title = track.title,
             artist = track.artist,
             album = track.album,
@@ -43,19 +52,28 @@ class SearchRecognizedSongFinder(
         )
         // 匹配器连续失败几次后就不再问网易云，每次识别用新的，免得一次断网影响以后
         val search = PoliteSearch(sources)
-        val result = PlaylistImportMatcher(search, PACING_MS).matchEntry(entry)
-        val matches = result.candidates.filter { it.score >= IMPORT_MIN_CANDIDATE_SCORE }.take(MAX_VERSIONS)
+        val result = withTimeoutOrNull(searchTimeout) { PlaylistImportMatcher(search, PACING_MS).matchEntry(entry) }
+        val matches = result?.candidates.orEmpty().filter { it.score >= IMPORT_MIN_CANDIDATE_SCORE }.take(MAX_VERSIONS)
         if (matches.isEmpty()) {
             search.throttled?.let { throw RecognitionBusyException(it) }
-            if (result.neteaseUnavailable || result.biliUnavailable) throw IOException("Search gave no answer")
+            if (result == null || result.neteaseUnavailable || result.biliUnavailable) throw IOException("Search gave no answer")
         }
-        val versions = matches.map { match ->
-            val metadata = enricher.findMetadata(entry, match)
-            // 查到过封面就记下来，其余版本不用再查一遍
-            metadata?.coverUrl?.let { entry = entry.copy(coverUrl = it) }
-            match.copy(song = applyImportEnrichment(match.song, metadata, lyrics = null))
+        return FoundVersions(withMetadata(entry, matches), limited = search.throttled != null)
+    }
+
+    /** 来不及补的版本保持搜到时的样子，照样能放 */
+    private suspend fun withMetadata(entry: PlaylistImportEntry, matches: List<ImportMatchCandidate>): List<ImportMatchCandidate> {
+        val versions = matches.toMutableList()
+        withTimeoutOrNull(metadataTimeout) {
+            var known = entry
+            matches.forEachIndexed { index, match ->
+                val metadata = enricher.findMetadata(known, match)
+                // 查到过封面就记下来，其余版本不用再查一遍
+                metadata?.coverUrl?.let { known = known.copy(coverUrl = it) }
+                versions[index] = match.copy(song = applyImportEnrichment(match.song, metadata, lyrics = null))
+            }
         }
-        return FoundVersions(versions, limited = search.throttled != null)
+        return versions
     }
 }
 

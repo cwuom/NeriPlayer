@@ -18,6 +18,7 @@ import moe.ouom.neriplayer.platform.playlistimport.match.importTitleCore
 import moe.ouom.neriplayer.platform.playlistimport.match.splitImportArtists
 import moe.ouom.neriplayer.platform.recognition.clip.RecognitionClip
 import moe.ouom.neriplayer.platform.recognition.search.RecognizedSongFinder
+import moe.ouom.neriplayer.platform.recognition.search.songLookupTimeout
 
 private const val TAG = "SongRecognizer"
 
@@ -29,7 +30,6 @@ private const val MAX_CONFIDENCE = 99
 
 /** 分开限时：一家卡住时，别家已经认出来的歌照样给用户看 */
 private val sourceTimeout = 15.seconds
-private val searchTimeout = 8.seconds
 
 /**
  * 同时问所有识别来源，把答案换成能播的歌，再按把握排好。
@@ -73,7 +73,7 @@ class SongRecognizer(
             return Answer(listOf(Finding(source, track, song, ImportMatchSource.NETEASE)))
         }
         return try {
-            answerWithin(searchTimeout) { search(source, track) }
+            answerWithin(songLookupTimeout) { search(source, track) }
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {

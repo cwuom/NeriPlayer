@@ -1,6 +1,10 @@
 package moe.ouom.neriplayer.platform.recognition.search
 
 import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.search.SearchVideoItem
@@ -18,6 +22,7 @@ import moe.ouom.neriplayer.platform.playlistimport.match.PlaylistImportSearchSou
 import moe.ouom.neriplayer.platform.recognition.RecognitionBusyException
 import moe.ouom.neriplayer.platform.recognition.RecognizedTrack
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -70,7 +75,7 @@ class SearchRecognizedSongFinderTest {
     @Test
     fun `a limited search is not repeated and the other platform still helps`() = runTest {
         var asked = 0
-        val limited: (String) -> List<SongItem> = {
+        val limited: suspend (String) -> List<SongItem> = {
             asked++
             throw NeteaseThrottledException(406, "操作频繁")
         }
@@ -82,9 +87,38 @@ class SearchRecognizedSongFinderTest {
         assertTrue("限流要说出去，好让外面别再问", found.limited)
     }
 
+    @Test
+    fun `a cover that takes too long does not lose the songs already found`() = runTest {
+        val matches = finder(bili = { listOf(video(77L, "【周杰伦】晴天 官方MV")) }, qq = { awaitCancellation() }).find(track).matches
+
+        assertEquals(77L, matches.single().song.id)
+        assertEquals("先用视频自己的封面", null, matches.single().song.customCoverUrl)
+    }
+
+    @Test
+    fun `stopping while a cover is looked up ends the lookup`() = runTest {
+        val asked = CompletableDeferred<Unit>()
+        val slow = finder(bili = { listOf(video(77L, "【周杰伦】晴天 官方MV")) }, qq = { asked.complete(Unit); awaitCancellation() })
+        var found = false
+        val lookup = launch {
+            slow.find(track)
+            found = true
+        }
+        asked.await()
+        lookup.cancelAndJoin()
+        assertFalse(found)
+    }
+
+    @Test
+    fun `a search that hangs counts as no answer`() = runTest {
+        val failure = runCatching { finder(netease = { awaitCancellation() }).find(track) }.exceptionOrNull()
+        assertTrue("$failure", failure is IOException && failure !is RecognitionBusyException)
+    }
+
     private fun finder(
-        netease: (String) -> List<SongItem> = { emptyList() },
-        bili: (String) -> List<SearchVideoItem> = { emptyList() }
+        netease: suspend (String) -> List<SongItem> = { emptyList() },
+        bili: suspend (String) -> List<SearchVideoItem> = { emptyList() },
+        qq: suspend () -> Unit = {}
     ) = SearchRecognizedSongFinder(
         sources = object : PlaylistImportSearchSources {
             override suspend fun searchNetease(keyword: String) = netease(keyword)
@@ -96,6 +130,7 @@ class SearchRecognizedSongFinderTest {
         enricher = PlaylistImportEnricher(object : PlaylistImportEnrichSources {
             override suspend fun searchQQ(keyword: String): List<SongSearchInfo> {
                 qqQueries += keyword
+                qq()
                 return listOf(
                     SongSearchInfo(
                         id = "mid",
