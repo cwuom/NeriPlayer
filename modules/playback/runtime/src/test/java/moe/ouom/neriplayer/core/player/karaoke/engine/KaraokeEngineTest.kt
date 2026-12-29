@@ -729,6 +729,37 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `memory that a dropped setup frees just after the check leads to one more try`() {
+        val compiling = CountDownLatch(1)
+        val compiled = CountDownLatch(1)
+        factory.onCreate = {
+            compiling.countDown()
+            assertTrue(compiled.await(5, TimeUnit.SECONDS))
+        }
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        snapshot = wanted(spec = compiledOnPhone)
+        assertFalse(engine.step())
+        assertTrue(compiling.await(5, TimeUnit.SECONDS))
+
+        // 检查时内存还被占着，报告不够之前就放掉了
+        factory.hasRoom = false
+        factory.onRoomAsked = {
+            compiled.countDown()
+            waitUntil { listener.setups.get() > 0 }
+        }
+        snapshot = wanted()
+        assertFalse(engine.step())
+        assertEquals(listOf(model), listener.memoryShort)
+        assertEquals(2, listener.setups.get())
+
+        // 还是不够就算了，不会一直试
+        engine.forgetFailure()
+        assertFalse(engine.step())
+        assertEquals(listOf(model, model), listener.memoryShort)
+        assertEquals(2, listener.setups.get())
+    }
+
+    @Test
     fun `a compiled network waits until the setup nobody wanted has been let go`() {
         val networks = folder.newFolder("network-b")
         val stored = compiledOnPhone.copy(accelerated = compiledOnPhone.accelerated?.copy(networks = networks))
@@ -966,10 +997,11 @@ class KaraokeEngineTest {
         var spectrumFrames = layout.frames
         var constant: Float? = null
         var hasRoom = true
+        var onRoomAsked: () -> Unit = {}
         var onSeparate: () -> Unit = {}
         var onCreate: () -> Unit = {}
 
-        override fun hasRoomFor(model: KaraokeModelSpec): Boolean = hasRoom
+        override fun hasRoomFor(model: KaraokeModelSpec): Boolean = hasRoom.also { onRoomAsked() }
 
         override fun create(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
             attempts++

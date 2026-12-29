@@ -814,28 +814,33 @@ class KaraokeControllerTest {
     }
 
     @Test
-    fun `trying again is not undone by an older answer that arrives late`() {
+    fun `trying again is not undone by an older answer that arrives late`() = lateRefusalTest(reportedBefore = true)
+
+    @Test
+    fun `an older answer does not count either when the failure was reported while asking`() = lateRefusalTest(reportedBefore = false)
+
+    /** 刷新时读到了“算不对”的记录，可是用户重试完才轮到它处理 */
+    private fun lateRefusalTest(reportedBefore: Boolean) {
         stored.value = """{"compute":"NPU"}"""
-        val weights = KaraokeRemoteFile("npu.gguf", 7L, sha256(ByteArray(7)))
-        val networks = checkNotNull(KaraokeAssetStore(root, catalog).networksDirectory(dimensityRuntime, weights)).apply { mkdirs() }
-        File(networks, "a.rejected").writeText("wrong results")
         ioRunsLater = true
         val thread = HeldDispatcher().also { controllerThread = it }
 
         npuTest(runtimes = listOf(dimensityRuntime)) { controller ->
-            assertEquals(KaraokeAcceleratorIssue.FAILED, controller.state.value.accelerated.issue)
+            val model = modelInUse()
+            val networks = checkNotNull(model.accelerated?.networks).apply { mkdirs() }
+            File(networks, "a.rejected").writeText("wrong results")
+            if (reportedBefore) port.listener.onAcceleratorUnavailable(model, KaraokeAcceleratorIssue.FAILED)
 
             thread.holding = true
             port.listener.onSetupEnded()
             thread.waiting.removeFirst().run()
             runCurrent()
-            // 读到的还是重试之前的记录，但要等重试做完才轮到它
             val olderAnswer = thread.waiting.removeFirst()
+            if (!reportedBefore) port.listener.onAcceleratorUnavailable(model, KaraokeAcceleratorIssue.FAILED)
+            finishWaiting(thread)
+            assertEquals(KaraokeAcceleratorIssue.FAILED, controller.state.value.accelerated.issue)
             controller.retryAccelerator()
-            while (thread.waiting.isNotEmpty()) {
-                thread.waiting.removeFirst().run()
-                runCurrent()
-            }
+            finishWaiting(thread)
             assertNull(controller.state.value.accelerated.issue)
 
             thread.holding = false
@@ -843,6 +848,13 @@ class KaraokeControllerTest {
             runCurrent()
             assertNull(controller.state.value.accelerated.issue)
             assertTrue(controller.state.value.accelerated.active)
+        }
+    }
+
+    private fun TestScope.finishWaiting(thread: HeldDispatcher) {
+        while (thread.waiting.isNotEmpty()) {
+            thread.waiting.removeFirst().run()
+            runCurrent()
         }
     }
 
