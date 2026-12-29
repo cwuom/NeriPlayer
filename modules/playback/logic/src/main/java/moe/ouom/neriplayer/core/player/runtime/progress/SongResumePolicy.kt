@@ -33,4 +33,8 @@ fun SongItem.resumablePositionMs(rememberedPositionMs: Long): Long = longFormMin
 fun resumesNext(allowed: Boolean, source: PlaybackCommandSource, from: SongItem?, to: SongItem?): Boolean =
     allowed || source == PlaybackCommandSource.LOCAL && isAnotherEpisode(from, to)
 
-private fun isAnotherEpisode(from: SongItem?, to: SongItem?): Boolean = to != null && to.isPodcastEpisode() && to.id != from?.id
+private fun isAnotherEpisode(from: SongItem?, to: SongItem?): Boolean =
+    to != null && to.isPodcastEpisode() && !isSameEpisode(from, to)
+
+/** 编号只在同一个平台里才有意义，别的平台和本地的歌编号碰巧一样也不是同一期 */
+private fun isSameEpisode(from: SongItem?, to: SongItem): Boolean = from != null && from.isPodcastEpisode() && from.id == to.id
