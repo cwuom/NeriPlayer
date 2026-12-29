@@ -428,8 +428,10 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
                 } else {
                     guard let packed = bytes(entry, at: range.lowerBound, count: range.count) else { return .damaged }
                     guard let whole = audio.sound(of: block, packed) else { continue }
-                    sound += whole.dropFirst(skipped).prefix(count - sound.count)
-                    raw += range.count
+                    let part = whole.dropFirst(skipped).prefix(count - sound.count)
+                    sound += part
+                    // 一帧常常分两次才给完，每次只算自己那一份，加起来正好是一帧
+                    raw += range.count * (skipped + part.count) / whole.count - range.count * skipped / whole.count
                 }
             }
             guard let missing else { continue }
