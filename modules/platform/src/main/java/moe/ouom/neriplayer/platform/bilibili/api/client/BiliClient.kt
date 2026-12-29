@@ -205,10 +205,6 @@ class BiliClient(
         /** 分页批次之间的间隔 */
         private const val PAGE_CHUNK_GAP_MS = 250L
 
-        /** B 站嫌请求太多或可疑时给的 HTTP 状态码和业务码，再发只会更糟 */
-        private val HTTP_RISK_CONTROL = listOf(412, 429)
-        private val BUSINESS_RISK_CONTROL = listOf(-412, -352, -509, -799)
-
         /** WebTicket HMAC key */
         private const val WEB_TICKET_KEY = "XgwSnGZ1p"
 
@@ -682,7 +678,9 @@ class BiliClient(
     suspend fun getFavFolderInfo(mediaId: Long): FavFolder =
         withContext(Dispatchers.IO) {
             val jo = getJson(FAV_FOLDER_INFO, mapOf("media_id" to mediaId.toString()))
-            val o = jo.optJSONObject("data") ?: JSONObject()
+            val o = jo.requireSuccessfulData("favorite folder info")
+            // 当成没有名字的收藏夹，它就会从列表里消失
+            if (o.optLong("id") <= 0L || o.text("title").isBlank()) throw unreadableBiliAnswer("favorite folder info")
             val cnt = o.optJSONObject("cnt_info")
             FavFolder(
                 mediaId = o.optLong("id"),
@@ -726,6 +724,7 @@ class BiliClient(
         val jo = getJson(FAV_RESOURCE_LIST, params)
         val data = jo.requireSuccessfulData("favorite folder contents")
         val info = data.optJSONObject("info") ?: JSONObject()
+        val total = info.optInt("media_count", -1)
 
         val folder = FavFolder(
             mediaId = info.optLong("id"),
@@ -734,7 +733,7 @@ class BiliClient(
             title = info.text("title"),
             coverUrl = ensureHttps(info.text("cover")),
             intro = info.text("intro"),
-            count = info.optInt("media_count"),
+            count = total.coerceAtLeast(0),
             likeCount = info.optJSONObject("cnt_info")?.optLong("thumb_up"),
             playCount = info.optJSONObject("cnt_info")?.optLong("play"),
             collectCount = info.optJSONObject("cnt_info")?.optLong("collect"),
@@ -769,12 +768,13 @@ class BiliClient(
             )
         }
         // 空收藏夹也会带着这个字段；没带，或给了条目却一个都读不懂，都不等于空的
-        if (!data.has("medias") || (items.isNotEmpty() && items.none { it.id > 0L })) throw IOException("Bili favorite folder contents unreadable")
+        if (!data.has("medias") || (items.isNotEmpty() && items.none { it.id > 0L })) throw unreadableBiliAnswer("favorite folder contents")
 
         FavResourcePage(
             info = folder,
             items = items,
-            hasMore = data.optBoolean("has_more", false)
+            // 没说有几个、没说后面还有没有，都不能当成已经到头
+            hasMore = total < 0 || data.optBoolean("has_more", true)
         )
     }
 
@@ -809,23 +809,26 @@ class BiliClient(
         val totalPages = max(1, (firstPage.info.count + FAV_CONTENT_PAGE_SIZE - 1) / FAV_CONTENT_PAGE_SIZE)
         val rest = fetchPagesInChunks(2..totalPages) { page -> listOf(loadPage(page)) }
         val pages = listOf(firstPage) + rest.items
-        if (!rest.isComplete) return pages.merged(rest.missingPages, rest.failure)
-        return pages.readPastReportedTotal(nextPage = totalPages + 1, loadPage)
+        if (!rest.isComplete) return pages.merged(mediaId, rest.missingPages, rest.failure)
+        return pages.readPastReportedTotal(mediaId, nextPage = totalPages + 1) { page -> fetchPage(page, loadPage) }
     }
 
-    /** 获取收藏夹内全部条目的编号, 不分页, 平台最多给前 1000 个 */
-    suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId> = withContext(Dispatchers.IO) {
+    /** 获取收藏夹内全部条目的编号, 不分页, 平台最多给前 1000 个; 要靠它断定哪些不在, 有一处说不通就抛出 */
+    suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId> =
+        getFavFolderResourceIdsResult(mediaId).also { listed ->
+            if (!listed.addsUp) throw unreadableBiliAnswer("favorite folder resource ids")
+        }.items
+
+    /** 同上, 读得懂的都给出来, 并说明这份编号说不说得通 */
+    suspend fun getFavFolderResourceIdsResult(mediaId: Long): BiliPagedItems<FavResourceId> = withContext(Dispatchers.IO) {
         val response = getJson(FAV_RESOURCE_IDS, mapOf("media_id" to mediaId.toString(), "platform" to "web"))
         val data = response.requireSuccessfulArray("favorite folder resource ids")
         // 空收藏夹会明确给出空数组，没给就是没查到
-        if (response.optJSONArray("data") == null) throw IOException("Bili favorite folder resource ids missing")
+        if (response.optJSONArray("data") == null) throw unreadableBiliAnswer("favorite folder resource ids")
         List(data.length()) { index ->
             val item = data.optJSONObject(index) ?: JSONObject()
-            val resource = FavResourceId(type = item.optInt("type"), id = item.optLong("id"))
-            // 要靠它断定哪些已经不在，有一个读不懂就不能算查到了
-            if (resource.type <= 0 || resource.id <= 0L) throw IOException("Bili favorite folder resource ids unreadable")
-            resource
-        }
+            FavResourceId(type = item.optInt("type"), id = item.optLong("id"))
+        }.asListedIds(mediaId)
     }
 
     /** 获取合集内容分页 */
@@ -835,7 +838,15 @@ class BiliClient(
         page: Int = 1,
         pageSize: Int = COLLECTION_ARCHIVE_PAGE_SIZE,
         sortReverse: Boolean = false
-    ): CollectionArchivePage = withContext(Dispatchers.IO) {
+    ): CollectionArchivePage = readCollectionArchives(mid, seasonId, page, pageSize, sortReverse).shown
+
+    private suspend fun readCollectionArchives(
+        mid: Long,
+        seasonId: Long,
+        page: Int,
+        pageSize: Int = COLLECTION_ARCHIVE_PAGE_SIZE,
+        sortReverse: Boolean = false
+    ): BiliCollectionAnswer = withContext(Dispatchers.IO) {
         val params = mapOf(
             "mid" to mid.toString(),
             "season_id" to seasonId.toString(),
@@ -874,10 +885,9 @@ class BiliClient(
             )
         }
 
-        CollectionArchivePage(
-            meta = meta,
-            items = items,
-            hasMore = page * pageSize < total
+        BiliCollectionAnswer(
+            shown = CollectionArchivePage(meta = meta, items = items, hasMore = page * pageSize < total),
+            answered = data.answeredCollectionPage(page, pageSize)
         )
     }
 
@@ -890,36 +900,10 @@ class BiliClient(
         mid: Long,
         seasonId: Long
     ): BiliPagedItems<CollectionArchiveItem> = withContext(Dispatchers.IO) {
-        val firstPage = getCollectionArchives(mid = mid, seasonId = seasonId, page = 1)
-        getAllCollectionArchivesResult(mid = mid, seasonId = seasonId, firstPage = firstPage)
-    }
-
-    /** 复用已拉取的合集首页获取全部视频, 并报告是否有分页没拿到 */
-    suspend fun getAllCollectionArchivesResult(
-        mid: Long,
-        seasonId: Long,
-        firstPage: CollectionArchivePage
-    ): BiliPagedItems<CollectionArchiveItem> = withContext(Dispatchers.IO) {
-        val totalCount = firstPage.meta.total
-        if (!firstPage.hasMore || totalCount <= firstPage.items.size) {
-            return@withContext BiliPagedItems(firstPage.items, total = totalCount)
-        }
-
-        val totalPages = (totalCount + COLLECTION_ARCHIVE_PAGE_SIZE - 1) / COLLECTION_ARCHIVE_PAGE_SIZE
-        val restPages = fetchPagesInChunks(2..totalPages) { page ->
-            getCollectionArchives(
-                mid = mid,
-                seasonId = seasonId,
-                page = page,
-                pageSize = COLLECTION_ARCHIVE_PAGE_SIZE
-            ).items
-        }
-
-        restPages.copy(
-            items = (firstPage.items + restPages.items)
-                .distinctBy { it.bvid.ifBlank { it.aid.toString() } },
-            total = totalCount
-        )
+        val first = readCollectionArchives(mid, seasonId, page = 1)
+        val totalPages = (first.shown.meta.total + COLLECTION_ARCHIVE_PAGE_SIZE - 1) / COLLECTION_ARCHIVE_PAGE_SIZE
+        val rest = fetchPagesInChunks(2..totalPages) { page -> listOf(readCollectionArchives(mid, seasonId, page)) }
+        (listOf(first) + rest.items).mergedCollection(seasonId, rest.missingPages, rest.failure)
     }
 
     // 稍后再看 //
@@ -1138,11 +1122,11 @@ class BiliClient(
                 val pageItems = result.getOrNull()
                 if (pageItems == null) missingPages += 1 else items += pageItems
             }
-            val riskControl = results.firstNotNullOfOrNull { result -> result.exceptionOrNull()?.takeIf { it.isRiskControl() } }
-            failure = riskControl ?: failure ?: results.firstNotNullOfOrNull { it.exceptionOrNull() }
-            if (riskControl != null) {
+            val refusal = results.firstNotNullOfOrNull { result -> result.exceptionOrNull()?.takeIf { it.endsBiliPaging() } }
+            failure = refusal ?: failure ?: results.firstNotNullOfOrNull { it.exceptionOrNull() }
+            if (refusal != null) {
                 val skippedPages = pages.last - chunk.last()
-                NPLogger.w(TAG, "Bili paged fetch hit risk control, skip remaining $skippedPages pages")
+                NPLogger.w(TAG, "Bili paged fetch was refused, skip remaining $skippedPages pages")
                 missingPages += skippedPages
                 break
             }
@@ -1151,14 +1135,10 @@ class BiliClient(
         BiliPagedItems(items, missingPages, failure)
     }
 
-    private suspend fun <T> fetchPage(page: Int, fetch: suspend (Int) -> List<T>): Result<List<T>> =
+    private suspend fun <T> fetchPage(page: Int, fetch: suspend (Int) -> T): Result<T> =
         runCatching { fetch(page) }.onFailure { error ->
             NPLogger.e(TAG, "Failed to fetch Bili page $page", error)
         }
-
-    private fun Throwable.isRiskControl(): Boolean =
-        (this is BiliHttpStatusException && statusCode in HTTP_RISK_CONTROL) ||
-            (this is BiliBusinessException && code in BUSINESS_RISK_CONTROL)
 
     private fun MutableMap<String, String>.putCommonParams(opts: PlayOptions) {
         opts.qn?.let { put("qn", it.toString()) }
@@ -1318,8 +1298,6 @@ class BiliClient(
         return JSONObject(text)
     }
 
-    private class BiliBusinessException(val code: Int, message: String) : IOException(message)
-
     private fun JSONObject.requireSuccessfulData(endpoint: String): JSONObject {
         val code = optInt("code", -1)
         if (code != 0) {
@@ -1339,7 +1317,7 @@ class BiliClient(
         val code = optInt("code", -1)
         if (code != 0) {
             val message = optString("message").ifBlank { optString("msg") }
-            throw IOException("Bili $endpoint failed: code=$code, message=$message")
+            throw BiliBusinessException(code, "Bili $endpoint failed: code=$code, message=$message")
         }
         return optJSONArray("data") ?: JSONArray()
     }

@@ -19,6 +19,9 @@ import org.junit.Assert.assertTrue
 internal class FakeTargetStore(vararg initial: LocalPlaylist) : PlaylistSourceTargetStore {
     private val map = initial.associateBy { it.id }.toMutableMap()
     var initialized: suspend () -> Boolean = { true }
+
+    /** 一次同步写完之后，删掉了哪几首 */
+    var onCommitted: (playlistId: Long, removedKeys: Set<String>) -> Unit = { _, _ -> }
     private var insertCounter = 0L
     private var failNextWrite = false
     private val playlistIds = MutableStateFlow(map.keys.toSet())
@@ -56,8 +59,23 @@ internal class FakeTargetStore(vararg initial: LocalPlaylist) : PlaylistSourceTa
     override suspend fun <T> commitSyncedPlaylistUpdate(
         playlistId: Long,
         block: suspend (currentPlaylist: LocalPlaylist?, applySongs: ApplySyncedSongs) -> T
-    ): T = block(map[playlistId]) { songsToAdd, songsToRemove, beforeAdding ->
-        val playlist = map[playlistId] ?: return@block 0 to 0
+    ): T {
+        val removedKeys = LinkedHashSet<String>()
+        val result = block(map[playlistId]) { songsToAdd, songsToRemove, beforeAdding ->
+            removedKeys += songsToRemove.map { it.stableKey() }
+            applySongs(playlistId, songsToAdd, songsToRemove, beforeAdding)
+        }
+        onCommitted(playlistId, removedKeys)
+        return result
+    }
+
+    private suspend fun applySongs(
+        playlistId: Long,
+        songsToAdd: List<SongItem>,
+        songsToRemove: List<SongItem>,
+        beforeAdding: suspend (List<SongItem>) -> Unit
+    ): Pair<Int, Int> {
+        val playlist = map[playlistId] ?: return 0 to 0
         val removeKeys = songsToRemove.mapTo(HashSet()) { it.stableKey() }
         val kept = playlist.songs.filterNot { it.stableKey() in removeKeys }
         val removed = playlist.songs.size - kept.size
@@ -68,7 +86,7 @@ internal class FakeTargetStore(vararg initial: LocalPlaylist) : PlaylistSourceTa
         if (added.isNotEmpty()) beforeAdding(added)
         if (failNextWrite) throw IOException("playlist write failed")
         map[playlistId] = playlist.copy(songs = (added + kept).toMutableList())
-        added.size to removed
+        return added.size to removed
     }
 }
 

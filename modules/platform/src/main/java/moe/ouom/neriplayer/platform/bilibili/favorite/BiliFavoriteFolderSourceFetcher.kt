@@ -58,7 +58,7 @@ internal interface BiliFavoriteSourceGateway {
     suspend fun getUserCollectedFavFolders(mid: Long): List<FavFolder>
     suspend fun getFavFolderFirstPage(mediaId: Long): FavResourcePage
     suspend fun getAllFavFolderItems(mediaId: Long, firstPage: FavResourcePage): BiliPagedItems<FavResourceItem>
-    suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId>
+    suspend fun getFavFolderResourceIds(mediaId: Long): BiliPagedItems<FavResourceId>
     suspend fun getAllCollectionArchives(upperMid: Long, seasonId: Long): BiliPagedItems<CollectionArchiveItem>
 }
 
@@ -84,8 +84,8 @@ private class ClientBiliFavoriteSourceGateway(
         firstPage: FavResourcePage
     ): BiliPagedItems<FavResourceItem> = client.getAllFavFolderItemsResult(mediaId, firstPage)
 
-    override suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId> =
-        client.getFavFolderResourceIds(mediaId)
+    override suspend fun getFavFolderResourceIds(mediaId: Long): BiliPagedItems<FavResourceId> =
+        client.getFavFolderResourceIdsResult(mediaId)
 
     override suspend fun getAllCollectionArchives(
         upperMid: Long,
@@ -116,65 +116,66 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
                 message = "Bilibili login required"
             )
         }
-        try {
-            fetchFolderAttempt(mediaId, previousSignature, forceRefresh)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            NPLogger.w(TAG, "Fetch Bili fav folder failed: mediaId=$mediaId", error)
-            classifyBiliFailure(error)
-        }
+        answerOrFailure(mediaId) { readFolder(mediaId, previousSignature, forceRefresh) }
     }
 
     /**
-     * 真要删歌之前再核对一次：收藏夹里现在有哪些视频，没问到或列不全时是 null
+     * 真要删歌之前再核对一次：收藏夹里现在有哪些视频，只用来认身份
      *
      * 编号接口一次就能列完的不用再翻页；有合集或编号给满了就重新读一遍，并且一定和这些编号对得上
      */
-    suspend fun listMembers(mediaId: Long): List<SongItem>? = withContext(Dispatchers.IO) {
-        runCatchingNonCancellation {
+    suspend fun listMembers(mediaId: Long): PlaylistSourceFetchResult = withContext(Dispatchers.IO) {
+        answerOrFailure(mediaId) {
             val ids = gateway.getFavFolderResourceIds(mediaId)
-            if (ids.size < BILI_FAV_ID_LIMIT && ids.none { it.type == BILI_RESOURCE_TYPE_COLLECTION }) {
-                ids.videoPlaceholders()
+            val named = PlaylistSourceFetchResult.Updated(
+                songs = emptyList(),
+                snapshotSignature = "",
+                unavailableSongs = ids.items.videoPlaceholders(),
+                complete = ids.addsUp
+            )
+            if (ids.items.size < BILI_FAV_ID_LIMIT && ids.items.none { it.type == BILI_RESOURCE_TYPE_COLLECTION }) {
+                named
             } else {
-                val again = fetchFolderAttempt(mediaId, previousSignature = null, forceRefresh = true, knownIds = ids)
-                (again as? PlaylistSourceFetchResult.Updated)?.takeIf { it.complete }?.let { it.songs + it.unavailableSongs }
+                val again = answerOrFailure(mediaId) { readFolder(mediaId, previousSignature = null, forceRefresh = true, knownIds = ids) }
+                if (again is PlaylistSourceFetchResult.Failed) named.copy(complete = false, shortfall = again) else again
             }
-        }.onFailure { NPLogger.w(TAG, "Failed to check the Bili fav folder again: mediaId=$mediaId", it) }
-            .getOrNull()
+        }
     }
 
-    private suspend fun fetchFolderAttempt(
+    private suspend fun answerOrFailure(mediaId: Long, read: suspend () -> PlaylistSourceFetchResult): PlaylistSourceFetchResult =
+        runCatchingNonCancellation { read() }.getOrElse { error ->
+            NPLogger.w(TAG, "Read Bili fav folder failed: mediaId=$mediaId", error)
+            classifyBiliFailure(error)
+        }
+
+    private suspend fun readFolder(
         mediaId: Long,
         previousSignature: String?,
         forceRefresh: Boolean,
-        knownIds: List<FavResourceId>? = null
+        knownIds: BiliPagedItems<FavResourceId>? = null
     ): PlaylistSourceFetchResult {
         val nowMs = clock()
         val firstPage = gateway.getFavFolderFirstPage(mediaId)
-        // 平台偶尔回一个成功但没有内容的响应，当成空收藏夹会删光已同步的歌
-        if (firstPage.info.mediaId != mediaId) return incomplete(mediaId, "folder info missing")
+        val answeredId = firstPage.info.mediaId
+        if (answeredId != mediaId && answeredId > 0L) return incomplete(mediaId, "got=$answeredId")
         if (!forceRefresh) unchangedOrNull(firstPage, previousSignature, nowMs)?.let { return it }
 
-        val listing = gateway.getAllFavFolderItems(mediaId, firstPage)
-        listing.failure?.let { return cutShort(mediaId, "missingPages=${listing.missingPages}", it) }
-        val hidden = findHiddenItems(mediaId, listing, knownIds)
-        if (listing.items.isEmpty() && hidden.songs.isEmpty() && !hidden.accountsForAll) {
-            return incomplete(mediaId, "items=0/${listing.total}")
-        }
-        val collections = expandCollections(listing.items)
-        collections.failure?.let { return cutShort(mediaId, "missing collection pages", it) }
+        val reading = BiliFolderReading(mediaId)
+        val listing = readListing(reading, firstPage, knownIds)
+        val collections = expandCollections(reading, listing.pages.items)
+        // 平台偶尔回一个成功但没有内容的响应，当成空收藏夹会删光已同步的歌
+        if (listing.saysNothing) return reading.shortfall ?: incomplete(mediaId, "items=0/${listing.pages.total}")
 
-        val (playable, broken) = listedVideos(listing.items, collections).partition { it.isPlayable() }
-        val complete = hidden.accountsForAll && collections.complete
-        val marker = if (complete) FULL_FETCH_MARKER else PARTIAL_FETCH_MARKER
+        val complete = listing.complete && collections.complete
+        val (playable, broken) = listedVideos(listing.pages.items, collections).partition { it.isPlayable() }
         return PlaylistSourceFetchResult.Updated(
             songs = playable.map { it.toCanonicalBiliSongItem() },
-            snapshotSignature = "${computeBiliFavSignature(firstPage)}$marker$nowMs",
+            snapshotSignature = if (reading.worthAnotherTry) "" else snapshotSignature(firstPage, complete, nowMs),
             displayName = firstPage.info.displayName(),
             coverUrl = firstPage.info.httpsCoverUrl(),
-            unavailableSongs = hidden.songs + broken.map { it.toCanonicalBiliSongItem() },
-            complete = complete
+            unavailableSongs = listing.hidden.videoPlaceholders() + broken.map { it.toCanonicalBiliSongItem() },
+            complete = complete,
+            shortfall = reading.shortfall
         )
     }
 
@@ -183,46 +184,17 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
         return PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.INCOMPLETE, reason)
     }
 
-    /** 有几页没拿到；只是没连上的后台过一会儿会再试，被限流的不能马上再拉 */
-    private fun cutShort(mediaId: Long, reason: String, failure: Throwable): PlaylistSourceFetchResult.Failed {
-        val result = incomplete(mediaId, reason)
-        val offline = classifyBiliFailure(failure).status == PlaylistSyncSourceStatus.NETWORK_ERROR
-        return if (offline) result.copy(status = PlaylistSyncSourceStatus.NETWORK_ERROR) else result
+    /** 列表会略过一部分失效视频，各页说得通、只是数量对不上时，再问编号接口略过了哪些 */
+    private suspend fun readListing(
+        reading: BiliFolderReading,
+        firstPage: FavResourcePage,
+        knownIds: BiliPagedItems<FavResourceId>?
+    ): BiliFolderListing {
+        val pages = gateway.getAllFavFolderItems(reading.mediaId, firstPage)
+        pages.failure?.let { reading.missed(it) }
+        if (knownIds != null || !pages.addsUp || pages.listsAll) return BiliFolderListing(pages, knownIds)
+        return BiliFolderListing(pages, reading.ask { gateway.getFavFolderResourceIds(reading.mediaId) })
     }
-
-    /**
-     * 列表会略过一部分失效视频，数量对不上时查出略过了哪些
-     *
-     * 列出的加上查到的和平台报的总数一个不差，才算都弄清楚了
-     */
-    private suspend fun findHiddenItems(
-        mediaId: Long,
-        listing: BiliPagedItems<FavResourceItem>,
-        knownIds: List<FavResourceId>?
-    ): BiliHiddenItems {
-        if (!listing.isComplete) return BiliHiddenItems(emptyList(), accountsForAll = false)
-        val listedIds = listing.items.mapTo(HashSet()) { FavResourceId(it.type, it.id) }
-        // 总数是 0 时平台也可能只是没给，编号接口同样说没有才算真的空了
-        if (knownIds == null && listing.total > 0 && listedIds.size == listing.total) {
-            return BiliHiddenItems(emptyList(), accountsForAll = true)
-        }
-        val allIds = knownIds ?: lookUpIds(mediaId)
-        val hiddenIds = allIds.orEmpty().filterTo(LinkedHashSet()) { it !in listedIds }
-        return BiliHiddenItems(
-            songs = hiddenIds.videoPlaceholders(),
-            accountsForAll = allIds != null && listedIds.size + hiddenIds.size == listing.total &&
-                hiddenIds.none { it.type == BILI_RESOURCE_TYPE_COLLECTION }
-        )
-    }
-
-    /** 没查到时是 null；被限流就直接抛出，后面的合集也不用再问 */
-    private suspend fun lookUpIds(mediaId: Long): List<FavResourceId>? =
-        runCatchingNonCancellation { gateway.getFavFolderResourceIds(mediaId) }
-            .onFailure { error ->
-                if (classifyBiliFailure(error).status == PlaylistSyncSourceStatus.INCOMPLETE) throw error
-                NPLogger.w(TAG, "Failed to look up hidden Bili fav items: mediaId=$mediaId", error)
-            }
-            .getOrNull()
 
     suspend fun loadUserFavoriteFolderCandidates(): List<PlaylistSyncSourceCandidate> =
         withContext(Dispatchers.IO) {
@@ -261,40 +233,65 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
         }
     }
 
-    private suspend fun expandCollections(items: List<FavResourceItem>): BiliExpandedCollections {
+    private suspend fun expandCollections(reading: BiliFolderReading, items: List<FavResourceItem>): BiliExpandedCollections {
         val archivesBySeason = LinkedHashMap<Long, List<CollectionArchiveItem>>()
         var complete = true
         for (item in items) {
             if (item.type != BILI_RESOURCE_TYPE_COLLECTION) continue
-            val collection = try {
-                gateway.getAllCollectionArchives(item.upperMid, item.id)
-            } catch (error: CancellationException) {
-                throw error
-            } catch (error: Exception) {
-                // 合集已被删除时其余内容照常同步，只是不能据此删歌
-                if (classifyBiliFailure(error).status != PlaylistSyncSourceStatus.NOT_FOUND) throw error
-                NPLogger.w(TAG, "Bili collection is gone: seasonId=${item.id}", error)
-                null
-            }
-            val archives = collection?.items.orEmpty().filter { it.aid > 0L }
-            // 少了几页就不能用了，剩下的合集不用再拉
-            collection?.failure?.let { return BiliExpandedCollections(archivesBySeason, complete = false, failure = it) }
-            // 平台偶尔回一个成功但没有内容的合集，不能当成合集已经清空
-            val total = collection?.total ?: 0
-            if (total <= 0 || archives.distinctBy { it.aid }.size != total) complete = false
-            archivesBySeason[item.id] = archives
+            val collection = reading.ask { gateway.getAllCollectionArchives(item.upperMid, item.id) }
+            collection?.failure?.let { reading.missed(it) }
+            if (collection?.listsAll != true) complete = false
+            archivesBySeason[item.id] = collection?.items.orEmpty().filter { it.aid > 0L }
         }
         return BiliExpandedCollections(archivesBySeason, complete)
     }
 }
 
-private class BiliHiddenItems(val songs: List<SongItem>, val accountsForAll: Boolean)
+/** [ids] 是空的就是不用问，或者没问到 */
+private class BiliFolderListing(val pages: BiliPagedItems<FavResourceItem>, private val ids: BiliPagedItems<FavResourceId>?) {
+    /** 列表里没有、只在编号里的 */
+    val hidden: List<FavResourceId> = ids?.items.orEmpty() - pages.items.mapTo(HashSet()) { FavResourceId(it.type, it.id) }
 
-private class BiliExpandedCollections(
-    val archivesBySeason: Map<Long, List<CollectionArchiveItem>>,
-    val complete: Boolean,
-    val failure: Throwable? = null
-)
+    val complete: Boolean = if (ids == null) pages.listsAll else pages.addsUp && ids.accountsForAll()
+
+    val saysNothing: Boolean = !complete && pages.items.isEmpty() && hidden.isEmpty()
+
+    /** 列出的加上只有编号的，和报的总数一个不差，编号自己也没少，才算都弄清楚了；总数是 0 时编号里也得没有 */
+    private fun BiliPagedItems<FavResourceId>.accountsForAll(): Boolean =
+        addsUp && items.size >= minOf(pages.total, BILI_FAV_ID_LIMIT) && pages.items.size + hidden.size == pages.total &&
+            hidden.none { it.type == BILI_RESOURCE_TYPE_COLLECTION }
+}
+
+/**
+ * 读一个收藏夹要问好几处，有一处没读到时别的照样读，前面读到的也留着
+ *
+ * 平台明确不让再读，或者根本连不上时，后面的都不再问
+ */
+private class BiliFolderReading(val mediaId: Long) {
+    var shortfall: PlaylistSourceFetchResult.Failed? = null
+        private set
+    private var stopped = false
+
+    /** 连不上、登录失效的，一解决就能读到，不用等内容有变化 */
+    val worthAnotherTry: Boolean
+        get() = shortfall?.status == PlaylistSyncSourceStatus.NETWORK_ERROR || shortfall?.status == PlaylistSyncSourceStatus.AUTH_REQUIRED
+
+    suspend fun <T> ask(request: suspend () -> T): T? =
+        if (stopped) null else runCatchingNonCancellation { request() }.onFailure { missed(it) }.getOrNull()
+
+    fun missed(error: Throwable) {
+        NPLogger.w(TAG, "Part of the Bili fav folder was not read: mediaId=$mediaId", error)
+        val failure = classifyBiliFailure(error)
+        val stops = failure.refused || failure.status == PlaylistSyncSourceStatus.AUTH_REQUIRED || error.neverReached()
+        if (shortfall == null || (stops && !stopped)) shortfall = failure
+        stopped = stopped || stops
+    }
+}
+
+private class BiliExpandedCollections(val archivesBySeason: Map<Long, List<CollectionArchiveItem>>, val complete: Boolean)
+
+private fun snapshotSignature(firstPage: FavResourcePage, complete: Boolean, fetchedAtMs: Long): String =
+    computeBiliFavSignature(firstPage) + (if (complete) FULL_FETCH_MARKER else PARTIAL_FETCH_MARKER) + fetchedAtMs
 
 private fun listedVideos(items: List<FavResourceItem>, collections: BiliExpandedCollections): List<BiliVideoItem> =
     items.flatMap { item ->
@@ -335,9 +332,10 @@ private fun unchangedOrNull(
     )
 }
 
+/** 首页说后面还有时另起一种写法：条目一样，一个说还有、一个说没有了，不是同一份内容 */
 internal fun computeBiliFavSignature(page: FavResourcePage): String = buildString {
     append(page.info.count)
-    append('#')
+    append(if (page.hasMore) '+' else '#')
     page.items.forEach { item ->
         append(item.type)
         append(':')
@@ -393,7 +391,14 @@ private fun Collection<FavResourceId>.videoPlaceholders(): List<SongItem> =
     }
 
 /** 平台给了答复，只是不肯给内容：限流、风控或别的业务错误，马上再拉也是一样 */
-private val BILI_REFUSAL = Regex("code=-?\\d+|HTTP 4\\d\\d")
+private val BILI_REJECTION = Regex("code=-?\\d+|HTTP 4\\d\\d")
+
+/** 其中这些是不想再答这台设备的话，换个收藏夹问也是一样 */
+private val BILI_PLATFORM_REFUSAL = Regex("code=-(101|352|412|509|799)\\b|HTTP (412|429)\\b")
+
+/** 请求没送到平台，或者没等到它答话 */
+private fun Throwable.neverReached(): Boolean =
+    this is IOException && !BILI_REJECTION.containsMatchIn(message.orEmpty()) && !message.orEmpty().contains("HTTP 5")
 
 internal fun classifyBiliFailure(error: Throwable): PlaylistSourceFetchResult.Failed {
     val msg = error.message.orEmpty()
@@ -402,9 +407,9 @@ internal fun classifyBiliFailure(error: Throwable): PlaylistSourceFetchResult.Fa
             PlaylistSyncSourceStatus.AUTH_REQUIRED
         msg.contains("-400") || msg.contains("-404") || msg.contains("11005") || msg.contains("不存在") ->
             PlaylistSyncSourceStatus.NOT_FOUND
-        BILI_REFUSAL.containsMatchIn(msg) -> PlaylistSyncSourceStatus.INCOMPLETE
+        BILI_REJECTION.containsMatchIn(msg) -> PlaylistSyncSourceStatus.INCOMPLETE
         error is IOException -> PlaylistSyncSourceStatus.NETWORK_ERROR
         else -> PlaylistSyncSourceStatus.FAILED
     }
-    return PlaylistSourceFetchResult.Failed(status = status, message = error.message)
+    return PlaylistSourceFetchResult.Failed(status = status, message = error.message, refused = BILI_PLATFORM_REFUSAL.containsMatchIn(msg))
 }

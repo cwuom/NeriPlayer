@@ -1,7 +1,5 @@
 package moe.ouom.neriplayer.platform.bilibili.api.client
 
-import java.io.IOException
-import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage
 
@@ -10,46 +8,38 @@ private const val MAX_PAGES_PAST_TOTAL = 5
 /**
  * 按总数算出的页都读完了，平台仍说还有下一页时接着往后读几页，只为多拿到几个视频
  *
- * 没有新内容就停。停下时平台还说后面有，或哪一页读不出来，都算缺了一页
+ * 没有新内容或有一页读不出来就停，前面读到的都留着
  */
 internal suspend fun List<FavResourcePage>.readPastReportedTotal(
+    mediaId: Long,
     nextPage: Int,
-    loadPage: suspend (Int) -> FavResourcePage
+    loadPage: suspend (Int) -> Result<FavResourcePage>
 ): BiliPagedItems<FavResourceItem> {
-    val pages = toMutableList()
-    var read = pages.merged()
+    var pages = this
     for (page in nextPage until nextPage + MAX_PAGES_PAST_TOTAL) {
         if (!pages.last().hasMore) break
-        try {
-            pages += loadPage(page)
-        } catch (error: IOException) {
-            NPLogger.w("NERI-BiliClient", "收藏夹没能读到头: mediaId=${pages.first().info.mediaId}, page=$page", error)
-            return pages.merged(missingPages = 1, failure = error)
-        }
-        val before = read.items.size
-        read = pages.merged()
-        if (read.items.size == before) break
+        val loaded = loadPage(page)
+        val next = loaded.getOrNull() ?: return pages.merged(mediaId, failure = loaded.exceptionOrNull())
+        val before = pages.merged(mediaId).items.size
+        pages = pages + next
+        if (pages.merged(mediaId).items.size == before) break
     }
-    return read
+    return pages.merged(mediaId)
 }
 
-/**
- * 把各页合成一份，有一处对不上就算缺了一页：每页都是这个收藏夹、条目都认得出也没有重复、
- * 空页后面没有别的内容、最后一页说没有了
- */
+/** 把各页合成一份，读得懂的都留下；和第一页写明是两个收藏夹的那几页不要，算没拿到 */
 internal fun List<FavResourcePage>.merged(
+    mediaId: Long,
     missingPages: Int = 0,
     failure: Throwable? = null
 ): BiliPagedItems<FavResourceItem> {
-    val own = filter { it.info.mediaId == first().info.mediaId }
-    val entries = own.flatMap { it.items }
-    val items = entries.filter { it.type > 0 && it.id > 0L }.distinctBy { it.type to it.id }
-    val consistent = own.size == size && items.size == entries.size && !last().hasMore &&
-        own.zipWithNext().none { (page, next) -> page.items.isEmpty() && next.items.isNotEmpty() }
+    val shownId = first().info.mediaId.takeIf { it > 0L } ?: mediaId
+    val own = filter { belongsTo(shownId, it.info.mediaId) }
     return BiliPagedItems(
-        items = items,
-        missingPages = if (consistent) missingPages else maxOf(missingPages, 1),
+        items = own.flatMap { it.items }.filter { it.type > 0 && it.id > 0L }.distinctBy { it.type to it.id },
+        missingPages = missingPages + size - own.size,
         failure = failure,
-        total = own.fold(0) { most, page -> maxOf(most, page.info.count) }
+        total = own.maxOfOrNull { it.info.count } ?: 0,
+        addsUp = missingPages == 0 && failure == null && map { it.answered() }.fitTogether(mediaId)
     )
 }

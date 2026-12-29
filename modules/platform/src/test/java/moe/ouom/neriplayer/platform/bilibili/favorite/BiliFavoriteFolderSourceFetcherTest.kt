@@ -4,6 +4,8 @@ import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem
+import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchivePage
+import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionMeta
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem
@@ -11,8 +13,12 @@ import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceAuthRequiredException
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
+import moe.ouom.neriplayer.platform.bilibili.api.client.BiliAnsweredPage
+import moe.ouom.neriplayer.platform.bilibili.api.client.BiliCollectionAnswer
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliPagedItems
+import moe.ouom.neriplayer.platform.bilibili.api.client.asListedIds
 import moe.ouom.neriplayer.platform.bilibili.api.client.merged
+import moe.ouom.neriplayer.platform.bilibili.api.client.mergedCollection
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -59,8 +65,11 @@ class BiliFavoriteFolderSourceFetcherTest {
 
     @Test
     fun `fails without touching songs when pages are missing or the response is empty`() = runTest {
-        val missingPage = FakeBiliGateway(folder(listOf(video(11L))), failure = IOException("HTTP 412"))
-        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, missingPage.fetch().failedStatus())
+        // 读到的照样加，只是不能据此删歌
+        val missingPage = FakeBiliGateway(folder(listOf(video(11L))), failure = IOException("HTTP 412")).fetch().updated()
+        assertEquals(listOf(11L), missingPage.songs.map { it.id })
+        assertFalse(missingPage.complete)
+        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, missingPage.shortfall?.status)
 
         val blank = folder(emptyList())
         val noInfo = FakeBiliGateway(blank.copy(info = blank.info.copy(mediaId = 0L)))
@@ -78,14 +87,17 @@ class BiliFavoriteFolderSourceFetcherTest {
             IOException("HTTP 412") to PlaylistSyncSourceStatus.INCOMPLETE,
             IOException("HTTP 429") to PlaylistSyncSourceStatus.INCOMPLETE,
             IOException("Bili favorite folder contents failed: code=-352") to PlaylistSyncSourceStatus.INCOMPLETE,
-            IOException("code=-101") to PlaylistSyncSourceStatus.INCOMPLETE
+            IOException("code=-101") to PlaylistSyncSourceStatus.AUTH_REQUIRED
         )) {
-            val folderPage = FakeBiliGateway(folder(listOf(video(11L))), failure = failure)
-            assertEquals(failure.message, status, folderPage.fetch().failedStatus())
+            val folderPage = FakeBiliGateway(folder(listOf(video(11L))), failure = failure).fetch().updated()
+            assertEquals(failure.message, listOf(11L) to status, folderPage.songs.map { it.id } to folderPage.shortfall?.status)
 
             val cutShort = archives(archive(3L), total = 60).copy(missingPages = 1, failure = failure)
-            val collectionPage = FakeBiliGateway(withCollection, collections = mapOf(500L to { cutShort }))
-            assertEquals(failure.message, status, collectionPage.fetch().failedStatus())
+            val collectionPage = FakeBiliGateway(withCollection, collections = mapOf(500L to { cutShort })).fetch().updated()
+            assertEquals(failure.message, listOf(3L) to status, collectionPage.songs.map { it.id } to collectionPage.shortfall?.status)
+            assertFalse(collectionPage.complete)
+            // 连上网、登录好了马上就该重读，不等内容有变化
+            assertEquals(failure.message, status != PlaylistSyncSourceStatus.INCOMPLETE, collectionPage.snapshotSignature.isEmpty())
         }
         for (message in listOf("HTTP 429", "HTTP 412", "code=-352", "code=-509", "code=-799")) {
             assertEquals(message, PlaylistSyncSourceStatus.INCOMPLETE, classifyBiliFailure(IOException(message)).status)
@@ -103,8 +115,46 @@ class BiliFavoriteFolderSourceFetcherTest {
             idsError = IOException("HTTP 412"),
             collections = mapOf(500L to { expanded += 1; archives(archive(3L)) })
         )
-        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, gateway.fetch().failedStatus())
+        val updated = gateway.fetch().updated()
+        assertEquals(listOf(11L), updated.songs.map { it.id })
+        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE to true, updated.shortfall?.status to updated.shortfall?.refused)
         assertEquals(0, expanded)
+    }
+
+    @Test
+    fun `an answer that turns the user away ends the reading, a broken one does not`() = runTest {
+        val page = folder(listOf(video(1L), collection(500L), collection(501L)))
+        suspend fun read(failure: Exception): Pair<Boolean, PlaylistSourceFetchResult.Failed?> {
+            var askedForNext = false
+            val updated = FakeBiliGateway(
+                page,
+                collections = mapOf(500L to { throw failure }, 501L to { askedForNext = true; archives(archive(3L)) })
+            ).fetch().updated()
+            assertEquals(failure.message, if (askedForNext) listOf(1L, 3L) else listOf(1L), updated.songs.map { it.id })
+            assertFalse(failure.message, updated.complete)
+            return askedForNext to updated.shortfall
+        }
+        for (message in listOf("code=-101", "code=-352", "code=-412", "code=-509", "code=-799", "HTTP 412", "HTTP 429")) {
+            val (askedForNext, shortfall) = read(IOException(message))
+            assertFalse(message, askedForNext)
+            assertTrue("other folders are not worth asking for either: $message", shortfall?.refused == true)
+        }
+        for (failure in listOf(IOException("Bili collection archives failed: code=-403"), IOException("timeout"))) {
+            val (askedForNext, shortfall) = read(failure)
+            assertFalse(failure.message, askedForNext)
+            assertFalse("only this folder: ${failure.message}", shortfall?.refused == true)
+        }
+        for (failure in listOf(IOException("code=-500"), IOException("code=-404"), IOException("code=0"), IOException("HTTP 502"), IllegalStateException("not JSON"))) {
+            assertTrue(failure.message, read(failure).first)
+        }
+    }
+
+    @Test
+    fun `an extra page that never loads does not keep the listed videos out`() = runTest {
+        val updated = FakeBiliGateway(folder(listOf(video(11L))).copy(hasMore = true), failure = IOException("code=-500")).fetch().updated()
+        assertEquals(listOf(11L), updated.songs.map { it.id })
+        assertFalse(updated.complete)
+        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, updated.shortfall?.status)
     }
 
     @Test
@@ -126,7 +176,7 @@ class BiliFavoriteFolderSourceFetcherTest {
         assertFalse(hiddenOnly.complete)
 
         val lookupFailed = FakeBiliGateway(folder(emptyList()), idsError = IOException("timeout"))
-        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, lookupFailed.fetch().failedStatus())
+        assertEquals(PlaylistSyncSourceStatus.NETWORK_ERROR, lookupFailed.fetch().failedStatus())
 
         // 列表里明明有东西，只是认不出是哪个视频
         val unreadable = FakeBiliGateway(folder(listOf(video(0L)), count = 0), ids = emptyList())
@@ -185,8 +235,11 @@ class BiliFavoriteFolderSourceFetcherTest {
             page,
             ids = listOf(FavResourceId(2, 11L), FavResourceId(2, 12L), FavResourceId(21, 13L))
         )
+        val repeated = FakeBiliGateway(page, ids = listOf(11L, 12L, 13L, 13L).map { FavResourceId(2, it) })
+        // 列表和编号各缺一个，加起来却正好对得上总数
+        val eachMissesOne = FakeBiliGateway(page, ids = listOf(FavResourceId(2, 12L), FavResourceId(2, 13L)))
 
-        listOf(overLimit, lookupFailed, tooMany, hiddenCollection).forEach { gateway ->
+        listOf(overLimit, lookupFailed, tooMany, hiddenCollection, repeated, eachMissesOne).forEach { gateway ->
             val updated = gateway.fetch().updated()
             assertFalse(updated.complete)
             assertEquals(listOf(11L), updated.songs.map { it.id })
@@ -201,7 +254,7 @@ class BiliFavoriteFolderSourceFetcherTest {
 
     @Test
     fun `a video saved while a large folder is read does not remove an old one`() = runTest {
-        // 编号接口只给最前面的一部分。读第一页之后又收藏了 99，最旧的 5 被挤到没读的页里，列表里没有它
+        // 读第一页之后又收藏了 99，最旧的 5 被挤到没读的页里，列表里没有它
         val before = folder(listOf(video(1L), video(2L)), count = 5).copy(hasMore = true)
         val changed = FakeBiliGateway(
             before,
@@ -214,7 +267,7 @@ class BiliFavoriteFolderSourceFetcherTest {
         val unchanged = FakeBiliGateway(
             before,
             morePages = listOf(folder(listOf(video(3L), video(4L)), count = 5)),
-            ids = listOf(FavResourceId(2, 1L), FavResourceId(2, 2L), FavResourceId(2, 5L))
+            ids = (1L..5L).map { FavResourceId(2, it) }
         ).fetch().updated()
         assertEquals(listOf(5L), unchanged.unavailableSongs.map { it.id })
         assertTrue(unchanged.complete)
@@ -281,6 +334,30 @@ class BiliFavoriteFolderSourceFetcherTest {
     }
 
     @Test
+    fun `a check that proves nothing still says which videos it saw`() = runTest {
+        val repeated = FakeBiliGateway(folder(emptyList()), ids = listOf(11L, 12L, 12L).map { FavResourceId(2, it) }).check().updated()
+        assertFalse(repeated.complete)
+        assertEquals(listOf(11L, 12L), repeated.unavailableSongs.map { it.id })
+
+        // 编号里有合集，还要重新读一遍，结果没读成
+        val ids = listOf(FavResourceId(2, 11L), FavResourceId(21, 500L))
+        val otherFolder = folder(listOf(video(11L))).let { it.copy(info = it.info.copy(mediaId = 7L)) }
+        val notReadAgain = FakeBiliGateway(otherFolder, ids = ids).check().updated()
+        assertFalse(notReadAgain.complete)
+        assertEquals(listOf(11L), notReadAgain.unavailableSongs.map { it.id })
+        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, notReadAgain.shortfall?.status)
+
+        val refused = FakeBiliGateway(folder(emptyList()), idsError = IOException("HTTP 412")).check() as PlaylistSourceFetchResult.Failed
+        assertTrue(refused.refused)
+    }
+
+    @Test
+    fun `the first page saying more follows is not the same content as before`() {
+        val page = folder(listOf(video(11L)))
+        assertFalse(computeBiliFavSignature(page) == computeBiliFavSignature(page.copy(hasMore = true)))
+    }
+
+    @Test
     fun `invalid videos are unavailable even though they keep their duration`() = runTest {
         val gateway = FakeBiliGateway(
             folder(listOf(video(1L), video(2L, title = "已失效视频"), video(3L, bvid = ""), video(4L, title = "")))
@@ -337,8 +414,9 @@ class BiliFavoriteFolderSourceFetcherTest {
         assertEquals("what the collection did list is still added", listOf(1L, 3L), halfListed.songs.map { it.id })
         assertFalse(halfListed.complete)
 
-        val offline = FakeBiliGateway(page, collections = mapOf(500L to { throw IOException("timeout") }))
-        assertEquals(PlaylistSyncSourceStatus.NETWORK_ERROR, offline.fetch().failedStatus())
+        val offline = FakeBiliGateway(page, collections = mapOf(500L to { throw IOException("timeout") })).fetch().updated()
+        assertEquals(listOf(1L), offline.songs.map { it.id })
+        assertEquals(PlaylistSyncSourceStatus.NETWORK_ERROR, offline.shortfall?.status)
     }
 
     @Test
@@ -397,7 +475,11 @@ class BiliFavoriteFolderSourceFetcherTest {
     private suspend fun FakeBiliGateway.fetch(previousSignature: String? = null): PlaylistSourceFetchResult =
         BiliFavoriteFolderSourceFetcher(this, clock = { nowMs }).fetchFolder(FOLDER_ID, previousSignature)
 
-    private suspend fun FakeBiliGateway.members(): List<SongItem>? = BiliFavoriteFolderSourceFetcher(this).listMembers(FOLDER_ID)
+    /** 核对时说得通的那份，否则是 null */
+    private suspend fun FakeBiliGateway.members(): List<SongItem>? =
+        (check() as? PlaylistSourceFetchResult.Updated)?.takeIf { it.complete }?.let { it.songs + it.unavailableSongs }
+
+    private suspend fun FakeBiliGateway.check(): PlaylistSourceFetchResult = BiliFavoriteFolderSourceFetcher(this).listMembers(FOLDER_ID)
 
     private fun List<SongItem>.identities() = map { it.channelId to it.audioId }.toSet()
 
@@ -450,7 +532,12 @@ class BiliFavoriteFolderSourceFetcherTest {
         play = null
     )
 
-    private fun archives(vararg items: CollectionArchiveItem, total: Int = items.size) = BiliPagedItems(items.toList(), total = total)
+    /** 只有一页的合集，说不说得通由真正的客户端代码判断 */
+    private fun archives(vararg items: CollectionArchiveItem, total: Int = items.size): BiliPagedItems<CollectionArchiveItem> {
+        val shown = CollectionArchivePage(CollectionMeta(500L, 77L, "Collection", "", "", total), items.toList(), hasMore = false)
+        val answered = BiliAnsweredPage(500L, listOf(total, total), items.map { FavResourceId(2, it.aid) }, hasMore = false)
+        return listOf(BiliCollectionAnswer(shown, answered)).mergedCollection(500L, missingPages = 0, failure = null)
+    }
 
     private class FakeBiliGateway(
         var folder: FavResourcePage,
@@ -476,12 +563,12 @@ class BiliFavoriteFolderSourceFetcherTest {
         override suspend fun getFavFolderFirstPage(mediaId: Long): FavResourcePage = folder
         override suspend fun getAllFavFolderItems(mediaId: Long, firstPage: FavResourcePage): BiliPagedItems<FavResourceItem> {
             allPagesCalls += 1
-            return (listOf(firstPage) + morePages).merged(missingPages = if (failure == null) 0 else 1, failure)
+            return (listOf(firstPage) + morePages).merged(mediaId, missingPages = if (failure == null) 0 else 1, failure)
         }
-        override suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId> {
+        override suspend fun getFavFolderResourceIds(mediaId: Long): BiliPagedItems<FavResourceId> {
             idLookups += 1
             idsError?.let { throw it }
-            return ids
+            return ids.asListedIds(mediaId)
         }
         override suspend fun getAllCollectionArchives(upperMid: Long, seasonId: Long): BiliPagedItems<CollectionArchiveItem> =
             collections.getValue(seasonId)()
