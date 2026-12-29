@@ -191,10 +191,10 @@ class PlaybackDislikesTest {
         val fixture = DislikesFixture(timed)
         assertEquals(listOf(1), fixture.skipped(songs))
 
-        fixture.wait(999L)
+        fixture.advance(999L)
         assertEquals(listOf(1), fixture.skipped(songs))
         assertEquals(1, fixture.blockingChanges)
-        fixture.wait(1L)
+        fixture.advance(1L)
         assertEquals(emptyList<Int>(), fixture.skipped(songs))
         assertEquals(2, fixture.blockingChanges)
         assertTrue(fixture.dislikes.blocked.value.isEmpty())

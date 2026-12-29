@@ -41,7 +41,7 @@ internal class DislikesFixture(vararg entries: DislikeEntry) {
 
     fun settle() = scope.runCurrent()
 
-    fun wait(ms: Long) {
+    fun advance(ms: Long) {
         now += ms
         scope.advanceTimeBy(ms)
         settle()
