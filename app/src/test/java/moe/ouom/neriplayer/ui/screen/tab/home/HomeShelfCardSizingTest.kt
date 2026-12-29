@@ -214,8 +214,13 @@ class HomeShelfCardSizingTest {
 
     @Test
     @Config(qualifiers = "w382dp-h834dp-mdpi")
-    fun continueTabsDefaultToMusicAndSwitchToPodcasts() {
-        showContinueTabs { listOf(podcastEntry("Podcast Recent"), continueEntry("Music Recent")) }
+    fun continueTabsDefaultToMusicAndSwitchToPodcasts() = switchBetweenTabs(CleanDesignTokens)
+
+    @Test
+    fun materialPillsSwitchTheSameWay() = switchBetweenTabs(MaterialDesignTokens)
+
+    private fun switchBetweenTabs(design: NeriDesignTokens) {
+        showContinueTabs(design = design) { listOf(podcastEntry("Podcast Recent"), continueEntry("Music Recent")) }
 
         composeRule.onNodeWithText("Music Recent").assertIsDisplayed()
         composeRule.onNodeWithText("Podcast Recent").assertDoesNotExist()
@@ -260,15 +265,28 @@ class HomeShelfCardSizingTest {
         composeRule.onNodeWithText("Music 0").assertDoesNotExist()
     }
 
+    @Test
+    fun theTabThatIsGoneGivesWayToTheOtherOne() {
+        val music = HomeContinueTabEntries(listOf(continueEntry("A")))
+        assertEquals(HomeContinueTab.MUSIC, music.shown(HomeContinueTab.PODCAST))
+        val podcasts = HomeContinueTabEntries(listOf(podcastEntry("B")))
+        assertEquals(HomeContinueTab.PODCAST, podcasts.shown(HomeContinueTab.MUSIC))
+        assertEquals(HomeContinueTab.PODCAST, podcasts.shown(HomeContinueTab.PODCAST))
+        assertEquals("nothing to choose from", HomeContinueTab.PODCAST, HomeContinueTabEntries(emptyList()).shown(HomeContinueTab.PODCAST))
+        assertTrue(podcasts[HomeContinueTab.MUSIC].isEmpty())
+    }
+
     private val musicTab get() = context.getString(CoreCommonR.string.home_continue_tab_music)
     private val podcastTab get() = context.getString(CoreCommonR.string.home_continue_tab_podcast)
 
     private fun podcastEntry(name: String) =
         continueEntry(name).copy(source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, trackCount = 5)
 
-    private fun showContinueTabs(shelf: HomeContinueShelfState = HomeContinueShelfState(), entries: () -> List<UsageEntry>) =
+    private fun showContinueTabs(
+        shelf: HomeContinueShelfState = HomeContinueShelfState(), design: NeriDesignTokens = CleanDesignTokens, entries: () -> List<UsageEntry>
+    ) =
         composeRule.setContent {
-            CompositionLocalProvider(LocalNeriDesign provides CleanDesignTokens) {
+            CompositionLocalProvider(LocalNeriDesign provides design) {
                 val shown = entries()
                 if (shown.isNotEmpty()) ContinueTabbedSection(shown, emptyMap(), emptyList(), {}, shelf, offlineMode = true)
             }

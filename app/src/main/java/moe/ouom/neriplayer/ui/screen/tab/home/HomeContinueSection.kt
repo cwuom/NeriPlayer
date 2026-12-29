@@ -172,6 +172,17 @@ internal fun homeContinueEntriesForTab(
     .toList()
 
 /** 歌单和播客都有时才分成两个标签，只有一种时直接列出来 */
+internal class HomeContinueTabEntries(entries: List<UsageEntry>) {
+    private val byTab = HomeContinueTab.entries.associateWith { homeContinueEntriesForTab(entries, it) }.filterValues { it.isNotEmpty() }
+
+    val hasTabs: Boolean get() = byTab.size > 1
+
+    /** 选中的那种已经没有了，就看另一种 */
+    fun shown(selected: HomeContinueTab): HomeContinueTab = if (selected in byTab) selected else byTab.keys.firstOrNull() ?: selected
+
+    operator fun get(tab: HomeContinueTab): List<UsageEntry> = byTab[tab].orEmpty()
+}
+
 @Composable
 internal fun ContinueTabbedSection(
     entries: List<UsageEntry>,
@@ -179,17 +190,14 @@ internal fun ContinueTabbedSection(
     localFilesCoverCandidates: List<SongItem>,
     onClick: (UsageEntry) -> Unit,
     shelf: HomeContinueShelfState,
-    offlineMode: Boolean,
-    modifier: Modifier = Modifier
+    offlineMode: Boolean
 ) {
-    val byTab = remember(entries) {
-        HomeContinueTab.entries.associateWith { homeContinueEntriesForTab(entries, it) }.filterValues { it.isNotEmpty() }
-    }
-    val shown = shelf.tab.takeIf(byTab::containsKey) ?: byTab.keys.firstOrNull() ?: return
-    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (byTab.size > 1) HomeContinueTabs(selected = shown, onSelected = { shelf.tab = it })
+    val tabs = remember(entries) { HomeContinueTabEntries(entries) }
+    val shown = tabs.shown(shelf.tab)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (tabs.hasTabs) HomeContinueTabs(shown, shelf)
         ContinueSection(
-            items = byTab.getValue(shown),
+            items = tabs[shown],
             localPlaylistLookup = localPlaylistLookup,
             localFilesCoverCandidates = localFilesCoverCandidates,
             onClick = onClick,
@@ -200,25 +208,17 @@ internal fun ContinueTabbedSection(
 }
 
 @Composable
-private fun HomeContinueTabs(selected: HomeContinueTab, onSelected: (HomeContinueTab) -> Unit) {
+private fun HomeContinueTabs(selected: HomeContinueTab, shelf: HomeContinueShelfState) {
     val labels = listOf(
         stringResource(CoreCommonR.string.home_continue_tab_music),
         stringResource(CoreCommonR.string.home_continue_tab_podcast)
     )
     if (NeriDesign.isClean) {
-        CleanSegmentedTabs(
-            labels = labels,
-            selectedIndex = selected.ordinal,
-            onSelected = { index -> HomeContinueTab.entries.getOrNull(index)?.let(onSelected) }
-        )
+        CleanSegmentedTabs(labels, selected.ordinal, onSelected = { shelf.tab = HomeContinueTab.entries[it] })
     } else {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             HomeContinueTab.entries.forEach { tab ->
-                HomeContinuePill(
-                    label = labels[tab.ordinal],
-                    selected = tab == selected,
-                    onClick = { onSelected(tab) }
-                )
+                HomeContinuePill(labels[tab.ordinal], tab == selected) { shelf.tab = tab }
             }
         }
     }

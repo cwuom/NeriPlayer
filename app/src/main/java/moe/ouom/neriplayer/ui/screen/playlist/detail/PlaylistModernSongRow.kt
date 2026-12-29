@@ -21,10 +21,13 @@ import moe.ouom.neriplayer.ui.component.control.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.data.local.media.displayArtist
@@ -195,21 +198,39 @@ internal fun HintedSongLine(hint: String?, current: Boolean, line: @Composable (
     }
 }
 
-/** 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序。没听完的播客标的是听到哪 */
+private val HintTime = Regex("""\d+(:\d{2})+""")
+
+/**
+ * 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序。没听完的播客标的是听到哪，窄屏上写不下时只写时间
+ */
 @Composable
 internal fun PlaylistHintBadge(text: String, current: Boolean = false) {
     val accent = if (current) playlistSongTitleColor(true) else playlistReadableAccentColor()
-    Text(
-        text = text,
-        style = MaterialTheme.typography.labelSmall,
-        color = accent,
-        maxLines = 1,
-        softWrap = false,
-        // 写不下时省略中间，时间不论写在前面还是后面都还在
-        overflow = TextOverflow.MiddleEllipsis,
-        modifier = Modifier
-            .padding(end = 6.dp)
-            .background(accent.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-            .padding(horizontal = 6.dp, vertical = 1.dp)
-    )
+    val time = remember(text) { HintTime.find(text)?.value }
+    Layout(
+        content = {
+            HintText(text, accent)
+            // 读屏一直念上面完整的那句
+            if (time != null) HintText(time, accent, Modifier.clearAndSetSemantics {})
+        }
+    ) { hints, constraints ->
+        val whole = hints.first()
+        val hint = if (whole.maxIntrinsicWidth(constraints.maxHeight) <= constraints.maxWidth) whole else hints.last()
+        val shown = hint.measure(constraints.copy(minWidth = 0))
+        layout(shown.width, shown.height) { shown.placeRelative(0, 0) }
+    }
 }
+
+@Composable
+private fun HintText(text: String, accent: Color, modifier: Modifier = Modifier) = Text(
+    text = text,
+    style = MaterialTheme.typography.labelSmall,
+    color = accent,
+    maxLines = 1,
+    softWrap = false,
+    overflow = TextOverflow.Ellipsis,
+    modifier = modifier
+        .padding(end = 6.dp)
+        .background(accent.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+        .padding(horizontal = 6.dp, vertical = 1.dp)
+)
