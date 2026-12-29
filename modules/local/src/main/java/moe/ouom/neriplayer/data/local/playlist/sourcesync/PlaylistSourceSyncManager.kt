@@ -376,10 +376,10 @@ class PlaylistSourceSyncManager internal constructor(
                 )
             }
             if (!targetStore.awaitInitialized()) {
-                return PlaylistSourceSyncResult(playlistId = playlistId, completedAt = now)
+                return PlaylistSourceSyncResult(playlistId = playlistId, playlistUnavailable = true, completedAt = now)
             }
             val playlist = targetStore.findPlaylist(playlistId)
-                ?: return PlaylistSourceSyncResult(playlistId = playlistId, completedAt = now)
+                ?: return PlaylistSourceSyncResult(playlistId = playlistId, playlistUnavailable = true, completedAt = now)
             val stateMutex = configStateMutexes.computeIfAbsent(playlistId) { Mutex() }
             val (config, interruptedSourceKeys) = stateMutex.withLock {
                 syncRepo.getConfig(playlistId) to syncRepo.getInterruptedSourceKeys(playlistId)
@@ -433,6 +433,7 @@ class PlaylistSourceSyncManager internal constructor(
                 if (latestPlaylist == null) {
                     return@commitSyncedPlaylistUpdate PlaylistSourceSyncResult(
                         playlistId = playlist.id,
+                        playlistUnavailable = true,
                         completedAt = clock()
                     )
                 }

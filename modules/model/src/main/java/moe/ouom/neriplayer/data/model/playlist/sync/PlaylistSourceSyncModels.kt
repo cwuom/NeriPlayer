@@ -97,6 +97,7 @@ data class PlaylistSyncSourceOutcome(
     val errorMessage: String? = null
 )
 
+/** @param playlistUnavailable 本地歌单读不出来或已经不在了, 什么都没做 */
 data class PlaylistSourceSyncResult(
     val playlistId: Long,
     val addedCount: Int = 0,
@@ -105,6 +106,7 @@ data class PlaylistSourceSyncResult(
     val skippedBecauseOffline: Boolean = false,
     val skippedBecauseBusy: Boolean = false,
     val skippedBecauseCooldown: Boolean = false,
+    val playlistUnavailable: Boolean = false,
     val sourceOutcomes: List<PlaylistSyncSourceOutcome> = emptyList(),
     val completedAt: Long = System.currentTimeMillis()
 ) {

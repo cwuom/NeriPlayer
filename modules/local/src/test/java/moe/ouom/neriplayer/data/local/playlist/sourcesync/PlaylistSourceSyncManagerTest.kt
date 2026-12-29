@@ -714,6 +714,29 @@ class PlaylistSourceSyncManagerTest {
     }
 
     @Test
+    fun `syncing says so when the local playlist cannot be read or was deleted meanwhile`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        var deleteDuringFetch = false
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1")),
+            onBeforeFetch = { if (deleteDuringFetch) targetStore.deletePlaylist(10L) }
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+
+        targetStore.initialized = { false }
+        assertTrue(manager.syncPlaylist(10L).playlistUnavailable)
+        assertTrue(manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate))!!.playlistUnavailable)
+
+        targetStore.initialized = { true }
+        assertFalse(manager.syncPlaylist(10L).playlistUnavailable)
+
+        deleteDuringFetch = true
+        assertTrue(manager.syncPlaylist(10L).playlistUnavailable)
+        assertTrue(manager.syncPlaylist(10L).playlistUnavailable)
+    }
+
+    @Test
     fun `source linked again during a sync starts over instead of taking the old result`() = runTest {
         val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
         val fetchStarted = CompletableDeferred<Unit>()
