@@ -19,16 +19,39 @@ struct SectionTitle<Accessory: View>: View {
     }
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                title.font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
-                if opens { Image(systemName: "chevron.forward").font(.subheadline.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true) }
+        Group {
+            if Accessory.self == EmptyView.self {
+                HStack(spacing: 0) {
+                    heading
+                    Spacer(minLength: 0)
+                }
+            } else {
+                // 一行放不下时右边的按钮挪到标题下面，不把标题挤成好几行
+                ViewThatFits(in: .horizontal) {
+                    HStack(alignment: .firstTextBaseline) {
+                        heading
+                        Spacer()
+                        aside
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        heading
+                        aside
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
-            Spacer()
-            accessory.font(.subheadline.weight(.medium)).oneLine()
         }
         .padding(.horizontal, inset)
     }
+
+    private var heading: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 6) {
+            title.font(.title3.weight(.bold)).accessibilityAddTraits(.isHeader)
+            if opens { Image(systemName: "chevron.forward").font(.subheadline.weight(.bold)).foregroundStyle(.secondary).accessibilityHidden(true) }
+        }
+    }
+
+    private var aside: some View { accessory.font(.subheadline.weight(.medium)).oneLine() }
 }
 
 extension EnvironmentValues {

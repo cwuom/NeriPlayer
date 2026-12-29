@@ -4,6 +4,7 @@ import SwiftUI
 /// 睡眠定时：拨刻度选任意分钟，或者放完这首、放完列表就停
 struct SleepTimerSheet: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.onAccent) private var onAccent
     @Environment(\.dismiss) private var dismiss
     @State private var minutes = 30
     private let quick = [15, 30, 45, 60, 90]
@@ -25,7 +26,7 @@ struct SleepTimerSheet: View {
                             ForEach(quick, id: \.self) { value in
                                 Button { withAnimation(Motion.gentle) { minutes = value } } label: {
                                     Text(value, format: .number).font(.subheadline.weight(.medium).monospacedDigit())
-                                        .foregroundStyle(minutes == value ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                                        .foregroundStyle(minutes == value ? AnyShapeStyle(onAccent) : AnyShapeStyle(.primary))
                                         .frame(maxWidth: .infinity, minHeight: 34)
                                         .background(minutes == value ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .capsule)
                                 }
@@ -107,6 +108,8 @@ struct SleepTimerSheet: View {
 private struct MinuteRuler: View {
     @Binding var minutes: Int
     @State private var position: Int?
+    /// 刻度上面那行数字要的高度
+    @ScaledMetric(relativeTo: .caption2) private var numerals = 19.0
     private static let range = 1...180
     private static let step: CGFloat = 10
 
@@ -122,7 +125,7 @@ private struct MinuteRuler: View {
                             }
                             Capsule().fill(.primary.opacity(isLong ? 0.5 : 0.2)).frame(width: 2, height: isLong ? 22 : 13)
                         }
-                        .frame(width: Self.step, height: 46, alignment: .bottom)
+                        .frame(width: Self.step, height: 27 + numerals, alignment: .bottom)
                     }
                 }
                 .scrollTargetLayout()
@@ -132,7 +135,7 @@ private struct MinuteRuler: View {
             .scrollPosition(id: $position, anchor: .center)
             .contentMargins(.horizontal, (proxy.size.width - Self.step) / 2, for: .scrollContent)
         }
-        .frame(height: 46)
+        .frame(height: 27 + numerals)
         .overlay(alignment: .bottom) { Capsule().fill(.tint).frame(width: 3, height: 32).allowsHitTesting(false) }
         .mask { LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.2), .init(color: .black, location: 0.8), .init(color: .clear, location: 1)], startPoint: .leading, endPoint: .trailing) }
         .onAppear { position = minutes }

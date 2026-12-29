@@ -211,7 +211,7 @@ struct DetailShelf: View {
     var body: some View {
         Group {
             VStack(alignment: .leading, spacing: 12) {
-                SectionTitle(title) { if let more = section.more { Button("查看全部") { router.open(.collection(more)) }.buttonStyle(.borderless) } }
+                SectionTitle(title) { if let more = section.more { Button { router.open(.collection(more)) } label: { Text("查看全部").easyToTap() }.buttonStyle(.borderless) } }
                 if !fillsPage, !section.collections.isEmpty {
                     Rail(section.collections, id: \.key, words: \.words) { CollectionCard(collection: $0, size: 132, zoom: zoom) } sample: { CollectionFace(sample: $0, size: 132) }
                 }

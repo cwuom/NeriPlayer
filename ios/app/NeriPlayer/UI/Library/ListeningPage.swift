@@ -82,11 +82,11 @@ struct ListeningPage: View {
     private var switcher: some View {
         HStack {
             if period.unit != nil, period.unit != .all {
-                Button("上一个时段", systemImage: "chevron.left") { period = period.shifted(-1) }
+                Button { period = period.shifted(-1) } label: { Label("上一个时段", systemImage: "chevron.left").easyToTap(16) }
             }
             Text(period.title).font(.subheadline.weight(.medium)).monospacedDigit().contentTransition(.numericText()).frame(maxWidth: .infinity)
             if period.unit != nil, period.unit != .all {
-                Button("下一个时段", systemImage: "chevron.right") { period = period.shifted(1) }.disabled(!period.canGoForward)
+                Button { period = period.shifted(1) } label: { Label("下一个时段", systemImage: "chevron.right").easyToTap(16) }.disabled(!period.canGoForward)
             }
         }
         .labelStyle(.iconOnly)
@@ -197,6 +197,7 @@ struct ListeningPage: View {
                             .foregroundStyle(index < 3 ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                             .lineLimit(1)
                             .minimumScaleFactor(0.6)
+                            .dynamicTypeSize(...rankSize(index + 1))
                             .frame(width: 24)
                         VStack(alignment: .leading, spacing: 5) {
                             SongRow(song: item.song, detail: "\(measure(item)) · \(item.song.artist)") { app.player.play(list, at: index) }

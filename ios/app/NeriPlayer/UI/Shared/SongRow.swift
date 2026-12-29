@@ -20,6 +20,9 @@ struct SongRow: View {
     let play: () -> Void
 
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// 播客的标题长；字很大时歌名也只看得见两三个字。这时标题占两行，时长挪到下面的小字里
+    private var isRoomy: Bool { isEpisode || typeSize.isAccessibilitySize }
 
     /// 最外面固定只有一个视图。这里直接写 `if` 的话，列表不知道每首歌占几个，取第几行都要从头数一遍，
     /// 几千首的歌单滑到后面每一帧都要数上千行
@@ -54,7 +57,7 @@ struct SongRow: View {
             titles(isCurrent)
             Spacer(minLength: 0)
             DownloadIndicator(song: song)
-            if showsDuration, !isEpisode, song.durationMs > 0 {
+            if showsDuration, !isRoomy, song.durationMs > 0 {
                 Text(clock(song.durationMs)).font(.footnote.monospacedDigit()).foregroundStyle(.tertiary)
             }
         }
@@ -69,15 +72,16 @@ struct SongRow: View {
     }
 
     private func titles(_ isCurrent: Bool) -> some View {
-        let length = isEpisode && song.durationMs > 0 ? clock(song.durationMs) : ""
-        let line = song.blockedReason ?? [length, detail ?? song.artistLine].filter { !$0.isEmpty }.joined(separator: " · ")
+        let length = isEpisode || showsDuration && isRoomy, time = length && song.durationMs > 0 ? clock(song.durationMs) : ""
+        // 放不了的歌也照样写时长，和行尾有时长时一样
+        let line = [time, song.blockedReason ?? detail ?? song.artistLine].filter { !$0.isEmpty }.joined(separator: " · ")
         let isDownloaded = app.downloads.isDownloaded(song)
         return VStack(alignment: .leading, spacing: 3) {
             Text(song.title)
                 .font(.body)
                 .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
-                .lineLimit(isEpisode ? 2 : 1)
-            songSubtitle(song, line: line, isDownloaded: isDownloaded)
+                .lineLimit(isRoomy ? 2 : 1)
+            songSubtitle(song, line: line, isDownloaded: isDownloaded, lines: song.blockedReason != nil && typeSize.isAccessibilitySize ? 2 : 1)
             if let note { Text(note).font(.caption).foregroundStyle(.tint).lineLimit(1) }
         }
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -95,6 +99,7 @@ struct SongRow: View {
                         .foregroundStyle(isCurrent || isRanked && number <= 3 ? AnyShapeStyle(.tint) : isRanked ? AnyShapeStyle(.secondary) : AnyShapeStyle(.tertiary))
                         .lineLimit(1)
                         .minimumScaleFactor(0.6)
+                        .dynamicTypeSize(...rankSize(number))
                 }
             }
             .frame(width: showsCover ? 24 : 30)
@@ -114,7 +119,7 @@ struct SongRow: View {
 
 /// 歌名下面那一行
 @ViewBuilder
-func songSubtitle(_ song: Song, line: String, isDownloaded: Bool) -> some View {
+func songSubtitle(_ song: Song, line: String, isDownloaded: Bool, lines: Int = 1) -> some View {
     // 没有标签的本机文件不知道歌手，歌名要居中，不能空出一行
     if isDownloaded || song.requiresMembership || !line.isEmpty || !song.badges.isEmpty {
         HStack(spacing: 5) {
@@ -129,7 +134,7 @@ func songSubtitle(_ song: Song, line: String, isDownloaded: Bool) -> some View {
             Text(line)
                 .font(.subheadline)
                 .foregroundStyle(.secondary)
-                .lineLimit(1)
+                .lineLimit(lines)
         }
     }
 }
