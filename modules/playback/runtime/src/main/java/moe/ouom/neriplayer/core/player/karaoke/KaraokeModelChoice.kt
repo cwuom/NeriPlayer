@@ -5,7 +5,7 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeFallback
 
 /** 决定实际用哪个模型时要考虑的情况 */
 internal data class KaraokeModelConditions(
-    /** 只有自动档会因为省电、发热或跟不上而换模型，其余档位照用户选的执行 */
+    /** 自动档会因为省电、发热或跟不上而换模型；其余档位照用户选的执行，直到系统明显降频 */
     val adaptive: Boolean = true,
     val powerSave: Boolean = false,
     val coolingDown: Boolean = false,
