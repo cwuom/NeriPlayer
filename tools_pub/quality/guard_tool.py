@@ -176,8 +176,15 @@ def keep_logs(report, attempt):
             log.replace(log.with_name(f"attempt-{attempt}-{log.name}"))
 
 
-def compare(root, start, report):
+def compare(root, start, target=None):
     """Run a comparison, and again while it breaks off for reasons outside the code. Return its exit code."""
+    with tempfile.TemporaryDirectory() as folder:
+        report = Path(folder) / "report.json"
+        # 给了两次 --json 时后一个算数
+        return compared(root, [*start, "--json", str(report)], report, target)
+
+
+def compared(root, start, report, target):
     environment = {"NERIGUARD_BASE": "origin/master", **os.environ}
     in_ci = environment.get("GITHUB_ACTIONS") == "true"
     began = time.monotonic()
@@ -185,9 +192,13 @@ def compare(root, start, report):
         started = time.monotonic()
         report.unlink(missing_ok=True)
         code = subprocess.run(start, cwd=root, env=environment).returncode
+        # 没比完就退出时，上一次的报告留着
+        if target and code in (0, 1) and report.is_file():
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(report, target)
         problems = unfinished(report) if code == 0 else []
         if not problems:
-            untried = only_untried_tests_are_left(report)
+            untried = only_untried_tests_are_left(report) if code == 0 else []
             if untried:
                 print(f"{'::warning title=Nobody has seen a test of this fix fail::' if in_ci else 'guard_tool: '}The changed unit tests also pass without "
                       f"the fix, and this job cannot run {', '.join(untried[:5])}. Say in the pull request where they failed on the old code.", file=sys.stderr, flush=True)
@@ -228,11 +239,7 @@ def main(arguments=None):
     known = options.parse_known_args(arguments)[0]
     if arguments[:1] != ["verify"] or known.plan or known.help:
         return subprocess.run(start, cwd=root, env={"NERIGUARD_BASE": "origin/master", **os.environ}).returncode
-    if known.json:
-        return compare(root, start, root / known.json)
-    with tempfile.TemporaryDirectory() as folder:
-        report = Path(folder) / "report.json"
-        return compare(root, [*start, "--json", str(report)], report)
+    return compare(root, start, root / known.json if known.json else None)
 
 
 if __name__ == "__main__":

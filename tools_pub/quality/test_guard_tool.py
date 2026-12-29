@@ -245,7 +245,7 @@ class GuardToolTest(unittest.TestCase):
         self.assertEqual((0, ""), self.compare([{"passed": 8, "problem": "1 test classes gave no result", "text": text}])[:2])
 
     def test_a_fix_that_only_an_emulator_test_could_prove_is_pointed_out(self):
-        answer, report = (self.folder("") / name for name in ("answer.json", "report.json"))
+        answer = self.folder("") / "answer.json"
         untried = {"kind": "not-run", "tests": [DEVICE_TEST]}
         for proof, passed, evidence, expected in (("unprovable", 3, [untried], True), ("proven", 3, [{"kind": "covered", "tests": []}, untried], False),
                                                   ("unprovable", 3, [{"kind": "unprovable", "tests": ["QueueTest.kt"]}, untried], False), ("unprovable", 0, [untried], False),
@@ -254,9 +254,20 @@ class GuardToolTest(unittest.TestCase):
                 answer.write_text(json.dumps({"intent": "fix", "regression_proof": proof, "evidence": evidence,
                                               "runs": [{"experiment": "new tests on the old code", "exit_code": 0, "passed": passed, "problem": ""}]}), encoding="utf-8")
                 with redirect_stderr(io.StringIO()) as shown:
-                    start = [sys.executable, "-c", "import shutil, sys; shutil.copy(*sys.argv[1:])", str(answer), str(report)]
-                    self.assertEqual(0, guard_tool.compare(ROOT, start, report))
+                    start = [sys.executable, "-c", "import shutil, sys; shutil.copy(sys.argv[1], sys.argv[-1])", str(answer)]
+                    self.assertEqual(0, guard_tool.compare(ROOT, start))
                 self.assertEqual(expected, f"also pass without the fix, and this job cannot run {DEVICE_TEST}" in shown.getvalue())
+
+    def test_the_report_of_an_earlier_comparison_stays_until_there_is_a_new_one(self):
+        report = self.folder("") / "new folder/report.json"
+        self.compare([{"exit_code": 1, "failed": 3}], given=["--json", str(report)])
+        kept = report.read_text(encoding="utf-8")
+        self.assertEqual(3, json.loads(kept)["runs"][0]["failed"])
+        # 工作区有没提交的改动时，NeriGuard 什么都不写就退出；写到一半被掐断的也不能顶替
+        for ending in ("sys.exit(2)", "open(sys.argv[-1], 'w').write('{'); sys.exit(-9)"):
+            with self.subTest(ending), patch.object(guard_tool, "command", return_value=[sys.executable, "-c", f"import sys; {ending}"]):
+                self.assertNotIn(guard_tool.main(["verify", "--json", str(report)]), (0, 1))
+                self.assertEqual(kept, report.read_text(encoding="utf-8"))
 
     def test_only_a_comparison_needs_a_report(self):
         for arguments, expected in ((["verify"], 2), (["verify", "--plan"], 0), (["verify", "--help"], 0), (["check"], 0)):
