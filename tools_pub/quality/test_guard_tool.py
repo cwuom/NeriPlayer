@@ -8,7 +8,6 @@ import re
 import subprocess
 import sys
 import tempfile
-import time
 import unittest
 from unittest.mock import patch
 
@@ -177,8 +176,8 @@ class GuardToolTest(unittest.TestCase):
                 self.assertTrue((folder / "neriguard/cli.py").is_file())
                 self.assertRegex(shown.getvalue(), "trying again in 5 seconds: .*(Connection reset|more than 120 seconds)")
 
-    def compare(self, *attempts, title="feat", given=(), clock=None):
-        """Let NeriGuard answer with these runs, one list per attempt. Return the exit code, what was shown and the folder with the logs."""
+    def compare(self, *attempts, title="feat", given=(), minutes=None):
+        """Let NeriGuard answer with these runs, one list per attempt, and take that many minutes. Return the exit code, what was shown and the folder with the logs."""
         folder = self.folder("")
         answers = folder / "answers.json"
         answers.write_text(json.dumps([[{"experiment": "old tests on the new code", "tool": "gradle", "exit_code": 1, "passed": 0, "failed": 0,
@@ -189,8 +188,21 @@ class GuardToolTest(unittest.TestCase):
                   "for run in runs: pathlib.Path(run['log']).write_text(run['text'])\n"
                   "report = json.dumps({'intent': sys.argv[2], 'runs': runs})\n"
                   "pathlib.Path(sys.argv[-1].removeprefix('--json=')).write_text(report)")
-        with redirect_stderr(io.StringIO()) as shown, patch.object(guard_tool.time, "sleep"), \
-                patch.object(guard_tool.time, "monotonic", side_effect=clock or time.monotonic), \
+        now, durations, run = [0], [60 * one for one in minutes or [0] * len(attempts)], subprocess.run
+
+        def wait(seconds):
+            now[0] += seconds
+
+        def timed(start, timeout=None, **options):
+            seconds = durations.pop(0)
+            wait(seconds if timeout is None else min(seconds, timeout))
+            done = run(start, **options)
+            if timeout is not None and seconds > timeout:
+                raise subprocess.TimeoutExpired(start, timeout)
+            return done
+
+        with redirect_stderr(io.StringIO()) as shown, patch.object(guard_tool.time, "sleep", wait), \
+                patch.object(guard_tool.time, "monotonic", lambda: now[0]), patch.object(guard_tool.subprocess, "run", timed), \
                 patch.object(guard_tool, "command", return_value=[sys.executable, "-c", verify, str(answers), title, *given]):
             code = guard_tool.main(["verify", *given])
         self.assertEqual([], json.loads(answers.read_text(encoding="utf-8")), "every attempt has to be used")
@@ -223,9 +235,23 @@ class GuardToolTest(unittest.TestCase):
                 self.assertRegex(shown, hint)
                 self.assertIn("did not finish (attempts: 3)", shown)
 
-    def test_there_is_no_new_attempt_when_the_job_would_be_cut_off(self):
-        # 开始、第一次开始、第一次结束：用了 31 分钟，再来一次就超过一个小时
-        self.assertEqual(2, self.compare([{"exit_code": 124}], clock=[0, 0, 31 * 60])[0])
+    def test_a_build_that_hung_until_its_limit_gets_another_attempt_within_the_time_of_the_job(self):
+        limit = int(re.search(r"^timeout = (\d+)$", BASE[SETTINGS], re.MULTILINE)[1]) / 60
+        job = int(re.search(r"^  old-and-new-behavior:\n(?:.*\n)*?    timeout-minutes: (\d+)$", BASE[ANDROID], re.MULTILINE)[1])
+        self.assertLess(guard_tool.COMPARISON_SECONDS / 60, job - 5, "preparing the job and uploading the logs take time as well")
+        hung, fine = [{"exit_code": 124}], [{"exit_code": 0}]
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}):
+            self.assertEqual(0, self.compare(hung, fine, minutes=[limit, 14])[0])
+            self.assertEqual(0, self.compare(hung, hung, fine, minutes=[limit, limit, 14])[0])
+            # 前面已经跑了很久才卡住，剩下的时间连正常的一次都不够
+            code, shown, _ = self.compare(hung, minutes=[limit + 36])
+            self.assertEqual(2, code)
+            self.assertIn("gradle ran out of time", shown)
+            code, shown, _ = self.compare(hung, fine, minutes=[limit, 60])
+            self.assertEqual(2, code)
+            self.assertRegex(shown, "no time left in this job\n::error .*attempts: 2")
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
+            self.assertEqual(0, self.compare(hung, fine, minutes=[limit, 60])[0], "nobody cuts it off on your own machine")
 
     def test_a_refactoring_needs_an_answer_from_the_old_code(self):
         broken = [{"passed": 9, "failed": 2}, {"experiment": "old tests on the old code", "problem": "Gradle failed before any test ran\nno main manifest attribute",

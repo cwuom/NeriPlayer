@@ -35,9 +35,11 @@ UNFINISHED = {124: "ran out of time", 127: "could not be started"}
 KILLED = {134, 137, 139, 143}
 LOST_PROCESS = re.compile(r"[Dd]aemon (?:has )?disappeared|OutOfMemoryError|No space left on device|"
                           r"finished with non-zero exit value (?:134|137|139|143)\b")
-# 一次对比通常 5 分钟，正常的最长 14 分钟；作业限 90 分钟，还要留出准备环境的时间
+# 作业限 90 分钟，准备环境用掉 2 分钟左右，结束后还要上传日志
 COMPARISONS = 3
-COMPARISON_SECONDS = 60 * 60
+COMPARISON_SECONDS = 80 * 60
+# 正常的一次对比通常 5 分钟，最长 14 分钟；剩下的时间比这还少就不再开始
+ONE_COMPARISON_SECONDS = 15 * 60
 OLD_TESTS = "old tests on the new code"
 CONTROL = "old tests on the old code"
 # -P：工作区里碰巧同名的文件不能顶替它的模块；路径不放进环境变量，不然 verify 启动的测试也会找到这些模块
@@ -187,11 +189,15 @@ def compare(root, start, target=None):
 def compared(root, start, report, target):
     environment = {"NERIGUARD_BASE": "origin/master", **os.environ}
     in_ci = environment.get("GITHUB_ACTIONS") == "true"
-    began = time.monotonic()
+    deadline = time.monotonic() + COMPARISON_SECONDS
     for attempt in range(1, COMPARISONS + 1):
-        started = time.monotonic()
         report.unlink(missing_ok=True)
-        code = subprocess.run(start, cwd=root, env=environment).returncode
+        try:
+            # 本机没有时限，也不能硬停：工作区里换过的文件要由它自己换回来
+            code = subprocess.run(start, cwd=root, env=environment, timeout=deadline - time.monotonic() if in_ci else None).returncode
+        except subprocess.TimeoutExpired:
+            print("::warning title=Comparison broke off::There is no time left in this job", file=sys.stderr, flush=True)
+            break
         # 没比完就退出时，上一次的报告留着
         if target and code in (0, 1) and report.is_file():
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -203,16 +209,14 @@ def compared(root, start, report, target):
                 print(f"{'::warning title=Nobody has seen a test of this fix fail::' if in_ci else 'guard_tool: '}The changed unit tests also pass without "
                       f"the fix, and this job cannot run {', '.join(untried[:5])}. Say in the pull request where they failed on the old code.", file=sys.stderr, flush=True)
             return code
-        now = time.monotonic()
-        # 剩下的时间不够再跑这么久，就把已经知道的说清楚，不要等到作业被掐断
-        again = attempt < COMPARISONS and now - began + (now - started) < COMPARISON_SECONDS
         for problem in problems:
             print(f"{'::warning title=Comparison broke off::' if in_ci else 'guard_tool: '}{problem}", file=sys.stderr, flush=True)
-        if not again:
+        pause = 30 * attempt
+        if attempt == COMPARISONS or time.monotonic() + pause + ONE_COMPARISON_SECONDS > deadline:
             break
         print(f"guard_tool: comparing again (attempt {attempt + 1}/{COMPARISONS})", file=sys.stderr, flush=True)
         keep_logs(report, attempt)
-        time.sleep(30 * attempt)
+        time.sleep(pause)
     print(("::error title=Old and new behavior were not compared::" if in_ci else "guard_tool: ")
           + f"The comparison did not finish (attempts: {attempt}), so nobody knows its result. When the network, a killed process or the time was "
           + ("the reason, rerun this job; it needs no new commit. The logs are in the artifact old-and-new-behavior." if in_ci else "the reason, run it again."),
