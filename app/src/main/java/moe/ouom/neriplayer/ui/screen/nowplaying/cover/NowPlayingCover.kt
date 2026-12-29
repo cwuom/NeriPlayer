@@ -196,9 +196,9 @@ internal class NowPlayingCoverOwner(
     fun visiblePreviewUrl(sessionKey: String?, coverUrl: String?): String? =
         coverUrl?.takeIf { previewOpenFor(sessionKey) && it.isNotBlank() }
 
-    /** 画面上这张封面还有更清楚的原图时，大图预览也从那里取 */
+    /** 画面上这张封面还有更清楚的原图时，大图预览也从那里取。切回来的歌直接用留着的帧，不会再经过 [displayedFrame] */
     fun originalOf(coverUrl: String): EmbeddedCoverOriginal? =
-        displayedFrame?.takeIf { it.coverUrl == coverUrl }?.original
+        (listOfNotNull(previousVisibleFrame) + decodedFrames()).firstOrNull { it.coverUrl == coverUrl }?.original
 
     fun requestFor(input: NowPlayingCoverRequestInput): NowPlayingCoverRequest? {
         if (input != composedRequestInput) {

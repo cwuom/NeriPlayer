@@ -12,6 +12,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -19,7 +21,9 @@ import androidx.compose.ui.test.performClick
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil.Coil
+import coil.EventListener
 import coil.ImageLoader
+import coil.request.ErrorResult
 import coil.request.ImageRequest
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -65,7 +69,8 @@ class NowPlayingCoverOriginalRenderingTest {
     private val requests = CopyOnWriteArrayList<ImageRequest>()
     private val reads = CopyOnWriteArrayList<EmbeddedCoverOriginal>()
     private val mayRead = CountDownLatch(1)
-    private val picture = png(1_500, Color.BLUE)
+    /** 纯色图压完很小，补上空字节，凑成当初会被缩小的大图 */
+    private var picture: ByteArray? = png(1_500, Color.BLUE).copyOf(1024 * 1024 + 1)
     private lateinit var songs: List<SongItem>
     private lateinit var loader: ImageLoader
 
@@ -177,6 +182,35 @@ class NowPlayingCoverOriginalRenderingTest {
         assertEquals(listOf("download", "close"), pressed)
         assertEquals("只读一次", 1, reads.size)
         assertTrue("背景和等待时用的都是缩略图", requests.any { !it.readsOriginalCover })
+    }
+
+    @Test
+    fun aPreviewWhoseOriginalCannotBeReadKeepsTheThumbnail() {
+        picture = null
+        mayRead.countDown()
+        val song = songs[0]
+        val failed = CountDownLatch(1)
+        Coil.setImageLoader(loader.newBuilder().eventListener(object : EventListener {
+            override fun onError(request: ImageRequest, result: ErrorResult) = failed.countDown()
+        }).build())
+        composeRule.setContent {
+            MaterialTheme {
+                Box(Modifier.testTag("page")) {
+                    NowPlayingCoverPreviewDialog(
+                        song.coverUrl!!, song.name, offlineMode = true, onDownload = {}, onDismiss = {},
+                        original = EmbeddedCoverOriginal.of(song, song.coverUrl)
+                    )
+                }
+            }
+        }
+
+        waitFor { failed.count == 0L }
+        val image = composeRule.onNode(hasContentDescription(
+            context.getString(CoreCommonR.string.cover_preview_image_content_description_named, song.name)
+        ))
+        val shown = image.captureToImage().asAndroidBitmap()
+        assertEquals(Color.RED, shown.getPixel(shown.width / 2, shown.height / 2))
+        assertEquals("不反复试", 1, reads.size)
     }
 
     @Test

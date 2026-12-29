@@ -8,6 +8,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil.ImageLoader
 import coil.memory.MemoryCache
+import coil.request.CachePolicy
 import coil.request.ErrorResult
 import coil.request.ImageRequest
 import coil.request.SuccessResult
@@ -21,8 +22,6 @@ import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -44,7 +43,7 @@ class OriginalCoverFetcherTest {
 
     private val context: Context = ApplicationProvider.getApplicationContext()
     private val reads = AtomicInteger()
-    private var picture: ByteArray? = png(1_200, Color.BLUE)
+    private var picture: ByteArray? = large(png(1_200, Color.BLUE))
     private lateinit var thumbnail: File
     private lateinit var original: EmbeddedCoverOriginal
     private lateinit var loader: ImageLoader
@@ -79,7 +78,7 @@ class OriginalCoverFetcherTest {
     }
 
     @Test(timeout = 20_000)
-    fun `the thumbnail and the original never answer for each other`() = runBlocking {
+    fun `the original never takes the place of the thumbnail in memory`() = runBlocking {
         for (cacheKey in listOf(null, "playing")) {
             val plain = request(700, cacheKey)
             val sharp = plain.readingOriginalCover(original)
@@ -87,39 +86,43 @@ class OriginalCoverFetcherTest {
             reads.set(0)
 
             assertEquals(Color.RED, load(plain).getPixel(100, 100))
+            val held = loader.memoryCache?.size
             assertEquals("没说要原图就不去读音频", 0, reads.get())
             assertEquals(Color.BLUE, load(sharp).getPixel(100, 100))
+            assertEquals(1, reads.get())
+            assertEquals("原图不留在内存缓存里", held, loader.memoryCache?.size)
             assertEquals(Color.RED, load(plain).getPixel(100, 100))
-            assertEquals(Color.BLUE, load(sharp).getPixel(100, 100))
-            assertEquals("第二次直接用内存里的", 1, reads.get())
         }
     }
 
     @Test(timeout = 20_000)
-    fun `a larger request reads the audio again until the original is no larger`() = runBlocking {
-        assertEquals(400, load(request(400, "playing").readingOriginalCover(original)).width)
-        assertEquals("先前那张是缩过的", 1_200, load(request(1_400, "playing").readingOriginalCover(original)).width)
-        assertEquals(2, reads.get())
-        assertEquals(1_200, load(request(2_000, "playing").readingOriginalCover(original)).width)
-        assertEquals("已经是原图了，再大也不用重读", 2, reads.get())
+    fun `a cover changed inside the audio is picked up`() = runBlocking {
+        val sharp = request(700, "playing").readingOriginalCover(original)
+        assertEquals(Color.BLUE, load(sharp).getPixel(100, 100))
+        picture = large(png(1_200, Color.GREEN))
+
+        assertEquals(Color.GREEN, load(sharp).getPixel(100, 100))
     }
 
     @Test(timeout = 20_000)
-    fun `the thumbnail stands in when the original cannot be read`() = runBlocking {
-        picture = null
+    fun `the thumbnail is used when the audio holds nothing sharper`() = runBlocking {
+        picture = png(300, Color.BLUE)
 
         val cover = load(request(700, "playing").readingOriginalCover(original))
 
         assertEquals(300, cover.width)
-        assertEquals(Color.RED, cover.getPixel(100, 100))
+        assertEquals("落盘的那张就是它，不用再解一遍", Color.RED, cover.getPixel(100, 100))
     }
 
     @Test(timeout = 20_000)
-    fun `a missing thumbnail and a missing original are an ordinary failure`() = runBlocking {
+    fun `a failed read is a failure and is tried again next time`() = runBlocking {
+        val sharp = request(700, "playing").readingOriginalCover(original)
         picture = null
-        assertTrue(thumbnail.delete())
+        assertTrue(loader.execute(sharp) is ErrorResult)
+        picture = large(png(1_200, Color.BLUE))
 
-        assertTrue(loader.execute(request(700, "playing").readingOriginalCover(original)) is ErrorResult)
+        assertEquals(700, load(sharp).width)
+        assertEquals(2, reads.get())
     }
 
     @Test
@@ -130,9 +133,8 @@ class OriginalCoverFetcherTest {
         assertFalse(plain.readsOriginalCover)
         val sharp = plain.readingOriginalCover(original)
         assertTrue(sharp.readsOriginalCover)
-        assertNotEquals(plain.memoryCacheKey, sharp.memoryCacheKey)
-        assertNull(request(700, null).readingOriginalCover(original).memoryCacheKey)
         assertEquals(plain.data, sharp.data)
+        assertEquals(CachePolicy.ENABLED, plain.memoryCachePolicy)
     }
 
     @Test
@@ -156,6 +158,9 @@ class OriginalCoverFetcherTest {
         id = 1L, name = "Song", artist = "Artist", album = "Album", albumId = 0L, durationMs = 1L, coverUrl = null,
         mediaUri = "file:///music/song.flac", localFilePath = "/music/song.flac"
     )
+
+    /** 纯色图压完很小，后面补上空字节，凑成当初会被缩小的大图 */
+    private fun large(picture: ByteArray): ByteArray = picture.copyOf(1024 * 1024 + 1)
 
     private fun png(side: Int, color: Int): ByteArray {
         val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }

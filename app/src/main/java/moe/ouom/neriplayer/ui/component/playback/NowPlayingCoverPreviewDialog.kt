@@ -124,7 +124,7 @@ private fun View.findDialogWindowProvider(): DialogWindowProvider? {
     return null
 }
 
-/** 从音频里取原图要一小会儿，等的时候先放 [thumbnail] */
+/** 从音频里取原图要一小会儿，等的时候先放 [thumbnail]，没取到就一直用它 */
 @Composable
 private fun CoverPreviewPicture(
     model: ImageRequest,
@@ -133,10 +133,14 @@ private fun CoverPreviewPicture(
     transform: () -> CoverPreviewTransform,
     onIntrinsicSize: (Size) -> Unit
 ) {
+    val waiting = thumbnail?.let {
+        rememberAsyncImagePainter(it, onSuccess = { state -> onIntrinsicSize(state.painter.intrinsicSize) })
+    }
     AsyncImage(
         model = model,
         contentDescription = contentDescription,
-        placeholder = thumbnail?.let { rememberAsyncImagePainter(it) },
+        placeholder = waiting,
+        error = waiting,
         contentScale = ContentScale.Fit,
         onSuccess = { state -> onIntrinsicSize(state.painter.intrinsicSize) },
         modifier = Modifier

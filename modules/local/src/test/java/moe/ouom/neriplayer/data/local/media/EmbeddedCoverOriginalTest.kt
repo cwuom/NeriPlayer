@@ -22,6 +22,7 @@ import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginal
 import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginalReader
 import moe.ouom.neriplayer.data.local.media.cover.MAX_ORIGINAL_COVER_DECODED_PIXELS
+import moe.ouom.neriplayer.data.local.media.cover.OriginalCover
 import moe.ouom.neriplayer.data.local.media.cover.decodeOriginalCover
 import moe.ouom.neriplayer.data.local.media.cover.embeddedCoverFile
 import moe.ouom.neriplayer.data.local.media.cover.embeddedCoverFileName
@@ -33,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -91,7 +93,7 @@ class EmbeddedCoverOriginalTest {
     }
 
     @Test
-    fun `pictures are sampled no lower than the requested side and never above the pixel limit`() {
+    fun `pictures are sampled no lower than the requested side and never above the limits`() {
         assertEquals(1, originalCoverSampleSize(1_000, 1_000, 1_080))
         assertEquals(1, originalCoverSampleSize(2_000, 2_000, 1_080))
         assertEquals("再减半就不够清楚了", 2, originalCoverSampleSize(3_000, 3_000, 1_080))
@@ -99,6 +101,7 @@ class EmbeddedCoverOriginalTest {
         assertEquals("2048 见方正好用满上限", 1, originalCoverSampleSize(2_048, 2_048, 4_000))
         assertEquals("要得再大也不会超过上限", 2, originalCoverSampleSize(3_000, 3_000, 4_000))
         assertEquals("长条图按总像素算", 2, originalCoverSampleSize(6_000, 1_200, 1_080))
+        assertEquals("太长的画不出来，要缩到 4096 以内", 4, originalCoverSampleSize(16_000, 200, 1_080))
 
         for (width in 500..4_000 step 250) for (height in 500..4_000 step 250) for (side in intArrayOf(300, 1_080, 2_048)) {
             val sample = originalCoverSampleSize(width, height, side)
@@ -109,44 +112,52 @@ class EmbeddedCoverOriginalTest {
 
     @Test
     fun `a large picture is decoded at the requested size`() {
-        val cover = decodeOriginalCover(png(1_600, 1_600), 700, Bitmap.Config.ARGB_8888)!!
+        val cover = sharper(large(png(1_600, 1_600)), 700)
 
-        assertEquals(700, cover.bitmap.width)
-        assertEquals(700, cover.bitmap.height)
-        assertEquals(700 * 700 * 4, cover.bitmap.allocationByteCount)
-        assertEquals("不带密度，画的时候才不会被再缩放一次", Bitmap.DENSITY_NONE, cover.bitmap.density)
-        assertTrue(cover.shrunk)
+        assertEquals(700, cover.width)
+        assertEquals(700, cover.height)
+        assertEquals(700 * 700 * 4, cover.allocationByteCount)
+        assertEquals("不带密度，画的时候才不会被再缩放一次", Bitmap.DENSITY_NONE, cover.density)
     }
 
     @Test
     fun `the short side follows the requested size and the proportions stay`() {
-        val cover = decodeOriginalCover(png(1_600, 800), 400, Bitmap.Config.ARGB_8888)!!
+        val cover = sharper(large(png(1_600, 800)), 400)
 
-        assertEquals(800, cover.bitmap.width)
-        assertEquals(400, cover.bitmap.height)
-        assertTrue(cover.shrunk)
+        assertEquals(800, cover.width)
+        assertEquals(400, cover.height)
     }
 
     @Test
-    fun `a picture that is not larger stays as it is`() {
-        val exact = decodeOriginalCover(png(400, 400), 400, Bitmap.Config.ARGB_8888)!!
-        val smaller = decodeOriginalCover(png(300, 200), 1_080, Bitmap.Config.ARGB_8888)!!
+    fun `a picture that is not larger keeps its size`() {
+        assertEquals(400, sharper(large(png(400, 400)), 400).width)
+        val smaller = sharper(large(png(300, 200)), 1_080)
+        assertEquals(300, smaller.width)
+        assertEquals(200, smaller.height)
+    }
 
-        assertEquals(400, exact.bitmap.width)
-        assertFalse(exact.shrunk)
-        assertEquals(300, smaller.bitmap.width)
-        assertEquals(200, smaller.bitmap.height)
-        assertFalse(smaller.shrunk)
+    @Test
+    fun `a 4096 px picture is still read`() {
+        assertEquals(1_000, sharper(large(png(4_096, 4_096)), 1_000).width)
+    }
+
+    @Test
+    fun `a picture stored as it was has nothing sharper`() {
+        val stored = png(1_000, 1_000)
+        assertTrue(stored.size <= MAX_EMBEDDED_COVER_CACHE_BYTES)
+
+        assertSame(OriginalCover.OnDisk, decodeOriginalCover(stored, 400, Bitmap.Config.ARGB_8888))
+        assertSame(OriginalCover.OnDisk, decodeOriginalCover(stored.copyOf(MAX_EMBEDDED_COVER_CACHE_BYTES), 400, Bitmap.Config.ARGB_8888))
     }
 
     @Test
     fun `broken or oversized pictures are not decoded`() {
-        assertNull(decodeOriginalCover(byteArrayOf(1, 2, 3), 400, Bitmap.Config.ARGB_8888))
-        assertNull("原始数据太大", decodeOriginalCover(
-            png(64, 64).copyOf(MAX_EDITABLE_COVER_BYTES.toInt() + 1), 400, Bitmap.Config.ARGB_8888
-        ))
-        assertNull("像素太多", decodeOriginalCover(png(4_100, 4_000), 400, Bitmap.Config.ARGB_8888))
-        assertNull("只剩一个文件头", decodeOriginalCover(png(64, 64).copyOf(40), 400, Bitmap.Config.ARGB_8888))
+        for ((reason, picture) in mapOf(
+            "不是图片" to large(byteArrayOf(1, 2, 3)),
+            "只剩一个文件头" to large(png(64, 64).copyOf(40)),
+            "原始数据太大" to png(64, 64).copyOf(MAX_EDITABLE_COVER_BYTES.toInt() + 1),
+            "像素太多" to large(png(4_200, 4_000))
+        )) assertSame(reason, OriginalCover.OnDisk, decodeOriginalCover(picture, 400, Bitmap.Config.ARGB_8888))
     }
 
     @Test
@@ -189,11 +200,12 @@ class EmbeddedCoverOriginalTest {
 
     @Test
     fun `the reader returns the decoded original`() = runBlocking {
-        val picture = png(900, 900)
+        val picture = large(png(900, 900))
         val cover = EmbeddedCoverOriginalReader { _, _ -> picture }.read(context, original("song"), 600, Bitmap.Config.ARGB_8888)
 
-        assertEquals(600, cover!!.bitmap.width)
-        assertEquals(Color.BLACK, cover.bitmap.getPixel(300, 300))
+        val bitmap = (cover as OriginalCover.Sharper).bitmap
+        assertEquals(600, bitmap.width)
+        assertEquals(Color.BLACK, bitmap.getPixel(300, 300))
     }
 
     @Test
@@ -204,7 +216,7 @@ class EmbeddedCoverOriginalTest {
         assertNull(read { _, _ -> null })
         assertNull(read { _, _ -> throw SecurityException("no access") })
         assertNull(read { _, _ -> throw OutOfMemoryError("picture too large") })
-        assertNull(read { _, _ -> byteArrayOf(1, 2, 3) })
+        assertSame("读到了但解不出来，以后也不用再试", OriginalCover.OnDisk, read { _, _ -> byteArrayOf(1, 2, 3) })
     }
 
     @Test
@@ -226,13 +238,38 @@ class EmbeddedCoverOriginalTest {
     }
 
     @Test
-    fun `a song left while its audio is being read is not decoded`() = runBlocking {
+    fun `a song left while its audio is being read is not decoded`() = assertLeftBehind { png(64, 64) }
+
+    @Test
+    fun `a song left while its audio cannot be read is not reported as a failure`() = assertLeftBehind { null }
+
+    @Test
+    fun `a cancelled read lets the next one through`() = runBlocking {
+        var cancelled = false
+        val picture = png(64, 64)
+        val reader = EmbeddedCoverOriginalReader { _, original ->
+            if (original.thumbnail == "first") throw CancellationException("left") else picture
+        }
+        launch {
+            try {
+                reader.read(context, EmbeddedCoverOriginal("first", emptyList()), 32, Bitmap.Config.ARGB_8888)
+            } catch (left: CancellationException) {
+                cancelled = true
+                throw left
+            }
+        }.join()
+
+        assertTrue("取消不能当成普通的读取失败", cancelled)
+        assertNotNull(reader.read(context, EmbeddedCoverOriginal("next", emptyList()), 32, Bitmap.Config.ARGB_8888))
+    }
+
+    private fun assertLeftBehind(picture: () -> ByteArray?) = runBlocking {
         var finished = false
         var cancelled = false
         launch {
             val reader = EmbeddedCoverOriginalReader { _, _ ->
                 this@launch.cancel()
-                png(64, 64)
+                picture()
             }
             try {
                 reader.read(context, original("song"), 32, Bitmap.Config.ARGB_8888)
@@ -246,6 +283,12 @@ class EmbeddedCoverOriginalTest {
         assertTrue(cancelled)
         assertFalse(finished)
     }
+
+    private fun sharper(picture: ByteArray, sidePx: Int): Bitmap =
+        (decodeOriginalCover(picture, sidePx, Bitmap.Config.ARGB_8888) as OriginalCover.Sharper).bitmap
+
+    /** 纯色图压完很小，后面补上空字节，凑成当初会被缩小的大图 */
+    private fun large(picture: ByteArray): ByteArray = picture.copyOf(MAX_EMBEDDED_COVER_CACHE_BYTES + 1)
 
     private fun original(key: String) = EmbeddedCoverOriginal(embeddedCoverFileName(key), listOf(Uri.fromFile(audio).toString()))
 

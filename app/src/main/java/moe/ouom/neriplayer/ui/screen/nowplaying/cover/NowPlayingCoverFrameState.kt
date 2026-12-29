@@ -191,8 +191,8 @@ internal fun decodeNowPlayingCover(source: Bitmap, targetPx: Int): NowPlayingDec
 /**
  * 解码 [frame] 这次取到的 [source]，顺带认出它是不是大封面的缩略图
  *
- * 缩略图照样先放上去，画面不用等。它按交接副本的边长记，随后就会照 [needsSharperNowPlayingCover] 换成原图；
- * 读过原图以后不管有没有更清楚，都按显示边长记，不会反复去读
+ * 缩略图照样先放上去，画面不用等。它按交接副本的边长记，随后就会照 [needsSharperNowPlayingCover] 换成原图。
+ * 找过原图以后不管有没有更清楚，都按显示边长记；没有更清楚的就忘掉原图，不会反复去读
  */
 internal fun decodeNowPlayingCover(
     frame: NowPlayingCoverFrame,
@@ -200,10 +200,11 @@ internal fun decodeNowPlayingCover(
     displayPx: Int,
     readsOriginal: Boolean
 ): NowPlayingDecodedCover? {
-    if (readsOriginal) return decodeNowPlayingCover(source, displayPx)?.copy(original = frame.original)
-    val original = frame.original?.takeIf { it.mayBeSharperThan(source.width, source.height) }
-        ?: return decodeNowPlayingCover(source, displayPx)
-    return decodeNowPlayingCover(source, min(displayPx, NowPlayingCoverHandoffMaxDimensionPx))?.copy(original = original)
+    val shrunk = frame.original?.mayBeSharperThan(source.width, source.height) == true
+    if (readsOriginal || !shrunk) {
+        return decodeNowPlayingCover(source, displayPx)?.copy(original = frame.original.takeIf { readsOriginal && !shrunk })
+    }
+    return decodeNowPlayingCover(source, min(displayPx, NowPlayingCoverHandoffMaxDimensionPx))?.copy(original = frame.original)
 }
 
 /** 画面上已经是 [requested] 的缩略图时，返回原图在哪里 */

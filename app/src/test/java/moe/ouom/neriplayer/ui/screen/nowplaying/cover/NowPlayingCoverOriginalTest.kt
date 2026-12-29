@@ -86,13 +86,84 @@ class NowPlayingCoverOriginalTest {
         owner.presentation(request, key, emptyList())
         owner.complete(request, bitmap(300, Color.RED), readsOriginal = false)
         advanceUntilIdle()
-        // 音频里本来就只有 300 px，或者没读到原图，退回来的还是这张缩略图
+        // 音频里本来就只有 300 px，拿回来的还是这张
         owner.complete(request, bitmap(300, Color.RED), readsOriginal = true)
         advanceUntilIdle()
 
         val shown = owner.presentation(request, key, emptyList())
         assertEquals(300, shown.visibleFrame?.decodedBitmap?.width)
         assertFalse(shouldPreloadNowPlayingCover(request, shown.failedRequest, shown.visibleFrame, 1_036))
+        assertNull("大图预览也不用再去音频里找", owner.originalOf(coverUrl))
+        owner.close()
+
+        val reopened = owner()
+        val again = reopened.requestFor(input())!!
+        val opening = reopened.presentation(again, key, emptyList())
+        assertFalse("重新打开时也不再读", shouldPreloadNowPlayingCover(again, opening.failedRequest, opening.visibleFrame, 1_036))
+        reopened.close()
+    }
+
+    @Test
+    fun `a failed read keeps the thumbnail and is tried again after reopening`() = runTest {
+        val first = owner()
+        val request = first.requestFor(input())!!
+        first.presentation(request, key, emptyList())
+        first.complete(request, bitmap(375, Color.RED), readsOriginal = false)
+        advanceUntilIdle()
+        first.rejectDecodedFrame(request.frame, request)
+        assertEquals(375, first.presentation(request, key, emptyList()).visibleFrame?.decodedBitmap?.width)
+        first.close()
+
+        val reopened = owner()
+        val again = reopened.requestFor(input())!!
+        val opening = reopened.presentation(again, key, emptyList())
+        assertTrue(shouldPreloadNowPlayingCover(again, opening.failedRequest, opening.visibleFrame, 1_036))
+        assertEquals(original, originalBehindNowPlayingCover(again.frame, opening.visibleFrame))
+
+        reopened.rejectDecodedFrame(again.frame, again)
+        val failed = reopened.presentation(again, key, emptyList())
+        assertEquals("又没读成，缩略图还在", 375, failed.visibleFrame?.decodedBitmap?.width)
+        assertFalse("这次打开不再反复试", shouldPreloadNowPlayingCover(again, failed.failedRequest, failed.visibleFrame, 1_036))
+        reopened.close()
+    }
+
+    @Test
+    fun `the preview finds the original after switching back to a kept song`() = runTest {
+        val owner = owner()
+        val request = owner.requestFor(input())!!
+        owner.presentation(request, key, emptyList())
+        owner.complete(request, bitmap(375, Color.RED), readsOriginal = false)
+        advanceUntilIdle()
+        owner.complete(request, bitmap(1_036, Color.BLUE), readsOriginal = true)
+        advanceUntilIdle()
+
+        val next = owner.requestFor(NowPlayingCoverRequestInput("https://cover.test/next.jpg", "$key-next", "g1"))!!
+        owner.presentation(next, "$key-next", emptyList())
+        owner.complete(next, bitmap(1_036, Color.GREEN), readsOriginal = false)
+        advanceUntilIdle()
+        assertNull(owner.originalOf("https://cover.test/next.jpg"))
+
+        val back = owner.requestFor(input())!!
+        val kept = owner.presentation(back, key, emptyList())
+        owner.onPresented(key, kept)
+        assertEquals("直接用留着的清晰帧", 1_036, kept.visibleFrame?.decodedBitmap?.width)
+        assertEquals(original, owner.originalOf(coverUrl))
+        owner.close()
+    }
+
+    @Test
+    fun `the preview finds the original behind a cover handed over at a small size`() = runTest {
+        RetainedPlaybackCoverBitmapCache.put(
+            key, coverUrl, buildNowPlayingCoverRequest(coverUrl, key, source(song).cacheKey)!!.frame.cacheKey,
+            bitmap(512, Color.BLUE).asImageBitmap(), 512, original
+        )
+        val owner = owner()
+        val request = owner.requestFor(input())!!
+        val small = owner.presentation(request, key, emptyList())
+        owner.onPresented(key, small)
+
+        assertFalse("横屏的小封面不用再读", shouldPreloadNowPlayingCover(request, small.failedRequest, small.visibleFrame, 512))
+        assertEquals(original, owner.originalOf(coverUrl))
         owner.close()
     }
 
@@ -137,6 +208,12 @@ class NowPlayingCoverOriginalTest {
         val ordinary = decodeNowPlayingCover(frame.copy(original = null), bitmap(375, Color.RED), 1_036, readsOriginal = false)!!
         assertNull(ordinary.original)
         assertEquals("别的封面和以前一样", 1_036, ordinary.targetPx)
+
+        val sharp = decodeNowPlayingCover(frame, bitmap(1_036, Color.BLUE), 1_036, readsOriginal = true)!!
+        assertEquals("换个更大的尺寸时还要再读", original, sharp.original)
+        val nothingSharper = decodeNowPlayingCover(frame, bitmap(375, Color.RED), 1_036, readsOriginal = true)!!
+        assertNull(nothingSharper.original)
+        assertEquals(1_036, nothingSharper.targetPx)
 
         val recycled = bitmap(375, Color.RED).apply { recycle() }
         assertNull(decodeNowPlayingCover(frame, recycled, 1_036, readsOriginal = false))

@@ -17,6 +17,7 @@ import java.util.UUID
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginal
 import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginalReader
+import moe.ouom.neriplayer.data.local.media.cover.OriginalCover
 import moe.ouom.neriplayer.data.model.SongItem
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -60,8 +61,9 @@ class EmbeddedCoverOriginalAudioTest {
             assertNotNull(asset, original)
             assertTrue(asset, original!!.mayBeSharperThan(thumbnailSide, thumbnailSide))
             val cover = EmbeddedCoverOriginalReader().read(context, original, DISPLAY_SIDE, Bitmap.Config.ARGB_8888)
-            assertEquals(asset, DISPLAY_SIDE, cover?.bitmap?.width)
-            assertEquals(asset, DISPLAY_SIDE * DISPLAY_SIDE * 4, cover?.bitmap?.allocationByteCount)
+            val bitmap = checkNotNull((cover as? OriginalCover.Sharper)?.bitmap) { "$asset gave $cover" }
+            assertEquals(asset, DISPLAY_SIDE, bitmap.width)
+            assertEquals(asset, DISPLAY_SIDE * DISPLAY_SIDE * 4, bitmap.allocationByteCount)
 
             assertTrue(audio.delete())
             assertNull("$asset 不在了就接着用缩略图",

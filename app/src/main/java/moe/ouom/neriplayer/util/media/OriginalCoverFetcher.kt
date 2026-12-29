@@ -9,13 +9,15 @@ import coil.fetch.DrawableResult
 import coil.fetch.FetchResult
 import coil.fetch.Fetcher
 import coil.fetch.SourceResult
-import coil.memory.MemoryCache
+import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.request.Options
 import coil.size.pxOrElse
 import java.io.File
+import java.io.IOException
 import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginal
 import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginalReader
+import moe.ouom.neriplayer.data.local.media.cover.OriginalCover
 import okio.Path.Companion.toOkioPath
 
 private const val ORIGINAL_COVER_PARAMETER = "neri.cover.original"
@@ -25,19 +27,22 @@ internal val ImageRequest.readsOriginalCover: Boolean
     get() = parameters.value<EmbeddedCoverOriginal>(ORIGINAL_COVER_PARAMETER) != null
 
 /**
- * 地址不变，改从音频里取原图。内存缓存另用一个键，不然会一直命中先前的缩略图。
+ * 地址不变，改从音频里取原图
  *
- * 本地图片默认按 RGB_565 解码，放大到整页时渐变会一条一条的，原图改用和在线封面一样的 ARGB_8888
+ * 原图不进内存缓存：播放页自己会留着正在显示的那张，再缓存一份只是白占内存，音频换了封面还会拿到旧的。
+ * 本地图片默认按 RGB_565 解码，铺满一页时渐变会一条一条的，原图改用和在线封面一样的 ARGB_8888
  */
 internal fun ImageRequest.readingOriginalCover(original: EmbeddedCoverOriginal?): ImageRequest {
     if (original == null) return this
-    val builder = newBuilder().setParameter(ORIGINAL_COVER_PARAMETER, original, memoryCacheKey = ORIGINAL_COVER_PARAMETER)
+    val builder = newBuilder().setParameter(ORIGINAL_COVER_PARAMETER, original, memoryCacheKey = null)
+        .memoryCachePolicy(CachePolicy.DISABLED)
+        // 底下是同一张图的缩略图，淡入淡出反而会暗一下
+        .crossfade(false)
     if (bitmapConfig == Bitmap.Config.RGB_565) builder.bitmapConfig(Bitmap.Config.ARGB_8888)
-    memoryCacheKey?.let { builder.memoryCacheKey(MemoryCache.Key("${it.key}|$ORIGINAL_COVER_PARAMETER", it.extras)) }
     return builder.build()
 }
 
-/** 取不到原图时退回缩略图，界面不会因此缺一张封面 */
+/** 这次没读成时算请求失败，画面上的缩略图留着，下次打开再试 */
 internal class OriginalCoverFetcher(
     private val thumbnail: File,
     private val original: EmbeddedCoverOriginal,
@@ -46,9 +51,12 @@ internal class OriginalCoverFetcher(
 ) : Fetcher {
     override suspend fun fetch(): FetchResult {
         val sidePx = options.size.width.pxOrElse { PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX }
-        val cover = reader.read(options.context, original, sidePx, options.config)
-            ?: return SourceResult(ImageSource(thumbnail.toOkioPath()), null, DataSource.DISK)
-        return DrawableResult(BitmapDrawable(options.context.resources, cover.bitmap), cover.shrunk, DataSource.DISK)
+        return when (val cover = reader.read(options.context, original, sidePx, options.config)) {
+            is OriginalCover.Sharper ->
+                DrawableResult(BitmapDrawable(options.context.resources, cover.bitmap), isSampled = true, DataSource.DISK)
+            OriginalCover.OnDisk -> SourceResult(ImageSource(thumbnail.toOkioPath()), null, DataSource.DISK)
+            null -> throw IOException("Original cover is unavailable")
+        }
     }
 
     class Factory(

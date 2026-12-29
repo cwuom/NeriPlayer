@@ -6,13 +6,14 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.core.net.toUri
 import kotlin.math.min
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.local.media.MAX_EDITABLE_COVER_BYTES
-import moe.ouom.neriplayer.data.local.media.MAX_EDITABLE_COVER_DECODE_PIXELS
+import moe.ouom.neriplayer.data.local.media.MAX_EMBEDDED_COVER_CACHE_BYTES
 import moe.ouom.neriplayer.data.local.media.MAX_EMBEDDED_COVER_CACHE_DIMENSION_PX
 import moe.ouom.neriplayer.data.local.media.document.LOCAL_MEDIA_TAG
 import moe.ouom.neriplayer.data.local.media.inspection.resolveInspectableLocalMedia
@@ -21,6 +22,12 @@ import moe.ouom.neriplayer.data.model.SongItem
 
 /** 原图解码以后最多这么多像素，按每像素 4 字节算是 16 MiB */
 internal const val MAX_ORIGINAL_COVER_DECODED_PIXELS = 2048L * 2048L
+
+/** 解码以后的长边，再长有的显卡就画不出来了 */
+internal const val MAX_ORIGINAL_COVER_DECODED_SIDE = 4096
+
+/** 比这还大的原图不去解码，边解码边缩小也要占不少内存 */
+internal const val MAX_ORIGINAL_COVER_SOURCE_PIXELS = 4096L * 4096L
 
 /** 每次减半直到不超过上限，所以缩过的封面长边总在这个范围里；JPEG 减半时会向上取整，多留 1 px */
 private val SHRUNK_COVER_SIDES = MAX_EMBEDDED_COVER_CACHE_DIMENSION_PX / 2..MAX_EMBEDDED_COVER_CACHE_DIMENSION_PX + 1
@@ -52,32 +59,39 @@ data class EmbeddedCoverOriginal(
     }
 }
 
-/** 从音频里取出来的封面。[shrunk] 表示原图还要更大，换个大尺寸再取一次会更清楚 */
-class OriginalCover(val bitmap: Bitmap, val shrunk: Boolean)
+/** 去音频里找过原图以后的结果 */
+sealed interface OriginalCover {
+    class Sharper(val bitmap: Bitmap) : OriginalCover
+
+    /** 用落盘的那张就好：它本来就是原图，或者原图大得不该解码、解不出来。以后也不用再找 */
+    data object OnDisk : OriginalCover
+}
 
 /**
  * 按显示尺寸读取内嵌封面的原图
  *
- * 一次只读一张，读完就放掉原始数据，所以同时占用的最多是一份原始数据（不超过 16 MiB）
- * 加上一张解码中的图（不超过 [MAX_ORIGINAL_COVER_DECODED_PIXELS]）和缩到显示尺寸的成品
+ * 一次只读一张，解码完就放掉原始数据，留下的只有显示尺寸的成品，不超过 [MAX_ORIGINAL_COVER_DECODED_PIXELS]。
+ * 系统接口只能把图片整张取出来，所以超过 16 MiB 的也会先占一下内存，只是不再解码
  */
 class EmbeddedCoverOriginalReader(
     private val readPicture: (Context, EmbeddedCoverOriginal) -> ByteArray? = ::readEmbeddedPicture
 ) {
     private val oneAtATime = Mutex()
 
-    /** 封面短边缩到 [sidePx]，原图不够大时保持原样。取不到或者太大时返回 null，调用方接着用缩略图 */
+    /** 封面短边缩到 [sidePx]，原图不够大时保持原样。这次没读成返回 null，下次还可以再试 */
     suspend fun read(context: Context, original: EmbeddedCoverOriginal, sidePx: Int, config: Bitmap.Config): OriginalCover? =
         oneAtATime.withLock {
-            val picture = attempt { readPicture(context, original) } ?: return@withLock null
+            val picture = attempt { readPicture(context, original) }
             // 读音频的工夫里歌可能已经换了
             currentCoroutineContext().ensureActive()
-            attempt { decodeOriginalCover(picture, sidePx, config) }
+            picture?.let { attempt { decodeOriginalCover(it, sidePx, config) } }
         }
 }
 
 private inline fun <T> attempt(step: () -> T?): T? = try {
     step()
+} catch (cancelled: CancellationException) {
+    throw cancelled
 } catch (error: Exception) {
     NPLogger.w(LOCAL_MEDIA_TAG, "read original cover failed: ${error::class.simpleName}, ${error.message}")
     null
@@ -100,10 +114,11 @@ private fun readMatchingPicture(context: Context, uri: Uri, thumbnail: String): 
     }
 }
 
-internal fun decodeOriginalCover(picture: ByteArray, sidePx: Int, config: Bitmap.Config): OriginalCover? {
-    if (picture.size > MAX_EDITABLE_COVER_BYTES) return null
-    val bounds = decodeEmbeddedCoverBounds(picture) ?: return null
-    if (bounds.outWidth.toLong() * bounds.outHeight > MAX_EDITABLE_COVER_DECODE_PIXELS) return null
+internal fun decodeOriginalCover(picture: ByteArray, sidePx: Int, config: Bitmap.Config): OriginalCover {
+    // 不超过 1 MiB 的当初就原样落盘了，没有更清楚的
+    if (picture.size <= MAX_EMBEDDED_COVER_CACHE_BYTES || picture.size > MAX_EDITABLE_COVER_BYTES) return OriginalCover.OnDisk
+    val bounds = decodeEmbeddedCoverBounds(picture) ?: return OriginalCover.OnDisk
+    if (bounds.outWidth.toLong() * bounds.outHeight > MAX_ORIGINAL_COVER_SOURCE_PIXELS) return OriginalCover.OnDisk
     val sampleSize = originalCoverSampleSize(bounds.outWidth, bounds.outHeight, sidePx)
     val side = min(bounds.outWidth, bounds.outHeight) / sampleSize
     val options = BitmapFactory.Options().apply {
@@ -115,16 +130,17 @@ internal fun decodeOriginalCover(picture: ByteArray, sidePx: Int, config: Bitmap
             inTargetDensity = sidePx
         }
     }
-    val bitmap = BitmapFactory.decodeByteArray(picture, 0, picture.size, options) ?: return null
+    val bitmap = BitmapFactory.decodeByteArray(picture, 0, picture.size, options) ?: return OriginalCover.OnDisk
     bitmap.density = Bitmap.DENSITY_NONE
-    return OriginalCover(bitmap, shrunk = side >= sidePx && min(bounds.outWidth, bounds.outHeight) > sidePx)
+    return OriginalCover.Sharper(bitmap)
 }
 
-/** 短边不小于 [sidePx] 的前提下尽量少解码。像素超过上限时宁可小一点，也要接着减半 */
+/** 短边不小于 [sidePx] 的前提下尽量少解码。超过上限时宁可小一点，也要接着减半 */
 internal fun originalCoverSampleSize(width: Int, height: Int, sidePx: Int): Int {
     var sampleSize = 1
     while (
         min(width, height) / (sampleSize * 2) >= sidePx ||
+        maxOf(width, height) / sampleSize > MAX_ORIGINAL_COVER_DECODED_SIDE ||
         (width / sampleSize).toLong() * (height / sampleSize) > MAX_ORIGINAL_COVER_DECODED_PIXELS
     ) {
         sampleSize *= 2
