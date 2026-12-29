@@ -185,7 +185,7 @@ object PlayerScriptPort {
         // 列表循环放到结尾时，预排的是绕回去的那一首
         val before = songAfterThis(PlayerManager.repeatModeFlow.value)?.stableKey()
         change()
-        if (songAfterThis(PlayerManager.repeatModeFlow.value)?.stableKey() != before) PlaybackDislikes.installed?.onBlockingChanged?.invoke()
+        if (songAfterThis(PlayerManager.repeatModeFlow.value)?.stableKey() != before) PlaybackDislikes.installed?.onBlockingChanged?.invoke(true)
     }
 
     /** 正在遥控局域网里另一台设备的队列，改动要等那边答复 */

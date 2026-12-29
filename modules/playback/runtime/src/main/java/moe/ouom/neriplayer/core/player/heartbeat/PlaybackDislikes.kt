@@ -40,8 +40,8 @@ class PlaybackDislikes(
     /** 和别人一起听时队列是大家的，不能按一个人的名单跳 */
     private val queueIsShared: () -> Boolean,
     private val onReleased: (SongItem, DislikeEntry) -> Unit,
-    /** 拦着的歌变了，之前算好的下一首可能不对了。歌曲信息改了、因此换了下一首时也要调用 */
-    val onBlockingChanged: () -> Unit = {},
+    /** 拦着的歌变了，之前算好的下一首可能不对了，参数是有没有多拦。歌曲信息改了、因此换了下一首时也要调用 */
+    val onBlockingChanged: (more: Boolean) -> Unit = {},
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     @Volatile
@@ -76,9 +76,10 @@ class PlaybackDislikes(
     private fun publishBlocked(list: List<DislikeEntry>, now: Long) {
         val next = list.filter { it.isBlockingAt(now) }
             .flatMapTo(HashSet()) { entry -> listOfNotNull(entry.key, entry.numberedArtistNameKey).map { it to entry.kind } }
-        if (next == blockedKeys.value) return
+        val previous = blockedKeys.value
+        if (next == previous) return
         blockedKeys.value = next
-        onBlockingChanged()
+        onBlockingChanged(!previous.containsAll(next))
     }
 
     fun blocks(song: SongItem): Boolean = rules.blocking(song, nowMs()) != null

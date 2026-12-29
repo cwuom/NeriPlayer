@@ -46,9 +46,10 @@ fun installPlaybackDislikes(
     )
 }
 
-/** 下一首可能换了，预取和投屏预排要重新对准 */
-private fun retargetNextSong() {
+/** 下一首可能换了，预取和投屏预排要重新对准。[moreBlocked] 时心动模式后面能放的也可能不够了 */
+private fun retargetNextSong(moreBlocked: Boolean) {
     PlayerManager.mainScope.launch {
+        if (moreBlocked) PlayerManager.heartbeat.heartbeatOnMoreBlocked()
         PlayerManager.genericUrlPrefetch.retargetNextTrack()
         DlnaCastManager.invalidateQueuedNext()
     }

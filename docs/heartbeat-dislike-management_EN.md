@@ -69,6 +69,8 @@ Production only calls `selectBatch`. One refill counts as one skip, and a discar
 
 Forever and date-only entries are never counted. `rejected` and `released` carry the revision seen at decision time, so a rule changed mid-refill is never charged for the old result. A batch left empty by the list is flagged `filteredByDislikes` and does not count towards the official source's circuit breaker. When a whole page is filtered out, paging continues (still capped by `MAX_BATCH_ROUNDS`).
 
+The next batch comes when three or fewer recommendations can still play; those that will be skipped do not count. This is checked when the song changes and as soon as the list blocks more songs, because playback would otherwise stop when nothing else follows. Nothing is refilled after a cold start until playback begins.
+
 ## 6. Radio and the play queue
 
 The entry point is `PlaybackDislikes`, installed at startup by `installPlaybackDislikes()`. It merges the list and the switch into one set of rules kept in memory, so changing songs never reads the disk. With the switch off the set is empty.

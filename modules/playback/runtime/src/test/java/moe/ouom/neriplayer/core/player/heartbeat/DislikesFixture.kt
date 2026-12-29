@@ -23,6 +23,7 @@ internal class DislikesFixture(vararg entries: DislikeEntry) {
     var shared = false
     var now = 0L
     var blockingChanges = 0
+    var onMoreBlocked: () -> Unit = {}
     var recordFailure: Exception? = null
     val dislikes = PlaybackDislikes(
         this.entries, enabled, scope,
@@ -32,7 +33,10 @@ internal class DislikesFixture(vararg entries: DislikeEntry) {
             this.entries.value.filter { it.revision in released }
         },
         queueIsShared = { shared }, onReleased = { song, entry -> notices += song to entry },
-        onBlockingChanged = { blockingChanges++ }, nowMs = { now }
+        onBlockingChanged = { more ->
+            blockingChanges++
+            if (more) onMoreBlocked()
+        }, nowMs = { now }
     )
 
     init {
