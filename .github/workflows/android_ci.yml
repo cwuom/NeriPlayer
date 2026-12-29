@@ -840,15 +840,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # 能安装的最旧系统：启动、主要页面、本地播放和数据库升级；其余作业都跑在 Android 14 和 15 上
+          - lane: api28-oldest
+            api_level: 28
+            profile: pixel_6
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest :database:assembleDebugAndroidTest :playback:runtime:assembleDebugAndroidTest"
           - lane: api34-wal
             api_level: 34
             profile: pixel_6
-            module_dir: modules/local
             build_tasks: ":local:assembleDebugAndroidTest"
           - lane: api35-tablet
             api_level: 35
             profile: medium_tablet
-            module_dir: app
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
     steps:
       - name: Checkout
@@ -915,8 +918,8 @@ jobs:
         with:
           name: android-compatibility-test-reports-${{ matrix.lane }}
           path: |
-            ${{ matrix.module_dir }}/build/reports/androidTests/connected/**
-            ${{ matrix.module_dir }}/build/outputs/androidTest-results/connected/**
+            **/build/reports/androidTests/connected/**
+            **/build/outputs/androidTest-results/connected/**
             build/reports/compatibility/${{ matrix.lane }}/**
           if-no-files-found: warn
           retention-days: 14

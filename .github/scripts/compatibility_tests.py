@@ -14,21 +14,59 @@ from verify_instrumentation import case_is_skipped
 
 
 LANES = {
+    "api28-oldest": {
+        "api_level": 28, "targets": [
+            {"module": "app", "task": ":app:connectedDebugAndroidTest",
+             "class_name": "moe.ouom.neriplayer.activity.OldestAndroidJourneyTest",
+             "methods": ["mainPagesOpenAndALocalSongPlays"]},
+            {"module": "modules/database", "task": ":database:connectedDebugAndroidTest",
+             "class_name": "moe.ouom.neriplayer.data.local.database.DatabaseUpgradeInstrumentedTest",
+             "methods": ["everyHistoricalUpgradeReachesTheCurrentRoomSchema",
+                         "version21KeepsListenTotalsAndPendingWorkWithoutInventingHourRecords",
+                         "version23ExportsMeasuredHoursAndPreservesOriginalIntervals"]},
+            {"module": "modules/playback/runtime", "task": ":playback:runtime:connectedDebugAndroidTest",
+             "class_name": "moe.ouom.neriplayer.core.player.engine.LocalAudioPlaybackInstrumentedTest",
+             "methods": ["mixedPlaybackWithoutUsbReachesAudioTrack", "apeReachesAudioTrackAsPcm"]},
+        ],
+    },
     "api34-wal": {
-        "api_level": 34, "module": "modules/local", "task": ":local:connectedDebugAndroidTest",
-        "class_name": "moe.ouom.neriplayer.data.stats.PlaybackStatsRepositoryReadCaptureTest",
-        "method": "olderAndroidUsesTheConsistentFrozenFallbackForWal",
+        "api_level": 34, "targets": [
+            {"module": "modules/local", "task": ":local:connectedDebugAndroidTest",
+             "class_name": "moe.ouom.neriplayer.data.stats.PlaybackStatsRepositoryReadCaptureTest",
+             "methods": ["olderAndroidUsesTheConsistentFrozenFallbackForWal"]},
+        ],
     },
     "api35-tablet": {
-        "api_level": 35, "module": "app", "task": ":app:connectedDebugAndroidTest",
-        "class_name": "moe.ouom.neriplayer.activity.MainActivityTabletStartupLayoutTest",
-        "method": "firstStartup_disclaimerLeadsToTabletOnboardingWithFixedActions",
+        "api_level": 35, "targets": [
+            {"module": "app", "task": ":app:connectedDebugAndroidTest",
+             "class_name": "moe.ouom.neriplayer.activity.MainActivityTabletStartupLayoutTest",
+             "methods": ["firstStartup_disclaimerLeadsToTabletOnboardingWithFixedActions"]},
+        ],
     },
 }
+# The first start of a fresh emulator covers the app with hints of the system
+QUIET_SCREEN = {"api28-oldest", "api35-tablet"}
 
 
 def host_file(root: Path, lane: str) -> Path:
     return root / "build/reports/compatibility" / lane / "host.json"
+
+
+def verify_target(root: Path, lane: str, target: dict) -> list[str]:
+    cases = []
+    output = root / target["module"] / "build/outputs/androidTest-results/connected"
+    for report in sorted(output.rglob("TEST-*.xml")):
+        tree = ET.parse(report)
+        for suite in tree.iter("testsuite"):
+            if any(int(suite.get(counter, "0")) != 0 for counter in ("failures", "errors", "skipped", "disabled")):
+                raise ValueError(f"Compatibility report did not fully pass: {lane}: {target['module']}")
+        cases.extend(tree.iter("testcase"))
+    if (any(case.get("classname") != target["class_name"] for case in cases)
+            or sorted(case.get("name", "") for case in cases) != sorted(target["methods"])):
+        raise ValueError(f"Compatibility lane must execute exactly its target cases: {lane}: {target['module']}")
+    for case in cases:
+        case_is_skipped(case, allow_skipped=False)
+    return [f"{target['class_name']}#{method}" for method in target["methods"]]
 
 
 def verify_lane(root: Path, lane: str) -> dict:
@@ -38,20 +76,8 @@ def verify_lane(root: Path, lane: str) -> dict:
             or host.get("api_level") != expected["api_level"] or host.get("log_only") is not False
             or not re.fullmatch(r"emulator-\d+", str(host.get("serial", "")))):
         raise ValueError(f"Invalid compatibility host evidence: {lane}")
-    cases = []
-    output = root / expected["module"] / "build/outputs/androidTest-results/connected"
-    for report in sorted(output.rglob("TEST-*.xml")):
-        tree = ET.parse(report)
-        for suite in tree.iter("testsuite"):
-            if any(int(suite.get(counter, "0")) != 0 for counter in ("failures", "errors", "skipped", "disabled")):
-                raise ValueError(f"Compatibility report did not fully pass: {lane}")
-        cases.extend(tree.iter("testcase"))
-    if (len(cases) != 1 or cases[0].get("classname") != expected["class_name"]
-            or cases[0].get("name") != expected["method"]):
-        raise ValueError(f"Compatibility lane must execute exactly its target case: {lane}")
-    case_is_skipped(cases[0], allow_skipped=False)
-    return {"api_level": host["api_level"], "module": expected["module"],
-            "test": f"{expected['class_name']}#{expected['method']}"}
+    return {"api_level": host["api_level"],
+            "tests": {target["module"]: verify_target(root, lane, target) for target in expected["targets"]}}
 
 
 def verify_reports(root: Path) -> dict:
@@ -65,16 +91,17 @@ def run_lane(root: Path, lane: str, env: dict[str, str], command=subprocess.run)
         raise ValueError("ANDROID_SERIAL must select an emulator")
     host = host_file(root, lane)
     host.unlink(missing_ok=True)
-    for suffix in ("build/outputs/androidTest-results/connected", "build/reports/androidTests/connected"):
-        directory = root / expected["module"] / suffix
-        if directory.exists():
-            shutil.rmtree(directory)
+    for target in expected["targets"]:
+        for suffix in ("build/outputs/androidTest-results/connected", "build/reports/androidTests/connected"):
+            directory = root / target["module"] / suffix
+            if directory.exists():
+                shutil.rmtree(directory)
     sdk = command(["adb", "-s", serial, "shell", "getprop", "ro.build.version.sdk"],
                   cwd=root, env=env, capture_output=True, text=True)
     sdk.check_returncode()
     if sdk.stdout.strip() != str(expected["api_level"]):
         raise ValueError(f"Compatibility lane requires API {expected['api_level']}: {lane}")
-    if lane == "api35-tablet":
+    if lane in QUIET_SCREEN:
         for arguments in (
             ["input", "keyevent", "KEYCODE_WAKEUP"], ["wm", "dismiss-keyguard"],
             ["settings", "put", "global", "heads_up_notifications_enabled", "0"],
@@ -84,17 +111,25 @@ def run_lane(root: Path, lane: str, env: dict[str, str], command=subprocess.run)
     host.parent.mkdir(parents=True, exist_ok=True)
     host.write_text(json.dumps({"lane": lane, "api_level": expected["api_level"], "serial": serial,
                                 "log_only": False}, indent=2) + "\n", encoding="utf-8")
-    result = command([
-        "./gradlew", expected["task"],
-        f"-Pandroid.testInstrumentationRunnerArguments.class={expected['class_name']}#{expected['method']}",
-        "-Pandroid.testInstrumentationRunnerArguments.log=false",
-        "-Pandroid.testInstrumentationRunnerArguments.notAnnotation=moe.ouom.neriplayer.testing.ManualInstrumentedTest",
-        "--no-daemon", "-Pkotlin.compiler.execution.strategy=in-process", "--no-parallel",
-        "--warning-mode", "all", "--stacktrace",
-    ], cwd=root, env=env)
-    result.check_returncode()
+    failures = []
+    for target in expected["targets"]:
+        methods = ",".join(f"{target['class_name']}#{method}" for method in target["methods"])
+        result = command([
+            "./gradlew", target["task"],
+            f"-Pandroid.testInstrumentationRunnerArguments.class={methods}",
+            "-Pandroid.testInstrumentationRunnerArguments.log=false",
+            "-Pandroid.testInstrumentationRunnerArguments.notAnnotation=moe.ouom.neriplayer.testing.ManualInstrumentedTest",
+            "--no-daemon", "-Pkotlin.compiler.execution.strategy=in-process", "--no-parallel",
+            "--warning-mode", "all", "--stacktrace",
+        ], cwd=root, env=env)
+        if result.returncode != 0:
+            failures.append(result)
+    # One broken module must not hide what the others would have said
+    for result in failures:
+        result.check_returncode()
     inventory = verify_lane(root, lane)
-    print(f"Compatibility regression executed and passed: {lane}: {inventory['test']}")
+    count = sum(map(len, inventory["tests"].values()))
+    print(f"Compatibility regression executed and passed: {lane}: {count} on API {inventory['api_level']}")
     return inventory
 
 
