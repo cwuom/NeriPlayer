@@ -91,6 +91,16 @@ internal class SelectionTickOrder<T> {
             tick.round = round
         }
         ticks.values.removeAll { it.round != round }
-        return ticks.values.drop((ticks.size - count).coerceAtLeast(0)).map { it.item }
+        return newest(count)
+    }
+
+    /** 标准库的 drop 数到第几首时会给每一首都造一个数字对象，这里自己数 */
+    private fun newest(count: Int): List<T> {
+        val newest = ArrayList<T>(count)
+        var before = ticks.size - count
+        for (tick in ticks.values) {
+            if (before-- <= 0) newest += tick.item
+        }
+        return newest
     }
 }
