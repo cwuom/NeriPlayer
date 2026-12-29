@@ -222,6 +222,18 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
     }
 
     @Test
+    fun `whole video that fails to load does not reuse a part that was read meanwhile`() = runBlocking {
+        val fixture = Fixture()
+        val wholeVideo = fixture.song.copy(album = SongSourceTags.BILIBILI, subAudioId = null)
+        PlayerLyricsProvider.markBiliCcOriginal(wholeVideo, fromCc = true)
+        var part = emptyList<String>()
+        fixture.beforeVideoLookupFails = { part = runBlocking { fixture.subtitles() }.lyrics.map { it.text } }
+
+        assertTrue(fixture.subtitles(wholeVideo).lyrics.isEmpty())
+        assertEquals(listOf("你好"), part)
+    }
+
+    @Test
     fun `failed cc load clears the source once other lyrics replace it`() = runBlocking {
         val fixture = Fixture(amllEnabled = true)
         fixture.withDownloads {
@@ -317,6 +329,7 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
         var trackList: () -> JSONObject = { JSONObject(TWO_TRACKS) }
         var originalCueFailure: IOException? = null
         var translatedCueFailure: IOException? = null
+        var beforeVideoLookupFails: () -> Unit = {}
         private val subtitleGateUsed = AtomicBoolean()
         private val trackListGateUsed = AtomicBoolean()
         private val application = Mockito.mock(Application::class.java)
@@ -339,7 +352,7 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
                 else -> Answers.RETURNS_DEFAULTS.answer(invocation)
             }
         })
-        private val song = SongItem(
+        val song = SongItem(
             id = 170001L,
             name = "Signal",
             artist = "UP",
@@ -354,6 +367,10 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
         private val biliClient = Mockito.mock(BiliClient::class.java, Answer { invocation ->
             when (invocation.method.name) {
                 "hasLoginSession" -> true
+                "getVideoBasicInfoByAvid" -> {
+                    beforeVideoLookupFails()
+                    throw connectionReset
+                }
                 "getPlayerSubtitlePayload" ->
                     if (trackListGate != null && trackListGateUsed.compareAndSet(false, true)) {
                         trackListGate.answer(invocation) { trackList() }
@@ -396,8 +413,8 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
 
         fun isCcOriginal(): Boolean = PlayerLyricsProvider.isBiliCcOriginal(song)
 
-        suspend fun subtitles(): BiliSubtitleLyrics = PlayerLyricsProvider.loadBiliSubtitleLyrics(
-            song = song,
+        suspend fun subtitles(of: SongItem = song): BiliSubtitleLyrics = PlayerLyricsProvider.loadBiliSubtitleLyrics(
+            song = of,
             biliClient = biliClient
         )
 
