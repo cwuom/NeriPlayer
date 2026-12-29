@@ -25,12 +25,12 @@ internal object KaraokeDimensityCatalog {
         id = RUNTIME_ID,
         variant = DIMENSITY_ABI,
         libraries = listOf(
-            KaraokeRuntimeLibrary("libnvsnpu.so", "6914f0c8558c70f83215977aaee079caaa9b427c5569b4c2bf779458a9865031")
+            KaraokeRuntimeLibrary("libnvsnpu.so", "c15cfdea4b7d9d54de29b3989d2795364496b60eb87aa9cd969fe0e82c8cd030")
         ),
         archive = KaraokeRemoteFile(
             "nvs-mtk-1-arm64-v8a.zip",
-            628_956L,
-            "331fb3246f777f3edbd89b75e7df2a8da17d9e70f1c159c8b2e399a98c3bb0c7"
+            629_678L,
+            "820941f6bd2137d5b582b6cc707f8dfc5a01c7135f6ea572263562ceec5fcee2"
         ),
         automatic = false,
         // 编译结果和权重差不多大；编译时权重要在内存里放两份，还要用 CPU 算一遍来核对
