@@ -12,6 +12,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -45,7 +47,9 @@ class SongCurationTest {
     /** 旁边都有 .lrc 和 cover.jpg，歌词和封面都从本机来，不用联网 */
     private class FakeFiles : CurationFiles {
         var broken = emptySet<String>()
-        val written = HashMap<String, Pair<List<FileTag>, String?>>()
+        /** 几首歌是同时写的，直接往 HashMap 里放会丢掉其中一首 */
+        private val saved = MutableStateFlow(emptyMap<String, Pair<List<FileTag>, String?>>())
+        val written get() = saved.value
         val outcomes = Channel<Pair<Int, Int>>(Channel.UNLIMITED)
 
         override fun inspect(song: Song, done: (EmbeddedAssets?) -> Unit) = done(if (song.id == "x.wav") null else EmbeddedAssets(0, 0, 4_000_000, "mp3"))
@@ -53,7 +57,7 @@ class SongCurationTest {
         override fun folderCover(song: Song, done: (String?) -> Unit) = done("file:///music/cover.jpg")
         override fun prepareCover(reference: String, maxEdge: Int, done: (PreparedCover?) -> Unit) = done(PreparedCover("$reference#$maxEdge", 90_000, maxEdge, maxEdge))
         override fun write(song: Song, tags: List<FileTag>, cover: String?, done: (Boolean) -> Unit) {
-            if (song.id !in broken) written[song.id] = tags to cover
+            if (song.id !in broken) saved.update { it + (song.id to (tags to cover)) }
             done(song.id !in broken)
         }
         override fun finished(applied: Int, failed: Int) { outcomes.trySend(applied to failed) }
