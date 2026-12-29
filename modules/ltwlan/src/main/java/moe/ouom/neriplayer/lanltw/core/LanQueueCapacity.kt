@@ -14,9 +14,9 @@ object LanQueueCapacity {
     /** 消息里歌曲以外的字段 */
     private const val HEADER_BYTES = 1_024
 
-    /** [tracks] 里没有重复的歌。队列里已经有的只是挪动，不占新的位置 */
-    fun fitting(queue: LanQueueState, tracks: List<ListenTogetherTrack>): List<ListenTogetherTrack> =
-        tracks.filter(Room(queue)::take)
+    /** [tracks] 里没有重复的歌。队列里已经有的只是挪动，不占新的位置。挑够 [most] 首就停，每首都要算大小，歌多时很慢 */
+    fun fitting(queue: LanQueueState, tracks: List<ListenTogetherTrack>, most: Int = LanRoomPolicy.MAX_QUEUE_SONGS): List<ListenTogetherTrack> =
+        tracks.asSequence().filter(Room(queue)::take).take(most).toList()
 
     /** 房间还剩多少地方，每收下一首就少一些 */
     private class Room(queue: LanQueueState) {

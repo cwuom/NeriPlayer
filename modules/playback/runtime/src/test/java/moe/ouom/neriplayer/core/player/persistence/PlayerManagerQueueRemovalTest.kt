@@ -465,6 +465,19 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `adding the same playlist again to an older host goes on where it stopped`() {
+        val playlist = List(1_001) { song(1L + it) }
+        withQueue(playlist.take(101), currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(playlist.take(101), 0)
+
+            assertEquals("the songs of the first try count as added", QueueBatchResult(201, refusedByRoom = 800),
+                manager.addToQueueEnd(playlist))
+
+            assertEquals(playlist.subList(101, 201).map { "netease:${it.id}" }, edits.map { it.tracks.single().stableKey })
+        }
+    }
+
+    @Test
     fun `an older host with an empty queue starts with the first chosen song`() {
         withQueue(listOf(song(1)), currentIndex = 0) { _, _ ->
             val edits = installRoomQueue(emptyList(), 0)

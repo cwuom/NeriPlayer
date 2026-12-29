@@ -178,7 +178,7 @@ internal object LanPlayerQueueBinding {
                 "batch=${queue.acceptsBatch} revision=${queue.revision}")
             offer.edits(placement).forEach { onCommand?.invoke(it) }
         }
-        return QueueBatchResult(offer.songs.size, requested.size - offer.songs.size)
+        return QueueBatchResult(offer.taken, requested.size - offer.taken)
     }
 
     fun replaceCurrent(song: SongItem, source: PlaybackCommandSource): Boolean = consume(source) {

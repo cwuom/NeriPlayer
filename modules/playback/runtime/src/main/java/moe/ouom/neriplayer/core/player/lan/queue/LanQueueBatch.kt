@@ -20,17 +20,22 @@ internal class LanQueueBatch(requested: List<SongItem>, private val queue: LanQu
     private val queued = queue.entries.mapTo(HashSet()) { it.track.stableKey }
     // 正在播放的那首留在原处，不会交出去，主控那边还是它原来的信息，所以也不拿来算地方
     private val playing = queue.entries.firstOrNull { it.id == queue.currentId }?.track?.stableKey
-    private val offered: List<Pair<SongItem, ListenTogetherTrack>>
-
-    init {
-        val shareable = requested.mapNotNull { song -> sharedTrack(song)?.let { song to it } }
-        val most = if (queue.acceptsBatch) LanRoomPolicy.MAX_QUEUE_SONGS else OLDER_HOST_SONGS
-        val fitting = LanQueueCapacity.fitting(queue, sent(shareable)).take(most).mapTo(HashSet()) { it.stableKey }
-        offered = shareable.filter { (_, track) -> track.stableKey == playing || track.stableKey in fitting }
-    }
+    private val shareable = requested.mapNotNull { song -> sharedTrack(song)?.let { song to it } }
+    private val fitting = pick(sent(shareable)).mapTo(HashSet()) { it.stableKey }
+    private val offered = shareable.filter { (_, track) -> track.stableKey == playing || track.stableKey in fitting }
 
     /** 房间收下的歌，正在播放的那首也算 */
     val songs: List<SongItem> get() = offered.map { it.first }
+
+    /** 旧版主控的队列里已经有、这次轮不到挪动的歌留在原处，也算收下了 */
+    val taken: Int get() = if (queue.acceptsBatch) offered.size else {
+        shareable.count { (_, track) -> track.stableKey in queued || track.stableKey in fitting }
+    }
+
+    /** 旧版主控一次收不完。先交队列里还没有的，同一批歌再加一次就能接着往下加 */
+    private fun pick(tracks: List<ListenTogetherTrack>): List<ListenTogetherTrack> =
+        if (queue.acceptsBatch) LanQueueCapacity.fitting(queue, tracks)
+        else LanQueueCapacity.fitting(queue, tracks.sortedBy { it.stableKey in queued }, OLDER_HOST_SONGS)
 
     fun edits(placement: String): List<LanQueueEdit> {
         val tracks = sent(offered)
