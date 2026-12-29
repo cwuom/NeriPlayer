@@ -7,7 +7,7 @@
     <string name="song_recognition_start_microphone">Нажмите, чтобы слушать</string>
     <string name="song_recognition_start_system">Нажмите и включите песню в другом приложении</string>
     <string name="song_recognition_start_file">Выберите аудио- или видеофайл</string>
-    <string name="song_recognition_hint_microphone">Поднесите телефон ближе к звуку. Если NeriPlayer играет, на время прослушивания он встанет на паузу.</string>
+    <string name="song_recognition_hint_microphone">Поднесите телефон ближе к звуку. Если NeriPlayer играет, он сначала встанет на паузу.</string>
     <string name="song_recognition_hint_system">Android спросит о показе экрана. Используется только звук. Некоторые приложения не разрешают записывать свой звук.</string>
     <string name="song_recognition_hint_file">Используется только первая минута.</string>
     <string name="song_recognition_stop">Остановить</string>

@@ -7,7 +7,7 @@
     <string name="song_recognition_start_microphone">탭하여 듣기</string>
     <string name="song_recognition_start_system">탭한 뒤 다른 앱에서 노래 재생</string>
     <string name="song_recognition_start_file">오디오 또는 동영상 파일 선택</string>
-    <string name="song_recognition_hint_microphone">휴대전화를 소리 나는 곳에 가까이 대세요. NeriPlayer에서 재생 중인 노래는 듣는 동안 일시정지됩니다.</string>
+    <string name="song_recognition_hint_microphone">휴대전화를 소리 나는 곳에 가까이 대세요. NeriPlayer에서 재생 중인 노래는 먼저 일시정지됩니다.</string>
     <string name="song_recognition_hint_system">화면 공유 여부를 묻지만 소리만 사용합니다. 일부 앱은 소리 녹음을 허용하지 않습니다.</string>
     <string name="song_recognition_hint_file">처음 1분만 사용합니다.</string>
     <string name="song_recognition_stop">중지</string>

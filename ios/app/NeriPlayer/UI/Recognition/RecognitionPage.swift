@@ -150,7 +150,7 @@ private struct HearingCaption: View {
                 }
             } else {
                 Text(title).font(.title2.bold()).id(String(localized: title)).transition(.blurReplace)
-                BalancedText { Text(source == .file ? "只用开头一分钟。" : "把手机靠近声源。NeriPlayer 正在放歌的话会先暂停，听完再继续。").font(.subheadline).foregroundStyle(.secondary) }
+                BalancedText { Text(source == .file ? "只用开头一分钟。" : "把手机靠近声源。NeriPlayer 正在放歌的话会先暂停。").font(.subheadline).foregroundStyle(.secondary) }
             }
         }
         .multilineTextAlignment(.center)
