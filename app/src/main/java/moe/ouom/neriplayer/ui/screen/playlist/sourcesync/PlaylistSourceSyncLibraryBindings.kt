@@ -25,10 +25,7 @@ internal class PlaylistSourceSyncLibraryState(
 
 @Composable
 internal fun rememberPlaylistSourceSyncLibraryState(): PlaylistSourceSyncLibraryState {
-    val initialized = AppContainer.isInitialized()
-    val manager = remember(initialized) {
-        if (initialized) AppContainer.playlistSourceSyncManager else null
-    }
+    val manager = rememberPlaylistSourceSyncManager()
     val configs by remember(manager) {
         manager?.observeConfigs() ?: flowOf(emptyList())
     }.collectAsStateWithLifecycle(initialValue = emptyList())

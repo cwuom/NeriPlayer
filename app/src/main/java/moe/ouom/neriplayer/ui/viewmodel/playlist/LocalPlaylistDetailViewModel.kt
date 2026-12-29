@@ -45,7 +45,6 @@ import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistDeleteResult
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
-import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncManager
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.local.refresh.LocalLibraryAutoRefresh
 import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseLikeSyncResult
@@ -94,8 +93,8 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
     private val libraryRefresh: () -> LocalLibraryAutoRefresh? = {
         if (AppContainer.isInitialized()) AppContainer.localLibraryAutoRefresh else null
     },
-    private val sourceSyncManager: () -> PlaylistSourceSyncManager? = {
-        if (AppContainer.isInitialized()) AppContainer.playlistSourceSyncManager else null
+    private val requestEnterSync: (Long) -> Unit = { id ->
+        if (AppContainer.isInitialized()) AppContainer.launchPlaylistSourceSync { requestPlaylistEnterAutoSync(id) }
     },
     playlistRepository: () -> LocalPlaylistRepository = { LocalPlaylistRepository.getInstance(application) }
 ) : AndroidViewModel(application) {
@@ -131,7 +130,7 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         if (id == LocalFilesPlaylist.SYSTEM_ID) {
             libraryRefresh()?.requestRefresh()
         } else if (id != FavoritesPlaylist.SYSTEM_ID) {
-            sourceSyncManager()?.requestPlaylistEnterAutoSync(id)
+            requestEnterSync(id)
         }
         if (playlistId == id && uiState.value.playlist?.id == id) return
         playlistId = id

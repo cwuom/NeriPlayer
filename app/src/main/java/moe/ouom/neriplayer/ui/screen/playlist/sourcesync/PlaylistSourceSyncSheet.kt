@@ -50,7 +50,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncManager
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceSyncResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncConfig
@@ -74,8 +73,9 @@ internal fun PlaylistSourceSyncSheet(
     playlistName: String,
     offlineMode: Boolean,
     onDismissRequest: () -> Unit,
-    manager: PlaylistSourceSyncManager = AppContainer.playlistSourceSyncManager
+    manager: PlaylistSourceSyncManager? = rememberPlaylistSourceSyncManager()
 ) {
+    if (manager == null) return
     val resources = LocalResources.current
     val scope = rememberStorageSafeScope()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)

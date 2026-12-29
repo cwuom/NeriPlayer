@@ -577,7 +577,7 @@ object AppContainer {
         )
     }
 
-    val playlistSourceSyncManager by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+    private val playlistSourceSyncManagerDelegate = lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         PlaylistSourceSyncManager(
             context = application,
             scope = scope,
@@ -595,6 +595,8 @@ object AppContainer {
             isOffline = { !application.hasLikelyInternetAccess() }
         )
     }
+    val playlistSourceSyncManager by playlistSourceSyncManagerDelegate
+    val playlistSourceSyncManagerIfReady get() = playlistSourceSyncManagerDelegate.takeIf { it.isInitialized() }?.value
 
     val favoriteAutoDownload by lazy {
         FavoriteAutoDownload(
