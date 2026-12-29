@@ -35,5 +35,7 @@ data class NeteaseLikeSyncResult(
     /** 被网易云明确拒绝添加的歌曲, 已计入 [failed] */
     val rejectedSongIds: List<Long> = emptyList(),
     /** 网易云返回的拒绝原因 */
-    val rejectionMessage: String? = null
+    val rejectionMessage: String? = null,
+    /** 拒绝时给的状态码，和 [rejectionMessage] 说的是同一首 */
+    val rejectionCode: Int? = null
 )

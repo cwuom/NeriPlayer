@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.ui.component.playlist.selection
 
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.sun.management.ThreadMXBean
+import java.lang.management.ManagementFactory
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -102,7 +104,7 @@ class SelectionTrayPolicyTest {
 
     @Test
     fun `the songs ticked last are in front and unticking brings an earlier one back`() {
-        val order = SelectionTickOrder()
+        val order = SelectionTickOrder<String>()
         fun latest(vararg selected: String) = order.latest(selected.toList()) { it }
 
         assertEquals(listOf("c"), latest("c"))
@@ -113,4 +115,35 @@ class SelectionTrayPolicyTest {
         assertEquals(emptyList<String>(), latest())
         assertEquals(listOf("x", "y", "z"), latest("v", "w", "x", "y", "z"))
     }
+
+    @Test
+    fun `a song held twice counts once and the newest copy is shown`() {
+        val order = SelectionTickOrder<Pair<String, Int>>()
+        fun latest(vararg selected: Pair<String, Int>) = order.latest(selected.toList()) { it.first }
+
+        assertEquals(listOf("a" to 2, "b" to 1), latest("a" to 1, "b" to 1, "a" to 2))
+        assertEquals("one copy is still selected", listOf("a" to 1, "b" to 1), latest("a" to 1, "b" to 1))
+        assertEquals(listOf("b" to 3, "a" to 4), run { latest("b" to 3); latest("a" to 4, "b" to 3) })
+    }
+
+    @Test
+    fun `ticking one more song after selecting thousands does not build a new table`() {
+        val songs = List(5_000) { "song $it" }
+        val order = SelectionTickOrder<String>()
+        // 三处用同一个函数：每个写法第一次执行时虚拟机要为它准备近一万字节，不该算到这一勾头上
+        val key: (String) -> String = { it }
+        // 先跑热，类加载和首次扩容不算在里面
+        repeat(20) { order.latest(songs, keyOf = key) }
+        order.latest(songs.drop(1), keyOf = key)
+
+        val before = allocatedBytes()
+        val latest = order.latest(songs, keyOf = key)
+        val used = allocatedBytes() - before
+
+        assertEquals(listOf("song 4998", "song 4999", "song 0"), latest)
+        assertTrue("$used bytes for one tick", used < songs.size * 4)
+    }
+
+    private fun allocatedBytes(): Long =
+        (ManagementFactory.getThreadMXBean() as ThreadMXBean).currentThreadAllocatedBytes
 }

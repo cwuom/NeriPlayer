@@ -226,7 +226,7 @@ internal class SideLyricsIslandWindow(
         animator?.cancel()
         animator = null
         val start = island.frame
-        if (!animate || (start == target && island.textProgress >= 1f)) {
+        if (!animate || (start == target && island.textProgress >= 1f) || start.looksLikeSameHandle(target)) {
             island.textProgress = 1f
             applyFrame(target, windowWidth(island, target), windowHeight(island, target))
             return
@@ -258,6 +258,10 @@ internal class SideLyricsIslandWindow(
             start()
         }
     }
+
+    /** 折叠时只剩一条细线，换歌词什么都看不出来，不用跑一遍过渡 */
+    private fun SideIslandFrame.looksLikeSameHandle(target: SideIslandFrame): Boolean =
+        expansion <= 0f && target.expansion <= 0f && top == target.top && edgeOffset == target.edgeOffset
 
     private fun targetFrame(island: SideLyricsIslandView, area: SideIslandArea): SideIslandFrame {
         val frame = SideIslandFrame(

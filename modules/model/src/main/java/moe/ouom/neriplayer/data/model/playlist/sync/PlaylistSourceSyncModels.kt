@@ -97,6 +97,7 @@ data class PlaylistSyncSourceOutcome(
     val errorMessage: String? = null
 )
 
+/** @param playlistUnavailable 本地歌单读不出来或已经不在了, 什么都没做 */
 data class PlaylistSourceSyncResult(
     val playlistId: Long,
     val addedCount: Int = 0,
@@ -105,6 +106,7 @@ data class PlaylistSourceSyncResult(
     val skippedBecauseOffline: Boolean = false,
     val skippedBecauseBusy: Boolean = false,
     val skippedBecauseCooldown: Boolean = false,
+    val playlistUnavailable: Boolean = false,
     val sourceOutcomes: List<PlaylistSyncSourceOutcome> = emptyList(),
     val completedAt: Long = System.currentTimeMillis()
 ) {
@@ -125,6 +127,7 @@ sealed interface PlaylistSourceFetchResult {
     /**
      * @param unavailableSongs 还在来源里, 但平台不给详情或已失效的歌, 只用来认身份: 不会新增, 已同步的也不删
      * @param complete 来源里有哪些歌是否都弄清楚了, 为 false 时只新增不删除
+     * @param shortfall 有一部分没读到时的原因
      */
     data class Updated(
         val songs: List<SongItem>,
@@ -132,7 +135,8 @@ sealed interface PlaylistSourceFetchResult {
         val displayName: String? = null,
         val coverUrl: String? = null,
         val unavailableSongs: List<SongItem> = emptyList(),
-        val complete: Boolean = true
+        val complete: Boolean = true,
+        val shortfall: Failed? = null
     ) : PlaylistSourceFetchResult
 
     data class Unchanged(
@@ -142,9 +146,11 @@ sealed interface PlaylistSourceFetchResult {
         val complete: Boolean = true
     ) : PlaylistSourceFetchResult
 
+    /** @param refused 平台不想再答, 这一轮里它的别的来源也不用问了 */
     data class Failed(
         val status: PlaylistSyncSourceStatus,
-        val message: String? = null
+        val message: String? = null,
+        val refused: Boolean = false
     ) : PlaylistSourceFetchResult
 }
 

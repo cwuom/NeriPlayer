@@ -141,7 +141,8 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         metadataProcessingState.value = LocalMetadataProcessingState()
         uiState.value = LocalPlaylistDetailUiState(requestedPlaylistId = id)
         playlistCollectJob = viewModelScope.launch {
-            launch {
+            // 歌单已经在内存里时，再从数据库读一遍整张歌单也只会被丢掉
+            if (!repo.initializationReadyFlow.value) launch {
                 val preview = runCatching { repo.readFastPlaylist(id) }
                     .onFailure { error ->
                         NPLogger.w(TAG, "读取本地歌单首屏快照失败: playlistId=$id", error)

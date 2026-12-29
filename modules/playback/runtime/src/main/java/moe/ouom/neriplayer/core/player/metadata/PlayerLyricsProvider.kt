@@ -328,6 +328,7 @@ object PlayerLyricsProvider {
     private val neteaseRefreshInFlight = ConcurrentHashMap.newKeySet<Long>()
     private val neteaseColdLoadLocks = ConcurrentHashMap<Long, Mutex>()
     private val neteaseLyricFiles = NeteaseLyricFiles()
+    private val neteaseLyricChecks = NeteaseLyricChecks()
     private val lyricsCacheGeneration = AtomicLong(0L)
     private val lyricsCacheStateLock = ReentrantReadWriteLock()
 
@@ -344,6 +345,7 @@ object PlayerLyricsProvider {
             biliCcOriginalSongs.evictAll()
             biliResolvedCidCache.evictAll()
             lyricsCacheGeneration.incrementAndGet()
+            neteaseLyricChecks.clear()
             amllLyricsCache.clear()
             preferredLyricSourceCache.evictAll()
             clearServerLyricsCache()
@@ -361,6 +363,7 @@ object PlayerLyricsProvider {
             biliCcOriginalSongs.evictAll()
             biliResolvedCidCache.evictAll()
             lyricsCacheGeneration.incrementAndGet()
+            neteaseLyricChecks.clear()
             amllLyricsCache.clear()
             preferredLyricSourceCache.evictAll()
             clearServerLyricsCache()
@@ -375,6 +378,7 @@ object PlayerLyricsProvider {
     fun clearPersistentLyricCache(application: Application) {
         withLyricsCacheWriteLock {
             lyricsCacheGeneration.incrementAndGet()
+            neteaseLyricChecks.clear()
             biliCcOriginalSongs.evictAll()
             biliResolvedCidCache.evictAll()
             biliSubtitleLyricsCache.evictAll()
@@ -549,12 +553,16 @@ object PlayerLyricsProvider {
 
                 val generation = currentLyricsCacheGeneration()
                 val entry = buildNeteaseLyricsCacheEntry(loader(songId))
-                writeNeteaseLyricsEntryIfCurrent(
-                    songId = songId,
-                    cache = neteaseLyricsCache,
-                    entry = entry,
-                    expectedGeneration = generation
-                )
+                if (
+                    writeNeteaseLyricsEntryIfCurrent(
+                        songId = songId,
+                        cache = neteaseLyricsCache,
+                        entry = entry,
+                        expectedGeneration = generation
+                    )
+                ) {
+                    neteaseLyricChecks.record(songId)
+                }
                 entry
             }
         } finally {
@@ -570,7 +578,7 @@ object PlayerLyricsProvider {
         cache: NeteaseLyricsCacheStore,
         loader: suspend (Long) -> String
     ) {
-        if (!PlayerDependencies.isInitialized()) {
+        if (!PlayerDependencies.isInitialized() || neteaseLyricChecks.isRecent(songId)) {
             return
         }
         if (!neteaseRefreshInFlight.add(songId)) {
@@ -580,22 +588,21 @@ object PlayerLyricsProvider {
         PlayerDependencies.launchBackgroundIo {
             try {
                 val refreshed = buildNeteaseLyricsCacheEntry(loader(songId))
-                if (
-                    !sameNeteaseLyrics(cached, refreshed)
+                if (sameNeteaseLyrics(cached, refreshed)) {
+                    if (isNeteaseLyricReply(refreshed.rawResponse)) neteaseLyricChecks.record(songId)
+                } else if (
+                    writeNeteaseLyricsEntryIfCurrent(
+                        songId = songId,
+                        cache = cache,
+                        entry = refreshed,
+                        expectedGeneration = generation
+                    )
                 ) {
-                    if (
-                        writeNeteaseLyricsEntryIfCurrent(
-                            songId = songId,
-                            cache = cache,
-                            entry = refreshed,
-                            expectedGeneration = generation
-                        )
-                    ) {
-                        NPLogger.d(
-                            "NERI-PlayerManager",
-                            "Updated NetEase lyric cache for songId=$songId"
-                        )
-                    }
+                    neteaseLyricChecks.record(songId)
+                    NPLogger.d(
+                        "NERI-PlayerManager",
+                        "Updated NetEase lyric cache for songId=$songId"
+                    )
                 }
             } catch (error: CancellationException) {
                 throw error

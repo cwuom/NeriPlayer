@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.store.LocalPlaylistRoomStore
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
+import moe.ouom.neriplayer.data.local.playlist.editing.ApplySyncedSongs
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistMembership
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistMetadata
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistOrdering
@@ -125,7 +126,7 @@ class LocalPlaylistRepository private constructor(
         context, state, writePolicy, normalization, storage, legacyStorage, roomStore, syncMutationStore,
         outbox, autoSyncEnabled, history, serverFavorites
     )
-    private val membership = LocalPlaylistMembership(context, syncMutationStore)
+    internal val membership = LocalPlaylistMembership(context, syncMutationStore)
     private val metadata = LocalPlaylistMetadata(context, state, bootstrap, publication, membership, syncStorage)
     private val ordering = LocalPlaylistOrdering(context, state, bootstrap, publication, membership, metadata)
     private val historyReverter = LocalPlaylistHistoryReverter(context, history, state, ordering)
@@ -279,7 +280,7 @@ class LocalPlaylistRepository private constructor(
     suspend fun reorderPlaylists(newOrder: List<Long>) =
         ordering.reorderPlaylists(newOrder)
 
-    suspend fun <T> commitSyncedPlaylistUpdate(playlistId: Long, block: suspend (LocalPlaylist?, suspend (List<SongItem>, List<SongItem>) -> Pair<Int, Int>) -> T): T =
+    suspend fun <T> commitSyncedPlaylistUpdate(playlistId: Long, block: suspend (LocalPlaylist?, ApplySyncedSongs) -> T): T =
         ordering.commitSyncedPlaylistUpdate(playlistId, block)
 
     suspend fun refreshScannedLocalSongMetadata(

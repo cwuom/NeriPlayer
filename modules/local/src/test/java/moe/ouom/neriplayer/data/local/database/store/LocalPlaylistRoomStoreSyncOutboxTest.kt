@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.local.database.store
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.dao.SyncMetadataDao
+import moe.ouom.neriplayer.data.local.database.dao.SyncOutboxReadRow
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxStatus
@@ -134,10 +135,22 @@ private class InMemorySyncOutboxDao : SyncMetadataDao {
         return lastSequence
     }
 
-    override suspend fun getOutboxPage(statuses: List<String>, afterSequence: Long, limit: Int): List<SyncOutboxEntity> {
+    override suspend fun getBoundedOutboxPage(
+        statuses: List<String>,
+        afterSequence: Long,
+        limit: Int,
+        maxBytes: Int
+    ): List<SyncOutboxReadRow> {
         pageCursors.add(afterSequence)
-        return outbox.values.filter { it.status in statuses && it.sequence > afterSequence }.take(limit)
+        return outbox.values.filter { it.status in statuses && it.sequence > afterSequence }.take(limit).map { row ->
+            val size = row.mutationPayloadJson.encodeToByteArray().size
+            SyncOutboxReadRow(if (size > maxBytes) row.copy(mutationPayloadJson = "") else row, size)
+        }
     }
+
+    override suspend fun getOutboxPayloadChunk(sequence: Long, startByte: Int, byteCount: Int): ByteArray =
+        outbox.getValue(sequence).mutationPayloadJson.encodeToByteArray()
+            .copyOfRange(startByte - 1, startByte - 1 + byteCount)
 
     override suspend fun deleteOutboxByStatus(status: String) {
         outbox.values.removeAll { it.status == status }

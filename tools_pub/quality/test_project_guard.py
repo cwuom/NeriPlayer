@@ -135,7 +135,8 @@ class Repo:
         # 一次写完所有提交，逐个 add 和 commit 要慢十倍
         marks = {name: number for number, name in enumerate(["", *cases], 1)}
         stream = b"".join(self.entry(marks[name], files) for name, files in [("", BASE if files is None else files), *cases.items()])
-        subprocess.run(["git", "-C", str(self.root), "fast-import", "--quiet", "--export-marks=marks"], input=stream,
+        # 有的用例故意用 Windows 上不能当文件名的路径，这里只写进仓库，不落到磁盘上
+        subprocess.run(["git", "-C", str(self.root), "-c", "core.protectNTFS=false", "fast-import", "--quiet", "--export-marks=marks"], input=stream,
                        check=True, env=environment)
         written = dict(line.split() for line in (self.root / "marks").read_text(encoding="utf-8").splitlines())
         self.commits = {name: written[f":{mark}"] for name, mark in marks.items()}

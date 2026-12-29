@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.playlist.sourcesync
 
 import android.content.res.Resources
 import moe.ouom.neriplayer.R as AppR
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceSyncResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
@@ -30,6 +31,7 @@ internal fun formatPlaylistSourceSyncResult(
 ): String = when {
     result.skippedBecauseOffline -> resources.getString(AppR.string.playlist_source_sync_offline_notice)
     result.skippedBecauseBusy -> resources.getString(AppR.string.playlist_source_sync_in_progress)
+    result.playlistUnavailable -> resources.getString(CoreCommonR.string.local_playlist_initialization_failed)
     result.hasFailures && result.addedCount == 0 && result.removedCount == 0 ->
         resources.getString(AppR.string.playlist_source_sync_result_failed, result.failedOutcomes.size)
     result.hasFailures -> resources.getString(

@@ -135,11 +135,31 @@ object LocalSongSupport {
         second: SongItem,
         includeMetadataFallback: Boolean = false
     ): Boolean {
+        if (!includeMetadataFallback) return sharesLocalSource(first, second)
         val firstKeys = localDuplicateKeys(first, includeMetadataFallback)
         if (firstKeys.isEmpty()) {
             return false
         }
         return localDuplicateKeys(second, includeMetadataFallback).any(firstKeys::contains)
+    }
+
+    /** 在整张队列里找一首歌时每行都要比一次，直接比，不为每一行建两个集合 */
+    private fun sharesLocalSource(first: SongItem, second: SongItem): Boolean {
+        if (!isLocalSong(first, null) || !isLocalSong(second, null)) return false
+        return isSameKey(localAudioId(first), localAudioId(second)) ||
+            isSameKey(first.sourceStableKey.trimmedOrNull(), second.sourceStableKey.trimmedOrNull()) ||
+            sharesLocalReference(first, second)
+    }
+
+    private fun isSameKey(first: String?, second: String?): Boolean = first != null && first == second
+
+    private fun sharesLocalReference(first: SongItem, second: SongItem): Boolean {
+        val file = normalizedLocalReference(first.localFilePath)
+        val media = normalizedLocalReference(first.mediaUri)
+        return sequenceOf(second.localFilePath, second.mediaUri).any { reference ->
+            val candidate = normalizedLocalReference(reference)
+            isSameKey(candidate, file) || isSameKey(candidate, media)
+        }
     }
 
     private fun isLikelyLegacyLocalSong(song: SongItem, context: Context?): Boolean {
