@@ -184,7 +184,7 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
         fixture = { gate -> Fixture(trackListGate = gate, amllEnabled = true) },
         beforeSecondAnswer = { trackList = { throw IOException("connection reset") } }
     ) { fixture, second ->
-        assertEquals(listOf("Hello World"), second)
+        assertEquals(listOf("HelloWorld"), second)
         assertFalse(fixture.isCcOriginal())
         assertTrue(fixture.translated().isEmpty())
     }
@@ -381,9 +381,11 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
             {"id":1,"lan":"zh-CN","lan_doc":"中文","type":0,"subtitle_url":"https://i0.hdslb.com/zh.json"},
             {"id":2,"lan":"en-US","lan_doc":"English","type":0,"subtitle_url":"https://i0.hdslb.com/en.json"}
         ]}"""
+        // 结尾要接近歌曲时长，否则会被当成另一首歌
         const val AMLL_TTML = """<tt xmlns="http://www.w3.org/ns/ttml"><body><div>
-            <p begin="00:01.000" end="00:04.000">
-                <span begin="00:01.000" end="00:02.000">Hello</span> <span begin="00:02.000" end="00:04.000">World</span>
+            <p begin="00:01.000" end="04:00.000">
+                <span begin="00:01.000" end="00:02.000">Hello</span>
+                <span begin="00:02.000" end="04:00.000">World</span>
             </p></div></body></tt>"""
         val AMLL_RESULT = AmllTtmlSearchResult(
             file = "signal.ttml", title = "Signal", titles = listOf("Signal"),
