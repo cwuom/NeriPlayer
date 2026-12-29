@@ -39,6 +39,7 @@ internal class PlaybackUrlCache(
         shouldApplyCacheMutation: () -> Boolean = { true }
     ): SongUrlResult.Success? {
         if (cacheKey.isBlank() || engine.playbackMediaCacheOwner?.maxCacheSize == 0L) return null
+        if (engine.cache?.isKeptForAnotherPart(cacheKey, song) == true) return null
         val cacheKeyIsUnsafe = playbackCacheDescriptors.loadPlaybackCacheKeySafety(cacheKey)
         val cacheIntegrity = if (forceRefresh) {
             NPLogger.d(

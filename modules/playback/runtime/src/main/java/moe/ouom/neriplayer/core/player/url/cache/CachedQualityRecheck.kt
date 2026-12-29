@@ -3,8 +3,6 @@
 package moe.ouom.neriplayer.core.player.url.cache
 
 import androidx.media3.datasource.cache.Cache
-import androidx.media3.datasource.cache.ContentMetadata
-import androidx.media3.datasource.cache.ContentMetadataMutations
 import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -15,7 +13,7 @@ import moe.ouom.neriplayer.core.player.url.listenTogetherQualityRank
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
 
-private const val QUALITY_CHECK_METADATA_KEY = "${ContentMetadata.KEY_CUSTOM_PREFIX}neriplayer_quality_check"
+private const val QUALITY_CHECK_NOTE = "neriplayer_quality_check"
 private const val BETTER_QUALITY_AVAILABLE = "better"
 private const val RECHECK_INTERVAL_MS = 24L * 60L * 60L * 1000L
 
@@ -53,11 +51,11 @@ internal class CachedQualityRecheck(
 
     /** 平台已有更好的音质，现在能联网也存得下，应当先重新取流 */
     fun hasBetterQualityOnline(cacheKey: String): Boolean =
-        port.cache()?.qualityCheck(cacheKey) == BETTER_QUALITY_AVAILABLE && port.isNetworkUsable() && port.canStoreAudio()
+        port.cache()?.note(cacheKey, QUALITY_CHECK_NOTE) == BETTER_QUALITY_AVAILABLE && port.isNetworkUsable() && port.canStoreAudio()
 
     /** 重新取流没有得到更好的：隔天再试，不能每次播放都卡在这里 */
     fun settle(cacheKey: String) {
-        port.cache()?.recordQualityCheck(cacheKey, nowMs().toString())
+        port.cache()?.writeNote(cacheKey, QUALITY_CHECK_NOTE, nowMs().toString())
     }
 
     fun checkInBackground(song: SongItem, cacheKey: String, cached: PlaybackAudioInfo?) {
@@ -77,7 +75,7 @@ internal class CachedQualityRecheck(
             val better = (listenTogetherQualityRank(cached.source, available) ?: -1) >
                 (listenTogetherQualityRank(cached.source, quality) ?: 0)
             NPLogger.d("NERI-PlayerManager", "复查降级缓存: key=$cacheKey, cached=$quality, available=$available")
-            port.cache()?.recordQualityCheck(cacheKey, if (better) BETTER_QUALITY_AVAILABLE else nowMs().toString())
+            port.cache()?.writeNote(cacheKey, QUALITY_CHECK_NOTE, if (better) BETTER_QUALITY_AVAILABLE else nowMs().toString())
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
@@ -87,23 +85,9 @@ internal class CachedQualityRecheck(
     }
 
     private fun isDue(cacheKey: String): Boolean {
-        val checked = port.cache()?.qualityCheck(cacheKey) ?: return true
+        val checked = port.cache()?.note(cacheKey, QUALITY_CHECK_NOTE) ?: return true
         if (checked == BETTER_QUALITY_AVAILABLE) return false
         val elapsed = nowMs() - (checked.toLongOrNull() ?: return true)
         return elapsed < 0L || elapsed >= RECHECK_INTERVAL_MS
-    }
-}
-
-private fun Cache.qualityCheck(cacheKey: String): String? = runCatching {
-    getContentMetadata(cacheKey).get(QUALITY_CHECK_METADATA_KEY, null as String?)
-}.getOrNull()
-
-private fun Cache.recordQualityCheck(cacheKey: String, value: String) {
-    runCatching {
-        // 音频已被清掉时不留只有记号的空条目
-        if (getCachedSpans(cacheKey).isEmpty()) return
-        applyContentMetadataMutations(cacheKey, ContentMetadataMutations().set(QUALITY_CHECK_METADATA_KEY, value))
-    }.onFailure { error ->
-        NPLogger.w("NERI-PlayerManager", "记录缓存音质复查结果失败: key=$cacheKey", error)
     }
 }

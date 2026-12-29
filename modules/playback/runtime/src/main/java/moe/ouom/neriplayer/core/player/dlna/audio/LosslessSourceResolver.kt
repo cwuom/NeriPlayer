@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.core.player.dlna.protocol.Mp3Id3TagWriter
 import moe.ouom.neriplayer.core.player.dlna.protocol.Mp4MetadataWriter
 import moe.ouom.neriplayer.core.player.dlna.protocol.WavId3TagBuilder
 import moe.ouom.neriplayer.core.player.dlna.server.DlnaMediaServer
+import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.localMediaUri
 import moe.ouom.neriplayer.data.model.SongItem
@@ -700,7 +701,8 @@ class LosslessSourceResolver(
                 if (isCancelled()) return null
                 val downloaded = downloadRemoteToStaging(
                     url = candidateUrl,
-                    songKey = song.stableKey(),
+                    // 同一视频的几首歌算同一首，没写明分 P 时放的不一定是同一段
+                    songKey = listOfNotNull(song.stableKey(), PlaybackMediaItemFactory.biliPartTag(song)).joinToString("|"),
                     isBilibiliSong = song.channelId.equals("bilibili", ignoreCase = true) ||
                         song.album.startsWith("Bilibili", ignoreCase = true),
                     audioInfo = urlResult.audioInfo,
