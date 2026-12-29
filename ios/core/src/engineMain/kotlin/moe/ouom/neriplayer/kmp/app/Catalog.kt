@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.kmp.bilibili.BiliCharts
 import moe.ouom.neriplayer.kmp.bilibili.BiliCollections
 import moe.ouom.neriplayer.kmp.bilibili.BiliCreators
 import moe.ouom.neriplayer.kmp.bilibili.BiliVideoId
+import moe.ouom.neriplayer.kmp.library.DownloadRecord
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.mod.ModListEdits
 import moe.ouom.neriplayer.kmp.mod.ModSourceDeeds
@@ -54,6 +55,17 @@ internal suspend fun BiliApi.video(ref: CollectionRef, library: LibraryStore): C
     val song = detail.songs.singleOrNull() ?: return detail
     val earlier = song.copy(partId = onlyPart(song.id) ?: return detail)
     return if (library.prefers(earlier.key, over = song.key)) detail.copy(songs = listOf(earlier)) else detail
+}
+
+/** 这首歌下载好的那份。单 P 视频有新旧两种编号，歌单里是一种、下载时是另一种也要找得到 */
+internal suspend fun BiliApi.downloadOf(song: Song, library: LibraryStore): DownloadRecord? {
+    library.download(song.key)?.let { return it }
+    val part = (if (song.platform == Platform.BILIBILI) onlyPart(song.id) else null) ?: return null
+    return when (song.partId) {
+        0L -> library.download(song.copy(partId = part).key)
+        part -> library.download(song.copy(partId = 0).key)
+        else -> null
+    }
 }
 
 /** 各平台的搜索、歌单、专辑和歌手页 */

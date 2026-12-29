@@ -637,11 +637,11 @@ class MusicCore internal constructor(
             val path = library.localPath(song.key) ?: hiddenPath(song) ?: song.relativePath ?: throw NeriException(ErrorKind.UNAVAILABLE, "local song has no file")
             return localStream(song, "${config.documentsPath}/$path")
         }
-        library.download(song.key)?.let { record ->
+        bili.downloadOf(song, library)?.let { record ->
             val path = "${config.downloadsPath}/${record.fileName}"
             if (File(path).isFile) return localStream(song, path).copy(quality = record.quality?.let { AudioQuality.fromName(it) })
             // 用户在“文件”应用里删掉了，改回在线播放
-            library.removeDownload(song.key)
+            library.removeDownload(record.song.key)
         }
         val quality = options.quality(song.platform)
         // 用户让模组优先时先问模组
