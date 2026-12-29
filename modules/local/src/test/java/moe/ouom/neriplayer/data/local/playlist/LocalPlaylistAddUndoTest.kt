@@ -4,6 +4,7 @@ import com.google.gson.Gson
 import java.io.File
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
@@ -23,7 +24,7 @@ class LocalPlaylistAddUndoTest : LocalPlaylistRepositoryTestSupport() {
 
         assertTrue(repository.undoCreatedPlaylist(created))
 
-        assertEquals(listOf(FAVORITES), repository.playlists.value.map { it.id })
+        assertEquals(setOf(FAVORITES, LOCAL_FILES), repository.playlists.value.map { it.id }.toSet())
         assertEquals(listOf(created.id), syncStore.applied.flatMap { it.deletedPlaylistIds })
     }
 
@@ -95,6 +96,18 @@ class LocalPlaylistAddUndoTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
+    fun `undoing an import leaves a file alone that was removed and imported again in the meantime`() = runTest {
+        val repository = repository()
+        val first = repository.addScannedSongsToLocalFilesPlaylistWithResult(listOf(localSong(1), localSong(2))).addedSongs
+        repository.removeSongsFromPlaylistByIdentity(LOCAL_FILES, listOf(localSong(1)))
+        assertEquals(1, repository.addScannedSongsToLocalFilesPlaylistAndCount(listOf(localSong(1))))
+
+        assertTrue(repository.undoAddedSongs(LOCAL_FILES, first))
+
+        assertEquals(listOf(1L), songIds(repository, LOCAL_FILES))
+    }
+
+    @Test
     fun `a playlist that is already gone reports that nothing was undone`() = runTest {
         val repository = repository()
         val created = repository.createPlaylistWithSongs("Road trip", songs(1L))
@@ -126,11 +139,19 @@ class LocalPlaylistAddUndoTest : LocalPlaylistRepositoryTestSupport() {
     private fun repository() = LocalPlaylistRepository.createForTest(
         context = mockContext(),
         file = File(tempFolder.root, "add_undo.json"),
-        storage = RecordingStorage(primary = Gson().toJson(listOf(LocalPlaylist(id = FAVORITES, name = "Favorites", modifiedAt = 1L)))),
+        storage = RecordingStorage(
+            primary = Gson().toJson(
+                listOf(
+                    LocalPlaylist(id = FAVORITES, name = "Favorites", modifiedAt = 1L),
+                    LocalPlaylist(id = LOCAL_FILES, name = "Local Files", modifiedAt = 1L)
+                )
+            )
+        ),
         syncMutationStore = syncStore
     )
 
     private companion object {
         const val FAVORITES = FavoritesPlaylist.SYSTEM_ID
+        const val LOCAL_FILES = LocalFilesPlaylist.SYSTEM_ID
     }
 }

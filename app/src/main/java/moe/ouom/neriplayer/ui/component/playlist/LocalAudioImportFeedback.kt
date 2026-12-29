@@ -38,8 +38,7 @@ internal fun showLocalAudioImportResult(
             undone = context.getString(AppR.string.local_audio_import_undone),
             undoFailed = context.getString(AppR.string.local_audio_import_undo_failed)
         ) {
-            repository.removeSongsFromPlaylistByIdentity(LocalFilesPlaylist.SYSTEM_ID, added)
-            true
+            repository.undoAddedSongs(LocalFilesPlaylist.SYSTEM_ID, added)
         }
         result.failedCount > 0 -> AppFeedback.show(
             context,
