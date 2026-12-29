@@ -574,7 +574,10 @@ internal class LanPlayer(
         override fun sleep() = audioFailure("SLEEP_TIMER")
 
         override fun recover() {
-            if (state.audioSuspended && (isHost || state.room?.playback?.playing == true)) request("PLAY_PAUSE")
+            if (!state.audioSuspended) return
+            if (isHost) return request("PLAY_PAUSE")
+            // 换歌、拖动时房间会先停下来准备，这时通话结束也要接着放。只跟上房间，不替大家按播放：房主可能刚好按了暂停
+            if (state.room?.playback?.let { it.playing || it.playAfterPreparation } == true) session.sync()
         }
     }
 
