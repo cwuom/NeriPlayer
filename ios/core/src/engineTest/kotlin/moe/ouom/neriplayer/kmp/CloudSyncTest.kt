@@ -98,7 +98,7 @@ private class Phone(name: String, now: () -> Long = { Clock.System.now().toEpoch
     suspend fun names() = library.playlists().filterNot { it.isLocalFiles }.map { it.name }.toSet()
 }
 
-/** 界面这一刻看到的样子 */
+/** 界面这一刻看到的样子。每次都重新订阅：一直开着的订阅要等测试停下来才轮得到，读到的可能还是上一步的 */
 private suspend fun CloudSync.shown(target: SyncTarget): SyncConnection {
     val seen = CompletableDeferred<SyncConnection>()
     val watching = observe { list -> list.find { it.target == target }?.let(seen::complete) }
@@ -269,14 +269,11 @@ class CloudSyncTest {
             github.setAutoSyncEnabled(false)
             Result.failure(SyncFailure(SyncProblem.SIGN_IN_FAILED, "expired"))
         }
-        val states = MutableStateFlow(emptyList<SyncConnection>())
-        val watching = sync.observe { states.value = it }
-        suspend fun isAutomatic() = states.first { list -> list.any { it.target == SyncTarget.GITHUB && !it.isRunning } }.first { it.target == SyncTarget.GITHUB }.isAutomatic
 
         phone.library.createPlaylist("待同步")
         sync.syncEdits()
         sync.refresh()
-        assertTrue(isAutomatic(), "开关是用户的，不能自己跳到关")
+        assertTrue(sync.shown(SyncTarget.GITHUB).isAutomatic, "开关是用户的，不能自己跳到关")
         phone.library.createPlaylist("又改了")
         val rejected = calls.size
         sync.syncEdits()
@@ -293,8 +290,7 @@ class CloudSyncTest {
         sync.setAutomatic(SyncTarget.GITHUB, enabled = false)
         sync.run(SyncTarget.GITHUB)
         sync.refresh()
-        assertFalse(isAutomatic(), "用户自己关掉的不能打开")
-        watching.cancel()
+        assertFalse(sync.shown(SyncTarget.GITHUB).isAutomatic, "用户自己关掉的不能打开")
         phone.close()
     }
 
