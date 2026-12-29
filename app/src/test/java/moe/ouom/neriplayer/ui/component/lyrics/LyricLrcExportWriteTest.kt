@@ -182,6 +182,17 @@ class LyricLrcExportWriteTest {
         assertTrue(file.exists())
     }
 
+    /** 有的网盘对刚建好的文件既不说大小，也没有内容可读 */
+    @Test
+    fun `a new document that can only be written gets the lyrics`() {
+        provider.tellsSize = false
+        provider.read = { throw FileNotFoundException("not uploaded yet") }
+
+        assertTrue(export("[00:01.00]new"))
+
+        assertEquals("[00:01.00]new", file.readText())
+    }
+
     @Test
     fun `a half written document is removed`() {
         provider.open = {

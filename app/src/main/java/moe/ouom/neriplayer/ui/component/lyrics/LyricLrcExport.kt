@@ -133,7 +133,7 @@ internal class LyricLrcExportWriteCoordinator(
                 val content = readStagedLrcFile(appContext, requestId)
                 if (content != null) {
                     succeeded = writer(appContext, uri, content)
-                } else if (isNewDocument(appContext, uri)) {
+                } else if (documentSize(appContext, uri) == 0L) {
                     deleteDocument(appContext, uri)
                 }
             } finally {
@@ -366,8 +366,11 @@ private fun deleteStagedLrcFile(context: Context, requestId: String) {
 
 private fun saveLyricLrc(context: Context, uri: Uri, content: String): Boolean {
     val bytes = content.toByteArray(Charsets.UTF_8)
-    // 打开来写的那一刻，已有文件的内容就清空了。先留一份，写到一半断掉时放回去；留不下来就不动它
-    val old = if (isNewDocument(context, uri)) null else copyOldContent(context, uri) ?: return false
+    val size = documentSize(context, uri)
+    // 打开来写的那一刻，已有文件的内容就清空了。先留一份，写到一半断掉时放回去
+    val old = if (size == 0L) null else copyOldContent(context, uri)
+    // 确实有内容却留不下来就不动它。连大小都不说的多半是网盘刚建好的空文件，还没有东西可读，照常写
+    if (old == null && size != null && size > 0L) return false
     var opened = false
     return try {
         openEmptied(context, uri).use { output ->
@@ -379,7 +382,7 @@ private fun saveLyricLrc(context: Context, uri: Uri, content: String): Boolean {
         // 文件由别的应用提供，除了 IO 和权限异常，它自己的运行时异常也会原样抛到这里
         NPLogger.w("LyricExport", "Could not write LRC", error)
         // 没能打开的还是原来的样子，再写一遍反而可能弄坏
-        if (old == null) deleteDocument(context, uri) else if (opened) putBack(context, uri, old)
+        if (size == 0L) deleteDocument(context, uri) else if (opened && old != null) putBack(context, uri, old)
         false
     } finally {
         old?.delete()
@@ -399,7 +402,7 @@ private fun copyOldContent(context: Context, uri: Uri): File? {
         copy
     }.onFailure { error ->
         copy.delete()
-        NPLogger.w("LyricExport", "Could not keep a copy of the existing file, so it is not replaced", error)
+        NPLogger.w("LyricExport", "Could not keep a copy of the existing file", error)
     }.getOrNull()
 }
 
@@ -411,15 +414,15 @@ private fun putBack(context: Context, uri: Uri, old: File) {
 
 /**
  * 系统文件选择器也能选中已有文件来覆盖，导出失败时不能删掉它。
- * 选择器刚建出来的文档一定是空的，要在写入之前看；提供方不说大小时当作已有文件
+ * 选择器刚建出来的文档是 0，要在写入之前看；提供方不说大小时是 null，不能当作空的
  */
-private fun isNewDocument(context: Context, uri: Uri): Boolean = runCatching {
-    DocumentsContract.isDocumentUri(context, uri) &&
-        context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-            val column = cursor.getColumnIndex(OpenableColumns.SIZE)
-            column >= 0 && cursor.moveToFirst() && !cursor.isNull(column) && cursor.getLong(column) == 0L
-        } == true
-}.getOrDefault(false)
+private fun documentSize(context: Context, uri: Uri): Long? = runCatching {
+    if (!DocumentsContract.isDocumentUri(context, uri)) return@runCatching null
+    context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
+        val column = cursor.getColumnIndex(OpenableColumns.SIZE)
+        if (column >= 0 && cursor.moveToFirst() && !cursor.isNull(column)) cursor.getLong(column) else null
+    }
+}.getOrNull()
 
 private fun deleteDocument(context: Context, uri: Uri) {
     runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }
