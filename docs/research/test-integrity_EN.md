@@ -125,7 +125,54 @@ Coverage floors, mutation floors, allowed warnings, retries, switches that allow
 
 **Judge and player change together.** A change that edits shipped code and the script that judges it is not necessarily wrong, but worth a look. [#464](https://github.com/cwuom/NeriPlayer/pull/464) is an example: it adapted the complexity script to files with interfaces, and in passing made files count as measured when none of the methods of their class had been measured. The check can only say "these two changed together". The gap was found during the review by GPT-6.3 Astra, while Claude had called the change harmless.
 
-### 3.4 The pull request cannot edit the judge
+### 3.4 Tests without value
+
+The checks above compare two versions. One kind of problem does not show up that way: a new test that passes, has plenty of assertions, and would stay green no matter how wrong the code is. Coverage does not show it either, because the code did run.
+
+So each new or rewritten test is asked one question: **could it notice a mistake in the shipped code?** The answer is no in these cases:
+
+| The test | Example | Rule |
+|---|---|---|
+| checks nothing | it only calls the function | `test-empty` |
+| compares a value with itself | `assertEquals(total(cart), total(cart))`, also through a variable | `test-empty` |
+| wrote both sides itself | `val expected = 3; assertEquals(3, expected)` | `test-empty` |
+| asks for what always holds | a size that is not below 0; the expected value as the fallback | `test-empty` |
+| checks where nothing may run | a callback nobody waits for, a Flow nobody collects, inside `if`, after an early `return` | `test-empty` |
+| gives up when the result is wrong | `assumeTrue(result == expected)` in front of the assertion | `test-empty` |
+| never touches the code of the project | it only asks its own mock, its own copy of the logic, or a library | `test-detached` |
+| searches the source as text | `assertTrue(File("Player.kt").readText().contains("retry"))` | `test-reads-source` |
+| is never started | a function without `@Test`, a class name that the build tool skips | `test-off` |
+
+**How it knows whether a test touches the project.** Without a compiler there are only names. The names of all classes, functions and properties that the shipped code declares are collected, then the names that a test uses are looked up, following imports, packages, helpers and base classes. One name that is not replaced by a mock is enough. When the origin of a name cannot be read, for example in generated code, it counts as touched. Missing something is better than a false alarm here.
+
+```text
+touches(test) = among the names in the test, its helpers and its base classes there is an n such that
+                n is declared by the shipped code and not replaced by a mock, or
+                the origin of n is unknown
+```
+
+**Why tests that search the source are a rule of their own.** They have assertions and they do read shipped code, but the question they ask is "does the file contain this line". When somebody renames `retry` to `tryAgain`, the behavior is the same and the test turns red. When somebody moves `retry()` into an `if` that is never true, the behavior is broken and the test stays green. It is red when it should not be, and green when it should not be. Some rules can only be checked this way, for example "the UI layer must not call the player directly". Such tests usually read a whole folder, so those are only listed, and tests that look for a line in one file need a decision.
+
+### 3.5 Code that was fitted to the tests
+
+The other way round, a test can be fine and the code only right for the values in it:
+
+```kotlin
+fun fare(minutes: Int): Int {
+    if (minutes == 135) return 4      // 135 appears only in the tests
+    return minutes / 60
+}
+```
+
+The values written in the tests are compared with the new branches of the shipped code. A value that appears in the tests, and in the shipped code only to open a path of its own, deserves a question. Values that a standard gave, such as status codes, protocol versions and common sizes, are left out. Otherwise every `if (code == 404)` would be reported.
+
+Three more belong here: another behavior in the debug build only, which is the build that the tests run while users get the other one; an `equals` that leaves out a member, so that comparing whole objects no longer shows a difference; and a `throw` that became an `assert`, which the shipped program does not execute.
+
+### 3.6 What slipped in earlier
+
+The check only looks at what a change touches, so bad tests that are already in the repository are never mentioned. `neriguard audit` compares nothing. It asks the question of section 3.4 about every test of one commit and prints a list. It does not block anything, because a test on that list may still be the only one that notices a certain mistake, so it has to be read before it is deleted. The best repair is usually not to delete it but to run the code that the test only talked about.
+
+### 3.7 The pull request cannot edit the judge
 
 The scripts are in the repository, so the change they judge could edit them. Three measures together prevent that:
 
@@ -332,7 +379,16 @@ Taken together, of 60 changes that have "fix" in the title and all brought tests
 | a test showed the problem in the title (or the commit message) on the old code | 31 | 52% | 39%–64% |
 | no test showed it in these experiments | 29 | 48% | 36%–61% |
 
-**This is about evidence, not about whether the fixes are right.** None of the 29 was found to be wrong, and nobody searched for that. Some have their evidence elsewhere, such as emulator tests or an experiment by hand that the pull request describes. What it does say: all 60 call themselves a fix and bring tests, but on the old code the tests of about half of them did not show the problem in the title. The title and the list of changed files do not tell which half.
+**The 52% is easy to misread. It is not the accuracy of the tool, and it does not say that the other 48% are wrong fixes.** It answers another question: if somebody removes the fix by accident tomorrow, will a test of the repository notice?
+
+A made-up example shows the four cases. The title is "fix: the progress bar jumps to the start after a pause", and the change touches the player, the progress bar and one new test.
+
+1. The new test checks that the position stays the same after a pause. It fails on the old code and passes on the new code. Without the fix it turns red. This is one of the 31.
+2. The new test checks that the bar is 4 dp high, because the change also adjusted the height. It fails on the old code as well, and the tool says `proven` again, but it will not notice when the bar jumps. This is one of the 13.
+3. The new test calls `keepPosition()`, which the fix added. It does not compile on the old code. It may be a good test, but this experiment cannot tell. This is one of the 15.
+4. The new test also passes on the old code. Without the fix everything stays green. This is the last one.
+
+Cases 2 to 4 are the 29. **None of the 29 was found to be a wrong fix, and nobody searched for that.** Some have their evidence elsewhere, such as emulator tests or an experiment by hand that the pull request describes. All that can be said is this: all 60 call themselves a fix and bring tests, but on the old code the tests of about half of them did not show the problem in the title, and the title and the file names do not tell which half.
 
 ### 6.3 Would the deleted tests fail on the new code
 
