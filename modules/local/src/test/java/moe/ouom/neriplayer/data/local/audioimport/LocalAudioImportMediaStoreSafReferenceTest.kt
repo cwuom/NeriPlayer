@@ -131,6 +131,32 @@ class LocalAudioImportMediaStoreSafReferenceTest {
     }
 
     @Test
+    fun `folders that never open do not keep songs in the other folders from being found`() {
+        val queries = mutableMapOf<String, Int>()
+        val resolver = sidecarResolver { id, cursor ->
+            queries[id] = queries.getOrDefault(id, 0) + 1
+            fun child(name: String, type: String) = cursor.addRow(arrayOf("$id/$name", name, type))
+            when {
+                id == "primary:Music" -> {
+                    repeat(20) { child("broken$it", DocumentsContract.Document.MIME_TYPE_DIR) }
+                    child("healthy", DocumentsContract.Document.MIME_TYPE_DIR)
+                }
+                "broken" in id -> throw SecurityException("revoked")
+                else -> child("song.flac", "audio/flac")
+            }
+        }
+        repeat(20) { disc ->
+            repeat(50) { assertNull(resolver.resolveRow("Music/broken$disc", "$it.flac")) }
+        }
+
+        val audio = resolver.resolveRow("Music/healthy", "song.flac")?.audio
+
+        assertEquals("primary:Music/healthy/song.flac", Uri.parse(requireNotNull(audio)).lastPathSegment)
+        // 第一个坏目录用完 8 次重试，后面的各问一次；根目录和正常目录各一次
+        assertEquals(8 + 19 + 2, queries.values.sum())
+    }
+
+    @Test
     fun `a folder missing from a truncated listing is looked up once`() {
         var queries = 0
         val resolver = sidecarResolver { id, cursor ->

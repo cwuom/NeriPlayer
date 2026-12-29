@@ -78,7 +78,7 @@ class NeteaseAccountLibraryTest {
     fun `songs that could not be looked up do not make a playlist shorter`(): Unit = runBlocking {
         playlistHolds(3L, 1L)
         `when`(client.getSongDetailCancellable(listOf(3L, 1L))).thenReturn("""{"code":405,"message":"slow down"}""")
-        assertRefused("slow down") { library.songs("91") }
+        assertTold("NetEase API returned code=405") { library.songs("91") }
         `when`(client.getPlaylistDetailCancellable(91L)).thenReturn("""{"code":200,"playlist":{"trackCount":2,"trackIds":[]}}""")
         assertRefused("could not be read") { library.songs("91") }
     }
@@ -158,7 +158,7 @@ class NeteaseAccountLibraryTest {
         doAnswer { throw IllegalStateException("NetEase account changed") }.`when`(session).setLiked(2L, false)
         assertEquals("switching the account ends it too", 1, library.remove("91", listOf(song(1L), song(2L), song(3L))))
         doAnswer { throw NeteaseApiException(405, "slow down") }.`when`(session).setLiked(1L, false)
-        assertRefused("slow down") { library.remove("91", listOf(song(1L), song(2L))) }
+        assertTold("NetEase API returned code=405") { library.remove("91", listOf(song(1L), song(2L))) }
     }
 
     @Test
@@ -224,6 +224,10 @@ class NeteaseAccountLibraryTest {
         assertRefused("not signed in") { library.playlists() }
     }
 
+    private fun assertTold(message: String, action: suspend () -> Unit) {
+        assertEquals(message, assertThrows(IOException::class.java) { runBlocking { action() } }.message)
+    }
+
     private fun assertRefused(reason: String, action: suspend () -> Unit) {
         val error = assertThrows(IOException::class.java) { runBlocking { action() } }
         assertTrue("${error.message}", reason in error.message.orEmpty())
@@ -240,5 +244,21 @@ class NeteaseAccountLibraryTest {
         assertEquals("request failed: 401", told(IOException("request failed: 401 <html>secret")).message)
         assertEquals("NetEase sent an unexpected answer", told(IOException("{\"token\":\"secret\"}")).message)
         assertTrue("the kind of failure stays", told(UnknownHostException("no address")) is UnknownHostException)
+    }
+
+    @Test
+    fun `a refusal in plain words reaches the mod as its code only`(): Unit = runBlocking {
+        `when`(client.getCurrentUserId()).thenReturn(7L)
+        `when`(client.getUserPlaylists(7L, 0, 1000)).thenReturn("""{"code":301,"msg":"13800000000 has to sign in again"}""")
+        assertTold("NetEase refused the request with code 301") { library.playlists() }
+
+        playlistHolds()
+        `when`(client.getSongDetail(listOf(4L))).thenReturn("""{"code":200,"songs":[{"id":4,"name":"song 4","ar":[{"name":"artist"}],"dt":200000}]}""")
+        `when`(client.createSongLiker(once = true)).thenReturn { """{"code":200}""" }
+        `when`(session.addToPlaylist(91L, listOf(4L))).thenReturn("""{"code":400,"message":"13800000000 may not do this"}""")
+        assertTold("NetEase refused the songs with code 400") { library.add("91", listOf(song(4L))) }
+
+        doAnswer { throw NeteaseApiException(-462, "13800000000 is blocked") }.`when`(session).setLiked(4L, false)
+        assertTold("NetEase API returned code=-462") { library.setLiked(song(4L), false) }
     }
 }

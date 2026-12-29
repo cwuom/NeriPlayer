@@ -30,6 +30,13 @@ import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
 
 internal const val PLAYLIST_NAME_LIMIT = 10
 
+/** 返回加了几首、删了几首；`beforeAdding` 在歌单写入之前拿到真正要加的歌，已经带上新的成员标识 */
+typealias ApplySyncedSongs = suspend (
+    songsToAdd: List<SongItem>,
+    songsToRemove: List<SongItem>,
+    beforeAdding: suspend (added: List<SongItem>) -> Unit
+) -> Pair<Int, Int>
+
 internal class LocalPlaylistOrdering(
     private val context: Context,
     private val state: LocalPlaylistStateStore,
@@ -617,17 +624,14 @@ internal class LocalPlaylistOrdering(
      */
     suspend fun <T> commitSyncedPlaylistUpdate(
         playlistId: Long,
-        block: suspend (
-            currentPlaylist: LocalPlaylist?,
-            applySongs: suspend (songsToAdd: List<SongItem>, songsToRemove: List<SongItem>) -> Pair<Int, Int>
-        ) -> T
+        block: suspend (currentPlaylist: LocalPlaylist?, applySongs: ApplySyncedSongs) -> T
     ): T = withContext(Dispatchers.IO) {
         bootstrap.commitPlaylistMutation {
             val current = state.playlists.value.firstOrNull {
                 it.id == playlistId && !SystemLocalPlaylists.isSystemPlaylist(it, context)
             }
-            block(current) { songsToAdd, songsToRemove ->
-                applyReconcileSyncedSongsLocked(playlistId, songsToAdd, songsToRemove)
+            block(current) { songsToAdd, songsToRemove, beforeAdding ->
+                applyReconcileSyncedSongsLocked(playlistId, songsToAdd, songsToRemove, beforeAdding)
             }
         }
     }
@@ -635,12 +639,13 @@ internal class LocalPlaylistOrdering(
     private suspend fun applyReconcileSyncedSongsLocked(
         playlistId: Long,
         songsToAdd: List<SongItem>,
-        songsToRemove: List<SongItem>
+        songsToRemove: List<SongItem>,
+        beforeAdding: suspend (added: List<SongItem>) -> Unit
     ): Pair<Int, Int> {
         if (songsToAdd.isEmpty() && songsToRemove.isEmpty()) return 0 to 0
         val now = System.currentTimeMillis()
         val removeIdentities = songSet(songsToRemove)
-        var addedCount = 0
+        var added = emptyList<SongItem>()
         var removedCount = 0
         var syncMutation = LocalPlaylistSyncMutation()
         val updated = state.playlists.value.map { playlist ->
@@ -679,7 +684,7 @@ internal class LocalPlaylistOrdering(
             if (stampedAdds.isNotEmpty()) {
                 syncMutation += membership.buildPlaylistSongDeletionRemoval(playlist.id, stampedAdds)
             }
-            addedCount = stampedAdds.size
+            added = stampedAdds
             removedCount = removed.size
             playlist.copy(
                 songs = if (stampedAdds.isEmpty()) remaining else mergeNewSongsFirst(remaining, stampedAdds),
@@ -687,7 +692,8 @@ internal class LocalPlaylistOrdering(
                 songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
             )
         }
-        if (addedCount > 0 || removedCount > 0) {
+        if (added.isNotEmpty()) beforeAdding(added)
+        if (added.isNotEmpty() || removedCount > 0) {
             val publish: suspend () -> Unit = {
                 publication.publishLocked(updated, syncMutation = syncMutation)
             }
@@ -697,7 +703,7 @@ internal class LocalPlaylistOrdering(
                 withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.SYNC_SOURCES, publish)
             }
         }
-        return addedCount to removedCount
+        return added.size to removedCount
     }
 
     /** [reservedNames] 是同一批次里已经分配出去、还没写入的名字（小写），批量恢复时避免彼此重名 */

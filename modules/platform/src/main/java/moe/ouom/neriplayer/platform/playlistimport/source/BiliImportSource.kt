@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.platform.playlistimport.source
 
+import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
@@ -11,12 +12,13 @@ private const val BILI_INVALID_VIDEO_TITLE = "已失效视频"
 
 internal class BiliImportSource(private val client: BiliClient) {
     suspend fun favorite(mediaId: Long): RemoteImportPlaylist? {
-        val folder = client.getFavFolderInfo(mediaId)
+        // 只用来起名字，拿不到也照样导入
+        val folder = runCatchingNonCancellation { client.getFavFolderInfo(mediaId) }.getOrNull()
         val entries = client.getAllFavFolderItems(mediaId).mapNotNull { it.toImportEntry() }
         return RemoteImportPlaylist(
-            name = folder.title,
+            name = folder?.title.orEmpty(),
             entries = entries,
-            declaredCount = maxOf(folder.count, entries.size)
+            declaredCount = maxOf(folder?.count ?: 0, entries.size)
         )
     }
 }

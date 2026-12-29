@@ -53,11 +53,12 @@ class LocalTrackCatalogFiller(
         if (lastFailure?.let { it.elapsedNow() < RETRY_INTERVAL } == true) return
         val pending = pendingSongs(songs)
         if (pending.isEmpty()) return
+        val found = HashMap<Long, NeteaseAlbumPlacement>()
         try {
             pending.keys.chunked(BATCH_SIZE).forEach { songIds ->
                 val placements = lookUp(songIds) ?: return
                 missingSongIds += songIds - placements.keys
-                store.putPlacements(pending.placementsByKey(placements))
+                found += placements
             }
         } catch (error: CancellationException) {
             throw error
@@ -66,6 +67,8 @@ class LocalTrackCatalogFiller(
             lastFailure = timeSource.markNow()
             NPLogger.w(TAG, "look up album placements failed, trying again later: ${error.message}")
         } finally {
+            // 每次写入都会让专辑重新聚合一遍，全部查完再一起写；中途断了也留下已经查到的
+            store.putPlacements(pending.placementsByKey(found))
             withContext(NonCancellable) { store.persist() }
         }
     }
