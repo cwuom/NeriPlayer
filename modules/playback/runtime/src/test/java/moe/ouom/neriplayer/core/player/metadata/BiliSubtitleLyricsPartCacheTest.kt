@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.core.player.metadata
 
+import java.io.IOException
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
@@ -11,6 +13,7 @@ import moe.ouom.neriplayer.platform.bilibili.playback.resolver.resolveBiliSong
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.mockito.Answers
@@ -19,6 +22,7 @@ import org.mockito.stubbing.Answer
 
 class BiliSubtitleLyricsPartCacheTest {
     private val requests = mutableListOf<String>()
+    private var beforeTracks: (cid: Long) -> Unit = {}
     private val client = fakeClient()
 
     @Before
@@ -113,8 +117,24 @@ class BiliSubtitleLyricsPartCacheTest {
         assertEquals(listOf("tracks 102", "cues 102"), requests)
     }
 
-    private suspend fun shownFor(song: SongItem): String =
-        PlayerLyricsProvider.loadBiliSubtitleLyrics(song = song, biliClient = client).lyrics.single().text
+    @Test
+    fun `whole video that fails to load does not reuse a part that was read meanwhile`() = runTest {
+        PlayerLyricsProvider.markBiliCcOriginal(wholeVideo(), fromCc = true)
+        beforeTracks = { cid ->
+            if (cid == 101L) {
+                assertEquals("subtitles of 102", runBlocking { shownFor(partSong(cid = 102L)) })
+                throw IOException("connection reset")
+            }
+        }
+
+        assertTrue(subtitlesOf(wholeVideo()).lyrics.isEmpty())
+        assertEquals(listOf("tracks 102", "cues 102"), requests.filterNot { it.startsWith("video") })
+    }
+
+    private suspend fun shownFor(song: SongItem): String = subtitlesOf(song).lyrics.single().text
+
+    private suspend fun subtitlesOf(song: SongItem) =
+        PlayerLyricsProvider.loadBiliSubtitleLyrics(song = song, biliClient = client)
 
     /** 音频解析为这首歌选中的分 P */
     private suspend fun playedPart(song: SongItem): String = "subtitles of ${resolveBiliSong(song, client)?.cid}"
@@ -147,6 +167,7 @@ class BiliSubtitleLyricsPartCacheTest {
             }
             "getPlayerSubtitlePayload" -> {
                 val cid = invocation.getArgument<Long>(1)
+                beforeTracks(cid)
                 requests += "tracks $cid"
                 JSONObject(
                     """{"subtitles":[{"id":1,"lan":"en-US","lan_doc":"English","type":0,
