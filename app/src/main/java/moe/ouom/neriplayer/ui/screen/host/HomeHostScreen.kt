@@ -64,6 +64,7 @@ import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.podcast.knownEpisodeCount
 import moe.ouom.neriplayer.ui.screen.podcast.restorePodcastListSource
 import moe.ouom.neriplayer.ui.screen.podcast.restorePodcastRadio
 import moe.ouom.neriplayer.ui.screen.podcast.toSaveMap
@@ -825,7 +826,7 @@ private fun recentNeteasePodcastItem(entry: UsageEntry): HomeSelectedItem? {
             id = entry.id,
             name = entry.name,
             coverUrl = entry.picUrl,
-            programCount = entry.trackCount
+            programCount = entry.knownEpisodeCount
         )
     )
 }

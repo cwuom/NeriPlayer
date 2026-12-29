@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.ui.util.savedNonBlankString
 import moe.ouom.neriplayer.ui.util.savedNumber
@@ -39,6 +40,9 @@ internal fun recordPodcastOpen(radio: NeteasePodcastRadio) {
         )
     }
 }
+
+/** 「继续播放」里记着的期数。没取到时记的是 1，和真的只有一期分不开，这两种都当作不知道，是 0 */
+internal val UsageEntry.knownEpisodeCount: Int get() = if (trackCount > 1) trackCount else 0
 
 /** 导航状态只存打开时已经知道的那些，其余的打开以后重新取 */
 internal fun NeteasePodcastRadio.toSaveMap(): HashMap<String, Any?> = hashMapOf(

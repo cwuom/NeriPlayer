@@ -19,6 +19,7 @@ class BigRecentPodcastTest {
         assertEquals(PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, entry.source)
         assertEquals(12, entry.trackCount)
         assertEquals(BigCollection.Podcast(radio), bigCollectionOf(entry, null))
+        assertEquals("an unknown count is not one episode", BigCollection.Podcast(radio.copy(programCount = 0)), bigCollectionOf(entry.copy(trackCount = 1), null))
     }
 
     @Test

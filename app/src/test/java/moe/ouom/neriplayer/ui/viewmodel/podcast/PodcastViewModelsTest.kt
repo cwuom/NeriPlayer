@@ -484,6 +484,27 @@ class PodcastViewModelsTest {
     }
 
     @Test
+    fun `positions are worked out away from the main thread`() = test {
+        val waiting = ArrayDeque<Runnable>()
+        val background = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
+        }
+        requests.answer = { call -> if (call.startsWith("programs")) episodes(5L) else detail(radio(1L)) }
+        var lookups = 0
+        remembered.value = { lookups++; 120_000L }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState, remembered, background, {}) { now }.also { open += it }
+        backgroundScope.launch { vm.resumePositions.collect {} }
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals("the main thread does not look anything up", 0, lookups)
+
+        while (waiting.isNotEmpty()) waiting.removeFirst().run()
+        assertTrue(lookups > 0)
+        runCurrent()
+        assertEquals(mapOf(1005L to 120_000L), vm.resumePositions.value)
+    }
+
+    @Test
     fun `an open podcast knows where each unfinished episode was left`() = test {
         requests.answer = { call -> if (call.startsWith("programs")) episodes(5L, 6L, 7L) else detail(radio(1L)) }
         val vm = detailOf(1L)

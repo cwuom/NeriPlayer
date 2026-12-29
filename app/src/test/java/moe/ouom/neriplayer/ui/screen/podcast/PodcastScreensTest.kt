@@ -509,14 +509,17 @@ class PodcastScreensTest {
     fun theContinueShelfCountsEpisodesForAPodcastAndSongsForAPlaylist() {
         fun entry(id: Long, name: String, count: Int, source: String) =
             UsageEntry(id, name, null, count, source = source, lastOpened = 0L, openCount = 1)
-        val entries = listOf(entry(1L, "Night Talks", 12, PlaylistUsageRepository.SOURCE_NETEASE_PODCAST), entry(2L, "Songs for rain", 1, "netease"))
+        val podcast = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST
+        val entries = listOf(entry(1L, "Night Talks", 12, podcast), entry(2L, "Songs for rain", 1, "netease"), entry(3L, "Count unknown", 1, podcast))
         val tapped = ArrayList<String>()
         show { ContinueSection(entries, emptyMap(), emptyList(), { tapped += it.source }, rememberLazyListState(), offlineMode = true) }
 
         rule.onNodeWithText(context.resources.getQuantityString(CoreCommonR.plurals.podcast_episode_count, 12, 12)).assertIsDisplayed()
         rule.onNodeWithText(context.resources.getQuantityString(AppR.plurals.home_song_count_format, 1, 1)).assertIsDisplayed()
+        rule.onNodeWithText(text(CoreCommonR.string.podcast_tab)).assertIsDisplayed()
+        rule.onNodeWithText(context.resources.getQuantityString(CoreCommonR.plurals.podcast_episode_count, 1, 1)).assertDoesNotExist()
         tap("Night Talks")
-        assertEquals(listOf(PlaylistUsageRepository.SOURCE_NETEASE_PODCAST), tapped)
+        assertEquals(listOf(podcast), tapped)
     }
 
     @Test

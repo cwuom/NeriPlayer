@@ -59,6 +59,8 @@ import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.playlist.usage.resolveLocalPlaylistUsageId
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.ui.screen.playlist.showingSongs
+import moe.ouom.neriplayer.ui.screen.podcast.knownEpisodeCount
+import moe.ouom.neriplayer.ui.screen.podcast.podcastEpisodeCount
 import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.manifest.ModSubject
@@ -276,7 +278,7 @@ private fun ContinueCard(
 @Composable
 private fun continueCardCountText(entry: UsageEntry): String =
     if (isPodcastContinueEntry(entry)) {
-        pluralStringResource(CoreCommonR.plurals.podcast_episode_count, entry.trackCount, entry.trackCount)
+        podcastEpisodeCount(entry.knownEpisodeCount).ifEmpty { stringResource(CoreCommonR.string.podcast_tab) }
     } else {
         pluralStringResource(AppR.plurals.home_song_count_format, entry.trackCount, entry.trackCount)
     }
