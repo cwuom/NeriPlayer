@@ -29,7 +29,6 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.ModSongInfo
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
@@ -45,6 +44,7 @@ import moe.ouom.neriplayer.mod.manifest.ModContributions
 import moe.ouom.neriplayer.mod.manifest.ModPageSpec
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.manifest.ModSourceSpec
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
 import moe.ouom.neriplayer.ui.screen.mod.source.ModOpener
@@ -90,7 +90,7 @@ class HomeModSectionsTest {
 
     @Before
     fun setUp() {
-        if (!AppContainer.isInitialized()) AppContainer.initialize(context)
+        startTestContainer(context)
     }
 
     private fun song(id: Long, disabled: String? = null) =
