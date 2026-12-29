@@ -71,15 +71,26 @@ internal fun planSelectionTray(available: Dp, labels: Dp, tools: Int, short: Boo
 }
 
 /** 记住歌是按什么先后选中的，托盘上的封面后选的在前 */
-internal class SelectionTickOrder {
-    private var keys = emptyList<String>()
+internal class SelectionTickOrder<T> {
+    private class Tick<T>(var item: T, var round: Int)
 
-    /** 返回最后选中的几首，越靠后越新。一次选中很多首时按它们在 [selected] 里的先后 */
-    fun <T> latest(selected: List<T>, count: Int = SELECTION_TRAY_COVERS, keyOf: (T) -> String): List<T> {
-        val byKey = LinkedHashMap<String, T>(selected.size * 2)
-        selected.forEach { byKey[keyOf(it)] = it }
-        val kept = keys.filterTo(LinkedHashSet()) { it in byKey }
-        keys = kept.toList() + byKey.keys.filterNot(kept::contains)
-        return keys.takeLast(count).map(byKey::getValue)
+    /** 按选中的先后排着，再放一次已有的键不会改变它的位置 */
+    private val ticks = LinkedHashMap<String, Tick<T>>()
+    private var round = 0
+
+    /**
+     * 返回最后选中的几首，越靠后越新。一次选中很多首时按它们在 [selected] 里的先后
+     *
+     * 每勾一首都会调用，全选以后有几千首，所以一直用同一张表，只为新选中的歌分配对象
+     */
+    fun latest(selected: List<T>, count: Int = SELECTION_TRAY_COVERS, keyOf: (T) -> String): List<T> {
+        round++
+        for (item in selected) {
+            val tick = ticks.getOrPut(keyOf(item)) { Tick(item, round) }
+            tick.item = item
+            tick.round = round
+        }
+        ticks.values.removeAll { it.round != round }
+        return ticks.values.drop((ticks.size - count).coerceAtLeast(0)).map { it.item }
     }
 }

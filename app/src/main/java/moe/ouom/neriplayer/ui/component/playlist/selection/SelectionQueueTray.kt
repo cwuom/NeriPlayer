@@ -110,7 +110,7 @@ internal fun SelectionQueueTray(
     val style = labelStyle.copy(fontSize = labelStyle.fontSize * plan.labelScale, letterSpacing = spacing)
     val look = trayLook()
     val shape = neriRoundedShape(TrayCorner)
-    val order = remember { SelectionTickOrder() }
+    val order = remember { SelectionTickOrder<SongItem>() }
     Surface(
         color = look.color,
         shape = shape,
