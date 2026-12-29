@@ -11,6 +11,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.platform.LocalContext
 import coil.Coil
 import kotlin.math.abs
+import kotlin.math.min
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -116,7 +117,16 @@ internal class NowPlayingCoverShelf(private val owner: NowPlayingCoverOwner) {
 
     fun isReady(key: String, coverUrl: String, targetPx: Int): Boolean {
         val ready = covers[key] ?: return false
-        return ready.frame.coverUrl == coverUrl && ready.isSharpAt(targetPx)
+        // 从音频里取出来的封面在旁边只用缩略图，这就是它能有的最清楚的一份
+        val needed = if (ready.frame.original == null) targetPx else min(targetPx, NowPlayingCoverHandoffMaxDimensionPx)
+        return ready.frame.coverUrl == coverUrl && ready.isSharpAt(needed)
+    }
+
+    /** 停稳以后旁边的已经看不见了，不用再占着一整张原图。真的换回来时再取 */
+    suspend fun dropOriginal(key: String) {
+        val cover = covers[key] ?: return
+        val small = withContext(Dispatchers.Default) { cover.frame.withoutOriginalPixels() } ?: return
+        if (covers[key] === cover) covers[key] = PreparedCover(small, cover.handoff)
     }
 
     /** 大的那份放掉，只留小的。没有小的就整张放掉，等着重新备一份小的 */
@@ -149,11 +159,16 @@ private suspend fun prepareCover(context: Context, song: SongOnStage, coverUrl: 
         coverUrl, song.key, listOf(song.key),
         LocalAssetInvalidationBus.rootGenerationFlow.value, LocalAssetInvalidationBus.currentSongRevision(song.song.stableKey()), song.song
     )
-    val frame = buildNowPlayingCoverRequest(source.coverUrl, song.key, source.cacheKey)?.frame ?: return null
+    val frame = buildNowPlayingCoverRequest(source.coverUrl, song.key, source.cacheKey, original = source.original)?.frame ?: return null
     val request = nowPlayingCoverImageRequest(context, frame, loading.sizePx, loading.offlineMode)
     val drawable = Coil.imageLoader(context).execute(request).drawable ?: return null
-    val targetPx = loading.targetPx
-    val bitmap = nowPlayingCoverSourceBitmap(drawable, targetPx) ?: return null
-    val decoded = withContext(Dispatchers.Default) { decodeNowPlayingCover(bitmap, targetPx) } ?: return null
-    return PreparedCover(frame.copy(decodedBitmap = decoded.display, decodedTargetPx = decoded.targetPx), decoded.handoff)
+    val displayPx = loading.targetPx
+    val bitmap = nowPlayingCoverSourceBitmap(drawable, displayPx) ?: return null
+    // 旁边几首不去音频里取原图，真的换过来了再取，不会一次占着好几张大图
+    val decoded = withContext(Dispatchers.Default) { decodeNowPlayingCover(frame, bitmap, displayPx) } ?: return null
+    // 先备的小份本来就按缩略图那么大取，看不出落盘的是不是缩略图，等备清楚的那份时再认
+    val original = decoded.original.takeUnless { loading.light }
+    return PreparedCover(
+        frame.copy(decodedBitmap = decoded.display, decodedTargetPx = decoded.targetPx, original = original), decoded.handoff
+    )
 }

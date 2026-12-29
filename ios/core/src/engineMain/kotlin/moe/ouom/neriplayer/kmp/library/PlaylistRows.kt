@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.sync.engine.SyncSystemPlaylists
 import moe.ouom.neriplayer.data.sync.identity.identity
 import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.data.sync.merge.playlist.SyncPlaylistDeletionPolicy
+import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
 import moe.ouom.neriplayer.kmp.model.Song
 import moe.ouom.neriplayer.kmp.net.ErrorKind
@@ -58,6 +59,12 @@ internal fun Database.Session.forgetPlaylists(ids: List<Long>) = executeEach("DE
 internal const val NEXT_VERSION = "updated_at = MAX(updated_at + 1, ?)"
 
 internal fun Database.Session.touchPlaylist(id: Long, now: Long) = execute("UPDATE playlists SET $NEXT_VERSION WHERE id = ?", now, id)
+
+/** 建好以后还没有动过，例如刚装好时的“我喜欢的音乐” */
+internal fun Database.Session.isUntouched(id: Long): Boolean =
+    queryOne("SELECT updated_at FROM playlists WHERE id = ?", id) { it.getLong(0) } == 0L
+
+internal fun Database.Session.setVersion(id: Long, time: Long) = execute("UPDATE playlists SET updated_at = ? WHERE id = ?", time, id)
 
 internal fun Database.Session.isNameTaken(title: String, exceptId: Long): Boolean = SyncSystemPlaylists.isReservedName(title) ||
     query("SELECT name FROM playlists WHERE id != ?", exceptId) { it.getText(0) }.any { it.trim().equals(title, ignoreCase = true) }
@@ -122,24 +129,48 @@ internal fun Database.Session.keepEdits(songs: List<Song>) {
 }
 
 internal fun Database.Session.removeItems(id: Long, keys: List<String>, now: Long) {
+    recordRemoval(id, keys.associateWith { null }, now)
+    executeEach("DELETE FROM playlist_items WHERE playlist_id = ? AND song_key = ?", keys) { arrayOf(id, it) }
+    touchPlaylist(id, now)
+}
+
+/** 歌留在歌单里，只收回 [taken] 里的这几个加入编号，其余的是别处加的 */
+internal fun Database.Session.takeBackTokens(id: Long, taken: Map<String, List<SyncCausalToken>>, now: Long) {
+    if (taken.isEmpty()) return
+    recordRemoval(id, taken, now)
+    taken.forEach { (key, tokens) ->
+        val kept = playlistJoin(id, key)?.tokens.orEmpty() - tokens.toSet()
+        execute("UPDATE playlist_items SET tokens = ? WHERE playlist_id = ? AND song_key = ?", kept.toText(), id, key)
+    }
+    touchPlaylist(id, now)
+}
+
+/** 留下删除记录。值是取消了哪几次加入，为空时就是现有的全部 */
+private fun Database.Session.recordRemoval(id: Long, removed: Map<String, List<SyncCausalToken>?>, now: Long) {
     val device = syncDeviceId()
-    val deletions = keys.mapNotNull { key ->
+    val deletions = removed.mapNotNull { (key, tokens) ->
         queryOne(
             "SELECT s.payload, i.tokens, i.sync FROM playlist_items i JOIN songs s ON s.song_key = i.song_key " +
                 "WHERE i.playlist_id = ? AND i.song_key = ?",
             id, key
         ) { row ->
             RemovedItem(row.syncIdentity(2)?.let {
-                SyncPlaylistSongDeletion(id, it.id, it.album, it.mediaUri, now, device, row.getText(1).toMembershipTokens())
+                SyncPlaylistSongDeletion(id, it.id, it.album, it.mediaUri, now, device, tokens ?: row.getText(1).toMembershipTokens())
             })
         }?.deletion
     }
     val earlier = deletions.mapNotNull { syncRow(SyncRowKind.SONG_DELETION, it.rowKey, SyncPlaylistSongDeletion.serializer()) }
     val merged = SyncPlaylistDeletionPolicy.mergeDeletions(earlier, deletions)
     putSyncRows(SyncRowKind.SONG_DELETION, SyncPlaylistSongDeletion.serializer(), merged, SyncPlaylistSongDeletion::rowKey)
-    executeEach("DELETE FROM playlist_items WHERE playlist_id = ? AND song_key = ?", keys) { arrayOf(id, it) }
-    touchPlaylist(id, now)
 }
+
+/** 现在歌单里的这一首是什么时候加的，有哪几个加入编号 */
+internal class PlaylistJoin(val joinedAt: Long, val tokens: List<SyncCausalToken>)
+
+internal fun Database.Session.playlistJoin(id: Long, key: String): PlaylistJoin? =
+    queryOne("SELECT joined_at, tokens FROM playlist_items WHERE playlist_id = ? AND song_key = ?", id, key) {
+        PlaylistJoin(it.getLong(0), it.getText(1).toMembershipTokens())
+    }
 
 /** 本地文件不参与同步，删掉时没有要告诉其他设备的 */
 private class RemovedItem(val deletion: SyncPlaylistSongDeletion?)

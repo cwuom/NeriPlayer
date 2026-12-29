@@ -13,6 +13,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScaleTarget
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricFontScales
@@ -21,6 +22,7 @@ import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlLayoutPre
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackControlSize
 import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.ArgumentCaptor
@@ -257,6 +259,41 @@ class SettingsRepositoryTest {
             assertEquals(2f, repository.lyricLineSpacingScaleFlow.first(), 0f)
             repository.setLyricLineSpacingScale(Float.NaN)
             assertEquals(1f, repository.lyricLineSpacingScaleFlow.first(), 0f)
+        }
+    }
+
+    @Test
+    fun aPresetThatKeepsTheDeviceDefaultBlurDoesNotCountAsTheUsersChoice() {
+        withEmptyDisplaySettings(smallestScreenWidthDp = 400) { context ->
+            val repository = SettingsRepository(context)
+            val deviceDefault = repository.advancedBlurQualityFlow.first()
+
+            repository.setPresetAdvancedBlurQuality(deviceDefault)
+            assertFalse("the quality must stay automatic", repository.advancedBlurQualityChosenFlow.first())
+
+            // 在引导页里来回点预设，最后停在设备默认上
+            repository.setPresetAdvancedBlurQuality(AdvancedBlurQuality.High)
+            assertTrue(repository.advancedBlurQualityChosenFlow.first())
+            assertEquals(AdvancedBlurQuality.High, repository.advancedBlurQualityFlow.first())
+            repository.setPresetAdvancedBlurQuality(deviceDefault)
+            assertFalse("looking at another preset is not a choice", repository.advancedBlurQualityChosenFlow.first())
+            assertEquals(deviceDefault, repository.advancedBlurQualityFlow.first())
+        }
+    }
+
+    @Test
+    fun aBlurQualityPickedInSettingsCountsAsTheUsersChoiceEvenWhenItIsTheDeviceDefault() {
+        withEmptyDisplaySettings(smallestScreenWidthDp = 400) { context ->
+            val repository = SettingsRepository(context)
+            val deviceDefault = repository.advancedBlurQualityFlow.first()
+
+            repository.setAdvancedBlurQuality(deviceDefault)
+            assertTrue(repository.advancedBlurQualityChosenFlow.first())
+
+            // 之后在引导页改了别的开关，画质跟着原样写一遍
+            repository.setPresetAdvancedBlurQuality(deviceDefault)
+            assertTrue("the choice must survive", repository.advancedBlurQualityChosenFlow.first())
+            assertEquals(deviceDefault, repository.advancedBlurQualityFlow.first())
         }
     }
 

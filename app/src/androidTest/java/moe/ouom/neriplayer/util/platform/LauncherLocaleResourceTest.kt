@@ -10,6 +10,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.BuildConfig
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import org.junit.Assert.assertEquals
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.util.Locale
@@ -70,9 +71,7 @@ class LauncherLocaleResourceTest {
 
     @Test
     fun manualLanguageSelectionUpdatesThePlatformApplicationLocale() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
-            return
-        }
+        assumeTrue("系统从 Android 13 起才有应用语言", Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU)
 
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val localeManager = context.getSystemService(android.app.LocaleManager::class.java)

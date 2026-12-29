@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_recognition_title">Распознать песню</string>
+    <string name="song_recognition_input_microphone">Микрофон</string>
+    <string name="song_recognition_input_system">Другие приложения</string>
+    <string name="song_recognition_input_file">Файл</string>
+    <string name="song_recognition_start_microphone">Нажмите, чтобы слушать</string>
+    <string name="song_recognition_start_system">Нажмите и включите песню в другом приложении</string>
+    <string name="song_recognition_start_file">Выберите аудио- или видеофайл</string>
+    <string name="song_recognition_hint_microphone">Поднесите телефон ближе к звуку. Если NeriPlayer играет, на время прослушивания он встанет на паузу.</string>
+    <string name="song_recognition_hint_system">Android спросит о показе экрана. Используется только звук. Некоторые приложения не разрешают записывать свой звук.</string>
+    <string name="song_recognition_hint_file">Используется только первая минута.</string>
+    <string name="song_recognition_stop">Остановить</string>
+    <string name="song_recognition_waiting">Ожидание звука…</string>
+    <string name="song_recognition_listening">Слушаю…</string>
+    <string name="song_recognition_matching">Распознавание…</string>
+    <string name="song_recognition_privacy">Запись остаётся на этом устройстве. В NetEase отправляется только звуковой отпечаток, без данных вашего аккаунта.</string>
+    <string name="song_recognition_others">Возможно, это</string>
+    <string name="song_recognition_no_match">Песня не найдена. Поднесите телефон ближе или повторите попытку во время припева.</string>
+    <string name="song_recognition_silent_microphone">Микрофон ничего не услышал. Возможно, его использует другое приложение.</string>
+    <string name="song_recognition_silent_system">Из других приложений нет звука. Возможно, приложение запрещает запись. Попробуйте микрофон.</string>
+    <string name="song_recognition_busy">Слишком много попыток за короткое время. Подождите минуту и повторите попытку.</string>
+    <string name="song_recognition_unavailable">Служба распознавания не ответила. Проверьте сеть и повторите попытку.</string>
+    <string name="song_recognition_capture_failed">Запись прервалась. Повторите попытку.</string>
+    <string name="song_recognition_file_unreadable">Не удалось прочитать звук из этого файла.</string>
+    <string name="song_recognition_permission">Чтобы слушать, NeriPlayer нужен доступ к микрофону. Его можно разрешить в настройках системы.</string>
+    <string name="song_recognition_unplayable">Это «%1$s», но в NetEase и Bilibili нет версии для воспроизведения.</string>
+    <string name="song_recognition_notification_listening">Слушаю другие приложения</string>
+    <string name="song_recognition_again">Распознать ещё</string>
+    <string name="song_recognition_play">Воспроизвести «%1$s»</string>
+</resources>

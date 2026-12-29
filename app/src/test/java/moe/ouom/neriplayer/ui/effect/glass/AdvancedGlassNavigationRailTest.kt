@@ -34,6 +34,15 @@ class AdvancedGlassNavigationRailTest {
     }
 
     @Test
+    fun `the selection tray belongs to its page but bends the light like the bars below it`() {
+        val page = Any()
+        assertSame(page, advancedGlassRegionNavigationOwner(AdvancedGlassRole.SelectionTray, page))
+        assertTrue(refractsAdvancedGlass(AdvancedGlassRole.SelectionTray))
+        assertTrue(refractsAdvancedGlass(AdvancedGlassRole.MiniPlayer))
+        assertFalse(refractsAdvancedGlass(AdvancedGlassRole.SemanticCard))
+    }
+
+    @Test
     fun `rail supports base blur without enhanced blur and retains background surface tokens`() {
         val controller = AdvancedGlassController(
             sdkInt = 36,

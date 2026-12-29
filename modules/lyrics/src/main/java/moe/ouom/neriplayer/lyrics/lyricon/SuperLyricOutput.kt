@@ -20,8 +20,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "SuperLyricOutput"
-private const val TRACK_MISMATCH_ATTEMPTS = 5
-private val TRACK_MISMATCH_RETRY_DELAY = 1.seconds
+private const val PUBLISH_ATTEMPTS = 5
+private val FIRST_RETRY_DELAY = 1.seconds
 
 /** 拖动偏移滑块时会连着变很多次，停下来再发 */
 private val OFFSET_SETTLE_DELAY = 300.milliseconds
@@ -50,6 +50,11 @@ internal class SuperLyricOutput(
     dispatcher: CoroutineDispatcher = Dispatchers.IO.limitedParallelism(1),
 ) {
     private class Current(val song: SongItem, val lyrics: List<LyricEntry>, val translations: Map<Int, LyricEntry>) {
+        /** 模块会跟着歌走，发给它的时间都要换成媒体进度 */
+        @Volatile
+        var followsSong = false
+
+        /** 唱到哪一行发哪一行：3.x 模块只能这样，整首装不下的歌也这样 */
         @Volatile
         var lineByLine = false
         var positionMs = -1L
@@ -57,7 +62,7 @@ internal class SuperLyricOutput(
     }
 
     /** 模块里还留着的歌词 */
-    private class Shown(val song: SongItem, val wholeSong: Boolean)
+    private class Shown(val song: SongItem, val followsSong: Boolean)
 
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private var current: Current? = null
@@ -87,7 +92,7 @@ internal class SuperLyricOutput(
         if (current?.lineByLine != true) publishWholeSong(OFFSET_SETTLE_DELAY)
     }
 
-    /** [displayPositionMs] 已经算上歌词偏移和提前量，只有 3.x 模块需要 */
+    /** [displayPositionMs] 已经算上歌词偏移和提前量，一行一行发的时候才需要 */
     @Synchronized
     fun updatePosition(displayPositionMs: Long) {
         val current = current ?: return
@@ -102,10 +107,13 @@ internal class SuperLyricOutput(
         // 避免同一句歌词被进度轮询重复发送
         if (index < 0 || index == current.lineIndex) return
         current.lineIndex = index
-        val line = current.lyrics[index].toSuperLyricLine(current.translations[index]?.text)
-        scope.launch { publish(current.song, listOf(line), wholeSong = false) }
+        val entry = current.lyrics[index]
+        val translation = current.translations[index]?.text
+        val line = if (current.followsSong) entry.toSuperLyricLine(translation, offsetMs) else entry.toSuperLyricLine(translation)
+        scope.launch { publish(current.song, listOf(line), followsSong = current.followsSong) }
     }
 
+    /** 撤下歌词，停掉还没发完的；之后换了歌可以接着用 */
     @Synchronized
     fun release() {
         wholeSongJob?.cancel()
@@ -122,40 +130,51 @@ internal class SuperLyricOutput(
             delay(wait)
             // 模块跟着系统一起启动，这首歌没有它，播放中也不会冒出来，下一首再问
             val tracksWholeSong = runCatching { if (module.isInstalled()) module.tracksWholeSong() else null }.getOrNull()
+            current.followsSong = tracksWholeSong == true
             current.lineByLine = tracksWholeSong == false
             // 问模块的时候进度可能已经来过，暂停时不会再来第二次
             sendLineAtPosition(current)
-            if (tracksWholeSong == true) publishFitting(current.song, superLyricLines(current.lyrics, current.translations, offsetMs))
+            if (tracksWholeSong != true) return@launch
+            if (publishFitting(current.song, superLyricLines(current.lyrics, current.translations, offsetMs))) return@launch
+            // 几个小时的字幕才会这么长
+            current.lineByLine = true
+            sendLineAtPosition(current)
         }
     }
 
-    /** 模块一次最多收 512 KiB。很长的内容先去掉逐字时间，再去掉翻译，至少留下歌词 */
-    private suspend fun publishFitting(song: SongItem, lines: List<Line>) {
-        if (publishUntilSessionCatchesUp(song, lines) != PublishResult.PAYLOAD_TOO_LARGE) return
+    /** 模块一次最多收 512 KiB。很长的内容先去掉逐字时间，再去掉翻译；还是装不下就返回 false */
+    private suspend fun publishFitting(song: SongItem, lines: List<Line>): Boolean {
+        if (publishWithRetries(song, lines) != PublishResult.PAYLOAD_TOO_LARGE) return true
         val withoutWords = lines.map { Line(it.text, it.start, it.end, null, it.translation, null) }
-        if (publishUntilSessionCatchesUp(song, withoutWords) != PublishResult.PAYLOAD_TOO_LARGE) return
-        publishUntilSessionCatchesUp(song, lines.map { Line(it.text, it.start, it.end) })
+        if (publishWithRetries(song, withoutWords) != PublishResult.PAYLOAD_TOO_LARGE) return true
+        return publishWithRetries(song, lines.map { Line(it.text, it.start, it.end) }) != PublishResult.PAYLOAD_TOO_LARGE
     }
 
-    /** 模块会核对媒体会话里的歌名，刚切歌时会话可能还停在上一首 */
-    private suspend fun publishUntilSessionCatchesUp(song: SongItem, lines: List<Line>): PublishResult? {
-        repeat(TRACK_MISMATCH_ATTEMPTS - 1) {
-            val result = publish(song, lines, wholeSong = true)
-            if (result != PublishResult.REJECTED_TRACK_MISMATCH) return result
-            delay(TRACK_MISMATCH_RETRY_DELAY)
+    /**
+     * 过一会儿就能发出去的再试几次，每次多等一倍
+     *
+     * 模块会核对媒体会话里的歌名，刚切歌时会话可能还停在上一首；模块所在的进程也可能一时连不上
+     */
+    private suspend fun publishWithRetries(song: SongItem, lines: List<Line>): PublishResult? {
+        var wait = FIRST_RETRY_DELAY
+        for (attempt in 1 until PUBLISH_ATTEMPTS) {
+            val result = publish(song, lines, followsSong = true)
+            if (result != PublishResult.REJECTED_TRACK_MISMATCH && result != PublishResult.SERVICE_UNAVAILABLE) return result
+            delay(wait)
+            wait *= 2
         }
-        return publish(song, lines, wholeSong = true)
+        return publish(song, lines, followsSong = true)
     }
 
-    private fun publish(song: SongItem, lines: List<Line>, wholeSong: Boolean): PublishResult? = runCatching {
+    private fun publish(song: SongItem, lines: List<Line>, followsSong: Boolean): PublishResult? = runCatching {
         module.publish(song.toSuperLyric(lines))
     }.onSuccess { result ->
-        if (result == PublishResult.OK) shown = Shown(song, wholeSong)
+        if (result == PublishResult.OK) shown = Shown(song, followsSong)
         else NPLogger.w(TAG, "SuperLyric did not take the lyrics: id=${song.id}, lines=${lines.size}, result=$result")
     }.onFailure { NPLogger.w(TAG, "Failed to send lyrics to SuperLyric: id=${song.id}", it) }.getOrNull()
 
     /** 4.x 会让上一首的歌词跟着新歌的进度走，新歌词来之前先撤下；3.x 只停在最后一行，等新的来 */
-    private fun clearPreviousSong(song: SongItem) = clearShown { it.wholeSong && !it.song.isSameTrackAs(song) }
+    private fun clearPreviousSong(song: SongItem) = clearShown { it.followsSong && !it.song.isSameTrackAs(song) }
 
     private fun clearShown(only: (Shown) -> Boolean = { true }) {
         scope.launch {
@@ -187,10 +206,11 @@ internal fun superLyricLines(
     translations: Map<Int, LyricEntry>,
     offsetMs: Long,
 ): List<Line> = lyrics
-    .mapIndexed { index, entry ->
-        entry.toSuperLyricLine(translations[index]?.text) { mediaPositionToDisplay(lyricMs = it, lyricOffsetMs = offsetMs) }
-    }
+    .mapIndexed { index, entry -> entry.toSuperLyricLine(translations[index]?.text, offsetMs) }
     .sortedBy { it.start }
+
+private fun LyricEntry.toSuperLyricLine(translation: String?, offsetMs: Long): Line =
+    toSuperLyricLine(translation) { mediaPositionToDisplay(lyricMs = it, lyricOffsetMs = offsetMs) }
 
 private fun LyricEntry.toSuperLyricLine(translation: String?, toModuleTime: (Long) -> Long = { it }): Line {
     val start = toModuleTime(startTimeMs)

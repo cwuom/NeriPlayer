@@ -33,21 +33,45 @@ class PlayerQueueStateStoreTest {
     }
 
     @Test
-    fun `unknown durations go to the playing copy and late callbacks to the first match`() {
+    fun `a length found while one copy plays is known for every copy of the song`() {
         val store = PlayerQueueStateStore(TestQueueSongIdentity)
         val first = song(1, "First")
         val unknown = first.copy(durationMs = 0L)
         val other = song(2, "Other").copy(durationMs = -1L)
-        store.publish(listOf(unknown, other, unknown), 2)
+        store.publish(listOf(unknown, other, unknown.copy(name = "Later")), 2)
+
         assertTrue(store.fillDuration(first, 100L))
+        assertEquals(listOf(100L, -1L, 100L), store.snapshot().playlist.map { it.durationMs })
+        assertEquals("each copy keeps the rest of its details", listOf("First", "Other", "Later"), store.snapshot().playlist.map { it.name })
+        assertEquals(2, store.snapshot().currentIndex)
+
         store.select(0)
-        assertTrue(store.fillDuration(other, 200L))
-        assertEquals(listOf(0L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
+        assertTrue("a late callback", store.fillDuration(other, 200L))
+        assertEquals(listOf(100L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
         store.select(-1)
-        assertTrue(store.fillDuration(first, 300L))
-        assertEquals(listOf(300L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
-        assertFalse(store.fillDuration(first, 400L))
+        assertFalse(store.fillDuration(first, 300L))
         assertFalse(store.fillDuration(song(3, "Gone"), 400L))
+    }
+
+    @Test
+    fun `an edit reaches every copy and the order before shuffle without mixing the copies up`() {
+        val copies = List(2) { song(1, "First") }
+        val second = song(2, "Second")
+        val store = PlayerQueueStateStore(TestQueueSongIdentity)
+        store.publish(listOf(copies[0], second, copies[1]), 2)
+        store.setLocalShuffle(true, copies[1]) { it.reverse() }
+
+        val updated = store.updateSongMatching(copies[0]) { it.copy(name = "Edited") }
+
+        val session = store.sessionSnapshot()
+        val before = checkNotNull(session.shuffleRestore).playlist
+        assertEquals(listOf("Edited", "Second", "Edited"), session.queue.playlist.map { it.name })
+        assertSame("the playing copy is the one told", session.queue.playlist[session.queue.currentIndex], updated)
+        assertEquals(listOf("Edited", "Second", "Edited"), before.map { it.name })
+        assertSame("the playing copy is still the third of the old order", updated, before[2])
+        assertSame(session.queue.playlist[2], before[0])
+        store.setLocalShuffle(false, updated)
+        assertEquals(2, store.snapshot().currentIndex)
     }
 
     @Test
@@ -184,5 +208,5 @@ class PlayerQueueStateStoreTest {
     )
 
     private fun PlayerQueueStateStore.fillDuration(song: SongItem, durationMs: Long): Boolean =
-        updatePlayingOrFirst(song) { if (it.durationMs <= 0L) it.copy(durationMs = durationMs) else null } != null
+        updateSongMatching(song) { if (it.durationMs <= 0L) it.copy(durationMs = durationMs) else null } != null
 }

@@ -92,6 +92,22 @@ struct StreamLoaderTests {
         player.replaceCurrentItem(with: nil)
     }
 
+    /// 系统有时不说一声就把正在传的掐断，要当成断线接着要
+    @Test @MainActor func aTransferCutByTheSystemGoesOn() async throws {
+        let body = try song(), server = try await RangeServer(body, pace: 2 << 20)
+        let cache = StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 30), network = StreamNetwork(queue: cache.queue, isLocal: true)
+        let loader = StreamLoader(source: StreamSource(key: "song", url: server.url, fileExtension: "wav"), cache: cache, network: network)
+        let player = AVPlayer(playerItem: AVPlayerItem(asset: loader.makeAsset()))
+        player.isMuted = true
+        player.play()
+        for _ in 0..<200 where player.currentTime().seconds < 1 { try await Task.sleep(for: .milliseconds(50)) }
+        let before = loader.supply.received
+        network.cutForTesting()
+        for _ in 0..<100 where loader.supply.received < before + 4 << 20 { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(loader.supply.received >= before + 4 << 20 && !loader.supply.isAbandoned)
+        player.replaceCurrentItem(with: nil)
+    }
+
     /// 文件头修正过以后，再从头来的数据不能把它盖回去
     @Test func whatIsStoredIsNotWrittenAgain() throws {
         let entry = CacheEntry(info: .init(key: "song", fileName: "song"), directory: scratch.folder)

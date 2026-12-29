@@ -215,6 +215,7 @@ The songs you like are often spread over several apps. In NeriPlayer, one song c
 <img src="docs/images/readme/sources-en.svg" width="100%" alt="Illustration: songs from YouTube Music, Bilibili, NetEase Cloud Music, your music server, and files on your phone all lead into one queue" />
 
 - **Find**: pick a platform in Explore and search, or paste a link someone sent you
+- **Identify a song**: when you do not know the title, tap the microphone at the top right of Explore and let the phone listen for a few seconds. It also recognizes songs playing in other apps and in files on the phone
 - **Queue**: tap Play Next to put a song first in line, or drag songs in the queue to reorder them
 - **Mix**: one playlist of your own can hold both online songs and songs on your phone
 - **When a song will not play**: NetEase Cloud Music songs are retried at a lower quality. With Playback source fallback turned on, the app also looks for the same song on other sources

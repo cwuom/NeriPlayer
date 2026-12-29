@@ -21,6 +21,7 @@ import org.json.JSONObject
 import java.lang.ref.WeakReference
 import java.security.MessageDigest
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
+import moe.ouom.neriplayer.core.player.url.cache.keepForPart
 
 internal const val CACHED_PLAYBACK_DESCRIPTOR_VERSION = 2
 internal const val CACHED_PLAYBACK_DESCRIPTOR_METADATA_KEY =
@@ -507,7 +508,10 @@ internal class PlaybackCacheDescriptors(
                 return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
             }
             mediaCache.writeCachedPlaybackDescriptor(cacheKey, descriptor)
-            if (ownerSong != null && canMutate()) mediaCache.recordStorageCacheOwner(cacheKey, ownerSong)
+            if (ownerSong != null && canMutate()) {
+                mediaCache.recordStorageCacheOwner(cacheKey, ownerSong)
+                mediaCache.keepForPart(cacheKey, ownerSong)
+            }
             if (engine.cache !== mediaCache) {
                 return@runCatching CachedPlaybackDescriptorSynchronizationResult.SKIPPED
             }

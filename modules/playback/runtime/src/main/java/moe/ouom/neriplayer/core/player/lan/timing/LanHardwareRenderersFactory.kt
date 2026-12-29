@@ -15,13 +15,14 @@ import androidx.media3.exoplayer.audio.ForwardingAudioOutputProvider
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import moe.ouom.neriplayer.core.player.audio.bufferFollowingTheDevice
 import moe.ouom.neriplayer.core.player.engine.openHalvingPcmBuffer
+import moe.ouom.neriplayer.core.player.engine.withPlayableChannels
 import java.nio.ByteBuffer
 
 internal class LanHardwareRenderersFactory(
     context: Context,
     private val clock: LanHardwareAudioClock
 ) : DefaultRenderersFactory(context) {
-    override fun buildAudioSink(
+    public override fun buildAudioSink(
         context: Context,
         enableFloatOutput: Boolean,
         enableAudioTrackPlaybackParams: Boolean
@@ -44,6 +45,8 @@ internal class LanHardwareRenderersFactory(
             .build()
         return object : ForwardingAudioSink(LanRecordingTimelineSink(sink)) {
             override fun getAudioCapabilities() = system.audioCapabilities
+
+            override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) = super.configure(audioSinkConfig.withPlayableChannels())
 
             override fun hasPendingData(): Boolean = active?.hasHeldMusic() == true || super.hasPendingData()
 

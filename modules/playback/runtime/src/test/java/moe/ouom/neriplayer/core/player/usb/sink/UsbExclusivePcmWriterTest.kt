@@ -316,6 +316,27 @@ class UsbExclusivePcmWriterTest {
     }
 
     @Test
+    fun `a cached report from the start of the transport is not enough for a restart`() {
+        val justStarted = "source=player_pcm pcmLevel=288000/288000 pcmFreeBytes=0 completedTransfers=0 " +
+            "inFlight=8 running=true transportFailed=false lastError=none"
+        val progressed = justStarted.replace("completedTransfers=0", "completedTransfers=7")
+        val port = FakePcmWritePort().apply { report = justStarted }
+        val writer = UsbExclusivePcmWriter(port) {}
+        writer.refreshRuntimeAfterStalledWrite(7L, 1_000L)
+        port.reportAfterRefresh = progressed
+
+        val cached = writer.refreshRuntimeAfterStalledWrite(7L, 1_230L)
+        assertTrue("this case needs a stale report", isNativeTransportStalledBeforeFirstCompletion(cached))
+        assertFalse(isFirstCompletionStallConfirmed(cached) { writer.freshRuntimeReport(7L, 1_230L) })
+        assertEquals(2, port.refreshes)
+
+        port.reportAfterRefresh = justStarted
+        assertTrue(isFirstCompletionStallConfirmed(justStarted) { writer.freshRuntimeReport(7L, 1_240L) })
+        assertFalse(isFirstCompletionStallConfirmed(progressed) { writer.freshRuntimeReport(7L, 1_250L) })
+        assertEquals("a report without a stall needs no refresh", 3, port.refreshes)
+    }
+
+    @Test
     fun `urgent audio thread setup is idempotent`() {
         val writer = UsbExclusivePcmWriter(FakePcmWritePort()) {}
         writer.ensureUrgentAudioThreadPriority()
@@ -450,6 +471,7 @@ class UsbExclusivePcmWriterTest {
         var report = ""
         var liveFreeBytes: Long? = null
         var freeAfterRefresh: Long? = null
+        var reportAfterRefresh: String? = null
         var nowMs = 0L
         var refreshes = 0
         var allowPark = false
@@ -495,6 +517,7 @@ class UsbExclusivePcmWriterTest {
         override fun refreshRuntime(handle: Long) {
             refreshes += 1
             liveFreeBytes = freeAfterRefresh ?: liveFreeBytes
+            report = reportAfterRefresh ?: report
         }
 
         override fun outputFormat(): String = outputDescription

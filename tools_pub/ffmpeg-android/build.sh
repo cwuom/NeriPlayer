@@ -75,15 +75,16 @@ compile_java() {
   rm -rf "$SOURCE/classes"
   mkdir -p "$SOURCE/classes"
   "$JAVAC" -nowarn --release 8 -g:source,lines -proc:none -cp "$android$classpath" -d "$SOURCE/classes" "${sources[@]}"
-  "$JAR" --create --no-manifest --date 1980-02-01T00:00:00Z --file "$WORK/aar/classes.jar" -C "$SOURCE/classes" androidx
+  "$JAR" --create --no-manifest --date 1980-02-01T00:00:00Z --file "$PACK/classes.jar" -C "$SOURCE/classes" androidx
 }
 
-rm -rf "$WORK/aar"
-mkdir -p "$WORK/aar"
+# 工作目录可能是现成的，里面的东西不是这里建的就不碰，要打包的文件另放一个新目录
+PACK=$(mktemp -d "$WORK/aar.XXXXXX")
+trap 'rm -rf "$PACK"' EXIT
 compile_java
-cp "$SOURCE/proguard.txt" "$WORK/aar/proguard.txt"
-: > "$WORK/aar/R.txt"
-cat > "$WORK/aar/AndroidManifest.xml" <<XML
+cp "$SOURCE/proguard.txt" "$PACK/proguard.txt"
+: > "$PACK/R.txt"
+cat > "$PACK/AndroidManifest.xml" <<XML
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="androidx.media3.decoder.ffmpeg" >
@@ -102,7 +103,7 @@ for decoder in "${DECODERS[@]}"; do COMMON+=("--enable-decoder=$decoder"); done
 build() {
   local abi=$1 target=$2 out="$WORK/out/$1"
   shift 2
-  mkdir -p "$out/obj" "$WORK/aar/jni/$abi"
+  mkdir -p "$out/obj" "$PACK/jni/$abi"
   # 只改了接口代码时不用重编 FFmpeg
   [ -f "$out/obj/libavcodec/libavcodec.a" ] || (
     cd "$out/obj"
@@ -119,8 +120,8 @@ build() {
     ${link[@]+"${link[@]}"} \
     "$out/obj/libswresample/libswresample.a" "$out/obj/libavcodec/libavcodec.a" "$out/obj/libavutil/libavutil.a" \
     -landroid -llog -lm
-  "$TOOLS/llvm-strip" --strip-unneeded "$out/libffmpegJNI.so" -o "$WORK/aar/jni/$abi/libffmpegJNI.so"
-  echo "$abi $(wc -c < "$WORK/aar/jni/$abi/libffmpegJNI.so") bytes"
+  "$TOOLS/llvm-strip" --strip-unneeded "$out/libffmpegJNI.so" -o "$PACK/jni/$abi/libffmpegJNI.so"
+  echo "$abi $(wc -c < "$PACK/jni/$abi/libffmpegJNI.so") bytes"
 }
 
 # 大半时间花在单线程的 configure 上，四种处理器一起编
@@ -132,7 +133,7 @@ build x86 i686-linux-android --arch=x86 --cpu=i686 --disable-asm & jobs+=($!)
 build x86_64 x86_64-linux-android --arch=x86_64 --cpu=x86-64 --disable-asm & jobs+=($!)
 for job in "${jobs[@]}"; do wait "$job"; done
 
-cd "$WORK/aar"
+cd "$PACK"
 # 写完整了再替换，中途失败时原来的库还在
 rm -f "$AAR.part"
 zip -q -X "$AAR.part" AndroidManifest.xml R.txt classes.jar proguard.txt jni/*/libffmpegJNI.so

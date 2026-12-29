@@ -39,8 +39,8 @@ interface LanOutput {
     /** 换成 [sound] 并停在 [positionMs]，缓冲够了、马上能出声时回答。空表示好了，否则是原因 */
     fun load(sound: LanSound, positionMs: Long, onReady: (String?) -> Unit)
 
-    /** 停下来，准确停在 [positionMs] 并预备好 */
-    fun cue(positionMs: Long, onReady: (Boolean) -> Unit)
+    /** 停下来，准确停在 [positionMs] 并预备好。空表示好了，否则是原因 */
+    fun cue(positionMs: Long, onReady: (String?) -> Unit)
 
     /** 从现在起 [delayMs] 之后，正好从 [positionMs] 用原速出声。正在放时再调一次就是把进度挪过去 */
     fun start(positionMs: Long, delayMs: Long)

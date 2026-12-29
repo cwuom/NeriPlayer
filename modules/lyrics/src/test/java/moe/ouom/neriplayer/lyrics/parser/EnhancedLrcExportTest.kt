@@ -29,8 +29,67 @@ class EnhancedLrcExportTest {
         val entries = listOf(
             LyricEntry("甲乙", 100, 1600, listOf(WordTiming(100, 1000, 1), WordTiming(1000, 1600, 1)))
         )
-        assertEquals("[00:00.00]<00:00.00>甲<00:00.50>乙<00:01.10>", entries.toEnhancedLrcText(500))
-        assertEquals("[00:00.60]<00:00.60>甲<00:01.50>乙<00:02.10>", entries.toEnhancedLrcText(-500))
+        assertEquals("[nerishift:500]\n[00:00.00]<00:00.00>甲<00:00.50>乙<00:01.10>", entries.toEnhancedLrcText(500))
+        assertEquals("[nerishift:-500]\n[00:00.60]<00:00.60>甲<00:01.50>乙<00:02.10>", entries.toEnhancedLrcText(-500))
+    }
+
+    @Test
+    fun `a song that plays its own exported file shows every line as early as before and not earlier`() {
+        val entries = listOf(
+            LyricEntry("云和", 10_000, 11_500, listOf(WordTiming(10_000, 10_700, 1), WordTiming(10_900, 11_500, 1))),
+            LyricEntry("Ordinary line", 14_000, 15_000)
+        )
+        for (offset in listOf(1_000L, 0L, -700L)) {
+            val exported = entries.toEnhancedLrcText(offset)
+            val reloaded = parseNeteaseLyricsAuto(exported)
+            assertEquals("offset $offset", entries.map { it.startTimeMs to it.words }, reloaded.map { it.startTimeMs to it.words })
+            assertEquals("exporting it again changes nothing", exported, reloaded.toEnhancedLrcText(offset))
+        }
+    }
+
+    /** Whatever offset applies when the file is played has to act on the original times, not on the shifted ones. */
+    @Test
+    fun `an offset changed after the export moves the exported file like the original lyrics`() {
+        val original = listOf(LyricEntry("Hello", 10_000, 12_000), LyricEntry("World", 14_000, 19_000))
+        val exported = original.toEnhancedLrcText(1_000)
+        assertEquals(1_000L, exportedLrcShiftMs(exported))
+        assertEquals("other players get the corrected times", "[00:09.00]Hello\n[00:13.00]World", exported.substringAfter('\n'))
+        val shownWith300 = original.toEnhancedLrcText(300).substringAfter('\n')
+        assertEquals(shownWith300, parseNeteaseLrc(exported).toEnhancedLrcText(300).substringAfter('\n'))
+    }
+
+    @Test
+    fun `an LRC made by another player keeps its times`() {
+        val lrc = "[ti:Song]\n[offset:500]\n[00:09.00]Hello\n[00:13.00]World"
+        assertEquals(0L, exportedLrcShiftMs(lrc))
+        assertEquals(listOf(9_000L, 13_000L), parseNeteaseLrc(lrc).map { it.startTimeMs })
+    }
+
+    /** Lines before the offset have no place left in the file; they come back where playback starts. */
+    @Test
+    fun `a line sung before the offset is still shown from the first moment`() {
+        val entries = listOf(LyricEntry("甲", 400, 1_600, listOf(WordTiming(400, 1_600, 1))))
+        val reloaded = parseNeteaseLrc(entries.toEnhancedLrcText(1_000)).single()
+        assertEquals(listOf(WordTiming(1_000, 1_600, 1)), reloaded.words)
+    }
+
+    @Test
+    fun `two voices that start together stay two lines after a reload`() {
+        val lead = LyricEntry("春风吹", 1_000, 2_500, List(3) { WordTiming(1_000L + it * 500, 1_500L + it * 500, 1) })
+        val both = LyricEntry("一起唱", 1_000, 2_400)
+        val reloaded = parseNeteaseLrc(listOf(lead, both, both).toEnhancedLrcText())
+        assertEquals(listOf("春风吹", "一起唱", "一起唱"), reloaded.map { it.text })
+        assertEquals(listOf(null, null, null), reloaded.map { it.translation })
+        assertEquals(listOf(WordTiming(1_000, 2_400, 3)), reloaded.last().words)
+    }
+
+    @Test
+    fun `lines that only start together in the file are not taken for a translation`() {
+        val early = LyricEntry("甲", 200, 600, listOf(WordTiming(200, 600, 1)))
+        val next = LyricEntry("乙", 700, 3_000)
+        val exported = listOf(early, LyricEntry("", 650, 650), next).toEnhancedLrcText(1_000)
+        assertEquals("[nerishift:1000]\n[00:00.00]<00:00.00>甲<00:00.00>\n[00:00.00]\n[00:00.00]<00:00.00>乙<00:02.00>", exported)
+        assertEquals(listOf("甲" to null, "乙" to null), parseNeteaseLrc(exported).map { it.text to it.translation })
     }
 
     @Test
