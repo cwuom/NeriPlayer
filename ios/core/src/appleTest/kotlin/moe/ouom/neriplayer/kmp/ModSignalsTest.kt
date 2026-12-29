@@ -130,7 +130,13 @@ internal class ModSignalsTest : ModPlayerCase() {
 
     /** 放出一首后再问，模组正好没答上来，剩下的放出来时还要再问 */
     @Test
-    fun anEmptyAnswerKeepsWaitingForTheOtherSongs() = withPlayer {
+    fun anEmptyAnswerKeepsWaitingForTheOtherSongs() = freesOneByOne(whileAsking = false)
+
+    /** 第二首在模组还没答的时候就放出来了，也不能漏掉 */
+    @Test
+    fun aSongFreedWhileTheModIsAskedCounts() = freesOneByOne(whileAsking = true)
+
+    private fun freesOneByOne(whileAsking: Boolean) = withPlayer {
         val id = install(
             script(
                 "forgetful", listOf("playback.modify", "player.read"),
@@ -143,7 +149,9 @@ internal class ModSignalsTest : ModPlayerCase() {
                   if (song.title !== '乙') return null
                   asked += 1
                   console.log('asked ' + asked)
-                  return asked === 2 ? null : known
+                  if (asked !== 2) return known
+                  await new Promise((resolve) => setTimeout(resolve, 600))
+                  return null
                 })
                 """
             ), "playback.modify", "player.read"
@@ -159,7 +167,7 @@ internal class ModSignalsTest : ModPlayerCase() {
         delay(500)
         core.dislikes.toggle(file("丁"))
         asked(2)
-        delay(500)
+        if (!whileAsking) delay(1_200)
         assertEquals(listOf("乙"), queue)
         core.dislikes.toggle(file("戊"))
         until("the other song is added") { queue == listOf("乙", "丁", "戊") }

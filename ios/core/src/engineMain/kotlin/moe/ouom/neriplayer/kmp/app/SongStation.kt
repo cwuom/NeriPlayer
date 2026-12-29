@@ -189,13 +189,14 @@ internal class SongStation<Mode : Any>(
             val fresh = try {
                 fetch(mode, queue).filter { it.key !in known && it.blockedReason == null }
             } catch (error: NeriException) {
-                // 名单拦得多就要多取几次，后面断网了，前面取到的照样能放
+                // 名单拦得多就要多取几次，后面断网了，前面取到的照样能放。等的时候名单可能变了，再筛一遍
+                batch.offer(emptyList())
                 if (batch.songs.isEmpty() || error.kind == ErrorKind.LOGIN_REQUIRED) throw error
-                null
+                break
             }
-            batch.offer(fresh.orEmpty())
+            batch.offer(fresh)
             val count = batch.songs.size
-            if (fresh == null || count >= BATCH || (count > 0 && known.isEmpty())) break
+            if (count >= BATCH || (count > 0 && known.isEmpty())) break
             // 有的音源每次都给同一批，又都被名单拦着，再问也没有别的
             val keys = fresh.mapTo(HashSet()) { it.key }
             if (batch.isAllHeld && keys.isNotEmpty() && keys == last) break

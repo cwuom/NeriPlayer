@@ -43,7 +43,7 @@ class HeartbeatStation internal constructor(
             // 把补进来的歌标成不喜欢，能放的可能就不够了，所以名单变了也要看
             player.state.distinctUntilChangedBy { listOf(it.queue.heartbeat, it.song?.key, it.wantsToPlay, it.filterChanges) }.collect {
                 // 重新打开应用时先不联网，等真的开始放再补
-                if (!it.queue.heartbeat) stopFilling() else if (it.wantsToPlay) fillIfNeeded()
+                if (!it.queue.heartbeat) stopFilling() else fillIfNeeded()
             }
         }
     }
@@ -62,6 +62,7 @@ class HeartbeatStation internal constructor(
             stopFilling()
             state.value = state.value.copy(isStarting = true)
             player.startHeartbeat()
+            val changes = player.current.filterChanges
             try {
                 if (fill() == 0) throw NeriException(ErrorKind.UNAVAILABLE, "no heartbeat suggestions")
             } catch (error: Throwable) {
@@ -70,6 +71,7 @@ class HeartbeatStation internal constructor(
             } finally {
                 state.value = state.value.copy(isStarting = false)
             }
+            if (player.current.filterChanges != changes) fillIfNeeded()
         }
     }
 
@@ -85,7 +87,7 @@ class HeartbeatStation internal constructor(
 
     private fun fillIfNeeded() {
         val queue = player.current.queue
-        if (filling?.isActive == true || state.value.isStarting || !queue.needsMore) return
+        if (filling?.isActive == true || state.value.isStarting || !player.current.wantsToPlay || !queue.needsMore) return
         if (!canStartFrom(queue.current)) return
         filling = scope.launch {
             val changes = player.current.filterChanges

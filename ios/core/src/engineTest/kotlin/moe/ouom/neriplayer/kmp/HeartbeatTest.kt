@@ -138,23 +138,54 @@ class HeartbeatTest {
         assertEquals(30, setup.player.recommendedIn(setup.queue))
     }
 
-    /** 正在补的时候又标了一位，补进来的也都放不了，要接着补 */
-    @Test
-    fun suggestionsMarkedWhileFetchingAreReplaced() = heartbeat { setup ->
-        PlaybackDislikes(setup.dislikes, setup.player, setup.scope) { time }
-        setup.play(1)
-        setup.station.start()
+    /** 第二次去取的途中把歌手标成不喜欢，头六次给的都是这位歌手的。[then] 在标记之后做 */
+    private fun Setup.markWhileFetching(then: () -> Unit = {}) {
         var asked = 0
-        setup.pages = { seed ->
+        pages = { seed ->
             if (++asked == 2) {
-                setup.dislikes.toggle(ArtistRef("8", "安静"), null)
+                dislikes.toggle(ArtistRef("8", "安静"), null)
+                then()
                 delay(1)
             }
             val artist = if (asked <= 6) ArtistRef("8", "安静") else ArtistRef("7", "好听")
             List(10) { song("${seed.id}-q$it").copy(artist = artist.name, artists = listOf(artist)) }
         }
+    }
+
+    private suspend fun Setup.awaitOthers() = settle { player.songsAhead(1).firstOrNull()?.artist == "好听" }
+
+    /** 补歌要取好几次，途中标的歌手前面已经取到了，补完还得再看够不够 */
+    @Test
+    fun suggestionsMarkedWhileFetchingAreReplaced() = heartbeat { setup ->
+        PlaybackDislikes(setup.dislikes, setup.player, setup.scope) { time }
+        setup.play(1)
+        setup.station.start()
+        setup.markWhileFetching()
         setup.dislikes.toggle(ArtistRef("9", "新歌手"), null)
-        setup.settle { setup.player.songsAhead(1).firstOrNull()?.artist == "好听" }
+        setup.awaitOthers()
+    }
+
+    /** 刚打开时也一样 */
+    @Test
+    fun suggestionsMarkedWhileStartingAreReplaced() = heartbeat { setup ->
+        PlaybackDislikes(setup.dislikes, setup.player, setup.scope) { time }
+        setup.play(1)
+        setup.markWhileFetching()
+        setup.station.start()
+        setup.awaitOthers()
+    }
+
+    /** 途中按了暂停就先不联网，接着放时再补 */
+    @Test
+    fun nothingMoreIsFetchedWhilePaused() = heartbeat { setup ->
+        PlaybackDislikes(setup.dislikes, setup.player, setup.scope) { time }
+        setup.play(1)
+        setup.markWhileFetching(then = setup.player::pause)
+        setup.station.start()
+        delay(1_000)
+        assertEquals(6, setup.seeds.size)
+        setup.player.resume()
+        setup.awaitOthers()
     }
 
     @Test

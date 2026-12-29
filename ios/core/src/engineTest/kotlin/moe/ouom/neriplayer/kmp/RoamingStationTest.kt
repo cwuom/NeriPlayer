@@ -371,6 +371,22 @@ class RoamingStationTest {
         assertEquals(listOf("1", "2", "3", "6"), setup.queue.map { it.id })
     }
 
+    /** 取到的全被拦着，再去取时用户放出来一首，这时断网了也能放它 */
+    @Test
+    fun aSongFreedBeforeTheNetworkFailedStarts() = station { setup ->
+        setup.dislike(*songs(3).toTypedArray())
+        setup.answer = {
+            if (setup.asked == 2) {
+                setup.dislikes.toggle(song("2"))
+                delay(1)
+                throw NeriException(ErrorKind.OFFLINE, "roaming")
+            }
+            songs(3)
+        }
+        setup.station.start(NeteaseRoamingModes.DEFAULT)
+        assertEquals(listOf("2"), setup.queue.map { it.id })
+    }
+
     /** 取歌的时候用户去放了别的，这一批没有用上，不能算跳过，全被拦下也不用再说 */
     @Test
     fun aBatchThatIsThrownAwayCountsNothing() = station { setup ->
