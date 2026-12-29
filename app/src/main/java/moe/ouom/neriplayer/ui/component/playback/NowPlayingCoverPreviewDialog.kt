@@ -82,11 +82,15 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowInsetsControllerCompat
 import coil.compose.AsyncImage
+import coil.compose.rememberAsyncImagePainter
+import coil.request.ImageRequest
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.overlay.ApplyOverlayWindowNavigationBarPolicy
 import moe.ouom.neriplayer.ui.haptic.HapticButton
 import moe.ouom.neriplayer.ui.haptic.HapticFilledIconButton
+import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginal
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
+import moe.ouom.neriplayer.util.media.readingOriginalCover
 import kotlin.math.roundToInt
 
 private const val CoverPreviewMinRequestSizePx = 512
@@ -120,13 +124,182 @@ private fun View.findDialogWindowProvider(): DialogWindowProvider? {
     return null
 }
 
+/** 从音频里取原图要一小会儿，等的时候先放 [thumbnail] */
+@Composable
+private fun CoverPreviewPicture(
+    model: ImageRequest,
+    thumbnail: ImageRequest?,
+    contentDescription: String,
+    transform: () -> CoverPreviewTransform,
+    onIntrinsicSize: (Size) -> Unit
+) {
+    AsyncImage(
+        model = model,
+        contentDescription = contentDescription,
+        placeholder = thumbnail?.let { rememberAsyncImagePainter(it) },
+        contentScale = ContentScale.Fit,
+        onSuccess = { state -> onIntrinsicSize(state.painter.intrinsicSize) },
+        modifier = Modifier
+            .fillMaxSize()
+            .graphicsLayer {
+                val shown = transform()
+                scaleX = shown.scale
+                scaleY = shown.scale
+                translationX = shown.offset.x
+                translationY = shown.offset.y
+            }
+    )
+}
+
+@Composable
+private fun CoverPreviewTitleBar(title: String, onDismiss: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 720.dp),
+        shape = RoundedCornerShape(24.dp),
+        color = Color.Black.copy(alpha = 0.42f),
+        contentColor = Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        shadowElevation = 10.dp
+    ) {
+        Row(
+            modifier = Modifier.padding(
+                start = 18.dp,
+                top = 8.dp,
+                end = 8.dp,
+                bottom = 8.dp
+            ),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            HapticFilledIconButton(
+                onClick = onDismiss,
+                colors = IconButtonDefaults.filledIconButtonColors(
+                    containerColor = Color.White.copy(alpha = 0.12f),
+                    contentColor = Color.White
+                )
+            ) {
+                Icon(
+                    imageVector = Icons.Outlined.Close,
+                    contentDescription = stringResource(CoreCommonR.string.action_close)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CoverPreviewToolbar(transform: () -> CoverPreviewTransform, onReset: () -> Unit, onDownload: () -> Unit) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .widthIn(max = 720.dp),
+        shape = RoundedCornerShape(26.dp),
+        color = Color.Black.copy(alpha = 0.44f),
+        contentColor = Color.White,
+        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
+        shadowElevation = 12.dp
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val showZoomHint = maxWidth >= 390.dp
+            Row(
+                modifier = Modifier.padding(
+                    horizontal = 10.dp,
+                    vertical = 8.dp
+                ),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = Color.White.copy(alpha = 0.11f),
+                    contentColor = Color.White
+                ) {
+                    Text(
+                        text = stringResource(
+                            CoreCommonR.string.cover_preview_zoom_percent,
+                            (transform().scale * 100f).roundToInt()
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        modifier = Modifier.padding(
+                            horizontal = 12.dp,
+                            vertical = 8.dp
+                        )
+                    )
+                }
+
+                if (showZoomHint) {
+                    Text(
+                        text = stringResource(CoreCommonR.string.cover_preview_zoom_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Color.White.copy(alpha = 0.70f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
+
+                HapticFilledIconButton(
+                    onClick = onReset,
+                    enabled = transform().scale > CoverPreviewMinScale,
+                    colors = IconButtonDefaults.filledIconButtonColors(
+                        containerColor = Color.White.copy(alpha = 0.11f),
+                        contentColor = Color.White,
+                        disabledContainerColor = Color.White.copy(alpha = 0.06f),
+                        disabledContentColor = Color.White.copy(alpha = 0.30f)
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.RestartAlt,
+                        contentDescription = stringResource(
+                            CoreCommonR.string.cover_preview_reset_zoom
+                        )
+                    )
+                }
+
+                HapticButton(
+                    onClick = onDownload,
+                    modifier = Modifier.heightIn(min = 44.dp),
+                    shape = RoundedCornerShape(18.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Color.White,
+                        contentColor = Color.Black
+                    ),
+                    contentPadding = PaddingValues(
+                        horizontal = 16.dp,
+                        vertical = 10.dp
+                    )
+                ) {
+                    Icon(
+                        imageVector = Icons.Outlined.Download,
+                        contentDescription = null
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(CoreCommonR.string.action_download_cover))
+                }
+            }
+        }
+    }
+}
+
 @Composable
 internal fun NowPlayingCoverPreviewDialog(
     coverUrl: String,
     songName: String,
     offlineMode: Boolean,
     onDownload: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    original: EmbeddedCoverOriginal? = null
 ) {
     val context = LocalContext.current
     val title = songName.ifBlank { stringResource(CoreCommonR.string.cover_preview_title) }
@@ -192,47 +365,7 @@ internal fun NowPlayingCoverPreviewDialog(
                         .padding(horizontal = 18.dp, vertical = 14.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 720.dp),
-                        shape = RoundedCornerShape(24.dp),
-                        color = Color.Black.copy(alpha = 0.42f),
-                        contentColor = Color.White,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                        shadowElevation = 10.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(
-                                start = 18.dp,
-                                top = 8.dp,
-                                end = 8.dp,
-                                bottom = 8.dp
-                            ),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = title,
-                                style = MaterialTheme.typography.titleMedium,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Spacer(modifier = Modifier.width(8.dp))
-                            HapticFilledIconButton(
-                                onClick = onDismiss,
-                                colors = IconButtonDefaults.filledIconButtonColors(
-                                    containerColor = Color.White.copy(alpha = 0.12f),
-                                    contentColor = Color.White
-                                )
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Outlined.Close,
-                                    contentDescription = stringResource(CoreCommonR.string.action_close)
-                                )
-                            }
-                        }
-                    }
+                    CoverPreviewTitleBar(title, onDismiss)
 
                     BoxWithConstraints(
                         modifier = Modifier
@@ -316,131 +449,26 @@ internal fun NowPlayingCoverPreviewDialog(
                                     modifier = Modifier.size(64.dp),
                                     tint = Color.White.copy(alpha = 0.24f)
                                 )
-                                AsyncImage(
-                                    model = remember(
-                                        context,
-                                        coverUrl,
-                                        requestSizePx,
-                                        offlineMode
-                                    ) {
+                                CoverPreviewPicture(
+                                    model = remember(context, coverUrl, requestSizePx, offlineMode, original) {
                                         offlineCachedImageRequest(
                                             context = context,
                                             data = coverUrl,
                                             sizePx = requestSizePx,
                                             allowHardware = true,
                                             offlineMode = offlineMode
-                                        )
+                                        ).readingOriginalCover(original)
                                     },
+                                    thumbnail = backdropModel.takeIf { original != null },
                                     contentDescription = imageContentDescription,
-                                    contentScale = ContentScale.Fit,
-                                    onSuccess = { state ->
-                                        intrinsicArtworkSize = state.painter.intrinsicSize
-                                    },
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .graphicsLayer {
-                                            scaleX = transform.scale
-                                            scaleY = transform.scale
-                                            translationX = transform.offset.x
-                                            translationY = transform.offset.y
-                                        }
+                                    transform = { transform },
+                                    onIntrinsicSize = { intrinsicArtworkSize = it }
                                 )
                             }
                         }
                     }
 
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .widthIn(max = 720.dp),
-                        shape = RoundedCornerShape(26.dp),
-                        color = Color.Black.copy(alpha = 0.44f),
-                        contentColor = Color.White,
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.12f)),
-                        shadowElevation = 12.dp
-                    ) {
-                        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-                            val showZoomHint = maxWidth >= 390.dp
-                            Row(
-                                modifier = Modifier.padding(
-                                    horizontal = 10.dp,
-                                    vertical = 8.dp
-                                ),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Surface(
-                                    shape = CircleShape,
-                                    color = Color.White.copy(alpha = 0.11f),
-                                    contentColor = Color.White
-                                ) {
-                                    Text(
-                                        text = stringResource(
-                                            CoreCommonR.string.cover_preview_zoom_percent,
-                                            (transform.scale * 100f).roundToInt()
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        modifier = Modifier.padding(
-                                            horizontal = 12.dp,
-                                            vertical = 8.dp
-                                        )
-                                    )
-                                }
-
-                                if (showZoomHint) {
-                                    Text(
-                                        text = stringResource(CoreCommonR.string.cover_preview_zoom_hint),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = Color.White.copy(alpha = 0.70f),
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                } else {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                }
-
-                                HapticFilledIconButton(
-                                    onClick = { transform = CoverPreviewTransform() },
-                                    enabled = transform.scale > CoverPreviewMinScale,
-                                    colors = IconButtonDefaults.filledIconButtonColors(
-                                        containerColor = Color.White.copy(alpha = 0.11f),
-                                        contentColor = Color.White,
-                                        disabledContainerColor = Color.White.copy(alpha = 0.06f),
-                                        disabledContentColor = Color.White.copy(alpha = 0.30f)
-                                    )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.RestartAlt,
-                                        contentDescription = stringResource(
-                                            CoreCommonR.string.cover_preview_reset_zoom
-                                        )
-                                    )
-                                }
-
-                                HapticButton(
-                                    onClick = onDownload,
-                                    modifier = Modifier.heightIn(min = 44.dp),
-                                    shape = RoundedCornerShape(18.dp),
-                                    colors = ButtonDefaults.buttonColors(
-                                        containerColor = Color.White,
-                                        contentColor = Color.Black
-                                    ),
-                                    contentPadding = PaddingValues(
-                                        horizontal = 16.dp,
-                                        vertical = 10.dp
-                                    )
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Outlined.Download,
-                                        contentDescription = null
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Text(stringResource(CoreCommonR.string.action_download_cover))
-                                }
-                            }
-                        }
-                    }
+                    CoverPreviewToolbar({ transform }, { transform = CoverPreviewTransform() }, onDownload)
                 }
             }
         }

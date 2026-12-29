@@ -1,0 +1,205 @@
+package moe.ouom.neriplayer.ui.screen.nowplaying.cover
+
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Color
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asAndroidBitmap
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import coil.Coil
+import coil.ImageLoader
+import coil.request.ImageRequest
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginal
+import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginalReader
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.playback.NowPlayingCoverPreviewDialog
+import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
+import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingPlaybackSource
+import moe.ouom.neriplayer.ui.screen.nowplaying.PlayerManagerNowPlayingPlaybackSource
+import moe.ouom.neriplayer.util.media.OriginalCoverFetcher
+import moe.ouom.neriplayer.util.media.readsOriginalCover
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+/** 真的封面面板和大图预览：落盘的缩略图是红色，音频里的原图是蓝色 */
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], qualifiers = "w411dp-h891dp-port-560dpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(ExperimentalSharedTransitionApi::class)
+class NowPlayingCoverOriginalRenderingTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val context: Context = ApplicationProvider.getApplicationContext()
+    private val requests = CopyOnWriteArrayList<ImageRequest>()
+    private val reads = CopyOnWriteArrayList<EmbeddedCoverOriginal>()
+    private val mayRead = CountDownLatch(1)
+    private val picture = png(1_500, Color.BLUE)
+    private lateinit var songs: List<SongItem>
+    private lateinit var loader: ImageLoader
+
+    @Before
+    fun setUp() {
+        val covers = temporaryFolder.newFolder("local_audio_covers")
+        songs = List(3) { index ->
+            val thumbnail = File(covers, "$index".repeat(64) + ".jpg").apply { writeBytes(png(375, Color.RED)) }
+            val audio = temporaryFolder.newFile("song-$index.flac")
+            SongItem(
+                id = System.nanoTime() + index, name = "Song $index", artist = "Artist", album = "__local_files__", albumId = 0L,
+                durationMs = 1L, coverUrl = thumbnail.toURI().toString(), mediaUri = audio.toURI().toString(),
+                localFilePath = audio.absolutePath
+            )
+        }
+        val reader = EmbeddedCoverOriginalReader { _, original ->
+            reads += original
+            check(mayRead.await(10, TimeUnit.SECONDS))
+            picture
+        }
+        loader = ImageLoader.Builder(context).memoryCache(null).diskCache(null).components {
+            add { chain ->
+                requests += chain.request
+                chain.proceed(chain.request)
+            }
+            add(OriginalCoverFetcher.Factory(reader))
+        }.build()
+        Coil.setImageLoader(loader)
+    }
+
+    @After
+    fun tearDown() {
+        mayRead.countDown()
+        Coil.reset()
+        loader.shutdown()
+    }
+
+    @Test
+    fun theOriginalReplacesTheThumbnailAtItsOnScreenSize() {
+        lateinit var owner: NowPlayingCoverOwner
+        val song = songs[1]
+        val key = "original-${song.id}"
+        val queue = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
+            override val currentQueueFlow: StateFlow<List<SongItem>> = MutableStateFlow(songs)
+            override fun hasSongTowards(forward: Boolean) = true
+        }
+        composeRule.setContent {
+            owner = rememberNowPlayingCoverOwner()
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalNowPlayingPlaybackSource provides queue,
+                    LocalSongBeside provides { from, distance -> songs.getOrNull(songs.indexOf(from) + distance) },
+                    LocalCoverSongSwitch provides CoverSongSwitch(queue) { _, _ -> false }
+                ) {
+                    Box(Modifier.fillMaxSize()) {
+                        SharedTransitionLayout {
+                            AnimatedVisibility(visible = true) {
+                                NowPlayingCoverPanel(
+                                    owner, buildNowPlayingCoverSource(song.coverUrl, key, listOf(key), 0L, 0L, song), song, null, false,
+                                    this@SharedTransitionLayout, this@AnimatedVisibility, false, false, null, {}, Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        waitFor { owner.displayedFrame?.decodedBitmap != null && reads.isNotEmpty() }
+        composeRule.runOnIdle {
+            val thumbnail = checkNotNull(owner.displayedFrame?.decodedBitmap)
+            assertEquals("读音频要一会儿，这时先看到缩略图", 375, thumbnail.width)
+            assertEquals(Color.RED, thumbnail.asAndroidBitmap().getPixel(100, 100))
+        }
+
+        mayRead.countDown()
+        waitFor { owner.displayedFrame?.decodedBitmap?.width != 375 }
+        waitFor { songs.all { song -> requests.any { it.data == song.coverUrl } } }
+        composeRule.runOnIdle {
+            val sharp = checkNotNull(owner.displayedFrame?.decodedBitmap)
+            assertTrue("主封面位图 ${sharp.width}px 必须接近屏幕上的边长", sharp.width in 980..1100)
+            assertEquals(Color.BLUE, sharp.asAndroidBitmap().getPixel(500, 500))
+        }
+        assertEquals("只读正在放的这一首，而且只读一次", listOf(EmbeddedCoverOriginal.of(song, song.coverUrl)), reads.toList())
+        assertEquals("旁边几首只用缩略图", listOf(song.coverUrl), requests.filter { it.readsOriginalCover }.map { it.data })
+        assertTrue(composeRule.onAllNodes(hasContentDescription(song.name), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    @Test
+    fun thePreviewShowsTheOriginalAndKeepsItsButtons() {
+        val song = songs[0]
+        val pressed = mutableListOf<String>()
+        mayRead.countDown()
+        composeRule.setContent {
+            MaterialTheme {
+                NowPlayingCoverPreviewDialog(
+                    coverUrl = song.coverUrl!!, songName = song.name, offlineMode = true,
+                    onDownload = { pressed += "download" }, onDismiss = { pressed += "close" },
+                    original = EmbeddedCoverOriginal.of(song, song.coverUrl)
+                )
+            }
+        }
+
+        waitFor { reads.isNotEmpty() }
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.cover_preview_zoom_percent, 100)).assertExists()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.action_download_cover)).performClick()
+        composeRule.onNode(hasContentDescription(context.getString(CoreCommonR.string.action_close))).performClick()
+
+        assertEquals(listOf("download", "close"), pressed)
+        assertEquals("只读一次", 1, reads.size)
+        assertTrue("背景和等待时用的都是缩略图", requests.any { !it.readsOriginalCover })
+    }
+
+    @Test
+    fun aPreviewWithoutAnOriginalNeverOpensTheAudio() {
+        val song = songs[0]
+        composeRule.setContent {
+            MaterialTheme { NowPlayingCoverPreviewDialog(song.coverUrl!!, "", offlineMode = true, onDownload = {}, onDismiss = {}) }
+        }
+
+        waitFor { requests.size >= 2 }
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.cover_preview_title)).assertExists()
+        assertTrue(reads.isEmpty())
+        assertTrue(requests.none { it.readsOriginalCover })
+    }
+
+    private fun waitFor(ready: () -> Boolean) = composeRule.waitUntil(timeoutMillis = 10_000L) { composeRule.runOnIdle(ready) }
+
+    private fun png(side: Int, color: Int): ByteArray {
+        val bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).apply { eraseColor(color) }
+        return ByteArrayOutputStream().use { output ->
+            check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, output))
+            bitmap.recycle()
+            output.toByteArray()
+        }
+    }
+}

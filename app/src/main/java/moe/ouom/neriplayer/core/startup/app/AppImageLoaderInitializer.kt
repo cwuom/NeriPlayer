@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.core.player.cache.RetainingImageDiskCache
 import moe.ouom.neriplayer.util.media.LanQueueArtworkFetcher
 import moe.ouom.neriplayer.util.media.LanQueueArtworkKeyer
 import moe.ouom.neriplayer.util.media.LanQueueArtworkCacheInterceptor
+import moe.ouom.neriplayer.util.media.OriginalCoverFetcher
 
 internal object AppImageLoaderInitializer {
     fun initialize(app: Application) {
@@ -20,6 +21,7 @@ internal object AppImageLoaderInitializer {
                 add(LanQueueArtworkCacheInterceptor())
                 add(LanQueueArtworkKeyer())
                 add(LanQueueArtworkFetcher.Factory())
+                add(OriginalCoverFetcher.Factory())
             }
             .respectCacheHeaders(false)
             .diskCachePolicy(CachePolicy.ENABLED)

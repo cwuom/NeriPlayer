@@ -11,10 +11,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
+import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginal
 import moe.ouom.neriplayer.util.media.PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX
 import moe.ouom.neriplayer.util.media.copyBitmapForRetainedDisplay
 import moe.ouom.neriplayer.util.media.isRemoteImageSource
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
+import moe.ouom.neriplayer.util.media.readingOriginalCover
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -30,7 +32,8 @@ internal fun buildNowPlayingCoverRequest(
     coverUrl: String?,
     songKey: String?,
     coverCacheKey: String?,
-    requestToken: Any = Unit
+    requestToken: Any = Unit,
+    original: EmbeddedCoverOriginal? = null
 ): NowPlayingCoverRequest? {
     val normalizedCoverUrl = normalizedCoverValue(coverUrl) ?: return null
     return NowPlayingCoverRequest(
@@ -38,7 +41,8 @@ internal fun buildNowPlayingCoverRequest(
             coverUrl = normalizedCoverUrl,
             cacheKey = coverCacheKey?.let { coverRequestCacheKey(it, normalizedCoverUrl) },
             ownerSongKey = songKey,
-            requestToken = requestToken
+            requestToken = requestToken,
+            original = original
         ),
         songKey = songKey,
         requestToken = requestToken
@@ -137,7 +141,8 @@ internal data class NowPlayingCoverRequestInput(
     val coverUrl: String?,
     val songKey: String?,
     val cacheKey: String?,
-    val clearCover: Boolean = false
+    val clearCover: Boolean = false,
+    val original: EmbeddedCoverOriginal? = null
 )
 
 internal data class NowPlayingCoverSource(
@@ -146,7 +151,9 @@ internal data class NowPlayingCoverSource(
     val songKeyAliases: List<String>,
     val cacheKey: String,
     val contentDescription: String,
-    val clearCover: Boolean = false
+    val clearCover: Boolean = false,
+    /** 封面是从音频里取出来的缩略图时，原图在哪里 */
+    val original: EmbeddedCoverOriginal? = null
 )
 
 internal data class NowPlayingCoverHandoff(
@@ -157,7 +164,9 @@ internal data class NowPlayingCoverHandoff(
 internal data class NowPlayingDecodedCover(
     val display: ImageBitmap,
     val targetPx: Int,
-    val handoff: NowPlayingCoverHandoff
+    val handoff: NowPlayingCoverHandoff,
+    /** 取到的只是缩略图时，原图在哪里 */
+    val original: EmbeddedCoverOriginal? = null
 )
 
 /** 在主线程只取出源位图；非位图 Drawable 可能正被界面绘制，仍在主线程按交接上限栅格化 */
@@ -178,6 +187,30 @@ internal fun decodeNowPlayingCover(source: Bitmap, targetPx: Int): NowPlayingDec
     val displayImage = display.asImageBitmap()
     NowPlayingDecodedCover(displayImage, targetPx, nowPlayingCoverHandoff(display, displayImage, targetPx))
 }.getOrNull()
+
+/**
+ * 解码 [frame] 这次取到的 [source]，顺带认出它是不是大封面的缩略图
+ *
+ * 缩略图照样先放上去，画面不用等。它按交接副本的边长记，随后就会照 [needsSharperNowPlayingCover] 换成原图；
+ * 读过原图以后不管有没有更清楚，都按显示边长记，不会反复去读
+ */
+internal fun decodeNowPlayingCover(
+    frame: NowPlayingCoverFrame,
+    source: Bitmap,
+    displayPx: Int,
+    readsOriginal: Boolean
+): NowPlayingDecodedCover? {
+    if (readsOriginal) return decodeNowPlayingCover(source, displayPx)?.copy(original = frame.original)
+    val original = frame.original?.takeIf { it.mayBeSharperThan(source.width, source.height) }
+        ?: return decodeNowPlayingCover(source, displayPx)
+    return decodeNowPlayingCover(source, min(displayPx, NowPlayingCoverHandoffMaxDimensionPx))?.copy(original = original)
+}
+
+/** 画面上已经是 [requested] 的缩略图时，返回原图在哪里 */
+internal fun originalBehindNowPlayingCover(
+    requested: NowPlayingCoverFrame,
+    visible: NowPlayingCoverFrame?
+): EmbeddedCoverOriginal? = visible?.original?.takeIf { sameNowPlayingCoverSource(requested, visible) }
 
 /**
  * 封面区域都是正方形 Crop，Coil 也按 FILL 解码；先居中裁成正方形再按短边缩到目标边长，
@@ -398,7 +431,8 @@ internal fun nowPlayingCoverImageRequest(
     context: Context,
     frame: NowPlayingCoverFrame,
     sizePx: Int,
-    offlineMode: Boolean
+    offlineMode: Boolean,
+    original: EmbeddedCoverOriginal? = null
 ) = offlineCachedImageRequest(
     context = context,
     data = frame.coverUrl,
@@ -407,4 +441,4 @@ internal fun nowPlayingCoverImageRequest(
     crossfade = false,
     offlineMode = offlineMode,
     cacheKey = frame.cacheKey
-)
+).readingOriginalCover(original)

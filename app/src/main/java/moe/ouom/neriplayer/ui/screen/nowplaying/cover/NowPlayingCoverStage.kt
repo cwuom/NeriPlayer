@@ -319,13 +319,16 @@ private suspend fun prepareCover(context: Context, song: SongOnStage, coverUrl: 
         coverUrl, song.key, listOf(song.key),
         LocalAssetInvalidationBus.rootGenerationFlow.value, LocalAssetInvalidationBus.currentSongRevision(song.song.stableKey()), song.song
     )
-    val frame = buildNowPlayingCoverRequest(source.coverUrl, song.key, source.cacheKey)?.frame ?: return null
+    val frame = buildNowPlayingCoverRequest(source.coverUrl, song.key, source.cacheKey, original = source.original)?.frame ?: return null
     val request = nowPlayingCoverImageRequest(context, frame, loading.sizePx, loading.offlineMode)
     val drawable = Coil.imageLoader(context).execute(request).drawable ?: return null
-    val targetPx = nowPlayingCoverDisplayTargetPx(loading.sizePx)
-    val bitmap = nowPlayingCoverSourceBitmap(drawable, targetPx) ?: return null
-    val decoded = withContext(Dispatchers.Default) { decodeNowPlayingCover(bitmap, targetPx) } ?: return null
-    return PreparedCover(frame.copy(decodedBitmap = decoded.display, decodedTargetPx = decoded.targetPx), decoded.handoff)
+    val displayPx = nowPlayingCoverDisplayTargetPx(loading.sizePx)
+    val bitmap = nowPlayingCoverSourceBitmap(drawable, displayPx) ?: return null
+    // 旁边几首不去音频里取原图，真的换过来了再取，不会一次占着好几张大图
+    val decoded = withContext(Dispatchers.Default) { decodeNowPlayingCover(frame, bitmap, displayPx, readsOriginal = false) } ?: return null
+    return PreparedCover(
+        frame.copy(decodedBitmap = decoded.display, decodedTargetPx = decoded.targetPx, original = decoded.original), decoded.handoff
+    )
 }
 
 /** 旁边的一张，只看不点。读屏时跳过，歌名已经在别处了 */
