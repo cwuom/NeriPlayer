@@ -43,12 +43,19 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private var servedFromDisk: Int64 = 0
     private var headBytes: Int64 = 0
 
+    /// 从网上收到的、播放器在等的字节，只增不减，用来看还有没有动静。别处要的不算，不然会盖住播放器自己卡住了
+    private var received: Int64 = 0
+    /// 播放器要的数据最后没给成，停在它眼里的哪个位置
+    private var failure: (position: Int64, error: any Error)?
+
     /// 最后是因为网络才放不下去的。播放器报出来的错误里不一定带着原因
     var failedOnNetwork: Bool { networkFailure.withLock { $0 } }
 
     private struct Head {
         static let bytes: Int64 = 64 << 10
         var task: URLSessionDataTask?
+        weak var transfer: HeadTransfer?
+        var heardAt = ContinuousClock.now
         var offset: Int64 = 0
         var attempts = 0
         /// 服务器不支持区间，这次传输会把整个文件从头发完
@@ -188,6 +195,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         private weak var loader: StreamLoader?
         private(set) var offset: Int64
         private let start: Int64
+        private(set) var heardAt = ContinuousClock.now
         var task: URLSessionDataTask?
         init(loader: StreamLoader, offset: Int64) { (self.loader, self.offset, start) = (loader, offset, offset) }
 
@@ -197,9 +205,11 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
 
         func received(_ data: Data) {
+            heardAt = .now
             guard let loader, let entry = loader.entry else { return }
             do {
                 try loader.write(data, to: entry, at: offset)
+                if !loader.joined.isEmpty { loader.received += Int64(data.count) }
                 loader.fillFailures = 0
                 offset += Int64(data.count)
             } catch {
@@ -227,6 +237,41 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
                 }
             }
             loader.releaseJoined()
+        }
+    }
+
+    // MARK: 给看门狗用的
+
+    /// `isAbandoned` 为真时，要数据失败过，播放器又没有再来要，等多久都不会有了
+    var supply: (received: Int64, isAbandoned: Bool) { cache.queue.sync { (received, failure != nil && jobs.isEmpty) } }
+
+    /// 跳到别处了
+    func forgetFailure() { cache.queue.async { [weak self] in self?.failure = nil } }
+
+    /// 最后一次为什么没给成。地址里可能带凭据，这里只有编号
+    var failureReason: String? {
+        cache.queue.sync { failure.map { ($0.error as? StreamError)?.description ?? errorTrail($0.error) } }
+    }
+
+    /// 应用被挂起以后连接多半已经断了，系统不一定会说。太久没送来东西的都断开重新要
+    func revive(silentFor limit: Duration) {
+        cache.queue.async { [weak self] in
+            guard let self else { return }
+            let now = ContinuousClock.now
+            func isDead(_ heardAt: ContinuousClock.Instant) -> Bool { heardAt.duration(to: now) > limit }
+            let dead = jobs.values.filter { $0.task != nil && isDead($0.heardAt) }
+            guard !dead.isEmpty || head.task != nil && isDead(head.heardAt) || filler.map({ $0.task != nil && isDead($0.heardAt) }) == true else { return }
+            // 原来的连接会接着拿来用，断了的也一样，所以换一批新的
+            network.renew()
+            if let filler, let task = filler.task, isDead(filler.heardAt) { task.cancel() }
+            if head.task != nil, isDead(head.heardAt) {
+                stopHead()
+                releaseWaiting()
+            }
+            for job in dead {
+                stopTransfer(job)
+                advance(job)
+            }
         }
     }
 
@@ -269,6 +314,9 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     ) -> Bool {
         let job = Job(request)
         jobs[ObjectIdentifier(request)] = job
+        // 又来要没给成的那一段了
+        if let failure, let data = request.dataRequest, data.requestedOffset <= failure.position,
+           data.requestsAllDataToEndOfResource || failure.position < data.requestedOffset + Int64(data.requestedLength) { self.failure = nil }
         advance(job)
         return true
     }
@@ -290,6 +338,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         var position: Int64
         var task: URLSessionDataTask?
         weak var transfer: Transfer?
+        var heardAt = ContinuousClock.now
         /// 正在下载的这一趟从原文件哪里开始，接下来写到哪里
         var start: Int64 = 0
         var writeOffset: Int64 = 0
@@ -449,7 +498,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         case .needs(let range, let isGuess):
             // 正在往这里下，来一点喂一点
             guard !job.reaches(range.lowerBound) else { return }
-            job.task?.cancel()
+            stopTransfer(job)
             obtain(job, entry, from: range.lowerBound, to: isGuess ? range.upperBound : max(range.upperBound, audio.fileEnd(for: end)))
         case .damaged: finish(job, error: URLError(.cannotOpenFile))
         }
@@ -488,7 +537,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
         // 正在往这里下，来一点喂一点
         guard !job.reaches(ready) else { return }
-        job.task?.cancel()
+        stopTransfer(job)
         obtain(job, entry, from: ready, to: audio.fileEnd(for: end))
     }
 
@@ -570,8 +619,21 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         let stop = min(end, entry.info.ranges.nextStart(after: from) ?? end)
         (job.start, job.writeOffset, job.isCatchingUp) = (from, from, false)
         let transfer = Transfer(loader: self, job: job)
-        job.transfer = transfer
+        (job.transfer, job.heardAt) = (transfer, .now)
         job.task = network.start(request(from: from, to: stop), handler: transfer)
+    }
+
+    /// 自己不要这一趟了，之后它说什么都不算。不是从这里断开的都当成断线，要重新来
+    private func stopTransfer(_ job: Job) {
+        let task = job.task
+        (job.transfer, job.task) = (nil, nil)
+        task?.cancel()
+    }
+
+    private func stopHead() {
+        let task = head.task
+        (head.transfer, head.task, head.isWholeFile) = (nil, nil, false)
+        task?.cancel()
     }
 
     // MARK: 文件头
@@ -585,7 +647,9 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         head.offset = 0
         head.isWholeFile = false
         head.isLengthUnknown = false
-        head.task = network.start(request(from: 0, to: Head.bytes), handler: HeadTransfer(loader: self))
+        let transfer = HeadTransfer(loader: self)
+        (head.transfer, head.heardAt) = (transfer, .now)
+        head.task = network.start(request(from: 0, to: Head.bytes), handler: transfer)
     }
 
     private func releaseWaiting() {
@@ -599,9 +663,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     }
 
     private func failWaiting(_ error: any Error) {
-        head.task?.cancel()
-        head.task = nil
-        head.isWholeFile = false
+        stopHead()
         let waiting = head.waiting
         head.waiting = []
         waiting.forEach { finish($0, error: error) }
@@ -612,14 +674,18 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private final class HeadTransfer: StreamTransferHandler {
         private weak var loader: StreamLoader?
         init(loader: StreamLoader) { self.loader = loader }
-        func received(_ response: HTTPURLResponse) -> Bool { loader?.acceptHead(response) ?? false }
-        func received(_ data: Data) { loader?.storeHead(data) }
-        func finished(_ error: (any Error)?) { loader?.headEnded(error) }
+        /// 已经不要了的那一趟，不能动到新的
+        private var current: StreamLoader? { loader?.head.transfer === self ? loader : nil }
+        func received(_ response: HTTPURLResponse) -> Bool { current?.acceptHead(response) ?? false }
+        func received(_ data: Data) { current?.storeHead(data) }
+        func finished(_ error: (any Error)?) { current?.headEnded(error) }
     }
 
     private func acceptHead(_ response: HTTPURLResponse) -> Bool {
+        head.heardAt = .now
         if isBusy(response), head.attempts < 8 {
             head.attempts += 1
+            stopHead()
             cache.queue.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self, self.head.task == nil else { return }
                 self.releaseWaiting()
@@ -656,6 +722,8 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
 
     private func storeHead(_ data: Data) {
         let entry = openEntry()
+        head.heardAt = .now
+        received += Int64(data.count)
         do {
             try write(data, to: entry, at: head.offset)
             head.offset += Int64(data.count)
@@ -674,7 +742,6 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private func headEnded(_ error: (any Error)?) {
         head.task = nil
         head.isWholeFile = false
-        if (error as? URLError)?.code == .cancelled { return }
         if head.isLengthUnknown, head.offset > 0, error == nil {
             let entry = openEntry()
             entry.describe(length: head.offset, mimeType: nil)
@@ -684,11 +751,17 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
         if openEntry().info.isHeadReady, error == nil { return releaseWaiting() }
         head.attempts += 1
-        guard head.attempts <= 5 else { return failWaiting(error ?? URLError(.zeroByteResource)) }
+        guard head.attempts <= 5 else { return failWaiting(Self.reason(error)) }
         cache.queue.asyncAfter(deadline: .now() + Self.retryDelay(head.attempts)) { [weak self] in
             guard let self, self.head.task == nil else { return }
             self.releaseWaiting()
         }
+    }
+
+    /// 没有人要它断却断了，和掉线一样
+    private static func reason(_ error: (any Error)?) -> any Error {
+        guard let error else { return URLError(.zeroByteResource) }
+        return (error as? URLError)?.code == .cancelled ? URLError(.networkConnectionLost) : error
     }
 
     private static func retryDelay(_ attempt: Int) -> Double { 0.4 * pow(2, Double(attempt - 1)) }
@@ -718,9 +791,15 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     }
 
     private func finish(_ job: Job, error: Error?) {
-        if let error { networkFailure.withLock { $0 = isNetworkTrouble(error) } }
+        if let error {
+            networkFailure.withLock { $0 = isNetworkTrouble(error) }
+            if !job.request.isCancelled, job.request.dataRequest != nil { failure = (job.position, error) }
+        } else if let failure, let data = job.request.dataRequest, data.requestedOffset <= failure.position, failure.position < job.position {
+            // 另一个请求把那一段给成了
+            self.failure = nil
+        }
         jobs[ObjectIdentifier(job.request)] = nil
-        job.task?.cancel()
+        stopTransfer(job)
         entry?.save()
         guard !job.request.isCancelled, !job.request.isFinished else { return }
         if let error { job.request.finishLoading(with: error) } else { job.request.finishLoading() }
@@ -746,8 +825,9 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private func isBusy(_ response: HTTPURLResponse) -> Bool { source.isFromRoom && response.statusCode == 503 }
 
     private func accept(_ response: HTTPURLResponse, _ job: Job) -> Bool {
+        job.heardAt = .now
         if isBusy(response) {
-            job.task = nil
+            stopTransfer(job)
             job.attempts += 1
             guard job.attempts <= 8 else { return refuseBusy(job) }
             cache.queue.asyncAfter(deadline: .now() + 0.5) { [weak self] in self?.advance(job) }
@@ -792,6 +872,8 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private func store(_ data: Data, _ job: Job) {
         guard jobs[ObjectIdentifier(job.request)] === job, !data.isEmpty else { return }
         let entry = openEntry()
+        job.heardAt = .now
+        received += Int64(data.count)
         let offset = job.writeOffset
         // 送来了要的那一段才算通了。总发开头的服务器，再要多少遍都一样
         if offset + Int64(data.count) > job.start {
@@ -828,10 +910,9 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     private func transferEnded(_ error: Error?, _ job: Job) {
         guard jobs[ObjectIdentifier(job.request)] === job else { return }
         job.task = nil
-        if (error as? URLError)?.code == .cancelled { return }
         // 收到过要的数据时 attempts 是 0；一个字节都没来的“成功”也算失败，否则会原地打转
         job.attempts += 1
-        guard job.attempts <= 5 else { return finish(job, error: error ?? URLError(.zeroByteResource)) }
+        guard job.attempts <= 5 else { return finish(job, error: Self.reason(error)) }
         guard error != nil || job.attempts > 1 else { return advance(job) }
         cache.queue.asyncAfter(deadline: .now() + Self.retryDelay(job.attempts)) { [weak self] in self?.advance(job) }
     }
@@ -919,12 +1000,25 @@ nonisolated final class StreamNetwork: NSObject, URLSessionDataDelegate, @unchec
         session = NetworkRoutes.shared.session { [unowned self] in makeSession() }
     }
 
+    /// 之后的请求都用新的连接，正在传的照样传完
+    func renew() {
+        dispatchPrecondition(condition: .onQueue(queue))
+        let old = session.current()
+        session = NetworkRoutes.shared.session { [unowned self] in makeSession() }
+        old.finishTasksAndInvalidate()
+    }
+
     func start(_ request: URLRequest, handler: any StreamTransferHandler) -> URLSessionDataTask {
         dispatchPrecondition(condition: .onQueue(queue))
         let task = session.current().dataTask(with: request)
         handlers[ObjectIdentifier(task)] = handler
         task.resume()
         return task
+    }
+
+    /// 像系统那样，不打招呼就把正在传的都掐断
+    func cutForTesting() {
+        queue.sync { session.current().getAllTasks { $0.forEach { $0.cancel() } } }
     }
 
     func urlSession(

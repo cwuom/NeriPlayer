@@ -92,6 +92,10 @@ final class QueueEngine {
     private var shiftsPitch = false
     private var pitchFollowsRate = true
 
+    /// 想放却没有声音的时候才有，放起来就停
+    private var watchdog: Task<Void, Never>?
+    var patience = StallWatch.Patience()
+
     private var fades = FadeSettings()
     private let ramp = VolumeRamp()
     /// 等真正出声时再开始淡入，免得在缓冲的静音里就走完了
@@ -117,6 +121,8 @@ final class QueueEngine {
         nextFadeIn = nil
         let slot = makeSlot(track)
         current = slot
+        // 直播断了重连，听的总是现在
+        let startMs = slot.isLive ? 0 : startMs
         pendingSeek = startMs > 0 ? CMTime(value: startMs, timescale: 1000) : nil
         if startMs > 0 { slot.feed.pin(startMs) }
         let begin = { [weak self] in
@@ -127,6 +133,7 @@ final class QueueEngine {
             self.observeStatus()
             // 有断点时等条目就绪、跳到位之后再出声，否则开头会漏出一小段
             if self.wantsToPlay, self.pendingSeek == nil { self.startPlayer() }
+            self.watchForStall()
         }
         if isSkipping { handover = begin } else { begin() }
     }
@@ -228,9 +235,12 @@ final class QueueEngine {
         if let track = current?.live, player.timeControlStatus == .paused, player.currentTime().seconds > 0 {
             return load(track, startMs: 0, autoplay: true)
         }
+        // 停了很久再放时，连接多半已经断了，不能等到存着的放完才发现
+        [current, next].forEach { $0?.loader?.revive(silentFor: patience.silence) }
         // 单曲循环是先跳回开头再播放，要接得上，不淡入
         if !isAudible || ramp.isRunning { fadeIn = fades.onPlay && seekTarget == nil ? fades.playIn : 0 }
         if pendingSeek == nil { startPlayer() }
+        watchForStall()
     }
 
     func hold() { isHeld = true }
@@ -239,6 +249,8 @@ final class QueueEngine {
         guard isHeld else { return }
         isHeld = false
         if wantsToPlay, current != nil, handover == nil, pendingSeek == nil, seekTarget == nil { startPlayer() }
+        // 从断点接着放的还没跳到位，上面不会开始放，也得看着
+        watchForStall()
     }
 
     func pause() {
@@ -398,17 +410,22 @@ final class QueueEngine {
             }
             self?.finishWaitingForVocals()
         }
-        if let current, reported.map({ $0 != (current.token, .waitingToPlayAtSpecifiedRate) }) ?? true {
-            reported = (current.token, .waitingToPlayAtSpecifiedRate)
-            delegate?.engine(self, token: current.token, playing: false, buffering: true)
-        }
+        reportBuffering()
         return true
+    }
+
+    /// 播放器可能是被我们停住的，对外都说在缓冲
+    private func reportBuffering() {
+        guard let current, reported.map({ $0 != (current.token, .waitingToPlayAtSpecifiedRate) }) ?? true else { return }
+        reported = (current.token, .waitingToPlayAtSpecifiedRate)
+        delegate?.engine(self, token: current.token, playing: false, buffering: true)
     }
 
     private func finishWaitingForVocals() {
         guard vocalWait != nil else { return }
         stopWaitingForVocals()
         if wantsToPlay, pendingSeek == nil, seekTarget == nil { startPlayer(isReady: true) }
+        watchForStall()
     }
 
     private func stopWaitingForVocals() {
@@ -595,6 +612,8 @@ final class QueueEngine {
             // 那边的人声还没有，先停住，到位后等它
             if player.rate != 0, lacksVocals { player.pause() }
         }
+        // 之前那一处要不来，和要去的地方没有关系
+        current?.loader?.forgetFailure()
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero) { [weak self] _ in
             DispatchQueue.main.async {
                 guard let self, self.seekGeneration == generation else { return }
@@ -604,6 +623,7 @@ final class QueueEngine {
                 self.reportProgress()
             }
         }
+        watchForStall()
     }
 
     private func startPlayer(isReady: Bool = false) {
@@ -613,6 +633,58 @@ final class QueueEngine {
         if fadeIn == 0 { player.volume = 1 } else if !isAudible { player.volume = 0 }
         player.play()
         fadeInIfPlaying()
+        watchForStall()
+    }
+
+    // MARK: 看门狗
+
+    private var isWaitingForSound: Bool {
+        current != nil && wantsToPlay && !isHeld && handover == nil && vocalWait == nil && player.timeControlStatus != .playing
+    }
+
+    /// 后面的数据要不来时，系统播放器有时既不报错也不再要，会一直等下去。
+    /// 没有声音的时候隔一会儿看一眼，看出来没指望了就当成放不了，由核心换个地址从断开的地方接着放
+    private func watchForStall() {
+        guard watchdog == nil, isWaitingForSound else { return }
+        watchdog = Task { [weak self, patience] in
+            var watch = StallWatch(patience: patience)
+            while true {
+                try? await Task.sleep(for: patience.tick)
+                guard let self, !Task.isCancelled else { return }
+                guard self.isWaitingForSound, let current = self.current else { return self.watchdog = nil }
+                // 跳转和从断点接着放时播放器是停着的，自己不会说在等
+                self.reportBuffering()
+                let verdict = watch.look(self.signs(of: current))
+                switch verdict {
+                case .waiting: current.loader?.revive(silentFor: patience.silence)
+                case .ready: self.player.playImmediately(atRate: self.rate)
+                case .lost, .stuck:
+                    self.watchdog = nil
+                    return self.giveUp(on: current, verdict)
+                }
+            }
+        }
+    }
+
+    private func signs(of slot: Slot) -> StallWatch.Signs {
+        let now = player.currentTime().seconds, supply = slot.loader?.supply
+        let loaded = slot.item.loadedTimeRanges.map(\.timeRangeValue)
+        // 正要跳去的地方有没有声音，要等跳到了才知道
+        let isSettled = pendingSeek == nil && seekTarget == nil && now.isFinite
+        let here = isSettled ? loaded.first { $0.start.seconds <= now + 0.1 && now < $0.end.seconds } : nil
+        return StallWatch.Signs(
+            token: slot.token, position: now.isFinite ? now : 0, bufferedTo: loaded.last?.end.seconds ?? 0, ahead: here.map { $0.end.seconds - now } ?? 0,
+            received: supply?.received ?? 0, isReady: slot.item.status == .readyToPlay, isAbandoned: supply?.isAbandoned ?? false
+        )
+    }
+
+    private func giveUp(on slot: Slot, _ verdict: StallWatch.Verdict) {
+        // 平时一秒报一次，这里要从断开的地方接着放，差一点就会重复一小段
+        reportProgress()
+        let reason = slot.loader?.failureReason.map { ": \($0)" } ?? ""
+        // 卡死不是这首歌的错，换一首也一样，按断网处理会停在原地过一会儿再试
+        let isNetwork = verdict == .stuck || slot.loader?.failedOnNetwork == true
+        delegate?.engine(self, didFail: slot.token, message: (verdict == .lost ? "buffer lost" : "stuck") + reason, isNetwork: isNetwork)
     }
 
     private func fadeInIfPlaying() {
@@ -698,6 +770,7 @@ final class QueueEngine {
 
     private func reportPlayback() {
         guard let current, handover == nil else { return }
+        watchForStall()
         let status = player.timeControlStatus
         // 已经按了暂停，淡完之前卡一下、又接上，都不用说出去
         if status != .paused, isFadingOut { return }
