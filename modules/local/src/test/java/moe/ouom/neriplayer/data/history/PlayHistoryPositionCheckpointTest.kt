@@ -82,7 +82,7 @@ class PlayHistoryPositionCheckpointTest {
 
             val positionOf = fixture.repository.rememberedPlaybackPositions()
 
-            val songs = (1..3).map(::song)
+            val songs = (1L..3L).map(::song)
             assertEquals(listOf(0L, 60_000L, 0L), songs.map(positionOf))
             assertEquals(songs.map(fixture.repository::rememberedPlaybackPosition), songs.map(positionOf))
         }
