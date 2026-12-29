@@ -399,7 +399,7 @@ internal class PlaybackQueueCommands(
                 ?.queue
         }
         // 只选了正在播放的歌时队列不用改，但用户说了要留着它，关掉心动模式时不能再把它拿走
-        if (updatedQueue == null) return songs.forEach(heartbeat::releaseHeartbeatOwnership)
+        if (updatedQueue == null) return keepInQueue(songs)
         NPLogger.d(
             "NERI-PlayerManager",
             "${placement.logName}(): added=${songs.size}, existingIndex=$existingIndex, queueSize=${updatedQueue.playlist.size}, " +
@@ -413,6 +413,12 @@ internal class PlaybackQueueCommands(
         songs.forEach(heartbeat::releaseHeartbeatOwnership)
         emitQueueUpdateCommand()
         genericUrlPrefetch.retargetNextTrack()
+        persistence.scheduleStatePersist(debounceMs = 0L)
+    }
+
+    /** 队列没变，哪些歌归心动模式所有却变了。不马上存，应用被清掉以后又会算回心动模式的 */
+    private fun keepInQueue(songs: List<SongItem>) {
+        songs.forEach(heartbeat::releaseHeartbeatOwnership)
         persistence.scheduleStatePersist(debounceMs = 0L)
     }
 

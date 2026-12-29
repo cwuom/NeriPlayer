@@ -357,14 +357,21 @@ class PlayerManagerQueueRemovalTest {
         withQueue(listOf(song(1), brought), currentIndex = 1) { _, _ ->
             val previousKeys = manager.heartbeat.heartbeatInsertedKeysSnapshot()
             val previousMode = manager.heartbeatModeFlow.value
+            var saved: List<String>? = null
+            val previousSchedule = manager.statePersistence.replaceScheduleForTest { _, _, _ ->
+                saved = manager.heartbeat.heartbeatInsertedKeysSnapshot()
+            }
             try {
                 val keys = listOf(song(1), brought).map(HeartbeatSongIdentity::identityKey)
                 manager.heartbeat.restoreHeartbeatModeFromState(previousMode, keys)
+                saved = null
 
                 assertEquals(QueueBatchResult(1), manager.addToQueueNext(listOf(brought)))
 
                 assertEquals("only the chosen song", keys.take(1), manager.heartbeat.heartbeatInsertedKeysSnapshot())
+                assertEquals("still true after the app is killed", keys.take(1), saved)
             } finally {
+                manager.statePersistence.replaceScheduleForTest(previousSchedule)
                 manager.heartbeat.restoreHeartbeatModeFromState(previousMode, previousKeys)
             }
         }
