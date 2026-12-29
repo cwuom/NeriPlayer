@@ -1295,9 +1295,11 @@ object PlayerLyricsProvider {
         cacheKey?.let { key ->
             biliSubtitleLyricsCache.get(key)?.let { return it }
         }
+        // 等待请求时模组可能又改了名，查到的分 P 只能记在查它用的歌名下
+        val played = songAsPlayed(song)
         val loaded = try {
             val subtitles = BiliSubtitleLyricsLoader.load(
-                song = songAsPlayed(song),
+                song = played,
                 client = biliClient,
                 preferredLanguage = options.preferredLanguage,
                 aiSubtitleAllowed = options.aiSubtitleAllowed
@@ -1314,7 +1316,7 @@ object PlayerLyricsProvider {
             if (lyricsCacheGeneration.get() != cacheGeneration) return@withLyricsCacheWriteLock
             val resolvedCid = loaded.cid
             if (resolvedCid != null) {
-                songAsPlayed(song).biliPartLookupOrNull()?.let { lookup -> biliResolvedCidCache.put(lookup, resolvedCid) }
+                played.biliPartLookupOrNull()?.let { lookup -> biliResolvedCidCache.put(lookup, resolvedCid) }
             }
             // 首选轨道失败时结果是后备轨道, 不做缓存, 下次仍然重试首选轨道
             if (loaded.preferredTrackMatched &&

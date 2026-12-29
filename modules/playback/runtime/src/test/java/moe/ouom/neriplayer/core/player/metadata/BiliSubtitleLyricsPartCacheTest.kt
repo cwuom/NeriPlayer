@@ -19,6 +19,7 @@ import org.mockito.stubbing.Answer
 
 class BiliSubtitleLyricsPartCacheTest {
     private val requests = mutableListOf<String>()
+    private var whileLoadingTracks: () -> Unit = {}
     private val client = fakeClient()
 
     @Before
@@ -125,6 +126,16 @@ class BiliSubtitleLyricsPartCacheTest {
     }
 
     @Test
+    fun `name a mod gives another song during the request does not receive the part found`() = runTest {
+        val song = wholeVideo().copy(artist = "Same uploader")
+        val savedUnderName = song.copy(name = "Chorus")
+        whileLoadingTracks = { SongLabels.remember(song, savedUnderName) }
+
+        assertEquals("subtitles of 102", shownFor(savedUnderName))
+        assertEquals("subtitles of 101", shownFor(song))
+    }
+
+    @Test
     fun `subtitle choices of a song renamed by a mod belong to the part that is playing`() = runTest {
         val song = wholeVideo()
         val shown = SongLabels.remember(song, song.copy(name = "Chorus", artist = "Corrected"))
@@ -180,6 +191,7 @@ class BiliSubtitleLyricsPartCacheTest {
             "getPlayerSubtitlePayload" -> {
                 val cid = invocation.getArgument<Long>(1)
                 requests += "tracks $cid"
+                whileLoadingTracks()
                 JSONObject(
                     """{"subtitles":[{"id":1,"lan":"en-US","lan_doc":"English","type":0,
                         "subtitle_url":"https://example.invalid/$cid"}]}"""
