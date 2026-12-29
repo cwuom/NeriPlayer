@@ -157,7 +157,7 @@ internal class SuperLyricOutput(
      */
     private suspend fun publishWithRetries(song: SongItem, lines: List<Line>): PublishResult? {
         var wait = FIRST_RETRY_DELAY
-        repeat(PUBLISH_ATTEMPTS - 1) {
+        for (attempt in 1 until PUBLISH_ATTEMPTS) {
             val result = publish(song, lines, followsSong = true)
             if (result != PublishResult.REJECTED_TRACK_MISMATCH && result != PublishResult.SERVICE_UNAVAILABLE) return result
             delay(wait)
