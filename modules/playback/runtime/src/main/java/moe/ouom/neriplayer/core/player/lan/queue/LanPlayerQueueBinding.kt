@@ -171,14 +171,14 @@ internal object LanPlayerQueueBinding {
     fun insertAll(requested: List<SongItem>, placement: String): QueueBatchResult? {
         if (!LanPlaybackBinding.active) return null
         val queue = projectedState ?: return QueueBatchResult(0, refusedByRoom = requested.size)
-        val offer = LanQueueBatch(requested, queue)
+        val offer = LanQueueBatch(requested, queue, placement)
         if (offer.songs.isNotEmpty()) {
             remember(offer.songs)
             NPLogger.d(TAG, "stage=edit type=INSERT placement=$placement tracks=${offer.songs.size}/${requested.size} " +
                 "batch=${queue.acceptsBatch} revision=${queue.revision}")
-            offer.edits(placement).forEach { onCommand?.invoke(it) }
+            offer.edits().forEach { onCommand?.invoke(it) }
         }
-        return QueueBatchResult(offer.taken, requested.size - offer.taken)
+        return QueueBatchResult(offer.songs.size, requested.size - offer.songs.size)
     }
 
     fun replaceCurrent(song: SongItem, source: PlaybackCommandSource): Boolean = consume(source) {
