@@ -56,6 +56,7 @@ import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.bilibili.lyrics.BiliSubtitleLyrics
 import moe.ouom.neriplayer.platform.bilibili.lyrics.BiliSubtitleLyricsLoader
+import moe.ouom.neriplayer.platform.bilibili.lyrics.BiliSubtitleTracks
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.BiliPartLookup
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliAvidOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliCidOrNull
@@ -1296,7 +1297,7 @@ object PlayerLyricsProvider {
         }
         val loaded = try {
             val subtitles = BiliSubtitleLyricsLoader.load(
-                song = song,
+                song = songAsPlayed(song),
                 client = biliClient,
                 preferredLanguage = options.preferredLanguage,
                 aiSubtitleAllowed = options.aiSubtitleAllowed
@@ -1313,7 +1314,7 @@ object PlayerLyricsProvider {
             if (lyricsCacheGeneration.get() != cacheGeneration) return@withLyricsCacheWriteLock
             val resolvedCid = loaded.cid
             if (resolvedCid != null) {
-                song.biliPartLookupOrNull()?.let { lookup -> biliResolvedCidCache.put(lookup, resolvedCid) }
+                songAsPlayed(song).biliPartLookupOrNull()?.let { lookup -> biliResolvedCidCache.put(lookup, resolvedCid) }
             }
             // 首选轨道失败时结果是后备轨道, 不做缓存, 下次仍然重试首选轨道
             if (loaded.preferredTrackMatched &&
@@ -1327,6 +1328,10 @@ object PlayerLyricsProvider {
         }
         return loaded
     }
+
+    /** 正在放的那个分 P 有哪些字幕可选 */
+    suspend fun loadBiliSubtitleTracks(song: SongItem, biliClient: BiliClient): BiliSubtitleTracks =
+        BiliSubtitleLyricsLoader.loadTracks(songAsPlayed(song), biliClient)
 
     /** 记录当前歌曲的原文是否由 CC 字幕提供，供翻译行判断来源 */
     internal fun markBiliCcOriginal(song: SongItem, fromCc: Boolean) {
@@ -1358,16 +1363,13 @@ object PlayerLyricsProvider {
         val avid = song.biliAvidOrNull() ?: return null
         val resolvedCid = cid
             ?: song.biliCidOrNull()
-            ?: rememberedBiliCid(song)
+            ?: songAsPlayed(song).biliPartLookupOrNull()?.let { biliResolvedCidCache.get(it) }
             ?: return null
         return "$avid:$resolvedCid"
     }
 
-    /** 模组在开播后才改显示的歌名，音频仍是按原名选的，所以原名记下的分 P 也算数 */
-    private fun rememberedBiliCid(song: SongItem): Long? =
-        listOf(song, SongLabels.original(song)).firstNotNullOfOrNull { named ->
-            named.biliPartLookupOrNull()?.let { biliResolvedCidCache.get(it) }
-        }
+    /** 模组在开播后才改显示的歌名，音频仍是按原名选的分 P，找字幕也要用原名 */
+    private fun songAsPlayed(song: SongItem): SongItem = SongLabels.original(song)
 
     private fun preferredLyricSourceCacheKey(
         song: SongItem,
