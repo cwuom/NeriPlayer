@@ -499,6 +499,17 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `a mod that asks for the playing song next gets the copy that is not playing`() {
+        val songs = listOf(song(1), song(2), song(1).copy(name = "Later copy"), song(3))
+        for ((next, order) in listOf(true to listOf(2L, 1L, 1L, 3L), false to listOf(2L, 1L, 3L, 1L))) withQueue(songs, currentIndex = 2) { _, _ ->
+            assertEquals(1, PlayerScriptPort.enqueue(listOf(song(1)), next))
+
+            assertEquals(order, manager.currentPlaylist.map { it.id })
+            assertSame("the playing copy goes on", songs[2], manager.currentPlaylist[manager.currentIndex])
+        }
+    }
+
+    @Test
     fun `an older host with an empty queue starts with the first chosen song`() {
         withQueue(listOf(song(1)), currentIndex = 0) { _, _ ->
             val edits = installRoomQueue(emptyList(), 0)
