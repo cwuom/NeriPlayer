@@ -161,6 +161,13 @@ class PlaybackQueueRoomFallbackTest {
             failure?.let { throw it }
         }
 
+        override suspend fun updateSongs(
+            songs: List<PersistedQueueSong>, state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long
+        ) {
+            calls += "updateSongs"
+            failure?.let { throw it }
+        }
+
         override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long) {
             calls += "updatePlaybackState"
             failure?.let { throw it }

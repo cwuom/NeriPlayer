@@ -70,7 +70,12 @@ internal suspend fun <T> accountRequest(platform: String, request: suspend () ->
 private fun withoutAnswer(message: String): String =
     (STATUS.find(message)?.value ?: message.takeWhile { it != '{' && it != '<' }).trimEnd(' ', ':')
 
-private val STATUS = Regex("^.*?(?:HTTP |failed: )\\d{3}\\b")
+private val STATUS = Regex("^.*?(?:(?:HTTP |failed: )\\d{3}|code=-?\\d+|with code -?\\d+)\\b")
+
+/** 一首都没加进去时的说明，[refusal] 是平台拒绝时给的状态码，没等到答复时是 null */
+internal fun neteaseSongsNotAdded(refusal: Int?): String =
+    if (refusal != null) "NetEase refused the songs with code $refusal"
+    else "NetEase did not confirm the songs, look at the playlist before trying again"
 
 /** 两次写入之间停多久，连着写容易被平台拦下 */
 internal const val WRITE_PAUSE_MS = 200L

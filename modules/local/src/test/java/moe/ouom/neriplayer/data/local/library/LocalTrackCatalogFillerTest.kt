@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.mapping.NeteaseAlbumPlacement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -197,6 +198,24 @@ class LocalTrackCatalogFillerTest {
         advanceTimeBy(6.minutes)
         filler.fill(listOf(duet))
         assertEquals(3, store.tagsFor(duet)?.trackNumber)
+    }
+
+    @Test
+    fun `a large library is regrouped once and a failure halfway keeps what was found`() = runTest {
+        val songs = (1L..500L).map { downloaded(it, "Song $it", "Empty old City") }
+        val store = storeWith(*songs.map { it to LocalTrackTagRecord(LocalTrackTags()) }.toTypedArray())
+        val beforeLookups = store.records.value
+        filler(store) {
+            assertSame("the library was regrouped between two lookups", beforeLookups, store.records.value)
+            if (asked.size == 3) throw IOException("offline")
+            asked.last().associateWith { placement(it.toInt()) }
+        }.fill(songs)
+        assertEquals(listOf(200, 200, 100), asked.map { it.size })
+        assertEquals((1..400).toList(), songs.mapNotNull { store.tagsFor(it)?.trackNumber })
+
+        filler(store) { asked.last().associateWith { placement(it.toInt()) } }.fill(songs)
+        assertEquals((401L..500L).toList(), asked.last())
+        assertEquals((1..500).toList(), songs.mapNotNull { store.tagsFor(it)?.trackNumber })
     }
 
     @Test

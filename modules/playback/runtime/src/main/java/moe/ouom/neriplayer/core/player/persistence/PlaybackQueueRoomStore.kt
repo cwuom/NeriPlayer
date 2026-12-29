@@ -21,9 +21,20 @@ import moe.ouom.neriplayer.data.local.database.entity.PlaybackQueueSongEntity
 import moe.ouom.neriplayer.data.local.database.entity.PlaybackQueueStateEntity
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 
+/** 保存下来的队列里的一行；[beforeShuffle] 是随机播放前的那份队列 */
+class PersistedQueueSong(val beforeShuffle: Boolean, val position: Int, val song: PersistedSongItem)
+
 internal interface PlaybackQueueStateStore {
     suspend fun replaceSnapshot(
         state: PersistedState,
+        now: Long
+    )
+
+    /** 只重写 [songs] 这几行和播放状态，其余的行仍是上次保存的样子 */
+    suspend fun updateSongs(
+        songs: List<PersistedQueueSong>,
+        state: PersistedPlaybackState,
+        shuffleRestoreIndex: Int?,
         now: Long
     )
 
@@ -84,6 +95,22 @@ class PlaybackQueueRoomStore(
             )
             dao.upsertState(state.toEntity(now))
             markRoomPrimary(now)
+        }
+    }
+
+    override suspend fun updateSongs(
+        songs: List<PersistedQueueSong>,
+        state: PersistedPlaybackState,
+        shuffleRestoreIndex: Int?,
+        now: Long
+    ) {
+        database.withTransaction {
+            database.playbackQueueDao().upsertSongs(
+                songs.map { row ->
+                    row.song.toEntity(if (row.beforeShuffle) PLAYBACK_QUEUE_SHUFFLE_RESTORE else PLAYBACK_QUEUE_MAIN, row.position)
+                }
+            )
+            updatePlaybackState(state, shuffleRestoreIndex, now)
         }
     }
 
