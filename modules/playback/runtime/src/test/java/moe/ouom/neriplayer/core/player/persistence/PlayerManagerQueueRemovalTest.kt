@@ -683,6 +683,20 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `the songs on either side of a repeated song are those of the copy that plays`() {
+        val songs = listOf(song(1), song(2), song(1), song(3))
+        fun beside(song: SongItem) = listOf(-1, 1).map { PlayerScriptPort.songBeside(song, it)?.id }
+        withQueue(songs, currentIndex = 2) { _, _ ->
+            assertEquals("the later copy plays", listOf(2L, 3L), beside(song(1)))
+            manager.queueStore.select(0)
+            assertEquals("the first copy plays", listOf(null, 2L), beside(song(1)))
+            manager.queueStore.select(3)
+            assertEquals("neither copy plays", listOf(null, 2L), beside(song(1)))
+            assertEquals("not in the queue", listOf(null, null), beside(song(9)))
+        }
+    }
+
+    @Test
     fun `an arrangement from a mod keeps the playing song and is dropped when the queue has changed since`() {
         val songs = listOf(song(1), song(2), song(3))
         withQueue(songs, currentIndex = 1) { fake, commands ->
