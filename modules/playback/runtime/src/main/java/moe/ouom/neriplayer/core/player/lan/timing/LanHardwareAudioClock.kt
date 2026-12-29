@@ -44,6 +44,7 @@ internal class LanHardwareAudioClock {
     private var queuedPrerollFrames = 0L
     private var prerollFailed = false
     private var prerollUnderrun = false
+    private var prerollPausedByPlayer = false
     private var commitDeadlineMs: Double? = null
     private var firstMusicDeadlineMs: Double? = null
     private var commitApplied = false
@@ -157,6 +158,7 @@ internal class LanHardwareAudioClock {
         prerollSamples = 0
         prerollFailed = false
         prerollUnderrun = false
+        prerollPausedByPlayer = false
         commitDeadlineMs = null
         firstMusicDeadlineMs = null
         commitApplied = false
@@ -364,6 +366,16 @@ internal class LanHardwareAudioClock {
         latest = null
         status = "preroll-failed"
     }
+
+    /** 播放器自己暂停了输出，原因（失去焦点、缓冲）随后才通知到主线程 */
+    @Synchronized internal fun pausedPreroll(ticket: LanHardwarePlan) {
+        if (plan !== ticket || prerollFailed) return
+        prerollPausedByPlayer = true
+        failPreroll(ticket, "audio-output-paused")
+    }
+
+    @Synchronized fun prerollPausedByPlayer(generation: Long): Boolean =
+        plan?.let { it.preroll && it.generation == generation && prerollPausedByPlayer } == true
 
     @Synchronized fun prerollValid(generation: Long): Boolean =
         plan?.let { it.preroll && it.generation == generation && !prerollFailed } == true
