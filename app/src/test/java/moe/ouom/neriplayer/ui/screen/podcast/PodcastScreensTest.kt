@@ -42,11 +42,14 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
 import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
+import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
+import moe.ouom.neriplayer.testing.emptyPlayHistory
 import moe.ouom.neriplayer.ui.screen.playlist.playlistPlayLabelRes
 import moe.ouom.neriplayer.ui.screen.tab.home.ContinueSection
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeContinueShelfState
@@ -375,6 +378,27 @@ class PodcastScreensTest {
         rule.waitForIdle()
         rule.onNodeWithText(heard).assertIsDisplayed()
         assertEquals("the date stays next to it", 2, rule.onAllNodesWithText("Dec 25, 2025", substring = true).fetchSemanticsNodes().size)
+    }
+
+    @Test
+    fun anEpisodeOnALaterPageIsNotReplacedByAnOlderOne() {
+        val history = emptyPlayHistory()
+        fun hear(id: Long, now: Long) =
+            history.record(NeteasePodcastProgram(id, id + 1000L, "Episode $id", "Podcast 1").toSongItem(), now)
+        hear(30L, now = 1_000L)
+        hear(120L, now = 2_000L)
+        rule.waitUntil(5_000) { history.historyFlow.value.size == 2 }
+        showDetail({ call ->
+            if (call.startsWith("programs")) episodes(*LongArray(40) { it + 1L }, more = true) else detail(radio(1L))
+        })
+        val mark = text(CoreCommonR.string.playlist_last_played)
+        rule.waitForIdle()
+        rule.onNodeWithText("Episode 1").assertIsDisplayed()
+        assertEquals("episode 30 is not the last one", 0, count("Episode 30") + count(mark))
+
+        hear(30L, now = 3_000L)
+        rule.waitUntil(5_000) { count(mark) == 1 }
+        rule.onNodeWithText("Episode 30").assertIsDisplayed()
     }
 
     @Test

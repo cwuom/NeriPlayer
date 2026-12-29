@@ -490,8 +490,10 @@ fun BiliPlaylistDetailScreen(
                         if (activeAvid == null) -1 else displayedVideos.indexOfFirst { it.id == activeAvid }
                     }
 
+                    // 合集一次只取十几个，上次放的可能还没取到，这时不能跳到更早放过的那个
                     AutoScrollToLastPlayedOnce(
-                        listState, lastPlayed, allSongItems, itemsBefore = 2, scrollKey = playlist.mediaId, searching = searchQuery.isNotBlank()
+                        listState, lastPlayed.takeIf { !ui.hasMore }, allSongItems,
+                        itemsBefore = 2, scrollKey = playlist.mediaId, searching = searchQuery.isNotBlank()
                     )
 
                     PlaylistModernVisualColorsProvider(

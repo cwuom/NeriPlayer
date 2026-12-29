@@ -39,8 +39,12 @@ internal class LastPlayedSong(val stableKey: String, val playedAt: Long, private
 private class LastPlay(val song: SongItem, val playedAt: Long, val resumeMs: Long)
 
 /** 历史和歌单都可能有几千首，放到后台去比 */
-private fun lastPlayIn(songs: List<SongItem>, rowKey: ((SongItem) -> Any?)?): Flow<LastPlay?> = rememberedPositions.map { positionOf ->
-    AppContainer.playHistoryRepo.lastPlayedAmong(songs, rowKey)?.let {
+private fun lastPlayIn(
+    songs: List<SongItem>,
+    rowKey: ((SongItem) -> Any?)?,
+    toCome: ((SongItem) -> Boolean)?
+): Flow<LastPlay?> = rememberedPositions.map { positionOf ->
+    AppContainer.playHistoryRepo.lastPlayedAmong(songs, rowKey, toCome)?.let {
         // 放的是视频的某一P时，整个视频以前听到的位置对不上，不写时间
         LastPlay(it.song, it.playedAt, if (it.whole) it.song.resumablePositionMs(positionOf(it.song)) else 0L)
     }
@@ -49,15 +53,17 @@ private fun lastPlayIn(songs: List<SongItem>, rowKey: ((SongItem) -> Any?)?): Fl
 /**
  * 还没查完，或者 [songs] 里一首也没放过时是 null。
  *
- * 列表里一行不止对应一首时给 [rowKey]，得到的值相同就算同一行，比如 B 站的一行是整个视频，放的是其中一P
+ * 列表里一行不止对应一首时给 [rowKey]，得到的值相同就算同一行，比如 B 站的一行是整个视频，放的是其中一P。
+ * 列表还没加载完时给 [toCome]，它认得出后面才加载的歌。上次放的是这样一首时也是 null，不拿更早放过的顶替
  */
 @Composable
 internal fun rememberLastPlayedSong(
     songs: List<SongItem>,
     playing: SongItem? = songPlayingNow(),
-    rowKey: ((SongItem) -> Any?)? = null
+    rowKey: ((SongItem) -> Any?)? = null,
+    toCome: ((SongItem) -> Boolean)? = null
 ): LastPlayedSong? {
-    val found by remember(songs, rowKey) { lastPlayIn(songs, rowKey) }.collectAsStateWithLifecycle(null)
+    val found by remember(songs, rowKey, toCome) { lastPlayIn(songs, rowKey, toCome) }.collectAsStateWithLifecycle(null)
     val last = found ?: return null
     // 正在放的那首位置一直在走，标着的只会是旧的；这一行已经高亮，不用再标
     val hint = if (last.song.isRowOf(playing, rowKey)) null else last.hintText()

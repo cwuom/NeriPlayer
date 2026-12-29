@@ -225,6 +225,22 @@ class PlayHistoryPositionCheckpointTest {
     }
 
     @Test
+    fun `an older song does not stand in for one that is still to load`() = runTest {
+        Fixture(this).use { fixture ->
+            fixture.checkpoint(1, 30_000L, now = 10L)
+            fixture.checkpoint(12, 60_000L, now = 20L)
+            fixture.checkpoint(30, 60_000L, now = 30L)
+
+            val belongsHere = { song: SongItem -> song.id < 20L }
+            assertNull("song 12 comes with the next page", fixture.repository.lastPlayedAmong(listOf(song(1), song(2)), toCome = belongsHere))
+            assertEquals(
+                LastPlayedInList(song(12), playedAt = 20L),
+                fixture.repository.lastPlayedAmong(listOf(song(1), song(2), song(12)), toCome = belongsHere)
+            )
+        }
+    }
+
+    @Test
     fun `a list whose rows stand for more than one song says which row was played`() = runTest {
         Fixture(this).use { fixture ->
             fixture.checkpoint(1, 30_000L, now = 10L)

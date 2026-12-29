@@ -570,13 +570,21 @@ class PlayHistoryRepository private constructor(
     /**
      * 这组歌里最近放过的一首；同一首歌出现几次时给第一次出现的。
      *
-     * 历史里的一条和列表里的一行 [rowKey] 相同就算同一行，得到 null 或者没给时要完全是同一首
+     * 历史里的一条和列表里的一行 [rowKey] 相同就算同一行，得到 null 或者没给时要完全是同一首。
+     *
+     * 列表还没加载完时，[toCome] 说历史里的一首是不是也属于这个列表。最近放的那首还没加载出来时返回 null，不拿更早的顶替
      */
-    fun lastPlayedAmong(songs: List<SongItem>, rowKey: ((SongItem) -> Any?)? = null): LastPlayedInList? {
+    fun lastPlayedAmong(
+        songs: List<SongItem>,
+        rowKey: ((SongItem) -> Any?)? = null,
+        toCome: ((SongItem) -> Boolean)? = null
+    ): LastPlayedInList? {
         val rows = HashMap<Any, SongItem>()
         songs.forEach { rows.putIfAbsent(rowKey?.invoke(it) ?: it.identityKey(), it) }
         fun rowOf(entry: PlayedEntry) = rows[rowKey?.invoke(entry.toSongItem()) ?: entry.identityKey()]
-        val last = historyWithLatestPosition().filter { it.playedAt > 0L && rowOf(it) != null }.maxByOrNull { it.playedAt } ?: return null
+        val last = historyWithLatestPosition()
+            .filter { it.playedAt > 0L && (rowOf(it) != null || toCome?.invoke(it.toSongItem()) == true) }
+            .maxByOrNull { it.playedAt } ?: return null
         return rowOf(last)?.let { row -> LastPlayedInList(row, last.playedAt, whole = row.identityKey() == last.identityKey()) }
     }
 
