@@ -279,6 +279,25 @@ class AdaptiveBlurQualityTest {
         assertStopsWatching(phone)
     }
 
+    /** 旋转屏幕、换深色模式都会重建界面，画质不能因此当着用户的面变 */
+    @Test
+    fun `a rebuilt screen goes on with the quality and the measurement of the one before`() = runTest {
+        val phone = AdaptiveBlurQuality.shared(ContextWrapper(context))
+        phone.awaitRestored()
+        try {
+            phone.scroll(mapOf(Default to 16f))
+
+            val rebuilt = AdaptiveBlurQuality.shared(ContextWrapper(context))
+            assertEquals("the user is looking at it", Default, rebuilt.shown())
+
+            rebuilt.switchWhileHidden()
+            assertEquals("the screen before was measured as too slow", Low, rebuilt.shown())
+        } finally {
+            // 整个进程共用一份，别留给后面的测试
+            phone.forget()
+        }
+    }
+
     @Test
     fun `starting the app does not make the main thread wait for the stored result`() = runTest {
         openApp(systemBuild = Build.VERSION.INCREMENTAL).scroll(mapOf(Default to 16f))

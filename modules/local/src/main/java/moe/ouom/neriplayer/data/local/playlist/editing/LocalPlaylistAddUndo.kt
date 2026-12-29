@@ -45,30 +45,35 @@ internal class LocalPlaylistAddUndo(
     ): Boolean =
         withContext(Dispatchers.IO) {
             bootstrap.commitPlaylistMutation {
-                val playlists = state.playlists.value
-                val playlist = playlists.firstOrNull { it.id == playlistId } ?: return@commitPlaylistMutation false
+                val playlist = state.playlists.value.firstOrNull { it.id == playlistId } ?: return@commitPlaylistMutation false
                 val split = splitAddedSongs(playlist.songs, marks, unmarked)
                 val now = System.currentTimeMillis().coerceAtLeast(1L)
                 if (created != null && split.kept.isEmpty() && isStillAsCreated(playlist, created)) {
-                    publication.publishLocked(
-                        playlists = playlists.filterNot { it.id == playlistId },
-                        syncMutation = playlistDeletionMutation(listOf(playlist), now)
-                    )
+                    deletePlaylist(playlist, now)
                     return@commitPlaylistMutation true
                 }
-                if (split.taken.isEmpty()) return@commitPlaylistMutation false
-                val remaining = playlist.copy(
-                    songs = split.kept.toMutableList(),
-                    modifiedAt = now,
-                    songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
-                )
-                publication.publishLocked(
-                    playlists = playlists.map { if (it.id == playlistId) remaining else it },
-                    syncMutation = membership.buildPlaylistSongDeletionMutation(playlistId, split.taken, now)
-                )
-                split.kept.size < playlist.songs.size
+                split.taken.isNotEmpty() && takeOut(playlist, split, now)
             }
         }
+
+    private suspend fun deletePlaylist(playlist: LocalPlaylist, now: Long) = publication.publishLocked(
+        playlists = state.playlists.value.filterNot { it.id == playlist.id },
+        syncMutation = playlistDeletionMutation(listOf(playlist), now)
+    )
+
+    /** 返回歌单里有没有少掉歌；都另有别处也加过时只去掉标识，歌还在 */
+    private suspend fun takeOut(playlist: LocalPlaylist, split: AddedSongSplit, now: Long): Boolean {
+        val remaining = playlist.copy(
+            songs = split.kept.toMutableList(),
+            modifiedAt = now,
+            songOrderVersion = DISPLAY_ORDER_SONG_ORDER_VERSION
+        )
+        publication.publishLocked(
+            playlists = state.playlists.value.map { if (it.id == playlist.id) remaining else it },
+            syncMutation = membership.buildPlaylistSongDeletionMutation(playlist.id, split.taken, now)
+        )
+        return split.kept.size < playlist.songs.size
+    }
 
     /** 改过名字或封面的歌单已经是用户自己的了，不能跟着撤销消失 */
     private fun isStillAsCreated(playlist: LocalPlaylist, created: LocalPlaylist): Boolean =
