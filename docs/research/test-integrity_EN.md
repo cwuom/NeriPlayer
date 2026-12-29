@@ -417,6 +417,49 @@ So the experiment asked the right question and found nothing bad in this sample.
 
 The experiments of Sections 6.2 and 6.3 had no build cache to start from; a pull request took 4.3 minutes in the median and 14 at most. The table is from the CI records of this repository, 2026-12-27 and 28, when the earlier scripts were still in use. In the 27 runs that went through to the last job without a failure, the crosswise job took 0.8% of the machine time; the median of these runs is 333 machine minutes, mostly for emulators. In a project whose CI takes five minutes, this step could double the time.
 
+### 6.5 With review bots in place, how much less does a person have to read?
+
+Pull requests in this repository are already read by two review bots, CodeRabbit and Codex. The maintainer wants to know how much less there is to read once NeriGuard is added.
+
+Nobody recorded how long a review took, so what follows is **an estimate from replaying history**. It counts three things that can be counted: pull requests to open, comments to read, and changed lines to read. The data are the 669 changes merged from 2025-09-20 to 2026-12-29. Three ways of working are compared:
+
+- **A, read everything**: open all 669 changes and read every diff. This is an imagined upper bound; nothing shows that anyone ever read them like that.
+- **B, bots only**: read a change in full if no bot had finished with it before the merge; otherwise read only what the bots raised and nobody has settled.
+- **C, bots and NeriGuard**: B, plus the findings for which NeriGuard 1.0.0 asks a person to decide.
+
+| | A | B | C |
+|---|---:|---:|---:|
+| Changes to open | 669 | 412, 38% fewer (35%–42%) | 433, 35% fewer (32%–39%) |
+| Lines to read | all | 71% fewer (59%–80%) | 71% fewer (58%–80%) |
+| Comments and findings to read | – | 2,572 | 3,083 |
+
+The brackets are 95% intervals from a bootstrap (2,000 draws of 669 changes with replacement). The row about lines depends on a few very large changes: 58 changes above 10,000 lines hold 76% of all lines. If a person reads the whole diff of every change they open, B saves only 32% and C only 11%.
+
+**Where the 35% comes from.** It rests on one assumption: a change that a bot has read without commenting is not opened by a person. It does not come from NeriGuard. NeriGuard makes a person open 21 more changes and read 511 more findings, 361 of them about deleted tests. What it buys is something else: somebody watches whether tests and gates are being relaxed.
+
+Whether the bots watch that can be counted. They left 3,714 comments. More than half of them (2,074) stand only in the body of CodeRabbit's reviews, so a count of inline comments misses most of what was said. Of the 3,553 on merged changes, 88.6% are about behavior, data, concurrency, performance, security and documentation of shipped code; at most 0.5% of all comments are of a kind NeriGuard would report. The other way round, of the 11 confirmed weakenings in section 6.1 the bots named none and came close to 3.
+
+This does not show that NeriGuard is better than the bots, because those 11 were picked from its own findings. There are counterexamples. [#762](https://github.com/cwuom/NeriPlayer/pull/762) changed a test that checked a whole line of audio details so that it checks only the first part; CodeRabbit said so before the merge and NeriGuard did not see it. [#649](https://github.com/cwuom/NeriPlayer/pull/649) is the one refuted fix in section 6.2. CodeRabbit had said before the merge that the test passes without the new annotations, which is what the experiment found, and it was merged unchanged.
+
+**Reading less has a price.** From the 297 changes since 2026-08-07 whose title starts with `fix` and that touch code, 100 were drawn at random, and two models separately looked for the change that brought each defect in. In 59 cases it was one of the 669:
+
+| 59 defects that were fixed later | B | C |
+|---|---:|---:|
+| The change that brought it in is not opened | 2 (3%) | 1 (2%) |
+| The file with the defect is not read (includes the row above) | 27 (46%) | 26 (44%) |
+| Named by a bot before the merge | 4 (7%) | 4 (7%) |
+| Named by NeriGuard | – | 0 |
+
+The 4 defects the bots named had been named before the merge, were merged anyway and were fixed by later changes. NeriGuard named none, as expected: it does not understand what a program does. The tools are also less good at picking changes than it seems. Opening the 433 largest changes, without any tool, misses 3 defects; bots and NeriGuard together miss 1, and the difference is within the error.
+
+In three sentences:
+
+1. Counted this way, a person opens about a third fewer changes, and that saving comes from the review bots.
+2. The two kinds of tools hardly overlap and cannot replace each other: the bots read shipped code, NeriGuard watches tests and gates.
+3. No tool had named 55 of the 59 real defects beforehand. **Tools tell a person where to look first. They cannot tell where there is no need to look.**
+
+The main limits: there are no real review times, so "35% fewer" counts changes, not hours. Comments in the body of CodeRabbit's reviews carry no mark for "settled" and all count as open here; ignoring them turns C into 72% fewer, and the truth lies somewhere between. Two models judged which change brought a defect in and whether it had been named, and no third person checked them. Results under other rules, the data row by row and the script that recomputes them are in NeriGuard's [review load](https://github.com/cwuom/NeriGuard/blob/main/docs/review-load.md).
+
 ## 7. Where the rules come from
 
 The earlier gates only looked at metrics. What was measured got better, and what was not measured got worse: a limit on lines per file moved code into extension functions, and a limit on complexity came along with more tests that read private state through reflection. The story is told, in Chinese, in the article [How I keep AI from producing technical debt](https://blog.kano.kim/posts/防止-ai-制造技术债/). These gates also shared one hole: the change that is judged can edit the script that judges it.
