@@ -143,8 +143,7 @@ internal class DownloadAdmission(
         if (keys.isEmpty()) return null
         val ticket = downloadAdmissionGate.openTicketOrNull() ?: return null
         return ticket.takeIf { candidate ->
-            downloadAdmissionGate.openTicketOrNull() == candidate &&
-                keys.all { key -> !isDownloadClearFenceActive(context, stableKey = key) }
+            downloadAdmissionGate.openTicketOrNull() == candidate && !isAnyKeyFenced(context, keys)
         }
     }
 
@@ -155,9 +154,12 @@ internal class DownloadAdmission(
     ): Boolean {
         val keys = stableKeys.map(String::trim).filter(String::isNotBlank).distinct()
         return keys.isNotEmpty() &&
-            downloadAdmissionGate.openTicketOrNull() == admissionTicket &&
-            keys.all { key -> !isDownloadClearFenceActive(context, stableKey = key) }
+            downloadAdmissionGate.openTicketOrNull() == admissionTicket && !isAnyKeyFenced(context, keys)
     }
+
+    /** 没有清空在进行时查一次就够，不必为整批歌曲各读一遍文件状态 */
+    private fun isAnyKeyFenced(context: Context, keys: Collection<String>): Boolean =
+        isDownloadClearFenceActive(context) && keys.any { key -> isDownloadClearFenceActive(context, stableKey = key) }
 
     /** 拿到 [admissionTicket] 以后，用户取消过全部下载 */
     fun downloadsCancelledSince(admissionTicket: Long): Boolean = downloadAdmissionGate.ticket() != admissionTicket
@@ -170,10 +172,7 @@ internal class DownloadAdmission(
         require(keys.isNotEmpty()) { "stableKeys must not be empty" }
         while (true) {
             val openTicket = downloadAdmissionGate.openTicketOrNull()
-            if (
-                openTicket != null &&
-                    keys.all { key -> !isDownloadClearFenceActive(context, stableKey = key) }
-            ) {
+            if (openTicket != null && !isAnyKeyFenced(context, keys)) {
                 return openTicket
             }
             if (openTicket == null) {
@@ -197,10 +196,7 @@ internal class DownloadAdmission(
         if (normalizedKeys.isEmpty()) return false
         var ranBlock = false
         val admitted = downloadAdmissionGate.admit(admissionTicket) {
-            if (normalizedKeys.any { key ->
-                    isDownloadClearFenceActive(context, stableKey = key)
-                }
-            ) {
+            if (isAnyKeyFenced(context, normalizedKeys)) {
                 return@admit
             }
             ranBlock = true

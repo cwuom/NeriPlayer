@@ -38,6 +38,12 @@ private val settingsPageLabels: List<Pattern> by lazy {
 
 private val settingsSearchLabel: Pattern by lazy { localizedLabel("settings_search_hint") }
 
+private val queueNextLabel: Pattern by lazy { localizedLabel("selection_queue_next") }
+
+private val podcastTabLabel: Pattern by lazy { localizedLabel("podcast_tab") }
+private val podcastDiscoverLabel: Pattern by lazy { localizedLabel("podcast_discover") }
+private val podcastHotLabel: Pattern by lazy { localizedLabel("podcast_hot") }
+
 // 被测应用可以单独设语言，从它声明的语言里解析文案，不依赖测试进程的语言
 private val localizedContexts: List<Context> by lazy {
     val target = InstrumentationRegistry.getInstrumentation().context.createPackageContext(targetPackage, 0)
@@ -69,8 +75,14 @@ private fun Context.resourceId(name: String, type: String): Int {
 
 /** 通过 benchmark 变体里的 fixture 设置首启引导状态，返回前写入已落盘。 */
 internal fun MacrobenchmarkScope.setOnboardingCompleted(completed: Boolean) {
-    val command =
-        "am broadcast -a $FIXTURE_ACTION -n $targetPackage/$FIXTURE_RECEIVER --ez onboardingCompleted $completed"
+    sendStartupFixture("--ez onboardingCompleted $completed")
+}
+
+/** 换播放页的样式，正在运行的应用会马上跟着换。[id] 见 NowPlayingStyle */
+internal fun MacrobenchmarkScope.setNowPlayingStyle(id: String) = sendStartupFixture("--es playerStyle $id")
+
+private fun MacrobenchmarkScope.sendStartupFixture(extra: String) {
+    val command = "am broadcast -a $FIXTURE_ACTION -n $targetPackage/$FIXTURE_RECEIVER $extra"
     // 刚 force-stop 的进程可能还在退出，广播会落到旧进程上丢失，短暂等待后重发
     val outputs = mutableListOf<String>()
     repeat(FIXTURE_ATTEMPTS) {
@@ -176,6 +188,11 @@ internal fun MacrobenchmarkScope.openBenchmarkPlaylist() {
 
 /** 点首屏第 [index] 首可见的歌并等播放页展开，再返回歌单；歌单排序可由用户更改，不按曲名定位。 */
 internal fun MacrobenchmarkScope.playSongAndOpenNowPlaying(index: Int) {
+    openNowPlaying(index)
+    closeNowPlaying()
+}
+
+internal fun MacrobenchmarkScope.openNowPlaying(index: Int) {
     // 返回动画结束前只露出部分行，等界面空闲后再取
     device.waitForIdle()
     val rows = awaitTrackRows()
@@ -187,11 +204,85 @@ internal fun MacrobenchmarkScope.playSongAndOpenNowPlaying(index: Int) {
     }
     // 留出展开动画、封面取色和歌词首帧的时间，这段帧都计入测量
     Thread.sleep(NOW_PLAYING_SETTLE_MS)
+}
+
+internal fun MacrobenchmarkScope.closeNowPlaying() {
     device.pressBack()
     check(device.wait(Until.gone(By.desc(nowPlayingFavoriteLabel)), UI_TIMEOUT_MS)) {
         "now playing did not close"
     }
     device.waitForIdle()
+}
+
+/** 在播放页左右滑动封面切歌，手指拖着、松手滑过去、旁边两张封面的准备都在这条路径上。 */
+internal fun MacrobenchmarkScope.swipeCovers() {
+    val left = device.displayWidth / 4
+    val right = device.displayWidth - left
+    listOf(right to left, right to left, left to right).forEach { (from, to) ->
+        device.swipe(from, coverY, to, coverY, COVER_SWIPE_STEPS)
+        Thread.sleep(SKIP_SETTLE_MS)
+    }
+}
+
+/** 「经典唱片」样式点一下唱片就是歌词，看几句、滑一下再回到唱片。 */
+internal fun MacrobenchmarkScope.readLyricsFromRecord() {
+    device.click(device.displayWidth / 2, coverY)
+    Thread.sleep(LYRICS_READ_MS)
+    val middle = device.displayHeight / 2
+    device.swipe(device.displayWidth / 2, middle, device.displayWidth / 2, middle - device.displayHeight / 5, REVEAL_ROWS_STEPS)
+    Thread.sleep(LYRICS_READ_MS)
+    device.pressBack()
+    Thread.sleep(NOW_PLAYING_SETTLE_MS)
+    check(device.hasObject(By.desc(nowPlayingFavoriteLabel))) { "the record did not come back from the lyrics" }
+}
+
+/** 长按选中几首歌，从托盘上插到队列里。托盘收回以后还停在歌单。 */
+internal fun MacrobenchmarkScope.queueSelectedSongs() {
+    device.waitForIdle()
+    val rows = awaitTrackRows().take(MIN_LISTED_TRACKS - 1).map { it.visibleCenter }
+    check(rows.size == MIN_LISTED_TRACKS - 1) { "only ${rows.size} benchmark tracks to select" }
+    // 停着不动的滑动就是长按，按住的时间不受界面刷新影响
+    rows.first().let { device.swipe(it.x, it.y, it.x, it.y, LONG_PRESS_STEPS) }
+    check(device.wait(Until.hasObject(By.text(queueNextLabel)), UI_TIMEOUT_MS)) { "selection tray did not rise" }
+    rows.drop(1).forEach {
+        device.click(it.x, it.y)
+        device.waitForIdle()
+    }
+    device.findObject(By.text(queueNextLabel)).click()
+    check(device.wait(Until.gone(By.text(queueNextLabel)), UI_TIMEOUT_MS)) { "selection tray did not go away" }
+    device.waitForIdle()
+}
+
+/** 媒体库的播客页：发现、热门列表和一档播客的详情。列表来自网络，取不到时不能悄悄生成一份缺了播客的 profile。 */
+internal fun MacrobenchmarkScope.browsePodcasts() {
+    checkNotNull(device.findObject(By.desc(navigationLabels[2]))) { "library tab not found" }.click()
+    device.waitForIdle()
+    revealLibraryTab(podcastTabLabel).click()
+    device.waitForIdle()
+    // 没有登录时直接就是发现页
+    device.findObject(By.text(podcastDiscoverLabel))?.click()
+    check(device.wait(Until.hasObject(By.text(podcastHotLabel)), UI_TIMEOUT_MS)) { "podcasts did not load" }
+    Thread.sleep(PODCAST_LOAD_MS)
+    repeat(2) { fling(Direction.DOWN) }
+    device.click(device.displayWidth / 2, device.displayHeight / 2)
+    check(device.wait(Until.gone(By.text(podcastTabLabel)), UI_TIMEOUT_MS)) { "podcast page did not open, is there a network?" }
+    Thread.sleep(PODCAST_LOAD_MS)
+    repeat(2) { fling(Direction.DOWN) }
+    fling(Direction.UP)
+    device.pressBack()
+    device.waitForIdle()
+}
+
+// 媒体库的标签横着排，靠后的要先滑出来
+private fun MacrobenchmarkScope.revealLibraryTab(label: Pattern): UiObject2 {
+    repeat(MAX_TAB_SCROLLS) {
+        device.findObject(By.text(label))?.let { return it }
+        val tabs = device.findObjects(By.scrollable(true)).minByOrNull { it.visibleBounds.height() } ?: error("library tabs not found")
+        val bounds = tabs.visibleBounds
+        device.swipe(bounds.right - bounds.width() / 5, bounds.centerY(), bounds.left + bounds.width() / 5, bounds.centerY(), COVER_SWIPE_STEPS)
+        device.waitForIdle()
+    }
+    return checkNotNull(device.findObject(By.text(label))) { "library tab $label not found" }
 }
 
 private const val PLAYBACK_FIXTURE_ACTION = "moe.ouom.neriplayer.benchmark.PREPARE_PLAYBACK"
@@ -201,6 +292,16 @@ private const val SKIP_ROUNDS = 2
 // 留出封面取色和主题切换的时间
 private const val SKIP_SETTLE_MS = 1_500L
 private const val PLAYLIST_OPEN_ATTEMPTS = 2
+
+// 一步 5 毫秒
+private const val COVER_SWIPE_STEPS = 24
+private const val LONG_PRESS_STEPS = 160
+private const val LYRICS_READ_MS = 2_500L
+private const val PODCAST_LOAD_MS = 3_000L
+private const val MAX_TAB_SCROLLS = 4
+
+// 手机竖屏的封面在上半屏
+private val MacrobenchmarkScope.coverY: Int get() = device.displayHeight * 36 / 100
 
 private val benchmarkTrackTitle: Pattern = Pattern.compile("track-\\d{4}")
 

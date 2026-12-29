@@ -118,7 +118,8 @@ object LocalSongSupport {
         }
 
         return buildSet {
-            localReferences(song).forEach { add("ref:$it") }
+            normalizedLocalReference(song.localFilePath)?.let { add("ref:$it") }
+            normalizedLocalReference(song.mediaUri)?.let { add("ref:$it") }
             localAudioId(song)?.let { add("audio:$it") }
             song.sourceStableKey.trimmedOrNull()?.let { add("source:$it") }
 
@@ -134,6 +135,7 @@ object LocalSongSupport {
         second: SongItem,
         includeMetadataFallback: Boolean = false
     ): Boolean {
+        if (!includeMetadataFallback) return sharesLocalSource(first, second)
         val firstKeys = localDuplicateKeys(first, includeMetadataFallback)
         if (firstKeys.isEmpty()) {
             return false
@@ -143,16 +145,35 @@ object LocalSongSupport {
 
     /** 是不是同一个文件。同一首歌可以下载过几次，来源相同还不够；连同旁挂信息一起复制的文件编号也相同，两边都有地址时只看地址 */
     internal fun hasSameLocalFile(first: SongItem, second: SongItem): Boolean {
-        val references = localReferences(first)
-        val otherReferences = localReferences(second)
-        if (references.isNotEmpty() && otherReferences.isNotEmpty()) return references.any(otherReferences::contains)
+        val firstHasReference = hasLocalReference(first)
+        val secondHasReference = hasLocalReference(second)
+        if (firstHasReference && secondHasReference) return sharesLocalReference(first, second)
         val audioId = localAudioId(first)
         // 两边都没有留下地址的旧记录没法再分
-        return audioId == localAudioId(second) && (audioId != null || references.isEmpty() && otherReferences.isEmpty())
+        return audioId == localAudioId(second) && (audioId != null || !firstHasReference && !secondHasReference)
     }
 
-    private fun localReferences(song: SongItem): List<String> =
-        listOfNotNull(normalizedLocalReference(song.localFilePath), normalizedLocalReference(song.mediaUri))
+    private fun hasLocalReference(song: SongItem): Boolean =
+        normalizedLocalReference(song.localFilePath) != null || normalizedLocalReference(song.mediaUri) != null
+
+    /** 在整张队列里找一首歌时每行都要比一次，直接比，不为每一行建两个集合 */
+    private fun sharesLocalSource(first: SongItem, second: SongItem): Boolean {
+        if (!isLocalSong(first, null) || !isLocalSong(second, null)) return false
+        return isSameKey(localAudioId(first), localAudioId(second)) ||
+            isSameKey(first.sourceStableKey.trimmedOrNull(), second.sourceStableKey.trimmedOrNull()) ||
+            sharesLocalReference(first, second)
+    }
+
+    private fun isSameKey(first: String?, second: String?): Boolean = first != null && first == second
+
+    private fun sharesLocalReference(first: SongItem, second: SongItem): Boolean {
+        val file = normalizedLocalReference(first.localFilePath)
+        val media = normalizedLocalReference(first.mediaUri)
+        return sequenceOf(second.localFilePath, second.mediaUri).any { reference ->
+            val candidate = normalizedLocalReference(reference)
+            isSameKey(candidate, file) || isSameKey(candidate, media)
+        }
+    }
 
     private fun isLikelyLegacyLocalSong(song: SongItem, context: Context?): Boolean {
         return song.mediaUri.isNullOrBlank() &&
