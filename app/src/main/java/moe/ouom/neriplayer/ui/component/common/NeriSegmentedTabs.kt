@@ -22,13 +22,17 @@ import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 private val ButtonLabelPadding = 6.dp
 
-/** A few equal choices in one row: M3 segmented buttons, or the clean sliding capsule. */
+/**
+ * A few equal choices in one row: M3 segmented buttons, or the clean sliding capsule.
+ * When not [enabled], taps do nothing and screen readers say so.
+ */
 @Composable
 internal fun NeriSegmentedTabs(
     labels: List<String>,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     if (labels.isEmpty()) return
     val current = selectedIndex.coerceIn(labels.indices)
@@ -38,11 +42,12 @@ internal fun NeriSegmentedTabs(
             selectedIndex = current,
             onSelected = onSelected,
             modifier = modifier,
-            maxFixedItems = labels.size
+            maxFixedItems = labels.size,
+            enabled = enabled
         )
         return
     }
-    MaterialSegmentedTabs(labels, current, onSelected, modifier)
+    MaterialSegmentedTabs(labels, current, onSelected, modifier, enabled)
 }
 
 @Composable
@@ -50,7 +55,8 @@ private fun MaterialSegmentedTabs(
     labels: List<String>,
     selectedIndex: Int,
     onSelected: (Int) -> Unit,
-    modifier: Modifier
+    modifier: Modifier,
+    enabled: Boolean
 ) {
     val context = LocalContext.current
     val widest = rememberWidestLabel(labels)
@@ -64,6 +70,7 @@ private fun MaterialSegmentedTabs(
                         onSelected(index)
                     }
                 },
+                enabled = enabled,
                 shape = SegmentedButtonDefaults.itemShape(index = index, count = labels.size),
                 contentPadding = PaddingValues(horizontal = ButtonLabelPadding),
                 icon = {}

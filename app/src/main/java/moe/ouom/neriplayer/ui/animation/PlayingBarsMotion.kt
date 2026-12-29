@@ -17,6 +17,9 @@ private const val NanosPerMilli = 1_000_000L
 internal const val PLAYING_BARS_SETTLE_DURATION_MILLIS = 180
 internal val LocalPlayingBarsCovered = staticCompositionLocalOf<State<Boolean>?> { null }
 
+/** 播放页打开了，底下的页面已经点不到。平板的播放页没有展开进度，[LocalPlayingBarsCovered] 在那里一直是假 */
+internal val LocalUnderFullPlayer = staticCompositionLocalOf<State<Boolean>?> { null }
+
 /** 单条指示条的往返节奏, 对应 infiniteRepeatable(tween(durationMillis, delayMillis), RepeatMode.Reverse) */
 internal data class PlayingBarSpec(
     val from: Float,
