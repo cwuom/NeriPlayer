@@ -578,12 +578,7 @@ class PlayerManagerQueueRemovalTest {
     fun `removing the paused current row selects the next retained song without starting playback`() {
         val songs = List(4) { song(it.toLong()) }
         withQueue(songs, currentIndex = 1) { fake, commands ->
-            manager.playbackResume.updateResumeRequested(false)
-            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
-            manager.nowPlaying.publishPlayWhenReady(false)
-            manager.nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
-            fake.isPlaying = false
-            fake.playWhenReady = false
+            pause(fake)
 
             manager.queueCommands.removeQueueItemsImpl(setOf(1, 2))
 
@@ -599,13 +594,20 @@ class PlayerManagerQueueRemovalTest {
         }
     }
 
+    private fun pause(fake: FakeExoPlayer) {
+        manager.playbackResume.updateResumeRequested(false)
+        manager.playbackStatus.publishPlaying(PlaybackStatusWriter.ENGINE, false)
+        manager.nowPlaying.publishPlayWhenReady(false)
+        manager.nowPlaying.publishPlayerPlaybackState(Player.STATE_IDLE)
+        fake.isPlaying = false
+        fake.playWhenReady = false
+    }
+
     @Test
     fun `mods the cover and a removal all go past a disliked song`() {
         val songs = List(4) { song(it + 1L) }
         withQueue(songs, currentIndex = 0) { fake, _ ->
-            manager.nowPlaying.publishPlayWhenReady(false)
-            fake.isPlaying = false
-            fake.playWhenReady = false
+            pause(fake)
             assertSame(songs[1], PlayerScriptPort.songAhead)
             DislikesFixture(dislikedSong(songs[1]), dislikedSong(songs[3])).installedDuring {
                 assertSame(songs[2], PlayerScriptPort.songAhead)

@@ -65,7 +65,7 @@ class DislikedSongsQueueTest {
         engine = engine,
         runtimeSession = session,
         nowPlaying = nowPlaying,
-        playbackFade = mock(PlaybackFadePreferencesOwner::class.java),
+        playbackFade = PlaybackFadePreferencesOwner(),
         queueStore = queue,
         playbackStatus = PlaybackStatusOwner(),
         playbackAttempt = attempt,
