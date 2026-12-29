@@ -19,22 +19,6 @@ internal suspend fun List<LyricEntry>.changedByMods(
     return if (changed == null || changed == text) this else parseNeteaseLyricsAuto(changed)
 }
 
-/**
- * 没有原文时模组补上的歌词不是 CC 字幕，翻译和默认偏移不能再跟着 CC 走。
- * [cacheGeneration] 是开始读原文时的缓存代次，模组可能很久才回答，那时来源也许已经换过
- */
-internal suspend fun List<LyricEntry>.originalChangedByMods(
-    mods: ModAudioProvider?,
-    song: SongItem,
-    cacheGeneration: Long
-): List<LyricEntry> {
-    val changed = changedByMods(mods, song, ModLyricKind.Original)
-    if (isEmpty() && changed.isNotEmpty()) {
-        PlayerLyricsProvider.publishBiliOriginalSource(song, cacheGeneration, subtitles = null, lyrics = changed)
-    }
-    return changed
-}
-
 /** 解析器只要看到一行逐字歌词就按逐字格式读，普通时间标签的行会被丢掉，所以整首写成同一种格式 */
 private fun List<LyricEntry>.toOneFormatText(): String {
     if (none { !it.words.isNullOrEmpty() }) return toEditableLyricsText()
