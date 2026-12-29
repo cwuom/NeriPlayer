@@ -11,8 +11,8 @@ import org.junit.Test
  * 「不喜欢」记录与播放中和候选歌曲的匹配判定。
  *
  * 判定放在 `playback/logic` 而不是 `playback/runtime`：这里不依赖平台与网络，
- * 可以直接单测；runtime 只负责取数据快照、映射成 [DislikeBlockingRule] 后调用，
- * 口径不会分裂。
+ * 可以直接单测；runtime 只负责取数据快照、映射成 [DislikeBlockingRule] 建好 [DislikeRuleIndex]，
+ * 心动补歌、电台补歌和切歌都问它，口径不会分裂。
  */
 class DislikeMatchPolicyTest {
 
@@ -99,7 +99,7 @@ class DislikeMatchPolicyTest {
 
         assertSame(entry, matchBlockingEntry(listOf(entry), target, nowMs = 9_999L))
         assertNull(matchBlockingEntry(listOf(entry), target, nowMs = 10_000L))
-        assertEquals(true, entry.matchesIdentity(target))
+        assertEquals("the rule still says which song it is about", listOf(entry), DislikeRuleIndex(listOf(entry)).matching(target))
     }
 
     @Test
@@ -153,6 +153,25 @@ class DislikeMatchPolicyTest {
         val permanent = entry.copy(permanent = true)
         assertSame(permanent, matchBlockingEntry(listOf(permanent), target, nowMs = 10_000L))
     }
+
+    @Test
+    fun `an index lists every rule about a song in the given order and nothing else`() {
+        val target = song(id = 1L, name = "海鸥", artist = "逃跑计划 / 周杰伦")
+        val spent = rule(identityKeyOf(target), DislikeTarget.SONG, suppressCount = 1, suppressUsed = 1)
+        val first = rule("artist:周杰伦", DislikeTarget.ARTIST)
+        val second = rule("artist:逃跑计划", DislikeTarget.ARTIST)
+        // 歌曲键和歌手键各查各的，同样的文本换一种身份就不算命中
+        val otherKind = rule(identityKeyOf(target), DislikeTarget.ARTIST)
+        val index = DislikeRuleIndex(listOf(spent, first, otherKind, second))
+
+        assertEquals(listOf(spent, first, second), index.matching(target))
+        assertSame("a spent rule does not hide the next one", first, index.blocking(target, nowMs = 0L))
+        assertEquals(emptyList<TestRule>(), index.matching(song(id = 2L, name = "海鸥", artist = "别人")))
+        assertEquals(listOf(false, true), listOf(index.isEmpty, DislikeRuleIndex(emptyList<TestRule>()).isEmpty))
+    }
+
+    private fun matchBlockingEntry(rules: List<TestRule>, song: SongItem, nowMs: Long): TestRule? =
+        DislikeRuleIndex(rules).blocking(song, nowMs)
 
     /** 测试替身：只承载判定需要的字段，与运行时的映射结构等价。 */
     private data class TestRule(

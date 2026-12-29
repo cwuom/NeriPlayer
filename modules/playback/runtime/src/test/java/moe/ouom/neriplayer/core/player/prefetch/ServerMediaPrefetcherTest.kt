@@ -20,6 +20,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import moe.ouom.neriplayer.core.player.heartbeat.DislikesFixture
+import moe.ouom.neriplayer.core.player.heartbeat.dislikedSong
 import moe.ouom.neriplayer.core.player.url.CachePrefetchReadiness
 import moe.ouom.neriplayer.core.player.url.CachedPlaybackDescriptorSynchronizationResult
 import moe.ouom.neriplayer.data.model.SongItem
@@ -101,6 +103,9 @@ class ServerMediaPrefetcherTest {
 
         port.playlist = listOf(CURRENT, OTHER_SONG, SONG)
         assertFalse("the server song is not next", prefetcher.canStartServerPrefetch(REF.cacheKey))
+        DislikesFixture(dislikedSong(OTHER_SONG)).installedDuring {
+            assertTrue("the song before it is passed over", prefetcher.canStartServerPrefetch(REF.cacheKey))
+        }
     }
 
     @Test

@@ -62,4 +62,16 @@ class PlayerManagerPlaybackFailurePolicyTest {
 
         assertEquals(PlaybackFailureAdvanceAction.NEXT, action)
     }
+
+    @Test
+    fun `failure only moves on when a song that may play is left`() {
+        fun action(index: Int, repeatMode: Int, vararg skipped: Int) =
+            resolvePlaybackFailureAdvanceAction(index, 3, repeatMode) { it in skipped }
+
+        assertEquals(PlaybackFailureAdvanceAction.NEXT, action(0, QueueRepeatMode.OFF, 1))
+        assertEquals(PlaybackFailureAdvanceAction.STOP, action(0, QueueRepeatMode.OFF, 1, 2))
+        assertEquals(PlaybackFailureAdvanceAction.WRAP, action(1, QueueRepeatMode.ALL, 2))
+        // 绕回来只剩放不出来的这一首，不能反复重试
+        assertEquals(PlaybackFailureAdvanceAction.STOP, action(1, QueueRepeatMode.ALL, 0, 2))
+    }
 }

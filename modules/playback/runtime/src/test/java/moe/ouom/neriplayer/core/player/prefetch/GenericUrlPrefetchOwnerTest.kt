@@ -14,6 +14,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import moe.ouom.neriplayer.core.player.heartbeat.DislikesFixture
+import moe.ouom.neriplayer.core.player.heartbeat.dislikedSong
 import moe.ouom.neriplayer.core.player.runtime.prefetch.GENERIC_URL_PREFETCH_RETRY_COUNT
 import moe.ouom.neriplayer.core.player.runtime.prefetch.GenericUrlPrefetchCache
 import moe.ouom.neriplayer.core.player.runtime.source.SongUrlFailureKind
@@ -72,6 +74,18 @@ class GenericUrlPrefetchOwnerTest {
         assertNull(owner.inFlightKey)
         assertEquals("https://cdn.test/2.mp3", owner.consumedUrl("key-2", QUEUE[1]))
         assertNull("a prefetched url is handed over only once", owner.consume("key-2", QUEUE[1]))
+    }
+
+    @Test
+    fun `a disliked song is not prefetched because playback passes over it`() = runTest {
+        val (owner, port) = fixture()
+        port.resolve = { song -> SongUrlResult.Success(url = "https://cdn.test/${song.id}.mp3") }
+
+        DislikesFixture(dislikedSong(QUEUE[1])).installedDuring {
+            owner.prefetchNextTrack()
+            assertEquals("key-3", owner.inFlightKey)
+        }
+        owner.cancel("test_done")
     }
 
     @Test

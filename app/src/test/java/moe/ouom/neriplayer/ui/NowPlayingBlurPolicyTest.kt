@@ -62,6 +62,11 @@ class NowPlayingBlurPolicyTest {
             emptyList<SongItem>(),
             nowPlayingBlurNeighborSongs(queue, song(4), "https://example.com/cover")
         )
+        assertEquals(
+            "songs that will be skipped are never shown",
+            listOf(song(4)),
+            nowPlayingBlurNeighborSongs(queue + song(4), song(2), "https://example.com/cover") { it == 0 || it == 2 }
+        )
     }
 
     @Test

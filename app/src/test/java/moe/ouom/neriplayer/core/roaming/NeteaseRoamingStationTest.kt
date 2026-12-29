@@ -9,12 +9,17 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
+import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.core.player.queue.identity.QueueSongIdentity
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.queue.policy.QueueRepeatMode
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntryRevision
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingModes
@@ -96,6 +101,86 @@ class NeteaseRoamingStationTest {
         assertNull(env.station.state.value.mode)
         assertEquals(0, env.port.heartbeatOffCount)
         assertTrue(env.port.queue.value.isEmpty())
+    }
+
+    @Test
+    fun `songs on the disliked list never reach the queue`() = runTest {
+        val rule = disliked(song(2), count = 3)
+        val env = StationEnv(this)
+        val list = env.dislike(rule)
+
+        env.station.start(mode)
+        runCurrent()
+
+        assertEquals(listOf(1L, 3L, 4L, 5L, 6L), env.port.queue.value.map { it.id })
+        assertEquals("one batch spends one skip", listOf(setOf(rule.revision)), list.rejected)
+    }
+
+    @Test
+    fun `a station with nothing but disliked songs says so after the usual number of requests`() = runTest {
+        val rule = disliked(song(1), count = 3)
+        val env = StationEnv(this, batches = { listOf(song(1)) })
+        val list = env.dislike(rule)
+
+        env.station.start(mode)
+        runCurrent()
+
+        assertEquals(listOf(NeteaseRoamingFailure.ALL_DISLIKED), env.failures)
+        assertEquals(ROAMING_MAX_FETCH_ROUNDS, env.fetchCount)
+        assertNull(env.station.state.value.mode)
+        assertTrue(env.port.queue.value.isEmpty())
+        assertEquals("the same song came back every time but was skipped once", listOf(setOf(rule.revision)), list.rejected)
+    }
+
+    @Test
+    fun `a refill with nothing but disliked songs waits for the next song`() = runTest {
+        var calls = 0
+        val env = StationEnv(this, batches = {
+            if (++calls == 1) List(4) { song(it + 1L) } else listOf(song(9))
+        })
+        env.dislike(disliked(song(9), count = 5))
+        env.station.start(mode)
+        runCurrent()
+        assertEquals(1, env.fetchCount)
+
+        env.port.moveTo(index = 1)
+        runCurrent()
+        assertEquals("the skip count moved, but that alone must not ask again", 1 + ROAMING_MAX_FETCH_ROUNDS, env.fetchCount)
+        env.port.moveTo(index = 2)
+        runCurrent()
+        assertEquals(1 + 2 * ROAMING_MAX_FETCH_ROUNDS, env.fetchCount)
+        assertEquals(mode, env.station.state.value.mode)
+    }
+
+    @Test
+    fun `disliking what comes next fetches more right away`() = runTest {
+        val env = StationEnv(this)
+        val list = env.dislike()
+        env.station.start(mode)
+        runCurrent()
+        assertEquals(6, env.port.queue.value.size)
+
+        list.entries.value = listOf(disliked(song(3)), disliked(song(4)), disliked(song(5)))
+        runCurrent()
+
+        assertEquals("only two songs were left to play", listOf(1L, 2L, 3L, 4L, 5L, 6L, 7L, 8L, 9L), env.port.queue.value.map { it.id })
+    }
+
+    @Test
+    fun `a batch that was thrown away spends no skips`() = runTest {
+        val rule = disliked(song(2), count = 3)
+        val env = StationEnv(this)
+        val list = env.dislike(rule)
+        val gate = CompletableDeferred<Unit>()
+        env.beforeFetchReturns = { gate.await() }
+        env.station.start(mode)
+        runCurrent()
+
+        env.port.replaceQueue(song(101), song(102))
+        gate.complete(Unit)
+        runCurrent()
+
+        assertTrue(list.rejected.isEmpty())
     }
 
     @Test
@@ -434,7 +519,7 @@ class NeteaseRoamingStationTest {
     }
 
     private class StationEnv(
-        scope: TestScope,
+        private val testScope: TestScope,
         batches: (() -> List<SongItem>)? = null
     ) {
         val port = FakeRoamingPort()
@@ -446,7 +531,7 @@ class NeteaseRoamingStationTest {
         var beforeFetchReturns: (suspend () -> Unit)? = null
         private var nextId = 1L
         val station = NeteaseRoamingStation(
-            scope = scope.backgroundScope,
+            scope = testScope.backgroundScope,
             port = port,
             fetchBatch = { requested ->
                 fetchCount++
@@ -457,12 +542,33 @@ class NeteaseRoamingStationTest {
             },
             onFailure = { failure, _ -> failures += failure }
         )
+
+        /** 给电台装上一份名单，写回的跳过次数记在返回值里 */
+        fun dislike(vararg entries: DislikeEntry): DislikeList = DislikeList(testScope, entries.toList()).also {
+            port.dislikes = it.dislikes
+            testScope.runCurrent()
+        }
+    }
+
+    private class DislikeList(scope: TestScope, initial: List<DislikeEntry>) {
+        val entries = MutableStateFlow(initial)
+        val rejected = ArrayList<Set<DislikeEntryRevision>>()
+        val dislikes = PlaybackDislikes(
+            entries, MutableStateFlow(true), scope.backgroundScope,
+            record = { rejected, _ ->
+                this.rejected += rejected
+                entries.value = entries.value.map { if (it.revision in rejected) it.copy(suppressUsed = it.suppressUsed + 1) else it }
+                emptyList()
+            },
+            queueIsShared = { false }, onReleased = { _, _ -> }, nowMs = { 0L }
+        )
     }
 
     private class FakeRoamingPort : RoamingPlayerPort {
         override val queue = MutableStateFlow<List<SongItem>>(emptyList())
         override val currentSong = MutableStateFlow<SongItem?>(null)
         override val pendingStartConfirmation = MutableStateFlow<Any?>(null)
+        override var dislikes: PlaybackDislikes? = null
         var account: String? = "account-a"
         val playedBatchSizes = ArrayList<Int>()
         var heartbeatOffCount = 0
@@ -563,6 +669,9 @@ class NeteaseRoamingStationTest {
         override fun matchKeys(song: SongItem): Set<String> = setOf(stableKey(song))
     }
 }
+
+private fun disliked(song: SongItem, count: Int? = null) =
+    DislikeEntry(HeartbeatSongIdentity.identityKey(song), DislikeKind.SONG, count, permanent = count == null)
 
 private fun song(id: Long) = SongItem(
     id = id,
