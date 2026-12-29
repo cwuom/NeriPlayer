@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.playlist
 
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentPreferences
@@ -376,7 +377,7 @@ fun LocalArtistDetailScreen(
                                 enabled = displayedSongs.isNotEmpty(),
                                 onClick = {
                                     if (displayedSongs.isNotEmpty()) {
-                                        onSongClick(displayedSongs, 0)
+                                        onSongClick(displayedSongs, playAllStartIndex(displayedSongs, shuffled = false))
                                     }
                                 }
                             ) {

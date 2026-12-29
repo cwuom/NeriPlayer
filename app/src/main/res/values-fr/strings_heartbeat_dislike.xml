@@ -26,14 +26,14 @@
     <string name="heartbeat_dislike_exit_selection">Quitter la sélection</string>
     <string name="heartbeat_dislike_batch_edit">Changer la règle</string>
     <string name="heartbeat_dislike_remove">Retirer</string>
-    <string name="heartbeat_dislike_confirm_remove_message">Le mode Coup de cœur pourra les recommander à nouveau.</string>
+    <string name="heartbeat_dislike_confirm_remove_message">Ils pourront être lus et recommandés à nouveau.</string>
     <string name="heartbeat_dislike_confirm_remove_action">Retirer</string>
     <string name="heartbeat_dislike_cancel">Annuler</string>
     <string name="heartbeat_dislike_empty_title">Rien pour l’instant</string>
-    <string name="heartbeat_dislike_empty_hint">En lecture, ouvrez Plus et touchez « Je n’aime pas ce titre » ou « cet artiste ». Coup de cœur l’ignorera.</string>
+    <string name="heartbeat_dislike_empty_hint">En lecture, ouvrez Plus et touchez « Je n’aime pas ce titre » ou « cet artiste ». Il sera sauté.</string>
     <string name="heartbeat_dislike_empty_filtered">Aucun résultat avec ce filtre</string>
     <string name="heartbeat_dislike_empty_query">Aucun résultat pour « %1$s »</string>
-    <string name="heartbeat_dislike_footer">Pour Coup de cœur seulement. Les éléments expirés sont retirés après 2 jours.</string>
+    <string name="heartbeat_dislike_footer">S’applique toujours à Coup de cœur. La Radio privée et les playlists suivent l’option des réglages de lecture. Les éléments expirés sont retirés après 2 jours.</string>
     <string name="heartbeat_dislike_artist_subtitle">Artiste · tous ses titres</string>
     <string name="heartbeat_dislike_song_subtitle">Titre</string>
     <string name="heartbeat_dislike_unknown_song">Titre %1$s</string>
@@ -57,7 +57,7 @@
     <string name="heartbeat_dislike_default_sheet_desc">S’applique à ce que vous marquez désormais</string>
     <string name="heartbeat_dislike_batch_sheet_desc">Compteurs remis à zéro.</string>
     <string name="heartbeat_dislike_hero_permanent_title">Bloqué définitivement</string>
-    <string name="heartbeat_dislike_hero_permanent_body">Le mode Coup de cœur ne le recommandera pas.</string>
+    <string name="heartbeat_dislike_hero_permanent_body">Sauté tant que vous ne le retirez pas.</string>
     <string name="heartbeat_dislike_hero_count_title">Sauté %1$d fois sur %2$d</string>
     <string name="heartbeat_dislike_hero_count_done">Sauts épuisés. Il sera lu la prochaine fois, et vous serez averti.</string>
     <string name="heartbeat_dislike_hero_date_body">De retour après le %1$s</string>
@@ -66,7 +66,7 @@
     <string name="heartbeat_dislike_marked_at">Marqué le %1$s</string>
     <string name="heartbeat_dislike_marked_early">Marqué dans une ancienne version</string>
     <string name="heartbeat_dislike_artist_picker_title">Quel artiste ?</string>
-    <string name="heartbeat_dislike_artist_picker_desc">Coup de cœur saute tous les titres de ces artistes</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Tous les titres de ces artistes sont sautés</string>
     <string name="heartbeat_dislike_artist_picker_done">OK</string>
     <plurals name="heartbeat_dislike_template_count">
         <item quantity="one">Sauter %d fois</item>
@@ -77,8 +77,8 @@
         <item quantity="other">Bloquer %d jours</item>
     </plurals>
     <plurals name="heartbeat_dislike_count_desc">
-        <item quantity="one">Sauté s’il est recommandé, %d fois</item>
-        <item quantity="other">Sauté s’il est recommandé, %d fois</item>
+        <item quantity="one">Sauté quand vient son tour, %d fois</item>
+        <item quantity="other">Sauté quand vient son tour, %d fois</item>
     </plurals>
     <plurals name="heartbeat_dislike_days_desc">
         <item quantity="one">Bloqué %d jour, puis de retour</item>
@@ -117,8 +117,8 @@
         <item quantity="other">De retour après %d sauts de plus</item>
     </plurals>
     <plurals name="heartbeat_dislike_hero_expired_body">
-        <item quantity="one">Coup de cœur le traite normalement. Retiré dans %d jour</item>
-        <item quantity="other">Coup de cœur le traite normalement. Retiré dans %d jours</item>
+        <item quantity="one">N’est plus sauté. Retiré dans %d jour</item>
+        <item quantity="other">N’est plus sauté. Retiré dans %d jours</item>
     </plurals>
     <plurals name="heartbeat_dislike_entry_count">
         <item quantity="one">%d élément</item>

@@ -12,5 +12,6 @@
     <string name="mod_play_similar">Phát bài tương tự</string>
     <string name="mod_play_similar_about">Phát liên tục cho đến khi bạn dừng</string>
     <string name="mod_radio_empty">%1$s hiện không còn bài nào để phát tiếp</string>
+    <string name="mod_radio_disliked">Mọi bài từ %1$s đều nằm trong danh sách không thích</string>
     <string name="mod_account_until">Đến %1$s</string>
 </resources>

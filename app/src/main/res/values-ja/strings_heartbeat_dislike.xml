@@ -26,14 +26,14 @@
     <string name="heartbeat_dislike_exit_selection">選択を終了</string>
     <string name="heartbeat_dislike_batch_edit">ルールを変更</string>
     <string name="heartbeat_dislike_remove">解除</string>
-    <string name="heartbeat_dislike_confirm_remove_message">ハートビートモードで再びおすすめされる可能性があります。</string>
+    <string name="heartbeat_dislike_confirm_remove_message">再び再生やおすすめの対象になります。</string>
     <string name="heartbeat_dislike_confirm_remove_action">解除</string>
     <string name="heartbeat_dislike_cancel">キャンセル</string>
     <string name="heartbeat_dislike_empty_title">まだ何もありません</string>
-    <string name="heartbeat_dislike_empty_hint">再生中に「その他」から「この曲が好きじゃない」か「このアーティストが好きじゃない」をタップすると、ハートビートがスキップします。</string>
+    <string name="heartbeat_dislike_empty_hint">再生中に「その他」から「この曲が好きじゃない」か「このアーティストが好きじゃない」をタップすると、以後スキップします。</string>
     <string name="heartbeat_dislike_empty_filtered">条件に一致する項目はありません</string>
     <string name="heartbeat_dislike_empty_query">「%1$s」は見つかりません</string>
-    <string name="heartbeat_dislike_footer">ハートビートのみに適用。期限切れの項目は2日後に削除されます。</string>
+    <string name="heartbeat_dislike_footer">ハートビートには常に適用されます。プライベートラジオとプレイリストは再生設定のスイッチに従います。期限切れの項目は2日後に削除されます。</string>
     <string name="heartbeat_dislike_artist_subtitle">アーティスト・全曲</string>
     <string name="heartbeat_dislike_song_subtitle">曲</string>
     <string name="heartbeat_dislike_unknown_song">曲 %1$s</string>
@@ -57,7 +57,7 @@
     <string name="heartbeat_dislike_default_sheet_desc">今後登録する項目に適用します</string>
     <string name="heartbeat_dislike_batch_sheet_desc">スキップ回数は数え直しになります。</string>
     <string name="heartbeat_dislike_hero_permanent_title">無期限でブロック中</string>
-    <string name="heartbeat_dislike_hero_permanent_body">ハートビートモードでおすすめされません。</string>
+    <string name="heartbeat_dislike_hero_permanent_body">リストから外すまでスキップします。</string>
     <string name="heartbeat_dislike_hero_count_title">%2$d回中%1$d回スキップ</string>
     <string name="heartbeat_dislike_hero_count_done">スキップ回数を使い切りました。次回は再生し、お知らせします。</string>
     <string name="heartbeat_dislike_hero_date_body">%1$s以降におすすめを再開</string>
@@ -66,7 +66,7 @@
     <string name="heartbeat_dislike_marked_at">%1$sに登録</string>
     <string name="heartbeat_dislike_marked_early">以前のバージョンで登録</string>
     <string name="heartbeat_dislike_artist_picker_title">どのアーティストですか？</string>
-    <string name="heartbeat_dislike_artist_picker_desc">選んだアーティストの曲はハートビートですべてスキップします</string>
+    <string name="heartbeat_dislike_artist_picker_desc">選んだアーティストの曲はすべてスキップします</string>
     <string name="heartbeat_dislike_artist_picker_done">完了</string>
     <plurals name="heartbeat_dislike_template_count">
         <item quantity="other">%d回スキップ</item>
@@ -75,7 +75,7 @@
         <item quantity="other">%d日間ブロック</item>
     </plurals>
     <plurals name="heartbeat_dislike_count_desc">
-        <item quantity="other">おすすめ時に%d回スキップ</item>
+        <item quantity="other">順番が来たら%d回スキップ</item>
     </plurals>
     <plurals name="heartbeat_dislike_days_desc">
         <item quantity="other">%d日間ブロックした後、おすすめを再開</item>
@@ -105,7 +105,7 @@
         <item quantity="other">あと%d回スキップするとおすすめを再開</item>
     </plurals>
     <plurals name="heartbeat_dislike_hero_expired_body">
-        <item quantity="other">ハートビートでは通常どおり扱います。%d日後に削除します</item>
+        <item quantity="other">もうスキップしません。%d日後に削除します</item>
     </plurals>
     <plurals name="heartbeat_dislike_entry_count">
         <item quantity="other">%d件</item>

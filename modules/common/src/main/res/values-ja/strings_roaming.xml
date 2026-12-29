@@ -16,6 +16,7 @@
     <string name="roaming_mode_explore_desc">未知の曲を多めに</string>
     <string name="roaming_failed_login">プライベートラジオを使うにはNetEase Cloud Musicにログインしてください</string>
     <string name="roaming_failed_empty">このモードで再生できる曲はありません</string>
+    <string name="roaming_failed_disliked">見つかった曲はすべて「好きじゃないリスト」にあります。別のモードをお試しください。</string>
     <string name="roaming_failed_not_played">プライベートラジオが始まりません。もう一度お試しください。</string>
     <string name="roaming_failed_generic">プライベートラジオを開始できません：%1$s</string>
     <string name="roaming_mode_default">標準</string>

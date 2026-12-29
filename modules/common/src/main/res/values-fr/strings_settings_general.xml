@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">Mode Coup de cœur</string>
     <string name="settings_heartbeat_section_desc">Suggestions NetEase d’après vos titres aimés. Connexion requise.</string>
     <string name="settings_heartbeat_dislike_title">Liste « Je n’aime pas »</string>
-    <string name="settings_heartbeat_dislike_desc">Titres et artistes que Coup de cœur ignore</string>
+    <string name="settings_heartbeat_dislike_desc">Titres et artistes que vous ne voulez pas entendre</string>
+    <string name="settings_dislike_in_playback">Sauter les titres non aimés</string>
+    <string name="settings_dislike_in_playback_desc">Pour la Radio privée et les playlists. Un titre touché est toujours lu.</string>
     <string name="settings_playback_volume_normalization">Normalisation du volume</string>
     <string name="settings_playback_volume_normalization_desc">Même volume pour tous les titres. Inactif en USB exclusif.</string>
     <string name="settings_playback_loudness_max_boost">Amplification maximale</string>

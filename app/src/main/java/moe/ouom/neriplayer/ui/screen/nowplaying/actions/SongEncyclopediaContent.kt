@@ -38,6 +38,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Fullscreen
 import androidx.compose.material.icons.filled.FullscreenExit
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import moe.ouom.neriplayer.ui.component.control.IconButton
@@ -331,7 +332,7 @@ private fun SongEncyclopediaBody(
             },
             onPlayAll = {
                 val queue = buildEncyclopediaSimilarQueue(data.similarSongs)
-                if (queue.isNotEmpty()) onPlaySongs(queue, 0)
+                if (queue.isNotEmpty()) onPlaySongs(queue, playAllStartIndex(queue, shuffled = false))
             }
         )
         SongEncyclopediaRelatedPlaylistsSection(

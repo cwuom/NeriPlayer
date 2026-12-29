@@ -312,6 +312,10 @@ class AutoSettingsGeneratedTest {
             "compatible playback should be exportable",
             "compatible_playback_enabled" in booleanKeyNames
         )
+        assertTrue(
+            "skipping disliked songs should be exportable",
+            "dislike_list_in_playback_enabled" in booleanKeyNames
+        )
         listOf(
             "playback_loudness_max_boost_db",
             "playback_loudness_offset_netease_db",

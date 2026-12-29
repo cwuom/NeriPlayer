@@ -23,6 +23,7 @@ package moe.ouom.neriplayer.ui.screen.history
  * Updated: 2026/3/23
  */
 
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
@@ -144,7 +145,6 @@ import moe.ouom.neriplayer.ui.screen.playlist.retainExistingSongSelectionKeys
 import moe.ouom.neriplayer.ui.screen.playlist.shouldRequestPlaylistSearchFocus
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCenteredMaxWidth
-import kotlin.random.Random
 import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.manifest.ModSubject
@@ -546,7 +546,7 @@ internal fun RecentBrowseTopBar(
             // 全部播放
             HapticIconButton(
                 onClick = {
-                    if (displayedSongs.isNotEmpty()) onSongClick(displayedSongs, 0)
+                    if (displayedSongs.isNotEmpty()) onSongClick(displayedSongs, playAllStartIndex(displayedSongs, shuffled = false))
                 },
                 enabled = displayedSongs.isNotEmpty()
             ) {
@@ -560,7 +560,7 @@ internal fun RecentBrowseTopBar(
             HapticIconButton(
                 onClick = {
                     if (displayedSongs.isNotEmpty()) {
-                        val idx = Random.nextInt(displayedSongs.size)
+                        val idx = playAllStartIndex(displayedSongs, shuffled = true)
                         onSongClick(displayedSongs, idx)
                     }
                 },

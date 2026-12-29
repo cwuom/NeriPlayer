@@ -81,7 +81,7 @@ class BigCollectionPlaybackTest {
         })
         playback = rememberCollectionPlayback(
             BigCollection.Songs(id, id, programs.items), BigCollectionSource(content, more = more),
-            environment.screen, nearEnd = { nearEnd }, shuffleIndex = { shuffleIndex(it) }
+            environment.screen, nearEnd = { nearEnd }, startIndex = { songs, shuffled -> if (shuffled) shuffleIndex(songs.indices) else 0 }
         )
     }
 

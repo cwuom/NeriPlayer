@@ -105,7 +105,9 @@
     <string name="settings_heartbeat_section_title">心動模式</string>
     <string name="settings_heartbeat_section_desc">使用網易雲官方心動模式推薦（基於你的「我喜歡的音樂」與目前播放歌曲），需要先登入網易雲</string>
     <string name="settings_heartbeat_dislike_title">不喜歡名單</string>
-    <string name="settings_heartbeat_dislike_desc">管理心動模式裡不想再聽的歌曲和藝人：永久封鎖，或按次數、天數暫時封鎖</string>
+    <string name="settings_heartbeat_dislike_desc">管理不想再聽的歌曲和藝人：永久封鎖，或按次數、天數暫時封鎖</string>
+    <string name="settings_dislike_in_playback">播放時跳過不喜歡的歌</string>
+    <string name="settings_dislike_in_playback_desc">私人漫遊不放名單裡的歌，歌單播放輪到時跳過。自己點的歌照常播放</string>
     <string name="settings_playback_volume_normalization">響度均衡</string>
     <string name="settings_playback_volume_normalization_desc">逐曲自動平衡音量並記住每首歌的響度，USB 獨佔時不生效</string>
     <string name="settings_playback_loudness_max_boost">最大提升</string>

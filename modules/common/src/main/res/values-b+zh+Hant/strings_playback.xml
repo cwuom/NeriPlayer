@@ -124,8 +124,8 @@
     <string name="heartbeat_room_auto_disabled">已加入一起聽，心動模式已關閉</string>
     <string name="heartbeat_room_cannot_enable">一起聽房間中無法開啟心動模式</string>
     <string name="heartbeat_candidates_insufficient">心動模式暫時拿不到推薦，按原佇列繼續播放</string>
-    <string name="heartbeat_dislike_released_song">「%1$s」已跳過 %2$d 次，這次照常推薦</string>
-    <string name="heartbeat_dislike_released_artist">%1$s 的歌已跳過 %2$d 次，這次照常推薦「%3$s」</string>
+    <string name="heartbeat_dislike_released_song">「%1$s」已跳過 %2$d 次，這次照常播放</string>
+    <string name="heartbeat_dislike_released_artist">%1$s 的歌已跳過 %2$d 次，這次照常播放「%3$s」</string>
     <string name="heartbeat_mode_content_description">心動模式</string>
     <string name="heartbeat_dislike_action">不喜歡這首歌</string>
     <string name="heartbeat_dislike_marked">已標記不喜歡</string>

@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlaybackUserNotice
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingMode
@@ -50,6 +51,8 @@ internal object PlayerManagerRoamingPort : RoamingPlayerPort {
 
     override val pendingStartConfirmation: StateFlow<Any?>
         get() = PlayerManager.usbExclusiveLoudPlaybackConfirmationFlow
+
+    override val dislikes: PlaybackDislikes? get() = PlaybackDislikes.installed
 
     override fun accountKey(): String? = AppContainer.neteaseClient.commentCacheSessionKey()
 
@@ -91,6 +94,7 @@ internal fun neteaseRoamingFailureMessage(
     error: Throwable?
 ): String = when {
     failure == NeteaseRoamingFailure.EMPTY -> context.getString(CoreCommonR.string.roaming_failed_empty)
+    failure == NeteaseRoamingFailure.ALL_DISLIKED -> context.getString(CoreCommonR.string.roaming_failed_disliked)
     failure == NeteaseRoamingFailure.NOT_PLAYED -> context.getString(CoreCommonR.string.roaming_failed_not_played)
     error is ApiCodeException && error.code == NETEASE_CODE_REQUIRES_LOGIN ->
         context.getString(CoreCommonR.string.roaming_failed_login)

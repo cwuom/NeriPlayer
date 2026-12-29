@@ -7,6 +7,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.outlined.Checklist
+import moe.ouom.neriplayer.core.player.heartbeat.playAllStartIndex
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import androidx.compose.ui.semantics.Role
@@ -146,6 +148,10 @@ internal fun resolvePlaylistPlaybackStartIndex(
     if (songCount <= 0) return -1
     return if (shuffleEnabled) randomIndex.coerceIn(0, songCount - 1) else 0
 }
+
+/** 整单播放从 [songs] 的哪一首开始，不喜欢的歌不当第一首 */
+internal fun resolvePlaylistPlaybackStartIndex(songs: List<SongItem>, shuffleEnabled: Boolean): Int =
+    if (songs.isEmpty()) -1 else playAllStartIndex(songs, shuffleEnabled)
 
 internal fun shouldEnableLocalPlaylistQuickExport(songCount: Int): Boolean {
     return songCount > 0

@@ -121,7 +121,6 @@ import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCloudViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.canQueueNeteaseCloudTracks
 import moe.ouom.neriplayer.util.search.playlistSearchValues
-import kotlin.random.Random
 
 /**
  * 云盘封面取最新上传歌曲的封面。
@@ -384,11 +383,7 @@ fun NeteaseCloudScreen(
 
                 fun play(shuffle: Boolean) {
                     if (!canUseTracks) return
-                    val startIndex = resolvePlaylistPlaybackStartIndex(
-                        songCount = tracks.size,
-                        shuffleEnabled = shuffle,
-                        randomIndex = if (tracks.isEmpty()) 0 else Random.nextInt(tracks.size)
-                    )
+                    val startIndex = resolvePlaylistPlaybackStartIndex(tracks, shuffle)
                     if (startIndex < 0) return
                     PlayerManager.setShuffle(shuffle)
                     onSongClick(tracks, startIndex)

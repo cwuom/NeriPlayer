@@ -9,7 +9,9 @@ import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.currentPositionMsOrZero
 import moe.ouom.neriplayer.core.player.debug.debugStackHint
 import moe.ouom.neriplayer.core.player.durationMsOrZero
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
@@ -25,6 +27,7 @@ import moe.ouom.neriplayer.core.player.playback.start.SongPlaybackStart
 import moe.ouom.neriplayer.core.player.playback.start.emitPlaybackCommand
 import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
+import moe.ouom.neriplayer.core.player.queue.policy.QueueSkips
 import moe.ouom.neriplayer.core.player.queue.policy.failure.resolvePlaybackFailureAdvanceAction
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
@@ -76,6 +79,9 @@ internal class PlaybackQueueNavigation(
     private val sleepTimerManager get() = runtimeSession.sleepTimerManager
     private val playbackStatsOwner get() = runtimeSession.playbackStatsOwner
     private val shuffleModeFlow get() = queueStore.shuffleModeFlow
+
+    /** 不喜欢名单里的歌，切歌时跳过 */
+    private val skips: QueueSkips get() = queueSkipsIn(currentPlaylist)
 
     fun handleTrackEndedIfNeededImpl(source: String) {
         val currentKey = currentTrackEndKey()
@@ -197,7 +203,7 @@ internal class PlaybackQueueNavigation(
             durationMs = finishedDurationMs
         )
         playbackStatus.publishPosition(PlaybackStatusWriter.PLAYBACK_CONTROL, 0L)
-        val isLastInPlaylist = currentIndex >= currentPlaylist.lastIndex
+        val isLastInPlaylist = PlayerQueueNavigationOwner.isLastToPlay(currentPlaylist.size, currentIndex, skips)
         NPLogger.d(
             "NERI-PlayerManager",
             "handleTrackEnded: currentIndex=$currentIndex, queueSize=${currentPlaylist.size}, repeatMode=$repeatModeSetting, shuffle=${player.shuffleModeEnabled}, isLastInPlaylist=$isLastInPlaylist"
@@ -230,6 +236,7 @@ internal class PlaybackQueueNavigation(
             queueSize = currentPlaylist.size,
             currentIndex = currentIndex,
             repeatMode = repeatModeSetting,
+            skips = skips,
         )
         if (action == QueueTrackCompletion.STOP) {
             playbackTransport.stopPlaybackPreservingQueueImpl()
@@ -266,7 +273,8 @@ internal class PlaybackQueueNavigation(
         val action = resolvePlaybackFailureAdvanceAction(
             currentIndex = currentIndex,
             playlistSize = currentPlaylist.size,
-            repeatMode = repeatModeSetting
+            repeatMode = repeatModeSetting,
+            skips = skips
         )
         NPLogger.d(
             "NERI-PlayerManager",
@@ -307,6 +315,7 @@ internal class PlaybackQueueNavigation(
         val shuffledQueue = queueStore.update { snapshot ->
             PlayerQueueNavigationOwner.repeatAllShuffle(
                 queue = snapshot,
+                skips = queueSkipsIn(snapshot.playlist),
             )
         } ?: return false
         songPublication.bumpCurrentQueueDisplayRevision()
@@ -357,7 +366,7 @@ internal class PlaybackQueueNavigation(
         allowRememberedLongFormPosition: Boolean,
     ) {
         if (commandGuard.shouldBlockLocalRoomControl(commandSource)) return
-        val step = PlayerQueueNavigationOwner.nextStep(currentPlaylist.size, currentIndex, repeatModeSetting, force)
+        val step = PlayerQueueNavigationOwner.nextStep(currentPlaylist.size, currentIndex, repeatModeSetting, force, skips)
         confirmNextTrack(step, force, commandSource, bypassLoudVolumeWarning, allowRememberedLongFormPosition)
     }
 
@@ -401,7 +410,9 @@ internal class PlaybackQueueNavigation(
         allowRememberedLongFormPosition: Boolean,
     ) {
         val useTransitionFade = queueNavigationTransitionFade()
+        val before = queueStore.snapshot()
         queueStore.select(resolvedNextIndex(step))
+        PlaybackDislikes.installed?.onAdvanced(before, queueStore.snapshot())
         songPlaybackStart.playAtIndex(
             currentIndex,
             useTrackTransitionFade = useTransitionFade,
@@ -419,10 +430,10 @@ internal class PlaybackQueueNavigation(
     }
 
     private fun resolvedNextIndex(step: QueueNavigationStep): Int =
-        if (step.reshuffleAtWrap) reshuffledWrapIndex() else step.index
+        if (step.reshuffleAtWrap) reshuffledWrapIndex(step) else step.index
 
-    private fun reshuffledWrapIndex(): Int =
-        if (reshuffleCurrentQueueForRepeatAllCycle()) currentIndex else 0
+    private fun reshuffledWrapIndex(step: QueueNavigationStep): Int =
+        if (reshuffleCurrentQueueForRepeatAllCycle()) currentIndex else step.index
 
     fun previousImpl(
         commandSource: PlaybackCommandSource = PlaybackCommandSource.LOCAL,
@@ -446,7 +457,7 @@ internal class PlaybackQueueNavigation(
         bypassLoudVolumeWarning: Boolean,
     ) {
         if (commandGuard.shouldBlockLocalRoomControl(commandSource)) return
-        val targetIndex = PlayerQueueNavigationOwner.previousIndex(currentPlaylist.size, currentIndex, repeatModeSetting)
+        val targetIndex = PlayerQueueNavigationOwner.previousIndex(currentPlaylist.size, currentIndex, repeatModeSetting, skips)
         confirmPreviousTrack(targetIndex, commandSource, bypassLoudVolumeWarning)
     }
 

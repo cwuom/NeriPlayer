@@ -12,5 +12,6 @@
     <string name="mod_play_similar">似た曲を再生</string>
     <string name="mod_play_similar_about">止めるまで流れ続けます</string>
     <string name="mod_radio_empty">%1$s には今続けて流せる曲がありません</string>
+    <string name="mod_radio_disliked">%1$sの曲はすべて「好きじゃないリスト」にあります</string>
     <string name="mod_account_until">%1$s まで</string>
 </resources>

@@ -29,7 +29,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -185,9 +184,7 @@ internal fun RemoteSongCollectionScreen(
         showDownloads = true
     }
     fun play(shuffled: Boolean) {
-        val index = resolvePlaylistPlaybackStartIndex(
-            allSongs.size, shuffled, if (allSongs.isEmpty()) 0 else Random.nextInt(allSongs.size)
-        )
+        val index = resolvePlaylistPlaybackStartIndex(allSongs, shuffled)
         if (index >= 0) { PlayerManager.setShuffle(shuffled); playFrom(allSongs, index, play = onSongClick) }
     }
     val playAll = rememberCollectionPlayAll(

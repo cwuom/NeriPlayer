@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.playback.start.stage
 
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
 import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.core.player.prefetch.GenericUrlPrefetchOwner
@@ -45,8 +46,8 @@ internal class PlaybackStartPrefetch(
         val currentSong = nowPlaying.currentSong.value ?: return
         if (!PlaybackMediaItemFactory.isYouTubeSource(currentSong) || currentMedia.resolvedAtMs <= 0) return
         val queue = queueStore.snapshot()
-        val nextStartIndex = queue.currentIndex + 1
-        if (nextStartIndex !in queue.playlist.indices) return
+        val skips = queueSkipsIn(queue.playlist)
+        val nextStartIndex = (queue.currentIndex + 1..queue.playlist.lastIndex).firstOrNull { !skips(it) } ?: return
         youtubePrefetch.prefetchQueueWindow(
             playlist = queue.playlist,
             startIndex = nextStartIndex,

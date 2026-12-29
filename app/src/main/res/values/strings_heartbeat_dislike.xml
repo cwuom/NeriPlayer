@@ -26,14 +26,14 @@
     <string name="heartbeat_dislike_exit_selection">Exit selection</string>
     <string name="heartbeat_dislike_batch_edit">Change rule</string>
     <string name="heartbeat_dislike_remove">Remove</string>
-    <string name="heartbeat_dislike_confirm_remove_message">Heartbeat mode may recommend them again.</string>
+    <string name="heartbeat_dislike_confirm_remove_message">They may be played or recommended again.</string>
     <string name="heartbeat_dislike_confirm_remove_action">Remove</string>
     <string name="heartbeat_dislike_cancel">Cancel</string>
     <string name="heartbeat_dislike_empty_title">Nothing here yet</string>
-    <string name="heartbeat_dislike_empty_hint">While playing, open More and tap \"Don\'t like this song\" or \"Don\'t like this artist\". Heartbeat will skip it.</string>
+    <string name="heartbeat_dislike_empty_hint">While playing, open More and tap \"Don\'t like this song\" or \"Don\'t like this artist\". It will be skipped.</string>
     <string name="heartbeat_dislike_empty_filtered">Nothing matches this filter</string>
     <string name="heartbeat_dislike_empty_query">No results for \"%1$s\"</string>
-    <string name="heartbeat_dislike_footer">Only applies to Heartbeat. Expired items are removed after 2 days.</string>
+    <string name="heartbeat_dislike_footer">Always applies to Heartbeat. Private Radio and playlists follow the switch in Playback settings. Expired items are removed after 2 days.</string>
     <string name="heartbeat_dislike_artist_subtitle">Artist · all of their songs</string>
     <string name="heartbeat_dislike_song_subtitle">Song</string>
     <string name="heartbeat_dislike_unknown_song">Song %1$s</string>
@@ -57,7 +57,7 @@
     <string name="heartbeat_dislike_default_sheet_desc">Applies to what you mark from now on</string>
     <string name="heartbeat_dislike_batch_sheet_desc">Skip counts start over.</string>
     <string name="heartbeat_dislike_hero_permanent_title">Blocked for good</string>
-    <string name="heartbeat_dislike_hero_permanent_body">Heartbeat mode won\'t recommend it.</string>
+    <string name="heartbeat_dislike_hero_permanent_body">It is skipped until you remove it.</string>
     <string name="heartbeat_dislike_hero_count_title">Skipped %1$d of %2$d</string>
     <string name="heartbeat_dislike_hero_count_done">Skips used up. It plays next time, and you\'ll be told.</string>
     <string name="heartbeat_dislike_hero_date_body">Back in rotation after %1$s</string>
@@ -66,7 +66,7 @@
     <string name="heartbeat_dislike_marked_at">Marked on %1$s</string>
     <string name="heartbeat_dislike_marked_early">Marked in an earlier version</string>
     <string name="heartbeat_dislike_artist_picker_title">Which artist?</string>
-    <string name="heartbeat_dislike_artist_picker_desc">Heartbeat skips every song by these artists</string>
+    <string name="heartbeat_dislike_artist_picker_desc">Every song by these artists is skipped</string>
     <string name="heartbeat_dislike_artist_picker_done">Done</string>
     <plurals name="heartbeat_dislike_template_count">
         <item quantity="one">Skip %d time</item>
@@ -77,8 +77,8 @@
         <item quantity="other">Block %d days</item>
     </plurals>
     <plurals name="heartbeat_dislike_count_desc">
-        <item quantity="one">Skipped when recommended, %d time</item>
-        <item quantity="other">Skipped when recommended, %d times</item>
+        <item quantity="one">Skipped when its turn comes, %d time</item>
+        <item quantity="other">Skipped when its turn comes, %d times</item>
     </plurals>
     <plurals name="heartbeat_dislike_days_desc">
         <item quantity="one">Blocked for %d day, then back in rotation</item>
@@ -117,8 +117,8 @@
         <item quantity="other">Back in rotation after %d more skips</item>
     </plurals>
     <plurals name="heartbeat_dislike_hero_expired_body">
-        <item quantity="one">Heartbeat mode treats it normally. Removed in %d day</item>
-        <item quantity="other">Heartbeat mode treats it normally. Removed in %d days</item>
+        <item quantity="one">No longer skipped. Removed in %d day</item>
+        <item quantity="other">No longer skipped. Removed in %d days</item>
     </plurals>
     <plurals name="heartbeat_dislike_entry_count">
         <item quantity="one">%d item</item>

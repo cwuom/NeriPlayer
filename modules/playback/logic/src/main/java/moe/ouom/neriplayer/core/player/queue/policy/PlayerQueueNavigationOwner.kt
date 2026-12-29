@@ -46,23 +46,40 @@ object PlayerQueueNavigationOwner {
     fun shouldUseTransitionFade(fadeEnabled: Boolean, isPlaying: Boolean, playWhenReady: Boolean): Boolean =
         fadeEnabled && (isPlaying || playWhenReady)
 
-    fun trackCompletion(queueSize: Int, currentIndex: Int, repeatMode: Int): QueueTrackCompletion = when {
+    fun trackCompletion(
+        queueSize: Int,
+        currentIndex: Int,
+        repeatMode: Int,
+        skips: QueueSkips = NoQueueSkips,
+    ): QueueTrackCompletion = when {
         repeatMode == QueueRepeatMode.ONE -> QueueTrackCompletion.REPLAY_CURRENT
         repeatMode == QueueRepeatMode.ALL -> QueueTrackCompletion.WRAP
-        currentIndex < queueSize - 1 -> QueueTrackCompletion.ADVANCE
-        else -> QueueTrackCompletion.STOP
+        isLastToPlay(queueSize, currentIndex, skips) -> QueueTrackCompletion.STOP
+        else -> QueueTrackCompletion.ADVANCE
     }
+
+    /** 后面已经没有要播的歌了，剩下的都要跳过也算 */
+    fun isLastToPlay(queueSize: Int, currentIndex: Int, skips: QueueSkips = NoQueueSkips): Boolean =
+        nextStep(queueSize, currentIndex, QueueRepeatMode.OFF, force = false, skips = skips) == null
 
     fun nextStep(
         queueSize: Int,
         currentIndex: Int,
         repeatMode: Int,
         force: Boolean,
+        skips: QueueSkips = NoQueueSkips,
     ): QueueNavigationStep? {
         if (queueSize <= 0) return null
-        if (currentIndex < queueSize - 1) return QueueNavigationStep(currentIndex + 1)
-        return wrappedNextStep(repeatMode, force)
+        val ahead = (currentIndex + 1 until queueSize).firstOrNull { !skips(it) }
+        if (ahead != null) return QueueNavigationStep(ahead)
+        // 绕回来也没有别的歌可播时，只剩正在播的这一首
+        val first = (0 until queueSize).firstOrNull { !skips(it) } ?: 0
+        return wrappedNextStep(first, repeatMode, force)
     }
+
+    /** 从 [from] 换到 [to] 越过了哪些位置，[to] 不在后面就是绕过了队尾 */
+    fun passedOver(queueSize: Int, from: Int, to: Int): List<Int> =
+        if (to > from) (from + 1 until to).toList() else (from + 1 until queueSize) + (0 until to)
 
     /**
      * 自动续播的下一首，供预取对准目标。随机播放已经物理重排队列，下一首同样是 +1；
@@ -73,14 +90,15 @@ object PlayerQueueNavigationOwner {
         currentIndex: Int,
         repeatMode: Int,
         shuffleEnabled: Boolean,
+        skips: QueueSkips = NoQueueSkips,
     ): Int? {
         if (repeatMode == QueueRepeatMode.ONE) return null
-        return knownNextIndex(queueSize, currentIndex, repeatMode, shuffleEnabled)?.takeIf { it != currentIndex }
+        return knownNextIndex(queueSize, currentIndex, repeatMode, shuffleEnabled, skips)?.takeIf { it != currentIndex }
     }
 
     /** 自动播下去的下一首。随机播放回到开头时会重新洗牌，还不知道是哪一首 */
-    private fun knownNextIndex(queueSize: Int, index: Int, repeatMode: Int, shuffleEnabled: Boolean): Int? =
-        nextStep(queueSize, index, repeatMode, force = false)?.takeUnless { it.reshuffleAtWrap && shuffleEnabled }?.index
+    private fun knownNextIndex(queueSize: Int, index: Int, repeatMode: Int, shuffleEnabled: Boolean, skips: QueueSkips): Int? =
+        nextStep(queueSize, index, repeatMode, force = false, skips = skips)?.takeUnless { it.reshuffleAtWrap && shuffleEnabled }?.index
 
     /**
      * 离 [currentIndex] 有 [distance] 首的位置，正数往后，负数往前
@@ -93,28 +111,32 @@ object PlayerQueueNavigationOwner {
         distance: Int,
         repeatMode: Int,
         shuffleEnabled: Boolean,
+        skips: QueueSkips = NoQueueSkips,
     ): Int? {
         if (queueSize <= 1) return null
         var index = currentIndex
         repeat(abs(distance)) {
-            val step = if (distance > 0) knownNextIndex(queueSize, index, repeatMode, shuffleEnabled) else previousIndex(queueSize, index, repeatMode)
-            index = step ?: return null
+            val step = if (distance > 0) knownNextIndex(queueSize, index, repeatMode, shuffleEnabled, skips) else previousIndex(queueSize, index, repeatMode, skips)
+            // 别的歌都要跳过，绕一圈又是它自己，等于那边没有歌
+            index = step?.takeIf { it != index } ?: return null
         }
         return index
     }
 
-    private fun wrappedNextStep(repeatMode: Int, force: Boolean): QueueNavigationStep? = when {
-        force || repeatMode == QueueRepeatMode.ALL -> QueueNavigationStep(0, reshuffleAtWrap = true)
+    private fun wrappedNextStep(index: Int, repeatMode: Int, force: Boolean): QueueNavigationStep? = when {
+        force || repeatMode == QueueRepeatMode.ALL -> QueueNavigationStep(index, reshuffleAtWrap = true)
         // 单曲循环只约束自动续播: 手动切歌在队尾仍要能回到开头, 否则最后一首的"下一首"完全失效
-        repeatMode == QueueRepeatMode.ONE -> QueueNavigationStep(0)
+        repeatMode == QueueRepeatMode.ONE -> QueueNavigationStep(index)
         else -> null
     }
 
-    fun previousIndex(queueSize: Int, currentIndex: Int, repeatMode: Int): Int? {
+    fun previousIndex(queueSize: Int, currentIndex: Int, repeatMode: Int, skips: QueueSkips = NoQueueSkips): Int? {
         if (queueSize <= 0) return null
-        if (currentIndex > 0) return currentIndex - 1
+        val behind = (currentIndex - 1 downTo 0).firstOrNull { !skips(it) }
+        if (behind != null) return behind
         // 与手动下一首对称: 单曲循环下队首的上一首回到末尾
-        return if (repeatMode == QueueRepeatMode.ALL || repeatMode == QueueRepeatMode.ONE) queueSize - 1 else null
+        if (repeatMode != QueueRepeatMode.ALL && repeatMode != QueueRepeatMode.ONE) return null
+        return (queueSize - 1 downTo 0).firstOrNull { !skips(it) } ?: (queueSize - 1)
     }
 
     fun nextRepeatMode(currentMode: Int): Int = when (currentMode) {
@@ -200,15 +222,29 @@ object PlayerQueueNavigationOwner {
 
     fun repeatAllShuffle(
         queue: PlayerQueueSnapshot,
+        skips: QueueSkips = NoQueueSkips,
         shuffleQueue: (MutableList<Int>) -> Unit = { it.shuffle() },
     ): PlayerQueueSnapshot? {
-        if (queue.playlist.size <= 1 || queue.currentIndex != queue.playlist.lastIndex) return null
+        val size = queue.playlist.size
+        if (size <= 1 || !hasSelectedTrack(size, queue.currentIndex) || !isLastToPlay(size, queue.currentIndex, skips)) return null
         val order = resolvePlayerRepeatAllShuffleOrder(
-            queueSize = queue.playlist.size,
+            queueSize = size,
             completedIndex = queue.currentIndex,
             shuffleQueue = shuffleQueue,
-        )
-        return PlayerQueueSnapshot.from(order.queueIndices.map(queue.playlist::get), order.currentIndex)
+        ).queueIndices.toMutableList()
+        return PlayerQueueSnapshot.from(order.map(queue.playlist::get), firstToPlay(order, queue.currentIndex, skips))
+    }
+
+    /** 新一轮从哪个位置开始。开头几首要跳过时，刚放完的那首可能顶上来，这时和后面一首换个位置 */
+    private fun firstToPlay(order: MutableList<Int>, completed: Int, skips: QueueSkips): Int {
+        val playable = order.indices.filter { !skips(order[it]) }
+        val first = playable.firstOrNull() ?: return 0
+        val other = playable.getOrNull(1)
+        if (order[first] == completed && other != null) {
+            order[first] = order[other]
+            order[other] = completed
+        }
+        return first
     }
 
     fun mayRepeatAllShuffle(

@@ -40,7 +40,10 @@ internal val PlaybackCards: Map<SettingsCard, SettingsCardContent> = mapOf(
     SettingsCard.PlaybackOutput to { OutputCard(it) },
     SettingsCard.PlaybackOtherApps to { OtherAppsCard(it) },
     SettingsCard.PlaybackSegments to { SegmentsCard(it) },
-    SettingsCard.PlaybackHeartbeat to { HeartbeatIntroCard() }
+    SettingsCard.PlaybackHeartbeat to {
+        HeartbeatIntroCard()
+        AutoSettingsSwitchItems(it.preferences, it.scope, AutoSettingsKeys.DISLIKE_LIST_IN_PLAYBACK_ENABLED)
+    }
 )
 
 @Composable

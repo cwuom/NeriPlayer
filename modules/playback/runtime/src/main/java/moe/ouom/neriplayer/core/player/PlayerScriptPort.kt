@@ -5,6 +5,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
+import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.host.withSavedInfo
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
@@ -43,13 +44,15 @@ object PlayerScriptPort {
 
     /** 现在能不能往后或往前切一首。遥控别的设备时队列在那边，当作能切 */
     fun canStep(forward: Boolean): Boolean {
-        val size = PlayerManager.currentQueueFlow.value.size
+        if (queueIsRemote) return true
+        val queue = PlayerManager.currentQueueFlow.value
         val repeat = PlayerManager.repeatModeFlow.value
-        return queueIsRemote || size > 1 && if (forward) {
-            PlayerQueueNavigationOwner.nextStep(size, queueIndex, repeat, force = false) != null
+        val target = if (forward) {
+            PlayerQueueNavigationOwner.nextStep(queue.size, queueIndex, repeat, force = false, skips = queueSkipsIn(queue))?.index
         } else {
-            PlayerQueueNavigationOwner.previousIndex(size, queueIndex, repeat) != null
+            PlayerQueueNavigationOwner.previousIndex(queue.size, queueIndex, repeat, queueSkipsIn(queue))
         }
+        return queue.size > 1 && target != null && target != queueIndex
     }
 
     /**
@@ -86,10 +89,12 @@ object PlayerScriptPort {
     }
 
     private fun indexBeside(index: Int, distance: Int): Int? {
-        val size = PlayerManager.currentQueueFlow.value.size
+        val queue = PlayerManager.currentQueueFlow.value
         // 房间的队列绕回开头时不会重新洗牌，知道是哪一首
         val reshuffles = PlayerManager.shuffleModeFlow.value && !queueIsRemote
-        return PlayerQueueNavigationOwner.indexBeside(size, index, distance, PlayerManager.repeatModeFlow.value, reshuffles)
+        return PlayerQueueNavigationOwner.indexBeside(
+            queue.size, index, distance, PlayerManager.repeatModeFlow.value, reshuffles, queueSkipsIn(queue)
+        )
     }
 
     /** 正在唱的一行，先用 [provideLyricLines] 打开才有内容 */

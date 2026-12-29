@@ -27,7 +27,6 @@ import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlin.random.Random
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -138,9 +137,7 @@ internal fun LocalSongCollectionScreen(
         selectedKeys = if (key in selectedKeys) selectedKeys - key else selectedKeys + key
     }
     fun play(shuffled: Boolean) {
-        val index = resolvePlaylistPlaybackStartIndex(
-            allSongs.size, shuffled, if (allSongs.isEmpty()) 0 else Random.nextInt(allSongs.size)
-        )
+        val index = resolvePlaylistPlaybackStartIndex(allSongs, shuffled)
         if (index >= 0) { PlayerManager.setShuffle(shuffled); navigation.onSongClick(allSongs, index) }
     }
     val focusManager = LocalFocusManager.current

@@ -12,5 +12,6 @@
     <string name="mod_play_similar">Ähnliche Songs abspielen</string>
     <string name="mod_play_similar_about">Läuft weiter, bis du es stoppst</string>
     <string name="mod_radio_empty">%1$s hat gerade nichts Weiteres zum Abspielen</string>
+    <string name="mod_radio_disliked">Alle Songs von %1$s stehen auf deiner Sperrliste</string>
     <string name="mod_account_until">Bis %1$s</string>
 </resources>

@@ -27,14 +27,28 @@ fun DislikeBlockingRule.isBlockingAt(nowMs: Long): Boolean {
     return withinCount && withinDate
 }
 
-/** 按调用方提供的优先顺序返回第一条仍在生效的匹配规则 */
-fun <T : DislikeBlockingRule> matchBlockingEntry(
-    entries: List<T>,
-    song: SongItem,
-    nowMs: Long,
-): T? = entries.firstOrNull { it.isBlockingAt(nowMs) && it.matchesIdentity(song) }
+/**
+ * 按身份键建好索引的名单，判定一首歌要不要拦都从这里走
+ *
+ * 名单可以有上千条，队列也可以有上万首，逐条比对整个队列会卡住主线程。
+ * 一首歌命中好几条时，先后顺序与传入的规则相同
+ */
+class DislikeRuleIndex<T : DislikeBlockingRule>(rules: List<T>) {
+    private val songs = rules.indexFor(DislikeTarget.SONG)
+    private val artists = rules.indexFor(DislikeTarget.ARTIST)
 
-fun DislikeBlockingRule.matchesIdentity(song: SongItem): Boolean = when (target) {
-    DislikeTarget.SONG -> key == HeartbeatSongIdentity.identityKey(song)
-    DislikeTarget.ARTIST -> key in song.dislikeArtistKeys()
+    val isEmpty: Boolean get() = songs.isEmpty() && artists.isEmpty()
+
+    /** 说的是这首歌或者它某位歌手的规则，不管还生不生效 */
+    fun matching(song: SongItem): List<T> {
+        val bySong = if (songs.isEmpty()) emptyList() else songs[HeartbeatSongIdentity.identityKey(song)].orEmpty()
+        val byArtist = if (artists.isEmpty()) emptyList() else song.dislikeArtistKeys().flatMap { artists[it].orEmpty() }
+        return (bySong + byArtist).sortedBy { it.index }.map { it.value }
+    }
+
+    /** 正拦着这首歌的第一条规则 */
+    fun blocking(song: SongItem, nowMs: Long): T? = matching(song).firstOrNull { it.isBlockingAt(nowMs) }
 }
+
+private fun <T : DislikeBlockingRule> List<T>.indexFor(target: DislikeTarget): Map<String, List<IndexedValue<T>>> =
+    withIndex().filter { it.value.target == target }.groupBy { it.value.key }
