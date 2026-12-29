@@ -89,7 +89,7 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 
 - **Multi-source and local playback**: NetEase Cloud Music, Bilibili, YouTube Music, and local audio share one queue.
 - **Custom bottom toolbar**: search Settings for "toolbar" to choose one to nine buttons for Now Playing and Lyrics. Drag the handles to reorder them. More contains unpinned actions and those that do not fit.
-- **Swiping in Now Playing**: drag the cover left or right to change songs. The cover of the next or previous song slides in under your finger, and a drag that is too short springs back. When the song has lyrics, swipe left anywhere outside the cover on a phone to open them and swipe right to return, or use the lyrics button in the toolbar. The cover cannot be dragged in a shared room that does not let you control playback.
+- **Swiping in Now Playing**: drag the cover left or right to change songs. The cover turns away and shrinks under your finger while the next or previous one swings in from the side, and a drag that is too short springs back. Holding the cover tilts it towards your finger. When the song has lyrics, swipe left anywhere outside the cover on a phone to open them and swipe right to return, or use the lyrics button in the toolbar. The cover cannot be dragged in a shared room that does not let you control playback.
 
   ![Swiping the cover to change songs: playing, halfway, and the next song](images/player-cover-swipe.webp)
 

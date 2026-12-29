@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.ui.playback.gesture
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -23,6 +26,7 @@ import moe.ouom.neriplayer.mod.manifest.GestureArea
 import moe.ouom.neriplayer.mod.manifest.GestureKind
 import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
 import moe.ouom.neriplayer.mod.ui.CoverMotion
+import moe.ouom.neriplayer.mod.ui.CoverPose
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
@@ -59,14 +63,14 @@ class CoverDeckTest {
             LocalModGestures provides gestures,
             LocalModVisuals provides ModVisuals(ModAppearance(coverMotion = motion), NoWatch)
         ) {
-            Box(Modifier.size(300.dp).testTag("frame")) {
+            Box(Modifier.size(300.dp).testTag("frame").draggable(rememberDraggableState { }, Orientation.Vertical)) {
                 val current = rememberCoverDeck(own)
                 SideEffect { deck = current }
                 if (current != null) {
                     val key = songKey
                     val index = current.place(key) { queue.getOrNull(queue.indexOf(key) + it) }
                     LaunchedEffect(current, index, current.target) { current.follow() }
-                    Box(Modifier.fillMaxSize().coverDrag(current).coverCard(current, index).testTag("cover"))
+                    Box(Modifier.fillMaxSize().coverDrag(current).coverPress(current).coverCard(current, index).testTag("cover"))
                     SideEffect {
                         base = index
                         composed++
@@ -260,7 +264,7 @@ class CoverDeckTest {
     }
 
     private fun ownStyle(drag: Boolean = true, always: Boolean = true) = CoverDeckStyle(
-        if (drag) CoverSteps({ true }, ::stepped) else null, if (always) CoverMotion(ModCoverMotion(always = true)) else null
+        if (drag) CoverSteps({ true }, ::stepped) else null, if (always) CoverMotion(ModCoverMotion(always = true)) else TurntableMotion
     )
 
     private fun stepped(forward: Boolean, distance: Int) {
@@ -384,6 +388,86 @@ class CoverDeckTest {
         flick(left = false)
         assertEquals(listOf(false), steps)
         assertTrue("the mod is not asked", mod.told.none { it.startsWith("cover.drag") })
+    }
+
+    /** 正在放的那张现在的样子 */
+    private fun pose() = CoverPose().also { deck!!.poseOf(base, it) }
+
+    private fun CoverPose.isFlat() = x == 0f && y == 0f && scale == 1f && rotateX == 0f && rotateY == 0f
+
+    private fun runFor(millis: Int) = repeat(millis / 16) {
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `the cover sinks where the finger is and comes back`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        assertTrue(pose().isFlat())
+        touch { down(topLeft + Offset(30f, 30f)) }
+        runFor(400)
+        val corner = pose()
+        assertTrue("the top goes back: ${corner.rotateX}", corner.rotateX > 4f)
+        assertTrue("so does the left: ${corner.rotateY}", corner.rotateY < -4f)
+        assertTrue("and it is pushed in: ${corner.scale}", corner.scale in 0.95f..0.99f)
+        assertTrue("nothing slides, nothing is asked", shift() == 0f && steps.isEmpty())
+        touch { up() }
+        runFor(200)
+        assertTrue("it swings past the middle: ${pose().rotateX}", pose().rotateX < 0f)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertTrue(pose().isFlat())
+    }
+
+    @Test
+    fun `the lean follows the finger up and down while the cover is dragged`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        touch {
+            down(center)
+            repeat(3) { moveBy(Offset(-40f, 0f)) }
+        }
+        runFor(400)
+        val level = pose()
+        assertEquals(0f, level.rotateX, 0.5f)
+        assertTrue("it turns away from the finger's way: ${level.rotateY}", level.rotateY < -10f)
+        touch { moveBy(Offset(0f, 100f)) }
+        runFor(100)
+        assertTrue("the bottom goes back: ${pose().rotateX}", pose().rotateX < -4f)
+        touch { up() }
+        composeRule.mainClock.autoAdvance = true
+        songKey = "b"
+        assertAtRest(1)
+        assertTrue(pose().isFlat())
+    }
+
+    /** 往下拉关闭播放页、上下滚动时，手指已经不归封面管了 */
+    @Test
+    fun `a gesture that belongs to somebody else lets the cover go`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        touch { down(topCenter + Offset(0f, 20f)) }
+        runFor(300)
+        assertTrue(pose().rotateX > 4f)
+        touch { repeat(4) { moveBy(Offset(0f, 30f)) } }
+        runFor(1_500)
+        assertEquals(0f, pose().rotateX, 0.2f)
+        touch { up() }
+    }
+
+    @Test
+    fun `a motion that a mod wrote is drawn exactly as the mod says`() {
+        own = ownStyle(always = false)
+        show(ModCoverMotion("fade"), drag = false)
+        touch { down(topLeft + Offset(30f, 30f)) }
+        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.waitForIdle()
+        assertTrue(!deck!!.deep && pose().isFlat())
+        touch { up() }
     }
 
     private object NoWatch : ModEffectWatch {

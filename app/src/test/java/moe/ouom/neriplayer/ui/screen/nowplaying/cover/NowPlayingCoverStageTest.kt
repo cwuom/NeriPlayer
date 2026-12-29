@@ -39,6 +39,7 @@ import coil.ImageLoader
 import coil.decode.DataSource
 import coil.request.SuccessResult
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
@@ -48,6 +49,7 @@ import moe.ouom.neriplayer.mod.manifest.GestureArea
 import moe.ouom.neriplayer.mod.manifest.GestureKind
 import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
 import moe.ouom.neriplayer.mod.manifest.ModCoverPose
+import moe.ouom.neriplayer.mod.ui.CoverPose
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
@@ -63,6 +65,7 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.PlayerManagerNowPlayingPlaybackS
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VINYL_LABEL_FRACTION
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylArm
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylMotion
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylPlayer
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylSpin
 import moe.ouom.neriplayer.ui.effect.LocalSystemPowerPressure
@@ -198,10 +201,10 @@ class NowPlayingCoverStageTest {
         swipe(center, center + Offset(-90f * density, 0f), durationMillis = 100)
     }
 
-    /** 每一帧的颜色都要能认出是哪张封面，淡出时只会变暗，不会混进第二种。封面边上抗锯齿的那一两个点不算 */
+    /** 每一帧的颜色都要能认出是哪张封面：暗下去和反光都不改变颜色，只有两张混在一起才会。封面边上抗锯齿的那一两个点不算 */
     private fun assertPlain(frame: Int, pixels: List<Int>) = pixels.windowed(MIXED_RUN).forEach { run ->
         assertTrue("frame $frame shows ${run.map(Integer::toHexString)}", run.any { pixel ->
-            listOf(Argb.red(pixel), Argb.green(pixel), Argb.blue(pixel)).sortedDescending()[1] < 40
+            listOf(Argb.red(pixel), Argb.green(pixel), Argb.blue(pixel)).sorted().let { (low, middle) -> middle - low < 40 }
         })
     }
 
@@ -333,6 +336,29 @@ class NowPlayingCoverStageTest {
         assertTrue("the cover is on its way out: $greens", greens.size > 20)
         assertTrue("it starts out of nothing: $greens", greens.first() < 128)
         assertTrue("and gets clearer towards the middle: $greens", greens.take(20).zipWithNext().all { (a, b) -> b >= a - 2 })
+    }
+
+    /** 封面转开以后看得到它的侧面，停着时没有 */
+    @Test
+    fun aCoverTurnsAwayAndShowsItsSide() {
+        show(byMod = false)
+        assertEquals("flat at rest", 120, row().count { it == COVERS["green"] })
+        composeRule.mainClock.autoAdvance = false
+        composeRule.onNodeWithTag("page").performTouchInput {
+            down(center)
+            repeat(3) { moveBy(Offset(-18f * density, 0f)) }
+        }
+        runFor(300)
+        val turned = row().map { Argb.green(it) - Argb.red(it) }.dropWhile { it < 60 }.takeWhile { it >= 60 }
+        assertTrue("smaller and turned: ${turned.size}", turned.size in 60..105)
+        assertTrue("the far edge is in the shade: $turned", turned.first() < 170)
+        assertTrue("so is the side of the cover: $turned", turned.takeLast(2).all { it < 170 })
+        assertTrue("with the bright face between them: $turned", turned.max() > 200)
+
+        composeRule.onNodeWithTag("page").performTouchInput { cancel() }
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertEquals("flat again", 120, row().count { it == COVERS["green"] })
     }
 
     @Test
@@ -467,13 +493,15 @@ class NowPlayingCoverStageTest {
             down(center)
             repeat(3) { moveBy(Offset(-20f * density, 0f)) }
         }
-        runFor(100)
+        runFor(300)
         val frame = requireNotNull(shared.currentFrame())
-        // 滑过一张的距离是唱片直径的 1.17 倍，标签滚 70 度
-        val slid = (frame.bounds.center.x - rest.bounds.center.x) / (rest.bounds.width / VINYL_LABEL_FRACTION) / (1.05f / 0.9f)
+        // 从看到的位置倒推滑过了几张：抓着时整排退后一点，滑过一张标签滚 70 度
+        val moved = (rest.bounds.center.x - frame.bounds.center.x) / (rest.bounds.width / VINYL_LABEL_FRACTION) / 0.95f
+        val pose = CoverPose()
+        val slid = (0..100).minBy { step -> VinylMotion.pose(step / 100f, pose); abs(pose.x - moved) } / -100f
         assertTrue("the record is on its way: $slid", slid < -0.15f)
-        assertEquals(70f * slid, frame.turn, 1f)
-        assertEquals(70f * slid, lyricsFlight.turn, 1f)
+        assertEquals(70f * slid, frame.turn, 2f)
+        assertEquals(70f * slid, lyricsFlight.turn, 2f)
     }
 
     /** 从列表里隔着一首点过来，还没滑完就往回拖：松手会换到队列里的上一首，看到的就得是它 */

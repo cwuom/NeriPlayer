@@ -15,9 +15,19 @@ import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
 import moe.ouom.neriplayer.mod.manifest.ModCoverPose
 import moe.ouom.neriplayer.mod.ui.CoverMotion
 
-/** 两张唱片隔开一点，停着时旁边那张在屏幕外面；到位前的一小段才淡出，平板上也不会露出半张。唱片有分量，滑得比封面慢一些 */
+/**
+ * 唱片离开中间时向外侧过去，退远一些；停着时旁边那张在屏幕外面，到位前的一小段才淡出，平板上也不会露出半张
+ *
+ * 唱片有分量，滑得比封面慢一些
+ */
 internal val VinylMotion = CoverMotion(
-    ModCoverMotion(always = true, stiffness = 210f, poses = listOf(ModCoverPose(0.9f, x = 1.05f), ModCoverPose(1f, x = 1.17f, alpha = 0f)))
+    ModCoverMotion(
+        always = true, stiffness = 210f,
+        poses = listOf(
+            ModCoverPose(0.5f, x = 0.55f, scale = 0.88f, rotateY = 26f), ModCoverPose(0.88f, x = 0.99f, scale = 0.78f, rotateY = 40f),
+            ModCoverPose(1f, x = 1.14f, scale = 0.76f, rotateY = 43f, alpha = 0f)
+        )
+    )
 )
 
 /** 播放页打开的第一帧就要画对样子，封面才知道该飞去哪里，所以由常驻的地方提前读好 */

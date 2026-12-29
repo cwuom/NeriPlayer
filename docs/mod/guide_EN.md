@@ -1551,7 +1551,7 @@ neri.ui.coverMotion(null)                                    // back to the look
 | `zoom` | From far to near |
 | `fade` | Fades in place |
 
-The app itself lets people drag the cover to change songs, and dragging uses this motion as soon as you set it. To decide yourself what a drag does, also take over `drag` on the cover with [`neri.gesture`](#gestures-on-the-player-page). Older versions of the app need that before the cover can be dragged at all. Without `always` this only covers dragging, and the buttons keep the usual fade of the app.
+The app itself lets people drag the cover to change songs, and dragging uses this motion as soon as you set it. The app's own tilt, cover side and light are not drawn then. To decide yourself what a drag does, also take over `drag` on the cover with [`neri.gesture`](#gestures-on-the-player-page). Older versions of the app need that before the cover can be dragged at all. Without `always` this only covers dragging, and the buttons keep the usual fade of the app.
 
 **Writing one of your own.** Write a table that says what a cover looks like at some distance from the middle. The app joins these places with a smooth curve:
 

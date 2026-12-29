@@ -57,6 +57,9 @@ private const val MAX_SPEED = 9f
 
 private const val CAMERA_DISTANCE = 14f
 
+/** 图层里镜头的距离一格是这么多像素 */
+private const val CAMERA_UNIT = 72f
+
 /** 平常的滑动，模组和样式都没有自己的过渡时用它 */
 private val PlainMotion = CoverMotion(ModCoverMotion())
 
@@ -67,8 +70,8 @@ private val PlainMotion = CoverMotion(ModCoverMotion())
  */
 internal class CoverSteps(val canStep: (Boolean) -> Boolean, val step: (Boolean, Int) -> Unit)
 
-/** 应用自己想让封面怎样动。[steps] 是 null 时不能用手拖，[motion] 是 null 时左右平移 */
-internal class CoverDeckStyle(val steps: CoverSteps?, val motion: CoverMotion? = null)
+/** 应用自己想让封面怎样动。[steps] 是 null 时不能用手拖，[motion] 自带纵深，见 [TurntableMotion] */
+internal class CoverDeckStyle(val steps: CoverSteps?, val motion: CoverMotion = TurntableMotion)
 
 /**
  * 谁也不拖动封面，按按钮切歌时也没有自己的过渡，就是 null，封面照原来的样子画
@@ -83,8 +86,9 @@ internal fun rememberCoverDeck(own: CoverDeckStyle? = null): CoverDeck? {
     val steps = remember(gestures, own) { if (gestures == null) own?.steps else gestures.coverSteps(own?.steps) }
     if (steps == null && !motion.always) return null
     val scope = rememberCoroutineScope()
-    val deck = remember(scope) { CoverDeck(scope) }
-    SideEffect { deck.adjust(motion, steps) }
+    val deep = spec == null && own != null
+    val deck = remember(scope) { CoverDeck(scope).apply { adjust(motion, steps, deep) } }
+    SideEffect { deck.adjust(motion, steps, deep) }
     return deck
 }
 
@@ -118,6 +122,13 @@ internal class CoverDeck(private val scope: CoroutineScope) {
     var motion by mutableStateOf(PlainMotion)
         private set
 
+    /** 用的是应用自己带纵深的动效。模组写了过渡时完全照模组的画 */
+    var deep by mutableStateOf(false)
+        private set
+
+    /** 手指按着、抓着时封面的样子 */
+    val grip = CoverGrip(scope)
+
     /** 现在看着第几张，拖动时是小数。只能在图层里读 */
     var scroll by mutableFloatStateOf(0f)
         private set
@@ -137,8 +148,9 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         private set
     private val front by derivedStateOf { scroll.roundToInt() }
 
-    fun adjust(motion: CoverMotion, steps: CoverSteps?) {
+    fun adjust(motion: CoverMotion, steps: CoverSteps?, deep: Boolean) {
         this.motion = motion
+        this.deep = deep
         this.steps = steps
         draggable = steps != null
     }
@@ -192,6 +204,7 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         moving = true
         start = scroll
         pulled = 0f
+        grip.pullBack()
     }
 
     /** [amount] 和 [width] 都是像素。往左拖是下一首 */
@@ -208,6 +221,7 @@ internal class CoverDeck(private val scope: CoroutineScope) {
     /** [velocity] 是每秒走多少像素，超过 [fling] 就算甩 */
     fun release(velocity: Float, fling: Float, width: Float) {
         held = false
+        grip.comeForward()
         val forward = pulled > 0f
         val far = abs(pulled) * motion.span >= COMMIT_FRACTION
         val thrown = abs(velocity) >= fling && sign(velocity) == -sign(pulled)
@@ -224,6 +238,7 @@ internal class CoverDeck(private val scope: CoroutineScope) {
     /** 手势被系统或别的控件收走了，不管拖了多远都不算数 */
     fun cancel() {
         held = false
+        grip.comeForward()
         fly(0f)
     }
 
@@ -260,6 +275,12 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         }
     }
 
+    /** 第 [index] 张现在的样子，写进 [into]。只能在图层里或者画的时候调用 */
+    fun poseOf(index: Int, into: CoverPose) {
+        motion.pose(index - scroll, into)
+        if (deep) grip.hold(into)
+    }
+
     /** 叠在一起时谁在上面，数大的在上面 */
     fun height(index: Int): Float = when (motion.top) {
         CoverTop.Near -> if (index == front) 1f else 0f
@@ -276,7 +297,7 @@ internal fun Modifier.coverCard(deck: CoverDeck, index: Int): Modifier {
         val placeable = measurable.measure(constraints)
         layout(placeable.width, placeable.height) { placeable.place(0, 0, zIndex = deck.height(index)) }
     }.graphicsLayer {
-        deck.motion.pose(index - deck.scroll, pose)
+        deck.poseOf(index, pose)
         translationX = pose.x * size.width
         translationY = pose.y * size.height
         scaleX = pose.scale
@@ -286,7 +307,7 @@ internal fun Modifier.coverCard(deck: CoverDeck, index: Int): Modifier {
         rotationZ = pose.rotate
         alpha = pose.alpha
         transformOrigin = TransformOrigin(pose.pivotX, pose.pivotY)
-        cameraDistance = CAMERA_DISTANCE
+        cameraDistance = if (deck.deep) DEPTH_CAMERA * size.width / CAMERA_UNIT else CAMERA_DISTANCE
         // 直接按透明度画，不用先画到另一张画布上，投影也不会被裁掉
         compositingStrategy = CompositingStrategy.ModulateAlpha
     }

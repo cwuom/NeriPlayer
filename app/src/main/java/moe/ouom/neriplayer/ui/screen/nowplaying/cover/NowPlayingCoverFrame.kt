@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.mod.manifest.GestureArea
+import moe.ouom.neriplayer.ui.playback.gesture.LocalCoverGripped
 import moe.ouom.neriplayer.ui.playback.gesture.modCoverTaps
 import moe.ouom.neriplayer.ui.playback.gesture.modGestures
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -48,13 +49,14 @@ internal fun NowPlayingCoverFrame(
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val cleanPress = if (NeriDesign.isClean) rememberCleanPressProgress(interactionSource) else null
+    val gripped = LocalCoverGripped.current
     val highlightColor = MaterialTheme.colorScheme.onSurface
     val indication = if (cleanPress == null) LocalIndication.current else null
     val taps = onTap?.let { modCoverTaps(it, onLongPress) }
     Box(
         modifier = modifier
             .modGestures(GestureArea.Cover)
-            .then(cleanPress?.let { Modifier.cleanPressLayerScale(it) } ?: Modifier)
+            .then(cleanPress?.takeUnless { gripped }?.let { Modifier.cleanPressLayerScale(it) } ?: Modifier)
             .nowPlayingCoverSurface(shape, surfaceColor)
             .then(cleanPress?.let { Modifier.cleanPressHighlight(it, highlightColor) } ?: Modifier)
             .then(
