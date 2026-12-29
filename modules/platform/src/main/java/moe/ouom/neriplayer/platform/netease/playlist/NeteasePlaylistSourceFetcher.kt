@@ -136,16 +136,17 @@ class NeteasePlaylistSourceFetcher internal constructor(
                 status = PlaylistSyncSourceStatus.INCOMPLETE,
                 message = "incompleteTrackIds=${parsed.orderedIds.size}/${parsed.trackCount}"
             )
-        val signature = computeNeteaseTrackIdsSignature(parsed.trackCount, orderedIds)
+        val signature = computeNeteaseTrackIdsSignature(parsed.trackCount, orderedIds + parsed.unlistedIds)
         if (!forceRefresh && previousSignature != null && previousSignature.stillCovers(signature, startedAtMs)) {
             return PlaylistSourceFetchResult.Unchanged(
                 snapshotSignature = previousSignature,
                 displayName = parsed.nonBlankName,
                 coverUrl = parsed.nonBlankCoverUrl,
-                complete = !parsed.countContradicted
+                complete = previousSignature == signature || !parsed.countContradicted
             )
         }
-        return resolveAndCommitPlaylist(playlistId, parsed, orderedIds, signature, startedAtMs)
+        val contradictedSinceMs = parsed.openContradictionSince(previousSignature, signature, startedAtMs)
+        return resolveAndCommitPlaylist(playlistId, parsed, orderedIds, signature, startedAtMs, contradictedSinceMs)
     }
 
     private suspend fun resolveAndCommitPlaylist(
@@ -153,22 +154,23 @@ class NeteasePlaylistSourceFetcher internal constructor(
         parsed: ParsedNeteasePlaylist,
         orderedIds: List<Long>,
         signature: String,
-        startedAtMs: Long
+        startedAtMs: Long,
+        contradictedSinceMs: Long?
     ): PlaylistSourceFetchResult {
         val tracks = resolveTracks(parsed, orderedIds, readCachedSongsById(playlistId))
-        val complete = !parsed.countContradicted && !tracks.lookupFailed
+        val complete = contradictedSinceMs == null && !tracks.lookupFailed
         // 下架的歌平台一直不给详情，不能让它们挡住整个歌单
         if (tracks.missingIds.isNotEmpty()) {
             NPLogger.w(TAG, "NetEase song details missing: playlistId=$playlistId, resolved=${tracks.songs.size}/${orderedIds.size}")
-        } else if (complete) {
+        } else if (!parsed.countContradicted) {
             gateway.saveCache(buildNeteaseCache(playlistId, parsed, orderedIds, tracks.songs, startedAtMs))
         }
         return PlaylistSourceFetchResult.Updated(
             songs = tracks.songs,
-            snapshotSignature = signature + tracks.retryMarker(startedAtMs),
+            snapshotSignature = signature + tracks.retryMarker(startedAtMs, contradictedSinceMs),
             displayName = parsed.nonBlankName,
             coverUrl = parsed.nonBlankCoverUrl,
-            unavailableSongs = tracks.missingIds.map(::neteasePlaceholderSong),
+            unavailableSongs = (tracks.missingIds + parsed.unlistedIds).map(::neteasePlaceholderSong),
             complete = complete
         )
     }
@@ -242,10 +244,11 @@ private class ResolvedNeteaseTracks(
     val lookupFailed: Boolean
         get() = missingIds.isNotEmpty() && (songs.isEmpty() || !everyBatchAnswered)
 
-    /** 有歌没拿到详情时带上试过的时间，过一阵再试；接口出错的下次同步就再试 */
-    fun retryMarker(triedAtMs: Long): String = when {
-        missingIds.isEmpty() -> ""
+    /** 有歌没拿到详情时带上试过的时间，总数对不上时带上最早看到的时间，过一阵再试；接口出错的下次同步就再试 */
+    fun retryMarker(triedAtMs: Long, contradictedSinceMs: Long?): String = when {
         lookupFailed -> "${UNRESOLVED_MARKER}0"
+        contradictedSinceMs != null -> "$UNRESOLVED_MARKER$contradictedSinceMs"
+        missingIds.isEmpty() -> ""
         else -> "$UNRESOLVED_MARKER$triedAtMs"
     }
 }
@@ -262,9 +265,23 @@ private data class ParsedNeteasePlaylist(
 ) {
     val orderedIds: List<Long> = trackIds.ifEmpty { tracks.map { it.id } }.distinct()
 
-    /** 说一首都没有却又列出了歌，列出的可以加，没列出的不能当成已移出 */
+    /** 编号列表里没有、却给了详情的歌，说不清还在不在歌单里：不加，也不移除 */
+    val unlistedIds: List<Long> = tracks.map { it.id }.distinct() - orderedIds.toSet()
+
+    /** 列出的歌比说好的总数还多，列出的可以加，没列出的不能当成已移出 */
     val countContradicted: Boolean
-        get() = trackCount == 0 && orderedIds.isNotEmpty()
+        get() = trackCount < orderedIds.size + unlistedIds.size
+
+    /**
+     * 总数对不上的回答最早是什么时候看到的，对得上时是 null
+     *
+     * 过一阵再看还是同一份回答，说明平台对这个歌单就是这么算的，不能让移出的歌从此都删不掉，也给 null
+     */
+    fun openContradictionSince(previousSignature: String?, signature: String, nowMs: Long): Long? {
+        if (!countContradicted || previousSignature == signature) return null
+        val sinceMs = previousSignature?.markedAtMs(signature)?.takeIf { it in 1L..nowMs } ?: return nowMs
+        return sinceMs.takeIf { nowMs - it < NETEASE_UNRESOLVED_RETRY_MS }
+    }
 
     val nonBlankName: String?
         get() = name.takeIf { it.isNotBlank() }
@@ -293,9 +310,13 @@ private fun extractCompleteTrackIdsOrNull(
 /** 曲目没变就算没变化；有歌没拿到详情时，隔一段时间再试一次 */
 private fun String.stillCovers(signature: String, nowMs: Long): Boolean {
     if (this == signature) return true
-    val triedAtMs = removePrefix("$signature$UNRESOLVED_MARKER").toLongOrNull() ?: return false
+    val triedAtMs = markedAtMs(signature) ?: return false
     return nowMs - triedAtMs in 0L until NETEASE_UNRESOLVED_RETRY_MS
 }
+
+/** 同一份曲目上次留下的时间，曲目变了或没留时间时是 null */
+private fun String.markedAtMs(signature: String): Long? =
+    removePrefix("$signature$UNRESOLVED_MARKER").toLongOrNull()
 
 /** 只用来认身份，内容不会写进歌单 */
 private fun neteasePlaceholderSong(id: Long): SongItem = SongItem(

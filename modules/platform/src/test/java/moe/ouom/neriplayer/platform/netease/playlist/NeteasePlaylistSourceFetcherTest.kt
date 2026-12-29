@@ -326,6 +326,52 @@ class NeteasePlaylistSourceFetcherTest {
     }
 
     @Test
+    fun `lists that disagree with each other or with the count remove nothing at first`() = runTest {
+        val track = { id: Long -> """{"id":$id,"name":"Song $id","dt":1000,"ar":[]}""" }
+        // 编号里没有 20，详情里却有：说不清它还在不在，已经同步的不能删
+        val onlyInDetails = playlistWith(count = 1, tracks = listOf(track(10L), track(20L)), ids = listOf(10L))
+        val moreThanCounted = playlistWith(count = 1, tracks = listOf(track(10L)), ids = listOf(10L, 20L))
+        listOf(onlyInDetails, moreThanCounted).forEach { detail ->
+            val gateway = FakeNeteaseGateway(detailRaw = detail, songDetail = { songDetailsOf(it) })
+            val updated = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+            assertFalse(detail, updated.complete)
+            assertEquals(detail, setOf(10L, 20L), (updated.songs + updated.unavailableSongs).map { it.id }.toSet())
+            assertNull(detail, gateway.savedCache)
+        }
+        val gateway = FakeNeteaseGateway(detailRaw = onlyInDetails)
+        val updated = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+        assertEquals("a song only the details mention is not added", listOf(10L), updated.songs.map { it.id })
+    }
+
+    @Test
+    fun `a playlist whose count never fits its songs can still lose songs later`() = runTest {
+        val gateway = FakeNeteaseGateway(
+            detailRaw = playlistWith(count = 1, tracks = emptyList(), ids = listOf(10L, 20L)),
+            songDetail = { songDetailsOf(it) }
+        )
+        var now = 1_000L
+        val fetcher = NeteasePlaylistSourceFetcher(gateway, clock = { now })
+        suspend fun sync(previous: String?, force: Boolean = false) = fetcher.fetchPlaylist(88L, previous, force)
+
+        val first = sync(null) as PlaylistSourceFetchResult.Updated
+        assertFalse(first.complete)
+
+        // 中途手动刷新不能让等待的时间从头算
+        now += NETEASE_UNRESOLVED_RETRY_MS / 2
+        assertFalse((sync(first.snapshotSignature) as PlaylistSourceFetchResult.Unchanged).complete)
+        val forced = sync(first.snapshotSignature, force = true) as PlaylistSourceFetchResult.Updated
+        assertFalse(forced.complete)
+
+        now = 1_000L + NETEASE_UNRESOLVED_RETRY_MS
+        val settled = sync(forced.snapshotSignature) as PlaylistSourceFetchResult.Updated
+        assertTrue(settled.complete)
+        assertEquals(listOf(10L, 20L), settled.songs.map { it.id })
+        assertTrue((sync(settled.snapshotSignature) as PlaylistSourceFetchResult.Unchanged).complete)
+        assertTrue((sync(settled.snapshotSignature, force = true) as PlaylistSourceFetchResult.Updated).complete)
+        assertNull("the page cache only takes answers that add up", gateway.savedCache)
+    }
+
+    @Test
     fun `a rejected candidate page is an error, not a shorter list`() = runTest {
         val firstPage = """{"code":200,"more":true,"playlist":[{"id":1,"name":"List 1","trackCount":10}]}"""
         val expired = FakeNeteaseGateway(
@@ -522,6 +568,9 @@ class NeteasePlaylistSourceFetcherTest {
         ids.joinToString(",", """{"code":200,"playlist":{"id":88,"name":"Mix","trackCount":${ids.size},"trackIds":[""", "]}}") {
             """{"id":$it}"""
         }
+
+    private fun playlistWith(count: Int, tracks: List<String>, ids: List<Long>): String =
+        """{"code":200,"playlist":{"id":88,"name":"Mix","trackCount":$count,"tracks":$tracks,"trackIds":${ids.map { """{"id":$it}""" }}}}"""
 
     private fun songDetailsOf(ids: List<Long>): String =
         ids.joinToString(",", """{"code":200,"songs":[""", "]}") { """{"id":$it,"name":"Song $it","dt":1000,"ar":[]}""" }
