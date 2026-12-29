@@ -69,6 +69,7 @@ class NowPlayingCoverOriginalRenderingTest {
     private val requests = CopyOnWriteArrayList<ImageRequest>()
     private val reads = CopyOnWriteArrayList<EmbeddedCoverOriginal>()
     private val mayRead = CountDownLatch(1)
+
     /** 纯色图压完很小，补上空字节，凑成当初会被缩小的大图 */
     private var picture: ByteArray? = png(1_500, Color.BLUE).copyOf(1024 * 1024 + 1)
     private lateinit var songs: List<SongItem>
@@ -208,8 +209,11 @@ class NowPlayingCoverOriginalRenderingTest {
         val image = composeRule.onNode(hasContentDescription(
             context.getString(CoreCommonR.string.cover_preview_image_content_description_named, song.name)
         ))
-        val shown = image.captureToImage().asAndroidBitmap()
-        assertEquals(Color.RED, shown.getPixel(shown.width / 2, shown.height / 2))
+        // 缩略图和原图是两个请求，原图先失败时缩略图还在路上
+        composeRule.waitUntil(timeoutMillis = 10_000L) {
+            val shown = image.captureToImage().asAndroidBitmap()
+            shown.getPixel(shown.width / 2, shown.height / 2) == Color.RED
+        }
         assertEquals("不反复试", 1, reads.size)
     }
 
