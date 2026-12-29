@@ -478,6 +478,27 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `a mod that adds a whole playlist leaves the controls of an older host free and learns how many went in`() {
+        val songs = listOf(song(1), song(2))
+        for (next in listOf(true, false)) withQueue(songs, currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(songs, 0)
+
+            assertEquals(100, PlayerScriptPort.enqueue(List(1_000) { song(100L + it) }, next))
+
+            assertEquals(100, edits.size)
+        }
+    }
+
+    @Test
+    fun `songs a mod adds next play in the order it gave them`() {
+        withQueue(listOf(song(1), song(2)), currentIndex = 0) { _, _ ->
+            assertEquals(3, PlayerScriptPort.enqueue(listOf(song(3), song(4), song(5)), next = true))
+
+            assertEquals(listOf(1L, 3L, 4L, 5L, 2L), manager.currentQueueFlow.value.map { it.id })
+        }
+    }
+
+    @Test
     fun `an older host with an empty queue starts with the first chosen song`() {
         withQueue(listOf(song(1)), currentIndex = 0) { _, _ ->
             val edits = installRoomQueue(emptyList(), 0)
