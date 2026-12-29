@@ -202,8 +202,8 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
             allIds == null || listing.unfinished -> false
             expectedCount > 0 -> listedIds.size + hiddenIds.size >= expectedCount &&
                 (allIds.size >= expectedCount || firstPageStillMatches(mediaId, firstPage))
-            // 平台没给总数时也是 0，两个接口都说没有才算真的空了
-            else -> allIds.isEmpty() && listedIds.isEmpty()
+            // 平台没给总数时也是 0，两个接口都说没有才算真的空了；列表里有认不出的条目就不是空的
+            else -> allIds.isEmpty() && listing.items.isEmpty()
         }
         return BiliHiddenItems(
             songs = hiddenIds.filter { it.type == BILI_RESOURCE_TYPE_VIDEO }.map { biliPlaceholderSong(it.id) },

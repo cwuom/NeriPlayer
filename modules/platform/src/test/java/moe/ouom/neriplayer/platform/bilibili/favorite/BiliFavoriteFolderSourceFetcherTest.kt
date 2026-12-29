@@ -87,6 +87,10 @@ class BiliFavoriteFolderSourceFetcherTest {
 
         val lookupFailed = FakeBiliGateway(folder(emptyList()), idsError = IOException("timeout"))
         assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, lookupFailed.fetch().failedStatus())
+
+        // 列表里明明有东西，只是认不出是哪个视频
+        val unreadable = FakeBiliGateway(folder(listOf(video(0L)), count = 0), ids = emptyList())
+        assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, unreadable.fetch().failedStatus())
     }
 
     @Test

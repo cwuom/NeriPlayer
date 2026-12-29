@@ -766,6 +766,8 @@ class BiliClient(
                 favTime = m.optLongOrNull("fav_time")
             )
         }
+        // 给了条目却一个都读不懂，不等于空收藏夹
+        if (items.isEmpty() && medias.length() > 0) throw IOException("Bili favorite folder contents unreadable")
 
         FavResourcePage(
             info = folder,

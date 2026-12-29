@@ -376,6 +376,17 @@ class BiliClientFavoriteFolderTest {
     }
 
     @Test
+    fun `folder contents that cannot be read are not an empty folder`() = biliClientTest(
+        route = { request ->
+            val medias = if (request.url.queryParameter("media_id") == "1001") "[null,9]" else "null"
+            json("""{"code":0,"data":{"info":{"id":1001,"title":"默认收藏夹"},"medias":$medias,"has_more":false}}""")
+        }
+    ) { _, client ->
+        assertTrue(runCatching { client.getFavFolderContents(1001L) }.exceptionOrNull() is IOException)
+        assertTrue(client.getFavFolderContents(1002L).items.isEmpty())
+    }
+
+    @Test
     fun `folder pages run at most three at a time with a gap between chunks`() {
         val inFlight = AtomicInteger()
         val maxInFlight = AtomicInteger()
