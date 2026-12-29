@@ -34,39 +34,38 @@ class YouTubeAuthCookieLogoutGuardTest {
 
     @Test
     fun `expired SID from a response must not log the user out`() {
-        val base = loggedInBundle()
-        assertTrue(base.hasLoginCookies())
-
-        val merged = mergeYouTubeAuthCookieUpdates(
-            base = base,
-            setCookieHeaders = listOf(
-                "SID=EXPIRED; Max-Age=0; Path=/; Domain=.youtube.com",
-                "__Secure-1PSID=EXPIRED; Max-Age=0; Path=/",
-                "__Secure-3PSID=EXPIRED; Max-Age=0; Path=/"
-            )
+        val expired = listOf(
+            "SID=EXPIRED; Max-Age=0; Path=/; Domain=.youtube.com",
+            "__Secure-1PSID=EXPIRED; Max-Age=0; Path=/",
+            "__Secure-3PSID=EXPIRED; Max-Age=0; Path=/"
         )
 
-        // 要么整体拒绝合并, 要么合并后仍是登录态
-        if (merged != null) {
-            assertTrue("登录身份不得被响应删除", merged.hasLoginCookies())
-        }
+        assertNull("只有过期指令时没有东西可存", mergeYouTubeAuthCookieUpdates(loggedInBundle(), expired))
+        assertLoginSurvives(expired)
     }
 
     @Test
     fun `blanking login cookies must not log the user out`() {
+        val blanked = listOf(
+            "SID=; Path=/; Domain=.youtube.com",
+            "SAPISID=; Path=/"
+        )
+
+        assertNull("空值覆盖等价删除，同样没有东西可存", mergeYouTubeAuthCookieUpdates(loggedInBundle(), blanked))
+        assertLoginSurvives(blanked)
+    }
+
+    /** 同一条响应里还有别的 cookie 要存时，登录身份必须原样留下 */
+    private fun assertLoginSurvives(setCookieHeaders: List<String>) {
         val base = loggedInBundle()
 
         val merged = mergeYouTubeAuthCookieUpdates(
             base = base,
-            setCookieHeaders = listOf(
-                "SID=; Path=/; Domain=.youtube.com",
-                "SAPISID=; Path=/"
-            )
+            setCookieHeaders = setCookieHeaders + "VISITOR_INFO1_LIVE=new-visitor; Path=/; Domain=.youtube.com"
         )
 
-        if (merged != null) {
-            assertTrue("空值覆盖等价删除，同样不得掉登录", merged.hasLoginCookies())
-        }
+        assertEquals(base.cookies + ("VISITOR_INFO1_LIVE" to "new-visitor"), merged?.cookies)
+        assertTrue("登录身份不得被响应删除", requireNotNull(merged).hasLoginCookies())
     }
 
     @Test

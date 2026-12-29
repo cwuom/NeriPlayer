@@ -444,7 +444,7 @@ class CloudSyncTest {
     /** 一个进程里同时只能有一次同步，两台设备要轮着来 */
     @Test
     fun changesTravelWithoutAnybodyPressingSync() = runBlocking {
-        val address = testEnvironment("NERI_WEBDAV_URL")?.takeIf { it.isNotBlank() } ?: return@runBlocking
+        val address = optionalService("NERI_WEBDAV_URL") ?: return@runBlocking
         val folder = "auto-${temporaryDatabasePath().hashCode().toUInt()}"
         val phone = Phone("手机")
         val tablet = Phone("平板")

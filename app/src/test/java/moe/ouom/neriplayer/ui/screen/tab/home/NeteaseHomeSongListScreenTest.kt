@@ -23,11 +23,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.work.Configuration
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.NeteaseHomeSongSource
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -46,18 +45,10 @@ class NeteaseHomeSongListScreenTest {
     val composeRule = createComposeRule()
 
     private val application = ApplicationProvider.getApplicationContext<Application>()
-    private var originalProcessName: String? = null
 
     @Before
     fun preparePlaylistHost() {
-        originalProcessName = application.applicationInfo.processName
-        application.applicationInfo.processName = Application.getProcessName()
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
-    }
-
-    @After
-    fun restoreProcessName() {
-        application.applicationInfo.processName = originalProcessName
+        startTestContainer(application)
     }
 
     @Test

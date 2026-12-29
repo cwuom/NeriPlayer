@@ -18,8 +18,6 @@ import moe.ouom.neriplayer.ui.bigscreen.shell.BigAppState
 import moe.ouom.neriplayer.ui.playback.visual.NowPlayingCoverAssetRefresh
 import moe.ouom.neriplayer.ui.playback.visual.PlaybackVisualCoverState
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeUsageSnapshot
-import org.junit.After
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -34,18 +32,6 @@ class CarAppReturnTest {
     val rule = createAndroidComposeRule<ComponentActivity>()
 
     private val environment = CarTestEnvironment()
-    private var processName: String? = null
-
-    @Before
-    fun openTheDatabase() {
-        processName = environment.application.applicationInfo.processName
-        environment.application.applicationInfo.processName = Application.getProcessName()
-    }
-
-    @After
-    fun restoreTheProcessName() {
-        environment.application.applicationInfo.processName = processName
-    }
 
     private fun button(label: Int) = rule.onNodeWithContentDescription(rule.activity.getString(label))
 
