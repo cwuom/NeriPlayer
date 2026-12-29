@@ -56,6 +56,21 @@ struct ImportTests {
         #expect(try await LocalScanner.copy(third.appending(path: "Solo.mp3"), into: library) == ["Solo.mp3"])
     }
 
+    /// 几张碟拷过来都放在一个文件夹里。碟二的 Track 没有歌词，碟三同名的有，不能串
+    @Test func discsWithTheSameTrackNameKeepTheirOwnLyrics() async throws {
+        let folder = try album("专辑", [:])
+        _ = try album("专辑/1", ["Intro.mp3": "intro", "Intro.lrc": "hello"])
+        _ = try album("专辑/2", ["Track.mp3": "one"])
+        _ = try album("专辑/3", ["Track.flac": "another", "Track.lrc": "words"])
+        let placed = try await LocalScanner.copy(folder, into: library)
+        #expect(placed.count == 3)
+        let plain = try #require(placed.first { $0.contains("Track") && $0.hasSuffix(".mp3") })
+        let sung = try #require(placed.first { $0.hasSuffix(".flac") })
+        #expect(read(String(plain.dropLast(4)) + ".lrc") == nil)
+        #expect(read(String(sung.dropLast(5)) + ".lrc") == "words")
+        #expect(read("专辑/Intro.lrc") == "hello")
+    }
+
     /// 一样大不等于一样
     @Test func anotherSongOfTheSameSizeIsStillImported() async throws {
         let first = try album("a", ["01.wav": "aaaa"]), second = try album("b", ["01.wav": "bbbb"])
