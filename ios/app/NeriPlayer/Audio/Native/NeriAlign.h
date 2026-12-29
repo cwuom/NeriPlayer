@@ -28,13 +28,20 @@ typedef struct NeriHeard NeriHeard;
 
 NeriHeard *_Nullable neri_heard_create(int sampleRate);
 void neri_heard_destroy(NeriHeard *heard);
-/// 双声道交错的声音按顺序送进来
+/// 在送声音之前说好一共有几个模型来听，它们不必等声音送完
+bool neri_heard_begin(NeriHeard *heard, int listeners);
+/// 双声道交错的声音按顺序送进来。可以一条线程送，每个模型各用一条线程听
 void neri_heard_push(NeriHeard *heard, const float *stereo, int frames);
-/// 声音送完了，返回每个模型要算几个窗口。listeners 是一共有几个模型来听
-int neri_heard_finish(NeriHeard *heard, int listeners);
+/// 声音送完了，返回每个模型要算几个窗口
+int neri_heard_finish(NeriHeard *heard);
+
+/// 没有窗口可听：声音还没到，或者都听完了
+enum { kNeriHeardWait = -1, kNeriHeardDone = -2 };
+/// 这个模型下一个该听的窗口
+int neri_heard_next(NeriHeard *heard, int listener);
 /// 半精度的网络输入
-bool neri_heard_window(const NeriHeard *heard, int index, uint16_t *out);
-/// 收下网络的半精度输出，必须一个模型听完整首再换下一个
+bool neri_heard_window(NeriHeard *heard, int listener, int index, uint16_t *out);
+/// 收下网络的半精度输出，每个模型都按 neri_heard_next 给的顺序交
 bool neri_heard_store(NeriHeard *heard, int listener, int index, const uint16_t *scores);
 
 typedef struct {
