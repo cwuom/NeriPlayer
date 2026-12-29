@@ -125,6 +125,9 @@ class LanTogetherTest {
         var isInCall = false
         var refusals = 0
 
+        /** 这份的地址过期了，装不上 */
+        var expired: LanAudioFile? = null
+
         /** 定位要多久，出声以后多久才说自己在放 */
         var cueMs = 15L
         var reportsLateMs = 0L
@@ -146,6 +149,7 @@ class LanTogetherTest {
         override fun load(sound: LanSound, positionMs: Long, onReady: (String?) -> Unit) {
             pause()
             if (isInCall) return onReady("AUDIO_SUSPENDED")
+            if (sound.file != null && sound.file === expired) return onReady("LOCAL_TRANSFER")
             sounds += sound
             scope.launch {
                 if (sound.file == null) received += http.execute(HttpRequest(sound.url, headers = mapOf("Authorization" to "Bearer ${sound.token}"))).body
@@ -942,6 +946,23 @@ class LanTogetherTest {
         endCall(guest)
         assertInSync(host, guest)
         assertEquals(opened, guest.opened)
+        assertNull(host.state.problem)
+    }
+
+    /** 留着的那份在通话中过期了，要重新找一次，不能让整个房间停下 */
+    @Test
+    fun aCopyThatExpiredDuringTheCallIsFoundAgain() = rooms { host, guest ->
+        host.mimeType = "audio/webm"
+        connect(host, guest)
+        assertInSync(host, guest)
+        val opened = guest.opened.toList()
+        startDuringACall(host, guest)
+        guest.waitUntil("自己没算上") { guest.state.isSuspended }
+        guest.output!!.expired = guest.output!!.sounds.last().file
+        assertEquals(opened, guest.opened, "通话中不用找")
+        endCall(guest)
+        assertInSync(host, guest)
+        assertEquals(opened + song("2").key, guest.opened)
         assertNull(host.state.problem)
     }
 

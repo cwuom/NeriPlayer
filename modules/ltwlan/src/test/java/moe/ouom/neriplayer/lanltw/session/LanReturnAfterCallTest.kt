@@ -159,19 +159,25 @@ class LanReturnAfterCallTest {
             }
         }
 
-        suspend fun close() {
+        /** 返回成员有没有真的离开 */
+        suspend fun close(): Boolean {
             act { session.leave() }
-            withTimeoutOrNull(10_000) { while (act { state.active }) delay(10) }
+            val hasLeft = withTimeoutOrNull(10_000) { while (act { state.active }) delay(10); true } == true
             server.stop(500)
             scope.cancel()
             http.dispatcher.executorService.shutdown()
             http.connectionPool.evictAll()
+            return hasLeft
         }
     }
 
     private fun inRoom(block: suspend Room.() -> Unit) = runBlocking {
         val room = withContext(main) { Room() }
-        try { room.open(); room.block() } finally { room.close() }
+        // 先收好尾再报告，测试本身的失败排在前面
+        val result = runCatching { room.open(); room.block() }
+        val hasLeft = room.close()
+        result.getOrThrow()
+        assertTrue("the member did not leave the room", hasLeft)
     }
 
     @Test(timeout = 60_000)

@@ -293,7 +293,13 @@ internal class LanPlayer(
     private suspend fun prepare(output: LanAudio, source: Incoming, sound: LanSound, positionMs: Long): String? {
         // 自己找来的那份已经在手上时，换个位置就行，不用再取一遍
         val needsOwn = sound.file == null && sound.mimeType.substringBefore(';') in FOREIGN_FORMATS && output.heldMediaId != sound.mediaId
-        val problem = if (needsOwn) "AUDIO_FORMAT" else output.prepare(sound, positionMs)
+        val wasKept = !isHost && output.isOwnCopyHeldBack && output.heldMediaId == sound.mediaId
+        var problem = if (needsOwn) "AUDIO_FORMAT" else output.prepare(sound, positionMs)
+        // 通话中留下的那份，地址可能已经过期。真的装不上时清掉它，重新找一次
+        if (wasKept && incoming === source && problem !in STILL_AT_HAND) {
+            output.clear()
+            problem = "AUDIO_FORMAT"
+        }
         return if (problem == "AUDIO_FORMAT" && !isHost && incoming === source) prepareOwn(output, source, sound, positionMs) else problem
     }
 
@@ -614,6 +620,9 @@ internal class LanPlayer(
 
         /** AVPlayer 读不了的容器 */
         val FOREIGN_FORMATS = setOf("audio/webm", "audio/ogg", "audio/opus", "audio/x-matroska")
+
+        /** 这些结果都不说明手上那份坏了 */
+        val STILL_AT_HAND = setOf(null, "AUDIO_SUSPENDED", "SOURCE_CHANGED")
     }
 }
 
