@@ -213,11 +213,14 @@ internal fun NowPlayingCoverFrame.withoutOriginalPixels(): NowPlayingCoverFrame?
     return copy(decodedBitmap = small.display, decodedTargetPx = small.targetPx)
 }
 
-/** 画面上已经是 [requested] 的缩略图时，返回原图在哪里 */
+/** 画面上已经是 [requested] 的缩略图时，返回原图在哪里。歌词页那样的小封面用缩略图就够清楚，不去读音频 */
 internal fun originalBehindNowPlayingCover(
     requested: NowPlayingCoverFrame,
-    visible: NowPlayingCoverFrame?
-): EmbeddedCoverOriginal? = visible?.original?.takeIf { sameNowPlayingCoverSource(requested, visible) }
+    visible: NowPlayingCoverFrame?,
+    sizePx: Int
+): EmbeddedCoverOriginal? = visible?.original?.takeIf {
+    nowPlayingCoverDisplayTargetPx(sizePx) > NowPlayingCoverHandoffMaxDimensionPx && sameNowPlayingCoverSource(requested, visible)
+}
 
 /**
  * 封面区域都是正方形 Crop，Coil 也按 FILL 解码；先居中裁成正方形再按短边缩到目标边长，

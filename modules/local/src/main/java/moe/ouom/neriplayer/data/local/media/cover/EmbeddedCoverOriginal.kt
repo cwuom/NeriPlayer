@@ -108,8 +108,10 @@ internal suspend fun readEmbeddedPicture(context: Context, original: EmbeddedCov
         attempt { readMatchingPicture(context, address.toUri(), original.thumbnail) }
     }
 
-private fun readMatchingPicture(context: Context, uri: Uri, thumbnail: String): ByteArray? {
+private suspend fun readMatchingPicture(context: Context, uri: Uri, thumbnail: String): ByteArray? {
     val resolved = resolveInspectableLocalMedia(context, uri)
+    // 有的存储光是查文件信息就很慢，这时歌可能已经换了，不用再把整张图读进来
+    currentCoroutineContext().ensureActive()
     val (retrieverKey, tagLibKey) = embeddedCoverCacheKeys(uri, resolved)
     return when (thumbnail) {
         embeddedCoverFileName(retrieverKey) -> readPictureWithRetriever(context, resolved)

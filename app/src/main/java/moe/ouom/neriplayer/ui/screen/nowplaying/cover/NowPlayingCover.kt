@@ -59,6 +59,7 @@ import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmap
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.util.media.foundOriginalCover
+import moe.ouom.neriplayer.util.media.readsOriginalCover
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
@@ -332,7 +333,9 @@ internal class NowPlayingCoverOwner(
         turns++
         turnedFrame = cover?.frame
         decodedFramesBySongKey.clear()
-        displayedFrame = cover?.frame ?: return
+        // 没备好时也要放掉上一首的，不然新歌的封面取不到时，那张大图会一直占着
+        displayedFrame = cover?.frame
+        if (cover == null) return
         clearedInput = null
         decodedFramesBySongKey[songKey] = cover.frame
         cover.handoff?.let {
@@ -348,9 +351,12 @@ internal class NowPlayingCoverOwner(
 
     fun turnedFrameOf(songKey: String?): NowPlayingCoverFrame? = turnedFrame?.takeIf { it.ownerSongKey == songKey }
 
-    fun rejectDecodedFrame(frame: NowPlayingCoverFrame, failedRequest: NowPlayingCoverRequest?) {
+    /** [readsOriginal] 说明没读成的是音频里的原图。缩略图照样留着，这次打开就不再去读了 */
+    fun rejectDecodedFrame(
+        frame: NowPlayingCoverFrame, failedRequest: NowPlayingCoverRequest?, readsOriginal: Boolean = false
+    ) {
         if (!shouldHandleNowPlayingCoverError(failedRequest, latestRequest)) return
-        if (hasDecodedFrameFor(frame)) return
+        if (!readsOriginal && hasDecodedFrameFor(frame)) return
         cancelGraceClear()
         failedCoverRequest = failedRequest
         // 请求失败时保留当前可见帧, 等停止播放后的宽限期再清理
@@ -967,7 +973,7 @@ private fun NowPlayingCoverPreloadRequest(
 ) {
     if (!shouldPreloadNowPlayingCover(request, presentation.failedRequest, presentation.visibleFrame, sizePx)) return
     // 画面上已经是这张封面的缩略图了，这次直接去取原图
-    val original = originalBehindNowPlayingCover(request.frame, presentation.visibleFrame)
+    val original = originalBehindNowPlayingCover(request.frame, presentation.visibleFrame, sizePx)
     NowPlayingCoverPreloadKeyed(owner, request, NowPlayingCoverImageInput(context, request.frame, sizePx, offlineMode, original))
 }
 
@@ -1005,7 +1011,9 @@ private fun NowPlayingCoverPreloadImage(
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0f },
         onSuccess = { state -> owner.completeDecodedFrame(request, request.frame, state, sizePx) },
-        onError = { owner.rejectDecodedFrame(request.frame, request) }
+        onError = { state ->
+            owner.rejectDecodedFrame(request.frame, request, readsOriginal = state.result.request.readsOriginalCover)
+        }
     )
 }
 

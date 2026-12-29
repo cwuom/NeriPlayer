@@ -63,7 +63,7 @@ class NowPlayingCoverOriginalTest {
         val thumbnail = owner.presentation(request, key, emptyList())
         assertEquals("不等原图，缩略图先上", 375, thumbnail.visibleFrame?.decodedBitmap?.width)
         assertTrue(shouldPreloadNowPlayingCover(request, thumbnail.failedRequest, thumbnail.visibleFrame, 1_036))
-        assertEquals(original, originalBehindNowPlayingCover(request.frame, thumbnail.visibleFrame))
+        assertEquals(original, originalBehindNowPlayingCover(request.frame, thumbnail.visibleFrame, 1_036))
         assertFalse("歌词页的小封面用缩略图就够",
             shouldPreloadNowPlayingCover(request, thumbnail.failedRequest, thumbnail.visibleFrame, 512))
 
@@ -111,17 +111,19 @@ class NowPlayingCoverOriginalTest {
         first.presentation(request, key, emptyList())
         first.complete(request, bitmap(375, Color.RED))
         advanceUntilIdle()
-        first.rejectDecodedFrame(request.frame, request)
-        assertEquals(375, first.presentation(request, key, emptyList()).visibleFrame?.decodedBitmap?.width)
+        first.rejectDecodedFrame(request.frame, request, readsOriginal = true)
+        val left = first.presentation(request, key, emptyList())
+        assertEquals("没读成，缩略图还在", 375, left.visibleFrame?.decodedBitmap?.width)
+        assertFalse("改了窗口大小也不再去读", shouldPreloadNowPlayingCover(request, left.failedRequest, left.visibleFrame, 1_440))
         first.close()
 
         val reopened = owner()
         val again = reopened.requestFor(input())!!
         val opening = reopened.presentation(again, key, emptyList())
         assertTrue(shouldPreloadNowPlayingCover(again, opening.failedRequest, opening.visibleFrame, 1_036))
-        assertEquals(original, originalBehindNowPlayingCover(again.frame, opening.visibleFrame))
+        assertEquals(original, originalBehindNowPlayingCover(again.frame, opening.visibleFrame, 1_036))
 
-        reopened.rejectDecodedFrame(again.frame, again)
+        reopened.rejectDecodedFrame(again.frame, again, readsOriginal = true)
         val failed = reopened.presentation(again, key, emptyList())
         assertEquals("又没读成，缩略图还在", 375, failed.visibleFrame?.decodedBitmap?.width)
         assertFalse("这次打开不再反复试", shouldPreloadNowPlayingCover(again, failed.failedRequest, failed.visibleFrame, 1_036))
@@ -188,7 +190,7 @@ class NowPlayingCoverOriginalTest {
         val opening = reopened.presentation(again, key, emptyList())
         assertEquals(512, opening.visibleFrame?.decodedBitmap?.width)
         assertTrue(shouldPreloadNowPlayingCover(again, opening.failedRequest, opening.visibleFrame, 1_036))
-        assertEquals("不用再过一遍缩略图", original, originalBehindNowPlayingCover(again.frame, opening.visibleFrame))
+        assertEquals("不用再过一遍缩略图", original, originalBehindNowPlayingCover(again.frame, opening.visibleFrame, 1_036))
         reopened.close()
     }
 
@@ -247,6 +249,22 @@ class NowPlayingCoverOriginalTest {
     }
 
     @Test
+    fun `turning to a song whose cover is not ready lets go of the previous one`() = runTest {
+        val owner = owner()
+        val request = owner.requestFor(input())!!
+        owner.presentation(request, key, emptyList())
+        owner.complete(request, bitmap(1_036, Color.BLUE), found = true)
+        advanceUntilIdle()
+        assertEquals(1_036, owner.displayedFrame?.decodedBitmap?.width)
+
+        owner.turnTo("$key-next", null)
+
+        assertNull(owner.displayedFrame)
+        assertTrue(owner.cachedSongKeys.isEmpty())
+        owner.close()
+    }
+
+    @Test
     fun `the song just loaded is never the one dropped from the kept frames`() = runTest {
         repeat(24) { index ->
             val owner = owner()
@@ -269,11 +287,13 @@ class NowPlayingCoverOriginalTest {
     fun `the original belongs to the cover on screen only`() {
         val frame = buildNowPlayingCoverRequest(coverUrl, key, "g1", original = original)!!.frame
 
-        assertEquals(original, originalBehindNowPlayingCover(frame, frame))
-        assertNull(originalBehindNowPlayingCover(frame, null))
-        assertNull(originalBehindNowPlayingCover(frame, frame.copy(original = null)))
-        assertNull("还停在上一首的封面上", originalBehindNowPlayingCover(frame, frame.copy(ownerSongKey = "previous")))
-        assertNull("封面换过版本要从缩略图重新来", originalBehindNowPlayingCover(frame, frame.copy(cacheKey = "g2")))
+        assertEquals(original, originalBehindNowPlayingCover(frame, frame, 1_036))
+        assertEquals(original, originalBehindNowPlayingCover(frame, frame, 513))
+        assertNull("歌词页的小封面用缩略图就够了", originalBehindNowPlayingCover(frame, frame, 512))
+        assertNull(originalBehindNowPlayingCover(frame, null, 1_036))
+        assertNull(originalBehindNowPlayingCover(frame, frame.copy(original = null), 1_036))
+        assertNull("还停在上一首的封面上", originalBehindNowPlayingCover(frame, frame.copy(ownerSongKey = "previous"), 1_036))
+        assertNull("封面换过版本要从缩略图重新来", originalBehindNowPlayingCover(frame, frame.copy(cacheKey = "g2"), 1_036))
     }
 
     @Test

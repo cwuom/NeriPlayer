@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.data.local.media
 
+import android.content.ContentResolver
 import android.content.Context
+import android.content.ContextWrapper
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.media.MediaMetadataRetriever
@@ -18,6 +20,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -219,6 +222,30 @@ class EmbeddedCoverOriginalTest {
                 assertTrue(reading.isCancelled)
             }
             assertEquals(1, construction.constructed().size)
+        }
+    }
+
+    @Test
+    fun `a song left while its file is looked up is never opened`() {
+        val address = "content://provider.test/song"
+        val original = EmbeddedCoverOriginal(embeddedCoverFileName(address), listOf(address))
+        var reading: Job? = null
+        // 问系统这个地址是什么文件时，歌换掉了
+        val leaving = object : ContextWrapper(context) {
+            override fun getContentResolver(): ContentResolver = super.getContentResolver().also { reading?.cancel() }
+        }
+
+        withEmbeddedPicture(png(8, 8)) { retrievers ->
+            assertNotNull("歌没换时读得到", readEmbeddedPicture(leaving, original))
+            assertEquals(1, retrievers.size)
+
+            coroutineScope {
+                val left = launch(start = CoroutineStart.LAZY) { readEmbeddedPicture(leaving, original) }
+                reading = left
+                left.join()
+                assertTrue(left.isCancelled)
+            }
+            assertEquals(1, retrievers.size)
         }
     }
 
