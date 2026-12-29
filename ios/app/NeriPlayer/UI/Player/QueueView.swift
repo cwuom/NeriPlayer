@@ -1,16 +1,36 @@
 import NeriCore
 import SwiftUI
 
+/// 队列里正在多选。放在播放页上，横竖屏切换时换了一种排法，选好的也还在
+@Observable
+final class QueuePicking {
+    var isOn = false
+    var keys: Set<String> = []
+
+    func stop() { if isOn { (isOn, keys) = (false, []) } }
+}
+
 /// 播放页里的队列：按住拖动排序，左滑移除，点一下跳过去；多选后可以成批处理
 struct QueueView: View {
     let horizontalPadding: CGFloat
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
-    @State private var isSelecting = false
-    @State private var selection: Set<String> = []
+    @Environment(QueuePicking.self) private var picking
+    /// 刚跳过去的那首，列表要跟过去
+    @State private var jumped: String?
     @State private var asksToClear = false
     @State private var isAskingNumber = false
     @State private var wantedNumber = ""
+
+    private var isSelecting: Bool {
+        get { picking.isOn }
+        nonmutating set { picking.isOn = newValue }
+    }
+
+    private var selection: Set<String> {
+        get { picking.keys }
+        nonmutating set { picking.keys = newValue }
+    }
 
     var body: some View {
         let player = app.player
@@ -19,7 +39,9 @@ struct QueueView: View {
                 Group {
                     if isSelecting { selectionBar } else { header { locate(scroller, animated: true) } }
                 }
-                .frame(height: 34)
+                // 这一条是工具栏，字再大就把下面的歌挤没了
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(minHeight: 34)
                 .padding(.horizontal, horizontalPadding)
                 .padding(.top, 12)
                 List {
@@ -38,6 +60,11 @@ struct QueueView: View {
                 .environment(\.defaultMinListRowHeight, 58)
                 .mask { EdgeFade() }
                 .onAppear { locate(scroller, animated: false) }
+                .onChange(of: jumped) { _, key in
+                    guard let key else { return }
+                    jumped = nil
+                    withAnimation(Motion.gentle) { scroller.scrollTo(key, anchor: Self.place) }
+                }
             }
         }
         .animation(Motion.snappy, value: isSelecting)
@@ -54,9 +81,13 @@ struct QueueView: View {
     }
 
     private func locate(_ scroller: ScrollViewProxy, animated: Bool) {
-        guard let key = app.player.song?.key else { return }
-        withAnimation(animated ? Motion.gentle : nil) { scroller.scrollTo(key, anchor: UnitPoint(x: 0, y: 0.15)) }
+        // 正在选歌时回到选中的第一首，不跳到正在放的那首
+        let picked = isSelecting ? app.player.queue.first { selection.contains($0.key) }?.key : nil
+        guard let key = picked ?? app.player.song?.key else { return }
+        withAnimation(animated ? Motion.gentle : nil) { scroller.scrollTo(key, anchor: Self.place) }
     }
+
+    private static let place = UnitPoint(x: 0, y: 0.15)
 
     private func header(locate: @escaping () -> Void) -> some View {
         HStack(spacing: 0) {
@@ -105,18 +136,20 @@ struct QueueView: View {
         guard let number = Int(wantedNumber.trimmed), app.player.queue.indices.contains(number - 1) else {
             return app.show("没有这一首，一共 \(app.player.queue.count) 首")
         }
+        jumped = app.player.queue[number - 1].key
         app.core.player.jumpTo(index: Int32(number - 1))
     }
 
     private var selectionBar: some View {
         let queue = app.player.queue
         let picked = app.player.queueRows.filter { selection.contains($0.id) }.map(\.song)
-        return HStack(spacing: 16) {
+        let choices = Group {
             Button(picked.count == queue.count ? "全不选" : "全选") { selection = picked.count == queue.count ? [] : Set(queue.map(\.key)) }
                 .font(.subheadline.weight(.medium))
             Button("反选") { selection = Set(queue.map(\.key)).subtracting(selection) }.font(.subheadline.weight(.medium))
             Text(picked.count, format: .number).font(.subheadline.monospacedDigit()).foregroundStyle(.white.opacity(0.5))
-            Spacer(minLength: 0)
+        }
+        let deeds = Group {
             Group {
                 Button("接下来播放", systemImage: "text.line.first.and.arrowtriangle.forward") {
                     app.core.player.playNextFromQueue(keys: picked.map(\.key))
@@ -135,6 +168,33 @@ struct QueueView: View {
             .disabled(picked.isEmpty)
             .opacity(picked.isEmpty ? 0.4 : 1)
             Button("完成") { isSelecting = false }.font(.subheadline.weight(.semibold))
+        }
+        let fixedChoices = choices.lineLimit(1).fixedSize(), fixedDeeds = deeds.lineLimit(1).fixedSize()
+        func line(_ gap: CGFloat) -> some View {
+            HStack(spacing: gap) {
+                fixedChoices
+                Spacer(minLength: 0)
+                fixedDeeds
+            }
+        }
+        // 窄屏先收紧间距，字很大时再分成两行；有的语言字特别长，两行也放不下，就放得下几个放几个
+        return ViewThatFits(in: .horizontal) {
+            line(16)
+            line(7)
+            VStack(spacing: 2) {
+                HStack(spacing: 16) {
+                    fixedChoices
+                    Spacer(minLength: 0)
+                }
+                HStack(spacing: 7) {
+                    Spacer(minLength: 0)
+                    fixedDeeds
+                }
+            }
+            VStack(alignment: .leading, spacing: 8) {
+                FlowLayout(spacing: 16) { choices }
+                FlowLayout(spacing: 7) { deeds }
+            }
         }
         .buttonStyle(.pressable)
     }
