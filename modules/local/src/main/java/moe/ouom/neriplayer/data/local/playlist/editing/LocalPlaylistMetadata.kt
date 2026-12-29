@@ -627,20 +627,35 @@ internal fun mergeSongMetadataForPersistence(
     )
 }
 
-/** 在线版和下载版可以各有各的名字。修改的是另一份时，这次没有改到的信息仍用 [own] 自己的，自己没有的也不借 */
+/** 在线版和下载版可以各有各的名字和歌词。修改的是另一份时，这次没有改到的信息，[own] 自己有就留着 */
 private fun SongItem.keepingDetailsOf(own: SongItem, before: SongItem, after: SongItem): SongItem {
     if (own.samePlaybackSourceAs(after)) return this
-    fun <T> kept(detail: (SongItem) -> T): T = detail(if (detail(before) == detail(after)) own else this)
-    return copy(
+    fun <T : Any> kept(detail: (SongItem) -> T?): T? = detail(own)?.takeIf { detail(before) == detail(after) } ?: detail(this)
+    val named = copy(
         customName = kept { it.customName },
         customArtist = kept { it.customArtist },
-        customCoverUrl = kept { it.customCoverUrl },
-        userLyricOffsetMs = kept { it.userLyricOffsetMs }
+        customCoverUrl = kept { it.customCoverUrl }
+    )
+    // 偏移是照着歌词调的，换了歌词就和新歌词一起换
+    if (before.withLyricsOf(after) != before) return named
+    val lyrics = own.takeIf { it.matchedLyric != null || it.lyricSyncEdited == true } ?: this
+    return named.withLyricsOf(lyrics).copy(
+        userLyricOffsetMs = kept { song -> song.userLyricOffsetMs.takeIf { it != 0L } } ?: 0L
     )
 }
 
-/** 这一份可能是界面打开时的旧样子，也可能是同一首歌的另一份。这次改了什么，要拿改之前的 [latest] 来比 */
-fun SongItem.withDetailsOf(latest: SongItem): SongItem = copy(
+private fun SongItem.withLyricsOf(source: SongItem): SongItem = copy(
+    matchedLyric = source.matchedLyric,
+    matchedTranslatedLyric = source.matchedTranslatedLyric,
+    matchedRomanizedLyric = source.matchedRomanizedLyric,
+    matchedLyricSource = source.matchedLyricSource,
+    matchedSongId = source.matchedSongId,
+    lyricSyncEdited = source.lyricSyncEdited,
+    lyricSyncRevision = source.lyricSyncRevision
+)
+
+/** 界面手里的这一份可能还是打开时的旧样子。要知道一次修改改了什么，得和动手之前的 [latest] 比 */
+fun SongItem.withDetailsOf(latest: SongItem): SongItem = withLyricsOf(latest).copy(
     customName = latest.customName,
     customArtist = latest.customArtist,
     customCoverUrl = latest.customCoverUrl,

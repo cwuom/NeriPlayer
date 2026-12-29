@@ -56,6 +56,7 @@ internal class SongLyricPersistence(
             "updateSongLyrics: song=${songToUpdate.name}, id=${songToUpdate.id}, lyricLength=${newLyrics?.length ?: 0}"
         )
         val latestQueueSong = assetWriter.songToEdit(songToUpdate)
+        val before = songToUpdate.withDetailsOf(latestQueueSong)
         val currentSong = localMetadataBaseline.preserveLocalSongMetadataOriginals(latestQueueSong)
         recordUserLyricEditThenPublish(
             prepare = {
@@ -80,14 +81,14 @@ internal class SongLyricPersistence(
             runLocalPlaylistMutationSafely("updateSongLyrics") {
                 withContext(Dispatchers.IO) {
                     localRepo().updateSongMetadata(
-                        originalSong = songToUpdate.withDetailsOf(latestSong),
+                        originalSong = before,
                         newSongInfo = latestSong,
                         triggerSync = true
                     )
                 }
             }
-            downloads().syncDownloadedSongMetadataNow(latestSong)
-            repositories().playHistoryRepo.updateSongMetadata(songToUpdate.withDetailsOf(latestSong), latestSong)
+            downloads().syncDownloadedSongMetadataNow(queueStore.copyForDownloads(latestSong))
+            repositories().playHistoryRepo.updateSongMetadata(before, latestSong)
             repositories().playlistUsageRepo.syncLocalEntries(
                 playlists = localRepo().playlists.value,
                 localFilesCoverCandidates = downloads().downloadedSongs(),
@@ -107,6 +108,7 @@ internal class SongLyricPersistence(
             "updateSongTranslatedLyrics: song=${songToUpdate.name}, id=${songToUpdate.id}, translatedLength=${newTranslatedLyrics?.length ?: 0}"
         )
         val latestQueueSong = assetWriter.songToEdit(songToUpdate)
+        val before = songToUpdate.withDetailsOf(latestQueueSong)
         val currentSong = localMetadataBaseline.preserveLocalSongMetadataOriginals(latestQueueSong)
         recordUserLyricEditThenPublish(
             prepare = {
@@ -131,14 +133,14 @@ internal class SongLyricPersistence(
             runLocalPlaylistMutationSafely("updateSongTranslatedLyrics") {
                 withContext(Dispatchers.IO) {
                     localRepo().updateSongMetadata(
-                        originalSong = songToUpdate.withDetailsOf(latestSong),
+                        originalSong = before,
                         newSongInfo = latestSong,
                         triggerSync = true
                     )
                 }
             }
-            downloads().syncDownloadedSongMetadataNow(latestSong)
-            repositories().playHistoryRepo.updateSongMetadata(songToUpdate.withDetailsOf(latestSong), latestSong)
+            downloads().syncDownloadedSongMetadataNow(queueStore.copyForDownloads(latestSong))
+            repositories().playHistoryRepo.updateSongMetadata(before, latestSong)
             repositories().playlistUsageRepo.syncLocalEntries(
                 playlists = localRepo().playlists.value,
                 localFilesCoverCandidates = downloads().downloadedSongs()
@@ -159,6 +161,7 @@ internal class SongLyricPersistence(
         userEdited: Boolean = true
     ): Boolean = mutations.runSongMetadataMutation {
         val latestQueueSong = assetWriter.songToEdit(songToUpdate)
+        val before = songToUpdate.withDetailsOf(latestQueueSong)
         val currentQueueSong = if (userEdited) {
             localMetadataBaseline.preserveLocalSongMetadataOriginals(latestQueueSong)
         } else {
@@ -226,7 +229,7 @@ internal class SongLyricPersistence(
         if (port.isCurrentSong(songToUpdate)) port.setCurrentSongForPlayback(nowPlaying.currentSong.value?.let(::withNewLyrics))
 
         val latestSong = queueStore.songMatching(songToUpdate) ?: updatedSong
-        syncLyricsToCatalog(songToUpdate, latestSong, writeLocalMetadata, isLocalSong, syncDownloadedMetadata)
+        syncLyricsToCatalog(before, latestSong, writeLocalMetadata, isLocalSong, syncDownloadedMetadata)
         NPLogger.d("PlayerManager", "updateSongLyricsAndTranslation completed")
         true
     }
@@ -297,7 +300,7 @@ internal class SongLyricPersistence(
     }
 
     private suspend fun syncLyricsToCatalog(
-        songToUpdate: SongItem,
+        before: SongItem,
         latestSong: SongItem,
         writeLocalMetadata: Boolean,
         isLocalSong: Boolean,
@@ -307,7 +310,7 @@ internal class SongLyricPersistence(
             runCatchingNonCancellation {
                 runLocalPlaylistMutationSafely("updateSongLyricsAndTranslation") {
                     localRepo().updateSongMetadata(
-                        originalSong = songToUpdate.withDetailsOf(latestSong),
+                        originalSong = before,
                         newSongInfo = latestSong,
                         triggerSync = true
                     )
@@ -319,9 +322,9 @@ internal class SongLyricPersistence(
                         syncDownloadedMetadata = syncDownloadedMetadata
                     )
                 ) {
-                    downloads().syncDownloadedSongMetadata(latestSong)
+                    downloads().syncDownloadedSongMetadata(queueStore.copyForDownloads(latestSong))
                 }
-                repositories().playHistoryRepo.updateSongMetadata(songToUpdate.withDetailsOf(latestSong), latestSong)
+                repositories().playHistoryRepo.updateSongMetadata(before, latestSong)
                 repositories().playlistUsageRepo.syncLocalEntries(
                     playlists = localRepo().playlists.value,
                     localFilesCoverCandidates = downloads().downloadedSongs(),

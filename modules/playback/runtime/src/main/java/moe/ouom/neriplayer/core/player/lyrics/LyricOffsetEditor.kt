@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.lyrics.offset.saturatingAddLyricOffsetMs
 import moe.ouom.neriplayer.lyrics.offset.shouldRebaseLyricOffsetForSource
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.persistence.metadata.copyForDownloads
 import moe.ouom.neriplayer.core.player.persistence.metadata.songToEdit
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
@@ -50,14 +51,15 @@ internal class LyricOffsetEditor(
         runLocalPlaylistMutationSafely("updateUserLyricOffset") {
             withContext(Dispatchers.IO) {
                 localRepo().updateSongMetadata(
-                    originalSong = songToUpdate.withDetailsOf(before),
+                    // 不管界面手里的旧样子是多少，这次就是要改偏移，歌单里的另一份也要跟着换
+                    originalSong = songToUpdate.withDetailsOf(before).copy(userLyricOffsetMs = newOffset.inv()),
                     newSongInfo = latestSong,
                     triggerSync = true
                 )
             }
         }
         downloads().syncDownloadedSongMetadataNow(
-            song = latestSong,
+            song = queueStore.copyForDownloads(latestSong),
             clearRestorableOverrides = RestorableMetadataClearPolicy(
                 userLyricOffset = true
             )

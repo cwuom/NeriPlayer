@@ -49,7 +49,7 @@ class SongCompletionWriter internal constructor(
         val stored = publication.updateSongsInAllPlaces(
             changes = songs.mapIndexed { index, (song, completion) ->
                 val filled = current[index].filledBy(completion, revisions[index] ?: current[index].lyricSyncRevision)
-                song.withDetailsOf(current[index]).beforeFilling(completion, filled) to filled
+                song.withDetailsOf(current[index]) to filled
             },
             triggerSync = true,
             fastLocalUsageSync = true
@@ -69,17 +69,6 @@ class SongCompletionWriter internal constructor(
             customCoverUrl = completion.coverUrl ?: filled.customCoverUrl
         )
     }
-
-    /** 别处的另一份只跟着改这次变了的信息。勾选的内容和这一份原有的一样时，也要当作变了 */
-    private fun SongItem.beforeFilling(completion: SongCompletion, filled: SongItem): SongItem = copy(
-        customName = customName.unlessTicked(completion.title, filled.customName),
-        customArtist = customArtist.unlessTicked(completion.artist, filled.customArtist),
-        customCoverUrl = customCoverUrl.unlessTicked(completion.coverUrl, filled.customCoverUrl),
-        // 换了歌词，以前给旧歌词调的偏移在哪一份上都不再适用
-        userLyricOffsetMs = if (completion.lyrics == null) userLyricOffsetMs else filled.userLyricOffsetMs - 1L
-    )
-
-    private fun String?.unlessTicked(ticked: String?, filled: String?): String? = takeIf { ticked == null || it != filled }
 
     /** 模组可能正把这首歌显示成别的名字。有没有换上要和原来的比，没有补的那几样仍照模组的样子显示 */
     private fun SongItem.completedAsShown(completion: SongCompletion, revision: Long): SongItem =
@@ -105,18 +94,16 @@ class SongCompletionWriter internal constructor(
     private suspend fun refreshed(songs: List<SongItem>, info: OnlineSongInfoStore?): Map<SongIdentity, SongItem> =
         if (songs.isEmpty()) emptyMap() else withSavedLyrics(songs.map { info?.refresh(it) ?: it }).associateBy { it.identity() }
 
-    /** 队列和本地歌单里的那份跟着每次修改一起变。队列里在线版和下载版都有时各认各的，两边都没有的是 null */
+    /** 队列和本地歌单里的那份跟着每次修改一起变。在线版和下载版都有时各认各的，哪里都没有的是 null */
     private fun copiesKeptByTheApp(songs: List<SongItem>): List<SongItem?> {
         val wanted = songs.mapTo(HashSet()) { it.identity() }
-        val queued = queueStore.snapshot().playlist.groupBy { it.identity() }
-        val found = HashMap<SongIdentity, SongItem>()
-        sequence {
+        val kept = sequence {
+            yieldAll(queueStore.snapshot().playlist)
             nowPlaying.currentSong.value?.let { yield(it) }
             localRepo().playlists.value.forEach { yieldAll(it.songs) }
-        }.forEach { song -> song.identity().let { if (it in wanted) found.putIfAbsent(it, song) } }
+        }.filter { it.identity() in wanted }.groupBy { it.identity() }
         return songs.map { song ->
-            val copies = queued[song.identity()] ?: return@map found[song.identity()]
-            copies.firstOrNull { it.samePlaybackSourceAs(song) } ?: copies.first()
+            kept[song.identity()]?.let { copies -> copies.firstOrNull { it.samePlaybackSourceAs(song) } ?: copies.first() }
         }
     }
 }

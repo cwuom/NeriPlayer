@@ -145,19 +145,23 @@ class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport(
     }
 
     @Test
-    fun `an edit of the online copy brings none of its other details to a scanned file`() = runTest {
-        val online = remoteNeteaseSong(id = 11L).copy(customName = "online title", userLyricOffsetMs = 300L)
+    fun `lyrics of a scanned file stay with their offset until the online copy gets new ones`() = runTest {
+        val online = remoteNeteaseSong(id = 11L).copy(matchedLyric = "online", userLyricOffsetMs = 100L)
         val path = File(tempFolder.root, "11.mp3").absolutePath
         val saved = playlist(1L, "Road trip")
         saved.songs += online.copy(
             album = "Downloads", mediaUri = path, localFilePath = path, localFileName = "11.mp3", sourceStableKey = online.stableKey(),
-            explicitLocalSourceReference = path, customName = null, userLyricOffsetMs = 0L
+            explicitLocalSourceReference = path, matchedLyric = "file", lyricSyncEdited = true, lyricSyncRevision = 5L, userLyricOffsetMs = 300L
         )
         val repository = repository(storageWith(saved))
-        repository.updateSongMetadata(online, online.copy(customArtist = "new artist"))
+        fun lyrics() = playlist(repository, 1L).songs.single().run { listOf(customArtist, matchedLyric, lyricSyncEdited, lyricSyncRevision, userLyricOffsetMs) }
 
-        val song = playlist(repository, 1L).songs.single()
-        assertEquals(listOf(null, "new artist", 0L), listOf(song.customName, song.customArtist, song.userLyricOffsetMs))
+        val credited = online.copy(customArtist = "new artist")
+        repository.updateSongMetadata(online, credited)
+        assertEquals("only the artist was edited", listOf("new artist", "file", true, 5L, 300L), lyrics())
+
+        repository.updateSongMetadata(credited, credited.copy(matchedLyric = "edited", lyricSyncEdited = true, lyricSyncRevision = 6L))
+        assertEquals("the offset belongs to the lyrics", listOf("new artist", "edited", true, 6L, 100L), lyrics())
     }
 
     @Test

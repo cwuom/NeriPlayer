@@ -97,7 +97,7 @@ internal class SongMetadataPublication(
         }
         if (syncDownloadedMetadata) {
             changes.forEach { (_, updatedSong) ->
-                downloads().syncDownloadedSongMetadata(song = updatedSong, clearRestorableOverrides = clearRestorableOverrides)
+                downloads().syncDownloadedSongMetadata(song = queueStore.copyForDownloads(updatedSong), clearRestorableOverrides = clearRestorableOverrides)
             }
         }
         repositories().playHistoryRepo.updateSongsMetadata(changes, triggerSync)

@@ -21,7 +21,6 @@ import moe.ouom.neriplayer.platform.completion.SongCompletion
 import moe.ouom.neriplayer.platform.completion.SongCompletionLyrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -82,7 +81,7 @@ class SongCompletionWriterTest {
         writer.complete(listed, SongCompletion(title = "晴天"))
 
         assertEquals(listOf(1L, 2L, 269_000L), published.map { it.second.durationMs })
-        assertTrue(published.all { it.first.identity() == listed.identity() && it.second.customName == "晴天" })
+        assertTrue(published.all { it.first == listed && it.second.customName == "晴天" })
         assertEquals("only new lyrics move the revision", listOf(42L, 0L, 0L), published.map { it.second.lyricSyncRevision })
         assertEquals("[00:01.00]故事", published.first().second.matchedLyric)
     }
@@ -150,8 +149,7 @@ class SongCompletionWriterTest {
     }
 
     @Test
-    fun `other copies only follow what was ticked when just a download of the song is queued`() = runBlocking {
-        fun SongItem.details() = listOf(customName, customArtist, customCoverUrl, userLyricOffsetMs)
+    fun `what was not ticked counts as unchanged when a queued download stands in for the song`() = runBlocking {
         val reviewed = listed.copy(customName = "我改的", customArtist = "周杰伦", userLyricOffsetMs = 300L)
         val file = listed.copy(
             mediaUri = "/music/7.m4a", localFilePath = "/music/7.m4a", sourceStableKey = listed.stableKey(),
@@ -159,13 +157,12 @@ class SongCompletionWriterTest {
         )
         queue.publish(listOf(file), 0)
         writer.complete(reviewed, SongCompletion(lyrics = lyrics))
-        val (before, after) = published.single()
-        assertEquals("the names were not ticked", before.details().take(3), after.details().take(3))
-        assertNotEquals("an offset made for the old lyrics goes everywhere", before.userLyricOffsetMs, after.userLyricOffsetMs)
+        val names = published.single().toList().map { listOf(it.customName, it.customArtist, it.customCoverUrl) }
+        assertEquals("other copies must not take the names of the file", names[0], names[1])
 
-        writer.complete(reviewed, SongCompletion(title = "晴天", artist = "周杰伦"))
-        val changed = published.last().let { (old, new) -> old.details().zip(new.details()) { was, now -> was != now } }
-        assertEquals("a ticked title counts even when the file already has it", listOf(true, true, false, false), changed)
+        kept += listed.copy(customName = "本地歌单里改的")
+        writer.complete(reviewed, SongCompletion(lyrics = lyrics))
+        assertEquals("the same copy goes first, wherever it is", listOf(null, "本地歌单里改的"), published.last().second.run { listOf(localFilePath, customName) })
     }
 
     @Test
@@ -207,7 +204,8 @@ class SongCompletionWriterTest {
         )
 
         assertEquals(listOf(true, false, true), stored)
-        assertEquals(listOf(listed, second, third), published.map { it.first })
+        val before = listOf(listed, second.copy(customName = "七里香"), third.copy(customName = "本地歌单里改的"))
+        assertEquals("compared with the newest names, not with those of the review", before, published.map { it.first })
         assertEquals(listOf("晴天", "七里香", "本地歌单里改的"), published.map { it.second.customName })
         assertEquals("only new lyrics move the revision", listOf(0L, 43L, 44L), published.map { it.second.lyricSyncRevision })
         assertEquals("one lookup for the songs that are only on the platform", listOf(2), lyricLookups)
