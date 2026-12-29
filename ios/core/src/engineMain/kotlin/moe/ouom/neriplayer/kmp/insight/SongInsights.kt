@@ -129,8 +129,10 @@ class SongInsights internal constructor(
             val features = analysis.finish()
             val audioMs = (features.durationSeconds * 1000).toLong()
             if (InsightSource.Local.coversAudio(audioMs, durationMs)) {
-                // 算过的高潮留着：那时可能有歌词帮着定位，后台重算时不一定有
-                val known = row(song.key, InsightSource.Local)?.takeIf { it.chorus != null && InsightSource.Local.coversAudio(it.audioMs, audioMs) }
+                // 算过的高潮留着：那时可能有歌词帮着定位，后台重算时不一定有。它和这两个时长都要对得上，否则不会显示，还会每次都重算
+                val known = row(song.key, InsightSource.Local)?.takeIf { old ->
+                    old.chorus != null && listOf(audioMs, durationMs).all { InsightSource.Local.coversAudio(old.audioMs, it) }
+                }
                 val lines = lyrics(song, embeddedLyrics)
                 val found = TrackInsightAnalyzer.analyze(features, lines, song.title, InsightParts(chorus = known == null, mood = true)) { ensureActive() }
                 save(

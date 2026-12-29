@@ -144,6 +144,17 @@ class SongInsightsTest {
         assertFalse(insights.needsAnalysis(local, 60_000))
     }
 
+    /** 旧高潮和解出来的声音对得上，和正在播放的时长却对不上：重新找一次，不然每次播放都会再听一遍 */
+    @Test
+    fun aChorusThatDoesNotFitThePlayingLengthIsFoundAgain() = runTest {
+        val local = song("a", durationMs = 65_000, platform = Platform.LOCAL)
+        insights.finish(local, 60_000, tune(seconds = 60), null)
+        context.database.use { execute("UPDATE track_insights SET chorus = '10000,20000,15000,900', audio_ms = 55000") }
+        assertTrue(insights.needsAnalysis(local, 65_000))
+        insights.finish(local, 65_000, tune(seconds = 60), null)
+        assertFalse(insights.needsAnalysis(local, 65_000))
+    }
+
     @Test
     fun analysisOfAnotherRecordingIsThrownAway() = runTest {
         val local = song("a", durationMs = 60_000, platform = Platform.LOCAL)
