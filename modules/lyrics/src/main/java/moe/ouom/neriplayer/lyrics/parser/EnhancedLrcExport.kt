@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.lyrics.parser
 
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.lyrics.WordTiming
 
 /**
  * Serialize the whole original lyric, keeping line-timed rows as ordinary LRC lines.
@@ -10,14 +11,21 @@ import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
  */
 fun List<LyricEntry>.toEnhancedLrcText(lyricOffsetMs: Long = 0L): String = buildString {
     if (lyricOffsetMs != 0L) append(EXPORTED_LRC_SHIFT_TAG).append(lyricOffsetMs).append("]\n")
+    var timedStart: String? = null
     this@toEnhancedLrcText.forEachIndexed { index, entry ->
         if (index > 0) append('\n')
-        append('[').append(lrcTimestamp(entry.startTimeMs, lyricOffsetMs)).append(']')
+        val start = lrcTimestamp(entry.startTimeMs, lyricOffsetMs)
+        append('[').append(start).append(']')
         val text = entry.text.replace('\r', ' ').replace('\n', ' ')
         if (text.isBlank()) return@forEachIndexed
-        if (entry.words.isNullOrEmpty()) append(text) else appendWords(entry.copy(text = text), lyricOffsetMs)
+        // A plain row right after a word-timed one with the same time would be read back as its translation.
+        val words = entry.words.orEmpty().ifEmpty { if (start == timedStart) listOf(entry.asOneWord()) else emptyList() }
+        if (words.isEmpty()) append(text) else appendWords(entry.copy(text = text, words = words), lyricOffsetMs)
+        timedStart = start.takeIf { words.isNotEmpty() }
     }
 }
+
+private fun LyricEntry.asOneWord() = WordTiming(startTimeMs, endTimeMs.coerceAtLeast(startTimeMs), text.length)
 
 private fun StringBuilder.appendWords(line: LyricEntry, offsetMs: Long) {
     var previousEnd: String? = null

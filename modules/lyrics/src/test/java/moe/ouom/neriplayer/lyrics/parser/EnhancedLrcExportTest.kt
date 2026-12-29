@@ -56,6 +56,25 @@ class EnhancedLrcExportTest {
     }
 
     @Test
+    fun `two voices that start together stay two lines after a reload`() {
+        val lead = LyricEntry("春风吹", 1_000, 2_500, List(3) { WordTiming(1_000L + it * 500, 1_500L + it * 500, 1) })
+        val both = LyricEntry("一起唱", 1_000, 2_400)
+        val reloaded = parseNeteaseLrc(listOf(lead, both, both).toEnhancedLrcText())
+        assertEquals(listOf("春风吹", "一起唱", "一起唱"), reloaded.map { it.text })
+        assertEquals(listOf(null, null, null), reloaded.map { it.translation })
+        assertEquals(listOf(WordTiming(1_000, 2_400, 3)), reloaded.last().words)
+    }
+
+    @Test
+    fun `lines that only start together in the file are not taken for a translation`() {
+        val early = LyricEntry("甲", 200, 600, listOf(WordTiming(200, 600, 1)))
+        val next = LyricEntry("乙", 700, 3_000)
+        val exported = listOf(early, LyricEntry("", 650, 650), next).toEnhancedLrcText(1_000)
+        assertEquals("[nerishift:1000]\n[00:00.00]<00:00.00>甲<00:00.00>\n[00:00.00]\n[00:00.00]<00:00.00>乙<00:02.00>", exported)
+        assertEquals(listOf("甲" to null, "乙" to null), parseNeteaseLrc(exported).map { it.text to it.translation })
+    }
+
+    @Test
     fun `shared UTF16 slicing preserves emoji spaces and leftover text`() {
         val line = LyricEntry("🌱 A", 60123, 62000, listOf(WordTiming(60123, 61000, 2), WordTiming(61000, 62000, 1)))
         assertEquals("[01:00.12]<01:00.12>🌱<01:01.00> A<01:02.00>", listOf(line).toEnhancedLrcText())
