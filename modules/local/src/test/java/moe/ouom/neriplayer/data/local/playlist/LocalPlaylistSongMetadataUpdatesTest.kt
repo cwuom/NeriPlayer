@@ -145,6 +145,22 @@ class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport(
     }
 
     @Test
+    fun `an edit of the online copy brings none of its other details to a scanned file`() = runTest {
+        val online = remoteNeteaseSong(id = 11L).copy(customName = "online title", userLyricOffsetMs = 300L)
+        val path = File(tempFolder.root, "11.mp3").absolutePath
+        val saved = playlist(1L, "Road trip")
+        saved.songs += online.copy(
+            album = "Downloads", mediaUri = path, localFilePath = path, localFileName = "11.mp3", sourceStableKey = online.stableKey(),
+            explicitLocalSourceReference = path, customName = null, userLyricOffsetMs = 0L
+        )
+        val repository = repository(storageWith(saved))
+        repository.updateSongMetadata(online, online.copy(customArtist = "new artist"))
+
+        val song = playlist(repository, 1L).songs.single()
+        assertEquals(listOf(null, "new artist", 0L), listOf(song.customName, song.customArtist, song.userLyricOffsetMs))
+    }
+
+    @Test
     fun `a local file is found under its other name and a repeated song keeps its first place`() {
         val file = File(tempFolder.root, "song-1.mp3").absolutePath
         val songs = listOf(remoteNeteaseSong(id = 11L), localSong(1), remoteNeteaseSong(id = 11L))

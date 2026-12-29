@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.platform.completion.SongCompletion
 import moe.ouom.neriplayer.platform.completion.SongCompletionLyrics
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -81,7 +82,7 @@ class SongCompletionWriterTest {
         writer.complete(listed, SongCompletion(title = "晴天"))
 
         assertEquals(listOf(1L, 2L, 269_000L), published.map { it.second.durationMs })
-        assertTrue(published.all { it.first == listed && it.second.customName == "晴天" })
+        assertTrue(published.all { it.first.identity() == listed.identity() && it.second.customName == "晴天" })
         assertEquals("only new lyrics move the revision", listOf(42L, 0L, 0L), published.map { it.second.lyricSyncRevision })
         assertEquals("[00:01.00]故事", published.first().second.matchedLyric)
     }
@@ -146,6 +147,25 @@ class SongCompletionWriterTest {
         assertEquals(listOf(null, "/music/7.m4a"), published.map { it.second.localFilePath })
         assertEquals("the newest copy of each", listOf(1L, 269_000L), published.map { it.second.durationMs })
         assertEquals(listOf("晴天", "晴天"), published.map { it.second.customName })
+    }
+
+    @Test
+    fun `other copies only follow what was ticked when just a download of the song is queued`() = runBlocking {
+        fun SongItem.details() = listOf(customName, customArtist, customCoverUrl, userLyricOffsetMs)
+        val reviewed = listed.copy(customName = "我改的", customArtist = "周杰伦", userLyricOffsetMs = 300L)
+        val file = listed.copy(
+            mediaUri = "/music/7.m4a", localFilePath = "/music/7.m4a", sourceStableKey = listed.stableKey(),
+            customName = "晴天", customCoverUrl = "https://album/file.jpg"
+        )
+        queue.publish(listOf(file), 0)
+        writer.complete(reviewed, SongCompletion(lyrics = lyrics))
+        val (before, after) = published.single()
+        assertEquals("the names were not ticked", before.details().take(3), after.details().take(3))
+        assertNotEquals("an offset made for the old lyrics goes everywhere", before.userLyricOffsetMs, after.userLyricOffsetMs)
+
+        writer.complete(reviewed, SongCompletion(title = "晴天", artist = "周杰伦"))
+        val changed = published.last().let { (old, new) -> old.details().zip(new.details()) { was, now -> was != now } }
+        assertEquals("a ticked title counts even when the file already has it", listOf(true, true, false, false), changed)
     }
 
     @Test

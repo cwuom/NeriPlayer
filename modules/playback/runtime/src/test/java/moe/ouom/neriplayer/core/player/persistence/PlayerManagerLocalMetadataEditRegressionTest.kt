@@ -871,6 +871,52 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     }
 
     @Test
+    fun `an edit of the online copy leaves a download alone when only that is queued`() = runTest {
+        val (online, file) = queueDownloadBehindOnlineCopy()
+        manager.publishCurrentQueue(listOf(file), 0)
+        withSuccessfulAssetWrite { writes ->
+            assertTrue(manager.updateSongCustomInfo(online, null, "Edited title", null, writeLocalMetadata = true))
+            assertTrue(manager.updateSongLyricsAndTranslation(online, "[00:01.00]Line", null, writeLocalMetadata = true))
+            assertEquals("no file was asked for", emptyList<SongItem>(), writes)
+        }
+        manager.updateUserLyricOffset(online, 300L)
+        val (before, saved) = lastPlaylistUpdate().map { it as SongItem }
+        assertEquals("saved for the online copy", listOf(online, online).map(::source), listOf(before, saved).map(::source))
+        assertEquals("the edit still shows on the download", listOf("Edited title", "[00:01.00]Line", 300L), manager.currentPlaylist.single().run {
+            listOf(customName, matchedLyric, userLyricOffsetMs)
+        })
+    }
+
+    @Test
+    fun `an offset taken back from an older view of the song counts as a change`() = runTest {
+        val (online, _) = queueDownloadBehindOnlineCopy()
+        for (offset in listOf(100L, 0L)) {
+            manager.updateUserLyricOffset(online, offset)
+            assertEquals(listOf(100L - offset, offset), lastPlaylistUpdate().map { (it as SongItem).userLyricOffsetMs })
+        }
+    }
+
+    @Test
+    fun `the first lyric edit of a download keeps the lyrics its online copy came with`() = runTest {
+        val (online, file) = downloadAndOnlineCopy()
+        val shown = online.copy(matchedLyric = "site", matchedTranslatedLyric = "site translated")
+        configurePlaybackStats()
+        for (edit in listOf<suspend () -> Unit>(
+            { manager.updateSongLyrics(file, "Edited") },
+            { manager.updateSongTranslatedLyrics(file, "Edited") },
+            { withSuccessfulAssetWrite { manager.updateSongLyricsAndTranslation(file, "Edited", "Edited", writeLocalMetadata = true) } }
+        )) for (playing in 0..1) {
+            manager.publishCurrentQueue(listOf(shown, file), playing)
+            manager.nowPlaying.publishCurrentSong(manager.currentPlaylist[playing])
+            edit()
+            val copies = manager.currentPlaylist
+            assertEquals("site" to "site translated", copies[0].originalLyric to copies[0].originalTranslatedLyric)
+            assertNull("the lyrics in a file may be edited ones", copies[1].originalLyric?.takeIf { it.isNotEmpty() })
+            assertEquals(copies[playing], manager.currentSongFlow.value)
+        }
+    }
+
+    @Test
     fun `lyrics edited on a download outside the queue leave the original lyrics of each copy alone`() = runTest {
         fun SongItem.originals() = listOf(originalLyric, originalTranslatedLyric, originalRomanizedLyric)
         fun SongItem.withOriginals(text: String) =
@@ -906,6 +952,18 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             hydration.join()
             assertEquals(listOf(online, hydrated), manager.currentPlaylist)
             assertEquals(hydrated, manager.currentSongFlow.value)
+        }
+    }
+
+    @Test
+    fun `details read from a download reach it while its online copy plays`() = runTest {
+        val (online, file) = downloadAndOnlineCopy()
+        val hydrated = file.copy(artist = "Hydrated", matchedLyric = "from the file")
+        withHeldExternalHydration(file, hydrated, queue = listOf(online, file), playing = online) { pending, hydration ->
+            pending.release()
+            hydration.join()
+            assertEquals(listOf(online, hydrated), manager.currentPlaylist)
+            assertEquals("the online copy keeps its own lyrics", online, manager.currentSongFlow.value)
         }
     }
 
@@ -994,11 +1052,12 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         requestSong: SongItem = song,
         inPlayback: Boolean = true,
         queue: List<SongItem> = if (inPlayback) listOf(song) else emptyList(),
+        playing: SongItem? = song.takeIf { inPlayback },
         block: suspend (HeldPlaybackMainDispatcher, Job) -> Unit
     ) {
         configurePlaybackStats()
-        manager.publishCurrentQueue(queue, queue.indexOf(song))
-        manager.nowPlaying.publishCurrentSong(song.takeIf { inPlayback })
+        manager.publishCurrentQueue(queue, queue.indexOf(playing))
+        manager.nowPlaying.publishCurrentSong(playing)
         val dispatcher = HeldPlaybackMainDispatcher()
         val lifetime = SupervisorJob()
         val previousScope = manager.ioScope
