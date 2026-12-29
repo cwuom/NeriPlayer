@@ -22,8 +22,7 @@ internal object LanLocalIdentity {
         }
         val reference = reference(song) ?: return null
         resolved[reference]?.let { return it }
-        val key = MessageDigest.getInstance("SHA-256").digest("$phone|$reference".toByteArray())
-            .joinToString("") { "%02x".format(it) }
+        val key = MessageDigest.getInstance("SHA-256").digest("$phone|$reference".toByteArray()).toHexString()
         return ListenTogetherTrack("local:$key", "local", key, name = song.displayName(),
             artist = song.displayArtist(), album = song.album, durationMs = song.durationMs)
     }
