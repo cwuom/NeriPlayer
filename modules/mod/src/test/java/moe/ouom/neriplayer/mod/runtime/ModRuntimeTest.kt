@@ -64,6 +64,10 @@ class ModRuntimeTest {
     private var bootable = true
 
     private val slow = CompletableDeferred<JsonElement>()
+    private var saves = 0
+
+    /** 第一次启动的脚本提出的请求里，有几个已经得到回答，被停掉的也算 */
+    private val settled: Int get() = sent.count { it == "1:settle" }
 
     private val sandbox = object : Sandbox {
         override fun start(modId: String, boot: IsolateBoot, inbox: IsolateOutbox) {
@@ -99,9 +103,15 @@ class ModRuntimeTest {
             reads += currentCoroutineContext()[ModRehearsal] != null
             JsonNull
         }
+        val operations = mapOf(
+            "history" to read,
+            "slow" to Operation(null) { _, _ -> slow.await() },
+            ModTraces.FETCH to Operation(null) { _, _ -> slow.await() },
+            "storage.set" to Operation(null) { _, _ -> JsonNull.also { saves++ } }
+        )
         return ModRuntime(
             backgroundScope, connector,
-            ModBroker({ mod }, ModHttp(OkHttpClient(), LocalConnections { false }), data, listOf(mapOf("history" to read, "slow" to Operation(null) { _, _ -> slow.await() }))),
+            ModBroker({ mod }, ModHttp(OkHttpClient(), LocalConnections { false }), data, listOf(operations)),
             events, ModTraces(TraceFile(ModStore(folder.root)) { false }, backgroundScope, { mod }, { null }, { 0L }),
             loadBoot = { if (bootable) IsolateBoot("{}", emptyList()) else throw IOException("no script") },
             idleMillis = { 10 * MINUTE }, readsHistory = { personal }, now = { currentTime }
@@ -118,6 +128,13 @@ class ModRuntimeTest {
         outboxes[start - 1].message("request", """{"id":$id,"operation":"$operation","call":$call}""")
         runCurrent()
     }
+
+    /** 联网的请求，服务器一直没有回音 */
+    private fun TestScope.fetch(id: Int, call: Int) = request(start = 1, id = id, operation = ModTraces.FETCH, call = call)
+
+    /** 还没有答完的一次调用，编号从 1 开始往后数 */
+    private fun TestScope.ask(runtime: ModRuntime) =
+        async(start = CoroutineStart.UNDISPATCHED) { runtime.invoke(MOD, "source.url", JsonNull, 10 * MINUTE) }
 
     @Test
     fun everyCheckStopsBeforeTheNextWithoutRetiringThePlayingMod() = runTest {
@@ -483,19 +500,55 @@ class ModRuntimeTest {
     fun aCallThatEndsAfterTheNextOneAskedStillGivesUpItsPlaces() = runTest {
         val runtime = runtime()
         answers = false
-        val (waiting, skipped, next) = List(3) {
-            async(start = CoroutineStart.UNDISPATCHED) { runtime.invoke(MOD, "lyrics.load", JsonNull, 10 * MINUTE) }
-        }
-        repeat(MAX_REQUESTS_PER_HOST) { request(start = 1, id = it + 1, operation = "slow", call = it % 2 + 1) }
-        repeat(3) { request(start = 1, id = 101 + it, operation = "slow", call = 3) }
-        assertEquals("everyone is still waiting", 0, sent.count { it == "1:settle" })
+        val (waiting, skipped, next) = List(3) { ask(runtime) }
+        repeat(MAX_REQUESTS_PER_HOST) { fetch(id = it + 1, call = it % 2 + 1) }
+        repeat(3) { fetch(id = 101 + it, call = 3) }
+        assertEquals("everyone is still waiting", 0, settled)
         skipped.cancel()
         runCurrent()
-        assertEquals("one place for each of the three", 3, sent.count { it == "1:settle" })
+        assertEquals("one place for each of the three", 3, settled)
         waiting.cancel()
         runCurrent()
-        assertEquals("nothing is stopped while there is room", 3, sent.count { it == "1:settle" })
+        assertEquals("nothing is stopped while there is room", 3, settled)
         next.cancel()
+    }
+
+    /**
+     * 登录到期时只续一次，后面的歌等的是第一首发出去的那个请求，它们接着做的事脚本也都算在第一首头上。
+     * 第一首切走以后不能把这些停掉，不然正要听的这首也放不出来
+     */
+    @Test
+    fun skippingASongLeavesTheSignInTheNextOneIsWaitingFor() = runTest {
+        val runtime = runtime()
+        answers = false
+        val (skipped, next, page) = List(3) { ask(runtime) }
+        fetch(id = 1, call = 1)
+        repeat(MAX_REQUESTS_PER_HOST) { fetch(id = 2 + it, call = 3) }
+        skipped.cancel()
+        runCurrent()
+        assertEquals("the next song still needs it", 0, settled)
+        fetch(id = 101, call = 1)
+        fetch(id = 102, call = 3)
+        assertEquals("nor is what it asks for afterwards stopped", 0, settled)
+        next.cancel()
+        runCurrent()
+        assertEquals("now nobody waits for the two", 2, settled)
+        page.cancel()
+    }
+
+    /** 停下来一会儿再保存是常见的写法，这时发起它的那次调用早就答完了。别的请求再多再慢，这一次也要存进去 */
+    @Test
+    fun whatATimerSavesLaterIsSavedHoweverBusyTheModIs() = runTest {
+        val runtime = runtime()
+        assertEquals(1, runtime.use())
+        answers = false
+        val page = ask(runtime)
+        repeat(MAX_REQUESTS_PER_HOST) { fetch(id = it + 1, call = 2) }
+        request(start = 1, id = 101, operation = "storage.set", call = 1)
+        assertEquals(1 to 1, saves to settled)
+        fetch(id = 102, call = 1)
+        assertEquals("what it fetches waits in line", 1, settled)
+        page.cancel()
     }
 
     private companion object {
