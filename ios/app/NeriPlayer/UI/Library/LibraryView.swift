@@ -213,7 +213,8 @@ private struct SavedShelf: View {
     @ViewBuilder
     private func list(_ items: [CollectionRef]?, empty: LocalizedStringKey, symbol: String) -> some View {
         if let items {
-            if items.count > 8 { FilterField(text: $filter).padding(.horizontal, 20) }
+            // 筛着的时候取消收藏，剩得再少也要能把字删掉
+            if items.count > 8 || !filter.isEmpty { FilterField(text: $filter).padding(.horizontal, 20) }
             let shown = items.filter { matches($0.title + " " + $0.subtitle, filter) }
             if items.isEmpty {
                 ContentUnavailableView("还没有收藏", systemImage: symbol, description: Text(empty)).padding(.top, 40)
@@ -268,7 +269,7 @@ private struct NeteaseShelf: View {
                     )
                 }
                 let section = section
-                RemoteRows(key: "netease-\(account.userId)-\(section.rawValue)-\(section == .podcasts ? app.podcasts.edits : 0)", zoom: zoom) { core in
+                RemoteRows(key: "netease-\(account.userId)-\(section.rawValue)-\(section == .podcasts ? app.podcasts.edits : section == .playlists ? app.neteaseEditCount : 0)", zoom: zoom) { core in
                     switch section {
                     case .playlists: try await core.remotePlaylists(platform: .netease, serverId: nil)
                     case .albums: try await core.remoteAlbums(platform: .netease)
@@ -633,16 +634,11 @@ private struct ManageCollectionsSheet: View {
                 ToolbarItem(placement: .bottomBar) {
                     Button("取消收藏", systemImage: "star.slash", role: .destructive) {
                         let before = items, gone = items.filter { selection.contains($0.key) }
-                        app.perform { for item in gone { try await app.core.setCollectionSaved(ref: item, saved: false) } }
+                        change { try await app.core.setCollectionsSaved(refs: gone, saved: false, order: []) }
                         withAnimation(Motion.gentle) { items.removeAll { selection.contains($0.key) } }
                         selection = []
                         app.show("已取消收藏 \(gone.count) 个", symbol: "star.slash", action: .init(title: "撤销") {
-                            withAnimation(Motion.gentle) { items = before }
-                            let keys = (before + others).map(\.key)
-                            app.perform {
-                                for item in gone { try await app.core.setCollectionSaved(ref: item, saved: true) }
-                                try await app.core.reorderCollections(keys: keys)
-                            }
+                            bringBack(gone, before: before)
                         })
                         if items.isEmpty { dismiss() }
                     }
@@ -652,6 +648,43 @@ private struct ManageCollectionsSheet: View {
             }
         }
         .presentationDetents([.medium, .large])
+    }
+
+    /// 取消之后又拖过顺序的话，照现在的来，只把拿掉的放回去。没写成时提示换掉了撤销，要能再试
+    private func bringBack(_ gone: [CollectionRef], before: [CollectionRef]) {
+        let names = (before + others).map(\.key), back = Set(gone.map(\.key))
+        let refs = Dictionary(before.map { ($0.key, $0) }) { first, _ in first }
+        withAnimation(Motion.gentle) { items = items.map(\.key).restoring(back, from: names).compactMap { refs[$0] } }
+        change(orElse: { app.show($0.words, symbol: $0.kind.symbol, action: .init(title: "重试") { bringBack(gone, before: before) }) }) {
+            let now = try await app.core.savedCollections().map(\.key)
+            try await app.core.setCollectionsSaved(refs: gone, saved: true, order: now.restoring(back, from: names))
+        }
+    }
+
+    /// 没写成时照实际存着的来显示
+    private func change(orElse: ((any Error) -> Void)? = nil, _ work: @escaping () async throws -> Void) {
+        app.perform {
+            do { try await work() } catch {
+                if let now = try? await app.core.savedCollections() {
+                    let rest = Set(others.map(\.key))
+                    withAnimation(Motion.gentle) { items = now.filter { !rest.contains($0.key) } }
+                }
+                guard let orElse else { throw error }
+                orElse(error)
+            }
+        }
+    }
+}
+
+extension Array where Element: Hashable {
+    /// 把拿走的几项放回原来挨着的那一项后面，剩下的照现在的先后
+    func restoring(_ gone: Set<Element>, from before: [Element]) -> [Element] {
+        var result = filter { !gone.contains($0) }
+        for (index, item) in before.enumerated() where gone.contains(item) {
+            let place = before[..<index].last { result.contains($0) }.flatMap(result.firstIndex) ?? -1
+            result.insert(item, at: place + 1)
+        }
+        return result
     }
 }
 

@@ -89,6 +89,7 @@ struct LocalSongsPage: View {
     @State private var isSorting = false
     @State private var isImporting = false
     @State private var deleting: [Song] = []
+    @State private var attempt = 0
 
     var body: some View {
         let playlist = app.playlists.first(where: \.isLocalFiles)
@@ -96,7 +97,10 @@ struct LocalSongsPage: View {
             header: .init(title: String(localized: "本地文件"), subtitle: status, covers: playlist?.covers ?? [], symbol: "folder", playCount: playlist?.playCount),
             content: songs, playlist: playlist?.id ?? 0, emptyText: "从“文件”里选音乐，或者把歌拷到 NeriPlayer 文件夹",
             emptyAction: .init(title: "导入音乐", symbol: "plus") { isImporting = true },
-            retry: { rescan() },
+            retry: {
+                attempt += 1
+                rescan()
+            },
             editing: .init(removeTitle: "移除", remove: { deleting = $0 }),
             sorting: .init(label: order.flatMap { $0.isDefault ? nil : String(localized: $0.field.displayName) }, isDescending: order?.descending ?? false) { isSorting = true }
         ) {
@@ -128,7 +132,7 @@ struct LocalSongsPage: View {
             Button("删除文件", role: .destructive) { app.perform { try await app.local.delete(list) } }
             Button("取消", role: .cancel) {}
         } message: { _ in Text("移除后文件还在，随时可以恢复；删除文件后不能恢复。") }
-        .task(id: app.revision(for: order)) {
+        .task(id: "\(app.revision(for: order))-\(attempt)") {
             do {
                 order = try await app.core.organizer.order(playlistId: LocalPlaylist.filesId)
                 hidden = try await app.core.hiddenFileCount().intValue
@@ -419,7 +423,7 @@ struct AddToPlaylistSheet: View {
                     }
                 case .server(let id):
                     let own = songs.filter { $0.serverId == id && !$0.isStation }
-                    ServerPlaylistTargets(playlists: remote, retry: { attempt += 1 }) { name in
+                    ServerPlaylistTargets(playlists: remote, skipped: songs.count - own.count, retry: { attempt += 1 }) { name in
                         app.servers.create(name, with: own, on: id)
                         dismiss()
                     } choose: { target in

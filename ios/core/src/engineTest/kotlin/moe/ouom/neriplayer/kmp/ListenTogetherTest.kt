@@ -177,7 +177,7 @@ class ListenTogetherTest {
         override suspend fun load(name: String): String? = null
     }
 
-    private class Phone(val name: String) {
+    private class Phone(val name: String, isFollowing: Boolean = false) {
         @OptIn(DelicateCoroutinesApi::class, ExperimentalCoroutinesApi::class)
         val main = newSingleThreadContext(name)
         private val mainThread = runBlocking(main) { currentThreadId() }
@@ -189,7 +189,11 @@ class ListenTogetherTest {
         }
         val player: PlayerController = PlayerController({ song, _ -> together.resolve(song) { own(song) } }, Journal, main)
         val engine = ClockEngine(scope) { player }.also(player::attach)
-        val together: ListenTogether = ListenTogether(scope, player, Device(name) { 1_790_000_000_000L }.library, own, main, isMainThread = { currentThreadId() == mainThread }) {}
+        var departures = 0
+        val together: ListenTogether = ListenTogether(
+            scope, player, Device(name) { 1_790_000_000_000L }.library, own, main, isMainThread = { currentThreadId() == mainThread },
+            onJoining = { departures++ }, isFollowing = { isFollowing }
+        ) {}
         var state = TogetherState()
         val notices = mutableListOf<String>()
 
@@ -236,6 +240,21 @@ class ListenTogetherTest {
         } finally {
             guest.close()
             host.close()
+        }
+    }
+
+    /** 手机里的歌分享不了，说一声就行，正在用的 Wi-Fi 房间要留着。跟着别人听的，退出来以后放什么还不知道 */
+    @Test
+    fun aSongThatCannotBeSharedDoesNotEndTheRoomInUse() = runBlocking {
+        for (isFollowing in listOf(false, true)) {
+            val phone = Phone("房主", isFollowing)
+            try {
+                phone.act { phone.player.play(listOf(song("1").copy(platform = Platform.LOCAL)), 0, shuffle = false) }
+                assertNotNull(phone.together.create())
+                assertEquals(if (isFollowing) 1 else 0, phone.departures)
+            } finally {
+                phone.close()
+            }
         }
     }
 

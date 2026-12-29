@@ -112,6 +112,8 @@ class ListenTogether internal constructor(
     private val isMainThread: () -> Boolean,
     /** 要进房间了，局域网那边的先退出来 */
     private val onJoining: suspend () -> Unit = {},
+    /** 正跟着局域网里别人的房间听，退出来以后放的是自己原来的队列 */
+    private val isFollowing: () -> Boolean = { false },
     private val onJoined: () -> Unit
 ) {
     @Serializable
@@ -254,13 +256,15 @@ class ListenTogether internal constructor(
     /** 用正在放的队列开一个房间。返回 null 表示成功，否则是原因 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun create(): String? = attempt {
-        onJoining()
         val room = open()
+        // 这首分享不了时先说出来，不能等正在用的 Wi-Fi 房间散了才说
+        if (!isFollowing()) problem(room)?.let { return@attempt it }
+        onJoining()
+        problem(room)?.let { return@attempt it }
         val saved = saved()
         val player = player.current
         val items = room.currentQueueFlow.value
         val song = room.currentSongFlow.value
-        validateListenTogetherRoomCreation(items, player.queue.index, song, room.mapper)?.let { return@attempt it.format(Context) }
         room.session.createRoom(
             baseUrl = resolveListenTogetherBaseUrl(saved.server), userUuid = saved.userId, nickname = saved.nickname,
             queue = items, currentIndex = player.queue.index, positionMs = this.player.positionMs(), isPlaying = player.wantsToPlay,
@@ -269,6 +273,10 @@ class ListenTogether internal constructor(
         room.session.connectWebSocket()
         null
     }
+
+    /** 现在放的这些能不能拿来开房间 */
+    private fun problem(room: RoomPlayer): String? =
+        validateListenTogetherRoomCreation(room.currentQueueFlow.value, player.current.queue.index, room.currentSongFlow.value, room.mapper)?.format(Context)
 
     /** 邀请链接，或者整段分享文字；认不出来就是 null */
     fun readInvite(text: String): TogetherInvite? =

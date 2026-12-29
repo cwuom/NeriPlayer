@@ -93,6 +93,10 @@ final class AppModel {
     var activityRevision: Int64 { libraryRevision + visits }
     /// 按播放次数、听了多久排的歌单，放过歌以后先后会变
     func revision(for order: LocalPlaylistSortOrder?) -> Int64 { order?.field.usesPlaybackStats == true ? activityRevision : libraryRevision }
+    /// 往网易云的歌单里加过几次歌，键是歌单的编号，空的是“我喜欢的音乐”
+    private var neteaseEdits: [String: Int] = [:]
+    /// 收藏和取消收藏过几次网易云的歌单，媒体库里那一列要跟着变
+    private var neteaseSubscriptions = 0
     @ObservationIgnored private var knownFavorites: Set<String>?
     /// 自动那次没有对成，等有网时再来
     @ObservationIgnored private var needsLikesSync = false
@@ -381,7 +385,10 @@ final class AppModel {
         perform {
             try await self.core.setCollectionSaved(ref: ref, saved: wanted)
             self.show(wanted ? "已收藏，在媒体库的“收藏”里" : "已取消收藏", symbol: wanted ? "star.fill" : "star.slash")
-            do { try await self.core.subscribe(ref: ref, saved: wanted) } catch {
+            do {
+                // 没开同步时账号里什么都没变，不用重新去取
+                if try await self.core.subscribe(ref: ref, saved: wanted).boolValue { self.neteaseSubscriptions += 1 }
+            } catch {
                 guard !error.isCancellation else { return }
                 self.show("本地收藏已更新，未能确认网易云歌单同步结果。", symbol: "exclamationmark.triangle")
             }
@@ -705,12 +712,25 @@ final class AppModel {
         }
     }
 
+    /// 歌单在这里改过几次，开着的那一页跟着重新取
+    func edits(of playlist: CollectionRef) -> Int {
+        guard playlist.platform == .netease else { return servers.edits(of: playlist) }
+        // 歌手页和专辑不会因为收藏了歌就变，重新取反而会丢掉已经翻到的几页
+        guard playlist.kind == .playlist else { return 0 }
+        // 加进“我喜欢的音乐”时不知道它是哪一张，开着的都重新取一次
+        return neteaseEdits[playlist.id, default: 0] + neteaseEdits["", default: 0]
+    }
+
+    /// 加过几次歌，媒体库里那几行写着的歌曲数量也要跟着变
+    var neteaseEditCount: Int { neteaseEdits.values.reduce(0, +) + neteaseSubscriptions }
+
     /// `target` 为空时加进网易云的“我喜欢的音乐”
     func copyToNetease(_ songs: [Song], target: CollectionRef?) {
         let name = target?.title ?? String(localized: "我喜欢的音乐")
         show("正在收藏到「\(name)」", symbol: "icloud.and.arrow.up")
         perform {
             let report = try await self.core.likes.addSongs(songs: songs, playlistId: target?.id ?? "")
+            if report.added > 0 { self.neteaseEdits[target?.id ?? "", default: 0] += 1 }
             if report.failed > 0, !report.reason.isEmpty {
                 self.show("网易云拒绝添加 \(report.failed) 首：\(report.reason)", symbol: "exclamationmark.triangle")
             } else if report.failed > 0 {

@@ -58,7 +58,7 @@ struct ListeningPage: View {
                     Button("自选日期…", systemImage: "calendar") { picksDates = true }
                 }
                 if let value = report.value, value.songCount > 0 {
-                    let document = ListeningDocument(report: value, period: period)
+                    let document = ListeningDocument(period: period) { [core = app.core, range = period.range] in try await core.listening(range: range, order: .time, limit: 100) }
                     ShareLink(item: document, preview: SharePreview(document.name)) { Label("导出听歌报告", systemImage: "square.and.arrow.up") }
                 }
                 Button("清空统计…", systemImage: "trash", role: .destructive) { confirmsClear = true }

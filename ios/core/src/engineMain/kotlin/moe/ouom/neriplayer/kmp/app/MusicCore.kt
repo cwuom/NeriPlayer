@@ -278,7 +278,7 @@ class MusicCore internal constructor(
         runCatchingApi { lyricsRepository.load(song, embedded) }?.takeIf { it.isSynced }?.lines.orEmpty().map { TimedLyric(it.startMs, it.text) }
     }
 
-    private val neteaseComments = NeteaseComments(neteaseTransport, episodes)
+    private val neteaseComments = NeteaseComments(neteaseTransport, episodes) { neteaseLogin.value }
     val comments: SongComments = SongComments(neteaseComments, BiliComments(bili))
 
     val lyrics: SongLyrics = SongLyrics(
@@ -315,7 +315,8 @@ class MusicCore internal constructor(
     /** 和朋友同步听歌 */
     val together: ListenTogether = ListenTogether(
         scope, player, library, resolveOnline = { song -> withContext(Dispatchers.Default) { resolveOnline(song, playbackOptions.quality(song.platform)) } },
-        mainDispatcher = mainDispatcher, isMainThread = ::isMainThread, onJoining = { lan.leaveForCloud() }, onJoined = ::stopStations
+        mainDispatcher = mainDispatcher, isMainThread = ::isMainThread, onJoining = { lan.leaveForCloud() },
+        isFollowing = { lan.isFollowing }, onJoined = ::stopStations
     )
 
     /** 和同一个 Wi-Fi 里的设备一起出声 */
@@ -424,8 +425,9 @@ class MusicCore internal constructor(
         // 备份里可能是另外的账号，正在登录的那些也不算数了
         Platform.entries.forEach(::abandonSignIn)
         switchAccount {
-            forgetShelves(*PERSONAL_SHELVES, ShelfId.YOUTUBE_PICKS)
-            loadAccounts()
+            // 导出之后才添加的服务器会排到前面，首页的歌就要从另一台来了
+            val isMoved = readServers().map { it.toInfo().copy(name = "") } != accounts.value.servers.map { it.copy(name = "") }
+            forgetShelves(*PERSONAL_SHELVES, ShelfId.YOUTUBE_PICKS, *(if (isMoved) SERVER_SHELVES else emptyArray())) { loadAccounts() }
             // 可能换了个人，断网时也不能还亮着上一个人的红心
             runCatching { hearts.refresh() }
         }
@@ -466,7 +468,7 @@ class MusicCore internal constructor(
         val neteaseAccount = readAccount(KEY_NETEASE)
         val biliAccount = readAccount(KEY_BILI)
         neteaseTransport.setCookies(if (neteaseAccount == null) emptyMap() else readCookies(KEY_NETEASE))
-        bili.setCookies(if (biliAccount == null) emptyMap() else readCookies(KEY_BILI))
+        bili.setCookies(if (biliAccount == null) emptyMap() else readCookies(KEY_BILI), biliAccount?.userId)
         youtubeAccount.restore(vault.read(KEY_YOUTUBE))
         val servers = readServers()
         useServers(servers)
@@ -507,6 +509,7 @@ class MusicCore internal constructor(
     /** 上次成功载入的内容，打开应用时先用它，断网也有东西看。只要 [sinceMs] 之后载入的 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun cachedShelf(id: ShelfId, sinceMs: Long): Shelf? = guarded {
+        if (id == ShelfId.SERVER_RANDOM) return@guarded shelfGate.withLock { lastRandom }
         if (sinceMs > (library.value("${shelfKey(id)}_at")?.toLongOrNull() ?: 0L)) return@guarded null
         library.value(shelfKey(id))?.let { text ->
             runCatching { LenientJson.decodeFromString(Shelf.serializer(), text) }.getOrNull()
@@ -518,8 +521,10 @@ class MusicCore internal constructor(
         withContext(Dispatchers.Default) {
             val turn = shelfGate.withLock { shelfTurn }
             loadShelf(id).also { shelf ->
-                // 随机歌曲每次都不同，存了反而像没刷新
-                if (id != ShelfId.SERVER_RANDOM && (shelf.songs.isNotEmpty() || shelf.collections.isNotEmpty())) {
+                // 随机歌曲每次都不同，存了反而像没刷新。只记着这一批，首页点进完整列表时才对得上
+                if (id == ShelfId.SERVER_RANDOM) {
+                    shelfGate.withLock { if (turn == shelfTurn) lastRandom = shelf }
+                } else if (shelf.songs.isNotEmpty() || shelf.collections.isNotEmpty()) {
                     shelfGate.withLock {
                         if (turn == shelfTurn) {
                             library.setValue(shelfKey(id), LenientJson.encodeToString(Shelf.serializer(), shelf))
@@ -533,11 +538,14 @@ class MusicCore internal constructor(
 
     private val shelfGate = Mutex()
     private var shelfTurn = 0
+    private var lastRandom: Shelf? = null
 
-    /** 换了账号，上一个人的推荐不能再拿出来，还在路上的回来了也不存 */
-    private suspend fun forgetShelves(vararg ids: ShelfId) = shelfGate.withLock {
+    /** 换了账号，上一个人的推荐不能再拿出来，还在路上的回来了也不存。[change] 没换完时谁来要都先等着，不然又会从上一个人那里存进来一份 */
+    private suspend fun forgetShelves(vararg ids: ShelfId, change: suspend () -> Unit = {}) = shelfGate.withLock {
         shelfTurn++
+        if (ShelfId.SERVER_RANDOM in ids) lastRandom = null
         ids.forEach { library.setValue(shelfKey(it), null) }
+        change()
     }
 
     private fun shelfKey(id: ShelfId) = "shelf_${id.name}"
@@ -837,7 +845,7 @@ class MusicCore internal constructor(
         return switchAccount {
             confirm()
             saveAccount(KEY_BILI, cookies, info)
-            bili.setCookies(cookies)
+            bili.setCookies(cookies, info.userId)
             accounts.update { it.copy(bilibili = info) }
             info
         }
@@ -1005,10 +1013,12 @@ class MusicCore internal constructor(
     }
 
     private suspend fun saveServers(servers: List<ServerAccount>) {
+        // 只改了名字的话歌还是那些，重新抽一批会和首页上摆着的对不上
+        val isRenamed = readServers().map { it.copy(name = "") } == servers.map { it.copy(name = "") }
         vault.write(KEY_SERVERS, encodeServers(servers))
         useServers(servers)
-        forgetShelves(ShelfId.SERVER_RECENT)
-        accounts.update { state -> state.copy(servers = servers.map { it.toInfo() }) }
+        fun show() = accounts.update { state -> state.copy(servers = servers.map { it.toInfo() }) }
+        if (isRenamed) show() else forgetShelves(*SERVER_SHELVES) { show() }
     }
 
     private suspend fun useServers(list: List<ServerAccount>) {
@@ -1130,10 +1140,17 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setCollectionSaved(ref: CollectionRef, saved: Boolean) = guarded { collections.setSaved(ref, saved) }
 
-    /** 在平台账号里也收藏或取消收藏。网易云只管歌单，开关没开、没登录时什么都不做；模组平台没成时由模组那边提示 */
+    /** 一起收藏或取消，中途失败就一张也不动。[order] 不空时顺便排好，见 [reorderCollections] */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun subscribe(ref: CollectionRef, saved: Boolean) = guarded {
-        if (ref.platform == Platform.MOD) return@guarded mods.deeds.tellSaved(ref, saved)
+    suspend fun setCollectionsSaved(refs: List<CollectionRef>, saved: Boolean, order: List<String>) = guarded { collections.setSaved(refs, saved, order) }
+
+    /** 在平台账号里也收藏或取消收藏，返回网易云账号里的歌单有没有变。网易云只管歌单，开关没开、没登录时什么都不做；模组平台没成时由模组那边提示 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun subscribe(ref: CollectionRef, saved: Boolean): Boolean = guarded {
+        if (ref.platform == Platform.MOD) {
+            mods.deeds.tellSaved(ref, saved)
+            return@guarded false
+        }
         withContext(Dispatchers.Default) { playlistSubscriptions.set(ref, saved) }
     }
 
@@ -1278,6 +1295,7 @@ class MusicCore internal constructor(
         const val SAME_RECORDING_MS = 5_000L
         const val SHELF_SONGS = 30
         const val THUMBNAIL_PIXELS = 160
+        val SERVER_SHELVES = arrayOf(ShelfId.SERVER_RECENT, ShelfId.SERVER_RANDOM)
         val PERSONAL_SHELVES = arrayOf(ShelfId.DAILY_SONGS, ShelfId.DAILY_PLAYLISTS, ShelfId.PRIVATE_RADAR, ShelfId.RADAR_PLAYLISTS)
         val cookieSerializer = MapSerializer(String.serializer(), String.serializer())
     }
