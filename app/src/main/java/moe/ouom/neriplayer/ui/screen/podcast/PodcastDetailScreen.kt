@@ -10,10 +10,12 @@ import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
@@ -54,7 +56,8 @@ internal fun PodcastDetailScreen(
     vm: PodcastDetailViewModel = viewModel(
         key = "netease-podcast:${opened.id}",
         factory = viewModelFactory { initializer { PodcastDetailViewModel(opened) } }
-    )
+    ),
+    refreshOpened: (NeteasePodcastRadio) -> Unit = ::refreshOpenedPodcast
 ) {
     LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
     // 切到别的标签再回来时，这一页没有销毁，上面不会再问一遍
@@ -65,6 +68,11 @@ internal fun PodcastDetailScreen(
     val state by vm.uiState.collectAsStateWithLifecycle()
     val programs by vm.programs.collectAsStateWithLifecycle()
     val radio = state.radio
+    // 离开这一页时才更新，和歌单的详情页一样。还是打开时那一份，说明详情没取到，不用写
+    val latest by rememberUpdatedState(radio)
+    DisposableEffect(vm) {
+        onDispose { if (latest != opened) refreshOpened(latest) }
+    }
     val songs = remember(programs.items) { programs.items.map { it.toSongItem() } }
     val resumePositions by vm.resumePositions.collectAsStateWithLifecycle()
     val captions = rememberPodcastCaptions(programs.items, resumePositions.keys)

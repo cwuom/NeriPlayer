@@ -6,6 +6,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.MutableState
@@ -35,14 +36,18 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.ui.screen.playlist.playlistPlayLabelRes
+import moe.ouom.neriplayer.ui.screen.tab.home.ContinueSection
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeMajorSectionEnv
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import moe.ouom.neriplayer.ui.theme.NeriTheme
@@ -321,6 +326,9 @@ class PodcastScreensTest {
         assertEquals("the list did not move", 0, discoverList.firstVisibleItemIndex)
     }
 
+    private val leftPodcasts = ArrayList<NeteasePodcastRadio>()
+    private val open = mutableStateOf(true)
+
     private fun showDetail(
         answer: suspend (String) -> String,
         offlineMode: Boolean = false,
@@ -328,7 +336,11 @@ class PodcastScreensTest {
     ) {
         requests.answer = answer
         val vm = PodcastDetailViewModel(radio(1L), repository, readState, remembered, Dispatchers.Unconfined) { 0L }
-        show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offlineMode, vm) }
+        show {
+            if (open.value) PodcastDetailScreen(
+                radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offlineMode, vm, refreshOpened = leftPodcasts::add
+            )
+        }
     }
 
     @Test
@@ -350,6 +362,24 @@ class PodcastScreensTest {
         tapButton(CoreCommonR.string.podcast_subscribe)
         rule.onNodeWithContentDescription(text(CoreCommonR.string.podcast_unsubscribe)).assertIsDisplayed()
         assertEquals("subscribe:1", requests.calls.last())
+    }
+
+    @Test
+    fun leavingAPodcastTellsTheHomePageWhatItsDetailsSaid() {
+        val known = radio(1L).copy(name = "Renamed", programCount = 42)
+        showDetail({ call -> if (call.startsWith("radio")) detail(known) else episodes(5L) })
+        assertEquals("not while it is still open", emptyList<NeteasePodcastRadio>(), leftPodcasts)
+        open.value = false
+        rule.waitForIdle()
+        assertEquals(listOf("Renamed" to 42), leftPodcasts.map { it.name to it.programCount })
+    }
+
+    @Test
+    fun leavingAPodcastWhoseDetailsNeverCameChangesNothing() {
+        showDetail({ error("offline") }, offlineMode = true)
+        open.value = false
+        rule.waitForIdle()
+        assertEquals(emptyList<NeteasePodcastRadio>(), leftPodcasts)
     }
 
     @Test
@@ -416,7 +446,7 @@ class PodcastScreensTest {
         val offline = mutableStateOf(false)
         requests.answer = { call -> if (call.startsWith("programs")) episodes(5L, 6L, more = call.contains(":0:")) else detail(radio(1L)) }
         val vm = PodcastDetailViewModel(radio(1L), repository, readState, flowOf { 0L }, Dispatchers.Unconfined) { 0L }
-        show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offline.value, vm) }
+        show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offline.value, vm, refreshOpened = {}) }
         offline.value = true
         rule.waitForIdle()
         val before = requests.calls.size
@@ -491,6 +521,20 @@ class PodcastScreensTest {
         env.value = homeEnv(hot, online = false)
         rule.waitForIdle()
         assertEquals("offline there is nothing to open", 0, count(text(CoreCommonR.string.podcast_hot)))
+    }
+
+    @Test
+    fun theContinueShelfCountsEpisodesForAPodcastAndSongsForAPlaylist() {
+        fun entry(id: Long, name: String, count: Int, source: String) =
+            UsageEntry(id, name, null, count, source = source, lastOpened = 0L, openCount = 1)
+        val entries = listOf(entry(1L, "Night Talks", 12, PlaylistUsageRepository.SOURCE_NETEASE_PODCAST), entry(2L, "Songs for rain", 1, "netease"))
+        val tapped = ArrayList<String>()
+        show { ContinueSection(entries, emptyMap(), emptyList(), { tapped += it.source }, rememberLazyListState(), offlineMode = true) }
+
+        rule.onNodeWithText(context.resources.getQuantityString(CoreCommonR.plurals.podcast_episode_count, 12, 12)).assertIsDisplayed()
+        rule.onNodeWithText(context.resources.getQuantityString(AppR.plurals.home_song_count_format, 1, 1)).assertIsDisplayed()
+        tap("Night Talks")
+        assertEquals(listOf(PlaylistUsageRepository.SOURCE_NETEASE_PODCAST), tapped)
     }
 
     @Test

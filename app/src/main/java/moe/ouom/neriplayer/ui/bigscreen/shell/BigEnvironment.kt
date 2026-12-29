@@ -142,6 +142,9 @@ internal fun bigUsageEntry(collection: BigCollection): UsageEntry? = when (colle
         usage(stableYouTubeMusicId(playlistId.ifBlank { browseId }), title, coverUrl, trackCount, "youtubeMusic")
             .copy(browseId = browseId, playlistId = playlistId)
     }
+    is BigCollection.Podcast -> with(collection.radio) {
+        usage(id, name, coverUrl, programCount.coerceAtLeast(1), PlaylistUsageRepository.SOURCE_NETEASE_PODCAST)
+    }
     is BigCollection.Local -> usage(collection.playlistId, collection.title, collection.coverUrl, collection.songCount, PlaylistUsageRepository.SOURCE_LOCAL)
     else -> null
 }
@@ -157,5 +160,6 @@ internal fun bigCollectionOf(entry: UsageEntry, context: Context?): BigCollectio
     is HomeSelectedItem.LocalArtist -> BigCollection.LocalArtist(item.artistName)
     is HomeSelectedItem.Bili -> BigCollection.Bili(item.playlist)
     is HomeSelectedItem.YouTubeMusic -> BigCollection.YouTube(item.playlist)
+    is HomeSelectedItem.Podcast -> BigCollection.Podcast(item.radio)
     else -> null
 }

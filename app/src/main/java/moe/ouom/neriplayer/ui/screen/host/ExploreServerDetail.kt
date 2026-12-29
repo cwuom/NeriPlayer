@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.LocalModPlaylistOpener
 import moe.ouom.neriplayer.ui.screen.mod.source.ModPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.podcast.LocalPodcastOpener
 import moe.ouom.neriplayer.ui.screen.podcast.PodcastOpener
+import moe.ouom.neriplayer.ui.screen.podcast.recordPodcastOpen
 import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistDetailScreen
 
@@ -23,7 +24,7 @@ internal fun ExploreDetailOpeners(
     val play by rememberUpdatedState(onPlay)
     val playlists = remember { { playlist: ModPlaylist -> open(ExploreSelectedItem.Server.ModSongs(playlist)) } }
     val podcasts = remember {
-        PodcastOpener({ open(ExploreSelectedItem.NeteasePodcast(it)) }, { songs, index -> play(songs, index) })
+        PodcastOpener({ recordPodcastOpen(it); open(ExploreSelectedItem.NeteasePodcast(it)) }, { songs, index -> play(songs, index) })
     }
     CompositionLocalProvider(LocalModPlaylistOpener provides playlists, LocalPodcastOpener provides podcasts, content = content)
 }

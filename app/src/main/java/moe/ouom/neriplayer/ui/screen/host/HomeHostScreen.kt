@@ -814,8 +814,21 @@ private val recentSelectedItemFactories: Map<String, (UsageEntry) -> HomeSelecte
     "local" to { entry -> HomeSelectedItem.Local(entry.id) },
     PlaylistUsageRepository.SOURCE_LOCAL_ARTIST.lowercase() to { entry -> HomeSelectedItem.LocalArtist(entry.name) },
     "bili" to ::recentBiliItem,
-    "youtubemusic" to ::recentYouTubeMusicItem
+    "youtubemusic" to ::recentYouTubeMusicItem,
+    PlaylistUsageRepository.SOURCE_NETEASE_PODCAST.lowercase() to ::recentNeteasePodcastItem
 )
+
+private fun recentNeteasePodcastItem(entry: UsageEntry): HomeSelectedItem? {
+    if (entry.id <= 0L) return null
+    return HomeSelectedItem.Podcast(
+        NeteasePodcastRadio(
+            id = entry.id,
+            name = entry.name,
+            coverUrl = entry.picUrl,
+            programCount = entry.trackCount
+        )
+    )
+}
 
 private fun recentNeteaseItem(entry: UsageEntry): HomeSelectedItem = HomeSelectedItem.Netease(
     PlaylistSummary(
