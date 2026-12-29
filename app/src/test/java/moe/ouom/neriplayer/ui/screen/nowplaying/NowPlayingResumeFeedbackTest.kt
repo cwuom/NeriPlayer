@@ -42,18 +42,19 @@ class NowPlayingResumeFeedbackTest {
     private val resumed = MutableStateFlow<ResumedPlayback?>(null)
     private val host = SnackbarHostState()
     private var pageOpen by mutableStateOf(true)
+    private var now = 5_000L
 
     private fun open(source: NowPlayingPlaybackSource = player) {
         rule.setContent {
             CompositionLocalProvider(LocalNowPlayingPlaybackSource provides source) {
-                if (pageOpen) NowPlayingResumeFeedback(host, resumed)
+                if (pageOpen) NowPlayingResumeFeedback(host, resumed) { now }
             }
         }
         rule.waitForIdle()
     }
 
     private fun continueAt(positionMs: Long, of: SongItem = song) {
-        resumed.value = ResumedPlayback(of, positionMs)
+        resumed.value = ResumedPlayback(of, positionMs, now)
         rule.waitForIdle()
     }
 
@@ -76,12 +77,15 @@ class NowPlayingResumeFeedbackTest {
     }
 
     @Test
-    fun itWaitsForThePositionToCatchUp() {
+    fun itWaitsUntilTheSoundReallyGoesOn() {
         open()
         position.value = 2_400_000L
         continueAt(750_000L)
         assertNull("the bar still shows the last song", shown())
         position.value = 750_000L
+        rule.mainClock.advanceTimeBy(8_000L)
+        assertNull("still loading", shown())
+        position.value = 750_200L
         rule.waitForIdle()
         assertEquals(notice, shown())
     }
@@ -89,8 +93,9 @@ class NowPlayingResumeFeedbackTest {
     @Test
     fun openingThePageAgainOrLateSaysNothing() {
         open()
-        position.value = 750_000L
+        position.value = 751_000L
         continueAt(750_000L)
+        assertEquals(notice, shown())
         rule.runOnIdle { host.currentSnackbarData?.dismiss() }
         pageOpen = false
         rule.waitForIdle()
@@ -104,10 +109,20 @@ class NowPlayingResumeFeedbackTest {
         assertNull("it has been playing for a while", shown())
     }
 
+    /** 接上几秒就暂停，过了几分钟才打开播放页 */
+    @Test
+    fun thePageOpenedMinutesAfterAPauseSaysNothing() {
+        position.value = 752_000L
+        continueAt(750_000L)
+        now += RESUME_NOTICE_LIFETIME_MS
+        open()
+        assertNull(shown())
+    }
+
     @Test
     fun anotherSongTakesTheButtonAway() {
         open()
-        position.value = 750_000L
+        position.value = 751_000L
         continueAt(750_000L)
         assertEquals(notice, shown())
         resumed.value = null
@@ -116,9 +131,22 @@ class NowPlayingResumeFeedbackTest {
         assertEquals(emptyList<Long>(), seeks)
     }
 
+    /** 投屏时播放器自己接着放下一首，续播的记录还留着 */
+    @Test
+    fun aSongChangeAloneTakesTheButtonAwayToo() {
+        open()
+        position.value = 751_000L
+        continueAt(750_000L)
+        assertEquals(notice, shown())
+        current.value = song.copy(id = song.id + 1)
+        rule.waitForIdle()
+        assertNull(shown())
+        assertEquals(emptyList<Long>(), seeks)
+    }
+
     @Test
     fun aSongThatIsNotPlayingStaysQuiet() {
-        position.value = 750_000L
+        position.value = 751_000L
         open()
         continueAt(750_000L, of = song.copy(id = song.id + 1))
         rule.mainClock.advanceTimeBy(5_000L)

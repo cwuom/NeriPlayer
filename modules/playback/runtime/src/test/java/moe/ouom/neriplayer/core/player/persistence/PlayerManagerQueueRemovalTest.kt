@@ -13,6 +13,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.LanPlayerAdapter
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
@@ -24,7 +25,9 @@ import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
+import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
@@ -42,6 +45,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
@@ -97,6 +101,37 @@ class PlayerManagerQueueRemovalTest {
             assertEquals(POSITION_MS, manager.playbackPositionFlow.value)
             assertTrue(fake.commands.isEmpty())
             assertTrue(commands.isEmpty())
+        }
+    }
+
+    /** 没听完的一期播客放到它时接着听，不然从头放几秒就把原来的位置盖掉了；长音频按下一首一直从头放 */
+    @Test
+    fun `the next podcast episode goes on where it was left while a long song starts over`() {
+        val episodes = (1L..2L).map { id ->
+            song(id).copy(
+                name = "Episode $id", artist = "Night Harbour", album = SongSourceTags.NETEASE + "Night Harbour", albumId = 0L,
+                durationMs = 300_000L, channelId = "netease", neteaseArtists = null
+            )
+        }
+        val long = song(3).copy(durationMs = 1_800_000L)
+        withQueue(listOf(episodes[0], episodes[1], long), currentIndex = 0) { _, commands ->
+            val history = mock(PlayHistoryRepository::class.java)
+            (episodes + long).forEach { `when`(history.rememberedPlaybackPosition(it)).thenReturn(120_000L) }
+            val repositories = mock(PlayerRepositoryDependencies::class.java)
+            `when`(repositories.playHistoryRepo).thenReturn(history)
+            PlayerTestEnvironment.install(repositories = repositories)
+            manager.playerPreferences.updateBehavior { it.copy(rememberLongFormPlaybackProgressEnabled = true) }
+
+            manager.next()
+            assertEquals(1, manager.currentIndex)
+            assertEquals(120_000L, manager.playbackPositionFlow.value)
+            assertEquals(120_000L, manager.resumedPlaybackFlow.value?.positionMs)
+            assertEquals(120_000L, commands.last { it.type == "NEXT" }.positionMs)
+
+            manager.next()
+            assertEquals(2, manager.currentIndex)
+            assertEquals(0L, manager.playbackPositionFlow.value)
+            assertNull(manager.resumedPlaybackFlow.value)
         }
     }
 

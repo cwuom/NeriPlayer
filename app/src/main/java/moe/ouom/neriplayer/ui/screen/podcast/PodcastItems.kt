@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.podcast
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -14,6 +15,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
@@ -28,6 +30,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
+import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistHintBadge
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeFeaturedArtwork
 import moe.ouom.neriplayer.ui.screen.tab.home.homeFeaturedLabelBackdropRequest
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -86,15 +89,16 @@ internal fun PodcastRadioRow(radio: NeteasePodcastRadio, offlineMode: Boolean, o
     })
 )
 
-/** 搜到的一期，点了直接播放 */
+/** 搜到的一期，点了直接播放。没听完的话 [resumeAtMs] 是上次听到哪，和播客详情页标成一样的 */
 @Composable
-internal fun PodcastProgramRow(program: NeteasePodcastProgram, offlineMode: Boolean, onClick: () -> Unit) = PodcastRow(
+internal fun PodcastProgramRow(program: NeteasePodcastProgram, resumeAtMs: Long?, onClick: () -> Unit) = PodcastRow(
     title = program.name,
     subtitle = listOf(program.radioName, formatDuration(program.durationMs)).filter(String::isNotBlank).joinToString(" · "),
     // 原图可能有好几 MB，用和播放时一样的小图
     coverUrl = remember(program) { program.toSongItem().coverUrl },
-    offlineMode = offlineMode,
-    onClick = onClick
+    offlineMode = false,
+    onClick = onClick,
+    hint = resumeAtMs?.let { stringResource(CoreCommonR.string.podcast_resume_at, formatDuration(it)) }
 )
 
 @Composable
@@ -104,13 +108,17 @@ private fun PodcastRow(
     coverUrl: String?,
     offlineMode: Boolean,
     onClick: () -> Unit,
-    trailing: (@Composable () -> Unit)? = null
+    trailing: (@Composable () -> Unit)? = null,
+    hint: String? = null
 ) {
     val context = LocalContext.current
     ListItem(
         headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
-            Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                hint?.let { PlaylistHintBadge(it) }
+                Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         },
         leadingContent = {
             AsyncImage(

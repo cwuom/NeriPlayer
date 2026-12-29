@@ -170,7 +170,7 @@ internal fun PlaylistModernSongRow(
 
 /** 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序。没听完的播客标的是听到哪 */
 @Composable
-private fun PlaylistHintBadge(text: String) {
+internal fun PlaylistHintBadge(text: String) {
     val accent = playlistReadableAccentColor()
     Text(
         text = text,

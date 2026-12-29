@@ -208,8 +208,9 @@ internal fun ExploreHostScreen(
         selected = resolveExploreSelectedDetailBackTarget(selected)
     }
 
+    // 断网时回到离线提示。播客的详情离线也能看，留着，不丢看到哪了
     LaunchedEffect(offlineMode) {
-        if (offlineMode) {
+        if (offlineMode && selected !is ExploreSelectedItem.NeteasePodcast) {
             selected = null
         }
     }

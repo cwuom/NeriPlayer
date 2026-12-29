@@ -98,7 +98,7 @@ class PlaybackProgressOwner(
         }
 
     fun onResumed(song: SongItem, positionMs: Long) {
-        mutableResumed.value = ResumedPlayback(song, positionMs)
+        mutableResumed.value = ResumedPlayback(song, positionMs, nowElapsedMs())
     }
 
     fun persistLongFormProgress(song: SongItem?, positionMs: Long, durationMs: Long) {

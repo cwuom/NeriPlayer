@@ -2,17 +2,22 @@ package moe.ouom.neriplayer.ui.viewmodel.podcast
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
@@ -43,13 +48,15 @@ data class PodcastSearchUiState(
     val found: String = "",
     val radios: List<NeteasePodcastRadio> = emptyList(),
     val searching: Boolean = false,
-    /** 播客和单集都没搜成时才有 */
+    /** 播客没搜成。单集那边的错误在 [PodcastDiscoverViewModel.foundPrograms] 里 */
     val error: UiText? = null
 )
 
 /** 发现播客：分类、推荐、热门和搜索，都不需要登录 */
 class PodcastDiscoverViewModel(
-    private val repository: NeteasePodcastRepository = AppContainer.neteasePodcastRepo
+    private val repository: NeteasePodcastRepository = AppContainer.neteasePodcastRepo,
+    remembered: Flow<(SongItem) -> Long> = rememberedPositions,
+    background: CoroutineDispatcher = Dispatchers.Default
 ) : ViewModel() {
     val uiState: StateFlow<PodcastDiscoverUiState>
         field = MutableStateFlow(PodcastDiscoverUiState())
@@ -62,31 +69,24 @@ class PodcastDiscoverViewModel(
     /** 搜到的单集，可以一直往后翻。搜到的播客只有几档，在 [search] 里 */
     val foundPrograms: StateFlow<PodcastListState<NeteasePodcastProgram>> = programPages.state
 
+    /** 搜到的单集里没听完的几期上次听到哪，键是音频编号 */
+    val resumePositions: StateFlow<Map<Long, Long>> =
+        foundPrograms.resumePositions(remembered, background).stateIn(viewModelScope, whileShown, emptyMap())
+
     val search: StateFlow<PodcastSearchUiState>
         field = MutableStateFlow(PodcastSearchUiState())
 
     private var browseJob: Job? = null
     private var searchJob: Job? = null
 
-    /** 第一次能联网时取一遍，之后留着，除非用户刷新 */
-    fun enter(offlineMode: Boolean) {
-        hotPages.offline = offlineMode
-        programPages.offline = offlineMode
-        if (offlineMode) stopSearch()
-        if (offlineMode || uiState.value.opened) return
+    /** 每次露出来时调用。只取一遍，之后留着，除非用户刷新；上次没取成的接着再试 */
+    fun enter() {
+        if (uiState.value.opened) return retryHot()
         uiState.update { it.copy(opened = true) }
         refresh()
     }
 
-    /** 没搜完就离线了，不再往下搜。词也清掉，重新联网时界面传来同一个词才会再搜一次 */
-    private fun stopSearch() {
-        if (searchJob?.isActive != true) return
-        searchJob?.cancel()
-        search.update { it.copy(query = "", searching = false) }
-    }
-
     fun refresh() {
-        if (hotPages.offline) return
         browseJob?.cancel()
         browseJob = viewModelScope.launch {
             // 分类和推荐取不到时不占地方，热门的错误足够说明网络有问题
@@ -103,7 +103,7 @@ class PodcastDiscoverViewModel(
     }
 
     fun selectCategory(id: Long?) {
-        if (hotPages.offline || uiState.value.categoryId == id) return
+        if (uiState.value.categoryId == id) return
         uiState.update { it.copy(categoryId = id) }
         openHot(keepItems = false)
     }
@@ -112,14 +112,15 @@ class PodcastDiscoverViewModel(
 
     fun retryHot() = hotPages.retry()
 
+    /** 同一个词只搜一次，除非上次没搜成：断网回来、切走再切回来时自己再搜一遍 */
     fun search(query: String) {
         val previous = search.value
-        if (hotPages.offline || previous.query == query) return
+        if (previous.query == query) return retryFailed()
         searchJob?.cancel()
         val keyword = query.trim()
         if (keyword.isEmpty()) {
             search.value = PodcastSearchUiState(query = query)
-            showPrograms(keyword, NeteasePodcastPage())
+            showPrograms(keyword, Result.success(NeteasePodcastPage()))
             return
         }
         // 接着输入时先留着上一次的结果，列表不会每敲一个字就闪一下
@@ -130,15 +131,20 @@ class PodcastDiscoverViewModel(
         }
     }
 
+    private fun retryFailed() {
+        if (search.value.searching) return
+        if (search.value.error != null) retrySearch() else retryFoundPrograms()
+    }
+
     fun retrySearch() {
         val keyword = search.value.query.trim()
-        if (hotPages.offline || keyword.isEmpty()) return
+        if (keyword.isEmpty()) return
         searchJob?.cancel()
         search.update { it.copy(searching = true, error = null) }
         searchJob = viewModelScope.launch { runSearch(keyword) }
     }
 
-    /** 播客和单集只要有一边搜到就显示，两边都失败才算出错 */
+    /** 播客和单集一起换上，列表不会先跳出一半。有一边失败时另一边照常显示，失败的那边可以单独再试 */
     private suspend fun runSearch(keyword: String) {
         val (radios, programs) = coroutineScope {
             val radios = async { runCatchingNonCancellation { repository.searchRadios(keyword) } }
@@ -147,19 +153,18 @@ class PodcastDiscoverViewModel(
         }
         radios.logFailure(TAG) { "search radios failed" }
         programs.logFailure(TAG) { "search episodes failed" }
-        val error = radios.exceptionOrNull()?.takeIf { programs.isFailure }
-        showPrograms(keyword, programs.getOrDefault(NeteasePodcastPage()))
+        showPrograms(keyword, programs)
         search.update {
             it.copy(
                 found = keyword,
                 radios = radios.getOrDefault(emptyList()).distinctBy { radio -> radio.id },
                 searching = false,
-                error = error?.let(::failureReason)
+                error = radios.exceptionOrNull()?.let(::failureReason)
             )
         }
     }
 
-    private fun showPrograms(keyword: String, first: NeteasePodcastPage<NeteasePodcastProgram>) =
+    private fun showPrograms(keyword: String, first: Result<NeteasePodcastPage<NeteasePodcastProgram>>) =
         programPages.show(first) { offset -> repository.searchPrograms(keyword, offset) }
 
     fun loadMoreFoundPrograms() = programPages.loadMore()

@@ -958,7 +958,6 @@ fun ExploreScreen(
                             discoverListState = podcastListState,
                             searchListState = searchListState,
                             canPull = canPull,
-                            offlineMode = offlineMode,
                             // 列表自己两边留了 16 dp，大屏幕上再补一点，和上面的搜索框对齐
                             modifier = Modifier.exploreCenteredMaxWidth(ExploreSearchContentMaxWidth)
                                 .padding(horizontal = searchPanelHorizontalPadding - 16.dp)

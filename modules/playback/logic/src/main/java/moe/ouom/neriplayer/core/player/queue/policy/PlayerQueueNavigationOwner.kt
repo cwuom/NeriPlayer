@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.queue.policy
 
 import moe.ouom.neriplayer.core.player.queue.identity.QueueSongIdentity
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.ListenTogetherTrackFinishPlan
 import moe.ouom.neriplayer.data.model.playback.queue.PlaybackFailureAdvanceAction
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
@@ -8,6 +9,7 @@ import moe.ouom.neriplayer.data.model.playback.queue.QueueNavigationStep
 import moe.ouom.neriplayer.data.model.playback.queue.QueueTrackCompletion
 import moe.ouom.neriplayer.data.model.playback.queue.RemotePlaybackModeUpdate
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.podcast.isPodcastEpisode
 import kotlin.math.abs
 
 object PlayerQueueNavigationOwner {
@@ -63,6 +65,15 @@ object PlayerQueueNavigationOwner {
         if (currentIndex < queueSize - 1) return QueueNavigationStep(currentIndex + 1)
         return wrappedNextStep(repeatMode, force)
     }
+
+    /**
+     * 切到下一首时要不要接着上次的位置。换到另一期播客时要接着听，不然没听完的那期会从头放，记下的位置也被盖掉。
+     * 长视频和歌按下一首一直从头放，列表里只有这一期、绕回自己时也是；跟着别人放时听对方的
+     */
+    fun resumesNext(allowed: Boolean, source: PlaybackCommandSource, from: SongItem?, to: SongItem?): Boolean =
+        allowed || source == PlaybackCommandSource.LOCAL && isAnotherEpisode(from, to)
+
+    private fun isAnotherEpisode(from: SongItem?, to: SongItem?): Boolean = to != null && to.isPodcastEpisode() && to.id != from?.id
 
     /**
      * 自动续播的下一首，供预取对准目标。随机播放已经物理重排队列，下一首同样是 +1；

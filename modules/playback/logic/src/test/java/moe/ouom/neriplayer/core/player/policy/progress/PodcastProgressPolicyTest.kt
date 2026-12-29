@@ -30,6 +30,16 @@ class PodcastProgressPolicyTest {
         assertEquals(120_000L, long.resumablePositionMs(120_000L))
     }
 
+    /** 下载下来的歌没有专辑和歌手的编号，歌手的同名专辑和播客分不开 */
+    @Test
+    fun `a downloaded copy has to be long, it could be a song from a self titled album`() {
+        for (copy in listOf(episode(5.0).copy(mediaUri = "content://downloads/1"), episode(5.0).copy(localFilePath = "/music/1.mp3"))) {
+            assertEquals(0L, copy.resumablePositionMs(120_000L))
+            assertNull(toRemember(copy, 120_000L))
+            assertEquals(120_000L, copy.copy(durationMs = LONG_FORM_PLAYBACK_MIN_DURATION_MS).resumablePositionMs(120_000L))
+        }
+    }
+
     @Test
     fun `an episode counts as finished near its end, later in a short one`() {
         val long = episode(40.0)

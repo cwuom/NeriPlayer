@@ -401,12 +401,15 @@ internal class PlaybackQueueNavigation(
         allowRememberedLongFormPosition: Boolean,
     ) {
         val useTransitionFade = queueNavigationTransitionFade()
+        val left = currentPlaylist.getOrNull(currentIndex)
         queueStore.select(resolvedNextIndex(step))
         songPlaybackStart.playAtIndex(
             currentIndex,
             useTrackTransitionFade = useTransitionFade,
             commandSource = commandSource,
-            allowRememberedLongFormPosition = allowRememberedLongFormPosition
+            allowRememberedLongFormPosition = PlayerQueueNavigationOwner.resumesNext(
+                allowRememberedLongFormPosition, commandSource, left, currentPlaylist.getOrNull(currentIndex)
+            )
         )
         eventChannels.emitPlaybackCommand(
             type = "NEXT",

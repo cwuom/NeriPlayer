@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.queue.policy
 
 import moe.ouom.neriplayer.core.player.queue.TestQueueSongIdentity
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.ListenTogetherTrackFinishPlan
 import moe.ouom.neriplayer.data.model.playback.queue.PlaybackFailureAdvanceAction
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
@@ -192,6 +193,23 @@ class PlayerQueueNavigationOwnerTest {
         assertEquals(1, original.currentIndex)
         assertFalse(original.playlist.isEmpty())
         assertTrue(PlayerQueueNavigationOwner.nextStep(3, 1, QueueRepeatMode.OFF, false) != null)
+    }
+
+    @Test
+    fun `only another podcast episode goes on where it was left`() {
+        val episode = song(1L, "Episode").copy(artist = "Show", album = "Show", albumId = 0L, channelId = "netease")
+        val other = episode.copy(id = 2L)
+        val song = song(9L, "Song")
+        fun resumes(from: SongItem?, to: SongItem?, source: PlaybackCommandSource = PlaybackCommandSource.LOCAL, allowed: Boolean = false) =
+            PlayerQueueNavigationOwner.resumesNext(allowed, source, from, to)
+        assertTrue(resumes(song, episode))
+        assertTrue(resumes(other, episode))
+        assertTrue(resumes(null, episode))
+        assertFalse("the queue wrapped around to itself", resumes(episode, episode))
+        assertFalse(resumes(episode, song))
+        assertFalse(resumes(episode, null))
+        assertFalse("the room says where to start", resumes(other, episode, PlaybackCommandSource.REMOTE_SYNC))
+        assertTrue("asked for by the caller", resumes(episode, song, allowed = true))
     }
 
     private fun queue(songs: List<SongItem>, index: Int) = PlayerQueueSnapshot.from(songs, index)

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToKey
@@ -106,11 +107,9 @@ class PodcastScreensTest {
     private val query = mutableStateOf("")
     private val discoverList = LazyListState()
 
-    private fun showExplore(offlineMode: Boolean = false, active: Boolean = true) {
-        val vm = PodcastDiscoverViewModel(repository)
-        show {
-            PodcastExploreTab(query.value, active, discoverList, remember { LazyListState() }, canPull = true, offlineMode, vm = vm)
-        }
+    private fun showExplore(active: Boolean = true, remembered: Flow<(SongItem) -> Long> = flowOf { 0L }) {
+        val vm = PodcastDiscoverViewModel(repository, remembered, Dispatchers.Unconfined)
+        show { PodcastExploreTab(query.value, active, discoverList, remember { LazyListState() }, canPull = true, vm = vm) }
     }
 
     private fun search(word: String) {
@@ -205,13 +204,6 @@ class PodcastScreensTest {
     }
 
     @Test
-    fun offlineDiscoverSaysSoInsteadOfLoadingForever() {
-        showExplore(offlineMode = true)
-        rule.onNodeWithText(text(CoreCommonR.string.home_section_offline_unavailable)).assertIsDisplayed()
-        assertEquals(emptyList<String>(), requests.calls)
-    }
-
-    @Test
     fun aCategoryChangesThePopularListAndHidesTheRecommendations() {
         requests.answer = browse
         showExplore()
@@ -250,10 +242,42 @@ class PodcastScreensTest {
         showExplore()
         search("night")
         rule.waitUntil(5_000) { count("Episode 1") == 1 }
-        rule.onNode(hasScrollToKeyAction()).performScrollToKey("episode:1020")
+        val list = rule.onAllNodes(hasScrollToKeyAction()).onFirst()
+        list.performScrollToKey("episode:1020")
         rule.waitUntil(5_000) { "search episodes:night:20" in requests.calls }
-        rule.onNode(hasScrollToKeyAction()).performScrollToKey("episode:1021")
+        rule.waitUntil(5_000) { runCatching { list.performScrollToKey("episode:1021") }.isSuccess }
         rule.onNodeWithText("Episode 21").assertIsDisplayed()
+    }
+
+    @Test
+    fun aFoundEpisodeSaysWhereItWasLeft() {
+        requests.answer = browse
+        showExplore(remembered = flowOf { song -> if (song.id == 1005L) 120_000L else 0L })
+        search("night")
+        rule.waitUntil(5_000) { count(text(CoreCommonR.string.podcast_resume_at, "02:00")) == 1 }
+    }
+
+    @Test
+    fun aKindThatCouldNotBeFoundHasItsOwnRetry() {
+        requests.answer = { call -> if (call.startsWith("search radios")) FakePodcastRequests.REJECTED else browse(call) }
+        showExplore()
+        search("night")
+        rule.waitUntil(5_000) { count("Episode 6") == 1 }
+        requests.answer = browse
+        tap(text(CoreCommonR.string.server_retry))
+        rule.waitUntil(5_000) { count("Podcast 9") == 1 }
+        assertEquals(1, count("Episode 6"))
+    }
+
+    @Test
+    fun nothingFoundSaysSoAndAFailureCanBeRetried() {
+        requests.answer = { call -> if (call.startsWith("search")) FakePodcastRequests.REJECTED else browse(call) }
+        showExplore()
+        search("night")
+        rule.waitUntil(5_000) { count(text(CoreCommonR.string.server_retry)) == 1 }
+        requests.answer = { call -> if (call.startsWith("search radios")) found() else foundEpisodes() }
+        tap(text(CoreCommonR.string.server_retry))
+        rule.waitUntil(5_000) { count(text(CoreCommonR.string.podcast_search_empty)) == 1 }
     }
 
     @Test
@@ -270,8 +294,8 @@ class PodcastScreensTest {
     fun recommendationsThatArriveLateStillShowAtTheTop() {
         val late = CompletableDeferred<Unit>()
         requests.answer = { call -> if (call == "recommended") late.await(); if (call.startsWith("hot")) radios(*LongArray(30) { it + 100L }) else browse(call) }
-        val vm = PodcastDiscoverViewModel(NeteasePodcastRepository(requests, Dispatchers.IO))
-        show { PodcastExploreTab("", true, discoverList, remember { LazyListState() }, canPull = true, offlineMode = false, vm = vm) }
+        val vm = PodcastDiscoverViewModel(NeteasePodcastRepository(requests, Dispatchers.IO), flowOf { 0L })
+        show { PodcastExploreTab("", true, discoverList, remember { LazyListState() }, canPull = true, vm = vm) }
         rule.waitUntil(5_000) { count("Podcast 100") == 1 }
         late.complete(Unit)
         rule.waitUntil(5_000) { count(text(CoreCommonR.string.podcast_recommended)) == 1 }

@@ -10,40 +10,22 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.di.AppContainer
-import moe.ouom.neriplayer.core.player.policy.progress.resumablePositionMs
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
-import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
 import moe.ouom.neriplayer.platform.netease.podcast.NETEASE_PODCAST_PROGRAM_PAGE_SIZE
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.failureReason
 
 private const val TAG = "PodcastDetailVM"
-private const val RESUME_STOP_DELAY_MS = 5_000L
-
-/** 播放历史里每首歌听到哪，历史或设置一变就重新给一份。关掉“记忆播放进度”以后一首也没有 */
-private val rememberedPositions: Flow<(SongItem) -> Long> = flow {
-    val history = AppContainer.playHistoryRepo
-    emitAll(
-        combine(history.historyFlow, AppContainer.settingsRepo.rememberLongFormPlaybackProgressFlow) { _, enabled ->
-            if (enabled) history.rememberedPlaybackPositions() else { _ -> 0L }
-        }
-    )
-}
 
 data class PodcastDetailUiState(
     val radio: NeteasePodcastRadio,
@@ -73,14 +55,9 @@ class PodcastDetailViewModel(
     private val pages = PodcastPages<NeteasePodcastProgram>(viewModelScope, NETEASE_PODCAST_PROGRAM_PAGE_SIZE) { it.songId }
     val programs: StateFlow<PodcastListState<NeteasePodcastProgram>> = pages.state
 
-    /** 没听完的几期上次听到哪，键是音频编号。没听过和已经听完的不在里面 */
+    /** 没听完的几期上次听到哪，键是音频编号 */
     val resumePositions: StateFlow<Map<Long, Long>> =
-        combine(programs.map { it.items }.distinctUntilChanged(), remembered) { items, positionOf ->
-            items.associate { program ->
-                val song = program.toSongItem()
-                program.songId to song.resumablePositionMs(positionOf(song))
-            }.filterValues { it > 0L }
-        }.flowOn(background).stateIn(viewModelScope, SharingStarted.WhileSubscribed(RESUME_STOP_DELAY_MS), emptyMap())
+        programs.resumePositions(remembered, background).stateIn(viewModelScope, whileShown, emptyMap())
 
     private var refreshedAt: Long? = null
 

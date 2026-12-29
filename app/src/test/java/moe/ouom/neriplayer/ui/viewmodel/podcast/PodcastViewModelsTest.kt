@@ -5,10 +5,13 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.test.core.app.ApplicationProvider
+import java.io.IOException
 import kotlin.coroutines.CoroutineContext
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -21,8 +24,10 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -79,7 +84,7 @@ class PodcastViewModelsTest {
     }
 
     private fun library() = PodcastLibraryViewModel(repository, readState, account) { now }.also { open += it }
-    private fun discover() = PodcastDiscoverViewModel(repository).also { open += it }
+    private fun discover() = PodcastDiscoverViewModel(repository, remembered, dispatcher).also { open += it }
     private fun detailOf(id: Long) = PodcastDetailViewModel(radio(id), repository, readState, remembered, dispatcher) { now }.also { open += it }
 
     private fun signIn(name: String?) {
@@ -182,12 +187,10 @@ class PodcastViewModelsTest {
             }
         }
         val vm = discover()
-        vm.enter(offlineMode = true)
+        vm.enter()
+        vm.enter()
         runCurrent()
-        assertEquals(emptyList<String>(), requests.calls)
-
-        vm.enter(offlineMode = false)
-        vm.enter(offlineMode = false)
+        vm.enter()
         runCurrent()
         assertEquals(listOf("categories", "hot:all:0", "recommended"), requests.calls.sorted())
         assertEquals("Stories", vm.uiState.value.categories.single().name)
@@ -209,15 +212,15 @@ class PodcastViewModelsTest {
     fun `only the popular list reports that nothing could be loaded`() = test {
         requests.answer = { REJECTED }
         val vm = discover()
-        vm.enter(offlineMode = false)
+        vm.enter()
         runCurrent()
         assertNotNull(vm.hot.value.error)
-        assertEquals(PodcastDiscoverUiState(), vm.uiState.value)
+        assertEquals(PodcastDiscoverUiState(opened = true), vm.uiState.value)
 
         requests.answer = { radios(1L) }
-        vm.retryHot()
+        vm.enter()
         runCurrent()
-        assertEquals(1, vm.hot.value.items.size)
+        assertEquals("coming back tries again", 1, vm.hot.value.items.size)
     }
 
     @Test
@@ -240,55 +243,103 @@ class PodcastViewModelsTest {
     }
 
     @Test
-    fun `going offline drops a search that has not finished and coming back runs it`() = test {
-        requests.answer = { call -> if (call.startsWith("search radios")) found(1L) else if (call.startsWith("search")) foundEpisodes(5L) else radios(1L) }
-        fun searches() = requests.calls.count { it.startsWith("search") }
+    fun `a search that failed runs again when the page comes back and a finished one does not`() = test {
+        requests.answer = { REJECTED }
         val vm = discover()
-        vm.enter(offlineMode = false)
         vm.search("night")
-        advanceTimeBy(200)
-        vm.enter(offlineMode = true)
-        vm.search("night sky")
+        advanceTimeBy(401)
+        runCurrent()
+        assertNotNull(vm.search.value.error)
+        assertNotNull(vm.foundPrograms.value.error)
+
+        requests.answer = { call -> if (call.startsWith("search radios")) found(1L) else foundEpisodes(5L) }
+        vm.search("night")
+        runCurrent()
+        assertNull(vm.search.value.error)
+        assertEquals(listOf(1L), vm.search.value.radios.map { it.id })
+        assertEquals(1, vm.foundPrograms.value.items.size)
+
+        val before = requests.calls.size
+        vm.search("night")
         advanceTimeBy(1_000)
-        runCurrent()
-        assertEquals(0, searches())
-        assertFalse(vm.search.value.searching)
-
-        vm.enter(offlineMode = false)
-        vm.search("night")
-        advanceTimeBy(401)
-        runCurrent()
-        assertEquals(2, searches())
-
-        vm.enter(offlineMode = true)
-        assertEquals("finished results stay", listOf(1L), vm.search.value.radios.map { it.id })
-        vm.enter(offlineMode = false)
-        vm.search("night")
-        advanceTimeBy(401)
-        runCurrent()
-        assertEquals("nothing left to do", 2, searches())
+        assertEquals("nothing left to do", before, requests.calls.size)
     }
 
     @Test
-    fun `one working search is enough and a full failure can be retried`() = test {
-        requests.answer = { call -> if (call.startsWith("search radios")) REJECTED else foundEpisodes(5L) }
+    fun `when only one kind fails the other one shows and the missing one can be loaded alone`() = test {
+        requests.answer = { call -> if (call.startsWith("search radios")) found(1L) else REJECTED }
         val vm = discover()
         vm.search("night")
         advanceTimeBy(401)
         runCurrent()
         assertNull(vm.search.value.error)
-        assertEquals(1, vm.foundPrograms.value.items.size)
+        assertEquals(1, vm.search.value.radios.size)
+        assertNotNull(vm.foundPrograms.value.error)
 
-        requests.answer = { REJECTED }
-        vm.retrySearch()
+        requests.answer = { foundEpisodes(5L) }
+        vm.retryFoundPrograms()
+        runCurrent()
+        assertEquals(listOf(1005L), vm.foundPrograms.value.items.map { it.songId })
+        assertEquals("from the start and only the episodes", "search episodes:night", requests.calls.last())
+        assertEquals(1, vm.search.value.radios.size)
+
+        requests.answer = { call -> if (call.startsWith("search radios")) REJECTED else foundEpisodes(6L) }
+        vm.search("sky")
+        advanceTimeBy(401)
         runCurrent()
         assertNotNull(vm.search.value.error)
+        assertEquals(listOf(1006L), vm.foundPrograms.value.items.map { it.songId })
 
         vm.search("")
         val before = requests.calls.size
         vm.retrySearch()
         runCurrent()
         assertEquals("nothing to search for", before, requests.calls.size)
+    }
+
+    @Test
+    fun `a first page without anything playable goes on to the next one`() = test {
+        requests.answer = { call ->
+            when (call) {
+                "search episodes:night" -> foundEpisodes(more = true)
+                "search episodes:night:20" -> foundEpisodes(7L)
+                else -> found()
+            }
+        }
+        val vm = discover()
+        vm.search("night")
+        advanceTimeBy(401)
+        runCurrent()
+        assertEquals(listOf(1007L), vm.foundPrograms.value.items.map { it.songId })
+        assertFalse(vm.foundPrograms.value.loading)
+    }
+
+    /** 请求本身停不下来，换了词以后才等到网络错误 */
+    @Test
+    fun `an old page that fails late leaves the new list alone`() = test {
+        val late = CompletableDeferred<Unit>()
+        val pages = PodcastPages<Int>(backgroundScope, pageSize = 20) { it }
+        pages.show(Result.success(NeteasePodcastPage(listOf(1), hasMore = true))) { withContext(NonCancellable) { late.await(); throw IOException("timeout") } }
+        pages.loadMore()
+        runCurrent()
+        pages.show(Result.success(NeteasePodcastPage(listOf(2), hasMore = true))) { NeteasePodcastPage(listOf(3)) }
+        late.complete(Unit)
+        runCurrent()
+        assertEquals(PodcastListState(listOf(2), hasMore = true), pages.state.value)
+        pages.loadMore()
+        runCurrent()
+        assertEquals(PodcastListState(listOf(2, 3)), pages.state.value)
+    }
+
+    @Test
+    fun `found episodes know where they were left`() = test {
+        requests.answer = { call -> if (call.startsWith("search radios")) found() else foundEpisodes(5L, 6L) }
+        remembered.value = { song -> if (song.id == 1005L) 120_000L else 0L }
+        val vm = discover()
+        backgroundScope.launch { vm.resumePositions.collect {} }
+        vm.search("night")
+        advanceTimeBy(1_000)
+        assertEquals(mapOf(1005L to 120_000L), vm.resumePositions.value)
     }
 
     @Test
