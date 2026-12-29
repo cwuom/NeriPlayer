@@ -23,9 +23,7 @@ struct QueueView: View {
                 .padding(.horizontal, horizontalPadding)
                 .padding(.top, 12)
                 List {
-                    ForEach(Array(player.queue.enumerated()), id: \.element.key) { index, song in
-                        row(song, index: index, isCurrent: index == player.queueIndex)
-                    }
+                    ForEach(player.queueRows) { item in row(item.song, index: item.index, isCurrent: item.index == player.queueIndex) }
                     .onMove(perform: isSelecting ? nil : { source, destination in
                         guard let from = source.first else { return }
                         app.core.player.moveItem(from: Int32(from), to: Int32(destination > from ? destination - 1 : destination))
@@ -112,7 +110,7 @@ struct QueueView: View {
 
     private var selectionBar: some View {
         let queue = app.player.queue
-        let picked = queue.filter { selection.contains($0.key) }
+        let picked = app.player.queueRows.filter { selection.contains($0.id) }.map(\.song)
         return HStack(spacing: 16) {
             Button(picked.count == queue.count ? "全不选" : "全选") { selection = picked.count == queue.count ? [] : Set(queue.map(\.key)) }
                 .font(.subheadline.weight(.medium))
