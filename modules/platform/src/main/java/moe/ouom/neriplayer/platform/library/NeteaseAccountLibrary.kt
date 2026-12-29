@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.platform.library
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.api.client.neteaseApiFailureOrNull
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSearchSongs
@@ -11,7 +12,6 @@ import moe.ouom.neriplayer.platform.netease.playlist.NETEASE_PLAYLIST_ADD_BATCH_
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistSync
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistSyncMessage
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistsRefusedException
-import moe.ouom.neriplayer.platform.netease.playlist.NeteaseRemotePlaylist
 import moe.ouom.neriplayer.platform.netease.playlist.parseNeteaseTrackIdsFromPlaylistDetail
 import moe.ouom.neriplayer.platform.netease.playlist.resolveLikedNeteasePlaylistId
 import moe.ouom.neriplayer.platform.netease.playlist.resolveNeteaseSongId
