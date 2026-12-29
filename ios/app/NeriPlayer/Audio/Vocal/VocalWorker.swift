@@ -56,9 +56,13 @@ nonisolated final class VocalWorker: @unchecked Sendable {
             }
         }
 
-        /// 刚算了 `work` 秒、往后备好了 `ahead` 秒，要歇多久。算到一半应用被挂起的话 `work` 会很长，不能照着歇
-        func rest(after work: Double, ahead: Double) -> Double {
-            isEased && (isStrict || ahead >= 10) ? min(10, work) : 0
+        /// 上一段算了 `work` 秒，算完已经过了 `idle` 秒，往后备好了 `ahead` 秒，还要歇多久。不大于零就是不用歇
+        func rest(after work: Double, idle: Double, ahead: Double) -> Double {
+            guard isEased else { return 0 }
+            // 算到一半应用被挂起的话 `work` 会很长，不能照着歇
+            let left = min(10, work) - idle
+            // 留着十秒不动，免得歇过头断了
+            return isStrict ? left : min(left, ahead - 10)
         }
     }
 
@@ -236,8 +240,8 @@ nonisolated final class VocalWorker: @unchecked Sendable {
                 if try prepareNext(desk.songs[1], desk, model) { return rest(0.001) }
             }
             let settled = !current.feed.needsProbe
-            // 停着的时候不用反复看，开始放时会被叫醒
-            rest(!desk.isPlaying ? 0 : settled ? 2 : 0.25)
+            // 停着的时候不用反复看，开始放时会被叫醒。太热时没有备全，要等着降温
+            rest(!desk.isPlaying ? (pace.isStrict ? 3 : 0) : settled ? 2 : 0.25)
         } catch SongDecoder.Trouble.interrupted {
             rest(0.1)
         } catch SongDecoder.Trouble.unreachable {
@@ -256,7 +260,8 @@ nonisolated final class VocalWorker: @unchecked Sendable {
 
     /// 还要歇多久才能算下一段，不用歇返回空。拖响度、暂停都会叫醒线程，不能因此少歇
     private func restLeft(_ pace: Pace, _ store: VocalStore, _ feed: VocalFeed) -> Double? {
-        let left = pace.rest(after: worked.seconds, ahead: ahead(in: store, from: feed.positionMs)) - worked.until.duration(to: .now) / .seconds(1)
+        let idle = worked.until.duration(to: .now) / .seconds(1)
+        let left = pace.rest(after: worked.seconds, idle: idle, ahead: ahead(in: store, from: feed.positionMs))
         guard left > 0 else { return nil }
         // 等着核对位置时不能一觉睡过去
         return feed.needsProbe ? min(left, 0.25) : left

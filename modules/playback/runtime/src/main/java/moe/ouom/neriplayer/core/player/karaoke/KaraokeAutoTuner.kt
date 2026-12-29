@@ -89,7 +89,9 @@ internal class KaraokeAutoTuner {
         val chosen = advice.tuningFor(settings.performanceMode, settings.customTuning)
         if (powerLimited) {
             val ceiling = if (hot) WARM_BUDGET_PERCENT else SAVER_BUDGET_PERCENT
-            return advice.efficient.lighterOf(chosen).copy(cpuBudgetPercent = minOf(advice.efficient.cpuBudgetPercent, ceiling))
+            val custom = settings.performanceMode == KaraokePerformanceMode.CUSTOM
+            val tuning = if (custom) advice.efficient.lighterOf(chosen) else advice.efficient
+            return tuning.copy(cpuBudgetPercent = minOf(tuning.cpuBudgetPercent, ceiling))
         }
         return if (automatic) relieve(chosen, advice.maxThreads) else chosen
     }
