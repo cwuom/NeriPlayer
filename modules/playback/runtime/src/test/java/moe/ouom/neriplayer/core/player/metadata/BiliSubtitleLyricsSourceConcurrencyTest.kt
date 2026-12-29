@@ -21,6 +21,8 @@ import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
+import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlLyrics
+import moe.ouom.neriplayer.data.model.lyrics.amll.AmllTtmlSearchResult
 import moe.ouom.neriplayer.data.model.lyrics.matching.RankedEditableLyricMatch
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricSourcePreference
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
@@ -159,18 +161,80 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
         }
     }
 
+    @Test
+    fun `failed cc load keeps the source another surface has published`() = loadTwiceAtOnce(
+        beforeSecondAnswer = { trackList = { throw IOException("connection reset") } }
+    ) { fixture, second ->
+        assertTrue(second.isEmpty())
+        assertTrue(fixture.isCcOriginal())
+        assertEquals(listOf("hello"), fixture.translated().map { it.text })
+    }
+
+    @Test
+    fun `subtitle files that cannot be read keep the source another surface has published`() = loadTwiceAtOnce(
+        beforeSecondAnswer = { cueFailure = IOException("connection reset") }
+    ) { fixture, second ->
+        assertTrue(second.isEmpty())
+        assertTrue(fixture.isCcOriginal())
+        assertEquals(listOf("hello"), fixture.translated().map { it.text })
+    }
+
+    @Test
+    fun `failed cc load clears the source once other lyrics replace it`() = loadTwiceAtOnce(
+        fixture = { gate -> Fixture(trackListGate = gate, amllEnabled = true) },
+        beforeSecondAnswer = { trackList = { throw IOException("connection reset") } }
+    ) { fixture, second ->
+        assertEquals(listOf("Hello World"), second)
+        assertFalse(fixture.isCcOriginal())
+        assertTrue(fixture.translated().isEmpty())
+    }
+
+    @Test
+    fun `video that has no subtitles any more clears the cc source`() = loadTwiceAtOnce(
+        beforeSecondAnswer = { trackList = { JSONObject("""{"subtitles":[]}""") } }
+    ) { fixture, second ->
+        assertTrue(second.isEmpty())
+        assertFalse(fixture.isCcOriginal())
+        assertTrue(fixture.translated().isEmpty())
+    }
+
+    /** 两个界面同时读同一首歌的字幕：先读完的已经发布 CC 歌词，另一个这时才收到回应 */
+    private fun loadTwiceAtOnce(
+        fixture: (SubtitleLookupGate) -> Fixture = { gate -> Fixture(trackListGate = gate) },
+        beforeSecondAnswer: Fixture.() -> Unit,
+        verify: suspend (fixture: Fixture, second: List<String>) -> Unit
+    ) = runBlocking {
+        val gate = SubtitleLookupGate()
+        val loads = fixture(gate)
+        loads.withDownloads {
+            val second = async { loads.original(LyricSourcePreference.Automatic) }
+            try {
+                withTimeout(5_000L) { gate.entered.await() }
+                assertEquals(listOf("你好"), loads.original(LyricSourcePreference.Automatic).map { it.text })
+                assertTrue(loads.isCcOriginal())
+
+                loads.beforeSecondAnswer()
+                gate.release.complete(Unit)
+                verify(loads, withTimeout(5_000L) { second.await() }.map { it.text })
+            } finally {
+                gate.release.complete(Unit)
+                withTimeout(5_000L) { second.cancelAndJoin() }
+            }
+        }
+    }
+
     private class SubtitleLookupGate {
         val entered = CompletableDeferred<Unit>()
         val release = CompletableDeferred<Unit>()
 
-        fun answer(invocation: InvocationOnMock, payload: JSONObject): Any? {
+        fun answer(invocation: InvocationOnMock, payload: () -> JSONObject): Any? {
             // Mockito 隐藏 suspend 参数, 该方法的 continuation 固定返回字幕 JSON
             @Suppress("UNCHECKED_CAST")
             val continuation = invocation.rawArguments.last() as Continuation<JSONObject>
             val lookup: suspend () -> JSONObject = {
                 entered.complete(Unit)
                 release.await()
-                payload
+                payload()
             }
             return lookup.startCoroutineUninterceptedOrReturn(continuation)
         }
@@ -198,12 +262,17 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
 
     private class Fixture(
         private val gate: PreferredLookupGate = PreferredLookupGate(),
-        private val subtitleGate: SubtitleLookupGate? = null
+        private val subtitleGate: SubtitleLookupGate? = null,
+        private val trackListGate: SubtitleLookupGate? = null,
+        private val amllEnabled: Boolean = false
     ) {
         var downloadedOriginal: String? = null
         var originalReadFailure: IOException? = null
         var subtitleOriginal = "你好"
+        var trackList: () -> JSONObject = { JSONObject(TWO_TRACKS) }
+        var cueFailure: IOException? = null
         private val subtitleGateUsed = AtomicBoolean()
+        private val trackListGateUsed = AtomicBoolean()
         private val application = Mockito.mock(Application::class.java)
         private val downloads = Mockito.mock(PlayerDownloadAccess::class.java, Answer { invocation ->
             if (invocation.method.name != "getLyricContent") {
@@ -217,7 +286,13 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
         private val youtube = Mockito.mock(YouTubeMusicClient::class.java)
         private val youtubeCache = mock<LruCache<String, YouTubeMusicLyricsCacheEntry>>()
         private val lrcLib = Mockito.mock(LrcLibLyricsRepository::class.java)
-        private val amll = Mockito.mock(AmllLyricsRepository::class.java)
+        private val amll = Mockito.mock(AmllLyricsRepository::class.java, Answer { invocation ->
+            when (invocation.method.name) {
+                "searchLyrics" -> listOf(AMLL_RESULT)
+                "getLyrics" -> AmllTtmlLyrics(AMLL_TTML, AMLL_RESULT.file, "Signal", listOf("UP"), "Album")
+                else -> Answers.RETURNS_DEFAULTS.answer(invocation)
+            }
+        })
         private val song = SongItem(
             id = 170001L,
             name = "Signal",
@@ -233,18 +308,17 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
         private val biliClient = Mockito.mock(BiliClient::class.java, Answer { invocation ->
             when (invocation.method.name) {
                 "hasLoginSession" -> true
-                "getPlayerSubtitlePayload" -> JSONObject(
-                    """{"subtitles":[
-                        {"id":1,"lan":"zh-CN","lan_doc":"中文","type":0,"subtitle_url":"https://i0.hdslb.com/zh.json"},
-                        {"id":2,"lan":"en-US","lan_doc":"English","type":0,"subtitle_url":"https://i0.hdslb.com/en.json"}
-                    ]}"""
-                )
+                "getPlayerSubtitlePayload" ->
+                    if (trackListGate != null && trackListGateUsed.compareAndSet(false, true)) {
+                        trackListGate.answer(invocation) { trackList() }
+                    } else trackList()
                 "getSubtitlePayload" -> {
+                    cueFailure?.let { throw it }
                     val isPrimary = invocation.getArgument<String>(0).endsWith("/zh.json")
                     val text = if (isPrimary) subtitleOriginal else "hello"
                     val payload = JSONObject("""{"body":[{"from":1.0,"to":4.0,"content":"$text"}]}""")
                     if (isPrimary && subtitleGate != null && subtitleGateUsed.compareAndSet(false, true)) {
-                        subtitleGate.answer(invocation, payload)
+                        subtitleGate.answer(invocation) { payload }
                     } else payload
                 }
                 else -> Answers.RETURNS_DEFAULTS.answer(invocation)
@@ -253,8 +327,8 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
 
         suspend fun original(preference: LyricSourcePreference): List<LyricEntry> = PlayerLyricsProvider.getLyrics(
             song, application, netease, neteaseCache, youtube, lrcLib, gate.matcher, amll,
-            amllLyricsEnabled = false,
-            preferWordTimedLyrics = false,
+            amllLyricsEnabled = amllEnabled,
+            preferWordTimedLyrics = amllEnabled,
             defaultLyricSource = preference,
             ytMusicLyricsCache = youtubeCache,
             biliSourceTag = SongSourceTags.BILIBILI,
@@ -300,5 +374,21 @@ class BiliSubtitleLyricsSourceConcurrencyTest {
         }
 
         private inline fun <reified T : Any> mock(): T = Mockito.mock(T::class.java)
+    }
+
+    private companion object {
+        const val TWO_TRACKS = """{"subtitles":[
+            {"id":1,"lan":"zh-CN","lan_doc":"中文","type":0,"subtitle_url":"https://i0.hdslb.com/zh.json"},
+            {"id":2,"lan":"en-US","lan_doc":"English","type":0,"subtitle_url":"https://i0.hdslb.com/en.json"}
+        ]}"""
+        const val AMLL_TTML = """<tt xmlns="http://www.w3.org/ns/ttml"><body><div>
+            <p begin="00:01.000" end="00:04.000">
+                <span begin="00:01.000" end="00:02.000">Hello</span> <span begin="00:02.000" end="00:04.000">World</span>
+            </p></div></body></tt>"""
+        val AMLL_RESULT = AmllTtmlSearchResult(
+            file = "signal.ttml", title = "Signal", titles = listOf("Signal"),
+            artist = "UP", artists = listOf("UP"), albums = listOf("Album"),
+            ncmIds = emptyList(), qqIds = emptyList(), score = 120
+        )
     }
 }
