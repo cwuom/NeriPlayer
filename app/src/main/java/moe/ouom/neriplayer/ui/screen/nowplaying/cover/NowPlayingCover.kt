@@ -316,9 +316,15 @@ internal class NowPlayingCoverOwner(
         turns++
         turnedFrame = cover?.frame
         decodedFramesBySongKey.clear()
-        displayedFrame = cover?.frame ?: return
+        if (cover != null) adopt(songKey, cover)
+    }
+
+    /** 换了歌，但封面没有滑过来：照常从旧的渐变过去，备好的那张直接拿来用，不用再解码一遍 */
+    fun adopt(songKey: String, cover: PreparedCover) {
+        displayedFrame = cover.frame
         clearedInput = null
         decodedFramesBySongKey[songKey] = cover.frame
+        trimDecodedFrames()
         cover.handoff?.let {
             RetainedPlaybackCoverBitmapCache.put(songKey, cover.frame.coverUrl, cover.frame.cacheKey, it.bitmap, it.decodedTargetPx)
         }

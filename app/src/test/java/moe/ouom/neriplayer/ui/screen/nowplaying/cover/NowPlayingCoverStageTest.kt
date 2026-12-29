@@ -544,6 +544,28 @@ class NowPlayingCoverStageTest {
         assertEquals(listOf("green", "red"), asked.sorted())
     }
 
+    /** 按下一首、自动放到下一首时封面不滑动，还是原地渐变，只是旁边备好的那张不用再解码一遍 */
+    @Test
+    fun aSongThatChangesByItselfFadesToTheCoverThatWasReady() {
+        show(byMod = false)
+        composeRule.mainClock.autoAdvance = false
+        position.value = 2
+        song = songs[2]
+        val middle = (0 until 25).map {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+            row().let { it[it.size / 2] }
+        }
+        assertTrue("it fades from one to the other: ${middle.map(Integer::toHexString)}", middle.count { Argb.green(it) > 20 && Argb.blue(it) > 20 } >= 5)
+        assertEquals(COVERS["blue"], middle.last())
+        repeat(10) {
+            runFor(100)
+            Thread.sleep(10L)
+        }
+        assertEquals("the cover that was ready is the one that is shown", 1, asked.count { it == "blue" })
+        assertEquals("and the one that was left stays ready beside it", 1, asked.count { it == "green" })
+    }
+
     /** 唱片边滑边滚，滑到一半就关掉播放页或者打开歌词，封面要从看到的那个角度飞走 */
     @Test
     fun aCoverLeavesARecordOnItsWayAtTheAngleItHasThere() {

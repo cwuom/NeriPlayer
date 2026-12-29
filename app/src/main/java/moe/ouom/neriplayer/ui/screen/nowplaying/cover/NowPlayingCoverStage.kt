@@ -189,7 +189,7 @@ private fun BoxScope.SideCovers(
 ): Int {
     val base = deck.place(around[0]?.spot) { around[it]?.spot }
     val shelf = remember(owner) { NowPlayingCoverShelf(owner) }
-    shelf.turn(base, around[0])
+    shelf.turn(base, around[0], loading.targetPx)
     // 停下来了，或者又被抓住了：再往旁边拖会换成谁，只听队列的
     if (!deck.moving || deck.held) shelf.settle()
     LaunchedEffect(deck, base, deck.target) { deck.follow() }

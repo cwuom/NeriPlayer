@@ -49,13 +49,19 @@ internal class NowPlayingCoverShelf(private val owner: NowPlayingCoverOwner) {
 
     operator fun get(key: String): PreparedCover? = covers[key]
 
-    /** 正在放的那张换到了 [base] 上：旧的封面留给旁边，新的封面交给主封面 */
-    fun turn(base: Int, song: SongOnStage?) {
+    /** 正在放的那张换到了 [base] 上：旧的封面留给旁边，新的封面交给主封面。[targetPx] 是主封面要的边长 */
+    fun turn(base: Int, song: SongOnStage?, targetPx: Int) {
         val before = current
-        if (base != this.base && song != null) {
-            leaving = (if (before == null) leaving else leaving + (this.base to before)).filterKeys { it != base && abs(it - base) <= LEAVING_KEPT }
+        if (song != null && (base != this.base || song.key != before?.key)) {
             before?.let { left -> owner.preparedCover(left.key)?.let { covers[left.key] = it } }
-            owner.turnTo(song.key, covers[song.key])
+            val ready = covers[song.key]
+            if (base != this.base) {
+                leaving = (if (before == null) leaving else leaving + (this.base to before)).filterKeys { it != base && abs(it - base) <= LEAVING_KEPT }
+                owner.turnTo(song.key, ready)
+            } else if (ready != null && ready.frame.decodedTargetPx == targetPx) {
+                // 没有滑过来，主封面自己渐变过去。小一号的不交，渐变到一半再换成清楚的，剩下的那半段就没有了
+                owner.adopt(song.key, ready)
+            }
         }
         this.base = base
         current = song
