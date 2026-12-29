@@ -69,6 +69,7 @@ class LibrarySyncChangesTest {
         phone.write { data -> data.copy(playlists = data.playlists.map { if (it.id == 7L) it.copy(name = "夜跑", modifiedAt = 8) else it }) }
         assertEquals(before.second + 1, phone.context.revision.value)
         assertEquals(listOf("我喜欢的音乐", "夜跑"), phone.names())
+        assertEquals(List(5) { "${1000 + it}" }, phone.songsOf("夜跑"), "只改了名字，歌都还在")
     }
 
     @Test
