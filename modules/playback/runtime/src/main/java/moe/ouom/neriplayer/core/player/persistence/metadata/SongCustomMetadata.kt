@@ -17,7 +17,6 @@ import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.editing.withDetailsOf
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerDownloadedMetadataSyncOutcome
@@ -175,7 +174,7 @@ internal class SongCustomMetadata(
         }
 
         publication.updateSongInAllPlaces(
-            originalSong = originalSong.withDetailsOf(latestSong),
+            originalSong = originalSong,
             updatedSong = updatedSong,
             triggerSync = true,
             syncDownloadedMetadata = shouldSyncDownloadedMetadataAfterMetadataUpdate(

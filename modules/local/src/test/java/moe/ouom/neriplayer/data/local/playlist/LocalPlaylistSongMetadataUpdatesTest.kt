@@ -3,7 +3,6 @@ package moe.ouom.neriplayer.data.local.playlist
 import com.google.gson.Gson
 import java.io.File
 import kotlinx.coroutines.test.runTest
-import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.editing.SongPositions
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
@@ -118,50 +117,6 @@ class LocalPlaylistSongMetadataUpdatesTest : LocalPlaylistRepositoryTestSupport(
 
         repository.updateSongsMetadata(listOf(elsewhere to elsewhere.copy(customName = "still none")), triggerSync = true)
         assertEquals("nothing to store", commits + 1, storage.commitCount)
-    }
-
-    @Test
-    fun `an edit of the online copy keeps what was set on a scanned file of the song`() = runTest {
-        val online = remoteNeteaseSong(id = 11L)
-        val path = File(tempFolder.root, "11.mp3").absolutePath
-        val saved = playlist(1L, "Road trip")
-        saved.songs += online.copy(
-            album = "Downloads", mediaUri = path, localFilePath = path, localFileName = "11.mp3", sourceStableKey = online.stableKey(),
-            explicitLocalSourceReference = path, customName = "my title", customArtist = "my artist", customCoverUrl = "https://img.example/mine.jpg"
-        )
-        val repository = repository(storageWith(saved))
-        fun details() = playlist(repository, 1L).songs.single().let { listOf(it.localFilePath, it.customName, it.customArtist, it.customCoverUrl, it.userLyricOffsetMs) }
-
-        val shifted = online.copy(userLyricOffsetMs = 300L)
-        repository.updateSongMetadata(online, shifted)
-        assertEquals(listOf(path, "my title", "my artist", "https://img.example/mine.jpg", 300L), details())
-
-        val renamed = shifted.copy(customName = "new title")
-        repository.updateSongMetadata(shifted, renamed)
-        assertEquals("only the title was edited", listOf(path, "new title", "my artist", "https://img.example/mine.jpg", 300L), details())
-
-        repository.updateSongMetadata(renamed, renamed.copy(customName = null, userLyricOffsetMs = 0L))
-        assertEquals("both were taken back", listOf(path, null, "my artist", "https://img.example/mine.jpg", 0L), details())
-    }
-
-    @Test
-    fun `lyrics of a scanned file stay with their offset until the online copy gets new ones`() = runTest {
-        val online = remoteNeteaseSong(id = 11L).copy(matchedLyric = "online", userLyricOffsetMs = 100L)
-        val path = File(tempFolder.root, "11.mp3").absolutePath
-        val saved = playlist(1L, "Road trip")
-        saved.songs += online.copy(
-            album = "Downloads", mediaUri = path, localFilePath = path, localFileName = "11.mp3", sourceStableKey = online.stableKey(),
-            explicitLocalSourceReference = path, matchedLyric = "file", lyricSyncEdited = true, lyricSyncRevision = 5L, userLyricOffsetMs = 300L
-        )
-        val repository = repository(storageWith(saved))
-        fun lyrics() = playlist(repository, 1L).songs.single().run { listOf(customArtist, matchedLyric, lyricSyncEdited, lyricSyncRevision, userLyricOffsetMs) }
-
-        val credited = online.copy(customArtist = "new artist")
-        repository.updateSongMetadata(online, credited)
-        assertEquals("only the artist was edited", listOf("new artist", "file", true, 5L, 300L), lyrics())
-
-        repository.updateSongMetadata(credited, credited.copy(matchedLyric = "edited", lyricSyncEdited = true, lyricSyncRevision = 6L))
-        assertEquals("the offset belongs to the lyrics", listOf("new artist", "edited", true, 6L, 100L), lyrics())
     }
 
     @Test

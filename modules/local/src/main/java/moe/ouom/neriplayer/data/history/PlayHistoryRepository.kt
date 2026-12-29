@@ -696,8 +696,8 @@ class PlayHistoryRepository private constructor(
                 if (lyricEdits.isNotEmpty()) storage.recordLyricOverrides(lyricEdits)
 
                 val current = _history.value
-                val changes = edited.associateBy { (originalSong, _) -> originalSong.identityKey() }
-                val merged = current.map { entry -> changes[entry.identityKey()]?.let { (before, after) -> entry.withEditOf(before, after) } ?: entry }
+                val changes = edited.associate { (originalSong, updatedSong) -> originalSong.identityKey() to updatedSong }
+                val merged = current.map { entry -> changes[entry.identityKey()]?.let { entry.withEditOf(it) } ?: entry }
                 if (merged == current) return@withLock
                 val updated = merged.sortedByDescending { it.playedAt }.distinctBy { it.identityKey() }
 
@@ -841,11 +841,11 @@ class PlayHistoryRepository private constructor(
         return SongIdentity(id, album, localFilePath ?: mediaUri)
     }
 
-    /** [edited] 可能是同一首歌的另一份，在线的和下载的各占一行。那时只换上改过的内容，这一行仍指着自己的那一份 */
-    private fun PlayedEntry.withEditOf(before: SongItem, edited: SongItem): PlayedEntry {
+    /** [edited] 可能是同一首歌的另一份，在线的和下载的各占一行。那时只换上新的歌名、封面和歌词，这一行仍指着自己的那一份 */
+    private fun PlayedEntry.withEditOf(edited: SongItem): PlayedEntry {
         val own = toSongItem()
         if (!own.sameIdentityAs(edited) || own.samePlaybackSourceAs(edited)) return mergeSongMetadata(edited)
-        return mergeSongMetadata(own.withInfoFrom(edited, before)).copy(mediaUri = mediaUri)
+        return mergeSongMetadata(own.withInfoFrom(edited)).copy(mediaUri = mediaUri)
     }
 
     private fun PlayedEntry.mergeSongMetadata(song: SongItem, playedAt: Long = this.playedAt): PlayedEntry {

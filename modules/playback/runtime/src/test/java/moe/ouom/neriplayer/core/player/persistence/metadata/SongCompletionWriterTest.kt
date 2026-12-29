@@ -146,23 +146,11 @@ class SongCompletionWriterTest {
         assertEquals(listOf(null, "/music/7.m4a"), published.map { it.second.localFilePath })
         assertEquals("the newest copy of each", listOf(1L, 269_000L), published.map { it.second.durationMs })
         assertEquals(listOf("晴天", "晴天"), published.map { it.second.customName })
-    }
 
-    @Test
-    fun `what was not ticked counts as unchanged when a queued download stands in for the song`() = runBlocking {
-        val reviewed = listed.copy(customName = "我改的", customArtist = "周杰伦", userLyricOffsetMs = 300L)
-        val file = listed.copy(
-            mediaUri = "/music/7.m4a", localFilePath = "/music/7.m4a", sourceStableKey = listed.stableKey(),
-            customName = "晴天", customCoverUrl = "https://album/file.jpg"
-        )
         queue.publish(listOf(file), 0)
-        writer.complete(reviewed, SongCompletion(lyrics = lyrics))
-        val names = published.single().toList().map { listOf(it.customName, it.customArtist, it.customCoverUrl) }
-        assertEquals("other copies must not take the names of the file", names[0], names[1])
-
         kept += listed.copy(customName = "本地歌单里改的")
-        writer.complete(reviewed, SongCompletion(lyrics = lyrics))
-        assertEquals("the same copy goes first, wherever it is", listOf(null, "本地歌单里改的"), published.last().second.run { listOf(localFilePath, customName) })
+        writer.complete(listed, SongCompletion(lyrics = lyrics))
+        assertEquals("also when that copy is only in a playlist", null to "本地歌单里改的", published.last().second.run { localFilePath to customName })
     }
 
     @Test
@@ -204,8 +192,7 @@ class SongCompletionWriterTest {
         )
 
         assertEquals(listOf(true, false, true), stored)
-        val before = listOf(listed, second.copy(customName = "七里香"), third.copy(customName = "本地歌单里改的"))
-        assertEquals("compared with the newest names, not with those of the review", before, published.map { it.first })
+        assertEquals(listOf(listed, second, third), published.map { it.first })
         assertEquals(listOf("晴天", "七里香", "本地歌单里改的"), published.map { it.second.customName })
         assertEquals("only new lyrics move the revision", listOf(0L, 43L, 44L), published.map { it.second.lyricSyncRevision })
         assertEquals("one lookup for the songs that are only on the platform", listOf(2), lyricLookups)

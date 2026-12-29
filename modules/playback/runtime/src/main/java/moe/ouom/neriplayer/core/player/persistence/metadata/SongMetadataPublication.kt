@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.data.identity.isSameCopyAs
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.editing.withInfoFrom
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
@@ -35,16 +36,16 @@ internal class SongMetadataPublication(
     private val port: SongMetadataPublicationPort
 ) {
     internal fun hydrateSongMetadataImpl(originalSong: SongItem, updatedSong: SongItem) {
-        val queuedSongAtRequest = queueStore.songMatching(originalSong)
-        val currentSongAtRequest = nowPlaying.currentSong.value?.takeIf { it.isSameCopyAs(originalSong) }
+        val queuedSongAtRequest = queuedCopyOf(originalSong)
+        val currentSongAtRequest = nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(originalSong) }
         if (queuedSongAtRequest?.let { it != originalSong } == true ||
             currentSongAtRequest?.let { it != originalSong } == true
         ) return
         runtimeSession.ioScope.launch {
             mutations.runSongMetadataMutation {
                 // 输入可以是相等的副本，提交时仍校验实际快照是否已被后续保存替换
-                if (queueStore.songMatching(originalSong) !== queuedSongAtRequest ||
-                    nowPlaying.currentSong.value?.takeIf { it.isSameCopyAs(originalSong) } !== currentSongAtRequest
+                if (queuedCopyOf(originalSong) !== queuedSongAtRequest ||
+                    nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(originalSong) } !== currentSongAtRequest
                 ) return@runSongMetadataMutation
                 NPLogger.d(
                     "NERI-PlayerManager",
@@ -59,6 +60,10 @@ internal class SongMetadataPublication(
             }
         }
     }
+
+    /** 队列里只有同一首歌的另一份时就是那一份，它和 [song] 不同，读出来的信息不会写到它身上 */
+    private fun queuedCopyOf(song: SongItem): SongItem? =
+        queueStore.songMatching(song) ?: queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(song) }
 
     /** 有一处没能写进存储时返回 false：这次运行里照样有效，重启后会丢 */
     internal suspend fun updateSongInAllPlaces(
@@ -97,7 +102,7 @@ internal class SongMetadataPublication(
         }
         if (syncDownloadedMetadata) {
             changes.forEach { (_, updatedSong) ->
-                downloads().syncDownloadedSongMetadata(song = queueStore.copyForDownloads(updatedSong), clearRestorableOverrides = clearRestorableOverrides)
+                downloads().syncDownloadedSongMetadata(song = updatedSong, clearRestorableOverrides = clearRestorableOverrides)
             }
         }
         repositories().playHistoryRepo.updateSongsMetadata(changes, triggerSync)
@@ -127,7 +132,7 @@ internal class SongMetadataPublication(
      */
     private fun updatedCopy(copy: SongItem, originalSong: SongItem, updatedSong: SongItem, edited: Boolean): SongItem = when {
         !edited && copy == originalSong -> updatedSong.copy()
-        edited || copy.isSameCopyAs(originalSong) -> copy.withInfoFrom(updatedSong, before = originalSong)
+        edited || copy.isSameCopyAs(originalSong) -> copy.withInfoFrom(updatedSong)
         else -> copy
     }
 

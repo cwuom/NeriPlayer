@@ -127,7 +127,6 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     private lateinit var repositories: PlayerRepositoryDependencies
     private var lyricProbeFailure: RuntimeException? = null
     private var lyricProbeCount = 0
-    private val downloadRecordUpdates = mutableListOf<SongItem>()
     private var denyLocalPlayback = false
     private var managedDownloadCached = false
     private var editSourceContext: ResolvedLocalMediaSource? = null
@@ -148,10 +147,6 @@ class PlayerManagerLocalMetadataEditRegressionTest {
                 }
                 "downloadedSongs" -> emptyList<SongItem>()
                 "hasDownloadedSongCached" -> managedDownloadCached
-                "syncDownloadedSongMetadata", "syncDownloadedSongMetadataNow" -> {
-                    downloadRecordUpdates += invocation.getArgument<SongItem>(0)
-                    Answers.RETURNS_DEFAULTS.answer(invocation)
-                }
                 else -> Answers.RETURNS_DEFAULTS.answer(invocation)
             }
         })
@@ -795,20 +790,20 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     @Test
     fun `lyrics edited on the download that plays are saved as the download`() = runTest {
         val (online, file) = queueDownloadBehindOnlineCopy()
-        assertSavedAsRow(1) { manager.updateSongLyrics(file, "[00:01.00]Line") }
+        assertSavedAsRow(file, 1) { manager.updateSongLyrics(file, "[00:01.00]Line") }
         assertShownOnBothCopies(online, file) { it.matchedLyric == "[00:01.00]Line" }
-        assertSavedAsRow(1) { manager.updateSongTranslatedLyrics(file, "[00:01.00]Translated") }
+        assertSavedAsRow(file, 1) { manager.updateSongTranslatedLyrics(file, "[00:01.00]Translated") }
         assertShownOnBothCopies(online, file) { it.matchedTranslatedLyric == "[00:01.00]Translated" }
         withSuccessfulAssetWrite {
-            assertSavedAsRow(1) {
+            assertSavedAsRow(file, 1) {
                 assertTrue(manager.updateSongLyricsAndTranslation(file, "[00:01.00]Both", null, writeLocalMetadata = true))
             }
         }
         assertShownOnBothCopies(online, file) { it.matchedLyric == "[00:01.00]Both" }
 
-        assertOffsetSaved(300L, manager.currentPlaylist[1]) { manager.updateUserLyricOffset(file, 300L) }
+        manager.updateUserLyricOffset(file, 300L)
         assertShownOnBothCopies(online, file) { it.userLyricOffsetMs == 300L }
-        assertTrue("the download record follows the file", downloadRecordUpdates.all { source(it) == source(file) })
+        assertEquals(listOf(file, manager.currentPlaylist[1]), lastUpdate(repositoryField.get(null)))
     }
 
     @Test
@@ -822,45 +817,27 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             { manager.updateSongLyrics(online, "[00:01.00]Line") },
             { manager.updateSongTranslatedLyrics(online, "[00:01.00]Translated") },
             { manager.updateSongLyricsAndTranslation(online, "[00:01.00]Both", "[00:01.00]Translated") }
-        )) assertSavedAsRow(0) { untilSaved(edit) }
+        )) assertSavedAsRow(online, 0) { untilSaved(edit) }
         assertShownOnBothCopies(online, file) { it.matchedLyric == "[00:01.00]Both" }
-        assertOffsetSaved(300L, manager.currentPlaylist[0]) { manager.updateUserLyricOffset(online, 300L) }
+        manager.updateUserLyricOffset(online, 300L)
         assertShownOnBothCopies(online, file) { it.userLyricOffsetMs == 300L }
-        assertTrue("the download record keeps to the file", downloadRecordUpdates.all { source(it) == source(file) })
+        assertEquals(listOf(online, manager.currentPlaylist[0]), lastUpdate(repositoryField.get(null)))
     }
 
     @Test
-    fun `an edit of one copy keeps what only the other copy has`() = runTest {
-        val (online, file) = downloadAndOnlineCopy()
-        val named = online.copy(
-            customName = "My title", userLyricOffsetMs = 200L, matchedLyric = "mine", lyricSyncEdited = true, originalLyric = "from the site"
-        )
-        configurePlaybackStats()
-        manager.publishCurrentQueue(listOf(named, file), 0)
-        manager.nowPlaying.publishCurrentSong(named)
-        withSuccessfulAssetWrite {
-            assertTrue(manager.updateSongCustomInfo(file, null, null, "Edited artist", writeLocalMetadata = true))
-        }
-
-        assertEquals(listOf("My title", null), manager.currentPlaylist.map { it.customName })
-        assertEquals(listOf("mine", null), manager.currentPlaylist.map { it.matchedLyric })
-        assertEquals(listOf("Edited artist", "Edited artist"), manager.currentPlaylist.map { it.customArtist })
-        assertEquals(listOf(200L, 0L), manager.currentPlaylist.map { it.userLyricOffsetMs })
-        assertEquals("from the site", manager.currentPlaylist[0].originalLyric)
-        assertSame("the online copy goes on playing", manager.currentPlaylist[0], manager.currentSongFlow.value)
-    }
-
-    @Test
-    fun `lyrics embedded by a batch that started earlier bring no other details to the online copy`() = runTest {
+    fun `after an edit both copies look like the edited one and keep their own original lyrics`() = runTest {
         val (online, file) = downloadAndOnlineCopy()
         configurePlaybackStats()
-        manager.publishCurrentQueue(listOf(online.copy(customName = "My title"), file.copy(customName = "Renamed meanwhile")), 0)
+        manager.publishCurrentQueue(listOf(online.copy(customName = "My title", originalLyric = "from the site"), file), 0)
         manager.nowPlaying.publishCurrentSong(manager.currentPlaylist[0])
         withSuccessfulAssetWrite {
-            assertEquals(LocalMediaMetadataWriteOutcome.SUCCESS, manager.localAssets.embedLocalSongAssetsImpl(file, replacementLyrics()))
+            assertTrue(manager.updateSongCustomInfo(file, null, "Edited title", "Edited artist", writeLocalMetadata = true))
         }
-        assertEquals(listOf("My title", "Renamed meanwhile"), manager.currentPlaylist.map { it.customName })
-        assertEquals("the lyrics show on both", 1, manager.currentPlaylist.map { it.matchedLyric }.distinct().size)
+
+        assertEquals(List(2) { "Edited title" to "Edited artist" }, manager.currentPlaylist.map { it.customName to it.customArtist })
+        assertEquals("from the site", manager.currentPlaylist[0].originalLyric)
+        assertEquals(listOf(online, file).map(::source), manager.currentPlaylist.map(::source))
+        assertSame("the online copy goes on playing", manager.currentPlaylist[0], manager.currentSongFlow.value)
     }
 
     @Test
@@ -881,7 +858,8 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             assertEquals(source(shown), manager.currentSongFlow.value?.let(::source))
         }
         manager.publishCurrentQueue(listOf(online), 0)
-        assertOffsetSaved(300L, asked) { manager.updateUserLyricOffset(asked, 300L) }
+        manager.updateUserLyricOffset(asked, 300L)
+        assertEquals("saved for the edited file", listOf(asked, asked.copy(userLyricOffsetMs = 300L)), lastUpdate(repositoryField.get(null)))
     }
 
     @Test
@@ -893,19 +871,11 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             untilSaved { assertTrue(manager.updateSongLyricsAndTranslation(online, "[00:01.00]Line", null, writeLocalMetadata = true)) }
             assertEquals("no file was asked for", emptyList<SongItem>(), writes)
         }
-        assertOffsetSaved(300L, online) { manager.updateUserLyricOffset(online, 300L) }
+        manager.updateUserLyricOffset(online, 300L)
+        assertEquals("saved for the online copy", listOf(online, online.copy(userLyricOffsetMs = 300L)), lastUpdate(repositoryField.get(null)))
         assertEquals("the edit still shows on the download", listOf("Edited title", "[00:01.00]Line", 300L), manager.currentPlaylist.single().run {
             listOf(customName, matchedLyric, userLyricOffsetMs)
         })
-    }
-
-    @Test
-    fun `an offset taken back from an older view of the song counts as a change`() = runTest {
-        val (online, file) = queueDownloadBehindOnlineCopy()
-        for (queue in listOf(listOf(online, file), listOf(file))) {
-            manager.publishCurrentQueue(queue, queue.lastIndex)
-            for (offset in listOf(100L, 0L)) assertOffsetSaved(offset, online) { manager.updateUserLyricOffset(online, offset) }
-        }
     }
 
     @Test
@@ -967,18 +937,6 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         }
     }
 
-    @Test
-    fun `details read from a download reach it while its online copy plays`() = runTest {
-        val (online, file) = downloadAndOnlineCopy()
-        val hydrated = file.copy(artist = "Hydrated", matchedLyric = "from the file")
-        withHeldExternalHydration(file, hydrated, queue = listOf(online, file), playing = online) { pending, hydration ->
-            pending.release()
-            hydration.join()
-            assertEquals(listOf(online, hydrated), manager.currentPlaylist)
-            assertEquals("the online copy keeps its own lyrics", online, manager.currentSongFlow.value)
-        }
-    }
-
     private fun downloadAndOnlineCopy(): Pair<SongItem, SongItem> {
         val online = SongItem(
             7L, "song", "artist", "Album", 70L, 180_000L, "https://covers.test/7.jpg", channelId = "netease", audioId = "7"
@@ -1026,28 +984,12 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         }
     }
 
-    /** 改之前和改之后都是队列里的第 [row] 首，歌单和播放记录记的一样 */
-    private suspend fun assertSavedAsRow(row: Int, edit: suspend () -> Unit) {
-        val before = manager.currentPlaylist[row]
+    /** 歌单和播放记录存下的都是要改的 [asked] 和队列里改好的第 [row] 首 */
+    private suspend fun assertSavedAsRow(asked: SongItem, row: Int, edit: suspend () -> Unit) {
         edit()
         for (repository in listOf(repositories.playHistoryRepo, repositoryField.get(null))) {
-            val (savedBefore, savedAfter) = lastUpdate(repository)
-            assertEquals(shown(before), shown(savedBefore))
-            assertEquals(manager.currentPlaylist[row], savedAfter)
+            assertEquals(listOf(asked, manager.currentPlaylist[row]), lastUpdate(repository))
         }
-    }
-
-    /** 歌单里的另一份只跟着改变了的信息，所以改之前的偏移一定要和 [offset] 不同 */
-    private suspend fun assertOffsetSaved(offset: Long, copy: SongItem, edit: suspend () -> Unit) {
-        edit()
-        val (before, after) = lastUpdate(repositoryField.get(null))
-        assertEquals(copy.copy(userLyricOffsetMs = offset), after)
-        assertEquals(shown(after), shown(before.copy(userLyricOffsetMs = offset)))
-        assertTrue("the offset counts as changed", before.userLyricOffsetMs != offset)
-    }
-
-    private fun shown(song: SongItem): List<Any?> = source(song) + song.run {
-        listOf(customName, customArtist, matchedLyric, matchedTranslatedLyric, lyricSyncRevision, userLyricOffsetMs)
     }
 
     private fun lastUpdate(repository: Any): List<SongItem> =
@@ -1103,12 +1045,11 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         requestSong: SongItem = song,
         inPlayback: Boolean = true,
         queue: List<SongItem> = if (inPlayback) listOf(song) else emptyList(),
-        playing: SongItem? = song.takeIf { inPlayback },
         block: suspend (HeldPlaybackMainDispatcher, Job) -> Unit
     ) {
         configurePlaybackStats()
-        manager.publishCurrentQueue(queue, queue.indexOf(playing))
-        manager.nowPlaying.publishCurrentSong(playing)
+        manager.publishCurrentQueue(queue, queue.indexOf(song))
+        manager.nowPlaying.publishCurrentSong(song.takeIf { inPlayback })
         val dispatcher = HeldPlaybackMainDispatcher()
         val lifetime = SupervisorJob()
         val previousScope = manager.ioScope

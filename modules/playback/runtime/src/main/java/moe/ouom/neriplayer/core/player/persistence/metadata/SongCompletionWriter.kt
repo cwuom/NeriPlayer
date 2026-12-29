@@ -10,7 +10,6 @@ import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.samePlaybackSourceAs
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.editing.withDetailsOf
 import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
@@ -48,8 +47,7 @@ class SongCompletionWriter internal constructor(
         val revisions = if (timed.isEmpty()) emptyMap() else timed.zip(localRepo().nextUserLyricSyncRevisions(timed.map(current::get))).toMap()
         val stored = publication.updateSongsInAllPlaces(
             changes = songs.mapIndexed { index, (song, completion) ->
-                val filled = current[index].filledBy(completion, revisions[index] ?: current[index].lyricSyncRevision)
-                song.withDetailsOf(current[index]) to filled
+                song to current[index].filledBy(completion, revisions[index] ?: current[index].lyricSyncRevision)
             },
             triggerSync = true,
             fastLocalUsageSync = true

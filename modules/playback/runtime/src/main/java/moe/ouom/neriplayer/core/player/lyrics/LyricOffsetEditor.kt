@@ -4,7 +4,6 @@ import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataMutation
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.data.local.playlist.editing.withDetailsOf
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerMetadataClearRequest as RestorableMetadataClearPolicy
@@ -13,7 +12,6 @@ import moe.ouom.neriplayer.lyrics.offset.saturatingAddLyricOffsetMs
 import moe.ouom.neriplayer.lyrics.offset.shouldRebaseLyricOffsetForSource
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.persistence.metadata.copyForDownloads
 import moe.ouom.neriplayer.core.player.persistence.metadata.songToEdit
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
@@ -40,26 +38,24 @@ internal class LyricOffsetEditor(
             "NERI-PlayerManager",
             "updateUserLyricOffset: song=${songToUpdate.name}, id=${songToUpdate.id}, newOffset=$newOffset"
         )
-        val before = queueStore.songToEdit(songToUpdate, nowPlaying.currentSong.value)
+        val latestSong = queueStore.songToEdit(songToUpdate, nowPlaying.currentSong.value).copy(userLyricOffsetMs = newOffset)
         queueStore.updateSongMatching(songToUpdate) { it.copy(userLyricOffsetMs = newOffset) }
 
         if (nowPlaying.currentSong.value?.sameIdentityAs(songToUpdate) == true) {
             port.setCurrentSongForPlayback(nowPlaying.currentSong.value?.copy(userLyricOffsetMs = newOffset), syncLyricon = true)
         }
 
-        val latestSong = before.copy(userLyricOffsetMs = newOffset)
         runLocalPlaylistMutationSafely("updateUserLyricOffset") {
             withContext(Dispatchers.IO) {
                 localRepo().updateSongMetadata(
-                    // 不管界面手里的旧样子是多少，这次就是要改偏移，歌单里的另一份也要跟着换
-                    originalSong = songToUpdate.withDetailsOf(before).copy(userLyricOffsetMs = newOffset.inv()),
+                    originalSong = songToUpdate,
                     newSongInfo = latestSong,
                     triggerSync = true
                 )
             }
         }
         downloads().syncDownloadedSongMetadataNow(
-            song = queueStore.copyForDownloads(latestSong),
+            song = latestSong,
             clearRestorableOverrides = RestorableMetadataClearPolicy(
                 userLyricOffset = true
             )

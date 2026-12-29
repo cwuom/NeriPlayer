@@ -28,7 +28,6 @@ import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.data.identity.localFileNameFromFileReference
 import moe.ouom.neriplayer.data.identity.isSameCopyAs
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.media.CustomSongCoverStorage
 import android.content.Context
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
@@ -39,7 +38,6 @@ import moe.ouom.neriplayer.data.local.media.inspection.sidecarContentFileName
 import moe.ouom.neriplayer.data.local.media.isMediaStoreCoverReference
 import moe.ouom.neriplayer.data.local.media.source.ResolvedLocalMediaSource
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
-import moe.ouom.neriplayer.data.local.playlist.editing.withDetailsOf
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
@@ -48,11 +46,6 @@ import moe.ouom.neriplayer.data.model.playback.storage.PlayerDownloadedMetadataS
 /** 改 [song] 时从哪里改起：播放器里的内容最新，但要是同一份，否则会改到在线版或者另一次下载的文件 */
 internal fun PlayerQueueStateStore.songToEdit(song: SongItem, playing: SongItem?): SongItem =
     songMatching(song) ?: playing?.takeIf { it.isSameCopyAs(song) } ?: song
-
-/** 下载目录记的是文件。改的是在线版时，交给它的是队列里下载好的那一份，否则文件也会换成在线版的名字 */
-internal fun PlayerQueueStateStore.copyForDownloads(edited: SongItem): SongItem =
-    if (LocalSongSupport.isLocalSong(edited)) edited
-    else snapshot().playlist.firstOrNull { LocalSongSupport.isLocalSong(it) && it.sameIdentityAs(edited) } ?: edited
 
 internal class LocalSongAssetWriter(
     private val engine: PlayerEngineHandles,
@@ -117,7 +110,7 @@ internal class LocalSongAssetWriter(
             }
             // 词图已经写进文件，内存仍要同步；补写失败时把结果交给调用方标记失败，重试会按最新副本重写
             publication.updateSongInAllPlaces(
-                originalSong = song.withDetailsOf(latest),
+                originalSong = song,
                 updatedSong = updated,
                 triggerSync = true,
                 syncDownloadedMetadata = shouldSyncDownloadedMetadataAfterMetadataUpdate(

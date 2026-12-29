@@ -10,7 +10,6 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
-import moe.ouom.neriplayer.data.identity.samePlaybackSourceAs
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongCoverMetadataResult
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongDurationMetadata
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongMetadata
@@ -242,8 +241,7 @@ internal class LocalPlaylistMetadata(
             val update = prepareFavoriteMetadataMembership(
                 playlist = playlist,
                 currentSong = currentSong,
-                mergedSong = mergeSongMetadataForPersistence(currentSong, SongLabels.original(newSongInfo))
-                    .keepingDetailsOf(currentSong, originalSong, newSongInfo),
+                mergedSong = mergeSongMetadataForPersistence(currentSong, SongLabels.original(newSongInfo)),
                 triggerSync = triggerSync,
                 now = now
             )
@@ -627,55 +625,20 @@ internal fun mergeSongMetadataForPersistence(
     )
 }
 
-/** 在线版和下载版可以各有各的名字和歌词。修改的是另一份时，这次没有改到的信息，[own] 自己有就留着 */
-private fun SongItem.keepingDetailsOf(own: SongItem, before: SongItem, after: SongItem): SongItem {
-    if (own.samePlaybackSourceAs(after)) return this
-    fun <T : Any> kept(detail: (SongItem) -> T?): T? = detail(own)?.takeIf { detail(before) == detail(after) } ?: detail(this)
-    val named = copy(
-        customName = kept { it.customName },
-        customArtist = kept { it.customArtist },
-        customCoverUrl = kept { it.customCoverUrl }
-    )
-    // 偏移是照着歌词调的，换了歌词就和新歌词一起换
-    if (before.withLyricsOf(after) != before) return named
-    val lyrics = own.takeIf { it.matchedLyric != null || it.lyricSyncEdited == true } ?: this
-    return named.withLyricsOf(lyrics).copy(
-        userLyricOffsetMs = kept { song -> song.userLyricOffsetMs.takeIf { it != 0L } } ?: 0L
-    )
-}
-
-private fun SongItem.withLyricsOf(source: SongItem): SongItem = copy(
-    matchedLyric = source.matchedLyric,
-    matchedTranslatedLyric = source.matchedTranslatedLyric,
-    matchedRomanizedLyric = source.matchedRomanizedLyric,
-    matchedLyricSource = source.matchedLyricSource,
-    matchedSongId = source.matchedSongId,
-    lyricSyncEdited = source.lyricSyncEdited,
-    lyricSyncRevision = source.lyricSyncRevision
-)
-
-/** 界面手里的这一份可能还是打开时的旧样子。要知道一次修改改了什么，得和动手之前的 [latest] 比 */
-fun SongItem.withDetailsOf(latest: SongItem): SongItem = withLyricsOf(latest).copy(
-    customName = latest.customName,
-    customArtist = latest.customArtist,
-    customCoverUrl = latest.customCoverUrl,
-    userLyricOffsetMs = latest.userLyricOffsetMs
-)
-
 /**
- * 播放队列或播放记录里的这一份换上 [updated] 的歌名、封面和歌词，每次都是新对象。[before] 是 [updated] 改之前的样子
+ * 播放队列或播放记录里的这一份换上 [updated] 的歌名、封面和歌词，每次都是新对象
  *
  * [updated] 可能是照着同一首歌的另一份改出来的，这一份从哪里放、本地文件在哪、有多长都不跟着变
  */
-fun SongItem.withInfoFrom(updated: SongItem, before: SongItem): SongItem {
+fun SongItem.withInfoFrom(updated: SongItem): SongItem {
     val isAnotherCopy = shouldPreserveEntryPlaybackSource(this, updated)
     val info = if (isAnotherCopy) mergeSongMetadataForPersistence(this, updated) else updated
-    // 原始歌词是从各自的来源读出来的，还原时要用自己的，还不知道时也不能拿另一份的来充数
-    val originals = if (isAnotherCopy) this else info
+    // 原始歌词是从各自的来源读出来的，还原时先用自己的
+    fun original(lyric: (SongItem) -> String?): String? = lyric(this).takeIf { isAnotherCopy } ?: lyric(info)
     return info.copy(
-        originalLyric = originals.originalLyric,
-        originalTranslatedLyric = originals.originalTranslatedLyric,
-        originalRomanizedLyric = originals.originalRomanizedLyric,
+        originalLyric = original { it.originalLyric },
+        originalTranslatedLyric = original { it.originalTranslatedLyric },
+        originalRomanizedLyric = original { it.originalRomanizedLyric },
         durationMs = durationMs,
         mediaUri = mediaUri,
         localFileName = localFileName,
@@ -690,7 +653,7 @@ fun SongItem.withInfoFrom(updated: SongItem, before: SongItem): SongItem {
         addedAt = addedAt,
         membershipAddedAtMs = membershipAddedAtMs,
         syncMembershipTokens = syncMembershipTokens
-    ).keepingDetailsOf(this, before, updated)
+    )
 }
 
 internal fun SongItem.validExplicitLocalSourceReference(): String? =
