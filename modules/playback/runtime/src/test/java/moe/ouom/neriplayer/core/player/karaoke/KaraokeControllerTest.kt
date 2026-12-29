@@ -884,11 +884,12 @@ class KaraokeControllerTest {
 
                 controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
 
-                assertFalse(controller.state.value.accelerated.install.busy)
-                assertEquals(NPU, controller.state.value.activeAccelerator)
+                // 界面状态稍后才跟上，要等到换过去的那一刻再看
+                val npu = controller.state.first { it.accelerated.accelerator == NPU }
+                assertFalse(npu.accelerated.install.busy)
+                assertEquals(NPU, npu.activeAccelerator)
                 controller.updateSettings { it.copy(compute = KaraokeCompute.GPU) }
-                val gpu = controller.state.first { !it.accelerated.install.busy }
-                assertEquals(GPU, gpu.accelerated.accelerator)
+                controller.state.first { it.accelerated.accelerator == GPU && !it.accelerated.install.busy }
                 mayAnswer.countDown()
             }
         }
