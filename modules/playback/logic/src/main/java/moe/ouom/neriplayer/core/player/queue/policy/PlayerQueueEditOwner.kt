@@ -185,11 +185,18 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
         val playing = currentSong ?: current.playlist.getOrNull(current.currentIndex) ?: return null
         val keys = current.playlist.map(identity::stableKey)
         if (wanted.isEmpty() || keys != expected.map(identity::stableKey)) return null
-        val latest = HashMap<String, SongItem>(keys.size * 2)
-        keys.forEachIndexed { index, key -> latest.putIfAbsent(key, current.playlist[index]) }
-        val songs = wanted.map { latest[identity.stableKey(it)] ?: it }
+        val songs = withLatestDetails(wanted, current.playlist, keys)
         val index = songs.playingRow(playing, unmovedRow(current, songs), identity::sameIdentity)
         return if (index >= 0) PlayerQueueSnapshot.from(songs, index) else PlayerQueueSnapshot.from(listOf(playing) + songs, 0)
+    }
+
+    /** 同一首歌的几份内容可能不同，按先后各认各的，要的比原来多时照最后一份 */
+    private fun withLatestDetails(wanted: List<SongItem>, playlist: List<SongItem>, keys: List<String>): List<SongItem> {
+        val latest = keys.indices.groupByTo(HashMap<String, MutableList<SongItem>>(), keys::get, playlist::get)
+        return wanted.map { song ->
+            val copies = latest[identity.stableKey(song)] ?: return@map song
+            if (copies.size > 1) copies.removeAt(0) else copies[0]
+        }
     }
 
     /** 在播的歌和它前面的都没动过时，播放位置还是原来那一行，接着加歌不会跳回同一首歌的第一份。动过就是 -1 */

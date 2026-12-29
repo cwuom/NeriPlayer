@@ -405,6 +405,17 @@ class PlayerQueueEditOwnerTest {
     }
 
     @Test
+    fun `each copy of a repeated song keeps its own details when songs are put after the queue`() {
+        val live = first.copy(name = "First, live cover")
+        val original = queue(listOf(first, second, live), 2)
+
+        val longer = editOwner.rearrange(original, original.playlist, listOf(first, second, first, first, third), live)
+
+        assertEquals(listOf(first, second, live, live, third), longer?.playlist)
+        assertEquals(2, longer?.currentIndex)
+    }
+
+    @Test
     fun `a new order starts from the first copy of the playing song`() {
         val original = queue(listOf(first, second, first, third), 2)
 
