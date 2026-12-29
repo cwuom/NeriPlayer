@@ -64,12 +64,14 @@ class LibrarySyncChangesTest {
         }
         phone.write { it }
         val before = phone.writes() to phone.context.revision.value
+        val songs = phone.songsOf("跑步")
         phone.write { it }
         assertEquals(before, phone.writes() to phone.context.revision.value)
         phone.write { data -> data.copy(playlists = data.playlists.map { if (it.id == 7L) it.copy(name = "夜跑", modifiedAt = 8) else it }) }
         assertEquals(before.second + 1, phone.context.revision.value)
         assertEquals(listOf("我喜欢的音乐", "夜跑"), phone.names())
-        assertEquals(List(5) { "${1000 + it}" }, phone.songsOf("夜跑"), "只改了名字，歌都还在")
+        assertEquals(5, songs.size)
+        assertEquals(songs, phone.songsOf("夜跑"), "只改了名字，歌都还在，先后也没变")
     }
 
     @Test
