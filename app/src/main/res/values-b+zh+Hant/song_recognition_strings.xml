@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_recognition_title">聽歌識曲</string>
+    <string name="song_recognition_input_microphone">麥克風</string>
+    <string name="song_recognition_input_system">其他應用程式</string>
+    <string name="song_recognition_input_file">檔案</string>
+    <string name="song_recognition_start_microphone">點一下開始聽</string>
+    <string name="song_recognition_start_system">點一下，再到其他應用程式播歌</string>
+    <string name="song_recognition_start_file">選擇音訊或影片檔案</string>
+    <string name="song_recognition_hint_microphone">把手機靠近聲源。NeriPlayer 正在播歌的話會先暫停，聽完再繼續。</string>
+    <string name="song_recognition_hint_system">系統會詢問是否分享螢幕，這裡只用聲音，不看畫面。有些應用程式不讓別人錄它的聲音。</string>
+    <string name="song_recognition_hint_file">只用開頭一分鐘。</string>
+    <string name="song_recognition_stop">停止</string>
+    <string name="song_recognition_waiting">等待聲音…</string>
+    <string name="song_recognition_listening">正在聽…</string>
+    <string name="song_recognition_matching">正在辨識…</string>
+    <string name="song_recognition_privacy">錄音只留在這台裝置上。傳給網易雲的只有算出來的聲音指紋，不帶你的帳號。</string>
+    <string name="song_recognition_others">也可能是</string>
+    <string name="song_recognition_no_match">沒認出來。靠近聲源，或等到副歌再試一次。</string>
+    <string name="song_recognition_silent_microphone">麥克風沒有聽到聲音，可能正被其他應用程式占用。</string>
+    <string name="song_recognition_silent_system">沒有聽到其他應用程式的聲音，它可能不允許錄音。可以改用麥克風。</string>
+    <string name="song_recognition_busy">短時間內試得太多了，等一分鐘再試。</string>
+    <string name="song_recognition_unavailable">辨識服務沒有回應，檢查網路後再試。</string>
+    <string name="song_recognition_capture_failed">錄音中斷了，再試一次。</string>
+    <string name="song_recognition_file_unreadable">這個檔案裡讀不出聲音。</string>
+    <string name="song_recognition_permission">聽歌識曲需要麥克風權限，可以在系統設定裡允許。</string>
+    <string name="song_recognition_unplayable">這是《%1$s》，但網易雲和 Bilibili 都沒有能播放的版本。</string>
+    <string name="song_recognition_notification_listening">正在聽其他應用程式的聲音</string>
+    <string name="song_recognition_again">再聽一首</string>
+    <string name="song_recognition_play">播放《%1$s》</string>
+</resources>

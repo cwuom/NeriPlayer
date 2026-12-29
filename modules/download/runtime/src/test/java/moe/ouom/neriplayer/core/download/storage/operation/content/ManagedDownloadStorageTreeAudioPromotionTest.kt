@@ -10,6 +10,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import moe.ouom.neriplayer.core.download.StoredEntry
 import moe.ouom.neriplayer.core.download.storage.backend.PieDocumentsProvider
 import moe.ouom.neriplayer.core.download.storage.backend.SafStorageBackend
 import moe.ouom.neriplayer.core.download.storage.backend.StorageBackend
@@ -63,14 +64,15 @@ class ManagedDownloadStorageTreeAudioPromotionTest {
         backend: StorageBackend,
         deletion: ManagedDownloadStorageDeletion = mock(ManagedDownloadStorageDeletion::class.java),
         receipt: ManagedDownloadStoragePublicationReceipt = mock(ManagedDownloadStoragePublicationReceipt::class.java),
-        verifier: ManagedDownloadTreeFileCommitter = committer
+        verifier: ManagedDownloadTreeFileCommitter = committer,
+        temporaryRoot: ManagedDownloadStorageTemporaryRoot = mock(ManagedDownloadStorageTemporaryRoot::class.java)
     ) = ManagedDownloadStorageTreeAudioPromotion(
         registry,
         verifier,
         deletion,
         receipt,
         mock(ManagedDownloadStorageSnapshotPublication::class.java),
-        mock(ManagedDownloadStorageTemporaryRoot::class.java)
+        temporaryRoot
     ) { backend }
 
     @Test
@@ -184,6 +186,56 @@ class ManagedDownloadStorageTreeAudioPromotionTest {
         assertTrue(readCancelled)
         assertFalse(card.file("song.mp3").exists())
         assertEquals("music", card.file("song.tmp").readText())
+    }
+
+    /** promotePendingAudio 或 finishTreeAudioPromotion 里用 runBlocking 桥接读取就会红：取消传不进去，用户取消的歌照样写进下载目录 */
+    @Test
+    fun `a song cancelled while it is being published never appears in the folder`() = runBlocking {
+        val name = "Song.mp3.npdl_pending.op-1.pending"
+        val unpublished = card.file(".tmp/$name").apply {
+            parentFile?.mkdirs()
+            writeText("music")
+        }
+        val pendingUri = card.document(".tmp/$name").toString()
+        val audio = StoredEntry(name, pendingUri, pendingUri, null, unpublished.length(), 0L)
+        val root = ManagedDownloadRootHandle.TreeRoot(parent)
+        val temporaryRoot = mock(ManagedDownloadStorageTemporaryRoot::class.java)
+        `when`(temporaryRoot.resolveTemporaryRoot(context, root, false)).thenReturn(
+            ManagedDownloadRootHandle.TreeRoot(requireNotNull(DocumentFile.fromSingleUri(context, card.document(".tmp"))))
+        )
+        var targets = 0
+        card.beforeCreate = { targets++ }
+        val saf = SafStorageBackend(context)
+
+        // 第一次读核对大小，第二次读复制到目标，取消在哪一次都要停下
+        for (cancelledRead in 1..2) {
+            lateinit var publication: Job
+            var reads = 0
+            val backend = object : StorageBackend by saf {
+                override suspend fun <T> read(
+                    reference: StorageReference,
+                    block: suspend (InputStream) -> T
+                ): StorageLookupResult<T> {
+                    if (++reads == cancelledRead) {
+                        publication.cancel()
+                        yield()
+                    }
+                    return saf.read(reference, block)
+                }
+            }
+            val publisher = ManagedDownloadStorageAudioPromotion(
+                registry, mock(ManagedDownloadStoragePublicationReceipt::class.java), temporaryRoot,
+                promotion(backend, temporaryRoot = temporaryRoot), { backend }, committer
+            )
+
+            publication = launch(start = CoroutineStart.LAZY) { publisher.promotePendingAudio(context, root, audio) }
+            publication.join()
+
+            assertEquals("publication went on after the cancellation", cancelledRead, reads)
+            assertEquals(0, targets)
+            assertFalse(card.file("Song.mp3").exists())
+            assertEquals("music", unpublished.readText())
+        }
     }
 
     @Test

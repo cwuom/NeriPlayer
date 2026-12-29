@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.data.model.playback.AudioDevice
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -41,6 +42,7 @@ class LanRoomOutputLossTest {
         manager.playbackVolume.overrideAudioRouteMuteForTest(null, requiresExplicitRestore = false, suppressed = false)
         roomPlays(false)
         manager.runtimeSession.installForTest(mainScope = previousMainScope)
+        manager.engine.installForTest(initializationInProgress = false)
         PlayerTestEnvironment.reset()
     }
 
@@ -86,20 +88,62 @@ class LanRoomOutputLossTest {
     }
 
     @Test
-    fun `outside a LAN room the normal player is still muted and paused`() = runTest {
-        manager.runtimeSession.installForTest(mainScope = backgroundScope)
-        fake.playWhenReady = true
-        roomPlays(true)
-        fake.installInto(manager) {
-            val phone = Phone(backgroundScope, wired)
-            phone.owner.register()
+    fun `outside a LAN room the normal player is still muted and paused`() = outsideRoom(wired) { phone ->
+        phone.unplug()
+        assertEquals(0f, fake.volume, 0f)
+        assertTrue(manager.audioRouteMuteSuppressedFlow.value)
+        advanceTimeBy(2_000L)
+        assertFalse("the normal player was not paused", manager.playWhenReadyFlow.value || manager.isPlayingFlow.value)
+        assertTrue("no room was told: $interruptions $commands", interruptions.isEmpty() && commands.isEmpty())
+    }
+
+    @Test
+    fun `a playlist the big screen is still loading does not start on the speaker after unplugging`() {
+        for (output in listOf(wired, bluetooth)) outsideRoom(output) { phone ->
+            val chosen = manager.localControlVersion.value
             phone.unplug()
-            assertEquals(0f, fake.volume, 0f)
-            assertTrue(manager.audioRouteMuteSuppressedFlow.value)
             advanceTimeBy(2_000L)
-            assertFalse("the normal player was not paused", manager.playWhenReadyFlow.value || manager.isPlayingFlow.value)
-            assertTrue("no room was told: $interruptions $commands", interruptions.isEmpty() && commands.isEmpty())
+            assertNotEquals("the waiting request of ${output.name} was kept", chosen, manager.localControlVersion.value)
         }
+    }
+
+    @Test
+    fun `a playlist chosen while nothing plays does not start on the speaker after unplugging either`() {
+        for (output in listOf(wired, usb, bluetooth)) outsideRoom(output, playing = false) { phone ->
+            val chosen = manager.localControlVersion.value
+            phone.unplug()
+            advanceTimeBy(2_000L)
+            assertNotEquals("the waiting request of ${output.name} was kept", chosen, manager.localControlVersion.value)
+            assertFalse("a paused player needs no muting", manager.audioRouteMuteSuppressedFlow.value)
+            assertEquals(0.8f, fake.volume, 0f)
+        }
+    }
+
+    @Test
+    fun `plugging headphones in keeps the playlist the big screen is loading`() = outsideRoom(speaker, playing = false) { phone ->
+        val chosen = manager.localControlVersion.value
+        phone.plug(wired)
+        phone.plug(bluetooth)
+        assertEquals(chosen, manager.localControlVersion.value)
+    }
+
+    @Test
+    fun `a host who unplugs headphones does not start the playlist that is still loading`() = inRoom(host = true) { phone ->
+        phone.owner.register()
+        val chosen = manager.localControlVersion.value
+        phone.unplug()
+        assertNotEquals(chosen, manager.localControlVersion.value)
+    }
+
+    @Test
+    fun `a Bluetooth headset that only flickers keeps the playlist the big screen is loading`() = outsideRoom(bluetooth) { phone ->
+        val chosen = manager.localControlVersion.value
+        phone.unplug()
+        advanceTimeBy(200L)
+        phone.plug(bluetooth)
+        advanceTimeBy(2_000L)
+        assertEquals(chosen, manager.localControlVersion.value)
+        assertTrue("the music went on", manager.playWhenReadyFlow.value && manager.isPlayingFlow.value)
     }
 
     private fun memberLoses(output: AudioDevice) = inRoom(host = false, output) { phone ->
@@ -135,6 +179,20 @@ class LanRoomOutputLossTest {
         LanPlaybackBinding.interruptAudio = { interruptions += it }
         roomPlays(true)
         fake.installInto(manager) { block(Phone(backgroundScope, output)) }
+    }
+
+    private fun outsideRoom(output: AudioDevice, playing: Boolean = true, block: TestScope.(Phone) -> Unit) = runTest {
+        manager.runtimeSession.installForTest(mainScope = backgroundScope)
+        // 暂停时会顺手启动真正的播放器，这里只看路由变化后的处理
+        manager.engine.installForTest(initializationInProgress = true)
+        fake.playWhenReady = playing
+        if (!playing) manager.playbackResume.updateResumeRequested(false)
+        roomPlays(playing)
+        fake.installInto(manager) {
+            val phone = Phone(backgroundScope, output)
+            phone.owner.register()
+            block(phone)
+        }
     }
 
     private fun roomPlays(playing: Boolean) {

@@ -124,6 +124,13 @@ class AdvancedGlassControllerTest {
             canSampleAdvancedGlassBackdrop(
                 controller,
                 glassDepth = 0,
+                role = AdvancedGlassRole.SelectionTray
+            )
+        )
+        assertTrue(
+            canSampleAdvancedGlassBackdrop(
+                controller,
+                glassDepth = 0,
                 role = AdvancedGlassRole.BottomNavigation
             )
         )

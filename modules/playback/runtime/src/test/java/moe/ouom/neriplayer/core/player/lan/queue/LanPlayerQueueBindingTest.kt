@@ -6,6 +6,7 @@ import moe.ouom.neriplayer.data.model.lan.LanQueueEdit
 import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
 import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
+import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import org.junit.After
 import org.junit.Assert.*
 import org.junit.Test
@@ -158,6 +159,28 @@ class LanPlayerQueueBindingTest {
         assertSame(fresh, next[1])
         assertEquals("/cache/lan-cover.png", next[1].customCoverUrl)
         assertEquals(25L, next[1].userLyricOffsetMs)
+    }
+
+    /** 每换算一首都要认来源、拼封面地址，队列最多两千首，点一下就换算全部会卡住 */
+    @Test fun choosingARowReadsTheWholeQueueOnlyWhenOneOfSeveralCopiesMoves() {
+        prepare()
+        val fresh = first.copy(userLyricOffsetMs = 25)
+        var read = 0
+        val shown = object : AbstractList<SongItem>() {
+            override val size = 3
+            override fun get(index: Int): SongItem = listOf(fresh, duplicate, third)[index].also { read++ }
+        }
+        var projected = emptyList<SongItem>()
+        binding.onProjectionChanged = { songs, _ -> projected = songs }
+
+        assertFalse("the host decides where a song goes that is there once", binding.moveCopy(2, third, QueueInsertPlacement.NEXT, shown))
+        assertTrue("the playing copy stays", binding.moveCopy(1, duplicate, QueueInsertPlacement.END, shown))
+        assertEquals(0, read)
+        assertTrue(sent.isEmpty())
+
+        assertTrue(binding.moveCopy(0, fresh, QueueInsertPlacement.END, shown))
+        assertEquals(LanQueueEdit("MOVE", 7, "a", placement = "end"), sent.single().copy(requestId = null))
+        assertSame("what was changed on this phone stays on the moved song", fresh, projected.last())
     }
 
     private fun prepare(): LanQueueState {

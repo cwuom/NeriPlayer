@@ -187,6 +187,11 @@ internal class PlaybackAttemptOwner(
         progressAdvanceReported = false
     }
 
+    /** 不能定位的媒体会从更早的位置播起，基线跟着实际位置走，否则播到请求的位置才算起播 */
+    fun lowerProgressBaseline(positionMs: Long) {
+        progressBaselinePositionMs = minOf(progressBaselinePositionMs, positionMs.coerceAtLeast(0L))
+    }
+
     fun markProgressAdvanceReported() {
         progressAdvanceReported = true
     }

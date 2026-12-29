@@ -98,25 +98,25 @@ class UsbExclusiveAudioSinkDecisionsTest {
     }
 
     @Test
-    fun `idle stalled writes flush only a full stopped healthy queue`() {
+    fun `an idle queue counts as full only when stopped healthy and without free space`() {
         val stopped = legacyFullQueueReport().replace("running=true", "running=false")
-        assertTrue(shouldFlushIdleNativeQueueAfterStalledWrite(playing = false, runtimeReport = stopped))
-        assertFalse(shouldFlushIdleNativeQueueAfterStalledWrite(playing = true, runtimeReport = stopped))
+        assertTrue(isIdleNativeQueueFull(playing = false, runtimeReport = stopped))
+        assertFalse(isIdleNativeQueueFull(playing = true, runtimeReport = stopped))
         assertFalse(
-            shouldFlushIdleNativeQueueAfterStalledWrite(
+            isIdleNativeQueueFull(
                 playing = false,
                 runtimeReport = stopped.replace("source=player_pcm", "source=probe")
             )
         )
-        assertFalse(shouldFlushIdleNativeQueueAfterStalledWrite(false, legacyFullQueueReport()))
+        assertFalse(isIdleNativeQueueFull(false, legacyFullQueueReport()))
         assertFalse(
-            shouldFlushIdleNativeQueueAfterStalledWrite(
+            isIdleNativeQueueFull(
                 playing = false,
                 runtimeReport = stopped.replace("transportFailed=false", "transportFailed=true")
             )
         )
         assertFalse(
-            shouldFlushIdleNativeQueueAfterStalledWrite(
+            isIdleNativeQueueFull(
                 playing = false,
                 runtimeReport = "source=player_pcm running=false pcmLevel=10/1024 pcmFreeBytes=1014"
             )

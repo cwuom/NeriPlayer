@@ -10,6 +10,8 @@ internal actual fun temporaryDatabasePath(): String = NSTemporaryDirectory() + "
 
 internal actual fun testEnvironment(name: String): String? = NSProcessInfo.processInfo.environment[name]?.toString()
 
+internal actual fun markSkipped(name: String) = println("skipped: $name is not set")
+
 internal actual fun currentThreadId(): Long = NSThread.currentThread.hash.toLong()
 
 internal actual fun keepRoomsPrivate() { BonjourScope.network = BonjourScope.THIS_DEVICE }

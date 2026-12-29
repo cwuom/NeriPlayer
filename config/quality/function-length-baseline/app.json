@@ -22,9 +22,6 @@
   "app/src/main/java/moe/ouom/neriplayer/ui/component/playback/NeriMiniPlayer.kt": {
     "NeriMiniPlayer(String,String,String?,Boolean,Modifier,Boolean,Boolean,()->Unit,()->Unit,()->Unit,()->Unit,Boolean,Boolean,Boolean,Boolean,String?,String?,String?,Boolean,MiniPlayerTabletControls?,Boolean,Shape?,Boolean)": 657
   },
-  "app/src/main/java/moe/ouom/neriplayer/ui/component/playback/NowPlayingCoverPreviewDialog.kt": {
-    "NowPlayingCoverPreviewDialog(String,String,Boolean,()->Unit,()->Unit)": 317
-  },
   "app/src/main/java/moe/ouom/neriplayer/ui/effect/glass/AdvancedGlassHost.kt": {
     "AdvancedGlassHost(AdvancedGlassController,AdvancedGlassBackdrop,AdvancedGlassBackdrop,Set<Any>?,Set<Any>,Boolean,()->Unit)": 267
   },

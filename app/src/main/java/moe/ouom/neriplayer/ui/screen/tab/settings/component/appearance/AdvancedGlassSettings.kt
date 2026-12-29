@@ -53,6 +53,8 @@ import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.overlay.ScrollableDialogColumn
 import moe.ouom.neriplayer.ui.effect.glass.ADVANCED_GLASS_MIN_SDK
+import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassController
+import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassController
 import moe.ouom.neriplayer.ui.effect.glass.shouldShowAdvancedBlurSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.LazyAnimatedVisibility
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingChoiceRow
@@ -214,10 +216,11 @@ internal fun AdvancedBlurQualitySettingItem(
     onQualityChange: (AdvancedBlurQuality) -> Unit
 ) {
     var showDialog by remember { mutableStateOf(false) }
+    val shownQuality = LocalAdvancedGlassController.current.qualityInUse(quality)
 
     SettingChoiceRow(
         key = AutoSettingsKeys.ADVANCED_BLUR_QUALITY,
-        value = advancedBlurQualityLabel(quality),
+        value = advancedBlurQualityLabel(shownQuality),
         onClick = { showDialog = true }
     )
 
@@ -232,7 +235,7 @@ internal fun AdvancedBlurQualitySettingItem(
                         MiuixSettingsChoiceRow(
                             title = advancedBlurQualityLabel(option),
                             subtitle = advancedBlurQualityDescription(option),
-                            selected = option == quality,
+                            selected = option == shownQuality,
                             enabled = enabled,
                             onClick = {
                                 onQualityChange(option)
@@ -250,6 +253,10 @@ internal fun AdvancedBlurQualitySettingItem(
         )
     }
 }
+
+/** 没选过画质时可能已经按实测换成更省的一档，显示的要和画面一致 */
+private fun AdvancedGlassController.qualityInUse(stored: AdvancedBlurQuality): AdvancedBlurQuality =
+    if (isBaseBlurEnabled) advancedBlurQuality else stored
 
 @Composable
 private fun advancedBlurQualityLabel(quality: AdvancedBlurQuality): String = stringResource(

@@ -116,6 +116,18 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 - **Harici çıktı**: Yüzen şarkı sözleri, durum çubuğu sözleri, SuperLyric, Lyricon, Bluetooth sözleri ve araç ekranı.
 - **ColorOS kilit ekranı sözleri**: Deneyseldir; Root veya Shizuku gerektirir ve ROM desteğine bağlıdır.
 
+### 🎙️ Şarkı tanıma
+
+**Keşfet** sayfasının sağ üstündeki mikrofon simgesine dokunun. Üç dinleme yolu vardır:
+
+- **Mikrofon**: çevrenizde çalan şarkıyı dinler. NeriPlayer çalıyorsa duraklatılır, dinleme bitince devam eder. Birlikte Dinle odasında duraklatılmaz, yoksa bütün oda dururdu.
+- **Diğer uygulamalar**: telefondaki başka bir uygulamanın sesini dinler, Android 10 ve üzeri gerekir. Sistem ekran paylaşımı için sorar; görüntü değil, yalnızca ses kullanılır. İzin verdikten sonra diğer uygulamaya geçip şarkıyı çalın, sonuç bildirimle gelir. Bazı uygulamalar seslerinin kaydedilmesine izin vermez, o zaman mikrofonu kullanın.
+- **Dosya**: bir ses veya video dosyası seçin. Yalnızca ilk dakikası kullanılır.
+
+Uygulama 6 saniyelik sesten sonra sorar, cevap kesin değilse 9 ve 15 saniyeye kadar dinlemeyi sürdürür. Sonuçlar güven derecesine göre sıralanır. Birine dokununca o sürüm çalan şarkının yerini alır, kuyruktaki diğer şarkılar korunur.
+
+Tanıma hizmeti şimdilik NetEase Cloud Music'tir ve oturum açmak gerekmez. Kısa sürede çok fazla deneme yapılırsa hizmet bir süre reddeder, bir dakika bekleyin. Mırıldanma, canlı yorumlar ve çok gürültülü yerler çoğunlukla tanınmaz.
+
 ### 🗂️ Kütüphane ve yerel yönetim
 
 - **NetEase çalma listelerine ekleme**: Bir NetEase şarkısı çalarken sağ üstteki üç nokta menüsünü açın, “NetEase listesine ekle” seçeneğini seçin ve çalma listelerinizden birini belirleyin.
@@ -470,6 +482,7 @@ Tam protokol, olay modeli ve dağıtım ayrıntıları için [np-submodule/NeriP
 - Çalma listeleri, favoriler, geçmiş ve oynatma istatistikleri gibi meta veriler yalnızca GitHub veya WebDAV senkronizasyonunu etkinleştirdiğinizde senkronize edilir.
 - Ses önbelleği, indirilen dosyalar, çerezler ve oynatma belirteçleri asla geliştiriciye yüklenmez.
 - Kitaplıkta sözle arama cihazda sonuç bulamazsa yazdığınız metin, hesabınız olmadan NetEase Cloud Music'e ve QQ Music'e gönderilir. Çevrimdışı modda ve “Yalnızca cihazdaki müzik” açıkken gönderilmez.
+- Şarkı tanıma yalnızca siz başlattıktan sonra kayıt yapar. Kayıt iş bitince atılır ve hiçbir zaman dosyaya yazılmaz. NetEase Cloud Music'e yalnızca kayıttan hesaplanan ses parmak izi, hesabınız olmadan gönderilir.
 - Oynatma geçmişi ve istatistikler varsayılan olarak üçüncü taraf platformlara gönderilmez. Yalnızca **Ayarlar → Hesaplar** bölümünden dinleme geçmişi senkronizasyonunu etkinleştirdikten sonra şarkı / video kimlikleri, dinleme süresi ve oynatma ilerlemesi hesabınız altında NetEase Cloud Music veya Bilibili'ye gönderilir.
 - Yapılandırma dışa aktarmaları varsayılan olarak oturum açma durumunu hariç tutar; dahil edilmesi kimlik doğrulama ve senkronizasyon bilgilerini dışa aktarır, bu nedenle bir parola belirleyin ve gizli tutun.
 - Android sistem bulut yedeklemesi ve cihaz aktarımı varsayılan olarak devre dışıdır.

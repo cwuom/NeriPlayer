@@ -186,6 +186,7 @@ class NeriAppStateHoldersTest {
         enhancedAdvancedBlurEnabled = mutableStateOf(false),
         enhancedAdvancedBlurRadiusDp = mutableStateOf(0f),
         advancedBlurQuality = mutableStateOf(AdvancedBlurQuality.Default),
+        advancedBlurQualityChosen = mutableStateOf(null),
         nowPlayingAudioReactiveEnabled = mutableStateOf(true),
         nowPlayingDynamicBackgroundEnabled = mutableStateOf(true),
         nowPlayingCoverBlurBackgroundEnabled = mutableStateOf(false),

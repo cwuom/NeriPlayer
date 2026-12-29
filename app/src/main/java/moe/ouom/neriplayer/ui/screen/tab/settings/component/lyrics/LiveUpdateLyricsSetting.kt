@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.screen.tab.settings.component.lyrics
 
 import android.app.NotificationManager
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -32,6 +31,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.component.AutoSettingSpecListI
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.openNotificationSettings
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsSwitch
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.util.platform.tryStartActivity
 
 /** Live Update 能否真正出现取决于多处系统开关，按用户最先需要处理的顺序给出一个状态 */
 internal enum class LiveUpdateSetupStatus(@param:StringRes val messageRes: Int, val actionable: Boolean) {
@@ -134,8 +134,8 @@ private fun probeLiveUpdateSystem(context: Context): LiveUpdateSystemProbe {
     )
 }
 
-/** 精确页面在部分厂商系统上不存在，失败时退回应用通知设置 */
-private fun openLiveUpdateSystemSettings(context: Context, status: LiveUpdateSetupStatus) {
+/** 精确页面在部分厂商系统上不存在，或者不让别的应用打开，这时退回应用通知设置 */
+internal fun openLiveUpdateSystemSettings(context: Context, status: LiveUpdateSetupStatus) {
     val precise = when (status) {
         LiveUpdateSetupStatus.ChannelBlocked -> Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
             .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
@@ -148,13 +148,5 @@ private fun openLiveUpdateSystemSettings(context: Context, status: LiveUpdateSet
         }
         else -> null
     }
-    if (precise != null) {
-        try {
-            context.startActivity(precise.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            return
-        } catch (_: ActivityNotFoundException) {
-            // 继续退回通用的应用通知设置
-        }
-    }
-    openNotificationSettings(context)
+    if (precise == null || !context.tryStartActivity(precise.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))) openNotificationSettings(context)
 }

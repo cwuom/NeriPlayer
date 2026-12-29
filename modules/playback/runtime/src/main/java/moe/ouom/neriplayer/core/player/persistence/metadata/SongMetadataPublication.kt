@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.editing.withInfoFrom
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerMetadataClearRequest as RestorableMetadataClearPolicy
@@ -89,7 +90,7 @@ internal class SongMetadataPublication(
     ): List<Boolean> {
         localRepo().recordLyricSyncStates(changes.map { it.second })
         val infoStored = changes.map { (_, updatedSong) -> !triggerSync || repositories().onlineSongInfo?.remember(updatedSong) != false }
-        changes.forEach { (originalSong, updatedSong) -> showInPlayer(originalSong, updatedSong) }
+        changes.forEach { (originalSong, updatedSong) -> showInPlayer(originalSong, updatedSong, edited = triggerSync) }
 
         val playlistsStored = runLocalPlaylistMutationSafely("updateSongsInAllPlaces") {
             withContext(Dispatchers.IO) { localRepo().updateSongsMetadata(changes, triggerSync) }
@@ -110,22 +111,30 @@ internal class SongMetadataPublication(
     }
 
     /** 队列和正在播放的这首马上换成新的样子 */
-    private fun showInPlayer(originalSong: SongItem, updatedSong: SongItem) {
+    private fun showInPlayer(originalSong: SongItem, updatedSong: SongItem, edited: Boolean) {
         NPLogger.d(
             "NERI-PlayerManager",
             "updateSongInAllPlaces: original=${originalSong.name}/${originalSong.id}, updated=${updatedSong.name}/${updatedSong.id}, hasCurrentMatch=${port.isCurrentSong(originalSong)}, stack=[${port.debugStackHint()}]"
         )
-        queueStore.updateSongMatching(originalSong) { updatedSong }
+        val queued = queueStore.updateSongMatching(originalSong) { copy -> updatedCopy(copy, originalSong, updatedSong, edited) }
+        if (port.isCurrentSong(originalSong)) showAsCurrent(queued ?: updatedSong)
+    }
 
-        if (port.isCurrentSong(originalSong)) {
-            port.setCurrentSongForPlayback(updatedSong)
-            if (PlaybackMediaItemFactory.isBiliSource(updatedSong) && !listenTogetherGate.isActive()) {
-                BiliVideoSkipPlaybackController.prepareActiveBiliTrackTarget(
-                    song = updatedSong,
-                    requestToken = playbackAttempt.requestToken,
-                    scope = runtimeSession.ioScope
-                )
-            }
+    /**
+     * 同一首歌排了几次时，用户改的样子是照着其中一份算出来的，别的份可能是下载好的文件，也可能是在线的，各自的来源要留着。
+     * 补全信息时 [updatedSong] 就是 [originalSong] 读出来的结果，和它一样的那几份整个换掉
+     */
+    private fun updatedCopy(copy: SongItem, originalSong: SongItem, updatedSong: SongItem, edited: Boolean): SongItem =
+        if (!edited && copy == originalSong) updatedSong.copy() else copy.withInfoFrom(updatedSong)
+
+    private fun showAsCurrent(song: SongItem) {
+        port.setCurrentSongForPlayback(song)
+        if (PlaybackMediaItemFactory.isBiliSource(song) && !listenTogetherGate.isActive()) {
+            BiliVideoSkipPlaybackController.prepareActiveBiliTrackTarget(
+                song = song,
+                requestToken = playbackAttempt.requestToken,
+                scope = runtimeSession.ioScope
+            )
         }
     }
 }

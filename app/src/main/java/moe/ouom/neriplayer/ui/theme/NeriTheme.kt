@@ -237,7 +237,7 @@ internal fun biasCoverSeedTowardBlue(hex: String): String {
  * palette goes from light to dark or back.
  */
 @Composable
-private fun animateColorScheme(target: ColorScheme, isDark: Boolean, hidden: () -> Boolean): ColorScheme {
+internal fun animateColorScheme(target: ColorScheme, isDark: Boolean, hidden: () -> Boolean): ColorScheme {
     val clock = LocalPaletteClock.current
     val budget = remember(clock) { PaletteFadeBudget(clock) }
     val skip = remember(target, budget) {

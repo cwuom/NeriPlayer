@@ -162,6 +162,8 @@ class LanRoomEngine(
         peer.silence = if (message.revision == null) Silence.THIS_START else Silence.UNTIL_RESUMED
         return true
     }
+    private fun clockOfSilentMember(id: String, request: LanMessage): Boolean =
+        request.intent == LAN_SYNC_CLOCK && peers.getValue(id).silent
     private fun returnsFromSilence(id: String): Boolean {
         val peer = peers.getValue(id)
         return peer.silent.also { peer.silence = Silence.NONE }
@@ -573,7 +575,7 @@ class LanRoomEngine(
     private fun pausedState() = LanMessage("LAN_PAUSED_STATE", track = playback.track, trackTimeSeconds = playback.positionSeconds,
         revision = playback.revision, streamResource = currentStream, presentationResource = currentPresentation)
     private fun sync(id: String, request: LanMessage) {
-        if (staleRefill(request)) return
+        if (staleRefill(request) || clockOfSilentMember(id, request)) return
         val returns = returnsFromSilence(id)
         sourceFailure?.let { reject(id, it); return }
         if (awaitingSource != null) return

@@ -29,7 +29,7 @@ object LyriconManager {
     fun setLyricOffset(lyricOffsetMs: Long) = controller.setLyricOffset(lyricOffsetMs)
 
     fun updateSong(
-        song: SongItem,
+        song: SongItem?,
         lyrics: List<LyricEntry>?,
         translatedLyrics: List<LyricEntry>?,
         lyricOffsetMs: Long = 0L,
