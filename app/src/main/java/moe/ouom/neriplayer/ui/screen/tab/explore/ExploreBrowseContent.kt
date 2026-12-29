@@ -55,6 +55,7 @@ import androidx.compose.foundation.verticalScroll
 import coil.compose.AsyncImage
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.viewmodel.tab.ExploreUiState
@@ -113,6 +114,7 @@ internal fun NeteaseDefaultContent(
     tagChipBorderAlpha: Float,
     isTabletLayout: Boolean = false
 ) {
+    MiniPlayerRevealOnPageChange { browse.selectedTag }
     val miniPlayerHeight = LocalMiniPlayerHeight.current
     val gridHorizontalPadding = if (isTabletLayout) 56.dp else 16.dp
     val gridMinCellSize = if (isTabletLayout) 170.dp else 150.dp

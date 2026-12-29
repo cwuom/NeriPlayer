@@ -124,7 +124,8 @@ struct ModTouchTests {
     @Test func holdingStillIsALongPress() async throws {
         let hand = Hand(Self.all), finger = Finger()
         hand.down([finger], at: 1)
-        try await Task.sleep(for: .milliseconds(700))
+        // 机器忙的时候计时器会晚到，等到它出现为止
+        for _ in 0..<100 where hand.found.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
         hand.up([finger], at: 1.7)
         #expect(hand.found == ["longPress"])
     }

@@ -47,6 +47,7 @@ private struct LogPage: View {
     @State private var onlyErrors = false
 
     var body: some View {
+        let shown = lines?.filter { !onlyErrors || $0.isError }
         List {
             if !crashes.isEmpty {
                 Section("异常退出记录") {
@@ -56,7 +57,7 @@ private struct LogPage: View {
                 }
             }
             Section {
-                ForEach((lines ?? []).filter { !onlyErrors || $0.isError }) { line in
+                ForEach(shown ?? []) { line in
                     VStack(alignment: .leading, spacing: 3) {
                         HStack {
                             Text(line.date, format: .dateTime.hour().minute().second())
@@ -70,7 +71,11 @@ private struct LogPage: View {
                 }
             } footer: { Text("只记录这次打开应用以后的情况，不含登录信息，也不会自己传出去。") }
         }
-        .overlay { if lines?.isEmpty == true, crashes.isEmpty { ContentUnavailableView("还没有日志", systemImage: "doc.text") } else if lines == nil { ProgressView() } }
+        .overlay {
+            if shown == nil { ProgressView() } else if shown?.isEmpty == true, crashes.isEmpty {
+                ContentUnavailableView(onlyErrors ? "没有错误日志" : "还没有日志", systemImage: "doc.text")
+            }
+        }
         .navigationTitle("运行日志")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {

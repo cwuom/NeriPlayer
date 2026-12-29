@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.sync.mapping
 
 import android.content.Context
+import moe.ouom.neriplayer.data.history.YouTubeHistoryLabels
 import moe.ouom.neriplayer.data.history.toSongItem
 import moe.ouom.neriplayer.data.history.toPlayedEntry
 import moe.ouom.neriplayer.data.identity.identity
@@ -135,10 +136,17 @@ internal class SyncLocalRestoreMapping(
     private fun indexExistingHistory(
         current: List<PlayedEntry>,
         candidates: MutableList<SyncSong>
-    ): Map<SongIdentity, PlayedEntry> = current.associateBy {
-        val song = it.toSongItem()
-        song.toLegacyLyricRecoveryCandidateOrNull()?.let(candidates::add)
-        song.identity()
+    ): Map<SongIdentity, PlayedEntry> {
+        val labels = YouTubeHistoryLabels()
+        return current.associate { entry ->
+            val song = entry.toSongItem()
+            song.toLegacyLyricRecoveryCandidateOrNull()?.let(candidates::add)
+            val key = song.identity()
+            labels.remember(key, entry)
+            val label = labels[key]
+            // 歌词等资料仍取原来会留下的那条记录
+            key to if (label == null || label == entry.youtubeContentLabel) entry else entry.copy(youtubeContentLabel = label)
+        }
     }
 
     private fun restoreHistoryEntry(

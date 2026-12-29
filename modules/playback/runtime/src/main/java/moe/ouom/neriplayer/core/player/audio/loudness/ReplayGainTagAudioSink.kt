@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.player.audio.loudness
 
-import androidx.media3.common.Format
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
@@ -17,8 +16,8 @@ class ReplayGainTagAudioSink(
     private val onTrackLoudnessTag: (LoudnessMeasurement?) -> Unit =
         PlaybackVolumeNormalizationState::offerReplayGain
 ) : ForwardingAudioSink(delegate) {
-    override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
-        onTrackLoudnessTag(ReplayGainTagParser.parse(inputFormat.metadata))
-        super.configure(inputFormat, specifiedBufferSize, outputChannels)
+    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+        onTrackLoudnessTag(ReplayGainTagParser.parse(audioSinkConfig.format.metadata))
+        super.configure(audioSinkConfig)
     }
 }

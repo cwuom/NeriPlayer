@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.mod.manifest.GestureArea
+import moe.ouom.neriplayer.ui.playback.gesture.LocalCoverGripped
 import moe.ouom.neriplayer.ui.playback.gesture.modCoverTaps
 import moe.ouom.neriplayer.ui.playback.gesture.modGestures
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -29,7 +30,7 @@ internal val NowPlayingCoverCornerRadius = 24.dp
 private val NowPlayingCoverShadowElevation = 20.dp
 
 /**
- * 大封面的投影、圆角裁剪和点按入口; [onTap] 为空时封面不可点
+ * 大封面的投影、裁剪和点按入口; [onTap] 为空时封面不可点
  *
  * Clean 的按压下沉要连同投影和裁剪整层缩放: 交给 LocalIndication 时它只缩裁剪内的内容,
  * 内收的直边和满尺寸圆角相交, 四个角会被削成折线
@@ -41,26 +42,29 @@ internal fun NowPlayingCoverFrame(
     onTap: (() -> Unit)?,
     onLongPress: () -> Unit,
     modifier: Modifier = Modifier,
+    // 解析圆角让裁剪和投影轮廓都走 GPU 快路径; 路径轮廓在按压回弹和缩放变换下会丢角
+    shape: Shape = RoundedCornerShape(NowPlayingCoverCornerRadius),
+    tapLabel: String? = null,
     content: @Composable BoxScope.() -> Unit
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val cleanPress = if (NeriDesign.isClean) rememberCleanPressProgress(interactionSource) else null
-    // 解析圆角让裁剪和投影轮廓都走 GPU 快路径; 路径轮廓在按压回弹和缩放变换下会丢角
-    val coverShape = RoundedCornerShape(NowPlayingCoverCornerRadius)
+    val gripped = LocalCoverGripped.current
     val highlightColor = MaterialTheme.colorScheme.onSurface
     val indication = if (cleanPress == null) LocalIndication.current else null
     val taps = onTap?.let { modCoverTaps(it, onLongPress) }
     Box(
         modifier = modifier
             .modGestures(GestureArea.Cover)
-            .then(cleanPress?.let { Modifier.cleanPressLayerScale(it) } ?: Modifier)
-            .nowPlayingCoverSurface(coverShape, surfaceColor)
+            .then(cleanPress?.takeUnless { gripped }?.let { Modifier.cleanPressLayerScale(it) } ?: Modifier)
+            .nowPlayingCoverSurface(shape, surfaceColor)
             .then(cleanPress?.let { Modifier.cleanPressHighlight(it, highlightColor) } ?: Modifier)
             .then(
                 if (taps != null) {
                     Modifier.combinedClickable(
                         interactionSource = interactionSource,
                         indication = indication,
+                        onClickLabel = tapLabel,
                         onClick = taps.onClick,
                         onDoubleClick = taps.onDoubleClick,
                         onLongClick = taps.onLongClick

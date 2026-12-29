@@ -215,7 +215,8 @@ struct ModPartView: View {
             }
             .buttonStyle(.pressable(0.98))
             .allowsHitTesting(part.press != nil)
-            .accessibilityLabel(Text(verbatim: part.caption))
+            .accessibilityLabel(part.spoken)
+            .accessibilityHidden(part.press == nil && part.caption.isEmpty)
             if !part.caption.isEmpty { Text(verbatim: part.caption).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center) }
         }
         .frame(maxWidth: .infinity)

@@ -53,6 +53,12 @@ nonisolated enum AppVersion {
     static let number = info("CFBundleShortVersionString")
     static let build = [info("NeriBuildVersion"), info("CFBundleVersion")].first { !$0.isEmpty } ?? ""
 
+    /// 换了安装包就会变。自己编译的构建号总是一样，所以看的是程序文件的时间
+    static let installed: String = {
+        let date = Bundle.main.executableURL.flatMap { try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate }
+        return "\(number)-\(Int(date?.timeIntervalSince1970 ?? 0))"
+    }()
+
     private static func info(_ key: String) -> String { Bundle.main.object(forInfoDictionaryKey: key) as? String ?? "" }
 }
 

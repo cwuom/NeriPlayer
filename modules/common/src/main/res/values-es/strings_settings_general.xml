@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">Pide la tasa más alta. El sistema puede limitarla.</string>
     <string name="settings_hide_tablet_navigation_bar">Ocultar barra de navegación en horizontal</string>
     <string name="settings_hide_tablet_navigation_bar_desc">Solo tablets. No activar en pantallas de coche.</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">Ocultar minirreproductor al desplazar</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">Oculta la tarjeta de reproducción inferior al desplazarse hacia abajo y la vuelve a mostrar al subir o cambiar de página</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Salir tras estar en pausa</string>
     <string name="settings_playback_idle_shutdown_off">Nunca</string>
     <string name="settings_playback_background_recovery">Reanudar en segundo plano</string>

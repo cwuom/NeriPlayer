@@ -15,11 +15,17 @@ import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
+import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.lan.LanQueueEdit
 import moe.ouom.neriplayer.data.model.lan.LanQueueEntry
 import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.data.model.lan.LanStreamResource
+import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
+import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomState
+import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomStatuses
+import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherSessionState
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import org.junit.Assert.*
 import org.junit.Test
@@ -137,6 +143,91 @@ class LanQueueSelectionConsistencyTest {
         assertEquals("the queue of a room is somewhere else", true to true, sides())
     }
 
+    @Test fun theRecordOnlySlidesToASongTheRoomReallyHas() = withPlayer {
+        fun sides() = PlayerScriptPort.hasSongTowards(forward = false) to PlayerScriptPort.hasSongTowards(forward = true)
+        val songs = listOf(song(1), song(2), song(3))
+        manager.publishCurrentQueue(songs, 0)
+        assertEquals("without a room the own queue counts", false to true, sides())
+        val adapter = LanPlayerAdapter { true }
+        adapter.sharedQueue(queue(2, songs, "3"))
+        assertEquals("one more step would pause the room", true to false, sides())
+        adapter.sharedQueue(queue(3, listOf(song(1)), "1"))
+        assertEquals(false to false, sides())
+    }
+
+    /** 只说「下一首」的话，房主照自己那边现在的队列算，可能换成没有看到过的歌，到头了还会让整个房间暂停 */
+    @Test fun theRoomIsAskedForTheVerySongThatWasShown() = withPlayer {
+        val songs = listOf(song(1), song(2), song(3))
+        manager.publishCurrentQueue(songs, 0)
+        assertFalse("without a room it is an ordinary step", PlayerScriptPort.pickInRoom(songs[0], 1))
+        val sent = mutableListOf<LanQueueEdit>()
+        val adapter = LanPlayerAdapter { false }
+        LanPlayerQueueBinding.onCommand = sent::add
+        LanPlayerQueueBinding.remember(songs)
+        adapter.sharedQueue(queue(2, songs, "2").copy(repeatMode = Player.REPEAT_MODE_ALL, shuffleEnabled = true))
+        val shown = manager.currentQueueFlow.value
+        // 房间的随机队列绕回开头时不重新洗牌，所以也看得到是哪一首
+        for ((distance, id) in listOf(1 to 3L, 2 to 1L, 0 to 2L, -1 to 1L)) {
+            assertEquals(id, PlayerScriptPort.songBeside(shown[1], distance)?.id)
+            assertTrue(PlayerScriptPort.pickInRoom(shown[1], distance))
+            assertEquals(LanQueueEdit("SELECT", 2, targetId = "$id"), sent.last())
+        }
+        assertFalse("nobody knows what is beside a song from elsewhere", PlayerScriptPort.pickInRoom(song(9), 1))
+
+        // 房主还没答复时连着拖了两次，第二次已经过了队尾
+        adapter.sharedQueue(queue(3, songs, "2"))
+        assertTrue(PlayerScriptPort.pickInRoom(shown[1], 2))
+        assertEquals("nothing is sent, one more step would pause the room", 4, sent.size)
+    }
+
+    @Test fun oneKeyForShuffleAndRepeatIsOneChangeInARoom() = withPlayer {
+        val sent = mutableListOf<LanQueueEdit>()
+        val adapter = LanPlayerAdapter { false }
+        LanPlayerQueueBinding.onCommand = sent::add
+        adapter.sharedQueue(queue(3, listOf(song(1), song(2)), "1").copy(repeatMode = Player.REPEAT_MODE_ALL, shuffleEnabled = true))
+        PlayerScriptPort.setModes(Player.REPEAT_MODE_OFF, shuffleEnabled = false)
+        assertEquals(LanQueueEdit("MODE", 3, repeatMode = Player.REPEAT_MODE_OFF, shuffleEnabled = false), sent.single())
+        assertEquals("the host decides", Player.REPEAT_MODE_ALL to true, manager.repeatModeFlow.value to manager.shuffleModeFlow.value)
+        assertEquals(false, manager.shuffleChoice?.enabled)
+    }
+
+    @Test fun withoutARoomBothModesChangeAtOnceAndNullKeepsOne() = withPlayer {
+        LanPlaybackBinding.clear()
+        manager.publishCurrentQueue(listOf(song(1), song(2)), 0)
+        fun modes() = manager.repeatModeFlow.value to manager.shuffleModeFlow.value
+        PlayerScriptPort.setModes(Player.REPEAT_MODE_ALL, shuffleEnabled = true)
+        assertEquals(Player.REPEAT_MODE_ALL to true, modes())
+        `when`(it.player.shuffleModeEnabled).thenReturn(true)
+        PlayerScriptPort.setModes(null, shuffleEnabled = false)
+        assertEquals(Player.REPEAT_MODE_ALL to false, modes())
+        PlayerScriptPort.setModes(Player.REPEAT_MODE_OFF, shuffleEnabled = null)
+        assertEquals(Player.REPEAT_MODE_OFF to false, modes())
+    }
+
+    /** 房主掉线，或者不让成员控制时，切歌会被拦下，唱片也就不该让人拖过去 */
+    @Test fun theRecordStaysWhenTheRoomWouldRefuseTheStep() = withPlayer {
+        LanPlaybackBinding.clear()
+        manager.publishCurrentQueue(listOf(song(1), song(2), song(3)), 1)
+        fun join(status: String, memberControl: Boolean, role: String = "listener") {
+            PlayerTestEnvironment.install(FakeListenTogetherAccess().apply {
+                sessionState.value = ListenTogetherSessionState(roomId = "ROOM", userUuid = role, role = role)
+                roomState.value = ListenTogetherRoomState(
+                    roomId = "ROOM", version = 1L, controllerUserUuid = "controller", roomStatus = status,
+                    settings = ListenTogetherRoomSettings(allowMemberControl = memberControl)
+                )
+            })
+        }
+        join(ListenTogetherRoomStatuses.ACTIVE, memberControl = true)
+        assertTrue(PlayerScriptPort.hasSongTowards(forward = true))
+        join(ListenTogetherRoomStatuses.CONTROLLER_OFFLINE, memberControl = true)
+        assertFalse(PlayerScriptPort.hasSongTowards(forward = true))
+        assertTrue("mods are told the same as before", PlayerScriptPort.canStep(forward = true))
+        join(ListenTogetherRoomStatuses.ACTIVE, memberControl = false)
+        assertFalse(PlayerScriptPort.hasSongTowards(forward = false))
+        join(ListenTogetherRoomStatuses.CONTROLLER_OFFLINE, memberControl = false, role = "controller")
+        assertTrue("the host itself is free", PlayerScriptPort.hasSongTowards(forward = true))
+    }
+
     @Test fun clearingPendingMovesOnDisconnectRetainsNewlyLoadedMetadata() = withPlayer {
         val adapter = LanPlayerAdapter { true }
         val songs = listOf(song(1), song(2), song(3))
@@ -225,6 +316,7 @@ class LanQueueSelectionConsistencyTest {
         val previousState = manager.playerPlaybackStateFlow.value
         val previousDuration = manager.playbackProgressOwner.duration.value
         val previousRevision = manager.currentQueueDisplayRevisionFlow.value
+        val previousRepeat = manager.repeatModeFlow.value
         val previousRemember = manager.playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
         val previousLyricon = manager.playerPreferences.lyricOutput.lyriconEnabled
         val previousMain = manager.mainScope
@@ -258,6 +350,7 @@ class LanQueueSelectionConsistencyTest {
             } finally {
                 isolated.cancel()
                 LanPlaybackBinding.clear()
+                manager.applyListenTogetherPlaybackMode(previousRepeat, shuffleEnabled = null)
                 manager.queueStore.restoreSession(previousSession.queue, previousSession.shuffleEnabled, previousSession.shuffleRestore)
                 manager.nowPlaying.publishCurrentSong(previousSong)
                 manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)

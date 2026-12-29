@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.ui.screen.mod.source
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -34,6 +35,7 @@ import moe.ouom.neriplayer.mod.hook.ModLists
 import moe.ouom.neriplayer.mod.manifest.ModListKind
 import moe.ouom.neriplayer.mod.manifest.ModPageTarget
 import moe.ouom.neriplayer.mod.source.ModCollections
+import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollReveal
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSongRowActions
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
@@ -60,6 +62,7 @@ class ModArtistScreenTest {
         tabs = listOf(ModListKind("hot", "Hot songs", "songs"), ModListKind("records", "Records", "albums"))
     )
     private var offline = false
+    private var reveals = 0
     private val asked = mutableListOf<String>()
     private val opened = mutableListOf<ModPageTarget>()
     private val played = mutableListOf<Pair<List<String>, Boolean>>()
@@ -104,7 +107,7 @@ class ModArtistScreenTest {
         )
         rule.setContent {
             NeriTheme(followSystemDark = false, forceDark = false, dynamicColor = false, seedColorHex = "#6750A4", uiStyle = style, animateColors = false) {
-                ModArtistScreen(artist, actions, mods)
+                CompositionLocalProvider(LocalMiniPlayerScrollReveal provides { reveals++ }) { ModArtistScreen(artist, actions, mods) }
             }
         }
         rule.waitForIdle()
@@ -129,6 +132,16 @@ class ModArtistScreenTest {
         rule.waitForIdle()
         rule.onNodeWithText("Song 2").assertIsDisplayed()
         assertEquals("going back to a tab asks nothing again", listOf("hot 1", "hot 2", "records 1"), asked)
+    }
+
+    @Test
+    fun switchingTheTabBringsTheStowedMiniPlayerBack() {
+        show()
+        rule.onNodeWithText("Song 1").assertIsDisplayed()
+        assertEquals("loading the page is no switch", 0, reveals)
+        rule.onNodeWithText("Records").performClick()
+        rule.waitForIdle()
+        assertEquals(1, reveals)
     }
 
     /** 从歌手页回到旧版本取到的列表，和更新以后的模组就对不上了 */

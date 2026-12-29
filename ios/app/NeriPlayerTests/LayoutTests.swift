@@ -20,6 +20,30 @@ struct LayoutTests {
         #expect(abs(layout.width * CGFloat(columns) + 20 * CGFloat(columns - 1) - room) < 0.01)
     }
 
+    /// 撤销移除时回到原来的位置，这期间新加的、换过先后的都留着
+    @Test func removedItemsComeBackWhereTheyWere() {
+        let before = ["a", "b", "c", "d"]
+        #expect(["a", "c", "d"].restoring(["b"], from: before) == before)
+        #expect(["b", "c", "d"].restoring(["a"], from: before) == before)
+        #expect(["a", "d"].restoring(["b", "c"], from: before) == before)
+        #expect(["d", "c", "a", "new"].restoring(["b"], from: before) == ["d", "c", "a", "b", "new"])
+        #expect([String]().restoring(["a", "b"], from: before) == ["a", "b"])
+        #expect(before.restoring(["b"], from: before) == before)
+    }
+
+    /// 两个号码的验证码各等各的，换来换去也不能提前再发
+    @Test func eachNumberWaitsForItsOwnCode() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var waits = CodeWaits()
+        #expect(!waits.hasSent(to: "甲") && waits.left(for: "甲", at: start) == 0)
+        waits.sent(to: "甲", at: start)
+        #expect(waits.left(for: "甲", at: start) == 60 && waits.left(for: "乙", at: start) == 0)
+        waits.sent(to: "乙", at: start.addingTimeInterval(20))
+        #expect(waits.left(for: "甲", at: start.addingTimeInterval(20.4)) == 40 && waits.left(for: "乙", at: start.addingTimeInterval(20.4)) == 60)
+        #expect(waits.left(for: "甲", at: start.addingTimeInterval(60)) == 0 && waits.isCounting(at: start.addingTimeInterval(60)))
+        #expect(!waits.isCounting(at: start.addingTimeInterval(80)) && waits.hasSent(to: "乙") && !waits.hasSent(to: "丙"))
+    }
+
     /// 页码点数的是能停下的位置，列数比一屏少时不翻页
     @Test func pagesFollowTheColumns() {
         let layout = ColumnLayout(room: 335, least: 150, spacing: 10, count: 5)
@@ -30,6 +54,12 @@ struct LayoutTests {
         #expect(layout.page(at: -80, of: 5) == 0)
         let short = ColumnLayout(room: 335, least: 150, spacing: 10, count: 1)
         #expect(short.visible == 1 && short.pages(1) == 1 && short.width == 335)
+    }
+
+    /// 名次的位数越多，字放大到的上限越小，不会把歌名挤没
+    @Test func longerRanksGrowLess() {
+        #expect([1, 10, 100, 1_000].map(rankSize) == [.accessibility5, .accessibility1, .xxLarge, .xLarge])
+        #expect(rankSize(9) == rankSize(1) && rankSize(99) == rankSize(10))
     }
 
     /// 横着的一排按最高的那张占地方，排在很后面的也算；还没有卡片时留给载入和重试的那一格
@@ -70,6 +100,22 @@ struct LayoutTests {
         asked.append(first)
         #expect(asked.list == list && asked.collections.count == 1)
         #expect(PagedResults(first).list != list && PagedResults().list != list)
+    }
+
+    /// 列表改过以后悄悄重新取的那一份，只能换到它要换的那一张上；连着改两次时，先改的那次晚到了也不算
+    @Test func aLateRefreshDoesNotUndoANewerOne() {
+        func song(_ id: String) -> Song {
+            Song(platform: .netease, id: id, title: id, artist: "", album: "", durationMs: 1000, coverUrl: nil, artists: [], albumId: nil,
+                 partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil)
+        }
+        var results = PagedResults(SearchPage(songs: [song("1")], collections: [], hasMore: false, cursor: nil, episodes: [:]))
+        let list = results.list
+        let second = results.refresh([song("1"), song("2"), song("3")], edits: 2, of: list)
+        let first = results.refresh([song("1"), song("2")], edits: 1, of: list)
+        #expect(second && !first && results.songs.map(\.id) == ["1", "2", "3"] && results.edits == 2 && results.list == list)
+        var next = PagedResults()
+        let other = next.refresh([song("1")], edits: 3, of: list)
+        #expect(!other && next.songs.isEmpty)
     }
 
     /// 载入时占的地方和真的那一排一样高，不然到了以后会把下面的内容顶开
@@ -214,13 +260,39 @@ struct LayoutTests {
         #expect(results.goesOn && !results.isBarren)
         for _ in 0..<4 { results.append(empty) }
         #expect(!results.goesOn && results.isBarren && results.hasMore && results.page == 4)
+        #expect(results.isWaiting, "后面还有，要能点一下接着找")
+        #expect(results.startNext()?.page == 5 && !results.isWaiting)
         results.append(SearchPage(songs: [], collections: [.make(platform: .netease, kind: .playlist, id: "1", title: "甲", coverUrl: nil)], hasMore: true, cursor: "y", episodes: [:]))
         #expect(!results.isBarren)
+    }
+
+    /// 登录过期以后账号还留着，但已经不能发言，要给出登录的入口
+    @Test func anExpiredAccountCannotComment() {
+        func info(isExpired: Bool) -> AccountInfo { AccountInfo(userId: "1", name: "甲", avatarUrl: nil, savedAtMs: 0, isExpired: isExpired) }
+        func song(_ platform: Platform) -> Song {
+            Song(platform: platform, id: "1", title: "歌", artist: "", album: "", durationMs: 1000, coverUrl: nil, artists: [], albumId: nil,
+                 partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil)
+        }
+        let state = AccountsState(netease: info(isExpired: false), bilibili: info(isExpired: true), youtube: nil, servers: [])
+        #expect(state.canComment(on: song(.netease)) && !state.canComment(on: song(.bilibili)))
+        #expect(!AccountsState(netease: nil, bilibili: nil, youtube: nil, servers: []).canComment(on: song(.netease)))
     }
 
     @Test func fewTilesStayOnOneRowWhenTheyFit() {
         #expect(EvenGrid.columns(for: 5, fitting: 6) == 5)
         #expect(EvenGrid.columns(for: 5, fitting: 3) == 3)
+    }
+
+    /// 字很大时一个标签就可能比屏幕还宽，要在里面换行，不能伸出去
+    @MainActor @Test
+    func aTagWiderThanTheScreenWraps() {
+        func height(_ tags: [String]) -> CGFloat {
+            UIHostingController(rootView: FlowLayout { ForEach(tags, id: \.self) { Text(verbatim: $0) } }).sizeThatFits(in: CGSize(width: 200, height: CGFloat.infinity)).height
+        }
+        let line = height(["短"])
+        #expect(line > 0 && height(["短", "也短"]) == line)
+        #expect(height([String(repeating: "很长的标签", count: 20)]) > line * 4)
+        #expect(height([String(repeating: "很长的标签", count: 20), "短"]) > line * 5)
     }
 
     /// 引导里的歌词预览唱完要接着从头滚，暂停多久都停在原处
@@ -240,5 +312,40 @@ struct LayoutTests {
         clock.toggle()
         #expect(clock.isPlaying)
         #expect(abs(clock.elapsed(.now) - held) < 0.1)
+    }
+
+    /// 长按图标点几次“播放历史”都只开着一页；从别的页面里点开的照常一层层叠
+    @MainActor
+    @Test func pagesOpenedFromOutsideDoNotPileUp() {
+        let router = Router()
+        router.tab = .library
+        router.open(.localSongs)
+        for _ in 0..<3 { router.reveal(.history) }
+        #expect(router.libraryPath == [.localSongs, .history])
+        router.reveal(.downloads)
+        router.showsPlayer = true
+        router.reveal(.history)
+        #expect(router.libraryPath == [.localSongs, .history] && !router.showsPlayer)
+        router.open(.history)
+        #expect(router.libraryPath == [.localSongs, .history, .history])
+        router.tab = .home
+        router.reveal(.history)
+        #expect(router.homePath == [.history] && router.libraryPath.count == 3)
+        router.popToRoot()
+        #expect(router.homePath.isEmpty && router.libraryPath.count == 3)
+        // 从链接来的还不知道名字，也是同一张
+        router.tab = .explore
+        for title in ["夜里听", ""] { router.reveal(.collection(.make(platform: .netease, kind: .playlist, id: "1", title: title, coverUrl: nil))) }
+        #expect(router.explorePath.count == 1)
+    }
+
+    /// 大图拖到哪里都不会整张离开屏幕；没放大时居中
+    @Test func aZoomedPictureStaysOnTheScreen() {
+        let room = CGSize(width: 400, height: 800), square = CGSize(width: 1000, height: 1000), far = CGSize(width: 900, height: -900)
+        #expect(ZoomablePicture.bounded(far, image: square, scale: 1, in: room) == .zero)
+        #expect(ZoomablePicture.bounded(far, image: square, scale: 2, in: room) == CGSize(width: 200, height: 0))
+        #expect(ZoomablePicture.bounded(far, image: square, scale: 4, in: room) == CGSize(width: 600, height: -400))
+        #expect(ZoomablePicture.bounded(CGSize(width: 10, height: 5), image: square, scale: 4, in: room) == CGSize(width: 10, height: 5))
+        #expect(ZoomablePicture.bounded(far, image: .zero, scale: 3, in: room) == .zero)
     }
 }

@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">Lass neue Worte zum Wein erklingen</string>
     <string name="onboarding_learning_title">Als Nächstes ausprobieren</string>
     <string name="onboarding_learning_now_playing_title">Aktuelle Wiedergabe</string>
-    <string name="onboarding_learning_now_playing_desc">Miniplayer antippen, dann zwischen Cover und Songtext wischen</string>
+    <string name="onboarding_learning_now_playing_desc">Miniplayer antippen. Über das Cover wischen wechselt den Song, daneben nach links wischen zeigt den Text</string>
     <string name="onboarding_learning_lyrics_title">Erweiterte Songtexte</string>
     <string name="onboarding_learning_lyrics_desc">Scrollt Zeile für Zeile, mit Übersetzung. Zeile lange drücken zum Teilen.</string>
     <string name="onboarding_learning_playlist_selection_title">Song in Playlist lange drücken</string>

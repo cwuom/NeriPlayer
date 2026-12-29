@@ -51,6 +51,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.mockito.Mockito.mock
 import moe.ouom.neriplayer.data.sync.remote.WebDavArchiveGcState
+import moe.ouom.neriplayer.testutil.executorExpecting
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -1113,6 +1114,7 @@ class WebDavArchiveGcHttpTest {
         for (duringRecovery in listOf(false, true)) {
             RecoveryHttpFixture().use { fixture ->
                 val cancelled = CancellationException("cancelled")
+                fixture.expectedCancellation = cancelled
                 if (duringRecovery) fixture.beforeRequest = { request ->
                     if (request.method == "GET" && request.header("If")?.contains("recovery-2") == true) throw cancelled
                 } else fixture.onObserved = { throw cancelled }
@@ -1190,18 +1192,22 @@ class WebDavArchiveGcHttpTest {
         @Volatile var recoveryLockTimeout = "Second-300"
         @Volatile var afterFirstRelease: () -> Unit = {}
         @Volatile var beforeRequest: (Request) -> Unit = {}
+        /** 安排好的取消会先交给调用方，OkHttp 再在自己的线程里抛一次 */
+        @Volatile var expectedCancellation: CancellationException? = null
         @Volatile var afterResponse: (Response) -> Unit = {}
         @Volatile var onObserved: suspend (Int) -> Unit = {}
         @Volatile var manifestReadETag: (String) -> String? = { it }
         @Volatile var manifestWriteETag: (String) -> String? = { it }
         val locked: Boolean get() = lockToken.get() != null
         val archive = SyncArchiveRepository(temporary.newFolder())
-        private val client = OkHttpClient.Builder().addInterceptor { chain ->
-            beforeRequest(chain.request())
-            val response = chain.proceed(chain.request())
-            try { afterResponse(response); response }
-            catch (error: Exception) { response.close(); throw error }
-        }.build()
+        private val client = OkHttpClient.Builder()
+            .dispatcher(okhttp3.Dispatcher(executorExpecting { it === expectedCancellation }))
+            .addInterceptor { chain ->
+                beforeRequest(chain.request())
+                val response = chain.proceed(chain.request())
+                try { afterResponse(response); response }
+                catch (error: Exception) { response.close(); throw error }
+            }.build()
         val backend: WebDavSyncBackend
 
         init {

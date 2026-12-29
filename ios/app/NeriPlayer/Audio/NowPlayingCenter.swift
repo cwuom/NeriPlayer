@@ -89,9 +89,11 @@ final class NowPlayingCenter {
             let target = Int64(event.positionTime * 1000)
             return onMain {
                 guard let self, self.controller.current.song != nil else { return .noActionableNowPlayingItem }
+                let canSeek = self.controller.canSeek
                 self.controller.seekTo(positionMs: target)
-                self.refreshPosition(target, playing: self.controller.current.status == .playing, rate: self.controller.current.rate)
-                return .success
+                // 房主不让控制时没有动，锁屏上的进度要退回去
+                self.refreshPosition(canSeek ? target : self.controller.positionMs(), playing: self.controller.current.status == .playing, rate: self.controller.current.rate)
+                return canSeek ? .success : .commandFailed
             }
         }
         commands.skipForwardCommand.isEnabled = false

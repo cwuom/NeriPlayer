@@ -63,13 +63,13 @@ kotlin {
             // 模组开的端口与局域网里的其他服务用同一套服务器
             implementation(project(":lan"))
             implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.11.0")
-            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.11.0")
+            implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.13.0")
         }
         // 用到 JDK 类型的代码不能进 commonMain, 两个平台各编译一遍
         jvmMain {
             kotlin.srcDir(jvmSharedSources)
             kotlin.srcDir("src/engineMain/kotlin")
-            dependencies { implementation("com.squareup.okhttp3:okhttp:5.4.0") }
+            dependencies { implementation("com.squareup.okhttp3:okhttp:5.5.1") }
         }
         appleMain {
             kotlin.srcDir(appleSharedSources)

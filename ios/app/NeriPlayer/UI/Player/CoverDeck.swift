@@ -48,6 +48,10 @@ final class CoverDeck {
             hasTurned = false
             if song != nil, let next { turn(to: next.key) }
             song = next
+        } else if next?.coverUrl != song?.coverUrl {
+            // 还是这一首，只是换了封面
+            hasTurned = false
+            song = next
         }
         self.near = near
         if !isHeld, scroll != Double(target) { fly() }
@@ -201,11 +205,14 @@ struct CoverPager: View {
     let open: () -> Void
     /// 长按看大图，能放大，也能存到相册
     let zoom: () -> Void
+    /// 两边还有多宽是自己的，再往外就是歌词了。空的不限
+    let overhang: CGFloat?
 
-    init(size: CGFloat, open: @escaping () -> Void, zoom: @escaping () -> Void) {
+    init(size: CGFloat, overhang: CGFloat? = nil, open: @escaping () -> Void, zoom: @escaping () -> Void) {
         self.size = size
         self.open = open
         self.zoom = zoom
+        self.overhang = overhang
     }
 
     @Environment(AppModel.self) private var app
@@ -213,7 +220,7 @@ struct CoverPager: View {
     @GestureState private var isTouching = false
 
     var body: some View {
-        let near = near, order = [-2, -1, 0, 1, 2].map { $0 == 0 ? app.player.song?.key : near[$0]?.key }
+        let near = near, order = [-2, -1, 0, 1, 2].map { $0 == 0 ? app.player.song : near[$0] }.map { [$0?.key, $0?.coverUrl] }
         let wish = app.mods.gestures[TouchArea.cover.rawValue], takesSwipes = wish.map { !$0.taken.isDisjoint(with: TouchKind.swipes) } ?? false
         let takesDrag = wish?.taken.contains(TouchKind.drag) == true, waits = wish?.wanted.contains(TouchKind.doubleTap) == true
         ZStack {
@@ -223,6 +230,7 @@ struct CoverPager: View {
             }
         }
         .frame(width: size, height: size)
+        .modifier(CoverWindow(isOn: size < 140))
         .contentShape(.rect)
         .modifier(CoverTaps(waits: waits) { act(TouchKind.tap, open) } double: { act(TouchKind.doubleTap, open) })
         .onLongPressGesture(minimumDuration: 0.45) { act(TouchKind.longPress, zoom) }
@@ -243,6 +251,7 @@ struct CoverPager: View {
                 if count > 0 { app.core.player.jumpTo(index: Int32((app.player.queueIndex + (forward ? 1 : -1) + count) % count)) }
             }
         }
+        .modifier(CoverMargin(width: overhang))
     }
 
     /// 前后各两首，队列一变就重新看
@@ -273,6 +282,26 @@ struct CoverPager: View {
             guard !Task.isCancelled, let cover = near[distance]?.coverUrl else { continue }
             _ = await ImagePipeline.shared.image(cover, pixels: 1080)
         }
+    }
+}
+
+/// 手机横过来时封面只有一百来点，歌名就在右边。滑动时两边的封面只在这一格里进出，不钻到歌名后面去
+private struct CoverWindow: ViewModifier {
+    let isOn: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isOn { content.clipShape(.rect(cornerRadius: 14, style: .continuous)) } else { content }
+    }
+}
+
+/// 滑动时旁边的封面最多露到这么远
+private struct CoverMargin: ViewModifier {
+    let width: CGFloat?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let width { content.clipShape(Rectangle().inset(by: -width)) } else { content }
     }
 }
 

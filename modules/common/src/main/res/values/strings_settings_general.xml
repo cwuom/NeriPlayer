@@ -27,6 +27,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">Ask for the highest refresh rate. The system may still limit it.</string>
     <string name="settings_hide_tablet_navigation_bar">Hide system navigation bar in landscape</string>
     <string name="settings_hide_tablet_navigation_bar_desc">Tablets only. Leave this off on car displays.</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">Auto-hide mini player on scroll</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">Hide the bottom playback card while scrolling down, and show it again when scrolling up or switching pages</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Exit after being paused for</string>
     <string name="settings_playback_idle_shutdown_off">Never</string>
     <string name="settings_playback_background_recovery">Resume background playback</string>

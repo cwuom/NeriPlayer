@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.FollowNowPlayingStyle
 import moe.ouom.neriplayer.ui.theme.NeriMotionStyle
 
 internal data class AppStylePreferences(
@@ -61,6 +62,7 @@ internal fun rememberAppStylePreferences(
             initialValue = AutoSettingsSchema.motion.predictiveBackPreviewEnabled.defaultValue
         )
     SideEffect { NeriMotionStyle.clean = uiStyle == UiStyle.Clean }
+    FollowNowPlayingStyle(repo)
     return AppStylePreferences(
         uiStyle, liquidGlassEnabled, predictiveBackPreviewEnabled, enhancedVisualEffectsEnabled
     )

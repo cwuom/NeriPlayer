@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.ui.component.overlay
 
+import android.view.View
 import android.view.ViewTreeObserver
 import android.view.Window
 import androidx.compose.foundation.layout.Column
@@ -11,7 +12,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
@@ -24,6 +25,7 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.graphics.HardwareRendererCompat
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.testing.TestComposeActivity
@@ -51,13 +53,15 @@ class AlertDialogSizeTransitionTest {
         assumeComposeHostAvailable()
         val expanded = mutableStateOf(false)
         lateinit var window: Window
+        lateinit var view: View
         lateinit var card: LayoutCoordinates
         val frames = mutableListOf<Pair<Int, Int>>()
         val location = IntArray(2)
         val draw = ViewTreeObserver.OnDrawListener {
             if (card.isAttached) {
-                window.decorView.getLocationOnScreen(location)
-                val bounds = card.boundsInWindow()
+                // 窗口坐标在窗口更新时会短暂偏掉，从弹窗自己的 View 往下算才可靠
+                view.getLocationOnScreen(location)
+                val bounds = card.boundsInRoot()
                 frames += (location[0] + bounds.left.roundToInt()) to (location[0] + bounds.right.roundToInt())
             }
         }
@@ -75,7 +79,8 @@ class AlertDialogSizeTransitionTest {
                             modifier = Modifier.onGloballyPositioned { card = it },
                             title = { Text("Proxy") },
                             text = {
-                                window = checkNotNull(LocalView.current.findOverlayDialogWindow())
+                                view = LocalView.current
+                                window = checkNotNull(view.findOverlayDialogWindow())
                                 Column(Modifier.fillMaxWidth()) {
                                     TextButton(onClick = { expanded.value = !expanded.value }) { Text("Options") }
                                     if (expanded.value) {
@@ -96,7 +101,8 @@ class AlertDialogSizeTransitionTest {
                 draw.onDraw()
             }
             try {
-                compose.onNodeWithText("Options").performClick()
+                val options = compose.onNodeWithText("Options").performClick()
+                val restingY = options.fetchSemanticsNode().positionOnScreen.y
                 val host = compose.onNodeWithTag("host")
                 host.performNativeClick()
                 compose.awaitAboveKeyboard(host)
@@ -104,10 +110,12 @@ class AlertDialogSizeTransitionTest {
                     WindowInsetsControllerCompat(window, window.decorView)
                         .hide(WindowInsetsCompat.Type.ime())
                 }
+                // 键盘收起时卡片跟着落回原处，落稳了再点，免得点在它刚离开的地方
                 compose.waitUntil(5_000) {
-                    ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == false
+                    ViewCompat.getRootWindowInsets(window.decorView)?.isVisible(WindowInsetsCompat.Type.ime()) == false &&
+                        abs(options.fetchSemanticsNode().positionOnScreen.y - restingY) <= 1f
                 }
-                compose.onNodeWithText("Options").performClick()
+                options.performClick()
                 compose.onNodeWithTag("host").assertDoesNotExist()
                 compose.runOnIdle {
                     draw.onDraw()

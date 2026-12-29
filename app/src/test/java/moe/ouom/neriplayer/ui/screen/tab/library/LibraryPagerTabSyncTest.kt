@@ -38,7 +38,9 @@ import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.data.model.library.LocalAlbumSummary
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
+import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
 import moe.ouom.neriplayer.ui.component.common.keepPagerOnTabAcrossReorder
+import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollReveal
 import moe.ouom.neriplayer.ui.screen.local.LocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.mod.source.LocalModPlaylistOpener
@@ -82,6 +84,8 @@ class LibraryPagerTabSyncTest {
 
     /** 外层打开详情页时，宿主最后收到的标签 */
     private val openedFrom = mutableListOf<LibraryTab>()
+    private var miniPlayerReveals = 0
+    private var onScreen by mutableStateOf(true)
     private val browser = LocalLibraryBrowser({ itemOpened() }, { itemOpened() }, { itemOpened() })
 
     @Test
@@ -161,6 +165,35 @@ class LibraryPagerTabSyncTest {
         composeRule.waitForIdle()
         assertShows(NETEASE)
         assertEquals(listOf(FAVORITE, NETEASE), reported)
+    }
+
+    @Test
+    fun `another tab brings back the mini player hidden by scrolling`() {
+        composeRule.setContent { Library(savedTab = LOCAL) }
+        composeRule.waitForIdle()
+        assertEquals("opening the page is not a switch", 0, miniPlayerReveals)
+
+        tab(FAVORITE).performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, miniPlayerReveals)
+
+        pagerNode().performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+        assertShows(NETEASE)
+        assertEquals(2, miniPlayerReveals)
+    }
+
+    @Test
+    fun `a page kept in the background leaves the mini player alone`() {
+        onScreen = false
+        composeRule.setContent { Library(savedTab = LOCAL) }
+        composeRule.waitForIdle()
+
+        composeRule.runOnIdle { savedOrder.value = customOrder }
+        composeRule.waitForIdle()
+
+        assertShows(LOCAL)
+        assertEquals(0, miniPlayerReveals)
     }
 
     @Test
@@ -379,7 +412,9 @@ class LibraryPagerTabSyncTest {
                 )
                 CompositionLocalProvider(
                     LocalLocalLibraryBrowser provides browser,
-                    LocalModPlaylistOpener provides { itemOpened() }
+                    LocalModPlaylistOpener provides { itemOpened() },
+                    LocalMiniPlayerScrollReveal provides { miniPlayerReveals++ },
+                    LocalPageOnScreen provides onScreen
                 ) {
                     LibraryPager(pagerState, tabOrder, report, Modifier.testTag(PAGER_TAG)) { tab, stay ->
                         Text(pageText(tab), Modifier.fillMaxSize().clickable(onClick = pageClick(stay)))

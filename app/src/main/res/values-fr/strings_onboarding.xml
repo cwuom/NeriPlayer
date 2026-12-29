@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">Que les mots nouveaux rencontrent le vin</string>
     <string name="onboarding_learning_title">À essayer ensuite</string>
     <string name="onboarding_learning_now_playing_title">Lecture en cours</string>
-    <string name="onboarding_learning_now_playing_desc">Touchez le mini-lecteur, puis balayez entre pochette et paroles</string>
+    <string name="onboarding_learning_now_playing_desc">Touchez le mini-lecteur. Balayez la pochette pour changer de titre, ou vers la gauche en dehors pour les paroles</string>
     <string name="onboarding_learning_lyrics_title">Paroles avancées</string>
     <string name="onboarding_learning_lyrics_desc">Défilement ligne par ligne, avec traductions. Appui long pour partager.</string>
     <string name="onboarding_learning_playlist_selection_title">Appui long sur un titre</string>

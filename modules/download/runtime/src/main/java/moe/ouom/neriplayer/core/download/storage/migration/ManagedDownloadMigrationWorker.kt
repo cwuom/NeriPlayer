@@ -2,8 +2,12 @@ package moe.ouom.neriplayer.core.download.storage.migration
 
 import moe.ouom.neriplayer.common.appicon.AppIconStore
 import moe.ouom.neriplayer.core.download.execution.worker.setForegroundIfAllowed
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedDownloadMigrationRequest
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedMigrationCheckpoints
+import moe.ouom.neriplayer.core.download.storage.facade.ManagedMigrationSavedState
 import moe.ouom.neriplayer.core.download.storage.migration.copy.ManagedDownloadMigrationCopyReceiptBatcher
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
+import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCopyReceipt
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournalPhase
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationRequest
@@ -73,17 +77,47 @@ import moe.ouom.neriplayer.core.download.MigrationProgress
  * 替换日志写不进去就不能继续：后面的删源和提交都要靠它在被杀后恢复。
  * 请求已被新任务接管时停下，重试启动时会发现自己已被替换并退出
  */
-private suspend fun recordReplacementJournal(
-    checkpointStore: ManagedDownloadMigrationCheckpointStore,
-    ownerWorkId: String,
-    journal: ManagedMigrationReplacementJournal
-) {
-    checkpointStore.recordReplacementJournalIfCurrent(
-        ownerWorkId = ownerWorkId,
-        journal = journal
-    ) ?: throw ManagedDownloadMigrationException.transient(
-        "迁移请求已被新任务接管，替换日志未写入，停止当前迁移"
-    )
+/** 只在这次任务仍是当前任务时写检查点，旧任务迟到的回调不会改到新任务 */
+private class WorkerMigrationCheckpoints(
+    private val workId: String,
+    private val store: ManagedDownloadMigrationCheckpointStore,
+    private val receiptBatcher: ManagedDownloadMigrationCopyReceiptBatcher,
+    private val settingsRepository: SettingsRepository,
+    private val toDirectoryUri: String?,
+    private val targetLabel: String?
+) : ManagedMigrationCheckpoints {
+    override suspend fun onSourceAudioCountResolved(count: Int) {
+        store.recordMinimumAudioCountIfCurrent(ownerWorkId = workId, workId = workId, minimumAudioCount = count)
+    }
+
+    override suspend fun onTargetNamePlanResolved(targetNames: Map<String, String>) {
+        store.recordTargetNamesIfCurrent(ownerWorkId = workId, workId = workId, targetNames = targetNames)
+    }
+
+    override suspend fun onTargetVerified() {
+        if (!store.isRequestCurrent(workId)) return
+        settingsRepository.setDownloadDirectory(uri = toDirectoryUri, label = targetLabel)
+        ManagedDownloadStorage.updateConfiguredTreeUri(toDirectoryUri)
+        ManagedDownloadStorage.updateCustomDirectoryLabel(targetLabel)
+    }
+
+    override suspend fun onReplacementJournalUpdated(journal: ManagedMigrationReplacementJournal) {
+        store.recordReplacementJournalIfCurrent(ownerWorkId = workId, journal = journal)
+            ?: throw ManagedDownloadMigrationException.transient(
+                "迁移请求已被新任务接管，替换日志未写入，停止当前迁移"
+            )
+    }
+
+    override suspend fun onCopyReceipt(receipt: ManagedMigrationCopyReceipt) = receiptBatcher.add(receipt)
+
+    override suspend fun onCopyReceiptInvalidated(sourceReference: String) {
+        receiptBatcher.invalidate(sourceReference)
+        store.clearCopyReceiptIfCurrent(
+            ownerWorkId = workId, workId = workId, sourceReference = sourceReference
+        )
+    }
+
+    override suspend fun onCopyReceiptsFlush() = receiptBatcher.flush()
 }
 
 internal fun shouldRetryMigrationFailure(
@@ -643,60 +677,33 @@ class ManagedDownloadMigrationWorker(
                 toDirectoryUri
             )
             val migrationResult = ManagedDownloadStorage.migrateManagedDownloads(
-                context = applicationContext,
-                fromDirectoryUri = fromDirectoryUri,
-                toDirectoryUri = toDirectoryUri,
-                minimumSourceEntryCount = minimumSourceEntryCount,
-                targetPreviouslyCommitted = targetPreviouslyCommitted,
-                persistedTargetNames = persistedTargetNames,
-                onSourceAudioCountResolved = { resolvedMinimumAudioCount ->
-                    checkpointStore.recordMinimumAudioCountIfCurrent(
-                        ownerWorkId = migrationWorkId,
+                ManagedDownloadMigrationRequest(
+                    context = applicationContext,
+                    fromDirectoryUri = fromDirectoryUri,
+                    toDirectoryUri = toDirectoryUri,
+                    minimumSourceEntryCount = minimumSourceEntryCount,
+                    targetPreviouslyCommitted = targetPreviouslyCommitted,
+                    // 预检和复制期间共用同一目录租约，避免 SAF 大目录被重复枚举
+                    pendingArtifactsPreflightVerified = true,
+                    progressOwnerWorkId = migrationWorkId,
+                    saved = ManagedMigrationSavedState(
+                        targetNames = persistedTargetNames,
+                        replacementJournal = activeReplacementJournal,
+                        replacementJournalWorkId = activeReplacementJournal?.workId
+                            ?.takeIf(String::isNotBlank)
+                            ?: migrationWorkId,
+                        progress = persistedProgress,
+                        copyReceipts = persistedCopyReceipts
+                    ),
+                    checkpoints = WorkerMigrationCheckpoints(
                         workId = migrationWorkId,
-                        minimumAudioCount = resolvedMinimumAudioCount
+                        store = checkpointStore,
+                        receiptBatcher = receiptBatcher,
+                        settingsRepository = settingsRepository,
+                        toDirectoryUri = toDirectoryUri,
+                        targetLabel = targetLabel
                     )
-                },
-                onTargetNamePlanResolved = { targetNames ->
-                    checkpointStore.recordTargetNamesIfCurrent(
-                        ownerWorkId = migrationWorkId,
-                        workId = migrationWorkId,
-                        targetNames = targetNames
-                    )
-                },
-                onTargetVerified = {
-                    if (checkpointStore.isRequestCurrent(migrationWorkId)) {
-                        settingsRepository.setDownloadDirectory(
-                            uri = toDirectoryUri,
-                            label = targetLabel
-                        )
-                        ManagedDownloadStorage.updateConfiguredTreeUri(toDirectoryUri)
-                        ManagedDownloadStorage.updateCustomDirectoryLabel(targetLabel)
-                    }
-                },
-                persistedReplacementJournal = activeReplacementJournal,
-                replacementJournalWorkId = activeReplacementJournal?.workId
-                    ?.takeIf(String::isNotBlank)
-                    ?: migrationWorkId,
-                onReplacementJournalUpdated = { journal ->
-                    recordReplacementJournal(checkpointStore, migrationWorkId, journal)
-                },
-                persistedProgress = persistedProgress,
-                progressOwnerWorkId = migrationWorkId,
-                persistedCopyReceipts = persistedCopyReceipts,
-                onCopyReceipt = { receipt ->
-                    receiptBatcher.add(receipt)
-                },
-                onCopyReceiptInvalidated = { sourceReference ->
-                    receiptBatcher.invalidate(sourceReference)
-                    checkpointStore.clearCopyReceiptIfCurrent(
-                        ownerWorkId = migrationWorkId,
-                        workId = migrationWorkId,
-                        sourceReference = sourceReference
-                    )
-                },
-                onCopyReceiptsFlush = receiptBatcher::flush,
-                // 预检和复制期间共用同一目录租约，避免 SAF 大目录被重复枚举
-                pendingArtifactsPreflightVerified = true
+                )
             ).also { result -> logMigrationResult(migrationWorkId, result) }
             if (!checkpointStore.isRequestCurrent(migrationWorkId)) {
                 NPLogger.i(

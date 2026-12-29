@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.launch
@@ -91,6 +92,30 @@ private fun UiStyleTile(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val clean = style == UiStyle.Clean
+    StylePreviewTile(
+        title = stringResource(if (clean) CoreCommonR.string.ui_style_clean else CoreCommonR.string.ui_style_material),
+        description = stringResource(if (clean) CoreCommonR.string.ui_style_clean_desc else CoreCommonR.string.ui_style_material_desc),
+        badge = if (clean) stringResource(CoreCommonR.string.ui_style_preview_badge) else null,
+        selected = selected,
+        modifier = modifier,
+        onClick = onClick
+    ) {
+        if (clean) CleanPreviewMock() else MaterialPreviewMock()
+    }
+}
+
+/** One choice shown as a small drawing: border, scale and check mark follow [selected]. */
+@Composable
+internal fun StylePreviewTile(
+    title: String,
+    description: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    badge: String? = null,
+    preview: @Composable () -> Unit
+) {
     val colors = MaterialTheme.colorScheme
     val selection by animateFloatAsState(
         targetValue = if (selected) 1f else 0f,
@@ -126,71 +151,68 @@ private fun UiStyleTile(
                 .border(BorderStroke((1f + 1.5f * selection).dp, borderColor), tileShape)
                 .padding(5.dp)
         ) {
-            when (style) {
-                UiStyle.Material -> MaterialPreviewMock()
-                UiStyle.Clean -> CleanPreviewMock()
-            }
-            if (selection > 0.01f) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(6.dp)
-                        .size(22.dp)
-                        .graphicsLayer {
-                            alpha = selection
-                            scaleX = 0.6f + 0.4f * selection
-                            scaleY = 0.6f + 0.4f * selection
-                        }
-                        .clip(CircleShape)
-                        .background(colors.primary),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = colors.onPrimary,
-                        modifier = Modifier.size(14.dp)
-                    )
-                }
-            }
+            preview()
+            if (selection > 0.01f) SelectedCheck(selection, Modifier.align(Alignment.TopEnd))
         }
         Spacer(Modifier.height(8.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = stringResource(
-                    if (style == UiStyle.Clean) CoreCommonR.string.ui_style_clean else CoreCommonR.string.ui_style_material
-                ),
+                text = title,
                 style = MaterialTheme.typography.titleSmall,
                 color = if (selected) colors.primary else colors.onSurface
             )
-            if (style == UiStyle.Clean) {
-                Spacer(Modifier.width(6.dp))
-                Text(
-                    text = stringResource(CoreCommonR.string.ui_style_preview_badge),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = colors.primary,
-                    modifier = Modifier
-                        .clip(CircleShape)
-                        .background(colors.primary.copy(alpha = 0.12f))
-                        .padding(horizontal = 6.dp, vertical = 1.dp)
-                )
-            }
+            if (badge != null) TileBadge(badge)
         }
         Text(
-            text = stringResource(
-                if (style == UiStyle.Clean) {
-                    CoreCommonR.string.ui_style_clean_desc
-                } else {
-                    CoreCommonR.string.ui_style_material_desc
-                }
-            ),
+            text = description,
             style = MaterialTheme.typography.bodySmall,
             color = colors.onSurfaceVariant,
+            textAlign = TextAlign.Center,
             minLines = 2,
             maxLines = 3,
             modifier = Modifier.padding(horizontal = 4.dp, vertical = 2.dp)
         )
     }
+}
+
+@Composable
+private fun SelectedCheck(selection: Float, modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier = modifier
+            .padding(6.dp)
+            .size(22.dp)
+            .graphicsLayer {
+                alpha = selection
+                scaleX = 0.6f + 0.4f * selection
+                scaleY = 0.6f + 0.4f * selection
+            }
+            .clip(CircleShape)
+            .background(colors.primary),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Check,
+            contentDescription = null,
+            tint = colors.onPrimary,
+            modifier = Modifier.size(14.dp)
+        )
+    }
+}
+
+@Composable
+private fun TileBadge(text: String) {
+    val color = MaterialTheme.colorScheme.primary
+    Spacer(Modifier.width(6.dp))
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        modifier = Modifier
+            .clip(CircleShape)
+            .background(color.copy(alpha = 0.12f))
+            .padding(horizontal = 6.dp, vertical = 1.dp)
+    )
 }
 
 /** Tonal Material You mock: tinted surfaces, pill nav indicator. */
@@ -298,7 +320,7 @@ private fun CleanPreviewMock() {
 }
 
 @Composable
-private fun MockBar(widthFraction: Float, color: Color, height: Int) {
+internal fun MockBar(widthFraction: Float, color: Color, height: Int) {
     Box(
         Modifier
             .fillMaxWidth(widthFraction)

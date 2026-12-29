@@ -186,6 +186,51 @@ class SafDocumentRenameTest {
         writeAndReplace("Permission Denied.flac.npmeta.json")
     }
 
+    @Test
+    fun `a failed temporary rename restores the original file from its backup`() = runBlocking {
+        val target = StorageTarget.SafTarget(StorageReference.SafRef(card.folder), "song.mp3", "audio/mpeg")
+        card.file("song.mp3").writeText("original")
+        card.renameWorks = true
+        var failedAfterBackup = false
+        card.beforeRename = {
+            if (card.file(".song.mp3.backup").exists()) {
+                failedAfterBackup = true
+                card.beforeRename = {}
+                throw FileNotFoundException("temporary rename failed")
+            }
+        }
+
+        val result = SafStorageBackend(context, Dispatchers.Unconfined).writeRecoverable(target) {
+            it.write("replacement".toByteArray())
+        }
+
+        assertTrue(failedAfterBackup)
+        assertTrue("$result", result is StorageWriteResult.ProviderFailure)
+        assertEquals(listOf("song.mp3"), card.file("").list().orEmpty().toList())
+        assertEquals("original", card.file("song.mp3").readText())
+    }
+
+    @Test
+    fun `the next write restores a lone backup before replacing the target`() = runBlocking {
+        val target = StorageTarget.SafTarget(StorageReference.SafRef(card.folder), "song.mp3", "audio/mpeg")
+        card.file(".song.mp3.backup").writeText("original")
+        card.renameWorks = true
+        var restoredContent: String? = null
+        card.beforeRename = {
+            val current = card.file("song.mp3")
+            if (current.isFile) restoredContent = current.readText()
+        }
+
+        val result = SafStorageBackend(context, Dispatchers.Unconfined).writeRecoverable(target) {
+            it.write("replacement".toByteArray())
+        }
+
+        assertEquals("original", restoredContent)
+        assertTrue("$result", result is StorageWriteResult.Written)
+        assertEquals(listOf("song.mp3"), card.file("").list().orEmpty().toList())
+        assertEquals("replacement", card.file("song.mp3").readText())
+    }
+
     private fun writeAndReplace(name: String) = runBlocking {
         val backend = SafStorageBackend(context, Dispatchers.Unconfined)
         val target = StorageTarget.SafTarget(StorageReference.SafRef(card.folder), name, "application/json")

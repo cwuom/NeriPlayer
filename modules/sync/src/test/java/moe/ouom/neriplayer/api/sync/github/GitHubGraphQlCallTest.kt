@@ -4,6 +4,8 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.testutil.executorExpecting
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import okhttp3.Protocol
 import okhttp3.Request
@@ -21,7 +23,9 @@ class GitHubGraphQlCallTest {
     @Test
     fun `interceptor cancellation preserves the original cancellation instance`() = runBlocking {
         val cancelled = CancellationException("synthetic interceptor cancellation")
-        assertFailureIdentity(cancelled, OkHttpClient.Builder().addInterceptor { throw cancelled }.build())
+        val client = OkHttpClient.Builder().dispatcher(Dispatcher(executorExpecting { it === cancelled }))
+            .addInterceptor { throw cancelled }.build()
+        assertFailureIdentity(cancelled, client)
     }
 
     @Test
@@ -58,7 +62,7 @@ class GitHubGraphQlCallTest {
             override fun contentLength() = 1L
             override fun source() = source
         }
-        val client = OkHttpClient.Builder().addInterceptor { chain ->
+        val client = OkHttpClient.Builder().dispatcher(Dispatcher(executorExpecting { it === cancelled })).addInterceptor { chain ->
             Response.Builder().request(chain.request()).code(200).message("test")
                 .protocol(Protocol.HTTP_1_1).body(body).build()
         }.build()

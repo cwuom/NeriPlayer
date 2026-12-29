@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.settings
 
+import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingStyle
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import android.content.ComponentCallbacks
 import android.content.Context
@@ -119,6 +120,20 @@ class SettingsRepositoryTest {
                 assertEquals(mode, repository.bluetoothMetadataModeFlow.first())
                 assertEquals(mode.storageValue, generatedRepository.bluetoothMetadataModeFlow.first())
             }
+        }
+    }
+
+    @Test
+    fun playerStyleStartsAsTheCoverAndIgnoresUnknownNames() {
+        withEmptyDisplaySettings(smallestScreenWidthDp = 400) { context ->
+            val repository = SettingsRepository(context)
+            assertEquals(NowPlayingStyle.COVER, repository.nowPlayingStyleFlow.first())
+            repository.setNowPlayingStyle(NowPlayingStyle.VINYL)
+            assertEquals(NowPlayingStyle.VINYL, SettingsRepository(context).nowPlayingStyleFlow.first())
+            val storage = AutoSettingsRepository(context)
+            assertEquals("vinyl", storage.nowPlayingStyleFlow.first())
+            storage.setNowPlayingStyle("cassette")
+            assertEquals(NowPlayingStyle.COVER, repository.nowPlayingStyleFlow.first())
         }
     }
 

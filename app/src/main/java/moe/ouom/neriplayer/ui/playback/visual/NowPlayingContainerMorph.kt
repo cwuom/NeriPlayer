@@ -32,8 +32,10 @@ import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.translate
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -47,9 +49,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
 import moe.ouom.neriplayer.ui.animation.CoverFlightFrame
+import moe.ouom.neriplayer.ui.animation.turnedCoverScale
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.addSmoothedRoundRect
 import kotlin.math.max
+import kotlin.math.min
 import kotlin.math.roundToInt
 
 private const val MorphOpenDamping = 0.9f
@@ -239,20 +243,30 @@ internal fun NowPlayingContainerMorph(
             val smoothing = lerp(flight.miniCoverCornerSmoothing, to.cornerSmoothing, p)
             coverPath.reset()
             coverPath.addSmoothedRoundRect(rect.width, rect.height, corner, smoothing)
+            val turn = to.turn * p
             translate(rect.left, rect.top) {
                 clipPath(coverPath) {
-                    val (srcOffset, srcSize) = centerCrop(bitmap, rect.size)
-                    drawImage(
-                        image = bitmap,
-                        srcOffset = srcOffset,
-                        srcSize = srcSize,
-                        dstOffset = IntOffset.Zero,
-                        dstSize = IntSize(rect.width.roundToInt(), rect.height.roundToInt())
-                    )
+                    val center = Offset(rect.width / 2f, rect.height / 2f)
+                    val scale = turnedCoverScale(turn, corner, min(rect.width, rect.height))
+                    withTransform({
+                        rotate(turn, center)
+                        scale(scale, scale, center)
+                    }) { drawCover(bitmap, rect.size) }
                 }
             }
         }
     }
+}
+
+private fun DrawScope.drawCover(bitmap: ImageBitmap, into: Size) {
+    val (srcOffset, srcSize) = centerCrop(bitmap, into)
+    drawImage(
+        image = bitmap,
+        srcOffset = srcOffset,
+        srcSize = srcSize,
+        dstOffset = IntOffset.Zero,
+        dstSize = IntSize(into.width.roundToInt(), into.height.roundToInt())
+    )
 }
 
 private const val CornerTaperStart = 0.8f

@@ -17,6 +17,13 @@ struct SettingsTests {
         #expect(!AppSettings(store: store).syncsServerLikes)
     }
 
+    /// 杜比在这里选不了，一起听时房主放的可能就是它，名字要照实显示
+    @Test func aStreamIsNamedByWhatItReallyIs() {
+        #expect(AudioQuality.dolby.title(on: .bilibili).key == "杜比全景声")
+        #expect(!AudioQuality.options(for: .bilibili).contains(.dolby))
+        #expect(AudioQuality.dolby.title(on: .youtube).key == AudioQuality.lossless.title(on: .youtube).key)
+    }
+
     @Test func plainFileLeavesLoginsOut() throws {
         let data = try SettingsFile.write(.init(settings: ["accent": "indigo"], logins: "secret"), password: nil)
         #expect(!String(decoding: data, as: UTF8.self).contains("secret"))
@@ -61,6 +68,22 @@ struct SettingsTests {
         #expect(settings.hasOnboarded && settings.hasConsented)
         let reopened = AppSettings(store: store)
         #expect(reopened.look == LookSettings() && reopened.hasConsented)
+    }
+
+    /// 没改过的设置也要能换回来，存的地方里本来没有它们
+    @Test func undoingAnImportBringsBackWhatWasNeverChanged() throws {
+        let name = "test.undo.\(UUID())", store = try #require(UserDefaults(suiteName: name))
+        defer { store.removePersistentDomain(forName: name) }
+        let settings = AppSettings(store: store)
+        settings.look.controlSize = .large
+        let before = settings.copy()
+        settings.restore(["look.appearance": "dark", "look.accent": "pink", "sync.history.minutes": 30, "favorites.target": "LOCAL"])
+        settings.sound.levels = true
+        #expect(settings.appearance == .dark && settings.historySyncMinutes == 30)
+        settings.take(from: before)
+        #expect(settings.appearance == .system && settings.historySyncMinutes == 10 && settings.sound == SoundSettings())
+        #expect(settings.accent == .neri && settings.favoriteTarget == before.favoriteTarget && settings.look.controlSize == .large)
+        #expect(AppSettings(store: store).appearance == .system)
     }
 
     /// 只崩过一次可能是碰巧，连着两次才停下来，用上了才重新算
@@ -254,6 +277,89 @@ struct SettingsTests {
         #expect(drawer.read("cover.jpg") == nil)
         // 本来就没有的，删了也算成
         #expect(drawer.write(nil, to: "cover.jpg"))
+    }
+
+    /// 按下小组件的按钮时，一样的那份正写到一半，后来没写进去：等的人要再写一次，不能当成写过了
+    @Test func aSnapshotThatFailsHalfWayIsWrittenAgain() async {
+        let gate = DispatchSemaphore(value: 0), tries = Mutex(0), redraws = Mutex([Bool]())
+        let writer = SnapshotWriter { _ in
+            let count = tries.withLock { $0 += 1; return $0 }
+            if count == 1 { gate.wait() }
+            return count > 1
+        } redraw: { changesControls in redraws.withLock { $0.append(changesControls) } }
+        let song = snapshot("1")
+        writer.put(song)
+        writer.put(song)
+        gate.signal()
+        await writer.finish()
+        #expect(tries.withLock { $0 } == 2 && redraws.withLock { $0 } == [true])
+        // 写成了就不再写
+        writer.put(song)
+        await writer.finish()
+        #expect(tries.withLock { $0 } == 2)
+    }
+
+    /// 前一份没写进去，后一份写成了，就不用再写
+    @Test func anOldFailureDoesNotRewriteTheNextSnapshot() async {
+        let gate = DispatchSemaphore(value: 0), written = Mutex([String?]())
+        let writer = SnapshotWriter { snapshot in
+            if snapshot?.key == "1" { gate.wait() }
+            written.withLock { $0.append(snapshot?.key) }
+            return snapshot?.key != "1"
+        } redraw: { _ in }
+        writer.put(snapshot("1"))
+        writer.put(snapshot("2"))
+        gate.signal()
+        await writer.finish()
+        await writer.finish()
+        #expect(written.withLock { $0 } == ["1", "2"])
+    }
+
+    /// 等着写完时，前一份刚失败又来了新的一份，那一份也要等到
+    @Test func finishingWaitsForASnapshotThatCameInBetween() async {
+        let gate = DispatchSemaphore(value: 0), written = Mutex([String?]())
+        let writer = SnapshotWriter { snapshot in
+            if snapshot?.key == "1" { gate.wait() } else { Thread.sleep(forTimeInterval: 0.2) }
+            written.withLock { $0.append(snapshot?.key) }
+            return snapshot?.key != "1"
+        } redraw: { _ in }
+        writer.put(snapshot("1"))
+        let end = Task {
+            await writer.finish()
+            return written.withLock { $0 }
+        }
+        await Task.yield()
+        gate.signal()
+        // 占住主线程，让“没写进去”和“都写完了”先排好，新的一份正好排在它们后面
+        holdMainThread()
+        DispatchQueue.main.async { writer.put(self.snapshot("2")) }
+        #expect(await end.value == ["1", "2"])
+    }
+
+    private func holdMainThread() { Thread.sleep(forTimeInterval: 0.2) }
+
+    private func snapshot(_ key: String) -> NowPlayingSnapshot {
+        NowPlayingSnapshot(key: key, title: "歌", artist: "歌手", isPlaying: false, isMoving: false, isFavorite: false, position: 3, duration: 100, rate: 1, at: .now, hasCover: false)
+    }
+
+    /// 听歌和回到应用同时去读时，先开始的后读完，不能盖掉新的；新的那次没读出来的几样，旧的照样能用
+    @Test func aLateReadDoesNotReplaceANewerOne() {
+        var reads = ReadOrder<OwnHome.Mine>(), mine = OwnHome.Mine()
+        func group(_ name: String) -> [ListenedGroup] { [ListenedGroup(name: name, artist: "", coverUrl: nil, heardMs: 1, playCount: 1, songCount: 1)] }
+        let song = Song(
+            platform: .local, id: "1", title: "歌", artist: "歌手", album: "", durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+        )
+        let first = reads.start(), second = reads.start()
+        reads.put(group("新"), at: \.artists, of: &mine, from: second)
+        reads.put(nil, at: \.recent, of: &mine, from: second)
+        reads.put(group("旧"), at: \.artists, of: &mine, from: first)
+        reads.put([song], at: \.recent, of: &mine, from: first)
+        #expect(mine.artists == group("新") && mine.recent == [song])
+        #expect(!reads.isLatest(first) && reads.isLatest(second))
+        // 同一次读的可以分几回交
+        reads.put(group("更新"), at: \.artists, of: &mine, from: second)
+        #expect(mine.artists == group("更新"))
     }
 
     /// 换到没有封面的歌，或者有一张没写进去，桌面和灵动岛上都不能还是上一首的图

@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">Yeni sözler şaraba karışsın</string>
     <string name="onboarding_learning_title">Sırada deneyebilecekleriniz</string>
     <string name="onboarding_learning_now_playing_title">Şimdi Çalıyor</string>
-    <string name="onboarding_learning_now_playing_desc">Mini oynatıcıya dokunun, sonra kapak ile sözler arasında kaydırın</string>
+    <string name="onboarding_learning_now_playing_desc">Mini oynatıcıya dokunun. Şarkı değiştirmek için kapağı kaydırın, sözler için kapağın dışında sola kaydırın</string>
     <string name="onboarding_learning_lyrics_title">Gelişmiş şarkı sözleri</string>
     <string name="onboarding_learning_lyrics_desc">Çevirilerle satır satır akar. Paylaşmak için bir satıra uzun basın.</string>
     <string name="onboarding_learning_playlist_selection_title">Listedeki şarkıya uzun basın</string>

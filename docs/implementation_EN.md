@@ -9,10 +9,10 @@ This document continues from [README_EN.md](../README_EN.md) and covers build ve
 
 | Item | Version |
 | :--- | :--- |
-| `compileSdk` / `targetSdk` / `minSdk` | `37` / `36` / `28` |
+| `compileSdk` / `targetSdk` / `minSdk` | `37.1` / `36` / `28` |
 | Java / Kotlin JVM | 17 |
-| Kotlin / KSP | `2.4.10` / `2.3.10` |
-| AGP / Gradle | `9.4.1` / `9.6.1` |
+| Kotlin / KSP | `2.5.0` / `2.3.16` |
+| AGP / Gradle | `9.5.3` / `9.9.4` |
 | NDK | `27.0.12077973` |
 | CMake | `3.22.1`, set by the Android build script |
 
@@ -176,7 +176,12 @@ If the previous launch ended with a JVM/native crash or system ANR, the app ente
 - `Now Playing` is a full-screen layer above main navigation, not a regular route.
 - A `Mini Player` stays at the bottom and supports horizontal swipe to change tracks.
 - Artwork stays square.
+- Dragging the cover left or right changes songs. Both styles and mods share `CoverDeck`, and `CoverSongSwitch` decides which song comes next. In the cover style the buttons still fade the cover in place, in the classic vinyl style every change slides. Swiping left outside the cover opens the lyrics page.
+- The depth of a song change comes from three places: `TurntableMotion` and `VinylMotion` are the tables for position, scale and angle; `CoverDepth` draws the side of the cover, its shading, the sheen and the parallax inside the picture; `CoverGrip` tilts the cover under the finger and moves the row back while it is dragged. They are only read in layers and while drawing, so dragging composes nothing again, and nothing extra is drawn at rest. None of them takes part when a mod sets `coverMotion`.
+- A mod that takes the cover drag or defines its own song change motion wins. When a mod takes the left or right swipe on the cover, the app stops dragging it. The cover cannot be dragged in a room that does not allow changing songs.
 - Opening Now Playing dismisses underlying input focus and the text selection menu.
+- The classic vinyl style (`nowplaying_style` set to `vinyl`) lives in `ui/screen/nowplaying/vinyl`. The cover panel and both cover transitions are the usual ones: the cover is drawn on the round label of the record and turns upright on its way out.
+- The record turns 18 degrees a second. It stands still while paused, dragged or in a transition, with system animations off and in Battery Saver. The record and its grooves are not redrawn when the label turns.
 - Song and lyrics editing sheets arrange inputs and actions by available height. When a keyboard or large text reduces space, all actions stay reachable by scrolling.
 
 ### Tablet adaptation

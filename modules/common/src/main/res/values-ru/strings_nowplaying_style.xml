@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_nowplaying_style">Стиль плеера</string>
+    <string name="settings_nowplaying_style_desc">Большая обложка или вращающаяся пластинка</string>
+    <string name="nowplaying_style_cover">Обложка</string>
+    <string name="nowplaying_style_cover_desc">Большая обложка и своя панель кнопок</string>
+    <string name="nowplaying_style_vinyl">Пластинка</string>
+    <string name="nowplaying_style_vinyl_desc">Вращающаяся пластинка, касание открывает текст</string>
+    <string name="settings_nowplaying_style_vinyl_lock">Не действует в стиле «Пластинка»</string>
+    <string name="player_mode">Режим воспроизведения</string>
+    <string name="player_mode_in_order">По порядку</string>
+</resources>

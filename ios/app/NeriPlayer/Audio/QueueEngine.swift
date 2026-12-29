@@ -145,7 +145,7 @@ final class QueueEngine {
 
     private func fadeOut(then change: @escaping () -> Void) {
         handover = change
-        ramp.run(player, to: 0, over: fades.skipOut) { [weak self] in self?.finishHandover() }
+        ramp.run(player, to: 0, over: max(1, fades.skipOut)) { [weak self] in self?.finishHandover() }
     }
 
     private func finishHandover() {
@@ -198,7 +198,8 @@ final class QueueEngine {
         guard next != nil else { return }
         let isLoud = isAudible
         promoteNext()
-        guard isLoud, fades.onSkip, fades.skipOut > 0 else { return player.advanceToNextItem() }
+        // 旧的不用淡出时，新的也还要淡入
+        guard isLoud, fades.onSkip, fades.skipOut > 0 || fades.skipIn > 0 else { return player.advanceToNextItem() }
         fadeIn = fades.skipIn
         fadeOut { [weak self] in
             guard let self else { return }
@@ -211,6 +212,8 @@ final class QueueEngine {
             }
         }
     }
+
+    private var isFadingOut: Bool { !wantsToPlay && ramp.isRunning }
 
     private var isAudible: Bool { current != nil && player.timeControlStatus == .playing && player.rate > 0 }
 
@@ -255,6 +258,8 @@ final class QueueEngine {
 
     func seek(_ positionMs: Int64) {
         if current?.isLive == true { return }
+        // 声音还没淡完就跳走，会漏出那边的一小段
+        if isFadingOut { halt() }
         let time = CMTime(value: positionMs, timescale: 1000)
         guard let current, handover == nil, current.item.status == .readyToPlay else {
             pendingSeek = time
@@ -362,7 +367,8 @@ final class QueueEngine {
         guard let vocals else { return }
         var songs: [VocalWorker.Song] = []
         for slot in [current, next].compactMap(\.self) {
-            guard usesVocals, let format = slot.format else { break }
+            // 关掉以后也说一声还在放哪首，算好的留着，再打开接着用
+            guard let format = slot.format else { break }
             songs.append(.init(token: slot.token, source: slot.source, rate: format.rate, seconds: format.seconds, feed: slot.feed))
         }
         vocals.set(songs: songs)
@@ -669,6 +675,8 @@ final class QueueEngine {
     private func currentItemChanged() {
         guard let next, player.currentItem === next.item else { return }
         promoteNext()
+        // 按了暂停，声音还没淡完就到了下一首：到此为止，下一首不能响
+        if !wantsToPlay { halt() }
         // 网络慢、下一首又只缓存了一部分时，系统偶尔会把上一首放过的时长算进来，从中间开始放
         if player.currentTime().seconds > 1 { perform(seek: .zero) }
         delegate?.engine(self, didAdvanceTo: next.token)
@@ -691,6 +699,8 @@ final class QueueEngine {
     private func reportPlayback() {
         guard let current, handover == nil else { return }
         let status = player.timeControlStatus
+        // 已经按了暂停，淡完之前卡一下、又接上，都不用说出去
+        if status != .paused, isFadingOut { return }
         fadeInIfPlaying()
         if let reported, reported == (current.token, status) { return }
         // 换歌和放到结尾时会短暂停一下，不是用户按的暂停，不通知出去

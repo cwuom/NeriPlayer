@@ -14,8 +14,8 @@ internal val NowPlayingImmersiveCoverSize = 640.dp
  * Long-press detector that coexists with a child clickable: it observes the initial pass, and
  * once the long press fires it consumes the rest of the gesture so the click never triggers.
  */
-internal fun Modifier.nowPlayingLongPress(onLongPress: () -> Unit): Modifier =
-    pointerInput(onLongPress) {
+internal fun Modifier.nowPlayingLongPress(onLongPress: (() -> Unit)?): Modifier =
+    if (onLongPress == null) this else pointerInput(onLongPress) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
             val slop = viewConfiguration.touchSlop

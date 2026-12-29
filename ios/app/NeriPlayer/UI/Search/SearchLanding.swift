@@ -12,6 +12,9 @@ struct SearchLanding: View {
     @Environment(Router.self) private var router
     @State private var hot: [HotSearch] = []
     @State private var showsAllHot = false
+    @Environment(\.dynamicTypeSize) private var typeSize
+    /// 名次那一栏的宽度
+    @ScaledMetric(relativeTo: .subheadline) private var numerals = 20.0
 
     var body: some View {
         Group {
@@ -19,7 +22,7 @@ struct SearchLanding: View {
             if !hot.isEmpty { trending }
             VStack(alignment: .leading, spacing: 12) {
                 // 列表行里的 NavigationLink 会被系统加上箭头并挤到标题旁边
-                SectionTitle("分类") { Button("查看全部") { router.open(.categories) }.buttonStyle(.borderless) }
+                SectionTitle("分类") { Button { router.open(.categories) } label: { Text("查看全部").easyToTap() }.buttonStyle(.borderless) }
                 CategoryGrid(categories: MusicCategory.featured).padding(.horizontal, 20)
             }
             .padding(.bottom, 24)
@@ -34,7 +37,7 @@ struct SearchLanding: View {
 
     private var recent: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SectionTitle("最近搜索") { Button("清除") { forget(nil) } }
+            SectionTitle("最近搜索") { Button { forget(nil) } label: { Text("清除").easyToTap() } }
             ScrollView(.horizontal) {
                 HStack(spacing: 8) {
                     ForEach(history, id: \.self) { word in Chip(title: Text(verbatim: word), isSelected: false) { submit(word) }
@@ -51,16 +54,16 @@ struct SearchLanding: View {
     private var trending: some View {
         VStack(alignment: .leading, spacing: 10) {
             SectionTitle("大家在搜") {
-                Button(showsAllHot ? "收起" : "展开") { withAnimation(Motion.gentle) { showsAllHot.toggle() } }
+                Button { withAnimation(Motion.gentle) { showsAllHot.toggle() } } label: { Text(showsAllHot ? "收起" : "展开").easyToTap() }
             }
-            LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: 18, alignment: .leading)], alignment: .leading, spacing: 0) {
+            LazyVGrid(columns: [GridItem(.adaptive(minimum: typeSize.isAccessibilitySize ? 300 : 150), spacing: 18, alignment: .leading)], alignment: .leading, spacing: 0) {
                 ForEach(Array(hot.prefix(showsAllHot ? 20 : 8).enumerated()), id: \.element.word) { index, item in
                     Button { submit(item.word) } label: {
                         HStack(alignment: .firstTextBaseline, spacing: 10) {
                             Text(index + 1, format: .number)
                                 .font(.subheadline.weight(.bold).monospacedDigit())
                                 .foregroundStyle(index < 3 ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
-                                .frame(width: 20, alignment: .leading)
+                                .frame(width: numerals, alignment: .leading)
                             Text(item.word).font(.subheadline).lineLimit(1)
                             if item.isRising { Image(systemName: "flame.fill").font(.caption2).foregroundStyle(.orange).accessibilityLabel("热门") }
                             Spacer(minLength: 0)

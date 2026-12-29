@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.bigscreen.component
 
 import android.app.Application
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.MusicNote
@@ -19,14 +18,13 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocusable
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
+import moe.ouom.neriplayer.ui.component.focus.createRemoteControlRule
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -40,14 +38,13 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [28, 35], qualifiers = "w960dp-h540dp-land")
 class BigPaneListEntryTest {
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createRemoteControlRule()
 
     private lateinit var input: InputModeManager
     private var selected by mutableStateOf("p19")
 
     @Before
     fun showPage() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         val panes = List(20) { BigPane("p$it", "Pane $it", Icons.Rounded.MusicNote) }
         rule.setContent {
             input = LocalInputModeManager.current

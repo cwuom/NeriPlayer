@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">Que os novos versos brindem com o vinho</string>
     <string name="onboarding_learning_title">O que experimentar agora</string>
     <string name="onboarding_learning_now_playing_title">Tocando agora</string>
-    <string name="onboarding_learning_now_playing_desc">Toque no miniplayer e deslize entre capa e letra</string>
+    <string name="onboarding_learning_now_playing_desc">Toque no miniplayer. Deslize a capa para trocar de música ou para a esquerda fora dela para ver a letra</string>
     <string name="onboarding_learning_lyrics_title">Letras avançadas</string>
     <string name="onboarding_learning_lyrics_desc">Rolam linha a linha, com traduções. Toque e segure para compartilhar.</string>
     <string name="onboarding_learning_playlist_selection_title">Toque e segure uma música</string>

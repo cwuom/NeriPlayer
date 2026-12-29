@@ -412,6 +412,24 @@ class NowPlayingCoverOwnerTest {
     }
 
     @Test
+    fun `only a decoded cover is handed to the record beside the playing one`() = runTest {
+        val owner = NowPlayingCoverOwner(this)
+        val songKey = "cover-owner-prepared"
+        assertNull("nothing is known about this song", owner.preparedCover(songKey))
+
+        val request = owner.newRequest("content://cover-owner-test/prepared", songKey, "g1")!!
+        owner.presentation(request, songKey, emptyList())
+        owner.publishDecodedFrame(request, request.frame)
+        assertNull("its picture is not decoded yet", owner.preparedCover(songKey))
+
+        val decoded = request.frame.copy(decodedBitmap = markerBitmap)
+        owner.publishDecodedFrame(request, decoded)
+        assertEquals(decoded, owner.preparedCover(songKey)?.frame)
+        assertNull("the picture is already shared by the whole app", owner.preparedCover(songKey)?.handoff)
+        owner.close()
+    }
+
+    @Test
     fun `retained and decoded cache compatibility require the right frame owner`() {
         val request = buildNowPlayingCoverRequest(
             "content://cover-owner-test/compatible",

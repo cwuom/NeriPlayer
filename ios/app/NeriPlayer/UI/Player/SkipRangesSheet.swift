@@ -85,27 +85,54 @@ private struct TimeRow: View {
     @Binding var value: Int64
     let limit: Int64
     @Environment(AppModel.self) private var app
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        HStack(spacing: 2) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.footnote).foregroundStyle(.secondary)
-                Text(verbatim: clock(value)).font(.title3.weight(.semibold).monospacedDigit()).contentTransition(.numericText(value: Double(value)))
+        Group {
+            if typeSize.isAccessibilitySize {
+                // 字很大时和时间挤在一行里看不清，按钮另起一行，一排放不下就换行
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 2) { label; time }
+                    FlowLayout(spacing: 2) { buttons }
+                }
+            } else {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 2) {
+                        VStack(alignment: .leading, spacing: 2) { label.lineLimit(1); time }
+                        Spacer()
+                        buttons
+                    }
+                    // 小屏幕或者词长的语言，说明单独占一行
+                    VStack(alignment: .leading, spacing: 0) {
+                        label
+                        HStack(spacing: 2) { time.minimumScaleFactor(0.7); Spacer(); buttons }
+                    }
+                }
             }
-            Spacer()
+        }
+        .buttonStyle(.borderless)
+        .animation(Motion.snappy, value: value)
+    }
+
+    private var label: some View { Text(title).font(.footnote).foregroundStyle(.secondary) }
+
+    private var time: some View {
+        Text(verbatim: clock(value)).font(.title3.weight(.semibold).monospacedDigit()).lineLimit(1).contentTransition(.numericText(value: Double(value)))
+    }
+
+    private var buttons: some View {
+        Group {
             ForEach([-5, -1, 1, 5], id: \.self) { step in
                 Button { set(value + Int64(step) * 1000) } label: {
-                    Text(step, format: .number.sign(strategy: .always())).font(.footnote.weight(.medium).monospacedDigit()).frame(width: 34, height: 32).background(.fill.tertiary, in: .capsule).padding(.horizontal, 4).frame(height: 44).contentShape(.rect)
+                    Text(step, format: .number.sign(strategy: .always())).font(.footnote.weight(.medium).monospacedDigit()).lineLimit(1).fixedSize().padding(.horizontal, 6).frame(minWidth: 34, minHeight: 32).background(.fill.tertiary, in: .capsule).padding(.horizontal, 4).frame(minHeight: 44).contentShape(.rect)
                 }
                 .accessibilityLabel(step < 0 ? Text("往前 \(-step) 秒") : Text("往后 \(step) 秒"))
             }
             Button { set(app.player.positionMs / 1000 * 1000) } label: {
-                Image(systemName: "scope").font(.body.weight(.medium)).frame(width: 36, height: 32).background(.tint.opacity(0.16), in: .capsule).padding(.horizontal, 4).frame(height: 44).contentShape(.rect)
+                Image(systemName: "scope").font(.body.weight(.medium)).padding(.horizontal, 6).frame(minWidth: 36, minHeight: 32).background(.tint.opacity(0.16), in: .capsule).padding(.horizontal, 4).frame(minHeight: 44).contentShape(.rect)
             }
             .accessibilityLabel("用现在放到的位置")
         }
-        .buttonStyle(.borderless)
-        .animation(Motion.snappy, value: value)
     }
 
     private func set(_ time: Int64) { value = min(max(0, time), max(0, limit)) }

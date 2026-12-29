@@ -24,6 +24,7 @@ package moe.ouom.neriplayer.ui.screen.history
  */
 
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
@@ -119,7 +120,9 @@ import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.history.PlayedEntry
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
@@ -137,6 +140,7 @@ import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
+import moe.ouom.neriplayer.ui.screen.playlist.retainExistingSongSelectionKeys
 import moe.ouom.neriplayer.ui.screen.playlist.shouldRequestPlaylistSearchFocus
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreSearchContentMaxWidth
 import moe.ouom.neriplayer.ui.screen.tab.explore.exploreCenteredMaxWidth
@@ -199,6 +203,7 @@ fun RecentScreen(
     // 搜索
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
+    MiniPlayerRevealOnPageChange { hasHistory to query }
     val searchFocusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val autoShowKeyboard by AppContainer.settingsRepo.autoShowKeyboardFlow.collectAsStateWithLifecycle(
@@ -212,17 +217,14 @@ fun RecentScreen(
     // 多选
     var selectionMode by remember { mutableStateOf(false) }
     var selectedKeys by remember { mutableStateOf<Set<String>>(emptySet()) }
+    LaunchedEffect(recentSongs) { selectedKeys = retainExistingSongSelectionKeys(recentSongs.songs, selectedKeys) }
     fun exitSelection() {
         selectionMode = false
         selectedKeys = emptySet()
     }
     fun toggleSelect(key: String) {
         val updated = recentSelectionAfterToggle(selectionMode, selectedKeys, key)
-        if (updated == null) {
-            exitSelection()
-        } else {
-            selectedKeys = updated
-        }
+        if (updated == null) exitSelection() else selectedKeys = updated
     }
 
     LaunchedEffect(showSearch, selectionMode, autoShowKeyboard, hasHistory) {
@@ -244,8 +246,10 @@ fun RecentScreen(
     // 清空确认
     var showClearConfirm by remember { mutableStateOf(false) }
 
+    val stillInHistory = remember(history) { { songs: List<SongItem> -> songs.stillInHistory(history) } }
     RecentSelectionTray(
-        selectionMode, { displayedSongs.filter { it.stableKey() in selectedKeys } }, ::exitSelection, repo::removeSongs
+        selectionMode, { displayedSongs.filter { it.stableKey() in selectedKeys } }, ::exitSelection,
+        onDelete = { repo.removeSongs(it.stillInHistory(repo.historyFlow.value)) }, stillThere = stillInHistory
     ) {
         Scaffold(
             contentWindowInsets = NavigationHostPageContentWindowInsets,
@@ -453,39 +457,50 @@ fun RecentScreen(
     BackHandler(enabled = selectionMode) { exitSelection() }
 }
 
-/** 选中的播放记录还能从托盘上删除，先问一句再交给 [onDelete] */
+/** 选中的播放记录还能从托盘上删除，先问一句再交给 [onDelete]。等回答时 [stillThere] 变了，已经不在的先去掉 */
 @Composable
 internal fun RecentSelectionTray(
     selecting: Boolean,
     songs: () -> List<SongItem>,
     onDone: () -> Unit,
     onDelete: (List<SongItem>) -> Unit,
+    stillThere: (List<SongItem>) -> List<SongItem> = { it },
     content: @Composable BoxScope.() -> Unit
 ) {
-    var deleting by remember { mutableStateOf<List<SongItem>?>(null) }
+    var deleting by remember { mutableStateOf<List<SongItem>>(emptyList()) }
+    // 同一首歌可能马上又播放一遍，拿掉的不能跟着回来
+    LaunchedEffect(stillThere) { deleting = stillThere(deleting) }
     SelectionTrayHost(
-        selecting, songs, onDone, SelectionTools(removal = SelectionRemoval { deleting = songs() }), Modifier.fillMaxSize(), content = content
+        selecting, songs, onDone, SelectionTools(removal = SelectionRemoval { deleting = stillThere(songs()) }), Modifier.fillMaxSize(),
+        content = content
     )
-    deleting?.let { chosen ->
+    deleting.takeIf { it.isNotEmpty() }?.let { chosen ->
         val message = if (chosen.size <= 1) {
             stringResource(CoreCommonR.string.download_delete_confirm, chosen.firstOrNull()?.displayName().orEmpty())
         } else {
             pluralStringResource(AppR.plurals.download_delete_selected_confirm, chosen.size, chosen.size)
         }
         AlertDialog(
-            onDismissRequest = { deleting = null },
+            onDismissRequest = { deleting = emptyList() },
             title = { Text(stringResource(AppR.string.dialog_confirm_delete)) },
             text = { DialogMessage(message) },
             confirmButton = {
-                HapticTextButton(onClick = { onDelete(chosen); onDone(); deleting = null }) {
+                HapticTextButton(onClick = { onDelete(chosen); onDone(); deleting = emptyList() }) {
                     Text(stringResource(CoreCommonR.string.action_delete))
                 }
             },
             dismissButton = {
-                HapticTextButton(onClick = { deleting = null }) { Text(stringResource(CoreCommonR.string.action_cancel)) }
+                HapticTextButton(onClick = { deleting = emptyList() }) { Text(stringResource(CoreCommonR.string.action_cancel)) }
             }
         )
     }
+}
+
+// 同一视频的多条历史可能共用选中键，待删项要按仓库实际删除的身份逐条保留
+private fun List<SongItem>.stillInHistory(history: List<PlayedEntry>): List<SongItem> {
+    if (isEmpty()) return this
+    val existing = history.mapTo(HashSet()) { SongIdentity(it.id, it.album, it.localFilePath ?: it.mediaUri) }
+    return filter { SongIdentity(it.id, it.album, it.localFilePath ?: it.mediaUri) in existing }
 }
 
 /** Returns null when toggling clears the last selected song and selection mode should end. */
