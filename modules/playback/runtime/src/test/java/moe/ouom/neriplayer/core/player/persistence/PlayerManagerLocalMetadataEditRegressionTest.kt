@@ -328,11 +328,14 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     }
 
     @Test
-    fun `tags written to a download do not start its online copy when the download left the queue`() = runTest {
+    fun `tags written to a download do not start another copy when the download left the queue`() = runTest {
         val (online, file) = queueDownloadBehindOnlineCopy()
-        writeTagsWhilePlaying(file, { manager.publishCurrentQueue(listOf(online), 0) }) {
-            assertFalse(manager.playbackAttempt.isPendingMediaLoadActive())
-            assertEquals(file, manager.currentSongFlow.value)
+        for (left in listOf(online, secondDownload(file))) {
+            manager.publishCurrentQueue(listOf(left, file), 1)
+            writeTagsWhilePlaying(file, { manager.publishCurrentQueue(listOf(left), 0) }) {
+                assertFalse("started ${left.mediaUri}", manager.playbackAttempt.isPendingMediaLoadActive())
+                assertEquals(file, manager.currentSongFlow.value)
+            }
         }
     }
 
@@ -728,8 +731,8 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     @Test
     fun `lyrics embedded into a download outside the queue never go to another copy of the song`() = runTest {
         val (online, playing) = queueDownloadBehindOnlineCopy()
-        val path = temporaryFolder.newFile("second download.mp3").apply { writeText("audio") }.path
-        val asked = playing.copy(mediaUri = path, localFilePath = path, localFileName = "second download.mp3")
+        val asked = secondDownload(playing)
+        val path = asked.localFilePath
         for (queue in listOf(listOf(online, playing), listOf(online))) withSuccessfulAssetWrite { writes ->
             manager.publishCurrentQueue(queue, queue.lastIndex)
             manager.nowPlaying.publishCurrentSong(queue.last())
@@ -744,8 +747,8 @@ class PlayerManagerLocalMetadataEditRegressionTest {
     @Test
     fun `an edit of a download outside the queue never goes to the file of another copy`() = runTest {
         val (online, playing) = queueDownloadBehindOnlineCopy()
-        val path = temporaryFolder.newFile("second download.mp3").apply { writeText("audio") }.path
-        val asked = playing.copy(mediaUri = path, localFilePath = path, localFileName = "second download.mp3")
+        val asked = secondDownload(playing)
+        val path = asked.localFilePath
         withSuccessfulAssetWrite { writes ->
             assertTrue(manager.updateSongCustomInfo(asked, null, "Edited title", null, writeLocalMetadata = true))
             assertEquals("the queue holds other copies", listOf(online, playing), manager.currentPlaylist)
@@ -753,6 +756,33 @@ class PlayerManagerLocalMetadataEditRegressionTest {
 
             assertTrue(manager.updateSongLyricsAndTranslation(asked, "[00:01.00]Line", null, writeLocalMetadata = true))
             assertEquals("the file that was asked for", listOf(path, path), writes.map { it.localFilePath })
+        }
+    }
+
+    @Test
+    fun `lyrics edited on a download outside the queue leave the original lyrics of each copy alone`() = runTest {
+        fun SongItem.originals() = listOf(originalLyric, originalTranslatedLyric, originalRomanizedLyric)
+        fun SongItem.withOriginals(text: String) =
+            copy(originalLyric = text, originalTranslatedLyric = "$text translated", originalRomanizedLyric = "$text romanized")
+        val (online, file) = queueDownloadBehindOnlineCopy()
+        val playing = file.withOriginals("playing")
+        val asked = secondDownload(file).withOriginals("asked")
+        manager.publishCurrentQueue(listOf(online, playing), 1)
+        manager.nowPlaying.publishCurrentSong(playing)
+
+        withSuccessfulAssetWrite {
+            for (edit in listOf<suspend () -> Unit>(
+                { manager.updateSongLyrics(asked, "[00:01.00]Line") },
+                { manager.updateSongTranslatedLyrics(asked, "[00:01.00]Translated") },
+                { manager.updateSongLyricsAndTranslation(asked, "[00:01.00]Both", null, writeLocalMetadata = true) }
+            )) {
+                edit()
+                assertEquals(playing.originals(), manager.currentPlaylist[1].originals())
+                assertEquals(playing.originals(), manager.currentSongFlow.value?.originals())
+                val saved = mockingDetails(repositories.playHistoryRepo).invocations
+                    .last { it.method.name == "updateSongMetadata" }.arguments[1] as SongItem
+                assertEquals("saved for the edited file", asked.localFilePath to asked.originals(), saved.localFilePath to saved.originals())
+            }
         }
     }
 
@@ -806,6 +836,12 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         )
         assertTrue("both are the same song", online.sameIdentityAs(file))
         return online to file
+    }
+
+    /** 同一首歌又下载了一次，是另一个文件 */
+    private fun secondDownload(file: SongItem): SongItem {
+        val path = temporaryFolder.newFile("second download.mp3").apply { writeText("audio") }.path
+        return file.copy(mediaUri = path, localFilePath = path, localFileName = "second download.mp3")
     }
 
     private fun queueDownloadBehindOnlineCopy(): Pair<SongItem, SongItem> = downloadAndOnlineCopy().also { (online, file) ->
