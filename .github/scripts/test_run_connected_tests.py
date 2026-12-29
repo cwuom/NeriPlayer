@@ -403,6 +403,21 @@ class ConnectedTestsRecoveryTest(ConnectedTestsFixture):
         self.assertEqual(self.run_fixture(), 0)
         self.assertEqual(self.app_runs, 2)
 
+    def test_a_lane_whose_screen_tests_skipped_themselves_is_replayed_and_named(self):
+        dark = [self.case("org.junit.AssumptionViolatedException: 设备当前未点亮屏幕\n\tat org.junit", f"screen{index}")
+                for index in range(6)]
+        for cases, entry in ((dark + [self.case()], "6 of 7 tests"), (dark[:1], "Every test was skipped in app")):
+            with self.subTest(entry):
+                self.app_runs = 0
+                self.attempts = [(0, cases, None)]
+                self.assertNotEqual(self.run_fixture(), 0)
+                self.assertIn(entry, self.stdout.getvalue())
+
+    def test_a_single_skipped_test_is_named_with_its_reason(self):
+        self.attempts = [(0, [self.case("org.junit.AssumptionViolatedException: 已有播放服务\n\tat org.junit", "busy"), self.case()], None)]
+        self.assertEqual(self.run_fixture(), 0)
+        self.assertIn("::warning title=Instrumented test was skipped::ExampleTest#busy: 已有播放服务\n", self.stdout.getvalue())
+
     def test_zero_exit_with_failed_xml_is_not_success(self):
         self.attempts = [(0, [self.case("java.lang.AssertionError: failed")], None)]
         self.assertNotEqual(self.run_fixture(), 0)

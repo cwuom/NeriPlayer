@@ -46,7 +46,7 @@ class InstrumentationReportsTest(unittest.TestCase):
         self.inventory.parent.mkdir(parents=True, exist_ok=True)
         self.inventory.write_text(json.dumps(self.expected))
 
-    def write(self, shard, module, cases, skipped=False, result_tag=None, result_text=None, result_type=None):
+    def write(self, shard, module, cases, skipped=False, result_tag=None, result_text=None, result_type=None, passed=()):
         output = self.root / f"android-instrumented-test-reports-{shard}" / module
         output /= "build/outputs/androidTest-results/connected/debug"
         output.mkdir(parents=True, exist_ok=True)
@@ -60,7 +60,13 @@ class InstrumentationReportsTest(unittest.TestCase):
                 if result_type is not None:
                     result.set("type", result_type)
                 result.text = result_text
+        for class_name, name in passed:
+            ET.SubElement(suite, "testcase", classname=class_name, name=name)
         ET.ElementTree(suite).write(output / "TEST-result.xml")
+
+    def list_cases(self, group, *identities):
+        self.expected[group].extend(identities)
+        self.inventory.write_text(json.dumps(self.expected))
 
     def test_accepts_complete_disjoint_test_routes(self):
         inventory = verification.validate_reports(self.root)
@@ -116,17 +122,23 @@ class InstrumentationReportsTest(unittest.TestCase):
 
     def test_counts_agp_assumption_failures_without_type_as_skipped(self):
         self.write(0, "app", [("ExampleTest", "case0")], result_tag="failure",
-                   result_text="org.junit.AssumptionViolatedException: 需要至少 600dp 可用宽度的平板宿主\n\tat org.junit.Assume.assumeTrue(Assume.java:68)")
+                   result_text="org.junit.AssumptionViolatedException: 需要至少 600dp 可用宽度的平板宿主\n\tat org.junit.Assume.assumeTrue(Assume.java:68)",
+                   passed=[("ExampleTest", "ran")])
         self.write(0, "modules/local", [("modules/local.Test", "libraryCase")], result_tag="failure",
-                   result_text="org.junit.internal.AssumptionViolatedException: got: <false>, expected: is <true>\n\tat org.junit.Assume.assumeTrue(Assume.java:50)")
+                   result_text="org.junit.internal.AssumptionViolatedException: got: <false>, expected: is <true>\n\tat org.junit.Assume.assumeTrue(Assume.java:50)",
+                   passed=[("LocalTest", "ran")])
+        self.list_cases("app", "ExampleTest#ran")
+        self.list_cases("libraries", "modules/local:LocalTest#ran")
         inventory = verification.validate_reports(self.root)
         self.assertEqual(inventory["skipped"], {"ExampleTest#case0", "modules/local:modules/local.Test#libraryCase"})
-        self.assertEqual(len(inventory["app"]), 16)
-        self.assertEqual(len(inventory["libraries"]), 5)
+        self.assertEqual(len(inventory["app"]), 17)
+        self.assertEqual(len(inventory["libraries"]), 6)
 
     def test_explicit_assumption_type_is_authoritative(self):
         self.write(0, "app", [("ExampleTest", "case0")], result_tag="failure",
-                   result_type="org.junit.AssumptionViolatedException", result_text="condition not met")
+                   result_type="org.junit.AssumptionViolatedException", result_text="condition not met",
+                   passed=[("ExampleTest", "ran")])
+        self.list_cases("app", "ExampleTest#ran")
         inventory = verification.validate_reports(self.root)
         self.assertEqual(inventory["skipped"], {"ExampleTest#case0"})
 
@@ -173,10 +185,30 @@ class InstrumentationReportsTest(unittest.TestCase):
                     verification.validate_reports(self.root)
 
     def test_counts_explicit_shared_and_library_skips(self):
-        self.write(1, "app", [("ExampleTest", "case1")], skipped=True)
-        self.write(0, "modules/local", [("modules/local.Test", "libraryCase")], skipped=True)
+        self.write(1, "app", [("ExampleTest", "case1")], skipped=True, passed=[("ExampleTest", "ran")])
+        self.write(0, "modules/local", [("modules/local.Test", "libraryCase")], skipped=True, passed=[("LocalTest", "ran")])
+        self.list_cases("app", "ExampleTest#ran")
+        self.list_cases("libraries", "modules/local:LocalTest#ran")
         inventory = verification.validate_reports(self.root)
         self.assertEqual(inventory["skipped"], {"ExampleTest#case1", "modules/local:modules/local.Test#libraryCase"})
+
+    def test_a_shard_with_a_dark_screen_is_no_success(self):
+        names = [f"screen{index}" for index in range(verification.UNEXPECTED_SKIP_LIMIT + 1)]
+        self.list_cases("app", "ExampleTest#ran", *(f"ScreenTest#{name}" for name in names))
+        for passed, reason in [((("ExampleTest", "case7"), ("ExampleTest", "ran")), "设备当前未点亮屏幕"), ((), "Every test was skipped")]:
+            with self.subTest(passed=passed):
+                self.write(7, "app", [("ScreenTest", name) for name in names], result_tag="skipped", passed=passed,
+                           result_text="org.junit.AssumptionViolatedException: 设备当前未点亮屏幕\n\tat org.junit.Assume")
+                with self.assertRaisesRegex(ValueError, f"Shard 7: .*{reason}.*Rerun the job of this shard"):
+                    verification.validate_reports(self.root)
+
+    def test_tests_that_never_run_on_these_emulators_do_not_use_up_the_allowance(self):
+        known = sorted(value for value in verification.EXPECTED_SKIPS if "#" in value or value.endswith("LandscapeFlowTest"))
+        known = [tuple((value + "#wide").split("#")[:2]) for value in known]
+        few = [("ServiceTest", f"busy{index}") for index in range(verification.UNEXPECTED_SKIP_LIMIT)]
+        self.write(3, "app", known + few, skipped=True, passed=[("ExampleTest", "case3")])
+        self.list_cases("app", *("#".join(case) for case in known + few))
+        self.assertEqual(len(known + few), len(verification.validate_reports(self.root)["skipped"]))
 
     def test_rejects_duplicate_shared_cases(self):
         self.write(1, "app", [("ExampleTest", "case0")])

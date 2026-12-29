@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from verify_instrumentation import (
-    EXPECTED_INVENTORY, MODULE_TASKS, case_is_skipped, is_assumption_failure, validate_library_routes,
+    EXPECTED_INVENTORY, MODULE_TASKS, case_is_skipped, is_assumption_failure, require_executed_tests, validate_library_routes,
 )
 
 # 测试仓库与主仓库共用脚本，未显式开启时保持严格模式
@@ -197,6 +197,12 @@ def merge_retried_cases(original: dict, retried: dict):
         tree.write(report, encoding="utf-8", xml_declaration=True)
 
 
+def require_executed_lane(cases: dict):
+    """A lane whose tests skipped themselves fails, so that the workflow replays it on a fresh emulator."""
+    for test, reason in require_executed_tests({identity: case for identity, (_, case) in cases.items()}).items():
+        print(f"::warning title=Instrumented test was skipped::{test}: {reason}", flush=True)
+
+
 def report_flaky_cases(env: dict[str, str], retried: dict):
     names = [f"{class_name}#{name}" for _, class_name, name in retried]
     for name in names:
@@ -286,8 +292,7 @@ def retry_failed_cases(root: Path, env: dict[str, str], modules: list[str], orig
     merged = read_cases(root, modules)
     if merged.keys() != original.keys():
         raise ValueError("Merged lane changed its complete testcase identity set")
-    for _, case in merged.values():
-        case_is_skipped(case, allow_skipped=True)
+    require_executed_lane(merged)
     report_flaky_cases(env, retried)
     return 0
 
@@ -322,8 +327,7 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
             return result
         original = read_cases(root, modules)
         if not result:
-            for _, case in original.values():
-                case_is_skipped(case, allow_skipped=True)
+            require_executed_lane(original)
             return 0
         if not failures_are_focus_only(original):
             print("Lane failure is not exclusively a recognized window-focus readiness failure", flush=True)
@@ -361,6 +365,7 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         for identity, (_, case) in replayed.items():
             if case_is_skipped(case, allow_skipped=True) and identity not in original_skipped:
                 raise ValueError(f"Recovered lane newly skipped a testcase: {identity}")
+        require_executed_lane(replayed)
         return 0
     except (OSError, ValueError, ET.ParseError, zipfile.BadZipFile) as failure:
         print(f"Connected test lane failed: {failure}", flush=True)
