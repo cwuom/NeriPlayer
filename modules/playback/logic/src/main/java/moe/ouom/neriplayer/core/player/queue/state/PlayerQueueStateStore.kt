@@ -53,6 +53,8 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
      *
      * 同一首歌排了几次时每一份都改，随机播放前的顺序里也改：只改一份的话，换到另一份又是旧的，
      * 几份内容不同还会让关闭随机播放时分不清哪一份原来在哪里。先问在播的那份，别的份只在它要改时才去找
+     *
+     * [transform] 要照着给它的那一份改，每次给出新的对象：几份成了同一个对象，就再也分不清哪一份在播
      */
     fun updateSongMatching(song: SongItem, transform: (SongItem) -> SongItem?): SongItem? = synchronized(lock) {
         val queue = current.queue

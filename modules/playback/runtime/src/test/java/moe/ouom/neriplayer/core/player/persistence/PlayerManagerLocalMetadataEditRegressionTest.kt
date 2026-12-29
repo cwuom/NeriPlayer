@@ -41,6 +41,8 @@ import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
+import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
 import moe.ouom.neriplayer.data.local.media.curation.LocalCoverBaselineInspector
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
@@ -327,12 +329,68 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         val song = localSong(temporaryFolder.newFile("repeated.wav").path)
         val other = localSong(temporaryFolder.newFile("other.wav").path).copy(id = song.id + 1L)
         manager.publishCurrentQueue(listOf(song, other, song.copy()), 2)
+        withSidecarOnlyWrite {
+            assertTrue(manager.updateSongCustomInfo(song, null, "Edited title", null, writeLocalMetadata = true))
+        }
+
+        assertEquals(listOf("Edited title", null, "Edited title"), manager.currentPlaylist.map { it.customName })
+        assertEquals(2, manager.currentIndex)
+    }
+
+    @Test
+    fun `turning shuffle off after a rename still goes on from the copy that plays`() = runTest {
+        val song = localSong(temporaryFolder.newFile("renamed.wav").path)
+        val (second, last) = listOf("second.wav", "last.wav").mapIndexed { index, name ->
+            localSong(temporaryFolder.newFile(name).path).copy(id = song.id + 1L + index)
+        }
+        manager.publishCurrentQueue(listOf(song, second, song.copy(), last), 2)
+        manager.queueStore.setLocalShuffle(true, manager.currentPlaylist[2]) { it.reverse() }
+        try {
+            withSidecarOnlyWrite {
+                assertTrue(manager.updateSongCustomInfo(song, null, "Edited title", null, writeLocalMetadata = true))
+            }
+            manager.queueStore.setLocalShuffle(false, manager.currentPlaylist[manager.currentIndex])
+
+            assertEquals(listOf("Edited title", null, "Edited title", null), manager.currentPlaylist.map { it.customName })
+            assertEquals("the later copy plays, so the last song comes next", 2, manager.currentIndex)
+        } finally {
+            manager.queueStore.setShuffleMode(false, clearRestore = true)
+        }
+    }
+
+    @Test
+    fun `renaming a song that is queued online and downloaded leaves each copy where it plays from`() = runTest {
+        val file = temporaryFolder.newFile("downloaded.wav").path
+        val online = localSong(file).copy(
+            album = "Netease", mediaUri = null, localFilePath = null, localFileName = null, channelId = "netease", audioId = "7"
+        )
+        val downloaded = online.copy(
+            mediaUri = file, localFilePath = file, localFileName = "downloaded.wav", durationMs = 2_000L, sourceStableKey = online.stableKey()
+        )
+        val other = localSong(temporaryFolder.newFile("between.wav").path).copy(id = online.id + 1L)
+        assertEquals("both are the same song", online.identity(), downloaded.identity())
+
+        for (queue in listOf(listOf(online, other, downloaded), listOf(downloaded, other, online))) {
+            manager.publishCurrentQueue(queue, 2)
+            manager.nowPlaying.publishCurrentSong(queue[2])
+            withSidecarOnlyWrite {
+                assertTrue(manager.updateSongCustomInfo(queue[2], null, "Edited title", null, writeLocalMetadata = true))
+            }
+
+            val shown = manager.currentPlaylist
+            assertEquals(listOf("Edited title", null, "Edited title"), shown.map { it.customName })
+            assertEquals(queue.map(::source), shown.map(::source))
+            assertEquals("the playing song keeps its own source", source(queue[2]), source(requireNotNull(manager.currentSongFlow.value)))
+        }
+    }
+
+    private fun source(song: SongItem): List<Any?> =
+        listOf(song.mediaUri, song.localFilePath, song.localFileName, song.channelId, song.audioId, song.sourceStableKey, song.durationMs)
+
+    private suspend fun withSidecarOnlyWrite(block: suspend () -> Unit) {
         val previousWrite = manager.localAssets.replaceWriteForTest { _, _, _, _, _ -> LocalMediaMetadataWriteOutcome.SIDECAR_ONLY }
         try {
-            assertTrue(manager.updateSongCustomInfo(song, null, "Edited title", null, writeLocalMetadata = true))
-
-            assertEquals(listOf("Edited title", null, "Edited title"), manager.currentPlaylist.map { it.customName })
-            assertEquals(2, manager.currentIndex)
+            block()
         } finally {
             manager.localAssets.replaceWriteForTest(previousWrite)
         }
