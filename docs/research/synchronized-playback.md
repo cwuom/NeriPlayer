@@ -345,6 +345,7 @@ on LAN_LOAD_FAILED(peer, revision, generation, mediaId, code):
     else:             send LAN_PAUSED_STATE to this peer only
 
 on SYNC(peer), or play pressed on a silent peer:
+    if peer.silent and the SYNC was sent because the clock became ready:  ignore
     returned = peer.silent;  peer.silent = false      # it counts as a participant again
     if playing:                        restart_loading(present position, true)
     else if prep != null:
