@@ -3,11 +3,11 @@
 package moe.ouom.neriplayer.core.player.lan.timing
 
 import androidx.media3.common.C
-import androidx.media3.common.Format
 import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import java.nio.ByteBuffer
+import moe.ouom.neriplayer.core.player.engine.withFormat
 
 /**
  * 让播放时间从录音本身的开头算起，各台设备说的“第几秒”才是同一处声音。
@@ -35,12 +35,3 @@ internal class LanRecordingTimelineSink(sink: AudioSink) : ForwardingAudioSink(s
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean =
         super.handleBuffer(buffer, presentationTimeUs - leadUs, encodedAccessUnitCount)
 }
-
-/** Media3 不能在现成的配置里换格式，只能另建一份，其余几项照抄 */
-private fun AudioSink.AudioSinkConfig.withFormat(format: Format): AudioSink.AudioSinkConfig =
-    AudioSink.AudioSinkConfig.Builder(format)
-        .setPreferredBufferSizeOverride(preferredBufferSizeOverride)
-        .setOutputChannelMapping(outputChannelMapping)
-        .setTimeline(timeline)
-        .setMediaPeriodId(mediaPeriodId)
-        .build()
