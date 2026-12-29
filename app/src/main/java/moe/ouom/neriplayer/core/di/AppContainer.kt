@@ -57,7 +57,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
@@ -913,14 +912,8 @@ object AppContainer {
     }
 
     private fun startBiliCookieObserver() = scope.launch {
-        biliCookieRepo.cookieFlow
-            .map { cookies -> cookies["SESSDATA"].orEmpty() }
-            .distinctUntilChanged()
-            .onEach { session ->
-                if (session.isNotBlank()) {
-                    launchPlaylistSourceSync { onPlatformAuthChanged(PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER) }
-                }
-            }
+        biliLogins(biliCookieRepo.cookieFlow)
+            .onEach { launchPlaylistSourceSync { onPlatformAuthChanged(PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER) } }
             .collect()
     }
 
