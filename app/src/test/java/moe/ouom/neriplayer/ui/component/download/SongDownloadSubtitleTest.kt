@@ -7,6 +7,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -35,7 +36,7 @@ class SongDownloadSubtitleTest {
         rule.setContent {
             MaterialTheme {
                 Box(Modifier.width(room.value)) {
-                    SongDownloadSubtitle("Apr 21, 2020", downloaded = true, contentDescription = "Downloaded", extra = " · 2.8M plays")
+                    SongDownloadSubtitle("Apr 21, 2020", downloaded = true, contentDescription = "Downloaded", extra = listOf(" · 2.8M plays"))
                 }
             }
         }
@@ -46,12 +47,36 @@ class SongDownloadSubtitleTest {
         // 加上右边的“已下载”图标，差一点就放不下
         room.value = date + plays + 21.dp
         rule.waitForIdle()
-        assertEquals("a cut number would be wrong", 0.dp, widthOf(" · 2.8M plays"))
+        rule.onNodeWithText(" · 2.8M plays").assertIsNotDisplayed()
         assertEquals(date, widthOf("Apr 21, 2020"))
         rule.onNodeWithContentDescription("Downloaded").assertIsDisplayed()
 
         room.value = date + plays + 23.dp
         rule.waitForIdle()
         assertEquals("it comes back when there is room", plays, widthOf(" · 2.8M plays"))
+    }
+
+    @Test
+    fun aShortPartIsNotShownInPlaceOfALongerOneBeforeIt() {
+        val room = mutableStateOf(700.dp)
+        rule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(room.value)) {
+                    SongDownloadSubtitle("", downloaded = false, extra = listOf("April 21, 2020", " · 28"))
+                }
+            }
+        }
+        val date = widthOf("April 21, 2020")
+        rule.onNodeWithText(" · 28").assertIsDisplayed()
+
+        room.value = date + 1.dp
+        rule.waitForIdle()
+        rule.onNodeWithText("April 21, 2020").assertIsDisplayed()
+        rule.onNodeWithText(" · 28").assertIsNotDisplayed()
+
+        room.value = date - 1.dp
+        rule.waitForIdle()
+        rule.onNodeWithText("April 21, 2020").assertIsNotDisplayed()
+        rule.onNodeWithText(" · 28").assertIsNotDisplayed()
     }
 }

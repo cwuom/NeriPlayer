@@ -125,7 +125,7 @@ internal fun PlaylistModernSongRow(
                     } else if (hint != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             PlaylistHintBadge(hint)
-                            SongSecondLine(song, caption, downloaded, Modifier.weight(1f))
+                            SongSecondLine(song, caption, downloaded, Modifier.weight(1f), afterHint = true)
                         }
                     } else {
                         SongSecondLine(song, caption, downloaded)
@@ -166,11 +166,20 @@ internal fun PlaylistModernSongRow(
 /** 代替歌手写在第二行的内容。[extra] 是次要的一段，放不下就不显示 */
 internal data class SongCaption(val text: String, val extra: String? = null)
 
-/** 放不了的歌只写原因 */
+/** 放不了的歌只写原因。[afterHint] 时前面的小标签占了位置，[caption] 的每一段都是放得下才写 */
 @Composable
-private fun SongSecondLine(song: SongItem, caption: SongCaption?, downloaded: Boolean, modifier: Modifier = Modifier) {
+private fun SongSecondLine(
+    song: SongItem, caption: SongCaption?, downloaded: Boolean, modifier: Modifier = Modifier, afterHint: Boolean = false
+) {
     val shown = song.disabledReason?.let { SongCaption(it) } ?: caption ?: SongCaption(song.displayArtist())
-    SongDownloadSubtitle(shown.text, downloaded, modifier, playlistModernListSecondaryContentColor(), extra = shown.extra)
+    val wholeOnly = afterHint && shown === caption
+    SongDownloadSubtitle(
+        text = if (wholeOnly) "" else shown.text,
+        downloaded = downloaded,
+        modifier = modifier,
+        color = playlistModernListSecondaryContentColor(),
+        extra = listOfNotNull(shown.text.takeIf { wholeOnly }, shown.extra)
+    )
 }
 
 /** 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序。没听完的播客标的是听到哪 */

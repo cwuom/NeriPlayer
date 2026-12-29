@@ -14,14 +14,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 
-/** [extra] 接在 [text] 后面，放不下就整段不显示。里面的数字截掉一半会让人看错 */
+/** [extra] 里的每一段接在 [text] 后面，放不下就整段不显示。日期和数字截掉一半会让人看错 */
 @Composable
 internal fun SongDownloadSubtitle(
     text: String,
@@ -29,17 +29,14 @@ internal fun SongDownloadSubtitle(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     contentDescription: String? = null,
-    extra: String? = null
+    extra: List<String> = emptyList()
 ) {
     Row(
         modifier = modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val room = Modifier.weight(1f, fill = false)
-        if (extra == null) SubtitleText(text, color, room) else Row(room) {
-            SubtitleText(text, color)
-            SubtitleText(extra, color, Modifier.hiddenUnlessItFits())
-        }
+        if (extra.isEmpty()) SubtitleText(text, color, room) else SubtitleParts(text, extra, color, room)
         if (downloaded) {
             Spacer(Modifier.width(6.dp))
             Icon(
@@ -57,8 +54,19 @@ private fun SubtitleText(text: String, color: Color, modifier: Modifier = Modifi
     text = text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = color, modifier = modifier
 )
 
-/** 宽度不够时不占位置，读屏仍然读得到 */
-private fun Modifier.hiddenUnlessItFits() = layout { measurable, constraints ->
-    val whole = measurable.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
-    if (whole.width > constraints.maxWidth) layout(0, 0) {} else layout(whole.width, whole.height) { whole.place(0, 0) }
+/** [text] 写不下时省略。[extra] 按顺序接在后面，每一段都完整显示，从第一段放不下的开始就不显示了 */
+@Composable
+private fun SubtitleParts(text: String, extra: List<String>, color: Color, modifier: Modifier) = Layout(
+    content = { SubtitleText(text, color); extra.forEach { SubtitleText(it, color) } },
+    modifier = modifier
+) { parts, constraints ->
+    val shown = mutableListOf(parts.first().measure(constraints.copy(minWidth = 0)))
+    for (part in parts.drop(1)) {
+        val whole = part.measure(constraints.copy(minWidth = 0, maxWidth = Constraints.Infinity))
+        if (shown.sumOf { it.width } + whole.width > constraints.maxWidth) break
+        shown += whole
+    }
+    layout(shown.sumOf { it.width }, shown.maxOf { it.height }) {
+        shown.fold(0) { x, part -> part.placeRelative(x, 0); x + part.width }
+    }
 }
