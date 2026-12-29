@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.core.player.preferences.PlayerPreferencesOwner
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
+import moe.ouom.neriplayer.core.player.runtime.progress.resumesNext
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.runtime.refresh.RefreshResolverSideEffects
@@ -233,7 +234,7 @@ internal class DlnaPlaybackBridge(
 
     /** 提前交给渲染器的只能从头放。下一期播客没听完时不预排，放完再走正常的切歌，那里会接着上次的位置 */
     private fun goesOnInTheMiddle(next: SongItem): Boolean =
-        PlayerQueueNavigationOwner.resumesNext(false, PlaybackCommandSource.LOCAL, nowPlaying.currentSong.value, next) &&
+        resumesNext(false, PlaybackCommandSource.LOCAL, nowPlaying.currentSong.value, next) &&
             playbackProgressOwner.resolveRememberedStartPosition(next, 0L, allowRememberedPosition = true) > 0L
 
     private fun nextAutoTrack(): SongItem? {

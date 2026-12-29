@@ -1,7 +1,10 @@
-package moe.ouom.neriplayer.core.player.policy.progress
+package moe.ouom.neriplayer.core.player.runtime.progress
 
+import moe.ouom.neriplayer.core.player.policy.progress.LONG_FORM_PLAYBACK_MIN_DURATION_MS
+import moe.ouom.neriplayer.core.player.policy.progress.resolveLongFormPlaybackResumePosition
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.isPodcastEpisode
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 
 /**
  * 多长的才记住听到哪。播客很多只有几分钟，不限时长。
@@ -22,3 +25,12 @@ fun SongItem.resumablePositionMs(rememberedPositionMs: Long): Long = longFormMin
         minDurationMs = minDurationMs
     )
 }
+
+/**
+ * 切到下一首时要不要接着上次的位置。换到另一期播客时要接着听，不然没听完的那期会从头放，记下的位置也被盖掉。
+ * 长视频和歌按下一首一直从头放，列表里只有这一期、绕回自己时也是；跟着别人放时听对方的
+ */
+fun resumesNext(allowed: Boolean, source: PlaybackCommandSource, from: SongItem?, to: SongItem?): Boolean =
+    allowed || source == PlaybackCommandSource.LOCAL && isAnotherEpisode(from, to)
+
+private fun isAnotherEpisode(from: SongItem?, to: SongItem?): Boolean = to != null && to.isPodcastEpisode() && to.id != from?.id

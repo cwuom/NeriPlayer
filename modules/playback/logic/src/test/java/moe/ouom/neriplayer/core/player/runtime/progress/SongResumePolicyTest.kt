@@ -1,13 +1,18 @@
-package moe.ouom.neriplayer.core.player.policy.progress
+package moe.ouom.neriplayer.core.player.runtime.progress
 
+import moe.ouom.neriplayer.core.player.policy.progress.LONG_FORM_PLAYBACK_MIN_DURATION_MS
+import moe.ouom.neriplayer.core.player.policy.progress.resolveLongFormPlaybackPositionForPersistence
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
+import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
-class PodcastProgressPolicyTest {
+class SongResumePolicyTest {
     private fun episode(minutes: Double) = SongItem(
         id = 1L, name = "Episode", artist = "Night Harbour", album = SongSourceTags.NETEASE + "Night Harbour", albumId = 0L,
         durationMs = (minutes * 60_000).toLong(), coverUrl = null, channelId = ListenTogetherChannels.NETEASE
@@ -69,5 +74,22 @@ class PodcastProgressPolicyTest {
         assertEquals("finished ones were cleared, so this one was left half way", 120_000L, unknown.resumablePositionMs(120_000L))
         assertEquals(0L, unknown.resumablePositionMs(4_999L))
         assertEquals("a song may be a short one", 0L, unknown.copy(albumId = 9L).resumablePositionMs(120_000L))
+    }
+
+    @Test
+    fun `only another podcast episode goes on where it was left`() {
+        val episode = episode(5.0)
+        val other = episode.copy(id = 2L)
+        val song = episode.copy(id = 9L, albumId = 9L, album = SongSourceTags.NETEASE + "Album")
+        fun resumes(from: SongItem?, to: SongItem?, source: PlaybackCommandSource = PlaybackCommandSource.LOCAL, allowed: Boolean = false) =
+            resumesNext(allowed, source, from, to)
+        assertTrue(resumes(song, episode))
+        assertTrue(resumes(other, episode))
+        assertTrue(resumes(null, episode))
+        assertFalse("the queue wrapped around to itself", resumes(episode, episode))
+        assertFalse(resumes(episode, song))
+        assertFalse(resumes(episode, null))
+        assertFalse("the room says where to start", resumes(other, episode, PlaybackCommandSource.REMOTE_SYNC))
+        assertTrue("asked for by the caller", resumes(episode, song, allowed = true))
     }
 }

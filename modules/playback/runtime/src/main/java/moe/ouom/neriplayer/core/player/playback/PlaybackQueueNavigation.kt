@@ -28,6 +28,7 @@ import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.core.player.queue.policy.failure.resolvePlaybackFailureAdvanceAction
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
+import moe.ouom.neriplayer.core.player.runtime.progress.resumesNext
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 import moe.ouom.neriplayer.core.player.runtime.stats.shouldSkipDuplicateTrackEnd
@@ -407,7 +408,7 @@ internal class PlaybackQueueNavigation(
             currentIndex,
             useTrackTransitionFade = useTransitionFade,
             commandSource = commandSource,
-            allowRememberedLongFormPosition = PlayerQueueNavigationOwner.resumesNext(
+            allowRememberedLongFormPosition = resumesNext(
                 allowRememberedLongFormPosition, commandSource, left, currentPlaylist.getOrNull(currentIndex)
             )
         )
