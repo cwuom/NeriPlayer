@@ -95,8 +95,12 @@ internal class KaraokeAutoTuner {
     }
 
     // 自定义的参数可能比省电档还省，限制负载时不能反而调高
-    private fun KaraokeTuning.lighterOf(other: KaraokeTuning) =
-        copy(threads = minOf(threads, other.threads), overlapPercent = minOf(overlapPercent, other.overlapPercent))
+    // 占用上限除外：受限时快断流也不放开，沿用太低的上限会一直跟不上
+    private fun KaraokeTuning.lighterOf(other: KaraokeTuning) = copy(
+        threads = minOf(threads, other.threads),
+        overlapPercent = minOf(overlapPercent, other.overlapPercent),
+        lookaheadSeconds = minOf(lookaheadSeconds, other.lookaheadSeconds)
+    )
 
     // 仅在温度正常且没有省电限制时，允许提高并行度
     private fun relieve(tuning: KaraokeTuning, maxThreads: Int): KaraokeTuning = when (relief) {

@@ -126,9 +126,12 @@ class KaraokeDeviceProfileTest {
         assertEquals(advice.efficient.copy(cpuBudgetPercent = 50), tuner.resolve(quality, advice, severe))
         assertTrue(tuner.powerLimited)
 
-        val single = quality.copy(performanceMode = KaraokePerformanceMode.CUSTOM, customTuning = advice.quality.copy(threads = 1))
-        assertEquals(1, tuner.resolve(single, advice, severe).threads)
-        assertEquals(advice.efficient.overlapPercent, tuner.resolve(single, advice, severe).overlapPercent)
+        val light = advice.quality.copy(threads = 1, lookaheadSeconds = 10)
+        val custom = KaraokeSettings(performanceMode = KaraokePerformanceMode.CUSTOM, customTuning = light)
+        val limited = tuner.resolve(custom, advice, severe)
+        assertEquals(1, limited.threads)
+        assertEquals(10, limited.lookaheadSeconds)
+        assertEquals(advice.efficient.overlapPercent, limited.overlapPercent)
     }
 
     @Test

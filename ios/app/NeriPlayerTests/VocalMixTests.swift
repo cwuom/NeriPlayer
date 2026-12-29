@@ -260,13 +260,13 @@ struct VocalMixTests {
     @Test func heatSlowsSeparationDown() throws {
         for heat in [ProcessInfo.ThermalState.nominal, .fair] {
             let pace = try #require(VocalWorker.Pace.at(heat, cost: 0.6))
-            #expect(pace.limit == .infinity && pace.rest(after: 2, ahead: 60) < 0.01)
+            #expect(pace.limit == .infinity && pace.rest(after: 2, ahead: 60) == 0)
         }
         // 备得够多才歇，快断的时候先算
         let serious = try #require(VocalWorker.Pace.at(.serious, cost: 0.6))
-        #expect(serious.limit == .infinity && serious.rest(after: 1.5, ahead: 60) == 1.5 && serious.rest(after: 1.5, ahead: 5) < 0.01)
+        #expect(serious.limit == .infinity && serious.rest(after: 4.5, ahead: 60) == 4.5 && serious.rest(after: 4.5, ahead: 5) == 0)
         let critical = try #require(VocalWorker.Pace.at(.critical, cost: 0.17))
-        #expect(critical.limit == 20 && critical.rest(after: 1.5, ahead: 0) == 1.5 && critical.rest(after: 9, ahead: 0) == 3)
+        #expect(critical.limit == 20 && critical.rest(after: 1.5, ahead: 0) == 1.5 && critical.rest(after: 3_600, ahead: 0) == 10)
         #expect(VocalWorker.Pace.at(.critical, cost: 0.6) == nil)
     }
 

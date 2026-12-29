@@ -41,7 +41,7 @@ nonisolated final class VocalWorker: @unchecked Sendable {
     /// 发热时怎么算：每算完一段歇一样久，不让芯片一直满载
     struct Pace: Equatable, Sendable {
         var isEased = false
-        /// 系统已经热到最高一级：歇的时间一点不能省，也只备眼前要放的
+        /// 系统已经热到最高一级：快断了也要歇够，只备眼前要放的
         var isStrict = false
 
         var limit: Double { isStrict ? 20 : .infinity }
@@ -50,16 +50,15 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         static func at(_ heat: ProcessInfo.ThermalState, cost: Double) -> Pace? {
             switch heat {
             case .serious: Pace(isEased: true)
-            // 歇够了还跟得上播放才值得接着算
+            // 歇够了还跟得上播放才值得接着算。相邻两段有重叠，实际要花的时间再多一成多
             case .critical: cost <= 0.4 ? Pace(isEased: true, isStrict: true) : nil
             default: Pace()
             }
         }
 
-        /// 刚算了 `work` 秒、往后备好了 `ahead` 秒，接下来歇多久
+        /// 刚算了 `work` 秒、往后备好了 `ahead` 秒，要歇多久。算到一半应用被挂起的话 `work` 会很长，不能照着歇
         func rest(after work: Double, ahead: Double) -> Double {
-            guard isEased, isStrict || ahead > 10 else { return 0.001 }
-            return min(3, max(0.001, work))
+            isEased && (isStrict || ahead >= 10) ? min(10, work) : 0
         }
     }
 
@@ -113,8 +112,8 @@ nonisolated final class VocalWorker: @unchecked Sendable {
     private var outage = (count: 0, turn: -1, until: ContinuousClock.now)
     private var isFilling = true
     private var speed = 0.0
-    /// 刚才那一段算了多少秒
-    private var worked = 0.0
+    /// 上一段算了多少秒，什么时候算完的
+    private var worked = (seconds: 0.0, until: ContinuousClock.now)
     private var reported = Report()
     private var music: [Float] = []
     private var vocals: [Float] = []
@@ -226,13 +225,15 @@ nonisolated final class VocalWorker: @unchecked Sendable {
             if isLong { forget(store, before: now) }
             if canCompute, let index = missing(store, from: now, limit: isFilling ? limit : limit / 2) {
                 isFilling = true
+                if let left = restLeft(pace, store, current.feed) { return rest(left) }
                 try compute(index, session, model, turn: desk.turn)
                 outage.count = 0
-                return rest(pace.rest(after: worked, ahead: ahead(in: store, from: current.feed.positionMs)))
+                return rest(0.001)
             }
             isFilling = false
-            if canCompute, desk.songs.count > 1, !isWaitingOut(desk.songs[1], turn: desk.turn), try prepareNext(desk.songs[1], desk, model) {
-                return rest(pace.rest(after: worked, ahead: ahead(in: store, from: current.feed.positionMs)))
+            if canCompute, desk.songs.count > 1, !isWaitingOut(desk.songs[1], turn: desk.turn) {
+                if let left = restLeft(pace, store, current.feed) { return rest(left) }
+                if try prepareNext(desk.songs[1], desk, model) { return rest(0.001) }
             }
             let settled = !current.feed.needsProbe
             // 停着的时候不用反复看，开始放时会被叫醒
@@ -251,6 +252,14 @@ nonisolated final class VocalWorker: @unchecked Sendable {
     /// 量过实际速度就按实际的算，热了以后芯片会变慢
     private func pace(_ model: Model) -> Pace? {
         Pace.at(ProcessInfo.processInfo.thermalState, cost: speed > 0 ? 1 / speed : model.files.cost)
+    }
+
+    /// 还要歇多久才能算下一段，不用歇返回空。拖响度、暂停都会叫醒线程，不能因此少歇
+    private func restLeft(_ pace: Pace, _ store: VocalStore, _ feed: VocalFeed) -> Double? {
+        let left = pace.rest(after: worked.seconds, ahead: ahead(in: store, from: feed.positionMs)) - worked.until.duration(to: .now) / .seconds(1)
+        guard left > 0 else { return nil }
+        // 等着核对位置时不能一觉睡过去
+        return feed.needsProbe ? min(left, 0.25) : left
     }
 
     /// 从这里往后连着备好了多少秒
@@ -331,7 +340,6 @@ nonisolated final class VocalWorker: @unchecked Sendable {
     private var waits = true
 
     private func compute(_ index: Int, _ session: Session, _ model: Model, turn: Int) throws {
-        worked = 0
         guard let store = session.store else { return }
         patience = turn
         let layout = store.layout, decoder = try decoder(session, turn: turn)
@@ -371,8 +379,8 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         try store.write(index, samples)
         session.computed += 1
         failures = 0
-        worked = ready.duration(to: .now) / .seconds(1)
-        let rate = Double(layout.window) / Double(layout.rate) / worked
+        worked = (ready.duration(to: .now) / .seconds(1), .now)
+        let rate = Double(layout.window) / Double(layout.rate) / worked.seconds
         speed = speed == 0 ? rate : speed * 0.7 + rate * 0.3
         idleSince = .now
         if session.computed == 1 { Self.log.notice("first part: load \(began.duration(to: ready).description, privacy: .public), \(Int(rate))x") }
