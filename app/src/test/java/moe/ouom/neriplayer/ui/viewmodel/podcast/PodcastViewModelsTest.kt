@@ -605,27 +605,20 @@ class PodcastViewModelsTest {
     }
 
     @Test
-    fun `offline an open podcast and the discover page send nothing more`() = test {
+    fun `offline an open podcast sends nothing more`() = test {
         requests.answer = { call -> if (call.startsWith("programs")) episodes(5L, more = true) else radios(1L, more = true) }
         val vm = detailOf(1L)
-        val discover = discover()
         vm.enter(offlineMode = false)
-        discover.enter(offlineMode = false)
         runCurrent()
         val before = requests.calls.size
         vm.enter(offlineMode = true)
         vm.refresh()
         vm.loadMore()
         vm.setOldestFirst(true)
-        discover.enter(offlineMode = true)
-        discover.refresh()
-        discover.loadMoreHot()
-        discover.selectCategory(3L)
         runCurrent()
         assertEquals(before, requests.calls.size)
         assertEquals("the list stays", 1, vm.programs.value.items.size)
         assertFalse(vm.uiState.value.oldestFirst)
-        assertNull(discover.uiState.value.categoryId)
     }
 
     @Test

@@ -13,7 +13,6 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
-import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lan.LanPlayerAdapter
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
@@ -117,7 +116,7 @@ class PlayerManagerQueueRemovalTest {
         withQueue(listOf(episodes[0], episodes[1], long), currentIndex = 0) { _, commands ->
             val history = mock(PlayHistoryRepository::class.java)
             (episodes + long).forEach { `when`(history.rememberedPlaybackPosition(it)).thenReturn(120_000L) }
-            val repositories = mock(PlayerRepositoryDependencies::class.java)
+            val repositories = PlayerTestEnvironment.repositories()
             `when`(repositories.playHistoryRepo).thenReturn(history)
             PlayerTestEnvironment.install(repositories = repositories)
             manager.playerPreferences.updateBehavior { it.copy(rememberLongFormPlaybackProgressEnabled = true) }
