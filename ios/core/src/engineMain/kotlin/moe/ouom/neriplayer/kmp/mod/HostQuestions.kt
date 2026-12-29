@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.model.extension.ModLimitAnswer
 import moe.ouom.neriplayer.data.model.extension.ModRecovery
 import moe.ouom.neriplayer.data.model.extension.PlaybackLimit
 import moe.ouom.neriplayer.data.model.traffic.TrafficNetworkType
+import moe.ouom.neriplayer.kmp.app.PlaybackDislikes
 import moe.ouom.neriplayer.kmp.model.AudioQuality
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
@@ -95,7 +96,7 @@ data class ModShownText(val songKey: String, val title: String?, val subtitle: S
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class HostQuestions(
     private val manager: ModManager, private val playback: ModPlayback, private val player: PlayerController, private val songs: SongBridge,
-    private val lines: ModLyricLines, private val facts: ModDeviceFacts, private val main: CoroutineDispatcher
+    private val lines: ModLyricLines, private val facts: ModDeviceFacts, private val main: CoroutineDispatcher, private val dislikes: PlaybackDislikes
 ) {
     val shownText = MutableStateFlow<ModShownText?>(null)
 
@@ -107,22 +108,37 @@ internal class HostQuestions(
     private suspend fun awaitPlaying() = player.state.first { it.status == PlaybackStatus.PLAYING }
 
     /** 放到最后一首时就问，等放完再问会断开。每次放到结尾只问一次，用户自己加了歌或者打开循环就不用问了 */
-    private suspend fun extendQueue() = player.state.map { it.queue }.distinctUntilChanged { old, new ->
-        old.songs === new.songs && old.current?.key == new.current?.key && old.repeat == new.repeat
-    }.collectLatest { queue ->
-        val song = queue.current ?: return@collectLatest
-        awaitPlaying()
-        delay(ENDING_SETTLE_MILLIS)
-        if (!isEnding(queue)) return@collectLatest
-        val more = songs.songs(newSongs(songs.items(queue.songs), playback.more(songs.item(song), queue.songs.size)))
-        if (more.isNotEmpty() && isEnding(queue)) withContext(main) { player.append(more) }
+    private suspend fun extendQueue() {
+        // 名单里的歌接上去也会被跳过，所以不要。同一首歌上问几次都只算跳过一次
+        var countedAt: String? = null
+        // 把后面的歌都标成不喜欢，也就放到结尾了
+        val endings = combine(player.state.map { it.queue }, dislikes.blocked) { queue, _ -> queue to (player.songAhead(queue) == null) }
+        endings.distinctUntilChanged { (old, wasLast), (new, isLast) ->
+            old.songs === new.songs && old.current?.key == new.current?.key && old.repeat == new.repeat && wasLast == isLast
+        }.collectLatest { (queue) ->
+            val song = queue.current ?: return@collectLatest
+            if (countedAt != song.key) countedAt = null
+            awaitPlaying()
+            delay(ENDING_SETTLE_MILLIS)
+            while (isEnding(queue)) {
+                val answer = songs.songs(newSongs(songs.items(queue.songs), playback.more(songs.item(song), queue.songs.size)))
+                val screening = dislikes.screen()
+                val (more, held) = answer.partition(screening::allows)
+                if (answer.isEmpty() || !isEnding(queue)) return@collectLatest
+                if (countedAt == null) dislikes.accept(screening, more) else dislikes.accept(dislikes.screen().also { more.forEach(it::allows) }, more)
+                if (held.isNotEmpty()) countedAt = song.key
+                if (more.isNotEmpty()) return@collectLatest withContext(main) { player.append(more) }
+                // 拦下的歌里有放出来的，同一首歌上也值得再问一次
+                dislikes.awaitRelease(held)
+            }
+        }
     }
 
     /** 队列是大家的，或者用户定了放完就停时，都不替他接着放 */
     private suspend fun isEnding(asked: PlayQueue): Boolean = withContext(main) {
         val state = player.current
-        state.queue.songs === asked.songs && state.queue.index == asked.songs.lastIndex && state.queue.repeat == RepeatMode.OFF && !player.isShared &&
-            !state.sleepAtQueueEnd
+        state.queue.songs === asked.songs && state.queue.current != null && player.songAhead(state.queue) == null && state.queue.repeat == RepeatMode.OFF &&
+            !player.isShared && !state.sleepAtQueueEnd
     }
 
     private suspend fun writeNowPlayingText() {

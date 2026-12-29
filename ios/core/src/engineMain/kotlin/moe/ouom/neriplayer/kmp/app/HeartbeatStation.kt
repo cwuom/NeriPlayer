@@ -8,7 +8,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.kmp.library.DislikeRelease
 import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.Song
@@ -22,9 +21,7 @@ import moe.ouom.neriplayer.kmp.playback.Subscription
 data class HeartbeatState(
     val isStarting: Boolean = false,
     /** 每次拿不到推荐、只好按原队列继续时加一 */
-    val shortages: Int = 0,
-    /** 屏蔽次数用完、刚放回来的歌，界面提示后调用 [HeartbeatStation.consumeReleases] */
-    val releases: List<DislikeRelease> = emptyList()
+    val shortages: Int = 0
 )
 
 /**
@@ -81,10 +78,6 @@ class HeartbeatStation internal constructor(
         player.stopHeartbeat()
     }
 
-    fun consumeReleases() {
-        state.value = state.value.copy(releases = emptyList())
-    }
-
     private fun stopFilling() {
         filling?.cancel()
         filling = null
@@ -117,8 +110,7 @@ class HeartbeatStation internal constructor(
         val now = player.current
         if (songs.isEmpty() || !now.queue.heartbeat || now.song?.key != seed.key) return 0
         player.addRecommendations(songs)
-        val releases = screening.accept(songs)
-        if (releases.isNotEmpty()) state.value = state.value.copy(releases = state.value.releases + releases)
+        screening.accept(songs)
         return songs.size
     }
 

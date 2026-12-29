@@ -82,9 +82,9 @@ final class AppModel {
     /// 收藏了的平台歌单、专辑和歌手
     private(set) var savedCollections: Set<String> = []
     private(set) var syncConnections: [SyncConnection] = []
-    private(set) var roaming = RoamingState(mode: nil, isStarting: false)
-    private(set) var heartbeat = HeartbeatState(isStarting: false, shortages: 0, releases: [])
-    /// 心动模式的不喜欢名单，最近标记的在前
+    private(set) var roaming = RoamingState(mode: nil, isStarting: false, shortages: 0)
+    private(set) var heartbeat = HeartbeatState(isStarting: false, shortages: 0)
+    /// 不喜欢名单，最近标记的在前
     private(set) var dislikes: [Dislike] = []
     /// 曲库改动计数，页面用它当刷新标识
     private(set) var libraryRevision: Int64 = 0
@@ -318,8 +318,9 @@ final class AppModel {
             },
             core.observeVisits { [weak self] count in MainActor.assumeIsolated { self?.visited(count.int64Value) } },
             core.sync.observe { [weak self] list in MainActor.assumeIsolated { self?.syncChanged(list) } },
-            core.roaming.observe { [weak self] state in MainActor.assumeIsolated { self?.roaming = state } },
+            core.roaming.observe { [weak self] state in MainActor.assumeIsolated { self?.roamingChanged(state) } },
             core.dislikes.observe { [weak self] list in MainActor.assumeIsolated { self?.dislikes = list } },
+            core.dislikes.observeReleases { [weak self] songs in MainActor.assumeIsolated { self?.dislikesReleased(songs) } },
             core.heartbeat.observe { [weak self] state in MainActor.assumeIsolated { self?.heartbeatChanged(state) } }
         ]
         player.onSegmentSkipped = { [weak self] in self?.show("已跳过这段", symbol: "forward") }
@@ -561,13 +562,23 @@ final class AppModel {
         let ranShort = state.shortages > heartbeat.shortages
         heartbeat = state
         if ranShort { showHeartbeatShortage() }
-        guard let release = state.releases.last else { return }
+    }
+
+    private func roamingChanged(_ state: RoamingState) {
+        let ranShort = state.shortages > roaming.shortages
+        roaming = state
+        if ranShort { show(ErrorKind.disliked.text, symbol: ErrorKind.disliked.symbol) }
+    }
+
+    /// 屏蔽次数用完、刚放回来的歌
+    private func dislikesReleased(_ songs: [DislikeRelease]) {
+        guard let release = songs.last else { return }
         if let artist = release.artist {
-            show("\(artist) 的歌已跳过 \(release.skipped) 次，这次照常推荐「\(release.song.title)」", symbol: "bolt.heart")
+            show("\(artist) 的歌已跳过 \(release.skipped) 次，这次照常播放「\(release.song.title)」", symbol: "hand.thumbsdown")
         } else {
-            show("「\(release.song.title)」已跳过 \(release.skipped) 次，这次照常推荐", symbol: "bolt.heart")
+            show("「\(release.song.title)」已跳过 \(release.skipped) 次，这次照常播放", symbol: "hand.thumbsdown")
         }
-        core.heartbeat.consumeReleases()
+        core.dislikes.consumeReleases()
     }
 
     private func showHeartbeatShortage() {
@@ -679,7 +690,7 @@ final class AppModel {
             await self.start()
             let choice = self.player.choose()
             let songs = try await self.local.importFiles([url]).songs
-            if !songs.isEmpty, choice == self.player.latestChoice { self.player.play(songs) }
+            if !songs.isEmpty, choice == self.player.latestChoice { self.player.play(songs, at: 0) }
         }
     }
 

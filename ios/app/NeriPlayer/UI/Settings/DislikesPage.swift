@@ -1,7 +1,7 @@
 import NeriCore
 import SwiftUI
 
-/// 心动模式的不喜欢名单
+/// 不喜欢名单：心动模式、私人漫游和切歌时都不放里面的
 struct DislikesPage: View {
     enum Kind: CaseIterable { case all, songs, artists }
     enum Order: CaseIterable { case recent, oldest, nameUp, nameDown }
@@ -27,7 +27,7 @@ struct DislikesPage: View {
                         .swipeActions { Button("移出", systemImage: "trash", role: .destructive) { remove([item.id]) } }
                         .disabled(editMode == .active)
                 }
-            } footer: { if !app.dislikes.isEmpty { Text("名单只在心动模式补歌时生效；失效的条目会在 2 天后自动移出。") } }
+            } footer: { if !app.dislikes.isEmpty { Text("心动模式始终按名单跳过，私人漫游和歌单播放是否跳过由播放设置里的开关决定；失效的条目会在 2 天后自动移出。") } }
             // 上面有设置行时跟在它下面，字大或者屏幕矮也不会叠在一起
             if shown.isEmpty, query.isEmpty { empty.listRowBackground(Color.clear).listRowSeparator(.hidden) }
         }
@@ -43,7 +43,7 @@ struct DislikesPage: View {
         .alert("移出名单？", isPresented: .init(get: { removing != nil }, set: { if !$0 { removing = nil } }), presenting: removing) { ids in
             Button("移出 \(ids.count) 项", role: .destructive) { remove(ids) }
             Button("取消", role: .cancel) {}
-        } message: { _ in Text("移出后，心动模式可能会重新推荐它们。") }
+        } message: { _ in Text("移出后，这些歌可能会重新被推荐和播放。") }
         .task { await loadStandard() }
     }
 
@@ -101,7 +101,7 @@ struct DislikesPage: View {
     @ViewBuilder
     private var empty: some View {
         if app.dislikes.isEmpty {
-            ContentUnavailableView("名单还是空的", systemImage: "hand.thumbsdown", description: Text("在歌曲的「更多」里点「不喜欢」，心动模式就不会再推荐这首歌或这位歌手。"))
+            ContentUnavailableView("名单还是空的", systemImage: "hand.thumbsdown", description: Text("在歌曲的「更多」里点「不喜欢」，以后就会跳过这首歌或这位歌手。"))
         } else {
             ContentUnavailableView("没有符合条件的条目", systemImage: "line.3.horizontal.decrease")
         }
@@ -253,11 +253,11 @@ struct DislikeRuleSheet: View {
                 .font(.headline)
                 Group {
                     if item.rule.isPermanent {
-                        Text("心动模式不会再推荐它。")
+                        Text("移出名单之前一直跳过。")
                     } else if item.isBlocking, item.blockedUntilMs > 0 {
-                        Text("\(Date(milliseconds: item.blockedUntilMs).formatted(date: .abbreviated, time: .omitted)) 后恢复推荐")
+                        Text("\(Date(milliseconds: item.blockedUntilMs).formatted(date: .abbreviated, time: .omitted)) 后不再跳过")
                     } else if !item.isBlocking {
-                        Text("下次被推荐时会照常播放。")
+                        Text("下次轮到时会照常播放。")
                     }
                     Text("标记于 \(Date(milliseconds: item.markedAtMs).formatted(date: .abbreviated, time: .shortened))")
                 }
@@ -271,7 +271,7 @@ struct DislikeRuleSheet: View {
     @ViewBuilder
     private var footer: some View {
         VStack(alignment: .leading, spacing: 4) {
-            if !isPermanent, usesSkips, usesDays { Text("两项都开启时，任意一项到期就恢复推荐。") }
+            if !isPermanent, usesSkips, usesDays { Text("两项都开启时，任意一项到期就不再跳过。") }
             if request.isStandard { Text("只影响之后标记的歌曲和歌手，已有条目保持不变。") } else { Text("保存后，已跳过的次数会重新计算。") }
         }
     }

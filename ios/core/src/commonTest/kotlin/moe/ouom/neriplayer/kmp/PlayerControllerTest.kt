@@ -435,7 +435,7 @@ class PlayerControllerTest {
         runCurrent()
         assertEquals("x", rig.state.song?.id)
         assertEquals("1", rig.state.queue.songs.first().id)
-        assertEquals("2", rig.state.queue.upcoming?.id)
+        assertEquals("2", rig.state.queue.upcoming()?.id)
         // 正在放的那首不重来
         val loads = rig.engine.loaded.size
         rig.player.playNow(song("x"))

@@ -93,6 +93,55 @@ internal class ModSignalsTest : ModPlayerCase() {
     }
 
     @Test
+    fun dislikedSongsAModGivesAreLeftOut() = withPlayer {
+        val id = install(
+            script(
+                "endless", listOf("playback.modify", "player.read"),
+                """
+                let known = []
+                neri.hook('queue.ending', async ({ song }) => {
+                  const { items } = await neri.player.queue()
+                  if (items.length > 2) known = items
+                  console.log('asked at ' + song.title)
+                  return known.filter((it) => it.title !== song.title)
+                })
+                """
+            ), "playback.modify", "player.read"
+        )
+        suspend fun asked(title: String, times: Int) = until("the mod is asked at $title $times times") { said(id).count { it == "asked at $title" } == times }
+        delay(300)
+        play("丙", "丁", "戊", index = 2)
+        asked("戊", 1)
+        core.dislikes.toggle(file("丙"))
+        play("甲")
+        until("only the others are added") { queue == listOf("甲", "丁", "戊") }
+
+        // 一首都不剩时等着，有放出来的再问
+        core.dislikes.toggle(file("丁"))
+        core.dislikes.toggle(file("戊"))
+        play("乙")
+        asked("乙", 1)
+        delay(500)
+        assertEquals(listOf("乙"), queue)
+        core.dislikes.toggle(file("丁"))
+        until("the freed song is added") { queue == listOf("乙", "丁") }
+        assertEquals(2, said(id).count { it == "asked at 乙" })
+    }
+
+    /** 后面的歌都标成不喜欢，就是放到结尾了 */
+    @Test
+    fun aQueueWithOnlyDislikedSongsLeftIsEnding() = withPlayer {
+        val id = install(script("ear", listOf("playback.modify"), "neri.hook('queue.ending', ({ song }) => { console.log('asked at ' + song.title); return null })"), "playback.modify")
+        delay(300)
+        play("甲", "乙")
+        playing("甲")
+        delay(2_600)
+        assertFalse("asked at 甲" in said(id))
+        core.dislikes.toggle(file("乙"))
+        until("the mod is asked") { "asked at 甲" in said(id) }
+    }
+
+    @Test
     fun aModDecidesWhatIsRememberedAndWhatIsWrittenOutside() = withPlayer {
         install(
             script(

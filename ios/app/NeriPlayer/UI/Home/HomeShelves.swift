@@ -21,7 +21,7 @@ struct RecentRail: View {
         VStack(alignment: .leading, spacing: 12) {
             SectionLink(title: Text("最近播放"), route: .history)
             Rail(songs, id: \.key, spacing: 13) { song in
-                Button { app.player.play([song] + songs.filter { $0.key != song.key }) } label: { cover(song) }
+                Button { app.player.play([song] + songs.filter { $0.key != song.key }, at: 0) } label: { cover(song) }
                     .buttonStyle(.pressable(0.95))
                     .heldMenu(covers: [song.coverUrl].compactMap { $0 }, title: Text(verbatim: song.title), detail: Text(verbatim: song.artistLine)) { SongMenu(song: song) }
             }

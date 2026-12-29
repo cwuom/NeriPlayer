@@ -237,7 +237,7 @@ struct Badge: View {
     }
 }
 
-/// 告诉心动模式别再推荐这首歌或这位歌手
+/// 以后别再推荐和播放这首歌或这位歌手
 private struct DislikeMenu: View {
     let song: Song
     @Environment(AppModel.self) private var app

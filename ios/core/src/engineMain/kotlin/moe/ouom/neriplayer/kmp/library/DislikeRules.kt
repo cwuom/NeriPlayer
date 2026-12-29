@@ -1,0 +1,48 @@
+package moe.ouom.neriplayer.kmp.library
+
+import moe.ouom.neriplayer.data.model.dislikeArtistKey
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
+import moe.ouom.neriplayer.kmp.model.ArtistRef
+import moe.ouom.neriplayer.kmp.model.Platform
+import moe.ouom.neriplayer.kmp.model.Song
+
+/** 建好索引的名单，一首歌要不要拦都从这里判。名单可以有上千条，队列可以有上万首，逐条比对会卡住主线程 */
+internal class DislikeRules(val entries: List<DislikeEntry>) {
+    private val songs = entries.filter { it.kind == DislikeKind.SONG }.groupBy { it.key }
+    private val artists = entries.filter { it.kind == DislikeKind.ARTIST }.groupBy { it.key }
+
+    /** 按标记时记下的歌手名再查一份 */
+    private val artistsByName = artists.values.flatten().filter { !it.title.isNullOrBlank() }.groupBy { nameKey(it.title.orEmpty()) }
+
+    val isEmpty: Boolean get() = entries.isEmpty()
+
+    /** 说的是这首歌或者它某位歌手的条目，不管还拦不拦。永久的排在前面：同时命中永久和按次数的，不该用掉那条的次数 */
+    fun matching(song: Song): List<DislikeEntry> {
+        val byArtist = if (artists.isEmpty()) emptyList() else ofArtistsOf(ShownLabels.original(song))
+        return (songs[song.key].orEmpty() + byArtist).sortedByDescending { it.permanent }
+    }
+
+    private fun ofArtistsOf(song: Song): List<DislikeEntry> {
+        val names = if (song.artists.isEmpty()) song.artist.split('/') else song.artists.map { it.name }
+        val keys = (song.artists.map(::artistKey) + names.filter { it.isNotBlank() }.map(::nameKey)).distinct()
+        val byKey = keys.flatMap { artists[it].orEmpty() }
+        if (song.platform != Platform.NETEASE || song.artists.any { it.hasNumber }) return byKey
+        // 历史、歌单和同步来的歌只存了歌手名，没有编号可对。几位歌手之间也可能是带空格的斜杠，AC/DC 这样的名字自己就有斜杠
+        return byKey + (keys + song.artist.split(" / ").map(::nameKey)).distinct().flatMap { artistsByName[it].orEmpty() }
+    }
+
+    /** 正拦着这首歌的那一条 */
+    fun blocking(song: Song, now: Long): DislikeEntry? = matching(song).firstOrNull { it.isBlockingAt(now) }
+
+    /** [now] 之后最早有条目按天数到期的时刻，之前的判定都不会变 */
+    fun nextDeadline(now: Long): Long = entries.mapNotNull { it.blockUntilMs }.filter { it > now }.minOrNull() ?: Long.MAX_VALUE
+
+    companion object {
+        private val ArtistRef.hasNumber: Boolean get() = (id.toLongOrNull() ?: 0L) > 0L
+
+        private fun nameKey(name: String): String = dislikeArtistKey(0L, name)
+
+        fun artistKey(artist: ArtistRef): String = dislikeArtistKey(artist.id.toLongOrNull() ?: 0L, artist.name)
+    }
+}

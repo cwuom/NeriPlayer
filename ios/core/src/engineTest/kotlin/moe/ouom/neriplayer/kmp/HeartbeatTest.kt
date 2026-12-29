@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.kmp.app.HeartbeatState
 import moe.ouom.neriplayer.kmp.app.HeartbeatStation
+import moe.ouom.neriplayer.kmp.library.DislikeRelease
 import moe.ouom.neriplayer.kmp.library.DislikeRule
 import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.model.ArtistRef
@@ -45,9 +46,13 @@ class HeartbeatTest {
         val seeds = mutableListOf<String>()
         val station = HeartbeatStation(scope, player, dislikes) { seeds += it.id; pages(it) }
         var state = HeartbeatState()
+        var releases = emptyList<DislikeRelease>()
         val queue get() = player.current.queue
 
-        init { station.observe { state = it } }
+        init {
+            station.observe { state = it }
+            dislikes.observeReleases { releases = it }
+        }
 
         fun play(count: Int = 3) = player.play(songs(count), 0, shuffle = false)
 
@@ -126,11 +131,13 @@ class HeartbeatTest {
         setup.station.stop()
         setup.station.start()
         assertEquals(setOf("netease:a", "netease:b"), setup.queue.recommended)
-        assertEquals("a" to 1, setup.state.releases.single().let { it.song.id to it.skipped })
-        setup.station.consumeReleases()
+        testScheduler.runCurrent()
+        assertEquals("a" to 1, setup.releases.single().let { it.song.id to it.skipped })
+        setup.dislikes.consumeReleases()
         setup.station.stop()
         setup.station.start()
-        assertTrue(setup.state.releases.isEmpty())
+        testScheduler.runCurrent()
+        assertTrue(setup.releases.isEmpty())
         // 失效两天后自动移出
         time += 3 * 24 * 3_600_000L
         setup.dislikes.load()
