@@ -436,7 +436,7 @@ def source_roots(root):
 def load_config(root):
     config = json.loads((root / CONFIG).read_text(encoding="utf-8"))
     limits = config.get("limits", {})
-    if (not isinstance(limits.get("default"), int) or not isinstance(limits.get("composable"), int)
+    if (type(limits.get("default")) is not int or type(limits.get("composable")) is not int
             or limits["default"] <= 0 or limits["composable"] <= 0):
         raise ValueError(f"{CONFIG}: limits.default and limits.composable must be positive integers")
     exempt = config.get("exempt", [])
@@ -465,7 +465,7 @@ def load_baseline(root, module):
         return {}
     baseline = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(baseline, dict) or not all(
-        isinstance(entries, dict) and all(isinstance(lines, int) and lines > 0 for lines in entries.values())
+        isinstance(entries, dict) and all(type(lines) is int and lines > 0 for lines in entries.values())
         for entries in baseline.values()
     ):
         raise ValueError(f"{path.relative_to(root)}: expected {{file: {{function: lines}}}}")

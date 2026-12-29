@@ -123,6 +123,15 @@ object PlayerQueueNavigationOwner {
         return index
     }
 
+    /** 离 [currentIndex] 有 [distance] 首的地方有没有歌。要重新洗牌时 [indexBeside] 说不出是哪一首，这里照样是有 */
+    fun hasSongBeside(queueSize: Int, currentIndex: Int, distance: Int, repeatMode: Int, skips: QueueSkips = NoQueueSkips): Boolean {
+        if (queueSize <= 1) return false
+        val goesRound = repeatMode != QueueRepeatMode.OFF
+        val side = if (goesRound) 0 until queueSize else if (distance > 0) currentIndex + 1 until queueSize else 0 until currentIndex
+        val wanted = if (goesRound) 1 else abs(distance)
+        return side.asSequence().filter { it != currentIndex && !skips(it) }.take(wanted).count() == wanted
+    }
+
     private fun wrappedNextStep(index: Int, repeatMode: Int, force: Boolean): QueueNavigationStep? = when {
         force || repeatMode == QueueRepeatMode.ALL -> QueueNavigationStep(index, reshuffleAtWrap = true)
         // 单曲循环只约束自动续播: 手动切歌在队尾仍要能回到开头, 否则最后一首的"下一首"完全失效

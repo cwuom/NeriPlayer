@@ -30,7 +30,7 @@ OUTPUT_END = re.compile(r"^(?:> Task |> Configure project|FAILURE:|\* What went 
                         r"\[Incubating\] Problems report)")
 OWN_FRAME = re.compile(r'at moe\.ouom\.[^\n(]*\((?P<file>[\w$]+\.(?:kt|java)):(?P<line>\d+)\)')
 # 这些任务的失败有专门的解析；没解析出东西时仍要列出来，例如测试进程被系统杀掉
-EXPLAINED = ((re.compile(r'(?:test\w*UnitTest|testSyncIntegration)$'), "test"), (re.compile(r'[vV]erify\w*Crap$'), "crap"),
+EXPLAINED = ((re.compile(r'(?:test\w*UnitTest|testSyncIntegration|macosArm64Test)$'), "test"), (re.compile(r'[vV]erify\w*Crap$'), "crap"),
              (re.compile(r'lint\w*$', re.IGNORECASE), "lint"), (re.compile(r'(?:compile|ksp)\w*$'), "compile"))
 SOURCE_ROOTS = ("app/src/main/java", "app/src/main/kotlin")
 ADVICE = {
@@ -182,8 +182,10 @@ def from_reports(root, since=0):
         except ET.ParseError:
             continue
         for case in cases:
+            # Kotlin/Native 在类名前面加了任务名
+            owner = (case.get("classname") or "").removeprefix(f"{report.parent.name}.")
             problem = case.find("failure") if case.find("failure") is not None else case.find("error")
-            attempts.setdefault((module, report.parent.name, case.get("classname"), case.get("name")), []).append(problem)
+            attempts.setdefault((module, report.parent.name, owner, case.get("name")), []).append(problem)
     found = []
     for (module, task, owner, name), problems in attempts.items():
         failed = [problem for problem in problems if problem is not None]
@@ -198,7 +200,8 @@ def from_reports(root, since=0):
         message = (problem.get("message") or problem.get("type") or "").strip().splitlines()
         found.append(Failure("test" if len(failed) == len(problems) else "flaky", path, int(frame["line"]) if frame else 0,
                              f"{owner.rsplit('.', 1)[-1]}.{name}", " ".join(message)[:400],
-                             f":{module.removeprefix('modules/').replace('/', ':')}:{task}"))
+                             # ios/ 是另一个 Gradle 工程，它的任务名里没有这一层
+                             f":{module.removeprefix('modules/').removeprefix('ios/').replace('/', ':')}:{task}"))
     return found
 
 

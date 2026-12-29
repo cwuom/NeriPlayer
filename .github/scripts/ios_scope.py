@@ -16,8 +16,8 @@ import sys
 ALWAYS = re.compile(r"^(?:ios/|np-submodule/|\.gitmodules$|modules/mod/src/main/cpp/|"
                     r"\.github/(?:workflows/ios_|actions/ios-ipa/|scripts/(?:ios_\w+|release_artifacts|retry_on_network_failure)\.py$|"
                     r"scripts/maven-central-mirror\.init\.gradle$))")
-# 上面这些目录里两个工作流都用不到的：只在苹果平台上跑的测试、说明、开发工具，还有只给安卓和联调用的子模块
-UNUSED = re.compile(r"^(?:ios/(?:README\w*\.md$|tools/|app/NeriPlayerTests/|[^/]+/(?:shared-tests\.txt$|src/(?:apple|macos|ios)\w*Test/))|"
+# 上面这些目录里只改了它们就不用构建的：核心以外只在苹果平台上跑的测试（下一次构建会顺带编译到）、说明、开发工具，还有只给安卓和联调用的子模块
+UNUSED = re.compile(r"^(?:ios/(?:README\w*\.md$|tools/|app/NeriPlayerTests/|(?!core/)[^/]+/(?:shared-tests\.txt$|src/(?:apple|macos|ios)\w*Test/))|"
                     r"np-submodule/(?:NeriPlayer-LTW|accompanist-lyrics-ui|miuix)(?:/|$))")
 
 
@@ -30,7 +30,7 @@ def pattern(text):
 def shared_lists(root):
     lists = []
     for path in sorted(root.glob("ios/*/shared-*.txt")):
-        # 这些测试只在苹果平台上跑，这两个工作流都不编译它们
+        # 这些测试不进应用，只改了它们时不为此单独开一台 Mac；ios_ipa.yml 下一次构建时会编译到
         if path.name == "shared-tests.txt":
             continue
         lines = [line.strip() for line in path.read_text(encoding="utf-8").splitlines()]

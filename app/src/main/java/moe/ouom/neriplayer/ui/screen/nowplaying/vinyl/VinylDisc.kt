@@ -18,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -35,6 +36,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlin.math.abs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.animation.sharedCoverTarget
@@ -52,6 +56,9 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.cover.nowPlayingCoverSurface
 /** 中间那张封面占唱片直径的多少 */
 internal const val VINYL_LABEL_FRACTION = 0.64f
 
+/** 封面占整个封面区域的多少，不是「经典唱片」样式时占满 */
+internal fun VinylPlayer?.coverFraction(): Float = if (this == null) 1f else VINYL_LABEL_FRACTION
+
 /** 声槽从这里到这里，以半径为 1 */
 private const val GROOVES_START = 0.70f
 private const val GROOVES_END = 0.968f
@@ -64,8 +71,15 @@ private val VinylBlack = Color(0xFF111113)
 /** 唱片滑过一张的距离时标签滚过的角度，像真的在桌面上滚 */
 private const val ROLL_DEGREES = 70f
 
-/** 这一页上的一排唱片，正在放的排在第 [base] 张。[deck] 是 null 时只有这一张，不会移动 */
-internal class VinylRow(private val deck: CoverDeck?, private val base: Int) {
+/** 封面大图打开以后唱片再转多久。大图淡入时还看得见后面，刚开始放的歌也要先转到全速，关掉时才接得上 */
+private const val COVERED_TURN_MILLIS = 1_500L
+
+/**
+ * 这一页上的一排唱片，正在放的排在第 [base] 张。[deck] 是 null 时只有这一张，不会移动
+ *
+ * [covered] 说的是整页有没有被封面大图盖住
+ */
+internal class VinylRow(private val deck: CoverDeck?, private val base: Int, val covered: () -> Boolean = { false }) {
     /** 手指拖着，或者正滑向另一张 */
     val sliding: Boolean get() = deck?.moving == true
 
@@ -114,13 +128,21 @@ private fun VinylDisc(
     val spin = vinyl.spin
     val flying = rememberVinylFlying(flight)
     val turning = rememberVinylTurning(row, flight)
-    LaunchedEffect(spin, turning, flying) { if (flying) spin.halt() else spin.run(turning) }
+    LaunchedEffect(spin, row, turning, flying) { if (flying) spin.halt() else spin.runWhileSeen(turning, row.covered) }
     val roll = rememberVinylRoll(row, flight)
     val tapLabel = if (vinyl.onTap == null) null else stringResource(CoreCommonR.string.lyrics_title)
     NowPlayingCoverFrame(vinylColor(), onTap, onLongPress, Modifier.fillMaxSize(), CircleShape, tapLabel) {
         VinylGrooves()
         VinylLabel({ spin.angle + roll() }, endpoint.sharedCoverTarget(NowPlayingCoverCornerRadius) { spin.flightTurn(roll()) }, cover)
         VinylLabelRim()
+    }
+}
+
+/** 被盖住以后过一会儿就停在原地，露出来再从那里接着转。要停下的那一段本来就很短，照常走完 */
+private suspend fun VinylSpin.runWhileSeen(turning: Boolean, covered: () -> Boolean) {
+    if (!turning) return run(turning = false)
+    snapshotFlow(covered).collectLatest { hidden ->
+        if (hidden) withTimeoutOrNull(COVERED_TURN_MILLIS.milliseconds) { run(turning = true) } else run(turning = true)
     }
 }
 

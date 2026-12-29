@@ -128,7 +128,7 @@ internal fun resolveBiliFavoriteFolderRefresh(
     return BiliFavoriteFolderRefresh(cachedVideos ?: fetchedVideos, complete = false)
 }
 
-private fun BiliVideoItem.dedupeKey(): String = bvid.ifBlank { id.toString() }
+internal fun BiliVideoItem.dedupeKey(): String = bvid.ifBlank { id.toString() }
 
 internal fun BiliPlaylist.sameIdentityAs(other: BiliPlaylist): Boolean {
     return mediaId == other.mediaId && kind == other.kind

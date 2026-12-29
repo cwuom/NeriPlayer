@@ -369,9 +369,7 @@ fun DetailScreen(
     fun toggleSelect(id: Long) {
         selectedIds = if (selectedIds.contains(id)) selectedIds - id else selectedIds + id
     }
-    fun clearSelection() { selectedIds = emptySet() }
-    fun selectAll() { selectedIds = tracks.map { it.id }.toSet() }
-    fun exitSelection() { selectionMode = false; clearSelection();}
+    fun exitSelection() { selectionMode = false; selectedIds = emptySet() }
 
     // 收藏歌单
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
@@ -442,6 +440,13 @@ fun DetailScreen(
         enter = fadeIn() + slideInVertically { it / 6 },
         exit = fadeOut() + slideOutVertically { it / 6 }
     ) {
+        val searchContext = rememberPlaylistSearchContext()
+        val displayedTracks = rememberPlaylistSearchResults(
+            query = searchQuery,
+            items = tracks,
+            tokens = { song -> song.playlistSearchValues(searchContext) },
+            buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
+        )
         SelectionTrayHost(
             selectionMode, { tracks.filter { it.id in selectedIds } }, ::exitSelection,
             SelectionTools(
@@ -535,8 +540,7 @@ fun DetailScreen(
                             colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
                         )
                     } else {
-                        val allSelected =
-                            selectedIds.size == tracks.size && tracks.isNotEmpty()
+                        val displayedIds = remember(displayedTracks) { displayedTracks.mapTo(HashSet()) { it.id } }
                         TopAppBar(
                     title = {
                         Text(
@@ -554,9 +558,9 @@ fun DetailScreen(
                             },
                             actions = {
                                 PlaylistSelectionActions(
-                                    allSelected = allSelected,
+                                    allSelected = areDisplayedSongKeysSelected(selectedIds, displayedIds),
                                     onToggleSelectAll = {
-                                        if (allSelected) clearSelection() else selectAll()
+                                        selectedIds = toggleDisplayedSongSelection(selectedIds, displayedIds)
                                     },
                                     selectedSongs = { ui.tracks.filter { it.id in selectedIds } }
                                 )
@@ -581,13 +585,6 @@ fun DetailScreen(
                             searchFocusRequester
                         },
                         dockedProgress = chrome.searchDockedVisualProgress
-                    )
-                    val searchContext = rememberPlaylistSearchContext()
-                    val displayedTracks = rememberPlaylistSearchResults(
-                        query = searchQuery,
-                        items = tracks,
-                        tokens = { song -> song.playlistSearchValues(searchContext) },
-                        buildIndex = shouldBuildPlaylistSearchIndex(showSearch, searchQuery)
                     )
                     val trackCount = ui.header?.trackCount ?: tracks.size
                     val heroTitle = ui.header?.name ?: stringResource(CoreCommonR.string.playlist_title)

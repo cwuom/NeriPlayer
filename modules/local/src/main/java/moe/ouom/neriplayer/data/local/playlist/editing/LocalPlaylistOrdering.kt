@@ -345,16 +345,11 @@ internal class LocalPlaylistOrdering(
                     return@commitPlaylistMutation emptyList()
                 }
 
-                val deletedIds = deleted.map { it.playlist.id }
-                val updated = current.filterNot { it.id in deletedIds }
-                // 重放待提交事务时不能把删除时间推到其他设备后来的编辑之后
-                val now = System.currentTimeMillis().coerceAtLeast(1L)
+                val deletedIds = deleted.mapTo(HashSet()) { it.playlist.id }
                 publication.publishLocked(
-                    playlists = updated,
-                    syncMutation = LocalPlaylistSyncMutation(
-                        deletedPlaylistIds = deletedIds,
-                        clearedPlaylistDeletionIds = deletedIds,
-                        deletedPlaylistTimestamps = deleted.associate { it.playlist.id to maxOf(now, it.playlist.modifiedAt) }
+                    playlists = current.filterNot { it.id in deletedIds },
+                    syncMutation = playlistDeletionMutation(
+                        deleted.map { it.playlist }, now = System.currentTimeMillis().coerceAtLeast(1L)
                     )
                 )
                 deleted

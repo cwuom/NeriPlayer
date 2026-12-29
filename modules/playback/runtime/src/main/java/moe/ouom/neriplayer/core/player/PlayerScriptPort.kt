@@ -22,6 +22,14 @@ import moe.ouom.neriplayer.data.model.playback.PlaybackAudioSource
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.lyrics.parser.toEditableLyricsText
 
+/**
+ * 队列里的一首歌，和它排在哪里。同一首歌可以排好几次
+ *
+ * 局域网的房间给每一项都编了号，怎样重排都不变，就是 [entryId]；自己的队列没有编号，只有 [index]。
+ * 正在放的歌和队列对不上的那一会儿两个都是 null，说不准是哪一次
+ */
+class QueuedSong(val song: SongItem, val index: Int?, val entryId: String?)
+
 /** 模组接口用到、界面用不到的几个操作 */
 object PlayerScriptPort {
     private val ends = MutableSharedFlow<SongItem>(extraBufferCapacity = 8, onBufferOverflow = BufferOverflow.DROP_OLDEST)
@@ -37,6 +45,8 @@ object PlayerScriptPort {
     fun modQualityChanged() = PlayerManager.scheduleQualityRefresh(PlaybackAudioSource.MOD, "mod_quality_changed")
 
     val queueIndex: Int get() = PlayerManager.currentIndex
+
+    val queueIndexFlow: StateFlow<Int> get() = PlayerManager.queueStore.currentIndexFlow
 
     /** 队列里这一首后面真正会放的那一首，「不喜欢」名单里的不算。后面没有要放的了是 null，不管循环播放 */
     val songAhead: SongItem? get() = songAfterThis(QueueRepeatMode.OFF)
@@ -76,6 +86,26 @@ object PlayerScriptPort {
      */
     fun hasSongTowards(forward: Boolean): Boolean =
         (LanPlayerQueueBinding.hasStep(forward) ?: canStep(forward)) && !PlayerManager.isLocalRoomControlRestricted()
+
+    /**
+     * 离 [song] 有 [distance] 首的地方真的有歌
+     *
+     * 歌还没换过来时又拖了一次，要去的地方离正在放的不止一首，只看旁边有没有歌会拖过头
+     */
+    fun hasSongBeside(song: SongItem, distance: Int): Boolean {
+        val index = indexOf(song) ?: return hasSongTowards(distance > 0)
+        val queue = PlayerManager.currentQueueFlow.value
+        return PlayerQueueNavigationOwner.hasSongBeside(queue.size, index, distance, PlayerManager.repeatModeFlow.value, queueSkipsIn(queue)) &&
+            !PlayerManager.isLocalRoomControlRestricted()
+    }
+
+    /** 和 [songBeside] 一样，另外说出它排在哪里。[distance] 是 0 时就是 [song] 自己 */
+    fun queuedBeside(song: SongItem, distance: Int): QueuedSong? {
+        val from = indexOf(song) ?: return null
+        val index = (if (distance == 0) from else indexBeside(from, distance)) ?: return null
+        val found = PlayerManager.currentQueueFlow.value.getOrNull(index) ?: return null
+        return if (from == queueIndex) QueuedSong(found, index, LanPlayerQueueBinding.occurrenceId(index, found)) else QueuedSong(found, null, null)
+    }
 
     /** 和 [song] 隔着 [distance] 首的那一首，正数往后。没有，或者现在还不知道是哪一首时是 null */
     fun songBeside(song: SongItem, distance: Int): SongItem? {

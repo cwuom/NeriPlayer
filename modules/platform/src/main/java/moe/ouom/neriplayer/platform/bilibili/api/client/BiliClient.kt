@@ -774,7 +774,8 @@ class BiliClient(
             info = folder,
             items = items,
             // 没说有几个、没说后面还有没有，都不能当成已经到头
-            hasMore = total < 0 || data.optBoolean("has_more", true)
+            hasMore = total < 0 || data.optBoolean("has_more", true),
+            saysTotal = total >= 0
         )
     }
 

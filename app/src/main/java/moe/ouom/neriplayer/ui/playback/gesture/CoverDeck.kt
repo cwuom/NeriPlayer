@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.ui.playback.gesture
 
 import android.animation.ValueAnimator
 import androidx.compose.animation.core.animate
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
@@ -20,8 +19,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.util.VelocityTracker
-import androidx.compose.ui.input.pointer.util.addPointerInputChange
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
@@ -52,6 +49,9 @@ private const val RUBBER = 0.25f
 /** 模组没有换歌时，等这么久封面就回来 */
 private const val SONG_WAIT_MILLIS = 1_500L
 
+/** 歌还没换过来时最多先拖出去这么多首。再往外的封面还没有备好，得等前面的换过来 */
+internal const val COVERS_AHEAD = 2
+
 /** 甩得再快，每秒也不超过这么多张，不然会冲过头露出再下一首 */
 private const val MAX_SPEED = 9f
 
@@ -64,11 +64,21 @@ private const val CAMERA_UNIT = 72f
 private val PlainMotion = CoverMotion(ModCoverMotion())
 
 /**
- * 拖动封面时问谁、告诉谁。[canStep] 说那一边还有没有歌，[step] 在松手后换歌
+ * 拖动封面时问谁、告诉谁。[hasSong] 说离正在放的那么多首的地方有没有歌，[step] 在松手后换歌
  *
  * [step] 的第二个参数是滑到中间的那张和正在放的隔着几首。歌还没换过来时又拖了一次，就不止一首
  */
-internal class CoverSteps(val canStep: (Boolean) -> Boolean, val step: (Boolean, Int) -> Unit)
+internal class CoverSteps(val hasSong: (Int) -> Boolean, val step: (Boolean, Int) -> Unit)
+
+/**
+ * 队列里的一个位置。[song] 是哪一首歌；同一首歌可以排好几次，[place] 说的是哪一次，说不准时是 null
+ *
+ * 自己的队列改动以后，同一首歌的 [place] 会跟着变，那不是换了歌，所以只有 [queue] 一样时才比 [place]
+ */
+internal data class CoverSpot(val song: String, val place: String? = null, val queue: Int = 0) {
+    fun isSameAs(other: CoverSpot): Boolean =
+        song == other.song && (place == other.place || place == null || other.place == null || queue != other.queue)
+}
 
 /** 应用自己想让封面怎样动。[steps] 是 null 时不能用手拖，[motion] 自带纵深，见 [TurntableMotion] */
 internal class CoverDeckStyle(val steps: CoverSteps?, val motion: CoverMotion = TurntableMotion)
@@ -93,7 +103,7 @@ internal fun rememberCoverDeck(own: CoverDeckStyle? = null): CoverDeck? {
 }
 
 private fun ModGestures.coverSteps(own: CoverSteps?): CoverSteps? = when {
-    takes(GestureArea.Cover, GestureKind.Drag) -> CoverSteps(canStep) { forward, _ ->
+    takes(GestureArea.Cover, GestureKind.Drag) -> CoverSteps({ canStep(it > 0) }) { forward, _ ->
         perform(GestureArea.Cover, GestureKind.Drag, if (forward) "next" else "previous")
     }
     takesAny(GestureArea.Cover, oneFingerSwipes) -> null
@@ -109,11 +119,14 @@ private fun ModGestures.coverSteps(own: CoverSteps?): CoverSteps? = when {
 @Stable
 internal class CoverDeck(private val scope: CoroutineScope) {
     private var steps: CoverSteps? = null
-    private var song: String? = null
-    private var beside: (Int) -> String? = { null }
+    private var spot: CoverSpot? = null
+    private var beside: (Int) -> CoverSpot? = { null }
     private var base = 0
     private var start = 0f
     private var pulled = 0f
+
+    /** 手里拖着的时候别的地方换了歌，松手时不能再拿它去换一首 */
+    private var outdated = false
     private var speed = 0f
     private var goal = 0
     private var flight: Job? = null
@@ -142,6 +155,10 @@ internal class CoverDeck(private val scope: CoroutineScope) {
     /** 手指正按着 */
     var held by mutableStateOf(false)
         private set
+    private var touched by mutableStateOf(false)
+
+    /** 正在动，或者手指已经放上来了，两边的封面随时会露出来 */
+    val awake: Boolean get() = touched || moving
 
     /** 能不能用手拖，只改了过渡时不能 */
     var draggable by mutableStateOf(false)
@@ -160,28 +177,34 @@ internal class CoverDeck(private val scope: CoroutineScope) {
      *
      * [beside] 说出和它隔着几首的是哪一首
      */
-    fun place(song: String?, beside: (Int) -> String?): Int {
-        val before = this.song
-        if (song != before) {
-            this.song = song
-            if (before != null && song != null) turn(song)
-        }
+    fun place(spot: CoverSpot?, beside: (Int) -> CoverSpot?): Int {
+        val before = this.spot
+        this.spot = spot
+        if (before != null && spot != null && !spot.isSameAs(before)) turn(spot)
         this.beside = beside
         return base
     }
 
-    private fun turn(song: String) {
+    private fun turn(spot: CoverSpot) {
         val waited = target - base
-        val distance = distanceTo(song, waited)
+        val distance = distanceTo(spot, waited)
         when {
             waited != 0 -> {
                 base += distance ?: waited.sign
                 // 换到了别的方向，或者一下子换过了头，不用再等原来那首
-                if ((target - base).sign == -waited.sign || (distance ?: waited).sign != waited.sign) target = base
+                if ((target - base).sign == -waited.sign || (distance ?: waited).sign != waited.sign) giveUpWaiting()
+            }
+            held -> {
+                outdated = true
+                // 换过来的正是手里拖出来的那张，松手以后它接着滑到中间
+                if (distance != null && distance.sign == sign(pulled).toInt()) {
+                    base += distance.sign
+                    target = base
+                }
             }
             // 没有拖动，也没有谁要改所有的切歌，就照原来的样子在原地渐变
             // 从列表里点了隔着几首的歌也只滑一张，不然旧的那张一开始就不见了
-            motion.always && !held -> {
+            motion.always -> {
                 base += distance?.sign ?: 1
                 target = base
                 moving = true
@@ -189,18 +212,39 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         }
     }
 
-    /** 先看松手时去的方向，两边是同一首歌时才不会认错 */
-    private fun distanceTo(song: String, waited: Int): Int? =
-        listOf(waited, waited.sign, 1, -1, 2, -2).firstOrNull { it != 0 && beside(it) == song }
+    /**
+     * 先看松手时去的方向，两边是同一首歌时才不会认错
+     *
+     * 那一边还不知道是哪一首（随机播放回到开头时会重新洗牌），来的就是它。它也可能是另一边的旧邻居，不能到那边去认
+     */
+    private fun distanceTo(spot: CoverSpot, waited: Int): Int? {
+        val expected = listOf(waited, waited.sign).filter { it != 0 }
+        val found = expected.firstOrNull { isAt(it, spot) }
+        if (found != null || expected.any { beside(it) == null }) return found
+        return listOf(1, -1, 2, -2).firstOrNull { isAt(it, spot) }
+    }
+
+    private fun isAt(distance: Int, spot: CoverSpot) = beside(distance)?.isSameAs(spot) == true
+
+    /** 停回正在放的那张。手里还拖着的是照原来那一排算的，松手也不算数了 */
+    private fun giveUpWaiting() {
+        target = base
+        outdated = held
+    }
 
     /** 不是拖动引起的换歌，从现在的位置过去 */
     fun follow() {
         if (!held && scroll != target.toFloat() && (flight?.isActive != true || goal != target)) fly(speed)
     }
 
+    fun touch(down: Boolean) {
+        touched = down
+    }
+
     fun grab() {
         flight?.cancel()
         held = true
+        outdated = false
         moving = true
         start = scroll
         pulled = 0f
@@ -223,16 +267,20 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         held = false
         grip.comeForward()
         val forward = pulled > 0f
-        val far = abs(pulled) * motion.span >= COMMIT_FRACTION
-        val thrown = abs(velocity) >= fling && sign(velocity) == -sign(pulled)
-        // 往回甩是反悔了
-        val regretted = abs(velocity) >= fling && sign(velocity) == sign(pulled)
-        if (pulled != 0f && !regretted && (far || thrown) && canStep(forward)) {
+        if (isMeant(velocity, fling) && canStep(forward)) {
             target += if (forward) 1 else -1
             steps?.step?.invoke(forward, target - base)
             awaitSong()
         }
         fly((-velocity / (width * motion.span)).coerceIn(-MAX_SPEED, MAX_SPEED))
+    }
+
+    /** 拖得够远或者甩出去了，就是真的想换歌 */
+    private fun isMeant(velocity: Float, fling: Float): Boolean {
+        if (pulled == 0f || outdated) return false
+        val fast = abs(velocity) >= fling
+        // 往回甩是反悔了
+        return if (fast) sign(velocity) == -sign(pulled) else abs(pulled) * motion.span >= COMMIT_FRACTION
     }
 
     /** 手势被系统或别的控件收走了，不管拖了多远都不算数 */
@@ -242,7 +290,12 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         fly(0f)
     }
 
-    fun canStep(forward: Boolean): Boolean = steps?.canStep?.invoke(forward) == true
+    /** 从停着的那张再往一边走一张。走过去以后的那一首得真的有，歌还没换过来时离正在放的不止一首 */
+    private fun canStep(forward: Boolean): Boolean = hasSong(target - base + if (forward) 1 else -1)
+
+    /** 离正在放的有 [distance] 首的地方有没有歌。正在放的那首一直都在，等着换歌时随时可以拖回去 */
+    fun hasSong(distance: Int): Boolean =
+        steps?.let { distance == 0 || abs(distance) <= COVERS_AHEAD && it.hasSong(distance) } == true
 
     /** 模组可能不想换歌，歌也可能没有换成 */
     private fun awaitSong() {
@@ -250,7 +303,7 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         patience = scope.launch {
             delay(SONG_WAIT_MILLIS.milliseconds)
             if (target != base) {
-                target = base
+                giveUpWaiting()
                 if (!held) fly(0f)
             }
         }
@@ -315,19 +368,20 @@ internal fun Modifier.coverCard(deck: CoverDeck, index: Int): Modifier {
 
 /** 封面跟着手指左右走，松手时把方向交给 [CoverSteps]。位移和回弹都在这里，接手的只决定要不要换歌 */
 internal fun Modifier.coverDrag(deck: CoverDeck): Modifier =
-    if (deck.draggable) pointerInput(deck) { readDrag(deck) } else this
+    if (deck.draggable) pointerInput(deck) { detectSidewaysDrag(DeckDrag(deck, this)) } else this
 
-private suspend fun PointerInputScope.readDrag(deck: CoverDeck) {
-    val velocity = VelocityTracker()
-    detectHorizontalDragGestures(
-        onDragStart = {
-            velocity.resetTracking()
-            deck.grab()
-        },
-        onDragEnd = { deck.release(velocity.calculateVelocity().x, FlingSpeed.toPx(), size.width.toFloat()) },
-        onDragCancel = deck::cancel
-    ) { change, amount ->
-        velocity.addPointerInputChange(change)
-        deck.pull(amount, size.width.toFloat())
-    }
+private class DeckDrag(private val deck: CoverDeck, private val touched: PointerInputScope) : SidewaysDrag {
+    private val width: Float get() = touched.size.width.toFloat()
+
+    override fun touch(down: Boolean) = deck.touch(down)
+
+    override fun start() = deck.grab()
+
+    override fun move(amount: Float) = deck.pull(amount, width)
+
+    // 拖起来以后又往下拉走了，不是想换歌
+    override fun end(release: SidewaysRelease) =
+        if (release.sideways) deck.release(release.speed, with(touched) { FlingSpeed.toPx() }, width) else deck.cancel()
+
+    override fun cancel() = deck.cancel()
 }

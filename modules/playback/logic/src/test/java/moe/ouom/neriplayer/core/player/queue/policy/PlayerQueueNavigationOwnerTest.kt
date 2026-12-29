@@ -295,4 +295,26 @@ class PlayerQueueNavigationOwnerTest {
         assertEquals(listOf(0, 1, 3, null), beside(2, QueueRepeatMode.ALL, shuffled = true))
         assertEquals(listOf(null, null, null, null), beside(0, QueueRepeatMode.ALL, size = 1))
     }
+
+    /** 连着拖过去两首时，第二首那里也得真的有歌 */
+    @Test
+    fun aSongFurtherAwayIsOnlyThereWhenTheQueueReachesIt() {
+        fun there(index: Int, repeatMode: Int, size: Int = 3) =
+            listOf(-2, -1, 1, 2).map { PlayerQueueNavigationOwner.hasSongBeside(size, index, it, repeatMode) }
+        assertEquals(listOf(false, true, true, false), there(1, QueueRepeatMode.OFF))
+        assertEquals(listOf(true, true, false, false), there(2, QueueRepeatMode.OFF))
+        assertEquals("a queue that goes round never ends", listOf(true, true, true, true), there(2, QueueRepeatMode.ALL))
+        assertEquals(listOf(true, true, true, true), there(0, QueueRepeatMode.ONE))
+        assertEquals("a single song has nothing beside it", listOf(false, false, false, false), there(0, QueueRepeatMode.ALL, size = 1))
+    }
+
+    @Test
+    fun skippedSongsAreNotThereWhenDraggingTheCover() {
+        fun there(repeatMode: Int, vararg skipped: Int) =
+            listOf(-2, -1, 1, 2).map { PlayerQueueNavigationOwner.hasSongBeside(5, 2, it, repeatMode) { at -> at in skipped } }
+        assertEquals(listOf(false, true, true, false), there(QueueRepeatMode.OFF, 1, 3))
+        assertEquals("nothing more to play ahead", listOf(true, true, false, false), there(QueueRepeatMode.OFF, 3, 4))
+        assertEquals("it goes round to the ones before", listOf(true, true, true, true), there(QueueRepeatMode.ALL, 3, 4))
+        assertEquals("only the playing song is left", listOf(false, false, false, false), there(QueueRepeatMode.ALL, 0, 1, 3, 4))
+    }
 }

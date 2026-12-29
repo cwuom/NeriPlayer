@@ -198,11 +198,7 @@ fun YouTubeMusicPlaylistDetailScreen(
     fun toggleSelect(key: String) {
         selectedKeys = if (selectedKeys.contains(key)) selectedKeys - key else selectedKeys + key
     }
-    fun clearSelection() { selectedKeys = emptySet() }
-    fun selectAll() {
-        if (requestedAllTracksLoaded) selectedKeys = visibleTracks.map { it.stableKey() }.toSet()
-    }
-    fun exitSelection() { selectionMode = false; clearSelection() }
+    fun exitSelection() { selectionMode = false; selectedKeys = emptySet() }
     fun showWaitForFullLoadMessage() {
         scope.launch {
             snackbarHostState.showNeriSnackbar(
@@ -434,8 +430,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                     colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
                 )
             } else {
-                val allSelected = requestedAllTracksLoaded &&
-                    selectedKeys.size == visibleTracks.size && visibleTracks.isNotEmpty()
+                val displayedKeys = remember(displayedTracks) { displayedTracks.mapTo(HashSet()) { it.stableKey() } }
                 TopAppBar(
                     title = {
                         Text(
@@ -453,12 +448,10 @@ fun YouTubeMusicPlaylistDetailScreen(
                     },
                     actions = {
                         PlaylistSelectionActions(
-                            allSelected = allSelected,
+                            allSelected = requestedAllTracksLoaded && areDisplayedSongKeysSelected(selectedKeys, displayedKeys),
                             onToggleSelectAll = {
-                                if (allSelected) {
-                                    clearSelection()
-                                } else if (requestedAllTracksLoaded) {
-                                    selectAll()
+                                if (requestedAllTracksLoaded) {
+                                    selectedKeys = toggleDisplayedSongSelection(selectedKeys, displayedKeys)
                                 } else {
                                     showWaitForFullLoadMessage()
                                 }

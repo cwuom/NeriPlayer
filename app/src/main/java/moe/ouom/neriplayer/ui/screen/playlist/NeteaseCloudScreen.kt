@@ -380,7 +380,7 @@ fun NeteaseCloudScreen(
                 val selectedSongs = remember(tracks, selectedIds) {
                     selectNeteaseCloudSongs(tracks, selectedIds)
                 }
-                val allSelected = tracks.isNotEmpty() && selectedIds.size == tracks.size
+                val displayedIds = remember(displayedTracks) { neteaseCloudSongIds(displayedTracks) }
 
                 fun play(shuffle: Boolean) {
                     if (!canUseTracks) return
@@ -454,13 +454,9 @@ fun NeteaseCloudScreen(
                     },
                     selectionActions = {
                         PlaylistSelectionActions(
-                            allSelected = allSelected,
+                            allSelected = areDisplayedSongKeysSelected(selectedIds, displayedIds),
                             onToggleSelectAll = {
-                                selectedIds = if (allSelected) {
-                                    emptySet()
-                                } else {
-                                    neteaseCloudSongIds(tracks)
-                                }
+                                selectedIds = toggleDisplayedSongSelection(selectedIds, displayedIds)
                             },
                             selectedSongs = { selectedSongs }
                         )

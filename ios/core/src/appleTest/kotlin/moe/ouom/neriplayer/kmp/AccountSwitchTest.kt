@@ -18,6 +18,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.kmp.app.AccountsState
 import moe.ouom.neriplayer.kmp.app.MusicCore
+import moe.ouom.neriplayer.kmp.app.OpenForm
 import moe.ouom.neriplayer.kmp.comments.NeteaseGuard
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
@@ -164,9 +165,9 @@ internal class AccountSwitchTest : ModTestCase() {
     /** 恢复备份以后，导出之后才添加的服务器排到了前面，首页的歌要从它那里来 */
     @Test
     fun songsOfAnotherServerAreNotKeptWhenABackupReordersThem() = withMods {
-        core.addServer("甲", "https://a.example.com", "user", "pass")
+        core.addServer("甲", "https://a.example.com", "user", "pass", OpenForm())
         val backup = core.logins.export()
-        core.addServer("乙", "https://b.example.com", "user", "pass")
+        core.addServer("乙", "https://b.example.com", "user", "pass", OpenForm())
         val before = core.shelf(ShelfId.SERVER_RANDOM)
         assertEquals(1, before.songs.size)
         assertEquals(before, core.cachedShelf(ShelfId.SERVER_RANDOM, 0))
@@ -182,9 +183,9 @@ internal class AccountSwitchTest : ModTestCase() {
     /** 恢复到一半时来取，不能又从换掉的那台取一批存下来 */
     @Test
     fun songsAskedForWhileABackupIsRestoredComeFromTheNewServer() = withMods {
-        core.addServer("甲", "https://a.example.com", "user", "pass")
+        core.addServer("甲", "https://a.example.com", "user", "pass", OpenForm())
         val backup = core.logins.export()
-        core.addServer("乙", "https://b.example.com", "user", "pass")
+        core.addServer("乙", "https://b.example.com", "user", "pass", OpenForm())
         val before = core.shelf(ShelfId.SERVER_RANDOM)
         var early: Deferred<Shelf>? = null
         onSecretRead = { name ->
