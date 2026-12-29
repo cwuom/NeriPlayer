@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.platform.library.accountRequest
 import moe.ouom.neriplayer.platform.library.asCandidate
 import moe.ouom.neriplayer.platform.library.bestMatch
 import moe.ouom.neriplayer.platform.library.inSteps
+import moe.ouom.neriplayer.platform.library.neteaseSongsNotAdded
 import moe.ouom.neriplayer.platform.library.playlistNumber
 import moe.ouom.neriplayer.platform.library.requireSignedIn
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistAddOutcome
@@ -87,10 +88,7 @@ class NeteaseAccount(private val requests: NeteaseAccountRequests, private val p
         // 没等到答复的那批可能已经加进去了，再看一眼歌单才知道
         val present = requests.songIds(playlist).toHashSet()
         val added = missing.count { it in result.addedIds || it in present }
-        if (added == 0) throw IOException(
-            result.rejections.values.firstOrNull()?.reason
-                ?: "$NETEASE did not confirm the songs, look at the playlist before trying again"
-        )
+        if (added == 0) throw IOException(neteaseSongsNotAdded(result.rejections.values.firstOrNull()?.code))
         added
     }
 

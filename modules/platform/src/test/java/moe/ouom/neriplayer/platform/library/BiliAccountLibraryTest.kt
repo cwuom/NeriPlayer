@@ -190,9 +190,10 @@ class BiliAccountLibraryTest {
     }
 
     @Test
-    fun `a refusal is passed on`(): Unit = runBlocking {
-        answers["resource/deal"] = """{"code":-403,"message":"no access"}"""
-        assertRefused("no access") { library.add("1001", listOf(video("11"))) }
+    fun `a refusal is passed on without what Bilibili wrote`(): Unit = runBlocking {
+        answers["resource/deal"] = """{"code":-403,"message":"13800000000 has no access"}"""
+        val refused = assertThrows(IOException::class.java) { runBlocking { library.add("1001", listOf(video("11"))) } }
+        assertEquals("Bilibili refused with code -403", refused.message)
         assertEquals("the write is sent once", 1, writes.size)
         assertRefused("no list of liked songs") { library.setLiked(video("11"), true) }
     }
