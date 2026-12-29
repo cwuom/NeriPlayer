@@ -61,14 +61,16 @@ class SongDownloadSubtitleTest {
 
     @Test
     fun aNameIsLeftOutWhereOnlyAnEllipsisWouldFitButAShortOneStays() {
+        // 测试环境里一个字只有 1 像素宽，名字得够长才写不下
+        val name = "A band with a name that goes on and on and on"
         val room = mutableStateOf(100.dp)
         rule.setContent {
             MaterialTheme {
-                Box(Modifier.width(room.value).testTag("line")) { SongDownloadSubtitle("A band with a long name", downloaded = false) }
+                Box(Modifier.width(room.value).testTag("line")) { SongDownloadSubtitle(name, downloaded = false) }
                 Box(Modifier.width(28.dp)) { SongDownloadSubtitle("U2", downloaded = false) }
             }
         }
-        rule.onNodeWithText("A band with a long name").assertIsDisplayed()
+        rule.onNodeWithText(name).assertIsDisplayed()
         rule.onNodeWithText("U2").assertIsDisplayed()
 
         room.value = 28.dp
