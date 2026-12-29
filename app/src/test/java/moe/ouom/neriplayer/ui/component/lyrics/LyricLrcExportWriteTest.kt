@@ -404,7 +404,7 @@ internal class OneDocumentProvider : ContentProvider() {
     ): Cursor = MatrixCursor(
         arrayOf(OpenableColumns.SIZE, DocumentsContract.Document.COLUMN_LAST_MODIFIED, OpenableColumns.DISPLAY_NAME)
     ).apply {
-        addRow(arrayOf(if (tellsSize) file.length() else null, modified, file.name))
+        addRow(arrayOf<Any?>(if (tellsSize) file.length() else null, modified, file.name))
     }
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
