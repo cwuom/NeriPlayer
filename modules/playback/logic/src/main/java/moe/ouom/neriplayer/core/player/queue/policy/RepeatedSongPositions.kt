@@ -31,6 +31,10 @@ internal fun pairCopies(copies: List<IndexedValue<SongItem>>, places: List<Index
     return CopyPairs(found, guessed = remaining.any { it.value != remaining.first().value })
 }
 
+/** 在播的 [song] 排在第几。同一首歌排了几次时以播放位置 [row] 上的那份为准，那里不是它才取第一份；没有这首歌时是 -1 */
+fun List<SongItem>.playingRow(song: SongItem, row: Int, sameSong: (SongItem, SongItem) -> Boolean): Int =
+    if (getOrNull(row)?.let { sameSong(it, song) } == true) row else indexOfFirst { sameSong(it, song) }
+
 /** 在播的 [song] 在随机播放前的 [restorePlaylist] 里排第几，没有这首歌时是 null */
 fun PlayerQueueSnapshot.positionBeforeShuffle(
     restorePlaylist: List<SongItem>,
