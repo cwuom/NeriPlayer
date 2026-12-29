@@ -444,13 +444,13 @@ class BiliClient(
             val it = itemsArr.optJSONObject(i) ?: continue
             if (it.optString("type") != "video") continue
             val aid = it.optLong("aid")
-            val bvid = it.searchString("bvid").ifBlank { BiliVideoIdCodec.aidToBvid(aid) }
-            val titleHtml = it.searchString("title")
+            val bvid = it.text("bvid").ifBlank { BiliVideoIdCodec.aidToBvid(aid) }
+            val titleHtml = it.text("title")
             val titlePlain = plainBiliSearchText(titleHtml)
             if (aid <= 0L || titlePlain.isBlank()) continue
-            val author = plainBiliSearchText(it.searchString("author"))
+            val author = plainBiliSearchText(it.text("author"))
             val mid = it.optLong("mid")
-            val cover = normalizeCoverUrl(it.searchString("pic"))
+            val cover = normalizeCoverUrl(it.text("pic"))
             val durationSec = parseDurationToSeconds(it.optString("duration"))
             val play = it.optLongOrNull("play")
             val pubdate = it.optLongOrNull("pubdate")
@@ -491,14 +491,14 @@ class BiliClient(
                     val item = results.optJSONObject(index) ?: continue
                     if (item.optString("type") != "bili_user") continue
                     val mid = item.optLong("mid")
-                    val name = plainBiliSearchText(item.searchString("uname"))
+                    val name = plainBiliSearchText(item.text("uname"))
                     if (mid <= 0L || name.isBlank()) continue
                     add(
                         UploaderProfile(
                             mid = mid,
                             name = name,
-                            faceUrl = normalizeCoverUrl(item.searchString("upic")),
-                            sign = plainBiliSearchText(item.searchString("usign")),
+                            faceUrl = normalizeCoverUrl(item.text("upic")),
+                            sign = plainBiliSearchText(item.text("usign")),
                             topPhotoUrl = ""
                         )
                     )
@@ -511,7 +511,8 @@ class BiliClient(
             )
         }
 
-    private fun JSONObject.searchString(key: String): String = (opt(key) as? String).orEmpty()
+    /** Android 的 optString 会把显式的 null 读成 "null" 这个词 */
+    private fun JSONObject.text(key: String): String = (opt(key) as? String).orEmpty()
 
     // UP 主空间 //
 
@@ -730,14 +731,14 @@ class BiliClient(
             mediaId = info.optLong("id"),
             fid = info.optLong("fid"),
             mid = info.optLong("mid"),
-            title = info.optString("title"),
-            coverUrl = ensureHttps(info.optString("cover")),
-            intro = info.optString("intro"),
+            title = info.text("title"),
+            coverUrl = ensureHttps(info.text("cover")),
+            intro = info.text("intro"),
             count = info.optInt("media_count"),
             likeCount = info.optJSONObject("cnt_info")?.optLong("thumb_up"),
             playCount = info.optJSONObject("cnt_info")?.optLong("play"),
             collectCount = info.optJSONObject("cnt_info")?.optLong("collect"),
-            upperName = info.optJSONObject("upper")?.optString("name").orEmpty(),
+            upperName = info.optJSONObject("upper")?.text("name").orEmpty(),
             attr = info.optInt("attr"),
             state = info.optInt("state"),
             itemType = info.optInt("type", 11)
@@ -749,18 +750,18 @@ class BiliClient(
             val m = medias.optJSONObject(i) ?: continue
             val upper = m.optJSONObject("upper") ?: JSONObject()
             val cnt = m.optJSONObject("cnt_info") ?: JSONObject()
-            val bvid = m.optString("bvid").takeIf { it.isNotBlank() }
-                ?: m.optString("bv_id").takeIf { it.isNotBlank() }
+            val bvid = m.text("bvid").takeIf { it.isNotBlank() }
+                ?: m.text("bv_id").takeIf { it.isNotBlank() }
             items += FavResourceItem(
                 type = m.optInt("type"),
                 id = m.optLong("id"),
                 bvid = bvid,
-                title = m.optString("title"),
-                coverUrl = ensureHttps(m.optString("cover")),
-                intro = m.optString("intro"),
+                title = m.text("title"),
+                coverUrl = ensureHttps(m.text("cover")),
+                intro = m.text("intro"),
                 durationSec = m.optInt("duration"),
                 upperMid = upper.optLong("mid"),
-                upperName = upper.optString("name"),
+                upperName = upper.text("name"),
                 play = cnt.optLongOrNull("play"),
                 danmaku = cnt.optLongOrNull("danmaku"),
                 favTime = m.optLongOrNull("fav_time")
@@ -853,9 +854,9 @@ class BiliClient(
         val meta = CollectionMeta(
             seasonId = metaObj.optLong("season_id", seasonId),
             mid = metaObj.optLong("mid", mid),
-            title = metaObj.optString("name"),
-            coverUrl = ensureHttps(metaObj.optString("cover")),
-            description = metaObj.optString("description"),
+            title = metaObj.text("name"),
+            coverUrl = ensureHttps(metaObj.text("cover")),
+            description = metaObj.text("description"),
             total = total
         )
 
@@ -866,9 +867,9 @@ class BiliClient(
             val stat = archive.optJSONObject("stat") ?: JSONObject()
             items += CollectionArchiveItem(
                 aid = archive.optLong("aid"),
-                bvid = archive.optString("bvid"),
-                title = archive.optString("title"),
-                coverUrl = ensureHttps(archive.optString("pic")),
+                bvid = archive.text("bvid"),
+                title = archive.text("title"),
+                coverUrl = ensureHttps(archive.text("pic")),
                 durationSec = archive.optInt("duration"),
                 pubdate = archive.optLongOrNull("pubdate"),
                 play = stat.optLongOrNull("view")
@@ -967,18 +968,18 @@ class BiliClient(
             val o = list.optJSONObject(i) ?: continue
             if (o.optBoolean("is_pgc") || o.optBoolean("is_pugv")) continue
             val aid = o.optLong("aid")
-            val bvid = o.optString("bvid")
-            val title = o.optString("title")
+            val bvid = o.text("bvid")
+            val title = o.text("title")
             if (aid <= 0L || bvid.isBlank() || title.isBlank()) continue
             val owner = o.optJSONObject("owner")
             items += BiliWatchLaterItem(
                 aid = aid,
                 bvid = bvid,
                 title = title,
-                coverUrl = normalizeCoverUrl(o.optString("pic")),
+                coverUrl = normalizeCoverUrl(o.text("pic")),
                 durationSec = o.optInt("duration"),
                 uploaderMid = owner?.optLong("mid") ?: 0L,
-                uploaderName = owner?.optString("name").orEmpty()
+                uploaderName = owner?.text("name").orEmpty()
             )
         }
         return BiliWatchLaterPage(
