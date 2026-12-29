@@ -264,27 +264,73 @@ class LibraryStoreTest {
         }
     }
 
-    /** 同一首歌存了两份，删掉一份、另一份的修改时间又变了：不管收藏的是哪一份，留下的那份都还在收藏、歌单和历史里 */
+    private fun copyOf(path: String, modified: Long = 1, title: String = path.substringBefore('.')) = LocalFile(
+        song("hash-$path", platform = Platform.LOCAL).copy(title = title, relativePath = path, durationMs = 200_000), path, 10, modified
+    )
+
+    /** 同一首歌存了两份，删掉一份。不管用的是哪一份、另一份又有没有被碰过，留下的那份都接得上 */
     @Test
     fun deletingOneOfTwoCopiesKeepsWhatWasSaved() = runTest {
-        fun file(path: String, modified: Long) =
-            LocalFile(song("hash-$path", platform = Platform.LOCAL).copy(title = path, relativePath = path, durationMs = 200_000), path, 10, modified)
-        for (saved in listOf("a.mp3", "b.mp3")) {
-            val store = store()
+        val (first, second) = listOf("晴天.mp3", "晴天 2.mp3")
+        val unrelated = copyOf("别的.mp3").copy(sizeBytes = 30)
+        for (saved in listOf(first, second)) for (changed in listOf(emptyList(), listOf(unrelated), listOf(copyOf(second, modified = 2)))) {
+            val case = "用的是 $saved，扫描到 ${changed.map { it.relativePath }}"
+            val context = LibraryContext(open()) { clock++ }
+            val store = LibraryStore(context)
             store.ensureFavorites()
-            store.syncLocalFiles(listOf(file("a.mp3", 1), file("b.mp3", 1)), setOf("a.mp3", "b.mp3"))
+            store.syncLocalFiles(listOf(copyOf(first), copyOf(second)), setOf(first, second))
             val copy = store.localSongs().single { it.relativePath == saved }
             val list = store.createPlaylist("跑步")
             store.setFavorite(copy, true)
             store.addToPlaylist(list, listOf(song("1"), copy))
             store.recordPlay(copy)
-            store.syncLocalFiles(listOf(file("b.mp3", 2)), setOf("b.mp3"))
-            val left = store.localSongs().single()
-            assertEquals("b.mp3", store.localPath(left.key))
-            assertEquals(setOf(left.key), store.favoriteKeys(), "收藏的是 $saved")
-            assertEquals(listOf(song("1").key, left.key), store.playlistSongs(list).map { it.key }, "收藏的是 $saved")
-            assertEquals(listOf(left.key), store.recentlyPlayed(5).map { it.song.key }, "收藏的是 $saved")
+            ListeningStore(context).record(copy, 60_000, ListeningSession())
+            SongEditStore(context).save(copy, SongEdit(artist = "周杰伦", lyricOffsetMs = 300))
+            val movesEdit = store.syncLocalFiles(changed, setOf(second) + changed.map { it.relativePath })
+            assertEquals(saved == first, movesEdit, case)
+            val left = store.localSongs().single { it.relativePath == second }
+            assertEquals(setOf(left.key), store.favoriteKeys(), case)
+            assertEquals(listOf(song("1").key, left.key), store.playlistSongs(list).map { it.key }, case)
+            assertEquals(listOf(left.key), store.recentlyPlayed(5).map { it.song.key }, case)
+            assertEquals(60_000L to 1, ListeningStore(context).record(left)?.let { it.heardMs to it.playCount }, case)
+            assertEquals(listOf(left.key to 60_000L), ListeningStore(context).report(null, 5).songs.map { it.song.key to it.heardMs }, case)
+            assertEquals("周杰伦" to 300L, SongEditStore(context).edit(left.key)?.let { it.artist to it.lyricOffsetMs }, case)
+            assertEquals("晴天 2" to "周杰伦", left.title to left.artist, case)
         }
+    }
+
+    /** 两份都放过、都改过：历史留最近一次的进度，时长加在一起，留下的那份自己改过的不动 */
+    @Test
+    fun whatTheRemainingCopyAlreadyHasIsKept() = runTest {
+        val context = LibraryContext(open()) { clock++ }
+        val store = LibraryStore(context)
+        val listening = ListeningStore(context)
+        store.syncLocalFiles(listOf(copyOf("晴天.mp3"), copyOf("晴天 2.mp3")), setOf("晴天.mp3", "晴天 2.mp3"))
+        val (gone, left) = listOf("晴天.mp3", "晴天 2.mp3").map { path -> store.localSongs().single { it.relativePath == path } }
+        for ((song, position) in listOf(left to 90_000L, gone to 30_000L)) {
+            store.recordPlay(song)
+            store.rememberPosition(song, position)
+            listening.record(song, 60_000, ListeningSession())
+            SongEditStore(context).save(song, SongEdit(title = "改过的 ${song.id}"))
+        }
+        val playedAt = store.recentlyPlayed(1).single().lastPlayedAt
+        assertFalse(store.syncLocalFiles(emptyList(), setOf("晴天 2.mp3")))
+        assertEquals(listOf(left.key to playedAt), store.recentlyPlayed(5).map { it.song.key to it.lastPlayedAt })
+        assertEquals(30_000L, store.rememberedPosition(left))
+        assertEquals(120_000L to 2, listening.record(left)?.let { it.heardMs to it.playCount })
+        assertEquals("改过的 ${left.id}", store.localSongs().single().title)
+    }
+
+    /** 歌曲和它的伴奏大小、时长可能一样，删掉一首不能算到另一首头上 */
+    @Test
+    fun anotherSongOfTheSameSizeInheritsNothing() = runTest {
+        val store = store()
+        store.ensureFavorites()
+        store.syncLocalFiles(listOf(copyOf("晴天.mp3"), copyOf("晴天 (伴奏).mp3")), setOf("晴天.mp3", "晴天 (伴奏).mp3"))
+        store.setFavorite(store.localSongs().single { it.title == "晴天 (伴奏)" }, true)
+        store.syncLocalFiles(emptyList(), setOf("晴天.mp3"))
+        assertEquals(listOf("晴天"), store.localSongs().map { it.title })
+        assertTrue(store.favoriteKeys().isEmpty())
     }
 
     @Test

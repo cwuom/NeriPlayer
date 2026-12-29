@@ -1234,7 +1234,7 @@ class MusicCore internal constructor(
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun syncLocalFiles(changed: List<LocalFile>, existingPaths: Set<String>) = guarded {
-        library.syncLocalFiles(changed, existingPaths)
+        if (library.syncLocalFiles(changed, existingPaths)) edits.loadRenamed()
         hearts.refresh()
     }
 
