@@ -182,6 +182,36 @@ class BiliClientFavoriteFolderTest {
     }
 
     @Test
+    fun `collected folders tell a list that was cut short from one that ended`() = biliClientTest(
+        route = { request ->
+            when (request.url.queryParameter("up_mid") to request.url.queryParameter("pn")) {
+                "3" to "2" -> json("""{"code":-412}""")
+                "4" to "1" -> json("""{"code":0,"data":null}""")
+                "5" to "2" -> json("""{"code":0,"data":{"count":5,"list":[]}}""")
+                "6" to "1" -> json("""{"code":-352,"message":"refused"}""")
+                "7" to "1" -> json("""{"code":0,"data":{"count":0,"list":null}}""")
+                else -> json("""{"code":0,"data":{"count":5,"list":[$COLLECTED_FOLDER]}}""")
+            }
+        }
+    ) { _, client ->
+        val refusedLater = client.getUserCollectedFavFoldersResult(3L)
+        assertEquals(listOf(2001L), refusedLater.items.map { it.mediaId })
+        assertFalse(refusedLater.isComplete)
+        assertTrue("code=-412" in refusedLater.failure?.message.orEmpty())
+
+        val nothingSaid = client.getUserCollectedFavFoldersResult(4L)
+        assertFalse("no data is not an account without subscriptions", nothingSaid.isComplete)
+
+        val ended = client.getUserCollectedFavFoldersResult(5L)
+        assertEquals(listOf(2001L), ended.items.map { it.mediaId })
+        assertTrue("a count that is too high must not block every update", ended.isComplete)
+
+        val refused = runCatching { client.getUserCollectedFavFoldersResult(6L) }.exceptionOrNull()
+        assertTrue(refused is IOException && "code=-352" in refused.message.orEmpty())
+        assertEquals(BiliPagedItems(emptyList<FavFolder>()), client.getUserCollectedFavFoldersResult(7L))
+    }
+
+    @Test
     fun `folder info maps counters or falls back to defaults`() = biliClientTest(
         route = { request ->
             if (request.url.encodedPath != FOLDER_INFO_PATH) {

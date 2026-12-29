@@ -651,7 +651,8 @@ class BiliClient(
     suspend fun getUserCreatedFavFolders(upMid: Long): List<FavFolder> =
         getUserCreatedFavFoldersResult(upMid).items
 
-    internal suspend fun getUserCreatedFavFoldersResult(upMid: Long): BiliPagedItems<FavFolder> =
+    /** 同上, 并报告是否有分页没拿到; 整个列表都被拒绝时抛出 */
+    suspend fun getUserCreatedFavFoldersResult(upMid: Long): BiliPagedItems<FavFolder> =
         withContext(Dispatchers.IO) {
             val listAll = fetchCreatedFavFoldersListAll(upMid)
             if (listAll.count <= listAll.folders.size) {
@@ -671,6 +672,10 @@ class BiliClient(
         withContext(Dispatchers.IO) {
             fetchCollectedFavFoldersByPage(upMid, requireAll)
         }
+
+    /** 同上, 首页被拒绝时抛出, 读到一半断掉或平台没给数据时说明没读全 */
+    suspend fun getUserCollectedFavFoldersResult(upMid: Long): BiliPagedItems<FavFolder> =
+        withContext(Dispatchers.IO) { readCollectedFavFolders(upMid) }
 
     /** 获取收藏夹元信息 */
     suspend fun getFavFolderInfo(mediaId: Long): FavFolder =
@@ -1017,21 +1022,46 @@ class BiliClient(
         }
     }
 
+    private suspend fun requestCollectedFavFolders(upMid: Long, page: Int): JSONObject = getJson(
+        FAV_FOLDER_COLLECTED_LIST,
+        mapOf(
+            "up_mid" to upMid.toString(),
+            "pn" to page.toString(),
+            "ps" to FAV_FOLDER_PAGE_SIZE.toString(),
+            "platform" to "web"
+        )
+    )
+
+    private suspend fun readCollectedFavFolders(upMid: Long): BiliPagedItems<FavFolder> {
+        val folders = ArrayList<FavFolder>()
+        fun readSoFar(missingPages: Int, failure: Throwable? = null) =
+            BiliPagedItems(folders.distinctBy { "${it.itemType}:${it.mediaId}" }, missingPages, failure)
+        var expectedCount = 0
+        var page = 1
+        while (true) {
+            val response = try {
+                requestCollectedFavFolders(upMid, page).also { it.requireSuccessfulData("collected folders") }
+            } catch (error: IOException) {
+                if (page == 1) throw error
+                return readSoFar(missingPages = 1, failure = error)
+            }
+            val data = response.optJSONObject("data") ?: return readSoFar(missingPages = 1)
+            val result = parseFavFolderListResult(data)
+            folders += result.folders
+            expectedCount = max(expectedCount, result.count)
+            // 总数可能一直比列表多，正常返回的空页就是到底了
+            if (result.folders.isEmpty() || folders.size >= expectedCount) return readSoFar(missingPages = 0)
+            page += 1
+        }
+    }
+
     private suspend fun fetchCollectedFavFoldersByPage(upMid: Long, requireAll: Boolean): List<FavFolder> {
         val out = ArrayList<FavFolder>()
         var page = 1
         var expectedCount = Int.MAX_VALUE
 
         while (out.size < expectedCount) {
-            val jo = getJson(
-                FAV_FOLDER_COLLECTED_LIST,
-                mapOf(
-                    "up_mid" to upMid.toString(),
-                    "pn" to page.toString(),
-                    "ps" to FAV_FOLDER_PAGE_SIZE.toString(),
-                    "platform" to "web"
-                )
-            )
+            val jo = requestCollectedFavFolders(upMid, page)
             val data = if (requireAll) jo.requireSuccessfulData("collected folders") else jo.optJSONObject("data")
             val result = parseFavFolderListResult(data ?: JSONObject())
             // 后面的页可能不带总数，之前说过的还算数
@@ -1103,6 +1133,7 @@ class BiliClient(
     ): BiliPagedItems<T> = coroutineScope {
         val items = ArrayList<T>()
         var missingPages = 0
+        var failure: Throwable? = null
         for ((index, chunk) in pages.chunked(MAX_PARALLEL_PAGE_REQUESTS).withIndex()) {
             if (index > 0) delay(PAGE_CHUNK_GAP_MS.milliseconds)
             val results = chunk.map { page -> async { fetchPage(page, fetch) } }.awaitAll()
@@ -1110,7 +1141,9 @@ class BiliClient(
                 val pageItems = result.getOrNull()
                 if (pageItems == null) missingPages += 1 else items += pageItems
             }
-            if (results.any { it.exceptionOrNull().isRiskControl() }) {
+            val riskControl = results.firstNotNullOfOrNull { result -> result.exceptionOrNull()?.takeIf { it.isRiskControl() } }
+            failure = riskControl ?: failure ?: results.firstNotNullOfOrNull { it.exceptionOrNull() }
+            if (riskControl != null) {
                 val skippedPages = pages.last - chunk.last()
                 NPLogger.w(TAG, "Bili paged fetch hit risk control, skip remaining $skippedPages pages")
                 missingPages += skippedPages
@@ -1118,7 +1151,7 @@ class BiliClient(
             }
         }
         NPLogger.d(TAG, "Bili paged fetch finished: pages=${pages.first}..${pages.last}, items=${items.size}, missingPages=$missingPages")
-        BiliPagedItems(items, missingPages)
+        BiliPagedItems(items, missingPages, failure)
     }
 
     private suspend fun <T> fetchPage(page: Int, fetch: suspend (Int) -> List<T>): Result<List<T>> =
@@ -1126,7 +1159,7 @@ class BiliClient(
             NPLogger.e(TAG, "Failed to fetch Bili page $page", error)
         }
 
-    private fun Throwable?.isRiskControl(): Boolean =
+    private fun Throwable.isRiskControl(): Boolean =
         (this is BiliHttpStatusException && statusCode == HTTP_RISK_CONTROL) ||
             (this is BiliBusinessException && code == BUSINESS_RISK_CONTROL)
 

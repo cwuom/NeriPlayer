@@ -220,8 +220,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         val loaded = withContext(Dispatchers.IO) {
             loadLibraryBiliFolders(
                 shown = uiState.value.biliPlaylists,
-                loadCreated = { biliClient.getUserCreatedFavFolders(mid) },
-                loadCollected = { biliClient.getUserCollectedFavFolders(mid) },
+                loadCreated = { biliClient.getUserCreatedFavFoldersResult(mid) },
+                loadCollected = { biliClient.getUserCollectedFavFoldersResult(mid) },
                 toPlaylists = { folders, kind -> mapBiliFolders(folders, kind, currentMid = mid) }
             )
         }

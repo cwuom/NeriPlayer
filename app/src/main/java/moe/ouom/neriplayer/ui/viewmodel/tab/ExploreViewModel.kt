@@ -1131,8 +1131,8 @@ class ExploreViewModel @JvmOverloads constructor(
     ): BiliPlaylist {
         val (folder, kind) = findLinkedBiliFolder(
             folderId = folderId,
-            loadCreated = { biliClient.getUserCreatedFavFolders(ownerMid) },
-            loadCollected = { biliClient.getUserCollectedFavFolders(ownerMid) }
+            loadCreated = { biliClient.getUserCreatedFavFoldersResult(ownerMid) },
+            loadCollected = { biliClient.getUserCollectedFavFoldersResult(ownerMid) }
         ) ?: error(app.getString(CoreCommonR.string.explore_link_invalid))
         return hydrateLinkedBiliFolder(folder, kind)
     }
