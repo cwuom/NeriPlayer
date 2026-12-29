@@ -45,6 +45,7 @@ class SelectionTrayCoverageTest {
     fun `the bar on top does not repeat what the tray offers`() {
         val withTray = pages.filterValues { text -> trays.any(text::contains) }
         val repeated = Regex("contentDescription = stringResource\\((CoreCommonR|AppR)\\.string\\.(cd_export_playlist|cd_download_selected|common_delete_selected)")
+        assertTrue(repeated.containsMatchIn("Icon(Icons.Outlined.Download, contentDescription = stringResource(CoreCommonR.string.cd_download_selected))"))
         assertEquals(emptySet<String>(), withTray.filterValues(repeated::containsMatchIn).keys)
     }
 

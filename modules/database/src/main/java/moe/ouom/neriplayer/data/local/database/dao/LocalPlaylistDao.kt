@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.data.local.database.dao
 
+import androidx.room.ColumnInfo
 import androidx.room.Dao
 import androidx.room.Delete
 import androidx.room.Embedded
@@ -16,6 +17,11 @@ import moe.ouom.neriplayer.data.local.database.entity.TrackEntity
 data class PlaylistMemberReadRow(@Embedded val member: PlaylistMemberEntity, val payloadBytes: Int)
 
 data class PlaylistTrackReadRow(@Embedded val track: TrackEntity, val payloadBytes: Int)
+
+data class PlaylistMemberPosition(
+    @ColumnInfo(name = "identity_key") val identityKey: String,
+    @ColumnInfo(name = "display_position") val displayPosition: Int
+)
 
 @Dao
 interface LocalPlaylistDao {
@@ -139,6 +145,17 @@ interface LocalPlaylistDao {
 
     @Query("DELETE FROM playlist_member WHERE playlist_id = :playlistId AND identity_key IN (:identityKeys)")
     suspend fun deleteMembersByIdentityKeys(playlistId: Long, identityKeys: List<String>)
+
+    @Query("SELECT identity_key, display_position FROM playlist_member WHERE playlist_id = :playlistId")
+    suspend fun getMemberPositions(playlistId: Long): List<PlaylistMemberPosition>
+
+    @Query(
+        "SELECT identity_key, display_position FROM playlist_member " +
+            "WHERE playlist_id = :playlistId AND identity_key IN (:identityKeys)"
+    )
+    suspend fun getMemberPositionsByIdentityKeys(
+        playlistId: Long, identityKeys: List<String>
+    ): List<PlaylistMemberPosition>
 
     @Query(
         "UPDATE playlist_member SET display_position = :displayPosition, order_tie_break = :displayPosition " +

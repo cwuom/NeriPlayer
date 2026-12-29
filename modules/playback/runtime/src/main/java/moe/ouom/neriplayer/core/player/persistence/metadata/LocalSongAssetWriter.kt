@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.core.player.metadata.normalizeCustomMetadataValue
 import moe.ouom.neriplayer.core.player.metadata.resolveLocalMetadataWritePlaybackAction
 import moe.ouom.neriplayer.core.player.metadata.withUpdatedLyricsPreservingOriginal
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
+import moe.ouom.neriplayer.core.player.queue.policy.playingRow
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
@@ -247,11 +248,12 @@ internal class LocalSongAssetWriter(
     ) {
         if (snapshot == null) return
         withContext(NonCancellable + Dispatchers.Main.immediate) {
-            val resumeIndex = queueStore.snapshot().playlist.indexOfFirst { it.sameIdentityAs(snapshot.song) }
+            val queue = queueStore.snapshot()
+            val resumeIndex = queue.playlist.playingRow(snapshot.song, queue.currentIndex, SongItem::sameIdentityAs)
             if (
                 !engine.isPlayerInitialized() ||
                     playbackAttempt.requestToken != snapshot.requestToken ||
-                    resumeIndex != queueStore.snapshot().currentIndex ||
+                    resumeIndex != queue.currentIndex ||
                     !port.isCurrentSong(snapshot.song)
             ) {
                 NPLogger.d("NERI-PlayerManager", "skip resume after metadata write: playback changed meanwhile, id=${snapshot.song.id}")

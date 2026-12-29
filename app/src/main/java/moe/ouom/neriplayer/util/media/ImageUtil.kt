@@ -30,6 +30,7 @@ import coil.request.ImageRequest
 import coil.request.CachePolicy
 import coil.transform.Transformation
 import moe.ouom.neriplayer.core.player.cache.imageCacheKeyFallsBackToUrl
+import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginal
 import moe.ouom.neriplayer.data.traffic.isOfflineModeNow
 import androidx.compose.ui.graphics.ImageBitmap
 import java.util.LinkedHashMap
@@ -164,7 +165,9 @@ internal data class RetainedPlaybackCoverBitmap(
     val cacheKey: String?,
     val bitmap: ImageBitmap,
     /** 播放页写入的缩小副本记录它对应的显示边长，重新进入时据此决定是否换成清晰帧 */
-    val decodedTargetPx: Int? = null
+    val decodedTargetPx: Int? = null,
+    /** 封面只有一张缩略图落盘时，清晰的那张要从这里取 */
+    val original: EmbeddedCoverOriginal? = null
 )
 
 /**
@@ -183,7 +186,8 @@ internal object RetainedPlaybackCoverBitmapCache {
         coverUrl: String?,
         cacheKey: String?,
         bitmap: ImageBitmap,
-        decodedTargetPx: Int? = null
+        decodedTargetPx: Int? = null,
+        original: EmbeddedCoverOriginal? = null
     ) {
         val normalizedOwner = ownerKey?.trim()?.takeIf(String::isNotEmpty) ?: return
         val normalizedCover = coverUrl?.trim()?.takeIf(String::isNotEmpty) ?: return
@@ -192,7 +196,8 @@ internal object RetainedPlaybackCoverBitmapCache {
             coverUrl = normalizedCover,
             cacheKey = cacheKey?.trim()?.takeIf(String::isNotEmpty),
             bitmap = bitmap,
-            decodedTargetPx = decodedTargetPx
+            decodedTargetPx = decodedTargetPx,
+            original = original
         )
         synchronized(entries) {
             entries[cacheEntryKey(normalizedOwner, normalizedCover)] = entry

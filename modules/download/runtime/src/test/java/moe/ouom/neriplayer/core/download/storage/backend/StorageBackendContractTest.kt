@@ -1,10 +1,12 @@
 package moe.ouom.neriplayer.core.download.storage.backend
 
+import java.io.File
+import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class StorageBackendContractTest {
     @Test
@@ -22,47 +24,40 @@ class StorageBackendContractTest {
     }
 
     @Test
-    fun `managed storage does not bypass typed backend for reference reads`() {
-        val source = readSource(
-            "src/main/java/moe/ouom/neriplayer/core/download/ManagedDownloadStorage.kt"
-        )
+    fun `deleting a reference never removes the file directly`() {
+        val executor = projectFile("$STORAGE_SOURCES/delete/ManagedDownloadReferenceDeleteExecutor.kt")
 
-        assertFalse(source.contains("ManagedDownloadReferenceIo.readText"))
-        assertFalse(source.contains("ManagedDownloadReferenceIo.inspect"))
+        assertEquals(emptyList<String>(), linesMatching(rawFileDelete, executor))
     }
 
     @Test
-    fun `reference delete executor does not perform raw file deletion`() {
-        val source = readSource(
-            "src/main/java/moe/ouom/neriplayer/core/download/storage/delete/" +
-                "ManagedDownloadReferenceDeleteExecutor.kt"
-        )
+    fun `commit writers never open a document for writing themselves`() {
+        val committer = projectFile("$STORAGE_SOURCES/commit/ManagedDownloadTreeFileCommitter.kt")
+        val sources = checkNotNull(committer.parentFile?.listFiles { file -> file.extension == "kt" })
 
-        assertFalse(source.contains("File("))
-        assertFalse(source.contains(".delete()"))
+        assertEquals(emptyList<String>(), sources.flatMap { linesMatching(rawDocumentWrite, it) })
     }
 
     @Test
-    fun `commit writers do not bypass typed backend for SAF output`() {
-        val writer = readSource(
-            "src/main/java/moe/ouom/neriplayer/core/download/storage/commit/" +
-                "ManagedDownloadStorageCommitWriter.kt"
-        )
-        val committer = readSource(
-            "src/main/java/moe/ouom/neriplayer/core/download/storage/commit/" +
-                "ManagedDownloadTreeFileCommitter.kt"
-        )
-
-        assertFalse(writer.contains("contentResolver.openOutputStream"))
-        assertFalse(committer.contains("contentResolver.openOutputStream"))
+    fun `the scans find raw file deletes and raw document writes`() {
+        assertTrue(rawFileDelete.containsMatchIn("java.io.File(reference.logicalPath)"))
+        assertTrue(rawFileDelete.containsMatchIn("target.delete()"))
+        assertFalse(rawFileDelete.containsMatchIn("ManagedDownloadReferenceIo.deleteFileReference(reference.logicalPath)"))
+        assertTrue(rawDocumentWrite.containsMatchIn("""context.contentResolver.openOutputStream(uri, "w")"""))
+        assertFalse(rawDocumentWrite.containsMatchIn("target.backend.write(target.reference) { output -> }"))
     }
 
-    private fun readSource(relativePath: String): String {
-        return sequenceOf(
-            File(relativePath),
-            File("../$relativePath"),
-            File("../../$relativePath")
-        ).firstOrNull(File::isFile)?.readText()
-            ?: throw IllegalStateException("source file not found: $relativePath")
+    // 删除和写入文档只能走 StorageBackend 或 ManagedDownloadReferenceIo，它们会把失败分类并留下回收记录
+    private val rawFileDelete = Regex("""\bFile\(|\.delete\(\)""")
+    private val rawDocumentWrite = Regex("""\bopenOutputStream\(""")
+
+    private fun linesMatching(pattern: Regex, source: File): List<String> =
+        source.readLines().mapIndexedNotNull { index, line ->
+            "${source.name}:${index + 1}: ${line.trim()}".takeIf { pattern.containsMatchIn(line) }
+        }
+
+    private companion object {
+        const val STORAGE_SOURCES =
+            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage"
     }
 }

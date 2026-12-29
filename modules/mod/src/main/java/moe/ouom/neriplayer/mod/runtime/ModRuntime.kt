@@ -32,7 +32,7 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
 import kotlinx.serialization.json.put
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.mod.broker.MAX_REQUESTS_PER_HOST
+import moe.ouom.neriplayer.mod.broker.MAX_CONCURRENT_REQUESTS
 import moe.ouom.neriplayer.mod.broker.ModBroker
 import moe.ouom.neriplayer.mod.broker.ModDeniedException
 import moe.ouom.neriplayer.mod.broker.ModRefusedException
@@ -432,7 +432,6 @@ internal class ModRuntime(
                 throw left
             } finally {
                 calls.remove(id)
-                makeRoom()
                 lastCall = now()
                 touch()
             }
@@ -502,15 +501,15 @@ internal class ModRuntime(
         private fun request(message: JsonObject) {
             val id = message.long("id") ?: return
             val operation = message.primitive("operation")?.contentOrNull ?: return
-            makeRoom(MAX_CONCURRENT_REQUESTS - 1)
-            if (requests.size >= MAX_CONCURRENT_REQUESTS) {
+            if (requests.size >= MAX_CONCURRENT_REQUESTS && !dropAbandoned()) {
                 settle(id, null, IOException("too many concurrent requests"))
                 return
             }
             val input = message["value"] ?: JsonNull
             val cause = causeOf(message)
             // 编号由脚本带回来，它最多只能指向这个模组自己还没答完的调用
-            val caller = message.long("call")?.toInt()?.let(calls::get)?.caller
+            val call = message.long("call")?.toInt() ?: 0
+            val caller = calls[call]?.caller
             val context = (caller ?: EmptyCoroutineContext) + if (trial) ModRehearsal else EmptyCoroutineContext
             val job = scope.launch(context, start = CoroutineStart.LAZY) {
                 try {
@@ -524,33 +523,27 @@ internal class ModRuntime(
                     settle(id, null, error)
                 }
             }
-            requests[id] = Request(job, message.long("call")?.toInt() ?: 0)
+            requests[id] = Request(job, call, online = operation == ModTraces.FETCH)
             // 还没开始执行就被取消时，协程体一行都不会运行，收尾只能放在这里
             job.invokeOnCompletion { cause ->
                 requests.remove(id)
                 if (cause is CancellationException) settle(id, null, IOException("cancelled"))
             }
-            makeRoom()
             job.start()
         }
 
         /**
-         * 正在进行的超过 [limit] 时，从最早的开始停掉没人等的请求：发起它的那次调用已经有别的来源答上了，或者用户切走了
+         * 停掉最早一个没人等的联网请求：发起它的那次调用已经有别的来源答上了，或者用户切走了。一个都没有时返回 false
          *
-         * 同一台服务器的名额用完时才停。脚本常常让几次调用共用一个请求，例如取一次登录令牌，马上停会连累还在等的那一次。
-         * 登记了新的请求、有一次调用结束，这两件事之后都要看一次：切歌时它们几乎同时发生，
-         * 只看一边的话，新的请求先到就找不到能停的，之后一直排队到超时
+         * 只在满了、不停一个新的就进不来时才用。脚本常常让几次调用共用一个请求，例如登录只续一次，
+         * 这里只知道是谁先发出来的，看不出后面还有谁在等，所以还放得下时谁也不停。
+         * 读写存储、改页面这些从来不停，停了会丢掉用户的改动
          */
-        private fun makeRoom(limit: Int = MAX_REQUESTS_PER_HOST) {
-            while (true) {
-                // 几次调用可能同时结束，每停一个都重新数，不能各停各的停过了头
-                val oldest = synchronized(requests) {
-                    if (requests.size <= limit) return
-                    val left = requests.entries.filter { it.value.call != 0 && !calls.containsKey(it.value.call) }
-                    left.minByOrNull { it.key }?.let { requests.remove(it.key) } ?: return
-                }
-                oldest.job.cancel()
-            }
+        private fun dropAbandoned(): Boolean {
+            val left = requests.entries.filter { (_, request) -> request.online && request.call != 0 && !calls.containsKey(request.call) }
+            val oldest = left.minByOrNull { it.key } ?: return false
+            requests.remove(oldest.key)?.job?.cancel()
+            return true
         }
 
         /** 脚本说了是哪一次调用就按它说的，没说而又只有一次正在进行时就是那一次，其余的说不准 */
@@ -574,7 +567,7 @@ internal class ModRuntime(
     }
 
     /** [call] 是发出这个请求的那次调用，0 表示不属于任何一次 */
-    private class Request(val job: Job, val call: Int)
+    private class Request(val job: Job, val call: Int, val online: Boolean)
 
     /** 还没有答完的一次调用 */
     private class Call(val cause: TraceCause, val caller: ModCaller?) {
@@ -598,7 +591,6 @@ internal class ModRuntime(
 
         /** 试完以后留一会儿，接着试不用再启动，定时做的事也看得到结果 */
         const val TRIAL_KEEP_MILLIS = 60_000L
-        const val MAX_CONCURRENT_REQUESTS = 32
         val json = Json { ignoreUnknownKeys = true }
 
         fun parse(payload: String?): JsonObject =

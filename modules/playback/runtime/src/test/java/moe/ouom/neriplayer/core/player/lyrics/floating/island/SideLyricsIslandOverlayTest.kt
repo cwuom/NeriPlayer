@@ -200,6 +200,22 @@ class SideLyricsIslandOverlayTest {
     }
 
     @Test
+    fun `a folded island takes the next line without playing a transition nobody sees`() {
+        show(FloatingLyricsSideIsland(enabled = true, collapsed = true))
+
+        controller.updateContent(FloatingLyricsContent(songKey = "song", lyric = "下一句"))
+        // 新的一句要等一小会才交给悬浮窗；这点时间远不够把过渡放完
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(100))
+
+        assertEquals("下一句", island().lyrics.text)
+        assertEquals("the transition is already over", 1f, island().textProgress)
+
+        tap(screenWidth - 10f)
+        assertEquals(1f, island().frame.expansion)
+        assertEquals("下一句", island().lyrics.text)
+    }
+
+    @Test
     fun `a song without lyrics shows the line once it plays and keeps it when paused`() {
         controller.updatePreferences(preferences(FloatingLyricsSideIsland(enabled = true)))
         controller.updateContent(FloatingLyricsContent(songKey = "song"))

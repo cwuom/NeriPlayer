@@ -349,13 +349,14 @@ fun NeteaseHomeSongListScreen(
                 }
             }
             itemsIndexed(visibleSongs, key = { _, song -> "home-song-list:${song.id}" }) { index, song ->
-                PlaylistModernListItemSurface(coverUrl = coverUrl, offlineMode = offlineMode) {
-                    NeteaseDailySongRowFrame(daily?.reasons?.get(song.id)) {
+                val isCurrent = currentSong?.sameIdentityAs(song) == true
+                PlaylistModernListItemSurface(coverUrl = coverUrl, offlineMode = offlineMode, current = isCurrent) {
+                    NeteaseDailySongRowFrame(daily?.reasons?.get(song.id), isCurrent) {
                         SongRow(
                             downloadPresenceVersion = downloadPresenceVersion,
                             index = index + 1,
                             song = song,
-                            isCurrentSong = currentSong?.sameIdentityAs(song) == true,
+                            isCurrentSong = isCurrent,
                             animatePlayingIndicator = isPlaying,
                             isFavorite = { favoriteSongLookup.contains(song) },
                             onFavoriteToggle = ::toggleSongFavorite,
@@ -363,10 +364,7 @@ fun NeteaseHomeSongListScreen(
                             selectionMode = selectionMode,
                             selected = song.id in selectedIds,
                             onToggleSelect = { toggleSelect(song.id) },
-                            onLongPress = {
-                                selectionMode = true
-                                toggleSelect(song.id)
-                            },
+                            onLongPress = { selectionMode = true; toggleSelect(song.id) },
                             onClick = {
                                 val queueIndex = songs.indexOfFirst { it.id == song.id }
                                 if (queueIndex >= 0) onSongClick(songs, queueIndex)

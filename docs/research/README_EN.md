@@ -19,7 +19,7 @@ Ordered by practical value: first the three with public code of their own, which
 | [Library management: downloading, adding songs, scanning and folder migration](./saf-download-storage_EN.md) | Downloading, adding and scanning songs, and resumable folder migration on Android's Storage Access Framework | 2026-03-24 | Internal storage of one phone: cost of operations, time to scan and migrate 1,000 songs, recovery after forced stops; no before-and-after comparison for downloads, no SD card or other phone |
 | [Synchronized playback](./synchronized-playback_EN.md) | Scheduled start on a LAN and online Listen Together | 2026-03-27 / 2026-10-29 | Comparison with the upstream algorithm, loopback network tests; acoustic error not measured |
 | [USB exclusive output](./usb-exclusive-output_EN.md) | A UAC1 / UAC2 driver in user space | 2026-07-10 | Host tests; a few checks with physical DACs |
-| [Music mood and high points](./music-emotion-recognition_EN.md) | On-device analysis without a neural network | 2026-12-16 | Platform labels, DEAM and other public data; CPU time on one phone |
+| [Music mood and high points](./music-emotion-recognition_EN.md) | Handwritten acoustic cues, a network of 754 parameters and a lyric lexicon | 2026-12-16 | Platform labels, DEAM and other public data; CPU time on one phone |
 | [Audio DSP](./audio-dsp_EN.md) | Effects engine, loudness normalization, high-resolution output | 2026-07-14 / 2026-10-07 | Host tests; no listening test or power measurement |
 | [Resource origins and licence scope](./resources-and-licensing_EN.md) | Ownership and licences of code, models, data and brand | — | — |
 

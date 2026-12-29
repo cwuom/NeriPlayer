@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherSessionState
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
+import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -325,6 +326,63 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `adding a repeated song from its later row in the queue page skips nothing`() {
+        val songs = listOf(song(1), song(2), song(1).copy(name = "Later copy"), song(3))
+        withQueue(songs, currentIndex = 0) { fake, commands ->
+            val later = manager.currentQueueDisplaySnapshot().items[2]
+
+            manager.placeQueueItem(later.queueIndex, later.song, QueueInsertPlacement.END)
+
+            assertEquals(listOf(songs[0], songs[1], songs[3], songs[2]), manager.currentPlaylist)
+            assertEquals("the playing copy stays in front of the others", 0, manager.currentIndex)
+            assertSame(songs[0], manager.currentSongFlow.value)
+            assertEquals(listOf("SET_QUEUE"), commands.map { it.type })
+
+            manager.placeQueueItem(3, songs[2], QueueInsertPlacement.NEXT)
+
+            assertEquals(listOf(songs[0], songs[2], songs[1], songs[3]), manager.currentPlaylist)
+            assertEquals(0, manager.currentIndex)
+            assertTrue(fake.commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `adding the playing row to the end of the queue skips nothing`() {
+        val repeated = listOf(song(1), song(2), song(1).copy(name = "Later copy"), song(3), song(4))
+        for ((songs, playing) in listOf(repeated to 2, repeated.drop(1) to 0)) withQueue(songs, currentIndex = playing) { fake, commands ->
+            val row = manager.currentQueueDisplaySnapshot().items[playing]
+            for (placement in QueueInsertPlacement.entries) manager.placeQueueItem(row.queueIndex, row.song, placement)
+
+            assertEquals(songs, manager.currentPlaylist)
+            assertEquals("the same songs are still to come", playing, manager.currentIndex)
+            assertTrue(commands.isEmpty())
+
+            val edits = installRoomQueue(songs, playing)
+            for (placement in QueueInsertPlacement.entries) manager.placeQueueItem(row.queueIndex, row.song, placement)
+            assertEquals("the room goes on as before", emptyList<LanQueueEdit>(), edits)
+            assertTrue(fake.commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a repeated song in a LAN room is moved by its row, a song that is there once by its name`() {
+        val songs = listOf(song(1), song(2), song(1), song(3))
+        withQueue(songs, currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(songs, 0)
+
+            manager.placeQueueItem(2, songs[2], QueueInsertPlacement.NEXT)
+            manager.placeQueueItem(1, songs[2], QueueInsertPlacement.END)
+            assertEquals("older hosts know these edits too", listOf("MOVE" to "after", "MOVE" to "end"),
+                edits.map { it.type to it.placement })
+            assertEquals(listOf("2" to "0", "2" to null), edits.map { it.targetId to it.anchorId })
+
+            manager.placeQueueItem(1, songs[1], QueueInsertPlacement.NEXT)
+            assertEquals("INSERT" to "next", edits.last().type to edits.last().placement)
+            assertEquals("netease:2", edits.last().tracks.single().stableKey)
+        }
+    }
+
+    @Test
     fun `adding 500 songs publishes the queue once and leaves playback alone`() {
         withQueue(listOf(song(1), song(2)), currentIndex = 0) { fake, commands ->
             val revision = manager.currentQueueDisplayRevisionFlow.value
@@ -361,14 +419,21 @@ class PlayerManagerQueueRemovalTest {
         withQueue(listOf(song(1), brought), currentIndex = 1) { _, _ ->
             val previousKeys = manager.heartbeat.heartbeatInsertedKeysSnapshot()
             val previousMode = manager.heartbeatModeFlow.value
+            var saved: List<String>? = null
+            val previousSchedule = manager.statePersistence.replaceScheduleForTest { _, _, _ ->
+                saved = manager.heartbeat.heartbeatInsertedKeysSnapshot()
+            }
             try {
                 val keys = listOf(song(1), brought).map(HeartbeatSongIdentity::identityKey)
                 manager.heartbeat.restoreHeartbeatModeFromState(previousMode, keys)
+                saved = null
 
                 assertEquals(QueueBatchResult(1), manager.addToQueueNext(listOf(brought)))
 
                 assertEquals("only the chosen song", keys.take(1), manager.heartbeat.heartbeatInsertedKeysSnapshot())
+                assertEquals("still true after the app is killed", keys.take(1), saved)
             } finally {
+                manager.statePersistence.replaceScheduleForTest(previousSchedule)
                 manager.heartbeat.restoreHeartbeatModeFromState(previousMode, previousKeys)
             }
         }
@@ -449,6 +514,67 @@ class PlayerManagerQueueRemovalTest {
             val appended = edits.drop(3)
             assertEquals(listOf("netease:6", "netease:2"), appended.map { it.tracks.single().stableKey })
             assertTrue(appended.all { it.placement == "end" })
+        }
+    }
+
+    @Test
+    fun `a whole playlist does not keep the controls of an older host busy for half a minute`() {
+        val songs = listOf(song(1), song(2))
+        withQueue(songs, currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(songs, 0)
+            val playlist = listOf(song(1)) + List(1_000) { song(100L + it) }
+
+            assertEquals("the playing song needs no message", QueueBatchResult(101, refusedByRoom = 900), manager.addToQueueNext(playlist))
+
+            assertEquals("the first ones of the playlist, still in their order", List(100) { "netease:${100 + it}" },
+                edits.map { it.tracks.single().stableKey }.asReversed())
+            assertEquals("a second try takes the next ones", QueueBatchResult(100, refusedByRoom = 800),
+                manager.addToQueueEnd(playlist.drop(101)))
+        }
+    }
+
+    @Test
+    fun `adding the same playlist again to an older host goes on where it stopped`() {
+        val playlist = List(1_001) { song(1L + it) }
+        withQueue(playlist.take(101), currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(playlist.take(101), 0)
+
+            assertEquals("the songs of the first try count as added", QueueBatchResult(201, refusedByRoom = 800),
+                manager.addToQueueEnd(playlist))
+
+            assertEquals(playlist.subList(101, 201).map { "netease:${it.id}" }, edits.map { it.tracks.single().stableKey })
+        }
+    }
+
+    @Test
+    fun `a mod that adds a whole playlist leaves the controls of an older host free and learns how many went in`() {
+        val songs = listOf(song(1), song(2))
+        for (next in listOf(true, false)) withQueue(songs, currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(songs, 0)
+
+            assertEquals(100, PlayerScriptPort.enqueue(List(1_000) { song(100L + it) }, next))
+
+            assertEquals(100, edits.size)
+        }
+    }
+
+    @Test
+    fun `songs a mod adds next play in the order it gave them`() {
+        withQueue(listOf(song(1), song(2)), currentIndex = 0) { _, _ ->
+            assertEquals(3, PlayerScriptPort.enqueue(listOf(song(3), song(4), song(5)), next = true))
+
+            assertEquals(listOf(1L, 3L, 4L, 5L, 2L), manager.currentQueueFlow.value.map { it.id })
+        }
+    }
+
+    @Test
+    fun `a mod that asks for the playing song next gets the copy that is not playing`() {
+        val songs = listOf(song(1), song(2), song(1).copy(name = "Later copy"), song(3))
+        for ((next, order) in listOf(true to listOf(2L, 1L, 1L, 3L), false to listOf(2L, 1L, 3L, 1L))) withQueue(songs, currentIndex = 2) { _, _ ->
+            assertEquals(1, PlayerScriptPort.enqueue(listOf(song(1)), next))
+
+            assertEquals(order, manager.currentPlaylist.map { it.id })
+            assertSame("the playing copy goes on", songs[2], manager.currentPlaylist[manager.currentIndex])
         }
     }
 
@@ -702,6 +828,20 @@ class PlayerManagerQueueRemovalTest {
             } finally {
                 prefetch.release()
             }
+        }
+    }
+
+    @Test
+    fun `the songs on either side of a repeated song are those of the copy that plays`() {
+        val songs = listOf(song(1), song(2), song(1), song(3))
+        fun beside(song: SongItem) = listOf(-1, 1).map { PlayerScriptPort.songBeside(song, it)?.id }
+        withQueue(songs, currentIndex = 2) { _, _ ->
+            assertEquals("the later copy plays", listOf(2L, 3L), beside(song(1)))
+            manager.queueStore.select(0)
+            assertEquals("the first copy plays", listOf(null, 2L), beside(song(1)))
+            manager.queueStore.select(3)
+            assertEquals("neither copy plays", listOf(null, 2L), beside(song(1)))
+            assertEquals("not in the queue", listOf(null, null), beside(song(9)))
         }
     }
 

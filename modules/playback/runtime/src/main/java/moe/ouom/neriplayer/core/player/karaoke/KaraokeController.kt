@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeManifest
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeManifestModel
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuGuard
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
+import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeHeat
 import moe.ouom.neriplayer.core.player.karaoke.device.KaraokePowerCondition
 import moe.ouom.neriplayer.core.player.karaoke.device.adviseKaraoke
 import moe.ouom.neriplayer.core.player.karaoke.device.modelFitsDevice
@@ -82,9 +83,7 @@ private data class ControllerState(
     val failedModelId: String? = null,
     val tooSlowIds: Set<String> = emptySet(),
     val shortOfMemoryIds: Set<String> = emptySet(),
-    val overheated: Boolean = false,
-    /** 发过热，还没有完全降温 */
-    val coolingDown: Boolean = false,
+    val heat: KaraokeHeat = KaraokeHeat(),
     val condition: KaraokePowerCondition = KaraokePowerCondition(),
     val tuning: KaraokeTuning = KaraokeTuning(),
     val npu: KaraokeNpuStatus = KaraokeNpuStatus()
@@ -433,12 +432,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         change("power=$condition") { it.withCondition(condition) }
     }
 
-    // 过热停用后要等温度真正降下来再恢复，避免在临界点反复开关
-    private fun ControllerState.withCondition(next: KaraokePowerCondition) = copy(
-        condition = next,
-        overheated = next.overheated || (overheated && next.warm),
-        coolingDown = next.warm || (coolingDown && !next.cool)
-    )
+    private fun ControllerState.withCondition(next: KaraokePowerCondition) = copy(condition = next, heat = heat.next(next))
 
     private fun ControllerState.withoutLimits() = copy(tooSlowIds = emptySet(), shortOfMemoryIds = emptySet())
 
@@ -497,9 +491,9 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         selected = selectedModel(state),
         installed = state.npu.usableIds(state.installedIds).let { ids -> state.manifest?.models.orEmpty().filter { it.id in ids } },
         conditions = KaraokeModelConditions(
-            adaptive = state.settings.performanceMode == KaraokePerformanceMode.AUTO,
+            adaptive = state.heat.forced || state.settings.performanceMode == KaraokePerformanceMode.AUTO,
             powerSave = state.condition.powerSave,
-            coolingDown = state.coolingDown,
+            coolingDown = state.heat.easing,
             tooSlowIds = state.tooSlowIds,
             shortOfMemoryIds = state.shortOfMemoryIds
         )
@@ -517,7 +511,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         activeModel(state) == null -> KaraokeBlocker.NOT_INSTALLED
         activeModel(state)?.id == state.failedModelId -> KaraokeBlocker.LOAD_FAILED
         activeModel(state)?.id in state.shortOfMemoryIds -> KaraokeBlocker.LOW_MEMORY
-        state.overheated -> KaraokeBlocker.THERMAL
+        state.heat.stopped -> KaraokeBlocker.THERMAL
         else -> null
     }
 
@@ -527,7 +521,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         val onNpu = runsOnNpu(changed)
         // 之前测到的速度是另一个模型或另一个处理器的
         if (activeModel(changed)?.id != activeModel(previous)?.id || onNpu != runsOnNpu(previous)) tuner.reset()
-        val next = changed.copy(tuning = tuner.resolve(changed.settings, advice, changed.condition, changed.coolingDown))
+        val next = changed.copy(tuning = tuner.resolve(changed.settings, advice, changed.condition, changed.heat))
         local.value = next
         if (reason != null) NPLogger.d(TAG, "state change: $reason enabled=${next.enabled} tuning=${next.tuning}")
         environment.runtime.publish(

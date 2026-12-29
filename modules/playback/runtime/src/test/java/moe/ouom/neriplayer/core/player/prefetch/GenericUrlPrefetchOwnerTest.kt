@@ -578,6 +578,24 @@ class GenericUrlPrefetchOwnerTest {
     }
 
     @Test
+    fun `playback waiting for the address of a preview does not wait for its download as well`() = runTest {
+        val (owner, port) = fixture()
+        val address = CompletableDeferred<SongUrlResult>()
+        port.resolve = { address.await() }
+        owner.prefetchNextTrack()
+        runCurrent()
+        // 地址还没拿到就切到这首歌，此时只知道歌曲原来的缓存键
+        demand.replace("key-2", "play")
+        val waiting = async { owner.consumedUrl("key-2", QUEUE[1]) }
+        runCurrent()
+
+        address.complete(directResult().copy(cacheKeyOverride = "key-2-preview"))
+
+        assertEquals("https://cdn.test/2.mp3", waiting.await())
+        assertTrue("the song is not downloaded ahead while playback waits", cachePort.synchronizedKeys.isEmpty())
+    }
+
+    @Test
     fun `a complete or unavailable media cache needs no media prefetch`() = runTest {
         val (owner, port) = fixture()
         port.resolve = { directResult() }

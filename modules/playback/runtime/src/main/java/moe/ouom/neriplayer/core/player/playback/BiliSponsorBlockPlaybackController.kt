@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.policy.skip.BiliSponsorBlockSkipTracker
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 
 internal object BiliSponsorBlockPlaybackController {
@@ -172,7 +173,7 @@ internal object BiliSponsorBlockPlaybackController {
             val requestToken = track.requestToken
             targetLoadJob = scope.launch {
                 val target = try {
-                    resolveBiliSong(song, PlayerDependencies.repositories.biliClient)
+                    resolveBiliSong(SongLabels.original(song), PlayerDependencies.repositories.biliClient)
                         ?.takeIf { it.cid > 0L }
                         ?.let { resolved ->
                             BiliSponsorBlockTarget(

@@ -75,6 +75,18 @@ class ReusableCacheKeysTest {
     }
 
     @Test
+    fun `a bilibili song without a part also finds what older versions kept for the video`() {
+        `when`(quality.otherPlayableQualities(PlaybackAudioSource.BILIBILI, "low", false)).thenReturn(listOf("hires"))
+        val song = song(id = 9L, album = SongSourceTags.BILIBILI)
+        val primary = items.computeCacheKey(song)
+
+        assertEquals(
+            listOf("bili-9-low", primary.replace("-low", "-hires"), "bili-9-hires"),
+            keys(song, primary)
+        )
+    }
+
+    @Test
     fun `a song of a mod finds its own other quality and never the keys of a platform`() {
         `when`(quality.otherPlayableQualities(PlaybackAudioSource.NETEASE, "standard", false)).thenReturn(listOf("hires"))
         `when`(quality.otherPlayableQualities(PlaybackAudioSource.MOD, "standard", false)).thenReturn(listOf("lossless"))

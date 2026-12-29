@@ -25,24 +25,24 @@ internal object XiaomiSuperIslandLyricLayout {
     ): Split {
         val normalized = text.trim()
         if (normalized.isEmpty()) return Split("", "")
-        val characters = normalized.toList()
+        // 空白不占宽度，去掉首尾空白不影响宽度，用前缀和就不必为每种切法都拼一遍文字
+        val weights = IntArray(normalized.length + 1)
+        normalized.forEachIndexed { index, character -> weights[index + 1] = weights[index] + character.weight() }
         val leftVisualNumerator = if (showLeftCover) 6 else 5
         val leftVisualDenominator = if (showLeftCover) 5 else 6
         var best: Candidate? = null
 
-        for (endIndex in characters.size downTo 2) {
+        for (endIndex in normalized.length downTo 2) {
             for (splitIndex in 1 until endIndex) {
-                val left = characters.subList(0, splitIndex).joinToString("").trim()
-                val right = characters.subList(splitIndex, endIndex).joinToString("").trim()
-                val leftWeight = weightOf(left)
-                val rightWeight = weightOf(right)
+                val leftWeight = weights[splitIndex]
+                val rightWeight = weights[endIndex] - leftWeight
                 if (leftWeight > leftMaxWeight || rightWeight > rightMaxWeight) continue
                 val leftVisualWeight =
                     (leftWeight * leftVisualNumerator + leftVisualDenominator / 2) /
                         leftVisualDenominator
                 val score = kotlin.math.abs(leftVisualWeight - rightWeight) * 10 +
                     (leftMaxWeight + rightMaxWeight - leftWeight - rightWeight) +
-                    if (endIndex == characters.size) 0 else (characters.size - endIndex) * 30
+                    (normalized.length - endIndex) * 30
                 if (best == null || score < best.score) {
                     best = Candidate(splitIndex, endIndex, score)
                 }
@@ -56,16 +56,14 @@ internal object XiaomiSuperIslandLyricLayout {
             return Split(left, right)
         }
         return Split(
-            left = characters.subList(0, candidate.splitIndex).joinToString("").trim(),
-            right = characters.subList(candidate.splitIndex, candidate.endIndex).joinToString("").trim()
+            left = normalized.substring(0, candidate.splitIndex).trim(),
+            right = normalized.substring(candidate.splitIndex, candidate.endIndex).trim()
         )
     }
 
     fun weightForCharacters(characters: Int): Int = characters.coerceAtLeast(1) * 2
 
     private data class Candidate(val splitIndex: Int, val endIndex: Int, val score: Int)
-
-    private fun weightOf(text: String): Int = text.sumOf { it.weight() }
 
     private fun Char.weight(): Int {
         if (isWhitespace()) return 0

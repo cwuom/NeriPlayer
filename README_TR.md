@@ -202,6 +202,7 @@ Sevdiğiniz şarkılar çoğu zaman birkaç uygulamaya dağılmıştır. NeriPla
 <img src="docs/images/readme/sources-en.svg" width="100%" alt="Örnek çizim: YouTube Music, Bilibili, NetEase Cloud Music, kendi müzik sunucunuz ve telefonunuzdaki dosyalardan gelen şarkılar tek bir kuyrukta birleşiyor" />
 
 - **Bulun**: **Keşfet** bölümünde platformu seçip arayın veya size gönderilen bağlantıyı yapıştırın
+- **Şarkıyı tanıyın**: Adını bilmediğiniz bir şarkı için **Keşfet** sayfasının sağ üstündeki mikrofona dokunun ve telefonun birkaç saniye dinlemesine izin verin. Diğer uygulamalarda çalan şarkıları ve telefondaki dosyaları da tanır
 - **Sıraya koyun**: **Sıradaki olarak çal** ile bir şarkıyı öne alın, kuyruktaki şarkıları sürükleyerek yerini değiştirin
 - **Karıştırın**: kendi oluşturduğunuz bir listede çevrimiçi şarkılar ve telefonunuzdaki şarkılar birlikte durabilir
 - **Bir şarkı çalmazsa**: NetEase Cloud Music şarkıları daha düşük kalitede yeniden denenir. **Şarkı çalınamazsa başka kaynak dene** açıksa uygulama aynı şarkıyı başka kaynaklarda da arar

@@ -108,6 +108,7 @@ import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportAddedResult
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistBatchExportCreatedResult
+import moe.ouom.neriplayer.ui.component.song.playingRowHighlight
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.i18n.asString
@@ -491,11 +492,12 @@ fun NeteaseCloudScreen(
                             key = { _, song -> song.stableKey() },
                             contentType = { _, _ -> "netease_cloud_song" }
                         ) { index, song ->
+                            val isCurrent = currentSong?.sameIdentityAs(song) == true
                             SongRow(
                                 downloadPresenceVersion = downloadPresenceVersion,
                                 index = index + 1,
                                 song = song,
-                                isCurrentSong = currentSong?.sameIdentityAs(song) == true,
+                                isCurrentSong = isCurrent,
                                 animatePlayingIndicator = isPlaying,
                                 isFavorite = { favoriteLookup.contains(song) },
                                 onFavoriteToggle = ::toggleSongFavorite,
@@ -520,11 +522,13 @@ fun NeteaseCloudScreen(
                                     }
                                 },
                                 onPlayNext = { PlayerManager.addToQueueNext(song) },
-                                onAddToQueueEnd = {
-                                    PlayerManager.addToQueueEnd(song)
-                                },
+                                onAddToQueueEnd = { PlayerManager.addToQueueEnd(song) },
                                 snackbarHostState = snackbarHostState,
-                                offlineMode = offlineMode
+                                offlineMode = offlineMode,
+                                // 平常的行不去读封面取色，取色渐变时它们就不用跟着重组
+                                modifier = Modifier.playingRowHighlight(
+                                    isCurrent, if (isCurrent) playlistPlayingRowAccent() else Color.Unspecified
+                                )
                             )
                         }
                         if (displayedTracks.isEmpty() && searchQuery.isNotBlank()) {

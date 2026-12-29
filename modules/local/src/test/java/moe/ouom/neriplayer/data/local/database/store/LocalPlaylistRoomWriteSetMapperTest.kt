@@ -38,7 +38,7 @@ class LocalPlaylistRoomWriteSetMapperTest {
         assertTrue(changes.domainChanged)
         assertTrue(changes.playlists.isEmpty())
         assertTrue(changes.members.isEmpty())
-        assertTrue(changes.positions.isEmpty())
+        assertTrue(changes.orders.isEmpty())
         assertTrue(changes.tracks.isEmpty())
         assertTrue(changes.removedTokens.isEmpty())
         assertTrue(changes.memberTokens.isEmpty())
@@ -91,8 +91,7 @@ class LocalPlaylistRoomWriteSetMapperTest {
         assertTrue(changes.tracks.isEmpty())
         assertTrue(changes.removedTokens.isEmpty())
         assertTrue(changes.memberTokens.isEmpty())
-        assertEquals(listOf(second.stableKey() to 0, first.stableKey() to 1),
-            changes.positions.map { it.identityKey to it.displayPosition })
+        assertEquals(mapOf(10L to listOf(second.stableKey(), first.stableKey())), changes.orders)
     }
 
     @Test
@@ -219,7 +218,7 @@ class LocalPlaylistRoomWriteSetMapperTest {
         assertEquals(listOf(500L, 499L), changes.members.map { it.addedAt })
         assertEquals(next.songs, changes.members.map { decode(it.memberPayloadJson) })
         assertEquals(2, changes.tracks.size)
-        assertTrue(changes.positions.isEmpty())
+        assertEquals(mapOf(10L to next.songs.map { it.stableKey() }), changes.orders)
         assertTrue(changes.memberTokens.isEmpty())
         assertTrue(changes.removedTokens.isEmpty())
     }

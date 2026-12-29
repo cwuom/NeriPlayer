@@ -40,6 +40,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.rememberSongDownloaded
 import moe.ouom.neriplayer.ui.component.local.LocalSongDetailsDialog
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistSelectionActions
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionAction
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
@@ -117,6 +118,7 @@ internal fun LocalSongCollectionScreen(
     val canReorder = ordering.canReorder && !searching
     var selectionMode by remember(location) { mutableStateOf(false) }
     var selectedKeys by remember(location) { mutableStateOf(emptySet<String>()) }
+    val selectedSongs = remember(collection, selectedKeys) { collection.selectedSongs(selectedKeys) }
     var exportSongs by remember(location) { mutableStateOf<SongsToAdd?>(null) }
     var removingSongs by remember(location) { mutableStateOf<List<SongItem>?>(null) }
     var detailSong by remember(location) { mutableStateOf<SongItem?>(null) }
@@ -202,6 +204,8 @@ internal fun LocalSongCollectionScreen(
         selectionTools = SelectionTools(
             onAddToPlaylist = { exportSongs = it },
             canDownload = false,
+            // 托盘收回的途中已经没有选中的歌，图标不要在那时变灰
+            onMove = SelectionAction(selectedSongs.isEmpty() || collection.canMove(selectedSongs)) { ordering.showInsertDialog = true }.takeIf { canReorder },
             removal = SelectionRemoval(AppR.string.local_library_remove) { removingSongs = collection.selectedSongs(selectedKeys) }
         ),
         onLocatePlaying = if (playingRow >= 0) {
@@ -212,15 +216,12 @@ internal fun LocalSongCollectionScreen(
             val visibleKeys = remember(collection, matchedSongs, searching) {
                 if (searching) matchedSongs.orEmpty().mapTo(HashSet()) { it.stableKey() } else collection.songKeys
             }
-            val selectedSongs = remember(collection, selectedKeys) { collection.selectedSongs(selectedKeys) }
             PlaylistSelectionActions(
                 allSelected = visibleKeys.isNotEmpty() && selectedKeys.containsAll(visibleKeys),
                 onToggleSelectAll = {
                     selectedKeys = if (selectedKeys.containsAll(visibleKeys)) selectedKeys - visibleKeys else selectedKeys + visibleKeys
                 },
-                selectedSongs = { selectedSongs },
-                canInsert = collection.canMove(selectedSongs),
-                onInsert = if (canReorder) { { ordering.showInsertDialog = true } } else null
+                selectedSongs = { selectedSongs }
             )
         },
         playbackActions = {

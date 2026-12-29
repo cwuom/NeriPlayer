@@ -77,7 +77,65 @@ class PlayerManagerBufferedSeekTest {
         }
     }
 
-    private fun TestScope.assertBackgroundProgressAfterSeek(fake: FakeExoPlayer) {
+    /** 不带定位信息的文件跳不过去，播放器会从头播起 */
+    @Test fun aSeekThatStartsFromTheBeginningInsteadIsStillConfirmedAsPlaying() = runTest {
+        withPlayback { fake ->
+            manager.playbackAttempt.resetProgressBaseline(0L)
+            whileTickingInTheBackground(fake) {
+                manager.seekTo(300_000L)
+                fake.playbackState = Player.STATE_BUFFERING
+                manager.progressUpdates.startProgressUpdates()
+                runCurrent()
+
+                fake.playbackState = Player.STATE_READY
+                fake.isPlaying = true
+                fake.positionMs = 0L
+                advanceTimeBy(250L)
+                runCurrent()
+                fake.positionMs = 500L
+                advanceTimeBy(80L)
+                runCurrent()
+                assertFalse("half a second is not enough", manager.playbackAttempt.progressAdvanceReported)
+                fake.positionMs++
+                advanceTimeBy(80L)
+                runCurrent()
+                assertTrue("the music plays but counts as not started", manager.playbackAttempt.progressAdvanceReported)
+                assertTrue("a later stall goes unnoticed", manager.playbackRuntimeWatchdog.isRunning())
+            }
+        }
+    }
+
+    private fun TestScope.assertBackgroundProgressAfterSeek(fake: FakeExoPlayer) = whileTickingInTheBackground(fake) {
+        manager.seekTo(300_000L)
+        assertEquals(300_000L, fake.positionMs)
+        fake.playbackState = Player.STATE_BUFFERING
+        manager.progressUpdates.startProgressUpdates()
+        runCurrent()
+        assertFalse(manager.playbackAttempt.progressAdvanceReported)
+
+        fake.playbackState = Player.STATE_READY
+        fake.isPlaying = true
+        fake.positionMs = 300_500L
+        manager.progressUpdates.startProgressUpdates()
+        runCurrent()
+        assertFalse(manager.playbackAttempt.progressAdvanceReported)
+        fake.positionMs++
+        advanceTimeBy(80L)
+        runCurrent()
+        assertTrue(manager.playbackAttempt.progressAdvanceReported)
+        assertEquals(300_501L, manager.playbackRuntimeWatchdog.snapshotForTest().lastProgressPositionMs)
+        assertTrue(manager.playbackRuntimeWatchdog.isRunning())
+
+        fake.positionMs += 3_000L
+        advanceTimeBy(2_999L)
+        runCurrent()
+        assertEquals(300_501L, manager.playbackPositionFlow.value)
+        advanceTimeBy(1L)
+        runCurrent()
+        assertEquals(fake.positionMs, manager.playbackPositionFlow.value)
+    }
+
+    private fun whileTickingInTheBackground(fake: FakeExoPlayer, block: () -> Unit) {
         val liveness = manager.usbExclusiveLivenessOwner
         val visible = manager.engine.interactiveNowPlayingVisible
         val resume = manager.resumePlaybackRequested
@@ -90,33 +148,7 @@ class PlayerManagerBufferedSeekTest {
             manager.updateInteractiveNowPlayingVisible(false)
             manager.playbackResume.updateResumeRequested(true)
             fake.playWhenReady = true
-            manager.seekTo(300_000L)
-            assertEquals(300_000L, fake.positionMs)
-            fake.playbackState = Player.STATE_BUFFERING
-            manager.progressUpdates.startProgressUpdates()
-            runCurrent()
-            assertFalse(manager.playbackAttempt.progressAdvanceReported)
-
-            fake.playbackState = Player.STATE_READY
-            fake.isPlaying = true
-            fake.positionMs = 300_500L
-            manager.progressUpdates.startProgressUpdates()
-            runCurrent()
-            assertFalse(manager.playbackAttempt.progressAdvanceReported)
-            fake.positionMs++
-            advanceTimeBy(80L)
-            runCurrent()
-            assertTrue(manager.playbackAttempt.progressAdvanceReported)
-            assertEquals(300_501L, manager.playbackRuntimeWatchdog.snapshotForTest().lastProgressPositionMs)
-            assertTrue(manager.playbackRuntimeWatchdog.isRunning())
-
-            fake.positionMs += 3_000L
-            advanceTimeBy(2_999L)
-            runCurrent()
-            assertEquals(300_501L, manager.playbackPositionFlow.value)
-            advanceTimeBy(1L)
-            runCurrent()
-            assertEquals(fake.positionMs, manager.playbackPositionFlow.value)
+            block()
         } finally {
             manager.progressUpdates.stopProgressUpdatesImpl()
             manager.playbackRuntimeWatchdog.restoreForTest(runtime)

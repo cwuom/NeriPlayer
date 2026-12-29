@@ -140,8 +140,7 @@ import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.i18n.failureReason
 import moe.ouom.neriplayer.ui.i18n.neteaseSyncMessage
-import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
-import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
+import moe.ouom.neriplayer.ui.playback.playingRowOf
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.modsArrangePlaylists
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylist
@@ -947,8 +946,11 @@ fun LocalPlaylistDetailScreen(
 
             // 当前播放 & FAB
             val currentSong by PlayerManager.currentSongFlow.collectAsState()
-            val currentSongLookup = rememberPlayingSongLookup(currentSong)
-            val currentIndexInDisplay = currentSongLookup.rememberFirstIndexIn(displayedSongs)
+            // 在歌单原本的顺序里找，排序、搜索和模组把那一行藏起来时也不改认别的行
+            val playingSongKey = remember(unfilteredQueue, currentSong) { unfilteredQueue.playingRowOf(currentSong)?.stableKey() }
+            val currentIndexInDisplay = remember(displayedSongs, playingSongKey) {
+                if (playingSongKey == null) -1 else displayedSongs.indexOfFirst { it.stableKey() == playingSongKey }
+            }
             val selectedSongsForAction by remember(tabSongs, selectedKeysState.value) {
                 derivedStateOf { selectedSongsInSourceOrder(tabSongs, selectedKeysState.value) }
             }
@@ -1252,7 +1254,7 @@ fun LocalPlaylistDetailScreen(
                 metadataProcessingVisible = metadataProcessingVisible,
                 visibleMetadataProcessingState = visibleMetadataProcessingState,
                 favoriteSongLookup = favoriteSongLookup,
-                currentSongLookup = currentSongLookup,
+                playingSongKey = playingSongKey,
                 canReorderCurrentSongs = canReorderCurrentSongs,
                 sort = sortBinding,
                 reorderState = reorderState,

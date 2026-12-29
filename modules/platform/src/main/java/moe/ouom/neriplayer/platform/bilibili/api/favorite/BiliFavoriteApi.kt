@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.platform.bilibili.api.favorite
 
 import java.io.IOException
-import moe.ouom.neriplayer.common.json.mapObjectsNotNull
 import moe.ouom.neriplayer.network.http.awaitResponse
 import moe.ouom.neriplayer.network.http.sendingOnce
 import moe.ouom.neriplayer.platform.bilibili.api.auth.BiliCookieSource
@@ -15,6 +14,10 @@ import org.json.JSONObject
 
 private const val FAVORITES_URL = "https://api.bilibili.com/x/v3/fav"
 private const val TYPE_VIDEO = 2
+private const val ALREADY_ADDED = 11201
+
+private class BiliFavoriteRefusedException(val code: Int, message: String) :
+    IOException("Bilibili refused with code $code: $message")
 
 /** 改自己的收藏夹。请求只发一次，网络断在半路时不重发 */
 internal class BiliFavoriteApi(private val cookies: BiliCookieSource, http: OkHttpClient) {
@@ -25,13 +28,13 @@ internal class BiliFavoriteApi(private val cookies: BiliCookieSource, http: OkHt
         post("folder/add", "title" to title, "privacy" to "1").optJSONObject("data")?.optLong("id")?.takeIf { it > 0L }
             ?: throw IOException("Bilibili did not say which folder was created")
 
-    /** 收藏夹里所有视频的编号，不分页 */
-    suspend fun videoIds(folder: Long): List<Long> =
-        send(account().request("$FAVORITES_URL/resource/ids?media_id=$folder&platform=web").build()).optJSONArray("data")
-            ?.mapObjectsNotNull { item -> item.optLong("id").takeIf { item.optInt("type") == TYPE_VIDEO } }.orEmpty()
-
-    suspend fun add(folder: Long, video: Long) {
+    /** 已经在收藏夹里时返回 false */
+    suspend fun add(folder: Long, video: Long): Boolean = try {
         post("resource/deal", "rid" to "$video", "type" to "$TYPE_VIDEO", "add_media_ids" to "$folder")
+        true
+    } catch (refused: BiliFavoriteRefusedException) {
+        if (refused.code != ALREADY_ADDED) throw refused
+        false
     }
 
     suspend fun remove(folder: Long, videos: List<Long>) {
@@ -50,7 +53,7 @@ internal class BiliFavoriteApi(private val cookies: BiliCookieSource, http: OkHt
         if (!response.isSuccessful) throw IOException("Bilibili favorites HTTP ${response.code}")
         val root = JSONObject(logBiliRejection(request.url.encodedPath, response.body.string()))
         val code = root.optInt("code", -1)
-        if (code != 0) throw IOException("Bilibili refused with code $code: ${root.optString("message")}")
+        if (code != 0) throw BiliFavoriteRefusedException(code, root.optString("message"))
         root
     }
 

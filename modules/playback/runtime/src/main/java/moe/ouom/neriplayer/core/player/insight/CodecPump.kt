@@ -10,6 +10,7 @@ internal class CodecPump<R>(
 ) {
     private val info = MediaCodec.BufferInfo()
     private var inputDone = false
+    private var stopped = false
 
     /** 中途被叫停，或解码器长时间没有任何动静时返回 null。 */
     fun run(mayContinue: () -> Boolean): R? {
@@ -18,7 +19,8 @@ internal class CodecPump<R>(
             if (!mayContinue()) return null
             // 先把空闲的输入缓冲全部喂满：一帧一帧地往返，大半时间会花在等线程调度上
             var fed = false
-            while (!inputDone && feed()) fed = true
+            while (!inputDone && feed(mayContinue)) fed = true
+            if (stopped) return null
             when (pull()) {
                 Pulled.End -> return sink.finish()
                 Pulled.Nothing -> if (fed) stalled = 0 else stalled++
@@ -44,10 +46,14 @@ internal class CodecPump<R>(
     }
 
     /** 返回是否喂进了一块；没有空闲输入缓冲时立即返回。 */
-    private fun feed(): Boolean {
+    private fun feed(mayContinue: () -> Boolean): Boolean {
         val index = codec.dequeueInputBuffer(0L)
         if (index < 0) return false
-        val size = reader.next()
+        val size = reader.next(mayContinue)
+        if (size == null) {
+            stopped = true
+            return false
+        }
         if (size < 0) {
             codec.queueInputBuffer(index, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
             inputDone = true

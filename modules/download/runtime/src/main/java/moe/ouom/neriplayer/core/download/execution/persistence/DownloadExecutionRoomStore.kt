@@ -88,8 +88,11 @@ internal object DownloadExecutionRoomStore {
     suspend fun listByStates(context: Context, states: List<String>, excludeUserStoppedOperations: Boolean = false, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         reads.listByStates(context, states, excludeUserStoppedOperations, database)
 
-    suspend fun listByStatesAnyLibrary(context: Context, states: List<String>, excludeUserStoppedOperations: Boolean = false, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
-        reads.listByStatesAnyLibrary(context, states, excludeUserStoppedOperations, database)
+    suspend fun listPendingSongKeys(context: Context, states: List<String>, activeSongKeys: Set<String>, database: NeriUserDataDatabase) =
+        reads.listPendingSongKeys(context, states, activeSongKeys, database)
+
+    suspend fun listByStatesAnyLibrary(context: Context, states: List<String>, excludeUserStoppedOperations: Boolean = false, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context), skipSongKeys: Set<String> = emptySet()) =
+        reads.listByStatesAnyLibrary(context, states, excludeUserStoppedOperations, database, skipSongKeys)
 
     fun hasAnyByStatesAnyLibrary(context: Context, states: List<String>, database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)) =
         reads.hasAnyByStatesAnyLibrary(context, states, database)

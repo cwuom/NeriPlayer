@@ -51,6 +51,18 @@ class LibraryBilibiliRefreshOwnerTest {
     }
 
     @Test
+    fun `a partly read library shows what came in together with the reason for the rest`() = runTest {
+        val state = MutableStateFlow(LibraryUiState(biliAccountMid = 7L))
+        val owner = LibraryBilibiliRefreshOwner(backgroundScope, state, { cookies("a") }) {
+            loaded(11L).copy(error = "refused")
+        }
+        owner.refresh()
+        testScheduler.runCurrent()
+        assertEquals(listOf(11L), state.value.biliPlaylists.map { it.mediaId })
+        assertEquals("refused", state.value.biliError)
+    }
+
+    @Test
     fun `manual refreshes for the same cookies share one load and can refresh after completion`() = runTest {
         val state = MutableStateFlow(LibraryUiState())
         val result = CompletableDeferred<LibraryBilibiliLoadResult>()

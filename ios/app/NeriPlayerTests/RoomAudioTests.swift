@@ -122,14 +122,19 @@ struct RoomOutputTests {
         func onOutputFailed() { events.append("failed") }
     }
 
+    /// 通话占着声音时拿不到
+    @MainActor
+    private final class Session { var isFree = true }
+
     private let listener = Listener()
+    private let session = Session()
     private let scratch = Scratch()
     private let output: RoomOutput
     private let cache: StreamCache
 
     init() {
         cache = StreamCache(directory: scratch.folder.appending(path: "cache"), limitBytes: 1 << 20)
-        output = RoomOutput(listener: listener, cache: cache, network: StreamNetwork(queue: cache.queue, isLocal: true), claimSession: { true }, onClosed: {})
+        output = RoomOutput(listener: listener, cache: cache, network: StreamNetwork(queue: cache.queue, isLocal: true), claimSession: { [session] in session.isFree }, onClosed: {})
         output.setGain(gain: 0)
     }
 
@@ -152,6 +157,11 @@ struct RoomOutputTests {
         #expect(audio.available(offset: 100) == audio.lengthBytes - 100)
         let sound = LanSound(mediaId: "test", mimeType: audio.mimeType, lengthBytes: audio.lengthBytes, url: "", token: "", file: audio)
         return await withCheckedContinuation { continuation in output.load(sound: sound, positionMs: positionMs) { continuation.resume(returning: $0) } }
+    }
+
+    /// 空表示好了，否则是原因
+    private func cue(at positionMs: Int64) async -> String? {
+        await withCheckedContinuation { continuation in output.cue(positionMs: positionMs) { continuation.resume(returning: $0) } }
     }
 
     @Test func startsAtTheAgreedMoment() async throws {
@@ -178,8 +188,7 @@ struct RoomOutputTests {
         #expect(abs(output.exactPositionMs() - 5_000) < 1)
         #expect(abs(Double(output.durationMs()) - 20_048) < 60)
         // 从头放时，被裁掉的那一段已经没有了，等它过去才出声，之后的进度照样对得上
-        let isReady = await withCheckedContinuation { continuation in output.cue(positionMs: 0) { continuation.resume(returning: $0.boolValue) } }
-        #expect(isReady)
+        #expect(await cue(at: 0) == nil)
         #expect(abs(output.exactPositionMs() - 48) < 1)
         let began = ContinuousClock.now
         output.start(positionMs: 0, delayMs: 400)
@@ -193,11 +202,24 @@ struct RoomOutputTests {
 
     @Test func movesWithoutLoadingAgainAndTellsWhenItEnds() async throws {
         #expect(try await load(seconds: 6, at: 0) == nil)
-        let isReady = await withCheckedContinuation { continuation in output.cue(positionMs: 5_300) { continuation.resume(returning: $0.boolValue) } }
-        #expect(isReady)
+        #expect(await cue(at: 5_300) == nil)
         output.start(positionMs: 5_300, delayMs: 50)
         for _ in 0..<60 where listener.events.isEmpty { try await Task.sleep(for: .milliseconds(50)) }
         #expect(listener.events == ["ended"])
+        output.close()
+    }
+
+    /// 通话中拿不到声音，要和歌坏了分开说；通话结束后手上这份接着能用
+    @Test func aCallIsNotTakenForABrokenSound() async throws {
+        #expect(try await load(seconds: 6, at: 0) == nil)
+        session.isFree = false
+        #expect(await cue(at: 3_000) == "AUDIO_SUSPENDED")
+        session.isFree = true
+        #expect(await cue(at: 3_000) == nil)
+        #expect(abs(output.exactPositionMs() - 3_000) < 1)
+        // 换了别的声音，手上什么都没有，这时才是真的停不到那里
+        output.clear()
+        #expect(await cue(at: 3_000) == "LOCAL_TRANSFER")
         output.close()
     }
 

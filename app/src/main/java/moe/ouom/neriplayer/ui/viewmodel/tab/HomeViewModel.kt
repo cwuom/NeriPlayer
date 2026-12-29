@@ -1068,7 +1068,7 @@ class HomeViewModel @JvmOverloads constructor(
     }
 
     private fun isCurrentYouTubeHomePage(generation: Long, source: HomeFeedSource): Boolean {
-        return source.catalogKey == YouTubeContentSettings.catalogKey() &&
+        return YouTubeContentSettings.isCurrentCatalog(source.catalogKey) &&
             shouldAcceptYouTubeMusicHomeLoadResult(
                 requestGeneration = generation,
                 activeGeneration = ytMusicHomeLoadGeneration,

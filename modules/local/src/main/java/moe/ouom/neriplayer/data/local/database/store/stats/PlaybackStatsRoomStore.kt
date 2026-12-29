@@ -326,8 +326,9 @@ internal class PlaybackStatsRoomStore(
             updatedAt = now
         )
 
+    // 播放进度等也写这张元数据表，每写一次 Room 都会重发，版本没变就不必让统计页重算
     val revisionFlow: Flow<Long> = database.playbackStatsDao().observeRevision()
-        .map { it?.toLongOrNull() ?: 0L }
+        .map { it?.toLongOrNull() ?: 0L }.distinctUntilChanged()
 
     val clearedAtFlow: Flow<Long> = database.playbackStatsDao().observeClearedAt()
         .distinctUntilChanged().map { stored ->

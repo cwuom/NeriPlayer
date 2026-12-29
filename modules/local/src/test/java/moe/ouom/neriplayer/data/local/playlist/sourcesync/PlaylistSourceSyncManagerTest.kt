@@ -5,6 +5,8 @@ import android.database.sqlite.SQLiteException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.work.WorkRequest
+import java.io.File
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,9 +24,15 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.common.storage.VolatileSharedPreferences
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.PlaylistSourceSyncDao
+import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncConfigEntity
+import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncManagedTrackEntity
+import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncSourceEntity
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.SecureLocalPlaylistSyncMutationStore
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -34,6 +42,7 @@ import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncTrackState
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
+import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -506,6 +515,166 @@ class PlaylistSourceSyncManagerTest {
     }
 
     @Test
+    fun `source keeps the platform's song count when some songs are unavailable`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(
+                NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1", unavailableSongs = listOf(netease2))
+            )
+        )
+        val manager = manager(targetStore, gateway)
+
+        val result = manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate))!!
+
+        assertEquals(1, result.addedCount)
+        assertEquals(2, syncRepo.getConfig(10L)!!.sources.single().lastTrackCount)
+    }
+
+    @Test
+    fun `songs are removed only after the platform named the same songs twice`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1, netease2), "n1"))
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate))
+        manager.syncPlaylist(10L)
+        assertEquals("nothing went missing, so nothing is asked again", 0, gateway.checks)
+
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(listOf(netease1), "n2")
+        val confirming = gateway.members
+        val unhelpful = listOf(
+            true to PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.INCOMPLETE),
+            true to named(),
+            true to named(netease1, netease2),
+            true to named(netease1, complete = false),
+            false to named(netease1)
+        )
+        for ((signedIn, answer) in unhelpful) {
+            gateway.signedIn = signedIn
+            gateway.members = { answer }
+            val result = manager.syncPlaylist(10L)
+            assertEquals("$signedIn $answer", 0, result.removedCount)
+            assertEquals(PlaylistSyncSourceStatus.INCOMPLETE, result.sourceOutcomes.single().status)
+            assertEquals("the next sync reads it again", "", syncRepo.getConfig(10L)!!.sources.single().lastSnapshotSignature)
+        }
+        assertEquals("a signed out account is not asked", 4, gateway.checks)
+        assertEquals(setOf(netease1.stableKey(), netease2.stableKey()), targetStore.songKeys(10L))
+
+        gateway.signedIn = true
+        gateway.members = confirming
+        assertEquals(1, manager.syncPlaylist(10L).removedCount)
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `a source keeps its song on record until its removal is confirmed, even if another source has it`() = runTest {
+        val other = neteaseCandidate.copy(remoteId = 51L)
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val both = listOf(netease1, netease2)
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(
+                NETEASE_KEY to PlaylistSourceFetchResult.Updated(both, "n1"),
+                other.sourceKey to PlaylistSourceFetchResult.Updated(both, "m1")
+            )
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate, other))
+
+        // 第一个来源漏给了一首，另一个来源还有，歌单里看不出来；之后另一个来源真的移出了它
+        val confirming = gateway.members
+        gateway.members = { named(netease1, netease2) }
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(listOf(netease1), "n2")
+        manager.syncPlaylist(10L)
+        gateway.members = confirming
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.NETWORK_ERROR)
+        gateway.responses[other.sourceKey] = PlaylistSourceFetchResult.Updated(listOf(netease1), "m2")
+
+        assertEquals(0, manager.syncPlaylist(10L).removedCount)
+        assertEquals(setOf(netease1.stableKey(), netease2.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `a song only the check of another source mentions stays`() = runTest {
+        val netease3 = netease1.copy(id = 99L, audioId = "99")
+        val other = neteaseCandidate.copy(remoteId = 51L)
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(
+                NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1, netease3), "n1"),
+                other.sourceKey to PlaylistSourceFetchResult.Updated(listOf(netease1, netease2), "m1")
+            )
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate, other))
+
+        // 歌从第二个来源移到了第一个，第一个来源第一遍还没列出它，核对那一遍列出了
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(listOf(netease1), "n2")
+        gateway.responses[other.sourceKey] = PlaylistSourceFetchResult.Updated(listOf(netease1), "m2")
+        val confirming = gateway.members
+        gateway.members = { key -> if (key == NETEASE_KEY) named(netease1, netease2) else confirming(key) }
+
+        assertEquals(0, manager.syncPlaylist(10L).removedCount)
+        assertEquals(setOf(netease1, netease2, netease3).map { it.stableKey() }.toSet(), targetStore.songKeys(10L))
+
+        gateway.members = confirming
+        assertEquals("both sources let go of them now", 2, manager.syncPlaylist(10L).removedCount)
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `a source that is always refused does not keep the others of its platform waiting`() = runTest {
+        val targetStore = FakeTargetStore(
+            LocalPlaylist(id = 10L, name = "First", songs = mutableListOf()),
+            LocalPlaylist(id = 11L, name = "Second", songs = mutableListOf())
+        )
+        val second = neteaseCandidate.copy(remoteId = 51L)
+        val refused = PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.FAILED, "slow down", refused = true)
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to refused, second.sourceKey to PlaylistSourceFetchResult.Updated(listOf(netease2), "m1"))
+        )
+        var now = 1_000_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        manager.saveConfigAndSync(11L, true, listOf(second), triggerImmediateSync = false)
+
+        manager.syncAllAutoEnabled(reason = "periodic", cooldownMs = 0L)
+        assertEquals("the platform had enough", mapOf(NETEASE_KEY to 1), gateway.fetchCount)
+        assertEquals(PlaylistSyncSourceStatus.FAILED, syncRepo.getConfig(11L)!!.sources.single().lastStatus)
+
+        now += 1_000L
+        manager.syncAllAutoEnabled(reason = "periodic", cooldownMs = 0L)
+        assertEquals(mapOf(NETEASE_KEY to 2, second.sourceKey to 1), gateway.fetchCount)
+        assertEquals(setOf(netease2.stableKey()), targetStore.songKeys(11L))
+    }
+
+    @Test
+    fun `songs read before a source broke off are added and a dead network is worth a retry`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val dead = PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.NETWORK_ERROR, "timeout")
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1, netease2), "n1"))
+        )
+        var now = 1_000_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate))
+
+        val netease3 = netease1.copy(id = 99L, audioId = "99")
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(listOf(netease3), "", complete = false, shortfall = dead)
+        now += 1_000L
+        assertFalse("the background job comes back soon", manager.runPeriodicSync(isRetry = false))
+        assertEquals(setOf(netease1, netease2, netease3).map { it.stableKey() }.toSet(), targetStore.songKeys(10L))
+        val source = syncRepo.getConfig(10L)!!.sources.single()
+        assertEquals(PlaylistSyncSourceStatus.NETWORK_ERROR to "timeout", source.lastStatus to source.lastErrorMessage)
+        assertEquals("a part of the list must not make the playlist look shorter", 2, source.lastTrackCount)
+
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(listOf(netease1, netease2, netease3), "n2")
+        now += 1_000L
+        assertTrue(manager.runPeriodicSync(isRetry = true))
+        assertEquals(PlaylistSyncSourceStatus.SUCCESS, syncRepo.getConfig(10L)!!.sources.single().lastStatus)
+    }
+
+    @Test
     fun `last synced time only moves when a source succeeded`() = runTest {
         val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
         val gateway = FakeRemoteGateway(
@@ -528,6 +697,136 @@ class PlaylistSourceSyncManagerTest {
     }
 
     @Test
+    fun `a background sync that hit a dead network fetches again on its first retry`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.NETWORK_ERROR))
+        )
+        var now = 1_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+
+        assertFalse(manager.runPeriodicSync(isRetry = false))
+
+        // 升级前就排好的任务只隔半分钟重试，比自动同步的冷却时间短得多
+        now += WorkRequest.DEFAULT_BACKOFF_DELAY_MILLIS
+        assertFalse(manager.runPeriodicSync(isRetry = true))
+        now += periodicPlaylistSourceSyncRequest().workSpec.backoffDelayDuration
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(listOf(netease1), "n1")
+        assertTrue(manager.runPeriodicSync(isRetry = true))
+        assertEquals(3, gateway.fetchCount[NETEASE_KEY])
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `a retry leaves alone the sources that were already fetched`() = runTest {
+        val targetStore = FakeTargetStore(
+            LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()),
+            LocalPlaylist(id = 11L, name = "Fine", songs = mutableListOf())
+        )
+        val other = neteaseCandidate.copy(remoteId = 51L)
+        val broken = neteaseCandidate.copy(remoteId = 52L)
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(
+                NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"),
+                other.sourceKey to PlaylistSourceFetchResult.Updated(listOf(netease2), "m1"),
+                broken.sourceKey to PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.NETWORK_ERROR)
+            )
+        )
+        var now = 1_000_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate, broken), triggerImmediateSync = false)
+        manager.saveConfigAndSync(11L, true, listOf(other), triggerImmediateSync = false)
+
+        assertFalse(manager.runPeriodicSync(isRetry = false))
+        repeat(2) {
+            now += PlaylistSourceSyncManager.FOREGROUND_COOLDOWN_MS * 2
+            assertFalse(manager.runPeriodicSync(isRetry = true))
+        }
+
+        assertEquals(mapOf(NETEASE_KEY to 1, other.sourceKey to 1, broken.sourceKey to 3), gateway.fetchCount)
+        assertEquals("the songs of the other source stay", setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `a retry picks up the playlists an aborted background sync never reached`() = runTest {
+        val targetStore = FakeTargetStore(
+            LocalPlaylist(id = 10L, name = "First", songs = mutableListOf()),
+            LocalPlaylist(id = 11L, name = "Second", songs = mutableListOf())
+        )
+        val second = neteaseCandidate.copy(remoteId = 51L)
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(
+                NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"),
+                second.sourceKey to PlaylistSourceFetchResult.Updated(listOf(netease2), "m1")
+            )
+        )
+        var now = 1_000_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        manager.saveConfigAndSync(11L, true, listOf(second), triggerImmediateSync = false)
+        targetStore.interruptBeforeWriting { manager.runPeriodicSync(isRetry = false) }
+
+        now += 1_000L
+        assertTrue(manager.runPeriodicSync(isRetry = true))
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+        assertEquals(setOf(netease2.stableKey()), targetStore.songKeys(11L))
+    }
+
+    @Test
+    fun `a retry does not skip a source just because it was refused in an earlier period`() = runTest {
+        val targetStore = FakeTargetStore(
+            LocalPlaylist(id = 10L, name = "First", songs = mutableListOf()),
+            LocalPlaylist(id = 11L, name = "Second", songs = mutableListOf())
+        )
+        val second = neteaseCandidate.copy(remoteId = 51L)
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(
+                NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"),
+                second.sourceKey to PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.INCOMPLETE)
+            )
+        )
+        var now = 1_000_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        manager.saveConfigAndSync(11L, true, listOf(second), triggerImmediateSync = false)
+        assertTrue(manager.runPeriodicSync(isRetry = false))
+
+        // 到了下一个周期，前一个歌单写到一半停下，没轮到的那个来源这时已经恢复
+        now += periodicPlaylistSourceSyncRequest().workSpec.intervalDuration
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(listOf(netease1, netease2), "n2")
+        gateway.responses[second.sourceKey] = PlaylistSourceFetchResult.Updated(listOf(netease2), "m1")
+        targetStore.interruptBeforeWriting { manager.runPeriodicSync(isRetry = false) }
+        now += 60_000L
+
+        assertTrue(manager.runPeriodicSync(isRetry = true))
+        assertEquals(setOf(netease2.stableKey()), targetStore.songKeys(11L))
+    }
+
+    @Test
+    fun `background sync does not ask for a retry when trying again soon cannot help`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(mutableMapOf())
+        var now = 1_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+
+        // 登录失效、来源没了、被限流，马上再拉也是一样
+        for (status in listOf(
+            PlaylistSyncSourceStatus.AUTH_REQUIRED,
+            PlaylistSyncSourceStatus.NOT_FOUND,
+            PlaylistSyncSourceStatus.INCOMPLETE,
+            PlaylistSyncSourceStatus.FAILED
+        )) {
+            now += PlaylistSourceSyncManager.FOREGROUND_COOLDOWN_MS
+            gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Failed(status)
+            assertTrue("$status", manager.runPeriodicSync(isRetry = false))
+            assertTrue("$status", manager.runPeriodicSync(isRetry = true))
+        }
+        assertEquals(4, gateway.fetchCount[NETEASE_KEY])
+    }
+
+    @Test
     fun `interrupted add is picked up again even when the source did not change`() = runTest {
         val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
         val gateway = FakeRemoteGateway(
@@ -535,8 +834,8 @@ class PlaylistSourceSyncManagerTest {
         )
         val manager = manager(targetStore, gateway)
         manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
-        // 记下要加的歌之后、写进歌单之前被打断
-        syncRepo.markTracksAdding(10L, mapOf(NETEASE_KEY to setOf(netease1.stableKey())))
+        targetStore.interruptBeforeWriting { manager.syncPlaylist(10L) }
+        gateway.forcedFetches.clear()
 
         manager.syncAllAutoEnabled(reason = "periodic", cooldownMs = 0L)
 
@@ -544,9 +843,100 @@ class PlaylistSourceSyncManagerTest {
         assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
         assertEquals(
             PlaylistSyncTrackState.SYNCED,
-            syncRepo.getTracksBySource(10L, targetStore.findPlaylist(10L)!!.songs)
+            syncRepo.getTracksBySource(10L, targetStore.findPlaylist(10L)!!.songs) { emptySet() }
                 .getValue(NETEASE_KEY).getValue(netease1.stableKey())
         )
+    }
+
+    @Test
+    fun `song the user added after an interrupted sync stays when the source drops it`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"))
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        targetStore.interruptBeforeWriting { manager.syncPlaylist(10L) }
+        targetStore.setSongs(10L, netease1.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", 500L))))
+
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(emptyList(), "n2")
+        val result = manager.syncPlaylist(10L)
+
+        assertEquals(0, result.removedCount)
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `unlinking with songs leaves a song the user added after an interrupted sync`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"))
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        targetStore.interruptBeforeWriting { manager.syncPlaylist(10L) }
+        targetStore.setSongs(10L, netease1.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", 500L))))
+
+        assertEquals(0, manager.removeSource(10L, NETEASE_KEY, removeExclusiveSongs = true))
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `song written before the sync state was saved still follows its source`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"))
+        )
+        val interrupted = manager(targetStore, gateway, syncRepo = syncRepoThatCannotSaveResults())
+        assertTrue(runCatching { interrupted.saveConfigAndSync(10L, true, listOf(neteaseCandidate)) }.isFailure)
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(emptyList(), "n2")
+        assertEquals(1, manager(targetStore, gateway).syncPlaylist(10L).removedCount)
+        assertTrue(targetStore.songKeys(10L).isEmpty())
+    }
+
+    @Test
+    fun `song the user removed after its sync state was lost does not come back`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val deletions = SecureTokenStorage.forTest(VolatileSharedPreferences.shared("interrupted-source-sync"))
+        val playlists = LocalPlaylistRepository.createForTest(
+            context,
+            File(context.cacheDir, "interrupted_source_sync.json"),
+            syncMutationStore = SecureLocalPlaylistSyncMutationStore(deletions)
+        )
+        playlists.createPlaylist("Mixed")
+        val playlistId = playlists.playlists.value.single().id
+        fun songs() = playlists.playlists.value.single().songs
+        val targetStore = LocalPlaylistRepositorySourceTargetStore { playlists }
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1, netease2), "n1"))
+        )
+        val interrupted = manager(targetStore, gateway, syncRepo = syncRepoThatCannotSaveResults())
+        assertTrue(runCatching { interrupted.saveConfigAndSync(playlistId, true, listOf(neteaseCandidate)) }.isFailure)
+        assertEquals(setOf(1L, 2L), songs().mapTo(HashSet()) { it.id })
+
+        playlists.removeSongsFromPlaylistByIdentity(playlistId, songs().filter { it.id == 1L })
+        assertEquals(0, manager(targetStore, gateway).syncPlaylist(playlistId).addedCount)
+        assertEquals(listOf(2L), songs().map { it.id })
+        assertEquals(0, manager(targetStore, gateway).syncPlaylist(playlistId, forceRefresh = true).addedCount)
+        assertEquals(listOf(2L), songs().map { it.id })
+    }
+
+    @Test
+    fun `unfinished add recorded without a token never claims a song that is in the playlist`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(emptyList(), "n1")))
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+        val adding = PlaylistSyncTrackState.ADDING.name
+        database.playlistSourceSyncDao().upsertManagedTracks(
+            listOf(LocalPlaylistSyncManagedTrackEntity(10L, NETEASE_KEY, netease1.stableKey(), adding))
+        )
+        targetStore.setSongs(10L, netease1.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", 500L))))
+
+        assertEquals(0, manager.syncPlaylist(10L).removedCount)
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
     }
 
     @Test
@@ -636,6 +1026,29 @@ class PlaylistSourceSyncManagerTest {
     }
 
     @Test
+    fun `syncing says so when the local playlist cannot be read or was deleted meanwhile`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        var deleteDuringFetch = false
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1")),
+            onBeforeFetch = { if (deleteDuringFetch) targetStore.deletePlaylist(10L) }
+        )
+        val manager = manager(targetStore, gateway)
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+
+        targetStore.initialized = { false }
+        assertTrue(manager.syncPlaylist(10L).playlistUnavailable)
+        assertTrue(manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate))!!.playlistUnavailable)
+
+        targetStore.initialized = { true }
+        assertFalse(manager.syncPlaylist(10L).playlistUnavailable)
+
+        deleteDuringFetch = true
+        assertTrue(manager.syncPlaylist(10L).playlistUnavailable)
+        assertTrue(manager.syncPlaylist(10L).playlistUnavailable)
+    }
+
+    @Test
     fun `source linked again during a sync starts over instead of taking the old result`() = runTest {
         val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
         val fetchStarted = CompletableDeferred<Unit>()
@@ -715,10 +1128,25 @@ class PlaylistSourceSyncManagerTest {
     private val neteaseCandidate =
         PlaylistSyncSourceCandidate(PlaylistSyncSourceType.NETEASE_PLAYLIST, 50L, displayName = "NetEase")
 
+    /** 歌已经写进歌单，对应的同步记录却没存上 */
+    private fun syncRepoThatCannotSaveResults(): PlaylistSourceSyncRepository {
+        val dao = database.playlistSourceSyncDao()
+        return PlaylistSourceSyncRepository(
+            object : PlaylistSourceSyncDao by dao {
+                override suspend fun commitSyncState(
+                    config: LocalPlaylistSyncConfigEntity,
+                    updatedSources: List<LocalPlaylistSyncSourceEntity>,
+                    managedTracksBySource: Map<String, List<LocalPlaylistSyncManagedTrackEntity>>
+                ): Unit = throw SQLiteException("disk I/O error")
+            }
+        )
+    }
+
     private fun manager(
-        targetStore: FakeTargetStore,
+        targetStore: PlaylistSourceTargetStore,
         gateway: FakeRemoteGateway,
         scheduler: FakeScheduler = FakeScheduler(),
+        syncRepo: PlaylistSourceSyncRepository = this.syncRepo,
         clock: () -> Long = System::currentTimeMillis
     ) = PlaylistSourceSyncManager(
         scope = CoroutineScope(SupervisorJob()),
@@ -728,6 +1156,10 @@ class PlaylistSourceSyncManagerTest {
         scheduler = scheduler,
         clock = clock
     )
+
+    /** 核对时的回答，只说有哪些歌 */
+    private fun named(vararg songs: SongItem, complete: Boolean = true): PlaylistSourceFetchResult =
+        PlaylistSourceFetchResult.Updated(emptyList(), "", unavailableSongs = songs.toList(), complete = complete)
 
     private fun song(id: Long, album: String, channel: String): SongItem = SongItem(
         id = id,
@@ -741,61 +1173,24 @@ class PlaylistSourceSyncManagerTest {
         audioId = id.toString()
     )
 
-    private class FakeTargetStore(vararg initial: LocalPlaylist) : PlaylistSourceTargetStore {
-        private val map = initial.associateBy { it.id }.toMutableMap()
-        var initialized: suspend () -> Boolean = { true }
-        private var insertCounter = 0L
-        private val playlistIds = MutableStateFlow(map.keys.toSet())
-
-        fun setSongs(playlistId: Long, vararg songs: SongItem) {
-            map[playlistId] = map.getValue(playlistId).copy(songs = songs.toMutableList())
-        }
-
-        fun songKeys(playlistId: Long): Set<String> =
-            map.getValue(playlistId).songs.mapTo(LinkedHashSet()) { it.stableKey() }
-
-        fun deletePlaylist(playlistId: Long) {
-            map.remove(playlistId)
-            playlistIds.value = map.keys.toSet()
-        }
-
-        fun restorePlaylist(playlist: LocalPlaylist) {
-            map[playlist.id] = playlist
-            playlistIds.value = map.keys.toSet()
-        }
-
-        override suspend fun awaitInitialized(): Boolean = initialized()
-        override fun findPlaylist(playlistId: Long): LocalPlaylist? = map[playlistId]
-        override fun allPlaylistIds(): Set<Long> = map.keys.toSet()
-        override fun observePlaylistIds(): Flow<Set<Long>> = playlistIds
-
-        override suspend fun <T> commitSyncedPlaylistUpdate(
-            playlistId: Long,
-            block: suspend (
-                currentPlaylist: LocalPlaylist?,
-                applySongs: suspend (songsToAdd: List<SongItem>, songsToRemove: List<SongItem>) -> Pair<Int, Int>
-            ) -> T
-        ): T = block(map[playlistId]) { songsToAdd, songsToRemove ->
-            val playlist = map[playlistId] ?: return@block 0 to 0
-            val removeKeys = songsToRemove.mapTo(HashSet()) { it.stableKey() }
-            val kept = playlist.songs.filterNot { it.stableKey() in removeKeys }
-            val removed = playlist.songs.size - kept.size
-            val existingKeys = kept.mapTo(HashSet()) { it.stableKey() }
-            // 和真实歌单一样，每次加进来都换一个新的成员标识
-            val added = songsToAdd.filter { it.stableKey() !in existingKeys }
-                .map { it.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", ++insertCounter))) }
-            map[playlistId] = playlist.copy(songs = (added + kept).toMutableList())
-            added.size to removed
-        }
-    }
-
     private class FakeRemoteGateway(
         val responses: MutableMap<String, PlaylistSourceFetchResult>,
         private val onBeforeFetch: (suspend (PlaylistSyncSource) -> Unit)? = null
     ) : PlaylistSourceRemoteGateway {
         val fetchCount = mutableMapOf<String, Int>()
         val forcedFetches = mutableListOf<Boolean>()
-        override fun hasLogin(type: PlaylistSyncSourceType): Boolean = true
+        var signedIn = true
+        var checks = 0
+
+        /** 删歌之前再问一次时的回答，默认和刚拉到的一样 */
+        var members: (sourceKey: String) -> PlaylistSourceFetchResult = { key -> responses.getValue(key) }
+
+        override fun hasLogin(type: PlaylistSyncSourceType): Boolean = signedIn
+        override suspend fun listMembers(source: PlaylistSyncSource): PlaylistSourceFetchResult {
+            checks += 1
+            return members(source.sourceKey)
+        }
+
         override suspend fun fetchSource(
             source: PlaylistSyncSource,
             forceRefresh: Boolean

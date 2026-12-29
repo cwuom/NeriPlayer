@@ -9,6 +9,7 @@ import moe.ouom.neriplayer.data.model.download.DownloadExecutionSchedule
 import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecutionRoomStore
 import moe.ouom.neriplayer.core.download.execution.worker.ForegroundDownloadWorker
 import android.content.Context
+import android.os.Build
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.core.download.presentation.ExplicitDownloadResumeCandidate
@@ -27,16 +28,22 @@ private val EXPLICIT_RESUME_OPERATION_STATES = listOf(
     "STOPPED"
 )
 
+/** [activeSongKeys] 里的歌正在下载，不用再问要不要继续 */
 suspend fun loadExplicitDownloadResumeCandidates(
-    context: Context
+    context: Context,
+    activeSongKeys: Set<String> = emptySet()
 ): List<ExplicitDownloadResumeCandidate> = withContext(Dispatchers.IO) {
     val appContext = context.applicationContext
-    if (PersistentDownloadClearFenceStore.isActive(appContext)) {
+    // 安卓 14 才有用户发起的传输任务，更早的系统从不需要手动继续，不必把整个队列读一遍
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.UPSIDE_DOWN_CAKE ||
+        PersistentDownloadClearFenceStore.isActive(appContext)
+    ) {
         return@withContext emptyList()
     }
     val entries = DownloadExecutionRoomStore.listByStatesAnyLibrary(
         context = appContext,
-        states = EXPLICIT_RESUME_OPERATION_STATES
+        states = EXPLICIT_RESUME_OPERATION_STATES,
+        skipSongKeys = activeSongKeys
     )
     val candidates = entries.mapNotNull { entry ->
         val request = entry.request
@@ -58,7 +65,7 @@ suspend fun loadExplicitDownloadResumeCandidates(
     }
     visibleExplicitResumeCandidates(
         candidates = candidates,
-        activeSongKeys = emptySet()
+        activeSongKeys = activeSongKeys
     )
 }
 

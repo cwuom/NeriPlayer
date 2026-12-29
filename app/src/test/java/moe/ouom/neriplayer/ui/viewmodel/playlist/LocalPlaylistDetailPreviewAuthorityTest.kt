@@ -21,6 +21,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.never
+import org.mockito.Mockito.verify
 import org.mockito.Mockito.`when`
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -32,6 +34,7 @@ class LocalPlaylistDetailPreviewAuthorityTest {
         val preview = CompletableDeferred<LocalPlaylist?>()
         val previewStarted = CompletableDeferred<Unit>()
         `when`(repository.playlists).thenReturn(MutableStateFlow(emptyList()))
+        `when`(repository.initializationReadyFlow).thenReturn(MutableStateFlow(false))
         `when`(repository.awaitInitialized()).thenReturn(true)
         doAnswer { call ->
             previewStarted.complete(Unit)
@@ -59,6 +62,28 @@ class LocalPlaylistDetailPreviewAuthorityTest {
             assertNull(viewModel.uiState.value.playlist)
         } finally {
             model?.viewModelScope?.cancel()
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
+    fun `opening a playlist that is already loaded does not read it from the database again`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val repository = mock(LocalPlaylistRepository::class.java)
+        val loaded = LocalPlaylist(id = 2, name = "loaded")
+        `when`(repository.playlists).thenReturn(MutableStateFlow(listOf(loaded)))
+        `when`(repository.initializationReadyFlow).thenReturn(MutableStateFlow(true))
+        `when`(repository.awaitInitialized()).thenReturn(true)
+        val viewModel = LocalPlaylistDetailViewModel(mock(Application::class.java)) { repository }
+        try {
+            viewModel.start(2)
+            testScheduler.runCurrent()
+
+            assertEquals(loaded, viewModel.uiState.value.playlist)
+            assertTrue(viewModel.uiState.value.isResolved)
+            verify(repository, never()).readFastPlaylist(2)
+        } finally {
+            viewModel.viewModelScope.cancel()
             Dispatchers.resetMain()
         }
     }
