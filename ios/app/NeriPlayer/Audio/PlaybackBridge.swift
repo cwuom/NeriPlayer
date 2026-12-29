@@ -23,6 +23,10 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     private var backgroundTask = UIBackgroundTaskIdentifier.invalid
     private var isSessionActive = false
     private var activation = 0
+    /// 听歌识曲正开着麦克风，这时用的是另一套声音设置
+    private var isRecording = false
+    /// 正在换成录音的设置，或者正在换回来。没换完之前不能放歌
+    private var changeover: Task<String?, Never>?
     private var startedToken: Int64 = -1
     private var observers: [any NSObjectProtocol] = []
 
@@ -141,15 +145,21 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     // MARK: 系统事件
 
     private func configureSession() {
+        // 正在录音或者正在换设置时不插队，换回来以后用的是最新的设置
+        guard !isRecording, changeover == nil else { return }
+        Self.setPlaybackCategory(mixes: mixesWithOthers)
+        output = Self.currentOutput()
+    }
+
+    private nonisolated static func setPlaybackCategory(mixes: Bool) {
         let session = AVAudioSession.sharedInstance()
-        if mixesWithOthers {
+        if mixes {
             // 混在一起放时系统不允许按“听音乐”路由，锁屏上也不再显示播放控制
             try? session.setCategory(.playback, mode: .default, options: .mixWithOthers)
         } else {
             // longFormAudio 让隔空播放和蓝牙按“听音乐”路由，切设备时不会被别的提示音打断
             try? session.setCategory(.playback, mode: .default, policy: .longFormAudio)
         }
-        output = Self.currentOutput()
     }
 
     private static func currentOutput() -> SoundOutput {
@@ -182,12 +192,13 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     }
 
     /// 激活要等系统的音频服务答复，机器忙时能等上几百毫秒，所以放到后台做。
-    /// 第一次激活好之前引擎先按住不出声，歌曲照常开始加载
+    /// 激活好之前、或者设置还没换完，引擎先按住不出声，歌曲照常开始加载
     private func activateSession() {
-        if !isSessionActive { engine.hold() }
+        if !isSessionActive || changeover != nil { engine.hold() }
         activation += 1
-        let ticket = activation
+        let ticket = activation, before = changeover
         Task.detached(priority: .userInitiated) { [weak self] in
+            _ = await before?.value
             var refusal: String?
             do { try AVAudioSession.sharedInstance().setActive(true) } catch { refusal = errorTrail(error) }
             await self?.sessionAnswered(ticket, refusal: refusal)
@@ -210,10 +221,66 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
 
     /// 局域网一起听有自己的播放器，声音的使用权仍由这里统一管。通话中拿不到
     func claimSession() async -> Bool {
+        _ = await changeover?.value
         if isSessionActive { return true }
         let isGranted = await Task.detached(priority: .userInitiated) { (try? AVAudioSession.sharedInstance().setActive(true)) != nil }.value
         isSessionActive = isGranted
         return isGranted
+    }
+
+    // MARK: 录音
+
+    /// 听歌识曲要开麦克风时换一套设置。别的应用正在放的歌不能停，要认的往往就是它。
+    /// 换设置要等系统的音频服务，和激活一样放到后台做。返回换不成的原因，通常是正在通话
+    func beginRecording() async -> String? {
+        isRecording = true
+        return await change {
+            let session = AVAudioSession.sharedInstance()
+            do {
+                // 蓝牙只要听的那一半：用耳机上的麦克风的话，耳机里的歌会变成打电话的音质
+                try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .defaultToSpeaker, .allowBluetoothA2DP, .allowAirPlay])
+                // 默认录音时不震动，认出来的那一下就没了
+                try? session.setAllowHapticsAndSystemSoundsDuringRecording(true)
+                try session.setActive(true)
+                return nil
+            } catch { return errorTrail(error) }
+        }
+    }
+
+    /// 麦克风已经关了，换回放歌的设置
+    func endRecording() async {
+        guard isRecording else {
+            _ = await changeover?.value
+            return
+        }
+        isRecording = false
+        let mixes = mixesWithOthers
+        // 录音时又点了播放，或者一起听的房间还在响，就只换设置。
+        // 其余时候先让出来再换：不让的话，换回去的那一刻会把别的应用正在放的歌停掉
+        let isWanted = controller.map { $0.current.wantsToPlay || $0.isShared } ?? false
+        if !isWanted { isSessionActive = false }
+        _ = await change {
+            if !isWanted { try? AVAudioSession.sharedInstance().setActive(false) }
+            Self.setPlaybackCategory(mixes: mixes)
+            return nil
+        }
+        // 换的这一会儿里用户改了“和其他应用一起放”
+        if mixes != mixesWithOthers { configureSession() }
+        outputMayHaveChanged()
+    }
+
+    /// 几次更换排着队做，后一次等前一次做完
+    private func change(_ work: @escaping @Sendable () -> String?) async -> String? {
+        let before = changeover
+        let task = Task.detached(priority: .userInitiated) {
+            _ = await before?.value
+            return work()
+        }
+        changeover = task
+        let refusal = await task.value
+        // 后面又排了一次的话，要等的是那一次
+        if changeover == task { changeover = nil }
+        return refusal
     }
 
     private func observeSystemEvents() {

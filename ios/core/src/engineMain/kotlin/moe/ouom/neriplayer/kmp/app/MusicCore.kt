@@ -381,6 +381,8 @@ class MusicCore internal constructor(
 
     val imports: PlaylistImports = PlaylistImports(scope, netease, bili, library, edits)
 
+    val recognition: SongRecognition = SongRecognition(scope, netease, bili, http, library, edits, player)
+
     /** 歌单、历史和统计的备份文件，和安卓通用 */
     val backup: LibraryArchive = LibraryArchive(libraryContext, config, { sync.hasSynced }) { reloadLibrary() }
 
