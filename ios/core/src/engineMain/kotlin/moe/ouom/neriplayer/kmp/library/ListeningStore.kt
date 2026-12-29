@@ -145,9 +145,15 @@ internal class ListeningStore(private val context: LibraryContext) {
             .filter { it > 0 }.minOrNull()
     }
 
-    /** 和 [songs] 一一对应，没听过的是 null */
+    /** 和 [songs] 一一对应，没听过的是 null。删掉的重复文件算在留下的那首上，所以一首歌可能有几份 */
     suspend fun records(songs: List<Song>): List<SongRecord?> = database.use {
-        songs.map { song -> trackStat(SongMapping.identityKey(song))?.let { SongRecord(it.firstPlayedAt, it.lastPlayedAt, it.playCount, it.totalListenMs) } }
+        songs.map { song ->
+            query("SELECT payload FROM track_stats WHERE identity = ? OR song_key = ?", SongMapping.identityKey(song), song.key) {
+                SyncTrackStat.serializer().unpack(it.getBlob(0))
+            }.filterNotNull().map { SongRecord(it.firstPlayedAt, it.lastPlayedAt, it.playCount, it.totalListenMs) }.reduceOrNull { all, one ->
+                SongRecord(earliest(all.firstPlayedAt, one.firstPlayedAt), maxOf(all.lastPlayedAt, one.lastPlayedAt), all.playCount + one.playCount, all.heardMs + one.heardMs)
+            }
+        }
     }
 
     // endregion

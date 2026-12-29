@@ -71,6 +71,7 @@ tasks.withType<Test>().configureEach {
 }
 
 tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeTest>().configureEach {
+    listSkippedTests()
     val modAssets = rootProject.layout.projectDirectory.dir("../np-submodule/NeriPlayer-Core/mod/assets/mod")
     inputs.dir(modAssets).withPathSensitivity(PathSensitivity.RELATIVE)
     environment("NERI_MOD_ASSETS", modAssets.asFile.path)

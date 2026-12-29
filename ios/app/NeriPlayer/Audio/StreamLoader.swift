@@ -22,6 +22,8 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
     /// 播放器没要、听整首歌的那几处要用的一段。失败以后留着歇一会儿，这时 `task` 是空的
     private var filler: Filler?
     private var fillFailures = 0
+    /// 刚才要中间的一段，服务器却从头发起了整个文件
+    private var refusesParts = false
     /// 播放器正好也要这一段，跟着一起收，不重复下载
     private var joined: [Job] = []
 
@@ -200,7 +202,9 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         init(loader: StreamLoader, offset: Int64) { (self.loader, self.offset, start) = (loader, offset, offset) }
 
         func received(_ response: HTTPURLResponse) -> Bool {
-            response.statusCode == 206 && StreamLoader.problem(with: response) == nil && StreamLoader.part(response)?.lowerBound == offset
+            loader?.refusesParts = response.statusCode == 200 && StreamLoader.problem(with: response) == nil
+                && response.expectedContentLength == loader?.entry?.info.contentLength
+            return response.statusCode == 206 && StreamLoader.problem(with: response) == nil && StreamLoader.part(response)?.lowerBound == offset
                 && StreamLoader.totalLength(response) == loader?.entry?.info.contentLength
         }
 
@@ -428,6 +432,10 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
                 guise = .original
             } else if needed <= ready {
                 wanted = needed
+            } else if head.isWholeFile || startsWholeFile() {
+                // 整个文件正在从头发过来，另外去要也只会又从头发，等它发到这里就好
+                head.waiting.append(job)
+                return
             } else {
                 joined.append(job)
                 if filler == nil { fill(entry, from: ready, to: min(length, needed + 32 << 10)) }
@@ -435,6 +443,15 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
             }
         }
         advance(job)
+    }
+
+    /// 上次只缓存了开头，这次才知道服务器总是从头发整个文件，那就从头收一遍。一次只试一趟，中途断了的照样算在 `fillFailures` 里
+    private func startsWholeFile() -> Bool {
+        guard refusesParts, head.task == nil else { return false }
+        refusesParts = false
+        startHead()
+        head.isWholeFile = true
+        return true
     }
 
     /// 开头还不够看时一起返回至少要到哪里
@@ -473,8 +490,10 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
                 } else {
                     guard let packed = bytes(entry, at: range.lowerBound, count: range.count) else { return .damaged }
                     guard let whole = audio.sound(of: block, packed) else { continue }
-                    sound += whole.dropFirst(skipped).prefix(count - sound.count)
-                    raw += range.count
+                    let part = whole.dropFirst(skipped).prefix(count - sound.count)
+                    sound += part
+                    // 一帧常常分两次才给完，每次只算自己那一份，加起来正好是一帧
+                    raw += range.count * (skipped + part.count) / whole.count - range.count * skipped / whole.count
                 }
             }
             guard let missing else { continue }
@@ -698,6 +717,7 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         }
         let entry = openEntry()
         if response.statusCode == 206 {
+            head.isWholeFile = false
             guard Self.part(response)?.lowerBound == 0 else {
                 failWaiting(URLError(.badServerResponse))
                 return false
@@ -725,7 +745,10 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
         head.heardAt = .now
         received += Int64(data.count)
         do {
-            try write(data, to: entry, at: head.offset)
+            // 从头再收一遍时，已经有的不重写：开头那段修正过
+            let kept = entry.info.isHeadReady ? entry.info.ranges.contiguousEnd(from: head.offset) - head.offset : 0
+            let fresh = data.dropFirst(Int(clamping: kept))
+            if !fresh.isEmpty { try write(fresh, to: entry, at: head.offset + Int64(data.count - fresh.count)) }
             head.offset += Int64(data.count)
             headBytes += Int64(data.count)
             guard !head.isLengthUnknown else { return }
