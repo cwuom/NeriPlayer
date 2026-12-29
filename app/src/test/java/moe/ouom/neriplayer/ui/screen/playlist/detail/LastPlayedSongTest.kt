@@ -154,8 +154,9 @@ class LastPlayedSongTest {
         rule.waitUntil(WAIT_MS) { mark?.hintFor(long.stableKey()) == heard }
         assertNull(mark?.hintFor(songs[0].stableKey()))
 
-        playing = long
-        rule.waitUntil(WAIT_MS) { mark?.hintFor(long.stableKey()) == null }
+        rule.runOnIdle { playing = long }
+        rule.waitForIdle()
+        assertNull("the row is highlighted already", mark?.hintFor(long.stableKey()))
         assertEquals("the page still knows where to go", long.stableKey(), mark?.stableKey)
     }
 

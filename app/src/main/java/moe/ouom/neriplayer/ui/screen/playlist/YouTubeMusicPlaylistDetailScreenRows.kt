@@ -68,6 +68,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 import moe.ouom.neriplayer.util.format.formatDuration
 import androidx.compose.material.icons.automirrored.outlined.PlaylistAdd
+import moe.ouom.neriplayer.ui.component.download.hiddenWhenCramped
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -133,6 +134,7 @@ internal fun YouTubeMusicSongRow(
             )
             HintedSongLine(hint, isCurrentSong) {
                 Text(
+                    modifier = Modifier.hiddenWhenCramped(),
                     text = youTubeMusicSongSubtitle(displayArtist, song.album),
                     style = MaterialTheme.typography.bodySmall,
                     color = playlistModernListSecondaryContentColor(),

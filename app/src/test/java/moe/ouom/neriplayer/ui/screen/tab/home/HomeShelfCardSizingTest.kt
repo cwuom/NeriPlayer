@@ -254,8 +254,10 @@ class HomeShelfCardSizingTest {
         composeRule.runOnIdle { home = false }
         composeRule.onNodeWithText(podcastTab).assertDoesNotExist()
         composeRule.runOnIdle { home = true }
-        composeRule.onNodeWithText("Podcast 3").assertIsDisplayed()
+        composeRule.onNodeWithText("Podcast 0").assertDoesNotExist()
         composeRule.runOnIdle { assertEquals(before, places()) }
+        composeRule.onNodeWithText(musicTab).performClick()
+        composeRule.onNodeWithText("Music 0").assertDoesNotExist()
     }
 
     private val musicTab get() = context.getString(CoreCommonR.string.home_continue_tab_music)

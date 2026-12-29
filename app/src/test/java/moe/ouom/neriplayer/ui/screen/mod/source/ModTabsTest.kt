@@ -196,6 +196,7 @@ class ModTabsTest {
             lastPodcastSetting = null
             open = true
         }
+        rule.waitForIdle()
         rule.waitUntil(5_000) { bothKnown() }
         assertFalse("only the switch was not known yet", library.first().loaded || explore.first().loaded)
         assertTrue(explore.filter { it.loaded }.all { SearchSource.NETEASE_PODCAST in it.sources })

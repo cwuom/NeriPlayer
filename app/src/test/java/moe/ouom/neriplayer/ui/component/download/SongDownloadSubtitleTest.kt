@@ -57,6 +57,23 @@ class SongDownloadSubtitleTest {
     }
 
     @Test
+    fun aNameIsLeftOutWhereOnlyAnEllipsisWouldFitButAShortOneStays() {
+        val room = mutableStateOf(100.dp)
+        rule.setContent {
+            MaterialTheme {
+                Box(Modifier.width(room.value)) { SongDownloadSubtitle("A band with a long name", downloaded = false) }
+                Box(Modifier.width(28.dp)) { SongDownloadSubtitle("U2", downloaded = false) }
+            }
+        }
+        rule.onNodeWithText("A band with a long name").assertIsDisplayed()
+        rule.onNodeWithText("U2").assertIsDisplayed()
+
+        room.value = 28.dp
+        rule.waitForIdle()
+        rule.onNodeWithText("A band with a long name").assertIsNotDisplayed()
+    }
+
+    @Test
     fun aShortPartIsNotShownInPlaceOfALongerOneBeforeIt() {
         val room = mutableStateOf(700.dp)
         rule.setContent {

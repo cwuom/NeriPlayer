@@ -204,6 +204,9 @@ internal fun PlaylistHintBadge(text: String, current: Boolean = false) {
         style = MaterialTheme.typography.labelSmall,
         color = accent,
         maxLines = 1,
+        softWrap = false,
+        // 写不下时省略中间，时间不论写在前面还是后面都还在
+        overflow = TextOverflow.MiddleEllipsis,
         modifier = Modifier
             .padding(end = 6.dp)
             .background(accent.copy(alpha = 0.12f), RoundedCornerShape(6.dp))

@@ -149,8 +149,8 @@ class NeteaseCollectionSongRowTest {
                 )
             }
         }
-        val mark = composeRule.onNodeWithText("Last played").assertIsDisplayed().getUnclippedBoundsInRoot()
-        val artist = composeRule.onNodeWithText("Artist · Album").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val mark = composeRule.onNodeWithText("Last played", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val artist = composeRule.onNodeWithText("Artist · Album", useUnmergedTree = true).assertIsDisplayed().getUnclippedBoundsInRoot()
         assertTrue("on one line: $mark, $artist", mark.right <= artist.left && mark.top < artist.bottom && artist.top < mark.bottom)
     }
 

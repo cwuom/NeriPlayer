@@ -69,6 +69,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.HintedSongLine
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.download.hiddenWhenCramped
 import moe.ouom.neriplayer.util.format.formatDurationSec
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
 import moe.ouom.neriplayer.ui.util.copyMessageRes
@@ -156,6 +157,7 @@ internal fun VideoRow(
             Spacer(Modifier.height(4.dp))
             HintedSongLine(hint, isCurrentSong) {
                 Text(
+                    modifier = Modifier.hiddenWhenCramped(),
                     text = artist,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,

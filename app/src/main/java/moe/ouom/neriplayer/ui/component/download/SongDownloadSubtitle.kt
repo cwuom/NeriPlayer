@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
@@ -51,8 +52,18 @@ internal fun SongDownloadSubtitle(
 
 @Composable
 private fun SubtitleText(text: String, color: Color, modifier: Modifier = Modifier) = Text(
-    text = text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = color, modifier = modifier
+    text = text, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.bodySmall, color = color, modifier = modifier.hiddenWhenCramped()
 )
+
+private val CrampedTextWidth = 32.dp
+
+/** 前面的小标签占掉大半行时，剩下的地方只写得下一个省略号，这时干脆不写。本来就很短、写得完的照常写 */
+internal fun Modifier.hiddenWhenCramped(): Modifier = layout { text, constraints ->
+    val cramped = constraints.maxWidth < CrampedTextWidth.roundToPx() && constraints.maxWidth < text.maxIntrinsicWidth(constraints.maxHeight)
+    if (cramped) return@layout layout(0, 0) {}
+    val shown = text.measure(constraints)
+    layout(shown.width, shown.height) { shown.placeRelative(0, 0) }
+}
 
 /** [text] 写不下时省略。[extra] 按顺序接在后面，每一段都完整显示，从第一段放不下的开始就不显示了 */
 @Composable

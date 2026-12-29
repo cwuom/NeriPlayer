@@ -82,6 +82,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.component.download.hiddenWhenCramped
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.util.format.formatDuration
@@ -148,6 +149,7 @@ internal fun SongRow(
             )
             HintedSongLine(hint, isCurrentSong) {
                 Text(
+                    modifier = Modifier.hiddenWhenCramped(),
                     text = neteaseSongSubtitle(song.displayArtist(), song.album),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
