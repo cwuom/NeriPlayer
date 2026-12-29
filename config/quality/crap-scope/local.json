@@ -1,5 +1,6 @@
 {
   "source_patterns": [
+    "moe/ouom/neriplayer/data/local/playlist/editing/LocalPlaylistAddUndo.kt",
     "moe/ouom/neriplayer/data/local/database/store/PlayHistoryRoomMapper.kt",
     "moe/ouom/neriplayer/data/local/database/store/PlaylistUsageRoomMapper.kt",
     "moe/ouom/neriplayer/data/settings/AutoSettingsSchema.kt",
