@@ -51,12 +51,15 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginal
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.playback.NowPlayingCoverPreviewDialog
 import moe.ouom.neriplayer.ui.component.playback.PlaybackSourceType
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmap
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
+import moe.ouom.neriplayer.util.media.foundOriginalCover
+import moe.ouom.neriplayer.util.media.readsOriginalCover
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
@@ -75,7 +78,9 @@ internal data class NowPlayingCoverFrame(
      */
     val requestToken: Any = Unit,
     /** 位图按多大的显示边长解码，未知时为 null，低于当前封面边长的帧会在后台换成清晰帧 */
-    val decodedTargetPx: Int? = null
+    val decodedTargetPx: Int? = null,
+    /** 还没解码时表示原图可能在哪里；已经解码的帧带着它，说明落盘的只是缩略图，要更清楚得去那里取 */
+    val original: EmbeddedCoverOriginal? = null
 )
 
 internal data class NowPlayingCoverRequest(
@@ -192,10 +197,16 @@ internal class NowPlayingCoverOwner(
     fun visiblePreviewUrl(sessionKey: String?, coverUrl: String?): String? =
         coverUrl?.takeIf { previewOpenFor(sessionKey) && it.isNotBlank() }
 
+    /** 画面上这张封面还有更清楚的原图时，大图预览也从那里取。切回来的歌直接用留着的帧，不会再经过 [displayedFrame] */
+    fun originalOf(coverUrl: String): EmbeddedCoverOriginal? =
+        (listOfNotNull(previousVisibleFrame) + decodedFrames()).firstOrNull { it.coverUrl == coverUrl }?.original
+
     fun requestFor(input: NowPlayingCoverRequestInput): NowPlayingCoverRequest? {
         if (input != composedRequestInput) {
             composedRequestInput = input
-            composedRequest = newRequest(input.coverUrl.takeUnless { input.clearCover }, input.songKey, input.cacheKey)
+            composedRequest = newRequest(
+                input.coverUrl.takeUnless { input.clearCover }, input.songKey, input.cacheKey, input.original
+            )
             if (input.clearCover) clearRestoredArtwork(input.songKey)
         }
         return composedRequest
@@ -209,9 +220,14 @@ internal class NowPlayingCoverOwner(
         closePreview()
     }
 
-    fun newRequest(coverUrl: String?, songKey: String?, coverCacheKey: String?): NowPlayingCoverRequest? {
+    fun newRequest(
+        coverUrl: String?,
+        songKey: String?,
+        coverCacheKey: String?,
+        original: EmbeddedCoverOriginal? = null
+    ): NowPlayingCoverRequest? {
         cancelGraceClear()
-        val request = buildNowPlayingCoverRequest(coverUrl, songKey, coverCacheKey, Any())
+        val request = buildNowPlayingCoverRequest(coverUrl, songKey, coverCacheKey, Any(), original)
         latestRequest = request
         return request
     }
@@ -292,22 +308,23 @@ internal class NowPlayingCoverOwner(
         frame: NowPlayingCoverFrame,
         handoff: NowPlayingCoverHandoff?
     ) {
-        resolveNowPlayingCoverCacheKeys(request.songKey, latestRequest?.songKey, latestAliases)
-            .forEach { key ->
-                decodedFramesBySongKey[key] = frame
-                handoff?.let {
-                    RetainedPlaybackCoverBitmapCache.put(
-                        key, frame.coverUrl, frame.cacheKey, it.bitmap, it.decodedTargetPx
-                    )
-                }
-                trimDecodedFrames()
+        val keys = resolveNowPlayingCoverCacheKeys(request.songKey, latestRequest?.songKey, latestAliases)
+        keys.forEach { key ->
+            decodedFramesBySongKey[key] = frame
+            handoff?.let {
+                RetainedPlaybackCoverBitmapCache.put(
+                    key, frame.coverUrl, frame.cacheKey, it.bitmap, it.decodedTargetPx, frame.original
+                )
             }
+        }
+        trimDecodedFrames(current = keys)
     }
 
-    private fun trimDecodedFrames() {
+    /** 这个集合不按放入的先后排，不能把刚放进来的 [current] 当成最旧的删掉，否则画面会退回小尺寸的交接副本 */
+    private fun trimDecodedFrames(current: List<String>) {
         while (decodedFramesBySongKey.size > NowPlayingCoverFrameCacheLimit) {
-            val oldestKey = decodedFramesBySongKey.keys.firstOrNull() ?: break
-            decodedFramesBySongKey.remove(oldestKey)
+            val otherKey = decodedFramesBySongKey.keys.firstOrNull { it !in current } ?: break
+            decodedFramesBySongKey.remove(otherKey)
         }
     }
 
@@ -316,11 +333,15 @@ internal class NowPlayingCoverOwner(
         turns++
         turnedFrame = cover?.frame
         decodedFramesBySongKey.clear()
-        displayedFrame = cover?.frame ?: return
+        // 没备好时也要放掉上一首的，不然新歌的封面取不到时，那张大图会一直占着
+        displayedFrame = cover?.frame
+        if (cover == null) return
         clearedInput = null
         decodedFramesBySongKey[songKey] = cover.frame
         cover.handoff?.let {
-            RetainedPlaybackCoverBitmapCache.put(songKey, cover.frame.coverUrl, cover.frame.cacheKey, it.bitmap, it.decodedTargetPx)
+            RetainedPlaybackCoverBitmapCache.put(
+                songKey, cover.frame.coverUrl, cover.frame.cacheKey, it.bitmap, it.decodedTargetPx, cover.frame.original
+            )
         }
     }
 
@@ -330,9 +351,12 @@ internal class NowPlayingCoverOwner(
 
     fun turnedFrameOf(songKey: String?): NowPlayingCoverFrame? = turnedFrame?.takeIf { it.ownerSongKey == songKey }
 
-    fun rejectDecodedFrame(frame: NowPlayingCoverFrame, failedRequest: NowPlayingCoverRequest?) {
+    /** [readsOriginal] 说明没读成的是音频里的原图。缩略图照样留着，这次打开就不再去读了 */
+    fun rejectDecodedFrame(
+        frame: NowPlayingCoverFrame, failedRequest: NowPlayingCoverRequest?, readsOriginal: Boolean = false
+    ) {
         if (!shouldHandleNowPlayingCoverError(failedRequest, latestRequest)) return
-        if (hasDecodedFrameFor(frame)) return
+        if (!readsOriginal && hasDecodedFrameFor(frame)) return
         cancelGraceClear()
         failedCoverRequest = failedRequest
         // 请求失败时保留当前可见帧, 等停止播放后的宽限期再清理
@@ -356,11 +380,12 @@ internal class NowPlayingCoverOwner(
         sizePx: Int
     ) {
         if (!shouldCommitNowPlayingCoverRequest(request, latestRequest)) return
-        val targetPx = nowPlayingCoverDisplayTargetPx(sizePx)
-        val source = nowPlayingCoverSourceBitmap(state.result.drawable, targetPx)
+        val displayPx = nowPlayingCoverDisplayTargetPx(sizePx)
+        val foundOriginal = state.result.foundOriginalCover
+        val source = nowPlayingCoverSourceBitmap(state.result.drawable, displayPx)
         // 缩放复制会落在展开动画里，放到后台；回到主线程后由发布入口重新校验最新请求
         scope.launch {
-            val decoded = source?.let { withContext(decodeContext) { decodeNowPlayingCover(it, targetPx) } }
+            val decoded = source?.let { withContext(decodeContext) { decodeNowPlayingCover(frame, it, displayPx, foundOriginal) } }
             publishDecodedResult(request, frame, decoded)
         }
     }
@@ -375,7 +400,9 @@ internal class NowPlayingCoverOwner(
             hasSharperNowPlayingCoverFrame(decodedFrames(), frame, decoded.targetPx) -> Unit
             else -> publishDecodedFrame(
                 request,
-                frame.copy(decodedBitmap = decoded.display, decodedTargetPx = decoded.targetPx),
+                frame.copy(
+                    decodedBitmap = decoded.display, decodedTargetPx = decoded.targetPx, original = decoded.original
+                ),
                 decoded.handoff
             )
         }
@@ -453,7 +480,8 @@ internal class NowPlayingCoverOwner(
         decodedBitmap = entry.bitmap,
         ownerSongKey = entry.ownerKey,
         requestToken = retainedRequestToken(requestedFrame),
-        decodedTargetPx = entry.decodedTargetPx
+        decodedTargetPx = entry.decodedTargetPx,
+        original = entry.original
     )
 
     private fun retainedRequestToken(requestedFrame: NowPlayingCoverFrame?): Any =
@@ -675,7 +703,8 @@ private fun NowPlayingCoverInteractiveImage(
             coverCacheKey = source.cacheKey,
             contentDescription = source.contentDescription,
             modifier = Modifier.fillMaxSize().then(content.effect),
-            clearCover = source.clearCover
+            clearCover = source.clearCover,
+            original = source.original
         )
     }
 }
@@ -718,7 +747,8 @@ private fun NowPlayingCoverActivePreviewHost(
         songName = songName,
         offlineMode = offlineMode,
         onDownload = owner.downloadPreviewAction(onDownload),
-        onDismiss = owner::closePreview
+        onDismiss = owner::closePreview,
+        original = owner.originalOf(visibleUrl)
     )
 }
 
@@ -734,10 +764,11 @@ internal fun StableNowPlayingCoverImage(
     contentDescription: String?,
     modifier: Modifier,
     songKeyAliases: List<String>,
-    clearCover: Boolean = false
+    clearCover: Boolean = false,
+    original: EmbeddedCoverOriginal? = null
 ) {
     val presentation = rememberNowPlayingCoverPresentation(
-        owner, coverUrl, songKey, coverCacheKey, songKeyAliases, clearCover
+        owner, NowPlayingCoverRequestInput(coverUrl, songKey, coverCacheKey, clearCover, original), songKeyAliases
     )
     NowPlayingCoverSurface(
         owner, presentation, context, coverRequestSizePx, offlineMode,
@@ -748,13 +779,11 @@ internal fun StableNowPlayingCoverImage(
 @Composable
 private fun rememberNowPlayingCoverPresentation(
     owner: NowPlayingCoverOwner,
-    coverUrl: String?,
-    songKey: String?,
-    coverCacheKey: String?,
-    songKeyAliases: List<String>,
-    clearCover: Boolean
+    input: NowPlayingCoverRequestInput,
+    songKeyAliases: List<String>
 ): NowPlayingCoverPresentation {
-    val request = owner.requestFor(NowPlayingCoverRequestInput(coverUrl, songKey, coverCacheKey, clearCover))
+    val songKey = input.songKey
+    val request = owner.requestFor(input)
     // 封面页重建时只从当前歌曲恢复，留在页面内切歌时才保留交接帧
     var surfaceFrame by remember(owner, owner.turns) { mutableStateOf(owner.turnedFrameOf(songKey)) }
     val presentation = owner.presentation(request, songKey, songKeyAliases, fallbackFrame = surfaceFrame)
@@ -773,7 +802,7 @@ internal fun PassiveNowPlayingCoverImage(
     flight: NowPlayingLyricsCoverFlight? = null
 ) {
     val request = owner.requestFor(
-        NowPlayingCoverRequestInput(source.coverUrl, source.songKey, source.cacheKey, source.clearCover)
+        NowPlayingCoverRequestInput(source.coverUrl, source.songKey, source.cacheKey, source.clearCover, source.original)
     )
     // 滑着换过歌以后，上一首的封面不能再拿来顶替
     var surfaceFrame by remember(owner, owner.turns) { mutableStateOf<NowPlayingCoverFrame?>(null) }
@@ -943,21 +972,18 @@ private fun NowPlayingCoverPreloadRequest(
     offlineMode: Boolean
 ) {
     if (!shouldPreloadNowPlayingCover(request, presentation.failedRequest, presentation.visibleFrame, sizePx)) return
-    NowPlayingCoverPreloadKeyed(owner, request, context, sizePx, offlineMode)
+    // 画面上已经是这张封面的缩略图了，这次直接去取原图
+    val original = originalBehindNowPlayingCover(request.frame, presentation.visibleFrame, sizePx)
+    NowPlayingCoverPreloadKeyed(owner, request, NowPlayingCoverImageInput(context, request.frame, sizePx, offlineMode, original))
 }
 
 @Composable
 private fun NowPlayingCoverPreloadKeyed(
     owner: NowPlayingCoverOwner,
     request: NowPlayingCoverRequest,
-    context: Context,
-    sizePx: Int,
-    offlineMode: Boolean
+    input: NowPlayingCoverImageInput
 ) {
-    val model = rememberNowPlayingCoverImageRequest(
-        NowPlayingCoverImageInput(context, request.frame, sizePx, offlineMode)
-    )
-    NowPlayingCoverKeyedPreloadImage(owner, request, model, sizePx)
+    NowPlayingCoverKeyedPreloadImage(owner, request, rememberNowPlayingCoverImageRequest(input), input.sizePx)
 }
 
 @Composable
@@ -985,7 +1011,9 @@ private fun NowPlayingCoverPreloadImage(
         contentScale = ContentScale.Crop,
         modifier = Modifier.fillMaxSize().graphicsLayer { alpha = 0f },
         onSuccess = { state -> owner.completeDecodedFrame(request, request.frame, state, sizePx) },
-        onError = { owner.rejectDecodedFrame(request.frame, request) }
+        onError = { state ->
+            owner.rejectDecodedFrame(request.frame, request, readsOriginal = state.result.request.readsOriginalCover)
+        }
     )
 }
 
@@ -993,11 +1021,12 @@ private data class NowPlayingCoverImageInput(
     val context: Context,
     val frame: NowPlayingCoverFrame,
     val sizePx: Int,
-    val offlineMode: Boolean
+    val offlineMode: Boolean,
+    val original: EmbeddedCoverOriginal? = null
 )
 
 @Composable
 private fun rememberNowPlayingCoverImageRequest(input: NowPlayingCoverImageInput): ImageRequest =
     remember(input) {
-        nowPlayingCoverImageRequest(input.context, input.frame, input.sizePx, input.offlineMode)
+        nowPlayingCoverImageRequest(input.context, input.frame, input.sizePx, input.offlineMode, input.original)
     }

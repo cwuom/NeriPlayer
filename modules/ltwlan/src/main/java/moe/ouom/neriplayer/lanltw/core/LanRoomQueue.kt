@@ -243,7 +243,7 @@ internal class LanRoomQueue {
     private fun insert(edit: LanQueueEdit, tracks: List<ListenTogetherTrack>, before: LanQueueState): LanQueueState? {
         if (edit.placement !in setOf("next", "end")) return null
         val track = tracks.singleOrNull() ?: return insertAll(edit, tracks, before)
-        val existing = findTrack(before, track.stableKey)
+        val existing = copyToMove(before, track.stableKey)
         if (keepsCurrentSlot(edit, before, existing)) return before
         val added = existing?.copy(track = track) ?: appendableEntry(before, track, allowed = true) ?: return null
         return insertedSelection(edit, before, added)
@@ -279,6 +279,12 @@ internal class LanRoomQueue {
     private fun insertionIndex(edit: LanQueueEdit, kept: List<LanQueueEntry>, currentId: String?): Int {
         val anchor = kept.indexOfFirst { it.id == currentId }
         return if (edit.placement == "next" && anchor >= 0) anchor + 1 else kept.size
+    }
+
+    /** 同一首歌有好几份时先挪没在播的那份，把在播的挪到队尾会跳过后面所有的歌 */
+    private fun copyToMove(queue: LanQueueState, key: String): LanQueueEntry? {
+        val copies = queue.entries.filter { it.track.stableKey == key }
+        return copies.firstOrNull { it.id != queue.currentId } ?: copies.firstOrNull()
     }
 
     private fun keepsCurrentSlot(edit: LanQueueEdit, before: LanQueueState, existing: LanQueueEntry?): Boolean =

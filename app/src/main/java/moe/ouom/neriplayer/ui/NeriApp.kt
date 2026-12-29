@@ -300,7 +300,7 @@ private fun NeriAppContent(
 
     // 主题、玻璃效果与主题切换揭示
     val isDark = StartupThemeResolver.resolveModeUseDark(mode = themeMode, systemDark = systemDark)
-    val glass = rememberAppGlassEffects(prefs, style)
+    val glass = rememberAppGlassEffects(prefs, style, nowPlaying)
     val sharedCoverFlight = remember { SharedCoverFlightState() }
     val themeModeRequester = rememberAppThemeModeRequester(
         reveal = themeReveal,

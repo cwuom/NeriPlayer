@@ -17,9 +17,9 @@ import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.testing.startTestContainer
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -37,7 +37,7 @@ class LibraryLocalArtistColumnsTest {
 
     @Before
     fun initializeContainer() {
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
+        startTestContainer(application)
     }
 
     @Test

@@ -9,7 +9,6 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStore
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.queue.identity.QueueSongIdentity
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
 import moe.ouom.neriplayer.data.model.SongItem
@@ -21,6 +20,7 @@ import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.platform.netease.encyclopedia.SongEncyclopediaRepository
 import moe.ouom.neriplayer.platform.netease.encyclopedia.SongEncyclopediaResult
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.viewmodel.NowPlayingViewModel
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -49,7 +49,7 @@ class SongEncyclopediaPlaybackTest {
 
     @Before
     fun initialize() {
-        if (!AppContainer.isInitialized()) AppContainer.initialize(context)
+        startTestContainer(context)
     }
 
     @After

@@ -99,6 +99,26 @@ class PlayerManagerLeafPortsTest {
     }
 
     @Test
+    fun `a song the user just chose is still played when the old one fails and pauses itself`() {
+        val previousApp = player.engine.applicationForTest
+        val previousInitialization = player.engine.initializationInProgress
+        player.engine.installForTest(
+            application = ApplicationProvider.getApplicationContext<Application>(), initializationInProgress = true
+        )
+        try {
+            // 大屏等待歌单加载时，控制版本一变就放弃这次点播
+            val chosen = player.localControlVersion.value
+            PlayerManagerServerPlaybackPort.pause()
+            PlayerManagerPlaybackPlayerErrorPort.pause()
+            assertEquals("the waiting request was dropped", chosen, player.localControlVersion.value)
+            player.pause()
+            assertEquals("a pause by the user must drop it", chosen + 1, player.localControlVersion.value)
+        } finally {
+            player.engine.installForTest(application = previousApp, initializationInProgress = previousInitialization)
+        }
+    }
+
+    @Test
     fun `source ports publish through the current session's event channel`() = runTest {
         val previousScope = player.ioScope
         player.runtimeSession.installForTest(ioScope = backgroundScope)

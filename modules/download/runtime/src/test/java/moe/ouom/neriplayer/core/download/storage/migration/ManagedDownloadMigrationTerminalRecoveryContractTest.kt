@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournalPhase
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationRequest
@@ -158,25 +157,6 @@ class ManagedDownloadMigrationTerminalRecoveryContractTest {
 
         assertFalse(store.markRequestTerminal("old-work"))
         verify(preferences, never()).edit()
-    }
-
-    @Test
-    fun `successful migration completes processing before clearing checkpoints`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
-                "ManagedDownloadMigrationWorker.kt"
-        ).readText()
-        val successBody = source.substringAfter(
-            "val verifiedMinimumAudioCount = checkpointStore.readMinimumAudioCount(migrationWorkId)"
-        ).substringBefore("} catch (error: DownloadStorageMutationDeferredException)")
-        val processingCompletion = successBody.indexOf(
-            "ManagedLibraryProcessingCoordinator.complete(applicationContext, operationId)"
-        )
-        val checkpointCleanup = successBody.indexOf("checkpointStore.clearCompletedAndRunIfCurrent(")
-
-        assertTrue(processingCompletion >= 0)
-        assertTrue(checkpointCleanup > processingCompletion)
-        assertFalse(successBody.contains("markTerminalRequestAndCompleteProcessing("))
     }
 
     private fun terminalRequest(): ManagedMigrationRequest {

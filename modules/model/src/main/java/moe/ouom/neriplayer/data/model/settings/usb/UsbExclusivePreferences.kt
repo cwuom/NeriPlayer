@@ -289,6 +289,12 @@ data class UsbExclusivePreferences(
     }
 }
 
+/** 没有产品名的设备只能按型号识别，规范化后的名称不含 @，不会和真实名称冲突 */
+const val UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL = "@vidpid"
+
+// 旧版把无名设备记成插入时的路径，换个接口或重启后就对不上
+private val legacyUsbDevicePath = Regex("dev_bus_usb_[0-9]{3}_[0-9]{3}")
+
 fun normalizeUsbExclusiveDeviceKey(value: String?): String {
     val key = value?.trim()
         ?.takeIf { it.isNotBlank() && !it.equals(DEFAULT_USB_EXCLUSIVE_DEVICE_KEY, ignoreCase = true) }
@@ -298,7 +304,8 @@ fun normalizeUsbExclusiveDeviceKey(value: String?): String {
     if (parts.size != 4 || parts[0] != "usb" || parts[3].isBlank()) return key
     val vendor = parts[1].toIntOrNull() ?: return key
     val product = parts[2].toIntOrNull() ?: return key
-    return "usb:$vendor:$product:${parts[3]}"
+    val label = if (legacyUsbDevicePath.matches(parts[3])) UNNAMED_USB_EXCLUSIVE_DEVICE_LABEL else parts[3]
+    return "usb:$vendor:$product:$label"
 }
 
 fun normalizeUsbExclusiveForegroundBufferMs(value: Int): Int {

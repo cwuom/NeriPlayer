@@ -181,7 +181,10 @@ internal object PlayerManagerAudioDeviceRoutePort : AudioDeviceRoutePort {
         PlayerManager.playbackVolume.suppressPlaybackForAudioRouteLoss(reason)
     }
 
+    override fun dropWaitingPlayback() = PlayerManager.playbackTransport.dropWaitingPlayback()
+
     override fun pausePlayback(reason: String) {
+        dropWaitingPlayback()
         if (LanPlaybackBinding.interrupt()) return
         PlayerManager.playbackTransport.pauseForAudioRouteLoss(reason)
     }

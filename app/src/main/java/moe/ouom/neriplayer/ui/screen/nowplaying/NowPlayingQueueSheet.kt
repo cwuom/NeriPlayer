@@ -62,6 +62,7 @@ import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.ui.screen.nowplaying.actions.dislikeDisplay
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayItem
+import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.launchLocalPlaylistMutation
 import moe.ouom.neriplayer.ui.screen.playlist.rememberFavoriteSongLookup
@@ -697,8 +698,8 @@ internal fun NowPlayingQueueSheet(
                                     selectedKeys = selectedKeys + entry.key
                                 },
                                 onToggleSelect = { toggleItem(entry.key) },
-                                onPlayNext = { PlayerManager.addToQueueNext(entry.song) },
-                                onAddToEnd = { PlayerManager.addToQueueEnd(entry.song) },
+                                onPlayNext = { PlayerManager.placeQueueItem(entry.queueIndex, entry.song, QueueInsertPlacement.NEXT) },
+                                onAddToEnd = { PlayerManager.placeQueueItem(entry.queueIndex, entry.song, QueueInsertPlacement.END) },
                                 onFavoriteToggle = {
                                     toggleQueueSongFavorite(entry.song, isFavoriteSong)
                                 },

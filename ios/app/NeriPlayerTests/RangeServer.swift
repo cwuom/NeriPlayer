@@ -14,18 +14,23 @@ nonisolated final class RangeServer: Sendable {
         case refuses
         /// 说给了那一段，其实什么都没给
         case sendsNothing
+        /// 收下请求就再也不出声，连接也不断
+        case silent
     }
 
     /// 开头那一段总是好好给，之后才照这个来
     let manner = Mutex(Manner.ranges)
     let requests = Mutex<[Range<Int>]>([])
     let sent = Mutex(0)
+    /// 只给到这里，再往后先不给，请求一直开着。播放器会先看一眼结尾，那一小段照给
+    let ceiling = Mutex(Int.max)
     private let body: Data
     private let type: String
     /// 每秒给多少字节，空的就是有多快给多快
     private let pace: Int?
     private let listener: NWListener
     private let queue = DispatchQueue(label: "test.server")
+    private let connections = Mutex<[NWConnection]>([])
 
     init(_ body: Data, type: String = "audio/wav", pace: Int? = nil) async throws {
         (self.body, self.type, self.pace) = (body, type, pace)
@@ -45,7 +50,11 @@ nonisolated final class RangeServer: Sendable {
 
     var url: URL { URL(string: "http://127.0.0.1:\(listener.port!.rawValue)/song")! }
 
+    /// 正在传的全部断开，像应用被系统挂起以后那样
+    func dropConnections() { connections.withLock { open in open.forEach { $0.cancel() }; open = [] } }
+
     private func serve(_ connection: NWConnection) {
+        connections.withLock { $0.append(connection) }
         connection.start(queue: queue)
         receive(connection, Data())
     }
@@ -67,6 +76,7 @@ nonisolated final class RangeServer: Sendable {
         requests.withLock { $0.append(range) }
         switch manner.withLock({ $0 }) {
         case .ranges: break
+        case .silent: return
         case .refuses:
             return connection.send(content: Data("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\n\r\n".utf8), completion: .idempotent)
         case .wholeFile:
@@ -82,12 +92,16 @@ nonisolated final class RangeServer: Sendable {
     }
 
     private func pour(_ connection: NWConnection, _ range: Range<Int>) {
-        let part = range.prefix(pace.map { $0 / 20 } ?? range.count)
+        // 传到一半没了声音
+        if manner.withLock({ $0 == .silent }) { return }
+        let ceiling = ceiling.withLock { range.lowerBound < body.count - 1 << 20 ? $0 : .max }
+        if range.lowerBound >= ceiling, !range.isEmpty { return queue.asyncAfter(deadline: .now() + 0.05) { [weak self] in self?.pour(connection, range) } }
+        let part = range.prefix(min(pace.map { $0 / 20 } ?? range.count, ceiling - range.lowerBound))
         guard !part.isEmpty else { return }
         connection.send(content: body[part], completion: .contentProcessed { [weak self] error in
             guard let self, error == nil else { return }
             sent.withLock { $0 += part.count }
-            guard pace != nil else { return pour(connection, part.upperBound..<range.upperBound) }
+            guard pace != nil || ceiling < range.upperBound else { return pour(connection, part.upperBound..<range.upperBound) }
             queue.asyncAfter(deadline: .now() + 0.05) { self.pour(connection, part.upperBound..<range.upperBound) }
         })
     }

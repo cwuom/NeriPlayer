@@ -144,6 +144,22 @@ fun SongItem.biliStoredPlaybackIdsOrNull(): BiliStoredPlaybackIds? {
     return BiliStoredPlaybackIds(bvid = bvid, cid = cid)
 }
 
+/** 没写明分 P 的歌曲，[resolveBiliSong] 选视频和分 P 时用到的全部信息；这些都相同才会选中同一段音频 */
+data class BiliPartLookup(val avid: Long, val avidIsSource: Boolean, val bvid: String?, val name: String)
+
+/** 歌曲自己写明了分 P 时为空，它选中的分 P 不能代表同一视频的其他歌曲 */
+fun SongItem.biliPartLookupOrNull(): BiliPartLookup? {
+    if (biliCidOrNull() != null) return null
+    val avid = biliAvidOrNull() ?: return null
+    return BiliPartLookup(
+        avid = avid,
+        // 只有 id 时可能是旧版的分 P 编码，同一个数字会解析到另一个视频
+        avidIsSource = audioId?.trim()?.toLongOrNull() == avid,
+        bvid = biliBvidOrNull(),
+        name = name
+    )
+}
+
 internal fun SongItem.toBiliResolutionSongOrNull(): SongItem? {
     val biliAlbum = album.startsWith(SongSourceTags.BILIBILI, ignoreCase = true)
     if (!biliAlbum && !channelId.equals("bilibili", ignoreCase = true)) return null

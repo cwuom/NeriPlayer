@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.component.download
 
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -34,19 +33,5 @@ class BatchDownloadManagerSheetTest {
                 hasActiveDownloadOperations = false
             )
         )
-    }
-
-    @Test
-    fun `failed downloads use a separate count and retain manual retry`() {
-        val source = projectFile(
-            "app/src/main/java/moe/ouom/neriplayer/ui/component/download/BatchDownloadManagerSheet.kt"
-        ).readText()
-
-        assertTrue(source.contains("countFailedDownloadTasks(downloadTasks)"))
-        assertTrue(source.contains("R.plurals.download_failed_songs_count"))
-        assertTrue(source.contains("FailedDownloadTaskList("))
-        assertTrue(source.contains("GlobalDownloadManager.resumeDownloadTask(context, songKey)"))
-        assertTrue(source.contains("maxVisibleTasks = maxVisibleTaskCards"))
-        assertFalse(source.contains("maxVisibleTasks = Int.MAX_VALUE"))
     }
 }

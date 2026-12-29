@@ -130,7 +130,7 @@ private fun rememberStoredMotionConfig(repo: SettingsRepository): State<StartupM
 private suspend fun StartupMotionConfig.writeTo(repo: SettingsRepository, autoSettings: AutoSettingsRepository) {
     repo.setAdvancedBlurEnabled(advancedBlur)
     repo.setEnhancedAdvancedBlurEnabled(enhancedAdvancedBlur)
-    repo.setAdvancedBlurQuality(advancedBlurQuality)
+    repo.setPresetAdvancedBlurQuality(advancedBlurQuality)
     repo.setLiquidGlassEnabled(liquidGlass)
     autoSettings.setEnhancedVisualEffectsEnabled(enhancedVisualEffects)
     repo.setNowPlayingDynamicBackgroundEnabled(nowPlayingDynamicBackground)

@@ -596,6 +596,71 @@ class PlayerControllerTest {
         assertNull(rig.state.skippedSong)
     }
 
+    /** 上一首快放完时重试过一次，接着自然放到下一首，下一首断了也该先换地址再试 */
+    @Test
+    fun aRetryNearTheEndDoesNotCostTheNextSongItsOwn() = rig { rig ->
+        playing(rig)
+        rig.player.onFailed(rig.engine.last.token, "buffer lost")
+        runCurrent()
+        rig.player.onEnded(rig.engine.last.token)
+        runCurrent()
+        assertEquals("2", rig.state.song?.id)
+        rig.player.onFailed(rig.engine.last.token, "buffer lost: HTTP 403")
+        runCurrent()
+        assertEquals("2", rig.state.song?.id)
+        assertNull(rig.state.skippedSong)
+    }
+
+    /** 换地址时这首已经下架了，跳到下一首，下一首照样有自己的一次重试 */
+    @Test
+    fun aSongThatIsGoneDoesNotCostTheNextSongItsRetry() = rig { rig ->
+        playing(rig)
+        rig.failures = mapOf("1" to ErrorKind.UNAVAILABLE)
+        rig.player.onFailed(rig.engine.last.token, "buffer lost: HTTP 403")
+        runCurrent()
+        assertEquals("2", rig.state.song?.id)
+        rig.player.onFailed(rig.engine.last.token, "buffer lost: HTTP 403")
+        runCurrent()
+        assertEquals("2", rig.state.song?.id)
+    }
+
+    /** 两次断线之间拖过进度，网络回来以后从拖到的地方接着放 */
+    @Test
+    fun reconnectingKeepsThePlaceChosenBetweenTwoFailures() = rig { rig ->
+        playing(rig)
+        rig.player.onProgress(rig.engine.last.token, 60_000, 200_000)
+        rig.player.onFailed(rig.engine.last.token, "stuck", network = true)
+        runCurrent()
+        rig.player.seekTo(160_000)
+        rig.player.onFailed(rig.engine.last.token, "stuck", network = true)
+        runCurrent()
+        assertEquals(PlaybackStatus.FAILED, rig.state.status)
+        rig.player.onNetworkAvailable()
+        runCurrent()
+        assertEquals(160_000, rig.engine.loaded.last().second)
+    }
+
+    /** 换地址时正好断网，网络回来以后刚放起来又断，要再换一次地址，不能直接跳过这首 */
+    @Test
+    fun reconnectingGivesTheSongItsRetryBack() = rig { rig ->
+        playing(rig)
+        rig.failures = mapOf("1" to ErrorKind.OFFLINE)
+        rig.player.onFailed(rig.engine.last.token, "buffer lost: HTTP 403")
+        runCurrent()
+        assertEquals(PlaybackStatus.FAILED, rig.state.status)
+        rig.failures = emptyMap()
+        rig.player.onNetworkAvailable()
+        runCurrent()
+        rig.player.onFailed(rig.engine.last.token, "buffer lost: HTTP 403")
+        runCurrent()
+        assertEquals("1", rig.state.song?.id)
+        assertNull(rig.state.skippedSong)
+        // 再失败才算真的放不了
+        rig.player.onFailed(rig.engine.last.token, "buffer lost: HTTP 403")
+        runCurrent()
+        assertEquals("2", rig.state.song?.id)
+    }
+
     @Test
     fun everyJumpIsAnnouncedEvenWhilePaused() = rig { rig ->
         playing(rig)

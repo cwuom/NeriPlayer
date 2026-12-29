@@ -4,6 +4,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlin.io.encoding.Base64
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
+import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.engine.playlist.PlaylistMove
 import moe.ouom.neriplayer.engine.playlist.PlaylistMoves
 import moe.ouom.neriplayer.kmp.library.Database.Companion.FAVORITES_ID
@@ -103,8 +104,12 @@ internal data class PlaylistDiff(
     val isEmpty: Boolean get() = nameBefore == nameAfter && added.isEmpty() && removed.isEmpty() && moves.isEmpty()
 }
 
+/**
+ * [joinedAt] 和 [tokens] 认得出是哪一次加的：删掉再加的时间和编号都是新的，撤销了又重做的沿用原来的时间。
+ * 别的设备后来也加过时，靠加入编号分开。早期的记录里这两样都没有
+ */
 @Serializable
-internal data class AddedSong(val key: String, val title: String, val artist: String)
+internal data class AddedSong(val key: String, val title: String, val artist: String, val joinedAt: Long? = null, val tokens: String? = null)
 
 @Serializable
 internal data class RemovedSong(val song: Song, val index: Int, val joinedAt: Long, val sync: String? = null)
@@ -114,7 +119,7 @@ internal data class MovedSong(val key: String, val previousKey: String? = null, 
 
 /** 改动前后各取一份，两份一比就知道这次操作做了什么 */
 internal class PlaylistState(val id: Long, val name: String, val place: Int, val createdAt: Long, val items: List<Item>) {
-    class Item(val key: String, val joinedAt: Long, val sync: ByteArray?)
+    class Item(val key: String, val joinedAt: Long, val tokens: String, val sync: ByteArray?)
 
     val keys: List<String> = items.map { it.key }
 }
@@ -126,8 +131,8 @@ internal fun Database.Session.playlistStates(ids: Collection<Long>? = null): Lis
         Triple(it.getLong(0), it.getText(1), it.getLong(2))
     }.filter { ids == null || it.first in ids }.map { (id, name, createdAt) ->
         PlaylistState(id, name, own[id] ?: 0, createdAt, query(
-            "SELECT song_key, joined_at, sync FROM playlist_items WHERE playlist_id = ? ORDER BY position", id
-        ) { PlaylistState.Item(it.getText(0), it.getLong(1), it.blobOrNull(2)) })
+            "SELECT song_key, joined_at, tokens, sync FROM playlist_items WHERE playlist_id = ? ORDER BY position", id
+        ) { PlaylistState.Item(it.getText(0), it.getLong(1), it.getText(2), it.blobOrNull(3)) })
     }
 }
 
@@ -176,7 +181,7 @@ private fun Database.Session.diffPlaylists(before: List<PlaylistState>, after: L
     return after.mapNotNull { next ->
         val previous = old[next.id]
         val diff = if (previous == null) {
-            PlaylistDiff(next.id, nameAfter = next.name, added = next.keys.map(::addedSong))
+            PlaylistDiff(next.id, nameAfter = next.name, added = next.items.map { addedSong(it) })
         } else {
             val kept = previous.keys.toHashSet().apply { retainAll(next.keys.toHashSet()) }
             PlaylistDiff(
@@ -184,7 +189,7 @@ private fun Database.Session.diffPlaylists(before: List<PlaylistState>, after: L
                 nameBefore = previous.name,
                 // “我喜欢的音乐”在每台设备上叫法不同，不算改名
                 nameAfter = if (next.id == FAVORITES_ID) previous.name else next.name,
-                added = next.keys.filter { it !in kept }.map(::addedSong),
+                added = next.items.filter { it.key !in kept }.map { addedSong(it) },
                 removed = removedSongs(previous) { it !in kept },
                 moves = if (previous.keys == next.keys) emptyList() else PlaylistMoves.between(previous.keys.filter(kept::contains), next.keys.filter(kept::contains))
                     .map { MovedSong(it.key, it.previousKey, it.index) }
@@ -195,6 +200,9 @@ private fun Database.Session.diffPlaylists(before: List<PlaylistState>, after: L
         PlaylistDiff(gone.id, nameBefore = gone.name, place = gone.place, createdAt = gone.createdAt, removed = removedSongs(gone) { true })
     }
 }
+
+private fun Database.Session.addedSong(item: PlaylistState.Item): AddedSong =
+    addedSong(item.key).copy(joinedAt = item.joinedAt, tokens = item.tokens.ifEmpty { null })
 
 private fun Database.Session.addedSong(key: String): AddedSong =
     queryOne("SELECT title, artist FROM songs WHERE song_key = ?", key) { AddedSong(key, it.getText(0), it.getText(1)) } ?: AddedSong(key, "", "")
@@ -348,7 +356,7 @@ class PlaylistHistory internal constructor(private val context: LibraryContext) 
             .map { diffs -> diffs.filter { playlistId == 0L || it.playlistId == playlistId } }
         val touched = entries.flatten().mapTo(HashSet()) { it.playlistId }
         val before = playlistStates(touched)
-        val reverter = PlaylistReverter(this, context.now())
+        val reverter = PlaylistReverter(this, context.now(), undone = if (action == PlaylistAction.UNDO) ids.single() else null)
         entries.forEach(reverter::revert)
         val adopted = entries.flatten().filter { it.isAdopted }.mapTo(HashSet()) { it.playlistId }
         recordChange(before, playlistStates(touched), context.now(), action, revertOf = ids, scope = playlistId.takeIf { it != 0L }, adopted = adopted)
@@ -375,8 +383,8 @@ class PlaylistHistory internal constructor(private val context: LibraryContext) 
     }
 }
 
-/** 在一个事务里把差异反向执行。之后又改过的部分保持现状，不会覆盖新的内容 */
-private class PlaylistReverter(private val session: Database.Session, private val now: Long) {
+/** 在一个事务里把差异反向执行。之后又改过的部分保持现状，不会覆盖新的内容。[undone] 是单独撤销的那条记录，回退时为空 */
+private class PlaylistReverter(private val session: Database.Session, private val now: Long, private val undone: Long?) {
     private var applied = 0
     private var skipped = 0
 
@@ -422,8 +430,7 @@ private class PlaylistReverter(private val session: Database.Session, private va
         if (diff.isRenamed) revertName(diff)
         val current = playlistKeys(id)
         val present = current.toHashSet()
-        val extra = diff.added.map { it.key }.filter(present::contains)
-        if (extra.isNotEmpty()) removeItems(id, extra, now)
+        val extra = takeBack(id, diff.added.filter { it.key in present })
         val missing = diff.removed.filter { it.song.key !in present }
         // 被删歌曲的位置是按删之前的完整顺序记的，留下的歌要先各回各位
         val gone = extra.toHashSet()
@@ -432,6 +439,36 @@ private class PlaylistReverter(private val session: Database.Session, private va
         putBack(id, missing)
         if (order != playlistKeys(id)) writeOrder(id, order, now)
         if (extra.isNotEmpty() || order != current) applied++
+    }
+
+    /** 拿掉 [added]，返回拿掉的那些。回退要严格回到那时的样子；单独撤销只收回那一次，后来又加的、别的设备也加过的都留着 */
+    private fun Database.Session.takeBack(id: Long, added: List<AddedSong>): List<String> {
+        if (added.isEmpty()) return emptyList()
+        val givenBack = undone?.let { songsGivenBack(id, it) }.orEmpty()
+        val gone = ArrayList<String>()
+        val shared = LinkedHashMap<String, List<SyncCausalToken>>()
+        for (song in added) {
+            val join = playlistJoin(id, song.key) ?: continue
+            val own = if (undone == null) join.tokens else song.tokensIn(join, undone, givenBack[song.key].orEmpty()) ?: continue
+            if (own.size == join.tokens.size) gone += song.key else if (own.isNotEmpty()) shared[song.key] = own
+        }
+        skipped += added.size - gone.size
+        if (gone.isNotEmpty()) removeItems(id, gone, now)
+        takeBackTokens(id, shared, now)
+        return gone
+    }
+
+    /** [record] 之后的撤销和回退放回来的歌。它们换了新编号，仍算原来那一次加的 */
+    private fun Database.Session.songsGivenBack(id: Long, record: Long): Map<String, List<AddedSong>> =
+        changeSummaries().filter { it.id > record && it.revertOf.isNotEmpty() && id in it.playlistIds }
+            .flatMap { changeDiffs(it.id).orEmpty() }.filter { it.playlistId == id }.flatMap { it.added }.groupBy { it.key }
+
+    /** 现在这一首有哪几个编号是那一次加入留下的，后来重新加的是 null */
+    private fun AddedSong.tokensIn(join: PlaylistJoin, record: Long, givenBack: List<AddedSong>): List<SyncCausalToken>? {
+        if (joinedAt == null) return join.tokens.takeIf { it.size <= 1 && join.joinedAt <= record + JOIN_DELAY_MS }
+        if (join.joinedAt != joinedAt) return null
+        val own = (givenBack.filter { it.joinedAt == joinedAt } + this).flatMap { it.tokens.orEmpty().toMembershipTokens() }
+        return join.tokens.filter(own::contains)
     }
 
     private fun Database.Session.revertName(diff: PlaylistDiff) {
@@ -460,5 +497,10 @@ private class PlaylistReverter(private val session: Database.Session, private va
             NewItem(item.song, end + index + 1, (now - index).coerceAtLeast(1L), item.joinedAt, item.sync?.let(Base64::decode))
         })
         touchPlaylist(id, now)
+    }
+
+    private companion object {
+        /** 先记下操作的时间再写歌，歌的时间会晚一点点 */
+        const val JOIN_DELAY_MS = 1_000L
     }
 }

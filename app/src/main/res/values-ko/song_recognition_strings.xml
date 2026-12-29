@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_recognition_title">노래 찾기</string>
+    <string name="song_recognition_input_microphone">마이크</string>
+    <string name="song_recognition_input_system">다른 앱</string>
+    <string name="song_recognition_input_file">파일</string>
+    <string name="song_recognition_start_microphone">탭하여 듣기</string>
+    <string name="song_recognition_start_system">탭한 뒤 다른 앱에서 노래 재생</string>
+    <string name="song_recognition_start_file">오디오 또는 동영상 파일 선택</string>
+    <string name="song_recognition_hint_microphone">휴대전화를 소리 나는 곳에 가까이 대세요. NeriPlayer에서 재생 중인 노래는 듣는 동안 일시정지됩니다.</string>
+    <string name="song_recognition_hint_system">화면 공유 여부를 묻지만 소리만 사용합니다. 일부 앱은 소리 녹음을 허용하지 않습니다.</string>
+    <string name="song_recognition_hint_file">처음 1분만 사용합니다.</string>
+    <string name="song_recognition_stop">중지</string>
+    <string name="song_recognition_waiting">소리를 기다리는 중…</string>
+    <string name="song_recognition_listening">듣는 중…</string>
+    <string name="song_recognition_matching">찾는 중…</string>
+    <string name="song_recognition_privacy">녹음은 이 기기에만 남습니다. NetEase에는 녹음에서 계산한 소리 지문만 계정 정보 없이 전송됩니다.</string>
+    <string name="song_recognition_others">다른 후보</string>
+    <string name="song_recognition_no_match">노래를 찾지 못했습니다. 소리에 더 가까이 대거나 후렴에서 다시 시도하세요.</string>
+    <string name="song_recognition_silent_microphone">마이크에 소리가 들어오지 않았습니다. 다른 앱이 사용 중일 수 있습니다.</string>
+    <string name="song_recognition_silent_system">다른 앱의 소리가 들리지 않았습니다. 녹음을 허용하지 않는 앱일 수 있습니다. 마이크를 사용해 보세요.</string>
+    <string name="song_recognition_busy">짧은 시간에 너무 많이 시도했습니다. 1분 뒤 다시 시도하세요.</string>
+    <string name="song_recognition_unavailable">인식 서비스가 응답하지 않습니다. 네트워크를 확인하고 다시 시도하세요.</string>
+    <string name="song_recognition_capture_failed">녹음이 중단되었습니다. 다시 시도하세요.</string>
+    <string name="song_recognition_file_unreadable">이 파일에서 소리를 읽을 수 없습니다.</string>
+    <string name="song_recognition_permission">노래를 들으려면 마이크 권한이 필요합니다. 시스템 설정에서 허용할 수 있습니다.</string>
+    <string name="song_recognition_unplayable">‘%1$s’이지만 NetEase와 Bilibili에 재생할 수 있는 버전이 없습니다.</string>
+    <string name="song_recognition_notification_listening">다른 앱의 소리를 듣는 중</string>
+    <string name="song_recognition_again">한 곡 더 찾기</string>
+    <string name="song_recognition_play">“%1$s” 재생</string>
+</resources>

@@ -4,6 +4,7 @@ package moe.ouom.neriplayer.core.player.url.resolve
 
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.lifecycle.runtime.PlayerEngineHandles
+import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.core.player.network.isPlaybackNetworkUsable
 import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoveryStrategy
 import moe.ouom.neriplayer.core.player.url.cache.CachedQualityRecheck
@@ -45,8 +46,8 @@ internal class CompletePlaybackCache(
         modsGoFirst: () -> Boolean,
         shouldApplyCacheMutation: () -> Boolean
     ): CachedSongPlayback? {
-        read(song, primaryKey, shouldApplyCacheMutation)?.let { cached ->
-            return playUnlessBetterIsReady(song, primaryKey, cached)
+        for (key in listOfNotNull(primaryKey, PlaybackMediaItemFactory.sharedBiliKey(song, primaryKey))) {
+            read(song, key, shouldApplyCacheMutation)?.let { cached -> return playUnlessBetterIsReady(song, key, cached) }
         }
         if (requireM4a) return findNormalYouTubeCopy(song, primaryKey, recovery, shouldApplyCacheMutation)
         if (recovery != null) return null

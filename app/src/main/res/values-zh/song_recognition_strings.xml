@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_recognition_title">听歌识曲</string>
+    <string name="song_recognition_input_microphone">麦克风</string>
+    <string name="song_recognition_input_system">其他应用</string>
+    <string name="song_recognition_input_file">文件</string>
+    <string name="song_recognition_start_microphone">点一下开始听</string>
+    <string name="song_recognition_start_system">点一下，再去其他应用放歌</string>
+    <string name="song_recognition_start_file">选择音频或视频文件</string>
+    <string name="song_recognition_hint_microphone">把手机靠近声源。NeriPlayer 正在放歌的话会先暂停，听完再继续。</string>
+    <string name="song_recognition_hint_system">系统会询问是否共享屏幕，这里只用声音，不看画面。有些应用不让别人录它的声音。</string>
+    <string name="song_recognition_hint_file">只用开头一分钟。</string>
+    <string name="song_recognition_stop">停止</string>
+    <string name="song_recognition_waiting">等待声音…</string>
+    <string name="song_recognition_listening">正在听…</string>
+    <string name="song_recognition_matching">正在识别…</string>
+    <string name="song_recognition_privacy">录音只留在这台设备上。发给网易云的只有算出来的声音指纹，不带你的账号。</string>
+    <string name="song_recognition_others">也可能是</string>
+    <string name="song_recognition_no_match">没认出来。靠近声源，或者等到副歌再试一次。</string>
+    <string name="song_recognition_silent_microphone">麦克风没有听到声音，可能正被其他应用占用。</string>
+    <string name="song_recognition_silent_system">没有听到其他应用的声音，它可能不允许录音。可以改用麦克风。</string>
+    <string name="song_recognition_busy">短时间内试得太多了，等一分钟再试。</string>
+    <string name="song_recognition_unavailable">识别服务没有回应，检查网络后再试。</string>
+    <string name="song_recognition_capture_failed">录音中断了，再试一次。</string>
+    <string name="song_recognition_file_unreadable">这个文件里读不出声音。</string>
+    <string name="song_recognition_permission">听歌识曲需要麦克风权限，可以在系统设置里允许。</string>
+    <string name="song_recognition_unplayable">这是《%1$s》，但网易云和 B 站都没有能播放的版本。</string>
+    <string name="song_recognition_notification_listening">正在听其他应用的声音</string>
+    <string name="song_recognition_again">再听一首</string>
+    <string name="song_recognition_play">播放《%1$s》</string>
+</resources>
