@@ -346,8 +346,7 @@ object PlayerManager {
     val playWhenReadyFlow: StateFlow<Boolean> = nowPlaying.playWhenReady
     val playerPlaybackStateFlow: StateFlow<Int> = nowPlaying.playerPlaybackState
     val playbackPositionFlow: StateFlow<Long> = playbackStatus.positionMs
-    val playbackDurationFlow: StateFlow<Long>
-        get() = playbackProgressOwner.duration
+    val playbackDurationFlow: StateFlow<Long> get() = playbackProgressOwner.duration
     val resumedPlaybackFlow get() = playbackProgressOwner.resumed
     val usbExclusivePlaybackPreparingFlow: StateFlow<Boolean> = nowPlaying.usbExclusivePlaybackPreparing
     val shuffleModeFlow: StateFlow<Boolean> = queueStore.shuffleModeFlow
