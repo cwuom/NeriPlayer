@@ -921,6 +921,25 @@ class KaraokeControllerTest {
     }
 
     @Test
+    fun `choosing the npu right after the gpu tries both again`() {
+        val attempts = listOf("npu-attempts", "gpu-attempts").map { File(root, it) }
+        attempts.forEach { file -> repeat(2) { KaraokeAcceleratorGuard(file).begin() } }
+        ioRunsLater = true
+
+        npuTest(runtimes = listOf(npuRuntime, gpuRuntime)) { controller ->
+            assertEquals(KaraokeAcceleratorIssue.FAILED, controller.state.value.accelerated.issue)
+
+            // 第一次的记录还没有擦完，就又改了主意
+            controller.updateSettings { it.copy(compute = KaraokeCompute.GPU) }
+            controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
+            runCurrent()
+
+            assertEquals(NPU, controller.state.value.activeAccelerator)
+            assertTrue(attempts.none { it.exists() })
+        }
+    }
+
+    @Test
     fun `a gpu that closed the app before stays off while the npu keeps working`() {
         repeat(2) { KaraokeAcceleratorGuard(File(root, "gpu-attempts")).begin() }
 

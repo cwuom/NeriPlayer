@@ -127,7 +127,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     /** [installJob] 正在给哪个加速处理器下载；null 是 CPU 版、导入或还没确定 */
     private var installingFor: KaraokeAccelerator? = null
     private var saveJob: Job? = null
-    private var acceleratorRetryJob: Job? = null
+    private val acceleratorRetryJobs = mutableMapOf<KaraokeAccelerator, Job>()
     private var lastSaved: String? = null
     private var enableWhenInstalled = false
     private var neededPcm = false
@@ -227,8 +227,8 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
     // 先擦掉以前的记录再改用它；反过来的话，擦掉的可能是推理线程刚为这次尝试记下的那一笔
     private fun clearAcceleratorIssue(accelerator: KaraokeAccelerator) {
-        if (local.value.accelerators.getValue(accelerator).issue == null || acceleratorRetryJob?.isActive == true) return
-        acceleratorRetryJob = scope.launch {
+        if (local.value.accelerators.getValue(accelerator).issue == null || acceleratorRetryJobs[accelerator]?.isActive == true) return
+        acceleratorRetryJobs[accelerator] = scope.launch {
             withContext(environment.ioDispatcher) {
                 environment.guards[accelerator]?.passed()
                 installer.forgetRejection(accelerator)
