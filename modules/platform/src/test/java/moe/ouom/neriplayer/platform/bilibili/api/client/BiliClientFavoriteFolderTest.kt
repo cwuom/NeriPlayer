@@ -466,6 +466,11 @@ class BiliClientFavoriteFolderTest {
             val read = client.getAllFavFolderItemsResult(1001L, client.getFavFolderContents(1001L))
             assertTrue("some videos are only left out", read.addsUp && !read.listsAll)
         }
+        biliClientTest(route = { json(resourcePage(1, hasMore = false, 1, 21)) }) { _, client ->
+            val read = client.getAllFavFolderItemsResult(1001L, client.getFavFolderContents(1001L))
+            assertFalse("more videos than the total says", read.addsUp)
+            assertEquals(listOf(1L, 21L), read.ids().items)
+        }
     }
 
     @Test
