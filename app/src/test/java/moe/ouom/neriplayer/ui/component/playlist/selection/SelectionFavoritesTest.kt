@@ -67,6 +67,7 @@ class SelectionFavoritesTest {
     fun `only songs that are not favorites yet are added and undo takes just those back`() {
         favoritesAre(songs[1])
         val added = writes(songs[0], songs[3])
+        undoTakesOut(added)
 
         assertTrue(favorite(songs[0], songs[1], songs[3]))
         favoritesAre(songs[1], *added.toTypedArray())
@@ -74,26 +75,14 @@ class SelectionFavoritesTest {
         composeRule.onNodeWithText(application.getString(CoreCommonR.string.playlist_batch_export_undo)).performClick()
 
         notice(application.getString(CoreCommonR.string.favorite_removed))
-        runBlocking { verify(repository).removeSongsFromPlaylistByIdentity(FAVORITES, added) }
-    }
-
-    @Test
-    fun `undo leaves a song alone that was taken out and favorited again in the meantime`() {
-        favoritesAre()
-        val added = writes(songs[0], songs[1])
-        favorite(songs[0], songs[1])
-        favoritesAre(marked(songs[0]), added[1])
-
-        composeRule.onNodeWithText(application.getString(CoreCommonR.string.playlist_batch_export_undo)).performClick()
-
-        notice(application.getString(CoreCommonR.string.favorite_removed))
-        runBlocking { verify(repository).removeSongsFromPlaylistByIdentity(FAVORITES, listOf(added[1])) }
+        runBlocking { verify(repository).undoAddedSongs(FAVORITES, added) }
     }
 
     @Test
     fun `undo takes nothing out and says nothing when only later favorites are left`() {
         favoritesAre()
-        writes(songs[0])
+        val added = writes(songs[0])
+        undoTakesOut(added, any = false)
         favorite(songs[0])
         favoritesAre(marked(songs[0]))
 
@@ -107,7 +96,7 @@ class SelectionFavoritesTest {
     @Test
     fun `two batches of the same size can both be taken back`() {
         favoritesAre()
-        val batches = listOf(writes(songs[0]), writes(songs[1]))
+        val batches = listOf(writes(songs[0]), writes(songs[1])).onEach { undoTakesOut(it) }
         runBlocking { songs.take(2).forEach { favoriteSongs(application, repository, listOf(it)) } }
         favoritesAre(*batches.flatten().toTypedArray())
 
@@ -117,7 +106,7 @@ class SelectionFavoritesTest {
             composeRule.waitForIdle()
         }
 
-        runBlocking { batches.forEach { verify(repository).removeSongsFromPlaylistByIdentity(FAVORITES, it) } }
+        runBlocking { batches.forEach { verify(repository).undoAddedSongs(FAVORITES, it) } }
     }
 
     @Test
@@ -159,6 +148,9 @@ class SelectionFavoritesTest {
     private fun writes(vararg missing: SongItem): List<SongItem> = missing.map(::marked).also { stored ->
         runBlocking { `when`(repository.addSongsToPlaylistWithResult(FAVORITES, missing.toList())).thenReturn(LocalPlaylistSongAddResult(stored)) }
     }
+
+    private fun undoTakesOut(added: List<SongItem>, any: Boolean = true) =
+        runBlocking { `when`(repository.undoAddedSongs(FAVORITES, added)).thenReturn(any) }
 
     /** 每次收藏仓库都会写上一个新的标记 */
     private fun marked(song: SongItem) = song.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", ++marks)))

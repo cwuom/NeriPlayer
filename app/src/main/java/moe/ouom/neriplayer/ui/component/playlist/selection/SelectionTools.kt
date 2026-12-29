@@ -168,13 +168,10 @@ private fun showFavorited(context: Context, repository: LocalPlaylistRepository,
 }
 
 /**
- * 只拿掉那一次收藏进去的，返回有没有拿掉。提示还在时用户可能取消后又收藏了同一首，那是另一次收藏，要留着。
- * 每次收藏都有自己的标记，不会重复
+ * 只拿掉那一次收藏进去的，返回有没有拿掉。提示还在时用户可能取消后又收藏了同一首，别的设备也可能收藏过同一首，
+ * 那是另一次收藏，要留着
  */
 private suspend fun removeAddedFavorites(context: Context, repository: LocalPlaylistRepository, added: List<SongItem>): Boolean {
     val favorites = FavoritesPlaylist.firstOrNull(repository.playlists.value, context) ?: return false
-    val marks = added.flatMapTo(HashSet()) { it.syncMembershipTokens.orEmpty() }
-    val mine = favorites.songs.filter { song -> song.syncMembershipTokens.orEmpty().any { it in marks } }
-    if (mine.isNotEmpty()) repository.removeSongsFromPlaylistByIdentity(favorites.id, mine)
-    return mine.isNotEmpty()
+    return repository.undoAddedSongs(favorites.id, added)
 }

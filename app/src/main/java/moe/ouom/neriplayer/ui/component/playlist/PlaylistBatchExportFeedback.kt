@@ -68,9 +68,7 @@ internal fun CoroutineScope.showPlaylistBatchExportCreatedPlaylist(
         snackbarHostState = snackbarHostState,
         targetPlaylistName = playlist.name,
         addedSongs = playlist.songs.toList(),
-        undoOperation = {
-            repository.deletePlaylist(playlist.id)
-        }
+        undoOperation = { repository.undoCreatedPlaylist(playlist) }
     )
 }
 
@@ -89,9 +87,7 @@ internal fun CoroutineScope.showPlaylistBatchExportAddedSongs(
         targetPlaylistName = targetPlaylistName,
         addedSongs = undoSongs,
         undoOperation = {
-            if (undoSongs.isNotEmpty()) {
-                repository.removeSongsFromPlaylistByIdentity(targetPlaylistId, undoSongs)
-            }
+            if (undoSongs.isNotEmpty()) repository.undoAddedSongs(targetPlaylistId, undoSongs)
             true
         }
     )

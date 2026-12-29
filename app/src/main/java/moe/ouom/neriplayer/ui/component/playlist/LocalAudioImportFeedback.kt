@@ -77,9 +77,9 @@ internal fun showLocalAudioPlaylistAddResult(
         undoFailed = context.getString(CoreCommonR.string.playlist_batch_export_undo_failed)
     ) {
         if (result.createdPlaylist != null) {
-            repository.deletePlaylist(playlist.id)
+            repository.undoCreatedPlaylist(result.createdPlaylist)
         } else {
-            repository.removeSongsFromPlaylistByIdentity(playlist.id, added)
+            repository.undoAddedSongs(playlist.id, added)
             true
         }
     }
