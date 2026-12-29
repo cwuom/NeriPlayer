@@ -72,6 +72,7 @@ class PlaylistBatchExportFeedbackSnackbarTest {
     @Test
     fun `adding into an existing playlist undoes only the added songs`() = runTest {
         val added = listOf(song(3L), song(4L))
+        doAnswer { true }.`when`(repository).undoAddedSongs(5L, added)
 
         backgroundScope.showPlaylistBatchExportAddedResult(
             context = context,
@@ -89,6 +90,20 @@ class PlaylistBatchExportFeedbackSnackbarTest {
 
         verify(repository).undoAddedSongs(5L, added)
         assertEquals("Undid export to Favorites", host.currentSnackbarData?.visuals?.message)
+    }
+
+    @Test
+    fun `an export whose songs stay in the playlist is not reported as undone`() = runTest {
+        // 撤销以前歌被移除后又加了一次，仓库只认那一次加的，一首都没拿掉
+        val added = listOf(song(3L))
+        doAnswer { false }.`when`(repository).undoAddedSongs(5L, added)
+
+        backgroundScope.showPlaylistBatchExportAddedSongs(context, host, repository, 5L, "Favorites", added)
+        runCurrent()
+        host.currentSnackbarData!!.performAction()
+        runCurrent()
+
+        assertEquals("Could not undo export", host.currentSnackbarData?.visuals?.message)
     }
 
     @Test

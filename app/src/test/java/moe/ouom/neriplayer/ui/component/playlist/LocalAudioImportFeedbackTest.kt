@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.LocalFilesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import moe.ouom.neriplayer.ui.feedback.AppFeedbackHostEffect
 import moe.ouom.neriplayer.ui.feedback.AppFeedbackRule
@@ -65,6 +66,19 @@ class LocalAudioImportFeedbackTest {
         notice(application.getString(AppR.string.local_audio_import_undone))
         // 按歌曲移除会把后来重新导入的同一个文件也拿掉
         runBlocking { verify(repository, never()).removeSongsFromPlaylistByIdentity(anyLong(), anyList()) }
+    }
+
+    @Test
+    fun `songs that stay in the playlist are not reported as taken back`() {
+        val playlist = LocalPlaylist(5L, "Road trip")
+        undoTakesOut(playlist.id, any = false)
+
+        showLocalAudioPlaylistAddResult(
+            application, repository, LocalAudioImportUiResult(1, failedCount = 0, addedSongs = added), target = playlist
+        )
+        pressUndo()
+
+        notice(application.getString(CoreCommonR.string.playlist_batch_export_undo_failed))
     }
 
     private fun undoTakesOut(playlistId: Long, any: Boolean) =

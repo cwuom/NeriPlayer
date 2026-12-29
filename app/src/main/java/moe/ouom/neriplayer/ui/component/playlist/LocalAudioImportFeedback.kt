@@ -79,7 +79,6 @@ internal fun showLocalAudioPlaylistAddResult(
             repository.undoCreatedPlaylist(result.createdPlaylist)
         } else {
             repository.undoAddedSongs(playlist.id, added)
-            true
         }
     }
 }
