@@ -66,6 +66,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
+import moe.ouom.neriplayer.ui.screen.playlist.detail.SongCaption
 import moe.ouom.neriplayer.ui.screen.playlist.playlistHeroMetaFromSubtitle
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
@@ -105,7 +106,7 @@ internal class RemoteSongCollection(
     /** 按钮、菜单和卡片上，模组看到的是哪个歌单或专辑 */
     val subject: ModSubject.Collection? = null,
     /** 歌名下面的一行，返回空时写歌手 */
-    val caption: (SongItem) -> String? = { null },
+    val caption: (SongItem) -> SongCaption? = { null },
     /** 那一行前面的小标签。正在放的那首位置一直在走，标着的只会是旧的，不显示；暂停了就显示 */
     val hint: (SongItem) -> String? = { null },
     /** 来自音乐服务器时才有，页面据此提供改歌单等操作 */

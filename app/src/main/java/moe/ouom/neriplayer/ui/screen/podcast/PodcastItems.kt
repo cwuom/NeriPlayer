@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistHintBadge
+import moe.ouom.neriplayer.ui.screen.playlist.detail.SongCaption
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeFeaturedArtwork
 import moe.ouom.neriplayer.ui.screen.tab.home.homeFeaturedLabelBackdropRequest
 import moe.ouom.neriplayer.ui.theme.NeriDesign
@@ -157,17 +158,18 @@ private fun PodcastRow(
 internal fun podcastEpisodeCount(count: Int): String =
     if (count <= 0) "" else pluralStringResource(CoreCommonR.plurals.podcast_episode_count, count, count)
 
-/** 发布日期和播放次数，写在每期节目的标题下面。[heard] 里的几期前面要标听到哪，只写日期才放得下 */
+/** 发布日期和播放次数，写在每期节目的标题下面。放不下时只写日期 */
 @Composable
-internal fun rememberPodcastCaptions(programs: List<NeteasePodcastProgram>, heard: Set<Long>): Map<Long, String> {
+internal fun rememberPodcastCaptions(programs: List<NeteasePodcastProgram>): Map<Long, SongCaption> {
     val context = LocalContext.current
     val plays = stringResource(CoreCommonR.string.playlist_meta_play_count)
-    return remember(programs, heard, context, plays) {
-        programs.associate { program ->
+    return remember(programs, context, plays) {
+        programs.mapNotNull { program ->
             val published = program.publishTimeMs.takeIf { it > 0L }
                 ?.let { DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH) }
             val played = program.listenerCount.takeIf { it > 0L }?.let { plays.format(formatPlayCount(context, it)) }
-            program.songId to listOfNotNull(published, played).take(if (program.songId in heard) 1 else 2).joinToString(" · ")
-        }.filterValues(String::isNotEmpty)
+            val caption = if (published == null) played?.let { SongCaption(it) } else SongCaption(published, played?.let { " · $it" })
+            caption?.let { program.songId to it }
+        }.toMap()
     }
 }

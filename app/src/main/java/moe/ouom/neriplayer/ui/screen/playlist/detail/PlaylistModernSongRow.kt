@@ -66,7 +66,7 @@ internal fun PlaylistModernSongRow(
     compact: Boolean = false,
     /** 第二行最前面的小标签：排序的依据，或者上次听到哪 */
     hint: String? = null,
-    caption: String? = null,
+    caption: SongCaption? = null,
     trailing: @Composable RowScope.() -> Unit
 ) {
     val context = LocalContext.current
@@ -125,17 +125,10 @@ internal fun PlaylistModernSongRow(
                     } else if (hint != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             PlaylistHintBadge(hint)
-                            SongDownloadSubtitle(
-                                text = song.disabledReason ?: caption ?: song.displayArtist(), downloaded = downloaded,
-                                modifier = Modifier.weight(1f),
-                                color = playlistModernListSecondaryContentColor()
-                            )
+                            SongSecondLine(song, caption, downloaded, Modifier.weight(1f))
                         }
                     } else {
-                        SongDownloadSubtitle(
-                            text = song.disabledReason ?: caption ?: song.displayArtist(), downloaded = downloaded,
-                            color = playlistModernListSecondaryContentColor()
-                        )
+                        SongSecondLine(song, caption, downloaded)
                     }
                 }
             }
@@ -168,6 +161,16 @@ internal fun PlaylistModernSongRow(
             }
         }
     }
+}
+
+/** 代替歌手写在第二行的内容。[extra] 是次要的一段，放不下就不显示 */
+internal data class SongCaption(val text: String, val extra: String? = null)
+
+/** 放不了的歌只写原因 */
+@Composable
+private fun SongSecondLine(song: SongItem, caption: SongCaption?, downloaded: Boolean, modifier: Modifier = Modifier) {
+    val shown = song.disabledReason?.let { SongCaption(it) } ?: caption ?: SongCaption(song.displayArtist())
+    SongDownloadSubtitle(shown.text, downloaded, modifier, playlistModernListSecondaryContentColor(), extra = shown.extra)
 }
 
 /** 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序。没听完的播客标的是听到哪 */
