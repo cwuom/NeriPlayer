@@ -1312,6 +1312,8 @@ class PlayerController internal constructor(
         finishSession()
         // 重试以后又放了一段，或者拖过进度，恢复时要从最后那里接着放
         if (loadedToken != NO_TOKEN) resumeMs = lastPositionMs
+        // 之后再放是新的一次，该有自己的一次重试
+        retriedToken = NO_TOKEN
         loadedToken = NO_TOKEN
         if (!waitsForNetwork) networkLostAtMs = now()
         waitsForNetwork = autoplay && networkDown

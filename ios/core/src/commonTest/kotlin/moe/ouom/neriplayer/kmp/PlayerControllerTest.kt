@@ -640,6 +640,27 @@ class PlayerControllerTest {
         assertEquals(160_000, rig.engine.loaded.last().second)
     }
 
+    /** 换地址时正好断网，网络回来以后刚放起来又断，要再换一次地址，不能直接跳过这首 */
+    @Test
+    fun reconnectingGivesTheSongItsRetryBack() = rig { rig ->
+        playing(rig)
+        rig.failures = mapOf("1" to ErrorKind.OFFLINE)
+        rig.player.onFailed(rig.engine.last.token, "buffer lost: HTTP 403")
+        runCurrent()
+        assertEquals(PlaybackStatus.FAILED, rig.state.status)
+        rig.failures = emptyMap()
+        rig.player.onNetworkAvailable()
+        runCurrent()
+        rig.player.onFailed(rig.engine.last.token, "buffer lost: HTTP 403")
+        runCurrent()
+        assertEquals("1", rig.state.song?.id)
+        assertNull(rig.state.skippedSong)
+        // 再失败才算真的放不了
+        rig.player.onFailed(rig.engine.last.token, "buffer lost: HTTP 403")
+        runCurrent()
+        assertEquals("2", rig.state.song?.id)
+    }
+
     @Test
     fun everyJumpIsAnnouncedEvenWhilePaused() = rig { rig ->
         playing(rig)
