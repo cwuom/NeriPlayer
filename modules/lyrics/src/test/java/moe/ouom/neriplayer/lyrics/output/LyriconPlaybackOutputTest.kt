@@ -45,6 +45,7 @@ class LyriconPlaybackOutputTest {
         assertFalse(output.hasPendingUpdate())
         output.publishSong(null)
         output.syncSong(this, null, preferences)
+        verify(manager).updateSong(null, null, null, 0L)
         verify(manager).setPlaybackState(false)
         verify(manager).setLyricOffset(0L)
         verify(manager).setPosition(0L)

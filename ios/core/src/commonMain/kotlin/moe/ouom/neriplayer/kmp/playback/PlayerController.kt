@@ -184,7 +184,7 @@ class PlayerController internal constructor(
     val current: PlayerState get() = mutableState.value
 
     /** 队列由房间里的人一起定，不归这台设备自己 */
-    internal val isShared: Boolean get() = director != null || activeRoom != null
+    val isShared: Boolean get() = director != null || activeRoom != null
 
     private val starts = signal<QueueStart>()
     private val finishes = signal<FinishedPlay>()
@@ -207,6 +207,14 @@ class PlayerController internal constructor(
 
     /** 这一轮连着被拦下的歌。随机播放会重新洗牌，所以记的是哪些歌，不是次数 */
     private val refused = HashSet<String>()
+
+    /** 引擎说正在出声。按了暂停以后声音还要淡出一会儿，比 [PlayerState.status] 晚变 */
+    internal val sounding: StateFlow<Boolean>
+        field = MutableStateFlow(false)
+
+    /** 来电和拔耳机的次数。本来就停着时 [pauses] 不会变，看这个才知道发生过 */
+    var disturbances = 0
+        private set
 
     fun attach(engine: AudioEngine) {
         this.engine = engine
@@ -290,6 +298,7 @@ class PlayerController internal constructor(
 
     /** 系统可能先停住引擎才通知来电，是否在播放由停住前的状态决定 */
     fun beginInterruption(wasPlaying: Boolean) {
+        disturbances++
         val shouldResume = pausedByInterruption || wasPlaying
         interruptPlayback(wasPlaying)
         // 中断本身也会调用 pause，只有之后的暂停才应该取消恢复
@@ -940,6 +949,8 @@ class PlayerController internal constructor(
     private fun leaveCurrent() {
         if (loadedToken != NO_TOKEN) rememberLongPosition()
         isPositionChosen = false
+        // 这首重试过，和下一首没有关系
+        retriedToken = NO_TOKEN
         finishSession()
     }
 
@@ -976,6 +987,7 @@ class PlayerController internal constructor(
     /** 自然放完：最后一次进度可能停在结尾前面一点，也算听到头了 */
     private fun finishCurrent() {
         isPositionChosen = false
+        retriedToken = NO_TOKEN
         lastPositionMs = maxOf(lastPositionMs, current.durationMs)
         rememberLongPosition()
         finishSession(completed = true)
@@ -1046,6 +1058,7 @@ class PlayerController internal constructor(
 
     override fun onPlaybackChanged(token: Long, playing: Boolean, buffering: Boolean) {
         if (token != loadedToken) return
+        sounding.value = playing
         val status = when {
             playing -> PlaybackStatus.PLAYING
             // 停着的时候不会缓冲，这是按下暂停、声音还没淡完时来的
@@ -1240,6 +1253,7 @@ class PlayerController internal constructor(
     override fun onInterrupted() = beginInterruption(current.wantsToPlay || director != null)
 
     fun onOutputDisconnected() {
+        disturbances++
         cancelInterruptionResume()
         interruptPlayback()
     }
@@ -1307,6 +1321,10 @@ class PlayerController internal constructor(
     private fun stopAfterFailure(kind: ErrorKind, networkDown: Boolean) {
         val autoplay = current.wantsToPlay
         finishSession()
+        // 重试以后又放了一段，或者拖过进度，恢复时要从最后那里接着放
+        if (loadedToken != NO_TOKEN) resumeMs = lastPositionMs
+        // 之后再放是新的一次，该有自己的一次重试
+        retriedToken = NO_TOKEN
         loadedToken = NO_TOKEN
         if (!waitsForNetwork) networkLostAtMs = now()
         waitsForNetwork = autoplay && networkDown

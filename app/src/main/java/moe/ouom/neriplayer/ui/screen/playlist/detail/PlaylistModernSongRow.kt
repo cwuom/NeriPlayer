@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.data.local.media.displayArtist
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.component.download.SongDownloadSubtitle
+import moe.ouom.neriplayer.ui.component.song.PlayingRowInset
 import moe.ouom.neriplayer.ui.component.song.SongTitle
 import moe.ouom.neriplayer.ui.component.song.dimmedWhenDisabled
 import moe.ouom.neriplayer.ui.component.song.disabledReason
@@ -38,10 +39,11 @@ import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.screen.playlist.LocalPlaylistSongArtwork
 import moe.ouom.neriplayer.ui.screen.playlist.PlayingIndicator
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistModernListItemSurface
-import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListPrimaryContentColor
 import moe.ouom.neriplayer.ui.screen.playlist.playlistReadableAccentColor
 import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListSecondaryContentColor
 import moe.ouom.neriplayer.ui.screen.playlist.playlistModernListTertiaryContentColor
+import moe.ouom.neriplayer.ui.screen.playlist.playlistPlayingAccentColor
+import moe.ouom.neriplayer.ui.screen.playlist.playlistSongTitleColor
 import moe.ouom.neriplayer.ui.screen.playlist.shouldResolveLocalPlaylistRowArtworkFallback
 import moe.ouom.neriplayer.util.format.formatDuration
 
@@ -70,10 +72,11 @@ internal fun PlaylistModernSongRow(
     trailing: @Composable RowScope.() -> Unit
 ) {
     val context = LocalContext.current
-    val rowContainerColor = if (selectionMode && selected) {
+    // 正在播放的行已经有底色，再盖一层选中色会发脏，有复选框就够了
+    val rowContainerColor = if (selectionMode && selected && !current) {
         MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.35f)
     } else Color.Transparent
-    PlaylistModernListItemSurface(coverUrl, offlineMode, modifier) {
+    PlaylistModernListItemSurface(coverUrl, offlineMode, modifier, current, if (compact) 0.dp else PlayingRowInset) {
         Row(
             modifier = Modifier.fillMaxWidth().background(rowContainerColor)
                 .combinedClickable(
@@ -109,11 +112,11 @@ internal fun PlaylistModernSongRow(
                 Column(Modifier.weight(1f).dimmedWhenDisabled(song)) {
                     SongTitle(
                         song.displayName(), song.modInfo?.badges, MaterialTheme.typography.titleMedium,
-                        color = playlistModernListPrimaryContentColor()
+                        color = playlistSongTitleColor(current)
                     )
                     if (compact) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            hint?.let { PlaylistHintBadge(it) }
+                            hint?.let { PlaylistHintBadge(it, current) }
                             SongDownloadSubtitle(
                                 text = song.displayArtist(), downloaded = downloaded,
                                 modifier = Modifier.weight(1f), color = playlistModernListSecondaryContentColor()
@@ -124,7 +127,7 @@ internal fun PlaylistModernSongRow(
                         }
                     } else if (hint != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            PlaylistHintBadge(hint)
+                            PlaylistHintBadge(hint, current)
                             SongSecondLine(song, caption, downloaded, Modifier.weight(1f), afterHint = true)
                         }
                     } else {
@@ -145,7 +148,7 @@ internal fun PlaylistModernSongRow(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         if (current) {
-                            PlayingIndicator(color = MaterialTheme.colorScheme.primary, animate = playing)
+                            PlayingIndicator(color = playlistPlayingAccentColor(), animate = playing)
                         } else if (!compact) {
                             Text(
                                 formatDuration(song.durationMs),
@@ -184,8 +187,8 @@ private fun SongSecondLine(
 
 /** 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序。没听完的播客标的是听到哪 */
 @Composable
-internal fun PlaylistHintBadge(text: String) {
-    val accent = playlistReadableAccentColor()
+internal fun PlaylistHintBadge(text: String, current: Boolean = false) {
+    val accent = if (current) playlistSongTitleColor(true) else playlistReadableAccentColor()
     Text(
         text = text,
         style = MaterialTheme.typography.labelSmall,

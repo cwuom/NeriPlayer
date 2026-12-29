@@ -25,6 +25,7 @@ package moe.ouom.neriplayer.ui.screen.playlist
 
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
+import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionAction
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
@@ -317,6 +318,8 @@ internal fun LocalPlaylistDetailModernContent(
                 onAddToPlaylist = { exportRequest = it },
                 onDownload = { songs, onStarted -> showDownloadManager = startMissingSongDownloads(context, songs, onStarted) },
                 canFavorite = !isFavorites,
+                onMove = SelectionAction(!blockSync) { showInsertDialog = true }.takeIf { canReorderCurrentSongs },
+                onSync = SelectionAction(!syncInProgress) { openNeteaseRemotePlaylistPicker() },
                 removal = SelectionRemoval(enabled = !(isLocalFilesPlaylist && deletionInProgress)) { showDeleteMultiConfirm = true },
                 busy = insertInProgress
             ),
@@ -396,16 +399,6 @@ internal fun LocalPlaylistDetailModernContent(
                         )
                     },
                     selectedSongs = { selectedSongsForAction },
-                    canSync = selectedKeysState.value.isNotEmpty() && !syncInProgress,
-                    onSync = { openNeteaseRemotePlaylistPicker() },
-                    canInsert = canReorderCurrentSongs &&
-                            selectedKeysState.value.isNotEmpty() &&
-                            !blockSync && !insertInProgress,
-                    onInsert = if (canReorderCurrentSongs) {
-                        { showInsertDialog = true }
-                    } else {
-                        null
-                    },
                     canCurate = !PlaylistCurationSongs(selectedSongsForAction).isEmpty,
                     onCurate = if (canCurateTab) {
                         {
@@ -522,7 +515,7 @@ internal fun LocalPlaylistDetailModernContent(
                             offlineMode = offlineMode,
                             selectionMode = selectionMode,
                             selected = songKey in selectedKeysState.value,
-                            current = currentSongLookup.contains(song),
+                            current = playingSongKey != null && song.stableKey() == playingSongKey,
                             playing = isPlaying,
                             downloaded = songKey in downloadedSongKeys ||
                                 rememberSongDownloaded(song, downloadPresenceVersion),

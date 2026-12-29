@@ -340,7 +340,8 @@ internal class GenericUrlPrefetchOwner(
         if (result.audioInfo == null) return
         // 已经整首缓存好，这次只是提前问到更好的音质：为了预取一小段就删掉它，断网时反而没得放
         if (cachePort.hasCompleteCache(mediaCacheKey)) return
-        if (demand.shouldYieldPrefetch(mediaCacheKey)) return
+        // 试听和换源的媒体另有缓存键，而起播在找到地址之前只登记了歌曲原来的键；它正等着这次的地址，不能让它再等一段下载
+        if (demand.shouldYieldPrefetch(mediaCacheKey) || demand.shouldYieldPrefetch(cacheKey)) return
         if (!prepareTrackMediaCache(result, mediaCacheKey, song)) return
         writeTrackMedia(result, mediaCacheKey, song)
     }

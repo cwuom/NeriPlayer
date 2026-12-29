@@ -306,12 +306,10 @@ internal class DownloadExecutionRoomCancellationStore(
         if (keys.isEmpty()) return
         keys.chunked(access.SQLITE_IN_QUERY_CHUNK_SIZE).forEach { chunk ->
             database.withTransaction {
-                val dao = database.downloadOperationDao()
-                val operationIds = dao.findOperationIdsByStateAndStableKeys(state, chunk)
-                if (operationIds.isNotEmpty()) {
-                    dao.deleteHostAdmissions(operationIds)
-                    dao.deleteOperations(operationIds)
-                }
+                val operationIds = database.downloadOperationDao()
+                    .findOperationIdsByStateAndStableKeys(state, chunk)
+                // 同一首歌在换过的下载目录里各有一条任务，查出来的会比歌多，删除要重新分批
+                access.deleteOperationsWithAdmissions(database, operationIds)
             }
         }
     }

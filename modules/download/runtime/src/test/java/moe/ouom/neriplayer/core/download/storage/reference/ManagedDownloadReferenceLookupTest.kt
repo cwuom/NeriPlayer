@@ -1,13 +1,19 @@
 package moe.ouom.neriplayer.core.download.storage.reference
 
+import android.content.Context
 import java.io.FileNotFoundException
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.mockito.Mockito.mock
 
 class ManagedDownloadReferenceLookupTest {
+    @get:Rule
+    val temporaryFolder = TemporaryFolder()
+
     @Test
     fun `only an explicit missing provider failure can mark reference missing`() {
         assertTrue(
@@ -79,13 +85,22 @@ class ManagedDownloadReferenceLookupTest {
     }
 
     @Test
-    fun `reference lookup delegates provider inspection to the canonical io boundary`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/reference/ManagedDownloadReferenceLookup.kt"
-        ).readText()
+    fun `a readable file is present with its size and a deleted one is missing without a size`() {
+        val context = mock(Context::class.java)
+        val audio = temporaryFolder.newFile("song.flac").apply { writeBytes(ByteArray(128)) }
+        val present = ManagedDownloadReferenceLookup.inspectWithSize(context, audio.absolutePath)
+        assertEquals(ManagedDownloadReferenceLookup.Observation(ManagedDownloadReferenceLookup.Result.Present, 128L), present)
 
-        assertFalse(source.contains("contentResolver.query"))
-        assertFalse(source.contains("openFileDescriptor"))
-        assertTrue(source.contains("ManagedDownloadReferenceIo.inspect"))
+        assertTrue(audio.delete())
+        val missing = ManagedDownloadReferenceLookup.inspectWithSize(context, audio.absolutePath)
+        assertEquals(ManagedDownloadReferenceLookup.Observation(ManagedDownloadReferenceLookup.Result.Missing, null), missing)
+    }
+
+    @Test
+    fun `an empty reference says nothing about the song file`() {
+        val result = ManagedDownloadReferenceLookup.inspect(mock(Context::class.java), " ")
+
+        assertEquals(ManagedDownloadReferenceLookup.Result.OutOfScope, result)
+        assertFalse(ManagedDownloadReferenceLookup.canMarkMissing(result))
     }
 }

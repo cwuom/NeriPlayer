@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.ui.screen.host.HomeHostRuntimeState
 import moe.ouom.neriplayer.ui.screen.host.HomeHostScreen
 import moe.ouom.neriplayer.ui.screen.host.LibraryHostScreen
 import moe.ouom.neriplayer.ui.screen.playlist.importer.LocalOpenPlaylistImport
+import moe.ouom.neriplayer.ui.screen.recognition.LocalOpenSongRecognition
 import moe.ouom.neriplayer.ui.screen.tab.library.lyrics.LocalPlayLyricHits
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.settings.route.AppSettingsHostEnvironment
@@ -101,29 +102,33 @@ internal fun AppMainTabRoute(
         )
     }
     val exploreContent: @Composable () -> Unit = {
-        ExploreHostScreen(
-            onOpenAccounts = {
-                settingsShortcut.open(SettingsPage.Accounts, Destinations.Explore.route)
-                navigateToMainTab(Destinations.Settings.route)
-            },
-            onOpenYouTubePlaylist = detail::navigateToYouTubeMusicPlaylist,
-            onOpenYouTubeCreator = detail::navigateToYouTubeMusicCreator,
-            onBiliUploaderClick = detail::navigateToBiliUploader,
-            offlineMode = home.exploreOffline(offlineMode),
-            onSongClick = playback::playSongsAndOpenNowPlaying,
-            onSongClickWithSourceRoute = playback::playSongsAndOpenNowPlaying,
-            neteasePlaylistSourceRoute = ::neteasePlaylistSourceRoute,
-            onSongPlayPreservingQueue =
-                playback::playSongPreservingQueueAndOpenNowPlaying,
-            onSongPlayNext = playback::addSongToQueueNextFromSearch,
-            onSongAddToQueueEnd = playback::addSongToQueueEndFromSearch,
-            onPlayParts = playback::playBiliPartsAndOpenNowPlaying,
-            reselectRequests = mainTabReselectDispatcher.requestsFor(Destinations.Explore.route),
-            coherentFeedbackEnabled = coherentFeedbackEnabled,
-            renderScene = { sceneMotion, sceneDepth, sceneContent ->
-                navigationSceneRenderer.RenderMainTabNavigationScene(sceneMotion, sceneDepth, sceneContent)
-            }
-        )
+        CompositionLocalProvider(
+            LocalOpenSongRecognition provides { navController.navigate(Destinations.SongRecognition.route) }
+        ) {
+            ExploreHostScreen(
+                onOpenAccounts = {
+                    settingsShortcut.open(SettingsPage.Accounts, Destinations.Explore.route)
+                    navigateToMainTab(Destinations.Settings.route)
+                },
+                onOpenYouTubePlaylist = detail::navigateToYouTubeMusicPlaylist,
+                onOpenYouTubeCreator = detail::navigateToYouTubeMusicCreator,
+                onBiliUploaderClick = detail::navigateToBiliUploader,
+                offlineMode = home.exploreOffline(offlineMode),
+                onSongClick = playback::playSongsAndOpenNowPlaying,
+                onSongClickWithSourceRoute = playback::playSongsAndOpenNowPlaying,
+                neteasePlaylistSourceRoute = ::neteasePlaylistSourceRoute,
+                onSongPlayPreservingQueue =
+                    playback::playSongPreservingQueueAndOpenNowPlaying,
+                onSongPlayNext = playback::addSongToQueueNextFromSearch,
+                onSongAddToQueueEnd = playback::addSongToQueueEndFromSearch,
+                onPlayParts = playback::playBiliPartsAndOpenNowPlaying,
+                reselectRequests = mainTabReselectDispatcher.requestsFor(Destinations.Explore.route),
+                coherentFeedbackEnabled = coherentFeedbackEnabled,
+                renderScene = { sceneMotion, sceneDepth, sceneContent ->
+                    navigationSceneRenderer.RenderMainTabNavigationScene(sceneMotion, sceneDepth, sceneContent)
+                }
+            )
+        }
     }
     val libraryContent: @Composable () -> Unit = {
         CompositionLocalProvider(

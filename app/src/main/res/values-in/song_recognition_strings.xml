@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_recognition_title">Kenali lagu</string>
+    <string name="song_recognition_input_microphone">Mikrofon</string>
+    <string name="song_recognition_input_system">Aplikasi lain</string>
+    <string name="song_recognition_input_file">File</string>
+    <string name="song_recognition_start_microphone">Ketuk untuk mendengarkan</string>
+    <string name="song_recognition_start_system">Ketuk, lalu putar lagu di aplikasi lain</string>
+    <string name="song_recognition_start_file">Pilih file audio atau video</string>
+    <string name="song_recognition_hint_microphone">Dekatkan ponsel ke sumber suara. Jika NeriPlayer sedang memutar, pemutaran dijeda selama mendengarkan.</string>
+    <string name="song_recognition_hint_system">Android meminta izin berbagi layar. Hanya suaranya yang dipakai. Beberapa aplikasi tidak mengizinkan suaranya direkam.</string>
+    <string name="song_recognition_hint_file">Hanya menit pertama yang dipakai.</string>
+    <string name="song_recognition_stop">Hentikan</string>
+    <string name="song_recognition_waiting">Menunggu suara…</string>
+    <string name="song_recognition_listening">Mendengarkan…</string>
+    <string name="song_recognition_matching">Mengenali…</string>
+    <string name="song_recognition_privacy">Rekaman tetap di perangkat ini. Hanya sidik suara hasil hitungan yang dikirim ke NetEase, tanpa akun Anda.</string>
+    <string name="song_recognition_others">Kemungkinan lain</string>
+    <string name="song_recognition_no_match">Lagu tidak ditemukan. Dekatkan ke sumber suara, atau coba lagi saat refrein.</string>
+    <string name="song_recognition_silent_microphone">Mikrofon tidak menangkap suara. Mungkin sedang dipakai aplikasi lain.</string>
+    <string name="song_recognition_silent_system">Tidak ada suara dari aplikasi lain. Mungkin aplikasinya tidak mengizinkan perekaman. Coba mikrofon.</string>
+    <string name="song_recognition_busy">Terlalu banyak percobaan dalam waktu singkat. Tunggu satu menit lalu coba lagi.</string>
+    <string name="song_recognition_unavailable">Layanan pengenalan tidak menjawab. Periksa jaringan lalu coba lagi.</string>
+    <string name="song_recognition_capture_failed">Perekaman terputus. Coba lagi.</string>
+    <string name="song_recognition_file_unreadable">Tidak ada suara yang dapat dibaca dari file ini.</string>
+    <string name="song_recognition_permission">NeriPlayer memerlukan izin mikrofon untuk mendengarkan. Anda dapat mengizinkannya di setelan sistem.</string>
+    <string name="song_recognition_unplayable">Ini “%1$s”, tetapi NetEase dan Bilibili tidak punya versi yang dapat diputar.</string>
+    <string name="song_recognition_notification_listening">Mendengarkan aplikasi lain</string>
+    <string name="song_recognition_again">Kenali lagu lain</string>
+    <string name="song_recognition_play">Putar %1$s</string>
+</resources>

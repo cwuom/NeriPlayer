@@ -37,6 +37,7 @@ import org.mockito.Mockito.`when`
 import moe.ouom.neriplayer.core.download.MigrationProgress
 import moe.ouom.neriplayer.core.download.MigrationStage
 import moe.ouom.neriplayer.core.download.storage.migration.ManagedDownloadMigrationWorker
+import moe.ouom.neriplayer.core.download.storage.migration.migrationProgressToWorkData
 
 class SettingsDownloadDirectoryMigrationRecoveryTest {
     @Test
@@ -154,19 +155,22 @@ class SettingsDownloadDirectoryMigrationRecoveryTest {
         assertTrue(controller.isMigrating)
 
         val active = controller.applyPersistedMigrationSnapshot(
-            snapshot = snapshot(activeWorkId = "active-work", state = WorkInfo.State.RUNNING),
+            snapshot = snapshot(activeWorkId = "active-work", state = WorkInfo.State.RUNNING, progress = progress(3)),
             autoResumeAttempted = false
         )
         assertTrue(active.preservedUi)
         assertFalse(active.attemptedAutoResume)
         assertEquals("active-work", controller.activeMigrationWorkId)
+        assertEquals(progress(3), controller.persistedMigrationProgress)
 
         val terminal = controller.applyPersistedMigrationSnapshot(
-            snapshot = snapshot(activeWorkId = null, state = WorkInfo.State.SUCCEEDED),
+            snapshot = snapshot(activeWorkId = null, state = WorkInfo.State.SUCCEEDED, progress = progress(4)),
             autoResumeAttempted = false
         )
         assertFalse(terminal.preservedUi)
         assertFalse(controller.isMigrating)
+        // 已经结束的迁移还留着进度记录，再显示出来就是一个永远关不掉的弹窗
+        assertNull(controller.persistedMigrationProgress)
         assertEquals(null, controller.activeMigrationWorkId)
     }
 
@@ -340,6 +344,62 @@ class SettingsDownloadDirectoryMigrationRecoveryTest {
 
         assertEquals(MIGRATION_SNAPSHOT_READ_RETRY_LIMIT, reads)
         assertFalse(controller.isMigrating)
+    }
+
+    @Test
+    fun `a move that cannot be resumed is tried once and then stops blocking the page`() = runTest {
+        var resumeCalls = 0
+        val gateway = object : DownloadDirectoryMigrationRecoveryGateway {
+            override fun readSnapshot(): PersistedMigrationUiSnapshot =
+                snapshot(activeWorkId = null, state = WorkInfo.State.SUCCEEDED, progress = progress(2))
+                    .copy(requestAutoResume = true, hasPersistedRequest = true)
+            override fun findWorkInfo(workId: String): WorkInfo? = error("unexpected work read")
+            override suspend fun resumePersistedRequestIfNeeded(): String? {
+                resumeCalls++
+                return null
+            }
+            override suspend fun updateSharedProgress(operationId: String, processed: Int, total: Int) = Unit
+        }
+        val controller = controller(gateway)
+
+        controller.recoverStartup()
+
+        assertEquals(1, resumeCalls)
+        assertFalse(controller.isMigrating)
+        assertNull(controller.persistedMigrationProgress)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a move that kept running after the app was closed shows its count again`() = runTest {
+        val running = workInfo(WorkInfo.State.RUNNING)
+        `when`(running.progress).thenReturn(migrationProgressToWorkData(progress(3)))
+        val published = mutableListOf<Triple<String, Int, Int>>()
+        val gateway = object : DownloadDirectoryMigrationRecoveryGateway {
+            override fun readSnapshot(): PersistedMigrationUiSnapshot =
+                snapshot(activeWorkId = "running-work", state = WorkInfo.State.RUNNING)
+            override fun findWorkInfo(workId: String): WorkInfo? = running.takeIf { workId == "running-work" }
+            override suspend fun resumePersistedRequestIfNeeded(): String? = error("unexpected resume")
+            override suspend fun updateSharedProgress(operationId: String, processed: Int, total: Int) {
+                published += Triple(operationId, processed, total)
+            }
+        }
+        val controller = controller(gateway)
+        controller.recoverStartup()
+
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { controller.watchActiveWork() }
+        runCurrent()
+        controller.updateSharedProcessingProgress(
+            ManagedLibraryProcessingState.Running(
+                operationId = "directory-change",
+                reason = ManagedLibraryProcessingReason.DIRECTORY_CHANGE,
+                phase = ManagedLibraryProcessingPhase.REBUILDING_INDEX
+            )
+        )
+
+        assertTrue(controller.isMigrating)
+        assertEquals(progress(3), controller.persistedMigrationProgress)
+        assertEquals(listOf(Triple("directory-change", 3, 4)), published)
     }
 
     @Test

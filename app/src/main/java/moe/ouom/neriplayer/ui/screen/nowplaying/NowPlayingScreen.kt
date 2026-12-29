@@ -1181,7 +1181,7 @@ fun NowPlayingScreen(
                                         contentDescription = coverSource.contentDescription,
                                         modifier = modifier,
                                         songKeyAliases = coverSource.songKeyAliases,
-                                        clearCover = coverSource.clearCover
+                                        clearCover = coverSource.clearCover, original = coverSource.original
                                     )
                                 }
                             )

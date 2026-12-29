@@ -6,6 +6,10 @@ import android.content.ContextWrapper
 import android.content.Intent
 import android.content.SharedPreferences
 import androidx.core.net.toUri
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.model.playback.StoragePermissionScope
 import moe.ouom.neriplayer.ui.dialog.takePersistableGrant
@@ -90,6 +94,27 @@ class SettingsDownloadDirectoryGrantTest {
     @Test
     fun `a folder only the downloads used is given back`() = runBlocking {
         assertEquals(releases.keys, releases.lostAfter { pickForDownloads() })
+    }
+
+    @Test
+    fun `closing the settings page while the new folder is checked gives the folder back`() = runBlocking {
+        forgetFolder()
+        val picked = CompletableDeferred<Unit>()
+        val page = launch {
+            pickForDownloads()
+            picked.complete(Unit)
+            try {
+                awaitCancellation()
+            } finally {
+                AndroidDownloadDirectorySelectionGateway(context).releaseGrant(FOLDER)
+            }
+        }
+        picked.await()
+        assertTrue(holdsFolder())
+
+        page.cancelAndJoin()
+
+        assertFalse(holdsFolder())
     }
 
     private suspend fun Map<String, suspend () -> Unit>.lostAfter(prepare: suspend () -> Unit): Set<String> =

@@ -190,7 +190,7 @@ class LyricShareSheetComposeTest {
             composeRule.runOnIdle { registry.dispatchResult(requireNotNull(launchedCode), Uri.fromFile(output)) }
             composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
             assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
-            assertEquals("[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
+            assertEquals("[nerishift:500]\n[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
         } finally {
             output.delete()
         }
@@ -245,7 +245,7 @@ class LyricShareSheetComposeTest {
             composeRule.runOnIdle { registry.dispatchResult(requireNotNull(launchedCode), Uri.fromFile(output)) }
             composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
             assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
-            assertEquals("[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
+            assertEquals("[nerishift:500]\n[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
         } finally {
             output.delete()
         }
@@ -305,11 +305,11 @@ class LyricShareSheetComposeTest {
         val owner = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = registry
         }
-        val writeGate = CompletableDeferred<Boolean>()
+        val writeGate = CompletableDeferred<LyricLrcSaveOutcome>()
         var writtenContent: String? = null
         val coordinator = LyricLrcExportWriteCoordinator(
-            writer = { _, _, content ->
-                writtenContent = content
+            writer = { _, _, payload ->
+                writtenContent = payload.text
                 writeGate.await()
             }
         )
@@ -344,10 +344,10 @@ class LyricShareSheetComposeTest {
         val export = composeRule.onNodeWithContentDescription(context.getString(CoreCommonR.string.lyric_export_lrc))
         export.assertIsDisplayed().assertIsNotEnabled()
 
-        writeGate.complete(true)
+        writeGate.complete(LyricLrcSaveOutcome.Saved)
         composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
         assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
-        assertEquals("[00:01.00]<00:01.00>风<00:01.50>", writtenContent)
+        assertEquals("[nerishift:500]\n[00:01.00]<00:01.00>风<00:01.50>", writtenContent)
         export.assertIsEnabled()
     }
 
@@ -365,7 +365,7 @@ class LyricShareSheetComposeTest {
         val owner = object : ActivityResultRegistryOwner {
             override val activityResultRegistry = registry
         }
-        val writeGate = CompletableDeferred<Boolean>()
+        val writeGate = CompletableDeferred<LyricLrcSaveOutcome>()
         val coordinator = LyricLrcExportWriteCoordinator(writer = { _, _, _ -> writeGate.await() })
         val source = listOf(LyricEntry("风", 1500, 2000, listOf(WordTiming(1500, 2000, 1))))
         var setSheetOpen: ((Boolean) -> Unit)? = null
@@ -396,7 +396,7 @@ class LyricShareSheetComposeTest {
         composeRule.runOnIdle { requireNotNull(setSheetOpen).invoke(true) }
         export.assertIsDisplayed().assertIsNotEnabled()
 
-        writeGate.complete(true)
+        writeGate.complete(LyricLrcSaveOutcome.Saved)
         composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
         assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
         assertEquals(0, dismissCount)

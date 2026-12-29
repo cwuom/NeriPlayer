@@ -13,8 +13,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.R as AppR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
 import moe.ouom.neriplayer.ui.viewmodel.playlist.YouTubeMusicFavoriteSnapshot
 import moe.ouom.neriplayer.ui.viewmodel.playlist.YouTubeMusicPlaylistDetailUiState
@@ -99,9 +99,8 @@ class YouTubeMusicPlaylistSelectionTest {
     fun `a hidden video stays selected and a removed one does not`() {
         val application = ApplicationProvider.getApplicationContext<Application>()
         val processName = application.applicationInfo.processName
-        application.applicationInfo.processName = Application.getProcessName()
         try {
-            if (!AppContainer.isInitialized()) AppContainer.initialize(application)
+            startTestContainer(application)
             val playlist = YouTubeMusicPlaylist("VL41", "41", "Playlist", "", "", 2)
             val first = SongItem(
                 1L, "Alpha", "Artist", "Album", 1L, 100_000L, null,
