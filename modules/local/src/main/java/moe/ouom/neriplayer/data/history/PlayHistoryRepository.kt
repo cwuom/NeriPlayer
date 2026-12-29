@@ -557,6 +557,13 @@ class PlayHistoryRepository private constructor(
             ?: 0L
     }
 
+    /** 要查一整个列表时用：历史只看一遍，查完的位置留在返回的函数里 */
+    fun rememberedPlaybackPositions(): (SongItem) -> Long {
+        val positions = historyWithLatestPosition().filter { it.resumePositionMs > 0L }
+            .associate { it.identityKey() to it.resumePositionMs }
+        return { song -> positions[song.identityKey()] ?: 0L }
+    }
+
     fun updateRememberedPlaybackPosition(
         shown: SongItem,
         positionMs: Long,

@@ -528,7 +528,7 @@ internal fun LocalPlaylistDetailModernContent(
                                 rememberSongDownloaded(song, downloadPresenceVersion),
                             downloadPresenceVersion = downloadPresenceVersion,
                             isDragging = isDragging,
-                            sortHint = sortHint,
+                            hint = sortHint,
                             modifier = Modifier.graphicsLayer {
                                 scaleX = rowScale
                                 scaleY = rowScale

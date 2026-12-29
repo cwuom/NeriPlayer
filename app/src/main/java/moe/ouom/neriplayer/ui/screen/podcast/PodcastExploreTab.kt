@@ -3,7 +3,10 @@ package moe.ouom.neriplayer.ui.screen.podcast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListScope
@@ -16,10 +19,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.layout
@@ -28,18 +27,19 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
-import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.component.song.playFrom
+import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeShelfCardSpacing
 import moe.ouom.neriplayer.ui.screen.tab.home.homeShelfCardWidth
-import moe.ouom.neriplayer.ui.screen.tab.library.LibraryInlineSearchField
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryPullToRefresh
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDiscoverUiState
@@ -47,63 +47,58 @@ import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDiscoverViewModel
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListState
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastSearchUiState
 
-/** 发现播客。搜索框里有字时显示搜到的播客和单集，清空就回到分类和热门 */
+/**
+ * 搜索页的「网易云播客」：没输入时是分类、推荐和热门，输入以后一起搜节目和单集，都不需要登录。
+ *
+ * [active] 是正在看这一页。左右翻页时旁边的页也会露出来，那时不搜索；
+ * [searchListState] 由各个来源的搜索结果共用，同时只能给一页
+ */
 @Composable
-internal fun PodcastDiscoverList(
-    vm: PodcastDiscoverViewModel, listState: LazyListState, offlineMode: Boolean, header: LazyListScope.() -> Unit = {}
+internal fun PodcastExploreTab(
+    query: String,
+    active: Boolean,
+    discoverListState: LazyListState,
+    searchListState: LazyListState,
+    canPull: Boolean,
+    offlineMode: Boolean,
+    modifier: Modifier = Modifier,
+    vm: PodcastDiscoverViewModel = viewModel()
 ) {
-    val state by vm.uiState.collectAsStateWithLifecycle()
-    val hot by vm.hot.collectAsStateWithLifecycle()
-    val search by vm.search.collectAsStateWithLifecycle()
-    // 输入框直接用本地状态，等 ViewModel 传回来会打断输入法
-    var query by rememberSaveable { mutableStateOf("") }
-    MiniPlayerRevealOnPageChange { state.categoryId }
     LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
-    LaunchedEffect(vm, query, offlineMode) { vm.search(query) }
-    val opener = LocalPodcastOpener.current
-    val open: (NeteasePodcastRadio) -> Unit = { opener?.open?.invoke(it) }
-    PodcastList(listState) {
-        header()
-        item(key = "podcast-search") { LibraryInlineSearchField(query, { query = it }, CoreCommonR.string.podcast_search_hint) }
-        when {
-            offlineMode && hot.items.isEmpty() -> podcastMessage(CoreCommonR.string.home_section_offline_unavailable)
-            query.isNotBlank() -> searchResults(search, offlineMode, open, vm::retrySearch) { index ->
-                opener?.let { playFrom(search.programs.map { program -> program.toSongItem() }, index, play = it.play) }
-            }
-            else -> podcastDiscoverBrowse(state, hot, offlineMode, open, vm)
-        }
+    LaunchedEffect(vm, query, active, offlineMode) { if (active) vm.search(query) }
+    when {
+        query.isBlank() -> PodcastDiscoverList(vm, discoverListState, canPull, offlineMode, modifier)
+        active -> PodcastSearchResults(vm, searchListState, offlineMode, modifier)
+        else -> Box(Modifier.fillMaxSize())
     }
 }
 
-/** 搜索页的「网易云播客」空搜索态：分类、推荐和热门，不重复放一个媒体库发现页的搜索框。 */
 @Composable
-internal fun PodcastDiscoverBrowseList(
-    vm: PodcastDiscoverViewModel,
-    listState: LazyListState,
-    offlineMode: Boolean,
-    header: LazyListScope.() -> Unit = {}
+private fun PodcastDiscoverList(
+    vm: PodcastDiscoverViewModel, listState: LazyListState, canPull: Boolean, offlineMode: Boolean, modifier: Modifier
 ) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val hot by vm.hot.collectAsStateWithLifecycle()
     val opener = LocalPodcastOpener.current
     val open: (NeteasePodcastRadio) -> Unit = { opener?.open?.invoke(it) }
-    LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
+    MiniPlayerRevealOnPageChange { state.categoryId }
     LibraryPullToRefresh(
         refreshing = hot.refreshing && hot.items.isNotEmpty(),
-        enabled = !offlineMode,
+        enabled = canPull && !offlineMode,
         onRefresh = vm::refresh
     ) {
-        PodcastList(listState) {
-            header()
-            when {
-                offlineMode && hot.items.isEmpty() -> podcastMessage(CoreCommonR.string.home_section_offline_unavailable)
-                else -> podcastDiscoverBrowse(state, hot, offlineMode, open, vm)
-            }
+        PodcastList(listState, modifier) {
+            keepListTop()
+            if (offlineMode && hot.items.isEmpty()) podcastMessage(CoreCommonR.string.home_section_offline_unavailable)
+            else discoverSections(state, hot, offlineMode, open, vm)
         }
     }
 }
 
-internal fun LazyListScope.podcastDiscoverBrowse(
+/** 分类、推荐和热门谁先回来不一定。列表按第一项记位置，上面后来才插进来的会被顶到屏幕外，所以最上面固定放一项 */
+private fun LazyListScope.keepListTop() = item(key = "podcast-top") { Spacer(Modifier.height(1.dp)) }
+
+private fun LazyListScope.discoverSections(
     state: PodcastDiscoverUiState,
     hot: PodcastListState<NeteasePodcastRadio>,
     offlineMode: Boolean,
@@ -125,38 +120,57 @@ internal fun LazyListScope.podcastDiscoverBrowse(
     val error = hot.error
     when {
         error != null -> item(key = "podcast-error") { PodcastError(error.asString(), vm::retryHot) }
-        hot.loading && !(hot.refreshing && hot.items.isNotEmpty()) -> item(key = "podcast-loading") { PodcastLoading() }
+        !state.opened || hot.loading && !(hot.refreshing && hot.items.isNotEmpty()) -> item(key = "podcast-loading") { PodcastLoading() }
         hot.hasMore && !offlineMode -> item(key = "podcast-more:${hot.items.size}") { LaunchedEffect(hot.items.size) { vm.loadMoreHot() } }
         hot.items.isEmpty() -> podcastMessage(CoreCommonR.string.home_section_empty)
     }
 }
 
-private fun LazyListScope.searchResults(
-    search: PodcastSearchUiState,
-    offlineMode: Boolean,
-    open: (NeteasePodcastRadio) -> Unit,
-    onRetry: () -> Unit,
-    onPlay: (Int) -> Unit
-) {
-    if (search.radios.isNotEmpty()) {
-        item(key = "podcast-found-title") { PodcastSectionTitle(CoreCommonR.string.podcast_shows) }
-        items(search.radios, key = { "podcast:${it.id}" }, contentType = { "podcast" }) { radio ->
-            PodcastRadioRow(radio, offlineMode, { open(radio) })
+/** 搜到的播客横着排成一排，单集紧跟在下面，不用先翻过整屏的播客 */
+@Composable
+private fun PodcastSearchResults(vm: PodcastDiscoverViewModel, listState: LazyListState, offlineMode: Boolean, modifier: Modifier) {
+    val search by vm.search.collectAsStateWithLifecycle()
+    val programs by vm.foundPrograms.collectAsStateWithLifecycle()
+    val opener = LocalPodcastOpener.current
+    PodcastList(listState, modifier) {
+        keepListTop()
+        if (search.radios.isNotEmpty()) {
+            item(key = "podcast-found-title") { PodcastSectionTitle(CoreCommonR.string.podcast_shows) }
+            // 换了搜索词就从头看起，不留在上一次滑到的地方
+            item(key = "podcast-found:${search.found}") {
+                PodcastStrip(search.radios, offlineMode, PaddingValues(horizontal = 16.dp), Modifier.reachScreenEdges()) { opener?.open?.invoke(it) }
+            }
         }
-    }
-    if (search.programs.isNotEmpty()) {
-        item(key = "podcast-episodes-title") { PodcastSectionTitle(CoreCommonR.string.podcast_episodes) }
-        itemsIndexed(search.programs, key = { _, it -> "episode:${it.songId}" }, contentType = { _, _ -> "episode" }) { index, program ->
-            PodcastProgramRow(program, offlineMode) { onPlay(index) }
+        if (programs.items.isNotEmpty()) {
+            item(key = "podcast-episodes-title") { PodcastSectionTitle(CoreCommonR.string.podcast_episodes) }
+            itemsIndexed(programs.items, key = { _, it -> "episode:${it.songId}" }, contentType = { _, _ -> "episode" }) { index, program ->
+                PodcastProgramRow(program, offlineMode) {
+                    opener?.let { playFrom(programs.items.map { found -> found.toSongItem() }, index, play = it.play) }
+                }
+            }
         }
+        if (search.radios.isEmpty() && programs.items.isEmpty()) noResults(search, offlineMode, vm::retrySearch)
+        else morePrograms(programs, offlineMode, vm)
     }
+}
+
+private fun LazyListScope.noResults(search: PodcastSearchUiState, offlineMode: Boolean, onRetry: () -> Unit) {
     val error = search.error
-    val empty = search.radios.isEmpty() && search.programs.isEmpty()
     when {
-        offlineMode -> if (empty) podcastMessage(CoreCommonR.string.home_section_offline_unavailable)
+        offlineMode -> podcastMessage(CoreCommonR.string.home_section_offline_unavailable)
         error != null -> item(key = "podcast-error") { PodcastError(error.asString(), onRetry) }
-        search.searching && empty -> item(key = "podcast-loading") { PodcastLoading() }
-        empty && search.query.isNotBlank() -> podcastMessage(CoreCommonR.string.podcast_search_empty)
+        search.searching -> item(key = "podcast-loading") { PodcastLoading() }
+        search.query.isNotBlank() -> podcastMessage(CoreCommonR.string.podcast_search_empty)
+    }
+}
+
+private fun LazyListScope.morePrograms(programs: PodcastListState<NeteasePodcastProgram>, offlineMode: Boolean, vm: PodcastDiscoverViewModel) {
+    val error = programs.error
+    when {
+        error != null -> item(key = "podcast-error") { PodcastError(error.asString(), vm::retryFoundPrograms) }
+        programs.loading -> item(key = "podcast-loading") { PodcastLoading() }
+        programs.hasMore && !offlineMode ->
+            item(key = "podcast-more:${programs.items.size}") { LaunchedEffect(programs.items.size) { vm.loadMoreFoundPrograms() } }
     }
 }
 

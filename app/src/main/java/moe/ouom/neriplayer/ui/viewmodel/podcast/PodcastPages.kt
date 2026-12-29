@@ -65,6 +65,15 @@ internal class PodcastPages<T>(
         load()
     }
 
+    /** 第一页已经取好了，直接换上，往后翻时才用 [source] 接着取 */
+    fun show(first: NeteasePodcastPage<T>, source: suspend (offset: Int) -> NeteasePodcastPage<T>) {
+        job?.cancel()
+        fetch = source
+        offset = pageSize
+        replacing = false
+        list.value = PodcastListState(first.items.distinctBy(key), hasMore = first.hasMore)
+    }
+
     fun loadMore() {
         if (idle && list.value.hasMore) load()
     }

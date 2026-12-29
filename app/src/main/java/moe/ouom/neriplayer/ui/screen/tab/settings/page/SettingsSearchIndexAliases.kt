@@ -364,7 +364,7 @@ private val SettingSearchAliases = mapOf(
     ),
     "playback_volume_balance" to listOf("balance", "left right", "shengdao"),
     "keep_last_playback_progress" to listOf("resume", "progress", "jindu"),
-    "remember_long_form_playback_progress" to listOf("podcast", "audiobook", "long form", "changyinpin"),
+    "remember_long_form_playback_progress" to listOf("podcast", "audiobook", "long form", "long video", "changyinpin", "长视频", "boke"),
     "netease_auto_source_switch" to listOf(
         "auto source",
         "bili fallback",

@@ -64,7 +64,8 @@ internal fun PlaylistModernSongRow(
     modifier: Modifier = Modifier,
     isDragging: Boolean = false,
     compact: Boolean = false,
-    sortHint: String? = null,
+    /** 第二行最前面的小标签：排序的依据，或者上次听到哪 */
+    hint: String? = null,
     caption: String? = null,
     trailing: @Composable RowScope.() -> Unit
 ) {
@@ -112,7 +113,7 @@ internal fun PlaylistModernSongRow(
                     )
                     if (compact) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            sortHint?.let { PlaylistSortHintBadge(it) }
+                            hint?.let { PlaylistHintBadge(it) }
                             SongDownloadSubtitle(
                                 text = song.displayArtist(), downloaded = downloaded,
                                 modifier = Modifier.weight(1f), color = playlistModernListSecondaryContentColor()
@@ -121,11 +122,11 @@ internal fun PlaylistModernSongRow(
                             Text(formatDuration(song.durationMs), style = MaterialTheme.typography.bodySmall,
                                 color = playlistModernListSecondaryContentColor())
                         }
-                    } else if (sortHint != null) {
+                    } else if (hint != null) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            PlaylistSortHintBadge(sortHint)
+                            PlaylistHintBadge(hint)
                             SongDownloadSubtitle(
-                                text = song.displayArtist(), downloaded = downloaded,
+                                text = song.disabledReason ?: caption ?: song.displayArtist(), downloaded = downloaded,
                                 modifier = Modifier.weight(1f),
                                 color = playlistModernListSecondaryContentColor()
                             )
@@ -167,9 +168,9 @@ internal fun PlaylistModernSongRow(
     }
 }
 
-/** 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序 */
+/** 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序。没听完的播客标的是听到哪 */
 @Composable
-private fun PlaylistSortHintBadge(text: String) {
+private fun PlaylistHintBadge(text: String) {
     val accent = playlistReadableAccentColor()
     Text(
         text = text,

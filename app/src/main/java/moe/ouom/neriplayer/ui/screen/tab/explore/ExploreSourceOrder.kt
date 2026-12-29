@@ -138,7 +138,7 @@ internal fun rememberExploreSourceOrder(isInternational: Boolean): ExploreSource
 internal fun searchSourceLabel(source: SearchSource): String = when (source) {
     SearchSource.YOUTUBE_MUSIC -> stringResource(CoreCommonR.string.explore_tab_youtube)
     SearchSource.NETEASE -> stringResource(AppR.string.platform_netease_short)
-    SearchSource.NETEASE_PODCAST -> stringResource(CoreCommonR.string.explore_tab_podcast)
+    SearchSource.NETEASE_PODCAST -> stringResource(CoreCommonR.string.podcast_tab)
     SearchSource.BILIBILI -> stringResource(AppR.string.platform_bilibili)
     SearchSource.MUSIC_SERVER -> stringResource(CoreCommonR.string.server_my_music)
     is SearchSource.Mod -> modTabLabel(source.tab, *ModExploreMethods)

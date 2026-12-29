@@ -4,7 +4,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 
-/** 是否是播客单集。续播规则和播放页标识都靠它，不依赖额外持久化字段 */
+/** 是不是播客的一期。记住听到哪的规则对它放得更宽 */
 fun SongItem.isPodcastEpisode(): Boolean = neteasePodcastNameOrNull() != null
 
 /**

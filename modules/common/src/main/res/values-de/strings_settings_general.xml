@@ -150,8 +150,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">AMLL TTML bevorzugen; bestes Wort-Timing</string>
     <string name="settings_keep_last_playback_progress">Letzte Position merken</string>
     <string name="settings_keep_last_playback_progress_desc">Nach Neustart dort weitermachen</string>
-    <string name="settings_remember_long_form_playback_progress">Position langer Videos merken</string>
-    <string name="settings_remember_long_form_playback_progress_desc">Ab 15 Minuten, auch auf anderen Geräten</string>
+    <string name="settings_remember_long_form_playback_progress">Wiedergabeposition merken</string>
+    <string name="settings_remember_long_form_playback_progress_desc">Podcasts jeder Länge, alles andere ab 15 Minuten, auch auf anderen Geräten</string>
     <string name="settings_keep_playback_mode_state">Wiedergabemodus behalten</string>
     <string name="settings_keep_playback_mode_state_desc">Wiederholen und Zufall nach Neustart behalten</string>
     <string name="settings_stop_on_bluetooth_disconnect">Stoppen bei Bluetooth-Trennung</string>

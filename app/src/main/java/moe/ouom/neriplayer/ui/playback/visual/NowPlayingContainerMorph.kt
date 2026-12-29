@@ -329,7 +329,7 @@ private class MorphGeometry {
     }
 }
 
-private class MorphCardShape(
+internal class MorphCardShape(
     private val bottom: Float,
     private val cornerPx: Float
 ) : Shape {

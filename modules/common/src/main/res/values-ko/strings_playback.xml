@@ -31,6 +31,8 @@
     <string name="widget_preview_description">위젯 미리보기</string>
     <string name="player_notification_preparing">재생 서비스 준비 중</string>
     <string name="player_continue">이어 재생</string>
+    <string name="player_resumed_at">%1$s부터 이어서 재생</string>
+    <string name="player_restart">처음부터</string>
     <string name="player_loud_volume_warning_title">음량이 너무 클 수 있음</string>
     <string name="player_loud_volume_warning_message_observed">%1$s의 음량은 %2$d%%입니다. 피크 레벨: %3$.1f dBFS. 설정한 한도는 %4$d dBFS(%5$s)입니다. 계속 재생할까요?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s의 음량은 %2$d%%이며 %3$.1f dBFS에 달할 수 있습니다. 설정한 한도는 %4$d dBFS(%5$s)입니다. 계속 재생할까요?</string>

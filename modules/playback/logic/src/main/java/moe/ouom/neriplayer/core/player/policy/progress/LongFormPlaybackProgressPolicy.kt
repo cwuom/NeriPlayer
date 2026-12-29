@@ -1,8 +1,12 @@
 package moe.ouom.neriplayer.core.player.policy.progress
 
 const val LONG_FORM_PLAYBACK_MIN_DURATION_MS = 15L * 60L * 1000L
-const val LONG_FORM_PLAYBACK_MIN_RESUME_POSITION_MS = 5L * 1000L
-const val LONG_FORM_PLAYBACK_COMPLETION_TOLERANCE_MS = 30L * 1000L
+private const val LONG_FORM_PLAYBACK_MIN_RESUME_POSITION_MS = 5L * 1000L
+private const val LONG_FORM_PLAYBACK_COMPLETION_TOLERANCE_MS = 30L * 1000L
+
+/** 离结尾这么近就当听完了。几分钟的一期按比例算，不然刚过半就不再接着放 */
+private fun completionToleranceMs(durationMs: Long): Long =
+    minOf(LONG_FORM_PLAYBACK_COMPLETION_TOLERANCE_MS, durationMs / 5L)
 
 fun resolveLongFormPlaybackResumePosition(
     enabled: Boolean,
@@ -10,9 +14,7 @@ fun resolveLongFormPlaybackResumePosition(
     requestedPositionMs: Long,
     rememberedPositionMs: Long,
     allowRememberedPosition: Boolean = true,
-    minDurationMs: Long = LONG_FORM_PLAYBACK_MIN_DURATION_MS,
-    minResumePositionMs: Long = LONG_FORM_PLAYBACK_MIN_RESUME_POSITION_MS,
-    completionToleranceMs: Long = LONG_FORM_PLAYBACK_COMPLETION_TOLERANCE_MS
+    minDurationMs: Long = LONG_FORM_PLAYBACK_MIN_DURATION_MS
 ): Long {
     val normalizedRequestedPositionMs = requestedPositionMs.coerceAtLeast(0L)
     if (normalizedRequestedPositionMs > 0L) {
@@ -23,9 +25,10 @@ fun resolveLongFormPlaybackResumePosition(
     }
 
     val normalizedRememberedPositionMs = rememberedPositionMs.coerceAtLeast(0L)
-    val latestResumePositionMs = (durationMs - completionToleranceMs).coerceAtLeast(0L)
+    val latestResumePositionMs = durationMs - completionToleranceMs(durationMs)
     return normalizedRememberedPositionMs.takeIf {
-        it >= minResumePositionMs && it < latestResumePositionMs
+        it >= LONG_FORM_PLAYBACK_MIN_RESUME_POSITION_MS &&
+            it < latestResumePositionMs
     } ?: 0L
 }
 
@@ -33,18 +36,19 @@ fun resolveLongFormPlaybackPositionForPersistence(
     enabled: Boolean,
     durationMs: Long,
     positionMs: Long,
-    minDurationMs: Long = LONG_FORM_PLAYBACK_MIN_DURATION_MS,
-    minResumePositionMs: Long = LONG_FORM_PLAYBACK_MIN_RESUME_POSITION_MS,
-    completionToleranceMs: Long = LONG_FORM_PLAYBACK_COMPLETION_TOLERANCE_MS
+    minDurationMs: Long = LONG_FORM_PLAYBACK_MIN_DURATION_MS
 ): Long? {
-    if (!enabled || durationMs < minDurationMs) {
+    // 时长还不知道时说不准是不是听完了，已经记下的位置不能动
+    if (!enabled || durationMs <= 0L || durationMs < minDurationMs) {
         return null
     }
 
     val normalizedPositionMs = positionMs.coerceAtLeast(0L)
-    val latestResumePositionMs = (durationMs - completionToleranceMs).coerceAtLeast(0L)
+    val latestResumePositionMs = durationMs - completionToleranceMs(durationMs)
     if (normalizedPositionMs >= latestResumePositionMs) {
         return 0L
     }
-    return normalizedPositionMs.takeIf { it >= minResumePositionMs }
+    return normalizedPositionMs.takeIf {
+        it >= LONG_FORM_PLAYBACK_MIN_RESUME_POSITION_MS
+    }
 }

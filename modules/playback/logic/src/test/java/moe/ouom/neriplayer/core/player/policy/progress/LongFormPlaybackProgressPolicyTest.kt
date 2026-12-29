@@ -1,13 +1,7 @@
 package moe.ouom.neriplayer.core.player.policy.progress
 
-import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.SongSourceTags
-import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
-import moe.ouom.neriplayer.data.model.netease.podcast.isPodcastEpisode
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class LongFormPlaybackProgressPolicyTest {
@@ -124,81 +118,4 @@ class LongFormPlaybackProgressPolicyTest {
         assertEquals(5_000L, resolveLongFormPlaybackResumePosition(true, LONG_FORM_PLAYBACK_MIN_DURATION_MS, 0L, 5_000L))
         assertEquals(5_000L, resolveLongFormPlaybackPositionForPersistence(true, LONG_FORM_PLAYBACK_MIN_DURATION_MS, 5_000L))
     }
-
-    @Test
-    fun `podcast episodes ignore the minimum duration music needs`() {
-        val episode = podcastEpisode(1L, 300_000L)
-        val music = episode.copy(artist = "Artist", album = "Album", albumId = 1L)
-        assertTrue(episode.isPodcastEpisode())
-        assertFalse(music.isPodcastEpisode())
-        assertEquals(0L, episode.resumeMinDurationMs())
-        assertEquals(LONG_FORM_PLAYBACK_MIN_DURATION_MS, music.resumeMinDurationMs())
-
-        assertEquals(
-            120_000L,
-            resolveLongFormPlaybackPositionForPersistence(
-                enabled = true,
-                durationMs = episode.durationMs,
-                positionMs = 120_000L,
-                minDurationMs = episode.resumeMinDurationMs()
-            )
-        )
-        assertEquals(
-            120_000L,
-            resolveLongFormPlaybackResumePosition(
-                enabled = true,
-                durationMs = episode.durationMs,
-                requestedPositionMs = 0L,
-                rememberedPositionMs = 120_000L,
-                minDurationMs = episode.resumeMinDurationMs()
-            )
-        )
-        assertNull(
-            resolveLongFormPlaybackPositionForPersistence(
-                enabled = true,
-                durationMs = music.durationMs,
-                positionMs = 120_000L,
-                minDurationMs = music.resumeMinDurationMs()
-            )
-        )
-    }
-
-    @Test
-    fun `podcast setting allows short episodes and positions below five seconds`() {
-        val episode = podcastEpisode(1L, 20_000L)
-        assertEquals(
-            2_000L,
-            resolveLongFormPlaybackResumePosition(
-                enabled = true,
-                durationMs = episode.durationMs,
-                requestedPositionMs = 0L,
-                rememberedPositionMs = 2_000L,
-                minDurationMs = episode.resumeMinDurationMs(),
-                minResumePositionMs = episode.resumeMinPositionMs(),
-                completionToleranceMs = episode.resumeCompletionToleranceMs()
-            )
-        )
-        assertEquals(
-            2_000L,
-            resolveLongFormPlaybackPositionForPersistence(
-                enabled = true,
-                durationMs = episode.durationMs,
-                positionMs = 2_000L,
-                minDurationMs = episode.resumeMinDurationMs(),
-                minResumePositionMs = episode.resumeMinPositionMs(),
-                completionToleranceMs = episode.resumeCompletionToleranceMs()
-            )
-        )
-    }
-
-    private fun podcastEpisode(id: Long, durationMs: Long) = SongItem(
-        id = id,
-        name = "Episode",
-        artist = "Show",
-        album = SongSourceTags.NETEASE + "Show",
-        albumId = 0L,
-        durationMs = durationMs,
-        coverUrl = null,
-        channelId = ListenTogetherChannels.NETEASE
-    )
 }

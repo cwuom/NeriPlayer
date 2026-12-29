@@ -150,8 +150,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">Тексты AMLL TTML; лучшая пословная разметка</string>
     <string name="settings_keep_last_playback_progress">Помнить позицию воспроизведения</string>
     <string name="settings_keep_last_playback_progress_desc">Продолжать с того же места после перезапуска</string>
-    <string name="settings_remember_long_form_playback_progress">Помнить позицию в длинных видео</string>
-    <string name="settings_remember_long_form_playback_progress_desc">Для записей длиннее 15 минут, и на других устройствах</string>
+    <string name="settings_remember_long_form_playback_progress">Помнить позицию</string>
+    <string name="settings_remember_long_form_playback_progress_desc">Подкасты любой длины и всё, что длиннее 15 минут, в том числе на других устройствах</string>
     <string name="settings_keep_playback_mode_state">Сохранять режим воспроизведения</string>
     <string name="settings_keep_playback_mode_state_desc">Повтор и перемешивание после перезапуска</string>
     <string name="settings_stop_on_bluetooth_disconnect">Стоп при отключении Bluetooth</string>

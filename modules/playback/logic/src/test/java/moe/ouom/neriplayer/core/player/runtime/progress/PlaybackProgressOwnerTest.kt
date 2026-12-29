@@ -1,8 +1,9 @@
 package moe.ouom.neriplayer.core.player.runtime.progress
 
 
-
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -208,6 +209,44 @@ class PlaybackProgressOwnerTest {
         assertTrue(port.checkpoints.isEmpty())
     }
 
+    @Test
+    fun `a short episode is remembered and continues, and says so once`() {
+        val episode = podcastSong(1L, 300_000L)
+        val port = RecordingPort().apply { current = episode }
+        val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 15_000L }
+        owner.persistPeriodicLongFormProgress(120_000L, 15_000L)
+        assertEquals(listOf(1L to 120_000L), port.checkpoints)
+
+        port.remembered = 120_000L
+        assertEquals(120_000L, owner.startPosition(episode, 0L, true))
+        val resumed = requireNotNull(owner.resumed.value)
+        assertEquals(episode, resumed.song)
+        assertEquals(120_000L, resumed.positionMs)
+        assertTrue(resumed.announceOnce())
+        assertFalse(resumed.announceOnce())
+    }
+
+    @Test
+    fun `only a start from the remembered place counts as continuing`() {
+        val episode = podcastSong(1L, 300_000L)
+        val port = RecordingPort().apply { remembered = 120_000L }
+        val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 0L }
+        fun continues(requestedMs: Long = 0L, allow: Boolean = true, song: SongItem = episode): Boolean {
+            owner.onResumed(episode, 1L)
+            owner.startPosition(song, requestedMs, allow)
+            return owner.resumed.value != null
+        }
+        assertTrue(continues())
+        assertFalse("the listener picked the place", continues(requestedMs = 60_000L))
+        assertFalse("the next round of a repeat", continues(allow = false))
+        assertFalse("too short for a song", continues(song = song(2L, 300_000L)))
+        port.rememberEnabled = false
+        assertFalse("turned off", continues())
+        port.rememberEnabled = true
+        port.remembered = 0L
+        assertFalse("never heard before", continues())
+    }
+
     private fun song(id: Long, durationMs: Long) = SongItem(
         id = id,
         name = "song $id",
@@ -222,11 +261,11 @@ class PlaybackProgressOwnerTest {
         id = id,
         name = "episode $id",
         artist = "Show",
-        album = moe.ouom.neriplayer.data.model.SongSourceTags.NETEASE + "Show",
+        album = SongSourceTags.NETEASE + "Show",
         albumId = 0L,
         durationMs = durationMs,
         coverUrl = null,
-        channelId = moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels.NETEASE
+        channelId = ListenTogetherChannels.NETEASE
     )
 
     @Test

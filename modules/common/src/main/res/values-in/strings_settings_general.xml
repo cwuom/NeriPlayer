@@ -150,8 +150,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">Utamakan lirik AMLL TTML; kualitas per kata terbaik</string>
     <string name="settings_keep_last_playback_progress">Simpan progres putar terakhir</string>
     <string name="settings_keep_last_playback_progress_desc">Lanjutkan dari posisi terakhir setelah mulai ulang</string>
-    <string name="settings_remember_long_form_playback_progress">Ingat progres video panjang</string>
-    <string name="settings_remember_long_form_playback_progress_desc">Untuk yang lebih dari 15 menit, juga di perangkat lain</string>
+    <string name="settings_remember_long_form_playback_progress">Ingat progres pemutaran</string>
+    <string name="settings_remember_long_form_playback_progress_desc">Podcast berdurasi apa pun dan lainnya yang lebih dari 15 menit, juga di perangkat lain</string>
     <string name="settings_keep_playback_mode_state">Simpan status mode putar</string>
     <string name="settings_keep_playback_mode_state_desc">Pertahankan ulangi dan acak setelah mulai ulang</string>
     <string name="settings_stop_on_bluetooth_disconnect">Berhenti saat Bluetooth terputus</string>

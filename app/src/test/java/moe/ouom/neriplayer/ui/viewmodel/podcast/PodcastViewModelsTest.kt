@@ -13,6 +13,7 @@ import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -21,6 +22,8 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.OK
@@ -54,6 +57,7 @@ class PodcastViewModelsTest {
         ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("podcast-vm-test", Context.MODE_PRIVATE)
     )
     private val account = MutableStateFlow<String?>("a")
+    private val remembered = MutableStateFlow<(SongItem) -> Long> { 0L }
     private var now = 0L
     private val open = ArrayList<ViewModel>()
 
@@ -76,7 +80,7 @@ class PodcastViewModelsTest {
 
     private fun library() = PodcastLibraryViewModel(repository, readState, account) { now }.also { open += it }
     private fun discover() = PodcastDiscoverViewModel(repository).also { open += it }
-    private fun detailOf(id: Long) = PodcastDetailViewModel(radio(id), repository, readState) { now }.also { open += it }
+    private fun detailOf(id: Long) = PodcastDetailViewModel(radio(id), repository, readState, remembered, dispatcher) { now }.also { open += it }
 
     private fun signIn(name: String?) {
         requests.account = name
@@ -227,11 +231,12 @@ class PodcastViewModelsTest {
         runCurrent()
         assertEquals(listOf("search episodes:night", "search radios:night"), requests.calls.sorted())
         assertEquals(listOf(1L), vm.search.value.radios.map { it.id })
-        assertEquals(listOf(1005L), vm.search.value.programs.map { it.songId })
+        assertEquals(listOf(1005L), vm.foundPrograms.value.items.map { it.songId })
         assertFalse(vm.search.value.searching)
 
         vm.search("  ")
         assertEquals(PodcastSearchUiState(query = "  "), vm.search.value)
+        assertEquals(PodcastListState<NeteasePodcastProgram>(), vm.foundPrograms.value)
     }
 
     @Test
@@ -272,7 +277,7 @@ class PodcastViewModelsTest {
         advanceTimeBy(401)
         runCurrent()
         assertNull(vm.search.value.error)
-        assertEquals(1, vm.search.value.programs.size)
+        assertEquals(1, vm.foundPrograms.value.items.size)
 
         requests.answer = { REJECTED }
         vm.retrySearch()
@@ -284,6 +289,50 @@ class PodcastViewModelsTest {
         vm.retrySearch()
         runCurrent()
         assertEquals("nothing to search for", before, requests.calls.size)
+    }
+
+    @Test
+    fun `found episodes go on past the first twenty and a new word starts over`() = test {
+        requests.answer = { call ->
+            when (call) {
+                "search episodes:night" -> foundEpisodes(5L, 6L, more = true)
+                "search episodes:night:20" -> foundEpisodes(6L, 7L)
+                "search episodes:sky" -> foundEpisodes(8L)
+                else -> found(1L)
+            }
+        }
+        val vm = discover()
+        vm.search("night")
+        advanceTimeBy(1_000)
+        assertTrue(vm.foundPrograms.value.hasMore)
+        vm.loadMoreFoundPrograms()
+        runCurrent()
+        assertEquals("one that shows up twice is kept once", listOf(1005L, 1006L, 1007L), vm.foundPrograms.value.items.map { it.songId })
+        assertFalse(vm.foundPrograms.value.hasMore)
+
+        vm.search("sky")
+        advanceTimeBy(1_000)
+        assertEquals(listOf(1008L), vm.foundPrograms.value.items.map { it.songId })
+    }
+
+    @Test
+    fun `an open podcast knows where each unfinished episode was left`() = test {
+        requests.answer = { call -> if (call.startsWith("programs")) episodes(5L, 6L, 7L) else detail(radio(1L)) }
+        val vm = detailOf(1L)
+        backgroundScope.launch { vm.resumePositions.collect {} }
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals("nothing was heard yet", emptyMap<Long, Long>(), vm.resumePositions.value)
+
+        // 每期 5 分钟：听了 2 分钟的接着放，只听了 3 秒的和快放完的从头放
+        val heard = mapOf(1005L to 120_000L, 1006L to 3_000L, 1007L to 280_000L)
+        remembered.value = { song -> heard[song.id] ?: 0L }
+        runCurrent()
+        assertEquals(mapOf(1005L to 120_000L), vm.resumePositions.value)
+
+        remembered.value = { 0L }
+        runCurrent()
+        assertEquals("turned off or cleared", emptyMap<Long, Long>(), vm.resumePositions.value)
     }
 
     private fun answerDetail(subscribed: Boolean = false, episodes: Int = 10): suspend (String) -> String = { call ->

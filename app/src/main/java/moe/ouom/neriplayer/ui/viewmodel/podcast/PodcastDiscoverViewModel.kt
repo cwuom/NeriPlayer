@@ -14,8 +14,10 @@ import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.platform.netease.podcast.NETEASE_PODCAST_FOUND_PAGE_SIZE
 import moe.ouom.neriplayer.platform.netease.podcast.NETEASE_PODCAST_RADIO_PAGE_SIZE
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -27,6 +29,8 @@ private const val TAG = "PodcastDiscoverVM"
 private const val SEARCH_DELAY_MS = 400L
 
 data class PodcastDiscoverUiState(
+    /** 已经去取过一次。在这之前空着的列表不能说成没有内容 */
+    val opened: Boolean = false,
     val categories: List<NeteasePodcastCategory> = emptyList(),
     /** null 是全部 */
     val categoryId: Long? = null,
@@ -35,9 +39,11 @@ data class PodcastDiscoverUiState(
 
 data class PodcastSearchUiState(
     val query: String = "",
+    /** 现在显示的是哪个词的结果。接着输入时先留着上一次的，和 [query] 不一定相同 */
+    val found: String = "",
     val radios: List<NeteasePodcastRadio> = emptyList(),
-    val programs: List<NeteasePodcastProgram> = emptyList(),
     val searching: Boolean = false,
+    /** 播客和单集都没搜成时才有 */
     val error: UiText? = null
 )
 
@@ -51,19 +57,24 @@ class PodcastDiscoverViewModel(
     private val hotPages = PodcastPages<NeteasePodcastRadio>(viewModelScope, NETEASE_PODCAST_RADIO_PAGE_SIZE) { it.id }
     val hot: StateFlow<PodcastListState<NeteasePodcastRadio>> = hotPages.state
 
+    private val programPages = PodcastPages<NeteasePodcastProgram>(viewModelScope, NETEASE_PODCAST_FOUND_PAGE_SIZE) { it.songId }
+
+    /** 搜到的单集，可以一直往后翻。搜到的播客只有几档，在 [search] 里 */
+    val foundPrograms: StateFlow<PodcastListState<NeteasePodcastProgram>> = programPages.state
+
     val search: StateFlow<PodcastSearchUiState>
         field = MutableStateFlow(PodcastSearchUiState())
 
-    private var opened = false
     private var browseJob: Job? = null
     private var searchJob: Job? = null
 
     /** 第一次能联网时取一遍，之后留着，除非用户刷新 */
     fun enter(offlineMode: Boolean) {
         hotPages.offline = offlineMode
+        programPages.offline = offlineMode
         if (offlineMode) stopSearch()
-        if (offlineMode || opened) return
-        opened = true
+        if (offlineMode || uiState.value.opened) return
+        uiState.update { it.copy(opened = true) }
         refresh()
     }
 
@@ -108,6 +119,7 @@ class PodcastDiscoverViewModel(
         val keyword = query.trim()
         if (keyword.isEmpty()) {
             search.value = PodcastSearchUiState(query = query)
+            showPrograms(keyword, NeteasePodcastPage())
             return
         }
         // 接着输入时先留着上一次的结果，列表不会每敲一个字就闪一下
@@ -136,15 +148,23 @@ class PodcastDiscoverViewModel(
         radios.logFailure(TAG) { "search radios failed" }
         programs.logFailure(TAG) { "search episodes failed" }
         val error = radios.exceptionOrNull()?.takeIf { programs.isFailure }
+        showPrograms(keyword, programs.getOrDefault(NeteasePodcastPage()))
         search.update {
             it.copy(
+                found = keyword,
                 radios = radios.getOrDefault(emptyList()).distinctBy { radio -> radio.id },
-                programs = programs.getOrDefault(emptyList()).distinctBy { program -> program.songId },
                 searching = false,
                 error = error?.let(::failureReason)
             )
         }
     }
+
+    private fun showPrograms(keyword: String, first: NeteasePodcastPage<NeteasePodcastProgram>) =
+        programPages.show(first) { offset -> repository.searchPrograms(keyword, offset) }
+
+    fun loadMoreFoundPrograms() = programPages.loadMore()
+
+    fun retryFoundPrograms() = programPages.retry()
 
     private fun openHot(keepItems: Boolean) {
         val categoryId = uiState.value.categoryId

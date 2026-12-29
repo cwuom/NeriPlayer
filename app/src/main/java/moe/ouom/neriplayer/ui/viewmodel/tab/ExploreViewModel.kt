@@ -73,11 +73,9 @@ import moe.ouom.neriplayer.data.model.auth.SavedCookieAuthState
 import moe.ouom.neriplayer.data.model.BiliUploaderSummary
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliClient
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.auth.NeteaseCookieRepository
-import moe.ouom.neriplayer.platform.netease.mapping.NeteasePodcastMapping
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongDetail
 import moe.ouom.neriplayer.platform.youtube.config.YouTubeFeatureGate
 import moe.ouom.neriplayer.platform.youtube.api.transport.buildYouTubeMusicMediaUri
@@ -91,8 +89,6 @@ import moe.ouom.neriplayer.ui.component.status.youTubeSignInHelps
 
 private const val TAG = "NERI-ExploreVM"
 private const val NETEASE_SEARCH_PAGE_SIZE = 30
-/** 网易云搜索接口里「播客/电台」的 type */
-private const val NETEASE_PODCAST_SEARCH_API_TYPE = 1009
 private const val BILI_RESOURCE_TYPE_COLLECTION = 21
 
 /**
@@ -139,7 +135,10 @@ sealed class SearchSource(override val storageKey: String) : StoredTab {
     data class Mod(val tab: String) : SearchSource("mod:$tab")
 
     /** 内容由自己的标签页去取，不经过这里的搜索 */
-    val browsesItself: Boolean get() = this is Mod || this == MUSIC_SERVER
+    val browsesItself: Boolean get() = this is Mod || this == MUSIC_SERVER || this == NETEASE_PODCAST
+
+    /** 按歌名能搜出歌来。大屏幕的搜索页和开车时的语音搜歌只用这样的来源 */
+    val findsSongs: Boolean get() = this != LINK_RECOGNITION && this != NETEASE_PODCAST
 
     companion object {
         val entries: List<SearchSource> get() = listOf(YOUTUBE_MUSIC, NETEASE, NETEASE_PODCAST, BILIBILI, MUSIC_SERVER, LINK_RECOGNITION)
@@ -234,10 +233,6 @@ sealed class ExploreSearchResult {
 
     data class Artist(val result: NeteaseSearchArtistResult) : ExploreSearchResult() {
         override val stableKey: String = "netease|artist|${result.artist.id}"
-    }
-
-    data class PodcastRadio(val radio: NeteasePodcastRadio) : ExploreSearchResult() {
-        override val stableKey: String = "netease|podcast|${radio.id}"
     }
 
     data class YouTubeCreator(val creator: YouTubeMusicCreatorSummary) : ExploreSearchResult() {
@@ -604,10 +599,9 @@ class ExploreViewModel @JvmOverloads constructor(
         )
         when (source) {
             SearchSource.NETEASE -> searchNetease(apiKeyword, matchQuery, requestVersion)
-            SearchSource.NETEASE_PODCAST -> searchPodcast(apiKeyword, matchQuery, requestVersion)
             SearchSource.BILIBILI -> searchBilibili(apiKeyword, matchQuery, requestVersion)
             SearchSource.YOUTUBE_MUSIC -> searchYouTubeMusic(apiKeyword, matchQuery, requestVersion)
-            SearchSource.MUSIC_SERVER, is SearchSource.Mod -> Unit
+            SearchSource.MUSIC_SERVER, SearchSource.NETEASE_PODCAST, is SearchSource.Mod -> Unit
             SearchSource.LINK_RECOGNITION -> searchRecognizedLink(apiKeyword, requestVersion)
         }
     }
@@ -655,10 +649,6 @@ class ExploreViewModel @JvmOverloads constructor(
                         page = nextPage,
                         type = neteaseType
                     )
-                    SearchSource.NETEASE_PODCAST -> fetchPodcastSearchPage(
-                        keyword = keyword,
-                        page = nextPage
-                    )
                     SearchSource.BILIBILI -> fetchBilibiliSearchPage(
                         keyword = keyword,
                         matchQuery = matchQuery,
@@ -668,7 +658,7 @@ class ExploreViewModel @JvmOverloads constructor(
                     SearchSource.YOUTUBE_MUSIC -> fetchYouTubeSearchPage(
                         keyword, matchQuery, state.selectedYouTubeMusicSearchType, nextPage, youtubeCursor
                     )
-                    SearchSource.MUSIC_SERVER, is SearchSource.Mod,
+                    SearchSource.MUSIC_SERVER, SearchSource.NETEASE_PODCAST, is SearchSource.Mod,
                     SearchSource.LINK_RECOGNITION -> return@launch
                 }
                 if (source == SearchSource.NETEASE && !isNeteaseSearchAllowed()) {
@@ -920,46 +910,6 @@ class ExploreViewModel @JvmOverloads constructor(
                     it.copy(
                         searching = false,
                         searchError = searchErrorMessage(SearchSource.NETEASE, e),
-                        searchResults = emptyList(),
-                        searchItems = emptyList(),
-                        searchHasMore = false,
-                        searchLoadingMore = false,
-                        searchLoadMoreError = null,
-                        searchPage = 0
-                    )
-                }
-            }
-        }
-    }
-
-    /** 搜索网易云播客：按关键词搜索播客节目。播客搜索和其他播客浏览一样不需要登录 */
-    private fun searchPodcast(keyword: String, matchQuery: String, requestVersion: Long) {
-        searchJob = viewModelScope.launch {
-            try {
-                val result = fetchPodcastSearchPage(keyword, page = 1)
-                NPLogger.d(
-                    TAG,
-                    "search podcast success: request=$requestVersion, keyword=$keyword, count=${result.items.size}, hasMore=${result.hasMore}"
-                )
-                updateSearchStateIfCurrent(requestVersion, SearchSource.NETEASE_PODCAST) {
-                    it.copy(
-                        searching = false,
-                        searchError = null,
-                        searchLoadMoreError = null,
-                        searchResults = result.songs,
-                        searchItems = result.items,
-                        searchPage = result.page,
-                        searchHasMore = result.hasMore
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                NPLogger.e(TAG, "search podcast failed: request=$requestVersion, keyword=$keyword", e)
-                updateSearchStateIfCurrent(requestVersion, SearchSource.NETEASE_PODCAST) {
-                    it.copy(
-                        searching = false,
-                        searchError = searchErrorMessage(SearchSource.NETEASE_PODCAST, e),
                         searchResults = emptyList(),
                         searchItems = emptyList(),
                         searchHasMore = false,
@@ -1395,29 +1345,6 @@ class ExploreViewModel @JvmOverloads constructor(
         ).adjustedByMods("netease", keyword)
     }
 
-    private suspend fun fetchPodcastSearchPage(
-        keyword: String,
-        page: Int
-    ): ExploreSearchFetchResult {
-        val offset = (page - 1).coerceAtLeast(0) * NETEASE_SEARCH_PAGE_SIZE
-        val words = modSearchWords.of("netease", keyword, page)
-        val raw = withContext(Dispatchers.IO) {
-            neteaseClient.searchSongs(
-                keyword = words,
-                limit = NETEASE_SEARCH_PAGE_SIZE,
-                offset = offset,
-                type = NETEASE_PODCAST_SEARCH_API_TYPE,
-                usePersistedCookies = true
-            )
-        }
-        val parsed = NeteasePodcastMapping.radios(raw, offset)
-        return ExploreSearchFetchResult(
-            items = parsed.items.map(ExploreSearchResult::PodcastRadio),
-            page = page,
-            hasMore = parsed.hasMore
-        ).adjustedByMods("netease", keyword)
-    }
-
     suspend fun getVideoInfoByAvid(avid: Long): VideoBasicInfo {
         return withContext(Dispatchers.IO) {
             biliClient.getVideoBasicInfoByAvid(avid)
@@ -1566,10 +1493,10 @@ class ExploreViewModel @JvmOverloads constructor(
     private fun searchErrorMessage(source: SearchSource, error: Exception): UiText {
         val reason = failureReason(error)
         return when (source) {
-            SearchSource.NETEASE, SearchSource.NETEASE_PODCAST -> feedbackText(CoreCommonR.string.error_netease_search, reason)
+            SearchSource.NETEASE -> feedbackText(CoreCommonR.string.error_netease_search, reason)
             SearchSource.BILIBILI -> feedbackText(CoreCommonR.string.error_bilibili_search, reason)
             SearchSource.YOUTUBE_MUSIC -> feedbackText(CoreCommonR.string.error_youtube_search, reason)
-            SearchSource.MUSIC_SERVER, is SearchSource.Mod -> feedbackText(CoreCommonR.string.server_action_failed)
+            SearchSource.MUSIC_SERVER, SearchSource.NETEASE_PODCAST, is SearchSource.Mod -> feedbackText(CoreCommonR.string.server_action_failed)
             SearchSource.LINK_RECOGNITION -> feedbackText(CoreCommonR.string.error_link_recognition, reason)
         }
     }

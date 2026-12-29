@@ -153,8 +153,7 @@ internal fun rememberBigSearch(source: SearchSource, query: String, attempt: Int
 private fun rememberBigSearchSources(): List<SearchSource> {
     val order = rememberExploreSourceOrder(rememberIsInternational())
     return remember(order.sources) {
-        order.sources.filter { it != SearchSource.LINK_RECOGNITION && it != SearchSource.NETEASE_PODCAST }
-            .ifEmpty { listOf(SearchSource.NETEASE) }
+        order.sources.filter { it.findsSongs }.ifEmpty { listOf(SearchSource.NETEASE) }
     }
 }
 

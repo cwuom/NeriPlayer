@@ -41,6 +41,7 @@ import moe.ouom.neriplayer.ui.screen.server.album.RemoteCollectionAbout
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollection
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollectionScreen
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDetailViewModel
+import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.util.format.formatPlayCount
 
 /** 一档播客的节目列表。播放、下载、多选和加入歌单都和其他在线歌单一样 */
@@ -56,20 +57,18 @@ internal fun PodcastDetailScreen(
     )
 ) {
     LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
+    // 切到别的标签再回来时，这一页没有销毁，上面不会再问一遍
+    LifecycleResumeEffect(vm, offlineMode) {
+        vm.resume(offlineMode)
+        onPauseOrDispose { }
+    }
     val state by vm.uiState.collectAsStateWithLifecycle()
     val programs by vm.programs.collectAsStateWithLifecycle()
     val radio = state.radio
     val songs = remember(programs.items) { programs.items.map { it.toSongItem() } }
+    val captions = rememberPodcastCaptions(programs.items)
     val resumePositions by vm.resumePositions.collectAsStateWithLifecycle()
-    val resumeLabel = stringResource(CoreCommonR.string.podcast_resume_at)
-    val captions = rememberPodcastCaptions(programs.items, resumePositions, resumeLabel)
-    LaunchedEffect(vm, songs) { vm.refreshResumePositions(songs) }
-    // 切到别的标签或从别的歌切回来时，这一页没有销毁，重新读一次上次听到哪
-    LifecycleResumeEffect(vm, offlineMode) {
-        vm.resume(offlineMode)
-        vm.refreshResumePositions(songs)
-        onPauseOrDispose { }
-    }
+    val resumeText = stringResource(CoreCommonR.string.podcast_resume_at)
     val key = "netease-podcast:${radio.id}"
     var showComments by rememberSaveable { mutableStateOf(false) }
     val offlineHint = stringResource(CoreCommonR.string.home_section_offline_unavailable)
@@ -105,7 +104,8 @@ internal fun PodcastDetailScreen(
                     onClick = { close(); vm.setOldestFirst(!state.oldestFirst) }
                 )
             },
-            caption = { song -> captions[song.id] }
+            caption = { song -> captions[song.id] },
+            hint = { song -> resumePositions[song.id]?.let { resumeText.format(formatDuration(it)) } }
         ),
         onBack, onSongClick, offlineMode
     )

@@ -2,8 +2,6 @@
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/NeteaseArtistSummary.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/SongIdentity.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/SongItem.kt
-modules/model/src/main/java/moe/ouom/neriplayer/data/model/netease/podcast/NeteasePodcastSongs.kt
-modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/policy/progress/LongFormPlaybackSongPolicy.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/SongSourceTags.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/bilibili/skip/BiliVideoSkipModels.kt
 modules/model/src/main/java/moe/ouom/neriplayer/data/model/ltw/track/ListenTogetherChannels.kt

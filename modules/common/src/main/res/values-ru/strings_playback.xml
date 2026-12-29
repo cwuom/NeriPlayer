@@ -31,6 +31,8 @@
     <string name="widget_preview_description">Предпросмотр виджета</string>
     <string name="player_notification_preparing">Подготовка службы воспроизведения</string>
     <string name="player_continue">Продолжить</string>
+    <string name="player_resumed_at">Продолжено с %1$s</string>
+    <string name="player_restart">С начала</string>
     <string name="player_loud_volume_warning_title">Возможно, слишком громко</string>
     <string name="player_loud_volume_warning_message_observed">%1$s: громкость %2$d%%. Пиковый уровень: %3$.1f dBFS. Ваш предел: %4$d dBFS (%5$s). Продолжить?</string>
     <string name="player_loud_volume_warning_message_ceiling">%1$s: громкость %2$d%%, уровень может достичь %3$.1f dBFS. Ваш предел: %4$d dBFS (%5$s). Продолжить?</string>

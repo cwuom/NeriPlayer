@@ -51,8 +51,7 @@ internal fun bigSearchResults(items: List<ExploreSearchResult>, songs: List<Song
             is ExploreSearchResult.BilibiliCreator -> found(item, BigCollection.BiliUploader(item.creator))
             is ExploreSearchResult.Artist -> found(item, BigCollection.NeteaseArtist(item.result.artist, item.result.picUrl))
             is ExploreSearchResult.ModCollection -> modCollection(item)
-            is ExploreSearchResult.YouTubeCreator, is ExploreSearchResult.Notice,
-            is ExploreSearchResult.PodcastRadio -> null
+            is ExploreSearchResult.YouTubeCreator, is ExploreSearchResult.Notice -> null
         }
     }.distinctBy { it.key }
 }

@@ -150,8 +150,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">Ưu tiên lời AMLL TTML; thời gian từng từ tốt nhất</string>
     <string name="settings_keep_last_playback_progress">Giữ tiến trình phát lần trước</string>
     <string name="settings_keep_last_playback_progress_desc">Nghe tiếp chỗ đã dừng sau khi khởi động lại</string>
-    <string name="settings_remember_long_form_playback_progress">Nhớ tiến trình video dài</string>
-    <string name="settings_remember_long_form_playback_progress_desc">Cho mọi nội dung trên 15 phút, cả trên thiết bị khác của bạn</string>
+    <string name="settings_remember_long_form_playback_progress">Nhớ vị trí phát</string>
+    <string name="settings_remember_long_form_playback_progress_desc">Podcast dài ngắn đều được, nội dung khác phải trên 15 phút, cả trên thiết bị khác của bạn</string>
     <string name="settings_keep_playback_mode_state">Giữ chế độ phát</string>
     <string name="settings_keep_playback_mode_state_desc">Giữ lặp lại và trộn bài sau khi khởi động lại</string>
     <string name="settings_stop_on_bluetooth_disconnect">Dừng khi ngắt Bluetooth</string>

@@ -32,6 +32,8 @@
     <string name="widget_preview_description">小组件预览</string>
     <string name="player_notification_preparing">正在准备播放服务</string>
     <string name="player_continue">继续播放</string>
+    <string name="player_resumed_at">已从 %1$s 继续播放</string>
+    <string name="player_restart">从头播放</string>
     <string name="player_loud_volume_warning_title">音量可能过高</string>
     <string name="player_loud_volume_warning_message_observed">当前 %1$s 的媒体音量为 %2$d%%。最近采样到的数字峰值为 %3$.1f dBFS，风险阈值为 %4$d dBFS（%5$s）。是否继续播放？</string>
     <string name="player_loud_volume_warning_message_ceiling">当前 %1$s 的媒体音量为 %2$d%%。暂无有效 PCM 峰值样本，按当前音量数字输出上限可达 %3$.1f dBFS，风险阈值为 %4$d dBFS（%5$s）。是否继续播放？</string>

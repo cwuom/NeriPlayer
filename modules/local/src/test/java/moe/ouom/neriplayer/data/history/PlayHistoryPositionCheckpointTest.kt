@@ -76,6 +76,19 @@ class PlayHistoryPositionCheckpointTest {
     }
 
     @Test
+    fun `a whole list can be looked up at once and matches asking one by one`() = runTest {
+        Fixture(this).use { fixture ->
+            fixture.checkpoint(2, 60_000L, now = 10L)
+
+            val positionOf = fixture.repository.rememberedPlaybackPositions()
+
+            val songs = (1..3).map(::song)
+            assertEquals(listOf(0L, 60_000L, 0L), songs.map(positionOf))
+            assertEquals(songs.map(fixture.repository::rememberedPlaybackPosition), songs.map(positionOf))
+        }
+    }
+
+    @Test
     fun `pausing after playing ticks still publishes and records a sync change`() = runTest {
         Fixture(this).use { fixture ->
             fixture.checkpoint(2, 60_000L, now = 10L)

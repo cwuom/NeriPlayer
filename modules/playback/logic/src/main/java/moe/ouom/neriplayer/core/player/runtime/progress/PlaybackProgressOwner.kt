@@ -4,11 +4,9 @@ import androidx.media3.common.C
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.core.player.policy.pending.resolvePendingMediaLoadPosition
+import moe.ouom.neriplayer.core.player.policy.progress.longFormMinDurationMs
 import moe.ouom.neriplayer.core.player.policy.progress.resolveLongFormPlaybackPositionForPersistence
-import moe.ouom.neriplayer.core.player.policy.progress.resolveLongFormPlaybackResumePosition
-import moe.ouom.neriplayer.core.player.policy.progress.resumeCompletionToleranceMs
-import moe.ouom.neriplayer.core.player.policy.progress.resumeMinDurationMs
-import moe.ouom.neriplayer.core.player.policy.progress.resumeMinPositionMs
+import moe.ouom.neriplayer.core.player.policy.progress.resumablePositionMs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.server.fixedTimeMs
 
@@ -36,6 +34,10 @@ class PlaybackProgressOwner(
 ) {
     private val mutableDuration = MutableStateFlow(0L)
     val duration: StateFlow<Long> = mutableDuration
+    private val mutableResumed = MutableStateFlow<ResumedPlayback?>(null)
+
+    /** 正在放的这首是从上次听到的地方接上的。从头放、或者自己指定了位置时为空 */
+    val resumed: StateFlow<ResumedPlayback?> = mutableResumed
     private var lastLongFormPersistAtMs = 0L
     private var lastStatsUpdateAtMs = 0L
     @Volatile
@@ -84,18 +86,19 @@ class PlaybackProgressOwner(
         allowRememberedPosition: Boolean
     ): Long {
         val requested = song.fixedTimeMs(requestedPositionMs.coerceAtLeast(0L))
-        if (!allowRememberedPosition || !port.rememberLongFormEnabled() ||
-            song.durationMs < song.resumeMinDurationMs()) return requested
-        return resolveLongFormPlaybackResumePosition(
-            enabled = true,
-            durationMs = song.durationMs,
-            requestedPositionMs = requested,
-            rememberedPositionMs = port.rememberedPosition(song),
-            allowRememberedPosition = allowRememberedPosition,
-            minDurationMs = song.resumeMinDurationMs(),
-            minResumePositionMs = song.resumeMinPositionMs(),
-            completionToleranceMs = song.resumeCompletionToleranceMs()
-        )
+        if (requested > 0L || !allowRememberedPosition || !port.rememberLongFormEnabled() ||
+            song.durationMs < song.longFormMinDurationMs()) return requested
+        return song.resumablePositionMs(port.rememberedPosition(song))
+    }
+
+    /** 起播时定下从哪里开始 */
+    fun startPosition(song: SongItem, requestedPositionMs: Long, allowRememberedPosition: Boolean): Long =
+        resolveRememberedStartPosition(song, requestedPositionMs, allowRememberedPosition).also { position ->
+            if (requestedPositionMs <= 0L && position > 0L) onResumed(song, position) else mutableResumed.value = null
+        }
+
+    fun onResumed(song: SongItem, positionMs: Long) {
+        mutableResumed.value = ResumedPlayback(song, positionMs)
     }
 
     fun persistLongFormProgress(song: SongItem?, positionMs: Long, durationMs: Long) {
@@ -103,19 +106,13 @@ class PlaybackProgressOwner(
         port.writeRememberedPosition(current, positionToRemember(current, positionMs, durationMs) ?: return)
     }
 
-    private fun positionToRemember(song: SongItem, positionMs: Long, durationMs: Long): Long? {
-        val actualDurationMs = maxOf(song.durationMs.coerceAtLeast(0L), durationMs.coerceAtLeast(0L))
-        // 时长还没拿到时不能把已有断点当成「听完了」清零
-        if (actualDurationMs <= 0L) return null
-        return resolveLongFormPlaybackPositionForPersistence(
+    private fun positionToRemember(song: SongItem, positionMs: Long, durationMs: Long): Long? =
+        resolveLongFormPlaybackPositionForPersistence(
             enabled = port.rememberLongFormEnabled(),
-            durationMs = actualDurationMs,
+            durationMs = maxOf(song.durationMs.coerceAtLeast(0L), durationMs.coerceAtLeast(0L)),
             positionMs = positionMs,
-            minDurationMs = song.resumeMinDurationMs(),
-            minResumePositionMs = song.resumeMinPositionMs(),
-            completionToleranceMs = song.resumeCompletionToleranceMs().coerceAtMost(actualDurationMs / 5L)
+            minDurationMs = song.longFormMinDurationMs()
         )
-    }
 
     fun persistCurrentLongFormProgress() {
         val song = port.currentSong() ?: return
@@ -129,7 +126,7 @@ class PlaybackProgressOwner(
     fun persistPeriodicLongFormProgress(positionMs: Long, intervalMs: Long) {
         val song = port.currentSong() ?: return
         val durationMs = maxOf(song.durationMs, mutableDuration.value)
-        if (!port.rememberLongFormEnabled() || durationMs < song.resumeMinDurationMs()) return
+        if (!port.rememberLongFormEnabled() || durationMs < song.longFormMinDurationMs()) return
         val now = nowElapsedMs()
         if (now - lastLongFormPersistAtMs < intervalMs) return
         lastLongFormPersistAtMs = now

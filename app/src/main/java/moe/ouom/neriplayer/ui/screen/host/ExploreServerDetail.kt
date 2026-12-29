@@ -10,14 +10,22 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.mod.audio.ModPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.source.LocalModPlaylistOpener
 import moe.ouom.neriplayer.ui.screen.mod.source.ModPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.podcast.LocalPodcastOpener
+import moe.ouom.neriplayer.ui.screen.podcast.PodcastOpener
 import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.server.artist.ServerArtistDetailScreen
 
 @Composable
-internal fun ExploreModPlaylistOpener(onOpen: (ExploreSelectedItem) -> Unit, content: @Composable () -> Unit) {
+internal fun ExploreDetailOpeners(
+    onOpen: (ExploreSelectedItem) -> Unit, onPlay: (List<SongItem>, Int) -> Unit, content: @Composable () -> Unit
+) {
     val open by rememberUpdatedState(onOpen)
-    val opener = remember { { playlist: ModPlaylist -> open(ExploreSelectedItem.Server.ModSongs(playlist)) } }
-    CompositionLocalProvider(LocalModPlaylistOpener provides opener, content = content)
+    val play by rememberUpdatedState(onPlay)
+    val playlists = remember { { playlist: ModPlaylist -> open(ExploreSelectedItem.Server.ModSongs(playlist)) } }
+    val podcasts = remember {
+        PodcastOpener({ open(ExploreSelectedItem.NeteasePodcast(it)) }, { songs, index -> play(songs, index) })
+    }
+    CompositionLocalProvider(LocalModPlaylistOpener provides playlists, LocalPodcastOpener provides podcasts, content = content)
 }
 
 /** 探索页里服务器专辑、歌手和模组歌单的详情，与资料库入口共用同一套详情页 */

@@ -42,7 +42,7 @@ import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastLibraryUiState
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastLibraryViewModel
 
-/** 媒体库播客标签只保留订阅，发现内容已迁到搜索页的「网易云播客」来源。 */
+/** 媒体库的播客标签：订阅的播客。找新的播客在搜索页 */
 @Stable
 internal class PodcastTabState(
     val list: LazyListState,
@@ -66,7 +66,6 @@ internal fun rememberPodcastTabState(offlineMode: Boolean, vm: PodcastLibraryVie
     return remember(list, library) { PodcastTabState(list, library) }
 }
 
-/** 媒体库的播客标签：只显示订阅的播客。 */
 @Composable
 internal fun PodcastLibraryTab(
     tab: PodcastTabState,
@@ -74,11 +73,7 @@ internal fun PodcastLibraryTab(
     canPull: Boolean,
     vm: PodcastLibraryViewModel = viewModel()
 ) {
-    LibraryPullToRefresh(
-        refreshing = tab.state.refreshing,
-        enabled = canPull,
-        onRefresh = vm::refresh
-    ) {
+    LibraryPullToRefresh(refreshing = tab.state.refreshing, enabled = canPull, onRefresh = vm::refresh) {
         PodcastSubscriptionList(tab.state, tab.list, offlineMode, vm::refresh, vm::markAllRead)
     }
 }
@@ -89,15 +84,13 @@ internal fun PodcastSubscriptionList(
     listState: LazyListState,
     offlineMode: Boolean,
     onRetry: () -> Unit,
-    onMarkAllRead: () -> Unit,
-    header: LazyListScope.() -> Unit = {}
+    onMarkAllRead: () -> Unit
 ) {
     val opener = LocalPodcastOpener.current
     val radios = state.subscriptions.orEmpty()
     var query by rememberSaveable { mutableStateOf("") }
     val found = remember(radios, query) { filterPodcasts(radios, query) }
     PodcastList(listState) {
-        header()
         if (radios.isNotEmpty()) item(key = "podcast-search") {
             LibraryInlineSearchField(query, { query = it }, CoreCommonR.string.podcast_search_subscriptions)
         }
@@ -138,11 +131,13 @@ internal fun filterPodcasts(radios: List<NeteasePodcastRadio>, query: String): L
 internal val PodcastListInset = 8.dp
 
 @Composable
-internal fun PodcastList(state: LazyListState, content: LazyListScope.() -> Unit) = LazyColumn(
+internal fun PodcastList(
+    state: LazyListState, modifier: Modifier = Modifier.fillMaxSize(), content: LazyListScope.() -> Unit
+) = LazyColumn(
     state = state,
     contentPadding = PaddingValues(start = PodcastListInset, end = PodcastListInset, top = 8.dp, bottom = 8.dp + LocalMiniPlayerHeight.current),
     verticalArrangement = Arrangement.spacedBy(4.dp),
-    modifier = Modifier.fillMaxSize(),
+    modifier = modifier,
     content = content
 )
 

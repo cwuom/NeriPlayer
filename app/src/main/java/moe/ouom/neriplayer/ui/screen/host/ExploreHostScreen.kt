@@ -79,10 +79,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.BiliPlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
-import androidx.compose.runtime.CompositionLocalProvider
-import moe.ouom.neriplayer.ui.screen.podcast.LocalPodcastOpener
 import moe.ouom.neriplayer.ui.screen.podcast.PodcastDetailScreen
-import moe.ouom.neriplayer.ui.screen.podcast.PodcastOpener
 import moe.ouom.neriplayer.ui.screen.server.artist.serverArtistDetailKey
 import moe.ouom.neriplayer.ui.screen.tab.explore.ExploreScreen
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressRestoredMainTabHostEntry
@@ -238,7 +235,7 @@ internal fun ExploreHostScreen(
     val serverListState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
-    val podcastDiscoverListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
+    val podcastListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val detailStateHolder = rememberSaveableStateHolder()
     val topAppBarState = rememberTopAppBarState()
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -339,8 +336,7 @@ internal fun ExploreHostScreen(
                                 .fillMaxSize()
                                 .clipMainTabDetailCloseRoot(detailCloseRootRevealFraction)
                         ) {
-                            CompositionLocalProvider(LocalPodcastOpener provides PodcastOpener({ captureExploreScrollPosition(); openExploreSelectedItem(ExploreSelectedItem.NeteasePodcast(it)) })) {
-                            ExploreModPlaylistOpener({ captureExploreScrollPosition(); openExploreSelectedItem(it) }) { ExploreScreen(
+                            ExploreDetailOpeners({ captureExploreScrollPosition(); openExploreSelectedItem(it) }, onSongClick) { ExploreScreen(
                                 gridState = gridState,
                                 topAppBarState = topAppBarState,
                                 reselectRequests = exploreRootReselectRequests,
@@ -350,9 +346,11 @@ internal fun ExploreHostScreen(
                                 searchScrollContextKey = searchScrollContextKey,
                                 onSearchScrollContextKeyChange = { searchScrollContextKey = it },
                                 serverListState = serverListState,
+                                podcastListState = podcastListState,
                                 serverScrollContextKey = serverScrollContextKey,
-                                onServerScrollContextKeyChange = { serverScrollContextKey = it },
-                                podcastDiscoverListState = podcastDiscoverListState,
+                                onServerScrollContextKeyChange = {
+                                    serverScrollContextKey = it
+                                },
                                 offlineMode = offlineMode,
                                 onOpenAccounts = onOpenAccounts,
                                 onPlay = { pl ->
@@ -396,7 +394,6 @@ internal fun ExploreHostScreen(
                                     openExploreSelectedItem(ExploreSelectedItem.Server.Artist(artist))
                                 }
                             ) }
-                            }
                         }
                     } else {
                         when (current) {
@@ -415,7 +412,8 @@ internal fun ExploreHostScreen(
                                 )
                             }
 
-                            is ExploreSelectedItem.NeteasePodcast -> PodcastDetailScreen(current.radio, ::closeSelectedDetail, onSongClick, offlineMode)
+                            is ExploreSelectedItem.NeteasePodcast ->
+                                PodcastDetailScreen(current.radio, ::closeSelectedDetail, onSongClick, offlineMode)
 
                             is ExploreSelectedItem.NeteaseArtist -> {
                                 detailStateHolder.SaveableStateProvider(

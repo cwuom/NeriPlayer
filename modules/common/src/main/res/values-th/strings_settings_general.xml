@@ -150,8 +150,8 @@
     <string name="settings_lyric_source_amll_ttml_desc">ใช้เนื้อเพลง AMLL TTML ก่อน เวลาทีละคำคุณภาพดีที่สุด</string>
     <string name="settings_keep_last_playback_progress">เก็บตำแหน่งเล่นล่าสุด</string>
     <string name="settings_keep_last_playback_progress_desc">เล่นต่อจากที่ค้างไว้หลังรีสตาร์ท</string>
-    <string name="settings_remember_long_form_playback_progress">จำความคืบหน้าวิดีโอยาว</string>
-    <string name="settings_remember_long_form_playback_progress_desc">สำหรับรายการที่ยาวเกิน 15 นาที รวมถึงบนอุปกรณ์อื่นของคุณ</string>
+    <string name="settings_remember_long_form_playback_progress">จำตำแหน่งที่เล่น</string>
+    <string name="settings_remember_long_form_playback_progress_desc">พอดแคสต์ทุกความยาว และรายการอื่นที่ยาวเกิน 15 นาที รวมถึงบนอุปกรณ์อื่นของคุณ</string>
     <string name="settings_keep_playback_mode_state">เก็บโหมดการเล่น</string>
     <string name="settings_keep_playback_mode_state_desc">คงการเล่นซ้ำและการสุ่มไว้หลังรีสตาร์ท</string>
     <string name="settings_stop_on_bluetooth_disconnect">หยุดเมื่อบลูทูธหลุด</string>

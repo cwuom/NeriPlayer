@@ -12,6 +12,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollToKeyAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToKey
 import androidx.compose.ui.test.performTextInput
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
@@ -26,11 +28,12 @@ import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
@@ -60,8 +63,6 @@ import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastListSource
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDiscoverViewModel
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastLibraryViewModel
-import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastResumePositionSource
-import moe.ouom.neriplayer.ui.viewmodel.podcast.podcastResumablePosition
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeSectionState
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeUiState
 import org.junit.Assert.assertEquals
@@ -102,9 +103,20 @@ class PodcastScreensTest {
         show(style) { PodcastLibraryTab(rememberPodcastTabState(offlineMode, library), offlineMode, canPull = true, library) }
     }
 
-    private fun showDiscover(style: UiStyle = UiStyle.Clean, offlineMode: Boolean = false) {
-        val discover = PodcastDiscoverViewModel(repository)
-        show(style) { PodcastDiscoverList(discover, remember { LazyListState() }, offlineMode) }
+    private val query = mutableStateOf("")
+    private val discoverList = LazyListState()
+
+    private fun showExplore(offlineMode: Boolean = false, active: Boolean = true) {
+        val vm = PodcastDiscoverViewModel(repository)
+        show {
+            PodcastExploreTab(query.value, active, discoverList, remember { LazyListState() }, canPull = true, offlineMode, vm = vm)
+        }
+    }
+
+    private fun search(word: String) {
+        query.value = word
+        rule.waitForIdle()
+        rule.mainClock.advanceTimeBy(1_000)
     }
 
     private fun text(id: Int, vararg arguments: Any) = context.getString(id, *arguments)
@@ -131,13 +143,13 @@ class PodcastScreensTest {
         showLibrary()
         rule.onNodeWithText(text(CoreCommonR.string.podcast_sign_in_hint)).assertIsDisplayed()
         assertEquals("nothing to filter", 0, rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
-        assertEquals("discover moved to search", 0, count(text(CoreCommonR.string.podcast_discover)))
+        assertEquals("browsing is on the explore page", emptyList<String>(), requests.calls)
     }
 
     @Test
     fun discoverStartsWithSomethingToListenTo() {
         requests.answer = browse
-        showDiscover()
+        showExplore()
         tap("Podcast 1")
         assertEquals(listOf(1L), opened)
     }
@@ -194,7 +206,7 @@ class PodcastScreensTest {
 
     @Test
     fun offlineDiscoverSaysSoInsteadOfLoadingForever() {
-        showDiscover(offlineMode = true)
+        showExplore(offlineMode = true)
         rule.onNodeWithText(text(CoreCommonR.string.home_section_offline_unavailable)).assertIsDisplayed()
         assertEquals(emptyList<String>(), requests.calls)
     }
@@ -202,7 +214,7 @@ class PodcastScreensTest {
     @Test
     fun aCategoryChangesThePopularListAndHidesTheRecommendations() {
         requests.answer = browse
-        showDiscover()
+        showExplore()
         assertEquals(1, count(text(CoreCommonR.string.podcast_recommended)))
         tap("Stories")
         assertEquals(0, count(text(CoreCommonR.string.podcast_recommended)))
@@ -215,23 +227,65 @@ class PodcastScreensTest {
     @Test
     fun aFoundEpisodePlaysAndAFoundPodcastOpens() {
         requests.answer = browse
-        showDiscover()
-        rule.onNode(hasSetTextAction()).performTextInput("night")
-        rule.mainClock.advanceTimeBy(1_000)
+        showExplore()
+        search("night")
         rule.waitUntil(5_000) { count("Episode 6") == 1 }
         tap("Episode 6")
         assertEquals(listOf(listOf(1005L, 1006L) to 1), played)
         tap("Podcast 9")
         assertEquals(listOf(9L), opened)
+        search("")
+        assertEquals("back to browsing", 1, count(text(CoreCommonR.string.podcast_recommended)))
+    }
+
+    @Test
+    fun theNextPageOfFoundEpisodesLoadsAtTheEnd() {
+        requests.answer = { call ->
+            when (call) {
+                "search episodes:night" -> foundEpisodes(*LongArray(20) { it + 1L }, more = true)
+                "search episodes:night:20" -> foundEpisodes(21L)
+                else -> browse(call)
+            }
+        }
+        showExplore()
+        search("night")
+        rule.waitUntil(5_000) { count("Episode 1") == 1 }
+        rule.onNode(hasScrollToKeyAction()).performScrollToKey("episode:1020")
+        rule.waitUntil(5_000) { "search episodes:night:20" in requests.calls }
+        rule.onNode(hasScrollToKeyAction()).performScrollToKey("episode:1021")
+        rule.onNodeWithText("Episode 21").assertIsDisplayed()
+    }
+
+    @Test
+    fun aPageBesideTheOneBeingReadDoesNotSearch() {
+        requests.answer = browse
+        query.value = "night"
+        showExplore(active = false)
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        assertEquals(0, requests.calls.count { it.startsWith("search") })
+    }
+
+    @Test
+    fun recommendationsThatArriveLateStillShowAtTheTop() {
+        val late = CompletableDeferred<Unit>()
+        requests.answer = { call -> if (call == "recommended") late.await(); if (call.startsWith("hot")) radios(*LongArray(30) { it + 100L }) else browse(call) }
+        val vm = PodcastDiscoverViewModel(NeteasePodcastRepository(requests, Dispatchers.IO))
+        show { PodcastExploreTab("", true, discoverList, remember { LazyListState() }, canPull = true, offlineMode = false, vm = vm) }
+        rule.waitUntil(5_000) { count("Podcast 100") == 1 }
+        late.complete(Unit)
+        rule.waitUntil(5_000) { count(text(CoreCommonR.string.podcast_recommended)) == 1 }
+        rule.onNodeWithText(text(CoreCommonR.string.podcast_recommended)).assertIsDisplayed()
+        assertEquals("the list did not move", 0, discoverList.firstVisibleItemIndex)
     }
 
     private fun showDetail(
         answer: suspend (String) -> String,
         offlineMode: Boolean = false,
-        resumePositions: PodcastResumePositionSource = PodcastResumePositionSource { 0L }
+        remembered: Flow<(SongItem) -> Long> = flowOf { 0L }
     ) {
         requests.answer = answer
-        val vm = PodcastDetailViewModel(radio(1L), repository, readState, resumePositions) { 0L }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState, remembered, Dispatchers.Unconfined) { 0L }
         show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offlineMode, vm) }
     }
 
@@ -257,48 +311,15 @@ class PodcastScreensTest {
     }
 
     @Test
-    fun anUnfinishedShortEpisodeShowsWhereItLeftOff() {
-        showDetail(
-            { call -> if (call.startsWith("programs")) episodes(5L, 6L) else detail(radio(1L)) },
-            resumePositions = PodcastResumePositionSource { song -> if (song.id == 1005L) 120_000L else 0L }
-        )
-        val resumed = text(CoreCommonR.string.podcast_resume_at, "02:00")
-        assertEquals("only the half-listened episode is marked", 1,
-            rule.onAllNodesWithText(resumed, substring = true).fetchSemanticsNodes().size)
-        rule.onNodeWithText(resumed, substring = true).assertIsDisplayed()
-    }
-
-    @Test
-    fun aNewPositionAppearsWithoutReopeningThePage() {
-        val changes = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
-        val positions = mutableMapOf<Long, Long>()
-        val source = object : PodcastResumePositionSource {
-            override fun rememberedPosition(song: SongItem): Long = positions[song.id] ?: 0L
-            override fun changes(): Flow<Unit> = changes
-        }
-        showDetail(
-            { call -> if (call.startsWith("programs")) episodes(5L, 6L) else detail(radio(1L)) },
-            resumePositions = source
-        )
-        val resumed = text(CoreCommonR.string.podcast_resume_at, "02:00")
-        assertEquals("no mark before listening", 0,
-            rule.onAllNodesWithText(resumed, substring = true).fetchSemanticsNodes().size)
-        positions[1005L] = 120_000L
-        check(changes.tryEmit(Unit))
+    fun anUnfinishedEpisodeShowsHowFarItWasHeardAsSoonAsThatIsKnown() {
+        val remembered = MutableStateFlow<(SongItem) -> Long> { 0L }
+        showDetail({ call -> if (call.startsWith("programs")) episodes(5L, 6L) else detail(radio(1L)) }, remembered = remembered)
+        val heard = text(CoreCommonR.string.podcast_resume_at, "02:00")
+        assertEquals("nothing heard yet", 0, count(heard))
+        remembered.value = { song -> if (song.id == 1005L) 120_000L else 0L }
         rule.waitForIdle()
-        rule.onNodeWithText(resumed, substring = true).assertIsDisplayed()
-    }
-
-    @Test
-    fun resumablePositionFollowsPodcastRules() {
-        val song = SongItem(
-            1L, "Episode", "Show", "NeteaseShow", 0L, 300_000L, null, channelId = "netease"
-        )
-        assertEquals(0L, podcastResumablePosition(song, 0L))
-        assertEquals(120_000L, podcastResumablePosition(song, 120_000L))
-        assertEquals(0L, podcastResumablePosition(song, 280_000L))
-        assertEquals(20_000L, podcastResumablePosition(song.copy(durationMs = 59_000L), 20_000L))
-        assertEquals(10_000L, podcastResumablePosition(song.copy(durationMs = 20_000L), 10_000L))
+        rule.onNodeWithText(heard).assertIsDisplayed()
+        assertEquals("the date stays next to it", 2, rule.onAllNodesWithText("Dec 25, 2025", substring = true).fetchSemanticsNodes().size)
     }
 
     @Test
@@ -352,7 +373,7 @@ class PodcastScreensTest {
     fun goingOfflineKeepsTheEpisodesAndAsksForNothing() {
         val offline = mutableStateOf(false)
         requests.answer = { call -> if (call.startsWith("programs")) episodes(5L, 6L, more = call.contains(":0:")) else detail(radio(1L)) }
-        val vm = PodcastDetailViewModel(radio(1L), repository, readState) { 0L }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState, flowOf { 0L }, Dispatchers.Unconfined) { 0L }
         show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offline.value, vm) }
         offline.value = true
         rule.waitForIdle()

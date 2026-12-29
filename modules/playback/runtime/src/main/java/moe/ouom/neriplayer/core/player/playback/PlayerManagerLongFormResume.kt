@@ -58,7 +58,7 @@ internal class LateLongFormResume(
                     rememberedPositionMs = rememberedPositionMs
                 )
             ) {
-                port.seekTo(rememberedPositionMs)
+                port.resumeAt(song, rememberedPositionMs)
             }
         }
     }
@@ -66,5 +66,5 @@ internal class LateLongFormResume(
 
 internal interface LateLongFormResumePort {
     fun resolveRememberedLongFormPlaybackStartPosition(song: SongItem, requestedPositionMs: Long, allowRememberedPosition: Boolean): Long
-    fun seekTo(positionMs: Long)
+    fun resumeAt(song: SongItem, positionMs: Long)
 }

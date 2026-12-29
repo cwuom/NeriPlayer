@@ -1,0 +1,61 @@
+package moe.ouom.neriplayer.core.player.policy.progress
+
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.SongSourceTags
+import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class PodcastProgressPolicyTest {
+    private fun episode(minutes: Double) = SongItem(
+        id = 1L, name = "Episode", artist = "Night Harbour", album = SongSourceTags.NETEASE + "Night Harbour", albumId = 0L,
+        durationMs = (minutes * 60_000).toLong(), coverUrl = null, channelId = ListenTogetherChannels.NETEASE
+    )
+
+    private fun toRemember(song: SongItem, positionMs: Long): Long? = resolveLongFormPlaybackPositionForPersistence(
+        enabled = true, durationMs = song.durationMs, positionMs = positionMs, minDurationMs = song.longFormMinDurationMs()
+    )
+
+    @Test
+    fun `an episode of any length continues while a short song starts over`() {
+        val short = episode(5.0)
+        assertEquals(120_000L, short.resumablePositionMs(120_000L))
+        assertEquals(120_000L, toRemember(short, 120_000L))
+
+        val song = short.copy(albumId = 9L, album = SongSourceTags.NETEASE + "Album")
+        assertEquals(0L, song.resumablePositionMs(120_000L))
+        assertNull(toRemember(song, 120_000L))
+        val long = song.copy(durationMs = LONG_FORM_PLAYBACK_MIN_DURATION_MS)
+        assertEquals(120_000L, long.resumablePositionMs(120_000L))
+    }
+
+    @Test
+    fun `an episode counts as finished near its end, later in a short one`() {
+        val long = episode(40.0)
+        assertEquals(long.durationMs - 30_001L, long.resumablePositionMs(long.durationMs - 30_001L))
+        assertEquals(0L, long.resumablePositionMs(long.durationMs - 30_000L))
+        assertEquals("finished ones are cleared", 0L, toRemember(long, long.durationMs - 30_000L))
+
+        // 一分钟的一期最后 12 秒才算听完，不然刚过一半就不记了
+        val minute = episode(1.0)
+        assertEquals(47_999L, minute.resumablePositionMs(47_999L))
+        assertEquals(47_999L, toRemember(minute, 47_999L))
+        assertEquals(0L, minute.resumablePositionMs(48_000L))
+        assertEquals(0L, toRemember(minute, 48_000L))
+    }
+
+    @Test
+    fun `the first seconds are not worth coming back to`() {
+        assertEquals(0L, episode(5.0).resumablePositionMs(4_999L))
+        assertNull(toRemember(episode(5.0), 4_999L))
+        assertEquals(5_000L, episode(5.0).resumablePositionMs(5_000L))
+    }
+
+    @Test
+    fun `an episode whose length is not known yet changes nothing`() {
+        val unknown = episode(0.0)
+        assertNull(toRemember(unknown, 120_000L))
+        assertEquals(0L, unknown.resumablePositionMs(120_000L))
+    }
+}

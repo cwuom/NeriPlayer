@@ -33,7 +33,6 @@ import moe.ouom.neriplayer.ui.screen.tab.home.homeFeaturedLabelBackdropRequest
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.util.format.formatDuration
-import moe.ouom.neriplayer.util.format.formatDurationSec
 import moe.ouom.neriplayer.util.format.formatPlayCount
 import moe.ouom.neriplayer.util.media.fastScrollableImageRequest
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
@@ -133,23 +132,17 @@ private fun PodcastRow(
 internal fun podcastEpisodeCount(count: Int): String =
     if (count <= 0) "" else pluralStringResource(CoreCommonR.plurals.podcast_episode_count, count, count)
 
-/** 每期节目的副标题：有未听完进度时先写上次听到哪，再写发布日期和播放次数 */
+/** 发布日期和播放次数，写在每期节目的标题下面 */
 @Composable
-internal fun rememberPodcastCaptions(
-    programs: List<NeteasePodcastProgram>,
-    resumePositions: Map<Long, Long> = emptyMap(),
-    resumeLabel: String = ""
-): Map<Long, String> {
+internal fun rememberPodcastCaptions(programs: List<NeteasePodcastProgram>): Map<Long, String> {
     val context = LocalContext.current
     val plays = stringResource(CoreCommonR.string.playlist_meta_play_count)
-    return remember(programs, resumePositions, resumeLabel, context, plays) {
+    return remember(programs, context, plays) {
         programs.associate { program ->
             val published = program.publishTimeMs.takeIf { it > 0L }
                 ?.let { DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH) }
             val played = program.listenerCount.takeIf { it > 0L }?.let { plays.format(formatPlayCount(context, it)) }
-            val resumed = resumePositions[program.songId]?.takeIf { it > 0L }
-                ?.let { resumeLabel.format(formatDurationSec((it / 1000L).toInt())) }
-            program.songId to listOfNotNull(resumed, published, played).joinToString(" · ")
+            program.songId to listOfNotNull(published, played).joinToString(" · ")
         }.filterValues(String::isNotEmpty)
     }
 }

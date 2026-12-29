@@ -31,6 +31,8 @@
     <string name="widget_preview_description">小工具預覽</string>
     <string name="player_notification_preparing">正在準備播放服務</string>
     <string name="player_continue">繼續播放</string>
+    <string name="player_resumed_at">已從 %1$s 繼續播放</string>
+    <string name="player_restart">從頭播放</string>
     <string name="player_loud_volume_warning_title">音量可能過高</string>
     <string name="player_loud_volume_warning_message_observed">目前 %1$s 的媒體音量為 %2$d%%。最近取樣到的數位峰值為 %3$.1f dBFS，風險閾值為 %4$d dBFS（%5$s）。是否繼續播放？</string>
     <string name="player_loud_volume_warning_message_ceiling">目前 %1$s 的媒體音量為 %2$d%%。尚無有效 PCM 峰值樣本，依目前音量數位輸出上限可達 %3$.1f dBFS，風險閾值為 %4$d dBFS（%5$s）。是否繼續播放？</string>
