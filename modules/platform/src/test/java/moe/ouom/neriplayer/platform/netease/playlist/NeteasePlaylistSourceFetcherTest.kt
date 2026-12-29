@@ -211,6 +211,60 @@ class NeteasePlaylistSourceFetcherTest {
     }
 
     @Test
+    fun `a zero count without a readable empty track list keeps the synced songs`() = runTest {
+        val damaged = listOf(
+            "",
+            ""","tracks":null,"trackIds":null""",
+            ""","tracks":{},"trackIds":"none"""",
+            ""","tracks":[],"trackIds":"none"""",
+            ""","tracks":[],"trackIds":[null,{"id":0},{}]""",
+            ""","tracks":[{"id":10,"name":""}],"trackIds":[]"""
+        )
+        damaged.forEach { lists ->
+            val gateway = FakeNeteaseGateway(
+                detailRaw = """{"code":200,"playlist":{"id":88,"name":"Mix","trackCount":0$lists}}"""
+            )
+            val result = NeteasePlaylistSourceFetcher(gateway).fetchPlaylist(88L)
+            assertEquals(lists, PlaylistSyncSourceStatus.INCOMPLETE, (result as PlaylistSourceFetchResult.Failed).status)
+            assertNull(gateway.savedCache)
+        }
+    }
+
+    @Test
+    fun `a playlist the user really emptied is a complete empty result`() = runTest {
+        val emptied = listOf(""""tracks":[],"trackIds":[]""", """"trackIds":[]""", """"tracks":[],"trackIds":null""")
+        emptied.forEach { lists ->
+            val gateway = FakeNeteaseGateway(
+                detailRaw = """{"code":200,"playlist":{"id":88,"name":"Mix","trackCount":0,$lists}}"""
+            )
+            val fetcher = NeteasePlaylistSourceFetcher(gateway)
+            val previous = computeNeteaseTrackIdsSignature(1, listOf(10L))
+            val updated = fetcher.fetchPlaylist(88L, previous) as PlaylistSourceFetchResult.Updated
+            assertTrue(lists, updated.songs.isEmpty() && updated.unavailableSongs.isEmpty())
+            assertTrue(lists, updated.complete)
+            val unchanged = fetcher.fetchPlaylist(88L, updated.snapshotSignature) as PlaylistSourceFetchResult.Unchanged
+            assertTrue(lists, unchanged.complete)
+        }
+    }
+
+    @Test
+    fun `songs listed next to a zero count are added but remove nothing`() = runTest {
+        val gateway = FakeNeteaseGateway(
+            detailRaw = """{"code":200,"playlist":{"id":88,"name":"Mix","trackCount":0,
+                "tracks":[{"id":10,"name":"One","dt":1000,"ar":[]}],"trackIds":[{"id":10}]}}"""
+        )
+        val fetcher = NeteasePlaylistSourceFetcher(gateway)
+
+        val updated = fetcher.fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+        assertEquals(listOf(10L), updated.songs.map { it.id })
+        assertFalse(updated.complete)
+        assertNull(gateway.savedCache)
+
+        val unchanged = fetcher.fetchPlaylist(88L, updated.snapshotSignature) as PlaylistSourceFetchResult.Unchanged
+        assertFalse(unchanged.complete)
+    }
+
+    @Test
     fun `a rejected candidate page is an error, not a shorter list`() = runTest {
         val firstPage = """{"code":200,"more":true,"playlist":[{"id":1,"name":"List 1","trackCount":10}]}"""
         val expired = FakeNeteaseGateway(

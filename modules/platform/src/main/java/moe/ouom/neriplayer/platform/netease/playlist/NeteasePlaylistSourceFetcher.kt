@@ -136,7 +136,8 @@ class NeteasePlaylistSourceFetcher internal constructor(
             return PlaylistSourceFetchResult.Unchanged(
                 snapshotSignature = previousSignature,
                 displayName = parsed.nonBlankName,
-                coverUrl = parsed.nonBlankCoverUrl
+                coverUrl = parsed.nonBlankCoverUrl,
+                complete = !parsed.countContradicted
             )
         }
         return resolveAndCommitPlaylist(playlistId, parsed, orderedIds, signature, startedAtMs)
@@ -153,9 +154,10 @@ class NeteasePlaylistSourceFetcher internal constructor(
         val songs = orderedIds.mapNotNull { songsById[it] }
         // 下架的歌平台一直不给详情，不能让它们挡住整个歌单
         val unresolvedIds = orderedIds.filterNot { it in songsById }
+        val complete = !parsed.countContradicted && !nothingResolved(songs, unresolvedIds)
         if (unresolvedIds.isNotEmpty()) {
             NPLogger.w(TAG, "NetEase song details missing: playlistId=$playlistId, resolved=${songs.size}/${orderedIds.size}")
-        } else {
+        } else if (complete) {
             gateway.saveCache(buildNeteaseCache(playlistId, parsed, orderedIds, songs, startedAtMs))
         }
         return PlaylistSourceFetchResult.Updated(
@@ -164,7 +166,7 @@ class NeteasePlaylistSourceFetcher internal constructor(
             displayName = parsed.nonBlankName,
             coverUrl = parsed.nonBlankCoverUrl,
             unavailableSongs = unresolvedIds.map(::neteasePlaceholderSong),
-            complete = !nothingResolved(songs, unresolvedIds)
+            complete = complete
         )
     }
 
@@ -232,9 +234,14 @@ private data class ParsedNeteasePlaylist(
     val playCount: Long,
     val trackCount: Int,
     val tracks: List<SongItem>,
-    val trackIds: List<Long>
+    val trackIds: List<Long>,
+    val listedAsEmpty: Boolean
 ) {
     val orderedIds: List<Long> = trackIds.ifEmpty { tracks.map { it.id } }.distinct()
+
+    /** 说一首都没有却又列出了歌，列出的可以加，没列出的不能当成已移出 */
+    val countContradicted: Boolean
+        get() = trackCount == 0 && orderedIds.isNotEmpty()
 
     val nonBlankName: String?
         get() = name.takeIf { it.isNotBlank() }
@@ -248,8 +255,9 @@ private fun extractCompleteTrackIdsOrNull(
     parsed: ParsedNeteasePlaylist
 ): List<Long>? {
     val orderedIds = parsed.orderedIds
-    // 不是这个歌单、没说有多少首、或给少了，都不能拿来判断哪些歌已被移出
-    if (parsed.id != playlistId || parsed.trackCount < 0 || orderedIds.size < parsed.trackCount) {
+    // 不是这个歌单、没说有多少首、给少了、或一首没列又不是明说没有，都不能拿来判断哪些歌已被移出
+    val listed = orderedIds.isNotEmpty() || parsed.listedAsEmpty
+    if (parsed.id != playlistId || parsed.trackCount < 0 || orderedIds.size < parsed.trackCount || !listed) {
         NPLogger.w(
             TAG,
             "NetEase playlist detail incomplete: playlistId=$playlistId, got=${parsed.id}, ids=${orderedIds.size}, trackCount=${parsed.trackCount}"
@@ -305,9 +313,18 @@ private fun parseNeteasePlaylistDetail(root: JSONObject): ParsedNeteasePlaylist?
         playCount = pl.optLong("playCount", 0L),
         trackCount = pl.optInt("trackCount", -1),
         tracks = parseNeteaseTracksArray(pl.optJSONArray("tracks")),
-        trackIds = parseNeteaseTrackIdsArray(pl.optJSONArray("trackIds"))
+        trackIds = parseNeteaseTrackIdsArray(pl.optJSONArray("trackIds")),
+        listedAsEmpty = listsNoTracks(pl)
     )
 }
+
+/** 清空的歌单会明确给出空列表；列表缺失、类型不对或里面的条目读不懂，都可能是残缺的响应 */
+private fun listsNoTracks(playlist: JSONObject): Boolean =
+    setOfNotNull(playlist.entryCount("trackIds"), playlist.entryCount("tracks")) == setOf(0)
+
+/** 没有这一项时是 null，有却不是列表时是 -1 */
+private fun JSONObject.entryCount(name: String): Int? =
+    if (isNull(name)) null else optJSONArray(name)?.length() ?: -1
 
 private fun classifyNeteaseApiCode(code: Int): PlaylistSyncSourceStatus = when (code) {
     301, 401 -> PlaylistSyncSourceStatus.AUTH_REQUIRED
