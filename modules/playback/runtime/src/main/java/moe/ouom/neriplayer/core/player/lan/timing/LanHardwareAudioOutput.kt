@@ -432,7 +432,7 @@ internal class LanHardwareAudioOutput(
 
     override fun pause() {
         // 曲末 Media3 先 stop 再 pause，stop 时整首都已交给硬件，之后的暂停是正常收尾，不是输出丢失
-        if (running) prerollTicket?.takeIf { clock.plan === it }?.let { clock.failPreroll(it, "audio-output-paused") }
+        if (running) prerollTicket?.let(clock::pausedPreroll)
         clearRunning()
         super.pause()
     }

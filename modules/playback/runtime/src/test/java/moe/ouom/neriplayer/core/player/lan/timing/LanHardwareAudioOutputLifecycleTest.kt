@@ -97,6 +97,7 @@ class LanHardwareAudioOutputLifecycleTest {
 
         assertFalse(clock.prerollValid(1))
         assertTrue(clock.prerollDiagnostics(), "prerollFailure=audio-output-paused " in clock.prerollDiagnostics())
+        assertTrue("the player knows why it paused", clock.prerollPausedByPlayer(1))
         output.release()
     }
 
@@ -117,6 +118,18 @@ class LanHardwareAudioOutputLifecycleTest {
             assertTrue(clock.prerollDiagnostics(), "prerollFailure=$reason " in clock.prerollDiagnostics())
             output.release()
         }
+    }
+
+    @Test fun aPauseThatFollowsARealLossIsNotTakenForTheCause() {
+        val clock = LanHardwareAudioClock()
+        val output = runningOutput(clock)
+        clock.failPreroll(checkNotNull(clock.plan), "route-changed")
+
+        output.pause()
+
+        assertFalse(clock.prerollPausedByPlayer(1))
+        assertTrue(clock.prerollDiagnostics(), "prerollFailure=route-changed " in clock.prerollDiagnostics())
+        output.release()
     }
 
     private fun runningOutput(clock: LanHardwareAudioClock): LanHardwareAudioOutput {
