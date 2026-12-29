@@ -120,6 +120,10 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
             endBackgroundTask()
             if startedToken != token { Self.log.notice("track \(token) started") }
             startedToken = token
+        } else if buffering {
+            // 放到一半没了声音，在后台很快会被挂起，看门狗也跟着停。留出换地址的时间
+            if startedToken == token { Self.log.notice("track \(token) waits for data") }
+            beginBackgroundTask()
         }
         controller?.onPlaybackChanged(token: token, playing: playing, buffering: buffering)
     }

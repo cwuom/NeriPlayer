@@ -428,16 +428,11 @@ internal class UsbExclusiveAudioSink(
             ) {
                 return false
             }
-            if (shouldFlushIdleNativeQueueAfterStalledWrite(playing, runtimeReport)) {
-                flushIdleNativeQueueAfterStalledWrite(runtimeReport)
+            if (isIdleNativeQueueFull(playing, runtimeReport)) {
+                clearNativeBackpressureState()
                 return false
             }
-            if (
-                isFirstCompletionStallRecoveryWindowOpen(
-                    playing, nativeTransportStarted, firstCompletionStallRecoveryAttempts,
-                    nativeTransportStartedAtMs, nowMs
-                ) && isNativeTransportStalledBeforeFirstCompletion(runtimeReport)
-            ) {
+            if (isFirstCompletionStalled(runtimeReport, nowMs)) {
                 firstCompletionStallRecoveryAttempts += 1
                 val restarted = restartNativeTransportForShortDisruption(
                     reason = "sink_first_completion_stalled",
@@ -918,6 +913,11 @@ internal class UsbExclusiveAudioSink(
 
     private fun refreshRuntimeAfterStalledWrite(nowMs: Long): String =
         pcmWriter.refreshRuntimeAfterStalledWrite(nativeHandle, nowMs)
+
+    private fun isFirstCompletionStalled(runtimeReport: String, nowMs: Long): Boolean =
+        isFirstCompletionStallRecoveryWindowOpen(
+            playing, nativeTransportStarted, firstCompletionStallRecoveryAttempts, nativeTransportStartedAtMs, nowMs
+        ) && isFirstCompletionStallConfirmed(runtimeReport) { pcmWriter.freshRuntimeReport(nativeHandle, nowMs) }
 
     private fun recordBenignNativeBackpressure(
         nowMs: Long,
@@ -1705,18 +1705,6 @@ internal class UsbExclusiveAudioSink(
         nativeQualityRecoveryState = UsbExclusiveAudioQualityRecoveryPolicy.reset(handle)
     }
 
-    private fun flushIdleNativeQueueAfterStalledWrite(runtimeReport: String) {
-        val flushed = nativeHandle != 0L && UsbExclusiveSessionController.flushPlayerPcm(nativeHandle)
-        nativeTransportStarted = false
-        nativeHasQueuedPcm = false
-        nativeTransportStartedAtMs = 0L
-        resetPlaybackCounters(keepPlayState = true)
-        NPLogger.w(
-            "NERI-UsbExclusive",
-            "flush idle native USB queue after stalled write: flushed=$flushed runtime=$runtimeReport"
-        )
-    }
-
     private fun shouldHoldSystemFallbackForNativeFailure(reason: String): Boolean {
         if (reason == MIXED_SYSTEM_OUTPUT) {
             return host.usbExclusivePlaybackEnabled && !host.allowMixedPlaybackEnabled
@@ -1806,7 +1794,11 @@ private fun UsbExclusiveRuntimeMetrics.hasFatalLegacyFailure(runtimeReport: Stri
     return lastError != "none" && lastError.isNotBlank()
 }
 
-internal fun shouldFlushIdleNativeQueueAfterStalledWrite(playing: Boolean, runtimeReport: String): Boolean {
+/**
+ * 暂停时渲染器会继续送数据直到环写满，这是正常背压，队列里是恢复后要接着播的音频。
+ * 这时不能冲队列：冲掉后渲染器马上再写满，每一轮都丢掉一整环，恢复时进度会跳过这些音频
+ */
+internal fun isIdleNativeQueueFull(playing: Boolean, runtimeReport: String): Boolean {
     if (playing) return false
     if (!runtimeReport.contains("source=player_pcm")) return false
     val metrics = runtimeReport.usbRuntimeMetrics()
@@ -1829,6 +1821,14 @@ internal fun isNativeTransportStalledBeforeFirstCompletion(runtimeReport: String
     return metrics.running == true && metrics.transportFailed != true &&
         metrics.isQueueFull && metrics.lastError == "none"
 }
+
+/**
+ * 满环的健康报告会缓存 250 ms，比首次完成的 220 ms 窗口还长。暂停后从满环恢复时，
+ * 缓存里可能还是刚启动那一刻的零完成，重启会断一下声音，所以先用新报告再确认一次
+ */
+internal inline fun isFirstCompletionStallConfirmed(cachedReport: String, freshReport: () -> String): Boolean =
+    isNativeTransportStalledBeforeFirstCompletion(cachedReport) &&
+        isNativeTransportStalledBeforeFirstCompletion(freshReport())
 
 private fun String.hasTransfersInFlightWithoutCompletion(): Boolean =
     valueAfter("completedTransfers")?.toIntOrNull() == 0 && valueAfter("inFlight")?.toIntOrNull() != 0

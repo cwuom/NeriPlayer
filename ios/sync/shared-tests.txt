@@ -20,6 +20,7 @@ modules/sync/src/test/java/moe/ouom/neriplayer/data/sync/sanitize/*.kt
 !modules/sync/src/test/java/moe/ouom/neriplayer/data/sync/merge/playlist/SyncPlaylistDeletionPolicyTest.kt
 modules/model/src/test/java/moe/ouom/neriplayer/data/model/insight/*.kt
 modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/analysis/*.kt
+modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/analysis/mood/*.kt
 modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/live/*.kt
 modules/local/src/test/java/moe/ouom/neriplayer/data/stats/insight/TrackInsightCodecTest.kt
 modules/platform/src/test/java/moe/ouom/neriplayer/platform/playlistimport/link/PlaylistImportLinkTest.kt
