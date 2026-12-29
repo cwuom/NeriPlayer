@@ -121,7 +121,6 @@ import moe.ouom.neriplayer.core.player.runtime.refresh.YouTubePlaybackRecoverySt
 import moe.ouom.neriplayer.core.player.policy.command.shouldShowPauseButtonForPlaybackControls
 import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
-import moe.ouom.neriplayer.core.player.runtime.progress.ResumedPlayback
 import moe.ouom.neriplayer.core.player.playback.PlayerManagerPlaybackProgressPort
 import moe.ouom.neriplayer.core.player.persistence.LocalSongAssetEmbedding
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStateSnapshot
@@ -349,8 +348,7 @@ object PlayerManager {
     val playbackPositionFlow: StateFlow<Long> = playbackStatus.positionMs
     val playbackDurationFlow: StateFlow<Long>
         get() = playbackProgressOwner.duration
-    val resumedPlaybackFlow: StateFlow<ResumedPlayback?>
-        get() = playbackProgressOwner.resumed
+    val resumedPlaybackFlow get() = playbackProgressOwner.resumed
     val usbExclusivePlaybackPreparingFlow: StateFlow<Boolean> = nowPlaying.usbExclusivePlaybackPreparing
     val shuffleModeFlow: StateFlow<Boolean> = queueStore.shuffleModeFlow
     val repeatModeFlow: StateFlow<Int> = nowPlaying.repeatMode
