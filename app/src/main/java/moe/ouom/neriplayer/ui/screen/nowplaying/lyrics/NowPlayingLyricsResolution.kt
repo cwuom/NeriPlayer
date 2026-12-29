@@ -160,7 +160,7 @@ private suspend fun resolveBackgroundTranslatedUnchecked(
     inputs.song.confirmedLyricFor(ManagedLyricVariant.TRANSLATED)?.let { return parseAvailableLyric(it) }
     val localText = localTranslatedLyric(inputs)
     if (localText != null) return parsePlaybackLyricTimeline(localText)
-    raw.translated?.let { return resolveRawTranslation(it, inputs.song, sources) }
+    raw.translated?.let { return resolveRawTranslation(it, inputs.song.takeIf { hasOriginal }, sources) }
     return if (hasOriginal) readOnlineTranslationUnlessLocal(inputs, sources) else emptyList()
 }
 
