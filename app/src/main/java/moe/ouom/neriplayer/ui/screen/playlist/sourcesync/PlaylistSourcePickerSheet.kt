@@ -26,7 +26,6 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -43,10 +42,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
-import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceAuthRequiredException
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
@@ -63,8 +60,6 @@ import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistSegmentedToggle
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextField
-
-private const val PICKER_TAG = "PlaylistSourcePicker"
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,24 +84,10 @@ internal fun PlaylistSourcePickerSheet(
         )
     }
 
-    val loadedByType = remember { mutableStateMapOf<PlaylistSyncSourceType, List<PlaylistSyncSourceCandidate>>() }
-    val loadingByType = remember { mutableStateMapOf<PlaylistSyncSourceType, Boolean>() }
-    val errorByType = remember { mutableStateMapOf<PlaylistSyncSourceType, UiText>() }
-
+    val loads = remember { PlaylistSourceCandidateLoads() }
     LaunchedEffect(selectedTab, offlineMode, refreshNonce) {
-        if (offlineMode || !hasLogin(selectedTab) || selectedTab in loadedByType) return@LaunchedEffect
-        loadingByType[selectedTab] = true
-        errorByType.remove(selectedTab)
-        try {
-            loadedByType[selectedTab] = loadCandidates(selectedTab)
-        } catch (cancelled: CancellationException) {
-            throw cancelled
-        } catch (error: Exception) {
-            NPLogger.w(PICKER_TAG, "Failed to load candidates for $selectedTab", error)
-            errorByType[selectedTab] = candidateLoadErrorText(error)
-        } finally {
-            loadingByType[selectedTab] = false
-        }
+        val type = selectedTab
+        if (!offlineMode && hasLogin(type)) loads.load(type, loadCandidates)
     }
 
     ModalBottomSheet(
@@ -126,16 +107,16 @@ internal fun PlaylistSourcePickerSheet(
             onSearchQueryChange = { searchQuery = it },
             offlineMode = offlineMode,
             loggedIn = hasLogin(selectedTab),
-            loading = loadingByType[selectedTab] == true,
-            errorMessage = errorByType[selectedTab]?.asString(),
-            candidates = loadedByType[selectedTab].orEmpty(),
+            loading = loads.isLoading(selectedTab),
+            errorMessage = loads.error(selectedTab)?.asString(),
+            candidates = loads.candidates(selectedTab),
             selectedKeys = selected.keys,
             onToggleCandidate = { candidate ->
                 val key = candidate.sourceKey
                 selected = if (key in selected) selected - key else selected + (key to candidate)
             },
             onRefresh = {
-                loadedByType.remove(selectedTab)
+                loads.forget(selectedTab)
                 refreshNonce += 1
             },
             onConfirm = { onConfirm(selected.values.toList()) },

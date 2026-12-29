@@ -452,6 +452,15 @@ class BiliClientFavoriteFolderTest {
             }
         }
         biliClientTest(
+            route = {
+                val empty = resourcePage(0, hasMore = false)
+                json(if (it.url.queryParameter("pn") == "1") empty.replace(",\"media_count\":0", "") else empty)
+            }
+        ) { _, client ->
+            val read = client.getAllFavFolderItemsResult(1001L, client.getFavFolderContents(1001L))
+            assertFalse("a total that was never said is not a total of 0", read.addsUp)
+        }
+        biliClientTest(
             route = { request ->
                 val page = checkNotNull(request.url.queryParameter("pn")).toLong()
                 json(if (page == 2L) resourcePage(60, hasMore = true) else resourcePage(60, hasMore = page < 3L, page))

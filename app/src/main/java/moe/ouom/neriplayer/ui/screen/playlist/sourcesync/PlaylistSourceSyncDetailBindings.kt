@@ -17,10 +17,10 @@ import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncManager
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncConfig
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
@@ -34,9 +34,8 @@ internal fun PlaylistSourceSyncDetailAction(
     onOpenSheet: () -> Unit
 ) {
     if (isSystemPlaylist || !AppContainer.isInitialized()) return
-    val manager = remember { AppContainer.playlistSourceSyncManager }
-    val runtimeStates by manager.runtimeStates.collectAsStateWithLifecycle()
-    val syncing = runtimeStates[playlistId]?.syncing == true
+    val manager = rememberPlaylistSourceSyncManager()
+    val syncing = manager != null && isPlaylistSyncing(manager, playlistId)
     HapticIconButton(onClick = onOpenSheet) {
         if (syncing) {
             CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
@@ -58,15 +57,14 @@ internal fun PlaylistSourceSyncDetailBannerHost(
     snackbarHostState: SnackbarHostState,
     onOpenSheet: () -> Unit
 ) {
-    if (isSystemPlaylist || !AppContainer.isInitialized()) return
+    if (isSystemPlaylist) return
     val resources = LocalResources.current
     val scope = rememberStorageSafeScope()
-    val manager = remember { AppContainer.playlistSourceSyncManager }
+    val manager = rememberPlaylistSourceSyncManager() ?: return
     val config: PlaylistSyncConfig? by remember(manager, playlistId) {
         manager.observeConfig(playlistId)
     }.collectAsStateWithLifecycle(initialValue = null)
-    val runtimeStates by manager.runtimeStates.collectAsStateWithLifecycle()
-    val syncing = runtimeStates[playlistId]?.syncing == true
+    val syncing = isPlaylistSyncing(manager, playlistId)
     if (!syncing && config?.hasAnyFailure != true) return
     Box(
         modifier = Modifier
@@ -90,6 +88,12 @@ internal fun PlaylistSourceSyncDetailBannerHost(
             onManageSources = onOpenSheet
         )
     }
+}
+
+@Composable
+private fun isPlaylistSyncing(manager: PlaylistSourceSyncManager, playlistId: Long): Boolean {
+    val runtimeStates by manager.runtimeStates.collectAsStateWithLifecycle()
+    return runtimeStates[playlistId]?.syncing == true
 }
 
 @Composable

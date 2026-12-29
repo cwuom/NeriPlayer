@@ -184,6 +184,8 @@ python3 .github/scripts/ios_ipa.py build --version "$(git rev-parse --short HEAD
 ./gradlew :core:jvmTest :core:macosArm64Test
 ```
 
+CI 在 [iOS core checks](https://github.com/cwuom/NeriPlayer/actions/workflows/ios_core.yml) 里跑 JVM 那一半，苹果平台那一半在打 IPA 的那台 Mac 上接着跑，下面 `:lan` 的苹果测试也是。`:sync` 和 `:mods` 的在 CI 里只编译、不运行，改了它们用到的代码要在本机跑一遍。
+
 安卓自己的同步和情绪测试也能在苹果平台上跑一遍：
 
 ```bash

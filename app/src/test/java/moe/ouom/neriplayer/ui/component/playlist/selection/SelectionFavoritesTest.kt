@@ -16,9 +16,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongAddResult
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
@@ -67,6 +69,7 @@ class SelectionFavoritesTest {
     fun `only songs that are not favorites yet are added and undo takes just those back`() {
         favoritesAre(songs[1])
         val added = writes(songs[0], songs[3])
+        undoTakesOut(added)
 
         assertTrue(favorite(songs[0], songs[1], songs[3]))
         favoritesAre(songs[1], *added.toTypedArray())
@@ -74,26 +77,32 @@ class SelectionFavoritesTest {
         composeRule.onNodeWithText(application.getString(CoreCommonR.string.playlist_batch_export_undo)).performClick()
 
         notice(application.getString(CoreCommonR.string.favorite_removed))
-        runBlocking { verify(repository).removeSongsFromPlaylistByIdentity(FAVORITES, added) }
+        runBlocking { verify(repository).undoAddedSongs(FAVORITES, added) }
     }
 
     @Test
-    fun `undo leaves a song alone that was taken out and favorited again in the meantime`() {
+    fun `versions of the same song that become one favorite are counted once`() {
         favoritesAre()
-        val added = writes(songs[0], songs[1])
-        favorite(songs[0], songs[1])
-        favoritesAre(marked(songs[0]), added[1])
+        // 两个本地文件都对应到网易云的同一首歌
+        val versions = songs.take(2).map { song ->
+            val file = "/music/${song.id}.mp3"
+            song.copy(
+                album = LocalSongSupport.LOCAL_ALBUM_IDENTITY, mediaUri = file, localFilePath = file,
+                matchedLyricSource = MusicPlatform.CLOUD_MUSIC, matchedSongId = "42"
+            )
+        }
+        writes(versions[0], versions[1], songs[2])
 
-        composeRule.onNodeWithText(application.getString(CoreCommonR.string.playlist_batch_export_undo)).performClick()
+        assertTrue(favorite(versions[0], versions[1], songs[2]))
 
-        notice(application.getString(CoreCommonR.string.favorite_removed))
-        runBlocking { verify(repository).removeSongsFromPlaylistByIdentity(FAVORITES, listOf(added[1])) }
+        notice(application.resources.getQuantityString(R.plurals.selection_favorite_done, 2, 2))
     }
 
     @Test
     fun `undo takes nothing out and says nothing when only later favorites are left`() {
         favoritesAre()
-        writes(songs[0])
+        val added = writes(songs[0])
+        undoTakesOut(added, any = false)
         favorite(songs[0])
         favoritesAre(marked(songs[0]))
 
@@ -107,7 +116,7 @@ class SelectionFavoritesTest {
     @Test
     fun `two batches of the same size can both be taken back`() {
         favoritesAre()
-        val batches = listOf(writes(songs[0]), writes(songs[1]))
+        val batches = listOf(writes(songs[0]), writes(songs[1])).onEach { undoTakesOut(it) }
         runBlocking { songs.take(2).forEach { favoriteSongs(application, repository, listOf(it)) } }
         favoritesAre(*batches.flatten().toTypedArray())
 
@@ -117,7 +126,7 @@ class SelectionFavoritesTest {
             composeRule.waitForIdle()
         }
 
-        runBlocking { batches.forEach { verify(repository).removeSongsFromPlaylistByIdentity(FAVORITES, it) } }
+        runBlocking { batches.forEach { verify(repository).undoAddedSongs(FAVORITES, it) } }
     }
 
     @Test
@@ -159,6 +168,9 @@ class SelectionFavoritesTest {
     private fun writes(vararg missing: SongItem): List<SongItem> = missing.map(::marked).also { stored ->
         runBlocking { `when`(repository.addSongsToPlaylistWithResult(FAVORITES, missing.toList())).thenReturn(LocalPlaylistSongAddResult(stored)) }
     }
+
+    private fun undoTakesOut(added: List<SongItem>, any: Boolean = true) =
+        runBlocking { `when`(repository.undoAddedSongs(FAVORITES, added)).thenReturn(any) }
 
     /** 每次收藏仓库都会写上一个新的标记 */
     private fun marked(song: SongItem) = song.copy(syncMembershipTokens = listOf(SyncCausalToken("phone", ++marks)))

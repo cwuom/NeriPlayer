@@ -127,8 +127,8 @@ class CiChannelTest(unittest.TestCase):
                     self.assertEqual(1, self.publish(4, "build-metadata.json --repo", half)[0])
                     self.assertIsNone(self.served())
                     code, output = self.publish(2)
-                    self.assertEqual((0, None), (code, self.served()), f"served {newest} before")
-                    self.assertIn("::warning::ci-build has no usable build metadata", output)
+                    self.assertEqual((1, None), (code, self.served()), f"served {newest} before")
+                    self.assertRegex(output, "::error::ci-build has no usable build metadata.*Rerun the publish job of c4")
                     self.assertEqual((0, 4), (self.publish(4)[0], self.served()))
 
 

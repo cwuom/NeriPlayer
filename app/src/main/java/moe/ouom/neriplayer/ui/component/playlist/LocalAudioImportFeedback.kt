@@ -38,8 +38,7 @@ internal fun showLocalAudioImportResult(
             undone = context.getString(AppR.string.local_audio_import_undone),
             undoFailed = context.getString(AppR.string.local_audio_import_undo_failed)
         ) {
-            repository.removeSongsFromPlaylistByIdentity(LocalFilesPlaylist.SYSTEM_ID, added)
-            true
+            repository.undoAddedSongs(LocalFilesPlaylist.SYSTEM_ID, added)
         }
         result.failedCount > 0 -> AppFeedback.show(
             context,
@@ -77,10 +76,9 @@ internal fun showLocalAudioPlaylistAddResult(
         undoFailed = context.getString(CoreCommonR.string.playlist_batch_export_undo_failed)
     ) {
         if (result.createdPlaylist != null) {
-            repository.deletePlaylist(playlist.id)
+            repository.undoCreatedPlaylist(result.createdPlaylist)
         } else {
-            repository.removeSongsFromPlaylistByIdentity(playlist.id, added)
-            true
+            repository.undoAddedSongs(playlist.id, added)
         }
     }
 }
