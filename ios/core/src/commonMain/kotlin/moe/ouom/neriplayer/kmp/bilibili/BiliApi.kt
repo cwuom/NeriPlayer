@@ -231,10 +231,11 @@ internal class BiliApi(private val http: HttpTransport) {
         }
     }
 
-    /** 成功却没说是哪个收藏夹，或者给了条目却一个都读不懂，都不等于空的 */
+    /** 成功却没说是哪个收藏夹，没带内容这个字段，或者给了条目却一个都读不懂，都不等于空的 */
     private fun JsonElement?.describes(folder: String): Boolean {
         val items = list("medias")
-        return this["info"].string("id") == folder && (items.isEmpty() || items.any { it.resourceId() != null })
+        if (this !is JsonObject || "medias" !in this || this["info"].string("id") != folder) return false
+        return items.isEmpty() || items.any { it.resourceId() != null }
     }
 
     private fun JsonElement.toFavoriteSong(): Song? {

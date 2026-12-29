@@ -17,6 +17,7 @@ class BiliFoldersForModsTest {
     /** 发出去的写入，以及平台不肯收的视频和它给的说法 */
     private val writes = mutableListOf<String>()
     private var refused: Pair<String, String>? = null
+    private var saved: String? = null
 
     /** 编号接口和第几页内容给的回答 */
     private var named = """{"code":0,"data":[]}"""
@@ -29,7 +30,8 @@ class BiliFoldersForModsTest {
             else -> {
                 val form = request.body!!.decodeToString()
                 writes += form
-                refused?.takeIf { (video, _) -> form.startsWith("rid=$video&") }?.second ?: """{"code":0}"""
+                refused?.takeIf { (video, _) -> form.startsWith("rid=$video&") }?.second
+                    ?: """{"code":${if (form.startsWith("rid=$saved&")) 11201 else 0}}"""
             }
         }
     })
@@ -53,7 +55,8 @@ class BiliFoldersForModsTest {
         pages[1] = page("""[{"id":7,"type":2,"bvid":"BV7","title":"还在"},{"id":2000,"type":12,"title":"音频"}]""", hasMore = true)
         pages[2] = page("""[{"id":1015,"type":2,"bvid":"BV1015","title":"已失效视频","attr":9}]""", hasMore = false)
 
-        assertEquals(2, account.remove("1001", listOf(video(7), video(1015), video(2000))))
+        assertFailsWith<IOException>("音频不是要删的视频") { account.remove("1001", listOf(video(7), video(2000))) }
+        assertEquals(2, account.remove("1001", listOf(video(7), video(1015))))
         assertTrue(writes.single().startsWith(removing(7, 1015) + "&"), writes.single())
     }
 
@@ -63,7 +66,8 @@ class BiliFoldersForModsTest {
         named = naming(1..1000)
         pages[1] = page("""[{"id":7,"type":2}]""", hasMore = true)
         val unreadable = listOf(
-            """{"code":-412,"message":"slow down"}""", """{"code":0}""", """{"code":0,"data":{}}""", page("""[{"title":"没有编号"}]""", hasMore = false)
+            """{"code":-412,"message":"slow down"}""", """{"code":0}""", """{"code":0,"data":{}}""", page("""[{"title":"没有编号"}]""", hasMore = false),
+            """{"code":0,"data":{"info":{"id":1001,"media_count":1015},"has_more":false}}""", page("null", hasMore = false)
         )
         for (answer in unreadable) {
             pages[2] = answer
@@ -81,6 +85,17 @@ class BiliFoldersForModsTest {
 
         assertEquals(1, account.add("1001", listOf(video(7), video(1015), video(2000))), "只数新加进去的")
         assertEquals(listOf("rid=1015", "rid=2000"), writes.map { it.substringBefore('&') })
+        assertEquals(0, account.add("1001", listOf(video(1015))), "全都早就收藏过")
+    }
+
+    @Test
+    fun aRefusalAfterVideosThatWereAlreadySavedIsAFailure() = runTest {
+        signIn()
+        named = naming(1..1000)
+        refused = "2000" to """{"code":-403,"message":"没有权限"}"""
+        saved = "1015"
+        assertFailsWith<IOException> { account.add("1001", listOf(video(1015), video(2000))) }
+        assertEquals(2, writes.size)
     }
 
     @Test

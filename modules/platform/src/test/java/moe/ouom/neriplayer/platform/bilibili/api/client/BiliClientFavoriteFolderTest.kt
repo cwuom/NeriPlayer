@@ -380,11 +380,14 @@ class BiliClientFavoriteFolderTest {
     @Test
     fun `folder contents that cannot be read are not an empty folder`() = biliClientTest(
         route = { request ->
-            val medias = if (request.url.queryParameter("media_id") == "1001") "[null,9]" else "null"
-            json("""{"code":0,"data":{"info":{"id":1001,"title":"默认收藏夹"},"medias":$medias,"has_more":false}}""")
+            val medias = when (request.url.queryParameter("media_id")) {
+                "1001" -> ""","medias":[null,9]"""
+                "1002" -> ""","medias":null"""
+                else -> ""
+            }
+            json("""{"code":0,"data":{"info":{"id":1001,"title":"默认收藏夹"}$medias,"has_more":false}}""")
         }
     ) { _, client ->
-        assertTrue(runCatching { client.getFavFolderContents(1001L) }.exceptionOrNull() is IOException)
         assertTrue(client.getFavFolderContents(1002L).items.isEmpty())
     }
 
@@ -422,6 +425,9 @@ class BiliClientFavoriteFolderTest {
     }
 
     @Test
+        for (folder in listOf(1001L, 1003L)) {
+            assertTrue(runCatching { client.getFavFolderContents(folder) }.exceptionOrNull() is IOException)
+        }
     fun `collection archives report pages that failed to load`() = biliClientTest(
         route = { request ->
             if (request.url.encodedPath != SEASON_ARCHIVES_PATH) {
