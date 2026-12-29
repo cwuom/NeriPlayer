@@ -262,8 +262,12 @@ class LocalPlaylistDetailViewModel @JvmOverloads constructor(
         launchPlaylistMutation("moveSong") { repo.moveSong(playlistId, from, to) }
     }
 
-    fun reorderSongs(newOrder: List<SongIdentity>) {
-        launchPlaylistMutation("reorderSongs") { repo.reorderSongs(playlistId, newOrder) }
+    /** 写完或写不进去都会调 [onFinished]，这时 [uiState] 已经是保存后的样子 */
+    fun reorderSongs(newOrder: List<SongIdentity>, onFinished: () -> Unit) {
+        viewModelScope.launch {
+            runLocalPlaylistMutationSafely("reorderSongs") { repo.reorderSongs(playlistId, newOrder) }
+            onFinished()
+        }
     }
 
     fun removeSong(songId: Long) {

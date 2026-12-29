@@ -521,13 +521,16 @@ fun LocalPlaylistDetailScreen(
             var blockSync by remember(playlistId) { mutableStateOf(false) }
             var pendingOrderIdentities by remember(playlistId) { mutableStateOf<List<SongIdentity>?>(null) }
             var removedIdentities by remember(playlistId) { mutableStateOf<Set<SongIdentity>>(emptySet()) }
-            LaunchedEffect(playlist.songs, blockSync, pendingOrderIdentities, removedIdentities) {
+            var writtenOrder by remember(playlistId) { mutableStateOf<List<SongIdentity>?>(null) }
+            LaunchedEffect(playlist.songs, blockSync, pendingOrderIdentities, removedIdentities, writtenOrder) {
                 if (!blockSync) {
                     if (localSongs.toList() != playlist.songs) {
                         localSongs.clear()
                         localSongs.addAll(playlist.songs)
                     }
-                } else if (isLocalPlaylistChangeShown(playlist.songs.map { it.identity() }, pendingOrderIdentities, removedIdentities)) {
+                } else if (isLocalPlaylistChangeShown(playlist.songs.map { it.identity() }, pendingOrderIdentities, removedIdentities) ||
+                    isLocalPlaylistReorderSettled(pendingOrderIdentities, writtenOrder, playlist.songs, vm.uiState.value.playlist?.songs)
+                ) {
                     localSongs.clear()
                     localSongs.addAll(playlist.songs)
                     pendingOrderIdentities = null
@@ -815,7 +818,7 @@ fun LocalPlaylistDetailScreen(
                     pendingOrderIdentities = newOrder
                     blockSync = true
                     scope.launch {
-                        vm.reorderSongs(newOrder)
+                        vm.reorderSongs(newOrder) { writtenOrder = newOrder }
                     }
                 }
             )
@@ -1156,6 +1159,7 @@ fun LocalPlaylistDetailScreen(
                         )
                         return@launch
                     }
+                    writtenOrder = newIdentities
                     // 记下这次写入对应的操作记录，提示条上的撤销走记录撤销，记录里会显示成"撤销：永久应用排序"；
                     // 记录没写成时回退到按快照校验的反向重排，不能误撤更早的一次排序
                     val historyEntryId = repo.history?.entryRecordedAfter(
