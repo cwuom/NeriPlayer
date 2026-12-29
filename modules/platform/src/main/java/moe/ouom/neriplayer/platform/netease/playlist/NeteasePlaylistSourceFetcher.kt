@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -189,6 +191,8 @@ class NeteasePlaylistSourceFetcher internal constructor(
         val collected = LinkedHashMap<Long, PlaylistSyncSourceCandidate>()
         var offset = 0
         for (pageIndex in 0 until NETEASE_USER_PLAYLIST_MAX_PAGES) {
+            // 请求本身不会随取消中断，面板关掉后至少不再读下一页
+            currentCoroutineContext().ensureActive()
             val raw = gateway.getUserPlaylists(userId, offset, NETEASE_USER_PLAYLIST_PAGE_SIZE)
             val page = parseNeteaseUserPlaylistCandidatesPage(raw)
             page.candidates.forEach { collected.putIfAbsent(it.remoteId, it) }

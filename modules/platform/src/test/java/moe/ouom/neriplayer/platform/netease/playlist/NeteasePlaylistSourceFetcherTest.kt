@@ -3,7 +3,9 @@ package moe.ouom.neriplayer.platform.netease.playlist
 import java.io.IOException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.netease.cache.CachedNeteaseArtist
@@ -385,6 +387,21 @@ class NeteasePlaylistSourceFetcherTest {
     }
 
     @Test
+    fun `closing the source picker stops loading further playlist pages`() = runTest {
+        val gateway = FakeNeteaseGateway(
+            detailRaw = "",
+            userPlaylistPages = (0..9).associateWith { """{"code":200,"more":true,"playlist":[{"id":${it + 1},"name":"List"}]}""" }
+        )
+        launch {
+            val picker = this
+            gateway.onPlaylistPage = { offset -> if (offset == 1) picker.cancel() }
+            NeteasePlaylistSourceFetcher(gateway).loadUserPlaylistCandidates()
+        }.join()
+
+        assertEquals(listOf(0, 1), gateway.playlistOffsets)
+    }
+
+    @Test
     fun `reuses cached tracks, handles empty playlist, and classifies network and api exceptions`() = runTest {
         val cached = CachedNeteasePlaylistDetail(
             playlistId = 88L,
@@ -521,6 +538,7 @@ class NeteasePlaylistSourceFetcherTest {
     ) : NeteasePlaylistSourceGateway {
         val songDetailBatches = mutableListOf<List<Long>>()
         val playlistOffsets = mutableListOf<Int>()
+        var onPlaylistPage: (offset: Int) -> Unit = {}
         var savedCache: CachedNeteasePlaylistDetail? = null
 
         override fun hasLogin(): Boolean = loggedIn
@@ -528,6 +546,7 @@ class NeteasePlaylistSourceFetcherTest {
         override suspend fun getCurrentUserAccount(): String = account
         override suspend fun getUserPlaylists(userId: Long, offset: Int, limit: Int): String {
             playlistOffsets.add(offset)
+            onPlaylistPage(offset)
             return userPlaylistPages[offset] ?: """{"code":200,"more":false,"playlist":[]}"""
         }
         override suspend fun getPlaylistDetail(playlistId: Long): String {
