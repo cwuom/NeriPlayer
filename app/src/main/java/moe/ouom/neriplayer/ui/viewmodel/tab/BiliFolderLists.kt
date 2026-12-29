@@ -6,32 +6,41 @@ import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliPagedItems
+import moe.ouom.neriplayer.platform.bilibili.api.client.isBiliRefusal
 
 /**
  * 自建和订阅的收藏夹各读各的，一边被拒绝或没读全时那一边保留 [shown] 里已经显示的
  *
- * 哪一边被拒绝过，这一轮就只用列表里的摘要（[toPlaylists] 的 withDetails），平台限流时不再逐个请求详情
+ * 列表没读全，或者读详情时被平台拒绝，这一轮剩下的就只用列表里的摘要，不再逐个请求详情
  */
 internal suspend fun loadLibraryBiliFolders(
     shown: List<BiliPlaylist>,
     loadCreated: suspend () -> BiliPagedItems<FavFolder>,
     loadCollected: suspend () -> BiliPagedItems<FavFolder>,
-    toPlaylists: suspend (folders: List<FavFolder>, kind: BiliPlaylistKind, withDetails: Boolean) -> List<BiliPlaylist>
+    loadDetail: suspend (mediaId: Long) -> FavFolder,
+    toPlaylists: suspend (List<FavFolder>, BiliPlaylistKind, loadDetail: suspend (mediaId: Long) -> FavFolder?) -> List<BiliPlaylist>
 ): LibraryBilibiliLoadResult.Loaded = coroutineScope {
     val createdLoad = async { loadBiliFolders("created", loadCreated) }
     val collectedLoad = async { loadBiliFolders("collected", loadCollected) }
     val created = createdLoad.await()
     val collected = collectedLoad.await()
     val failure = created.failure ?: collected.failure
-    val withDetails = failure == null
+    val details = BiliFolderDetails(loadDetail, refused = failure != null)
     val (keptCreated, keptCollected) = foldersToKeep(shown, created, collected)
         .partition { it.kind == BiliPlaylistKind.CREATED_FAVORITE }
-    val playlists = toPlaylists(created.items, BiliPlaylistKind.CREATED_FAVORITE, withDetails) + keptCreated +
-        toPlaylists(collected.items, BiliPlaylistKind.COLLECTED_FAVORITE, withDetails) + keptCollected
+    val playlists = toPlaylists(created.items, BiliPlaylistKind.CREATED_FAVORITE, details::of) + keptCreated +
+        toPlaylists(collected.items, BiliPlaylistKind.COLLECTED_FAVORITE, details::of) + keptCollected
     LibraryBilibiliLoadResult.Loaded(
-        playlists = playlists.map { if (withDetails) it else it.withCoverFrom(shown) }.presentable(),
+        playlists = playlists.map { if (details.refused) it.withCoverFrom(shown) else it }.presentable(),
         error = failure?.message
     )
+}
+
+/** 平台一拒绝，后面的详情就都不再请求 */
+private class BiliFolderDetails(private val load: suspend (mediaId: Long) -> FavFolder, @Volatile var refused: Boolean) {
+    suspend fun of(mediaId: Long): FavFolder? = if (refused) null else {
+        runCatchingNonCancellation { load(mediaId) }.onFailure { if (it.isBiliRefusal()) refused = true }.getOrThrow()
+    }
 }
 
 /** 没读全的那一边接着显示原来的 */

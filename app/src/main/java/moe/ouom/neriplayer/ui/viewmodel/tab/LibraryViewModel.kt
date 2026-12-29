@@ -222,7 +222,8 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                 shown = uiState.value.biliPlaylists,
                 loadCreated = { biliClient.getUserCreatedFavFoldersResult(mid) },
                 loadCollected = { biliClient.getUserCollectedFavFoldersResult(mid) },
-                toPlaylists = { folders, kind, withDetails -> mapBiliFolders(folders, kind, mid, withDetails) }
+                loadDetail = biliClient::getFavFolderInfo,
+                toPlaylists = { folders, kind, loadDetail -> mapBiliFolders(folders, kind, mid, loadDetail) }
             )
         }
         NPLogger.d("LibraryViewModel-Bili", "Bilibili library loaded: count=${loaded.playlists.size}, kinds=${loaded.playlists.groupingBy { it.kind }.eachCount()}")
@@ -233,7 +234,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
         folders: List<FavFolder>,
         kind: BiliPlaylistKind,
         currentMid: Long,
-        withDetails: Boolean
+        loadDetail: suspend (mediaId: Long) -> FavFolder?
     ): List<BiliPlaylist> = coroutineScope {
         folders
             .filter { it.state == 0 && it.mediaId != 0L }
@@ -246,7 +247,7 @@ class LibraryViewModel(application: Application) : AndroidViewModel(application)
                             kind = kind,
                             currentMid = currentMid,
                             onDetailFailure = ::logBiliFolderDetailFailure,
-                            loadDetail = { mediaId -> if (withDetails) biliClient.getFavFolderInfo(mediaId) else null }
+                            loadDetail = loadDetail
                         )
                     }
                 }.awaitAll()

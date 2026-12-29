@@ -3,13 +3,14 @@ package moe.ouom.neriplayer.ui.viewmodel.tab
 import java.io.IOException
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
+import moe.ouom.neriplayer.platform.bilibili.api.client.BiliHttpStatusException
 import moe.ouom.neriplayer.platform.bilibili.api.client.BiliPagedItems
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
 class BiliFolderListsTest {
-    private val detailsWanted = mutableListOf<Boolean>()
+    private val detailsAsked = mutableListOf<Long>()
     private val shown = listOf(
         playlist(1L, BiliPlaylistKind.CREATED_FAVORITE),
         playlist(2L, BiliPlaylistKind.COLLECTED_FAVORITE),
@@ -47,13 +48,41 @@ class BiliFolderListsTest {
         val shownWithCover = shown.map { it.copy(coverUrl = "https://img/${it.mediaId}.jpg") }
         val loaded = load(shownWithCover, created = { all(folder(1L), folder(10L)) }, collected = { firstOf(folder(2L)) })
 
-        assertEquals(listOf(false, false), detailsWanted)
+        assertEquals(emptyList<Long>(), detailsAsked)
         assertEquals(listOf("https://img/1.jpg", "", "https://img/2.jpg", "https://img/3.jpg"), loaded.playlists.map { it.coverUrl })
 
-        detailsWanted.clear()
         // 前后数目对不上、平台却没有拒绝时，照常补全
         load(shown, created = { BiliPagedItems(listOf(folder(10L)), missingPages = 1) }, collected = { all() })
-        assertEquals(listOf(true, true), detailsWanted)
+        assertEquals(listOf(10L), detailsAsked)
+    }
+
+    @Test
+    fun `a refusal while reading details ends them and every folder stays`() = runTest {
+        val shownWithCover = shown.map { it.copy(coverUrl = "https://img/${it.mediaId}.jpg") }
+        val loaded = load(
+            shownWithCover,
+            created = { all(folder(1L), folder(10L), folder(11L)) },
+            collected = { all(folder(2L)) },
+            detail = { if (it == 10L) throw BiliHttpStatusException(412) else folder(it).copy(coverUrl = "https://img/full-$it.jpg") }
+        )
+
+        assertEquals("nobody is asked after the refusal", listOf(1L, 10L), detailsAsked)
+        assertEquals(listOf(1L, 10L, 11L, 2L), loaded.playlists.map { it.mediaId })
+        assertEquals(listOf("https://img/full-1.jpg", "", "", "https://img/2.jpg"), loaded.playlists.map { it.coverUrl })
+        assertNull("the lists themselves were read", loaded.error)
+    }
+
+    @Test
+    fun `one folder without details does not end the others`() = runTest {
+        val loaded = load(
+            shown,
+            created = { all(folder(1L), folder(10L)) },
+            collected = { all() },
+            detail = { if (it == 1L) throw IOException("code=-404") else folder(it) }
+        )
+
+        assertEquals(listOf(1L, 10L), detailsAsked)
+        assertEquals(listOf(1L, 10L), loaded.playlists.map { it.mediaId })
     }
 
     @Test
@@ -102,12 +131,16 @@ class BiliFolderListsTest {
     private suspend fun load(
         shown: List<BiliPlaylist>,
         created: suspend () -> BiliPagedItems<FavFolder>,
-        collected: suspend () -> BiliPagedItems<FavFolder>
-    ): LibraryBilibiliLoadResult.Loaded =
-        loadLibraryBiliFolders(shown, created, collected) { folders, kind, withDetails ->
-            detailsWanted += withDetails
-            folders.map { playlist(it.mediaId, kind) }
+        collected: suspend () -> BiliPagedItems<FavFolder>,
+        detail: (Long) -> FavFolder = ::folder
+    ): LibraryBilibiliLoadResult.Loaded = loadLibraryBiliFolders(
+        shown, created, collected, loadDetail = { detailsAsked += it; detail(it) }
+    ) { folders, kind, loadDetail ->
+        folders.map { listed ->
+            val full = runCatching { loadDetail(listed.mediaId) }.getOrNull() ?: listed
+            playlist(listed.mediaId, kind).copy(coverUrl = full.coverUrl)
         }
+    }
 
     private fun playlist(id: Long, kind: BiliPlaylistKind) =
         BiliPlaylist(mediaId = id, fid = id * 10, mid = 7L, title = "Folder $id", count = 1, coverUrl = "", kind = kind)
