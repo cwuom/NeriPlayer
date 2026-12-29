@@ -145,6 +145,16 @@ def unfinished(report):
     return found
 
 
+def only_untried_tests_are_left(report):
+    """Return the changed emulator or iOS tests that are the only possible proof of a fix, because its unit tests all pass on the old code too."""
+    done = json.loads(report.read_text(encoding="utf-8")) if report.is_file() else {}
+    evidence = {one["kind"]: one["tests"] for one in done.get("evidence", ())}
+    # 有这两类时 NeriGuard 自己已经说了无法证明
+    if done.get("regression_proof") != "unprovable" or {"unprovable", "unstable"} & evidence.keys():
+        return []
+    return evidence.get("not-run", []) if any(run["passed"] for run in done["runs"]) else []
+
+
 def keep_logs(report, attempt):
     """Rename the logs of an attempt, because the next one writes files with the same names."""
     for run in json.loads(report.read_text(encoding="utf-8"))["runs"] if report.is_file() else ():
@@ -164,6 +174,10 @@ def compare(root, start, report):
         code = subprocess.run(start, cwd=root, env=environment).returncode
         problems = unfinished(report) if code == 0 else []
         if not problems:
+            untried = only_untried_tests_are_left(report)
+            if untried:
+                print(f"{'::warning title=Nobody has seen a test of this fix fail::' if in_ci else 'guard_tool: '}The changed unit tests also pass without "
+                      f"the fix, and this job cannot run {', '.join(untried[:5])}. Say in the pull request where they failed on the old code.", file=sys.stderr, flush=True)
             return code
         now = time.monotonic()
         # 剩下的时间不够再跑这么久，就把已经知道的说清楚，不要等到作业被掐断

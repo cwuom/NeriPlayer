@@ -239,6 +239,20 @@ class GuardToolTest(unittest.TestCase):
         text = "QueueTest > loads PASSED\n  java.net.SocketTimeoutException: Read timed out\nFAILURE: Build failed with an exception.\n> There were failing tests\n"
         self.assertEqual((0, ""), self.compare([{"passed": 8, "problem": "1 test classes gave no result", "text": text}])[:2])
 
+    def test_a_fix_that_only_an_emulator_test_could_prove_is_pointed_out(self):
+        answer, report = (self.folder("") / name for name in ("answer.json", "report.json"))
+        untried = {"kind": "not-run", "tests": [DEVICE_TEST]}
+        for proof, passed, evidence, expected in (("unprovable", 3, [untried], True), ("proven", 3, [{"kind": "covered", "tests": []}, untried], False),
+                                                  ("unprovable", 3, [{"kind": "unprovable", "tests": ["QueueTest.kt"]}, untried], False), ("unprovable", 0, [untried], False),
+                                                  ("not-a-fix", 3, [untried], False)):
+            with self.subTest(proof=proof, passed=passed, evidence=evidence):
+                answer.write_text(json.dumps({"intent": "fix", "regression_proof": proof, "evidence": evidence,
+                                              "runs": [{"experiment": "new tests on the old code", "exit_code": 0, "passed": passed, "problem": ""}]}), encoding="utf-8")
+                with redirect_stderr(io.StringIO()) as shown:
+                    start = [sys.executable, "-c", "import shutil, sys; shutil.copy(*sys.argv[1:])", str(answer), str(report)]
+                    self.assertEqual(0, guard_tool.compare(ROOT, start, report))
+                self.assertEqual(expected, f"also pass without the fix, and this job cannot run {DEVICE_TEST}" in shown.getvalue())
+
     def test_only_a_comparison_needs_a_report(self):
         for arguments, expected in ((["verify"], 2), (["verify", "--plan"], 0), (["verify", "--help"], 0), (["check"], 0)):
             with self.subTest(arguments), redirect_stderr(io.StringIO()), patch.object(guard_tool.time, "sleep"), \
