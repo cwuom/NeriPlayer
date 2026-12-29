@@ -360,6 +360,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
 
     @Test
     fun `renaming a song that is queued online and downloaded leaves each copy where it plays from`() = runTest {
+        configurePlaybackStats()
         val file = temporaryFolder.newFile("downloaded.wav").path
         val online = localSong(file).copy(
             album = "Netease", mediaUri = null, localFilePath = null, localFileName = null, channelId = "netease", audioId = "7"
