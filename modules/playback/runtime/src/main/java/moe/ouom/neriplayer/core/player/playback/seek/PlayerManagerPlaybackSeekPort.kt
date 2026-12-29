@@ -21,8 +21,8 @@ internal object PlayerManagerPlaybackSeekPort : PlaybackSeekPort {
     override fun moveRetryPosition(song: SongItem, positionMs: Long) =
         PlayerManager.urlRefresh.moveServerRecoveryPosition(AppQueueSongIdentity.stableKey(song), positionMs)
 
-    override fun persistLongFormPlaybackProgress(song: SongItem?, positionMs: Long, durationMs: Long) =
-        PlayerManager.playbackProgressOwner.persistChosenPosition(song, positionMs, durationMs)
+    override fun persistLongFormPlaybackProgress(song: SongItem?, positionMs: Long, durationMs: Long, source: PlaybackCommandSource) =
+        PlayerManager.playbackProgressOwner.persistSeekPosition(song, positionMs, durationMs, byListener = source == PlaybackCommandSource.LOCAL)
 
     override fun emitPlaybackCommand(type: String, source: PlaybackCommandSource, queue: List<SongItem>?, currentIndex: Int?, positionMs: Long?, shouldPlay: Boolean?) =
         PlayerManager.emitPlaybackCommand(type, source, queue, currentIndex, positionMs, shouldPlay)

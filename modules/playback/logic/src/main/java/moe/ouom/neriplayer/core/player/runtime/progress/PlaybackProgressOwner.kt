@@ -94,16 +94,17 @@ class PlaybackProgressOwner(
     /** 起播时定下从哪里开始 */
     fun startPosition(song: SongItem, requestedPositionMs: Long, allowRememberedPosition: Boolean): Long {
         val position = resolveRememberedStartPosition(song, requestedPositionMs, allowRememberedPosition)
-        if (requestedPositionMs > 0L || position <= 0L) {
-            mutableResumed.value = null
-            return position
-        }
-        return maxOf(position, playingPositionMs(song)).also { onResumed(song, it) }
+        if (requestedPositionMs > 0L || position <= 0L) mutableResumed.value = null else onResumed(song, position)
+        return position
     }
 
-    /** 点的就是正在放的这首时，现在放到的地方。记下的位置会旧十几秒，按它接会往回跳 */
-    private fun playingPositionMs(song: SongItem): Long =
-        if (sameSong(song, port.currentSong())) song.resumablePositionMs(port.reportedPositionMs()) else 0L
+    /**
+     * 用户点了 [song]，还没换队列。它就是正在放的这首时先记下现在的位置，一会儿从这里接着放；
+     * 定时记的会旧十几秒，刚开始听时还没有记过
+     */
+    fun persistBeforePlaying(song: SongItem) {
+        if (sameSong(song, port.currentSong())) persistLongFormProgress(song, port.reportedPositionMs(), mutableDuration.value)
+    }
 
     fun onResumed(song: SongItem, positionMs: Long) {
         mutableResumed.value = ResumedPlayback(song, positionMs, nowElapsedMs())
@@ -114,10 +115,10 @@ class PlaybackProgressOwner(
         port.writeRememberedPosition(current, positionToRemember(current, positionMs, durationMs) ?: return)
     }
 
-    /** 用户跳到了 [positionMs]。跳回开头时清掉记下的位置，不然听几秒就走，下次又会跳回原来的地方 */
-    fun persistChosenPosition(song: SongItem?, positionMs: Long, durationMs: Long) {
+    /** 跳到了 [positionMs]。用户自己跳回开头时清掉记下的位置，不然听几秒就走，下次又会跳回原来的地方；跟着房间跳的不算 */
+    fun persistSeekPosition(song: SongItem?, positionMs: Long, durationMs: Long, byListener: Boolean) {
         val current = song ?: return
-        port.writeRememberedPosition(current, positionToRemember(current, positionMs, durationMs, chosenByListener = true) ?: return)
+        port.writeRememberedPosition(current, positionToRemember(current, positionMs, durationMs, byListener) ?: return)
     }
 
     private fun positionToRemember(song: SongItem, positionMs: Long, durationMs: Long, chosenByListener: Boolean = false): Long? =

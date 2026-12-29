@@ -40,17 +40,24 @@ fun resolveLongFormPlaybackPositionForPersistence(
     /** 是用户自己跳过去的。跳回开头就是想从头听，记下的位置要清掉；自己放到的头几秒说明不了什么 */
     chosenByListener: Boolean = false
 ): Long? {
-    // 时长还不知道时说不准是不是听完了，已经记下的位置不能动
-    if (!enabled || durationMs <= 0L || durationMs < minDurationMs) {
+    if (!enabled || durationMs < minDurationMs) {
         return null
     }
 
     val normalizedPositionMs = positionMs.coerceAtLeast(0L)
+    if (chosenByListener && normalizedPositionMs < LONG_FORM_PLAYBACK_MIN_RESUME_POSITION_MS) {
+        return 0L
+    }
+    // 时长还不知道时说不准是不是听完了，已经记下的位置不能动
+    if (durationMs <= 0L) {
+        return null
+    }
+
     val latestResumePositionMs = durationMs - completionToleranceMs(durationMs)
     if (normalizedPositionMs >= latestResumePositionMs) {
         return 0L
     }
     return normalizedPositionMs.takeIf {
         it >= LONG_FORM_PLAYBACK_MIN_RESUME_POSITION_MS
-    } ?: 0L.takeIf { chosenByListener }
+    }
 }

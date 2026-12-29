@@ -15,6 +15,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.common.logging.logFailure
 import moe.ouom.neriplayer.common.logging.logFallback
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.core.player.STATE_PERSIST_INTERVAL_MS
 import moe.ouom.neriplayer.core.player.dlna.protocol.DlnaProtocolInfo
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaUrlResolution
@@ -175,6 +176,7 @@ internal class DlnaPlaybackBridge(
 
     override fun onDlnaPlaybackStateChanged(isPlaying: Boolean, positionMs: Long, durationMs: Long) {
         if (!engine.initialized || !DlnaCastManager.isCastingActive()) return
+        rememberRemotePosition(isPlaying, positionMs, durationMs)
         playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, isPlaying)
         nowPlaying.publishPlayWhenReady(isPlaying)
         playbackResume.updateResumeRequested(isPlaying)
@@ -210,6 +212,13 @@ internal class DlnaPlaybackBridge(
                 )
             }
         }
+    }
+
+    /** 投屏时手机自己没有在放，平时的定时记录不会跑，听到哪在这里记。在电视或音响上按暂停时马上记下 */
+    internal fun rememberRemotePosition(isPlaying: Boolean, positionMs: Long, durationMs: Long) = when {
+        isPlaying -> playbackProgressOwner.persistPeriodicLongFormProgress(positionMs, STATE_PERSIST_INTERVAL_MS)
+        playbackStatus.isPlaying.value -> port.persistLongFormPlaybackProgress(nowPlaying.currentSong.value, positionMs, durationMs)
+        else -> Unit
     }
 
     override fun onDlnaTrackEnded(generationId: Long) {

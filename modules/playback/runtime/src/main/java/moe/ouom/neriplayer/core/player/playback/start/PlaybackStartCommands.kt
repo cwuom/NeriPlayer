@@ -13,6 +13,7 @@ import moe.ouom.neriplayer.core.player.persistence.PlayerStatePersistence
 import moe.ouom.neriplayer.core.player.playback.PlaybackQueueNavigation
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
 import moe.ouom.neriplayer.core.player.source.toSongItem
@@ -34,6 +35,7 @@ internal class PlaybackStartCommands(
     private val playbackAttempt: PlaybackAttemptOwner,
     private val statePersistence: PlayerStatePersistence,
     private val playbackResume: PlaybackResumeOwner,
+    private val playbackProgressOwner: PlaybackProgressOwner,
     private val queueSessionBindings: PlayerQueueSessionBindings,
     private val heartbeat: PlaybackHeartbeat,
     private val songPlaybackStart: SongPlaybackStart,
@@ -109,6 +111,7 @@ internal class PlaybackStartCommands(
         nowPlaying.bindLocalPlaylistSource(localPlaylistId?.let { playlistId ->
             LocalPlaylistPlaybackSource(playlistId, songs)
         })
+        playbackProgressOwner.persistBeforePlaying(targetSong)
         // 必须在换队列之前：要拿旧队列判断是不是换了歌单，换了就退出心动模式
         heartbeat.onQueueReplacing(songs, commandSource)
         queueNavigation.publishShuffledCurrentSong(
@@ -203,6 +206,7 @@ internal class PlaybackStartCommands(
             return
         }
 
+        playbackProgressOwner.persistBeforePlaying(targetSong)
         queueStore.select(index)
         songPlaybackStart.playAtIndex(index, commandSource = commandSource)
         eventChannels.emitPlaybackCommand(

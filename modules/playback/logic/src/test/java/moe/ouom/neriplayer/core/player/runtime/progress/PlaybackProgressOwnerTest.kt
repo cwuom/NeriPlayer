@@ -250,13 +250,31 @@ class PlaybackProgressOwnerTest {
     @Test
     fun `playing the episode that is already on does not jump back to the last saved place`() {
         val episode = podcastSong(1L, 300_000L)
-        val port = RecordingPort().apply { remembered = 120_000L; current = episode; reportedPosition = 131_000L }
+        val port = RecordingPort().apply { current = episode; reportedPosition = 131_000L }
         val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 0L }
-        assertEquals(131_000L, owner.startPosition(episode, 0L, true))
-        assertEquals(131_000L, owner.resumed.value?.positionMs)
-        assertEquals("another one", 120_000L, owner.startPosition(podcastSong(2L, 300_000L), 0L, true))
+        owner.setDuration(300_000L)
+        owner.persistBeforePlaying(podcastSong(2L, 300_000L))
+        assertEquals("another one is saved when the song changes", emptyList<Pair<Long, Long>>(), port.persisted)
+        owner.persistBeforePlaying(episode)
+        port.reportedPosition = 2_000L
+        owner.persistBeforePlaying(episode)
+        assertEquals("the first seconds are not worth keeping", listOf(1L to 131_000L), port.persisted)
         port.reportedPosition = 299_000L
-        assertEquals("at the end the saved place is the better one", 120_000L, owner.startPosition(episode, 0L, true))
+        owner.persistBeforePlaying(episode)
+        assertEquals("tapped at the end it starts over", 1L to 0L, port.persisted.last())
+    }
+
+    @Test
+    fun `where the last song was does not count for the next one`() {
+        val next = podcastSong(2L, 300_000L)
+        // 开着随机播放时，新的一期先成为当前歌曲，位置还是上一首的
+        val port = RecordingPort().apply { remembered = 60_000L; current = next; reportedPosition = 180_000L }
+        val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 0L }
+        assertEquals(60_000L, owner.startPosition(next, 0L, true))
+        assertEquals(60_000L, owner.resumed.value?.positionMs)
+        port.remembered = 0L
+        assertEquals(0L, owner.startPosition(next, 0L, true))
+        assertNull(owner.resumed.value)
     }
 
     @Test
@@ -266,13 +284,17 @@ class PlaybackProgressOwnerTest {
         val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 0L }
         owner.persistLongFormProgress(episode, 0L, 300_000L)
         assertEquals("the first seconds alone say nothing", emptyList<Pair<Long, Long>>(), port.persisted)
-        owner.persistChosenPosition(episode, 0L, 300_000L)
-        owner.persistChosenPosition(episode, 60_000L, 300_000L)
-        owner.persistChosenPosition(song(2L, 300_000L), 0L, 300_000L)
-        owner.persistChosenPosition(null, 0L, 0L)
+        owner.persistSeekPosition(episode, 0L, 300_000L, byListener = false)
+        assertEquals("following a room is not a choice", emptyList<Pair<Long, Long>>(), port.persisted)
+        owner.persistSeekPosition(episode, 0L, 300_000L, byListener = true)
+        owner.persistSeekPosition(episode, 60_000L, 300_000L, byListener = true)
+        owner.persistSeekPosition(episode, 70_000L, 300_000L, byListener = false)
+        owner.persistSeekPosition(podcastSong(3L, 0L), 0L, 0L, byListener = true)
+        owner.persistSeekPosition(song(2L, 300_000L), 0L, 300_000L, byListener = true)
+        owner.persistSeekPosition(null, 0L, 0L, byListener = true)
         port.rememberEnabled = false
-        owner.persistChosenPosition(episode, 0L, 300_000L)
-        assertEquals(listOf(1L to 0L, 1L to 60_000L), port.persisted)
+        owner.persistSeekPosition(episode, 0L, 300_000L, byListener = true)
+        assertEquals("also when the length is not known yet", listOf(1L to 0L, 1L to 60_000L, 1L to 70_000L, 3L to 0L), port.persisted)
     }
 
     private fun song(id: Long, durationMs: Long) = SongItem(

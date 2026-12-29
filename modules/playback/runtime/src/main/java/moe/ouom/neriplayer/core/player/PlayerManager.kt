@@ -560,7 +560,7 @@ object PlayerManager {
     internal val playbackStartCommands get() = playbackStartCommandsOwner
     private val playbackStartCommandsOwner = PlayerManagerPlaybackWiring.createPlaybackStartCommands(
         engine, nowPlaying, queueStore, playbackStatus, playbackAttempt, statePersistence, playbackResume,
-        queueSessionBindings, heartbeat, songPlaybackStart, queueNavigation, eventChannels,
+        playbackProgressOwner, queueSessionBindings, heartbeat, songPlaybackStart, queueNavigation, eventChannels,
     )
 
     private val audioOffload = PlayerManagerLifecycleWiring.createAudioOffload(

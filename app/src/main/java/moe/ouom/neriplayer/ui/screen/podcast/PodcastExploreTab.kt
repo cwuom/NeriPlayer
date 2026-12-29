@@ -55,13 +55,15 @@ import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastSearchUiState
  * 搜索页的「网易云播客」：没输入时是分类、推荐和热门，输入以后一起搜播客和单集，都不需要登录。
  *
  * 离线时整个搜索页换成提示，不会走到这里，联网回来以后没取成的会自己再试。
- * [active] 是正在看这一页。左右翻页时旁边的页也会露出来，那时不搜索；
+ * [active] 是正在看这一页，左右翻页时旁边的页也会露出来，那时不显示结果。[selected] 是已经选定这个来源：
+ * 从「链接」划过来还没停下时，输入框里还是别的平台的链接，不能拿去搜索。
  * [searchListState] 由各个来源的搜索结果共用，同时只能给一页
  */
 @Composable
 internal fun PodcastExploreTab(
     query: String,
     active: Boolean,
+    selected: Boolean,
     discoverListState: LazyListState,
     searchListState: LazyListState,
     canPull: Boolean,
@@ -69,7 +71,7 @@ internal fun PodcastExploreTab(
     vm: PodcastDiscoverViewModel = viewModel()
 ) {
     LaunchedEffect(vm) { vm.enter() }
-    LaunchedEffect(vm, query, active) { if (active) vm.search(query) }
+    LaunchedEffect(vm, query, active, selected) { if (active && selected) vm.search(query) }
     when {
         query.isBlank() -> PodcastDiscoverList(vm, discoverListState, canPull, modifier)
         active -> PodcastSearchResults(vm, searchListState, modifier)

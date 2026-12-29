@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatNextTrackSelecto
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueEditOwner
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.runtime.persistence.PlaybackStatePersistenceCoordinator
+import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackProgressOwner
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.core.player.session.PlayerQueueSessionBindings
@@ -235,6 +236,7 @@ class PlaylistSwitchHeartbeatTest {
             playbackAttempt = playbackAttempt,
             statePersistence = statePersistence(),
             playbackResume = playbackResume,
+            playbackProgressOwner = mock(PlaybackProgressOwner::class.java),
             queueSessionBindings = queueSessionBindings,
             heartbeat = heartbeat,
             // 起播时发布当前歌，心动模式由此检查要不要补歌，与 PlayerManager 的接线一致

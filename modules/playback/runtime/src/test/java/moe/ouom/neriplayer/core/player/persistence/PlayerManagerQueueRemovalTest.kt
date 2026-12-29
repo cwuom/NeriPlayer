@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.persistence
 import android.app.Application
 import androidx.media3.common.Player
 import androidx.test.core.app.ApplicationProvider
+import java.time.Duration
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
@@ -43,10 +44,12 @@ import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.mockito.Mockito.RETURNS_DEFAULTS
 import org.mockito.Mockito.mock
 import org.mockito.Mockito.`when`
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowSystemClock
 import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusWriter
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -106,20 +109,10 @@ class PlayerManagerQueueRemovalTest {
     /** 没听完的一期播客放到它时接着听，不然从头放几秒就把原来的位置盖掉了；长音频按下一首一直从头放 */
     @Test
     fun `the next podcast episode goes on where it was left while a long song starts over`() {
-        val episodes = (1L..2L).map { id ->
-            song(id).copy(
-                name = "Episode $id", artist = "Night Harbour", album = SongSourceTags.NETEASE + "Night Harbour", albumId = 0L,
-                durationMs = 300_000L, channelId = "netease", neteaseArtists = null
-            )
-        }
+        val episodes = (1L..2L).map(::episode)
         val long = song(3).copy(durationMs = 1_800_000L)
         withQueue(listOf(episodes[0], episodes[1], long), currentIndex = 0) { _, commands ->
-            val history = mock(PlayHistoryRepository::class.java)
-            (episodes + long).forEach { `when`(history.rememberedPlaybackPosition(it)).thenReturn(120_000L) }
-            val repositories = PlayerTestEnvironment.repositories()
-            `when`(repositories.playHistoryRepo).thenReturn(history)
-            PlayerTestEnvironment.install(repositories = repositories)
-            manager.playerPreferences.updateBehavior { it.copy(rememberLongFormPlaybackProgressEnabled = true) }
+            rememberPlaces(hashMapOf(1L to 120_000L, 2L to 120_000L, 3L to 120_000L))
 
             assertNull("a renderer would start it from the beginning", manager.dlnaPlayback.peekNextAutoTrack())
             manager.next()
@@ -134,6 +127,78 @@ class PlayerManagerQueueRemovalTest {
             assertEquals(0L, manager.playbackPositionFlow.value)
             assertNull(manager.resumedPlaybackFlow.value)
         }
+    }
+
+    /** 开着随机播放时，点的那期先成为当前歌曲，位置还是上一首的，不能拿来当它的 */
+    @Test
+    fun `tapping an episode goes on from its own place and tapping it again from where it is now`() {
+        val episodes = (1L..3L).map(::episode)
+        withQueue(episodes, currentIndex = 0) { _, _ ->
+            val places = rememberPlaces(hashMapOf(2L to 60_000L))
+            manager.setShuffle(true)
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 180_000L)
+
+            manager.playPlaylist(episodes, 1)
+            assertEquals(2L, manager.currentSongFlow.value?.id)
+            assertEquals(60_000L, manager.playbackPositionFlow.value)
+            assertEquals("the one that was playing keeps its own", 180_000L, places[1L])
+
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 71_000L)
+            manager.playPlaylist(episodes, 1)
+            assertEquals(71_000L, manager.playbackPositionFlow.value)
+            manager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 80_000L)
+            manager.playFromQueue(manager.currentIndex)
+            assertEquals(80_000L, manager.playbackPositionFlow.value)
+
+            manager.seekTo(0L, PlaybackCommandSource.REMOTE_SYNC)
+            assertEquals("following a room keeps the own place", 80_000L, places[2L])
+            manager.seekTo(0L)
+            assertEquals(0L, places[2L])
+        }
+    }
+
+    @Test
+    fun `an episode paused on the renderer is remembered`() {
+        withQueue(listOf(episode(1L)), currentIndex = 0) { _, _ ->
+            val places = rememberPlaces(hashMapOf())
+            manager.playbackProgressOwner.resetPersistenceClock()
+            ShadowSystemClock.advanceBy(Duration.ofSeconds(20))
+            manager.dlnaPlayback.rememberRemotePosition(isPlaying = true, 90_000L, 300_000L)
+            assertEquals(90_000L, places[1L])
+
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, true)
+            manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 95_000L, 300_000L)
+            assertEquals(95_000L, places[1L])
+
+            manager.playbackStatus.publishPlaying(PlaybackStatusWriter.DLNA, false)
+            manager.dlnaPlayback.rememberRemotePosition(isPlaying = false, 120_000L, 300_000L)
+            assertEquals("only once when it stops", 95_000L, places[1L])
+        }
+    }
+
+    private fun episode(id: Long) = song(id).copy(
+        name = "Episode $id", artist = "Night Harbour", album = SongSourceTags.NETEASE + "Night Harbour", albumId = 0L,
+        durationMs = 300_000L, channelId = "netease", neteaseArtists = null
+    )
+
+    /** 听到哪记在 [places] 里，键是歌曲编号 */
+    private fun rememberPlaces(places: MutableMap<Long, Long>): Map<Long, Long> {
+        val history = mock(PlayHistoryRepository::class.java) { call ->
+            val id = (call.arguments.firstOrNull() as? SongItem)?.id
+            when (call.method.name) {
+                "rememberedPlaybackPosition" -> places[id] ?: 0L
+                "updateRememberedPlaybackPosition", "checkpointRememberedPlaybackPosition" -> {
+                    places[id!!] = call.getArgument(1)
+                    null
+                }
+                else -> RETURNS_DEFAULTS.answer(call)
+            }
+        }
+        val repositories = PlayerTestEnvironment.repositories()
+        `when`(repositories.playHistoryRepo).thenReturn(history)
+        PlayerTestEnvironment.install(repositories = repositories)
+        manager.playerPreferences.updateBehavior { it.copy(rememberLongFormPlaybackProgressEnabled = true) }
+        return places
     }
 
     @Test

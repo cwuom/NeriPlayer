@@ -954,7 +954,7 @@ fun ExploreScreen(
                     ExplorePullArea(topAppBarState, collapsingHeader) { canPull ->
                         PodcastExploreTab(
                             query = if (searchQuery.isBlank()) "" else effectiveSearchKeyword,
-                            active = page == pagerState.currentPage,
+                            active = page == pagerState.currentPage, selected = ui.selectedSearchSource == currentSource,
                             discoverListState = podcastListState,
                             searchListState = searchListState,
                             canPull = canPull,

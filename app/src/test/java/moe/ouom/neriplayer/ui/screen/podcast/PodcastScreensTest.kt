@@ -105,11 +105,12 @@ class PodcastScreensTest {
     }
 
     private val query = mutableStateOf("")
+    private val selected = mutableStateOf(true)
     private val discoverList = LazyListState()
 
     private fun showExplore(active: Boolean = true, remembered: Flow<(SongItem) -> Long> = flowOf { 0L }) {
         val vm = PodcastDiscoverViewModel(repository, remembered, Dispatchers.Unconfined)
-        show { PodcastExploreTab(query.value, active, discoverList, remember { LazyListState() }, canPull = true, vm = vm) }
+        show { PodcastExploreTab(query.value, active, selected.value, discoverList, remember { LazyListState() }, canPull = true, vm = vm) }
     }
 
     private fun search(word: String) {
@@ -290,12 +291,29 @@ class PodcastScreensTest {
         assertEquals(0, requests.calls.count { it.startsWith("search") })
     }
 
+    /** 从「链接」划过来还没停下时，输入框里是别的平台的分享文字 */
+    @Test
+    fun aLinkIsNotSearchedWhileTheSwipeHasNotSettled() {
+        requests.answer = browse
+        query.value = "https://example.test/v/1"
+        selected.value = false
+        showExplore()
+        rule.mainClock.advanceTimeBy(1_000)
+        rule.waitForIdle()
+        assertEquals(0, requests.calls.count { it.startsWith("search") })
+
+        query.value = "night"
+        selected.value = true
+        rule.waitUntil(5_000) { requests.calls.count { it.startsWith("search") && "night" in it } == 2 }
+        assertEquals(2, requests.calls.count { it.startsWith("search") })
+    }
+
     @Test
     fun recommendationsThatArriveLateStillShowAtTheTop() {
         val late = CompletableDeferred<Unit>()
         requests.answer = { call -> if (call == "recommended") late.await(); if (call.startsWith("hot")) radios(*LongArray(30) { it + 100L }) else browse(call) }
         val vm = PodcastDiscoverViewModel(NeteasePodcastRepository(requests, Dispatchers.IO), flowOf { 0L })
-        show { PodcastExploreTab("", true, discoverList, remember { LazyListState() }, canPull = true, vm = vm) }
+        show { PodcastExploreTab("", true, true, discoverList, remember { LazyListState() }, canPull = true, vm = vm) }
         rule.waitUntil(5_000) { count("Podcast 100") == 1 }
         late.complete(Unit)
         rule.waitUntil(5_000) { count(text(CoreCommonR.string.podcast_recommended)) == 1 }
