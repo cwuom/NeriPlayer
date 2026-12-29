@@ -33,6 +33,9 @@
     <string name="lyric_export_lrc">Xuất dưới dạng LRC</string>
     <string name="lyric_export_success">Đã xuất LRC</string>
     <string name="lyric_export_failed">Không thể xuất LRC</string>
+    <string name="lyric_export_not_overwritten">Không thể sao lưu tệp cũ nên tệp chưa bị ghi đè. Hãy xuất với tên khác</string>
+    <string name="lyric_export_original_saved">Xuất không thành công. Tệp gốc đã được lưu vào %1$s</string>
+    <string name="lyric_export_original_kept">Xuất không thành công và chưa khôi phục được tệp gốc. Hãy giải phóng dung lượng rồi xuất lại, tệp sẽ được lưu vào thư mục Download</string>
     <string name="lyric_share_selected_lines">Số dòng đã chọn: %1$d</string>
     <string name="lyric_share_character_count">Số ký tự: %1$d</string>
     <string name="lyric_share_copy_lyrics">Sao chép lời</string>

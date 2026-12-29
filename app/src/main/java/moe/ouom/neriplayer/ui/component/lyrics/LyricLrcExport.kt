@@ -1,14 +1,17 @@
 package moe.ouom.neriplayer.ui.component.lyrics
 
 import android.content.Context
+import android.content.res.Resources
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.DocumentsContract.Document
 import android.provider.OpenableColumns
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.FileDownload
 import androidx.compose.material3.Icon
+import androidx.compose.material3.SnackbarDuration
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -57,7 +60,11 @@ import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 
 private const val StagedLrcDirName = "lyric_lrc_export"
 private const val StagedLrcMaxAgeMs = 24 * 60 * 60 * 1000L
+
+/** 最后修改时间比打开选择器早出这么多才算旧文件，网盘和手机的钟不会完全一样 */
+private const val PickedFileClockSlackMs = 5 * 60 * 1000L
 private val SafeRequestIdPattern = Regex("^[0-9a-fA-F-]+$")
+internal val LrcUnsafeNameCharacters = Regex("""[\\/:*?"<>|\p{Cntrl}]""")
 
 internal val LocalLyricLrcExporter = staticCompositionLocalOf<LyricLrcExporter?> { null }
 
@@ -65,8 +72,26 @@ internal data class LyricLrcWriteResult(
     val id: Long,
     val messageRes: Int,
     val succeeded: Boolean,
-    val onSuccess: (() -> Unit)?
-)
+    val onSuccess: (() -> Unit)?,
+    val messageArg: String? = null
+) {
+    fun message(resources: Resources): String =
+        if (messageArg == null) resources.getString(messageRes) else resources.getString(messageRes, messageArg)
+}
+
+/** 要写进文件的歌词，[stagedAt] 是准备好、马上要打开选择器的时间 */
+internal class LyricLrcPayload(val text: String, val stagedAt: Long)
+
+internal enum class LyricLrcSaveOutcome {
+    Saved,
+    Failed,
+
+    /** 留不下原来的内容，所以没有动那个文件 */
+    NotOverwritten,
+
+    /** 文件写坏了，原来的内容也没能放回去 */
+    OriginalNotPutBack
+}
 
 internal data class LyricLrcOwnerWriteState(
     val writing: Boolean = false,
@@ -79,8 +104,8 @@ internal data class LyricLrcOwnerWriteState(
  */
 internal class LyricLrcExportWriteCoordinator(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-    private val writer: suspend (Context, Uri, String) -> Boolean = { context, uri, content ->
-        saveLyricLrc(context, uri, content)
+    private val writer: suspend (Context, Uri, LyricLrcPayload) -> LyricLrcSaveOutcome = { context, uri, payload ->
+        saveLyricLrc(context, uri, payload)
     }
 ) {
     private val nextResultId = AtomicLong(0L)
@@ -128,33 +153,46 @@ internal class LyricLrcExportWriteCoordinator(
             current + (ownerId to LyricLrcOwnerWriteState(writing = true, result = null))
         }
         scope.launch {
-            var succeeded = false
+            var outcome = LyricLrcSaveOutcome.Failed
             try {
-                val content = readStagedLrcFile(appContext, requestId)
-                if (content != null) {
-                    succeeded = writer(appContext, uri, content)
-                } else if (documentSize(appContext, uri) == 0L) {
+                val payload = readStagedLrcFile(appContext, requestId)
+                if (payload != null) {
+                    outcome = writer(appContext, uri, payload)
+                } else if (lrcDocument(appContext, uri).size == 0L) {
                     deleteDocument(appContext, uri)
                 }
             } finally {
                 deleteStagedLrcFile(appContext, requestId)
-                val messageRes = if (succeeded) {
-                    CoreCommonR.string.lyric_export_success
-                } else {
-                    CoreCommonR.string.lyric_export_failed
-                }
-                val event = LyricLrcWriteResult(
-                    id = nextResultId.incrementAndGet(),
-                    messageRes = messageRes,
-                    succeeded = succeeded,
-                    onSuccess = onSuccess
-                )
+                val event = writeResult(outcome, LyricLrcOriginals.saveWaiting(appContext), onSuccess)
                 states.update { current ->
                     val pruned = if (current.size >= 8) current.filterValues { it.writing } else current
                     pruned + (ownerId to LyricLrcOwnerWriteState(writing = false, result = event))
                 }
             }
         }
+    }
+
+    /** 原来的文件要是没能放回去，用户得知道它现在在哪里 */
+    private fun writeResult(
+        outcome: LyricLrcSaveOutcome,
+        savedOriginals: List<String>,
+        onSuccess: (() -> Unit)?
+    ): LyricLrcWriteResult {
+        val savedTo = savedOriginals.takeIf { outcome == LyricLrcSaveOutcome.OriginalNotPutBack && it.isNotEmpty() }
+        return LyricLrcWriteResult(
+            id = nextResultId.incrementAndGet(),
+            messageRes = when (outcome) {
+                LyricLrcSaveOutcome.Saved -> CoreCommonR.string.lyric_export_success
+                LyricLrcSaveOutcome.Failed -> CoreCommonR.string.lyric_export_failed
+                LyricLrcSaveOutcome.NotOverwritten -> CoreCommonR.string.lyric_export_not_overwritten
+                LyricLrcSaveOutcome.OriginalNotPutBack ->
+                    if (savedTo == null) CoreCommonR.string.lyric_export_original_kept
+                    else CoreCommonR.string.lyric_export_original_saved
+            },
+            succeeded = outcome == LyricLrcSaveOutcome.Saved,
+            onSuccess = onSuccess,
+            messageArg = savedTo?.joinToString("\n")
+        )
     }
 }
 
@@ -215,13 +253,13 @@ internal fun rememberLyricLrcExporter(
     LaunchedEffect(ownerId, completedResult?.id) {
         val resultId = completedResult?.id ?: return@LaunchedEffect
         val event = writeCoordinator.consumeResult(ownerId, resultId) ?: return@LaunchedEffect
-        val message = currentResources.getString(event.messageRes)
+        val message = event.message(currentResources)
         if (event.succeeded) {
             (overrideMessageSink.value ?: currentShowMessage)(message)
             event.onSuccess?.invoke()
         } else {
             // 失败后分享弹窗还开着，会挡住页面底部的提示
-            AppFeedback.showToast(appContext, message)
+            AppFeedback.showToast(appContext, message, SnackbarDuration.Long)
         }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
@@ -319,7 +357,7 @@ internal fun LyricLrcExportButton(
 
 internal fun lyricLrcFileName(song: SongItem): String {
     val title = song.localFileName?.substringBeforeLast('.')?.takeIf { it.isNotBlank() } ?: song.displayName()
-    return title.replace(Regex("""[\\/:*?"<>|\p{Cntrl}]"""), "-").trim(' ', '.', '-').ifBlank { "lyrics" } + ".lrc"
+    return title.replace(LrcUnsafeNameCharacters, "-").trim(' ', '.', '-').ifBlank { "lyrics" } + ".lrc"
 }
 
 private fun stagedLrcFile(context: Context, requestId: String): File? {
@@ -349,11 +387,11 @@ private fun writeStagedLrcFile(context: Context, requestId: String, content: Str
     }.getOrDefault(false)
 }
 
-private fun readStagedLrcFile(context: Context, requestId: String): String? {
+private fun readStagedLrcFile(context: Context, requestId: String): LyricLrcPayload? {
     val target = stagedLrcFile(context, requestId) ?: return null
-    return runCatching { target.takeIf(File::isFile)?.readText(Charsets.UTF_8) }
-        .onFailure { error -> NPLogger.w("LyricExport", "Could not read staged LRC cache file", error) }
-        .getOrNull()
+    return runCatching {
+        target.takeIf(File::isFile)?.let { LyricLrcPayload(it.readText(Charsets.UTF_8), stagedAt = it.lastModified()) }
+    }.onFailure { error -> NPLogger.w("LyricExport", "Could not read staged LRC cache file", error) }.getOrNull()
 }
 
 private fun deleteStagedLrcFile(context: Context, requestId: String) {
@@ -364,65 +402,69 @@ private fun deleteStagedLrcFile(context: Context, requestId: String) {
     }
 }
 
-private fun saveLyricLrc(context: Context, uri: Uri, content: String): Boolean {
-    val bytes = content.toByteArray(Charsets.UTF_8)
-    val size = documentSize(context, uri)
+private fun saveLyricLrc(context: Context, uri: Uri, payload: LyricLrcPayload): LyricLrcSaveOutcome {
+    val document = lrcDocument(context, uri)
     // 打开来写的那一刻，已有文件的内容就清空了。先留一份，写到一半断掉时放回去
-    val old = if (size == 0L) null else copyOldContent(context, uri)
-    // 确实有内容却留不下来就不动它。连大小都不说的多半是网盘刚建好的空文件，还没有东西可读，照常写
-    if (old == null && size != null && size > 0L) return false
+    val original = if (document.size == 0L) null else LyricLrcOriginals.keep(context, uri, document)
+    if (original == null && document.existedBefore(payload.stagedAt)) return LyricLrcSaveOutcome.NotOverwritten
     var opened = false
-    return try {
+    val written = runCatching {
         openEmptied(context, uri).use { output ->
             opened = true
-            output.write(bytes)
+            output.write(payload.text.toByteArray(Charsets.UTF_8))
         }
-        true
-    } catch (error: Exception) {
+    }.onFailure { error ->
         // 文件由别的应用提供，除了 IO 和权限异常，它自己的运行时异常也会原样抛到这里
         NPLogger.w("LyricExport", "Could not write LRC", error)
+    }.isSuccess
+    if (!written) {
+        if (document.size == 0L) deleteDocument(context, uri)
         // 没能打开的还是原来的样子，再写一遍反而可能弄坏
-        if (size == 0L) deleteDocument(context, uri) else if (opened && old != null) putBack(context, uri, old)
-        false
-    } finally {
-        old?.delete()
+        if (opened && original != null && !putBack(context, uri, original) && original.length() > 0L) {
+            LyricLrcOriginals.handOver(original)
+            return LyricLrcSaveOutcome.OriginalNotPutBack
+        }
     }
+    original?.let(LyricLrcOriginals::discard)
+    return if (written) LyricLrcSaveOutcome.Saved else LyricLrcSaveOutcome.Failed
 }
 
 private fun openEmptied(context: Context, uri: Uri): OutputStream =
     context.contentResolver.openOutputStream(uri, "wt") ?: throw IOException("No output stream")
 
-/** 读不出来，或者手机已经放不下这一份时是 null */
-private fun copyOldContent(context: Context, uri: Uri): File? {
-    val copy = File(File(context.cacheDir, StagedLrcDirName), "${UUID.randomUUID()}.old")
-    return runCatching {
-        copy.parentFile?.mkdirs()
-        val input = context.contentResolver.openInputStream(uri) ?: throw IOException("No input stream")
-        input.use { source -> copy.outputStream().use { source.copyTo(it) } }
-        copy
-    }.onFailure { error ->
-        copy.delete()
-        NPLogger.w("LyricExport", "Could not keep a copy of the existing file", error)
-    }.getOrNull()
+/** 存储满了、存储卡已经拔掉，或者提供文件的应用不再回答时，放不回去 */
+private fun putBack(context: Context, uri: Uri, original: File): Boolean = runCatching {
+    openEmptied(context, uri).use { output -> original.inputStream().use { it.copyTo(output) } }
+}.onFailure { error ->
+    NPLogger.w("LyricExport", "Could not put the existing file back", error)
+}.isSuccess
+
+/** 写入之前文件是什么样子，提供方没有说的是 null */
+internal class LrcDocument(val size: Long?, val lastModified: Long?, val name: String?) {
+    /**
+     * 是不是打开选择器之前就有的文件。原来的内容一份也留不下来时，这种文件不能动
+     *
+     * 系统文件选择器也能选中已有文件来覆盖；选择器刚建出来的，说得出大小就是 0。
+     * 有的网盘对刚建好的文件既不说大小，也没有内容可读，不能因为读不出来就拦下，不然永远导不进这些网盘，
+     * 这时看最后修改时间：早于打开选择器的只能是旧文件。连时间也不说就无从分辨，按刚建好的来写
+     */
+    fun existedBefore(pickerOpenedAt: Long): Boolean =
+        if (size != null) size > 0L else lastModified != null && lastModified < pickerOpenedAt - PickedFileClockSlackMs
 }
 
-/** 存储卡已经拔掉，或者提供文件的应用不再回答时，也放不回去 */
-private fun putBack(context: Context, uri: Uri, old: File) {
-    runCatching { openEmptied(context, uri).use { output -> old.inputStream().use { it.copyTo(output) } } }
-        .onFailure { error -> NPLogger.w("LyricExport", "Could not put the existing file back", error) }
-}
-
-/**
- * 系统文件选择器也能选中已有文件来覆盖，导出失败时不能删掉它。
- * 选择器刚建出来的文档是 0，要在写入之前看；提供方不说大小时是 null，不能当作空的
- */
-private fun documentSize(context: Context, uri: Uri): Long? = runCatching {
+private fun lrcDocument(context: Context, uri: Uri): LrcDocument = runCatching {
     if (!DocumentsContract.isDocumentUri(context, uri)) return@runCatching null
-    context.contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-        val column = cursor.getColumnIndex(OpenableColumns.SIZE)
-        if (column >= 0 && cursor.moveToFirst() && !cursor.isNull(column)) cursor.getLong(column) else null
+    val columns = arrayOf(OpenableColumns.SIZE, Document.COLUMN_LAST_MODIFIED, OpenableColumns.DISPLAY_NAME)
+    context.contentResolver.query(uri, columns, null, null, null)?.use { cursor ->
+        if (!cursor.moveToFirst()) return@use null
+        fun column(name: String) = cursor.getColumnIndex(name).takeIf { it >= 0 && !cursor.isNull(it) }
+        LrcDocument(
+            size = column(columns[0])?.let(cursor::getLong)?.takeIf { it >= 0L },
+            lastModified = column(columns[1])?.let(cursor::getLong)?.takeIf { it > 0L },
+            name = column(columns[2])?.let(cursor::getString)
+        )
     }
-}.getOrNull()
+}.getOrNull() ?: LrcDocument(size = null, lastModified = null, name = null)
 
 private fun deleteDocument(context: Context, uri: Uri) {
     runCatching { DocumentsContract.deleteDocument(context.contentResolver, uri) }

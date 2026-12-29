@@ -33,6 +33,9 @@
     <string name="lyric_export_lrc">LRC로 내보내기</string>
     <string name="lyric_export_success">LRC를 내보냈습니다</string>
     <string name="lyric_export_failed">LRC를 내보낼 수 없습니다</string>
+    <string name="lyric_export_not_overwritten">기존 파일을 백업할 수 없어 덮어쓰지 않았습니다. 다른 이름으로 내보내 주세요</string>
+    <string name="lyric_export_original_saved">내보내지 못했습니다. 원래 파일을 %1$s에 저장했습니다</string>
+    <string name="lyric_export_original_kept">내보내지 못했고 원래 파일도 되돌리지 못했습니다. 저장 공간을 확보한 뒤 다시 내보내면 Download 폴더에 저장됩니다</string>
     <string name="lyric_share_selected_lines">선택한 줄: %1$d</string>
     <string name="lyric_share_character_count">글자 수: %1$d</string>
     <string name="lyric_share_copy_lyrics">가사 복사</string>

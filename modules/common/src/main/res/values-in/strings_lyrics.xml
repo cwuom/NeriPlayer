@@ -33,6 +33,9 @@
     <string name="lyric_export_lrc">Ekspor sebagai LRC</string>
     <string name="lyric_export_success">LRC berhasil diekspor</string>
     <string name="lyric_export_failed">Gagal mengekspor LRC</string>
+    <string name="lyric_export_not_overwritten">File lama tidak bisa dicadangkan, jadi tidak ditimpa. Ekspor dengan nama lain</string>
+    <string name="lyric_export_original_saved">Ekspor gagal. File asli disimpan di %1$s</string>
+    <string name="lyric_export_original_kept">Ekspor gagal dan file asli belum bisa dikembalikan. Kosongkan ruang lalu ekspor lagi agar file disimpan di folder Download</string>
     <string name="lyric_share_selected_lines">Baris dipilih: %1$d</string>
     <string name="lyric_share_character_count">Karakter: %1$d</string>
     <string name="lyric_share_copy_lyrics">Salin lirik</string>
