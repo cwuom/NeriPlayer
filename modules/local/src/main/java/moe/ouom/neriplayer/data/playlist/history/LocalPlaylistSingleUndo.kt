@@ -18,6 +18,10 @@ internal class LocalPlaylistSingleUndo(val entry: LocalPlaylistHistoryEntry) {
     fun rememberRestored(playlist: LocalPlaylist?, keys: Set<String>? = null) {
         playlist?.songs.orEmpty().forEach { song ->
             val key = song.stableKey()
+    /** 从备份恢复的歌为了保持顺序，加入时间一首比一首晚一毫秒，会晚过写下记录的时间 */
+    private val latestAddedAt: Long = entry.time +
+        if (entry.action == LocalPlaylistHistoryAction.IMPORT_BACKUP) entry.changes.sumOf { it.added.size } else 0
+
             if (keys == null || key in keys) restored.getOrPut(key) { HashSet() } += song.syncMembershipTokens.orEmpty()
         }
     }
@@ -30,7 +34,7 @@ internal class LocalPlaylistSingleUndo(val entry: LocalPlaylistHistoryEntry) {
         val keys = change.added.filter { it.tokens.isNullOrEmpty() }.mapTo(HashSet()) { it.key }
         return { song ->
             song.syncMembershipTokens.orEmpty().size <= 1 &&
-                (song.membershipAddedAtMs ?: song.addedAt) <= entry.time &&
+                (song.membershipAddedAtMs ?: song.addedAt) <= latestAddedAt &&
                 song.stableKey() in keys
         }
     }

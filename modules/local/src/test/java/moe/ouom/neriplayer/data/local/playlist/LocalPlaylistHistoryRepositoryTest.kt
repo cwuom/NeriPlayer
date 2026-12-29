@@ -53,6 +53,15 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         }
     }
 
+    /** 早期的记录里没有成员标识；返回那条记录的时间 */
+    private fun forgetMarks(entryId: Long): Long {
+        val store = LocalPlaylistHistoryStore(File(tempFolder.root, "history"))
+        val recorded = requireNotNull(store.readEntry(entryId))
+        val changes = recorded.changes.map { change -> change.copy(added = change.added.map { it.copy(tokens = null) }) }
+        store.writeEntry(recorded.copy(changes = changes))
+        return recorded.time
+    }
+
     private suspend fun fixture(
         songCount: Int = 5,
         syncStore: LocalPlaylistSyncMutationStore = InMemoryLocalPlaylistSyncMutationStore()
@@ -541,6 +550,25 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
     }
 
     @Test
+    fun `an older backup import is undone completely although its songs are dated after it`() = runBlocking {
+        val f = fixture()
+        val imported = (11..60).map(::localSong)
+        withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.IMPORT_BACKUP) {
+            f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, imported)
+        }
+        val importId = f.latestId()
+        val importedAt = forgetMarks(importId)
+        imported.forEachIndexed { index, song ->
+            f.changeSong(song.id) { it.copy(addedAt = importedAt + imported.size - index, membershipAddedAtMs = null) }
+        }
+        f.changeSong(60L) { it.copy(addedAt = importedAt + 1_000L) }
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.PARTIAL, f.repository.undoHistoryEntry(importId).status)
+
+        assertEquals("only the song added again later stays", (1L..5L).toSet() + 60L, f.songIds().toSet())
+    }
+
+    @Test
     fun `undoing a rollback takes back songs that the same undo had just restored`() = runBlocking {
         val f = fixture()
         val original = f.songIds()
@@ -562,17 +590,11 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         val f = fixture()
         f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(8), localSong(9)))
         val addId = f.latestId()
-        val store = LocalPlaylistHistoryStore(File(tempFolder.root, "history"))
-        val recorded = requireNotNull(store.readEntry(addId))
-        store.writeEntry(
-            recorded.copy(
-                changes = recorded.changes.map { change -> change.copy(added = change.added.map { it.copy(tokens = null) }) }
-            )
-        )
+        val addedAt = forgetMarks(addId)
         f.repository.removeSongsFromPlaylistByIdentityWithResult(PLAYLIST_ID, listOf(localSong(8)))
         f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(8)))
         // 同一毫秒里跑完时分不出先后，把重新添加的时间推后
-        f.changeSong(8L) { it.copy(membershipAddedAtMs = recorded.time + 1_000L) }
+        f.changeSong(8L) { it.copy(membershipAddedAtMs = addedAt + 1_000L) }
 
         assertEquals(LocalPlaylistHistoryRevertStatus.PARTIAL, f.repository.undoHistoryEntry(addId).status)
 
