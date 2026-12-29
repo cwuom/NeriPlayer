@@ -139,7 +139,7 @@ struct VocalSheet: View {
                 else if report.speed > 0 { Text("\(report.speed.formatted(.number.precision(.fractionLength(report.speed < 10 ? 1 : 0)))) 倍实时") }
                 else { Text("播放时显示") }
             }
-            LabeledContent("已处理好") { if vocals.isOn, report.ahead > 0 { Text("往后 \(Int(report.ahead)) 秒") } else { Text(verbatim: "–") } }
+            LabeledContent("已处理好") { if vocals.isOn, report.ahead > 0 { Text("提前 \(Int(report.ahead)) 秒") } else { Text(verbatim: "–") } }
             Toggle("保留分离结果", isOn: $vocals.settings.keeps)
         } header: { Text("处理") } footer: {
             VStack(alignment: .leading, spacing: 4) {

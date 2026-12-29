@@ -234,5 +234,5 @@ NERI_LIVE=1 ./gradlew :core:jvmTest --tests '*LiveServicesTest*'
 
 - 播放状态只由 `PlayerController` 决定，Swift 一侧负责出声和显示
 - 登录信息只存在钥匙串里，不写数据库和日志
-- 界面文案以中文为键，译文在 `Localizable.xcstrings`。新增文案用 `tools/strings.py add` 加英文，再用 `tools/strings.py android` 从安卓取现成的译文，最后用 `tools/strings.py missing 语言` 看还缺哪些；15 种语言都要齐
+- 界面文案以中文为键，译文在 `Localizable.xcstrings`。新增文案用 `tools/strings.py add` 加英文，再用 `tools/strings.py android` 从安卓取现成的译文，最后用 `tools/strings.py missing 语言` 看还缺哪些；15 种语言都要齐。同一个中文在别的语言里是两个词时另起一个键（例如 `经典图标`），再用 `zh-Hans` 写明显示什么
 - 安卓那边新增或拆开共用的文件时，要同步改 `shared-sources.txt`。CI 里的 iOS core checks 会在 JVM 上编译一遍
