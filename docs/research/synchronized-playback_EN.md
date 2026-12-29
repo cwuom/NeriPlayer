@@ -7,7 +7,7 @@
 | Item | Content |
 |---|---|
 | Document version | 1.0, 2026-12-21 |
-| Code described | master `24621b0b3`, LAN room protocol version 9 |
+| Code described | master `24621b0b3`, LAN room protocol version 9; the rule for silent members (section 3.3.4) is a change of 2026-12-28 |
 | First implementation | Online: 2026-03-27, commit [`fbf9674eb`](https://github.com/cwuom/NeriPlayer/commit/fbf9674eb), [#85](https://github.com/cwuom/NeriPlayer/pull/85) (merged 2026-04-02). LAN: 2026-10-29, commit `ec0ff660c` (squashed on merge and therefore absent from the master history), [#632](https://github.com/cwuom/NeriPlayer/pull/632) (merged 2026-11-21) |
 | Public releases | Online: `NeriPlayer-8a1b999.04022058`. LAN: `NeriPlayer-c8ecee1a.11221449`. The current all-member start barrier first shipped in `NeriPlayer-b8855dfd.12020034` |
 | Main code | [`modules/ltwlan`](../../modules/ltwlan/), [`core/player/lan`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lan/), [`modules/listentogether`](../../modules/listentogether/) |
@@ -238,6 +238,7 @@ Control messages are JSON text of at most 64 KiB per frame. All messages share o
 | `LAN_ARM_PLAYBACK` | host to member | `revision`, `loadGeneration`, `mediaId`, `scheduledAction` | Start warming the output |
 | `LAN_OUTPUT_READY` | member to host | `revision`, `loadGeneration`, `mediaId`, compensation | The output is stable |
 | `SCHEDULED_ACTION` | host to member | `serverTimeToExecute`, `scheduledAction`, `revision`, `loadGeneration` | The common instant |
+| `LAN_PAUSED_STATE` | host to member | `track`, `trackTimeSeconds`, `revision`, `streamResource` | Load the current track and stay at this position without sound |
 | `LAN_LOAD_FAILED` | member to host | `revision`, `loadGeneration`, `mediaId`, `code` | This device cannot start as planned |
 | `SYNC` | member to host | `intent`, `revision`, `mediaId`, `bufferedUntilSeconds` | Fetch the current state again, or ask all members to prepare again |
 | `PLAY`, `PAUSE` | member to host | `intent`, `track`, `trackTimeSeconds` | Playback control, subject to permissions |
@@ -270,6 +271,8 @@ Preparation is divided into two stages because they differ in failure causes and
 
 First playback, a change of track, a seek, resumption from pause, a member joining a playing room, and a buffer underrun on any device during playback all pass through both barriers again.
 
+A silent member is not waited for. This is a phone that stopped sounding because of a call or lost headphones and has not resumed. The barriers prevent devices from sounding at different times; a silent member makes no sound, so waiting for it does not improve synchronisation and only stops the others. Section 3.3.4 gives the exact rule. When the host's own sound is interrupted, the whole room still pauses.
+
 #### 3.3.2 States and transitions
 
 ```mermaid
@@ -292,6 +295,8 @@ stateDiagram-v2
 `Arming` and `Loading` are represented in the code by one preparation object distinguished by a flag. The main logic of the host is shown below; the implementation is [`LanRoomEngine.kt`](../../modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/core/LanRoomEngine.kt).
 
 ```text
+participants = every member whose silent flag is not set        # Section 3.3.4
+
 request_source(track, position, wantPlay):
     revision += 1
     pending = {track, position, wantPlay, generation: revision, deadline: now + 45 s}
@@ -304,7 +309,7 @@ on LAN_STREAM_PUBLISHED(generation, resource):
 
 start_loading(resource):
     prep = {..., ready: {}, outputReady: {}, armed: false, deadline: now + 30 s}
-    broadcast LOAD_AUDIO_SOURCE(track, position, generation, revision, resource)
+    send LOAD_AUDIO_SOURCE(track, position, generation, revision, resource) to participants
 
 restart_loading(position, wantPlay):        # seek, join, out of data
     revision += 1;  broadcast LAN_HOLD(revision);  start_loading(present source)
@@ -312,23 +317,35 @@ restart_loading(position, wantPlay):        # seek, join, out of data
 on AUDIO_SOURCE_READY(peer, generation, mediaId):
     if prep == null or generation or mediaId differs:  ignore
     prep.ready += peer
-    if host not ready or prep.ready != all members:  return
+    if host not ready or prep.ready lacks a participant:  return
     if not prep.wantPlay:  publish(paused);  return
     if prep.armed:  send LAN_ARM_PLAYBACK to this member only;  return
     prep.armed = true;  prep.deadline = now + 30 s
-    broadcast LAN_ARM_PLAYBACK
+    send LAN_ARM_PLAYBACK to participants
 
 on LAN_OUTPUT_READY(peer, revision, generation, mediaId, compensation):
     if not prep.armed or peer not in prep.ready or any identifier differs:  ignore
     if now >= prep.deadline:  fail("LOAD_TIMEOUT");  return
     record compensation;  prep.outputReady += peer
-    if prep.outputReady == all members:
+    if prep.outputReady contains every participant:
         O = now + D(R, c)                   # Section 3.5
-        prep = null;  broadcast SCHEDULED_ACTION(O, revision, generation)
+        prep = null;  send SCHEDULED_ACTION(O, revision, generation) to participants
+        send LAN_PAUSED_STATE(track, position, revision) to every silent member
 
 on LAN_LOAD_FAILED(peer, revision, generation, mediaId, code):
-    if identifiers match neither the preparation nor the playback:  ignore
-    fail(code)
+    if peer.silent or identifiers match neither the preparation nor the playback:  ignore
+    if code != "AUDIO_SUSPENDED" or peer is the host:  fail(code);  return
+    peer.silent = true                      # without a revision: for this start only
+    if prep != null:  check both barriers again without this peer
+    else:             send LAN_PAUSED_STATE to this peer only
+
+on SYNC(peer), or play pressed on a silent peer:
+    returned = peer.silent;  peer.silent = false      # it counts as a participant again
+    if playing:                        restart_loading(present position, true)
+    else if prep != null:
+        if returned:                   restart_loading(prep.position, prep.wantPlay)
+        else:                          send LOAD_AUDIO_SOURCE to this peer again and wait for it
+    # while the source is still being resolved: the load that follows includes it
 
 fail(code):  revision += 1;  broadcast LAN_HOLD;  broadcast LAN_ERROR(code)
 
@@ -347,6 +364,10 @@ When a member joins a room that is playing, the host computes the current playba
 
 When any member leaves, the room stops at the current position and becomes paused until playback is triggered again. If the departure occurs during preparation, the barrier is not released merely because all remaining members are ready.
 
+When a member refuses a start with `AUDIO_SUSPENDED`, the host marks it as silent. For later changes of track, seeks and resumptions the host no longer sends it the commands to load, warm up and start, and does not wait for its replies; once the starting instant is fixed it sends `LAN_PAUSED_STATE` instead, so that the phone shows the correct track and stays at the starting position. A member that falls silent during playback does not notify the host, so the first preparation after the interruption still asks it, and its refusal releases the others at once. When the user taps "Synchronize" or presses play on that phone (the iPhone app also resumes by itself after a call when the system allows it and the room is playing), the mark is removed and the host makes all members prepare again from the current position, exactly as when a new member joins, so all devices still start from the same frame. This only restores the sound of that phone and needs no permission to control playback. If the room is paused at that moment, the returning member merely counts again for the next start; starting the room still requires the permission.
+
+How long the mark lasts depends on whether the report carries a `revision`. If it does, the member itself has recorded the interruption and is certain to notify the host when it resumes, so the mark stays until then. During a call an iPhone is refused sound already while loading, and that report has no `revision` if the member had not recorded an interruption before; the host skips the member for this start only and asks it again at the next one. When the room starts, that member receives `LAN_PAUSED_STATE`, learns from it that it was left out and records an interruption, so pressing play brings it back. The app before this change does not record it, but still sounds again at the next start after the call.
+
 If the host loses its connection, the server on the host phone keeps running, only the client part reconnects, and the permissions, volume and queue of the room are retained. A source resolution that was interrupted is restarted after the host reconnects, but the room remains paused. The LAN mode does not support transfer of the host role: the room ends when the host closes it or the host phone goes offline.
 
 A disconnected member retries without limit. Retry $k$ waits $\min(1000 \times 1.1^{k-1},\ 10000)$ ms plus a random amount of up to 15%:
@@ -359,6 +380,8 @@ A disconnected member retries without limit. Retry $k$ waits $\min(1000 \times 1
 #### 3.3.5 Tests
 
 [`LanRoomStartBarrierTest.kt`](../../modules/ltwlan/src/test/java/moe/ouom/neriplayer/lanltw/core/LanRoomStartBarrierTest.kt) drives the host state machine with a simulated clock and verifies the rules above individually: no reply with a mismatched identifier releases the barrier; a late reply cannot restart a preparation that has failed or timed out; a reply arriving exactly at the deadline is treated as a timeout; joining and re-preparation invalidate all earlier replies; and playback starts exactly 1000 ms after the last device becomes ready. These tests verify decisions at the message level only; they include neither real audio output nor network delay and reordering.
+
+Three groups of tests cover the rule for silent members. [`LanSilentMemberTest.kt`](../../modules/ltwlan/src/test/java/moe/ouom/neriplayer/lanltw/core/LanSilentMemberTest.kt) verifies the decisions of the state machine, [`LanSilentMemberDeviceTest.kt`](../../modules/ltwlan/src/androidTest/java/moe/ouom/neriplayer/lanltw/LanSilentMemberDeviceTest.kt) forms a room of three over real connections, and [`LanSilentMemberInstrumentedTest.kt`](../../modules/playback/runtime/src/androidTest/java/moe/ouom/neriplayer/core/player/lan/LanSilentMemberInstrumentedTest.kt) adds the real playback engine. All three cover a change of track, a seek, pausing and playing again, two members silent at once, the return of a silent member, and a silent host.
 
 ### 3.4 Member state machine
 
@@ -401,7 +424,7 @@ A member that cannot start at $O$ remains silent and reports the failure; the ho
 
 Loading is considered complete when the player reaches its ready state. A network source must be buffered to 2000 ms beyond the starting point and a local file to 600 ms, or to the end of the track when less remains. If the buffer runs dry after the start, the device mutes immediately and notifies the host, and the whole room stops and prepares again.
 
-When the audio focus is taken by an incoming call or a similar event, the host pauses the whole room, whereas an ordinary member pauses only itself and the other devices continue. If this occurs during preparation, the member reports a failure instead, so that the other members do not wait until the timeout. Until its focus is restored, an ordinary member refuses new warm-up commands; if the room changes track in that interval, the start fails because of that member.
+When the audio focus is taken by an incoming call or a similar event, the host pauses the whole room, whereas an ordinary member pauses only itself and the other devices continue. If this occurs during preparation, the member reports a failure instead, so that the other members do not wait until the timeout. Until it resumes, an ordinary member refuses new warm-up commands and gives `AUDIO_SUSPENDED` as the reason; the host then treats it as a silent member, and the other devices start as usual (section 3.3.4).
 
 Losing the output follows the same rule. When wired headphones, a Bluetooth headset or a USB DAC is disconnected, an ordinary member stops only itself and the host pauses the whole room; that device stays silent until its user resumes by hand. A resuming member sends `SYNC`, and all members prepare again from the current position of the room. Android reports the loss twice, first with the `ACTION_AUDIO_BECOMING_NOISY` broadcast and about 1 s later by removing the device; in a few cases it omits the broadcast. Either report is sufficient to stop the sound, and once the device is silent the later one changes nothing. The normal player first confirms that a Bluetooth headset is really gone and not just dropping out briefly; a room does not wait for this, because the check in section 3.8 stops playback in any case as soon as the audio track moves to another device. If that check notices the change before either report arrives, the device reports a failure as described there and the whole room pauses.
 
@@ -946,6 +969,8 @@ Drift correction by a 0.2% speed change was introduced in #704 and removed in #7
 #704 also learned the start-up latency of each output route and started correspondingly earlier at the next start. The mechanism required two consistent samples first and was ineffective for a first start or a freshly switched output. #781 replaced it with silent preroll, and the old logic is retained for calls that do not pass the barrier.
 
 Early rules allowed a member that missed the instant to reschedule itself. #781 changed this to waiting for all members, with the consequence that one slow device, or one with a poor network connection, holds up the whole room; in the worst case, resolution, loading and warm-up exhaust 45 s, 30 s and 30 s in succession before a failure is reported.
+
+Before #781 the host left a member that failed to load or timed out out of that start. #781 dropped this together with the rescheduling, so silent members were counted as well; they were made to report a failure at once so that nobody waited the full 30 s. As a result, after one member answered a phone call the others could not change the track, seek or resume until that member resumed by hand. The reason for waiting for everyone is that slower devices would catch up on their own and sound at different times, which does not apply to a device that makes no sound. Since 2026-12-28 silent members no longer count for a start; failures for any other reason still stop the room.
 
 ## 8. Limitations and threats to validity
 

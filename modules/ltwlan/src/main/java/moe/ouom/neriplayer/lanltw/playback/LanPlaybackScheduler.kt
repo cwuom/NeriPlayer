@@ -16,7 +16,8 @@ class LanPlaybackScheduler(
     private val offset: () -> Double, private val nudge: () -> Int, private val synced: () -> Boolean,
     private val send: (LanMessage) -> Unit, private val error: (String) -> Unit, private val onReady: () -> Unit = {},
     private val resolvePresentation: suspend (LanFileResource) -> LanSharedPresentation? = { null },
-    private val onUnseekableAction: () -> Unit = { error(LAN_AUDIO_NOT_SEEKABLE) }
+    private val onUnseekableAction: () -> Unit = { error(LAN_AUDIO_NOT_SEEKABLE) },
+    private val interrupted: () -> Boolean = { false }
 ) {
     private val scheduledAudio = port as? LanScheduledAudioPort
     private var action: Job? = null
@@ -66,8 +67,12 @@ class LanPlaybackScheduler(
             ensureActive()
             if (!ready) {
                 NPLogger.w(TAG, "stage=prepare-failed generation=${m.loadGeneration} code=${port.preparationError} track=${track.stableKey}")
-                error(port.preparationError)
-                send(LanMessage("LAN_LOAD_FAILED", loadGeneration = m.loadGeneration, mediaId = resource.mediaId, code = port.preparationError))
+                // 中断还没恢复时，装载失败就是因为没有声音；带上修订号表示本机记着这次中断，恢复时会告诉房主
+                val interrupted = interrupted()
+                val code = if (interrupted) "AUDIO_SUSPENDED" else port.preparationError
+                error(code)
+                send(LanMessage("LAN_LOAD_FAILED", revision = m.revision.takeIf { interrupted },
+                    loadGeneration = m.loadGeneration, mediaId = resource.mediaId, code = code))
                 return@launch
             }
             if (!matchesStream(resource)) {
