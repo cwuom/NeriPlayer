@@ -82,23 +82,26 @@ class SongCompletionWriter internal constructor(
     /** 只补歌词时，以前改过的名字也要带上，否则会被当成还原 */
     private suspend fun latest(songs: List<SongItem>): List<SongItem> {
         val info = savedInfo()?.loaded()
-        val kept = copiesKeptByTheApp(songs.mapTo(HashSet()) { it.identity() }).mapValues { (_, song) -> info?.applyTo(song) ?: song }
-        val known = kept + refreshed(songs.filter { it.identity() !in kept }, info)
-        return songs.map { known.getValue(it.identity()) }
+        val kept = copiesKeptByTheApp(songs)
+        val known = refreshed(songs.filterIndexed { index, _ -> kept[index] == null }, info)
+        return songs.mapIndexed { index, song -> kept[index]?.let { info?.applyTo(it) ?: it } ?: known.getValue(song.identity()) }
     }
 
     /** 队列和本地歌单里都没有的歌，只能从记下来的内容里拼出最新的样子 */
     private suspend fun refreshed(songs: List<SongItem>, info: OnlineSongInfoStore?): Map<SongIdentity, SongItem> =
         if (songs.isEmpty()) emptyMap() else withSavedLyrics(songs.map { info?.refresh(it) ?: it }).associateBy { it.identity() }
 
-    /** 队列和本地歌单里的那份跟着每次修改一起变 */
-    private fun copiesKeptByTheApp(wanted: Set<SongIdentity>): Map<SongIdentity, SongItem> {
+    /** 队列和本地歌单里的那份跟着每次修改一起变。队列里在线版和下载版都有时各认各的，两边都没有的是 null */
+    private fun copiesKeptByTheApp(songs: List<SongItem>): List<SongItem?> {
+        val wanted = songs.mapTo(HashSet()) { it.identity() }
+        val queued = queueStore.snapshot().playlist.groupBy { it.identity() }
         val found = HashMap<SongIdentity, SongItem>()
         sequence {
-            yieldAll(queueStore.snapshot().playlist)
             nowPlaying.currentSong.value?.let { yield(it) }
             localRepo().playlists.value.forEach { yieldAll(it.songs) }
         }.forEach { song -> song.identity().let { if (it in wanted) found.putIfAbsent(it, song) } }
-        return found
+        return songs.map { song ->
+            queued[song.identity()]?.let { copies -> copies.singleOrNull() ?: queueStore.songMatching(song) } ?: found[song.identity()]
+        }
     }
 }

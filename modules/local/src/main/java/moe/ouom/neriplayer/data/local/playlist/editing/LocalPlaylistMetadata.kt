@@ -10,6 +10,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.samePlaybackSourceAs
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongCoverMetadataResult
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongDurationMetadata
 import moe.ouom.neriplayer.data.local.audioimport.hydrateLocalSongMetadata
@@ -241,7 +242,8 @@ internal class LocalPlaylistMetadata(
             val update = prepareFavoriteMetadataMembership(
                 playlist = playlist,
                 currentSong = currentSong,
-                mergedSong = mergeSongMetadataForPersistence(currentSong, SongLabels.original(newSongInfo)),
+                mergedSong = mergeSongMetadataForPersistence(currentSong, SongLabels.original(newSongInfo))
+                    .keepingDetailsOf(currentSong, originalSong, newSongInfo),
                 triggerSync = triggerSync,
                 now = now
             )
@@ -622,6 +624,18 @@ internal fun mergeSongMetadataForPersistence(
         streamUrl = currentSong.streamUrl,
         neteaseArtists = currentSong.neteaseArtists,
         modInfo = currentSong.modInfo
+    )
+}
+
+/** 在线版和下载版可以各有各的名字。修改的是另一份时，这次没有改到的信息，歌单里的 [own] 自己有就留着 */
+private fun SongItem.keepingDetailsOf(own: SongItem, before: SongItem, after: SongItem): SongItem {
+    if (own.samePlaybackSourceAs(after)) return this
+    fun <T : Any> kept(detail: (SongItem) -> T?): T? = detail(own)?.takeIf { detail(before) == detail(after) } ?: detail(this)
+    return copy(
+        customName = kept { it.customName },
+        customArtist = kept { it.customArtist },
+        customCoverUrl = kept { it.customCoverUrl },
+        userLyricOffsetMs = kept { song -> song.userLyricOffsetMs.takeIf { it != 0L } } ?: 0L
     )
 }
 

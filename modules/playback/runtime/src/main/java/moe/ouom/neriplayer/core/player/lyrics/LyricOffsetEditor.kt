@@ -39,11 +39,11 @@ internal class LyricOffsetEditor(
         )
         queueStore.updateSongMatching(songToUpdate) { it.copy(userLyricOffsetMs = newOffset) }
 
-        if (nowPlaying.currentSong.value?.sameIdentityAs(songToUpdate) == true) {
+        if (queueStore.editReaches(nowPlaying.currentSong.value, songToUpdate)) {
             port.setCurrentSongForPlayback(nowPlaying.currentSong.value?.copy(userLyricOffsetMs = newOffset), syncLyricon = true)
         }
 
-        val latestSong = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(songToUpdate) }
+        val latestSong = queueStore.songMatching(songToUpdate)
             ?: nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(songToUpdate) }
         if (latestSong != null) {
             runLocalPlaylistMutationSafely("updateUserLyricOffset") {

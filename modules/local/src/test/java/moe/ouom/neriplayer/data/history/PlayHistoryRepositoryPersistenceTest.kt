@@ -24,6 +24,8 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.store.InMemoryPlayHistoryDao
 import moe.ouom.neriplayer.data.local.database.store.InlineTransactionDatabase
 import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore
@@ -403,6 +405,43 @@ class PlayHistoryRepositoryPersistenceTest {
                 val recorded = mockingDetails(fixture.storage).invocations.single { it.method.name == "recordLyricOverrides" }
                 assertEquals("also for songs that were never played", listOf("lyric 1", "lyric 3", "lyric 9"),
                     recorded.getArgument<List<SyncSong>>(0).map { it.matchedLyric })
+            }
+        } finally {
+            CoverUrlMapper.installForTest(null)
+        }
+    }
+
+    @Test
+    fun `an edit that comes from another copy of the song keeps the row's own source and position`() = runTest {
+        CoverUrlMapper.installForTest(CoverUrlMapper.createForTest())
+        try {
+            val online = entry(1).copy(resumePositionMs = 1_000L)
+            val path = "/music/1.mp3"
+            val file = online.copy(
+                name = "file name", album = "Downloads", mediaUri = path, localFilePath = path, localFileName = "1.mp3",
+                sourceStableKey = online.toSongItem().stableKey(), playedAt = 2L, resumePositionMs = 2_000L
+            )
+            val moved = file.copy(id = 9L, mediaUri = "/music/9.mp3", localFilePath = "/music/9.mp3", playedAt = 3L)
+            assertTrue("all are the same song", listOf(file, moved).all { it.toSongItem().sameIdentityAs(online.toSongItem()) })
+            val room = mockPlayHistoryRoomStore()
+            var primary = listOf(moved, file, online)
+            `when`(room.readIfRoomPrimary()).thenAnswer { primary }
+            doAnswer { primary = it.getArgument(1); Unit }.`when`(room).writeIncremental(anyList(), anyList(), anyLong())
+            Fixture(room, this).use { fixture ->
+                val edited = file.toSongItem().copy(customName = "Edited", matchedLyric = "lyric")
+                for (row in listOf(online, moved)) {
+                    fixture.repository.updateSongMetadata(row.toSongItem(), edited, triggerSync = false)
+                }
+                runCurrent()
+
+                assertEquals(
+                    listOf(moved.copy(customName = "Edited", matchedLyric = "lyric"), file, online.copy(customName = "Edited", matchedLyric = "lyric")),
+                    primary
+                )
+                // 同一个文件读出来的新信息仍然整个换上
+                fixture.repository.updateSongMetadata(file.toSongItem(), file.toSongItem().copy(album = "Real album"), triggerSync = false)
+                runCurrent()
+                assertEquals(listOf("Downloads", "Real album", "netease"), primary.map { it.album })
             }
         } finally {
             CoverUrlMapper.installForTest(null)

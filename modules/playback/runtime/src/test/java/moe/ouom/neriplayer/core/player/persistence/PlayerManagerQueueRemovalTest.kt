@@ -24,6 +24,7 @@ import moe.ouom.neriplayer.core.player.runtime.stats.PlaybackStatsOwner
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.core.player.testing.PlayerTestEnvironment
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.ltw.room.ListenTogetherRoomSettings
@@ -761,6 +762,26 @@ class PlayerManagerQueueRemovalTest {
             val restored = manager.currentPlaylist
             PlayerScriptPort.restoreLabels(SongLabels::original)
             assertSame("nothing to take back", restored, manager.currentPlaylist)
+        }
+    }
+
+    @Test
+    fun `labels from a mod land on the copy they were asked for`() {
+        val online = song(50_004)
+        val file = online.copy(
+            album = "Downloads", mediaUri = "/music/4.mp3", localFilePath = "/music/4.mp3", sourceStableKey = online.stableKey()
+        )
+        withQueue(listOf(online, file), currentIndex = 1) { _, _ ->
+            val shownFile = file.copy(name = "Clean")
+            PlayerScriptPort.relabel(file, shownFile)
+            assertEquals(listOf(online, shownFile), manager.currentPlaylist)
+            assertEquals("the download goes on playing", shownFile, manager.currentSongFlow.value)
+
+            // 下一首会提前改好，它可能就是正在放的这首的另一份
+            val shownOnline = online.copy(name = "Clean", artist = "Singer")
+            PlayerScriptPort.relabel(online, shownOnline)
+            assertEquals(listOf(shownOnline, shownFile), manager.currentPlaylist)
+            assertEquals("the download goes on playing", shownFile, manager.currentSongFlow.value)
         }
     }
 

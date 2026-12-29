@@ -46,29 +46,48 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
         PlayerQueueSnapshot.from(updated, snapshot.currentIndex)
     }
 
-    /** 同一首歌排了几次时，改正在播的这一份；迟到的回调改第一个匹配项 */
-    fun updatePlayingOrFirst(song: SongItem, transform: (SongItem) -> SongItem?): SongItem? = synchronized(lock) {
-        val index = current.queue.currentIndex
-        val selected = current.queue.playlist.getOrNull(index)
-        if (selected == null || !identity.sameIdentity(selected, song)) return@synchronized updateSongMatching(song, transform)
-        transform(selected)?.also { updated ->
-            updatePlaylist { playlist -> playlist.toMutableList().also { it[index] = updated } }
-        }
+    /** 队列里的 [song]。同一首歌排了几次时和 [updateSongMatching] 认的是同一份 */
+    fun songMatching(song: SongItem): SongItem? = current.queue.let { it.playlist.getOrNull(it.indexMatching(song)) }
+
+    /** [songMatching] 排在第几，队列里没有时是 -1 */
+    fun indexMatching(song: SongItem): Int = current.queue.indexMatching(song)
+
+    /** 修改 [song] 时正在播的 [playing] 要不要跟着变。队列里另有要改的那一份时，在播的这一份保持原样 */
+    fun editReaches(playing: SongItem?, song: SongItem): Boolean {
+        if (playing == null || !identity.sameIdentity(playing, song)) return false
+        return identity.samePlaybackSource(playing, song) || songMatching(song)?.let { identity.samePlaybackSource(it, song) } != true
     }
 
+    /** 修改队列里的 [song]，其它几份不动。认哪一份见 [indexMatching] */
     fun updateSongMatching(
         song: SongItem,
         transform: (SongItem) -> SongItem?
     ): SongItem? {
         var updatedSong: SongItem? = null
-        updatePlaylist { playlist ->
-            val index = playlist.indexOfFirst { identity.sameIdentity(it, song) }
-            if (index < 0) return@updatePlaylist null
-            val updated = transform(playlist[index]) ?: return@updatePlaylist null
+        update { queue ->
+            val index = queue.indexMatching(song)
+            val updated = queue.playlist.getOrNull(index)?.let(transform) ?: return@update null
             updatedSong = updated
-            playlist.toMutableList().also { it[index] = updated }
+            PlayerQueueSnapshot.from(queue.playlist.toMutableList().also { it[index] = updated }, queue.currentIndex)
         }
         return updatedSong
+    }
+
+    /**
+     * 同一首歌排了几次时，先认和 [song] 同一份的，在线版和下载版不能混；还分不出来就认正在播的，都没有在播才认第一个
+     *
+     * 队列里没有时返回 -1
+     */
+    private fun PlayerQueueSnapshot.indexMatching(song: SongItem): Int {
+        val playing = playlist.getOrNull(currentIndex)?.takeIf { identity.sameIdentity(it, song) }
+        if (playing != null && identity.samePlaybackSource(playing, song)) return currentIndex
+        var first = -1
+        playlist.forEachIndexed { index, queued ->
+            if (!identity.sameIdentity(queued, song)) return@forEachIndexed
+            if (identity.samePlaybackSource(queued, song)) return index
+            if (first < 0) first = index
+        }
+        return if (playing != null) currentIndex else first
     }
 
     fun projectSongs(transform: (List<SongItem>) -> List<SongItem>): Boolean = synchronized(lock) {

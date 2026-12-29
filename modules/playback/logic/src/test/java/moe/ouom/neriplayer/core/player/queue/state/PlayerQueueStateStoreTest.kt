@@ -51,6 +51,56 @@ class PlayerQueueStateStoreTest {
     }
 
     @Test
+    fun `an edit goes to its own copy, then to the playing one, then to the first`() {
+        val store = PlayerQueueStateStore(object : QueueSongIdentity by TestQueueSongIdentity {
+            override fun samePlaybackSource(song: SongItem, other: SongItem): Boolean = song.localFilePath == other.localFilePath
+        })
+        val online = song(1, "Online")
+        val file = online.copy(localFilePath = "/music/1.flac")
+        val anotherFile = online.copy(localFilePath = "/music/1 (2).flac")
+        store.publish(listOf(online, file, online, song(2, "Other")), 1)
+
+        fun editedAt(song: SongItem): Int {
+            val before = store.snapshot()
+            val edited = checkNotNull(store.updateSongMatching(song) { it.copy(name = "Edited") })
+            val index = store.snapshot().playlist.indexOfFirst { it.name == "Edited" }
+            assertEquals("only one copy changes", before.playlist, store.snapshot().playlist.toMutableList().also { it[index] = before.playlist[index] })
+            assertSame(edited, store.songMatching(edited))
+            store.publish(before.playlist, before.currentIndex)
+            return index
+        }
+
+        assertEquals("the download plays", listOf(1, 0, 1), listOf(file, online, anotherFile).map(::editedAt))
+        store.select(2)
+        assertEquals("the second online row plays", listOf(1, 2, 2), listOf(file, online, anotherFile).map(::editedAt))
+        store.select(3)
+        assertEquals("another song plays", listOf(1, 0, 0), listOf(file, online, anotherFile).map(::editedAt))
+        assertEquals(null, store.songMatching(song(3, "Gone")))
+
+        fun reached(playing: SongItem?) = listOf(online, file, anotherFile).map { store.editReaches(playing, it) }
+        assertEquals("only its own edits, and those of a copy that is not queued", listOf(true, false, true), reached(online))
+        assertEquals(listOf(false, true, true), reached(file))
+        assertEquals("another song or none", List(6) { false }, reached(song(2, "Other")) + reached(null))
+    }
+
+    @Test
+    fun `the order before shuffle comes back after both copies of a song were edited`() {
+        val store = PlayerQueueStateStore(object : QueueSongIdentity by TestQueueSongIdentity {
+            override fun samePlaybackSource(song: SongItem, other: SongItem): Boolean = song.localFilePath == other.localFilePath
+        })
+        val online = song(1, "Online")
+        val file = online.copy(localFilePath = "/music/1.flac")
+        store.publish(listOf(online, song(2, "Other"), file), 2)
+        store.setLocalShuffle(true, file) { it.reverse() }
+        for (copy in listOf(online, file)) store.updateSongMatching(copy) { it.copy(name = "Edited") }
+
+        store.setLocalShuffle(false, store.snapshot().playlist[store.snapshot().currentIndex])
+        assertEquals(listOf(null, null, "/music/1.flac"), store.snapshot().playlist.map { it.localFilePath })
+        assertEquals(listOf("Edited", "Other", "Edited"), store.snapshot().playlist.map { it.name })
+        assertEquals("the download goes on playing", 2, store.snapshot().currentIndex)
+    }
+
+    @Test
     fun `song projection updates active and shuffle restore atomically without changing selection or order`() {
         val first = song(1, "First")
         val second = song(2, "Second")
@@ -168,5 +218,5 @@ class PlayerQueueStateStoreTest {
     )
 
     private fun PlayerQueueStateStore.fillDuration(song: SongItem, durationMs: Long): Boolean =
-        updatePlayingOrFirst(song) { if (it.durationMs <= 0L) it.copy(durationMs = durationMs) else null } != null
+        updateSongMatching(song) { if (it.durationMs <= 0L) it.copy(durationMs = durationMs) else null } != null
 }

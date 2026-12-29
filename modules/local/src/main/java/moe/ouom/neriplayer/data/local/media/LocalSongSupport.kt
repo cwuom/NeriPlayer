@@ -118,8 +118,7 @@ object LocalSongSupport {
         }
 
         return buildSet {
-            normalizedLocalReference(song.localFilePath)?.let { add("ref:$it") }
-            normalizedLocalReference(song.mediaUri)?.let { add("ref:$it") }
+            localReferences(song).forEach { add("ref:$it") }
             localAudioId(song)?.let { add("audio:$it") }
             song.sourceStableKey.trimmedOrNull()?.let { add("source:$it") }
 
@@ -141,6 +140,19 @@ object LocalSongSupport {
         }
         return localDuplicateKeys(second, includeMetadataFallback).any(firstKeys::contains)
     }
+
+    /** 是不是同一个文件。同一首歌可以下载过几次，来源相同还不够；连同旁挂信息一起复制的文件编号也相同，两边都有地址时只看地址 */
+    internal fun hasSameLocalFile(first: SongItem, second: SongItem): Boolean {
+        val references = localReferences(first)
+        val otherReferences = localReferences(second)
+        if (references.isNotEmpty() && otherReferences.isNotEmpty()) return references.any(otherReferences::contains)
+        val audioId = localAudioId(first)
+        // 两边都没有留下地址的旧记录没法再分
+        return audioId == localAudioId(second) && (audioId != null || references.isEmpty() && otherReferences.isEmpty())
+    }
+
+    private fun localReferences(song: SongItem): List<String> =
+        listOfNotNull(normalizedLocalReference(song.localFilePath), normalizedLocalReference(song.mediaUri))
 
     private fun isLikelyLegacyLocalSong(song: SongItem, context: Context?): Boolean {
         return song.mediaUri.isNullOrBlank() &&

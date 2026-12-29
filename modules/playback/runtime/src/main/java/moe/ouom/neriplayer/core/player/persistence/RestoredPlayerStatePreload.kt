@@ -16,7 +16,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.player.media.LocalPlaybackMediaResolver
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.core.player.queue.policy.positionAtShuffleStart
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.model.SongItem
@@ -164,7 +164,7 @@ private fun buildRestoredStateSnapshot(
 private fun RestoredPlayerStateSnapshot.withShuffleStart(): RestoredPlayerStateSnapshot {
     val restore = shuffleRestorePlaylist ?: return this
     val queue = PlayerQueueSnapshot.from(playlist, currentIndex)
-    return copy(shuffleRestoreIndex = queue.positionAtShuffleStart(restore, shuffleRestoreIndex, SongItem::sameIdentityAs))
+    return copy(shuffleRestoreIndex = queue.positionAtShuffleStart(restore, shuffleRestoreIndex, AppQueueSongIdentity))
 }
 
 suspend fun preloadRestoredPlayerState(

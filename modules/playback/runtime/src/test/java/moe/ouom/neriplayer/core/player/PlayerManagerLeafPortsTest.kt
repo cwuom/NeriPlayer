@@ -19,7 +19,6 @@ import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerLocalSongAssetWriterPort
 import moe.ouom.neriplayer.core.player.persistence.PlayerManagerPlaybackQueueCommandsPort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongCustomMetadataPort
-import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongLyricPersistencePort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongMetadataPublicationPort
 import moe.ouom.neriplayer.core.player.persistence.PlayerManagerStatePersistencePort
 import moe.ouom.neriplayer.core.player.playback.seek.PlayerManagerPlaybackSeekPort
@@ -293,7 +292,6 @@ class PlayerManagerLeafPortsTest {
         try {
             assertTrue(PlayerManagerLocalSongAssetWriterPort.isCurrentSong(song))
             assertTrue(PlayerManagerSongMetadataPublicationPort.isCurrentSong(song))
-            assertTrue(PlayerManagerSongLyricPersistencePort.isCurrentSong(song))
         } finally {
             player.nowPlaying.publishCurrentSong(previousSong)
         }

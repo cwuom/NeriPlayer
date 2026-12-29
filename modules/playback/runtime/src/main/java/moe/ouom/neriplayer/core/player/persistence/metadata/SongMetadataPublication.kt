@@ -15,6 +15,8 @@ import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.samePlaybackSourceAs
+import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import moe.ouom.neriplayer.data.model.SongItem
@@ -34,7 +36,7 @@ internal class SongMetadataPublication(
     private val port: SongMetadataPublicationPort
 ) {
     internal fun hydrateSongMetadataImpl(originalSong: SongItem, updatedSong: SongItem) {
-        val queuedSongAtRequest = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(originalSong) }
+        val queuedSongAtRequest = queueStore.songMatching(originalSong)
         val currentSongAtRequest = nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(originalSong) }
         if (queuedSongAtRequest?.let { it != originalSong } == true ||
             currentSongAtRequest?.let { it != originalSong } == true
@@ -42,7 +44,7 @@ internal class SongMetadataPublication(
         runtimeSession.ioScope.launch {
             mutations.runSongMetadataMutation {
                 // 输入可以是相等的副本，提交时仍校验实际快照是否已被后续保存替换
-                if (queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(originalSong) } !== queuedSongAtRequest ||
+                if (queueStore.songMatching(originalSong) !== queuedSongAtRequest ||
                     nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(originalSong) } !== currentSongAtRequest
                 ) return@runSongMetadataMutation
                 NPLogger.d(
@@ -109,15 +111,19 @@ internal class SongMetadataPublication(
         return infoStored.map { it && playlistsStored.isSuccess }
     }
 
-    /** 队列和正在播放的这首马上换成新的样子 */
+    /** 队列和正在播放的这首马上换成新的样子。放着的是同一首歌的另一份时不动它，不然下载版会变成在线版 */
     private fun showInPlayer(originalSong: SongItem, updatedSong: SongItem) {
+        // 要改在线版而队列里只有下载版时，改出来的是下载版，换上去的位置也得是它的
+        val edited = if (LocalSongSupport.isLocalSong(originalSong) == LocalSongSupport.isLocalSong(updatedSong)) originalSong else updatedSong
+        // 补全信息时文件地址可能刚换过，改之前和改之后的样子都认
+        fun isEditedCopy(shown: SongItem) = shown.samePlaybackSourceAs(edited) || shown.samePlaybackSourceAs(updatedSong)
         NPLogger.d(
             "NERI-PlayerManager",
             "updateSongInAllPlaces: original=${originalSong.name}/${originalSong.id}, updated=${updatedSong.name}/${updatedSong.id}, hasCurrentMatch=${port.isCurrentSong(originalSong)}, stack=[${port.debugStackHint()}]"
         )
-        queueStore.updateSongMatching(originalSong) { updatedSong }
+        queueStore.updateSongMatching(edited) { queued -> updatedSong.takeIf { isEditedCopy(queued) } }
 
-        if (port.isCurrentSong(originalSong)) {
+        if (port.isCurrentSong(originalSong) && nowPlaying.currentSong.value?.let(::isEditedCopy) == true) {
             port.setCurrentSongForPlayback(updatedSong)
             if (PlaybackMediaItemFactory.isBiliSource(updatedSong) && !listenTogetherGate.isActive()) {
                 BiliVideoSkipPlaybackController.prepareActiveBiliTrackTarget(

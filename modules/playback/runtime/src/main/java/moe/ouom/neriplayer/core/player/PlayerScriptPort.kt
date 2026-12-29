@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.samePlaybackSourceAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
@@ -135,7 +136,9 @@ object PlayerScriptPort {
         val after = PlayerManager.updateQueuedSong(song) { queued ->
             SongLabels.remember(queued, queued.copy(name = shown.name, artist = shown.artist, coverUrl = shown.coverUrl))
         } ?: return
-        if (PlayerManager.currentSongFlow.value?.sameIdentityAs(after) == true) PlayerManager.setCurrentSongForPlayback(after)
+        val current = PlayerManager.currentSongFlow.value ?: return
+        // 提前改好的下一首可能是正在放的这首的另一份，换上去就成了放着另一份
+        if (current.sameIdentityAs(after) && current.samePlaybackSourceAs(after)) PlayerManager.setCurrentSongForPlayback(after)
     }
 
     /** 队列里的歌都换成 [before] 给出的样子，不用换的它原样返回 */

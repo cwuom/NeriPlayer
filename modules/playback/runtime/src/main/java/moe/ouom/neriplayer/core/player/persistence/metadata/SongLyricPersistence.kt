@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.core.player.metadata.withUpdatedLyricsPreservingOrigi
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.samePlaybackSourceAs
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -55,9 +56,7 @@ internal class SongLyricPersistence(
             "NERI-PlayerManager",
             "updateSongLyrics: song=${songToUpdate.name}, id=${songToUpdate.id}, lyricLength=${newLyrics?.length ?: 0}"
         )
-        val latestQueueSong = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(songToUpdate) }
-            ?: nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(songToUpdate) }
-            ?: songToUpdate
+        val latestQueueSong = assetWriter.songToEdit(songToUpdate)
         val currentSong = localMetadataBaseline.preserveLocalSongMetadataOriginals(latestQueueSong)
         val captureMatchedOriginals = !LocalSongSupport.isLocalSong(currentSong, engine.application)
         recordUserLyricEditThenPublish(
@@ -79,7 +78,7 @@ internal class SongLyricPersistence(
                 )
             }
 
-            if (port.isCurrentSong(songToUpdate)) {
+            if (queueStore.editReaches(nowPlaying.currentSong.value, songToUpdate)) {
                 port.setCurrentSongForPlayback(
                     nowPlaying.currentSong.value?.withOriginalLyricsFrom(updatedSong)?.withUpdatedLyricsPreservingOriginal(
                         newLyrics = newLyrics,
@@ -89,7 +88,7 @@ internal class SongLyricPersistence(
                 )
             }
 
-            val latestSong = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(songToUpdate) }
+            val latestSong = queueStore.songMatching(songToUpdate)
             if (latestSong != null) {
                 runLocalPlaylistMutationSafely("updateSongLyrics") {
                     withContext(Dispatchers.IO) {
@@ -121,9 +120,7 @@ internal class SongLyricPersistence(
             "NERI-PlayerManager",
             "updateSongTranslatedLyrics: song=${songToUpdate.name}, id=${songToUpdate.id}, translatedLength=${newTranslatedLyrics?.length ?: 0}"
         )
-        val latestQueueSong = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(songToUpdate) }
-            ?: nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(songToUpdate) }
-            ?: songToUpdate
+        val latestQueueSong = assetWriter.songToEdit(songToUpdate)
         val currentSong = localMetadataBaseline.preserveLocalSongMetadataOriginals(latestQueueSong)
         val captureMatchedOriginals = !LocalSongSupport.isLocalSong(currentSong, engine.application)
         recordUserLyricEditThenPublish(
@@ -145,7 +142,7 @@ internal class SongLyricPersistence(
                 )
             }
 
-            if (port.isCurrentSong(songToUpdate)) {
+            if (queueStore.editReaches(nowPlaying.currentSong.value, songToUpdate)) {
                 port.setCurrentSongForPlayback(
                     nowPlaying.currentSong.value?.withOriginalLyricsFrom(updatedSong)?.withUpdatedLyricsPreservingOriginal(
                         newTranslatedLyric = newTranslatedLyrics,
@@ -155,7 +152,7 @@ internal class SongLyricPersistence(
                 )
             }
 
-            val latestSong = queueStore.snapshot().playlist.firstOrNull { it.sameIdentityAs(songToUpdate) }
+            val latestSong = queueStore.songMatching(songToUpdate)
             if (latestSong != null) {
                 runLocalPlaylistMutationSafely("updateSongTranslatedLyrics") {
                     withContext(Dispatchers.IO) {
@@ -188,10 +185,7 @@ internal class SongLyricPersistence(
         syncDownloadedMetadata: Boolean = true,
         userEdited: Boolean = true
     ): Boolean = mutations.runSongMetadataMutation {
-        val latestQueueSong = queueStore.snapshot().playlist
-            .firstOrNull { it.sameIdentityAs(songToUpdate) }
-            ?: nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(songToUpdate) }
-            ?: songToUpdate
+        val latestQueueSong = assetWriter.songToEdit(songToUpdate)
         val currentQueueSong = if (userEdited) {
             localMetadataBaseline.preserveLocalSongMetadataOriginals(latestQueueSong)
         } else {
@@ -259,7 +253,7 @@ internal class SongLyricPersistence(
         if (updatedQueueSong != null) {
             NPLogger.d("PlayerManager", "Queue song lyrics updated")
         }
-        val activeSong = nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(songToUpdate) }
+        val activeSong = nowPlaying.currentSong.value?.takeIf { queueStore.editReaches(it, songToUpdate) }
         if (activeSong != null) {
             port.setCurrentSongForPlayback(
                 activeSong.withOriginalLyricsFrom(updatedSong).withUpdatedLyricsPreservingOriginal(
@@ -273,7 +267,7 @@ internal class SongLyricPersistence(
             )
         }
 
-        val latestSong = updatedQueueSong
+        val latestSong = updatedQueueSong?.takeIf { it.samePlaybackSourceAs(updatedSong) }
             ?: updatedSong.takeIf { it.sameIdentityAs(songToUpdate) }
         if (latestSong == null) {
             NPLogger.w("PlayerManager", "歌词更新后未找到最新歌曲副本")
@@ -453,6 +447,5 @@ internal class SongLyricPersistence(
 }
 
 internal interface SongLyricPersistencePort {
-    fun isCurrentSong(song: SongItem): Boolean
     fun setCurrentSongForPlayback(song: SongItem?, syncLyricon: Boolean = true)
 }

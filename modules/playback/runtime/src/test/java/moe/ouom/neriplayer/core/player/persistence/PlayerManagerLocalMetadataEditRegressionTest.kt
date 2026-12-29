@@ -23,6 +23,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -40,6 +41,8 @@ import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
 import moe.ouom.neriplayer.core.player.testing.FakeExoPlayer
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.audioimport.LocalAudioImportManager
 import moe.ouom.neriplayer.data.local.media.curation.LocalCoverBaselineInspector
 import moe.ouom.neriplayer.data.local.media.LocalMediaSupport
@@ -305,12 +308,42 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         }
     }
 
-    @OptIn(ExperimentalCoroutinesApi::class)
     @Test
     fun `tags written while the song is being looked up do not cost its start position`() = runTest {
         val song = localSong(temporaryFolder.newFile("looked-up.mp3").apply { writeText("audio") }.path)
         manager.publishCurrentQueue(listOf(song), 0)
         manager.nowPlaying.publishCurrentSong(song)
+        assertTagsKeepStartPosition(song)
+    }
+
+    @Test
+    fun `tags written to a download go on playing it behind its online copy`() = runTest {
+        val (online, file) = queueDownloadBehindOnlineCopy()
+        assertTagsKeepStartPosition(file)
+        assertEquals(1 to file, manager.currentQueueSnapshot().currentIndex to manager.currentSongFlow.value)
+
+        // 边写边往队列里加歌，当前位置会先指到在线版
+        assertTagsKeepStartPosition(file) { manager.publishCurrentQueue(listOf(online, file, online.copy(id = 8L, audioId = "8")), 0) }
+        assertEquals(1 to file, manager.currentQueueSnapshot().currentIndex to manager.currentSongFlow.value)
+    }
+
+    @Test
+    fun `tags written to a download do not start its online copy when the download left the queue`() = runTest {
+        val (online, file) = queueDownloadBehindOnlineCopy()
+        writeTagsWhilePlaying(file, { manager.publishCurrentQueue(listOf(online), 0) }) {
+            assertFalse(manager.playbackAttempt.isPendingMediaLoadActive())
+            assertEquals(file, manager.currentSongFlow.value)
+        }
+    }
+
+    private suspend fun TestScope.assertTagsKeepStartPosition(song: SongItem, duringWrite: () -> Unit = {}) =
+        writeTagsWhilePlaying(song, duringWrite) {
+            assertTrue(manager.playbackAttempt.isPendingMediaLoadActive())
+            assertEquals(42_000L, manager.playbackPositionFlow.value)
+        }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private suspend fun TestScope.writeTagsWhilePlaying(song: SongItem, duringWrite: () -> Unit, afterWrite: () -> Unit) {
         val previousScopes = manager.mainScope to manager.ioScope
         val previousPlayer = manager.engine.playerForTest
         val previousPosition = manager.playbackPositionFlow.value
@@ -322,12 +355,11 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         try {
             val outcome = manager.localAssets.writeLocalEditableMetadata(
                 song, writeCover = false, writeLyrics = false,
-                writeMetadata = { _, _, _, _, _ -> LocalMediaMetadataWriteOutcome.SUCCESS }
+                writeMetadata = { _, _, _, _, _ -> LocalMediaMetadataWriteOutcome.SUCCESS.also { duringWrite() } }
             )
 
             assertEquals(LocalMediaMetadataWriteOutcome.SUCCESS, outcome)
-            assertTrue(manager.playbackAttempt.isPendingMediaLoadActive())
-            assertEquals(42_000L, manager.playbackPositionFlow.value)
+            afterWrite()
         } finally {
             manager.playbackResume.updateResumeRequested(false)
             manager.playbackAttempt.restoreForTest(attempt)
@@ -648,6 +680,151 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         }
     }
 
+    @Test
+    fun `renaming the download that plays leaves its online copy in the queue alone`() = runTest {
+        val (online, file) = queueDownloadBehindOnlineCopy()
+        withSuccessfulAssetWrite { writes ->
+            assertTrue(manager.updateSongCustomInfo(file, null, "Edited title", null, writeLocalMetadata = true))
+            assertEquals(listOf(file.localFilePath), writes.map { it.localFilePath })
+        }
+
+        assertOnlyDownloadChanged(online, file) { it.customName == "Edited title" }
+        val edited = manager.currentPlaylist[1]
+        verify(repositories.playHistoryRepo).updateSongsMetadata(listOf(file to edited), triggerSync = true)
+    }
+
+    @Test
+    fun `lyrics edited on the download that plays leave its online copy in the queue alone`() = runTest {
+        val (online, file) = queueDownloadBehindOnlineCopy()
+        manager.updateSongLyrics(file, "[00:01.00]Line")
+        assertOnlyDownloadChanged(online, file) { it.matchedLyric == "[00:01.00]Line" }
+        verify(repositories.playHistoryRepo).updateSongMetadata(file, manager.currentPlaylist[1], triggerSync = true)
+
+        manager.updateSongTranslatedLyrics(file, "[00:01.00]Translated")
+        assertOnlyDownloadChanged(online, file) { it.matchedTranslatedLyric == "[00:01.00]Translated" }
+        verify(repositories.playHistoryRepo).updateSongMetadata(file, manager.currentPlaylist[1], triggerSync = true)
+
+        withSuccessfulAssetWrite {
+            assertTrue(manager.updateSongLyricsAndTranslation(file, "[00:01.00]Both", null, writeLocalMetadata = true))
+        }
+        assertOnlyDownloadChanged(online, file) { it.matchedLyric == "[00:01.00]Both" }
+        verify(repositories.playHistoryRepo).updateSongMetadata(file, manager.currentPlaylist[1], triggerSync = true)
+
+        manager.updateUserLyricOffset(file, 300L)
+        assertOnlyDownloadChanged(online, file) { it.userLyricOffsetMs == 300L }
+        val offsetUpdate = mockingDetails(repositoryField.get(null)).invocations.last { it.method.name == "updateSongMetadata" }
+        assertEquals(listOf(file, manager.currentPlaylist[1]), offsetUpdate.arguments.take(2))
+    }
+
+    @Test
+    fun `lyrics embedded into a download leave its online copy in the queue alone`() = runTest {
+        val (online, file) = queueDownloadBehindOnlineCopy()
+        withSuccessfulAssetWrite {
+            assertEquals(LocalMediaMetadataWriteOutcome.SUCCESS, manager.localAssets.embedLocalSongAssetsImpl(file, replacementLyrics()))
+        }
+        assertOnlyDownloadChanged(online, file) { it.matchedLyric == "replacement lyric" }
+    }
+
+    @Test
+    fun `lyrics embedded into a download outside the queue never go to another copy of the song`() = runTest {
+        val (online, playing) = queueDownloadBehindOnlineCopy()
+        val path = temporaryFolder.newFile("second download.mp3").apply { writeText("audio") }.path
+        val asked = playing.copy(mediaUri = path, localFilePath = path, localFileName = "second download.mp3")
+        for (queue in listOf(listOf(online, playing), listOf(online))) withSuccessfulAssetWrite { writes ->
+            manager.publishCurrentQueue(queue, queue.lastIndex)
+            manager.nowPlaying.publishCurrentSong(queue.last())
+            assertEquals(LocalMediaMetadataWriteOutcome.SUCCESS, manager.localAssets.embedLocalSongAssetsImpl(asked, replacementLyrics()))
+
+            assertEquals("the file that was asked for", listOf(path), writes.map { it.localFilePath })
+            assertEquals("the queue holds other copies", queue, manager.currentPlaylist)
+            assertEquals(queue.last(), manager.currentSongFlow.value)
+        }
+    }
+
+    @Test
+    fun `an edit of a download outside the queue never goes to the file of another copy`() = runTest {
+        val (online, playing) = queueDownloadBehindOnlineCopy()
+        val path = temporaryFolder.newFile("second download.mp3").apply { writeText("audio") }.path
+        val asked = playing.copy(mediaUri = path, localFilePath = path, localFileName = "second download.mp3")
+        withSuccessfulAssetWrite { writes ->
+            assertTrue(manager.updateSongCustomInfo(asked, null, "Edited title", null, writeLocalMetadata = true))
+            assertEquals("the queue holds other copies", listOf(online, playing), manager.currentPlaylist)
+            assertEquals(playing, manager.currentSongFlow.value)
+
+            assertTrue(manager.updateSongLyricsAndTranslation(asked, "[00:01.00]Line", null, writeLocalMetadata = true))
+            assertEquals("the file that was asked for", listOf(path, path), writes.map { it.localFilePath })
+        }
+    }
+
+    @Test
+    fun `an edit of the copy that is not playing leaves the playing one alone`() = runTest {
+        val (online, file) = queueDownloadBehindOnlineCopy()
+        assertTrue(manager.updateSongCustomInfo(online, null, "Edited title", null))
+
+        assertEquals(listOf("Edited title", null), manager.currentPlaylist.map { it.customName })
+        assertEquals(listOf(null, file.localFilePath), manager.currentPlaylist.map { it.localFilePath })
+        assertEquals("the download goes on playing", file, manager.currentSongFlow.value)
+
+        manager.updateSongLyrics(online, "[00:01.00]Line")
+        manager.updateSongTranslatedLyrics(online, "[00:01.00]Translated")
+        manager.updateUserLyricOffset(online, 300L)
+        assertTrue(manager.updateSongLyricsAndTranslation(online, "[00:01.00]Both", "[00:01.00]Translated"))
+        assertEquals(listOf("[00:01.00]Both", null), manager.currentPlaylist.map { it.matchedLyric })
+        assertEquals(listOf(300L, 0L), manager.currentPlaylist.map { it.userLyricOffsetMs })
+        assertEquals("the lyrics on screen are those of the download", file, manager.currentSongFlow.value)
+    }
+
+    @Test
+    fun `details that belong to a download never replace the online copy`() = runTest {
+        val (online, file) = downloadAndOnlineCopy()
+        val hydrated = file.copy(artist = "Hydrated")
+        withHeldExternalHydration(online, hydrated, queue = listOf(online, file)) { pending, hydration ->
+            pending.release()
+            hydration.join()
+            assertEquals(listOf(online, hydrated), manager.currentPlaylist)
+            assertEquals(online, manager.currentSongFlow.value)
+        }
+    }
+
+    @Test
+    fun `details read from a download reach it behind its online copy`() = runTest {
+        val (online, file) = downloadAndOnlineCopy()
+        withHeldExternalHydration(file, file.copy(artist = "Hydrated"), queue = listOf(online, file)) { pending, hydration ->
+            pending.release()
+            hydration.join()
+            assertOnlyDownloadChanged(online, file) { it.artist == "Hydrated" }
+        }
+    }
+
+    private fun downloadAndOnlineCopy(): Pair<SongItem, SongItem> {
+        val online = SongItem(
+            7L, "song", "artist", "Album", 70L, 180_000L, "https://covers.test/7.jpg", channelId = "netease", audioId = "7"
+        )
+        val path = temporaryFolder.newFile("downloaded.mp3").apply { writeText("audio") }.path
+        val file = online.copy(
+            album = "Downloads", mediaUri = path, localFilePath = path, localFileName = "downloaded.mp3", sourceStableKey = online.stableKey()
+        )
+        assertTrue("both are the same song", online.sameIdentityAs(file))
+        return online to file
+    }
+
+    private fun queueDownloadBehindOnlineCopy(): Pair<SongItem, SongItem> = downloadAndOnlineCopy().also { (online, file) ->
+        configurePlaybackStats()
+        manager.publishCurrentQueue(listOf(online, file), 1)
+        manager.nowPlaying.publishCurrentSong(file)
+    }
+
+    private fun assertOnlyDownloadChanged(online: SongItem, file: SongItem, changed: (SongItem) -> Boolean) {
+        val (first, second) = manager.currentPlaylist
+        assertEquals("the online copy was not edited", online, first)
+        assertTrue("the edit is missing: $second", changed(second))
+        assertEquals(
+            "the download keeps its own file",
+            listOf(file.album, file.mediaUri, file.localFilePath), listOf(second.album, second.mediaUri, second.localFilePath)
+        )
+        assertEquals("the edited copy goes on playing", second, manager.currentSongFlow.value)
+    }
+
     private fun songAwaitingPlaybackHydration(fileName: String): SongItem {
         val audio = temporaryFolder.newFile("$fileName.mp3").apply { writeText("audio") }
         val song = localSong(audio.path).copy(
@@ -697,10 +874,11 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         hydrated: SongItem,
         requestSong: SongItem = song,
         inPlayback: Boolean = true,
+        queue: List<SongItem> = if (inPlayback) listOf(song) else emptyList(),
         block: suspend (HeldPlaybackMainDispatcher, Job) -> Unit
     ) {
         configurePlaybackStats()
-        manager.publishCurrentQueue(if (inPlayback) listOf(song) else emptyList(), if (inPlayback) 0 else -1)
+        manager.publishCurrentQueue(queue, queue.indexOf(song))
         manager.nowPlaying.publishCurrentSong(song.takeIf { inPlayback })
         val dispatcher = HeldPlaybackMainDispatcher()
         val lifetime = SupervisorJob()

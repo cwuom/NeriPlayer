@@ -138,6 +138,17 @@ class SongCompletionWriterTest {
     }
 
     @Test
+    fun `the copy that was reviewed is completed when a download of it is queued first`() = runBlocking {
+        val file = listed.copy(mediaUri = "/music/7.m4a", localFilePath = "/music/7.m4a", sourceStableKey = listed.stableKey())
+        queue.publish(listOf(file, listed.copy(durationMs = 1L)), 0)
+        writer.complete(listOf(listed to SongCompletion(title = "晴天"), file to SongCompletion(title = "晴天")))
+
+        assertEquals(listOf(null, "/music/7.m4a"), published.map { it.second.localFilePath })
+        assertEquals("the newest copy of each", listOf(1L, 269_000L), published.map { it.second.durationMs })
+        assertEquals(listOf("晴天", "晴天"), published.map { it.second.customName })
+    }
+
+    @Test
     fun `a name that only a mod shows is still saved and the rest stays as shown`() = runBlocking {
         val video = listed.copy(id = 70_001L, audioId = "70001", album = "Bilibili|BV70001")
         val shown = SongLabels.remember(video, video.copy(name = "晴天", artist = "周杰伦"))

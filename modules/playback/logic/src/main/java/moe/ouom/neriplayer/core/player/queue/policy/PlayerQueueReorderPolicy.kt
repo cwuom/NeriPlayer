@@ -27,7 +27,7 @@ internal fun reorderQueue(
     val positions = IntArray(currentQueue.size)
     currentByKey.forEach { (key, copies) ->
         val places = requestedByKey[key]?.takeIf { it.size == copies.size } ?: return null
-        val pairs = pairCopies(copies, places, start)
+        val pairs = pairCopies(copies, places, start, identity)
         if (pairs.guessed) return null
         pairs.places.forEach { (from, to) -> positions[from] = to }
     }
