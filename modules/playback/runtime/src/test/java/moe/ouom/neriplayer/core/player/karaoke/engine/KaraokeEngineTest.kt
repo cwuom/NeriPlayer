@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -685,6 +686,10 @@ class KaraokeEngineTest {
         assertTrue(compiling.await(5, TimeUnit.SECONDS))
         assertFalse(engine.step())
         assertEquals(0, listener.windows.size)
+        // 还要几分钟才有人声，跳转以后不用等，直接放原曲
+        stream.flush(holdForVocals = true)
+        offer(frames = 3 * layout.windowFrames)
+        assertNotNull(stream.nextOutput(KaraokeMixTarget(wet = true, gains = MixGains(0f, 1f), holdTimeoutMs = 1_000L), 0L))
 
         // 等不及了换回 CPU：马上就能用，编译完的网络没人要，直接关掉
         snapshot = wanted()
@@ -710,7 +715,7 @@ class KaraokeEngineTest {
             snapshot = wanted(spec = compiledOnPhone)
             assertFalse(engine.step())
             assertTrue(compiling.await(5, TimeUnit.SECONDS))
-            snapshot = wanted(spec = compiledOnPhone).copy(enabled = false)
+            snapshot = KaraokeRuntimeSnapshot()
             assertFalse(engine.step())
         }
         compiled.countDown()

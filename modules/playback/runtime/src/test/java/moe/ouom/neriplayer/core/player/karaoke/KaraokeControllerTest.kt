@@ -750,8 +750,10 @@ class KaraokeControllerTest {
         val weights = KaraokeRemoteFile("npu.gguf", 7L, sha256(ByteArray(7)))
         val networks = checkNotNull(KaraokeAssetStore(root, catalog).networksDirectory(dimensityRuntime, weights)).apply { mkdirs() }
         val rejected = File(networks, "a.rejected").apply { writeText("wrong results") }
+        val unfinished = File(networks, "a.part").apply { writeText("half a network") }
         npuTest(runtimes = listOf(dimensityRuntime)) { controller ->
             assertEquals(KaraokeAcceleratorIssue.FAILED, controller.state.value.accelerated.issue)
+            assertFalse(unfinished.exists())
 
             controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
             runCurrent()
@@ -772,7 +774,38 @@ class KaraokeControllerTest {
 
             assertEquals(KaraokeAcceleratorIssue.LOW_MEMORY, controller.state.value.accelerated.issue)
             assertNull(port.last.model)
+
+            // 内存是被另一次没人要的编译占着的：它结束以后就够了
+            port.listener.onSetupEnded()
+            runCurrent()
+            val spec = checkNotNull(port.last.model?.accelerated)
+            assertNull(controller.state.value.accelerated.issue)
+
+            // 编译好以后和 CPU 版要的差不多，不必为此去下载
+            File(checkNotNull(spec.networks).apply { mkdirs() }, "a.bin").writeText("network")
+            port.listener.onAcceleratorUnavailable(modelInUse(), KaraokeAcceleratorIssue.LOW_MEMORY)
+            runCurrent()
+            assertNull(controller.state.value.accelerated.issue)
+            assertNull(port.last.model)
         }
+
+    @Test
+    fun `a network that turns out wrong after moving on is known to be wrong`() = npuTest(runtimes = listOf(dimensityRuntime)) { controller ->
+        controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
+        runCurrent()
+        val networks = checkNotNull(port.last.model?.accelerated?.networks).apply { mkdirs() }
+        controller.updateSettings { it.copy(compute = KaraokeCompute.CPU) }
+        val rejected = File(networks, "a.rejected").apply { writeText("wrong results") }
+        port.listener.onSetupEnded()
+        runCurrent()
+        assertEquals(KaraokeAcceleratorIssue.FAILED, controller.state.value.accelerated.issue)
+        assertNull(modelInUse().accelerated)
+
+        controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
+        runCurrent()
+        assertFalse(rejected.exists())
+        assertNotNull(port.last.model?.accelerated)
+    }
 
     @Test
     fun `a model that ran short of memory is tried again when the setup has ended`() = npuTest(runtimes = listOf(dimensityRuntime)) { controller ->

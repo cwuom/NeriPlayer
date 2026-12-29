@@ -696,6 +696,13 @@ class KaraokeInstallerTest {
         assertTrue(compiled.exists())
         assertFalse(outdated.exists())
 
+        val attempts = File(compiled.parentFile, "a.trying").apply { writeText("x") }
+        assertFalse(installer.isRejected(NPU))
+        attempts.writeText("xx")
+        assertTrue(installer.isRejected(NPU))
+        installer.forgetRejection(NPU)
+        assertFalse(installer.isRejected(NPU))
+
         installer.delete(manifest, model)
         assertFalse(compiled.exists())
         assertTrue(store.isAcceleratorInstalled(runtime))

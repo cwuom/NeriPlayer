@@ -218,7 +218,7 @@ internal class KaraokeEngine(
             return false
         }
         if (hasFailed(model) || !isSetUp(model, state.threads)) {
-            current.setSeparating(false)
+            current.setSeparating(false, vocalsComing = setup == null)
             listener.onProgress(current.progress(), current.format.sampleRate)
             return false
         }

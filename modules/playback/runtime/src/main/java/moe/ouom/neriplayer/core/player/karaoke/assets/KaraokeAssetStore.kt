@@ -17,8 +17,12 @@ private const val NETWORKS_PREFIX = "network-"
 private const val COMPILED_SUFFIX = ".bin"
 private const val REJECTED_SUFFIX = ".rejected"
 
+/** 每开始编译一次，原生代码就往里写一个字节，成功后删掉 */
+private const val TRYING_SUFFIX = ".trying"
+private const val MAX_UNFINISHED_SETUPS = 2L
+
 /** 没通过核对的记录，以及开了头还没有结果的记录 */
-private val SETUP_RECORD_SUFFIXES = listOf(REJECTED_SUFFIX, ".trying")
+private val SETUP_RECORD_SUFFIXES = listOf(REJECTED_SUFFIX, TRYING_SUFFIX)
 private const val RUNTIME_DIRECTORY = "runtime"
 
 /** 刚启动就开始导入时，新副本的修改时间可能和启动时刻几乎一样，留出余量才不会误删 */
@@ -205,9 +209,14 @@ internal class KaraokeAssetStore(
         (networksOf(runtime) - current.toSet()).forEach { it?.deleteRecursively() }
     }
 
-    /** 有没有“这台手机算不对”的记录 */
-    fun isRejected(runtime: KaraokeAcceleratorRuntime): Boolean =
-        networksOf(runtime).any { it.filesEndingWith(REJECTED_SUFFIX).isNotEmpty() }
+    /** 编译或核对到一半时应用被关掉，会留下预先占好空间的文件；正在编译时不能调用 */
+    fun deleteUnfinishedNetworks(runtime: KaraokeAcceleratorRuntime) =
+        networksOf(runtime).flatMap { it.filesEndingWith(PART_SUFFIX) }.forEach(File::delete)
+
+    /** 有没有“这台手机算不对”的记录；开了两次头都没有做完的，原生代码也不会再试 */
+    fun isRejected(runtime: KaraokeAcceleratorRuntime): Boolean = networksOf(runtime).any { directory ->
+        directory.filesEndingWith(REJECTED_SUFFIX).isNotEmpty() || directory.filesEndingWith(TRYING_SUFFIX).any { it.length() >= MAX_UNFINISHED_SETUPS }
+    }
 
     /** 忘掉这个记录，下次重新编译再核对一遍 */
     fun forgetRejection(runtime: KaraokeAcceleratorRuntime) = networksOf(runtime).forEach { directory ->

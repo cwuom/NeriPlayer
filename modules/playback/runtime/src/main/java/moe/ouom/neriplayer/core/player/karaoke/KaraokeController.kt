@@ -153,7 +153,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         scope.launch { environment.powerCondition.collect(::applyCondition) }
         scope.launch {
             val (manifest, blocked) = withContext(environment.ioDispatcher) {
-                installer.clearLeftoverImports()
+                installer.clearLeftovers()
                 installer.cachedManifest()?.also(installer::deleteUnusedNetworks) to
                     installer.supportedAccelerators.filter { environment.guards[it]?.blocked == true || installer.isRejected(it) }
             }
@@ -435,11 +435,13 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private suspend fun refreshNetworks() {
         val manifest = local.value.manifest ?: return
         val target = selectedModel(local.value)
-        val sizes = withContext(environment.ioDispatcher) {
+        val (sizes, rejected) = withContext(environment.ioDispatcher) {
             installer.deleteUnusedNetworks(manifest)
-            installer.installedFiles(manifest, target).tierBytes
+            installer.installedFiles(manifest, target).tierBytes to installer.supportedAccelerators.filter(installer::isRejected)
         }
         change(reason = null) { it.copy(tierBytes = sizes) }
+        // 等不及换走以后才核对完的，推理线程不会来报告
+        for (accelerator in rejected) if (local.value.accelerators.getValue(accelerator).issue == null) markFailed(accelerator, KaraokeAcceleratorIssue.FAILED)
     }
 
     // 选中的模型按现在的计算方式是不是已经能用；换处理器或加速处理器出错都会改变结论，所以每次都重新算
@@ -520,6 +522,14 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         coolingDown = next.warm || (coolingDown && !next.cool)
     )
 
+    private val ControllerState.isShortOfMemory: Boolean
+        get() = shortOfMemoryIds.isNotEmpty() || accelerators.values.any { it.issue == KaraokeAcceleratorIssue.LOW_MEMORY }
+
+    private fun ControllerState.withoutMemoryShortage() = copy(
+        shortOfMemoryIds = emptySet(),
+        accelerators = accelerators.mapValues { (_, status) -> if (status.issue == KaraokeAcceleratorIssue.LOW_MEMORY) status.copy(issue = null) else status }
+    )
+
     private fun ControllerState.withoutLimits() = copy(tooSlowIds = emptySet(), shortOfMemoryIds = emptySet())
 
     // 换了处理器或要求重试之后，需要的可能是另一个版本，上一次下载失败的提示不再适用
@@ -544,19 +554,23 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
 
         override fun onMemoryShort(model: KaraokeModelSpec) = whileUsing(model) { markShortOfMemory(model.id) }
 
-        override fun onAcceleratorUnavailable(model: KaraokeModelSpec, issue: KaraokeAcceleratorIssue) = whileUsing(model) {
-            // CPU 版要的内存差不多，没装的话不值得为此去下载：按内存不足处理，先换更轻的模型；现场编译要的多得多，不算
-            val cpuNeedsAsMuch = model.accelerated?.runtime?.setup == null && model.id !in local.value.installedIds
-            if (issue == KaraokeAcceleratorIssue.LOW_MEMORY && cpuNeedsAsMuch) markShortOfMemory(model.id)
-            else model.accelerated?.let { markFailed(it.runtime.accelerator, issue) }
+        override fun onAcceleratorUnavailable(model: KaraokeModelSpec, issue: KaraokeAcceleratorIssue) {
+            // 要读盘，在推理线程上先问好
+            val compiling = model.accelerated?.needsSetup == true
+            whileUsing(model) {
+                // CPU 版要的内存差不多，没装的话不值得为此去下载：按内存不足处理，先换更轻的模型；现场编译要的多得多，不算
+                val cpuNeedsAsMuch = !compiling && model.id !in local.value.installedIds
+                if (issue == KaraokeAcceleratorIssue.LOW_MEMORY && cpuNeedsAsMuch) markShortOfMemory(model.id)
+                else model.accelerated?.let { markFailed(it.runtime.accelerator, issue) }
+            }
         }
 
         override fun onSetupEnded() {
             scope.launch {
                 // 编译占了很多内存，这段时间因为内存不够停用的现在可以再试
-                if (local.value.shortOfMemoryIds.isNotEmpty()) {
+                if (local.value.isShortOfMemory) {
                     environment.runtime.retryLoading()
-                    change("setup_ended") { it.copy(shortOfMemoryIds = emptySet()) }
+                    change("setup_ended") { it.withoutMemoryShortage() }
                 }
                 refreshNetworks()
             }

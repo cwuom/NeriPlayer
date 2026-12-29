@@ -57,7 +57,11 @@ internal class KaraokeInstaller(
 
     fun cachedManifest(): KaraokeManifest? = store.readManifest()?.let(::usableManifest)
 
-    fun clearLeftoverImports() = store.clearLeftoverImports()
+    /** 启动时清掉上次没做完的：导入到一半的文件，编译到一半的网络 */
+    fun clearLeftovers() {
+        store.clearLeftoverImports()
+        accelerators.values.forEach(store::deleteUnfinishedNetworks)
+    }
 
     /** @throws KaraokeInstallException 取不到或看不懂清单 */
     suspend fun refreshManifest(): KaraokeManifest {
