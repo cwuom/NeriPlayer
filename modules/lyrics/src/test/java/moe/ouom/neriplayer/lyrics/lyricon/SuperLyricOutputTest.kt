@@ -282,61 +282,80 @@ class SuperLyricOutputTest {
     }
 
     @Test
-    fun `lyrics too long to send at once are shown around the playing line`() = runTest {
+    fun `lyrics too long to send at once are shown line by line`() = runTest {
         module.maxLines = 500
         val output = output()
-
-        output.updateSong(song(), LONG_LYRICS, emptyMap(), 0L)
-        advanceUntilIdle()
-        assertEquals("line 0" to "line 499", module.shownRange())
-
-        // 放到第 250 行要换段，同一段里不再重发
-        output.updatePosition(249_000L)
+        output.updateSong(song(), LONG_LYRICS, mapOf(250 to entry("translated", 250_000)), 100L)
         output.updatePosition(250_000L)
         advanceUntilIdle()
-        assertEquals("line 250" to "line 749", module.shownRange())
-        val sent = module.published.size
-        output.updatePosition(499_000L)
-        advanceUntilIdle()
-        assertEquals(sent, module.published.size)
+        // 模块自己看媒体进度，所以偏移和提前量要算进这一行的时间里
+        assertEquals(listOf(Line("line 250", 249_500, 250_500, null, "translated", null)), module.shown?.lines)
 
-        output.updatePosition(1_190_000L)
+        val sent = module.published.size
+        output.updatePosition(250_900L)
         advanceUntilIdle()
-        assertEquals("line 1000" to "line 1199", module.shownRange())
-        output.updatePosition(10_000L)
-        advanceUntilIdle()
-        assertEquals("line 0" to "line 499", module.shownRange())
+        assertEquals("the same line is not sent twice", sent, module.published.size)
+
+        val shown = listOf(251_000L, 1_190_000L, 10_000L).map { position ->
+            output.updatePosition(position)
+            advanceUntilIdle()
+            module.shownLines()
+        }
+        assertEquals(listOf(listOf("line 251"), listOf("line 1190"), listOf("line 10")), shown)
+        assertEquals("each only takes one more", sent + 3, module.published.size)
     }
 
     @Test
-    fun `the offset also moves lyrics that are sent in parts`() = runTest {
+    fun `a line that could not be sent does not take the following ones with it`() = runTest {
         module.maxLines = 500
         val output = output()
         output.updateSong(song(), LONG_LYRICS, emptyMap(), 0L)
-        output.updatePosition(600_000L)
+        output.updatePosition(250_000L)
         advanceUntilIdle()
-        assertEquals(499_600L, module.shown?.lines?.first()?.start)
+
+        module.results += PublishResult.SERVICE_UNAVAILABLE
+        output.updatePosition(251_000L)
+        advanceUntilIdle()
+        assertEquals(listOf("line 250"), module.shownLines())
+        output.updatePosition(252_000L)
+        advanceUntilIdle()
+
+        assertEquals(listOf("line 252"), module.shownLines())
+    }
+
+    @Test
+    fun `a changed offset moves the next line of lyrics that are shown line by line`() = runTest {
+        module.maxLines = 500
+        val output = output()
+        output.updateSong(song(), LONG_LYRICS, emptyMap(), 0L)
+        output.updatePosition(250_000L)
+        advanceUntilIdle()
 
         output.setLyricOffset(1_000L)
+        output.updatePosition(251_000L)
         advanceUntilIdle()
 
-        assertEquals("line 500" to "line 999", module.shownRange())
-        assertEquals(498_600L, module.shown?.lines?.first()?.start)
+        assertEquals(listOf(Line("line 251", 249_600, 250_600)), module.shown?.lines)
     }
 
     @Test
-    fun `a long song is no longer followed once the next one starts`() = runTest {
+    fun `a long song is taken away and no longer followed once the next one starts`() = runTest {
         module.maxLines = 500
         val output = output()
         output.updateSong(song(), LONG_LYRICS, emptyMap(), 0L)
+        output.updatePosition(250_000L)
         advanceUntilIdle()
 
-        output.updateSong(song().copy(id = 8), LINES, emptyMap(), 0L)
+        val next = song().copy(id = 8)
+        output.updateSong(next, null, emptyMap(), 0L)
+        advanceUntilIdle()
+        assertNull(module.shown)
+        output.updateSong(next, LINES, emptyMap(), 0L)
         output.updatePosition(600_000L)
         advanceUntilIdle()
 
         assertEquals("8", module.shown?.id)
-        assertEquals("first" to "second", module.shownRange())
+        assertEquals(listOf("first", "second"), module.shownLines())
     }
 
     @Test
@@ -473,7 +492,6 @@ class SuperLyricOutputTest {
             private set
 
         fun shownLines(): List<String>? = shown?.lines?.map { it.text }
-        fun shownRange(): Pair<String, String>? = shownLines()?.let { it.first() to it.last() }
 
         override fun isInstalled(): Boolean {
             asked++
