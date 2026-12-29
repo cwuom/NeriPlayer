@@ -9,11 +9,19 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.sync.SyncData
+import moe.ouom.neriplayer.data.model.sync.SyncResult
+import moe.ouom.neriplayer.data.model.sync.SyncResultMessage
 import moe.ouom.neriplayer.data.model.sync.SyncSystemPlaylist
+import moe.ouom.neriplayer.data.sync.engine.SyncEngine
 import moe.ouom.neriplayer.data.sync.engine.SyncSystemPlaylists
 import moe.ouom.neriplayer.data.sync.merge.engine.SyncDataMerger
 import moe.ouom.neriplayer.data.sync.merge.host.SyncMergeHost
+import moe.ouom.neriplayer.data.sync.runtime.SyncBackend
+import moe.ouom.neriplayer.data.sync.runtime.SyncSession
 import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDataset
+import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncDatasetRemoteSnapshot
+import moe.ouom.neriplayer.data.sync.runtime.dataset.SyncPlaybackDatasetStore
 import moe.ouom.neriplayer.kmp.library.DislikeRule
 import moe.ouom.neriplayer.kmp.library.Dislikes
 import moe.ouom.neriplayer.kmp.library.LibraryBackup
@@ -157,6 +165,82 @@ class LibraryBackupTest {
         tablet.library.deletePlaylists(listOf(list))
         tablet.passHistoryTo(phone)
         assertEquals(listOf("我喜欢的音乐"), phone.names())
+    }
+
+    /** 备份以后在旧手机上取消收藏的专辑、清掉的历史，也和歌单一样留得住。备份里没有的照样删掉 */
+    @Test
+    fun restoredAlbumsAndHistoryOutliveEarlierDeletionsFromElsewhere() = runTest {
+        val old = Device("旧手机", clock).also { it.fill() }
+        old.backup().write(path)
+        val (album) = old.collections.saved()
+        old.collections.setSaved(album, false)
+        old.library.recordPlay(song("9"))
+        old.library.clearHistory()
+        val phone = Device("新手机", clock).also { it.library.ensureFavorites() }
+        phone.library.recordPlay(song("9"), playedAt = time - 1_000)
+        phone.backup().restore(path)
+        old.passHistoryTo(phone)
+        phone.passHistoryTo(old)
+        for (device in listOf(old, phone)) {
+            assertEquals(listOf(album.title), device.collections.saved().map { it.title })
+            assertEquals(listOf("2", "1"), device.library.recentlyPlayed(9).map { it.song.id })
+        }
+        // 恢复以后才删的照样删掉
+        old.collections.setSaved(album, false)
+        old.library.clearHistory()
+        old.passHistoryTo(phone)
+        assertEquals(emptyList(), phone.collections.saved())
+        assertEquals(emptyList(), phone.library.recentlyPlayed(9))
+    }
+
+    /** 自己点一次同步就够了：说成功的时候，恢复回来的歌单在云端也不再是删掉的样子 */
+    @Test
+    fun oneSyncSendsARestoredPlaylistOut() = runTest {
+        val old = Device("旧手机", clock).also { it.fill() }
+        old.backup().write(path)
+        val list = old.library.playlists().single { it.name == "跑步" }.id
+        old.library.deletePlaylists(listOf(list))
+        val cloud = MemoryCloud(SyncEngine.datasetStore("$path-cloud"))
+        cloud.sync(old)
+        assertTrue(cloud.playlist(list).isDeleted)
+        val phone = Device("新手机", clock).also { it.library.ensureFavorites() }
+        phone.backup().restore(path)
+        assertEquals(SyncResultMessage.MERGED, cloud.sync(phone).messageKind)
+        assertEquals(listOf("1", "2", "3"), phone.songsOf("跑步"))
+        assertFalse(cloud.playlist(list).isDeleted)
+        assertEquals(3, cloud.playlist(list).songs.size)
+    }
+
+    /** 放在内存里的云端，走真正的同步流程 */
+    private class MemoryCloud(private val datasets: SyncPlaybackDatasetStore) {
+        private var data: SyncData? = null
+        private var version = 0
+
+        fun playlist(id: Long) = data!!.playlists.single { it.id == id }
+
+        suspend fun sync(device: Device): SyncResult = SyncSession(
+            local = device.sync, merger = SyncDataMerger(Host), datasetStore = datasets, noChangeMessage = "", initialUploadMessage = "",
+            inProgressError = { IllegalStateException() }, deferredMessage = "", requestedTargetId = "memory"
+        ).execute { Connection() }.getOrThrow()
+
+        private inner class Connection : SyncBackend<Int> {
+            override val isFirstSync = true
+            override val lastSyncTime = 0L
+            override val mutationConflictMessage = ""
+            override suspend fun fetch() = Result.success(SyncDatasetRemoteSnapshot(data?.let { datasets.fromLegacy(it) }, version))
+            override suspend fun refetch(version: Int) = fetch()
+            override suspend fun upload(data: SyncDataset, version: Int): Result<Int> {
+                this@MemoryCloud.data = data.data
+                return Result.success(++this@MemoryCloud.version)
+            }
+            override fun remoteChanged(version: Int) = true
+            override fun isConflict(error: Throwable?) = false
+            override fun saveRemoteVersion(version: Int) = Unit
+            override fun saveSyncTime(timestamp: Long) = Unit
+            override fun saveCompletedSyncTime(timestamp: Long) = true
+            override fun scheduleFollowUp() = Unit
+            override fun onFailure(error: Throwable) = Unit
+        }
     }
 
     /** 恢复只添不减：备份那台取消过的，这台还不喜欢就留着 */
@@ -462,12 +546,14 @@ class LibraryBackupTest {
         override fun remoteRenameMessage(name: String) = name
     }
 
-    /** 和真的同步用同一套合并规则 */
+    /** 和真的同步用同一套合并规则，没写回去时也一样马上再来一次 */
     private suspend fun Device.passHistoryTo(other: Device) = sync.snapshot().use { mine ->
-        other.sync.snapshot().use { theirs ->
-            val merged = SyncDataMerger(Host).merge(theirs.data, mine.data, 0L).mergedData
-            assertTrue(other.sync.apply(SyncDataset(merged, theirs.playback), true, other.sync.mutationVersion()))
-        }
+        assertTrue((1..2).any {
+            other.sync.snapshot().use { theirs ->
+                val merged = SyncDataMerger(Host).merge(theirs.data, mine.data, 0L).mergedData
+                other.sync.apply(SyncDataset(merged, theirs.playback), true, other.sync.mutationVersion())
+            }
+        })
     }
 
     /** 安卓导出的样子：没有收藏的歌单，空值写成 null，多出不认识的字段 */

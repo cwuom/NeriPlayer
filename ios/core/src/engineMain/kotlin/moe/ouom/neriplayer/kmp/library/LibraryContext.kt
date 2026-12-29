@@ -182,17 +182,6 @@ internal fun Database.Session.removeSyncRows(kind: SyncRowKind, keys: List<Strin
 private const val KEY_DEVICE = "sync_device_id"
 private const val KEY_COUNTER = "sync_counter"
 
-private const val KEY_RESTORED = "restored_playlist:"
-
-/** 记下这张歌单是什么时候从备份里恢复的 */
-internal fun Database.Session.noteRestored(id: Long, time: Long) = setValue("$KEY_RESTORED$id", time.toString())
-
-/** 从备份里恢复、现在还在的歌单，值是恢复的时间 */
-internal fun Database.Session.restoredPlaylists(): Map<Long, Long> =
-    query("SELECT p.id, v.value FROM playlists p JOIN key_values v ON v.name = ? || p.id", KEY_RESTORED) {
-        it.getLong(0) to (it.getText(1).toLongOrNull() ?: 0L)
-    }.toMap()
-
 private const val KEY_STATS_CLEARED = "stats_cleared_at"
 private const val KEY_STATS_EPOCH = "stats_epoch"
 
