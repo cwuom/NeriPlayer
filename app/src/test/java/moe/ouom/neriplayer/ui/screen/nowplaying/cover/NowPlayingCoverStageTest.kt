@@ -158,11 +158,11 @@ class NowPlayingCoverStageTest {
 
     /**
      * [byMod] 为 false 时没有模组，由应用自己换歌；[flights] 为 true 时也接上飞去小播放条和歌词页的两段转场；
-     * [panel] 是放封面的那一栏有多宽，封面自己宽 [cover]
+     * [panel] 是放封面的那一栏有多宽，封面自己宽 [cover]；[preview] 为 true 时也接上封面大图
      */
     private fun show(
         motion: ModCoverMotion? = null, vinyl: Boolean = false, flights: Boolean = false, byMod: Boolean = !vinyl, panel: Dp = 300.dp,
-        cover: Dp = 120.dp
+        cover: Dp = 120.dp, preview: Boolean = false
     ) {
         val queue = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
             override val currentQueueFlow: StateFlow<List<SongItem>> = queueSongs
@@ -199,7 +199,7 @@ class NowPlayingCoverStageTest {
                                     coverFlight = lyricsFlight.takeIf { flights }
                                 )
                                 if (flights) NowPlayingLyricsCoverFlightLayer(lyricsFlight) { Box(it) }
-                                NowPlayingCoverPreviewHost(covers, key, song.coverUrl, song.name, false) { }
+                                if (preview) NowPlayingCoverPreviewHost(covers, key, song.coverUrl, song.name, false) { }
                             }
                         }
                     }
@@ -447,7 +447,7 @@ class NowPlayingCoverStageTest {
     /** 封面大图盖住了整页，后面的唱片一直转只会费电。关掉时从停下的地方接着转，速度也不变 */
     @Test
     fun theRecordRestsBehindTheFullScreenCoverAndGoesOnAfterwards() {
-        show(vinyl = true)
+        show(vinyl = true, preview = true)
         composeRule.mainClock.autoAdvance = false
         requested.value = true
         playing.value = true
@@ -621,8 +621,9 @@ class NowPlayingCoverStageTest {
         assertEquals(setOf((480 * VINYL_LABEL_FRACTION).roundToInt()), sizes.map { it.second }.toSet())
     }
 
-    private fun settle() = repeat(10) {
-        runFor(100)
+    /** 封面在别的线程上解码，走 [millis] 这么久，中间也真的等一等 */
+    private fun settle(millis: Int = 1_000) = repeat(10) {
+        runFor(millis / 10)
         Thread.sleep(10L)
         composeRule.waitForIdle()
     }
@@ -639,13 +640,14 @@ class NowPlayingCoverStageTest {
 
         sizes.clear()
         val page = composeRule.onNodeWithTag("page")
+        // 比长按短，不然会打开大图
         page.performTouchInput { down(center) }
-        settle()
+        settle(160)
         assertEquals("sharp before anything moves", setOf("red" to 640, "blue" to 640), sizes.toSet())
         page.performTouchInput { cancel() }
         settle()
         page.performTouchInput { down(center) }
-        settle()
+        settle(160)
         assertEquals("they were let go while nobody touched the cover", 2, sizes.count { it == "blue" to 640 })
         page.performTouchInput { cancel() }
         settle()
