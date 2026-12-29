@@ -67,6 +67,9 @@ class SongRecognitionSession(
     /** 由这里暂停了播放器时才有值，记着暂停之后播放器的处境 */
     private var pausedAt: Any? = null
 
+    /** 正在进行的那一次录音识别 */
+    private var live: LiveRun? = null
+
     fun listenToMicrophone(audio: LiveAudio) = start(RecognitionPhase.WAITING) {
         recorder.withLock {
             silencePlayer()
@@ -87,15 +90,23 @@ class SongRecognitionSession(
     /** 换了一种听法，上一次的结果就收起来 */
     fun clear() = state.update { if (it.running) it else SongRecognitionState() }
 
-    fun stop() {
-        if (!state.value.running) return
-        job?.cancel()
-        finish(SongRecognitionState())
+    fun stop() = stopWith(SongRecognitionState())
+
+    /** 页面看不到了，不能再录音，也不再问新的。已经问出去的让它答完，听出来的歌也留着，回来就能看到 */
+    fun stopHearing() {
+        if (state.value.phase == RecognitionPhase.MATCHING) return
+        val run = live
+        if (run == null || !run.answers.pending) return stopWith(run?.answers?.heard() ?: SongRecognitionState())
+        run.left = true
+        run.listening?.cancel()
+        state.update { it.copy(phase = RecognitionPhase.MATCHING) }
+        resumePlayer()
     }
 
-    /** 页面看不到了，不能再录音。声音已经够了、只在等答复的，让它等完，回来就能看到结果 */
-    fun stopHearing() {
-        if (state.value.phase != RecognitionPhase.MATCHING) stop()
+    private fun stopWith(result: SongRecognitionState) {
+        if (!state.value.running) return
+        job?.cancel()
+        finish(result)
     }
 
     private fun start(phase: RecognitionPhase, work: suspend () -> SongRecognitionState) {
@@ -117,6 +128,7 @@ class SongRecognitionSession(
     }
 
     private fun finish(result: SongRecognitionState) {
+        live = null
         soundprint.value = Soundprint.Empty
         state.value = result
         resumePlayer()
@@ -145,33 +157,29 @@ class SongRecognitionSession(
         patience: Duration,
         silent: RecognitionProblem
     ): SongRecognitionState {
-        val recording = ClipRecording(audio.sampleRate, CLIP_SECONDS)
-        val answers = Answers()
+        val run = LiveRun(ClipRecording(audio.sampleRate, CLIP_SECONDS)).also { live = it }
         return try {
             // 声音那头自己结束就是用户不想听了，回到开始前的样子
-            withListener(audio, recording) { listenAndAsk(recording, answers, patience, silent) } ?: SongRecognitionState()
+            withListener(audio, run) { listenAndAsk(run, patience, silent) } ?: SongRecognitionState()
         } catch (broken: LiveAudioException) {
             // 录到一半断了，前面已经听出来的歌照样给用户看
-            if (answers.best.songs.isEmpty()) throw broken
+            if (run.answers.best.songs.isEmpty()) throw broken
             NPLogger.w(TAG, "recording broke after a match: ${broken.message}")
-            answers.best.toState()
+            run.answers.best.toState()
         }
     }
 
     /** 边录边执行 [work]；录音先结束时返回 null，录音出错时把错误抛出来 */
-    private suspend fun <T> withListener(audio: LiveAudio, recording: ClipRecording, work: suspend () -> T): T? {
+    private suspend fun <T> withListener(audio: LiveAudio, run: LiveRun, work: suspend () -> T): T? {
         var result: T? = null
         try {
             coroutineScope {
                 val asking = launch { result = work() }
                 val listening = launch {
-                    audio.listen { block, count ->
-                        val more = recording.append(block, count)
-                        soundprint.value = recording.soundprint(block, count)
-                        more
-                    }
-                    asking.cancel()
+                    listenUntilLeft(audio, run)
+                    if (!run.left) asking.cancel()
                 }
+                run.listening = listening
                 asking.join()
                 listening.cancel()
             }
@@ -182,12 +190,25 @@ class SongRecognitionSession(
         return result
     }
 
+    private suspend fun listenUntilLeft(audio: LiveAudio, run: LiveRun) {
+        try {
+            audio.listen { block, count ->
+                val more = run.recording.append(block, count)
+                soundprint.value = run.recording.soundprint(block, count)
+                more
+            }
+        } catch (broken: LiveAudioException) {
+            // 切到后台时系统可能先一步收走麦克风；录音已经不要了，不能连累还在等的答复
+            if (!run.left) throw broken
+        }
+    }
+
     private suspend fun listenAndAsk(
-        recording: ClipRecording,
-        answers: Answers,
+        run: LiveRun,
         patience: Duration,
         silent: RecognitionProblem
     ): SongRecognitionState = coroutineScope {
+        val recording = run.recording
         withTimeoutOrNull(patience) { recording.awaitSound() } ?: return@coroutineScope SongRecognitionState(problem = silent)
         state.update { it.copy(phase = RecognitionPhase.LISTENING) }
         val filling = launch {
@@ -197,13 +218,17 @@ class SongRecognitionSession(
             resumePlayer()
         }
         var asked = 0.0
-        askUntilSure(attemptSeconds.size, answers) { attempt ->
+        val answer = askUntilSure(attemptSeconds.size, run.answers) { attempt ->
+            if (run.left) return@askUntilSure null
             val seconds = attemptSeconds[attempt]
             withTimeoutOrNull(seconds.seconds + stallTimeout) { recording.awaitSeconds(seconds) }
                 ?: throw LiveAudioException("No more sound after ${recording.clip().seconds} s")
             // 上一次等得久时录音早就满了，同一段声音不用再问一遍
             recording.clip().takeIf { it.seconds > asked }?.also { asked = it.seconds }
-        }.also { filling.cancel() }
+        }
+        filling.cancel()
+        // 中途走开的只听了一小段，没认出来不算数
+        if (run.left) run.answers.heard() else answer
     }
 
     private suspend fun recognizeFile(uri: String): SongRecognitionState {
@@ -227,6 +252,7 @@ class SongRecognitionSession(
     ): SongRecognitionState {
         for (attempt in 0 until attempts) {
             val heard = clip(attempt) ?: continue
+            answers.pending = true
             val outcome = withTimeoutOrNull(answerTimeout) { ports.recognize(heard) }
                 ?: RecognitionOutcome(failure = RecognitionFailure.UNAVAILABLE)
             answers.add(outcome)
@@ -244,13 +270,29 @@ internal fun fileStarts(seconds: Double): List<Double> {
     return listOf(FILE_FIRST_START, 0.0, last).filter { it <= last }.distinct()
 }
 
+/** 一次录音识别走到哪里了 */
+private class LiveRun(val recording: ClipRecording) {
+    val answers = Answers()
+    var listening: Job? = null
+
+    /** 用户已经离开页面，只等最后一个答复 */
+    var left = false
+}
+
 /** 一次识别里问过几遍，留下最好的那一遍 */
 private class Answers {
     var best = RecognitionOutcome()
         private set
 
+    /** 问出去了，还没有答复 */
+    var pending = false
+
+    /** 听出来的歌；还没有的话是开始前的样子，不说没认出来 */
+    fun heard(): SongRecognitionState = if (worthOf(best) == 0) SongRecognitionState() else best.toState()
+
     /** 都没认出来时，以录得最长的最后一遍为准 */
     fun add(next: RecognitionOutcome) {
+        pending = false
         if (worthOf(next) > worthOf(best) || worthOf(best) == 0) best = next
     }
 

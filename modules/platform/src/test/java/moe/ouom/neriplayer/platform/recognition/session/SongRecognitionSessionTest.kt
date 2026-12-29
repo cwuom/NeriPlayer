@@ -309,18 +309,64 @@ class SongRecognitionSessionTest {
         ports.answers += listOf(RecognitionOutcome(), found(confidence = 95))
         val session = session()
         session.listenToMicrophone(FakeAudio())
-        advanceTimeBy(14_000)
-        session.stopHearing()
-        assertEquals(SongRecognitionState(), session.state.value)
-        advanceUntilIdle()
-
-        ports.answers.clear()
-        ports.answers += listOf(RecognitionOutcome(), found(confidence = 95))
-        session.listenToMicrophone(FakeAudio())
         advanceTimeBy(15_500)
         session.stopHearing()
         advanceUntilIdle()
         assertEquals(1, session.state.value.songs.size)
+    }
+
+    @Test
+    fun `leaving early keeps the question already asked but asks nothing new`() = runTest {
+        ports.player.playing()
+        ports.answerAfterMs = 5_000
+        ports.answers += found(confidence = 65)
+        // 切到后台时系统可能先一步收走麦克风，关的时候会报错
+        val audio = FakeAudio(closeFailure = LiveAudioException("taken away"))
+        val session = session()
+        session.listenToMicrophone(audio)
+        advanceTimeBy(8_000)
+        assertFalse(audio.released)
+        session.stopHearing()
+        runCurrent()
+        assertTrue(audio.released)
+        assertEquals(RecognitionPhase.MATCHING, session.state.value.phase)
+        assertEquals("录音停了，音乐不用再等", 1, ports.player.resumed)
+        advanceUntilIdle()
+        assertEquals(65, session.state.value.songs.single().confidence)
+        assertEquals(listOf(6), ports.heardSeconds)
+        assertEquals(1, ports.player.resumed)
+    }
+
+    /** 只听了几秒就走开，没认出来很正常，回来不用看到提示 */
+    @Test
+    fun `leaving early without a match starts over`() = runTest {
+        ports.answerAfterMs = 5_000
+        val session = session()
+        session.listenToMicrophone(FakeAudio())
+        advanceTimeBy(8_000)
+        session.stopHearing()
+        advanceUntilIdle()
+        assertEquals(SongRecognitionState(), session.state.value)
+
+        session.listenToMicrophone(FakeAudio())
+        advanceTimeBy(3_000)
+        session.stopHearing()
+        assertEquals(SongRecognitionState(), session.state.value)
+        advanceUntilIdle()
+        assertEquals("还没问出去的就不问了", listOf(6), ports.heardSeconds)
+    }
+
+    @Test
+    fun `leaving between two questions keeps the song heard so far`() = runTest {
+        ports.answers += found(confidence = 65)
+        val session = session()
+        session.listenToMicrophone(FakeAudio())
+        advanceTimeBy(7_500)
+        assertTrue(session.state.value.running)
+        session.stopHearing()
+        assertEquals(65, session.state.value.songs.single().confidence)
+        advanceUntilIdle()
+        assertEquals(listOf(6), ports.heardSeconds)
     }
 
     /** 网盘上的文件可能一直读不出来，读的那条线程又停不下来 */
@@ -582,6 +628,7 @@ class SongRecognitionSessionTest {
         private val endAfterMs: Long = Long.MAX_VALUE,
         private val releaseMs: Long = 0,
         private val failure: LiveAudioException? = null,
+        private val closeFailure: LiveAudioException? = null,
         private val onOpen: () -> Unit = {}
     ) : LiveAudio {
         override val sampleRate = RATE
@@ -603,6 +650,7 @@ class SongRecognitionSessionTest {
             } finally {
                 if (releaseMs > 0) withContext(NonCancellable) { delay(releaseMs) }
                 released = true
+                closeFailure?.let { throw it }
             }
             if (enough) awaitCancellation()
         }
