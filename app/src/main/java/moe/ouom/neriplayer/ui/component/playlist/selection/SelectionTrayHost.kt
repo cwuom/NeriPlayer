@@ -260,19 +260,20 @@ private class LastSelection {
 }
 
 internal fun queueSelectedSongs(context: Context, songs: List<SongItem>, placement: QueueInsertPlacement, onLater: () -> Unit): Int =
-    queueSelectedSongs(songs, placement, context.resources, onLater) { AppFeedback.show(context, it) }
+    queueSelectedSongs(context, songs, placement, onLater) { AppFeedback.show(context, it) }
 
 /** 从弹出的面板里放歌时用它，应用的提示条在面板后面，看不见 */
 internal fun queueSelectedSongsFromSheet(context: Context, songs: List<SongItem>, placement: QueueInsertPlacement, onLater: () -> Unit): Int =
-    queueSelectedSongs(songs, placement, context.resources, onLater) { AppFeedback.show(context, it, preferSnackbar = false) }
+    queueSelectedSongs(context, songs, placement, onLater) { AppFeedback.show(context, it, preferSnackbar = false) }
 
 private fun queueSelectedSongs(
+    context: Context,
     songs: List<SongItem>,
     placement: QueueInsertPlacement,
-    resources: Resources,
     onLater: () -> Unit,
     show: (String) -> Unit
 ): Int {
+    val resources = context.resources
     // 模组标明放不了的歌不进队列，不然放到它时会停下来，与播放全部一致
     val playable = songs.filter { it.disabledReason == null }
     val problem = when {
@@ -286,10 +287,15 @@ private fun queueSelectedSongs(
     }
     fun tell(result: QueueBatchResult) = queueBatchMessage(resources, result, placement)?.let(show)
     val later = { result: QueueBatchResult -> tell(result); onLater() }
-    val next = placement == QueueInsertPlacement.NEXT
-    val result = if (next) PlayerManager.addToQueueNext(playable, later) else PlayerManager.addToQueueEnd(playable, later)
-    tell(result)
-    return result.queued
+    fun add(): Int {
+        val next = placement == QueueInsertPlacement.NEXT
+        val result = if (next) PlayerManager.addToQueueNext(playable, later) else PlayerManager.addToQueueEnd(playable, later)
+        tell(result)
+        return result.queued
+    }
+    if (PlayerManager.initialized || !AppContainer.isInitialized()) return add()
+    selectionQueueWait.start(context, songs to placement) { if (add() > 0) onLater() }
+    return 0
 }
 
 /** 放进去了几首，有几首房间没收。两样都没有时返回 null，那时播放器已经自己说明了原因 */
