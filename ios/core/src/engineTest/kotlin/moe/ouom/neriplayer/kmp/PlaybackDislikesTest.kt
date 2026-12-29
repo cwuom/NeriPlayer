@@ -406,6 +406,7 @@ class PlaybackDislikesTest {
         val disliked = song("2").copy(artists = listOf(ArtistRef("7", "吵闹")))
         setup.dislike(disliked, skips = 3)
         setup.dislikes.toggle(ArtistRef("7", "吵闹"), null)
+        setup.settle { setup.list.size == 2 }
         setup.dislikes.apply(DislikeRule(isPermanent = false, skips = 3, days = 0), setup.list.filter { it.isArtist }.map { it.id })
         setup.settle { setup.list.all { !it.rule.isPermanent } }
         setup.play(listOf(song("1"), disliked, song("3")))
