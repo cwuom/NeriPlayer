@@ -27,10 +27,7 @@ class ModSandboxService : Service() {
     private val marks = TurnMarks()
 
     private val watchdog = TurnWatchdog(HARD_LIMIT_MILLIS, SystemClock::uptimeMillis, onTurn = marks::mark) { stuck ->
-        // 先告诉主进程是谁卡住的，它才能只停用这一个，其余模组稍后自动恢复
-        runCatching { hosts[stuck]?.fault(ScriptFailure.Interrupted.ordinal, "script stopped responding") }
-        marks.clear()
-        Process.killProcess(Process.myPid())
+        endProcess(hosts[stuck], marks) { Process.killProcess(Process.myPid()) }
     }
 
     private val binder = object : IModSandbox.Stub() {
@@ -81,6 +78,17 @@ class ModSandboxService : Service() {
         /** 比引擎自己的单轮预算宽，正常的超时会先由中断检查处理掉 */
         const val HARD_LIMIT_MILLIS = 12_000L
     }
+}
+
+/**
+ * 卡死的脚本停不下来，只能连同整个进程一起结束。先告诉主进程是谁卡住的，它才能只停用这一个，其余模组稍后自动恢复
+ *
+ * 要说整个进程没了：只说是 [stuck] 出了错的话，主进程还会接着把别的模组交给这个马上要结束的进程
+ */
+internal fun endProcess(stuck: IModHost?, marks: TurnMarks, kill: () -> Unit) {
+    runCatching { stuck?.fault(ScriptFailure.Crashed.ordinal, "script stopped responding") }
+    marks.clear()
+    kill()
 }
 
 internal class BinderOutbox(
