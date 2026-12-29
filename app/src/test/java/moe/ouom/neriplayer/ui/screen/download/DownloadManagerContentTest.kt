@@ -407,7 +407,7 @@ class DownloadManagerContentTest {
             var everything: Boolean? = null
             DownloadManagerSelectionState().apply {
                 enterSelectionMode()
-                toggleSelectAll(listOf(alpha, beta), listOf(alpha, beta))
+                toggleSelectAll(listOf(alpha, beta), listOf(alpha, beta), searching = false)
                 select()
                 confirmMultiDelete { songs, all ->
                     assertEquals(listOf(alpha, beta), songs)
@@ -446,13 +446,38 @@ class DownloadManagerContentTest {
     }
 
     @Test
+    fun `a search that happens to match every song does not cancel what is still downloading`() {
+        val library = listOf(alpha, gamma)
+        assertEquals("emptying the library also cancels running downloads", library to false, deleteAll(library, search = "northern"))
+    }
+
+    @Test
+    fun `select all without a search still empties the library`() {
+        val library = listOf(alpha, gamma)
+        assertEquals(library to true, deleteAll(library, search = null))
+    }
+
+    /** 全选后删除，返回删了哪些歌、是不是按清空下载库来删 */
+    private fun deleteAll(library: List<DownloadedSong>, search: String?): Pair<List<DownloadedSong>, Boolean> {
+        val callbacks = setContent(songs = library)
+        if (search != null) {
+            composeRule.onNodeWithText(string(CoreCommonR.string.download_search_hint)).performTextInput(search)
+        }
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.action_multi_select)).performClick()
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.action_select_all)).performClick()
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.download_delete_selected)).performClick()
+        composeRule.onNodeWithText(string(CoreCommonR.string.action_delete)).performClick()
+        return callbacks.deleteCalls.single().let { it.songs to it.deleteEntireLibrary }
+    }
+
+    @Test
     fun `selecting every song through two searches is not a request to empty the library`() {
         val library = listOf(alpha, beta, gamma)
         var everything: Boolean? = null
         DownloadManagerSelectionState().apply {
             enterSelectionMode()
-            toggleSelectAll(listOf(alpha, gamma), library)
-            toggleSelectAll(listOf(beta), library)
+            toggleSelectAll(listOf(alpha, gamma), library, searching = true)
+            toggleSelectAll(listOf(beta), library, searching = true)
             requestDeleteSelected(library)
             confirmMultiDelete { songs, all ->
                 assertEquals(library, songs)

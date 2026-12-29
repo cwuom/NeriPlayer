@@ -171,12 +171,14 @@ internal class DownloadManagerSelectionState {
         fullLibrarySelectionRequested = false
     }
 
-    /** 搜索时只勾选看得到的 [displayedSongs]，没有搜索又全都勾上了才算要清空整个下载库 */
-    fun toggleSelectAll(displayedSongs: List<DownloadedSong>, downloadedSongs: List<DownloadedSong>) {
+    /**
+     * 搜索时只勾选看得到的 [displayedSongs]，没有搜索又全都勾上了才算要清空整个下载库
+     * 清空会连正在下载的一起取消，搜索碰巧命中全部时不能算
+     */
+    fun toggleSelectAll(displayedSongs: List<DownloadedSong>, downloadedSongs: List<DownloadedSong>, searching: Boolean) {
         val displayedKeys = displayedSongs.mapTo(linkedSetOf(), DownloadedSong::deletionIdentity)
         selectedSongKeys = toggleDisplayedSongSelection(selectedSongKeys, displayedKeys)
-        fullLibrarySelectionRequested =
-            displayedSongs.size == downloadedSongs.size && isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)
+        fullLibrarySelectionRequested = !searching && isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)
     }
 
     fun toggleSong(selectionKey: String, selected: Boolean) {
@@ -353,7 +355,9 @@ internal fun DownloadManagerContent(
                 allSelected = areDisplayedSongKeysSelected(selection.selectedSongKeys, displayedKeys),
                 deletionInProgress = deletionInProgress,
                 onBack = onBack,
-                onToggleSelectAll = { selection.toggleSelectAll(displayedSongs, downloadedSongs) },
+                onToggleSelectAll = {
+                    selection.toggleSelectAll(displayedSongs, downloadedSongs, searching = searchQuery.isNotBlank())
+                },
                 onExitSelection = selection::exitSelectionMode,
                 onOpenDownloadProgress = onOpenDownloadProgress,
                 onRefresh = onRefresh,
