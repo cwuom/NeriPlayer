@@ -743,9 +743,11 @@ class LanTogetherTest {
         host.act { host.player.resume() }
     }
 
-    private suspend fun endCall(guest: Phone) = guest.act {
+    /** [late] 是压着没送到的拒绝，挂断后马上送到，赶在房主的新安排前面 */
+    private suspend fun endCall(guest: Phone, late: List<() -> Unit> = emptyList()) = guest.act {
         guest.output!!.isInCall = false
         guest.player.resumeAfterInterruption()
+        late.forEach { it() }
     }
 
     @Test
@@ -794,8 +796,7 @@ class LanTogetherTest {
         startDuringACall(host, guest) { guest.output!!.heldRefusals = refusals }
         guest.waitUntil("系统不让出声") { refusals.isNotEmpty() }
         assertNull(guest.state.problem)
-        endCall(guest)
-        guest.act { refusals.forEach { it() } }
+        endCall(guest, refusals)
         assertInSync(host, guest)
         assertNull(guest.state.problem)
     }
@@ -811,8 +812,7 @@ class LanTogetherTest {
         guest.waitUntil("系统不让装") { refusals.isNotEmpty() }
         guest.act { guest.player.onInterrupted() }
         guest.waitUntil("自己停下") { guest.state.isSuspended }
-        endCall(guest)
-        guest.act { refusals.forEach { it() } }
+        endCall(guest, refusals)
         assertInSync(host, guest)
         assertEquals("3", guest.song)
         guest.waitUntil("没有留下提示") { !guest.state.isSuspended && guest.state.problem == null }
