@@ -21,14 +21,14 @@ import moe.ouom.neriplayer.core.player.audio.output.sinkConfig
 import moe.ouom.neriplayer.core.player.lan.timing.LanHardwareAudioClock
 import moe.ouom.neriplayer.core.player.lan.timing.LanHardwareRenderersFactory
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 
-/** WAV 文件会写明每个声道该从哪个音箱出声，不管写了什么都要放得出来 */
+/** WAV 文件会写明每个声道该从哪个音箱出声，手机不认这样的写法时也要放得出来 */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [28, 35], manifest = Config.NONE)
 class WavSpeakerLayoutTest {
@@ -59,12 +59,21 @@ class WavSpeakerLayoutTest {
         assertEquals(named, room().speakersFor(wav(channels = 6, SURROUND_WITH_SIDES)))
     }
 
+    /**
+     * 已知的限制：安卓 11 及更早没有高处的声道，十声道的文件在那里还放不出来，Media3 自己打开时也一样，要混成更少的声道才行。
+     * 这里只保证不会照八个声道打开，那样每一帧都错位，放出来全是噪音
+     */
     @Test
     @Config(sdk = [28])
-    fun `a recording with ceiling speakers is refused on an old phone instead of playing as noise`() {
-        // 十个声道塞进八个声道的输出，每一帧都会错位
-        assertThrows(IllegalStateException::class.java) { player().speakersFor(wav(channels = 10, SURROUND_WITH_CEILING)) }
-        assertThrows(IllegalStateException::class.java) { room().speakersFor(wav(channels = 10, SURROUND_WITH_CEILING)) }
+    fun `a recording with ceiling speakers never plays as noise on an old phone`() {
+        for (sink in listOf(player(), room())) {
+            val speakers = try {
+                sink.speakersFor(wav(channels = 10, SURROUND_WITH_CEILING))
+            } catch (_: IllegalStateException) {
+                null
+            }
+            assertTrue("ten channels were sent to ${speakers?.let(Integer::bitCount)}", speakers == null || Integer.bitCount(speakers) == 10)
+        }
     }
 
     @Test

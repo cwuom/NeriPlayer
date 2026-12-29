@@ -32,6 +32,6 @@ private fun Format.isRefusedLayout(): Boolean =
     sampleMimeType == MimeTypes.AUDIO_RAW && channelMask != Format.NO_VALUE &&
         AudioTrack.getMinBufferSize(48_000, channelMask, AudioFormat.ENCODING_PCM_16BIT) == AudioTrack.ERROR_BAD_VALUE
 
-/** 安卓 11 及更早没有高处的声道，Media3 会拿 8 声道去放 10 声道的数据，每帧都错位，放出来全是噪音，不如照常报错 */
+/** 安卓 11 及更早没有高处的声道，去掉位置以后 Media3 会拿 8 声道去放 10 声道的数据，每帧都错位，放出来全是噪音。这种文件不动它，仍旧放不了 */
 private fun Format.fitsLayoutByCount(): Boolean =
     Integer.bitCount(Util.getAudioTrackChannelConfig(channelCount)) == channelCount
