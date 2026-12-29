@@ -8,13 +8,16 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryAction
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRecorder
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryRevertStatus
 import moe.ouom.neriplayer.data.playlist.history.LocalPlaylistHistoryStore
 import moe.ouom.neriplayer.data.playlist.history.withLocalPlaylistHistoryAction
+import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -33,6 +36,14 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         val syncStore: LocalPlaylistSyncMutationStore
     ) {
         fun songIds(id: Long = PLAYLIST_ID) = repository.playlists.value.first { it.id == id }.songs.map { it.id }
+        fun song(songId: Long) = repository.playlists.value.first { it.id == PLAYLIST_ID }.songs.single { it.id == songId }
+
+        /** 模拟云同步之类不进操作记录的改动 */
+        suspend fun changeSong(songId: Long, change: (SongItem) -> SongItem) = repository.updatePlaylists(
+            repository.playlists.value.map { playlist ->
+                playlist.copy(songs = playlist.songs.map { if (it.id == songId) change(it) else it }.toMutableList())
+            }
+        )
         suspend fun actions(): List<LocalPlaylistHistoryAction> {
             history.awaitIdle()
             return history.summaries.value.map { it.action }
@@ -43,9 +54,20 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         }
     }
 
-    private suspend fun fixture(songCount: Int = 5): Fixture {
+    /** 早期的记录里没有成员标识；返回那条记录的时间 */
+    private fun forgetMarks(entryId: Long): Long {
+        val store = LocalPlaylistHistoryStore(File(tempFolder.root, "history"))
+        val recorded = requireNotNull(store.readEntry(entryId))
+        val changes = recorded.changes.map { change -> change.copy(added = change.added.map { it.copy(tokens = null) }) }
+        store.writeEntry(recorded.copy(changes = changes))
+        return recorded.time
+    }
+
+    private suspend fun fixture(
+        songCount: Int = 5,
+        syncStore: LocalPlaylistSyncMutationStore = InMemoryLocalPlaylistSyncMutationStore()
+    ): Fixture {
         val history = LocalPlaylistHistoryRecorder(LocalPlaylistHistoryStore(File(tempFolder.root, "history")), scope = scope)
-        val syncStore = InMemoryLocalPlaylistSyncMutationStore()
         val repository = LocalPlaylistRepository.createForTest(
             context = mockContext(),
             file = File(tempFolder.root, "playlists.json"),
@@ -462,6 +484,160 @@ class LocalPlaylistHistoryRepositoryTest : LocalPlaylistRepositoryTestSupport() 
         assertEquals(before, restored.map { it.id })
         // 按添加日期排序时撤销回来的歌应留在原位置，而不是变成最新添加
         assertEquals(2_000L, restored.first { it.id == 2L }.membershipAddedAtMs)
+    }
+
+    @Test
+    fun `undoing a batch of added songs keeps the one that was deleted and added again`() = runBlocking {
+        val f = fixture()
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(8), localSong(9)))
+        val addId = f.latestId()
+        f.repository.removeSongsFromPlaylistByIdentityWithResult(PLAYLIST_ID, listOf(localSong(8)))
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(8)))
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.PARTIAL, f.repository.undoHistoryEntry(addId).status)
+
+        assertEquals((1L..5L).toSet() + 8L, f.songIds().toSet())
+    }
+
+    @Test
+    fun `undoing an addition keeps the song another device also added`() = runBlocking {
+        val syncStore = RecordingSyncMutationStore()
+        val f = fixture(syncStore = syncStore)
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(remoteNeteaseSong(id = 8L), remoteNeteaseSong(id = 9L)))
+        val addId = f.latestId()
+        val mine = f.song(8L).syncMembershipTokens.orEmpty()
+        val tablet = SyncCausalToken(deviceId = "tablet", counter = 7L)
+        f.changeSong(8L) { it.copy(syncMembershipTokens = mine + tablet) }
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.PARTIAL, f.repository.undoHistoryEntry(addId).status)
+
+        assertEquals((1L..5L).toSet() + 8L, f.songIds().toSet())
+        assertEquals(listOf(tablet), f.song(8L).syncMembershipTokens)
+        val deleted = syncStore.applied.flatMap { it.addedSongDeletions }.associate { it.songId to it.removedMembershipTokens }
+        assertEquals("the other device keeps its own copy of the song", mine, deleted[8L])
+        assertEquals(setOf(8L, 9L), deleted.keys)
+    }
+
+    @Test
+    fun `a song another device also added stays after it was deleted and restored`() = runBlocking {
+        val tablet = SyncCausalToken(deviceId = "tablet", counter = 7L)
+        val f = fixture(syncStore = RecordingSyncMutationStore())
+        val restoreWays = listOf<suspend (List<LocalPlaylistSongDeleteResult>) -> Unit>(
+            { deleted -> assertTrue(f.repository.restoreDeletedSongs(deleted)) },
+            { f.repository.undoHistoryEntry(f.latestId()) }
+        )
+        restoreWays.forEachIndexed { index, restore ->
+            val shared = 8L + 10 * index
+            f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(remoteNeteaseSong(id = shared), remoteNeteaseSong(id = shared + 1)))
+            val addId = f.latestId()
+            f.changeSong(shared) { it.copy(syncMembershipTokens = it.syncMembershipTokens.orEmpty() + tablet) }
+            restore(f.repository.removeSongsFromPlaylistByIdentityWithResult(PLAYLIST_ID, listOf(f.song(shared), f.song(shared + 1))))
+            assertTrue(setOf(shared, shared + 1).all { it in f.songIds() })
+
+            assertEquals(LocalPlaylistHistoryRevertStatus.PARTIAL, f.repository.undoHistoryEntry(addId).status)
+            assertTrue("the tablet added it too", shared in f.songIds())
+            assertTrue("only this device added it", shared + 1 !in f.songIds())
+        }
+    }
+
+    @Test
+    fun `an addition can be undone again after it was redone`() = runBlocking {
+        val f = fixture()
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(9)))
+        val addId = f.latestId()
+        repeat(2) {
+            f.repository.undoHistoryEntry(addId)
+            f.repository.undoHistoryEntry(f.latestId())
+            assertTrue("redone", 9L in f.songIds())
+        }
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.DONE, f.repository.undoHistoryEntry(addId).status)
+
+        assertEquals((1L..5L).toSet(), f.songIds().toSet())
+    }
+
+    @Test
+    fun `an added song whose deletion was undone still belongs to that addition`() = runBlocking {
+        val f = fixture()
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(9)))
+        val addId = f.latestId()
+        f.repository.removeSongsFromPlaylistByIdentityWithResult(PLAYLIST_ID, listOf(localSong(9)))
+        f.repository.undoHistoryEntry(f.latestId())
+        f.repository.deletePlaylist(PLAYLIST_ID)
+        f.repository.undoHistoryEntry(f.latestId())
+        assertTrue(9L in f.songIds())
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.DONE, f.repository.undoHistoryEntry(addId).status)
+
+        assertEquals((1L..5L).toSet(), f.songIds().toSet())
+    }
+
+    @Test
+    fun `an added song restored from the delete message still belongs to that addition`() = runBlocking {
+        val f = fixture()
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(8), localSong(9)))
+        val addId = f.latestId()
+        val deleted = f.repository.removeSongsFromPlaylistByIdentityWithResult(PLAYLIST_ID, listOf(localSong(8), localSong(9)))
+        val deleteId = f.latestId()
+
+        assertTrue(f.repository.restoreDeletedSongs(deleted))
+        assertEquals(LocalPlaylistHistoryAction.UNDO, f.actions().first())
+        assertEquals(f.latestId(), f.history.summaries.value.first { it.id == deleteId }.revertedBy)
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.DONE, f.repository.undoHistoryEntry(addId).status)
+        assertEquals((1L..5L).toSet(), f.songIds().toSet())
+    }
+
+    @Test
+    fun `an older backup import is undone completely although its songs are dated after it`() = runBlocking {
+        val f = fixture()
+        val imported = (11..60).map(::localSong)
+        withLocalPlaylistHistoryAction(LocalPlaylistHistoryAction.IMPORT_BACKUP) {
+            f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, imported)
+        }
+        val importId = f.latestId()
+        val importedAt = forgetMarks(importId)
+        imported.forEachIndexed { index, song ->
+            f.changeSong(song.id) { it.copy(addedAt = importedAt + imported.size - index, membershipAddedAtMs = null) }
+        }
+        f.changeSong(60L) { it.copy(addedAt = importedAt + 1_000L) }
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.PARTIAL, f.repository.undoHistoryEntry(importId).status)
+
+        assertEquals("only the song added again later stays", (1L..5L).toSet() + 60L, f.songIds().toSet())
+    }
+
+    @Test
+    fun `undoing a rollback takes back songs that the same undo had just restored`() = runBlocking {
+        val f = fixture()
+        val original = f.songIds()
+        f.repository.removeSongsFromPlaylistByIdentityWithResult(PLAYLIST_ID, listOf(localSong(1)))
+        val firstStep = f.latestId()
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(1)))
+        f.repository.removeSongsFromPlaylistByIdentityWithResult(PLAYLIST_ID, listOf(localSong(1)))
+        val edited = f.songIds()
+        f.repository.rollbackHistoryBefore(firstStep, PLAYLIST_ID)
+        assertEquals(original, f.songIds())
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.DONE, f.repository.undoHistoryEntry(f.latestId()).status)
+
+        assertEquals(edited, f.songIds())
+    }
+
+    @Test
+    fun `an older record without marks only takes back songs that were not added again`() = runBlocking {
+        val f = fixture()
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(8), localSong(9)))
+        val addId = f.latestId()
+        val addedAt = forgetMarks(addId)
+        f.repository.removeSongsFromPlaylistByIdentityWithResult(PLAYLIST_ID, listOf(localSong(8)))
+        f.repository.addPreparedSongsToPlaylist(PLAYLIST_ID, listOf(localSong(8)))
+        // 同一毫秒里跑完时分不出先后，把重新添加的时间推后
+        f.changeSong(8L) { it.copy(membershipAddedAtMs = addedAt + 1_000L) }
+
+        assertEquals(LocalPlaylistHistoryRevertStatus.PARTIAL, f.repository.undoHistoryEntry(addId).status)
+
+        assertEquals((1L..5L).toSet() + 8L, f.songIds().toSet())
     }
 
     private companion object {

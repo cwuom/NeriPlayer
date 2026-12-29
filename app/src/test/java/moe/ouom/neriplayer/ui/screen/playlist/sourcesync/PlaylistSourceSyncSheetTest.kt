@@ -6,16 +6,20 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.atomic.AtomicInteger
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncConfig
@@ -24,6 +28,7 @@ import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceCandidate
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
+import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -114,6 +119,34 @@ class PlaylistSourceSyncSheetTest {
         composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_remove_with_songs))
             .performClick()
         assertEquals("bili:fav:123" to true, removedCall)
+    }
+
+    @Test
+    fun `a sync sheet that could not be opened says so and can be tried again`() {
+        val attempts = AtomicInteger()
+        composeRule.setContent {
+            NeriTheme(followSystemDark = false, forceDark = false, dynamicColor = false, seedColorHex = "4F6BED") {
+                PlaylistSourceSyncSheet(
+                    playlistId = 10L,
+                    playlistName = "Mixed",
+                    offlineMode = false,
+                    onDismissRequest = {},
+                    access = rememberPlaylistSourceSyncAccess(ready = { null }) {
+                        attempts.incrementAndGet()
+                        error("the keystore is broken")
+                    }
+                )
+            }
+        }
+        val failed = context.getString(AppR.string.playlist_source_sync_status_failed)
+        composeRule.waitUntil(10_000L) { composeRule.onAllNodesWithText(failed).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(1, attempts.get())
+
+        composeRule.onNodeWithText(context.getString(AppR.string.playlist_source_sync_retry))
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitUntil(10_000L) { attempts.get() == 2 }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText(failed).assertExists()
     }
 
     @Test
