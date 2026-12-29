@@ -75,8 +75,8 @@ The entry point is `PlaybackDislikes`, installed at startup by `installPlaybackD
 
 - Fetched songs are first compared with what already played, then screened. A blocked song does not enter the queue and is not remembered as played, so it can come back once it is allowed again.
 - Every song is screened with the list as it is when the song arrives, so a change made while waiting for the network counts.
-- A refill makes at most `ROAMING_MAX_FETCH_ROUNDS` requests, and a batch emptied by the list adds none. When two requests in a row bring the same blocked songs it stops asking, because some mods always answer with the same batch.
-- If everything is blocked at the start, the user is told so. If it happens while playing, the next attempt waits for the next song, or for the list to let something through; on the last song the user is told as well.
+- A refill makes at most `ROAMING_MAX_FETCH_ROUNDS` requests, and a batch emptied by the list adds none. When two requests in a row bring the same blocked songs it stops asking, because some mods always answer with the same batch. The order does not matter.
+- If everything is blocked at the start, the user is told so. If it happens while playing, the next attempt waits for the next song, or for one of the songs it just blocked to be allowed again; on the last song the user is told as well.
 - Only songs that will play count as "left in the queue", so disliking upcoming songs fetches more right away.
 
 **Play queue**
@@ -91,7 +91,7 @@ The entry point is `PlaybackDislikes`, installed at startup by `installPlaybackD
 - Queues in Listen Together and in local rooms belong to everyone, so one person's list does not apply. A radio started in a room still screens what it fetches with the list of the person who started it: those are recommendations for that account, not yet part of the shared queue.
 - Every frame of a cover drag asks whether there is a song on that side, so one queue is checked only once per list.
 
-**Counting** follows the same rule as Heartbeat: one refill or one move forward counts at most one skip per entry. Discarded refills, moving back and prefetching count nothing. Reaching the end with only blocked songs left counts as well, otherwise the last song of a list would never use up its skips. The songs that "Play all" passes at the start are counted when playback really starts, because the user can still cancel the volume warning. The first song let through after the skips run out is announced once. When the set of blocked songs changes (`onBlockingChanged`), the prefetched and queued next song is worked out again.
+**Counting** follows the same rule as Heartbeat: one refill or one move forward counts at most one skip per entry. Discarded refills, refills that could not be added to the queue, moving back and prefetching count nothing. Reaching the end with only blocked songs left counts as well, otherwise the last song of a list would never use up its skips. Stopping at the end of the list because of the sleep timer, or because a mod refused every song that could play, is reaching the end too. The songs that "Play all" passes at the start are counted when the list really takes over, because the user can still cancel the volume warning; if the chosen song then fails to load they stay counted, the same as when moving forward. The first song let through after the skips run out is announced once, also when the user goes back to it. When the set of blocked songs changes (`onBlockingChanged`), the prefetched and queued next song is worked out again.
 
 ## 7. Expiry and cleanup
 

@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.core.player.heartbeat.installHeartbeatOfficialReposit
 import moe.ouom.neriplayer.core.player.heartbeat.installHeartbeatSelector
 import moe.ouom.neriplayer.core.player.heartbeat.installPlaybackDislikes
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatNextTrackCoordinator
+import moe.ouom.neriplayer.core.startup.logging.resubscribeOnFailure
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
@@ -33,8 +34,9 @@ internal fun installHeartbeatDependencies() {
     )
     installHeartbeatSelector(HeartbeatNextTrackCoordinator(officialSource = officialSource))
     installPlaybackDislikes(
-        entries = dislikes.entriesFlow,
-        enabled = AppContainer.settingsRepo.settingFlow(AutoSettingsSchema.playback.dislikeListInPlaybackEnabled),
+        entries = dislikes.entriesFlow.resubscribeOnFailure("dislike list"),
+        enabled = AppContainer.settingsRepo.settingFlow(AutoSettingsSchema.playback.dislikeListInPlaybackEnabled)
+            .resubscribeOnFailure("dislikeListInPlayback"),
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
         record = { rejected, released -> dislikes.recordBatchOutcome(rejected, released) },
         onReleased = ::tellDislikeReleased

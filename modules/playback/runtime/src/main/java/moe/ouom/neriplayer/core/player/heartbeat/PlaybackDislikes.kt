@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.core.player.queue.policy.QueueSkips
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
+import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 
 private const val TAG = "NERI-Dislikes"
@@ -86,17 +87,19 @@ class PlaybackDislikes(
 
     /** 在后台记下 [screening] 的结果，次数用完、这次放回来的歌提示一次 */
     fun accept(screening: DislikeScreening, songs: List<SongItem>) {
-        scope.launch {
-            val released = try {
-                screening.accept(songs, record)
-            } catch (cancelled: CancellationException) {
-                throw cancelled
-            } catch (error: Exception) {
-                NPLogger.w(TAG, "记录跳过次数失败", error)
-                emptyList()
-            }
-            released.forEach { (song, entry) -> onReleased(song, entry) }
+        scope.launch { writeBack(screening, songs) }
+    }
+
+    private suspend fun writeBack(screening: DislikeScreening, songs: List<SongItem>) {
+        val released = try {
+            screening.accept(songs, record)
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            NPLogger.w(TAG, "记录跳过次数失败", error)
+            emptyList()
         }
+        released.forEach { (song, entry) -> onReleased(song, entry) }
     }
 
     /** 整个队列都在名单里时一首也不跳：只能是用户自己选来听的，跳的话放完一首就停了 */
@@ -143,7 +146,18 @@ class PlaybackDislikes(
 
     /** 后面没有要放的歌，[queue] 放到这里停下了。剩下的歌也轮到过，不算的话排在最后的歌次数永远用不完 */
     fun onFinished(queue: PlayerQueueSnapshot) {
-        if (!idle()) onPassed(queue.playlist.drop(queue.currentIndex + 1), playing = null)
+        // 整个队列都在名单里时一首也不跳，停下来也就没有越过谁
+        if (skipsIn(queue.playlist) !== NoQueueSkips) onPassed(queue.playlist.drop(queue.currentIndex + 1), playing = null)
+    }
+
+    /** 睡眠定时停下了。等列表放完才停的，和 [onFinished] 是一回事；只等这一首的，后面的歌还没轮到 */
+    fun onTimerStopped(mode: SleepTimerMode, queue: PlayerQueueSnapshot) {
+        if (mode == SleepTimerMode.FINISH_PLAYLIST) onFinished(queue)
+    }
+
+    /** 往回切到了 [song]。往回时越过的歌不算跳过，但它刚放回来的话要提示 */
+    fun onReturned(song: SongItem?) {
+        if (!idle()) onPassed(emptyList(), song)
     }
 
     /** 一个列表从 [song] 开始放了。是 [startIndexOf] 选的开头时，前面越过的歌这时才算跳过：选好以后用户还可能取消 */
@@ -155,18 +169,25 @@ class PlaybackDislikes(
 
     private fun idle(): Boolean = rules.isEmpty || queueIsShared()
 
-    /** 正在放的那首删掉以后接着放 [playing]，中间越过了 [passed] */
-    fun onRemoved(passed: List<SongItem>, playing: SongItem?) {
-        if (!idle()) onPassed(passed, playing)
+    /** 正在放的那首删掉以后，接着放 [queue] 的当前这首。原来排在后面的歌从 [following] 开始，都不能放才会往前找 */
+    fun onRemoved(queue: PlayerQueueSnapshot, following: Int) {
+        if (idle()) return
+        val to = queue.currentIndex.takeIf { it >= following } ?: queue.playlist.size
+        onPassed(queue.playlist.take(to).drop(following), queue.playlist.getOrNull(queue.currentIndex))
     }
 
+    /** 按切歌这一刻的名单算。越过的可能有上万首，不在主线程判 */
     private fun onPassed(passed: List<SongItem>, playing: SongItem?) {
-        val screening = screen()
-        passed.forEach(screening::allows)
-        // 整个队列都在名单里时会照常播放一首拦着的歌，这一首没有被跳过
-        val released = listOfNotNull(playing?.takeUnless(::blocks))
-        released.forEach(screening::allows)
-        accept(screening, released)
+        val current = rules
+        val now = nowMs()
+        scope.launch {
+            val screening = DislikeScreening({ current }, { now })
+            passed.forEach(screening::allows)
+            // 整个队列都在名单里时会照常播放一首拦着的歌，这一首没有被跳过
+            val released = listOfNotNull(playing?.takeIf { current.blocking(it, now) == null })
+            released.forEach(screening::allows)
+            writeBack(screening, released)
+        }
     }
 
     /** 播放整个列表时从哪一首开始。名单里的歌不当第一首，除非整个列表都是 */

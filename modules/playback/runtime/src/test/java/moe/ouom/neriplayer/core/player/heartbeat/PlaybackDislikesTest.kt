@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.heartbeat
 import java.io.IOException
 import kotlin.random.Random
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -160,10 +161,11 @@ class PlaybackDislikesTest {
         fixture.settle()
         assertEquals(listOf(setOf(last.revision)), fixture.rejected)
 
+        fixture.dislikes.onFinished(listOf(songs[4], songs[4]) at 0)
         fixture.shared = true
         fixture.dislikes.onFinished(songs at 3)
         fixture.settle()
-        assertEquals(1, fixture.rejected.size)
+        assertEquals("nothing is skipped in a queue of disliked songs or in a room", 1, fixture.rejected.size)
     }
 
     @Test
@@ -171,11 +173,51 @@ class PlaybackDislikesTest {
         val passed = dislikedSong(songs[1], count = 1)
         val fixture = DislikesFixture(passed)
 
-        fixture.dislikes.onRemoved(listOf(songs[1]), songs[2])
-        fixture.dislikes.onRemoved(emptyList(), songs[2])
+        val left = songs.drop(1)
+        fixture.dislikes.onRemoved(left at 1, following = 0)
+        fixture.dislikes.onRemoved(left at 1, following = 1)
         fixture.settle()
-
         assertEquals(listOf(setOf(passed.revision)), fixture.rejected)
+
+        fixture.dislikes.onRemoved(songs.take(2) at 0, following = 1)
+        fixture.settle()
+        assertEquals("nothing behind it may play, so an earlier song does", 2, fixture.rejected.size)
+        fixture.dislikes.onRemoved(songs.take(2) at 0, following = 2)
+        fixture.settle()
+        assertEquals("the disliked one was in front and had its turn already", 2, fixture.rejected.size)
+        fixture.shared = true
+        fixture.dislikes.onRemoved(songs.take(2) at 0, following = 1)
+        fixture.settle()
+        assertEquals(2, fixture.rejected.size)
+    }
+
+    @Test
+    fun `the sleep timer spends the skips at the end only when it waited for the whole list`() {
+        val last = dislikedSong(songs[4], count = 2)
+        val fixture = DislikesFixture(last)
+
+        fixture.dislikes.onTimerStopped(SleepTimerMode.FINISH_CURRENT, songs at 3)
+        fixture.settle()
+        assertTrue(fixture.rejected.isEmpty())
+        fixture.dislikes.onTimerStopped(SleepTimerMode.FINISH_PLAYLIST, songs at 3)
+        fixture.settle()
+        assertEquals(listOf(setOf(last.revision)), fixture.rejected)
+    }
+
+    @Test
+    fun `going back to a song that may play again announces it as well`() {
+        val spent = dislikedSong(songs[1], count = 1, used = 1)
+        val fixture = DislikesFixture(spent)
+
+        fixture.shared = true
+        fixture.dislikes.onReturned(songs[1])
+        fixture.settle()
+        assertTrue(fixture.notices.isEmpty())
+        fixture.shared = false
+        fixture.dislikes.onReturned(null)
+        fixture.dislikes.onReturned(songs[1])
+        fixture.settle()
+        assertEquals(listOf(songs[1] to spent), fixture.notices)
     }
 
     @Test

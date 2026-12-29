@@ -184,12 +184,11 @@ internal class RoamingStation<Mode : Any>(
             return OpenResult.Failed(NeteaseRoamingFailure.START_FAILED, error)
         }
         // 取歌期间用户已经改播别的，或者退出、换了账号：不能再拿这批歌盖掉现在的队列
-        val superseded = !sameSongs(port.queue.value, queueAtRequest) || accountOf(session.mode) != session.account
+        if (!sameSongs(port.queue.value, queueAtRequest) || accountOf(session.mode) != session.account) return OpenResult.Superseded
         if (batch.songs.isEmpty()) {
-            if (!superseded) batch.used()
+            batch.used()
             return OpenResult.Failed(if (batch.disliked) NeteaseRoamingFailure.ALL_DISLIKED else NeteaseRoamingFailure.EMPTY)
         }
-        if (superseded) return OpenResult.Superseded
         port.play(batch.songs)
         val result = awaitHandoff(session)
         if (result == OpenResult.Opened) {
@@ -220,14 +219,14 @@ internal class RoamingStation<Mode : Any>(
     private suspend fun keepQueueFilled(session: Session<Mode>) {
         // 补歌失败后同一首歌上不再重试，等切到下一首再试，免得弱网下连续打接口
         var refillBlockedAtSongId: Long? = null
-        // 上次补歌被名单筛空时拦着的那些。其中有放出来的，同一首歌上也值得再试一次，不然只剩一首时再也补不上
-        var emptiedBy: Set<Any>? = null
+        // 上次补歌取到、却全被名单拦下的歌。其中有放出来的，同一首歌上也值得再试一次，不然只剩一首时再也补不上
+        var held = emptyList<SongItem>()
         // 播放中把后面的歌标成不喜欢，能放的可能就不够了，所以拦着的歌变了也要重新数
         val dislikeChanges: Flow<Set<Any>> = port.dislikes?.blocked ?: flowOf(emptySet())
-        combine(port.queue, port.currentSong, dislikeChanges, ::Triple).first { (queue, current, blocked) ->
+        combine(port.queue, port.currentSong, dislikeChanges) { queue, current, _ -> queue to current }.first { (queue, current) ->
             if (!isStillPlaying(session, queue)) return@first true
             val currentId = current?.id
-            val freed = emptiedBy?.let { !blocked.containsAll(it) } == true
+            val freed = held.any { port.dislikes?.blocks(it) == false }
             if (currentId == null || currentId == refillBlockedAtSongId && !freed) return@first false
             val remaining = remainingAfter(queue, currentId)
             if (remaining <= ROAMING_REFILL_THRESHOLD) {
@@ -240,16 +239,17 @@ internal class RoamingStation<Mode : Any>(
                 when {
                     added == null || unchanged && added.songs.isEmpty() -> {
                         refillBlockedAtSongId = currentId
-                        emptiedBy = blocked.takeIf { added?.disliked == true }
+                        held = if (added?.disliked == true) added.held else emptyList()
                         // 放完这首就没有了，说一声是名单拦的，不然看着像电台自己停了
-                        if (emptiedBy != null && remaining == 0) onFailure(NeteaseRoamingFailure.ALL_DISLIKED, null)
+                        if (held.isNotEmpty() && remaining == 0) onFailure(NeteaseRoamingFailure.ALL_DISLIKED, null)
                     }
                     // 这批歌是给发请求时的队列取的。取歌期间队列变了就作废，
                     // 也不算放过，之后还能再取到
                     !unchanged -> added.songs.forEach { session.songIds.remove(it.id) }
                     else -> port.append(added.songs)
                 }
-                if (unchanged) added?.used()
+                // 一起听时房主可能不让加歌，没加进去就不算跳过
+                if (unchanged && (added?.songs?.isEmpty() == true || !sameSongs(port.queue.value, queue))) added?.used()
             }
             false
         }
@@ -283,16 +283,17 @@ internal class RoamingStation<Mode : Any>(
     private suspend fun collectNewSongs(session: Session<Mode>, target: Int): NewSongs {
         val batch = NewSongs(port.dislikes)
         val queueAtRequest = port.queue.value
-        var lastIds = emptyList<Long>()
+        var lastIds = emptySet<Long>()
         repeat(ROAMING_MAX_FETCH_ROUNDS) {
-            // 队列换了，这批反正要作废，不必再问
-            if (batch.songs.size >= target || !sameSongs(port.queue.value, queueAtRequest)) return batch
+            // 队列或账号换了，这批反正要作废，不必再问
+            val outdated = !sameSongs(port.queue.value, queueAtRequest) || accountOf(session.mode) != session.account
+            if (batch.songs.size >= target || outdated) return batch
             val fetched = fetchBatch(session.mode)
             fetched.forEach { song ->
                 if (song.id !in session.songIds && batch.offer(song)) session.songIds.add(song.id)
             }
             // 被名单筛空了，取回来的又和上一次一样：有的音源每次都给同一批，再取也没有别的
-            val ids = fetched.map { it.id }
+            val ids = fetched.mapTo(HashSet()) { it.id }
             if (batch.disliked && ids == lastIds) return batch
             lastIds = ids
         }
@@ -305,10 +306,13 @@ internal class RoamingStation<Mode : Any>(
         private val allowed = ArrayList<SongItem>()
         val songs: List<SongItem> get() = allowed
 
-        /** 一首都没剩下，是因为名单 */
-        val disliked: Boolean get() = allowed.isEmpty() && screening?.filteredAny == true
+        /** 被名单拦下的 */
+        val held = ArrayList<SongItem>()
 
-        fun offer(song: SongItem): Boolean = (screening?.allows(song) != false).also { if (it) allowed += song }
+        /** 一首都没剩下，是因为名单 */
+        val disliked: Boolean get() = allowed.isEmpty() && held.isNotEmpty()
+
+        fun offer(song: SongItem): Boolean = (screening?.allows(song) != false).also { (if (it) allowed else held) += song }
 
         /** 结果用上了，这时才算跳过了被拦下的歌 */
         fun used() {

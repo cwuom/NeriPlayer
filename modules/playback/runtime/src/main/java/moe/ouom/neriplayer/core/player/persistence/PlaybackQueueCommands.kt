@@ -200,19 +200,17 @@ internal class PlaybackQueueCommands(
     private fun applyQueueRemoval(indices: Set<Int>) {
         var removedCurrent = false
         var removedCount = 0
-        var firstCandidate = 0
+        // 原来排在正在放的那首后面的歌，删完从这里开始
+        var following = 0
         val updatedQueue = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
             val planned = queueEdits.remove(snapshot, indices) ?: return@updateCurrentQueue null
             removedCurrent = snapshot.currentIndex >= 0 && snapshot.currentIndex in indices
             removedCount = snapshot.playlist.size - planned.playlist.size
-            firstCandidate = planned.currentIndex
+            following = snapshot.currentIndex - indices.count { it in 0 until snapshot.currentIndex }
             if (removedCurrent) PlayerQueueNavigationOwner.afterRemoval(planned, queueSkipsIn(planned.playlist)) else planned
         } ?: return
         val action = applyCommittedQueueRemoval(updatedQueue, removedCurrent, removedCount)
-        if (action == RemovedQueuePlaybackAction.PLAY_NEXT && firstCandidate in 0..updatedQueue.currentIndex) {
-            val passed = updatedQueue.playlist.subList(firstCandidate, updatedQueue.currentIndex).toList()
-            PlaybackDislikes.installed?.onRemoved(passed, updatedQueue.playlist.getOrNull(updatedQueue.currentIndex))
-        }
+        if (action == RemovedQueuePlaybackAction.PLAY_NEXT) PlaybackDislikes.installed?.onRemoved(updatedQueue, following)
     }
 
     private fun applyCommittedQueueRemoval(

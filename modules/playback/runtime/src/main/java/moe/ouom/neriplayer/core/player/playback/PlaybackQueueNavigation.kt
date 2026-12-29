@@ -225,6 +225,7 @@ internal class PlaybackQueueNavigation(
         if (sleepTimerManager.shouldStopOnTrackEnd(isLastInPlaylist)) {
             NPLogger.i("NERI-PlayerManager", "sleep timer stops playback at track end: isLastInPlaylist=$isLastInPlaylist")
             playbackTransport.pauseImpl()
+            PlaybackDislikes.installed?.onTimerStopped(sleepTimerManager.timerState.value.mode, queueStore.snapshot())
             sleepTimerManager.cancel()
             return
         }
@@ -493,6 +494,7 @@ internal class PlaybackQueueNavigation(
     private fun applyPreviousTrack(targetIndex: Int, commandSource: PlaybackCommandSource) {
         val useTransitionFade = queueNavigationTransitionFade()
         queueStore.select(targetIndex)
+        PlaybackDislikes.installed?.onReturned(currentPlaylist.getOrNull(targetIndex))
         songPlaybackStart.playAtIndex(currentIndex, useTrackTransitionFade = useTransitionFade, commandSource = commandSource)
         eventChannels.emitPlaybackCommand(
             type = "PREVIOUS",

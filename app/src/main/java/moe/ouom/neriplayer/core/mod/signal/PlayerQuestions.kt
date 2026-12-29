@@ -35,12 +35,17 @@ internal suspend fun askWhilePlaying(manager: ModManager, playback: ModPlayback)
     launch { manager.whileAnswered(ModHook.NotificationText) { writeNowPlayingText(playback) } }
 }
 
+/** 这几样没变，就还是同一次放到结尾。名单里和后面的歌无关的变化不算 */
+private data class QueueMoment(val song: SongItem?, val queue: List<SongItem>, val repeatMode: Int, val atEnd: Boolean)
+
 /** 放到最后一首时就问，等放完再问会断开。每次放到结尾只问一次，用户自己加了歌或者打开循环就不用问了 */
 private suspend fun extendQueue(playback: ModPlayback) = combine(
     PlayerManager.currentSongFlow.distinctUntilChangedBy { it?.stableKey() }, PlayerManager.currentQueueFlow, PlayerManager.repeatModeFlow,
     // 把后面的歌都标成不喜欢，也就放到结尾了
     PlaybackDislikes.installed?.blocked ?: flowOf(emptySet())
-) { song, queue, _, _ -> song to queue }.collectLatest { (song, queue) ->
+) { song, queue, repeatMode, _ ->
+    QueueMoment(song, queue, repeatMode, atEnd = PlayerScriptPort.songAhead == null)
+}.distinctUntilChanged().collectLatest { (song, queue) ->
     if (song == null) return@collectLatest
     awaitPlaying()
     delay(ENDING_SETTLE_MILLIS)

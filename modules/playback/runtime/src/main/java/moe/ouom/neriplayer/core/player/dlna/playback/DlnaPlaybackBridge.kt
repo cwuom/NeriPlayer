@@ -277,6 +277,7 @@ internal class DlnaPlaybackBridge(
         PlayerScriptPort.onSongCompleted(nowPlaying.currentSong.value)
         if (runtimeSession.sleepTimerManager.shouldStopOnTrackEnd(isLastToPlay())) {
             port.pause()
+            PlaybackDislikes.installed?.onTimerStopped(runtimeSession.sleepTimerManager.timerState.value.mode, queueStore.snapshot())
             runtimeSession.sleepTimerManager.cancel()
             DlnaCastManager.onQueueFinishedStop()
             return

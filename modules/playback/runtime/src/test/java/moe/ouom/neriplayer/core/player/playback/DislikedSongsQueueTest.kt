@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.core.player.playback
 
 import androidx.media3.common.Player
 import androidx.media3.exoplayer.ExoPlayer
+import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.core.player.dlna.playback.DlnaPlaybackBridge
 import moe.ouom.neriplayer.core.player.dlna.playback.DlnaPlaybackBridgePort
 import moe.ouom.neriplayer.core.player.heartbeat.DislikesFixture
@@ -32,6 +33,8 @@ import moe.ouom.neriplayer.core.player.state.PlayerEventChannels
 import moe.ouom.neriplayer.core.player.timer.SleepTimerManager
 import moe.ouom.neriplayer.core.player.url.refresh.CurrentPlaybackMediaOwner
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.playback.SleepTimerMode
+import moe.ouom.neriplayer.data.model.playback.SleepTimerState
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -143,9 +146,23 @@ class DislikedSongsQueueTest {
     @Test
     fun `the sleep timer counts the last song that may play as the last one`() = playingFrom(0, songs.take(3)) {
         `when`(sleepTimer.shouldStopOnTrackEnd(true)).thenReturn(true)
+        `when`(sleepTimer.timerState).thenReturn(MutableStateFlow(SleepTimerState(isActive = true, mode = SleepTimerMode.FINISH_PLAYLIST)))
         navigation.handleTrackEnded()
         assertTrue(events.isEmpty())
         assertEquals(null, casting.peekNextAutoTrack())
+        dislikes.settle()
+        assertEquals("the one left at the end was due", listOf(setOf(counted.revision)), dislikes.rejected)
+    }
+
+    @Test
+    fun `going back to a song whose skips are used up says that it is back`() = playingFrom(2) {
+        val spent = counted.copy(suppressUsed = 3)
+        dislikes.entries.value = listOf(spent)
+        dislikes.settle()
+        navigation.previousImpl()
+        assertEquals(listOf("play 2"), events)
+        dislikes.settle()
+        assertEquals(listOf(songs[1] to spent), dislikes.notices)
     }
 
     @Test
