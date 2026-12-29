@@ -11,7 +11,7 @@ struct HeardSongs: View {
         VStack(spacing: 0) {
             if let best = songs.first {
                 VStack(spacing: 6) {
-                    BalancedText { Text(verbatim: best.song.title).font(.title2.bold()).lineLimit(2) }
+                    HeardTitle(title: best.song.title)
                     Text(verbatim: best.song.artistLine).font(.body).foregroundStyle(.secondary).lineLimit(1)
                 }
                 .multilineTextAlignment(.center)
@@ -38,6 +38,7 @@ struct HeardSongs: View {
                     .modifier(Arriving(order: 3, hasArrived: hasArrived))
                 ForEach(Array(songs.dropFirst().enumerated()), id: \.element.song.key) { index, heard in
                     SongRow(song: heard.song, note: "\(String(localized: heard.certainty.words)) · \(String(localized: heard.song.platform.displayName))") { app.play(heard) }
+                        .environment(\.settledSong, { try await app.recognition.adopt(heard) })
                         .padding(.vertical, 7)
                         .padding(.leading, 20)
                         .padding(.trailing, 10)
@@ -49,6 +50,19 @@ struct HeardSongs: View {
         .onAppear {
             hasArrived = true
             if let best = songs.first { AccessibilityNotification.Announcement("\(best.song.title), \(best.song.artistLine)").post() }
+        }
+    }
+}
+
+/// 最多两行
+struct HeardTitle: View {
+    let title: String
+
+    var body: some View {
+        let words = Text(verbatim: title).font(.title2.bold())
+        BalancedText {
+            words.lineLimit(2)
+            words.hidden()
         }
     }
 }
@@ -79,20 +93,21 @@ private struct Arriving: ViewModifier {
     }
 }
 
-private struct HeroActions: View {
+struct HeroActions: View {
     let heard: SongGuess
     @Environment(AppModel.self) private var app
     @Environment(\.onAccent) private var onAccent
     @ScaledMetric(relativeTo: .headline) private var height = 50.0
 
     var body: some View {
-        let song = heard.song, liked = app.isFavorite(song)
+        // 两边只有图标，字调到最大时也不用跟着长那么大，把宽度让给中间的字
+        let song = heard.song, liked = app.isFavorite(song), side = min(height, 64)
         HStack(spacing: 12) {
             Button { app.perform { app.toggleFavorite(try await app.recognition.adopt(heard)) } } label: {
                 Image(systemName: liked ? "heart.fill" : "heart")
                     .foregroundStyle(liked ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                     .contentTransition(.symbolEffect(.replace))
-                    .modifier(SideAction(size: height))
+                    .modifier(SideAction(size: side))
             }
             .accessibilityLabel(liked ? "取消喜欢" : "喜欢")
             Button { app.play(heard) } label: {
@@ -101,10 +116,11 @@ private struct HeroActions: View {
                     .foregroundStyle(onAccent)
                     .oneLine()
                     .padding(.horizontal, 26)
-                    .frame(minWidth: 160, minHeight: height)
+                    .frame(minWidth: 160, minHeight: side)
                     .background(.tint, in: .capsule)
             }
-            Menu { SongMenu(song: song) } label: { Image(systemName: "ellipsis").foregroundStyle(.secondary).modifier(SideAction(size: height)) }
+            Menu { SongMenu(song: song) } label: { Image(systemName: "ellipsis").foregroundStyle(.secondary).modifier(SideAction(size: side)) }
+                .environment(\.settledSong, { try await app.recognition.adopt(heard) })
                 .accessibilityLabel("更多操作")
         }
         .buttonStyle(.pressable(0.94))

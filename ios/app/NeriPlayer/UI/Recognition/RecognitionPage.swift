@@ -113,7 +113,7 @@ struct RecognitionPage: View {
 
 extension AppModel {
     /// 放听出来的歌，原来的播放列表留着
-    func play(_ heard: SongGuess) { perform { [self] in player.playNow(try await recognition.adopt(heard)) } }
+    func play(_ heard: SongGuess) { perform { [self] in try await player.playNow { try await recognition.adopt(heard) } } }
 }
 
 /// 没认出来时轻轻摇一下头

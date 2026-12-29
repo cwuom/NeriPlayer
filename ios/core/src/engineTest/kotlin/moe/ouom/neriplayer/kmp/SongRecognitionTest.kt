@@ -7,6 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +34,9 @@ import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
 import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.HttpRequest
+import moe.ouom.neriplayer.kmp.net.HttpResponse
+import moe.ouom.neriplayer.kmp.net.HttpTransport
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
@@ -46,6 +50,14 @@ class SongRecognitionTest {
     private val scope = CoroutineScope(SupervisorJob() + main)
     private var answer = FOUND
     private val http = FakeHttp { answer }
+    /** 有值时网络卡着，等它完成才给答复 */
+    private var gate: CompletableDeferred<Unit>? = null
+    private val line = object : HttpTransport {
+        override suspend fun execute(request: HttpRequest): HttpResponse {
+            gate?.await()
+            return http.execute(request)
+        }
+    }
     private val journal = object : PlaybackJournal {
         override suspend fun recordPlay(song: Song) = Unit
         override suspend fun recordListening(song: Song, heardMs: Long, session: ListeningSession) = Unit
@@ -54,8 +66,8 @@ class SongRecognitionTest {
     }
     private val player = PlayerController({ song, _ -> ResolvedStream(url = "https://example.com/${song.id}", cacheKey = song.key) }, journal, main).also { it.attach(SilentEngine()) }
     private val device = FakeDevice()
-    private val recognition = NeteaseTransport(http).let { transport ->
-        SongRecognition(scope, NeteaseApi(transport), BiliApi(http), http, LibraryStore(context), SongEditStore(context), player)
+    private val recognition = NeteaseTransport(line).let { transport ->
+        SongRecognition(scope, NeteaseApi(transport), BiliApi(line), line, LibraryStore(context), SongEditStore(context), player)
     }.also { it.attach(device) }
 
     @AfterTest
@@ -101,6 +113,24 @@ class SongRecognitionTest {
         assertTrue(device.isClosed)
     }
 
+    /** 录满十五秒麦克风就关了，网络再慢也不能让歌一直停着 */
+    @Test
+    fun musicComesBackWhileTheAnswerIsStillOnItsWay() = hearing {
+        player.play(songs(2), 0, shuffle = false)
+        playing()
+        val answered = CompletableDeferred<Unit>().also { gate = it }
+        recognition.listen()
+        withTimeout(5_000) { device.opened.first { it } }
+        delay(200)
+        assertFalse(player.current.wantsToPlay, "麦克风还没关")
+        device.sink.microphoneClosed()
+        withTimeout(5_000) { player.state.first { it.wantsToPlay } }
+        assertTrue(recognition.current.isRunning)
+        answered.complete(Unit)
+        assertEquals("晴空", finished().songs.first().song.title)
+        assertTrue(player.current.wantsToPlay)
+    }
+
     @Test
     fun musicStaysPausedWhenHeadphonesWerePulledOutMeanwhile() = hearing {
         player.play(songs(2), 0, shuffle = false)
@@ -124,6 +154,17 @@ class SongRecognitionTest {
         assertEquals(HearingTrouble.MICROPHONE_FAILED, finished().trouble)
         recognition.clear()
         assertNull(recognition.current.trouble)
+    }
+
+    @Test
+    fun aFileNobodyWaitsForIsNotReadToTheEnd() = hearing {
+        device.isSlow = true
+        recognition.readFile("/tmp/song.m4a")
+        val block = FloatArray(1_600)
+        withTimeout(5_000) { device.opened.first { it } }
+        assertTrue(device.sink.add(block, block.size))
+        recognition.stop()
+        withTimeout(5_000) { while (device.sink.add(block, block.size)) delay(5) }
     }
 
     @Test
@@ -153,8 +194,12 @@ class SongRecognitionTest {
         var isClosed = false
         var failure: String? = null
         var stopsAfter = 20
+        lateinit var sink: RecognitionSink
+        /** 文件读得很慢，声音由测试一块一块交 */
+        var isSlow = false
 
         override fun openMicrophone(sink: RecognitionSink) {
+            this.sink = sink
             isClosed = false
             opened.value = true
             failure?.let { return sink.fail(it) }
@@ -167,6 +212,9 @@ class SongRecognitionTest {
         }
 
         override fun readFile(path: String, seconds: Int, sink: RecognitionSink) {
+            this.sink = sink
+            opened.value = true
+            if (isSlow) return
             failure?.let { return sink.fail(it) }
             deliver(sink, 20)
             sink.finish()

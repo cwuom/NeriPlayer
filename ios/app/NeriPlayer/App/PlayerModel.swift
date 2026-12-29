@@ -171,6 +171,15 @@ final class PlayerModel {
         controller.playNow(song: song)
     }
 
+    /// 先准备好这一首，再立刻放它。等的时候点了别的，或者按了暂停，就不放了，返回 false
+    @discardableResult
+    func playNow(_ fetch: () async throws -> Song) async rethrows -> Bool {
+        let choice = choose(), song = try await fetch()
+        guard choice == latestChoice else { return false }
+        playNow(song)
+        return true
+    }
+
     func togglePlay() {
         toldFailure = nil
         controller.togglePlay()

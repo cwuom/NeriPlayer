@@ -66,11 +66,75 @@ struct RecognitionTests {
     /// 居中的说明行数不变，但每行差不多长
     @MainActor @Test func wrappedWordsAreBalanced() {
         let words = Text(verbatim: "没认出来。靠近声源，或者等到副歌再试一次吧。").font(.headline)
-        func size(_ view: some View, _ width: CGFloat) -> CGSize { UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 1_000)) }
         let plain = size(words, 300), balanced = size(BalancedText { words }, 300)
         #expect(balanced.height == plain.height && balanced.width < plain.width * 0.8, "\(plain) \(balanced)")
         #expect(size(BalancedText { words }, 2_000) == size(words, 2_000))
     }
+
+    /// 正好两行的歌名要整个看得到；三行才放得下的用足宽度，不能为了匀称再多省略一截
+    @MainActor @Test(arguments: [("没有尽头的夏天与海边的风还有你留下的歌", false), ("没有尽头的夏天与海边的风还有你留下的歌以及后来所有没有说出口的话都写在这里了", true)])
+    func aLongTitleKeepsItsTwoLines(title: String, isCut: Bool) {
+        let whole = Text(verbatim: title).font(.title2.bold())
+        let shown = size(HeardTitle(title: title), 319), full = size(whole, 319)
+        #expect(shown.height == size(whole.lineLimit(2), 319).height && (full.height > shown.height) == isCut)
+        // 按显示出来的宽度排，行数不能变多
+        #expect(size(whole, shown.width).height == full.height, "\(shown) \(full)")
+    }
+
+    /// 字调到最大，三个按钮也不能伸到屏幕外面
+    @MainActor @Test(arguments: [320.0, 375, 440])
+    func theActionsFitAtEveryTextSize(width: CGFloat) {
+        let heard = SongGuess(song: Self.song, certainty: .high)
+        for type in DynamicTypeSize.allCases {
+            let actions = HeroActions(heard: heard).environment(AppModel.shared).environment(Router.shared).environment(\.dynamicTypeSize, type)
+            #expect(size(actions, width).width <= width, "\(type)")
+        }
+    }
+
+    /// 等着记歌名的时候按了暂停或者点了别的歌，就不能再放听出来的这一首
+    @MainActor @Test func aLaterChoiceWins() async throws {
+        let scratch = Scratch(), core = core(in: scratch.folder), player = PlayerModel(controller: core.player)
+        #expect(await !player.playNow { player.choose(); return Self.song })
+        #expect(await !player.playNow { core.player.pause(); return Self.song })
+        #expect(core.player.current.song == nil)
+        #expect(await player.playNow { Self.song })
+        #expect(core.player.current.song?.key == Self.song.key)
+        core.player.clear()
+    }
+
+    /// 录完音换回放歌的设置要一会儿，这时改了“允许与其他应用同时播放”，以新的为准
+    @MainActor @Test func aSettingChangedWhileTheMicrophoneClosesIsKept() async throws {
+        let scratch = Scratch(), core = core(in: scratch.folder), session = AVAudioSession.sharedInstance()
+        let bridge = PlaybackBridge(cache: StreamCache(directory: scratch.folder, limitBytes: 1_000_000), controller: core.player)
+        var settings = SoundSettings()
+        for mixes in [true, false] {
+            _ = await bridge.beginRecording()
+            #expect(session.category == .playAndRecord)
+            let closing = Task { await bridge.endRecording() }
+            await Task.yield()
+            settings.mixesWithOthers = mixes
+            bridge.apply(SoundTarget.Values(), settings)
+            await closing.value
+            #expect(session.category == .playback && session.categoryOptions.contains(.mixWithOthers) == mixes)
+        }
+    }
+
+    private func core(in folder: URL) -> MusicCore {
+        MusicCore(
+            config: CoreConfig(
+                databasePath: folder.appending(path: "library.db").path, documentsPath: folder.path, downloadsPath: folder.path,
+                syncPath: folder.path, syncCachePath: folder.path, deviceName: "test", mods: .app(support: folder)
+            ),
+            vault: KeychainVault()
+        )
+    }
+
+    private static let song = Song(
+        platform: .local, id: "1", title: "晴空", artist: "林夏", album: "", durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,
+        partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+    )
+
+    @MainActor private func size(_ view: some View, _ width: CGFloat) -> CGSize { UIHostingController(rootView: view).sizeThatFits(in: CGSize(width: width, height: 1_000)) }
 
     private func write(seconds: Int, to url: URL) throws {
         let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 44_100, channels: 2))

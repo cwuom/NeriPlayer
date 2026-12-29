@@ -141,8 +141,8 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     // MARK: 系统事件
 
     private func configureSession() {
-        // 录完音会换回来，那时用的是最新的设置
-        guard !isRecording else { return }
+        // 正在录音或者正在换设置时不插队，换回来以后用的是最新的设置
+        guard !isRecording, changeover == nil else { return }
         Self.setPlaybackCategory(mixes: mixesWithOthers)
         output = Self.currentOutput()
     }
@@ -188,9 +188,9 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
     }
 
     /// 激活要等系统的音频服务答复，机器忙时能等上几百毫秒，所以放到后台做。
-    /// 第一次激活好之前引擎先按住不出声，歌曲照常开始加载
+    /// 激活好之前、或者设置还没换完，引擎先按住不出声，歌曲照常开始加载
     private func activateSession() {
-        if !isSessionActive { engine.hold() }
+        if !isSessionActive || changeover != nil { engine.hold() }
         activation += 1
         let ticket = activation, before = changeover
         Task.detached(priority: .userInitiated) { [weak self] in
@@ -260,6 +260,8 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
             Self.setPlaybackCategory(mixes: mixes)
             return nil
         }
+        // 换的这一会儿里用户改了“和其他应用一起放”
+        if mixes != mixesWithOthers { configureSession() }
         outputMayHaveChanged()
     }
 
@@ -271,7 +273,10 @@ final class PlaybackBridge: AudioEngine, QueueEngineDelegate {
             return work()
         }
         changeover = task
-        return await task.value
+        let refusal = await task.value
+        // 后面又排了一次的话，要等的是那一次
+        if changeover == task { changeover = nil }
+        return refusal
     }
 
     private func observeSystemEvents() {
