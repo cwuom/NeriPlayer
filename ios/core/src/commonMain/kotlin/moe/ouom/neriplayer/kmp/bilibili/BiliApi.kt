@@ -364,8 +364,11 @@ internal class BiliApi(private val http: HttpTransport) {
 
     /** 记到观看历史里，[seconds] 是播放位置，-1 表示看完了。账号暂停了历史记录时什么都不发 */
     suspend fun reportProgress(bvid: String, part: Long, seconds: Long) {
-        if (lock.withLock { loginCookies["SESSDATA"].isNullOrBlank() }) return
+        val login = lock.withLock { loginCookies["SESSDATA"] }
+        if (login.isNullOrBlank()) return
         if (get("https://api.bilibili.com/x/v2/history/shadow").requireBiliOk("history switch").bool("data")) return
+        // 问的工夫换了账号，不能记到新的那个头上
+        if (lock.withLock { loginCookies["SESSDATA"] } != login) return
         act(
             "https://api.bilibili.com/x/click-interface/web/heartbeat",
             mapOf("bvid" to bvid, "cid" to part.toString(), "type" to "3", "played_time" to seconds.toString())

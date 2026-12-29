@@ -168,7 +168,8 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
     suspend fun likedIds(userId: Long, pinned: Any? = null): List<Long> {
         val root = transport.weapi("/song/like/get", pinned) { put("uid", userId.toString()) }.requireNeteaseOk("liked ids")
         if (root["ids"] !is JsonArray) throw NeriException(ErrorKind.BAD_RESPONSE, "liked ids missing")
-        return root.list("ids").mapNotNull { it.asText()?.toLongOrNull() }
+        // 少读出一首，同步时就会当成用户取消了它
+        return root.list("ids").map { it.asText()?.toLongOrNull() ?: throw NeriException(ErrorKind.BAD_RESPONSE, "liked ids are incomplete") }
     }
 
     suspend fun ownPlaylists(userId: Long): List<CollectionRef> =
@@ -239,7 +240,7 @@ internal class NeteaseLibrary(private val transport: NeteaseTransport) {
     private suspend fun answer(request: suspend () -> JsonObject): NeteaseAnswer = try {
         request().let { NeteaseAnswer(it.int("code") ?: -1, it.string("message") ?: it.string("msg")) }
     } catch (error: NeriException) {
-        NeteaseAnswer(-1, error.message)
+        NeteaseAnswer(if (error.kind == ErrorKind.LOGIN_REQUIRED) 301 else -1, error.message)
     }
 
     /** 雷达歌单的编号是固定的，名字和封面随账号每天变 */

@@ -347,9 +347,10 @@ final class AppModel {
     }
 
     private func accountsChanged(_ state: AccountsState) {
-        let isNewListener = state.netease != nil && state.netease?.userId != accounts.netease?.userId
+        // 换了人要读，登录失效以后重新登录的同一个人也要读，不然红心一直是灭的
+        let isNewLogin = state.netease != nil && state.netease?.isExpired == false && (state.netease?.userId != accounts.netease?.userId || accounts.netease?.isExpired == true || needsLikesSync)
         accounts = state
-        if isNewListener { Task { await syncLikes() } }
+        if isNewLogin { Task { await syncLikes() } }
     }
 
     private func libraryChanged(_ revision: Int64) {
@@ -724,7 +725,7 @@ final class AppModel {
 
     /// 本机的喜欢和网易云红心互相对齐。启动和换账号时自动跑一次，那时不打扰人
     func syncLikes(isManual: Bool = false) async {
-        guard settings.favoriteTarget != .local, accounts.netease != nil else { return }
+        guard settings.favoriteTarget != .local, let account = accounts.netease, isManual || !account.isExpired else { return }
         needsLikesSync = false
         do {
             if settings.favoriteTarget == .netease {
