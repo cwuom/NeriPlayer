@@ -38,6 +38,31 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         var reused = false
     }
 
+    /// 发热时怎么算：每算完一段歇一样久，不让芯片一直满载
+    struct Pace: Equatable, Sendable {
+        var isEased = false
+        /// 系统已经热到最高一级：歇的时间一点不能省，也只备眼前要放的
+        var isStrict = false
+
+        var limit: Double { isStrict ? 20 : .infinity }
+
+        /// `cost` 是算一秒歌要多少秒。返回空表示太热了，先不算
+        static func at(_ heat: ProcessInfo.ThermalState, cost: Double) -> Pace? {
+            switch heat {
+            case .serious: Pace(isEased: true)
+            // 歇够了还跟得上播放才值得接着算
+            case .critical: cost <= 0.4 ? Pace(isEased: true, isStrict: true) : nil
+            default: Pace()
+            }
+        }
+
+        /// 刚算了 `work` 秒、往后备好了 `ahead` 秒，接下来歇多久
+        func rest(after work: Double, ahead: Double) -> Double {
+            guard isEased, isStrict || ahead > 10 else { return 0.001 }
+            return min(3, max(0.001, work))
+        }
+    }
+
     private struct Desk {
         var isOn = false
         var isPlaying = false
@@ -88,6 +113,8 @@ nonisolated final class VocalWorker: @unchecked Sendable {
     private var outage = (count: 0, turn: -1, until: ContinuousClock.now)
     private var isFilling = true
     private var speed = 0.0
+    /// 刚才那一段算了多少秒
+    private var worked = 0.0
     private var reported = Report()
     private var music: [Float] = []
     private var vocals: [Float] = []
@@ -191,20 +218,22 @@ nonisolated final class VocalWorker: @unchecked Sendable {
             // 后面可能要等很久的下载。对不齐了，或者已经跳走不算数了，都先告诉界面
             if current.feed.hasGivenUp || reported.phase == .blocked(.mismatch) { publish(session, desk) }
             let now = current.feed.positionMs
-            if ProcessInfo.processInfo.thermalState == .critical { return rest(3) }
+            guard let pace = pace(model) else { return rest(3) }
             let canCompute = model.files.chip == .neural || desk.isForeground
             // 只能靠显卡的设备锁屏后算不了，趁现在把整首备好
             let isLong = store.layout.count > Self.longCount
-            let limit = model.files.chip == .neural ? Self.lookahead : isLong ? Self.longLookahead : .infinity
+            let limit = min(pace.limit, model.files.chip == .neural ? Self.lookahead : isLong ? Self.longLookahead : .infinity)
             if isLong { forget(store, before: now) }
             if canCompute, let index = missing(store, from: now, limit: isFilling ? limit : limit / 2) {
                 isFilling = true
                 try compute(index, session, model, turn: desk.turn)
                 outage.count = 0
-                return rest(0.001)
+                return rest(pace.rest(after: worked, ahead: ahead(in: store, from: current.feed.positionMs)))
             }
             isFilling = false
-            if canCompute, desk.songs.count > 1, !isWaitingOut(desk.songs[1], turn: desk.turn), try prepareNext(desk.songs[1], desk, model) { return rest(0.001) }
+            if canCompute, desk.songs.count > 1, !isWaitingOut(desk.songs[1], turn: desk.turn), try prepareNext(desk.songs[1], desk, model) {
+                return rest(pace.rest(after: worked, ahead: ahead(in: store, from: current.feed.positionMs)))
+            }
             let settled = !current.feed.needsProbe
             // 停着的时候不用反复看，开始放时会被叫醒
             rest(!desk.isPlaying ? 0 : settled ? 2 : 0.25)
@@ -217,6 +246,20 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         } catch {
             fail(session, error)
         }
+    }
+
+    /// 量过实际速度就按实际的算，热了以后芯片会变慢
+    private func pace(_ model: Model) -> Pace? {
+        Pace.at(ProcessInfo.processInfo.thermalState, cost: speed > 0 ? 1 / speed : model.files.cost)
+    }
+
+    /// 从这里往后连着备好了多少秒
+    private func ahead(in store: VocalStore, from ms: Int64) -> Double {
+        let layout = store.layout, first = layout.index(ms: ms)
+        let end = (first..<layout.count).first { !store.isDone($0) } ?? layout.count
+        guard end > first else { return 0 }
+        let endMs = end == layout.count ? layout.startMs(end - 1) + Int64(layout.window * 1000 / layout.rate) : layout.startMs(end)
+        return max(0, Double(endMs - ms) / 1000)
     }
 
     private func isWaitingOut(_ song: Song, turn: Int) -> Bool {
@@ -288,6 +331,7 @@ nonisolated final class VocalWorker: @unchecked Sendable {
     private var waits = true
 
     private func compute(_ index: Int, _ session: Session, _ model: Model, turn: Int) throws {
+        worked = 0
         guard let store = session.store else { return }
         patience = turn
         let layout = store.layout, decoder = try decoder(session, turn: turn)
@@ -327,7 +371,8 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         try store.write(index, samples)
         session.computed += 1
         failures = 0
-        let rate = Double(layout.window) / Double(layout.rate) / (ready.duration(to: .now) / .seconds(1))
+        worked = ready.duration(to: .now) / .seconds(1)
+        let rate = Double(layout.window) / Double(layout.rate) / worked
         speed = speed == 0 ? rate : speed * 0.7 + rate * 0.3
         idleSince = .now
         if session.computed == 1 { Self.log.notice("first part: load \(began.duration(to: ready).description, privacy: .public), \(Int(rate))x") }
@@ -424,13 +469,11 @@ nonisolated final class VocalWorker: @unchecked Sendable {
         if let blocker = session.blocker { next.phase = .blocked(blocker) }
         else if loadFailed { next.phase = .blocked(.load) }
         else if let store = session.store {
-            let layout = store.layout, first = layout.index(ms: now)
-            let end = (first..<layout.count).first { !store.isDone($0) } ?? layout.count
-            next.ahead = end > first ? max(0, Double((end == layout.count ? layout.startMs(end - 1) + Int64(layout.window * 1000 / layout.rate) : layout.startMs(end)) - now) / 1000) : 0
-            next.reused = session.computed == 0 && end > first
+            next.ahead = ahead(in: store, from: now)
+            next.reused = session.computed == 0 && store.isDone(store.layout.index(ms: now))
             if feed.covers(now, seconds: 0.3) { next.phase = .active }
             else if feed.hasGivenUp { next.phase = .blocked(.mismatch) }
-            else if ProcessInfo.processInfo.thermalState == .critical { next.phase = .blocked(.hot) }
+            else if let model = desk.model, pace(model) == nil { next.phase = .blocked(.hot) }
             else if session.computed > 0, !feed.isLostNow { next.phase = .catchingUp }
         }
         report(next)
