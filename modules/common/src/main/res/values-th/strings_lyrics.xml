@@ -34,8 +34,8 @@
     <string name="lyric_export_success">ส่งออก LRC แล้ว</string>
     <string name="lyric_export_failed">ส่งออก LRC ไม่สำเร็จ</string>
     <string name="lyric_export_not_overwritten">สำรองไฟล์เดิมไม่ได้ จึงไม่ได้เขียนทับ ลองส่งออกด้วยชื่ออื่น</string>
-    <string name="lyric_export_original_saved">ส่งออกไม่สำเร็จ บันทึกไฟล์เดิมไว้ที่ %1$s แล้ว</string>
-    <string name="lyric_export_original_kept">ส่งออกไม่สำเร็จและยังคืนไฟล์เดิมไม่ได้ เพิ่มพื้นที่ว่างแล้วส่งออกอีกครั้ง ไฟล์เดิมจะถูกบันทึกในโฟลเดอร์ Download</string>
+    <string name="lyric_export_original_saved">บันทึกไฟล์เดิมที่คืนไม่ได้ไว้ที่ %1$s แล้ว</string>
+    <string name="lyric_export_original_kept">ยังมีไฟล์เดิมที่คืนไม่ได้ เพิ่มพื้นที่ว่างแล้วส่งออกอีกครั้ง ไฟล์เดิมจะถูกบันทึกในโฟลเดอร์ Download</string>
     <string name="lyric_share_selected_lines">บรรทัดที่เลือก: %1$d</string>
     <string name="lyric_share_character_count">จำนวนอักขระ: %1$d</string>
     <string name="lyric_share_copy_lyrics">คัดลอกเนื้อเพลง</string>

@@ -4,6 +4,7 @@ import android.Manifest
 import android.content.ContentValues
 import android.content.Context
 import android.content.pm.PackageManager
+import android.content.res.Resources
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
@@ -14,11 +15,22 @@ import java.io.File
 import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.common.logging.NPLogger
 
 private const val ORIGINALS_DIR_NAME = "lyric_lrc_originals"
 private const val UNFINISHED_SUFFIX = ".part"
 private const val MAX_COPY_NAME_LENGTH = 80
+
+/** 没能放回去的原文件：[savedTo] 是这次另存好的，写成在文件管理里看到的位置，[waiting] 是还有没存成的 */
+internal data class LyricLrcOriginalsReport(val savedTo: List<String> = emptyList(), val waiting: Boolean = false) {
+    fun messages(resources: Resources): List<String> = buildList {
+        if (savedTo.isNotEmpty()) {
+            add(resources.getString(CoreCommonR.string.lyric_export_original_saved, savedTo.joinToString()))
+        }
+        if (waiting) add(resources.getString(CoreCommonR.string.lyric_export_original_kept))
+    }
+}
 
 /**
  * 覆盖已有歌词文件时先留下的原文件
@@ -64,17 +76,17 @@ internal object LyricLrcOriginals {
         copy.parentFile?.let { inUse -= it.name }
     }
 
-    /** 把没能放回去的存到「下载」，返回在文件管理里看到的位置；有一份存不进去就是空的，全都留到下次 */
+    /** 把没能放回去的存到「下载」，这次的和以前留下的都算；存不进去的留到下次 */
     @Synchronized
-    fun saveWaiting(context: Context): List<String> {
-        val waiting = directory(context).listFiles().orEmpty().filter { it.name.removeSuffix(UNFINISHED_SUFFIX) !in inUse }
-        return waiting.mapNotNull { entry ->
-            // 还没有留完整的那种，原文件也还没有动过，没有东西要还
-            val copy = entry.listFiles()?.firstOrNull()
-            val savedTo = if (copy == null) null else saveToDownloads(context, copy) ?: return emptyList()
-            entry.deleteRecursively()
-            savedTo
+    fun saveWaiting(context: Context): LyricLrcOriginalsReport {
+        val entries = directory(context).listFiles().orEmpty().filter { it.name.removeSuffix(UNFINISHED_SUFFIX) !in inUse }
+        // 还没有留完整的那种，原文件也还没有动过，没有东西要还
+        val (complete, unfinished) = entries.partition { !it.listFiles().isNullOrEmpty() }
+        unfinished.forEach(File::deleteRecursively)
+        val savedTo = complete.mapNotNull { entry ->
+            saveToDownloads(context, entry.listFiles().orEmpty().first())?.also { entry.deleteRecursively() }
         }
+        return LyricLrcOriginalsReport(savedTo, waiting = savedTo.size < complete.size)
     }
 
     private fun directory(context: Context): File = File(context.noBackupFilesDir, ORIGINALS_DIR_NAME)

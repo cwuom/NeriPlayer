@@ -34,8 +34,8 @@
     <string name="lyric_export_success">LRC dışa aktarıldı</string>
     <string name="lyric_export_failed">LRC dışa aktarılamadı</string>
     <string name="lyric_export_not_overwritten">Eski dosya yedeklenemediği için üzerine yazılmadı. Başka bir adla dışa aktarın</string>
-    <string name="lyric_export_original_saved">Dışa aktarılamadı. Özgün dosya şuraya kaydedildi: %1$s</string>
-    <string name="lyric_export_original_kept">Dışa aktarılamadı ve özgün dosya geri konamadı. Yer açıp yeniden dışa aktarın, dosya Download klasörüne kaydedilir</string>
+    <string name="lyric_export_original_saved">Geri konamayan özgün dosya şuraya kaydedildi: %1$s</string>
+    <string name="lyric_export_original_kept">Geri konamayan bir özgün dosya var. Yer açıp yeniden dışa aktarın, dosya Download klasörüne kaydedilir</string>
     <string name="lyric_share_selected_lines">Seçili satır: %1$d</string>
     <string name="lyric_share_character_count">Karakter: %1$d</string>
     <string name="lyric_share_copy_lyrics">Sözleri kopyala</string>

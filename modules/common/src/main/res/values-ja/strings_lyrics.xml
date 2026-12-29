@@ -34,8 +34,8 @@
     <string name="lyric_export_success">LRC をエクスポートしました</string>
     <string name="lyric_export_failed">LRC をエクスポートできませんでした</string>
     <string name="lyric_export_not_overwritten">元のファイルをバックアップできないため、上書きしませんでした。別の名前でエクスポートしてください</string>
-    <string name="lyric_export_original_saved">エクスポートできませんでした。元のファイルは %1$s に保存しました</string>
-    <string name="lyric_export_original_kept">エクスポートできず、元のファイルも戻せませんでした。空き容量を増やしてもう一度エクスポートすると、Download フォルダに保存されます</string>
+    <string name="lyric_export_original_saved">戻せなかった元のファイルは %1$s に保存しました</string>
+    <string name="lyric_export_original_kept">元に戻せていないファイルがあります。空き容量を増やしてもう一度エクスポートすると、Download フォルダに保存されます</string>
     <string name="lyric_share_selected_lines">選択した行：%1$d</string>
     <string name="lyric_share_character_count">文字数：%1$d</string>
     <string name="lyric_share_copy_lyrics">歌詞をコピー</string>

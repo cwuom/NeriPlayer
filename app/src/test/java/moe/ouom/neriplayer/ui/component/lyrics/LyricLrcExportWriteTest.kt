@@ -82,7 +82,13 @@ class LyricLrcExportWriteTest {
 
     private fun export(lyrics: String?): Boolean = exportResult(lyrics).succeeded
 
-    private fun exportMessage(lyrics: String): String = exportResult(lyrics).message(context.resources)
+    private fun exportMessages(lyrics: String): List<String> = exportResult(lyrics).messages(context.resources)
+
+    private fun savedTo(path: String) = context.getString(CoreCommonR.string.lyric_export_original_saved, path)
+
+    private val exported get() = context.getString(CoreCommonR.string.lyric_export_success)
+    private val failed get() = context.getString(CoreCommonR.string.lyric_export_failed)
+    private val stillWaiting get() = context.getString(CoreCommonR.string.lyric_export_original_kept)
 
     /** 没有 [lyrics] 时相当于等待期间缓存被系统清掉了 */
     private fun exportResult(lyrics: String?): LyricLrcWriteResult = runBlocking {
@@ -176,10 +182,10 @@ class LyricLrcExportWriteTest {
         file.writeText(old)
         provider.open = { breakOff() }
 
-        val message = exportMessage("[00:01.00]new")
+        val messages = exportMessages("[00:01.00]new")
 
         assertEquals(mapOf("song.lrc" to old), downloads.saved())
-        assertEquals(context.getString(CoreCommonR.string.lyric_export_original_saved, "Download/song.lrc"), message)
+        assertEquals(listOf(failed, savedTo("Download/song.lrc")), messages)
         assertEquals("no copies are left behind", emptyList<String>(), cached())
     }
 
@@ -188,14 +194,16 @@ class LyricLrcExportWriteTest {
         val working = provider.open
         file.writeText("old lyrics")
         provider.open = { breakOff() }
-        downloads.full = true
+        downloads.hasRoomFor = { false }
 
-        assertEquals(context.getString(CoreCommonR.string.lyric_export_original_kept), exportMessage("[00:01.00]new"))
+        assertEquals(listOf(failed, stillWaiting), exportMessages("[00:01.00]new"))
         assertEquals(emptyMap<String, String>(), downloads.saved())
 
-        downloads.full = false
         provider.open = working
-        assertTrue(export("[00:01.00]new"))
+        assertEquals("exporting works, but there is still no room", listOf(exported, stillWaiting), exportMessages("[00:01.00]new"))
+
+        downloads.hasRoomFor = { true }
+        assertEquals(listOf(exported, savedTo("Download/song.lrc")), exportMessages("[00:01.00]new"))
 
         assertEquals(mapOf("song.lrc" to "old lyrics"), downloads.saved())
         assertEquals("[00:01.00]new", file.readText())
@@ -222,12 +230,30 @@ class LyricLrcExportWriteTest {
 
     @Test
     fun `old lyrics of an export the system killed halfway come back with the next export`() {
-        val entry = File(copyDirectories().last(), "0a1b2c").apply { mkdirs() }
-        File(entry, "song.lrc").writeText("old lyrics")
+        leaveBehind("song.lrc")
 
-        assertTrue(export("[00:01.00]new"))
+        assertEquals(listOf(exported, savedTo("Download/song.lrc")), exportMessages("[00:01.00]new"))
 
         assertEquals(mapOf("song.lrc" to "old lyrics"), downloads.saved())
+    }
+
+    @Test
+    fun `old lyrics that fit are saved and announced even when others have to wait`() {
+        leaveBehind("small.lrc")
+        leaveBehind("big.lrc")
+        downloads.hasRoomFor = { it != "big.lrc" }
+
+        assertEquals(listOf(exported, savedTo("Download/small.lrc"), stillWaiting), exportMessages("[00:01.00]new"))
+
+        downloads.hasRoomFor = { true }
+        assertEquals(listOf(exported, savedTo("Download/big.lrc")), exportMessages("[00:01.00]new"))
+        assertEquals(setOf("small.lrc", "big.lrc"), downloads.saved().keys)
+    }
+
+    /** 上次导出到一半应用就被关掉了，留下的那一份 */
+    private fun leaveBehind(name: String) {
+        val entry = File(copyDirectories().last(), name.hashCode().toString()).apply { mkdirs() }
+        File(entry, name).writeText("old lyrics")
     }
 
     @Test
@@ -235,7 +261,7 @@ class LyricLrcExportWriteTest {
         file.writeText("old lyrics")
         provider.read = { throw FileNotFoundException("offline") }
 
-        assertEquals(context.getString(CoreCommonR.string.lyric_export_not_overwritten), exportMessage("[00:01.00]new"))
+        assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_not_overwritten)), exportMessages("[00:01.00]new"))
 
         assertEquals("old lyrics", file.readText())
     }
@@ -350,10 +376,10 @@ class LyricLrcExportWriteTest {
     }
 }
 
-/** 系统的「下载」，[full] 时什么也存不进去 */
+/** 系统的「下载」 */
 internal class DownloadsProvider : ContentProvider() {
     lateinit var directory: File
-    var full = false
+    var hasRoomFor: (String) -> Boolean = { true }
     var publishes = true
     private val names = mutableMapOf<Long, String>()
     private val pending = mutableSetOf<Long>()
@@ -372,8 +398,9 @@ internal class DownloadsProvider : ContentProvider() {
     }
 
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
-        if (full) throw FileNotFoundException("no space left")
-        val target = File(directory, names.getValue(ContentUris.parseId(uri)))
+        val name = names.getValue(ContentUris.parseId(uri))
+        if (!hasRoomFor(name)) throw FileNotFoundException("no space left")
+        val target = File(directory, name)
         return ParcelFileDescriptor.open(target, ParcelFileDescriptor.parseMode("wt"))
     }
 

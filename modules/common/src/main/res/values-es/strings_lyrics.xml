@@ -34,8 +34,8 @@
     <string name="lyric_export_success">LRC exportado</string>
     <string name="lyric_export_failed">No se pudo exportar el LRC</string>
     <string name="lyric_export_not_overwritten">No se pudo hacer una copia del archivo existente, así que no se reemplazó. Exporta con otro nombre</string>
-    <string name="lyric_export_original_saved">La exportación falló. El archivo original se guardó en %1$s</string>
-    <string name="lyric_export_original_kept">La exportación falló y no se pudo restaurar el archivo original. Libera espacio y exporta de nuevo para recuperarlo en la carpeta Download</string>
+    <string name="lyric_export_original_saved">El archivo original que no se pudo restaurar se guardó en %1$s</string>
+    <string name="lyric_export_original_kept">Falta restaurar un archivo original. Libera espacio y exporta de nuevo para guardarlo en la carpeta Download</string>
     <string name="lyric_share_selected_lines">Líneas seleccionadas: %1$d</string>
     <string name="lyric_share_character_count">Caracteres: %1$d</string>
     <string name="lyric_share_copy_lyrics">Copiar letra</string>

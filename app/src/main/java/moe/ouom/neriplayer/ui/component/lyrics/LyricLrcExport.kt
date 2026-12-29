@@ -73,10 +73,11 @@ internal data class LyricLrcWriteResult(
     val messageRes: Int,
     val succeeded: Boolean,
     val onSuccess: (() -> Unit)?,
-    val messageArg: String? = null
+    /** 原来的文件要是没能放回去，用户得知道它现在在哪里。可能是这次的，也可能是以前导出时留下的 */
+    val originals: LyricLrcOriginalsReport = LyricLrcOriginalsReport()
 ) {
-    fun message(resources: Resources): String =
-        if (messageArg == null) resources.getString(messageRes) else resources.getString(messageRes, messageArg)
+    fun messages(resources: Resources): List<String> =
+        listOf(resources.getString(messageRes)) + originals.messages(resources)
 }
 
 /** 要写进文件的歌词，[stagedAt] 是准备好、马上要打开选择器的时间 */
@@ -87,10 +88,7 @@ internal enum class LyricLrcSaveOutcome {
     Failed,
 
     /** 留不下原来的内容，所以没有动那个文件 */
-    NotOverwritten,
-
-    /** 文件写坏了，原来的内容也没能放回去 */
-    OriginalNotPutBack
+    NotOverwritten
 }
 
 internal data class LyricLrcOwnerWriteState(
@@ -172,28 +170,21 @@ internal class LyricLrcExportWriteCoordinator(
         }
     }
 
-    /** 原来的文件要是没能放回去，用户得知道它现在在哪里 */
     private fun writeResult(
         outcome: LyricLrcSaveOutcome,
-        savedOriginals: List<String>,
+        originals: LyricLrcOriginalsReport,
         onSuccess: (() -> Unit)?
-    ): LyricLrcWriteResult {
-        val savedTo = savedOriginals.takeIf { outcome == LyricLrcSaveOutcome.OriginalNotPutBack && it.isNotEmpty() }
-        return LyricLrcWriteResult(
-            id = nextResultId.incrementAndGet(),
-            messageRes = when (outcome) {
-                LyricLrcSaveOutcome.Saved -> CoreCommonR.string.lyric_export_success
-                LyricLrcSaveOutcome.Failed -> CoreCommonR.string.lyric_export_failed
-                LyricLrcSaveOutcome.NotOverwritten -> CoreCommonR.string.lyric_export_not_overwritten
-                LyricLrcSaveOutcome.OriginalNotPutBack ->
-                    if (savedTo == null) CoreCommonR.string.lyric_export_original_kept
-                    else CoreCommonR.string.lyric_export_original_saved
-            },
-            succeeded = outcome == LyricLrcSaveOutcome.Saved,
-            onSuccess = onSuccess,
-            messageArg = savedTo?.joinToString("\n")
-        )
-    }
+    ) = LyricLrcWriteResult(
+        id = nextResultId.incrementAndGet(),
+        messageRes = when (outcome) {
+            LyricLrcSaveOutcome.Saved -> CoreCommonR.string.lyric_export_success
+            LyricLrcSaveOutcome.Failed -> CoreCommonR.string.lyric_export_failed
+            LyricLrcSaveOutcome.NotOverwritten -> CoreCommonR.string.lyric_export_not_overwritten
+        },
+        succeeded = outcome == LyricLrcSaveOutcome.Saved,
+        onSuccess = onSuccess,
+        originals = originals
+    )
 }
 
 internal val DefaultLyricLrcExportWriteCoordinator = LyricLrcExportWriteCoordinator()
@@ -253,14 +244,13 @@ internal fun rememberLyricLrcExporter(
     LaunchedEffect(ownerId, completedResult?.id) {
         val resultId = completedResult?.id ?: return@LaunchedEffect
         val event = writeCoordinator.consumeResult(ownerId, resultId) ?: return@LaunchedEffect
-        val message = event.message(currentResources)
+        val messages = event.messages(currentResources).toMutableList()
         if (event.succeeded) {
-            (overrideMessageSink.value ?: currentShowMessage)(message)
+            (overrideMessageSink.value ?: currentShowMessage)(messages.removeAt(0))
             event.onSuccess?.invoke()
-        } else {
-            // 失败后分享弹窗还开着，会挡住页面底部的提示
-            AppFeedback.showToast(appContext, message, SnackbarDuration.Long)
         }
+        // 失败后分享弹窗还开着，会挡住页面底部的提示。原文件在哪里也这样说，两行的提示条放不下，几条挤在一起也会被截断
+        messages.forEach { AppFeedback.showToast(appContext, it, SnackbarDuration.Long) }
     }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val requestId = pendingRequestId.value
@@ -422,7 +412,7 @@ private fun saveLyricLrc(context: Context, uri: Uri, payload: LyricLrcPayload): 
         // 没能打开的还是原来的样子，再写一遍反而可能弄坏
         if (opened && original != null && !putBack(context, uri, original) && original.length() > 0L) {
             LyricLrcOriginals.handOver(original)
-            return LyricLrcSaveOutcome.OriginalNotPutBack
+            return LyricLrcSaveOutcome.Failed
         }
     }
     original?.let(LyricLrcOriginals::discard)
