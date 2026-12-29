@@ -522,7 +522,7 @@ internal fun LocalPlaylistDetailModernContent(
                             offlineMode = offlineMode,
                             selectionMode = selectionMode,
                             selected = songKey in selectedKeysState.value,
-                            current = currentSongLookup.contains(song),
+                            current = playingSongKey != null && song.stableKey() == playingSongKey,
                             playing = isPlaying,
                             downloaded = songKey in downloadedSongKeys ||
                                 rememberSongDownloaded(song, downloadPresenceVersion),

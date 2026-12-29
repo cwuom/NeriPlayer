@@ -174,6 +174,14 @@ fun SongItem.biliAvidOrNull(): Long? {
         ?: id.takeIf { it > 0L }
 }
 
+/**
+ * 用来比较两首歌是不是同一个视频的编号
+ *
+ * 桌面版只存 BV 号，旧版的数字里混着分 P 序号，所以有 BV 号时以它换算出来的为准
+ */
+fun SongItem.biliVideoNumberOrNull(): Long? =
+    biliBvidOrNull()?.let(BiliVideoIdCodec::bvidToAid)?.takeIf { it > 0L } ?: biliAvidOrNull()
+
 fun SongItem.biliCidOrNull(): Long? {
     val isBiliSong = channelId.equals("bilibili", ignoreCase = true) ||
         album.startsWith(SongSourceTags.BILIBILI, ignoreCase = true)

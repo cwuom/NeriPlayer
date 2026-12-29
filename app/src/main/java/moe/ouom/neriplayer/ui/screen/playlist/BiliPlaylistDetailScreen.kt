@@ -85,6 +85,7 @@ import moe.ouom.neriplayer.data.model.bilibili.video.VideoBasicInfo
 import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.data.sync.mapping.toSongItem
 import moe.ouom.neriplayer.platform.bilibili.favorite.toCanonicalBiliSongItem
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliVideoNumberOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
 import moe.ouom.neriplayer.ui.component.download.BatchDownloadManagerSheet
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
@@ -480,11 +481,9 @@ fun BiliPlaylistDetailScreen(
                     .fillMaxSize()
                     .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Horizontal))
                 ) {
-                    val activeSong = currentSong
-                    val currentVideoIndex = remember(displayedVideos, activeSong) {
-                        if (activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true) {
-                            displayedVideos.indexOfFirst { it.id == activeSong.id }
-                        } else -1
+                    val activeAvid = remember(currentSong) { currentSong?.biliVideoNumberOrNull() }
+                    val currentVideoIndex = remember(displayedVideos, activeAvid) {
+                        if (activeAvid == null) -1 else displayedVideos.indexOfFirst { it.id == activeAvid }
                     }
 
                     PlaylistModernVisualColorsProvider(
@@ -617,8 +616,7 @@ fun BiliPlaylistDetailScreen(
                                 ) { index, item ->
                                     val songItem = remember(item, savedSongInfo) { item.toSongItem() }
                                     val isFavoriteSong = favoriteSongLookup.contains(songItem)
-                                    val isCurrent = activeSong?.album?.startsWith(PlayerManager.BILI_SOURCE_TAG) == true &&
-                                        activeSong.id == item.id
+                                    val isCurrent = activeAvid == item.id
                                     PlaylistModernListItemSurface(displayHeaderCoverUrl, offlineMode, current = isCurrent) {
                                         VideoRow(
                                             index = index + 1,

@@ -29,12 +29,13 @@ import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
+import moe.ouom.neriplayer.ui.playback.isSameCopyAs
+import moe.ouom.neriplayer.ui.playback.playingCopyOf
 import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.ui.animation.PlayingBarSpec
 import moe.ouom.neriplayer.ui.animation.rememberPlayingBarsState
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
@@ -244,6 +245,7 @@ fun RecentScreen(
 
     // 当前播放态
     val currentSong by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val playingRow = remember(recentSongs, currentSong) { currentSong?.let(recentSongs.songs::playingCopyOf) }
     val isPlaying by PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
     val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
 
@@ -334,14 +336,15 @@ fun RecentScreen(
                         val song = row.song
                         val songKey = row.selectionKey
                         val isFavoriteSong = favoriteSongLookup?.contains(song) == true
+                        val isCurrentSong = playingRow?.isSameCopyAs(song) == true
                         RecentRowRich(
                             index = index + 1,
                             song = song,
                             downloadPresenceVersion = downloadPresenceVersion,
                             selectionMode = selectionMode,
                             selected = songKey in selectedKeys,
-                            isCurrentSong = currentSong?.sameIdentityAs(song) == true,
-                            isPlaying = currentSong?.sameIdentityAs(song) == true && isPlaying,
+                            isCurrentSong = isCurrentSong,
+                            isPlaying = isCurrentSong && isPlaying,
                             onToggleSelect = { toggleSelect(songKey) },
                             onLongPress = {
                                 if (!selectionMode) {
