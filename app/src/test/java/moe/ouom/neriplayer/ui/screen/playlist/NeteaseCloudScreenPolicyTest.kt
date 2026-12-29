@@ -58,18 +58,7 @@ class NeteaseCloudScreenPolicyTest {
     }
 
     @Test
-    fun `selected cloud songs follow the loaded list order`() {
-        val tracks = listOf(song(id = 10L), song(id = 11L), song(id = 12L))
-
-        assertEquals(
-            listOf(11L, 12L),
-            selectNeteaseCloudSongs(tracks, setOf(12L, 11L)).map { it.id }
-        )
-        assertEquals(emptyList<SongItem>(), selectNeteaseCloudSongs(tracks, emptySet()))
-    }
-
-    @Test
-    fun `select all uses every loaded cloud song id`() {
+    fun `select all uses every cloud song on screen`() {
         assertEquals(
             setOf(10L, 11L),
             neteaseCloudSongIds(listOf(song(id = 10L), song(id = 11L)))

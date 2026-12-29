@@ -398,7 +398,7 @@ class DownloadManagerContentTest {
             var everything: Boolean? = null
             DownloadManagerSelectionState().apply {
                 enterSelectionMode()
-                toggleSelectAll(listOf(alpha, beta))
+                toggleSelectAll(listOf(alpha, beta), listOf(alpha, beta))
                 select()
                 confirmMultiDelete { songs, all ->
                     assertEquals(listOf(alpha, beta), songs)
@@ -418,6 +418,39 @@ class DownloadManagerContentTest {
             requestDeleteSelected(listOf(alpha, beta))
             sanitize(listOf(alpha, beta, gamma))
         })
+    }
+
+    @Test
+    fun `select all during a search deletes only the songs the search shows`() {
+        val callbacks = setContent(songs = listOf(alpha, beta, gamma))
+        composeRule.onNodeWithText(string(CoreCommonR.string.download_search_hint)).performTextInput("northern")
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.action_multi_select)).performClick()
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.action_select_all)).performClick()
+
+        composeRule.onNodeWithText(plural(AppR.plurals.download_selected_count, 2, 2)).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription(string(CoreCommonR.string.download_delete_selected)).performClick()
+        composeRule.onNodeWithText(string(CoreCommonR.string.action_delete)).performClick()
+
+        val call = callbacks.deleteCalls.single()
+        assertEquals(listOf(alpha, gamma), call.songs)
+        assertFalse("the hidden song must stay", call.deleteEntireLibrary)
+    }
+
+    @Test
+    fun `selecting every song through two searches is not a request to empty the library`() {
+        val library = listOf(alpha, beta, gamma)
+        var everything: Boolean? = null
+        DownloadManagerSelectionState().apply {
+            enterSelectionMode()
+            toggleSelectAll(listOf(alpha, gamma), library)
+            toggleSelectAll(listOf(beta), library)
+            requestDeleteSelected(library)
+            confirmMultiDelete { songs, all ->
+                assertEquals(library, songs)
+                everything = all
+            }
+        }
+        assertEquals(false, everything)
     }
 
     @Test

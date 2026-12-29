@@ -255,9 +255,7 @@ fun BiliPlaylistDetailScreen(
     fun toggleSelect(id: String) {
         selectedIds = if (selectedIds.contains(id)) selectedIds - id else selectedIds + id
     }
-    fun clearSelection() { selectedIds = emptySet() }
-    fun selectAll() { selectedIds = ui.videos.map { it.bvid }.toSet() }
-    fun exitSelection() { selectionMode = false; clearSelection() }
+    fun exitSelection() { selectionMode = false; selectedIds = emptySet() }
 
     val searchUiState = rememberPlaylistSearchUiState()
     var showSearch by searchUiState.visible
@@ -429,7 +427,7 @@ fun BiliPlaylistDetailScreen(
                         colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
                     )
                 } else {
-                    val allSelected = selectedIds.size == ui.videos.size && ui.videos.isNotEmpty()
+                    val displayedIds = remember(displayedVideos) { displayedVideos.mapTo(HashSet()) { it.bvid } }
                     TopAppBar(
                     title = {
                         Text(
@@ -447,9 +445,9 @@ fun BiliPlaylistDetailScreen(
                         },
                         actions = {
                             PlaylistSelectionActions(
-                                allSelected = allSelected,
+                                allSelected = areDisplayedSongKeysSelected(selectedIds, displayedIds),
                                 onToggleSelectAll = {
-                                    if (allSelected) clearSelection() else selectAll()
+                                    selectedIds = toggleDisplayedSongSelection(selectedIds, displayedIds)
                                 },
                                 selectedSongs = { ui.videos.filter { it.bvid in selectedIds }.map { it.toSongItem() } }
                             )

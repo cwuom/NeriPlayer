@@ -81,10 +81,10 @@ private fun DownloadedSong.matchesDownloadSearch(query: String): Boolean =
 
 @Composable
 internal fun DownloadedSongsList(
-    downloadedSongs: List<DownloadedSong>,
+    songs: List<DownloadedSong>,
     legacyPreviewClips: Map<String, Long>,
     isRefreshing: Boolean,
-    searchQuery: String,
+    searchActive: Boolean,
     listState: LazyListState,
     selectionMode: Boolean,
     selectedSongKeys: Set<String>,
@@ -97,18 +97,13 @@ internal fun DownloadedSongsList(
 ) {
     val miniPlayerHeight = LocalMiniPlayerHeight.current
 
-    // 过滤搜索结果
-    val filteredSongs = remember(downloadedSongs, searchQuery) {
-        filterDownloadedSongs(downloadedSongs, searchQuery)
-    }
-
     Box(
         modifier = Modifier.fillMaxSize(),
         contentAlignment = Alignment.Center
     ) {
-        if (filteredSongs.isEmpty()) {
+        if (songs.isEmpty()) {
             Box(Modifier.padding(bottom = miniPlayerHeight)) {
-                DownloadedSongsEmptyState(searchActive = searchQuery.isNotBlank())
+                DownloadedSongsEmptyState(searchActive = searchActive)
             }
         } else {
             LazyColumn(
@@ -125,7 +120,7 @@ internal fun DownloadedSongsList(
                     bottom = 16.dp + miniPlayerHeight
                 ).aboveSelectionTray(listState),
             ) {
-                items(filteredSongs, key = { it.deletionIdentity() }) { song ->
+                items(songs, key = { it.deletionIdentity() }) { song ->
                     DownloadedSongItem(
                         song = song,
                         isLegacyPreviewClip = legacyPreviewClips[song.filePath] == song.fileSize,

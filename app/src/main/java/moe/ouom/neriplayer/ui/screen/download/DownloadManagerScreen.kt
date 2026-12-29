@@ -77,6 +77,8 @@ import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.feedback.AppFeedback
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
+import moe.ouom.neriplayer.ui.screen.playlist.areDisplayedSongKeysSelected
+import moe.ouom.neriplayer.ui.screen.playlist.toggleDisplayedSongSelection
 
 internal const val DOWNLOAD_MANAGER_STATS_TAG = "downloadManagerStats"
 internal const val DOWNLOAD_MANAGER_LIST_TAG = "downloadManagerList"
@@ -166,14 +168,12 @@ internal class DownloadManagerSelectionState {
         fullLibrarySelectionRequested = false
     }
 
-    fun toggleSelectAll(downloadedSongs: List<DownloadedSong>) {
-        if (isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)) {
-            fullLibrarySelectionRequested = false
-            selectedSongKeys = emptySet()
-        } else {
-            fullLibrarySelectionRequested = true
-            selectedSongKeys = downloadedSongs.mapTo(linkedSetOf(), DownloadedSong::deletionIdentity)
-        }
+    /** 搜索时只勾选看得到的 [displayedSongs]，没有搜索又全都勾上了才算要清空整个下载库 */
+    fun toggleSelectAll(displayedSongs: List<DownloadedSong>, downloadedSongs: List<DownloadedSong>) {
+        val displayedKeys = displayedSongs.mapTo(linkedSetOf(), DownloadedSong::deletionIdentity)
+        selectedSongKeys = toggleDisplayedSongSelection(selectedSongKeys, displayedKeys)
+        fullLibrarySelectionRequested =
+            displayedSongs.size == downloadedSongs.size && isAllDownloadedSongsSelected(selectedSongKeys, downloadedSongs)
     }
 
     fun toggleSong(selectionKey: String, selected: Boolean) {
@@ -313,6 +313,8 @@ internal fun DownloadManagerContent(
     val resources = LocalResources.current
     val selection = remember { DownloadManagerSelectionState() }
     var searchQuery by rememberSaveable { mutableStateOf("") }
+    val displayedSongs = remember(downloadedSongs, searchQuery) { filterDownloadedSongs(downloadedSongs, searchQuery) }
+    val displayedKeys = remember(displayedSongs) { displayedSongs.mapTo(HashSet(), DownloadedSong::deletionIdentity) }
     val deletionInProgress = selection.deletingSongCount > 0 ||
         isDownloadedSongDeletionRunning(deleteProgress)
 
@@ -328,7 +330,9 @@ internal fun DownloadManagerContent(
 
     SelectionTrayHost(
         selecting = selection.selectionMode,
-        songs = { downloadedSongs.filter { it.deletionIdentity() in selection.selectedSongKeys }.map { it.toPlaybackSongItem() } },
+        songs = {
+            downloadedSongs.filter { it.deletionIdentity() in selection.selectedSongKeys }.map { it.toPlaybackSongItem() }
+        },
         onDone = selection::exitSelectionMode,
         tools = SelectionTools(
             canDownload = false,
@@ -342,13 +346,10 @@ internal fun DownloadManagerContent(
             DownloadManagerTopBar(
                 selectionMode = selection.selectionMode,
                 selectedCount = selection.selectedSongKeys.size,
-                allSelected = isAllDownloadedSongsSelected(
-                    selectedSongKeys = selection.selectedSongKeys,
-                    downloadedSongs = downloadedSongs
-                ),
+                allSelected = areDisplayedSongKeysSelected(selection.selectedSongKeys, displayedKeys),
                 deletionInProgress = deletionInProgress,
                 onBack = onBack,
-                onToggleSelectAll = { selection.toggleSelectAll(downloadedSongs) },
+                onToggleSelectAll = { selection.toggleSelectAll(displayedSongs, downloadedSongs) },
                 onExitSelection = selection::exitSelectionMode,
                 onOpenDownloadProgress = onOpenDownloadProgress,
                 onRefresh = onRefresh,
@@ -385,10 +386,10 @@ internal fun DownloadManagerContent(
             BackHandler(enabled = selection.selectionMode) { selection.exitSelectionMode() }
 
             DownloadedSongsList(
-                downloadedSongs = downloadedSongs,
+                songs = displayedSongs,
                 legacyPreviewClips = legacyPreviewClips,
                 isRefreshing = isRefreshing,
-                searchQuery = searchQuery,
+                searchActive = searchQuery.isNotBlank(),
                 listState = listState,
                 selectionMode = selection.selectionMode,
                 selectedSongKeys = selection.selectedSongKeys,

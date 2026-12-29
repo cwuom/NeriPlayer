@@ -197,17 +197,17 @@ internal fun rememberPlaylistRenameUiState(name: String, maxLength: Int): Playli
     return remember(visible, text, error) { PlaylistRenameUiState(visible, text, error) }
 }
 
-internal fun areDisplayedSongKeysSelected(
-    selectedKeys: Set<String>,
-    displayedKeys: Set<String>
+internal fun <K> areDisplayedSongKeysSelected(
+    selectedKeys: Set<K>,
+    displayedKeys: Set<K>
 ): Boolean {
     return displayedKeys.isNotEmpty() && displayedKeys.all(selectedKeys::contains)
 }
 
-internal fun toggleDisplayedSongSelection(
-    selectedKeys: Set<String>,
-    displayedKeys: Set<String>
-): Set<String> {
+internal fun <K> toggleDisplayedSongSelection(
+    selectedKeys: Set<K>,
+    displayedKeys: Set<K>
+): Set<K> {
     if (displayedKeys.isEmpty()) return selectedKeys
     return if (areDisplayedSongKeysSelected(selectedKeys, displayedKeys)) {
         selectedKeys - displayedKeys
