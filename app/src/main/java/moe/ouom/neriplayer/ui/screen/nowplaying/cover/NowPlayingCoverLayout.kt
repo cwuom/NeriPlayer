@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginal
 import moe.ouom.neriplayer.data.local.media.displayName
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingLyricsBoundsTransform
 import moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingLyricsSharedTransitionElement
@@ -57,7 +58,8 @@ internal fun buildNowPlayingCoverSource(
             coverUrl, assetRootGeneration, assetSongRevision
         ),
         contentDescription = song?.displayName().orEmpty(),
-        clearCover = clearCover
+        clearCover = clearCover,
+        original = EmbeddedCoverOriginal.of(song, coverUrl)
     )
 }
 
