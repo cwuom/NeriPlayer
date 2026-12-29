@@ -254,7 +254,7 @@ class PlayHistoryPositionCheckpointTest {
             )
             assertEquals(
                 "songs without a row key are matched as they are",
-                LastPlayedInList(song(1), playedAt = 10L), fixture.repository.lastPlayedAmong(rows) { null }
+                LastPlayedInList(song(1), playedAt = 10L), fixture.repository.lastPlayedAmong(rows, rowKey = { null })
             )
         }
     }
