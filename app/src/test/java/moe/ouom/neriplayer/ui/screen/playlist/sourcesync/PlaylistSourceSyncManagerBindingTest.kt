@@ -3,6 +3,9 @@ package moe.ouom.neriplayer.ui.screen.playlist.sourcesync
 import android.app.Application
 import android.os.Looper
 import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -61,8 +64,35 @@ class PlaylistSourceSyncManagerBindingTest {
         composeRule.onNodeWithText("songs, sync not ready").assertExists()
     }
 
+    @Test
+    fun `opening the sync sheet again works after the accounts could not be opened at first`() {
+        var broken = true
+        val load = { if (broken) error("the keystore is not ready yet") else manager }
+        var sheetOpen by mutableStateOf(true)
+        composeRule.setContent {
+            Text(if (rememberPlaylistSourceSyncAccess({ null }, load).manager == null) "button without sync" else "button with sync")
+            if (sheetOpen) {
+                val access = rememberPlaylistSourceSyncAccess({ null }, load)
+                Text(if (access.failed) "sheet cannot open" else if (access.manager == null) "sheet waits" else "sheet with sync")
+            }
+        }
+        waitForText("sheet cannot open")
+
+        composeRule.runOnIdle { sheetOpen = false }
+        composeRule.waitForIdle()
+        broken = false
+        composeRule.runOnIdle { sheetOpen = true }
+
+        waitForText("sheet with sync")
+        // 按钮一直留在页面上，没有重新打开过
+        waitForText("button with sync")
+    }
+
+    private fun waitForText(text: String) =
+        composeRule.waitUntil(WAIT_MS) { composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() }
+
     private fun show(ready: () -> PlaylistSourceSyncManager?, load: () -> PlaylistSourceSyncManager?) = composeRule.setContent {
-        val loaded = rememberPlaylistSourceSyncManager(ready, load)
+        val loaded = rememberPlaylistSourceSyncAccess(ready, load).manager
         Text(if (loaded == null) "songs, sync not ready" else "songs, sync ready")
     }
 

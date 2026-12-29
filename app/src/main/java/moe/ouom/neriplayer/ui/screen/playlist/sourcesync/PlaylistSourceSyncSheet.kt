@@ -50,7 +50,6 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.data.local.playlist.sourcesync.PlaylistSourceSyncManager
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceSyncResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncConfig
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSource
@@ -66,19 +65,21 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PlaylistSourceSyncSheet(
     playlistId: Long,
     playlistName: String,
     offlineMode: Boolean,
     onDismissRequest: () -> Unit,
-    manager: PlaylistSourceSyncManager? = rememberPlaylistSourceSyncManager()
+    access: PlaylistSourceSyncAccess = rememberPlaylistSourceSyncAccess()
 ) {
-    if (manager == null) return
+    val manager = access.manager
+    if (manager == null) {
+        if (access.failed) UnavailableSyncSheet(playlistName, onDismissRequest)
+        return
+    }
     val resources = LocalResources.current
     val scope = rememberStorageSafeScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     // 还没读出来和真的没绑定要分开，没读出来就进选择面板，一保存会把已有的来源全解绑
     val loadedConfig by remember(manager, playlistId) { manager.observeConfig(playlistId).map(::LoadedSyncConfig) }
         .collectAsStateWithLifecycle(initialValue = null)
@@ -90,16 +91,7 @@ internal fun PlaylistSourceSyncSheet(
     // 面板盖住了页面底部的提示条，结果直接写在面板里
     var resultMessage by remember { mutableStateOf<String?>(null) }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
-        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-        scrimColor = Color.Black.copy(alpha = 0.46f),
-        dragHandle = {
-            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f))
-        }
-    ) {
+    SourceSyncBottomSheet(onDismissRequest) {
         PlaylistSourceSyncSheetContent(
             playlistName = playlistName,
             config = config,
@@ -164,6 +156,42 @@ internal fun PlaylistSourceSyncSheet(
             },
             onDismissRequest = { pickerSources = null }
         )
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SourceSyncBottomSheet(onDismissRequest: () -> Unit, content: @Composable () -> Unit) {
+    ModalBottomSheet(
+        onDismissRequest = onDismissRequest,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        scrimColor = Color.Black.copy(alpha = 0.46f),
+        dragHandle = {
+            BottomSheetDefaults.DragHandle(color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.42f))
+        }
+    ) { content() }
+}
+
+/** 账号存储没打开时也要有东西可看，不然按钮点了像没反应 */
+@Composable
+private fun UnavailableSyncSheet(playlistName: String, onDismissRequest: () -> Unit) {
+    SourceSyncBottomSheet(onDismissRequest) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 22.dp)) {
+            SyncSheetHeader(playlistName, hasEnabledSources = false, syncing = false, offlineMode = false, onSyncNow = {})
+            Spacer(Modifier.height(12.dp))
+            Text(
+                text = stringResource(AppR.string.playlist_source_sync_status_failed),
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.error
+            )
+            Spacer(Modifier.height(14.dp))
+            FilledTonalButton(onClick = ::openPlaylistSourceSyncAgain, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(AppR.string.playlist_source_sync_retry))
+            }
+        }
     }
 }
 
