@@ -940,6 +940,8 @@ class PlayerController internal constructor(
     private fun leaveCurrent() {
         if (loadedToken != NO_TOKEN) rememberLongPosition()
         isPositionChosen = false
+        // 这首重试过，和下一首没有关系
+        retriedToken = NO_TOKEN
         finishSession()
     }
 
@@ -976,6 +978,7 @@ class PlayerController internal constructor(
     /** 自然放完：最后一次进度可能停在结尾前面一点，也算听到头了 */
     private fun finishCurrent() {
         isPositionChosen = false
+        retriedToken = NO_TOKEN
         lastPositionMs = maxOf(lastPositionMs, current.durationMs)
         rememberLongPosition()
         finishSession(completed = true)
@@ -1307,6 +1310,10 @@ class PlayerController internal constructor(
     private fun stopAfterFailure(kind: ErrorKind, networkDown: Boolean) {
         val autoplay = current.wantsToPlay
         finishSession()
+        // 重试以后又放了一段，或者拖过进度，恢复时要从最后那里接着放
+        if (loadedToken != NO_TOKEN) resumeMs = lastPositionMs
+        // 之后再放是新的一次，该有自己的一次重试
+        retriedToken = NO_TOKEN
         loadedToken = NO_TOKEN
         if (!waitsForNetwork) networkLostAtMs = now()
         waitsForNetwork = autoplay && networkDown
