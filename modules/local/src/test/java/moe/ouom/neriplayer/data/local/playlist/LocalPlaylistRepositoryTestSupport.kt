@@ -8,6 +8,10 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.download.DownloadedSong
 import moe.ouom.neriplayer.data.identity.toPlaybackSongItem
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
+import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaCoverAccess
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaDownloadAccess
+import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
@@ -30,6 +34,13 @@ abstract class LocalPlaylistRepositoryTestSupport {
     @get:Rule
     val tempFolder = TemporaryFolder()
 
+    // 自己绑定，不依赖同一进程里前面的测试留下的绑定
+    private val previousMediaAccess = LocalMediaHostAccess.replaceForTest(
+        LocalMediaHostAccess.Binding(
+            mock(LocalMediaDownloadAccess::class.java), mock(LocalMediaCoverAccess::class.java), CrashLogCleanup { false }
+        )
+    )
+
     @Before
     fun setUpCoverMapper() {
         CoverUrlMapper.installForTest(CoverUrlMapper.createForTest())
@@ -40,60 +51,10 @@ abstract class LocalPlaylistRepositoryTestSupport {
         CoverUrlMapper.installForTest(null)
     }
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+    @After
+    fun restoreMediaHostAccess() {
+        LocalMediaHostAccess.replaceForTest(previousMediaAccess)
+    }
 
     internal fun mockContext(): Context {
         val context = mock(Context::class.java)

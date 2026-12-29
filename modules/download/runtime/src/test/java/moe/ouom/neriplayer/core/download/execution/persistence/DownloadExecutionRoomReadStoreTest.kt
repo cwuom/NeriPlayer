@@ -64,6 +64,23 @@ class DownloadExecutionRoomReadStoreTest {
     }
 
     @Test
+    fun `listing what is still pending does not read the requests of songs already downloading`() = runTest {
+        (1L..4L).forEach { fixture.upsert(request(testSong(it)), "QUEUED") }
+        // 请求被改坏的歌只要读一次就会被判为无效，还在排队就说明没有读过
+        listOf("op-1", "op-2").forEach { id -> fixture.rewrite(id) { it.copy(sourceHintJson = "not-json") } }
+        fixture.rewrite("op-4") { it.copy(stopRequestedByUser = true) }
+        val downloading = setOf(testSong(1L).stableKey())
+
+        val pending = reads.listPendingSongKeys(context, listOf("QUEUED"), downloading, database)
+        val others = reads.listByStatesAnyLibrary(context, listOf("QUEUED"), database = database, skipSongKeys = downloading)
+
+        assertEquals(setOf(testSong(1L).stableKey(), testSong(3L).stableKey()), pending)
+        assertEquals(listOf("op-3", "op-4"), others.map { it.request.operationId }.sorted())
+        assertEquals("QUEUED", fixture.state("op-1"))
+        assertEquals("INVALID", fixture.state("op-2"))
+    }
+
+    @Test
     fun `latest network policy per song prefers the newest live operation`() = runTest {
         val song = testSong(1L)
         val other = testSong(2L)

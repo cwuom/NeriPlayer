@@ -14,7 +14,8 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.bilibili.api.auth.biliLoginAccountMid
 
 internal sealed interface LibraryBilibiliLoadResult {
-    data class Loaded(val playlists: List<BiliPlaylist>) : LibraryBilibiliLoadResult
+    /** [error] 是只有一部分没读到时的原因 */
+    data class Loaded(val playlists: List<BiliPlaylist>, val error: String? = null) : LibraryBilibiliLoadResult
     data class Failed(val message: String?) : LibraryBilibiliLoadResult
     data object Unchanged : LibraryBilibiliLoadResult
 }
@@ -82,7 +83,7 @@ internal class LibraryBilibiliRefreshOwner(
     private fun publish(result: LibraryBilibiliLoadResult) {
         when (result) {
             is LibraryBilibiliLoadResult.Loaded -> {
-                state.update { it.copy(biliPlaylists = result.playlists, biliError = null) }
+                state.update { it.copy(biliPlaylists = result.playlists, biliError = result.error) }
             }
             is LibraryBilibiliLoadResult.Failed -> {
                 NPLogger.w("LibraryViewModel-Bili", "Refresh Bilibili library rejected: ${result.message}")

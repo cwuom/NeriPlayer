@@ -77,6 +77,7 @@ class LocalTrackTagStore(
 
     /** 查询期间文件可能又被重新读过一遍，所以只改这一项，不带上查询之前的标签 */
     fun putPlacements(batch: Map<String, NeteaseAlbumPlacement>) {
+        if (batch.isEmpty()) return
         state.update { current ->
             current + batch.mapNotNull { (key, placement) -> current[key]?.let { key to it.copy(placement = placement) } }
         }

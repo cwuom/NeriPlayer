@@ -113,7 +113,7 @@ internal fun SelectionQueueTray(
     val style = labelStyle.scaled(plan.labelScale)
     val look = if (glass == null) trayLook() else trayLook().onGlass()
     val shape = neriRoundedShape(TrayCorner)
-    val order = remember { SelectionTickOrder() }
+    val order = remember { SelectionTickOrder<SongItem>() }
     Surface(
         color = if (glass == null) look.color else Color.Transparent,
         contentColor = contentColorFor(look.color),

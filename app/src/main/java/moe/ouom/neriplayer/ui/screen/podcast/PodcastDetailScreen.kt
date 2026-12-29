@@ -104,7 +104,7 @@ internal fun PodcastDetailScreen(
                     onClick = { close(); vm.setOldestFirst(!state.oldestFirst) }
                 )
             },
-            caption = { song -> captions[song.id] },
+            caption = { song -> captions(song.id) },
             hint = { song -> resumePositions[song.id]?.let { resumeText.format(formatDuration(it)) } }
         ),
         onBack, onSongClick, offlineMode

@@ -1133,18 +1133,12 @@ class ExploreViewModel @JvmOverloads constructor(
         ownerMid: Long,
         folderId: Long
     ): BiliPlaylist {
-        val created = biliClient.getUserCreatedFavFolders(ownerMid)
-        created.firstOrNull { it.fid == folderId || it.mediaId == folderId }?.let { folder ->
-            return hydrateLinkedBiliFolder(folder, BiliPlaylistKind.CREATED_FAVORITE)
-        }
-
-        val collected = runCatching {
-            biliClient.getUserCollectedFavFolders(ownerMid)
-        }.logFallback(TAG) { "linked Bilibili collected folders failed: mid=$ownerMid" }.getOrDefault(emptyList())
-        collected.firstOrNull { it.fid == folderId || it.mediaId == folderId }?.let { folder ->
-            return hydrateLinkedBiliFolder(folder, BiliPlaylistKind.COLLECTED_FAVORITE)
-        }
-        error(app.getString(CoreCommonR.string.explore_link_invalid))
+        val (folder, kind) = findLinkedBiliFolder(
+            folderId = folderId,
+            loadCreated = { biliClient.getUserCreatedFavFoldersResult(ownerMid) },
+            loadCollected = { biliClient.getUserCollectedFavFoldersResult(ownerMid) }
+        ) ?: error(app.getString(CoreCommonR.string.explore_link_invalid))
+        return hydrateLinkedBiliFolder(folder, kind)
     }
 
     private suspend fun hydrateLinkedBiliFolder(
