@@ -35,6 +35,7 @@ internal fun AdaptiveBlurEffect(
         if (!activity.isChangingConfigurations) adaptive.switchWhileHidden()
     }
     LaunchedEffect(adaptive, conditions.chosenByUser) {
+        adaptive.awaitRestored()
         if (conditions.chosenByUser == true) adaptive.forget()
     }
     // 整屏模糊从安卓 13 开始才有
@@ -54,6 +55,7 @@ private fun MeasureBlurEffect(
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val latestBlurOnScreen by rememberUpdatedState(blurOnScreen)
     LaunchedEffect(adaptive, window, enhanced, lifecycle) {
+        adaptive.awaitRestored()
         lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
             snapshotFlow { latestBlurOnScreen() }.collectLatest { onScreen ->
                 if (!onScreen) return@collectLatest

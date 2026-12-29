@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CompletableDeferred
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality.Default
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality.Low
@@ -57,7 +58,7 @@ class AdaptiveBlurEffectTest {
     fun startWithoutAnyMeasurement() {
         val application = ApplicationProvider.getApplicationContext<Application>()
         MeasuredBlurStore.openPreferences(application).edit().clear().commit()
-        adaptive = AdaptiveBlurQuality(MeasuredBlurStore(application))
+        adaptive = AdaptiveBlurQuality(MeasuredBlurStore(application), CompletableDeferred(MeasuredBlur()))
     }
 
     @Test

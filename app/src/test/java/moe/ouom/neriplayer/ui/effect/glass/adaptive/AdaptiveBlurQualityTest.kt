@@ -2,8 +2,13 @@ package moe.ouom.neriplayer.ui.effect.glass.adaptive
 
 import android.app.Application
 import android.content.Context
+import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.os.Build
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -258,7 +263,60 @@ class AdaptiveBlurQualityTest {
         assertEquals(Low, phone.shown())
     }
 
-    private fun openApp(systemBuild: String = "one") = AdaptiveBlurQuality(MeasuredBlurStore(context, systemBuild))
+    /** 存储慢，画面都出来了才读到上次的结论：画质不能当着用户的面变 */
+    @Test
+    fun `a result that is read too late for the first frame waits until the app is hidden`() = runTest {
+        val saved = CompletableDeferred<MeasuredBlur>()
+        val phone = AdaptiveBlurQuality(MeasuredBlurStore(context), saved)
+        assertEquals(Default, phone.shown())
+
+        saved.complete(MeasuredBlur(Low, provenHz = 120f))
+        phone.awaitRestored()
+        assertEquals("the user is looking at it", Default, phone.shown())
+
+        phone.switchWhileHidden()
+        assertEquals(Low, phone.shown())
+        assertStopsWatching(phone)
+    }
+
+    @Test
+    fun `starting the app does not make the main thread wait for the stored result`() = runTest {
+        openApp(systemBuild = Build.VERSION.INCREMENTAL).scroll(mapOf(Default to 16f))
+        val storage = StorageAccess(context)
+
+        val saved = loadMeasuredBlur(storage)
+
+        assertEquals(Low, saved.await().quality)
+        assertTrue("it must be read", storage.threads.isNotEmpty())
+        assertFalse("the main thread must not touch the storage", Thread.currentThread() in storage.threads)
+    }
+
+    @Test
+    @Config(sdk = [32])
+    fun `phones that cannot measure never open the stored result`() = runTest {
+        val storage = StorageAccess(context)
+
+        assertEquals(MeasuredBlur(), loadMeasuredBlur(storage).await())
+
+        assertEquals(emptyList<Thread>(), storage.threads)
+    }
+
+    /** 记下是哪些线程打开了设置文件 */
+    private class StorageAccess(base: Context) : ContextWrapper(base) {
+        val threads = CopyOnWriteArrayList<Thread>()
+
+        override fun getApplicationContext(): Context = this
+
+        override fun getSharedPreferences(name: String, mode: Int): SharedPreferences {
+            threads += Thread.currentThread()
+            return super.getSharedPreferences(name, mode)
+        }
+    }
+
+    private fun openApp(systemBuild: String = "one"): AdaptiveBlurQuality {
+        val store = MeasuredBlurStore(context, systemBuild)
+        return AdaptiveBlurQuality(store, CompletableDeferred(store.load()))
+    }
 
     private fun AdaptiveBlurQuality.shown(): AdvancedBlurQuality = qualityFor(automatic)
 

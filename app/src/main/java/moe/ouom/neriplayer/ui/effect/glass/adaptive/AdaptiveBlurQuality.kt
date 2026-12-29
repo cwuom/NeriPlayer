@@ -3,11 +3,20 @@ package moe.ouom.neriplayer.ui.effect.glass.adaptive
 import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
+import androidx.annotation.VisibleForTesting
+import androidx.annotation.WorkerThread
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.core.content.edit
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
 import moe.ouom.neriplayer.data.settings.appearance.AdvancedBlurQualityPreference
@@ -51,9 +60,12 @@ internal data class MeasuredBlur(
 
 /** 只描述这台设备，不进同步和配置导出 */
 internal class MeasuredBlurStore(context: Context, systemBuild: String = Build.VERSION.INCREMENTAL) {
-    private val preferences = openPreferences(context)
+    // 光是打开也要访问磁盘，等真的要读写时再打开
+    private val preferences by lazy { openPreferences(context) }
     private val basis = "$MEASURING_RULES/$systemBuild"
 
+    /** 要等磁盘，不能在主线程调 */
+    @WorkerThread
     fun load(): MeasuredBlur {
         // 系统升级可能换了显卡驱动，判断办法改过以后旧结论也不作数，都重新量
         if (preferences.getString(KEY_BASIS, null) != basis) return MeasuredBlur()
@@ -79,7 +91,7 @@ internal class MeasuredBlurStore(context: Context, systemBuild: String = Build.V
         private const val KEY_PROVEN_HZ = "proven_hz"
         private const val KEY_PROVEN_ENHANCED = "proven_enhanced"
 
-        /** 打开就会在后台线程读文件；启动时先调一次，首帧用到时已经读好 */
+        @VisibleForTesting
         fun openPreferences(context: Context): SharedPreferences =
             context.applicationContext.getSharedPreferences("adaptive_blur", Context.MODE_PRIVATE)
     }
@@ -91,14 +103,26 @@ internal class MeasuredBlurStore(context: Context, systemBuild: String = Build.V
  * 一次只降一档，降了再量；不会自己升回去。只在主线程用
  */
 @Stable
-internal class AdaptiveBlurQuality(private val store: MeasuredBlurStore) {
-    private var measured = store.load()
+internal class AdaptiveBlurQuality(private val store: MeasuredBlurStore, private val saved: Deferred<MeasuredBlur>) {
+    /** 上次的结论读好了没有；首帧时还没读好就先按设备默认来，不让主线程等磁盘 */
+    private var restored = saved.isCompleted
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private var measured = if (restored) saved.getCompleted() else MeasuredBlur()
     private var judge: GpuFrameJudge? = null
     private var judgedLoad: BlurLoad? = null
     private var gpuTimeReported = true
 
     /** 正在用的画质；量出更合适的也先不动，等界面看不见了再换 */
     private var inUse by mutableStateOf(measured.quality)
+
+    /** 等上次的结论读好；首帧没赶上的话画面已经出来了，还是等界面看不见了再换 */
+    suspend fun awaitRestored() {
+        val result = saved.await()
+        if (restored) return
+        measured = result
+        restored = true
+    }
 
     fun qualityFor(conditions: BlurConditions): AdvancedBlurQuality =
         if (conditions.adaptable) inUse else conditions.storedQuality
@@ -167,14 +191,31 @@ internal class AdaptiveBlurQuality(private val store: MeasuredBlurStore) {
 
     companion object {
         @Volatile
+        private var preloaded: Deferred<MeasuredBlur>? = null
+
+        @Volatile
         private var instance: AdaptiveBlurQuality? = null
+
+        /** 首帧就要知道用哪档模糊，应用一启动就先读起来 */
+        fun preload(context: Context): Deferred<MeasuredBlur> =
+            preloaded ?: loadMeasuredBlur(context).also { preloaded = it }
 
         /** 界面重建时接着用同一份，否则重建也会让画质当着用户的面变 */
         fun shared(context: Context): AdaptiveBlurQuality = instance ?: synchronized(this) {
-            instance ?: AdaptiveBlurQuality(MeasuredBlurStore(context)).also { instance = it }
+            instance ?: AdaptiveBlurQuality(MeasuredBlurStore(context), preload(context)).also { instance = it }
         }
     }
 }
+
+private val loadingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+/** 在后台读上次的结论。整屏模糊从安卓 13 开始才有，更早的系统不用量，什么也不去碰 */
+internal fun loadMeasuredBlur(context: Context): Deferred<MeasuredBlur> =
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+        CompletableDeferred(MeasuredBlur())
+    } else {
+        loadingScope.async { runCatching { MeasuredBlurStore(context).load() }.getOrDefault(MeasuredBlur()) }
+    }
 
 private fun AdvancedBlurQuality.cheaper(): AdvancedBlurQuality? = when (this) {
     AdvancedBlurQuality.Default -> AdvancedBlurQuality.Low
