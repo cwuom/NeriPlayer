@@ -2,28 +2,30 @@
 
 # On-Device Music Mood Recognition and High-Point Detection
 
-> **Summary** This document describes two on-device analyses that use no neural network: the mood composition of a song and its high points. Both share one decoding pass and one set of per-cell features. The mood part computes valence and arousal from acoustic cues, corrects them with a lexicon of 1,390 entries in Chinese, Japanese, English and Korean, and maps them to 17 moods that may coexist; the high-point part scores candidate passages, finds their renditions through melodic recurrence and usually marks about 3 places. Against NetEase annotations, at least one mark overlaps the chorus in 60 of 65 songs with lyrics and 55 without, but the weights were largely fitted on the same songs, and 3 randomly placed marks would overlap with a probability of about two thirds to three quarters. For mood, the first-ranked mood appears among the platform tags for only about 26% of songs, which has not been shown to be clearly above chance.
+> **Summary** This document describes two on-device analyses: the mood composition of a song and its high points. Both share one decoding pass and one set of per-cell features. The mood part averages handwritten acoustic cues with a network of 754 parameters to obtain valence and arousal, corrects them with a lexicon of 1,390 entries in Chinese, Japanese, English and Korean, and maps them to 17 moods that may coexist; the high-point part scores candidate passages, finds their renditions through melodic recurrence and usually marks about 3 places. Against NetEase annotations, at least one mark overlaps the chorus in 60 of 65 songs with lyrics and 55 without, but the weights were largely fitted on the same songs, and 3 randomly placed marks would overlap with a probability of about two thirds to three quarters. For mood, the first-ranked mood appears among the platform tags for only about 26% of songs, which has not been shown to be clearly above chance.
 
 | Item | Details |
 |---|---|
-| Document version | 1.0, 2026-12-21 |
+| Document version | 1.1, 2026-12-29 |
 | First implemented | 2026-12-16, commit `5521c96dc`, [PR #971](https://github.com/cwuom/NeriPlayer/pull/971), merged at 2026-12-16T23:47:35Z (merge commit `768954b0d`) |
 | Public versions | [NeriPlayer-29bc2168b.12181817](https://github.com/cwuom/NeriPlayer/releases/tag/NeriPlayer-29bc2168b.12181817) (2026-12-18) contains local revision 4; [NeriPlayer-3a1efb048.12210310](https://github.com/cwuom/NeriPlayer/releases/tag/NeriPlayer-3a1efb048.12210310) (published at 2026-12-20T20:36:55Z) contains local revision 6 ([PR #1040](https://github.com/cwuom/NeriPlayer/pull/1040)) |
 | Main code | [`audio/analysis`](../../modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/analysis), [`model/insight`](../../modules/model/src/main/java/moe/ouom/neriplayer/data/model/insight), [`player/insight`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/insight), [`platform/netease/insight`](../../modules/platform/src/main/java/moe/ouom/neriplayer/platform/netease/insight) |
 | Author | `cwuom` |
-| Algorithm version described | Local revision 6 and NetEase tag revision 2; the code at master `24621b0b3` is authoritative (the code described here is unchanged between `c20c97121` and `24621b0b3`) |
+| Algorithm version described | Local revision 7 and NetEase tag revision 2. Revision 7 only adds the small network of 4.7.2 to the mood part; everything else is identical to revision 6 at master `24621b0b3` |
 
 ## 1. Abstract
 
-This document describes two audio analyses that NeriPlayer performs entirely on the phone: the mood composition of a song, and its high points, that is, the chorus and other passages a listener is most likely to jump to. Both analyses share one decoding pass and one set of per-cell features; no neural network is used and no audio is uploaded. The mood analysis computes valence and arousal from acoustic cues (spectrum, onsets, beat, and major and minor triads), corrects them with a lexicon of 1,390 Chinese, Japanese, English and Korean entries, and maps the result by distance on the plane to 17 moods that may coexist. The high-point analysis scores every candidate passage, uses melodic recurrence to locate the other renditions of the same passage, and then adds passages with similar evidence, usually marking about 3 places. When annotations from NetEase Cloud Music are available, the two results are merged when they are read.
+This document describes two audio analyses that NeriPlayer performs entirely on the phone: the mood composition of a song, and its high points, that is, the chorus and other passages a listener is most likely to jump to. Both analyses share one decoding pass and one set of per-cell features, and neither uploads any audio. The mood analysis computes valence and arousal from acoustic cues (spectrum, onsets, beat, and major and minor triads), averages them with the judgement of a very small neural network, corrects them with a lexicon of 1,390 Chinese, Japanese, English and Korean entries, and maps the result by distance on the plane to 17 moods that may coexist. The high-point analysis scores every candidate passage, uses melodic recurrence to locate the other renditions of the same passage, and then adds passages with similar evidence, usually marking about 3 places. When annotations from NetEase Cloud Music are available, the two results are merged when they are read.
 
-Against NetEase annotations, on 65 songs whose chorus annotations are precise to the millisecond, at least one mark overlaps the annotation in 60 songs with lyrics and in 55 songs without lyrics. The weights were fitted largely on the same songs, and according to the simulation in Section 7.1, three randomly placed marks also overlap the annotation with a probability of about two thirds to three quarters. Agreement with platform mood tags is considerably weaker: of 65 songs with mood tags, 44 share at least one local mood with the tags, and in only 17 (about 26%) is the top mood among the tags. Because neither the number of tags per song nor the tag distribution was kept, it cannot be determined whether 26% is clearly above chance; the comparison applies only to revision 3, and revisions 4 and 6 changed the formulas without repeating it. Section 7 discusses how far these numbers lie from chance, and Section 9 lists the corresponding limitations.
+Against NetEase annotations, on 65 songs whose chorus annotations are precise to the millisecond, at least one mark overlaps the annotation in 60 songs with lyrics and in 55 songs without lyrics. The weights were fitted largely on the same songs, and according to the simulation in Section 7.1, three randomly placed marks also overlap the annotation with a probability of about two thirds to three quarters. Agreement with platform mood tags is considerably weaker: of 65 songs with mood tags, 44 share at least one local mood with the tags, and in only 17 (about 26%) is the top mood among the tags. Because neither the number of tags per song nor the tag distribution was kept, it cannot be determined whether 26% is clearly above chance; the comparison applies only to revision 3, and later revisions changed the algorithm without repeating it.
+
+With the small network added in revision 7, quadrant agreement on the 161 human-labelled Coimbra excerpts rises from 50.3% to 57.1% and the valence correlation from 0.224 to 0.366. On the 1,743 DEAM excerpts, also labelled by people, results become worse: quadrant agreement falls from 64.1% to 60.4% and the valence correlation from 0.662 to 0.591 (7.7). The change is therefore a trade-off and not an improvement in every respect. Section 7 discusses how far these numbers lie from chance, and Section 9 lists the corresponding limitations.
 
 ### 1.1 Established methods and contributions of this project
 
 This work adopts the following established methods: the valence–arousal plane [1]; the detection of repeated sections with self-similarity matrices and chroma (the spectrum folded into the twelve pitch classes) [2][3][4]; the novelty approach, which represents section boundaries by the difference between features on either side [5]; spectral-flux onset detection [6]; tempo estimation by autocorrelation with a log-Gaussian preference [12]; lexicon-based sentiment analysis with negation handling [14]; and mood classification that combines lyrics and audio [15]. The frequency weighting of loudness follows the K-weighting of ITU-R BS.1770 [7], but only approximately.
 
-The contributions of this project are the specific combination of features and all weights; the four-language lexicon and its negation rules; the criteria for withholding a mood when the musical variation is insufficient; the rules for recognising and merging coarse platform annotations; the aggregation of moods by listening time; and a Kotlin implementation that runs as a single-threaded stream on a phone. No systematic literature or patent search was carried out, and no claim is therefore made about the novelty of these combinations.
+The contributions of this project are the specific combination of features and all weights; the input design and training of the small network; the four-language lexicon and its negation rules; the criteria for withholding a mood when the musical variation is insufficient; the rules for recognising and merging coarse platform annotations; the aggregation of moods by listening time; and a Kotlin implementation that runs as a single-threaded stream on a phone. No systematic literature or patent search was carried out, and no claim is therefore made about the novelty of these combinations.
 
 ## 2. Problem and constraints
 
@@ -36,7 +38,7 @@ The player draws high points as swells on the progress bar, and selecting one st
 
 The implementation is subject to five constraints. First, audio is processed only on the device, and the input is restricted to local files or fully cached songs; no audio is downloaded for analysis. Second, the complete PCM signal is never held in memory, and decoded samples are processed as they arrive: four minutes of 44.1 kHz stereo floating-point PCM occupy about 85 MB, whereas the per-cell features used here take about 0.24 MB (calculated in 4.3.5). Third, lyrics are often missing or carry only artificial, evenly spread timestamps, so the algorithm must work from the audio alone. Fourth, pure tones, noise, silence and notification sounds must not receive a mood. Fifth, analysis runs concurrently with playback; it therefore occupies a single low-priority thread and stops in power-save mode.
 
-PR #971 describes the implementation as a rule-based algorithm with no model and no new native code.
+PR #971 describes the original implementation as a rule-based algorithm with no model and no new native code. Since revision 7 the mood part contains a small network, but it consists of a few multiplications and additions in Kotlin with its weights written in the source code; it still needs neither a model file nor an inference framework.
 
 ## 3. Related work
 
@@ -69,8 +71,11 @@ flowchart TD
     L --> K
     D --> E[Musical variation check]
     E -- insufficient --> X[No mood]
-    E -- passed --> F[Arousal, valence, BPM]
-    F --> G[Lexicon evidence and classification]
+    E -- passed --> F[Handwritten cues for the whole song]
+    E -- passed --> W[Small network, part by part, then averaged]
+    F --> U[Arousal, valence, BPM]
+    W --> U
+    U --> G[Lexicon evidence and classification]
     G --> M[Local mood]
     D --> H[Intensity and novelty curves]
     D --> I[Chroma and melodic recurrence]
@@ -396,7 +401,40 @@ The following feature values are invented to illustrate the calculation: onset-e
 | Tension $K$ | 0 | | 0 |
 | Total | | 0.2862 | 0.3349 |
 
-The valence constant 0.464 is $0.5+0.9\times(0.46-0.5)$, and the valence column already includes the factor 0.9. The speed row is $(78-100)/45\times0.20/0.25=-0.391$. Section 4.9 continues the calculation with these coordinates.
+The valence constant 0.464 is $0.5+0.9\times(0.46-0.5)$, and the valence column already includes the factor 0.9. The speed row is $(78-100)/45\times0.20/0.25=-0.391$. Section 4.9 continues the calculation with these coordinates, without the small network of the next section.
+
+#### 4.7.2 The small network
+
+The handwritten cues have one weakness that adjusting weights hardly corrects: bright, full songs with strong drums are always pushed towards happiness, and dark, sparse ones towards sadness (8.8). Each cue can only be added or subtracted on its own, whereas the difference between loud and angry and loud and happy lies in a combination of cues. Revision 7 therefore adds a very small network, [`MoodNetwork`](../../modules/playback/logic/src/main/java/moe/ouom/neriplayer/core/player/audio/analysis/mood/MoodNetwork.kt), and uses it together with the cues.
+
+The network has 44 inputs, all taken from the per-cell features already computed in 4.3, so no further FFT is needed.
+
+| Input | Count | Notes |
+|---|---|---|
+| Shares of the twelve pitch classes | 12 | Counted from the strongest pitch class, so these 12 numbers do not depend on the key |
+| Results of equations (11) and (12) for this part | 2 | The network only has to learn where the rules are wrong |
+| $\mathrm{BPM}\cdot c$, $c$ and onsets per second | 3 | $c$ is the beat clarity |
+| 90th percentile and mean of the onset envelope | 2 | |
+| Median of the centroid, and its 90th minus 10th percentile | 2 | |
+| Harmonicity, $D$ and the triad difference | 3 | Defined in 4.6 |
+| Mean level of the 20 bands | 20 | Minus the mean over all bands; levels more than 70 dB below the loudest point count as 70 dB below it |
+
+Absolute loudness is not among them. The network has 16 hidden nodes and 2 outputs:
+
+$$\begin{aligned}
+h_j&=\tanh\Bigl(b_j+\sum_{i=1}^{44}w_{ji}x_i\Bigr),\quad j=1,\dots,16\cr
+(V_n,A_n)&=d+Uh
+\end{aligned} \tag{12a}$$
+
+It has $44\times16+16+16\times2+2=754$ parameters. The training samples are excerpts of about 30 s, so the app also divides a song, without its leading and trailing silence, into equal parts of about 30 s, evaluates each part and averages the parts that yield a result; a part that fails the criteria of 4.5 is skipped. The final coordinates weight both sides equally:
+
+$$V=\mathrm{clip}\left(\frac{V_r+\overline{V_n}}{2},0,1\right),\qquad A=\mathrm{clip}\left(\frac{A_r+\overline{A_n}}{2},0,1\right) \tag{12b}$$
+
+$V_r$ and $A_r$ are the results of equations (11) and (12) for the whole song. Whether a mood is given at all is still decided only by the criteria for the whole song, and BPM is unaffected. The network receives half the weight rather than all of it because on its own it reaches a valence correlation of only 0.429 on DEAM, against 0.591 when mixed with the rules; the rules are steadier on unfamiliar sounds and limit how far the network can go wrong.
+
+**Training.** The samples come from songs in the Free Music Archive [18] released under CC BY, CC BY-SA, CC0 or into the public domain, about 30 s from each, 1,663 excerpts by about 1,100 artists, credited one by one in the [list of training songs](./mood-training-data.csv). Each excerpt was first normalised to −20 LUFS. The multimodal model GPT-6.3 Astra then listened to it and gave valence and arousal from 0 to 100 and 1 to 3 moods; the question stated that angry, frightening or oppressive intense music has low valence. For 95 excerpts the labelling was repeated independently: the two runs correlate at 0.91 for valence and 0.96 for arousal, and the first mood is the same in 70 of them. **These labels are the judgement of one model, not the result of a listening test with people.**
+
+Training a small network directly on 1,663 excerpts easily overfits. Two larger models (support vector regression and gradient-boosted trees, averaged) are therefore trained first as a teacher; 24,000 new inputs are created by random interpolation between pairs of samples, the teacher answers them, and the small network learns a target made of 70% teacher answer and 30% original label. All FMA scores come from five-fold cross-validation grouped by artist, so no artist appears in both training and test. DEAM and Coimbra serve only as tests and no excerpt of theirs was used for training; both are licensed for non-commercial use, and weights trained on them would not be suitable for GPL source code.
 
 ### 4.8 Lexicon evidence
 
@@ -794,9 +832,9 @@ Results are stored in the table `track_insight` of the on-device database, with 
 
 NULL in `chorus` or `moods` means that the item has not been queried, and an empty string means that it was queried without a result. The distinction is necessary; otherwise a song for which no mood can be determined would be analysed again at every playback. Unknown mood names are skipped individually, so an older version reading newly added moods does not discard the whole row. Moods, tags and tempo take part in cloud sync together with the listening statistics (`SyncTrackStat.moods`); chorus positions stay on the device. A merge keeps one entry per source, prefers the newer analysis revision and breaks ties in a fixed order, so every device arrives at the same result. Older versions skip the field, and the desktop edition does not read it yet and performs its own recognition.
 
-| Existing record | Handling in revision 6 |
+| Existing record | Handling in revision 7 |
 |---|---|
-| Local revision 3 to 5 with matching recording duration | Keep high points, recompute only mood and BPM |
+| Local revision 3 to 6 with matching recording duration | Keep high points, recompute only mood and BPM |
 | Older revision, or a different recording | Analyse again; the background job defers to the result from playback when the recordings differ |
 | Newer revision | Left unchanged, so that a downgrade does not overwrite it |
 | Platform revision 1 whose plain tags match the new dictionary | Query the song wiki again; high points are not queried again |
@@ -815,7 +853,7 @@ Under both settings audio never leaves the device. The switches for high points 
 
 ## 5. Data
 
-The app ships with no corpus, annotation or fitted model file. The data below were used only for development and evaluation, and their individual licence terms were not verified for this document.
+The app ships with no corpus and no annotations. Its source code does contain fitted parameters: the weights of the high-point score and the 754 parameters of the small network in 4.7.2. The data below were used only for development and evaluation. FMA songs were selected by their individual licences; the licence terms of the other data were not verified for this document.
 
 | Data | Use | Amount |
 |---|---|---|
@@ -826,6 +864,9 @@ The app ships with no corpus, annotation or fitted model file. The data below we
 | University of Coimbra data [16] | Development of revision 6 | 161 excerpts |
 | Pairs whose audio and lyric quadrants agree | Development of revision 6 | 119 pairs, excluding any overlap with the word-selection corpora |
 | MERGE [9] validation set | Lyrics-only quadrant comparison | 356 songs |
+| FMA [18] | Training the small network of revision 7 | 1,663 excerpts labelled by GPT-6.3 Astra; only CC BY, CC BY-SA, CC0 and public domain |
+| DEAM [8] | Testing revision 7, not used for training | 1,743 excerpts |
+| University of Coimbra data [16] | Testing revision 7, not used for training | 161 excerpts |
 | ChineseLyrics, Spotify Million Song, Japanese Lyric, Kpop Lyric Datasets [17] | Selection of lexicon entries | 115,983 after filtering and deduplication |
 
 NetEase chorus annotations and mood tags are both returned by the platform interface. The platform does not state whether they are produced by people or by an algorithm, nor how many annotators were involved. This document treats them as a reference, not as the outcome of a listening test. Neither the number of mood tags per song nor the frequency of each tag was kept, which limits the analysis possible in 7.2.
@@ -951,19 +992,61 @@ The desktop edition ports only the mood analysis, without high-point detection, 
 
 ### 7.6 Automated tests
 
-The JVM tests of the analyser are located in [`analysis` under `src/test`](../../modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/analysis), 74 in total. They use songs synthesised by a script in which chords, melody, dynamics and drums are specified as parameters, so the true position of the chorus is known.
+The JVM tests of the analyser are located in [`analysis` under `src/test`](../../modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/analysis), 81 in total. They use songs synthesised by a script in which chords, melody, dynamics and drums are specified as parameters, so the true position of the chorus is known.
 
 | Test class | Assertions |
 |---|---|
-| `TrackInsightAnalyzerTest` (26) | A repeated strong section becomes the main high point with a start error of at most 2.5 s; the transition from intro to verse is not a high point; a loud solo that does not recur loses to the chorus; with lyrics the start aligns to the corresponding line within 0.05 s; pure tones and noise receive no mood or BPM; reducing the gain to 0.06 leaves ranking and BPM unchanged and shares within 0.001; a slow minor-key song without lyrics has melancholy first; 76, 100 and 128 BPM are neither doubled nor halved; sample rates from 1 to 8 kHz stay in bounds; analysis can be aborted midway |
+| `TrackInsightAnalyzerTest` (26) | A repeated strong section becomes the main high point with a start error of at most 2.5 s; the transition from intro to verse is not a high point; a loud solo that does not recur loses to the chorus; with lyrics the start aligns to the corresponding line within 0.05 s; pure tones and noise receive no mood or BPM; reducing the gain to 0.06 leaves ranking and BPM unchanged and shares within 0.001; for a slow minor-key song without lyrics the first mood has low arousal and low valence; 76, 100 and 128 BPM are neither doubled nor halved; sample rates from 1 to 8 kHz stay in bounds; analysis can be aborted midway |
 | `TempoEstimatorTest` (7) | Uniform pulses from 72 to 140 BPM are within 1; 120 BPM with alternating accents gives 60; flat, invalid and too-short envelopes yield no tempo |
 | `RealFftTest` (4) | The FFT agrees with direct computation; low frequencies are retained and the specified high frequencies removed; block splitting does not affect the result |
 | `LyricEvidenceTest`, `LyricVocabularyTest` (12, 13) | Negation, double negation, fixed phrases, quotation marks and full-width characters in four languages; repeated lines count at most twice; lyrics cannot make a fast song sad |
+| [`MoodNetworkTest`](../../modules/playback/logic/src/test/java/moe/ouom/neriplayer/core/player/audio/analysis/mood/MoodNetworkTest.kt) (8) | The features of four real recordings give the same outputs as the training script; raising the volume does not change the result, and the shares of the pitch classes do not depend on the key; the rules decide alone when measurements are missing; parts are about 30 s long; silence yields no result; rules and network have equal weight |
 | `ChorusWindowsTest`, `LyricSheetTest` (6, 6) | Candidate passages fall on lyric lines; evenly spread lyrics are not treated as a time axis; echoed lines are not treated as repeated renditions |
 
 The merge rules have a further 15 tests (`InsightFusionTest`); playback scheduling, cache revisions and reading and writing have their own test classes; and an instrumented test checks that 96 kHz FLAC inside an MP4 container can be decoded.
 
 Synthetic signals can only verify that the rules execute as designed, not that the results agree with perception. No automated test measures accuracy on real songs or the effect of mobile codecs on the features.
+
+### 7.7 Revision 7: the small network
+
+"Before" denotes the handwritten cues of revision 6 and "after" the equal mixture the app uses, both from audio alone. The intervals are 95% intervals of the difference from a paired bootstrap with 1,000 resamples.
+
+| Data | Measure | Before | After | Interval of the difference |
+|---|---|---|---|---|
+| Coimbra, 161 excerpts, labelled by people | Valence correlation | 0.224 | 0.366 | +0.082 to +0.197 |
+| | Arousal correlation | 0.855 | 0.888 | +0.019 to +0.048 |
+| | Quadrant agreement | 50.3% | 57.1% | +2.5 to +12.4 |
+| DEAM, 1,743 excerpts, labelled by people | Valence correlation | 0.662 | 0.591 | −0.088 to −0.053 |
+| | Arousal correlation | 0.693 | 0.706 | +0.003 to +0.022 |
+| | Quadrant agreement | 64.1% | 60.4% | −5.4 to −2.0 |
+| | Mean of the agreement within each quadrant | 47.1% | 46.4% | −2.5 to +1.1 |
+| FMA, 1,663 excerpts, labelled by GPT, cross-validated | Valence correlation | 0.375 | 0.636 | +0.236 to +0.288 |
+| | Arousal correlation | 0.703 | 0.779 | +0.067 to +0.086 |
+| | Quadrant agreement | 52.8% | 60.6% | +5.8 to +9.6 |
+
+The three datasets do not agree, and each needs its own comment.
+
+The gain is largest on FMA, but its labels come from the annotator used for training. It shows only that the network has learned GPT's judgement and is not by itself evidence of higher accuracy.
+
+Coimbra was labelled by people and selected by quadrant, and its valence and arousal are almost unrelated (correlation −0.07). An improvement here therefore cannot come from equating intense with happy. Most of it comes from the 45 excerpts with high arousal and low valence, where the share classified correctly rises from 18% to 31%. The dataset is small, however, and had already been used while developing the rules of revision 6.
+
+The lower valence score on DEAM is a real loss. Valence and arousal correlate at 0.59 there, and 1,305 of the 1,743 excerpts lie in the quadrants "quiet and low" or "intense and happy", which suits rules that follow activation. The network no longer treats every quiet song as sad, and agreement within "quiet and low" falls from 83% to 69%. The cues of revisions 4 and 6 had also been adjusted with part of DEAM in view.
+
+What the user sees are the names of moods, so the result after mapping to the 17 moods was counted as well. "Far off" means a distance of more than 0.4 between the coordinates of the mood and the label, about that from relaxed to lonely.
+
+| Measurement | Before | After |
+|---|---|---|
+| FMA, first mood among the moods heard | 37.5% | 43.0% |
+| FMA, first mood heard is listed | 41.3% | 50.8% |
+| FMA, at least one mood in common | 71.0% | 79.7% |
+| Coimbra, first mood far off | 37.9% | 32.3% |
+| Coimbra, every listed mood far off | 11.2% | 8.1% |
+| DEAM, first mood far off | 2.8% | 4.3% |
+| DEAM, every listed mood far off | 0.8% | 0.7% |
+
+For reference, the mood heard most often in FMA is energetic, which occurs in 47.0% of the excerpts; always answering energetic would score 47.0% in the first row, more than the present 43.0%. The first mood remains unreliable, and it is more appropriate to read the listed moods as a group.
+
+Reading the mood from existing features now takes about 6.2 ms per song instead of about 3.4 ms (JVM on an Apple M5, a four-minute song in 8 parts). Most of the increase comes from estimating the tempo again for each part; the network itself needs fewer than 10,000 multiplications. Feature extraction is unchanged and takes several hundred milliseconds to more than two seconds on a phone (7.5), so the total grows by an amount of the order of one per cent. The outputs of the Kotlin code and the training script differ by at most $8.2\times10^{-7}$ over 1,668 excerpts.
 
 ## 8. Negative results and abandoned approaches
 
@@ -1005,6 +1088,8 @@ All 8 additional quadrant agreements of revision 6 on the development sets belon
 
 The formulas explain part of this. Angry and intense music is usually bright, broad in register, dynamically flat and strongly accented, and in equation (12) all of these properties raise valence. Consider an invented heavy track with an onset-envelope 90th percentile of 0.55, clarity 0.18, 150 BPM, 6.5 onsets per second, centroid 3,000 Hz, harmonicity 0.85, bass share 0.40, $W=14$, $D=2$ dB and a triad difference of −0.03. The pronounced drums give an attack of 0.83, leaving only 0.17 of the tension term, so $V=0.62$; euphoric ranks first and tense sixth. Weakening the drums to 0.28 and the clarity to 0.12, with all else unchanged, lowers $V$ to 0.33, and only then does tense rank first. The tension cue therefore captures only music without clear accents. In addition, tense is the only mood in the high-arousal, low-valence quadrant, so no closer target exists.
 
+The small network of revision 7 targets this problem. In the same 45 Coimbra excerpts the share classified correctly rises from 18% (8 excerpts) to 31% (14 excerpts), so most are still wrong. The starting point differs from the 6 excerpts above because that count uses the coordinates weighted by the listed moods, and this one the raw acoustic coordinates.
+
 ### 8.9 The system extractor
 
 The system `MediaExtractor` cannot read 96 kHz FLAC inside an MP4 container, so high-resolution downloads never received a result. The Media3 extractors replaced it, and one such file is kept in the repository for an instrumented test.
@@ -1019,6 +1104,7 @@ The system `MediaExtractor` cannot read 96 kHz FLAC inside an MP4 container, so 
 - The 17 mood coordinates, the cue weights and the lexicon evidence constants are all set by hand. Quadrant agreement, correlations and MAE cannot show that the 17 labels are reliable.
 - Most improvements of revision 6 appear on development sets that were used to tune the rules. The held-out set of 43 songs is too small and shares artists with earlier experiments.
 - There is no evaluation by language or genre and no ablation of individual cues.
+- The small network of revision 7 was trained on labels heard by GPT-6.3 Astra and inherits its biases. FMA consists mainly of independent artists and of electronic, rock and experimental music with very few Chinese, Japanese or Korean pop songs, so the genres most common in the app are under-represented. On DEAM it is worse than the rules (7.7).
 - CPU time was measured on only one physical phone, and power consumption was not measured. PR #1040 records that revision 6 was not tested on a physical device, and as of 2026-12-21 there is no other record of testing on a physical device.
 - AI assistance was used in development: PR #971 declares Claude Opus 5.5 for development and GPT-6.3 Astra for review, and PRs #991, #992, #993 and #1040 declare OpenAI Codex (GPT-6). There is no record of a systematic review of the lexicon entries by native speakers.
 
@@ -1032,6 +1118,8 @@ The system `MediaExtractor` cannot read 96 kHz FLAC inside an MP4 container, so 
 - Recordings at 32 kHz are not decimated, so a cell lasts only 0.256 s; smoothing and local means defined in frames become shorter, the centroid can reach higher frequencies, and the values are not fully comparable with other sample rates. The same kind of difference exists between 44.1 kHz and 48 kHz on a much smaller scale.
 - If the decoder outputs more than two channels, only the first two are used. When a 5.1 mix places the vocals in the centre channel, they may be absent from the analysis altogether.
 - The lexicon matches surface forms and does not model irony, quotation, narrative perspective or meaning across lines; 我曾经很快乐 ("I used to be happy") still counts as happy.
+- When a song is transposed, its centroid and bands move with it. The network hears a version in a higher key as slightly brighter, and the leading mood may change.
+- Band levels have a floor of −100 dB. When a recording is far quieter than usual, the weakest bands reach the floor first, and the output of the network shifts slightly.
 - Mood is a single conclusion for the whole song and does not describe change over time. A song that begins subdued and ends uplifting falls into the middle region, where dreamy, longing and romantic are located.
 
 ## 10. Reproduction
@@ -1064,6 +1152,7 @@ Merge and release times are in UTC.
 | 2026-12-20 | Lexicon expanded from 226 to 1,390 entries, platform tags from 30 to 140, one-onset-per-beat check and tension cue added, local revision 6; revision 5 existed only during development of this PR | #1040, desktop #163 |
 | 2026-12-20 | Formal release NeriPlayer-3a1efb048.12210310, containing local revision 6 | Release page |
 | 2026-12-21 | Version 1.0 of this document, code checked against master `24621b0b3` | This document |
+| 2026-12-29 | Small network added to the mood part with the same weight as the rules, local revision 7; version 1.1 of this document | [#1313](https://github.com/cwuom/NeriPlayer/pull/1313) |
 
 ## 12. References
 
@@ -1084,3 +1173,4 @@ Merge and release times are in UTC.
 15. X. Hu, J. S. Downie. Improving mood classification in music digital libraries by combining lyrics and audio. *JCDL*, 159–168, 2010. [doi:10.1145/1816123.1816146](https://doi.org/10.1145/1816123.1816146)
 16. University of Coimbra MIR group, dataset downloads: [mir.dei.uc.pt](https://mir.dei.uc.pt/downloads.html)
 17. Lyric corpora: [ChineseLyrics](https://github.com/dengxiuqi/ChineseLyrics), [Spotify Million Song](https://huggingface.co/datasets/sebastiandizon/spotify-million-song), [Japanese Lyric](https://huggingface.co/datasets/skytnt/japanese-lyric), [Kpop Lyric Datasets](https://github.com/EX3exp/Kpop-lyric-datasets)
+18. M. Defferrard, K. Benzi, P. Vandergheynst, X. Bresson. FMA: A dataset for music analysis. *ISMIR*, 2017. [arXiv:1612.01840](https://arxiv.org/abs/1612.01840)
