@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
 import moe.ouom.neriplayer.data.model.server.ServerRadioRef
 import org.junit.Assert.assertEquals
@@ -28,7 +29,7 @@ class PlaybackMediaItemFactoryTest {
     fun `cache key selects source namespace and only reads its quality`() {
         val qualityReads = mutableListOf<String>()
         val youtube = song(channelId = ListenTogetherChannels.YOUTUBE_MUSIC, audioId = "video")
-        val bili = song(channelId = ListenTogetherChannels.BILIBILI, audioId = "aid", subAudioId = "cid")
+        val bili = song(channelId = ListenTogetherChannels.BILIBILI, audioId = "12", subAudioId = "34")
         val netease = song(id = 321L)
         val local = song(localFilePath = "/storage/emulated/0/song.flac")
 
@@ -37,7 +38,7 @@ class PlaybackMediaItemFactoryTest {
             key(youtube, qualityReads, youtubeQualityOverride = "high")
         )
         assertTrue(qualityReads.isEmpty())
-        assertEquals("bili-aid-cid-lossless", key(bili, qualityReads))
+        assertEquals("bili-12-34-lossless", key(bili, qualityReads))
         assertEquals(listOf("bili"), qualityReads)
         assertEquals("netease-321-exhigh-fallback-v1", key(netease, qualityReads))
         assertEquals(listOf("bili", "netease"), qualityReads)
@@ -48,15 +49,15 @@ class PlaybackMediaItemFactoryTest {
     @Test
     fun `a key belongs to a song only when it plays from its own platform`() {
         val youtube = song(channelId = ListenTogetherChannels.YOUTUBE_MUSIC, audioId = "video")
-        val bili = song(channelId = ListenTogetherChannels.BILIBILI, audioId = "aid", subAudioId = "cid")
+        val bili = song(channelId = ListenTogetherChannels.BILIBILI, audioId = "12", subAudioId = "34")
         val netease = song(id = 321L)
         fun own(song: SongItem, key: String) = PlaybackMediaItemFactory.isOwnPlatformKey(song, key)
 
         assertTrue(own(youtube, "ytmusic-video-high-stable-m4a"))
-        assertTrue(own(bili, "bili-aid-cid-lossless"))
+        assertTrue(own(bili, "bili-12-34-lossless"))
         assertTrue(own(netease, "netease-321-exhigh-fallback-v1"))
         assertFalse(own(youtube, "ytmusic-video2-high"))
-        assertFalse(own(bili, "bili-aid-cid2-high"))
+        assertFalse(own(bili, "bili-12-345-high"))
         assertFalse(own(netease, "netease-3210-exhigh"))
         assertFalse(own(netease, "bili-auto-BV1-2-id-30280"))
         assertFalse(own(netease, "netease-preview-v1-321-exhigh"))
@@ -83,8 +84,42 @@ class PlaybackMediaItemFactoryTest {
             "bili-8-123-lossless",
             key(song(id = 8L, album = "Bilibili|123|video"), qualityReads)
         )
-        assertEquals("bili-8-lossless", key(song(id = 8L, album = "Bilibili"), qualityReads))
+        assertTrue(key(song(id = 8L, album = "Bilibili"), qualityReads).matches(Regex("bili-8-n[0-9a-f]{16}-lossless")))
         assertEquals(listOf("youtube", "bili", "bili"), qualityReads)
+    }
+
+    @Test
+    fun `bilibili songs without a part share a key only when they lead to the same part`() {
+        val whole = song(id = 170001L, album = "Bilibili", channelId = ListenTogetherChannels.BILIBILI, audioId = "170001")
+        val others = listOf(
+            whole.copy(name = "Chorus"), whole.copy(audioId = null), whole.copy(album = "Bilibili||BV1xx411c7mD"),
+            // 无效的分 P 号等于没写
+            whole.copy(name = "Ending", subAudioId = "0"), whole.copy(name = "Encore", subAudioId = "0")
+        )
+        val shown = SongLabels.remember(whole, whole.copy(name = "Renamed by a mod", artist = "Band"))
+
+        assertEquals(6, (others + whole).map { key(it, mutableListOf()) }.distinct().size)
+        assertEquals(key(whole, mutableListOf()), key(shown, mutableListOf()))
+        assertEquals(key(whole, mutableListOf()), key(whole.copy(customName = "My name", durationMs = 1L), mutableListOf()))
+    }
+
+    @Test
+    fun `the key of older versions still belongs to a bilibili song without a part`() {
+        val whole = song(id = 8L, album = "Bilibili")
+        val own = key(whole, mutableListOf())
+        fun own(song: SongItem, key: String) = PlaybackMediaItemFactory.isOwnPlatformKey(song, key)
+
+        assertEquals("bili-8-lossless", PlaybackMediaItemFactory.sharedBiliKey(whole, own))
+        assertTrue(own(whole, own))
+        assertTrue(own(whole, "bili-8-high"))
+        assertFalse(own(whole.copy(name = "Chorus"), own))
+        assertFalse(own(whole, "bili-80-high"))
+        val invalid = whole.copy(subAudioId = "0")
+        assertEquals("bili-8-0-lossless", PlaybackMediaItemFactory.sharedBiliKey(invalid, key(invalid, mutableListOf())))
+
+        val named = song(id = 8L, album = "Bilibili|123|video")
+        assertEquals(null, PlaybackMediaItemFactory.sharedBiliKey(named, "bili-8-123-high"))
+        assertEquals(null, PlaybackMediaItemFactory.sharedBiliKey(song(), "netease-1-high"))
     }
 
     @Test

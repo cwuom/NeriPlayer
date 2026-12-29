@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import moe.ouom.neriplayer.data.settings.AutoSettingsSchema
 import moe.ouom.neriplayer.data.model.bilibili.playback.BiliPlayHistoryTarget
@@ -85,7 +86,7 @@ internal class AppPlatformPlayHistoryPort(
     }
 
     override suspend fun resolveBiliTarget(song: SongItem): BiliPlayHistoryTarget? =
-        resolveBiliPlayHistoryTarget(song, biliClient())
+        resolveBiliPlayHistoryTarget(SongLabels.original(song), biliClient())
 
     override suspend fun reportBiliProgress(target: BiliPlayHistoryTarget, playedSec: Long) {
         biliClient().reportPlayHeartbeat(target, playedSec)

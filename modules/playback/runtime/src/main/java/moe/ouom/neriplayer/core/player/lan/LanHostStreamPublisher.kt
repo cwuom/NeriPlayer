@@ -31,10 +31,12 @@ import moe.ouom.neriplayer.core.player.lan.relay.LanRelayOrigin
 import moe.ouom.neriplayer.core.player.lan.relay.LanPlaybackCacheSnapshot
 import moe.ouom.neriplayer.core.player.lan.relay.openLanNeteaseFallback
 import moe.ouom.neriplayer.core.player.lan.track.lanModStreamUrls
+import moe.ouom.neriplayer.core.player.media.PlaybackMediaItemFactory
 import moe.ouom.neriplayer.core.player.url.listenTogetherQualityKeyFromStreamUrl
 import moe.ouom.neriplayer.core.player.url.lanPlayableStreamUrls
 import moe.ouom.neriplayer.core.player.url.listenTogetherYouTubeRecoveryForHttpStatus
 import moe.ouom.neriplayer.core.player.url.stripListenTogetherStreamQualityMetadata
+import moe.ouom.neriplayer.core.player.url.cache.keepForPart
 import moe.ouom.neriplayer.core.player.url.resolve.isModPreviewCacheKey
 import moe.ouom.neriplayer.data.local.media.displayAlbum
 import moe.ouom.neriplayer.data.local.media.displayArtist
@@ -154,8 +156,16 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
     private suspend fun readCachedSnapshot(
         track: ListenTogetherTrack, song: SongItem, host: LanMediaServer, report: (Long, Long?) -> Unit,
     ): CachedSource? {
-        val cache = playerHost.awaitPlaybackMediaCache() ?: return null
         val key = initial?.takeIf { it.trackKey == track.stableKey }?.cacheKey ?: playerHost.computeCacheKey(song)
+        // 更新前存下的整首音频还在旧键下
+        return listOfNotNull(key, PlaybackMediaItemFactory.sharedBiliKey(song, key))
+            .firstNotNullOfOrNull { readSnapshot(it, song, host, report) }
+    }
+
+    private suspend fun readSnapshot(
+        key: String, song: SongItem, host: LanMediaServer, report: (Long, Long?) -> Unit,
+    ): CachedSource? {
+        val cache = playerHost.awaitPlaybackMediaCache() ?: return null
         if (key.startsWith("netease-preview-v1-") || isModPreviewCacheKey(key)) return null
         val operation = currentCoroutineContext()
         val current = {
@@ -164,7 +174,7 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
         }
         val cached = try {
             withContext(Dispatchers.IO) {
-                playerHost.readVerifiedCacheForRoom(key, song)
+                playerHost.readVerifiedCacheForRoom(key, song)?.also { cache.keepForPart(key, song) }
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) {
