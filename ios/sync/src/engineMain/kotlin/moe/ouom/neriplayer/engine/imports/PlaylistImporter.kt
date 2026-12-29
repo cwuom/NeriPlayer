@@ -112,7 +112,9 @@ class PlaylistImporter(private val catalog: ImportCatalog) {
     internal class Bridge(private val catalog: ImportCatalog, private val qq: QQMusicSearchApi) : PlaylistImportSearchSources, PlaylistImportEnrichSources {
         private val payloads = java.util.concurrent.ConcurrentHashMap<String, Any>()
 
-        fun payload(candidate: ImportMatchCandidate): Any? = payloads[candidate.song.key()]
+        fun payload(candidate: ImportMatchCandidate): Any? = payload(candidate.song)
+
+        fun payload(song: SongItem): Any? = payloads[song.key()]
 
         suspend fun list(load: suspend ImportCatalog.() -> ImportTrackList?): RemoteImportPlaylist? {
             val list = catalog.load() ?: return null

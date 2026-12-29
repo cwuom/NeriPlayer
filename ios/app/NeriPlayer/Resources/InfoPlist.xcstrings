@@ -95,6 +95,100 @@
         }
       }
     },
+    "NSMicrophoneUsageDescription": {
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Used to hear what is playing around you and name the song. The sound stays on this device"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "听歌识曲时听周围在放什么。声音只留在这台设备上"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sert à écouter ce qui passe autour de vous et à trouver le titre. Le son reste sur cet appareil"
+          }
+        },
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Damit wird gehört, was in der Nähe läuft, und das Lied erkannt. Der Ton bleibt auf diesem Gerät"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Нужен, чтобы услышать музыку вокруг и узнать песню. Звук остаётся на этом устройстве"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Çevrende çalanı dinleyip şarkıyı bulmak için kullanılır. Ses bu cihazda kalır"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sirve para escuchar lo que suena a tu alrededor e identificar la canción. El sonido no sale de este dispositivo"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serve para ouvir o que está tocando ao redor e identificar a música. O som não sai deste dispositivo"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Serve ad ascoltare la musica intorno a te e a riconoscere il brano. L’audio resta su questo dispositivo"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "聽歌識曲時聽周圍在放什麼。聲音只留在這台裝置上"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "周りで流れている曲を聞き取って曲名を調べるために使います。音声はこの端末の外に出ません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "주변에서 나오는 노래를 듣고 곡명을 찾는 데 사용합니다. 소리는 이 기기에만 남습니다"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untuk mendengar lagu yang diputar di sekitar dan mengenalinya. Suara tetap di perangkat ini"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dùng để nghe bài hát đang phát xung quanh và nhận ra tên bài. Âm thanh chỉ ở lại trên thiết bị này"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ใช้ฟังเพลงที่เปิดอยู่รอบตัวเพื่อหาชื่อเพลง เสียงจะอยู่ในอุปกรณ์นี้เท่านั้น"
+          }
+        }
+      }
+    },
     "NSPhotoLibraryAddUsageDescription": {
       "localizations": {
         "en": {
