@@ -10,8 +10,9 @@ fun SongItem.isPodcastEpisode(): Boolean = neteasePodcastNameOrNull() != null
 /**
  * 这首歌是播客单集时返回播客的名字。
  *
- * 单集和网易云的歌走同一条路，存进歌单、历史和下载以后也没有专门的标记，只能从样子认：
- * 没有专辑，专辑名和作者都是播客的名字。从播放统计里点开的歌没有 [SongItem.channelId]，这时看专辑名的来源标记。
+ * 单集和网易云的歌走同一条路，存进歌单、历史和下载以后也没有专门的标记，只能从样子认。
+ * 专辑编号会随同步传给旧版本、桌面版和 iPhone，不能往里面写特殊的值当标记。
+ * 认的是这几点：没有专辑，专辑名和作者都是播客的名字。从播放统计里点开的歌没有 [SongItem.channelId]，这时看专辑名的来源标记。
  * 曲库里的歌带着歌手的编号，单集没有，歌手的同名专辑靠这个分开
  */
 fun SongItem.neteasePodcastNameOrNull(): String? {
