@@ -194,6 +194,27 @@ class NeteasePlaylistSourceFetcherTest {
     }
 
     @Test
+    fun `an answer without a song list is not a finished sync and is tried again at the next one`() = runTest {
+        val ids = (1L..301L).toList()
+        var damaged = true
+        val gateway = FakeNeteaseGateway(detailRaw = playlistOf(ids), songDetail = { batch ->
+            if (damaged && 301L in batch) """{"code":200}""" else songDetailsOf(batch)
+        })
+        val fetcher = NeteasePlaylistSourceFetcher(gateway)
+
+        val partial = fetcher.fetchPlaylist(88L) as PlaylistSourceFetchResult.Updated
+        assertEquals(ids.take(300), partial.songs.map { it.id })
+        assertEquals(listOf(301L), partial.unavailableSongs.map { it.id })
+        assertFalse(partial.complete)
+        assertNull(gateway.savedCache)
+
+        damaged = false
+        val recovered = fetcher.fetchPlaylist(88L, partial.snapshotSignature) as PlaylistSourceFetchResult.Updated
+        assertEquals(ids, recovered.songs.map { it.id })
+        assertTrue(recovered.complete)
+    }
+
+    @Test
     fun `a large playlist loads its song details a few batches at a time and keeps the order`() = runTest {
         val ids = (1L..3_000L).toList()
         val running = AtomicInteger()

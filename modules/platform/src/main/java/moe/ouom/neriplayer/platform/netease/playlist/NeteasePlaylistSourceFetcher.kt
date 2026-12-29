@@ -153,22 +153,20 @@ class NeteasePlaylistSourceFetcher internal constructor(
         signature: String,
         startedAtMs: Long
     ): PlaylistSourceFetchResult {
-        val songsById = resolveTracks(parsed, orderedIds, readCachedSongsById(playlistId))
-        val songs = orderedIds.mapNotNull { songsById[it] }
+        val tracks = resolveTracks(parsed, orderedIds, readCachedSongsById(playlistId))
+        val complete = !parsed.countContradicted && !tracks.lookupFailed
         // 下架的歌平台一直不给详情，不能让它们挡住整个歌单
-        val unresolvedIds = orderedIds.filterNot { it in songsById }
-        val complete = !parsed.countContradicted && !nothingResolved(songs, unresolvedIds)
-        if (unresolvedIds.isNotEmpty()) {
-            NPLogger.w(TAG, "NetEase song details missing: playlistId=$playlistId, resolved=${songs.size}/${orderedIds.size}")
+        if (tracks.missingIds.isNotEmpty()) {
+            NPLogger.w(TAG, "NetEase song details missing: playlistId=$playlistId, resolved=${tracks.songs.size}/${orderedIds.size}")
         } else if (complete) {
-            gateway.saveCache(buildNeteaseCache(playlistId, parsed, orderedIds, songs, startedAtMs))
+            gateway.saveCache(buildNeteaseCache(playlistId, parsed, orderedIds, tracks.songs, startedAtMs))
         }
         return PlaylistSourceFetchResult.Updated(
-            songs = songs,
-            snapshotSignature = resolvedSignature(signature, songs, unresolvedIds, startedAtMs),
+            songs = tracks.songs,
+            snapshotSignature = signature + tracks.retryMarker(startedAtMs),
             displayName = parsed.nonBlankName,
             coverUrl = parsed.nonBlankCoverUrl,
-            unavailableSongs = unresolvedIds.map(::neteasePlaceholderSong),
+            unavailableSongs = tracks.missingIds.map(::neteasePlaceholderSong),
             complete = complete
         )
     }
@@ -204,30 +202,47 @@ class NeteasePlaylistSourceFetcher internal constructor(
         parsed: ParsedNeteasePlaylist,
         orderedIds: List<Long>,
         cachedById: Map<Long, SongItem>
-    ): Map<Long, SongItem> {
+    ): ResolvedNeteaseTracks {
         val known = LinkedHashMap(cachedById)
         parsed.tracks.associateByTo(known) { it.id }
-        val missingIds = orderedIds.filterNot { it in known }
-        if (missingIds.isNotEmpty()) {
-            fetchMissingSongDetails(missingIds).associateByTo(known) { it.id }
-        }
-        return known
+        val batches = fetchMissingSongDetails(orderedIds.filterNot { it in known })
+        batches.filterNotNull().flatten().associateByTo(known) { it.id }
+        return ResolvedNeteaseTracks(orderedIds, known, everyBatchAnswered = null !in batches)
     }
 
-    private suspend fun fetchMissingSongDetails(missingIds: List<Long>): List<SongItem> = coroutineScope {
+    private suspend fun fetchMissingSongDetails(missingIds: List<Long>): List<List<SongItem>?> = coroutineScope {
         val slots = Semaphore(NETEASE_SOURCE_SONG_DETAIL_PARALLELISM)
         missingIds.chunked(NETEASE_SOURCE_SONG_DETAIL_BATCH_SIZE)
             .map { ids -> async { slots.withPermit { fetchSongDetailBatch(ids) } } }
             .awaitAll()
-            .flatten()
     }
 
-    /** 读完就地解析，整段回答不用留到最后；被拒绝时马上抛出，剩下的批次不再发 */
-    private suspend fun fetchSongDetailBatch(ids: List<Long>): List<SongItem> {
+    /** 读完就地解析，整段回答不用留到最后；被拒绝时马上抛出，剩下的批次不再发。没给歌曲列表时是 null */
+    private suspend fun fetchSongDetailBatch(ids: List<Long>): List<SongItem>? {
         val root = JSONObject(gateway.getSongDetail(ids))
         val code = root.optInt("code", -1)
         if (code != 200) throw NeteaseApiException(code, root.optString("message", "code $code"))
-        return parseNeteaseTracksArray(root.optJSONArray("songs"))
+        return root.optJSONArray("songs")?.let { parseNeteaseTracksArray(it) }
+    }
+}
+
+private class ResolvedNeteaseTracks(
+    orderedIds: List<Long>,
+    songsById: Map<Long, SongItem>,
+    private val everyBatchAnswered: Boolean
+) {
+    val songs: List<SongItem> = orderedIds.mapNotNull { songsById[it] }
+    val missingIds: List<Long> = orderedIds.filterNot { it in songsById }
+
+    /** 有一批没给歌曲列表，或一首详情都没拿到，多半是接口出错 */
+    val lookupFailed: Boolean
+        get() = missingIds.isNotEmpty() && (songs.isEmpty() || !everyBatchAnswered)
+
+    /** 有歌没拿到详情时带上试过的时间，过一阵再试；接口出错的下次同步就再试 */
+    fun retryMarker(triedAtMs: Long): String = when {
+        missingIds.isEmpty() -> ""
+        lookupFailed -> "${UNRESOLVED_MARKER}0"
+        else -> "$UNRESOLVED_MARKER$triedAtMs"
     }
 }
 
@@ -269,22 +284,6 @@ private fun extractCompleteTrackIdsOrNull(
         return null
     }
     return orderedIds
-}
-
-/** 一首详情都没拿到，多半是接口出错 */
-private fun nothingResolved(songs: List<SongItem>, unresolvedIds: List<Long>): Boolean =
-    songs.isEmpty() && unresolvedIds.isNotEmpty()
-
-/** 有歌没拿到详情时带上试过的时间，过一阵再试；一首都没拿到的下次同步就再试 */
-private fun resolvedSignature(
-    signature: String,
-    songs: List<SongItem>,
-    unresolvedIds: List<Long>,
-    triedAtMs: Long
-): String = when {
-    unresolvedIds.isEmpty() -> signature
-    nothingResolved(songs, unresolvedIds) -> "$signature${UNRESOLVED_MARKER}0"
-    else -> "$signature$UNRESOLVED_MARKER$triedAtMs"
 }
 
 /** 曲目没变就算没变化；有歌没拿到详情时，隔一段时间再试一次 */
