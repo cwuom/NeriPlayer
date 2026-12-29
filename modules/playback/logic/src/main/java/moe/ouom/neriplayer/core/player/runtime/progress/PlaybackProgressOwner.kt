@@ -105,17 +105,15 @@ class PlaybackProgressOwner(
 
     private fun positionToRemember(song: SongItem, positionMs: Long, durationMs: Long): Long? {
         val actualDurationMs = maxOf(song.durationMs.coerceAtLeast(0L), durationMs.coerceAtLeast(0L))
+        // 时长还没拿到时不能把已有断点当成「听完了」清零
+        if (actualDurationMs <= 0L) return null
         return resolveLongFormPlaybackPositionForPersistence(
             enabled = port.rememberLongFormEnabled(),
             durationMs = actualDurationMs,
             positionMs = positionMs,
             minDurationMs = song.resumeMinDurationMs(),
             minResumePositionMs = song.resumeMinPositionMs(),
-            completionToleranceMs = if (actualDurationMs > 0L) {
-                song.resumeCompletionToleranceMs().coerceAtMost(actualDurationMs / 5L)
-            } else {
-                song.resumeCompletionToleranceMs()
-            }
+            completionToleranceMs = song.resumeCompletionToleranceMs().coerceAtMost(actualDurationMs / 5L)
         )
     }
 

@@ -238,6 +238,7 @@ internal fun ExploreHostScreen(
     val serverListState = rememberSaveable(saver = LazyListState.Saver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
+    val podcastDiscoverListState = rememberSaveable(saver = LazyListState.Saver) { LazyListState() }
     val detailStateHolder = rememberSaveableStateHolder()
     val topAppBarState = rememberTopAppBarState()
     var searchQuery by rememberSaveable { mutableStateOf("") }
@@ -350,9 +351,8 @@ internal fun ExploreHostScreen(
                                 onSearchScrollContextKeyChange = { searchScrollContextKey = it },
                                 serverListState = serverListState,
                                 serverScrollContextKey = serverScrollContextKey,
-                                onServerScrollContextKeyChange = {
-                                    serverScrollContextKey = it
-                                },
+                                onServerScrollContextKeyChange = { serverScrollContextKey = it },
+                                podcastDiscoverListState = podcastDiscoverListState,
                                 offlineMode = offlineMode,
                                 onOpenAccounts = onOpenAccounts,
                                 onPlay = { pl ->

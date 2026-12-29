@@ -39,6 +39,7 @@ import moe.ouom.neriplayer.ui.component.song.playFrom
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeShelfCardSpacing
 import moe.ouom.neriplayer.ui.screen.tab.home.homeShelfCardWidth
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryInlineSearchField
+import moe.ouom.neriplayer.ui.screen.tab.library.LibraryPullToRefresh
 import moe.ouom.neriplayer.ui.util.currentWindowWidthDp
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDiscoverUiState
 import moe.ouom.neriplayer.ui.viewmodel.podcast.PodcastDiscoverViewModel
@@ -85,11 +86,17 @@ internal fun PodcastDiscoverBrowseList(
     val opener = LocalPodcastOpener.current
     val open: (NeteasePodcastRadio) -> Unit = { opener?.open?.invoke(it) }
     LaunchedEffect(vm, offlineMode) { vm.enter(offlineMode) }
-    PodcastList(listState) {
-        header()
-        when {
-            offlineMode && hot.items.isEmpty() -> podcastMessage(CoreCommonR.string.home_section_offline_unavailable)
-            else -> podcastDiscoverBrowse(state, hot, offlineMode, open, vm)
+    LibraryPullToRefresh(
+        refreshing = hot.refreshing && hot.items.isNotEmpty(),
+        enabled = !offlineMode,
+        onRefresh = vm::refresh
+    ) {
+        PodcastList(listState) {
+            header()
+            when {
+                offlineMode && hot.items.isEmpty() -> podcastMessage(CoreCommonR.string.home_section_offline_unavailable)
+                else -> podcastDiscoverBrowse(state, hot, offlineMode, open, vm)
+            }
         }
     }
 }

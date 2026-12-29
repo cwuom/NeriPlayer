@@ -503,6 +503,7 @@ fun ExploreScreen(
     serverListState: LazyListState = rememberLazyListState(),
     serverScrollContextKey: String? = null,
     onServerScrollContextKeyChange: (String?) -> Unit = {},
+    podcastDiscoverListState: LazyListState = rememberLazyListState(),
     reselectRequests: MainTabReselectRequests? = null
 ) {
     val context = LocalContext.current
@@ -598,7 +599,6 @@ fun ExploreScreen(
     val isTabletLayout = windowWidthDp >= 720.dp
     val searchPanelHorizontalPadding = if (isTabletLayout) 28.dp else 16.dp
     val youtubeGridState = rememberLazyGridState()
-    val podcastDiscoverListState = rememberLazyListState()
     val podcastDiscover: PodcastDiscoverViewModel = viewModel()
     val tagChipSelectedAlpha = if (backgroundImageUri == null) 1f else 0.86f
     val tagChipUnselectedAlpha = if (backgroundImageUri == null) 1f else 0.74f

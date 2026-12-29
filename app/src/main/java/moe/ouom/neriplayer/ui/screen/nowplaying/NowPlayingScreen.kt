@@ -105,6 +105,7 @@ import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.model.netease.podcast.isPodcastEpisode
 import moe.ouom.neriplayer.ui.viewmodel.podcast.podcastResumablePosition
 import moe.ouom.neriplayer.util.format.formatDurationSec
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicCreatorSummary
@@ -465,7 +466,7 @@ fun NowPlayingScreen(
     val rememberLongFormProgress by AppContainer.settingsRepo.rememberLongFormPlaybackProgressFlow.collectAsStateWithLifecycle(initialValue = true)
     val podcastResumeTemplate = stringResource(CoreCommonR.string.podcast_resume_at)
     val podcastResumeLabel = remember(currentSong, playHistory, rememberLongFormProgress, podcastResumeTemplate) {
-        val song = currentSong?.takeIf { it.isPodcastEpisode && rememberLongFormProgress } ?: return@remember null
+        val song = currentSong?.takeIf { it.isPodcastEpisode() && rememberLongFormProgress } ?: return@remember null
         val position = podcastResumablePosition(song, AppContainer.playHistoryRepo.rememberedPlaybackPosition(song))
         position.takeIf { it > 0L }?.let { podcastResumeTemplate.format(formatDurationSec((it / 1000L).toInt())) }
     }

@@ -271,8 +271,7 @@ object PlayerManager {
     internal val lyricDefaultOffsets = LyricSourceDefaultOffsetsOwner()
     val usbExclusivePlaybackEnabled: Boolean
         get() = playerPreferences.output.usbExclusivePlaybackEnabled
-    val rememberLongFormPlaybackProgressEnabled: Boolean
-        get() = playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
+    val rememberLongFormPlaybackProgressEnabled: Boolean get() = playerPreferences.behavior.rememberLongFormPlaybackProgressEnabled
     internal val usbExclusiveAppInForeground: Boolean
         get() = usbExclusiveLivenessOwner.appInForeground
 

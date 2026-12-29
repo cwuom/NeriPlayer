@@ -196,6 +196,18 @@ class PlaybackProgressOwnerTest {
         assertTrue(port.persisted.isEmpty())
     }
 
+    @Test
+    fun `unknown duration keeps a saved podcast breakpoint instead of overwriting it`() {
+        val port = RecordingPort().apply { current = podcastSong(1L, 0L) }
+        val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 0L }
+
+        owner.persistLongFormProgress(port.current, 30_000L, 0L)
+        owner.persistPeriodicLongFormProgress(30_000L, 0L)
+
+        assertTrue(port.persisted.isEmpty())
+        assertTrue(port.checkpoints.isEmpty())
+    }
+
     private fun song(id: Long, durationMs: Long) = SongItem(
         id = id,
         name = "song $id",
@@ -204,6 +216,17 @@ class PlaybackProgressOwnerTest {
         albumId = 1L,
         durationMs = durationMs,
         coverUrl = null
+    )
+
+    private fun podcastSong(id: Long, durationMs: Long) = SongItem(
+        id = id,
+        name = "episode $id",
+        artist = "Show",
+        album = moe.ouom.neriplayer.data.model.SongSourceTags.NETEASE + "Show",
+        albumId = 0L,
+        durationMs = durationMs,
+        coverUrl = null,
+        channelId = moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels.NETEASE
     )
 
     @Test

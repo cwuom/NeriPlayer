@@ -291,7 +291,9 @@ class PodcastScreensTest {
 
     @Test
     fun resumablePositionFollowsPodcastRules() {
-        val song = SongItem(1L, "Episode", "Host", "Show", 0L, 300_000L, null, isPodcastEpisode = true)
+        val song = SongItem(
+            1L, "Episode", "Show", "NeteaseShow", 0L, 300_000L, null, channelId = "netease"
+        )
         assertEquals(0L, podcastResumablePosition(song, 0L))
         assertEquals(120_000L, podcastResumablePosition(song, 120_000L))
         assertEquals(0L, podcastResumablePosition(song, 280_000L))

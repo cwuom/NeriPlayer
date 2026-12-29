@@ -616,7 +616,7 @@ class ExploreViewModel @JvmOverloads constructor(
         val state = uiState.value
         val source = state.selectedSearchSource
         if (source.browsesItself) return
-        if ((source == SearchSource.NETEASE || source == SearchSource.NETEASE_PODCAST) && !isNeteaseSearchAllowed()) {
+        if (source == SearchSource.NETEASE && !isNeteaseSearchAllowed()) {
             clearNeteaseSearchForAuthRequired()
             return
         }
@@ -644,7 +644,7 @@ class ExploreViewModel @JvmOverloads constructor(
         )
         searchMoreJob = viewModelScope.launch {
             try {
-                if ((source == SearchSource.NETEASE || source == SearchSource.NETEASE_PODCAST) && !isNeteaseSearchAllowed()) {
+                if (source == SearchSource.NETEASE && !isNeteaseSearchAllowed()) {
                     clearNeteaseSearchForAuthRequired()
                     return@launch
                 }
@@ -671,7 +671,7 @@ class ExploreViewModel @JvmOverloads constructor(
                     SearchSource.MUSIC_SERVER, is SearchSource.Mod,
                     SearchSource.LINK_RECOGNITION -> return@launch
                 }
-                if ((source == SearchSource.NETEASE || source == SearchSource.NETEASE_PODCAST) && !isNeteaseSearchAllowed()) {
+                if (source == SearchSource.NETEASE && !isNeteaseSearchAllowed()) {
                     clearNeteaseSearchForAuthRequired()
                     return@launch
                 }
@@ -932,23 +932,11 @@ class ExploreViewModel @JvmOverloads constructor(
         }
     }
 
-    /** 搜索网易云播客：按关键词搜索播客节目 */
+    /** 搜索网易云播客：按关键词搜索播客节目。播客搜索和其他播客浏览一样不需要登录 */
     private fun searchPodcast(keyword: String, matchQuery: String, requestVersion: Long) {
-        if (!isNeteaseSearchAllowed()) {
-            clearNeteaseSearchForAuthRequired()
-            return
-        }
         searchJob = viewModelScope.launch {
             try {
-                if (!isNeteaseSearchAllowed()) {
-                    clearNeteaseSearchForAuthRequired()
-                    return@launch
-                }
                 val result = fetchPodcastSearchPage(keyword, page = 1)
-                if (!isNeteaseSearchAllowed()) {
-                    clearNeteaseSearchForAuthRequired()
-                    return@launch
-                }
                 NPLogger.d(
                     TAG,
                     "search podcast success: request=$requestVersion, keyword=$keyword, count=${result.items.size}, hasMore=${result.hasMore}"
