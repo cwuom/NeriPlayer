@@ -101,7 +101,14 @@ class BiliFoldersForModsTest {
     @Test
     fun nothingIsWrittenWhileTheFolderDoesNotSayWhatIsInIt() = runTest {
         signIn()
-        for (answer in listOf("""{"code":0}""", """{"code":0,"data":null}""", """{"code":0,"data":[{"bvid":"BV1"}]}""", """{"code":-403,"message":"没有权限"}""")) {
+        // 少报一个就看不出一千个已经给满，读得懂的再多也不能当真
+        val almostAll = List(999) { """{"type":2,"id":${it + 100}}""" }
+        val answers = listOf(
+            """{"code":0}""", """{"code":0,"data":null}""", """{"code":0,"data":[{"bvid":"BV1"}]}""", """{"code":-403,"message":"没有权限"}""",
+            """{"code":0,"data":[${(almostAll + "null").joinToString(",")}]}""",
+            """{"code":0,"data":[${(almostAll + """{"type":2}""").joinToString(",")}]}"""
+        )
+        for (answer in answers) {
             named = answer
             assertFailsWith<IOException>(answer) { account.add("1001", listOf(video(11))) }
             assertFailsWith<IOException>(answer) { account.remove("1001", listOf(video(11))) }

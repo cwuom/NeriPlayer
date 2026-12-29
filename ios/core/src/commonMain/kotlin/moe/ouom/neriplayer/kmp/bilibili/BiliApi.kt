@@ -159,15 +159,18 @@ internal class BiliApi(private val http: HttpTransport) {
                 )
             }
 
-    /** 收藏夹里每一样东西的类型和数字编号，平台最多给一千个。空收藏夹会明确给出空数组，没给或者一个都读不懂时抛出 */
+    /**
+     * 收藏夹里每一样东西的类型和数字编号，平台最多给一千个，正好给满时后面可能还有
+     *
+     * 空收藏夹会明确给出空数组。没给，或者有一个读不懂时抛出：少报一个，就看不出已经给满了
+     */
     suspend fun favoriteIds(folder: Long): List<Pair<Int, Long>> {
         val named = get(appendQuery("https://api.bilibili.com/x/v3/fav/resource/ids", mapOf("media_id" to folder.toString(), "platform" to "web")))
             .requireBiliOk("favorite ids")["data"] as? JsonArray ?: throw unreadable(folder.toString())
-        val found = named.mapNotNull { item ->
-            val type = item.int("type")?.takeIf { it > 0 } ?: return@mapNotNull null
-            item.resourceId()?.let { type to it }
+        return named.map { item ->
+            val type = item.int("type")?.takeIf { it > 0 } ?: throw unreadable(folder.toString())
+            type to (item.resourceId() ?: throw unreadable(folder.toString()))
         }
-        return found.ifEmpty { if (named.isEmpty()) emptyList() else throw unreadable(folder.toString()) }
     }
 
     private fun JsonElement.resourceId(): Long? = long("id")?.takeIf { it > 0 }
