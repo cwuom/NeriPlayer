@@ -124,6 +124,8 @@ internal fun RecognitionStage(
 private fun rememberNudge(state: SongRecognitionState): () -> Float {
     val nudge = remember { Animatable(0f) }
     LaunchedEffect(state.problem) {
+        // 摇到一半又点了重试，动画会停在半路，要先回到中间
+        nudge.snapTo(0f)
         if (state.problem == null) return@LaunchedEffect
         nudge.animateTo(
             targetValue = 0f,
