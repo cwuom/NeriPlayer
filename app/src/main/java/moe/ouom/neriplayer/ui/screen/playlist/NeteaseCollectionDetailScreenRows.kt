@@ -109,7 +109,8 @@ internal fun SongRow(
     onAddToQueueEnd: () -> Unit,
     snackbarHostState: SnackbarHostState,
     offlineMode: Boolean,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    subtitle: String? = null
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
@@ -145,7 +146,7 @@ internal fun SongRow(
                 color = playlistSongTitleColor(isCurrentSong)
             )
             Text(
-                text = neteaseSongSubtitle(song.displayArtist(), song.album),
+                text = subtitle ?: neteaseSongSubtitle(song.displayArtist(), song.album),
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,

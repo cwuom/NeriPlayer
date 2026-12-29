@@ -427,4 +427,5 @@
     <string name="settings_build_uuid">UUID ของบิลด์</string>
     <string name="settings_version_debug_suffix">โหมดดีบัก</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">เมื่อปิด จะซ่อนพอดแคสต์ NetEase จากหน้าแรก ห้องสมุด และการค้นหา</string>
 </resources>

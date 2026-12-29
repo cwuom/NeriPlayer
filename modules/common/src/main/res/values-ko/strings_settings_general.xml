@@ -427,4 +427,5 @@
     <string name="settings_build_uuid">빌드 UUID</string>
     <string name="settings_version_debug_suffix">디버그 모드</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">끄면 홈, 라이브러리, 검색에서 NetEase 팟캐스트 관련 내용을 숨깁니다</string>
 </resources>

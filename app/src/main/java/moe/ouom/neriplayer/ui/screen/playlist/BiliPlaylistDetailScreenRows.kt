@@ -92,7 +92,8 @@ internal fun VideoRow(
     onPlayNext: () -> Unit,
     onAddToQueueEnd: () -> Unit,
     snackbarHostState: SnackbarHostState,
-    offlineMode: Boolean
+    offlineMode: Boolean,
+    subtitle: String? = null
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
@@ -153,7 +154,7 @@ internal fun VideoRow(
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = artist,
+                text = subtitle ?: artist,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodySmall,

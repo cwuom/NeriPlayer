@@ -66,6 +66,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
 import moe.ouom.neriplayer.ui.screen.playlist.detail.SongCaption
 import moe.ouom.neriplayer.ui.screen.playlist.playlistHeroMetaFromSubtitle
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
@@ -110,7 +111,9 @@ internal class RemoteSongCollection(
     /** 那一行前面的小标签。正在放的那首位置一直在走，标着的只会是旧的，不显示；暂停了就显示 */
     val hint: (SongItem) -> String? = { null },
     /** 来自音乐服务器时才有，页面据此提供改歌单等操作 */
-    val serverAlbum: ServerAlbum? = null
+    val serverAlbum: ServerAlbum? = null,
+    /** 上次播放的那一首，打开页面后直接跳过去 */
+    val autoScrollTargetKey: String? = null
 )
 
 /** [songCount] 是来源说的总数，没翻到底时先用它。[meta] 排在时长和歌曲数前面，[summary] 不为空时代替这两项 */
@@ -175,6 +178,10 @@ internal fun RemoteSongCollectionScreen(
     val current = rememberPlayingSongLookup(currentSong)
     val albumIndex = remember(allSongs) { ServerAlbumSongIndex(allSongs) }
     val playingIndex = current.rememberFirstIndexIn(songs)
+    val autoScrollTargetIndex = remember(collection.autoScrollTargetKey, allSongs) {
+        collection.autoScrollTargetKey?.let { key -> allSongs.indexOfFirst { it.stableKey() == key }.takeIf { it >= 0 } }
+    }
+    AutoScrollToLastPlayedOnce(listState, autoScrollTargetIndex, allSongs.size, itemOffset = 2, scrollKey = location)
     val details = rememberCollectionDetails(location, server?.title ?: collection.title, collection.about)
     // 歌曲上面是头部和播放按钮两项
     fun locatePlaying() { scope.launch { listState.animateScrollToItem(playingIndex + 2) } }

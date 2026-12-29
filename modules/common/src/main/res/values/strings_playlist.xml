@@ -59,4 +59,5 @@
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>
     </plurals>
+    <string name="playlist_last_played">Last played</string>
 </resources>

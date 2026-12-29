@@ -41,6 +41,7 @@ import coil.size.Dimension
 import java.util.concurrent.ConcurrentHashMap
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeItem
 import moe.ouom.neriplayer.data.model.youtube.music.YouTubeMusicHomeShelf
 import moe.ouom.neriplayer.ui.theme.CleanDesignTokens
@@ -209,6 +210,38 @@ class HomeShelfCardSizingTest {
         repeat(4) { drag(-950f) }
         assertEquals(viewport.left, cardBounds("Recent 1").left, 1f)
         assertEquals(viewport.right, cardBounds("Recent 3").right, 1f)
+    }
+
+    @Test
+    @Config(qualifiers = "w382dp-h834dp-mdpi")
+    fun continueTabsDefaultToMusicAndSwitchToPodcasts() {
+        val music = continueEntry("Music Recent")
+        val podcast = continueEntry("Podcast Recent").copy(
+            source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST,
+            trackCount = 5
+        )
+        composeRule.setContent {
+            CompositionLocalProvider(LocalNeriDesign provides CleanDesignTokens) {
+                ContinueTabbedSection(
+                    entries = listOf(podcast, music),
+                    localPlaylistLookup = emptyMap(),
+                    localFilesCoverCandidates = emptyList(),
+                    onClick = {},
+                    listState = rememberLazyListState(),
+                    offlineMode = true
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Music Recent").assertIsDisplayed()
+        composeRule.onNodeWithText("Podcast Recent").assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.home_continue_tab_podcast))
+            .performClick()
+        composeRule.onNodeWithText("Podcast Recent").assertIsDisplayed()
+        composeRule.onNodeWithText("Music Recent").assertDoesNotExist()
+        composeRule.onNodeWithText(context.getString(CoreCommonR.string.home_continue_tab_music))
+            .performClick()
+        composeRule.onNodeWithText("Music Recent").assertIsDisplayed()
     }
 
     @Test

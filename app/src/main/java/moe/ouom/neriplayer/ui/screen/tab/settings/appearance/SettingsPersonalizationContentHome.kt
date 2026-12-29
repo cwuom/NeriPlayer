@@ -25,6 +25,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
@@ -159,14 +160,43 @@ private fun AppHomeCardsSettingsState.internationalHomeRows(actions: HomeSection
         HomeMajorRow(title, icon, id !in internationalLayout.hidden, children)
     }
 
-private fun AppHomeCardsSettingsState.homeSectionLayout(international: Boolean, actions: HomeSectionSettingsActions, mods: HomeModSettings) =
-    if (international) HomeSectionLayout(
-        internationalHomeRows(actions) + mods.rows(), mods.editor(internationalLayout.order, actions::reorderInternational),
-        CoreCommonR.string.international_home_sections_desc, "manual:international_home_", actions::setInternationalVisible
-    ) else HomeSectionLayout(
-        domesticHomeRows() + mods.rows(), mods.editor(majorOrder, actions::reorderMajor),
+private fun AppHomeCardsSettingsState.homeSectionLayout(
+    international: Boolean,
+    actions: HomeSectionSettingsActions,
+    mods: HomeModSettings,
+    podcastEnabled: Boolean
+) = if (international) HomeSectionLayout(
+    internationalHomeRows(actions) + mods.rows(), mods.editor(internationalLayout.order, actions::reorderInternational),
+    CoreCommonR.string.international_home_sections_desc, "manual:international_home_", actions::setInternationalVisible
+) else {
+    val hidden = if (podcastEnabled) emptySet() else setOf(HomeMajorSectionIds.PODCAST)
+    val fullOrder = homeOrderWithMods(majorOrder, mods.sections.map { it.key })
+    val rows = domesticHomeRows().filterKeys { it !in hidden } + mods.rows()
+    val editor = HomeSectionOrderEditor(fullOrder.filterNot { it in hidden }) { reordered ->
+        val withHidden = mergeHiddenHomeOrder(fullOrder, reordered, hidden)
+        actions.reorderMajor(mods.merged(majorOrder, withHidden))
+    }
+    HomeSectionLayout(
+        rows, editor,
         CoreCommonR.string.settings_personalization_home_section_desc, "setting:home_card_", actions::setMajorVisible
     )
+}
+
+/** 拖动时看不到的栏目按原来的位置插回去，重新打开后顺序不会被打乱 */
+private fun mergeHiddenHomeOrder(previous: List<String>, reorderedVisible: List<String>, hidden: Set<String>): List<String> {
+    if (hidden.isEmpty()) return reorderedVisible
+    val merged = ArrayList<String>(previous.size)
+    var visibleIndex = 0
+    for (key in previous) {
+        if (key in hidden) {
+            merged.add(key)
+        } else if (visibleIndex < reorderedVisible.size) {
+            merged.add(reorderedVisible[visibleIndex++])
+        }
+    }
+    while (visibleIndex < reorderedVisible.size) merged.add(reorderedVisible[visibleIndex++])
+    return merged
+}
 
 @Composable
 internal fun SettingsPersonalizationHomeCard(
@@ -174,9 +204,10 @@ internal fun SettingsPersonalizationHomeCard(
     homeStartAvailable: Boolean,
     state: AppHomeCardsSettingsState,
     actions: HomeSectionSettingsActions,
-    mods: HomeModSettings
+    mods: HomeModSettings,
+    podcastEnabled: Boolean = true
 ) {
-    val layout = state.homeSectionLayout(internationalEnabled, actions, mods)
+    val layout = state.homeSectionLayout(internationalEnabled, actions, mods, podcastEnabled)
     Column(Modifier.fillMaxWidth()) {
         MiuixSettingsSectionIntro(
             title = stringResource(CoreCommonR.string.settings_personalization_home_section),

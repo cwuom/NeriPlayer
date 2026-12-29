@@ -87,7 +87,8 @@ internal fun YouTubeMusicSongRow(
     onPlayNext: () -> Unit,
     onAddToQueueEnd: () -> Unit,
     onDownload: () -> Unit,
-    offlineMode: Boolean
+    offlineMode: Boolean,
+    subtitle: String? = null
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
@@ -130,7 +131,7 @@ internal fun YouTubeMusicSongRow(
                 color = playlistSongTitleColor(isCurrentSong)
             )
             Text(
-                text = youTubeMusicSongSubtitle(displayArtist, song.album),
+                text = subtitle ?: youTubeMusicSongSubtitle(displayArtist, song.album),
                 style = MaterialTheme.typography.bodySmall,
                 color = playlistModernListSecondaryContentColor(),
                 maxLines = 1,

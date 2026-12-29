@@ -427,4 +427,5 @@
     <string name="settings_build_uuid">UUID build</string>
     <string name="settings_version_debug_suffix">MODE DEBUG</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">Jika dimatikan, sembunyikan Podcast NetEase dari Beranda, Pustaka, dan Pencarian</string>
 </resources>

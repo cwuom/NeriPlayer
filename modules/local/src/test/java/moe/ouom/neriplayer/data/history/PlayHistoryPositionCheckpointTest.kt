@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.sync.store.preferences.PlayHistorySyncPreferences
 import moe.ouom.neriplayer.data.sync.store.preferences.PlayHistoryUpdateMode
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -199,6 +200,27 @@ class PlayHistoryPositionCheckpointTest {
 
             assertEquals(60_000L, store.readIfRoomPrimary()?.single()?.resumePositionMs)
             assertEquals(60_000L, fixture.repository.rememberedPlaybackPosition(song(2)))
+        }
+    }
+
+    @Test
+    fun `a list finds its most recently played song by identity and where it stopped`() = runTest {
+        Fixture(this).use { fixture ->
+            fixture.checkpoint(2, 60_000L, now = 10L)
+            fixture.checkpoint(1, 30_000L, now = 20L)
+
+            val songs = listOf(song(3), song(1), song(2))
+            assertEquals(
+                LastPlayedInList(index = 1, songId = 1L, positionMs = 30_000L, playedAt = 20L),
+                fixture.repository.lastPlayedAmong(songs)
+            )
+            assertEquals(
+                LastPlayedInList(index = 1, songId = 2L, positionMs = 60_000L, playedAt = 10L),
+                fixture.repository.lastPlayedAmong(listOf(song(3), song(2)))
+            )
+            assertNull("a song with the same id but another album is not the played one", fixture.repository.lastPlayedAmong(listOf(song(1).copy(album = "other"))))
+            assertNull(fixture.repository.lastPlayedAmong(listOf(song(9))))
+            assertNull(fixture.repository.lastPlayedAmong(emptyList()))
         }
     }
 

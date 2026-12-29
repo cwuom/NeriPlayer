@@ -37,6 +37,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.PlaylistHeroMeta
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteCollectionAbout
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollection
 import moe.ouom.neriplayer.ui.screen.server.album.RemoteSongCollectionScreen
@@ -69,6 +70,7 @@ internal fun PodcastDetailScreen(
     val resumePositions by vm.resumePositions.collectAsStateWithLifecycle()
     val captions = rememberPodcastCaptions(programs.items)
     val resumeText = stringResource(CoreCommonR.string.podcast_resume_at)
+    val lastPlayed = rememberLastPlayedSong(songs)
     val key = "netease-podcast:${radio.id}"
     var showComments by rememberSaveable { mutableStateOf(false) }
     val offlineHint = stringResource(CoreCommonR.string.home_section_offline_unavailable)
@@ -105,7 +107,8 @@ internal fun PodcastDetailScreen(
                 )
             },
             caption = { song -> captions(song.id) },
-            hint = { song -> resumePositions[song.id]?.let { resumeText.format(formatDuration(it)) } }
+            hint = { song -> resumePositions[song.id]?.let { resumeText.format(formatDuration(it)) } },
+            autoScrollTargetKey = lastPlayed?.stableKey
         ),
         onBack, onSongClick, offlineMode
     )

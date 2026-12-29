@@ -428,4 +428,5 @@
     <string name="settings_build_uuid">UUID de la version</string>
     <string name="settings_version_debug_suffix">MODE DÉBOGAGE</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">Désactivé, masque les podcasts NetEase dans Accueil, Bibliothèque et Recherche</string>
 </resources>

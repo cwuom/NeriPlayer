@@ -159,7 +159,7 @@ internal enum class SettingsCard(val page: SettingsPage, vararg rows: String) {
         "nowplaying_audio_reactive_enabled"
     ),
 
-    HomeStart(Personalization, "default_start_destination", "auto_show_keyboard", "explore_search_history_enabled"),
+    HomeStart(Personalization, "default_start_destination", "auto_show_keyboard", "explore_search_history_enabled", "netease_podcast_enabled"),
     HomeSections(
         Personalization,
         "home_card_continue", "home_card_trending", "home_card_radar", "home_card_recommended",

@@ -85,6 +85,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.di.downloadedLibrarySongsOrEmpty
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -249,14 +250,19 @@ fun HomeScreen(
         InternationalHomeFeed(shelves, internationalLayout, homeKind)
     }
     val scope = rememberStorageSafeScope()
+    val podcastEnabled by AppContainer.settingsRepo.neteasePodcastEnabledFlow
+        .collectAsStateWithLifecycle(initialValue = false)
+    val visibleUsageEntries = remember(usageEntries, podcastEnabled) {
+        if (podcastEnabled) usageEntries else usageEntries.filterNot(::isPodcastContinueEntry)
+    }
     val showContinue = shouldShowHomeContinueSection(
         showContinueCard = if (isInternational) InternationalHomeSectionIds.CONTINUE in internationalLayout.visibleSections else showContinueCard,
         usageLoaded = usageLoaded,
-        hasUsage = usageEntries.isNotEmpty()
+        hasUsage = visibleUsageEntries.isNotEmpty()
     )
     val showBiliMusic = showBilibiliCard && ui.biliMusicHomeEnabled
     val showOnlineFeeds = !offlineMode
-    val showPodcasts = showOnlineFeeds && ui.podcastSections.isNotEmpty()
+    val showPodcasts = showOnlineFeeds && podcastEnabled && ui.podcastSections.isNotEmpty()
     val windowWidthDp = currentWindowWidthDp()
     val isTabletLayout = isHomeTabletLayout(windowWidthDp)
     val isTabletDevice =
@@ -423,8 +429,9 @@ fun HomeScreen(
                     showRecommended = showRecommendedCard,
                     showBiliMusic = showBiliMusic,
                     showOnlineFeeds = showOnlineFeeds,
-                    usageEntries = usageEntries,
+                    usageEntries = visibleUsageEntries,
                     usageLoaded = usageLoaded,
+                    podcastEnabled = podcastEnabled,
                     localPlaylistUsageLookup = localPlaylistUsageLookup,
                     downloadedPlaybackCoverCandidates = downloadedPlaybackCoverCandidates,
                     continueListState = continueListState,

@@ -427,4 +427,5 @@
     <string name="settings_build_uuid">UUID bản dựng</string>
     <string name="settings_version_debug_suffix">CHẾ ĐỘ GỠ LỖI</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">Khi tắt, ẩn Podcast NetEase khỏi Trang chủ, Thư viện và Tìm kiếm</string>
 </resources>

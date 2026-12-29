@@ -48,6 +48,7 @@ import moe.ouom.neriplayer.data.model.settings.home.HomeRadarSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeRecommendedSubSectionIds
 import moe.ouom.neriplayer.data.model.settings.home.HomeTrendingSubSectionIds
 import moe.ouom.neriplayer.data.model.stats.UsageEntry
+import moe.ouom.neriplayer.ui.screen.tab.home.isPodcastContinueEntry
 import moe.ouom.neriplayer.mod.page.ModBars
 import moe.ouom.neriplayer.ui.bigscreen.collection.BigCollection
 import moe.ouom.neriplayer.ui.bigscreen.collection.toBigSong
@@ -130,8 +131,12 @@ internal fun BigHomePage(state: BigAppState, header: (@Composable () -> Unit)?) 
     LaunchedEffect(vm, ui.biliMusicHomeEnabled, offline) {
         if (ui.biliMusicHomeEnabled && !offline) vm.loadBiliMusicHome()
     }
-    val recents = remember(usage, modules, screen.context) { if (modules.showContinue) bigRecentShelf(usage.entries, screen.context) else null }
-    val online = remember(ui, modules, offline) { if (offline) emptyList() else bigOnlineShelves(ui, modules) }
+    val recents = remember(usage, modules, screen.context, state.podcastEnabled) {
+        if (modules.showContinue) bigRecentShelf(usage.entries, screen.context, state.podcastEnabled) else null
+    }
+    val online = remember(ui, modules, offline, state.podcastEnabled) {
+        if (offline) emptyList() else bigOnlineShelves(ui, modules, state.podcastEnabled)
+    }
     val library = rememberBigHomeLibrary(offline)
     val mods = rememberBigModShelves(offline)
     val buttons = rememberBigModButtons(ModBars.HOME)
@@ -298,14 +303,15 @@ private fun BigMixedShelf(shelf: BigHomeShelf.Mixed, modifier: Modifier) {
     }
 }
 
-internal fun bigRecentShelf(entries: List<UsageEntry>, context: Context?): BigHomeShelf? {
-    val items = entries.asSequence().take(ContinueLimit).mapNotNull { bigCollectionOf(it, context) }.distinctBy { it.key }.toList()
+internal fun bigRecentShelf(entries: List<UsageEntry>, context: Context?, podcastEnabled: Boolean = true): BigHomeShelf? {
+    val shown = if (podcastEnabled) entries else entries.filterNot(::isPodcastContinueEntry)
+    val items = shown.asSequence().take(ContinueLimit).mapNotNull { bigCollectionOf(it, context) }.distinctBy { it.key }.toList()
     if (items.isEmpty()) return null
     return BigHomeShelf.Collections("continue", BigShelfTitle(CoreCommonR.string.library_recent_played), items, items.map { null })
 }
 
 /** 顺序和手机首页一致：先看用户排好的大模块，国际版直接用 YouTube 给的分区 */
-internal fun bigOnlineShelves(ui: HomeUiState, modules: BigHomeModules): List<BigHomeShelf> {
+internal fun bigOnlineShelves(ui: HomeUiState, modules: BigHomeModules, podcastEnabled: Boolean = true): List<BigHomeShelf> {
     if (ui.internationalizationEnabled) {
         if (!modules.showInternationalFeed) return emptyList()
         return buildInternationalHomeShelves(ui.ytMusicHomeShelves.items)
@@ -317,7 +323,7 @@ internal fun bigOnlineShelves(ui: HomeUiState, modules: BigHomeModules): List<Bi
             HomeMajorSectionIds.TRENDING -> bigTrendingShelves(ui)
             HomeMajorSectionIds.RADAR -> bigRadarShelves(ui)
             HomeMajorSectionIds.RECOMMENDED -> bigRecommendedShelves(ui)
-            HomeMajorSectionIds.PODCAST -> ui.podcastShelves.mapNotNull(::bigPodcastShelf)
+            HomeMajorSectionIds.PODCAST -> if (podcastEnabled) ui.podcastShelves.mapNotNull(::bigPodcastShelf) else emptyList()
             HomeMajorSectionIds.BILIBILI -> if (ui.biliMusicHomeEnabled) bigBiliShelves(ui) else emptyList()
             else -> emptyList()
         }

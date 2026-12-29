@@ -69,14 +69,18 @@ internal fun libraryTabDisplayOrder(
     customOrder: List<String> = emptyList(),
     modTabs: List<String> = emptyList(),
     signedOutTabs: Set<LibraryTab> = emptySet(),
-    localOnly: Boolean = false
+    localOnly: Boolean = false,
+    podcastEnabled: Boolean = true
 ): List<LibraryTab> {
     val mods = modTabs.map(LibraryTab::Mod)
     val hidden = when {
         localOnly -> OnlinePlatformTabs
         isInternational -> signedOutTabs
         else -> emptySet()
-    } + listOfNotNull(LibraryTab.YTMUSIC.takeUnless { youtubeEnabled })
+    } + listOfNotNull(
+        LibraryTab.YTMUSIC.takeUnless { youtubeEnabled },
+        LibraryTab.PODCAST.takeUnless { podcastEnabled }
+    )
     val shown = (defaultLibraryTabs(isInternational) - hidden + mods).associateBy { it.storageKey }
     return tabOrder(customOrder, defaultTabKeys(isInternational), mods.map { it.storageKey }).mapNotNull(shown::get)
 }
@@ -134,15 +138,16 @@ internal fun rememberLibraryTabOrder(international: Boolean?): LibraryTabOrder {
     val settings = AppContainer.settingsRepo
     val isInternational = international ?: expectedInternational()
     val youtubeEnabled by settings.youtubeEnabledFlow.collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
+    val podcastEnabled by settings.neteasePodcastEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     val localOnly = rememberLocalOnlySetting()
     val customOrder by remember(settings) { settings.libraryTabOrderFlow.onEach { lastTabOrder = it } }
         .collectAsStateWithLifecycle(initialValue = remember { lastTabOrder })
     val modTabs = rememberModTabs(*ModLibraryMethods)
     val signedOutTabs by rememberSignedOutLibraryTabs()
-    return remember(international, isInternational, youtubeEnabled, localOnly, customOrder, modTabs, signedOutTabs) {
+    return remember(international, isInternational, youtubeEnabled, podcastEnabled, localOnly, customOrder, modTabs, signedOutTabs) {
         LibraryTabOrder(
             tabs = libraryTabDisplayOrder(
-                isInternational, youtubeEnabled, customOrder.orEmpty(), modTabs.orEmpty().map { it.id }, signedOutTabs.orEmpty(), localOnly
+                isInternational, youtubeEnabled, customOrder.orEmpty(), modTabs.orEmpty().map { it.id }, signedOutTabs.orEmpty(), localOnly, podcastEnabled
             ),
             loaded = listOf(international, customOrder, signedOutTabs, modTabs).none { it == null },
             customized = !customOrder.isNullOrEmpty(),

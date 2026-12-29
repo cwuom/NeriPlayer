@@ -106,7 +106,10 @@ import moe.ouom.neriplayer.ui.screen.mod.list.ShownPlaylist
 import moe.ouom.neriplayer.ui.screen.mod.list.rememberModPlaylistOf
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -204,6 +207,8 @@ fun BiliPlaylistDetailScreen(
     val allLocalPlaylists by repo.playlists.collectAsState(initial = emptyList())
     val favoriteSongLookup = rememberFavoriteSongLookup(allLocalPlaylists, context)
     val savedSongInfo by AppContainer.onlineSongInfo.changes.collectAsState()
+    val allSongItems = remember(ui.videos, savedSongInfo) { ui.videos.map { it.toSongItem() } }
+    val lastPlayed = rememberLastPlayedSong(allSongItems)
     val playlistSource = "bili"
     val playlistId = ui.header?.mediaId ?: playlist.mediaId
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
@@ -485,6 +490,11 @@ fun BiliPlaylistDetailScreen(
                     val currentVideoIndex = remember(displayedVideos, activeAvid) {
                         if (activeAvid == null) -1 else displayedVideos.indexOfFirst { it.id == activeAvid }
                     }
+                    val lastPlayedDisplayIndex = remember(lastPlayed, displayedVideos) {
+                        val bvid = lastPlayed?.let { marker -> ui.videos.getOrNull(marker.index)?.bvid } ?: return@remember null
+                        displayedVideos.indexOfFirst { it.bvid == bvid }.takeIf { it >= 0 }
+                    }
+                    AutoScrollToLastPlayedOnce(listState, lastPlayedDisplayIndex, displayedVideos.size, itemOffset = 2, scrollKey = playlist.mediaId)
 
                     PlaylistModernVisualColorsProvider(
                         coverUrl = displayHeaderCoverUrl,
@@ -666,7 +676,8 @@ fun BiliPlaylistDetailScreen(
                                             onPlayNext = { PlayerManager.addToQueueNext(songItem) },
                                             onAddToQueueEnd = { PlayerManager.addToQueueEnd(songItem) },
                                             snackbarHostState = snackbarHostState,
-                                            offlineMode = offlineMode
+                                            offlineMode = offlineMode,
+                                            subtitle = lastPlayed?.markerText?.takeIf { lastPlayed.stableKey == songItem.stableKey() }
                                         )
                                     }
                                 }

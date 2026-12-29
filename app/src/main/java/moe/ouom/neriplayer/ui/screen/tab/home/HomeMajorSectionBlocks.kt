@@ -65,6 +65,7 @@ internal class HomeMajorSectionEnv(
     val localPlaylistUsageLookup: Map<Long, LocalPlaylist> = emptyMap(),
     val downloadedPlaybackCoverCandidates: List<SongItem> = emptyList(),
     val onOpenRecent: (UsageEntry) -> Unit = {},
+    val podcastEnabled: Boolean = true,
     val onSongClick: (List<SongItem>, Int) -> Unit = { _, _ -> },
     val onItemClick: (PlaylistSummary) -> Unit = {},
     val onYouTubeMusicPlaylistClick: (YouTubeMusicPlaylist) -> Unit = {},
@@ -115,13 +116,14 @@ internal fun LazyGridScope.addHomeContinueBlock(env: HomeMajorSectionEnv) {
         contentType = if (env.usageLoaded) HomeContentTypeContinue else HomeContentTypeLoading
     ) {
         if (env.usageLoaded) {
-            ContinueSection(
-                items = env.usageEntries.take(HomeContinueEntryLimit),
+            ContinueTabbedSection(
+                entries = env.usageEntries,
                 localPlaylistLookup = env.localPlaylistUsageLookup,
                 localFilesCoverCandidates = env.downloadedPlaybackCoverCandidates,
                 onClick = env.onOpenRecent,
                 listState = env.continueListState,
-                offlineMode = env.offlineMode
+                offlineMode = env.offlineMode,
+                podcastEnabled = env.podcastEnabled
             )
         } else {
             SectionLoadingState(env.loadingText)

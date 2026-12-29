@@ -9,6 +9,8 @@ import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTrayHost
 import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.component.playlist.selection.aboveSelectionTray
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.ui.theme.neriRoundedShape
 import moe.ouom.neriplayer.data.identity.stableKey
 
@@ -571,6 +573,8 @@ internal fun LocalArtistDetailContent(
     modifier: Modifier = Modifier
 ) {
     val miniPlayerHeight = LocalMiniPlayerHeight.current
+    val lastPlayed = rememberLastPlayedSong(displayedSongs)
+    AutoScrollToLastPlayedOnce(listState, lastPlayed?.index, displayedSongs.size, itemOffset = 1, scrollKey = title)
     CreatorDetailAdaptiveLayout(
         tabletDevice = LocalConfiguration.current.smallestScreenWidthDp >= 600,
         miniPlayerHeight = miniPlayerHeight,
@@ -651,7 +655,8 @@ internal fun LocalArtistDetailContent(
                         },
                         onLongClick = { onLongClick(song) },
                         onToggleSelect = { onToggleSelect(song) },
-                        offlineMode = offlineMode
+                        offlineMode = offlineMode,
+                        subtitle = lastPlayed?.markerText?.takeIf { lastPlayed.stableKey == song.stableKey() }
                     )
                 }
             }
@@ -689,7 +694,8 @@ internal fun LocalArtistSongRow(
     onClick: () -> Unit,
     onLongClick: () -> Unit,
     onToggleSelect: () -> Unit,
-    offlineMode: Boolean
+    offlineMode: Boolean,
+    subtitle: String? = null
 ) {
     val context = LocalContext.current
     val coverUrl = rememberSongDisplayCoverUrl(
@@ -762,7 +768,7 @@ internal fun LocalArtistSongRow(
                 style = MaterialTheme.typography.titleMedium
             )
             SongDownloadSubtitle(
-                text = song.displayArtist(),
+                text = subtitle ?: song.displayArtist(),
                 downloaded = downloaded
             )
         }

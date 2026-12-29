@@ -41,6 +41,10 @@
     <string name="home_favorite_playlist">Плейлист в избранное</string>
     <string name="home_unfavorited">Убрано из избранного</string>
     <string name="continue_playing_remove">Убрать</string>
+    <string name="home_continue_tab_music">Музыка</string>
+    <string name="home_continue_tab_podcast">Подкасты</string>
+    <string name="home_continue_empty_music">Вы ещё не слушали музыку</string>
+    <string name="home_continue_empty_podcast">Вы ещё не слушали подкасты</string>
     <string name="home_title_brand_loud">NeriPlayer!</string>
     <string name="home_title_brand_wave">NeriPlayer~</string>
     <string name="home_title_brand_call">Привет, NeriPlayer</string>

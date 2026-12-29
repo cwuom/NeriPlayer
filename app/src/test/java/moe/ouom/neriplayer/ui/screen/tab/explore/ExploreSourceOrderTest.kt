@@ -38,6 +38,34 @@ class ExploreSourceOrderTest {
     }
 
     @Test
+    fun `disabled podcast removes its search source while keeping the saved slot`() {
+        assertEquals(
+            listOf(NETEASE, BILIBILI, YOUTUBE_MUSIC, LINK_RECOGNITION),
+            exploreSearchSourceDisplayOrder(isInternational = false, youtubeEnabled = true, podcastEnabled = false)
+        )
+
+        val saved = listOf("youtube_music", "netease", "netease_podcast", "bilibili", "links")
+        val visible = exploreSearchSourceDisplayOrder(
+            isInternational = false, youtubeEnabled = true, customOrder = saved, podcastEnabled = false
+        )
+        assertEquals(listOf(YOUTUBE_MUSIC, NETEASE, BILIBILI, LINK_RECOGNITION), visible)
+
+        val order = exploreSourceOrderAfterReorder(
+            false, saved, listOf(LINK_RECOGNITION, YOUTUBE_MUSIC, NETEASE, BILIBILI), emptySet()
+        ).orEmpty()
+        // 播客来源虽然看不到，仍留在自己原来的位置
+        assertEquals(
+            listOf("links", "youtube_music", "netease_podcast", "netease", "bilibili", "my_music", "mods"),
+            order
+        )
+
+        val back = exploreSearchSourceDisplayOrder(
+            isInternational = false, youtubeEnabled = true, customOrder = order, podcastEnabled = true
+        )
+        assertEquals(listOf(LINK_RECOGNITION, YOUTUBE_MUSIC, NETEASE_PODCAST, NETEASE, BILIBILI), back)
+    }
+
+    @Test
     fun `nothing is saved before the saved order has been read`() {
         assertNull(exploreSourceOrderAfterReorder(false, null, listOf(BILIBILI, NETEASE), emptySet()))
     }

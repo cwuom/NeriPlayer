@@ -2,7 +2,9 @@ package moe.ouom.neriplayer.ui.screen.tab.home
 
 import android.content.Context
 import android.view.HapticFeedbackConstants
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.snapping.SnapPosition
 import androidx.compose.foundation.gestures.snapping.rememberSnapFlingBehavior
@@ -13,11 +15,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteForever
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
@@ -30,6 +37,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -43,6 +51,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.pluralStringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Velocity
@@ -65,7 +74,9 @@ import moe.ouom.neriplayer.ui.util.rememberPlaylistDisplayCoverUrl
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.manifest.ModSubject
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
+import moe.ouom.neriplayer.ui.component.common.CleanSegmentedTabs
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
+import moe.ouom.neriplayer.ui.theme.NeriDesign
 
 internal const val HomeContinueEntryLimit = 12
 internal const val HomeLocalPlaylistCoverCandidateLimit = 24
@@ -138,6 +149,132 @@ internal fun ContinueSection(
 }
 
 private val CompactCardSpacing = 10.dp
+
+/** 首页「继续播放」的两个标签：音乐与播客，默认展示音乐 */
+internal enum class HomeContinueTab { MUSIC, PODCAST }
+
+internal fun homeContinueEntriesForTab(
+    entries: List<UsageEntry>,
+    tab: HomeContinueTab,
+    limit: Int = HomeContinueEntryLimit
+): List<UsageEntry> = entries.asSequence()
+    .filter { isPodcastContinueEntry(it) == (tab == HomeContinueTab.PODCAST) }
+    .take(limit)
+    .toList()
+
+@Composable
+internal fun ContinueTabbedSection(
+    entries: List<UsageEntry>,
+    localPlaylistLookup: Map<Long, LocalPlaylist>,
+    localFilesCoverCandidates: List<SongItem>,
+    onClick: (UsageEntry) -> Unit,
+    listState: LazyListState,
+    offlineMode: Boolean,
+    modifier: Modifier = Modifier,
+    podcastEnabled: Boolean = true
+) {
+    if (!podcastEnabled) {
+        val musicEntries = remember(entries) { homeContinueEntriesForTab(entries, HomeContinueTab.MUSIC) }
+        if (musicEntries.isNotEmpty()) {
+            ContinueSection(
+                items = musicEntries,
+                localPlaylistLookup = localPlaylistLookup,
+                localFilesCoverCandidates = localFilesCoverCandidates,
+                onClick = onClick,
+                listState = listState,
+                offlineMode = offlineMode,
+                modifier = modifier
+            )
+        }
+        return
+    }
+    var selectedTab by rememberSaveable { mutableStateOf(HomeContinueTab.MUSIC) }
+    val podcastListState = rememberLazyListState()
+    val visibleEntries = remember(entries, selectedTab) { homeContinueEntriesForTab(entries, selectedTab) }
+    Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        HomeContinueTabs(selected = selectedTab, onSelected = { selectedTab = it })
+        if (visibleEntries.isEmpty()) {
+            HomeContinueEmptyHint(selectedTab)
+        } else {
+            ContinueSection(
+                items = visibleEntries,
+                localPlaylistLookup = localPlaylistLookup,
+                localFilesCoverCandidates = localFilesCoverCandidates,
+                onClick = onClick,
+                listState = if (selectedTab == HomeContinueTab.PODCAST) podcastListState else listState,
+                offlineMode = offlineMode
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeContinueEmptyHint(tab: HomeContinueTab) {
+    Text(
+        text = stringResource(
+            if (tab == HomeContinueTab.PODCAST) CoreCommonR.string.home_continue_empty_podcast
+            else CoreCommonR.string.home_continue_empty_music
+        ),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(vertical = 12.dp)
+    )
+}
+
+@Composable
+private fun HomeContinueTabs(selected: HomeContinueTab, onSelected: (HomeContinueTab) -> Unit) {
+    val labels = listOf(
+        stringResource(CoreCommonR.string.home_continue_tab_music),
+        stringResource(CoreCommonR.string.home_continue_tab_podcast)
+    )
+    if (NeriDesign.isClean) {
+        CleanSegmentedTabs(
+            labels = labels,
+            selectedIndex = selected.ordinal,
+            onSelected = { index -> HomeContinueTab.entries.getOrNull(index)?.let(onSelected) }
+        )
+    } else {
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            HomeContinueTab.entries.forEach { tab ->
+                HomeContinuePill(
+                    label = labels[tab.ordinal],
+                    selected = tab == selected,
+                    onClick = { onSelected(tab) }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomeContinuePill(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        targetValue = if (selected) colors.secondaryContainer else colors.surfaceContainerHigh,
+        label = "home_continue_tab_container"
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) colors.onSecondaryContainer else colors.onSurfaceVariant,
+        label = "home_continue_tab_content"
+    )
+    Box(
+        modifier = Modifier
+            .height(36.dp)
+            .clip(CircleShape)
+            .background(container)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .padding(horizontal = 16.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelLarge,
+            color = content,
+            maxLines = 1,
+            softWrap = false
+        )
+    }
+}
 
 // 只限制本次手势的横向位移，纵向滚动仍交给首页
 private class ContinueColumnScroll(private val state: LazyListState) : NestedScrollConnection {

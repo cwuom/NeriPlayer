@@ -2,10 +2,12 @@ package moe.ouom.neriplayer.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CoroutineScope
 import moe.ouom.neriplayer.common.locale.LanguageManager
 import moe.ouom.neriplayer.data.model.navigation.LauncherShortcutRequest
@@ -54,15 +56,17 @@ internal fun AppBigScreenHost(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val podcastEnabled by repo.neteasePodcastEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     val state = BigAppState(
         usage = home.usageSnapshot,
-        modules = prefs.bigHomeModules(),
+        modules = prefs.bigHomeModules(podcastEnabled),
         nowPlaying = nowPlaying,
         playback = playback,
         visual = visuals.visual,
         offlineMode = offlineMode,
         lifecycleResumed = lifecycleResumed,
-        keepScreenOn = prefs.nowPlayingKeepScreenOn
+        keepScreenOn = prefs.nowPlayingKeepScreenOn,
+        podcastEnabled = podcastEnabled
     )
     CompositionLocalProvider(
         LocalLyricLineSpacingScale provides prefs.lyricLineSpacingScale,

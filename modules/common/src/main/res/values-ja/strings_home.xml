@@ -41,6 +41,10 @@
     <string name="home_favorite_playlist">お気に入りに追加</string>
     <string name="home_unfavorited">お気に入りから削除しました</string>
     <string name="continue_playing_remove">削除</string>
+    <string name="home_continue_tab_music">音楽</string>
+    <string name="home_continue_tab_podcast">ポッドキャスト</string>
+    <string name="home_continue_empty_music">まだ音楽を聴いていません</string>
+    <string name="home_continue_empty_podcast">まだポッドキャストを聴いていません</string>
     <string name="home_title_brand_loud">NeriPlayer!</string>
     <string name="home_title_brand_wave">NeriPlayer~</string>
     <string name="home_title_brand_call">やあ、NeriPlayer</string>

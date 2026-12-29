@@ -161,6 +161,14 @@ internal fun playHistoryAutoSyncDelayMillis(urgency: PlayHistorySyncUrgency): Lo
     }
 }
 
+/** 列表里最近播放的一首：下标、歌曲编号和当时的位置 */
+data class LastPlayedInList(
+    val index: Int,
+    val songId: Long,
+    val positionMs: Long,
+    val playedAt: Long
+)
+
 class PlayHistoryRepository private constructor(
     private val app: Context,
     private val roomStore: PlayHistoryRoomStore? = null,
@@ -562,6 +570,24 @@ class PlayHistoryRepository private constructor(
         val positions = historyWithLatestPosition().filter { it.resumePositionMs > 0L }
             .associate { it.identityKey() to it.resumePositionMs }
         return { song -> positions[song.identityKey()] ?: 0L }
+    }
+
+    /**
+     * 这组歌里最近播放过的一首，以及在哪儿停下的。
+     * 一次读历史比对一遍，列表页打开时拿它标记和定位“上次播放”的那一首。
+     */
+    fun lastPlayedAmong(songs: List<SongItem>): LastPlayedInList? {
+        if (songs.isEmpty()) return null
+        val indexByKey = HashMap<SongIdentity, Int>()
+        songs.forEachIndexed { index, song -> indexByKey.putIfAbsent(song.identityKey(), index) }
+        var latest: PlayedEntry? = null
+        for (entry in historyWithLatestPosition()) {
+            if (entry.playedAt <= 0L || entry.identityKey() !in indexByKey) continue
+            if (latest == null || entry.playedAt > latest.playedAt) latest = entry
+        }
+        val entry = latest ?: return null
+        val index = indexByKey.getValue(entry.identityKey())
+        return LastPlayedInList(index, songs[index].id, entry.resumePositionMs.coerceAtLeast(0L), entry.playedAt)
     }
 
     fun updateRememberedPlaybackPosition(

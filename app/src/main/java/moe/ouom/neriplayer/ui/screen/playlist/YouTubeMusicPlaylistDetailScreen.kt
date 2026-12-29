@@ -119,6 +119,8 @@ import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.completion.rememberWithSavedInfo
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistToolActions
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlaylist
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
@@ -155,6 +157,7 @@ fun YouTubeMusicPlaylistDetailScreen(
             ShownPlaylist("youtube", playlist.browseId, playlist.title), if (hasRequestedPlaylistState) ui.tracks else emptyList()
         )
     )
+    val lastPlayed = rememberLastPlayedSong(visibleTracks)
     val favoriteSnapshot = ui.favoriteSnapshot.takeIf { hasRequestedPlaylistState }
     val requestedAllTracksLoaded = hasRequestedPlaylistState && ui.allTracksLoaded
     val requestedError = ui.error.takeIf { hasRequestedPlaylistState }
@@ -293,6 +296,16 @@ fun YouTubeMusicPlaylistDetailScreen(
     }
     val resolvedTrackCount = resolvedPlaylist.trackCount.takeIf { it > 0 } ?: visibleTracks.size
     val searchContext = rememberPlaylistSearchContext()
+    val lastPlayedDisplayIndex = remember(lastPlayed, visibleTracks) {
+        lastPlayed?.let { marker -> visibleTracks.indexOfFirst { it.stableKey() == marker.stableKey }.takeIf { it >= 0 } }
+    }
+    AutoScrollToLastPlayedOnce(
+        listState = listState,
+        targetIndex = lastPlayedDisplayIndex,
+        itemCount = visibleTracks.size,
+        itemOffset = 2 + if (!requestedAllTracksLoaded && visibleTracks.isNotEmpty()) 1 else 0,
+        scrollKey = playlist.browseId
+    )
     val displayedTracks = rememberPlaylistSearchResults(
         query = searchQuery,
         items = visibleTracks,
@@ -700,7 +713,8 @@ fun YouTubeMusicPlaylistDetailScreen(
                                                 )
                                             }
                                         },
-                                        offlineMode = offlineMode
+                                        offlineMode = offlineMode,
+                                        subtitle = lastPlayed?.markerText?.takeIf { lastPlayed.stableKey == song.stableKey() }
                                     )
                                 }
                             }

@@ -66,11 +66,14 @@ internal fun exploreSearchSourceDisplayOrder(
     youtubeEnabled: Boolean,
     musicServerEnabled: Boolean = false,
     modTabs: List<String> = emptyList(),
-    customOrder: List<String> = emptyList()
+    customOrder: List<String> = emptyList(),
+    podcastEnabled: Boolean = true
 ): List<SearchSource> {
     val mods = modTabs.map(SearchSource::Mod)
     val hidden = listOfNotNull(
-        SearchSource.YOUTUBE_MUSIC.takeUnless { youtubeEnabled }, SearchSource.MUSIC_SERVER.takeUnless { musicServerEnabled }
+        SearchSource.YOUTUBE_MUSIC.takeUnless { youtubeEnabled },
+        SearchSource.MUSIC_SERVER.takeUnless { musicServerEnabled },
+        SearchSource.NETEASE_PODCAST.takeUnless { podcastEnabled }
     )
     val shown = (SearchSource.entries - hidden.toSet() + mods).associateBy { it.storageKey }
     return tabOrder(customOrder, defaultSourceKeys(isInternational), mods.map { it.storageKey }).mapNotNull(shown::get)
@@ -111,6 +114,7 @@ internal fun rememberExploreSourceOrder(isInternational: Boolean): ExploreSource
     val youtubeEnabled by settings.youtubeEnabledFlow
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
     val musicServerEnabled = rememberMusicServerSearchEnabled()
+    val podcastEnabled by settings.neteasePodcastEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
     val modTabs = rememberModTabs(*ModExploreMethods)
     val customOrder by settings.sourceOrders.exploreSourceOrderFlow.collectAsStateWithLifecycle(
         initialValue = lastExploreSourceOrder
@@ -118,10 +122,10 @@ internal fun rememberExploreSourceOrder(isInternational: Boolean): ExploreSource
     LaunchedEffect(customOrder) {
         if (customOrder != null) lastExploreSourceOrder = customOrder
     }
-    return remember(isInternational, youtubeEnabled, musicServerEnabled, modTabs, customOrder) {
+    return remember(isInternational, youtubeEnabled, musicServerEnabled, podcastEnabled, modTabs, customOrder) {
         ExploreSourceOrder(
             sources = exploreSearchSourceDisplayOrder(
-                isInternational, youtubeEnabled, musicServerEnabled, modTabs.orEmpty().map { it.id }, customOrder.orEmpty()
+                isInternational, youtubeEnabled, musicServerEnabled, modTabs.orEmpty().map { it.id }, customOrder.orEmpty(), podcastEnabled
             ),
             loaded = customOrder != null && modTabs != null,
             customized = !customOrder.isNullOrEmpty(),

@@ -143,6 +143,8 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.launchExportToNewLocalPlayl
 import moe.ouom.neriplayer.ui.screen.playlist.detail.launchToggleSongFavorite
 import moe.ouom.neriplayer.ui.screen.playlist.detail.playlistDetailTopBarColors
 import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberPlaylistDetailChrome
+import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
+import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.ui.viewmodel.playlist.NeteaseCollectionDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.tab.AlbumSummary
 import moe.ouom.neriplayer.ui.viewmodel.tab.PlaylistSummary
@@ -333,6 +335,7 @@ fun DetailScreen(
 
     // 用户存过的歌名和封面盖在模组改的上面，同样只拿来显示和播放
     val tracks = rememberWithSavedInfo(ui.tracks)
+    val lastPlayed = rememberLastPlayedSong(tracks)
 
     // 下载进度
     var showDownloadManager by remember { mutableStateOf(false) }
@@ -347,6 +350,7 @@ fun DetailScreen(
     val listState = rememberSaveable(playlistId, saver = LazyListState.Saver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
+    AutoScrollToLastPlayedOnce(listState, lastPlayed?.index, tracks.size, itemOffset = 2, scrollKey = playlistId)
     val scope = rememberStorageSafeScope()
     val searchUiState = rememberPlaylistSearchUiState()
     var showSearch by searchUiState.visible
@@ -822,7 +826,8 @@ fun DetailScreen(
                                                 onPlayNext = { PlayerManager.addToQueueNext(item) },
                                                 onAddToQueueEnd = { PlayerManager.addToQueueEnd(item) },
                                                 snackbarHostState = snackbarHostState,
-                                                offlineMode = offlineMode
+                                                offlineMode = offlineMode,
+                                                subtitle = lastPlayed?.markerText?.takeIf { lastPlayed.stableKey == item.stableKey() }
                                             )
                                         }
                                     }

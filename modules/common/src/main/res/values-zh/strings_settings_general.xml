@@ -428,4 +428,5 @@
     <string name="settings_build_uuid">构建 UUID</string>
     <string name="settings_version_debug_suffix">调试模式</string>
     <string name="settings_github_repo_url">github.com/cwuom/NeriPlayer</string>
+    <string name="settings_netease_podcast_desc">关闭后首页、媒体库、搜索将不显示网易云播客相关内容</string>
 </resources>

@@ -16,7 +16,7 @@ internal data class BigHomeModules(
     fun wantsOnline(international: Boolean): Boolean = if (international) showInternationalFeed else visible.isNotEmpty()
 }
 
-internal fun NeriAppPreferences.bigHomeModules(): BigHomeModules {
+internal fun NeriAppPreferences.bigHomeModules(podcastEnabled: Boolean = true): BigHomeModules {
     val international = internationalHomeLayout.takeIf { internationalizationEnabled == true }
     if (international != null) {
         val visible = international.visibleSections
@@ -31,7 +31,7 @@ internal fun NeriAppPreferences.bigHomeModules(): BigHomeModules {
             if (showHomeTrendingCard) add(HomeMajorSectionIds.TRENDING)
             if (showHomeRadarCard) add(HomeMajorSectionIds.RADAR)
             if (showHomeRecommendedCard) add(HomeMajorSectionIds.RECOMMENDED)
-            if (showHomePodcastCard) add(HomeMajorSectionIds.PODCAST)
+            if (showHomePodcastCard && podcastEnabled) add(HomeMajorSectionIds.PODCAST)
             if (showHomeBilibiliCard) add(HomeMajorSectionIds.BILIBILI)
         }
     )
