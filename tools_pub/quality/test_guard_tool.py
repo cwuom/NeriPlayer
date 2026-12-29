@@ -57,6 +57,30 @@ BASE = {
 NEXT_SONG = {CODE: BASE[CODE].replace("+ 1", "+ 2")}
 
 
+# 一个小项目：它的测试工具在 slow 那一版代码上起不来，在 late 和 wrong 上测试都失败
+UNANSWERED = {
+    "shop.py": "NEXT = 'slow'\n",
+    "tests/test_shop.py": "import shop\n\n\ndef test_the_next_song_follows():\n    assert shop.NEXT == 'right'\n",
+    "run.py": """import sys
+import shop
+
+if shop.NEXT == "slow":
+    sys.exit("this tool does not fit the old code")
+with open(sys.argv[1], "w") as report:
+    report.write('<testsuite name="tests.test_shop"><testcase classname="tests.test_shop" name="test_the_next_song_follows">'
+                 f'<failure message="{shop.NEXT}"/></testcase></testsuite>')
+sys.exit(1)
+""",
+    SETTINGS: f"""[[verify.runner]]
+kind = "command"
+name = "shop"
+tests = ["tests/*.py"]
+command = [{json.dumps(sys.executable)}, "-B", "run.py", "{{report}}"]
+report = "report.xml"
+""",
+}
+
+
 def edited(path, old, new):
     assert old in BASE[path], old
     return {path: BASE[path].replace(old, new)}
@@ -257,6 +281,28 @@ class GuardToolTest(unittest.TestCase):
         with patch.dict(os.environ, {"GITHUB_ACTIONS": ""}):
             self.assertEqual(0, self.compare(hung, fine, minutes=[limit, 60])[0], "nobody cuts it off on your own machine")
 
+    def test_a_refactoring_needs_an_answer_from_the_old_code(self):
+        silent = [{"passed": 9, "problem": "2 test classes gave no result, for example QueueTest", "text": "FAILURE: Build failed with an exception.\n"}]
+        self.assertEqual(2, self.compare(silent, silent, silent, title="refactor")[0])
+        # 旧测试在新代码上失败时，由固定的那一版 NeriGuard 去旧代码上核对，所以这里真的跑它
+        change = {"shop.py": "NEXT = 'wrong'\n", "tests/test_shop.py": UNANSWERED["tests/test_shop.py"].replace("right", "wrong")}
+        shop = Repo({"the old code gives no answer": change}, UNANSWERED)
+        known = Repo({"it failed before": change}, {**UNANSWERED, "shop.py": "NEXT = 'late'\n"})
+        run = subprocess.run
+        # 在 CI 上跑时别把这里的假结果写进运行摘要和日志
+        environment = {key: value for key, value in os.environ.items() if not key.startswith(("GITHUB_", "NERIGUARD_"))}
+        for repo, title, expected in ((shop, "refactor: next song", 1), (shop, "feat: next song", 0), (known, "refactor: next song", 0)):
+            self.addCleanup(repo.directory.cleanup)
+            head, = (commit for name, commit in repo.commits.items() if name)
+            subprocess.run(["git", "-C", str(repo.root), "checkout", "-q", head], check=True)
+            start = guard_tool.command(ROOT, ["verify", "--root", str(repo.root), "--base", repo.base, "--title", title, "--exact-base"])
+            report = self.folder("") / "report.json"
+            with self.subTest(title=title, base=repo.base), redirect_stderr(io.StringIO()) as shown, patch.dict(os.environ, environment, clear=True), \
+                    patch.object(guard_tool.subprocess, "run", lambda *given, **options: run(*given, **options, capture_output=True)):
+                self.assertEqual(expected, guard_tool.compare(ROOT, start, report), shown.getvalue())
+                kinds = {one["kind"] for one in json.loads(report.read_text(encoding="utf-8"))["evidence"]}
+                self.assertEqual(expected == 1, "unconfirmed" in kinds, kinds)
+
     def test_a_refactoring_is_not_done_when_gradle_ends_well_without_the_answers(self):
         # Gradle 的退出码是 0：没有报告和整批跳过，都不是“行为没变”
         for runs, reason in (([{"passed": 9, "problem": "2 test classes gave no result, for example QueueTest\nmore"}], "gradle 2 test classes gave no result, for example QueueTest (see"),
@@ -275,6 +321,10 @@ class GuardToolTest(unittest.TestCase):
         runs = [{"passed": 9}, {"experiment": "new tests with wrong answers of the code", "interrupted": "did not end in time"}]
         for title in ("feat", "refactor"):
             self.assertEqual((0, ""), self.compare(runs, title=title)[:2])
+
+    def test_a_network_error_in_the_output_of_a_test_is_not_a_lost_connection(self):
+        text = "QueueTest > loads PASSED\n  java.net.SocketTimeoutException: Read timed out\nFAILURE: Build failed with an exception.\n> There were failing tests\n"
+        self.assertEqual((0, ""), self.compare([{"passed": 8, "problem": "1 test classes gave no result", "text": text}])[:2])
 
     def test_a_fix_that_only_an_emulator_test_could_prove_is_pointed_out(self):
         answer = self.folder("") / "answer.json"
