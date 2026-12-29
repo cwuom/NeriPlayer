@@ -141,9 +141,35 @@ class GuardToolTest(unittest.TestCase):
 
     def test_a_failed_download_leaves_nothing_behind_and_is_no_success(self):
         root = self.folder(f"      - uses: cwuom/NeriGuard@{'0' * 40}\n")
-        with self.assertRaisesRegex(RuntimeError, "could not be downloaded"):
+        with patch.object(guard_tool.time, "sleep") as pause, redirect_stderr(io.StringIO()), \
+                self.assertRaisesRegex(RuntimeError, "could not be downloaded in 3 attempts"):
             guard_tool.fetched(root, (root / "nowhere").as_uri())
+        self.assertEqual(2, pause.call_count)
         self.assertEqual([], list((root / "build/neriguard").iterdir()))
+
+    def test_a_download_that_breaks_off_once_is_tried_again(self):
+        source = Repo({}, {"neriguard/cli.py": "LATER = False\n"})
+        self.addCleanup(source.directory.cleanup)
+        run = subprocess.run
+        for trouble in (subprocess.CompletedProcess([], 128, "", "fatal: unable to access: Connection reset by peer"),
+                        subprocess.TimeoutExpired("git", 120)):
+            root = self.folder(f"      - uses: cwuom/NeriGuard@{source.base}\n")
+            waiting = [trouble]
+
+            def unreliable(command, **options):
+                if "fetch" in command and waiting:
+                    answer = waiting.pop()
+                    if isinstance(answer, Exception):
+                        raise answer
+                    return answer
+                return run(command, **options)
+
+            with self.subTest(trouble), redirect_stderr(io.StringIO()) as shown, patch.object(guard_tool.time, "sleep"), \
+                    patch.object(guard_tool.subprocess, "run", unreliable):
+                folder = guard_tool.fetched(root, source.root.as_uri())
+                self.assertEqual([folder], list(folder.parent.iterdir()))
+                self.assertTrue((folder / "neriguard/cli.py").is_file())
+                self.assertRegex(shown.getvalue(), "trying again in 5 seconds: .*(Connection reset|more than 120 seconds)")
 
     def test_a_comparison_that_did_not_run_is_no_success(self):
         root = self.folder("")

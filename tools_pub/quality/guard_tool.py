@@ -15,6 +15,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 
 
 SOURCE = "https://github.com/cwuom/NeriGuard"
@@ -22,6 +23,9 @@ WORKFLOW = Path(".github/workflows/change_guard.yml")
 PIN = re.compile(r'^\s*(?:-\s+)?uses:\s*cwuom/NeriGuard@([0-9a-f]{40})\b', re.MULTILINE)
 # git 钩子里带着这些变量，不去掉的话下面的命令会改到正在用的仓库
 OF_A_REPOSITORY = {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX"}
+# 一次抖动不该让整个作业变红；一直连不上还是算失败
+DOWNLOAD_PAUSES = (5, 20)
+DOWNLOAD_SECONDS = 120
 # NeriGuard 记下的退出码
 UNFINISHED = {124: "ran out of time", 127: "could not be started"}
 # -P：工作区里碰巧同名的文件不能顶替它的模块；路径不放进环境变量，不然 verify 启动的测试也会找到这些模块
@@ -36,6 +40,20 @@ def pinned(root):
     return found.pop()
 
 
+def download(commit, source, folder):
+    """Put one commit of a repository into an empty folder. Return what went wrong, or ""."""
+    environment = {**{name: value for name, value in os.environ.items() if name not in OF_A_REPOSITORY}, "GIT_TERMINAL_PROMPT": "0"}
+    for command in (["init", "-q"], ["fetch", "-q", "--depth=1", source, commit], ["checkout", "-q", "--detach", "FETCH_HEAD"]):
+        try:
+            done = subprocess.run(["git", "-C", str(folder), *command], env=environment, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace", timeout=DOWNLOAD_SECONDS)
+        except subprocess.TimeoutExpired:
+            return f"git {command[0]} took more than {DOWNLOAD_SECONDS} seconds"
+        if done.returncode:
+            return done.stderr.strip()[-300:] or f"git {command[0]} ended with {done.returncode}"
+    return ""
+
+
 def fetched(root, source=SOURCE):
     """Return the folder with the pinned version, and download it if it is not there yet."""
     commit = pinned(root)
@@ -44,13 +62,16 @@ def fetched(root, source=SOURCE):
         # 先放在旁边，拿全了再改名：中途断网不能留下半份。同时有几个在下载时各用各的文件夹
         folder.parent.mkdir(parents=True, exist_ok=True)
         partial = Path(tempfile.mkdtemp(prefix=f"{commit}.", dir=folder.parent))
-        environment = {name: value for name, value in os.environ.items() if name not in OF_A_REPOSITORY}
         try:
-            for command in (["init", "-q", str(partial)], ["-C", str(partial), "fetch", "-q", "--depth=1", source, commit],
-                            ["-C", str(partial), "checkout", "-q", "--detach", "FETCH_HEAD"]):
-                done = subprocess.run(["git", *command], env=environment, capture_output=True, text=True, encoding="utf-8", errors="replace")
-                if done.returncode:
-                    raise RuntimeError(f"NeriGuard could not be downloaded: {done.stderr.strip()[-300:]}")
+            problem = download(commit, source, partial)
+            for pause in DOWNLOAD_PAUSES:
+                if not problem:
+                    break
+                print(f"guard_tool: NeriGuard could not be downloaded, trying again in {pause} seconds: {problem}", file=sys.stderr, flush=True)
+                time.sleep(pause)
+                problem = download(commit, source, partial)
+            if problem:
+                raise RuntimeError(f"NeriGuard could not be downloaded in {len(DOWNLOAD_PAUSES) + 1} attempts: {problem}")
             try:
                 partial.rename(folder)
             except OSError:
