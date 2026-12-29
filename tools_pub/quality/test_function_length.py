@@ -232,6 +232,10 @@ class RatchetTest(unittest.TestCase):
         self.config({"default": 5, "composable": 8},
                     [{"path": "modules/feature/**", "functions": ["schema(*"], "reason": "settings schema"}])
         self.assertEqual(([], []), check(self.root))
+        for limits in ({"default": True, "composable": 8}, {"default": 5, "composable": True}):
+            self.config(limits)
+            with self.subTest(limits), self.assertRaisesRegex(ValueError, "positive integers"):
+                check(self.root)
         self.config({"default": 5, "composable": 8}, [{"path": "modules/feature/**"}])
         with self.assertRaises(ValueError):
             check(self.root)
