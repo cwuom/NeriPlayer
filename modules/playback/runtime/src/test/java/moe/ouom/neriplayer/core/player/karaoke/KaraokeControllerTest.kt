@@ -786,7 +786,7 @@ class KaraokeControllerTest {
             port.listener.onAcceleratorUnavailable(modelInUse(), KaraokeAcceleratorIssue.LOW_MEMORY)
             runCurrent()
             assertNull(controller.state.value.accelerated.issue)
-            assertNull(port.last.model)
+            assertEquals(KaraokeBlocker.LOW_MEMORY, port.last.blocker)
         }
 
     @Test
@@ -812,11 +812,12 @@ class KaraokeControllerTest {
         val onCpu = modelInUse()
         port.listener.onMemoryShort(onCpu)
         runCurrent()
-        assertNull(port.last.model)
+        assertEquals(KaraokeBlocker.LOW_MEMORY, port.last.blocker)
 
         port.listener.onSetupEnded()
         runCurrent()
 
+        assertNull(port.last.blocker)
         assertEquals(onCpu, port.last.model)
         assertNull(controller.state.value.accelerated.issue)
     }
