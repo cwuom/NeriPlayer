@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.platform.lyrics.api.codec
 
 import java.io.ByteArrayInputStream
 import java.util.Base64
-import java.util.Locale
 import java.util.zip.InflaterInputStream
 import moe.ouom.neriplayer.data.model.lyrics.kugou.KugouLyricCandidate
 import moe.ouom.neriplayer.data.model.lyrics.kugou.KugouLyricsPayload
@@ -236,9 +235,11 @@ private fun formatKugouLrcTimestamp(startMs: Long): String {
     val minutes = startMs / 60_000L
     val seconds = startMs % 60_000L / 1_000L
     val millis = startMs % 1_000L / 10L
-    // 不写死的话，系统语言是阿拉伯语、波斯语时会写出当地的数字，导出后别的播放器认不出
-    return "[%02d:%02d.%02d]".format(Locale.ROOT, minutes, seconds, millis)
+    return "[${twoDigits(minutes)}:${twoDigits(seconds)}.${twoDigits(millis)}]"
 }
+
+/** 不用 format：系统语言是阿拉伯语、波斯语时它会写出当地的数字，导出后别的播放器认不出 */
+private fun twoDigits(value: Long): String = value.toString().padStart(2, '0')
 
 private const val KUGOU_KRC_HEADER_BYTES = 4
 private val KUGOU_KRC_KEY = byteArrayOf(
