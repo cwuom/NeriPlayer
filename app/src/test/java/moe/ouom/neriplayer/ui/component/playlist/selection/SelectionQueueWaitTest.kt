@@ -5,19 +5,26 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStatePreload
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLooper
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
@@ -26,6 +33,10 @@ class SelectionQueueWaitTest {
     private val context = ApplicationProvider.getApplicationContext<Context>()
     private val added = mutableListOf<String>()
     private var failures = 0
+    private val mainScope = CoroutineScope(Dispatchers.Main.immediate)
+
+    @After
+    fun stopWaiting() = mainScope.cancel()
 
     @Test
     fun `songs chosen before the player is ready are added once it is, however often the button was tapped`() = runTest {
@@ -114,9 +125,64 @@ class SelectionQueueWaitTest {
         assertSame("a passing problem is over the second time", readable, readSavedQueue { answers.removeFirst() })
     }
 
+    @Test
+    fun `every batch ends up in the queue when the first one makes the player ask about the volume`() {
+        val player = AskingPlayer()
+        tapTwiceBeforeItIsReady(player)
+
+        player.answer(yes = true)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(listOf("end", "next"), player.queue)
+        assertNull("the user has answered already", player.question.value)
+    }
+
+    @Test
+    fun `saying no to the volume question does not drop the batch after it`() {
+        val player = AskingPlayer()
+        tapTwiceBeforeItIsReady(player)
+
+        player.answer(yes = false)
+        ShadowLooper.idleMainLooper()
+        player.answer(yes = true)
+        ShadowLooper.idleMainLooper()
+
+        assertEquals(listOf("next"), player.queue)
+    }
+
+    /** 和应用里一样跑在主线程上，这样询问一收起来，等着的那一批马上就会往下走 */
+    private fun tapTwiceBeforeItIsReady(player: AskingPlayer) {
+        val ready = CompletableDeferred<Boolean>()
+        val wait = SelectionQueueWait(
+            launch = { block -> mainScope.launch { block() } },
+            prepare = { ready.await() },
+            question = { player.question }
+        )
+        listOf("end", "next").forEach { songs -> wait.start(context, songs, onFailed = { failures++ }) { player.add(songs) } }
+        ready.complete(true)
+        ShadowLooper.idleMainLooper()
+    }
+
+    /** USB 独占时，空队列开始播放前先问音量，而且只记得住最后问的那一次 */
+    private class AskingPlayer {
+        val question = MutableStateFlow<String?>(null)
+        val queue = mutableListOf<String>()
+
+        fun add(songs: String) {
+            if (queue.isEmpty()) question.value = songs else queue += songs
+        }
+
+        fun answer(yes: Boolean) {
+            val songs = checkNotNull(question.value)
+            question.value = null
+            if (yes) queue += songs
+        }
+    }
+
     private fun SelectionQueueWait.tap(button: String) =
         start(context, request = button, onFailed = { failures++ }) { added += button }
 
-    private fun TestScope.wait(prepare: suspend () -> Boolean) =
-        SelectionQueueWait(launch = { block -> launch { block() } }, prepare = { prepare() })
+    private fun TestScope.wait(prepare: suspend () -> Boolean) = SelectionQueueWait(
+        launch = { block -> launch { block() } }, prepare = { prepare() }, question = { MutableStateFlow(null) }
+    )
 }

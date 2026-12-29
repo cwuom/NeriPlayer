@@ -4,7 +4,10 @@ import android.app.Application
 import android.content.Context
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
@@ -16,13 +19,14 @@ import moe.ouom.neriplayer.core.startup.player.PlayerPreloadedInitializer
  * 刚打开应用时播放器可能还没准备好，直接放歌会让主线程去读整张旧队列，队列大的时候界面会卡住
  *
  * 所以先在后台读好，再按点击的先后一次次放进去。[prepare] 返回播放器最后有没有准备好，没有就告诉用户没放成，
- * 选中的歌都还留着；不能照样去放，那样主线程还是得等磁盘。只在主线程上用
+ * 选中的歌都还留着；不能照样去放，那样主线程还是得等磁盘。[question] 是播放器正在问用户的话。只在主线程上用
  */
 internal class SelectionQueueWait(
     private val launch: (suspend () -> Unit) -> Unit = { block ->
         AppContainer.launchBackgroundIo { withContext(Dispatchers.Main.immediate) { block() } }
     },
-    private val prepare: suspend (Context) -> Boolean = ::preparePlayer
+    private val prepare: suspend (Context) -> Boolean = ::preparePlayer,
+    private val question: () -> StateFlow<Any?> = { PlayerManager.usbExclusiveLoudPlaybackConfirmationFlow }
 ) {
     private class Tap(val request: Any, val onFailed: () -> Unit, val add: () -> Unit)
 
@@ -37,23 +41,40 @@ internal class SelectionQueueWait(
         taps += Tap(request, onFailed, add)
         if (taps.size > 1) return
         launch {
-            var ready = false
             try {
-                ready = prepare(context)
-            } catch (cancelled: CancellationException) {
+                if (prepared(context)) addInOrder() else taps.last().onFailed()
+            } finally {
                 taps.clear()
-                throw cancelled
-            } catch (error: Exception) {
-                NPLogger.w("SelectionQueue", "could not prepare the player ahead of queueing", error)
             }
-            finish(ready)
         }
     }
 
-    private fun finish(ready: Boolean) {
-        val waiting = taps.toList()
-        taps.clear()
-        if (ready) waiting.forEach { it.add() } else waiting.last().onFailed()
+    private suspend fun prepared(context: Context): Boolean = try {
+        prepare(context)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        NPLogger.w("SelectionQueue", "could not prepare the player ahead of queueing", error)
+        false
+    }
+
+    private suspend fun addInOrder() {
+        while (taps.isNotEmpty()) {
+            awaitAnswer()
+            taps.removeAt(0).add()
+        }
+    }
+
+    /**
+     * 往空队列里放歌就会开始播放，USB 独占时可能要先问一句音量。播放器只记得住最后问的那一次，
+     * 还没有答复就接着放，前面那批就没了
+     */
+    private suspend fun awaitAnswer() {
+        val asked = question()
+        if (asked.value == null) return
+        asked.first { it == null }
+        // 播放器是先收起询问，再把那批歌放进队列，让它先放完
+        yield()
     }
 }
 
