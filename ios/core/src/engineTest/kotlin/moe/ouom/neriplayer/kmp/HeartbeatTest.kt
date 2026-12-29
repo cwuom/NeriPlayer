@@ -16,6 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.kmp.app.HeartbeatState
 import moe.ouom.neriplayer.kmp.app.HeartbeatStation
+import moe.ouom.neriplayer.kmp.app.PlaybackDislikes
 import moe.ouom.neriplayer.kmp.library.DislikeRelease
 import moe.ouom.neriplayer.kmp.library.DislikeRule
 import moe.ouom.neriplayer.kmp.library.Dislikes
@@ -118,6 +119,18 @@ class HeartbeatTest {
         setup.play()
         setup.station.start()
         assertEquals(listOf("c"), setup.queue.songs.filter { it.key in setup.queue.recommended }.map { it.id })
+    }
+
+    /** 补进来的歌切歌时也会跳过，把它们都标成不喜欢，得马上换一批，不然放完这首就停了 */
+    @Test
+    fun suggestionsMarkedLaterAreReplaced() = heartbeat { setup ->
+        PlaybackDislikes(setup.dislikes, setup.player, setup.scope) { time }
+        setup.play(1)
+        setup.station.start()
+        setup.pages = { seed -> List(10) { recommended("${seed.id}-$it").copy(id = "${seed.id}-q$it", artists = listOf(ArtistRef("8", "安静"))) } }
+        setup.dislikes.toggle(ArtistRef("9", "新歌手"), null)
+        setup.settle { setup.player.songsAhead(1).firstOrNull()?.artists?.single()?.name == "安静" }
+        assertEquals(30, setup.player.recommendedIn(setup.queue))
     }
 
     @Test

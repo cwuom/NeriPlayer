@@ -25,9 +25,11 @@ internal class DislikeRules(val entries: List<DislikeEntry>) {
 
     private fun ofArtistsOf(song: Song): List<DislikeEntry> {
         val names = if (song.artists.isEmpty()) song.artist.split('/') else song.artists.map { it.name }
-        val keys = (song.artists.map(::artistKey) + names.filter { it.isNotBlank() }.map(::nameKey)).distinct()
+        // 名单里记的是网易云的歌手编号，B 站 UP 主的编号会碰巧一样，不能拿去比
+        val numbered = song.artists.filter { song.platform == Platform.NETEASE && it.hasNumber }
+        val keys = (numbered.map(::artistKey) + names.filter { it.isNotBlank() }.map(::nameKey)).distinct()
         val byKey = keys.flatMap { artists[it].orEmpty() }
-        if (song.platform != Platform.NETEASE || song.artists.any { it.hasNumber }) return byKey
+        if (song.platform != Platform.NETEASE || numbered.isNotEmpty()) return byKey
         // 历史、歌单和同步来的歌只存了歌手名，没有编号可对。几位歌手之间也可能是带空格的斜杠，AC/DC 这样的名字自己就有斜杠
         return byKey + (keys + song.artist.split(" / ").map(::nameKey)).distinct().flatMap { artistsByName[it].orEmpty() }
     }

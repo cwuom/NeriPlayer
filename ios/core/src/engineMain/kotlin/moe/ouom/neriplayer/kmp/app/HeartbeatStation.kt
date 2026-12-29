@@ -4,8 +4,7 @@ import kotlin.coroutines.cancellation.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.kmp.library.Dislikes
@@ -41,9 +40,10 @@ class HeartbeatStation internal constructor(
 
     init {
         scope.launch {
-            player.state.map { Triple(it.queue.heartbeat, it.song?.key, it.wantsToPlay) }.distinctUntilChanged().collect { (isOn, _, plays) ->
+            // 把补进来的歌标成不喜欢，能放的可能就不够了，所以名单变了也要看
+            player.state.distinctUntilChangedBy { listOf(it.queue.heartbeat, it.song?.key, it.wantsToPlay, it.filterChanges) }.collect {
                 // 重新打开应用时先不联网，等真的开始放再补
-                if (!isOn) stopFilling() else if (plays) fillIfNeeded()
+                if (!it.queue.heartbeat) stopFilling() else if (it.wantsToPlay) fillIfNeeded()
             }
         }
     }
@@ -96,7 +96,7 @@ class HeartbeatStation internal constructor(
                 0
             }
             // 换到下一首时会再试；队列里还有推荐就不用打扰用户
-            if (added == 0 && player.current.queue.let { it.heartbeat && it.recommendedAhead == 0 }) {
+            if (added == 0 && player.current.queue.let { it.heartbeat && player.recommendedIn(it) == 0 }) {
                 state.value = state.value.copy(shortages = state.value.shortages + 1)
             }
         }
@@ -138,7 +138,7 @@ class HeartbeatStation internal constructor(
         return picked.values.toList()
     }
 
-    private val PlayQueue.needsMore: Boolean get() = heartbeat && recommendedAhead <= REFILL_AT
+    private val PlayQueue.needsMore: Boolean get() = heartbeat && player.recommendedIn(this) <= REFILL_AT
 
     private companion object {
         const val BATCH = 30

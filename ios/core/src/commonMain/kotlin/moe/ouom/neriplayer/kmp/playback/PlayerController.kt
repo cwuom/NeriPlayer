@@ -221,6 +221,9 @@ class PlayerController internal constructor(
 
     internal fun remainingIn(queue: PlayQueue): Int = ahead(queue).count()
 
+    /** 这首后面还有几首心动推荐会放到 */
+    internal fun recommendedIn(queue: PlayQueue): Int = (queue.index + queue.recommendedAhead).let { last -> ahead(queue).takeWhile { it <= last }.count() }
+
     /** 这首后面接着会放的几首，不看循环 */
     fun songsAhead(limit: Int): List<Song> = current.queue.let { queue -> ahead(queue).take(limit).map(queue.songs::get).toList() }
 

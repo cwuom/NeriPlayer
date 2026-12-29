@@ -379,6 +379,7 @@ class PlaybackDislikesTest {
         assertTrue(blocks("吵闹", artists = listOf(ArtistRef("", "吵闹"))))
         assertFalse(blocks("吵闹", artists = listOf(ArtistRef("9", "吵闹"))), "编号不同是另一个人")
         assertFalse(blocks("吵闹", platform = Platform.YOUTUBE), "别的平台没有这个编号")
+        assertFalse(blocks("别人", platform = Platform.BILIBILI, artists = listOf(ArtistRef("7", "别人"))), "UP 主的编号只是碰巧一样")
         assertFalse(blocks("不吵闹"))
         // 模组改了显示的名字，认的还是原来的
         val original = song("1").copy(artist = "吵闹")

@@ -47,7 +47,7 @@ class RoamingStationTest {
         var problem: ErrorKind? = null
 
         /** 平台接下来给什么，不填就一直给新的 */
-        var answer: (() -> List<Song>)? = null
+        var answer: (suspend () -> List<Song>)? = null
         val dislikes = Dislikes(Device("手机", now).context, scope)
         val station = RoamingStation(scope, player, PlaybackDislikes(dislikes, player, scope, now)) {
             delay(50)
@@ -269,7 +269,8 @@ class RoamingStationTest {
     @Test
     fun aRefillOfDislikedSongsWaitsForTheNextSongOrForOneToBeFreed() = station { setup ->
         val held = listOf(song("a"), song("b"))
-        setup.dislike(*held.toTypedArray(), skips = 5)
+        // 次数给够，跳满了会自己放出来
+        setup.dislike(*held.toTypedArray(), skips = 20)
         setup.station.start(NeteaseRoamingModes.DEFAULT)
         setup.answer = { held }
         runCurrent()
@@ -296,6 +297,74 @@ class RoamingStationTest {
         runCurrent()
         assertTrue(setup.queue.any { it.id == "a" }, "放出来的马上就能接上")
         assertTrue(setup.queue.none { it.id == "b" })
+    }
+
+    /** 删掉前面的歌，正在放的没换，不再问；删掉正在放的，接上来的那首位置没变，要再问 */
+    @Test
+    fun whileWaitingOnlyAnotherSongAsksAgain() = station { setup ->
+        setup.dislike(song("a"), skips = 20)
+        setup.station.start(NeteaseRoamingModes.DEFAULT)
+        setup.answer = { listOf(song("a")) }
+        setup.player.next()
+        advanceTimeBy(500)
+        runCurrent()
+        val asked = setup.asked
+        setup.player.removeItem("netease:1")
+        advanceTimeBy(500)
+        runCurrent()
+        assertEquals("2", setup.player.current.song?.id)
+        assertEquals(asked, setup.asked)
+
+        setup.player.removeItem("netease:2")
+        advanceTimeBy(500)
+        runCurrent()
+        assertEquals("3", setup.player.current.song?.id)
+        assertEquals(asked + 2, setup.asked)
+    }
+
+    /** 等着的时候把后面的也标了，放完这首就停，同样要说一声 */
+    @Test
+    fun beingLeftWithTheLastSongWhileWaitingIsAnnounced() = station { setup ->
+        setup.dislike(song("a"), skips = 20)
+        setup.station.start(NeteaseRoamingModes.DEFAULT)
+        setup.answer = { listOf(song("a")) }
+        advanceTimeBy(500)
+        runCurrent()
+        val asked = setup.asked
+        assertEquals(0, setup.state.shortages)
+        setup.dislike(song("2"), song("3"))
+        setup.settle { setup.state.shortages > 0 }
+        assertEquals(1, setup.state.shortages)
+        assertEquals(asked, setup.asked)
+    }
+
+    /** 一批要取好几次，前面取到的，等后面的时候又被标成了不喜欢 */
+    @Test
+    fun aSongMarkedBeforeTheBatchIsFullIsLeftOut() = station { setup ->
+        var next = 0
+        setup.answer = {
+            if (++next == 3) {
+                setup.dislikes.toggle(song("2"))
+                delay(1)
+            }
+            listOf(song(next.toString()))
+        }
+        setup.station.start(NeteaseRoamingModes.DEFAULT)
+        setup.settle { setup.queue.size > 1 }
+        assertEquals(listOf("1", "3", "4", "5"), setup.queue.take(4).map { it.id })
+    }
+
+    @Test
+    fun songsFetchedBeforeTheNetworkFailedStillArrive() = station { setup ->
+        setup.dislike(song("5"))
+        setup.answer = {
+            if (setup.asked == 3) throw NeriException(ErrorKind.OFFLINE, "roaming")
+            List(3) { song((++setup.served).toString()) }
+        }
+        setup.station.start(NeteaseRoamingModes.DEFAULT)
+        advanceTimeBy(500)
+        runCurrent()
+        assertEquals(listOf("1", "2", "3", "4", "6"), setup.queue.map { it.id })
     }
 
     /** 取歌的时候用户去放了别的，这一批没有用上，不能算跳过 */

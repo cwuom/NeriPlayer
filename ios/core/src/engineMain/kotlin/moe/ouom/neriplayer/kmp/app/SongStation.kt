@@ -52,16 +52,22 @@ internal class SongStation<Mode : Any>(
 
     /** 取到的一批新歌。名单拦下的单独记着，不算放过，解除以后还能再取到 */
     private inner class Batch {
-        private val screening = dislikes.screen()
-        private val allowed = LinkedHashMap<String, Song>()
-        private val blocked = LinkedHashMap<String, Song>()
-        val songs: List<Song> get() = allowed.values.toList()
-        val held: Collection<Song> get() = blocked.values
+        private val offered = LinkedHashMap<String, Song>()
+        private var screening = dislikes.screen()
+        var songs = emptyList<Song>()
+            private set
+        var held = emptyList<Song>()
+            private set
 
         /** 一首都没剩下，是因为名单 */
-        val isAllHeld: Boolean get() = allowed.isEmpty() && blocked.isNotEmpty()
+        val isAllHeld: Boolean get() = songs.isEmpty() && held.isNotEmpty()
 
-        fun offer(song: Song) = (if (screening.allows(song)) allowed else blocked).set(song.key, song)
+        /** 等 [fresh] 的时候名单可能变了，前几次取到的也跟着重新筛 */
+        fun offer(fresh: List<Song>) {
+            fresh.associateByTo(offered) { it.key }
+            screening = dislikes.screen()
+            offered.values.partition(screening::allows).let { (allowed, blocked) -> songs = allowed; held = blocked }
+        }
 
         /** 用上了，这时才算跳过了拦下的歌 */
         fun use() = dislikes.accept(screening, songs)
@@ -141,14 +147,13 @@ internal class SongStation<Mode : Any>(
             batch?.use()
             val more = batch?.songs.orEmpty()
             if (batch?.isAllHeld == true) {
-                if (player.remainingIn(player.current.queue) == 0) onAllDisliked(mode)
-                awaitChange(batch.held, queue.index)
+                awaitChange(mode, batch.held, queue.current?.key)
                 continue
             }
             if (more.isEmpty()) {
                 // 断网或暂时没有新歌，过一会儿再试，越等越久；换了一首就马上再试，不能真的放到没歌。换成别的队列就不等了
-                val index = queue.index
-                withTimeoutOrNull(wait) { player.state.first { it.queue.index != index || !it.queue.isOurs() } }
+                val song = queue.current?.key
+                withTimeoutOrNull(wait) { player.state.first { it.song?.key != song || !it.queue.isOurs() } }
                 wait = (wait * 2).coerceAtMost(RETRY_LIMIT_MS)
                 continue
             }
@@ -164,8 +169,17 @@ internal class SongStation<Mode : Any>(
     }
 
     /** 全被名单拦下时，马上再取多半还是那些，还会又算一次跳过。换了一首、拦下的有放出来的，或者队列不归自己了才往下 */
-    private suspend fun awaitChange(held: Collection<Song>, index: Int) {
-        combine(player.state, dislikes.blocked) { state, _ -> state.queue }.first { it.index != index || !it.isOurs() || held.any { song -> !dislikes.blocks(song) } }
+    private suspend fun awaitChange(mode: Mode, held: List<Song>, song: String?) {
+        var isTold = false
+        combine(player.state, dislikes.blocked) { state, _ -> state.queue }.first { queue ->
+            if (queue.current?.key != song || !queue.isOurs() || held.any { !dislikes.blocks(it) }) return@first true
+            // 放完这首就没有了，说一声是名单拦的，不然看着像电台自己停了
+            if (!isTold && player.remainingIn(queue) == 0) {
+                isTold = true
+                onAllDisliked(mode)
+            }
+            false
+        }
     }
 
     /** 网易云的接口一次最多给三首，还可能和给过的重复 */
@@ -173,8 +187,14 @@ internal class SongStation<Mode : Any>(
         val batch = Batch()
         var last = emptySet<String>()
         for (round in 1..MAX_ROUNDS) {
-            val fresh = fetch(mode, queue).filter { it.key !in known && it.blockedReason == null }
-            fresh.forEach(batch::offer)
+            val fresh = try {
+                fetch(mode, queue).filter { it.key !in known && it.blockedReason == null }
+            } catch (error: NeriException) {
+                // 名单拦得多就要多取几次，后面断网了，前面取到的照样能放
+                if (batch.songs.isEmpty() || error.kind == ErrorKind.LOGIN_REQUIRED) throw error
+                break
+            }
+            batch.offer(fresh)
             val count = batch.songs.size
             if (count >= BATCH || (count > 0 && known.isEmpty())) break
             // 有的音源每次都给同一批，又都被名单拦着，再问也没有别的
