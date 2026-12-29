@@ -237,6 +237,18 @@ class BiliPartAudioCacheTest {
     }
 
     @Test
+    fun `casting does not use an older copy that another song took after the lookup`() = runTest {
+        keepOldCopy(part = 101L)
+        val offline = resolver().resolveSongUrl(CHORUS)
+        assertEquals(listOf(101L), play(WHOLE))
+
+        val cast = castBridge(offline, refreshed = resolver().resolveSongUrl(CHORUS))
+            .resolveSongUrlForDlna(CHORUS, forPrequeue = false) as DlnaUrlResolution.Success
+
+        assertEquals("https://b.test/102", cast.result.url)
+    }
+
+    @Test
     fun `resolving the next part does not replace the segments to skip in the playing one`() = runTest {
         BiliVideoSkipPlaybackController.onPlaybackRequestStarted(WHOLE, attempt.requestToken)
         nowPlaying.publishCurrentSong(WHOLE)
@@ -402,12 +414,16 @@ class BiliPartAudioCacheTest {
         mods = mods
     )
 
-    private fun castBridge(resolved: SongUrlResult) = DlnaPlaybackBridge(
+    private fun castBridge(resolved: SongUrlResult, refreshed: SongUrlResult = resolved) = DlnaPlaybackBridge(
         engine, runtimeSession, nowPlaying, mock(PlayerQueueStateStore::class.java), mock(PlaybackStatusOwner::class.java),
         mock(PlaybackResumeOwner::class.java), attempt, currentMedia, PlayerPreferencesOwner(), mock(PlaybackProgressOwner::class.java),
         mock(ExternalLyricOutputOwner::class.java), mock(PlayerStatePersistence::class.java), { false },
         mock(DlnaPlaybackBridgePort::class.java, Answer<Any?> { call ->
-            if (call.method.name == "resolveSongUrl") resolved else RETURNS_DEFAULTS.answer(call)
+            when {
+                call.method.name != "resolveSongUrl" -> RETURNS_DEFAULTS.answer(call)
+                call.getArgument<Boolean>(1) -> refreshed
+                else -> resolved
+            }
         })
     )
 

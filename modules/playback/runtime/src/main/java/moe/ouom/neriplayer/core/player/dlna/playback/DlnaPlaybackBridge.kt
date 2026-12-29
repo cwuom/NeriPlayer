@@ -603,7 +603,7 @@ internal class DlnaPlaybackBridge(
         val contentLength = ContentMetadata.getContentLength(mediaCache.getContentMetadata(cacheKey))
         if (contentLength <= 0L) return@withContext null
         // 预排的下一首也算用上了，宁可别的歌重新下载，也不能两首都放这一份
-        mediaCache.keepForPart(cacheKey, song)
+        if (!mediaCache.keepForPart(cacheKey, song)) return@withContext null
         val stagingDir = File(engine.application.cacheDir, "dlna_staging").apply { mkdirs() }
         val keyPrefix = cacheKeyToExportFileName(cacheKey).removeSuffix(".audio")
         val versionToken = computeVerifiedCacheVersionToken(mediaCache, cacheKey, contentLength)

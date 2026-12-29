@@ -174,7 +174,7 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
         }
         val cached = try {
             withContext(Dispatchers.IO) {
-                playerHost.readVerifiedCacheForRoom(key, song)?.also { cache.keepForPart(key, song) }
+                playerHost.readVerifiedCacheForRoom(key, song)?.takeIf { cache.keepForPart(key, song) }
             }
         } catch (cancelled: CancellationException) { throw cancelled }
         catch (error: Exception) {

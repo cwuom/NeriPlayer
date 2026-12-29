@@ -18,11 +18,17 @@ private const val BILI_PART_NOTE = "neriplayer_bili_part"
 internal fun Cache.isKeptForAnotherPart(cacheKey: String, song: SongItem): Boolean =
     note(cacheKey, BILI_PART_NOTE)?.let { it != PlaybackMediaItemFactory.biliPartTag(song) } == true
 
-/** [song] 用上了 [cacheKey] 这一份，不只是查到；只有以前共用的才要记，已经归了别的歌时不改 */
-internal fun Cache.keepForPart(cacheKey: String, song: SongItem) = synchronized(this) {
-    val part = PlaybackMediaItemFactory.biliPartTag(song) ?: return@synchronized
-    if (cacheKey != PlaybackMediaItemFactory.sharedBiliKey(song, cacheKey) || note(cacheKey, BILI_PART_NOTE) != null) return@synchronized
-    writeNote(cacheKey, BILI_PART_NOTE, part)
+/**
+ * [song] 用上了 [cacheKey] 这一份，不只是查到；只有以前共用的才要记。
+ * 查到之后可能已被另一首抢先，这时返回 false，不能再用这一份
+ */
+internal fun Cache.keepForPart(cacheKey: String, song: SongItem): Boolean = synchronized(this) {
+    if (isKeptForAnotherPart(cacheKey, song)) return@synchronized false
+    val part = PlaybackMediaItemFactory.biliPartTag(song)
+    if (part != null && cacheKey == PlaybackMediaItemFactory.sharedBiliKey(song, cacheKey) && note(cacheKey, BILI_PART_NOTE) == null) {
+        writeNote(cacheKey, BILI_PART_NOTE, part)
+    }
+    true
 }
 
 /** 记在 [cacheKey] 这份音频上的记号，音频被清掉时一起消失；没有时为空 */

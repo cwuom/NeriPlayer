@@ -97,7 +97,17 @@ class LanHostStreamPublisherTest {
             val track = ListenTogetherTrack("bilibili:8", ListenTogetherChannels.BILIBILI, "8", name = song.name, artist = song.artist)
             assertEquals("audio/mp4", publisher.offer(track, song, refresh = false).streamResource.mimeType)
             assertFalse(cache.isKeptForAnotherPart(oldKey, song))
-            assertTrue(cache.isKeptForAnotherPart(oldKey, song.copy(name = "Chorus")))
+            val chorus = song.copy(name = "Chorus")
+            assertTrue(cache.isKeptForAnotherPart(oldKey, chorus))
+
+            // 另一首在登记之前就查到了这一份，也不能再用
+            `when`(host.computeCacheKey(chorus)).thenReturn("bili-8-nfedcba9876543210-high")
+            `when`(host.readVerifiedCacheForRoom(oldKey, chorus)).thenReturn(
+                SongUrlResult.Success("http://offline.cache/$oldKey", audioInfo = info, representationIdentity = "old")
+            )
+            val late = LanHostStreamPublisher(host).apply { this.server = server }
+            val error = runCatching { late.offer(track, chorus, refresh = false) }.exceptionOrNull()
+            assertEquals("the room has to load the part itself", "SOURCE", error?.message)
         } finally {
             publisher.clear()
             server.stop()
