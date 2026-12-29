@@ -36,7 +36,9 @@ fun resolveLongFormPlaybackPositionForPersistence(
     enabled: Boolean,
     durationMs: Long,
     positionMs: Long,
-    minDurationMs: Long = LONG_FORM_PLAYBACK_MIN_DURATION_MS
+    minDurationMs: Long = LONG_FORM_PLAYBACK_MIN_DURATION_MS,
+    /** 是用户自己跳过去的。跳回开头就是想从头听，记下的位置要清掉；自己放到的头几秒说明不了什么 */
+    chosenByListener: Boolean = false
 ): Long? {
     // 时长还不知道时说不准是不是听完了，已经记下的位置不能动
     if (!enabled || durationMs <= 0L || durationMs < minDurationMs) {
@@ -50,5 +52,5 @@ fun resolveLongFormPlaybackPositionForPersistence(
     }
     return normalizedPositionMs.takeIf {
         it >= LONG_FORM_PLAYBACK_MIN_RESUME_POSITION_MS
-    }
+    } ?: 0L.takeIf { chosenByListener }
 }

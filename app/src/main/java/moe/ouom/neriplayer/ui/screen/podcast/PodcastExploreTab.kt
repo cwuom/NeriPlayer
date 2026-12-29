@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.model.netease.podcast.isPodcastEpisode
 import moe.ouom.neriplayer.platform.netease.mapping.toSongItem
 import moe.ouom.neriplayer.ui.component.common.NeriChoiceChip
 import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
@@ -125,7 +126,9 @@ private fun PodcastSearchResults(vm: PodcastDiscoverViewModel, listState: LazyLi
     val search by vm.search.collectAsStateWithLifecycle()
     val programs by vm.foundPrograms.collectAsStateWithLifecycle()
     val resumePositions by vm.resumePositions.collectAsStateWithLifecycle()
-    val playing by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val current by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val sounding by PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
+    val playingId = current?.takeIf { sounding && it.isPodcastEpisode() }?.id
     val opener = LocalPodcastOpener.current
     PodcastList(listState, modifier) {
         keepListTop()
@@ -134,7 +137,7 @@ private fun PodcastSearchResults(vm: PodcastDiscoverViewModel, listState: LazyLi
             item(key = "podcast-episodes-title") { PodcastSectionTitle(CoreCommonR.string.podcast_episodes) }
             itemsIndexed(programs.items, key = { _, it -> "episode:${it.songId}" }, contentType = { _, _ -> "episode" }) { index, program ->
                 // 正在放的那期位置一直在走，标着的只会是旧的
-                PodcastProgramRow(program, resumePositions[program.songId].takeIf { program.songId != playing?.id }) {
+                PodcastProgramRow(program, resumePositions[program.songId].takeIf { program.songId != playingId }) {
                     opener?.let { playFrom(programs.items.map { found -> found.toSongItem() }, index, play = it.play) }
                 }
             }
@@ -151,11 +154,15 @@ private fun LazyListScope.foundRadios(
     open: (NeteasePodcastRadio) -> Unit
 ) {
     val error = search.error?.takeIf { programs.items.isNotEmpty() }
-    if (search.radios.isEmpty() && error == null) return
+    val waiting = search.waitingForRadios && programs.items.isNotEmpty()
+    if (search.radios.isEmpty() && error == null && !waiting) return
     item(key = "podcast-found-title") { PodcastSectionTitle(CoreCommonR.string.podcast_shows) }
-    if (error != null) item(key = "podcast-found-error") { PodcastError(error.asString(), onRetry) }
-    // 换了搜索词就从头看起，不留在上一次滑到的地方
-    else item(key = "podcast-found:${search.found}") { PodcastShelf(search.radios, open) }
+    when {
+        error != null -> item(key = "podcast-found-error") { PodcastError(error.asString(), onRetry) }
+        waiting -> item(key = "podcast-found-loading") { PodcastLoading() }
+        // 换了搜索词就从头看起，不留在上一次滑到的地方
+        else -> item(key = "podcast-found:${search.found}") { PodcastShelf(search.radios, open) }
+    }
 }
 
 private fun LazyListScope.nothingFound(

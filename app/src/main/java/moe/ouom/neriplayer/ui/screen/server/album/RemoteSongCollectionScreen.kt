@@ -104,7 +104,7 @@ internal class RemoteSongCollection(
     val subject: ModSubject.Collection? = null,
     /** 歌名下面的一行，返回空时写歌手 */
     val caption: (SongItem) -> String? = { null },
-    /** 那一行前面的小标签，正在放的那首不显示 */
+    /** 那一行前面的小标签。正在放的那首位置一直在走，标着的只会是旧的，不显示；暂停了就显示 */
     val hint: (SongItem) -> String? = { null },
     /** 来自音乐服务器时才有，页面据此提供改歌单等操作 */
     val serverAlbum: ServerAlbum? = null
@@ -285,7 +285,7 @@ internal fun RemoteSongCollectionScreen(
                     },
                     onLongClick = { selectionMode = true; toggleSelection(song) },
                     onToggleSelection = { toggleSelection(song) }, caption = collection.caption(song),
-                    hint = if (current.contains(song)) null else collection.hint(song)
+                    hint = if (playing && current.contains(song)) null else collection.hint(song)
                 ) {
                     if (selectionMode) Spacer(Modifier.size(40.dp))
                     else ServerAlbumSongMenu(

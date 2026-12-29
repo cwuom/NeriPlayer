@@ -63,9 +63,11 @@ class PodcastProgressPolicyTest {
     }
 
     @Test
-    fun `an episode whose length is not known yet changes nothing`() {
+    fun `an episode whose length is not known yet goes on and changes nothing`() {
         val unknown = episode(0.0)
         assertNull(toRemember(unknown, 120_000L))
-        assertEquals(0L, unknown.resumablePositionMs(120_000L))
+        assertEquals("finished ones were cleared, so this one was left half way", 120_000L, unknown.resumablePositionMs(120_000L))
+        assertEquals(0L, unknown.resumablePositionMs(4_999L))
+        assertEquals("a song may be a short one", 0L, unknown.copy(albumId = 9L).resumablePositionMs(120_000L))
     }
 }

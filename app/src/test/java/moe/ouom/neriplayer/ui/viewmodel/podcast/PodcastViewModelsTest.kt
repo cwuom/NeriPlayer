@@ -30,6 +30,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
+import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRequests
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.OK
 import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.REJECTED
@@ -295,6 +296,120 @@ class PodcastViewModelsTest {
         vm.retrySearch()
         runCurrent()
         assertEquals("nothing to search for", before, requests.calls.size)
+    }
+
+    @Test
+    fun `trying the shows again leaves the episodes and their pages alone`() = test {
+        requests.answer = { call ->
+            when {
+                call.startsWith("search radios") -> REJECTED
+                call.endsWith(":20") -> foundEpisodes(6L)
+                else -> foundEpisodes(5L, more = true)
+            }
+        }
+        val vm = discover()
+        vm.search("night")
+        advanceTimeBy(1_000)
+        vm.loadMoreFoundPrograms()
+        runCurrent()
+        assertEquals(2, vm.foundPrograms.value.items.size)
+
+        val before = requests.calls.size
+        requests.answer = { call -> if (call.startsWith("search radios")) found(1L) else REJECTED }
+        vm.retrySearch()
+        assertTrue("the shows have a place of their own while they load", vm.search.value.waitingForRadios)
+        runCurrent()
+        assertEquals(listOf("search radios:night"), requests.calls.drop(before))
+        assertEquals(listOf(1L), vm.search.value.radios.map { it.id })
+        assertEquals(listOf(1005L, 1006L), vm.foundPrograms.value.items.map { it.songId })
+    }
+
+    @Test
+    fun `a new word stops the old list at once`() = test {
+        val late = CompletableDeferred<Unit>()
+        requests.answer = { call -> if (call.startsWith("search radios")) found(1L) else foundEpisodes(5L, more = true) }
+        val vm = PodcastDiscoverViewModel(
+            NeteasePodcastRepository(object : NeteasePodcastRequests by requests {
+                override suspend fun searchRadios(keyword: String, limit: Int): String {
+                    if (keyword == "sky") late.await()
+                    return requests.searchRadios(keyword, limit)
+                }
+            }, dispatcher), remembered, dispatcher
+        ).also { open += it }
+        vm.search("night")
+        advanceTimeBy(1_000)
+        assertTrue(vm.foundPrograms.value.hasMore)
+
+        vm.loadMoreFoundPrograms()
+        vm.search("sky")
+        val before = requests.calls.size
+        vm.loadMoreFoundPrograms()
+        vm.retryFoundPrograms()
+        runCurrent()
+        assertEquals("the old word is not asked for again", before, requests.calls.size)
+        assertEquals("what was found stays until the new results are here", PodcastListState(listOf(1005L)), vm.foundPrograms.value.let { state ->
+            PodcastListState(state.items.map { it.songId }, state.loading, state.refreshing, state.hasMore, state.error)
+        })
+
+        // 播客迟迟不回来，单集先给看，上一个词的播客撤下
+        advanceTimeBy(2_000)
+        assertTrue(vm.search.value.waitingForRadios)
+        assertEquals("sky", vm.search.value.found)
+        assertEquals(1, vm.foundPrograms.value.items.size)
+        vm.retrySearch()
+        late.complete(Unit)
+        runCurrent()
+        assertFalse(vm.search.value.searching)
+        assertEquals(1, vm.search.value.radios.size)
+    }
+
+    @Test
+    fun `slow episodes do not hold back the shows`() = test {
+        val waiting = ArrayDeque<Runnable>()
+        val network = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
+        }
+        requests.answer = { call -> if (call.startsWith("search radios")) found(1L) else foundEpisodes(5L) }
+        val vm = PodcastDiscoverViewModel(NeteasePodcastRepository(requests, network), remembered, dispatcher).also { open += it }
+        vm.search("night")
+        advanceTimeBy(500)
+        waiting.removeFirst().run()
+        runCurrent()
+        assertEquals("both are shown together when the other one is just behind", emptyList<Any>(), vm.search.value.radios)
+        advanceTimeBy(1_100)
+        assertEquals(1, vm.search.value.radios.size)
+        assertFalse(vm.search.value.searching)
+        assertTrue(vm.foundPrograms.value.loading)
+
+        vm.retrySearch()
+        vm.search("night")
+        waiting.removeFirst().run()
+        runCurrent()
+        assertEquals(listOf(1005L), vm.foundPrograms.value.items.map { it.songId })
+        assertFalse(vm.foundPrograms.value.loading)
+    }
+
+    @Test
+    fun `a cleared list waits for its first page`() = test {
+        val pages = PodcastPages<Int>(backgroundScope, pageSize = 20) { it }
+        pages.show(Result.success(NeteasePodcastPage(listOf(1), hasMore = true))) { NeteasePodcastPage(listOf(2)) }
+        pages.showLoading()
+        assertEquals(PodcastListState<Int>(loading = true), pages.state.value)
+        pages.loadMore()
+        pages.retry()
+        runCurrent()
+        assertEquals("nothing to load yet", PodcastListState<Int>(loading = true), pages.state.value)
+        pages.show(Result.success(NeteasePodcastPage(listOf(3)))) { NeteasePodcastPage() }
+        assertEquals(PodcastListState(listOf(3)), pages.state.value)
+    }
+
+    @Test
+    fun `a category the server sends twice is shown once`() = test {
+        requests.answer = { call -> if (call == "categories") FakePodcastRequests.categories(3L, 3L, 4L) else radios(1L) }
+        val vm = discover()
+        vm.enter()
+        runCurrent()
+        assertEquals(listOf(3L, 4L), vm.uiState.value.categories.map { it.id })
     }
 
     @Test

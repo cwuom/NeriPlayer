@@ -12,10 +12,13 @@ fun SongItem.longFormMinDurationMs(): Long =
     if (isPodcastEpisode() && mediaUri.isNullOrBlank() && localFilePath.isNullOrBlank()) 0L else LONG_FORM_PLAYBACK_MIN_DURATION_MS
 
 /** 再放这首时会从哪里接上，从头放时是 0。列表上标的和真正接上的用同一个算法 */
-fun SongItem.resumablePositionMs(rememberedPositionMs: Long): Long = resolveLongFormPlaybackResumePosition(
-    enabled = true,
-    durationMs = durationMs,
-    requestedPositionMs = 0L,
-    rememberedPositionMs = rememberedPositionMs,
-    minDurationMs = longFormMinDurationMs()
-)
+fun SongItem.resumablePositionMs(rememberedPositionMs: Long): Long = longFormMinDurationMs().let { minDurationMs ->
+    resolveLongFormPlaybackResumePosition(
+        enabled = true,
+        // 播客偶尔不带时长。听完的早就清成 0 了，还记着的就是没听完，先接上，不等时长
+        durationMs = if (minDurationMs == 0L && durationMs <= 0L) Long.MAX_VALUE else durationMs,
+        requestedPositionMs = 0L,
+        rememberedPositionMs = rememberedPositionMs,
+        minDurationMs = minDurationMs
+    )
+}

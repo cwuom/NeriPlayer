@@ -92,10 +92,18 @@ class PlaybackProgressOwner(
     }
 
     /** 起播时定下从哪里开始 */
-    fun startPosition(song: SongItem, requestedPositionMs: Long, allowRememberedPosition: Boolean): Long =
-        resolveRememberedStartPosition(song, requestedPositionMs, allowRememberedPosition).also { position ->
-            if (requestedPositionMs <= 0L && position > 0L) onResumed(song, position) else mutableResumed.value = null
+    fun startPosition(song: SongItem, requestedPositionMs: Long, allowRememberedPosition: Boolean): Long {
+        val position = resolveRememberedStartPosition(song, requestedPositionMs, allowRememberedPosition)
+        if (requestedPositionMs > 0L || position <= 0L) {
+            mutableResumed.value = null
+            return position
         }
+        return maxOf(position, playingPositionMs(song)).also { onResumed(song, it) }
+    }
+
+    /** 点的就是正在放的这首时，现在放到的地方。记下的位置会旧十几秒，按它接会往回跳 */
+    private fun playingPositionMs(song: SongItem): Long =
+        if (sameSong(song, port.currentSong())) song.resumablePositionMs(port.reportedPositionMs()) else 0L
 
     fun onResumed(song: SongItem, positionMs: Long) {
         mutableResumed.value = ResumedPlayback(song, positionMs, nowElapsedMs())
@@ -106,12 +114,19 @@ class PlaybackProgressOwner(
         port.writeRememberedPosition(current, positionToRemember(current, positionMs, durationMs) ?: return)
     }
 
-    private fun positionToRemember(song: SongItem, positionMs: Long, durationMs: Long): Long? =
+    /** 用户跳到了 [positionMs]。跳回开头时清掉记下的位置，不然听几秒就走，下次又会跳回原来的地方 */
+    fun persistChosenPosition(song: SongItem?, positionMs: Long, durationMs: Long) {
+        val current = song ?: return
+        port.writeRememberedPosition(current, positionToRemember(current, positionMs, durationMs, chosenByListener = true) ?: return)
+    }
+
+    private fun positionToRemember(song: SongItem, positionMs: Long, durationMs: Long, chosenByListener: Boolean = false): Long? =
         resolveLongFormPlaybackPositionForPersistence(
             enabled = port.rememberLongFormEnabled(),
             durationMs = maxOf(song.durationMs.coerceAtLeast(0L), durationMs.coerceAtLeast(0L)),
             positionMs = positionMs,
-            minDurationMs = song.longFormMinDurationMs()
+            minDurationMs = song.longFormMinDurationMs(),
+            chosenByListener = chosenByListener
         )
 
     fun persistCurrentLongFormProgress() {

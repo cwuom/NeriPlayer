@@ -220,7 +220,14 @@ internal class DlnaPlaybackBridge(
         port.handleTrackEnded()
     }
 
-    override fun peekNextAutoTrack(): SongItem? {
+    override fun peekNextAutoTrack(): SongItem? = nextAutoTrack()?.takeUnless(::goesOnInTheMiddle)
+
+    /** 提前交给渲染器的只能从头放。下一期播客没听完时不预排，放完再走正常的切歌，那里会接着上次的位置 */
+    private fun goesOnInTheMiddle(next: SongItem): Boolean =
+        PlayerQueueNavigationOwner.resumesNext(false, PlaybackCommandSource.LOCAL, nowPlaying.currentSong.value, next) &&
+            playbackProgressOwner.resolveRememberedStartPosition(next, 0L, allowRememberedPosition = true) > 0L
+
+    private fun nextAutoTrack(): SongItem? {
         if (!engine.initialized || queueStore.snapshot().playlist.isEmpty()) return null
         // 提前交给渲染器的歌会自己接着放，来不及问。这时不预排，放完再走正常的切歌
         if (asksBeforePlay()) return null

@@ -121,8 +121,10 @@ class PlayerManagerQueueRemovalTest {
             PlayerTestEnvironment.install(repositories = repositories)
             manager.playerPreferences.updateBehavior { it.copy(rememberLongFormPlaybackProgressEnabled = true) }
 
+            assertNull("a renderer would start it from the beginning", manager.dlnaPlayback.peekNextAutoTrack())
             manager.next()
             assertEquals(1, manager.currentIndex)
+            assertEquals(long, manager.dlnaPlayback.peekNextAutoTrack())
             assertEquals(120_000L, manager.playbackPositionFlow.value)
             assertEquals(120_000L, manager.resumedPlaybackFlow.value?.positionMs)
             assertEquals(120_000L, commands.last { it.type == "NEXT" }.positionMs)

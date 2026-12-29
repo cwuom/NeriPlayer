@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.viewmodel.podcast
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -80,6 +81,19 @@ internal class PodcastPages<T>(
         if (list.value.items.isEmpty()) loadMore()
     }
 
+    /** 内容先留着，不再往下取，也不重试 */
+    fun freeze() {
+        job?.cancel()
+        fetch = null
+        list.update { PodcastListState(it.items) }
+    }
+
+    /** 清空，等着 [show] 给第一页 */
+    fun showLoading() {
+        freeze()
+        list.value = PodcastListState(loading = true)
+    }
+
     fun loadMore() {
         if (idle && list.value.hasMore) load()
     }
@@ -115,6 +129,8 @@ internal class PodcastPages<T>(
         val seen = known.mapTo(HashSet(), key)
         repeat(MAX_EMPTY_PAGES) {
             val page = source(offset)
+            // 换了来源以后才回来的不算数，新列表的位移不能跟着动
+            currentCoroutineContext().ensureActive()
             offset += pageSize
             val fresh = page.items.filter { seen.add(key(it)) }
             if (fresh.isNotEmpty() || !page.hasMore || offline) return NeteasePodcastPage(fresh, page.hasMore)

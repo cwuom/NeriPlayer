@@ -22,7 +22,7 @@ internal object PlayerManagerPlaybackSeekPort : PlaybackSeekPort {
         PlayerManager.urlRefresh.moveServerRecoveryPosition(AppQueueSongIdentity.stableKey(song), positionMs)
 
     override fun persistLongFormPlaybackProgress(song: SongItem?, positionMs: Long, durationMs: Long) =
-        PlayerManager.persistLongFormPlaybackProgress(song, positionMs, durationMs)
+        PlayerManager.playbackProgressOwner.persistChosenPosition(song, positionMs, durationMs)
 
     override fun emitPlaybackCommand(type: String, source: PlaybackCommandSource, queue: List<SongItem>?, currentIndex: Int?, positionMs: Long?, shouldPlay: Boolean?) =
         PlayerManager.emitPlaybackCommand(type, source, queue, currentIndex, positionMs, shouldPlay)
