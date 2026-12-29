@@ -18,6 +18,40 @@ GLASS_CASES = {
     "sameSessionUpdatesDoNotPollutePreviouslyBoundEffects",
     "frozenOracleRespondsToCoverageBlurAndLiquidTieOrder",
 }
+# 成功的运行里真的被跳过的用例，照报告抄下来：不能从 EXPECTED_SKIPS 生成，不然那份名单被清空、写错时这里照样是绿的
+APP = "moe.ouom.neriplayer"
+SKIPPED_IN_CI = {
+    "app": {
+        f"{APP}.activity.MainActivityTabletStartupLayoutTest#firstStartup_disclaimerLeadsToTabletOnboardingWithFixedActions",
+        f"{APP}.activity.OldestAndroidJourneyTest#mainPagesOpenAndALocalSongPlays",
+        f"{APP}.core.download.execution.server.NavidromeDownloadIntegrationTest#realDownloadsRemainPlayableOfflineAfterRemovingTheirLocalProfile",
+        f"{APP}.testing.RestoredLocalPlaybackThreadTest#singleRestoreWhilePlayingPublishesOriginalMetadataToSessionAndNotification",
+        f"{APP}.testing.RestoredLocalPlaybackThreadTest#titleAndArtistOnlyEditsWhilePausedReachSessionAndNotificationAfterResuming",
+        f"{APP}.ui.MainActivityTabletLyricsEdgeBackTest#cleanPreviewDisabledFirstEdgeReturnsToTheOriginalSettingsDetail",
+        f"{APP}.ui.MainActivityTabletLyricsEdgeBackTest#cleanPreviewEnabledFirstEdgeReturnsToTheOriginalSettingsDetail",
+        f"{APP}.ui.MainActivityTabletLyricsEdgeBackTest#materialPreviewEnabledFirstEdgeReturnsToTheOriginalSettingsDetail",
+        f"{APP}.ui.NowPlayingLandscapeFlowTest#selectedSettingsSearch_opensRealLandscapePlayerWithoutSelectionOverlay",
+        f"{APP}.ui.screen.server.MusicServerCatalogIntegrationTest#realCatalogsAndArtistAlbumsSurviveRoomReopenWithoutMetadataRequests",
+        f"{APP}.ui.screen.server.NavidromePortableCoverIntegrationTest#realCoverSurvivesSyncRoundTripsAndADifferentLocalProfileUuid",
+    },
+    "modules/local": {
+        f"{APP}.data.stats.PlaybackStatsProductionCapacityTest#roomSessionArchiveRoundTripAndOneChangeUseBoundedPages",
+        f"{APP}.data.stats.PlaybackStatsRepositoryReadCaptureTest#olderAndroidUsesTheConsistentFrozenFallbackForWal",
+    },
+    "modules/playback/runtime": {
+        f"{APP}.core.player.engine.HighRatePcmBufferInstrumentedTest#fullBufferSpansRecordedPcmWriteGap",
+        f"{APP}.core.player.engine.HighRatePcmBufferInstrumentedTest#halfFullNormalRateBufferSpansRecordedFeedGap",
+        f"{APP}.core.player.engine.LocalAudioPlaybackInstrumentedTest#localAudioReachesReadyAndAdvances",
+        f"{APP}.core.player.karaoke.KaraokeSeparationDeviceTest#importedModelRemovesVocalsFromStream",
+        f"{APP}.core.player.lyrics.align.LyricAlignDeviceTest#wordsStartWhenTheyAreSung",
+    },
+}
+# 和上面几条同在一个类里，每次都真的执行
+RUN_IN_CI = {
+    "app": f"{APP}.testing.RestoredLocalPlaybackThreadTest#pausedLocalQueueSurvivesIdleServiceShutdownAndForegroundReturn",
+    "modules/local": f"{APP}.data.stats.PlaybackStatsRepositoryReadCaptureTest#backupExportUsesWalReadCaptureWithoutFullCopies",
+    "modules/playback/runtime": f"{APP}.core.player.engine.LocalAudioPlaybackInstrumentedTest#apeReachesAudioTrackAsPcm",
+}
 
 
 class InstrumentationReportsTest(unittest.TestCase):
@@ -203,12 +237,38 @@ class InstrumentationReportsTest(unittest.TestCase):
                     verification.validate_reports(self.root)
 
     def test_tests_that_never_run_on_these_emulators_do_not_use_up_the_allowance(self):
-        known = sorted(value for value in verification.EXPECTED_SKIPS if "#" in value or value.endswith("LandscapeFlowTest"))
-        known = [tuple((value + "#wide").split("#")[:2]) for value in known]
-        few = [("ServiceTest", f"busy{index}") for index in range(verification.UNEXPECTED_SKIP_LIMIT)]
-        self.write(3, "app", known + few, skipped=True, passed=[("ExampleTest", "case3")])
-        self.list_cases("app", *("#".join(case) for case in known + few))
-        self.assertEqual(len(known + few), len(verification.validate_reports(self.root)["skipped"]))
+        few = [f"ServiceTest#busy{index}" for index in range(verification.UNEXPECTED_SKIP_LIMIT)]
+        known = {module: [tuple(case.split("#")) for case in sorted(cases)] for module, cases in SKIPPED_IN_CI.items()}
+        self.write(3, "app", known["app"] + [tuple(case.split("#")) for case in few], skipped=True, passed=[("ExampleTest", "case3")])
+        self.list_cases("app", *SKIPPED_IN_CI["app"], *few)
+        for module in ("modules/local", "modules/playback/runtime"):
+            self.write(0, module, known[module], skipped=True, passed=[(f"{module}.Test", "libraryCase")])
+            self.list_cases("libraries", *(f"{module}:{case}" for case in SKIPPED_IN_CI[module]))
+        self.assertEqual(sum(map(len, known.values())) + len(few), len(verification.validate_reports(self.root)["skipped"]))
+
+    def test_only_the_tests_that_cannot_run_are_exempt(self):
+        def unexpected(module, test):
+            skipped = ET.fromstring("<testcase><skipped/></testcase>")
+            return verification.require_executed_tests({(module, *test.split("#")): skipped, (module, "ExampleTest", "ran"): ET.Element("testcase")})
+
+        for module, tests in SKIPPED_IN_CI.items():
+            for test in tests:
+                with self.subTest(test):
+                    self.assertEqual({}, unexpected(module, test))
+        for module, test in RUN_IN_CI.items():
+            with self.subTest(test):
+                self.assertEqual({test: "no reason given"}, unexpected(module, test))
+        listed = {name for tests in SKIPPED_IN_CI.values() for test in tests for name in (test, test.split("#")[0])}
+        self.assertEqual(set(), verification.EXPECTED_SKIPS - listed, "a test that needs an exemption belongs into SKIPPED_IN_CI as well")
+
+    def test_every_exempt_test_still_exists(self):
+        root = Path(__file__).resolve().parents[2]
+        for module, tests in SKIPPED_IN_CI.items():
+            for test in sorted(tests | {RUN_IN_CI[module]}):
+                with self.subTest(test):
+                    class_name, name = test.split("#")
+                    source = root / module / "src/androidTest/java" / f"{class_name.replace('.', '/')}.kt"
+                    self.assertRegex(source.read_text(encoding="utf-8"), rf"\bfun {name}\(")
 
     def test_rejects_duplicate_shared_cases(self):
         self.write(1, "app", [("ExampleTest", "case0")])
