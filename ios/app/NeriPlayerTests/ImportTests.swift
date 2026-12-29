@@ -442,6 +442,19 @@ struct ImportTests {
         #expect(problem == .unavailable && engine.item == nil)
     }
 
+    /// 同名的三种格式一起删，最后一份走了歌词才走；换过内容的那首不删，它的歌词也留着
+    @Test func deletingManySongsTakesTheirLyricsAlong() async throws {
+        _ = try album("library/a", ["Track.mp3": "1", "Track.flac": "2", "Track.wav": "3", "Track.lrc": "old", "New.mp3": "4", "New.lrc": "new", "Left.mp3": "5", "Left.lrc": "left"])
+        let files = ["Track.mp3", "Track.flac", "Track.wav", "New.mp3"].map { "a/\($0)" }.map { path in
+            let stamp = LocalScanner.stamp(of: library.appending(path: path))
+            return (path: path, stamp: "\(path.hasSuffix("New.mp3") ? stamp.size + 1 : stamp.size):\(stamp.modified)")
+        }
+        #expect(try await LocalScanner.remove(Array(files.prefix(2)), under: library))
+        #expect(read("a/Track.lrc") == "old")
+        #expect(try await !LocalScanner.remove(files, under: library))
+        #expect(Set(try FileManager.default.contentsOfDirectory(atPath: library.appending(path: "a").path)) == ["New.mp3", "New.lrc", "Left.mp3", "Left.lrc"])
+    }
+
     @Test func lyricsGoAwayWithTheirSong() async throws {
         let first = try album("a", ["Track.mp3": "one", "Track.lrc": "old", "Track.flac": "lossless", "Track 2.mp3": "two", "Track 2.lrc": "second"])
         _ = try await LocalScanner.copy(first, into: library)
