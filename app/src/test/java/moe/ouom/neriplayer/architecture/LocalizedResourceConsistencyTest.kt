@@ -16,9 +16,8 @@ class LocalizedResourceConsistencyTest {
     private val resourceRoots = listOf(
         "app/src/main/res",
         "modules/common/src/main/res",
-        "modules/playback/runtime/src/main/res",
-        "modules/download/runtime/src/main/res"
-    ).filter { File(projectRoot, "$it/values-zh").isDirectory }
+        "modules/playback/runtime/src/main/res"
+    )
 
     @Test
     fun `every supported language has a resource folder and no other folder exists`() {
