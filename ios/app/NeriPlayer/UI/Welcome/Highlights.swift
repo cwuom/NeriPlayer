@@ -119,18 +119,21 @@ private struct MoodDemo: View {
     @State private var began = Date.now
     @State private var width: CGFloat = 1
     @State private var jumps = 0
-    private static let seconds = 16.0, still = 0.5
+    /// 不自己走的时候停在哪里
+    @State private var still = 0.5
+    private static let seconds = 16.0
 
     var body: some View {
         HStack(spacing: 14) {
             SampleCover.night.view(side: 60)
             Ticking(every: 1.0 / 30, isRunning: isRunning) { date in
-                let part = isRunning ? fraction(date) : Self.still
+                let part = isRunning ? fraction(date) : still
                 VStack(spacing: 6) {
                     SampleTrack(fraction: part, isPlaying: isRunning)
                         .frame(height: 24)
                         .contentShape(.rect.inset(by: -12))
-                        .onTapGesture { jump(to: $0.x / max(1, width)) }
+                        // 两头外面一点也点得到，算作开头和结尾
+                        .onTapGesture { jump(to: min(max(0, $0.x / max(1, width)), 1)) }
                         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width = $0 }
                     HStack {
                         Text(verbatim: clock(Int64(part * 214_000)))
@@ -148,8 +151,9 @@ private struct MoodDemo: View {
     private func fraction(_ date: Date) -> Double { max(0, date.timeIntervalSince(began)).truncatingRemainder(dividingBy: Self.seconds) / Self.seconds }
 
     private func jump(to tapped: Double) {
-        guard isRunning else { return }
-        began = .now.addingTimeInterval(-ChorusSwell.sample.target(of: tapped, playing: fraction(.now)) * Self.seconds)
+        let target = ChorusSwell.sample.target(of: tapped, playing: isRunning ? fraction(.now) : still)
+        // 点在最末尾时先停在右边一小会儿，不然马上又从头开始，看着像跳错了地方
+        if isRunning { began = .now.addingTimeInterval(-min(target, 0.97) * Self.seconds) } else { still = target }
         jumps += 1
     }
 }

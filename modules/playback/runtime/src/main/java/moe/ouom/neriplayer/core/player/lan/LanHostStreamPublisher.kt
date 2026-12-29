@@ -77,7 +77,9 @@ internal class LanHostStreamPublisher(private val playerHost: LanPlayerHost = Pl
         val operationContext = currentCoroutineContext()
         val started = SystemClock.elapsedRealtime()
         var stage = "CACHE"
-        active?.takeIf { !refresh && it.source.track.stableKey == track.stableKey }?.let { return it.source }
+        // A published media ID belongs to the server that registered it.
+        active?.takeIf { !refresh && it.server === host && it.source.track.stableKey == track.stableKey }
+            ?.let { return it.source }
         val local = song.localMediaUri()
         val mediaId = UUID.randomUUID().toString()
         val invalidate = { reason: String -> onInvalidated(mediaId, reason) }

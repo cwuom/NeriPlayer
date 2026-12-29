@@ -7,6 +7,10 @@ struct ModPage: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var fields: [ModField] = []
+    /// 填了还没存的文字。离开输入框才会存，点按钮时要先替它存好
+    @State private var drafts: [String: String] = [:]
+    /// 正在写的那一轮
+    @State private var saving: Task<Void, any Error>?
     @State private var isAdding = false
     @State private var signsIn = false
     @State private var confirmsRemoval = false
@@ -107,19 +111,50 @@ struct ModPage: View {
     private func settings(_ mod: ModInfo) -> some View {
         Section("模组设置") {
             ForEach(fields, id: \.key) { field in
-                ModFieldRow(field: field) { text in
-                    save { try await app.mods.core.setText(id: id, key: field.key, value: text) }
+                ModFieldRow(field: field, draft: drafts[field.key]) { text in
+                    drafts[field.key] = text
+                    app.perform { try await keepDrafts() }
                 } onSwitch: { isOn in
                     save { try await app.mods.core.setSwitch(id: id, key: field.key, isOn: isOn) }
                 } onNumber: { number in
                     save { try await app.mods.core.setNumber(id: id, key: field.key, value: number) }
-                } onPress: {
-                    app.mods.core.press(id: id, key: field.key)
-                }
+                } onDraft: { text in
+                    drafts[field.key] = text
+                } onPress: { press(field) }
                 // 没在运行时设置照样能改，打开以后生效；按钮点了却没有人处理
                 .disabled(field.kind == .button && !mod.isRunning)
             }
         }
+    }
+
+    private func press(_ field: ModField) {
+        app.perform {
+            try await keepDrafts()
+            app.mods.core.press(id: id, key: field.key)
+        }
+    }
+
+    /// 离开输入框和点按钮会一起叫到这里，排着队写，同一份不会写两遍。等的那一轮没写成也照样试自己的
+    private func keepDrafts() async throws {
+        while let saving { _ = await saving.result }
+        guard !drafts.isEmpty else { return }
+        let work = Task {
+            defer { saving = nil }
+            try await writeDrafts()
+        }
+        saving = work
+        try await work.value
+    }
+
+    /// 存好了才划掉。没存成的下次点按钮时再存，不然按钮用的还是旧的
+    private func writeDrafts() async throws {
+        for key in drafts.keys {
+            // 等前面几条写完的工夫可能又改了，照这一刻的写，免得旧的排在新的后面
+            guard let text = drafts[key] else { continue }
+            try await app.mods.core.setText(id: id, key: key, value: text)
+            if drafts[key] == text { drafts[key] = nil }
+        }
+        await loadFields()
     }
 
     private func save(_ work: @escaping () async throws -> Void) {
@@ -281,7 +316,8 @@ struct ModLogPage: View {
                 Button("复制", systemImage: "doc.on.doc") {
                     copyText(lines.map { "\(Date(timeIntervalSince1970: Double($0.timeMs) / 1000).ISO8601Format()) \($0.message)" }.joined(separator: "\n"), app: app)
                 }
-                Button("清空", systemImage: "trash") { app.mods.core.clearLogs(id: id) }
+                .disabled(lines.isEmpty)
+                Button("清空", systemImage: "trash") { app.mods.core.clearLogs(id: id) }.disabled(lines.isEmpty)
             }
         }
         .toolbar(lines.isEmpty ? .hidden : .automatic, for: .bottomBar)

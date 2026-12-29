@@ -230,6 +230,48 @@ class AudioOutputRouteMonitorPlaybackTest {
         monitor.stop()
     }
 
+    /** Media3 紧接着就在另一条线程释放音轨，主线程再移除会和它撞上，部分系统会因此崩溃 */
+    @Test
+    fun `the route listener is gone before the player may release the track`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val monitor = AudioOutputRouteMonitor(context) {}
+        val track = mock(AudioTrack::class.java)
+        shadowOf(Looper.getMainLooper()).pause()
+
+        monitor.onTrackPlayback(track, true)
+        assertEquals(listOf("addOnRoutingChangedListener"), routingCalls(track))
+        monitor.onTrackPlayback(track, false)
+        assertEquals(listOf("addOnRoutingChangedListener", "removeOnRoutingChangedListener"), routingCalls(track))
+
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("addOnRoutingChangedListener", "removeOnRoutingChangedListener"), routingCalls(track))
+        monitor.stop()
+    }
+
+    @Test
+    fun `the main thread never touches the listener of a playing track`() {
+        val context = mock(Context::class.java)
+        `when`(context.applicationContext).thenReturn(context)
+        val monitor = AudioOutputRouteMonitor(context) {}
+        val first = mock(AudioTrack::class.java)
+        val next = mock(AudioTrack::class.java)
+
+        monitor.onTrackPlayback(first, true)
+        monitor.onTrackPlayback(next, true)
+        shadowOf(Looper.getMainLooper()).idle()
+        monitor.stop()
+        assertEquals(listOf("addOnRoutingChangedListener"), routingCalls(first))
+        assertEquals(listOf("addOnRoutingChangedListener"), routingCalls(next))
+
+        // 引擎关闭时监听器先停，音轨随后才由播放线程交出
+        monitor.onTrackPlayback(next, false)
+        assertEquals(listOf("addOnRoutingChangedListener", "removeOnRoutingChangedListener"), routingCalls(next))
+    }
+
+    private fun routingCalls(track: AudioTrack): List<String> =
+        mockingDetails(track).invocations.map { it.method.name }.filter { it.endsWith("OnRoutingChangedListener") }
+
     @Test
     fun `a restricted product name keeps the actual route without a device key`() {
         val context = mock(Context::class.java)

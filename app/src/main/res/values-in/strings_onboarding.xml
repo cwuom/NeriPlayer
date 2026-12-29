@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">Biarkan kata baru menemani anggur</string>
     <string name="onboarding_learning_title">Coba ini selanjutnya</string>
     <string name="onboarding_learning_now_playing_title">Sedang Diputar</string>
-    <string name="onboarding_learning_now_playing_desc">Ketuk mini player, lalu geser antara sampul dan lirik</string>
+    <string name="onboarding_learning_now_playing_desc">Ketuk mini player. Geser sampul untuk ganti lagu, atau geser ke kiri di luar sampul untuk lirik</string>
     <string name="onboarding_learning_lyrics_title">Lirik lanjutan</string>
     <string name="onboarding_learning_lyrics_desc">Bergulir baris demi baris, dengan terjemahan. Tekan lama sebaris untuk membagikan.</string>
     <string name="onboarding_learning_playlist_selection_title">Tekan lama lagu di playlist</string>

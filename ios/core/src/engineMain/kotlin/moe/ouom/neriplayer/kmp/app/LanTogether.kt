@@ -16,9 +16,11 @@ import moe.ouom.neriplayer.data.model.lan.LanSessionState
 import moe.ouom.neriplayer.engine.lan.LanRooms
 import moe.ouom.neriplayer.kmp.lan.LanPlatform
 import moe.ouom.neriplayer.kmp.lan.LanPlayer
+import moe.ouom.neriplayer.kmp.lan.canSeek
 import moe.ouom.neriplayer.kmp.lan.embeddedLyrics
 import moe.ouom.neriplayer.kmp.library.LibraryStore
 import moe.ouom.neriplayer.kmp.library.ROOM_COVERS
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
@@ -93,7 +95,7 @@ class LanTogether internal constructor(
     private val player: PlayerController,
     private val library: LibraryStore,
     private val resolve: suspend (Song) -> ResolvedStream,
-    private val loadLyrics: suspend (Song, embedded: String?) -> Lyrics?,
+    private val loadLyrics: suspend (Song, embedded: LyricTexts?) -> Lyrics?,
     private val isInCloudRoom: () -> Boolean,
     private val deviceName: String,
     private val coverDirectory: File = File(Context.cacheDir, ROOM_COVERS),
@@ -111,6 +113,8 @@ class LanTogether internal constructor(
     private var room: LanPlayer? = null
 
     internal val isActive: Boolean get() = state.value.isActive
+    /** 在别人的房间里 */
+    internal val isFollowing: Boolean get() = state.value.let { it.isActive && !it.isHost }
 
     val current: LanState get() = state.value
 
@@ -186,7 +190,7 @@ class LanTogether internal constructor(
             waitingFor = room?.members.orEmpty().filterNot { it.outputReady }.map { it.name },
             isSuspended = now.audioSuspended,
             canPlayPause = !now.active || isReady && (now.hosting || rules.playPause) || now.synced && now.audioSuspended && room?.playback?.playing == true,
-            canSeek = !now.active || isReady && (now.hosting || rules.seek),
+            canSeek = now.canSeek,
             problem = now.error,
             lyricsVersion = lyricsVersion
         )

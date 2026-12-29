@@ -7,12 +7,16 @@ struct YouTubeHomePage: View {
     @Environment(AppModel.self) private var app
     @State private var feed = Loadable<FeedPage>.loading
     @State private var rows: [Row] = []
+    /// 从头取过几次，前一次的下一页迟到了不能接到后一次上
+    @State private var turn = 0
     /// 每取到一批加一，模组据此只整理新来的几排
     @State private var batches = 0
     @State private var next: String?
     @State private var isLoadingMore = false
     @State private var hasFailed = false
     @State private var attempt = 0
+    /// 现在这几排是给谁、照什么设置取的
+    @State private var loaded: String?
     @State private var showsLogin = false
 
     private struct Row {
@@ -57,17 +61,29 @@ struct YouTubeHomePage: View {
                 .padding(.vertical, 8)
             }
         }
+        .buildsRowMenusAtRest()
         .navigationTitle("YouTube Music")
         .refreshable { await load() }
-        .task(id: "\(attempt)-\(app.accounts.youtube?.userId ?? "")-\(app.settings.content.feedKey)") { await load() }
+        .task(id: "\(attempt)-\(audience)") {
+            // 从下一页退回来时也会到这里，翻过的几排都留着
+            if loaded != audience { await load() }
+        }
         .task(id: Batch(count: batches, revision: app.mods.arranging.shelves)) { await arrange() }
         .sheet(isPresented: $showsLogin) { SignInSheet(site: .youtube) }
     }
 
+    private var audience: String { "\(app.accounts.youtube?.userId ?? "")-\(app.settings.content.feedKey)" }
+
     private func load() async {
+        let audience = audience
+        // 换了账号，前一个人的推荐不能留着
+        if let loaded, loaded != audience { (rows, next, feed, self.loaded, isLoadingMore) = ([], nil, .loading, nil, false) }
         do {
             let first = try await app.core.catalog.youtubeHome(cursor: nil)
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, audience == self.audience else { return }
+            loaded = audience
+            turn += 1
+            isLoadingMore = false
             withAnimation(Motion.gentle) {
                 rows = first.sections.map { Row(section: $0) }
                 batches += 1
@@ -76,7 +92,11 @@ struct YouTubeHomePage: View {
                 feed = .ready(first)
             }
         } catch {
-            guard !Task.isCancelled, !error.isCancellation, rows.isEmpty else { return }
+            guard !Task.isCancelled, !error.isCancellation, audience == self.audience else { return }
+            // 下拉刷新没成，原来的还能看，说一声就行
+            if !rows.isEmpty { return app.report(error) }
+            // 之前取到的是空的，也要能再试
+            loaded = nil
             withAnimation(Motion.gentle) { feed = .failed(error.kind) }
         }
     }
@@ -98,11 +118,12 @@ struct YouTubeHomePage: View {
         guard let cursor = next, !isLoadingMore else { return }
         isLoadingMore = true
         hasFailed = false
+        let turn = turn
         Task {
-            defer { isLoadingMore = false }
             let page = try? await app.core.catalog.youtubeHome(cursor: cursor)
-            // 期间下拉刷新过，这一页就不要了
-            guard next == cursor else { return }
+            // 期间下拉刷新过或者换了账号，这一页就不要了
+            guard turn == self.turn, next == cursor else { return }
+            isLoadingMore = false
             guard let page else { return hasFailed = true }
             rows += page.sections.map { Row(section: $0) }
             batches += 1

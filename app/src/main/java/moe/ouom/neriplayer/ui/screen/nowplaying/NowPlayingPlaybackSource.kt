@@ -9,6 +9,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatMode
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackAudioInfo
@@ -58,10 +59,16 @@ internal interface NowPlayingPlaybackSource {
     fun currentQueueDisplaySnapshot(): PlayerQueueDisplayState
     fun isBiliCcSubtitleLyricsActive(song: SongItem?): Boolean
     fun togglePlayPause()
+
+    /** 往那一边切真的会换到一首歌。没有时封面拖不过去 */
+    fun hasSongTowards(forward: Boolean): Boolean
     fun next()
     fun previous()
     fun setShuffle(enabled: Boolean)
     fun cycleRepeatMode()
+
+    /** 随机和循环一起换，不用变的传 null。[repeatMode] 取 Player.REPEAT_MODE_* */
+    fun setModes(repeatMode: Int?, shuffleEnabled: Boolean?)
     fun setHeartbeatEnabled(enabled: Boolean)
     fun seekTo(positionMs: Long)
     fun toggleCurrentFavorite()
@@ -100,10 +107,12 @@ internal object PlayerManagerNowPlayingPlaybackSource : NowPlayingPlaybackSource
     override fun currentQueueDisplaySnapshot() = PlayerManager.currentQueueDisplaySnapshot()
     override fun isBiliCcSubtitleLyricsActive(song: SongItem?) = PlayerManager.isBiliCcSubtitleLyricsActive(song)
     override fun togglePlayPause() = PlayerManager.togglePlayPause()
+    override fun hasSongTowards(forward: Boolean) = PlayerScriptPort.hasSongTowards(forward)
     override fun next() = PlayerManager.next()
     override fun previous() = PlayerManager.previous()
     override fun setShuffle(enabled: Boolean) = PlayerManager.setShuffle(enabled)
     override fun cycleRepeatMode() = PlayerManager.cycleRepeatMode()
+    override fun setModes(repeatMode: Int?, shuffleEnabled: Boolean?) = PlayerScriptPort.setModes(repeatMode, shuffleEnabled)
     override fun setHeartbeatEnabled(enabled: Boolean) =
         PlayerManager.setHeartbeatMode(if (enabled) HeartbeatMode.ON else HeartbeatMode.OFF)
     override fun seekTo(positionMs: Long) = PlayerManager.seekTo(positionMs)

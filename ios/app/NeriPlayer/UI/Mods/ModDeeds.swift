@@ -33,9 +33,22 @@ extension AppModel {
         return core.comments.modRights(song: song) ?? CommentRights(canWrite: false, canLike: false, needsSignIn: false)
     }
 
+    /// 现在用谁的身份在这首歌下面说话
+    func commenter(on song: Song) -> String {
+        switch song.platform {
+        case .netease: accounts.netease?.userId ?? ""
+        case .bilibili: accounts.bilibili?.userId ?? ""
+        default: song.modId.flatMap(mods.source)?.owner ?? ""
+        }
+    }
+
+    /// 平台把现在的请求当成谁发的，看得到什么、点没点过赞都跟着它。登录过期以后和没登录一样，写到一半的话仍然记在 `commenter` 名下
+    func reader(on song: Song) -> String { song.platform == .mod || accounts.canComment(on: song) ? commenter(on: song) : "" }
+
     /// `seed` 不为空时从这首开始放相近的，为空时由平台自己选
     func roam(in source: String, from seed: Song? = nil) {
         guard !isListeningTogether else { return show("一起听的时候不能开漫游", symbol: "person.2") }
+        player.choose()
         core.mods.radio.start(modId: source, seed: seed)
     }
 }
@@ -135,6 +148,8 @@ struct ModSavedRows: View {
     @State private var loaded: String?
     @State private var attempt = 0
     @State private var isLoadingMore = false
+    /// 每次从头取都是新的一张。等下一页时刷新过，取回来的就不能再接上去
+    @State private var list = UUID()
 
     var body: some View {
         VStack(spacing: 14) {
@@ -156,7 +171,10 @@ struct ModSavedRows: View {
             guard loaded != key else { return }
             do {
                 let page = try await page(1)
+                guard !Task.isCancelled else { return }
+                (list, isLoadingMore) = (UUID(), false)
                 loaded = key
+                next = page.hasMore ? 2 : nil
                 withAnimation(Motion.gentle) { state = .ready(page.collections) }
             } catch {
                 guard !error.isCancellation, !Task.isCancelled else { return }
@@ -166,23 +184,21 @@ struct ModSavedRows: View {
     }
 
     private func page(_ number: Int32) async throws -> SearchPage {
-        let page = try await app.mods.core.sources.saved(sourceId: source.id, isArtists: showsArtists, page: number)
-        next = page.hasMore ? number + 1 : nil
-        return page
+        try await app.mods.core.sources.saved(sourceId: source.id, isArtists: showsArtists, page: number)
     }
 
     private func more(_ number: Int32) {
         isLoadingMore = true
-        let asked = key
+        let asked = list
         app.perform {
-            defer { isLoadingMore = false }
+            defer { if asked == list { isLoadingMore = false } }
             let page = try await page(number)
-            // 等的时候可能已经刷新过
-            guard asked == key, let list = state.value else { return }
-            let known = Set(list.map(\.key)), fresh = page.collections.filter { !known.contains($0.key) }
+            guard asked == list, let rows = state.value else { return }
+            next = page.hasMore ? number + 1 : nil
+            let known = Set(rows.map(\.key)), fresh = page.collections.filter { !known.contains($0.key) }
             // 有的接口一直说还有下一页，却再也给不出新的
             if fresh.isEmpty { next = nil }
-            withAnimation(Motion.gentle) { state = .ready(list + fresh) }
+            withAnimation(Motion.gentle) { state = .ready(rows + fresh) }
         }
     }
 }

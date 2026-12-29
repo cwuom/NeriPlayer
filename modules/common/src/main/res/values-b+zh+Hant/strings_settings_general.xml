@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">請求裝置支援的最高更新率；省電、溫控和系統設定仍可能限制更新率</string>
     <string name="settings_hide_tablet_navigation_bar">橫向時隱藏系統導覽列</string>
     <string name="settings_hide_tablet_navigation_bar_desc">僅適用於平板。車機請保持關閉，以免隱藏車輛操作欄</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">滑動時自動收起播放卡片</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">向下捲動頁面時自動隱藏底部播放卡片，向上捲動或切換頁面時重新顯示</string>
     <string name="settings_playback_idle_shutdown_dialog_title">暫停多久後退出</string>
     <string name="settings_playback_idle_shutdown_off">不自動退出</string>
     <string name="settings_playback_background_recovery">背景播放自動恢復</string>

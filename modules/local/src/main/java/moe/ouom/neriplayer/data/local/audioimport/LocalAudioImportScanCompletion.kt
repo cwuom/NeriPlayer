@@ -1,6 +1,8 @@
 package moe.ouom.neriplayer.data.local.audioimport
 
 import android.content.Context
+import android.provider.DocumentsContract
+import androidx.core.net.toUri
 import java.io.File
 import java.util.Locale
 import kotlinx.coroutines.CancellationException
@@ -12,6 +14,8 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.local.media.LocalKnownSidecarReferences
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
+import moe.ouom.neriplayer.data.local.media.curation.FolderArtworkLocator
+import moe.ouom.neriplayer.data.local.media.isExternalStorageDocumentUri
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.local.LocalAudioImportResult
 import moe.ouom.neriplayer.data.model.local.LocalAudioScanPhase
@@ -234,11 +238,22 @@ internal suspend fun hydrateDeferredSongIdentities(context: Context, songs: List
 fun mergeFolderScanResults(
     mediaStoreResult: LocalAudioImportResult?,
     safResult: LocalAudioImportResult
+): LocalAudioImportResult = mergeFolderScanResults(mediaStoreResult, safResult, emptyMap())
+
+internal fun mergeFolderScanResults(
+    mediaStoreResult: LocalAudioImportResult?,
+    safResult: LocalAudioImportResult,
+    mediaPaths: Map<String, String>
 ): LocalAudioImportResult {
     if (mediaStoreResult == null) return safResult
     val mergedSongs = mediaStoreResult.songs.toMutableList()
     val mediaIndicesByKey = linkedMapOf<String, MutableSet<Int>>()
+    val indexedPaths = mediaStoreResult.songs.map { indexedFolderPath(it, mediaPaths) }
+    val indicesByPath = HashMap<String, Int>()
     mediaStoreResult.songs.forEachIndexed { index, song ->
+        indexedPaths[index]?.let { key ->
+            if (indicesByPath.putIfAbsent(key, index) != null) indicesByPath[key] = -1
+        }
         LocalSongSupport.localDuplicateKeys(song).forEach { key ->
             mediaIndicesByKey.getOrPut(key) { linkedSetOf() }.add(index)
         }
@@ -253,11 +268,13 @@ fun mergeFolderScanResults(
         .eachCount()
 
     safResult.songs.forEach { safSong ->
+        val path = folderScanDocumentKey(safSong)
+        val pathMatch = path?.let(indicesByPath::get)
         val exactMatches = LocalSongSupport.localDuplicateKeys(safSong)
             .flatMap { key -> mediaIndicesByKey[key].orEmpty() }
             .distinct()
         val fallbackKey = folderScanFallbackKey(safSong)
-        val matchedIndex = exactMatches.singleOrNull() ?: fallbackKey
+        val matchedIndex = pathMatch ?: exactMatches.singleOrNull() ?: fallbackKey
             ?.takeIf { key ->
                 mediaFallbackCounts[key] == 1 && safFallbackCounts[key] == 1
             }
@@ -266,12 +283,16 @@ fun mergeFolderScanResults(
                     folderScanFallbackKey(song) == key
                 }.takeIf { it >= 0 }
             }
-        if (matchedIndex == null) {
+        if (matchedIndex == null || matchedIndex < 0 ||
+            path != null && indexedPaths[matchedIndex]?.let { it != path } == true
+        ) {
             mergedSongs += safSong
         } else {
             val indexedSong = mergedSongs[matchedIndex]
             mergedSongs[matchedIndex] = mergeImportedSongMetadata(
-                quickSong = indexedSong,
+                quickSong = if (pathMatch != null && indexedSong.mediaUri != safSong.mediaUri) {
+                    indexedSong.copy(mediaUri = safSong.mediaUri)
+                } else indexedSong,
                 detailedSong = if (safResult.metadataDeferred) safSong.withIndexedIdentityOverGuess(indexedSong) else safSong
             )
         }
@@ -284,6 +305,33 @@ fun mergeFolderScanResults(
         completed = mediaStoreResult.completed && safResult.completed,
         metadataDeferred = metadataDeferred
     )
+}
+
+internal fun folderScanPathKey(volume: String?, relative: String): String? {
+    if (volume.isNullOrBlank() || ':' in volume || '/' in volume) return null
+    if (relative.split('/').any { it.isEmpty() || it == "." || it == ".." }) return null
+    return "${volume.lowercase(Locale.ROOT)}:$relative"
+}
+
+private fun indexedFolderPath(song: SongItem, mediaPaths: Map<String, String>): String? {
+    val row = mediaPaths[song.mediaUri] ?: folderScanDocumentKey(song)
+    val file = song.localFilePath?.let { FolderArtworkLocator.storagePathOf(it) }
+        ?.let { folderScanPathKey(it.volumeId, it.relativePath) }
+    if (row != null && file != null && row != file) return null
+    return row ?: file
+}
+
+private fun folderScanDocumentKey(song: SongItem): String? {
+    val reference = song.mediaUri ?: return null
+    if (!reference.startsWith("content://$EXTERNAL_STORAGE_DOCUMENTS_AUTHORITY/")) return null
+    val documentId = runCatching {
+        val uri = reference.toUri()
+        if (!isExternalStorageDocumentUri(uri)) return null
+        DocumentsContract.getDocumentId(uri)
+    }.getOrNull() ?: return null
+    val relative = documentId.substringAfter(':', "")
+    if (song.localFileName != null && song.localFileName != relative.substringAfterLast('/')) return null
+    return folderScanPathKey(documentId.substringBefore(':'), relative)
 }
 
 private fun folderScanFallbackKey(song: SongItem): String? {

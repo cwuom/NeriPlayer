@@ -223,6 +223,9 @@ internal fun restoreManagedLibraryProcessingState(
     val restoredPhase = phaseName?.let { value ->
         runCatching { ManagedLibraryProcessingPhase.valueOf(value) }.getOrNull()
     } ?: return ManagedLibraryProcessingState.Idle
+    if (!restoredRunning && isLegacyUpgradeWithoutProgress(restoredReason, processed, total)) {
+        return ManagedLibraryProcessingState.Idle
+    }
     val normalizedTotal = total?.coerceAtLeast(0)
     val normalizedProcessed = processed?.coerceAtLeast(0)?.let { value ->
         normalizedTotal?.let(value::coerceAtMost) ?: value
@@ -249,6 +252,18 @@ internal fun restoreManagedLibraryProcessingState(
         )
     }
 }
+
+/**
+ * 旧行删除前一定先保存进度，没有进度就说明上次还没动过任何歌，也就没有目录要重建
+ *
+ * 旧版本每次启动都会先占用升级状态，那时退出就会留下这种空状态；旧行还在的话升级会重新开始
+ */
+private fun isLegacyUpgradeWithoutProgress(
+    reason: ManagedLibraryProcessingReason,
+    processed: Int?,
+    total: Int?
+): Boolean = reason == ManagedLibraryProcessingReason.LEGACY_DATABASE_UPGRADE &&
+    processed == null && total == null
 
 /**
  * 终态迁移的请求和界面状态分开提交时，进程终止可能只留下旧的等待横幅

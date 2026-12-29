@@ -76,9 +76,7 @@ internal class NeteasePodcasts(private val transport: NeteaseTransport, private 
 
     /** [pinned] 之后换过账号时直接失败，免得改到另一个账号的订阅 */
     suspend fun setSubscribed(podcastId: String, isOn: Boolean, pinned: Any?) {
-        val answer = transport.weapi(if (isOn) "/djradio/sub" else "/djradio/unsub", pinned) { put("id", podcastId) }.requireNeteaseOk("podcast subscription")
-        // 没说成功就不能当成改好了
-        if (answer.int("code") != 200) throw NeriException(ErrorKind.BAD_RESPONSE, "netease did not confirm the podcast subscription")
+        transport.weapi(if (isOn) "/djradio/sub" else "/djradio/unsub", pinned) { put("id", podcastId) }.requireNeteaseDone("podcast subscription")
     }
 
     /** [Song.isEpisode] 靠这里写进去的样子认出单集，要一起改 */

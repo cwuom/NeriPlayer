@@ -4,21 +4,21 @@ import java.io.File
 import moe.ouom.neriplayer.data.sync.store.SyncPreferences
 import moe.ouom.neriplayer.data.sync.store.SyncSecrets
 import moe.ouom.neriplayer.data.sync.store.SyncTargetStore
+import moe.ouom.neriplayer.data.sync.store.replace
 
 /** 与安卓同名，共用的 GitHub 后端按这个名字读写进度 */
 class SecureTokenStorage(directory: File, private val secrets: SyncSecrets) :
     SyncTargetStore(SyncPreferences(File(directory, "github.json"))) {
-    fun save(owner: String, repository: String, token: String) {
-        secrets.write(KEY_TOKEN, token)
-        changeTarget(listOf(owner, repository)) { values ->
+    /** [token] 为 null 时只记下地址，等用户重新登录 */
+    fun save(owner: String, repository: String, token: String?, automatic: Boolean? = null) = secrets.replace(KEY_TOKEN, token) {
+        changeTarget(listOf(owner, repository), automatic) { values ->
             values[KEY_OWNER] = owner
             values[KEY_REPOSITORY] = repository
         }
     }
 
-    fun clear() {
-        secrets.write(KEY_TOKEN, null)
-        changeTarget(emptyList()) { values ->
+    fun clear(automatic: Boolean? = null) = secrets.replace(KEY_TOKEN, null) {
+        changeTarget(emptyList(), automatic) { values ->
             values.remove(KEY_OWNER)
             values.remove(KEY_REPOSITORY)
         }

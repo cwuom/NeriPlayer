@@ -86,6 +86,14 @@ class LanPlayerQueueBindingTest {
         assertFalse(binding.state!!.shuffleEnabled)
     }
 
+    @Test fun shuffleAndRepeatCanBeChangedTogether() {
+        prepare()
+        assertTrue(binding.modes(0, false, PlaybackCommandSource.LOCAL))
+        assertEquals(LanQueueEdit("MODE", 7, repeatMode = 0, shuffleEnabled = false), sent.single())
+        assertFalse(binding.modes(0, false, PlaybackCommandSource.REMOTE_SYNC))
+        assertEquals(1, sent.size)
+    }
+
     @Test fun acceptedSnapshotsRetainHostSourceObjectsAndEveryDuplicateRow() {
         prepare()
         binding.remember(listOf(first, third))

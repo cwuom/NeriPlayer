@@ -154,6 +154,20 @@ struct SoundTests {
         #expect(profile.enabled && profile.sound.bassDb == 4 && profile.sound.parametricBands.count == 1)
     }
 
+    /// 下载耳机校正时换了输出，结果还是记在点的时候那一个上
+    @Test func aLateCorrectionGoesToTheOutputItWasMadeFor() {
+        var effects = SoundEffects(), shape = SoundShape()
+        effects.perOutputEnabled = true
+        shape.parametricBands = [ToneBand(gainDb: -2)]
+        effects.update(for: SoundOutput(route: .wired)) { $0.adjust(shape) }
+        #expect(effects.profile(for: SoundOutput(route: .wired)).sound == shape && effects.profile(for: SoundOutput(route: .wired)).presetId == SoundProfile.custom)
+        #expect(effects.profile(for: SoundOutput()) == SoundProfile())
+        // 没有变化就不算动过
+        var untouched = SoundProfile(enabled: false, presetId: "rock", sound: shape)
+        untouched.adjust(shape)
+        #expect(!untouched.enabled && untouched.presetId == "rock")
+    }
+
     @Test func loudnessNeedsEnoughListening() {
         let scratch = Scratch()
         let folder = scratch.folder
@@ -163,5 +177,13 @@ struct SoundTests {
         memory.record("a", NeriLoudness(rms: 0.1, peak: 0.5, seconds: 100))
         memory.record("a", NeriLoudness(rms: 0.3, peak: 0.6, seconds: 30))
         #expect(memory["a"].rms == 0.1, "短的结果不能盖掉长的")
+    }
+
+    /// 倍速菜单里总有现在用的这一种，常用的不会出现两次
+    @Test func theSpeedInUseIsAlwaysInTheMenu() {
+        #expect(PlaybackSpeed.choices(with: 1) == PlaybackSpeed.usual)
+        #expect(PlaybackSpeed.choices(with: 1.35) == [0.5, 0.75, 0.9, 1, 1.1, 1.25, 1.35, 1.5, 2])
+        #expect(PlaybackSpeed.choices(with: 1.2501).count == PlaybackSpeed.usual.count)
+        #expect(PlaybackSpeed.choices(with: 3).last == 3)
     }
 }

@@ -28,9 +28,11 @@ struct DislikesPage: View {
                         .disabled(editMode == .active)
                 }
             } footer: { if !app.dislikes.isEmpty { Text("名单只在心动模式补歌时生效；失效的条目会在 2 天后自动移出。") } }
+            // 上面有设置行时跟在它下面，字大或者屏幕矮也不会叠在一起
+            if shown.isEmpty, query.isEmpty { empty.listRowBackground(Color.clear).listRowSeparator(.hidden) }
         }
         .environment(\.editMode, $editMode)
-        .overlay { if shown.isEmpty { empty } }
+        .overlay { if shown.isEmpty, !query.isEmpty { ContentUnavailableView.search(text: query) } }
         .animation(Motion.gentle, value: shown.map(\.id))
         .searchable(text: $query, prompt: "搜索歌名或歌手")
         .navigationTitle(editMode == .active ? "已选 \(selection.count) 项" : "不喜欢名单")
@@ -49,7 +51,7 @@ struct DislikesPage: View {
         let words = query.trimmingCharacters(in: .whitespaces)
         let list = app.dislikes.filter { item in
             (kind == .all || item.isArtist == (kind == .artists)) &&
-                (words.isEmpty || item.title.localizedStandardContains(words) || item.subtitle.localizedStandardContains(words))
+                (words.isEmpty || item.displayTitle.localizedStandardContains(words) || item.subtitle.localizedStandardContains(words))
         }
         return switch order {
         case .recent: list
@@ -99,11 +101,9 @@ struct DislikesPage: View {
     @ViewBuilder
     private var empty: some View {
         if app.dislikes.isEmpty {
-            ContentUnavailableView("名单还是空的", systemImage: "hand.thumbsdown", description: Text("在歌曲的「更多」里点「不喜欢」，心动模式就不会再推荐这首歌或这位歌手。")).allowsHitTesting(false)
-        } else if !query.isEmpty {
-            ContentUnavailableView.search(text: query)
+            ContentUnavailableView("名单还是空的", systemImage: "hand.thumbsdown", description: Text("在歌曲的「更多」里点「不喜欢」，心动模式就不会再推荐这首歌或这位歌手。"))
         } else {
-            ContentUnavailableView("没有符合条件的条目", systemImage: "line.3.horizontal.decrease").allowsHitTesting(false)
+            ContentUnavailableView("没有符合条件的条目", systemImage: "line.3.horizontal.decrease")
         }
     }
 

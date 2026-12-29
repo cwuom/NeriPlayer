@@ -78,7 +78,7 @@ def case_is_skipped(case: ET.Element, allow_skipped: bool) -> bool:
     return skipped
 
 
-def validate_reports(root: Path, shared_shards: int = 4) -> dict[str, set[str]]:
+def validate_reports(root: Path, shared_shards: int = 7) -> dict[str, set[str]]:
     inventory = {"app": set(), "libraries": set(), "skipped": set()}
     dedicated_hosts = [
         (LYRICS_CLASS, LYRICS_CASES),
@@ -156,7 +156,7 @@ def validate_reports(root: Path, shared_shards: int = 4) -> dict[str, set[str]]:
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reports_dir", type=Path)
-    parser.add_argument("--shared-shards", type=int, default=4)
+    parser.add_argument("--shared-shards", type=int, default=7)
     parser.add_argument("--inventory-output", type=Path)
     args = parser.parse_args()
     inventory = validate_reports(args.reports_dir, args.shared_shards)

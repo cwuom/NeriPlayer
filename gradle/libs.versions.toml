@@ -1,73 +1,72 @@
 [versions]
 nanoHttpd = "2.3.1"
-javaWebSocket = "1.6.0"
-zstd = "1.5.7-20"
+javaWebSocket = "1.6.1"
+zstd = "1.6.0-3"
 androidxAnnotation = "1.11.0"
-accompanistNavigationAnimation = "0.36.0"
-agp = "9.4.1"
+agp = "9.5.3"
 coilCompose = "2.7.0"
 commonmark = "0.33.0"
-datastorePreferences = "1.2.1"
+datastorePreferences = "1.3.0"
 dec = "0.1.2"
 documentfile = "1.1.0"
-window = "1.5.0"
-exifinterface = "1.3.6"
-gson = "2.14.0"
-kotlin = "2.4.10"
-ksp = "2.3.10"
+window = "1.5.1"
+exifinterface = "1.4.2"
+gson = "2.15.0"
+kotlin = "2.5.0"
+ksp = "2.3.16"
 kotlinxCoroutines = "1.11.0"
-coreKtx = "1.19.0"
+coreKtx = "1.20.0"
 coreSplashscreen = "1.2.0"
 junit = "4.13.2"
 jacoco = "0.8.16"
 junitVersion = "1.3.0"
 androidTestRunner = "1.7.0"
-json = "20260719"
+json = "20261213"
 espressoCore = "3.7.0"
-appcompat = "1.7.1"
-kotlinxSerializationJson = "1.11.0"
-kotlinxSerializationProtobuf = "1.11.0"
+appcompat = "1.8.0"
+kotlinxSerializationJson = "1.13.0"
+kotlinxSerializationProtobuf = "1.13.0"
 material = "1.14.0"
-constraintlayout = "2.2.2"
 
-compose-bom = "2026.06.01"
-activity-compose = "1.13.0"
-materialKolor = "5.0.0"
+compose-bom = "2026.12.00"
+activity-compose = "1.13.1"
+materialKolor = "5.0.1"
 media = "1.8.0"
-media3Datasource = "1.10.1"
-media3DatasourceOkhttp = "1.10.1"
-media3Exoplayer = "1.10.1"
-media3ExoplayerHls = "1.10.1"
-mockito = "5.23.0"
+media3Datasource = "1.11.2"
+media3DatasourceOkhttp = "1.11.2"
+media3Exoplayer = "1.11.2"
+media3ExoplayerHls = "1.11.2"
+mockito = "5.25.0"
 pitest = "1.31.1"
-mockwebserver = "5.5.0"
+mockwebserver = "5.5.1"
+# 原生库单独下载，两边必须同版本。先发布新的运行库包，再改这里和 KaraokeNativeRuntime.kt
 executorch = "1.5.1"
-soloaderNativeloader = "0.10.5"
-navigation = "2.9.8"
+soloaderNativeloader = "0.13.0"
+navigation = "2.10.2"
 navigationEvent = "1.2.0"
-lifecycle = "2.11.0"
-okhttp = "5.4.0"
-robolectric = "4.17"
-newpipeExtractor = "v0.26.4"
+lifecycle = "2.11.1"
+okhttp = "5.5.1"
+robolectric = "4.18.1"
+newpipeExtractor = "v0.27.2"
 desugarJdkLibs = "2.1.5"
-paletteKtx = "1.0.0"
+paletteKtx = "1.1.0"
 reorderable = "0.9.6"
 shCalvinReorderable = "3.1.0"
-room = "2.8.4"
-foundationLayout = "1.11.4"
+room = "2.8.5"
+foundationLayout = "1.13.1"
 securityCrypto = "1.1.0"
-superlyricapi = "3.4"
+superlyricapi = "4.0"
 taglib = "1.0.6"
 tinyPinyin = "2.0.3.RELEASE"
-uiGraphics = "1.11.4"
-workRuntimeKtx = "2.11.2"
+uiGraphics = "1.13.1"
+workRuntimeKtx = "2.12.0"
 javascriptengine = "1.1.1"
-webkit = "1.16.0"
-lyriconProvider = "0.1.70"
-zxingCore = "3.5.4"
+webkit = "1.18.0"
+lyriconProvider = "0.1.85"
+zxingCore = "3.6.0"
 shizuku = "13.1.5"
 focusApi = "1.4"
-hiddenApiBypass = "6.1"
+hiddenApiBypass = "6.2"
 benchmark = "1.5.0"
 profileinstaller = "1.4.1"
 
@@ -76,7 +75,6 @@ nanohttpd = { module = "org.nanohttpd:nanohttpd", version.ref = "nanoHttpd" }
 java-websocket = { module = "org.java-websocket:Java-WebSocket", version.ref = "javaWebSocket" }
 zstd-jni = { module = "com.github.luben:zstd-jni", version.ref = "zstd" }
 androidx-annotation = { module = "androidx.annotation:annotation", version.ref = "androidxAnnotation" }
-accompanist-navigation-animation = { module = "com.google.accompanist:accompanist-navigation-animation", version.ref = "accompanistNavigationAnimation" }
 android-tools = { module = "com.android.tools.build:gradle", version.ref = "agp" }
 androidx-animation = { module = "androidx.compose.animation:animation" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -124,7 +122,6 @@ kotlinx-coroutines-test = { module = "org.jetbrains.kotlinx:kotlinx-coroutines-t
 kotlin-gradle = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 ksp-symbol-processing-api = { module = "com.google.devtools.ksp:symbol-processing-api", version.ref = "ksp" }
 material = { group = "com.google.android.material", name = "material", version.ref = "material" }
-androidx-constraintlayout = { group = "androidx.constraintlayout", name = "constraintlayout", version.ref = "constraintlayout" }
 
 # Compose
 compose-bom = { module = "androidx.compose:compose-bom", version.ref = "compose-bom" }
@@ -158,7 +155,6 @@ shizuku-api = { module = "dev.rikka.shizuku:api", version.ref = "shizuku" }
 shizuku-provider = { module = "dev.rikka.shizuku:provider", version.ref = "shizuku" }
 focus-api = { module = "com.xzakota.hyper.notification:focus-api", version.ref = "focusApi" }
 hidden-api-bypass = { module = "org.lsposed.hiddenapibypass:hiddenapibypass", version.ref = "hiddenApiBypass" }
-eclipse-jgit = { module = "org.eclipse.jgit:org.eclipse.jgit", version = "6.9.0.202403050737-r" }
 reorderable = { module = "org.burnoutcrew.composereorderable:reorderable", version.ref = "reorderable" }
 sh-calvin-reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "shCalvinReorderable" }
 androidx-foundation-layout = { group = "androidx.compose.foundation", name = "foundation-layout", version.ref = "foundationLayout" }

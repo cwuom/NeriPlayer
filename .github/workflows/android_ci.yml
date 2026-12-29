@@ -37,6 +37,10 @@ on:
       - '.github/workflows/recover_keystore.yml'
       - '.github/renovate.json5'
       - '.github/workflows/renovate_config.yml'
+      # Android 构建不读 ios/，iOS 有自己的工作流；核对 iOS 共用清单的脚本测试改由 automation_checks.yml 跑
+      # 只在 PR 上跳过：签名发布要求主线上的那个提交有完整的 Android CI 记录
+      - 'ios/**'
+      - '.github/workflows/ios_*.yml'
   workflow_dispatch:
 
 permissions:
@@ -44,6 +48,8 @@ permissions:
 
 env:
   GRADLE_OPTS: -Dorg.gradle.caching=true
+  # gradle.properties 里的参数让 JVM 只做快速编译，适合本机短任务；Lint 和发布构建要跑十几分钟，完整优化更快
+  CI_GRADLE_JVMARGS: -Xmx5g -XX:+UseParallelGC -XX:ReservedCodeCacheSize=512m -Dfile.encoding=UTF-8
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
@@ -94,7 +100,7 @@ jobs:
       - name: Check quality ratchets
         env:
           BASE_REF: ${{ github.event_name == 'pull_request' && 'HEAD^1' || '' }}
-        run: python3 -B .github/scripts/quality_ratchets.py ${BASE_REF:+--base-ref "$BASE_REF"}
+        run: python3 -B .github/scripts/quality_ratchets.py --summary "$GITHUB_STEP_SUMMARY" ${BASE_REF:+--base-ref "$BASE_REF"}
 
       - name: Prepare shared build identity
         id: metadata
@@ -321,7 +327,8 @@ jobs:
           :lyrics:verifyCrap :platform:verifyCrap :platform:verifyDomainDependencies :sync:verifyCrap :sync:verifyDomainDependencies
           :local:verifySyncIntegrationCrap :download:logic:verifyCrap :download:runtime:verifyCrap
           :listentogether:verifyCrap :listentogether:verifyDomainDependencies :ltwlan:verifyCrap :mod:verifyCrap
-          verifyModularization -x verifyLint --init-script .github/scripts/jvm_test_diagnostics.init.gradle
+          verifyModularization -x verifyLint -x verifyMaintainabilityScore
+          --init-script .github/scripts/jvm_test_diagnostics.init.gradle
           --init-script .github/scripts/jvm_test_retry.init.gradle
           --warning-mode all --stacktrace
 
@@ -415,7 +422,7 @@ jobs:
       - name: Run lint
         run: >-
           python3 -B .github/scripts/retry_on_network_failure.py --log build/ci/lint.log --
-          ./gradlew --continue verifyLint --warning-mode all --stacktrace
+          ./gradlew --continue verifyLint --parallel "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS" --warning-mode all --stacktrace
 
       - name: List all failures
         if: ${{ !cancelled() }}
@@ -445,7 +452,8 @@ jobs:
       ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
       ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
       ORG_GRADLE_PROJECT_buildVersionTimestamp: ${{ needs.ci-tooling.outputs.build_version_timestamp }}
-    # 普通 app 测试按四个模拟器并行，库模块只在 0 号分片完整运行
+    # 普通 app 测试按七个模拟器并行，库模块只在 0 号分片完整运行
+    # 用例按哈希取余分组，八分之 n 和八分之 n+4 合起来正好是四分之 n；从四组拆开时用例沿用原来的图形后端
     strategy:
       fail-fast: false
       matrix:
@@ -460,19 +468,19 @@ jobs:
               :database:connectedDebugAndroidTest :local:connectedDebugAndroidTest :ltwlan:connectedDebugAndroidTest
               :playback:runtime:connectedDebugAndroidTest :sync:connectedDebugAndroidTest
             app_test_arguments: >-
-              -Pandroid.testInstrumentationRunnerArguments.numShards=4
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=0
               -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
           - shard: 1
             test_group: shard 1
-            # 该分片在 SwiftShader 宿主上重复掉线，用 ANGLE 路径隔离图形后端影响
+            # 这组用例在 SwiftShader 宿主上重复掉线，用 ANGLE 路径隔离图形后端影响
             emulator_gpu: swangle
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
             module_tests: ""
             app_test_arguments: >-
-              -Pandroid.testInstrumentationRunnerArguments.numShards=4
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=1
               -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
@@ -484,7 +492,7 @@ jobs:
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
             module_tests: ""
             app_test_arguments: >-
-              -Pandroid.testInstrumentationRunnerArguments.numShards=4
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=2
               -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
@@ -501,8 +509,43 @@ jobs:
               -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
-          # 完整宿主触摸回归使用独立的新 AVD，隔离套件间图形状态并保留全部断言
           - shard: 4
+            test_group: shard 4
+            emulator_gpu: swiftshader
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+            module_tests: ""
+            app_test_arguments: >-
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
+              -Pandroid.testInstrumentationRunnerArguments.shardIndex=4
+              -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
+          - shard: 5
+            test_group: shard 5
+            # 与 1 号分片同组，沿用它的图形后端
+            emulator_gpu: swangle
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+            module_tests: ""
+            app_test_arguments: >-
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
+              -Pandroid.testInstrumentationRunnerArguments.shardIndex=5
+              -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
+          - shard: 6
+            test_group: shard 6
+            # 与 2 号分片同组，沿用它的图形后端
+            emulator_gpu: swangle
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+            module_tests: ""
+            app_test_arguments: >-
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
+              -Pandroid.testInstrumentationRunnerArguments.shardIndex=6
+              -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
+          # 完整宿主触摸回归使用独立的新 AVD，隔离套件间图形状态并保留全部断言
+          - shard: 7
             test_group: External Lyrics host
             emulator_gpu: swangle
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
@@ -510,7 +553,7 @@ jobs:
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.class=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
           # 真实 Activity 旋转单独运行，避免共享图形宿主的状态影响连续性回归
-          - shard: 5
+          - shard: 8
             test_group: Player rotation host
             emulator_gpu: swangle
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
@@ -518,7 +561,7 @@ jobs:
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.class=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
           # 冻结参考和生产玻璃图均在 SwiftShader 宿主掉线，独立 ANGLE 宿主保留完整渲染回归
-          - shard: 6
+          - shard: 9
             test_group: Glass rendering host
             emulator_gpu: swangle
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
@@ -676,7 +719,7 @@ jobs:
           exit 1
 
       - name: Verify instrumented test routing
-        if: ${{ matrix.shard < 4 || matrix.test_group == 'Player rotation host' || matrix.test_group == 'Glass rendering host' }}
+        if: ${{ matrix.shard < 7 || matrix.test_group == 'Player rotation host' || matrix.test_group == 'Glass rendering host' }}
         shell: python
         env:
           TEST_GROUP: ${{ matrix.test_group }}
@@ -960,7 +1003,7 @@ jobs:
         if: env.NERI_SIGNING_MODE == 'unsigned'
         run: >-
           python3 -B .github/scripts/retry_on_network_failure.py --
-          ./gradlew :app:assembleRelease -PallowUnsignedRelease=true --warning-mode all --stacktrace
+          ./gradlew :app:assembleRelease -PallowUnsignedRelease=true "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS" --warning-mode all --stacktrace
 
       - name: Build signed Release for master
         if: env.NERI_SIGNING_MODE == 'signed'
@@ -971,7 +1014,7 @@ jobs:
           ORG_GRADLE_PROJECT_KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: >-
           python3 -B .github/scripts/retry_on_network_failure.py --
-          ./gradlew :app:assembleRelease --warning-mode all --stacktrace
+          ./gradlew :app:assembleRelease "-Dorg.gradle.jvmargs=$CI_GRADLE_JVMARGS" --warning-mode all --stacktrace
 
       - name: Verify and stage Release artifacts
         run: >-
@@ -1238,8 +1281,42 @@ jobs:
             exit 0
           fi
           # 发布串行但不保证按提交先后完成：已发布的构建更新时，不让旧构建把渠道拉回去
+          # 查不到先后时重试，还不行就停下，不能冒险用旧构建盖掉新的
+          retry() {
+            local attempt output
+            for attempt in 1 2 3; do
+              if output="$("$@")"; then
+                printf '%s\n' "$output"
+                return 0
+              fi
+              sleep $((attempt * 5))
+            done
+            echo "::error::Cannot tell whether ci-build already serves a newer build: ${*:1:3} keeps failing. Once GitHub answers again, rerun this job; the release gate then accepts this run." >&2
+            return 1
+          }
+          asset_states="$(retry gh release view "$CHANNEL_TAG" --repo "$REPO" --json assets --jq '.assets[] | "\(.state) \(.name)"')"
+          previous_assets="$(cut -d ' ' -f 2- <<< "$asset_states")"
           current_dir="${RUNNER_TEMP}/ci-channel-current"
-          if gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$current_dir" --pattern build-metadata.json 2>/dev/null; then
+          mkdir -p "$current_dir"
+          # 上传中断会留下同名但下载不了的文件，状态不是 uploaded，要当作没有
+          if grep -qxF 'uploaded build-metadata.json' <<< "$asset_states"; then
+            retry gh release download "$CHANNEL_TAG" --repo "$REPO" --dir "$current_dir" --pattern build-metadata.json --clobber
+            current_sha="$(python3 -c 'import json, sys; print(json.load(open(sys.argv[1]))["target_sha"])' "$current_dir/build-metadata.json")"
+          else
+            # 上次替换元数据时断开就会缺这个文件；标签先于元数据移动，不会比 App 见过的构建旧
+            current_sha="$(retry gh api "repos/${REPO}/commits/${CHANNEL_TAG}" --jq .sha)"
+          fi
+          # 重新运行旧提交的 CI 会得到新的构建时间，时间比较拦不住，所以先看提交的先后
+          order="$(retry gh api "repos/${REPO}/compare/${current_sha}...${TARGET_SHA}" --jq .status)"
+          if [[ "$order" == behind ]]; then
+            if [[ -f "$current_dir/build-metadata.json" ]]; then
+              echo "::notice::ci-build already serves a newer commit (${current_sha}); skipping ${version}."
+            else
+              echo "::warning::ci-build has no usable build metadata, so the app cannot update from it. Rerun the publish job of ${current_sha} or push a newer commit; ${version} is older and was not published."
+            fi
+            exit 0
+          fi
+          if [[ -f "$current_dir/build-metadata.json" ]]; then
             if ! python3 - "$current_dir/build-metadata.json" build-metadata.json <<'PY'
           import json, sys
           current, candidate = (json.load(open(path))["build_timestamp"] for path in sys.argv[1:3])
@@ -1250,13 +1327,13 @@ jobs:
               exit 0
             fi
           fi
-          previous_assets="$(gh release view "$CHANNEL_TAG" --repo "$REPO" --json assets --jq '.assets[].name')"
           # APK 和补丁文件名都带版本号，先传；固定名的元数据最后覆盖，保证元数据指向的文件始终存在
+          # 标签在元数据之前移动：中途断开时宁可标签偏新，也不能让重跑的旧提交盖掉 App 已看到的构建
           gh release upload "$CHANNEL_TAG" ./*.apk ./*.npdelta --repo "$REPO" --clobber
+          gh api --method PATCH "repos/${REPO}/git/refs/tags/${CHANNEL_TAG}" -f sha="$TARGET_SHA" -F force=true > /dev/null
           metadata_files=(SHA256SUMS.txt build-metadata.txt)
           [[ -f delta-manifest.json ]] && metadata_files+=(delta-manifest.json)
           gh release upload "$CHANNEL_TAG" "${metadata_files[@]}" build-metadata.json --repo "$REPO" --clobber
-          gh api --method PATCH "repos/${REPO}/git/refs/tags/${CHANNEL_TAG}" -f sha="$TARGET_SHA" -F force=true > /dev/null
           gh release edit "$CHANNEL_TAG" --repo "$REPO" --title "$title" --notes "$notes" --prerelease --latest=false
           while read -r asset; do
             if [[ -n "$asset" && ! -e "$asset" ]]; then

@@ -58,6 +58,7 @@ import moe.ouom.neriplayer.ui.navigation.MainTabLayerHost
 import moe.ouom.neriplayer.ui.navigation.MainTabNavigationMotionState
 import moe.ouom.neriplayer.ui.navigation.MainTabPredictiveBackHandler
 import moe.ouom.neriplayer.ui.navigation.PredictiveBackPreviewGate
+import moe.ouom.neriplayer.ui.navigation.miniplayer.suppressInactiveMiniPlayerScroll
 import moe.ouom.neriplayer.ui.navigation.shouldSuppressPlaybackNavigation
 import moe.ouom.neriplayer.ui.navigation.shouldUseAdvancedGlassNavigationHandoff
 import moe.ouom.neriplayer.ui.playback.visual.AppNowPlayingOverlay
@@ -162,6 +163,7 @@ internal fun NeriAppScene(
                     backgroundImageUri = prefs.backgroundImageUri,
                     visuals = visuals,
                     enableMiniPlayerBlur = prefs.effectiveAdvancedBlurEnabled,
+                    autoHideMiniPlayerOnScroll = prefs.miniPlayerAutoHideOnScroll,
                     baseBlurRequested = sceneTheme.glass.controller.isBaseBlurRequested,
                     snackbarHostState = snackbarHostState,
                     onMainTabSelected = onMainTabClicked,
@@ -268,6 +270,7 @@ internal fun AppMainNavigationLayer(
     backgroundImageUri: String?,
     visuals: AppPlaybackVisuals,
     enableMiniPlayerBlur: Boolean,
+    autoHideMiniPlayerOnScroll: Boolean,
     baseBlurRequested: Boolean,
     snackbarHostState: SnackbarHostState,
     onMainTabSelected: (String) -> Unit,
@@ -305,9 +308,18 @@ internal fun AppMainNavigationLayer(
             },
             offlineMode = offlineMode,
             alwaysUseNewTabStyle = true,
-            backgroundImageUri = backgroundImageUri
+            backgroundImageUri = backgroundImageUri,
+            currentNavigationKey = {
+                val visibility = navigationVisibility.value
+                visibility.currentEntry ?: visibility.currentRoute
+            }
         ),
-        miniPlayer = { visuals.visual.miniPlayerPresentation(enableMiniPlayerBlur) },
+        miniPlayer = {
+            visuals.visual.miniPlayerPresentation(
+                enableBlur = enableMiniPlayerBlur,
+                autoHideOnScroll = autoHideMiniPlayerOnScroll
+            )
+        },
         baseBlurRequested = baseBlurRequested,
         snackbarHostState = snackbarHostState,
         onMainTabSelected = onMainTabSelected,
@@ -415,6 +427,7 @@ private fun AppMainTabLayer(
     content: @Composable (String) -> Unit
 ) {
     val selectedRoute = mainTabs.selectedRoute
+    val tabOnTop = navigationVisibility.value.currentRoute == selectedRoute
     MainTabPredictiveBackHandler(
         navController, mainTabs.transitionState, selectedRoute,
         enabled = !nowPlaying.show && !nowPlaying.overlayMounted && mainTabs.pendingRoute == null,
@@ -423,10 +436,12 @@ private fun AppMainTabLayer(
     MainTabLayerHost(
         selectedRoute = selectedRoute,
         transitionState = mainTabs.transitionState,
-        backHandlingEnabled = navigationVisibility.value.currentRoute == selectedRoute,
+        backHandlingEnabled = tabOnTop,
         retention = rememberAppMainTabRetention(tabRoutes),
         isQuiet = { !nowPlaying.show && !nowPlaying.overlayMounted && interactionQuiet.isQuiet() },
         modifier = Modifier
+            // 详情页盖住标签页后，标签页剩余的惯性滚动不能收起播放卡片
+            .suppressInactiveMiniPlayerScroll(!tabOnTop)
             .fillMaxSize()
             .onSizeChanged { size ->
                 if (size.height > 0) contentHeightPx.intValue = size.height
@@ -447,13 +462,17 @@ private fun AppMainTabLayer(
     )
 }
 
-private fun AppPlaybackVisual.miniPlayerPresentation(enableBlur: Boolean) = AppMiniPlayerPresentation(
+private fun AppPlaybackVisual.miniPlayerPresentation(
+    enableBlur: Boolean,
+    autoHideOnScroll: Boolean
+) = AppMiniPlayerPresentation(
     song = song,
     coverUrl = displayCoverUrl,
     visualCoverUrl = coverUrl,
     songVisualKey = songVisualKey,
     visualCoverSongKey = coverState.ownerSongKey,
-    enableBlur = enableBlur
+    enableBlur = enableBlur,
+    autoHideOnScroll = autoHideOnScroll
 )
 
 /** 有歌可放时才提前搭播放页；内存紧张的设备不搭 */

@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">Yêu cầu tần số quét cao nhất. Hệ thống vẫn có thể giới hạn.</string>
     <string name="settings_hide_tablet_navigation_bar">Ẩn thanh điều hướng hệ thống khi ngang</string>
     <string name="settings_hide_tablet_navigation_bar_desc">Chỉ cho máy tính bảng. Tắt trên màn hình ô tô.</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">Tự động ẩn trình phát thu gọn khi cuộn</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">Ẩn thẻ phát ở dưới cùng khi cuộn xuống và hiện lại khi cuộn lên hoặc chuyển trang</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Thoát sau khi tạm dừng</string>
     <string name="settings_playback_idle_shutdown_off">Không bao giờ</string>
     <string name="settings_playback_background_recovery">Tiếp tục phát trong nền</string>

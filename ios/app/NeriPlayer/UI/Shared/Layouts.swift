@@ -5,6 +5,8 @@ import SwiftUI
 /// 自动换行地排一组小块
 nonisolated struct FlowLayout: Layout {
     var spacing: CGFloat = 8
+    /// 每一行都居中，不靠左
+    var isCentered = false
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) -> CGSize {
         let rows = arrange(subviews, width: proposal.width ?? .infinity)
@@ -13,8 +15,10 @@ nonisolated struct FlowLayout: Layout {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout Void) {
         for row in arrange(subviews, width: bounds.width) {
+            let start = bounds.minX + (isCentered ? max(0, bounds.width - row.width) / 2 : 0)
             for (index, x) in zip(row.items, row.xs) {
-                subviews[index].place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + row.y + row.height / 2), anchor: .leading, proposal: .unspecified)
+                let fits = Self.measure(subviews[index], within: bounds.width).proposal
+                subviews[index].place(at: CGPoint(x: start + x, y: bounds.minY + row.y + row.height / 2), anchor: .leading, proposal: fits)
             }
         }
     }
@@ -27,10 +31,18 @@ nonisolated struct FlowLayout: Layout {
         var y: CGFloat = 0
     }
 
+    /// 一块就比整行还宽的，按行宽再量一次，让它自己换行或者缩小
+    private static func measure(_ item: LayoutSubview, within width: CGFloat) -> (size: CGSize, proposal: ProposedViewSize) {
+        let ideal = item.sizeThatFits(.unspecified)
+        guard ideal.width > width else { return (ideal, .unspecified) }
+        let narrow = ProposedViewSize(width: width, height: nil)
+        return (item.sizeThatFits(narrow), narrow)
+    }
+
     private func arrange(_ subviews: Subviews, width: CGFloat) -> [Row] {
         var rows = [Row()]
         for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.unspecified)
+            let size = Self.measure(subviews[index], within: width).size
             if !rows[rows.count - 1].items.isEmpty, rows[rows.count - 1].width + spacing + size.width > width {
                 let last = rows[rows.count - 1]
                 rows.append(Row(y: last.y + last.height + spacing))

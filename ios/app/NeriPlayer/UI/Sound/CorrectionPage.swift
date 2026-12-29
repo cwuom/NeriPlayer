@@ -23,8 +23,8 @@ struct CorrectionPage: View {
                 SoundSlider(title: "整体音量", note: "均衡器提升太多出现破音时，在这里整体调低一点", value: $sound.shape.preampDb, range: -12...6, step: 0.5, format: SoundFormat.decibels)
             }
             Section {
-                ForEach(bands.indices, id: \.self) { index in
-                    Button { editing = index } label: { BandRow(band: bands[index]) }.foregroundStyle(Color.primary)
+                ForEach(BandPlace.list(bands, editing: editing)) { place in
+                    Button { editing = place.index } label: { BandRow(band: place.band) }.foregroundStyle(Color.primary)
                 }
                 .onDelete { sound.shape.parametricBands.remove(atOffsets: $0) }
                 if bands.count < ToneBand.limit {
@@ -38,14 +38,19 @@ struct CorrectionPage: View {
                 }
                 if !bands.isEmpty {
                     Button("清空", systemImage: "trash", role: .destructive) {
-                        let before = sound.shape
+                        let before = sound.shape, output = sound.output
                         withAnimation(Motion.gentle) {
                             var shape = sound.shape
                             shape.parametricBands = []
                             shape.parametricEnabled = false
                             sound.shape = shape
                         }
-                        app.show("校正频段已清空", symbol: "trash", action: .init(title: "撤销") { withAnimation(Motion.gentle) { app.sound.shape = before } })
+                        app.show("校正频段已清空", symbol: "trash", action: .init(title: "撤销") {
+                            // 只还校正频段，这几秒里动过的别的声音设置不能跟着退回去
+                            withAnimation(Motion.gentle) {
+                                app.sound.change(for: output) { ($0.parametricBands, $0.parametricEnabled) = (before.parametricBands, before.parametricEnabled) }
+                            }
+                        })
                     }
                 }
             } header: { Text("校正频段") }
@@ -53,11 +58,32 @@ struct CorrectionPage: View {
         .navigationTitle("耳机校正")
         .navigationBarTitleDisplayMode(.inline)
         .sheet(isPresented: $asksText) { CorrectionTextSheet() }
+        // 音效按设备分开记，换了耳机，正在改的那一段就不是它的了
+        .onChange(of: sound.output) { editing = nil }
         .sheet(item: .init(get: { editing.map(BandIndex.init) }, set: { editing = $0?.id })) { BandEditor(index: $0.id) }
     }
 }
 
 private struct BandIndex: Identifiable { let id: Int }
+
+/// 列表里的一段。按内容认，删掉前面的，后面几段还是它们自己；一模一样的按第几个分
+private struct BandPlace: Identifiable {
+    struct ID: Hashable { let band: ToneBand; let copy: Int }
+    let id: ID
+    let index: Int
+    let band: ToneBand
+
+    /// 正在改的那一段一直是同一行，拖滑块时不会一下一下换成新的
+    static func list(_ bands: [ToneBand], editing: Int?) -> [BandPlace] {
+        var seen: [ToneBand: Int] = [:]
+        return bands.enumerated().map { index, band in
+            if index == editing { return BandPlace(id: ID(band: ToneBand(), copy: -1), index: index, band: band) }
+            let copy = seen[band, default: 0]
+            seen[band] = copy + 1
+            return BandPlace(id: ID(band: band, copy: copy), index: index, band: band)
+        }
+    }
+}
 
 private struct BandRow: View {
     let band: ToneBand
@@ -187,6 +213,11 @@ private struct HeadphoneSearchPage: View {
     @State private var applying: String?
 
     @State private var attempt = 0
+    /// 列表里是搜哪个词得到的
+    @State private var found = ""
+
+    /// 词已经改了，下面还是上一个词的结果，这时点下去会用错型号
+    private var isStale: Bool { found != keyword.trimmed }
 
     private enum Phase: Equatable { case idle, loading, loaded, failed(ErrorKind) }
 
@@ -204,7 +235,8 @@ private struct HeadphoneSearchPage: View {
                 .foregroundStyle(Color.primary)
                 .contentShape(.rect)
             }
-            .disabled(applying != nil)
+            .disabled(applying != nil || isStale)
+            .opacity(isStale ? 0.4 : 1)
         }
         .overlay {
             switch phase {
@@ -231,20 +263,23 @@ private struct HeadphoneSearchPage: View {
             guard !Task.isCancelled else { return }
             phase = .loading
             do {
-                results = try await app.core.sound.headphones(keyword: wanted)
-                phase = .loaded
-            } catch { if !Task.isCancelled { phase = .failed(error.kind) } }
+                let next = try await app.core.sound.headphones(keyword: wanted)
+                guard !Task.isCancelled else { return }
+                (results, found, phase) = (next, wanted, .loaded)
+            } catch { if !Task.isCancelled { (results, phase) = ([], .failed(error.kind)) } }
         }
     }
 
     private func apply(_ item: Headphone) {
         applying = item.path
+        // 下载的工夫可能换了耳机，结果还是给点的时候那一副
+        let output = app.sound.output
         Task {
             defer { applying = nil }
             guard let text = try? await app.core.sound.correctionText(headphone: item) else {
                 return app.show("未能获取有效的校正参数", symbol: "exclamationmark.triangle")
             }
-            if app.announce(app.sound.importCorrection(text)) { dismiss() }
+            if app.announce(app.sound.importCorrection(text, for: output)) { dismiss() }
         }
     }
 }

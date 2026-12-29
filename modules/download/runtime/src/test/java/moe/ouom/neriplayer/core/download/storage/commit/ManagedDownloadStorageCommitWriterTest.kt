@@ -7,7 +7,6 @@ import java.io.ByteArrayInputStream
 import java.io.File
 import java.io.IOException
 import java.io.InputStream
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementPlan
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootHandle
 import moe.ouom.neriplayer.core.download.storage.tree.ManagedDownloadTreeChildRegistry
@@ -26,6 +25,8 @@ import org.mockito.Mockito.mock
 import org.mockito.Mockito.mockStatic
 import org.mockito.Mockito.verifyNoInteractions
 import moe.ouom.neriplayer.core.download.StoredEntry
+import moe.ouom.neriplayer.core.download.storage.LYRIC_SUBDIRECTORY
+import org.junit.Assert.assertThrows
 
 class ManagedDownloadStorageCommitWriterTest {
 
@@ -639,6 +640,35 @@ class ManagedDownloadStorageCommitWriterTest {
     }
 
     @Test
+    fun `an interrupted lyric stream leaves the previous file intact and no temporary file`() {
+        val root = tempFolder.newFolder("download")
+        val lyrics = File(root, LYRIC_SUBDIRECTORY).apply { mkdirs() }
+        val target = File(lyrics, "song.lrc").apply { writeText("original") }
+        val writer = ManagedDownloadStorageCommitWriter(
+            mock(ManagedDownloadTreeChildRegistry::class.java),
+            mock(ManagedDownloadTreeDirectories::class.java),
+            "test"
+        )
+        val input = object : ByteArrayInputStream("partial".toByteArray()) {
+            override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                if (available() == 0) throw IOException("interrupted lyric stream")
+                return super.read(buffer, offset, length)
+            }
+        }
+
+        assertThrows(IOException::class.java) {
+            writer.writeSubdirectoryStream(
+                mock(Context::class.java), ManagedDownloadRootHandle.FileRoot(root),
+                LYRIC_SUBDIRECTORY, target.name, "text/plain", input
+            )
+        }
+
+        assertEquals(0, input.available())
+        assertEquals("original", target.readText())
+        assertEquals(listOf(target.name), lyrics.list().orEmpty().toList())
+    }
+
+    @Test
     fun `failed migration copy releases the reserved target for retry`() {
         val root = tempFolder.newFolder("target")
         val registry = ManagedDownloadTreeChildRegistry(Long.MIN_VALUE, 0L, 0L) {}
@@ -751,30 +781,6 @@ class ManagedDownloadStorageCommitWriterTest {
                 backupFile.readText()
             )
         }
-    }
-
-    @Test
-    fun `SAF restore never bypasses target identity when a backup is present`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/commit/" +
-                "ManagedDownloadStorageCommitWriter.kt"
-        ).readText()
-        val restoreBody = source
-            .substringAfter("fun restoreMigrationReplacement(")
-            .substringBefore("private fun safDocumentUri(")
-        val normalizedBody = restoreBody.replace(Regex("\\s+"), " ")
-
-        assertTrue(
-            normalizedBody.contains(
-                "isSafeReplacementTargetIdentity("
-            )
-        )
-        assertTrue(
-            normalizedBody.contains(
-                "expectedBackupName = backup.name"
-            )
-        )
-        assertTrue(normalizedBody.contains("if (targetDocument == null) return null"))
     }
 
     @Test

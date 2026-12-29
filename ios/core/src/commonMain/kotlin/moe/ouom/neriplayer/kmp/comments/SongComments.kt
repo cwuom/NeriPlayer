@@ -58,25 +58,26 @@ class SongComments internal constructor(private val netease: NeteaseComments, pr
         }
     }
 
+    /** [userId] 是点这一下的账号，平台那边已经换了人就不发。模组的登录由它自己管，这里核对不了 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun setLiked(song: Song, commentId: String, liked: Boolean) = load(song) {
+    suspend fun setLiked(song: Song, commentId: String, liked: Boolean, userId: String) = load(song) {
         when (song.platform) {
-            Platform.NETEASE -> netease.setLiked(song, commentId, liked)
+            Platform.NETEASE -> netease.setLiked(song, commentId, liked, userId)
             Platform.MOD -> desk().setLiked(song, commentId, liked)
-            else -> bili.setLiked(song.id, commentId, liked)
+            else -> bili.setLiked(song.id, commentId, liked, userId)
         }
     }
 
-    /** 平台没有把发出去的那条还回来时是 null */
+    /** 平台没有把发出去的那条还回来时是 null。[userId] 是写这句话的账号，和 [setLiked] 一样要对得上 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun send(song: Song, text: String, rootId: String?, parentId: String?): SongComment? = load(song) {
+    suspend fun send(song: Song, text: String, rootId: String?, parentId: String?, userId: String): SongComment? = load(song) {
         when (song.platform) {
-            Platform.NETEASE -> netease.send(song, text, parentId ?: rootId)
+            Platform.NETEASE -> netease.send(song, text, parentId ?: rootId, userId)
             Platform.MOD -> {
                 desk().send(song, text, parentId ?: rootId)
                 null
             }
-            else -> bili.send(song.id, text, rootId, parentId)
+            else -> bili.send(song.id, text, rootId, parentId, userId)
         }
     }
 

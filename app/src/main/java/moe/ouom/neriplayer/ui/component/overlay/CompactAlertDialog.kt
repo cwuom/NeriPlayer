@@ -51,7 +51,7 @@ private val ActionGap = 18.dp
 private val IconGap = 10.dp
 private val ActionPaneWidth = 176.dp
 
-/** 键盘弹出以后只剩一小条，上下的留白都让给内容 */
+/** 键盘弹出以后只剩一小条，内容放不下时上下的留白都让给它 */
 private val TightHeight = 220.dp
 private val TightPadding = 4.dp
 
@@ -92,20 +92,22 @@ private const val UnboundedRoom = 1 shl 15
 private object CompactAlertPolicy : MultiContentMeasurePolicy {
     override fun MeasureScope.measure(measurables: List<List<Measurable>>, constraints: Constraints): MeasureResult {
         val (icons, titles, texts, buttons) = measurables
-        val tight = constraints.maxHeight < TightHeight.roundToPx()
-        val padding = (if (tight) TightPadding else TopPadding).roundToPx()
+        // 标题和按钮自己能滚动，量它们时高度必须有个头
+        val full = if (constraints.hasBoundedHeight) constraints.maxHeight else UnboundedRoom
+        val tight = full < TightHeight.roundToPx()
+        // 正文的留白一点点地让，键盘高一小截时按钮才不会反而往下掉
+        val padding = (TopPadding.roundToPx() + (full - TightHeight.roundToPx()) / 2).coerceIn(TightPadding.roundToPx(), TopPadding.roundToPx())
         val edge = SidePadding.roundToPx()
         val gap = PaneGap.roundToPx()
         val inner = (constraints.maxWidth - edge * 2).coerceAtLeast(0)
         val side = minOf(ActionPaneWidth.roundToPx(), (inner - gap).coerceAtLeast(0) * 2 / 5)
-        // 标题和按钮自己能滚动，量它们时高度必须有个头
-        val room = ((if (constraints.hasBoundedHeight) constraints.maxHeight else UnboundedRoom) - padding * 2).coerceAtLeast(0)
+        val room = (full - padding * 2).coerceAtLeast(0)
         val bodyWidth = (inner - gap - side).coerceAtLeast(0)
         val body = texts.single().measure(Constraints(maxWidth = bodyWidth, maxHeight = room))
         val icon = icons.singleOrNull()?.measure(Constraints(maxWidth = inner, maxHeight = room))
         val slots = CompactAlertSlots(icon, titles.singleOrNull(), body, buttons.single(), padding, edge)
         val stacked = !tight && bodyWidth >= MinStackedWidth.roundToPx() && with(slots) { stackedHeight(bodyWidth) } <= room
-        return with(slots) { if (stacked) stack(bodyWidth, room) else split(side, bodyWidth, room) }
+        return with(slots) { if (stacked) stack(bodyWidth, room) else split(side, bodyWidth, full) }
     }
 }
 
@@ -138,8 +140,9 @@ private class CompactAlertSlots(
         }
     }
 
-    /** 左边上面是标题、下面是按钮，分别和右边正文的头尾对齐 */
-    fun MeasureScope.split(side: Int, width: Int, room: Int): MeasureResult {
+    /** 左边上面是标题、下面是按钮，分别和右边正文的头尾对齐。它们放不下时可以占用上下的留白，[full] 用不完再还回去 */
+    fun MeasureScope.split(side: Int, width: Int, full: Int): MeasureResult {
+        val room = (full - TightPadding.roundToPx() * 2).coerceAtLeast(0)
         val buttons = actions.measure(Constraints(maxWidth = side, maxHeight = room))
         val left = (room - buttons.height - TitleGap.roundToPx()).coerceAtLeast(0)
         // 按钮以外剩的高度连图标都放不下时不画图标，不能让它把按钮挤出去
@@ -147,10 +150,11 @@ private class CompactAlertSlots(
         val heading = title?.measure(Constraints(maxWidth = (side - titleStart(shown)).coerceAtLeast(0), maxHeight = left))
         val height = maxOf(body.height, header(heading?.height ?: 0, shown) + buttons.height)
         val bodyStart = edge + side + PaneGap.roundToPx()
-        return layout(bodyStart + width + edge, height + padding * 2) {
-            placeHeader(shown, heading, edge, padding, maxOf(heading?.height ?: 0, shown?.height ?: 0), titleStart(shown))
-            buttons.placeRelative(edge, padding + height - buttons.height)
-            body.placeRelative(bodyStart, padding + (height - body.height) / 2)
+        val margin = ((full - height) / 2).coerceIn(TightPadding.roundToPx(), TopPadding.roundToPx())
+        return layout(bodyStart + width + edge, height + margin * 2) {
+            placeHeader(shown, heading, edge, margin, maxOf(heading?.height ?: 0, shown?.height ?: 0), titleStart(shown))
+            buttons.placeRelative(edge, margin + height - buttons.height)
+            body.placeRelative(bodyStart, margin + (height - body.height) / 2)
         }
     }
 

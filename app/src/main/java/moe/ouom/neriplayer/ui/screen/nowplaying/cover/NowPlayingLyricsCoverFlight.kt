@@ -10,6 +10,7 @@ import androidx.compose.animation.core.snap
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
@@ -26,6 +27,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.findRootCoordinates
@@ -38,6 +40,9 @@ import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import moe.ouom.neriplayer.ui.animation.CoverFlightFrame
 import moe.ouom.neriplayer.ui.animation.SharedCoverFlightState
+import moe.ouom.neriplayer.ui.animation.turnedCoverScale
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylPlayer
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.ui.theme.addSmoothedRoundRect
@@ -106,6 +111,12 @@ class NowPlayingLyricsCoverFlight internal constructor(
     private var coverCornerPx by mutableFloatStateOf(0f)
     private var lyricsCornerPx by mutableFloatStateOf(0f)
     private var continuousCoverCorners by mutableStateOf(true)
+
+    /** 有值时播放页上的封面是唱片中间的标签：圆的，而且已经转过一个角度 */
+    internal var vinyl by mutableStateOf<VinylPlayer?>(null)
+
+    /** 唱片正在滑动时，标签还因此多转了多少度 */
+    internal var vinylRoll by mutableStateOf<(() -> Float)?>(null)
     private val parentFrameProvider: () -> CoverFlightFrame? = { parentFrame() }
 
     private val coverCornerProgress: Float
@@ -115,10 +126,20 @@ class NowPlayingLyricsCoverFlight internal constructor(
         } else if (transition.currentState) 0f else 1f
 
     internal val cornerPx: Float
-        get() = lyricsCornerPx + (coverCornerPx - lyricsCornerPx) * coverCornerProgress
+        get() = lyricsCornerPx + (coverEndCornerPx - lyricsCornerPx) * coverCornerProgress
+
+    private val coverEndCornerPx: Float
+        get() = if (vinyl == null) coverCornerPx else targetBounds(lyrics = false).minDimension / 2f
+
+    /** 从标签的角度一路转正，飞到歌词页顶上时正好是正的 */
+    internal val turn: Float
+        get() {
+            val spin = vinyl?.spin ?: return 0f
+            return spin.flightTurn(vinylRoll?.invoke() ?: 0f) * coverCornerProgress
+        }
 
     internal fun cornerSmoothing(width: Float, height: Float): Float =
-        if (continuousCoverCorners && supportsContinuousCornerOutline(width, height)) {
+        if (vinyl == null && continuousCoverCorners && supportsContinuousCornerOutline(width, height)) {
             coverCornerProgress
         } else 0f
 
@@ -296,9 +317,10 @@ class NowPlayingLyricsCoverFlight internal constructor(
         return CoverFlightFrame(
             bounds,
             cornerPx,
-            continuousCorners = !lyrics && continuousCoverCorners &&
+            continuousCorners = !lyrics && vinyl == null && continuousCoverCorners &&
                 supportsContinuousCornerOutline(bounds.width, bounds.height),
-            cornerSmoothing = cornerSmoothing(bounds.width, bounds.height)
+            cornerSmoothing = cornerSmoothing(bounds.width, bounds.height),
+            turn = turn
         )
     }
 }
@@ -396,6 +418,8 @@ internal fun NowPlayingLyricsCoverFlightLayer(
     val coverCornerPx = with(density) { 24.dp.toPx() }
     val lyricsCornerPx = with(density) { 10.dp.toPx() }
     val coverClipPath = remember(flight) { Path() }
+    val vinyl = LocalVinylPlayer.current
+    SideEffect { flight.vinyl = vinyl }
     DisposableEffect(flight, token) {
         onDispose { flight.detachRoot(token) }
     }
@@ -416,7 +440,7 @@ internal fun NowPlayingLyricsCoverFlightLayer(
                 coverClipPath.translate(Offset(bounds.left.roundToInt().toFloat(), bounds.top.roundToInt().toFloat()))
                 clipPath(coverClipPath) { this@drawWithContent.drawContent() }
             },
-        content = { content(Modifier.fillMaxSize()) }
+        content = { content(if (vinyl == null) Modifier.fillMaxSize() else Modifier.fillMaxSize().turnedWith(flight)) }
     ) { measurables, constraints ->
         // 图片按大封面测量，弹簧每一帧只改变放置位置和图层缩放
         val cover = flight.targetBounds(lyrics = false)
@@ -439,6 +463,13 @@ internal fun NowPlayingLyricsCoverFlightLayer(
             }
         }
     }
+}
+
+private fun Modifier.turnedWith(flight: NowPlayingLyricsCoverFlight): Modifier = graphicsLayer {
+    val bounds = flight.measuredBounds() ?: return@graphicsLayer
+    rotationZ = flight.turn
+    scaleX = turnedCoverScale(flight.turn, flight.cornerPx, bounds.minDimension)
+    scaleY = scaleX
 }
 
 private fun Rect.isUsable(): Boolean = isFinite && !isEmpty

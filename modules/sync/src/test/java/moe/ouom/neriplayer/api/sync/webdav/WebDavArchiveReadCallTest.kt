@@ -9,7 +9,9 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.testutil.executorExpecting
 import okhttp3.Call
+import okhttp3.Dispatcher
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
@@ -40,7 +42,9 @@ class WebDavArchiveReadCallTest {
 
     @Test fun `archive interceptor cancellation preserves the original cancellation instance`() = runBlocking {
         val cancelled = CancellationException("synthetic interceptor cancellation")
-        val client = OkHttpClient.Builder().addInterceptor { throw cancelled }.build()
+        val client = OkHttpClient.Builder()
+            .dispatcher(Dispatcher(executorExpecting { it === cancelled }))
+            .addInterceptor { throw cancelled }.build()
         try {
             val failure = runCatching {
                 WebDavApiClient("test-user", "test-password", client, "auth")

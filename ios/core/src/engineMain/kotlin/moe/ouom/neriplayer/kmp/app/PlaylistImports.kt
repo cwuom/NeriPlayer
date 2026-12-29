@@ -87,7 +87,7 @@ class PlaylistImports internal constructor(
     private val library: LibraryStore,
     private val edits: SongEditStore
 ) {
-    private val importer = PlaylistImporter(Catalog(netease, bili))
+    private val importer = PlaylistImporter(Catalog(netease, bili, library))
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun preview(text: String, order: ImportOrder, firstLineIsSong: Boolean): ImportPreview = guarded {
@@ -119,14 +119,17 @@ class PlaylistImports internal constructor(
         onEnd()
     })
 
-    /** 同名歌单会接着往里加。视频标题和截图换成正经的歌名、歌手和封面，查不到的保持原样 */
+    /**
+     * 同名歌单会接着往里加。视频标题和截图换成正经的歌名、歌手和封面，查不到的保持原样。
+     * [onProgress] 返回 false 就是不要了，这时什么都还没写进歌单
+     */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun save(name: String, picks: List<ImportPick>, onProgress: (Int) -> Unit): ImportResult = guarded {
+    suspend fun save(name: String, picks: List<ImportPick>, onProgress: (Int) -> Boolean): ImportResult = guarded {
         // 从 Swift 调进来的挂起函数没有固定线程，进度要回到界面那条线程上报
         withContext(scope.coroutineContext.minusKey(Job)) { saveAll(name, picks, onProgress) }
     }
 
-    private suspend fun saveAll(name: String, picks: List<ImportPick>, onProgress: (Int) -> Unit): ImportResult {
+    private suspend fun saveAll(name: String, picks: List<ImportPick>, onProgress: (Int) -> Boolean): ImportResult {
         val gate = Semaphore(PARALLEL)
         var finished = 0
         val renamed = coroutineScope {
@@ -135,11 +138,13 @@ class PlaylistImports internal constructor(
                     val names = if (pick.choice.song.platform != Platform.BILIBILI || edits.edit(pick.choice.song.key) != null) null
                     else gate.withPermit { withContext(Dispatchers.Default) { runCatchingApi { importer.names(pick.item.match, pick.choice.option) } } }
                     finished++
-                    onProgress(finished)
+                    if (!onProgress(finished)) throw CancellationException("the import was given up")
                     names?.let { pick.choice.song to it }
                 }
             }.awaitAll().filterNotNull()
         }
+        // 歌名补齐到动手写之间也可能放弃
+        if (!onProgress(finished)) throw CancellationException("the import was given up")
         val (id, added) = library.importInto(name, picks.map { it.choice.song })
         renamed.forEach { (song, names) ->
             edits.save(song, SongEdit(title = names.title.ifBlank { null }, artist = names.artist.ifBlank { null }, coverUrl = names.coverUrl))
@@ -147,7 +152,7 @@ class PlaylistImports internal constructor(
         return ImportResult(id, added)
     }
 
-    private class Catalog(private val netease: NeteaseApi, private val bili: BiliApi) : ImportCatalog {
+    private class Catalog(private val netease: NeteaseApi, private val bili: BiliApi, private val library: LibraryStore) : ImportCatalog {
         override suspend fun searchNetease(keyword: String): List<ImportTrack> =
             netease.search(keyword, SearchKind.SONGS, page = 0).songs.mapNotNull { it.toTrack() }
 
@@ -162,7 +167,7 @@ class PlaylistImports internal constructor(
             bili.searchVideos(keyword, page = 0, duration = 1).first.ifEmpty { bili.searchVideos(keyword, page = 0).first }.mapNotNull { (song, plays) -> song.toTrack(plays) }
 
         override suspend fun biliVideo(bvid: String, page: Int?): ImportTrack? =
-            bili.video(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, bvid, title = "")).songs.let { it.getOrNull((page ?: 1) - 1) ?: it.firstOrNull() }?.toTrack()
+            bili.video(CollectionRef(Platform.BILIBILI, CollectionKind.VIDEO, bvid, title = ""), library).songs.let { it.getOrNull((page ?: 1) - 1) ?: it.firstOrNull() }?.toTrack()
 
         override suspend fun biliFavorite(id: Long): ImportTrackList = bili.favoriteFolder(ref(Platform.BILIBILI, CollectionKind.FAVORITE_FOLDER, id)).toList()
 

@@ -87,6 +87,8 @@ struct SongInfoSheet: View {
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("完成") { dismiss() } } }
         }
         .fullScreenCover(item: $cover) { PictureViewer(request: $0) }
+        // 开着的时候这首歌分析好了，跟着补上
+        .onChange(of: app.player.insight) { _, value in if app.player.isCurrent(song), let value { insight = value } }
         .task {
             record = try? await app.core.details.record(song: song)
             insight = try? await app.core.insights.stored(song: song, durationMs: song.durationMs)

@@ -8,11 +8,12 @@ nonisolated enum AudioTags {
         var value: String
     }
 
-    enum Problem: Error { case damaged, noSpace }
+    enum Problem: Error { case damaged, noSpace, replaced }
 
     /// 返回 false 表示这种文件装不下标签。先写好一份再整个换掉，中途退出不会弄坏原来的。
-    /// 值是空的表示去掉那一项。`keepsRest` 用在用户自己的文件上：没提到的标签一项都不丢，做不到就不写
-    static func write(_ fields: [Field], cover: Data?, to url: URL, keepsRest: Bool = false) throws -> Bool {
+    /// 值是空的表示去掉那一项。`keepsRest` 用在用户自己的文件上：没提到的标签一项都不丢，做不到就不写。
+    /// `isSame` 在换掉之前问一次，这个位置上已经是别的文件时就不换
+    static func write(_ fields: [Field], cover: Data?, to url: URL, keepsRest: Bool = false, isSame: () -> Bool = { true }) throws -> Bool {
         let source = try FileHandle(forReadingFrom: url)
         defer { try? source.close() }
         let picture = cover.flatMap(Picture.init)
@@ -27,6 +28,7 @@ nonisolated enum AudioTags {
         let staged = url.deletingLastPathComponent().appending(path: ".\(UUID().uuidString).tmp")
         defer { try? FileManager.default.removeItem(at: staged) }
         try write(plan, from: source, to: staged)
+        guard isSame() else { throw Problem.replaced }
         _ = try FileManager.default.replaceItemAt(url, withItemAt: staged)
         return true
     }
@@ -99,6 +101,43 @@ nonisolated enum AudioTags {
             }
         }
         return found
+    }
+
+    /// 应用自己和安卓都会另外存几项歌词：带逐字时间的原文、翻译和音译。给别的播放器看的那一项里没有逐字，译文还夹在中间
+    static func lyrics(in url: URL) throws -> (original: String?, translation: String?, romanization: String?) {
+        let file = try FileHandle(forReadingFrom: url)
+        defer { try? file.close() }
+        var texts: [String: String] = [:]
+        func add(_ name: String, _ value: Data, _ encoding: String.Encoding = .utf8) {
+            // 有的软件在末尾留着结束符。空行和换行是歌词里的，写回去时要原样
+            guard let text = String(data: value, encoding: encoding)?.trimmingCharacters(in: ["\0"]), !text.allSatisfy(\.isWhitespace) else { return }
+            texts[name.uppercased()] = text
+        }
+        guard let head = try file.read(upToCount: 12), head.count == 12, let container = Container(head) else { return (nil, nil, nil) }
+        switch container {
+        case .flac:
+            for block in try flacBlocks(file).blocks where block.type == 4 {
+                for entry in vorbisComments(try read(file, block.range.lowerBound, Int(block.range.count)))?.entries ?? [] {
+                    let name = entry.prefix { $0 != UInt8(ascii: "=") }
+                    add(String(decoding: name, as: UTF8.self), entry.dropFirst(name.count + 1))
+                }
+            }
+        case .mp3:
+            guard head.starts(with: Data("ID3".utf8)), head[3] >= 3, head[5] & 0xc0 == 0 else { break }
+            for frame in allID3Frames(try read(file, 10, synchsafe(head[6..<10])), version: head[3]) ?? [] {
+                // 歌词那一项在编码后面多三个字母的语言，翻译靠名字和原文分开
+                let isLyrics = frame.name == "USLT"
+                guard isLyrics || frame.name == "TXXX", let (name, value, encoding) = titledText(isLyrics ? frame.body.prefix(1) + frame.body.dropFirst(4) : frame.body) else { continue }
+                add(isLyrics ? "LYRICS:\(name)" : name, value, encoding)
+            }
+        case .mp4:
+            for item in try movie(file)?.items ?? [] where item.type == "----" {
+                // 前面八个字节说明是什么类型
+                if let value = children(item.body)?.first(where: { $0.type == "data" }) { add(freeformName(item.body), value.body.dropFirst(8)) }
+            }
+        }
+        let translation = ["LYRICS:TRANSLATION", "LYRICS_TRANSLATED", "NERI_LYRICS_TRANSLATED"].lazy.compactMap { texts[$0] }.first
+        return (texts["NERI_LYRICS_ORIGINAL"], translation, texts["NERI_LYRICS_ROMANIZED"])
     }
 
     /// 只算原文，译文和音译单独一项的不算有歌词
@@ -268,20 +307,36 @@ nonisolated enum AudioTags {
 
     private static func isReplaced(_ frame: (name: String, body: Data), by fields: [Field]) -> Bool {
         switch frame.name {
-        case "USLT": fields.contains { $0.name == "LYRICS" }
+        case "USLT":
+            // 翻译单独占一项。没要改翻译时，换原文不能把它也去掉
+            if lyricTitle(frame.body)?.caseInsensitiveCompare("TRANSLATION") == .orderedSame {
+                fields.contains { $0.name == "LYRICS:TRANSLATION" }
+            } else {
+                fields.contains { $0.name == "LYRICS" }
+            }
         case "TXXX": fields.contains { frameTitle(frame.body)?.caseInsensitiveCompare($0.name) == .orderedSame }
         default: fields.contains { id3Frames[$0.name] == frame.name }
         }
     }
 
+    /// 歌词在编码后面还有三个字母的语言，再后面才是名字
+    private static func lyricTitle(_ body: Data) -> String? { body.count > 4 ? frameTitle(body.prefix(1) + body.dropFirst(4)) : nil }
+
     /// 自定义文字开头是它的名字，编码有四种
-    private static func frameTitle(_ body: Data) -> String? {
-        guard let encoding = body.first else { return nil }
-        let rest = Data(body.dropFirst())
-        if encoding == 0 || encoding == 3 { return String(data: Data(rest.prefix { $0 != 0 }), encoding: encoding == 0 ? .isoLatin1 : .utf8) }
+    private static func frameTitle(_ body: Data) -> String? { titledText(body)?.title }
+
+    /// 名字后面隔着一个零（UTF-16 是两个）就是内容
+    private static func titledText(_ body: Data) -> (title: String, value: Data, encoding: String.Encoding)? {
+        guard let kind = body.first else { return nil }
+        let rest = Data(body.dropFirst()), isWide = kind != 0 && kind != 3
         var end = 0
-        while end + 1 < rest.count, rest[end] != 0 || rest[end + 1] != 0 { end += 2 }
-        return String(data: Data(rest.prefix(end)), encoding: encoding == 1 ? .utf16 : .utf16BigEndian)
+        if isWide {
+            while end + 1 < rest.count, rest[end] != 0 || rest[end + 1] != 0 { end += 2 }
+        } else {
+            end = rest.prefix { $0 != 0 }.count
+        }
+        let encoding: String.Encoding = switch kind { case 0: .isoLatin1; case 3: .utf8; case 1: .utf16; default: .utf16BigEndian }
+        return String(data: Data(rest.prefix(end)), encoding: encoding).map { ($0, Data(rest.dropFirst(end + (isWide ? 2 : 1))), encoding) }
     }
 
     private static func synchsafe(_ bytes: Data) -> Int { bytes.reduce(0) { $0 << 7 | Int($1 & 0x7f) } }

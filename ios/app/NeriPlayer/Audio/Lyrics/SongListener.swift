@@ -5,7 +5,7 @@ import os
 
 /// 把歌从头到尾听一遍，记下每一刻像在唱哪个音。全程不出声，听完的内容留一会儿，换一份歌词不用重听
 nonisolated final class SongListener: Sendable {
-    enum Trouble: Error { case audio, model }
+    enum Trouble: Error { case audio, network, model }
 
     private static let log = Logger(subsystem: "moe.ouom.neriplayer", category: "align")
     /// 这么久没人再用就把模型和听过的内容放掉
@@ -93,8 +93,9 @@ private nonisolated extension SongListener.Room {
         var chunk = [Float](repeating: 0, count: part * 2), at: Int64 = 0
         while true {
             if isCancelled() { throw CancellationError() }
+            // 读文件时的临时数据每次都放掉，不然要留到整首听完
             let count: Int
-            do { count = try decoder.read(from: at, count: part, into: &chunk) } catch { throw Self.named(error) }
+            do { count = try autoreleasepool { try decoder.read(from: at, count: part, into: &chunk) } } catch { throw Self.named(error) }
             if count > 0 { neri_heard_push(heard.pointer, chunk, Int32(count)) }
             at += Int64(count)
             progress(min(1, Double(at) / Double(part) / max(1, seconds)) * share)
@@ -107,10 +108,12 @@ private nonisolated extension SongListener.Room {
             let network = try network(listener, files)
             for index in 0..<windows {
                 if isCancelled() { throw CancellationError() }
-                try network.run { input in
-                    guard neri_heard_window(heard.pointer, Int32(index), input) else { throw SongListener.Trouble.model }
-                } take: { scores in
-                    guard neri_heard_store(heard.pointer, Int32(listener), Int32(index), scores) else { throw SongListener.Trouble.model }
+                try autoreleasepool {
+                    try network.run { input in
+                        guard neri_heard_window(heard.pointer, Int32(index), input) else { throw SongListener.Trouble.model }
+                    } take: { scores in
+                        guard neri_heard_store(heard.pointer, Int32(listener), Int32(index), scores) else { throw SongListener.Trouble.model }
+                    }
                 }
                 progress(share + (1 - share) * Double(listener * windows + index + 1) / Double(LyricModelFiles.listeners * windows))
             }
@@ -130,7 +133,11 @@ private nonisolated extension SongListener.Room {
     }
 
     private static func named(_ error: any Error) -> any Error {
-        if case SongDecoder.Trouble.interrupted = error { CancellationError() } else { SongListener.Trouble.audio }
+        switch error {
+        case SongDecoder.Trouble.interrupted: CancellationError()
+        case SongDecoder.Trouble.unreachable: SongListener.Trouble.network
+        default: SongListener.Trouble.audio
+        }
     }
 }
 

@@ -25,6 +25,7 @@ package moe.ouom.neriplayer.data.settings
 
 import moe.ouom.neriplayer.common.device.isLandscapeDevice
 import moe.ouom.neriplayer.data.model.settings.lyrics.LyricCardStyle
+import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingStyle
 import moe.ouom.neriplayer.data.model.settings.playback.PlaybackToolbarItem
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.combine
@@ -228,6 +229,13 @@ class SettingsRepository private constructor(
 
     suspend fun setNowPlayingToolbarItems(items: List<PlaybackToolbarItem>) {
         autoSettingsRepository.setNowPlayingToolbarItems(PlaybackToolbarItem.encode(items))
+    }
+
+    val nowPlayingStyleFlow: Flow<NowPlayingStyle> =
+        autoSettingsRepository.nowPlayingStyleFlow.map(NowPlayingStyle::decode).distinctUntilChanged()
+
+    suspend fun setNowPlayingStyle(style: NowPlayingStyle) {
+        autoSettingsRepository.setNowPlayingStyle(style.id)
     }
 
     val lyricCardStyleFlow: Flow<LyricCardStyle> =

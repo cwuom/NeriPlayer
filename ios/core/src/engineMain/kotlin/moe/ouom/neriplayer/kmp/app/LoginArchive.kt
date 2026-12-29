@@ -12,7 +12,13 @@ import moe.ouom.neriplayer.kmp.subsonic.ServerAccount
 
 /** 依次是仓库主人、仓库名、令牌，和地址、目录、用户名、密码 */
 @Serializable
-internal class SavedTargets(val github: List<String> = emptyList(), val webDav: List<String> = emptyList())
+internal class SavedTargets(
+    val github: List<String> = emptyList(), val webDav: List<String> = emptyList(),
+    /** 关掉了自动同步的那几个。为 null 是以前导出的，没有记 */
+    val manual: List<String>? = null,
+    /** 只剩地址、没有令牌和密码的，撤销导入时要放回去。依次是仓库主人、仓库名，和地址、目录、用户名 */
+    val addresses: Map<String, List<String>> = emptyMap()
+)
 
 @Serializable
 private class SavedLogins(
@@ -51,24 +57,77 @@ class LoginArchive internal constructor(
     /** 文件里没有的账号保持现状 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun restore(text: String) = guarded {
-        val saved = runCatching { LenientJson.decodeFromString(SavedLogins.serializer(), text) }
-            .getOrElse { throw NeriException(ErrorKind.BAD_RESPONSE, "unreadable login backup") }
+        val saved = decode(text)
         try {
+            // 可能要等正在跑的同步，所以先换它。钥匙串换完马上就重新读，不让还没换掉的那个登录趁这时候把续期的写回来
+            sync.restoreTargets(saved.sync)
             for (key in KEYS) {
                 val secret = saved.secrets[key]?.let { if (key == MusicCore.KEY_SERVERS) withSavedServers(it) else it } ?: continue
                 vault.replace(key, secret) { library.setValue(profileKey(key), saved.profiles[key]) }
             }
-            sync.restoreTargets(saved.sync)
         } finally {
             onRestored()
         }
     }
+
+    /** 导入 [imported] 以后又不要了，回到 [text] 导出时的样子。导入没有碰过的、导入以后又换过的都不动 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun rewind(text: String, imported: String) = guarded {
+        val saved = decode(text)
+        val given = decode(imported)
+        // 有一项换不回来，别的照样要换
+        var failure: Exception? = null
+        suspend fun attempt(step: suspend () -> Unit) = try {
+            step()
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            failure = failure ?: error
+        }
+        try {
+            attempt { sync.rewindTargets(saved.sync, given.sync) }
+            for (key in KEYS) attempt {
+                if (key == MusicCore.KEY_SERVERS) {
+                    given.secrets[key]?.let { removeServers(it, saved.secrets[key]) }
+                } else if (isStillImported(key, given)) {
+                    vault.replace(key, saved.secrets[key]) { library.setValue(profileKey(key), saved.profiles[key]) }
+                }
+            }
+        } finally {
+            onRestored()
+        }
+        failure?.let { throw it }
+    }
+
+    /** YouTube 的登录信息隔一会儿自己就会换，内容不一样时看还是不是同一次登录 */
+    private suspend fun isStillImported(key: String, given: SavedLogins): Boolean {
+        val imported = given.secrets[key] ?: return false
+        val now = vault.read(key) ?: return false
+        return now == imported || key == MusicCore.KEY_YOUTUBE && loginId(library.value(profileKey(key))) == loginId(given.profiles[key])
+    }
+
+    private fun loginId(profile: String?): String? =
+        profile?.let { runCatching { LenientJson.decodeFromString(AccountInfo.serializer(), it).userId }.getOrNull() }
+
+    private fun decode(text: String): SavedLogins = runCatching { LenientJson.decodeFromString(SavedLogins.serializer(), text) }
+        .getOrElse { throw NeriException(ErrorKind.BAD_RESPONSE, "unreadable login backup") }
 
     /** 服务器全存在一条里，导出之后才添加的要留着 */
     private fun withSavedServers(secret: String): String? {
         val saved = decodeServers(secret)
         val ids = saved.mapTo(HashSet()) { it.id }
         return encodeServers(decodeServers(vault.read(MusicCore.KEY_SERVERS)).filter { it.id !in ids } + saved)
+    }
+
+    /** 只把 [imported] 里的服务器换回 [saved] 里的样子。导入以后才添加的、又改过的要留着，删掉的也不再加回来 */
+    private suspend fun removeServers(imported: String, saved: String?) {
+        // 一台都没有就没什么要换的。钥匙串一时读不出来也是这样，不能当成空的写回去
+        val current = decodeServers(vault.read(MusicCore.KEY_SERVERS)).ifEmpty { return }
+        val given = decodeServers(imported).associateBy { it.id }
+        val before = decodeServers(saved).associateBy { it.id }
+        val places = before.keys.withIndex().associate { it.value to it.index }
+        val now = current.mapNotNull { if (given[it.id] == it) before[it.id] else it }
+        vault.replace(MusicCore.KEY_SERVERS, encodeServers(now.sortedBy { places[it.id] ?: places.size })) {}
     }
 
     private companion object {

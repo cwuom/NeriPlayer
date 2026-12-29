@@ -226,6 +226,25 @@ class LanQueueRoomTest {
         assertFalse(f.room.snapshot().playback.playAfterPreparation)
     }
 
+    /** 成员说清楚要哪一首时，房主那边的队列已经变过也不会放成别的，那一首没了也不会让大家停下来 */
+    @Test fun aMemberPickingFromAnOlderQueueGetsThatSongOrNothing() {
+        val f = Fixture()
+        f.initial(listOf(1, 2, 3))
+        val seen = f.version()
+        val (_, second, third) = f.ids()
+        f.edit("host", "MOVE", seen, target = third, anchor = second, placement = "before")
+        f.edit("member", "SELECT", seen, target = second)
+        assertEquals(second, f.currentId())
+        assertEquals("netease:2", f.room.snapshot().playback.track?.stableKey)
+
+        f.edit("host", "REMOVE", f.version(), ids = listOf(third))
+        val playback = f.room.snapshot().playback
+        f.edit("member", "SELECT", seen, target = third)
+        assertEquals(second, f.currentId())
+        assertEquals("nobody is paused", playback, f.room.snapshot().playback)
+        assertTrue(f.sent.any { it.first == "member" && it.second.code == "STALE" })
+    }
+
     @Test fun rapidStepsAdvanceFromTheLatestSelectionWhileSourceIsStillPreparing() {
         val f = Fixture()
         f.initial(listOf(1, 2, 3))

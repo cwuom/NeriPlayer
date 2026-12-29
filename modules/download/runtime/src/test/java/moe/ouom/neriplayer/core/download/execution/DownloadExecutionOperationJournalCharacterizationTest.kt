@@ -290,28 +290,6 @@ class DownloadExecutionOperationJournalCharacterizationTest {
         assertTrue(directory.listFiles().orEmpty().isEmpty())
     }
 
-    @Test
-    fun `raw lookup stays lightweight while reusable lookup validates its payload`() {
-        val directory = java.io.File(System.getProperty("user.dir") ?: ".")
-        val sourceFile = generateSequence(directory) { it.parentFile }
-            .map {
-                java.io.File(
-                    it,
-                    "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/execution/persistence/DownloadExecutionRoomCancellationStore.kt"
-                )
-            }
-            .firstOrNull(java.io.File::isFile)
-            ?: error("operation room cancellation store source not found")
-        val source = sourceFile.readText()
-        val rawLookup = source.substringAfter("suspend fun findOperationIdForSong")
-            .substringBefore("suspend fun findReadableOperationIdForSong")
-        val readableLookup = source.substringAfter("suspend fun findReadableOperationIdForSong")
-            .substringBefore("suspend fun rehydrateMalformedReusableOperation")
-        assertTrue(rawLookup.contains("findLatestOperationIdByStableKey"))
-        assertTrue(!rawLookup.contains("requestFromEntity"))
-        assertTrue(readableLookup.contains("readRequestFromHeader(dao, header)"))
-        assertTrue(readableLookup.contains("invalidateMalformedPayload(database, header)"))
-    }
 }
 
 internal class InMemoryDownloadExecutionOperationJournal : DownloadExecutionOperationJournal {

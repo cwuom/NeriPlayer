@@ -75,6 +75,18 @@ struct QueueEngineTests {
         #expect(engine.volumeForTesting == 1, "停下后音量要还原，不然下次没声音")
     }
 
+    /// 到点停下、又跳回开头时，不能漏出开头的一小段
+    @Test func jumpingWhileFadingOutStopsAtOnce() async throws {
+        engine.load(try track(1), startMs: 0, autoplay: true)
+        try await wait("放起来") { listener.playing[1] == true && engine.volumeForTesting == 1 }
+        engine.pause()
+        engine.seek(0)
+        try await wait("停下") { listener.playing[1] == false }
+        try await Task.sleep(for: .milliseconds(600))
+        #expect(engine.positionMs < 60, "停在 \(engine.positionMs)")
+        #expect(engine.volumeForTesting == 1)
+    }
+
     @Test func haltStopsAtOnce() async throws {
         engine.load(try track(1), startMs: 0, autoplay: true)
         try await wait("放起来") { listener.playing[1] == true }

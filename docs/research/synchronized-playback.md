@@ -7,7 +7,7 @@
 | 项目 | 内容 |
 |---|---|
 | 文档版本 | 1.0，2026-12-21 |
-| 对应代码 | master `24621b0b3`，局域网房间协议版本 9 |
+| 对应代码 | master `24621b0b3`，局域网房间协议版本 9；静音成员的规则（3.3.4 节）为 2026-12-28 的更改 |
 | 首次实现 | 在线一起听：2026-03-27，提交 [`fbf9674eb`](https://github.com/cwuom/NeriPlayer/commit/fbf9674eb)，[#85](https://github.com/cwuom/NeriPlayer/pull/85)（2026-04-02 合并）；局域网同步：2026-10-29，提交 `ec0ff660c`（合并时被压缩，不在 master 历史中），[#632](https://github.com/cwuom/NeriPlayer/pull/632)（2026-11-21 合并） |
 | 公开版本 | 在线：`NeriPlayer-8a1b999.04022058`；局域网：`NeriPlayer-c8ecee1a.11221449`；现行的全员起播屏障首见于 `NeriPlayer-b8855dfd.12020034` |
 | 主要代码 | [`modules/ltwlan`](../../modules/ltwlan/)，[`core/player/lan`](../../modules/playback/runtime/src/main/java/moe/ouom/neriplayer/core/player/lan/)，[`modules/listentogether`](../../modules/listentogether/) |
@@ -238,6 +238,7 @@ $$RTT = (1114.4 - 1100.9) - (6110.4 - 6109.9) = 13.0,\qquad \hat\theta = \frac{5
 | `LAN_ARM_PLAYBACK` | 房主到成员 | `revision`，`loadGeneration`，`mediaId`，`scheduledAction` | 开始预热输出 |
 | `LAN_OUTPUT_READY` | 成员到房主 | `revision`，`loadGeneration`，`mediaId`，补偿量 | 输出已稳定 |
 | `SCHEDULED_ACTION` | 房主到成员 | `serverTimeToExecute`，`scheduledAction`，`revision`，`loadGeneration` | 共同时刻 |
+| `LAN_PAUSED_STATE` | 房主到成员 | `track`，`trackTimeSeconds`，`revision`，`streamResource` | 载入当前曲目并停在该位置，不出声 |
 | `LAN_LOAD_FAILED` | 成员到房主 | `revision`，`loadGeneration`，`mediaId`，`code` | 本机无法按计划起播 |
 | `SYNC` | 成员到房主 | `intent`，`revision`，`mediaId`，`bufferedUntilSeconds` | 重新获取当前状态，或请求全员重新准备 |
 | `PLAY`，`PAUSE` | 成员到房主 | `intent`，`track`，`trackTimeSeconds` | 播放控制，受权限约束 |
@@ -270,6 +271,8 @@ $$RTT = (1114.4 - 1100.9) - (6110.4 - 6109.9) = 13.0,\qquad \hat\theta = \frac{5
 
 首次播放、换曲、拖动、从暂停恢复、有成员加入正在播放的房间，以及播放中有设备缓冲不足，都会重新经过这两级屏障。
 
+静音成员不在等待之列，即因来电或耳机断开而停止出声、且尚未恢复的手机。屏障防止的是各设备先后出声，静音成员不出声，等待它无助于同步，只会让其他人停止播放。具体规则见 3.3.4 节。房主自身的声音中断时，整个房间仍会暂停。
+
 #### 3.3.2 状态与转移
 
 ```mermaid
@@ -297,6 +300,8 @@ stateDiagram-v2
 图中的 `Arming` 与 `Loading` 在代码中是同一个准备对象，以一个标志位区分。房主的主要逻辑如下，实现见 [`LanRoomEngine.kt`](../../modules/ltwlan/src/main/java/moe/ouom/neriplayer/lanltw/core/LanRoomEngine.kt)。
 
 ```text
+participants = every member whose silent flag is not set        # Section 3.3.4
+
 request_source(track, position, wantPlay):
     revision += 1
     pending = {track, position, wantPlay, generation: revision, deadline: now + 45 s}
@@ -309,7 +314,7 @@ on LAN_STREAM_PUBLISHED(generation, resource):
 
 start_loading(resource):
     prep = {..., ready: {}, outputReady: {}, armed: false, deadline: now + 30 s}
-    broadcast LOAD_AUDIO_SOURCE(track, position, generation, revision, resource)
+    send LOAD_AUDIO_SOURCE(track, position, generation, revision, resource) to participants
 
 restart_loading(position, wantPlay):        # seek, join, out of data
     revision += 1;  broadcast LAN_HOLD(revision);  start_loading(present source)
@@ -317,23 +322,35 @@ restart_loading(position, wantPlay):        # seek, join, out of data
 on AUDIO_SOURCE_READY(peer, generation, mediaId):
     if prep == null or generation or mediaId differs:  ignore
     prep.ready += peer
-    if host not ready or prep.ready != all members:  return
+    if host not ready or prep.ready lacks a participant:  return
     if not prep.wantPlay:  publish(paused);  return
     if prep.armed:  send LAN_ARM_PLAYBACK to this member only;  return
     prep.armed = true;  prep.deadline = now + 30 s
-    broadcast LAN_ARM_PLAYBACK
+    send LAN_ARM_PLAYBACK to participants
 
 on LAN_OUTPUT_READY(peer, revision, generation, mediaId, compensation):
     if not prep.armed or peer not in prep.ready or any identifier differs:  ignore
     if now >= prep.deadline:  fail("LOAD_TIMEOUT");  return
     record compensation;  prep.outputReady += peer
-    if prep.outputReady == all members:
+    if prep.outputReady contains every participant:
         O = now + D(R, c)                   # Section 3.5
-        prep = null;  broadcast SCHEDULED_ACTION(O, revision, generation)
+        prep = null;  send SCHEDULED_ACTION(O, revision, generation) to participants
+        send LAN_PAUSED_STATE(track, position, revision) to every silent member
 
 on LAN_LOAD_FAILED(peer, revision, generation, mediaId, code):
-    if identifiers match neither the preparation nor the playback:  ignore
-    fail(code)
+    if peer.silent or identifiers match neither the preparation nor the playback:  ignore
+    if code != "AUDIO_SUSPENDED" or peer is the host:  fail(code);  return
+    peer.silent = true                      # without a revision: for this start only
+    if prep != null:  check both barriers again without this peer
+    else:             send LAN_PAUSED_STATE to this peer only
+
+on SYNC(peer), or play pressed on a silent peer:
+    returned = peer.silent;  peer.silent = false      # it counts as a participant again
+    if playing:                        restart_loading(present position, true)
+    else if prep != null:
+        if returned:                   restart_loading(prep.position, prep.wantPlay)
+        else:                          send LOAD_AUDIO_SOURCE to this peer again and wait for it
+    # while the source is still being resolved: the load that follows includes it
 
 fail(code):  revision += 1;  broadcast LAN_HOLD;  broadcast LAN_ERROR(code)
 
@@ -352,6 +369,10 @@ tick(every 2.5 s):
 
 任何成员离开，房间都会停在当前位置并进入暂停，需要有人再次触发播放。离开若发生在准备阶段，屏障也不会因剩余成员均已就绪而自动放行。
 
+成员以 `AUDIO_SUSPENDED` 拒绝起播后，房主将其标记为静音。此后换曲、拖动或恢复播放时，房主不再向它发送装载、预热与起播命令，也不等待它的回复；起播时刻确定后改发 `LAN_PAUSED_STATE`，使该手机显示正确的曲目并停在起播位置。成员在播放途中静音时不会通知房主，因此中断后的第一次准备仍会询问它，收到拒绝后随即放行其余成员。用户在该手机上点“重新同步”或按下播放时（若系统允许且房间正在播放，iPhone 应用会在通话结束后自动恢复），标记清除，房主从当前位置令全员重新准备，过程与新成员加入相同，所有设备仍从同一帧开始。这一步只恢复该手机自身的声音，不需要播放控制权限。若房间当时处于暂停状态，恢复的成员只是重新计入下一次起播，要让房间开始播放仍须具备权限。
+
+标记的有效期取决于回报是否带有 `revision`。带有 `revision` 时，成员自身记录了这次中断，恢复时必然通知房主，因此标记一直保留到该时刻。iPhone 在通话期间连装载都会被系统拒绝，若成员此前没有记录中断，这类回报不带 `revision`；房主只在当次起播中跳过它，下一次照常询问。装载被拒绝的成员在房间起播时收到 `LAN_PAUSED_STATE`，据此得知自己未被计入，将其记为中断，用户按下播放即可重新加入；此更改之前的应用不会记录，通话结束后仍能在下一次起播时恢复声音。
+
 房主断线时，房主手机上的服务端仍在运行，仅客户端部分自行重连，房间的权限、音量与队列均被保留。若音源解析曾被中断，房主重连后会重新解析，但房间保持暂停。局域网模式不支持房主转移：房主关闭房间或手机离线时，房间即告结束。
 
 成员断线后无限次重试。第 $k$ 次重试等待 $\min(1000 \times 1.1^{k-1},\ 10000)$ ms，并附加至多 15% 的随机量：
@@ -364,6 +385,8 @@ tick(every 2.5 s):
 #### 3.3.5 测试
 
 [`LanRoomStartBarrierTest.kt`](../../modules/ltwlan/src/test/java/moe/ouom/neriplayer/lanltw/core/LanRoomStartBarrierTest.kt) 以模拟时钟驱动房主状态机，逐条检验上述规则：任何标识不符的回复都不会放行；失败或超时后迟到的回复不能重启准备；恰好在截止时刻到达的回复按超时处理；成员加入与重新准备会使全部旧回复作废；最后一台设备就绪后恰好 1000 ms 起播。这些测试只检验消息层面的决策，不包含真实音频输出，也不包含网络时延与乱序。
+
+静音成员的规则由三组测试覆盖。[`LanSilentMemberTest.kt`](../../modules/ltwlan/src/test/java/moe/ouom/neriplayer/lanltw/core/LanSilentMemberTest.kt) 检验状态机的决策，[`LanSilentMemberDeviceTest.kt`](../../modules/ltwlan/src/androidTest/java/moe/ouom/neriplayer/lanltw/LanSilentMemberDeviceTest.kt) 以真实连接组成三人房间，[`LanSilentMemberInstrumentedTest.kt`](../../modules/playback/runtime/src/androidTest/java/moe/ouom/neriplayer/core/player/lan/LanSilentMemberInstrumentedTest.kt) 在此基础上使用真实的播放引擎。三组均覆盖换曲、拖动、暂停后再播放、两名成员同时静音、静音成员恢复，以及房主静音。
 
 ### 3.4 成员状态机
 
@@ -406,7 +429,9 @@ on LAN_HOLD:  if accept:  cancel everything;  stop output
 
 装载完成的判据是播放器进入可播放状态。网络音源须缓冲至起点之后 2000 ms，本地文件为 600 ms，接近曲终时以剩余长度为准。起播后若缓冲耗尽，本机立即静音并通知房主，整个房间停止并重新准备。
 
-音频焦点被来电等事件抢占时，房主会暂停整个房间，普通成员则只暂停自身，其他设备继续播放。若该事件发生在准备阶段，成员改为报告失败，以免全员等待至超时。普通成员在焦点恢复之前拒绝新的预热命令，因此若此时房间换曲，本次起播将因该成员而失败。
+音频焦点被来电等事件抢占时，房主会暂停整个房间，普通成员则只暂停自身，其他设备继续播放。若该事件发生在准备阶段，成员改为报告失败，以免全员等待至超时。普通成员在恢复之前拒绝新的预热命令，并以 `AUDIO_SUSPENDED` 说明原因；房主据此将其视为静音成员，其余设备照常起播（3.3.4 节）。
+
+失去输出设备时规则相同。有线耳机、蓝牙耳机或 USB DAC 断开后，普通成员只停下自身，房主则暂停整个房间；该设备在用户手动恢复之前保持静音。成员恢复时发送 `SYNC`，全员从房间的当前位置重新准备。Android 会报告两次：先发 `ACTION_AUDIO_BECOMING_NOISY` 广播，约 1 s 后再移除设备；个别情况下不发广播。任何一种通知都足以停下声音，设备已经静音时，后到的一种不再产生影响。普通播放器在蓝牙断开后会先确认是否只是短暂闪断，房间不作此等待：音轨一旦切到其他设备，3.8 节的检查同样会停止播放。若该检查先于上述两种通知发现设备变化，则按 3.8 节报告失败，整个房间随之暂停。
 
 ### 3.5 共同时刻的选取
 
@@ -632,9 +657,11 @@ MP3 与 AAC 编码器会在录音之前加入一小段空白，长度从几百�
 | 播放头停滞 | 仍有排队数据，播放头 250 ms 未移动 | 判为失败 |
 | 欠载 | AudioTrack 的欠载计数增加 | 判为失败，并标记为缓冲不足 |
 | 音乐到达过晚 | 写入第一块音乐时距截止时刻不足 10 ms | 中止 |
-| AudioTrack 被重建、暂停或清空 | 输出标识变化 | 判为失败 |
+| AudioTrack 被重建、清空，或在整首歌写完之前被暂停 | 输出标识变化 | 判为失败 |
 
 失败后本机立即将音量置 0 并暂停。播放中的检查每 200 ms 运行一次。若失败原因为缓冲不足，成员发送 `SYNC`，房主令全员停止并从当前位置重新准备；其他原因则报告 `LAN_LOAD_FAILED`，房间进入暂停，等待用户再次触发播放。二者区别处理的原因在于，缓冲不足通常补足数据即可恢复，而路由变化或时间戳异常可能反复出现。
+
+有一种情形需要再看一次。来电或其他应用抢走音频焦点时，Media3 会在自己的播放线程上先暂停 AudioTrack，原因随后才到达主线程。因此检查可能先看到输出已暂停，却还不知道缘由，主线程繁忙时尤其如此。若输出由播放器自行暂停，检查会先等播放线程与主线程处理完各自已排队的消息（通常几毫秒，最多 1 s），此时原因必已送达，然后再看一次：失去音频焦点属于中断，按 3.4 节处理，普通成员只停下自身，房主则暂停整个房间；缓冲耗尽则发送 `SYNC`；仍无说明的暂停才判为失败。其余失败不等待，立即上报。
 
 5 ms 的相位检查仅在首帧播出之前有效，首帧呈现之后参考点改为滚动窗口。否则输出时钟与系统时钟之间正常的速率差累积到 5 ms 时，正常播放会被误判为失败；#781 的说明记录了这一修正。测试中有一例令输出时钟慢 100 ppm 并连续播放 80 s，要求不得判为失败。
 
@@ -949,6 +976,8 @@ recheck(every 1 s while the speed is not 1.0):
 #704 还会学习每条输出路由的启动时延，并在下次起播时提前相应时间启动。该机制需要先获得两次一致的样本，对首次起播和刚切换过的输出无效。#781 改用静音预热，旧逻辑保留给不经过屏障的调用。
 
 早期规则允许错过时刻的成员自行改期。#781 改为全员等待，其后果是一台较慢或网络较差的设备会拖住整个房间；最坏情况下，解析、装载与预热须依次等满 45 s、30 s 与 30 s 才会报告失败。
+
+#781 之前，房主会把装载失败或超时的成员移出当次起播。#781 一并取消了这种做法，静音的成员因此也被计入；为免全员等满 30 s，它改为立即报告失败，结果是一名成员接听电话后，其他人无法换曲、拖动或恢复播放，直到该成员手动恢复。全员等待的理由是较慢的设备会独自追赶、先后出声，这对不出声的设备并不成立。自 2026-12-28 起，静音成员不再计入起播，其他原因的失败仍会使房间停止。
 
 ## 8. 局限与对有效性的威胁
 

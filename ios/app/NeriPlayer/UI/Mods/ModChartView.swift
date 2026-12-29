@@ -67,10 +67,10 @@ struct ModChartView: View {
 
     private func note(_ text: String) -> some View { Text(verbatim: text).font(.caption2.monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).fixedSize() }
 
-    private func legend(_ title: String, _ value: String, _ ink: Color) -> some View {
+    private func legend(_ title: String, _ value: String, _ ink: Color, lines: Int = 1) -> some View {
         HStack(spacing: 8) {
             Circle().fill(ink).frame(width: 9, height: 9)
-            Text(verbatim: title).font(.footnote).lineLimit(1)
+            Text(verbatim: title).font(.footnote).lineLimit(lines)
             if !value.isEmpty { Spacer(minLength: 0); note(value) }
         }
     }
@@ -80,28 +80,36 @@ struct ModChartView: View {
     private func donut(_ look: ModsChartBlock) -> some View {
         let palette = app.palette(onAccent), inks = look.slices.enumerated().map { palette.ink($1.color, at: $0) }, side = CGFloat(min(look.height, 168)), thick = side * 0.14
         let shares = part.shares.map(\.doubleValue), starts = shares.reduce(into: [0.0]) { $0.append($0.last! + $1) }
-        return HStack(spacing: 20) {
-            ZStack {
-                Circle().inset(by: thick / 2).stroke(.primary.opacity(0.06), lineWidth: thick)
-                ForEach(Array(shares.enumerated()), id: \.offset) { index, share in
-                    // 每块之间留一条细缝，只有一块时不用留
-                    let gap = (0.02...0.98).contains(share) ? 2.5 / 360 : 0
-                    Circle().inset(by: thick / 2).trim(from: starts[index] * rise + gap / 2, to: max(starts[index] * rise + gap / 2, (starts[index] + share) * rise - gap / 2))
-                        .stroke(inks[index], lineWidth: thick)
-                        .rotationEffect(.degrees(-90))
+        func rows(lines: Int) -> some View {
+            VStack(spacing: 8) {
+                ForEach(Array(look.slices.prefix(8).enumerated()), id: \.offset) { index, slice in
+                    legend(slice.title, slice.label.isEmpty ? number(Double(slice.value)) + look.unit : slice.label, inks[index], lines: lines)
                 }
-                if !look.center.isEmpty { Text(verbatim: look.center).font(.headline).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6).padding(side * 0.2) }
             }
-            .frame(width: side, height: side)
-            if look.legend {
-                VStack(spacing: 8) {
-                    ForEach(Array(look.slices.prefix(8).enumerated()), id: \.offset) { index, slice in
-                        legend(slice.title, slice.label.isEmpty ? number(Double(slice.value)) + look.unit : slice.label, inks[index])
-                    }
-                }
-                .frame(maxWidth: 280)
+        }
+        let ring = ZStack {
+            Circle().inset(by: thick / 2).stroke(.primary.opacity(0.06), lineWidth: thick)
+            ForEach(Array(shares.enumerated()), id: \.offset) { index, share in
+                // 每块之间留一条细缝，只有一块时不用留
+                let gap = (0.02...0.98).contains(share) ? 2.5 / 360 : 0
+                Circle().inset(by: thick / 2).trim(from: starts[index] * rise + gap / 2, to: max(starts[index] * rise + gap / 2, (starts[index] + share) * rise - gap / 2))
+                    .stroke(inks[index], lineWidth: thick)
+                    .rotationEffect(.degrees(-90))
             }
-            Spacer(minLength: 0)
+            if !look.center.isEmpty { Text(verbatim: look.center).font(.headline).multilineTextAlignment(.center).lineLimit(2).minimumScaleFactor(0.6).padding(side * 0.2) }
+        }
+        .frame(width: side, height: side)
+        // 名字和数值旁边放不下时排到圆环下面，不然只剩数值，看不出是哪一类
+        return ViewThatFits(in: .horizontal) {
+            HStack(spacing: 20) {
+                ring
+                if look.legend { rows(lines: 1).frame(maxWidth: 280) }
+                Spacer(minLength: 0)
+            }
+            VStack(spacing: 14) {
+                ring.frame(maxWidth: .infinity)
+                if look.legend { rows(lines: 2) }
+            }
         }
     }
 }

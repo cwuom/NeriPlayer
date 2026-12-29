@@ -161,14 +161,14 @@ final class ModelInstaller<Model: Sendable>: InstallableModel {
             // 编译停不下来。取消后又点了下载，要等上一次收场，它要是装好了就直接用
             await before?.value
             guard !Task.isCancelled else { return }
-            let task = UIApplication.shared.beginBackgroundTask(withName: "prepare-model")
-            defer { UIApplication.shared.endBackgroundTask(task) }
+            // 在后台没有时间编译，测出来的速度也不准，等回到前台再装。等的时候不能占着后台时间，占到头应用会被系统结束
+            if UIApplication.shared.applicationState == .background {
+                for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification).map({ _ in true }) { break }
+            }
+            guard !Task.isCancelled else { return }
+            let pass = BackgroundPass("prepare-model")
+            defer { pass.end() }
             do {
-                // 在后台没有时间编译，测出来的速度也不准，等回到前台再装
-                if UIApplication.shared.applicationState == .background {
-                    for await _ in NotificationCenter.default.notifications(named: UIApplication.didBecomeActiveNotification).map({ _ in true }) { break }
-                }
-                try Task.checkCancellation()
                 let made: Model
                 if let known = load(folder) { made = known } else {
                     try Data().write(to: unfinished)

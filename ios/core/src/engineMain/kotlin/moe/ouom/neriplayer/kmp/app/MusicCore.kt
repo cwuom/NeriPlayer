@@ -216,7 +216,7 @@ class MusicCore internal constructor(
     val servers: ServerLibrary = ServerLibrary(scope, subsonic, serverHttp)
     private val lyricsRepository = LyricsRepository(database, netease, bili, edits).also { it.serverLyrics = servers::lyrics }
     private val accounts = MutableStateFlow(AccountsState())
-    private val hearts = HeartKeeper(library, edits, likes = { likes }, isSignedIn = { neteaseTransport.isLoggedIn() }, hasAccount = { accounts.value.netease != null })
+    private val hearts = HeartKeeper(library, edits, likes = { likes }, isSignedIn = { neteaseTransport.isLoggedIn() }, account = { accounts.value.netease?.userId?.toLongOrNull() })
 
     /** 平台内容的偏好，界面改了设置就换一份 */
     @Volatile
@@ -236,7 +236,7 @@ class MusicCore internal constructor(
         dress = { edits.decorate(it) },
         plain = ShownLabels::original,
         skips = videoSkips.source,
-        watcher = PlayReporter(scope, http, neteaseTransport, bili, subsonic, config.deviceName, libraryContext.now) { playbackOptions },
+        watcher = PlayReporter(scope, http, neteaseTransport, bili, subsonic, config.deviceName, libraryContext.now, ::accountOn) { playbackOptions },
         journal = object : PlaybackJournal {
             /** 模组还没答应记下的那首。长音频边放边记位置，这时也不能替它记 */
             private var withheld: String? = null
@@ -253,13 +253,15 @@ class MusicCore internal constructor(
             }
             override suspend fun recordListening(song: Song, heardMs: Long, session: ListeningSession) = statistics.record(song, heardMs, session)
             override suspend fun save(name: String, value: String?) = library.setValue(name, value)
+            override suspend fun saveTogether(values: Map<String, String?>) = library.setValues(values)
             override suspend fun load(name: String): String? = library.value(name)
             override suspend fun rememberPosition(song: Song, positionMs: Long) {
                 if (song.key != withheld) library.rememberPosition(song, positionMs)
             }
             override suspend fun rememberedPosition(song: Song): Long = library.rememberedPosition(song)
         },
-        dispatcher = mainDispatcher
+        dispatcher = mainDispatcher,
+        coder = Dispatchers.Default
     )
     private val playbackOptions: PlaybackOptions get() = player.options
 
@@ -276,7 +278,7 @@ class MusicCore internal constructor(
         runCatchingApi { lyricsRepository.load(song, embedded) }?.takeIf { it.isSynced }?.lines.orEmpty().map { TimedLyric(it.startMs, it.text) }
     }
 
-    private val neteaseComments = NeteaseComments(neteaseTransport, episodes)
+    private val neteaseComments = NeteaseComments(neteaseTransport, episodes) { neteaseLogin.value }
     val comments: SongComments = SongComments(neteaseComments, BiliComments(bili))
 
     val lyrics: SongLyrics = SongLyrics(
@@ -313,7 +315,8 @@ class MusicCore internal constructor(
     /** 和朋友同步听歌 */
     val together: ListenTogether = ListenTogether(
         scope, player, library, resolveOnline = { song -> withContext(Dispatchers.Default) { resolveOnline(song, playbackOptions.quality(song.platform)) } },
-        mainDispatcher = mainDispatcher, isMainThread = ::isMainThread, onJoining = { lan.leaveForCloud() }, onJoined = ::stopStations
+        mainDispatcher = mainDispatcher, isMainThread = ::isMainThread, onJoining = { lan.leaveForCloud() },
+        isFollowing = { lan.isFollowing }, onJoined = ::stopStations
     )
 
     /** 和同一个 Wi-Fi 里的设备一起出声 */
@@ -335,6 +338,15 @@ class MusicCore internal constructor(
         withContext(Dispatchers.Default) { neteaseLibrary.heartbeat(seed.id, likedPlaylist(login)) }
     }
 
+    /** 登录失效了也算没有，不然每首歌都要白发一次 */
+    private fun accountOn(platform: Platform): String? = accounts.value.let { state ->
+        when (platform) {
+            Platform.NETEASE -> state.netease
+            Platform.BILIBILI -> state.bilibili
+            else -> null
+        }
+    }?.takeUnless { it.isExpired }?.userId
+
     /** 红心歌单的编号不会变，换账号才重新查 */
     private var likedPlaylist: Pair<Long, String>? = null
 
@@ -354,7 +366,8 @@ class MusicCore internal constructor(
     }
 
     val likes: NeteaseLikes = NeteaseLikes(
-        library, netease, neteaseLibrary, login = { neteaseLogin.value }, likedPlaylist = ::likedPlaylist
+        library, netease, neteaseLibrary, login = { neteaseLogin.value }, likedPlaylist = ::likedPlaylist,
+        isMirrored = { hearts.target == FavoriteTarget.BOTH }, unsettled = { hearts.unsettledIds() }
     ) { hearts.refresh() }
 
     /** “我喜欢的音乐”和音乐服务器上的星标互相同步 */
@@ -412,8 +425,11 @@ class MusicCore internal constructor(
         // 备份里可能是另外的账号，正在登录的那些也不算数了
         Platform.entries.forEach(::abandonSignIn)
         switchAccount {
-            forgetShelves(*PERSONAL_SHELVES, ShelfId.YOUTUBE_PICKS)
-            loadAccounts()
+            // 导出之后才添加的服务器会排到前面，首页的歌就要从另一台来了
+            val isMoved = readServers().map { it.toInfo().copy(name = "") } != accounts.value.servers.map { it.copy(name = "") }
+            forgetShelves(*PERSONAL_SHELVES, ShelfId.YOUTUBE_PICKS, *(if (isMoved) SERVER_SHELVES else emptyArray())) { loadAccounts() }
+            // 可能换了个人，断网时也不能还亮着上一个人的红心
+            runCatching { hearts.refresh() }
         }
     }
 
@@ -452,7 +468,7 @@ class MusicCore internal constructor(
         val neteaseAccount = readAccount(KEY_NETEASE)
         val biliAccount = readAccount(KEY_BILI)
         neteaseTransport.setCookies(if (neteaseAccount == null) emptyMap() else readCookies(KEY_NETEASE))
-        bili.setCookies(if (biliAccount == null) emptyMap() else readCookies(KEY_BILI))
+        bili.setCookies(if (biliAccount == null) emptyMap() else readCookies(KEY_BILI), biliAccount?.userId)
         youtubeAccount.restore(vault.read(KEY_YOUTUBE))
         val servers = readServers()
         useServers(servers)
@@ -479,6 +495,13 @@ class MusicCore internal constructor(
     fun observeLibrary(onChange: (Long) -> Unit): Subscription =
         Subscription(scope.launch { libraryContext.revision.collect { onChange(it) } })
 
+    /** 又放了一首歌或者又打开了一张歌单时通知，只有历史、统计和“继续播放”要跟着变 */
+    fun observeVisits(onChange: (Long) -> Unit): Subscription =
+        Subscription(scope.launch { libraryContext.visits.collect { onChange(it) } })
+
+    /** 听歌时长写过多少次，和上次不一样就说明统计变了 */
+    val listenedVersion: Long get() = libraryContext.listened
+
     // endregion
 
     // region 发现与搜索
@@ -486,6 +509,7 @@ class MusicCore internal constructor(
     /** 上次成功载入的内容，打开应用时先用它，断网也有东西看。只要 [sinceMs] 之后载入的 */
     @Throws(NeriException::class, CancellationException::class)
     suspend fun cachedShelf(id: ShelfId, sinceMs: Long): Shelf? = guarded {
+        if (id == ShelfId.SERVER_RANDOM) return@guarded shelfGate.withLock { lastRandom }
         if (sinceMs > (library.value("${shelfKey(id)}_at")?.toLongOrNull() ?: 0L)) return@guarded null
         library.value(shelfKey(id))?.let { text ->
             runCatching { LenientJson.decodeFromString(Shelf.serializer(), text) }.getOrNull()
@@ -497,8 +521,10 @@ class MusicCore internal constructor(
         withContext(Dispatchers.Default) {
             val turn = shelfGate.withLock { shelfTurn }
             loadShelf(id).also { shelf ->
-                // 随机歌曲每次都不同，存了反而像没刷新
-                if (id != ShelfId.SERVER_RANDOM && (shelf.songs.isNotEmpty() || shelf.collections.isNotEmpty())) {
+                // 随机歌曲每次都不同，存了反而像没刷新。只记着这一批，首页点进完整列表时才对得上
+                if (id == ShelfId.SERVER_RANDOM) {
+                    shelfGate.withLock { if (turn == shelfTurn) lastRandom = shelf }
+                } else if (shelf.songs.isNotEmpty() || shelf.collections.isNotEmpty()) {
                     shelfGate.withLock {
                         if (turn == shelfTurn) {
                             library.setValue(shelfKey(id), LenientJson.encodeToString(Shelf.serializer(), shelf))
@@ -512,11 +538,14 @@ class MusicCore internal constructor(
 
     private val shelfGate = Mutex()
     private var shelfTurn = 0
+    private var lastRandom: Shelf? = null
 
-    /** 换了账号，上一个人的推荐不能再拿出来，还在路上的回来了也不存 */
-    private suspend fun forgetShelves(vararg ids: ShelfId) = shelfGate.withLock {
+    /** 换了账号，上一个人的推荐不能再拿出来，还在路上的回来了也不存。[change] 没换完时谁来要都先等着，不然又会从上一个人那里存进来一份 */
+    private suspend fun forgetShelves(vararg ids: ShelfId, change: suspend () -> Unit = {}) = shelfGate.withLock {
         shelfTurn++
+        if (ShelfId.SERVER_RANDOM in ids) lastRandom = null
         ids.forEach { library.setValue(shelfKey(it), null) }
+        change()
     }
 
     private fun shelfKey(id: ShelfId) = "shelf_${id.name}"
@@ -803,6 +832,8 @@ class MusicCore internal constructor(
             forgetShelves(*PERSONAL_SHELVES)
             rememberLogin(info)
             accounts.update { it.copy(netease = info) }
+            // 新账号的红心还没读到，先别亮着上一个人的
+            runCatching { hearts.refresh() }
             info
         }
     }
@@ -814,7 +845,7 @@ class MusicCore internal constructor(
         return switchAccount {
             confirm()
             saveAccount(KEY_BILI, cookies, info)
-            bili.setCookies(cookies)
+            bili.setCookies(cookies, info.userId)
             accounts.update { it.copy(bilibili = info) }
             info
         }
@@ -832,7 +863,7 @@ class MusicCore internal constructor(
     }
 
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun addServer(name: String, address: String, username: String, password: String): ServerInfo = guarded {
+    suspend fun addServer(name: String, address: String, username: String, password: String, form: OpenForm): ServerInfo = guarded {
         val baseUrl = SubsonicApi.normalizeBaseUrl(address)
             ?: throw NeriException(ErrorKind.BAD_CREDENTIALS, "invalid server address")
         val account = ServerAccount(
@@ -844,22 +875,29 @@ class MusicCore internal constructor(
             password = password
         )
         subsonic.ping(account)
-        saveServers(readServers() + account)
+        switchAccount {
+            form.ensureOpen()
+            saveServers(readServers() + account)
+        }
         account.toInfo()
     }
 
     /** 改名字或重新登录，[password] 留空则不变。换地址或用户名等于换了一套曲库，要另外添加 */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun updateServer(id: String, name: String, password: String) = guarded {
-        val servers = readServers()
-        val old = servers.firstOrNull { it.id == id } ?: throw NeriException(ErrorKind.UNAVAILABLE, "music server is gone")
-        val changed = old.copy(name = name.trim().ifEmpty { old.name }, password = password.ifEmpty { old.password })
-        if (changed.password != old.password) subsonic.ping(changed)
-        saveServers(servers.map { if (it.id == id) changed else it })
+    suspend fun updateServer(id: String, name: String, password: String, form: OpenForm) = guarded {
+        fun known() = readServers().also { list -> if (list.none { it.id == id }) throw NeriException(ErrorKind.UNAVAILABLE, "music server is gone") }
+        fun ServerAccount.changed() = copy(name = name.trim().ifEmpty { this.name }, password = password.ifEmpty { this.password })
+        val old = known().first { it.id == id }
+        if (old.changed().password != old.password) subsonic.ping(old.changed())
+        // 等服务器回答的工夫里可能已经移除了它，也可能加了别的
+        switchAccount {
+            form.ensureOpen()
+            saveServers(known().map { if (it.id == id) it.changed() else it })
+        }
     }
 
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun removeServer(id: String) = guarded { saveServers(readServers().filter { it.id != id }) }
+    suspend fun removeServer(id: String) = guarded { switchAccount { saveServers(readServers().filter { it.id != id }) } }
 
     @Throws(NeriException::class, CancellationException::class)
     suspend fun signOut(platform: Platform) = guarded {
@@ -915,7 +953,7 @@ class MusicCore internal constructor(
         val state = accounts.value
         withContext(Dispatchers.Default) {
             when (platform) {
-                Platform.NETEASE -> state.netease?.let { neteaseLibrary.savedAlbums(it.userId.toLong()) }.orEmpty()
+                Platform.NETEASE -> neteaseLogin.value?.let { neteaseLibrary.savedAlbums(it.userId, it.session) }.orEmpty()
                 Platform.BILIBILI -> state.bilibili?.let { biliCollections.collected(it.userId.toLong()) }.orEmpty()
                 else -> emptyList()
             }
@@ -942,7 +980,11 @@ class MusicCore internal constructor(
         val state = accounts.value
         withContext(Dispatchers.Default) {
             when {
-                platform == Platform.NETEASE && state.netease != null -> neteaseLibrary.followedArtists()
+                platform == Platform.NETEASE && state.netease != null -> {
+                    // 退出时先清登录，界面上的账号晚一步才没有
+                    val login = neteaseLogin.value ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease login needed")
+                    neteaseLibrary.followedArtists(login.session)
+                }
                 platform == Platform.YOUTUBE && state.youtube != null -> youtubeCatalog.followed()
                 else -> emptyList()
             }
@@ -971,10 +1013,12 @@ class MusicCore internal constructor(
     }
 
     private suspend fun saveServers(servers: List<ServerAccount>) {
+        // 只改了名字的话歌还是那些，重新抽一批会和首页上摆着的对不上
+        val isRenamed = readServers().map { it.copy(name = "") } == servers.map { it.copy(name = "") }
         vault.write(KEY_SERVERS, encodeServers(servers))
         useServers(servers)
-        forgetShelves(ShelfId.SERVER_RECENT)
-        accounts.update { state -> state.copy(servers = servers.map { it.toInfo() }) }
+        fun show() = accounts.update { state -> state.copy(servers = servers.map { it.toInfo() }) }
+        if (isRenamed) show() else forgetShelves(*SERVER_SHELVES) { show() }
     }
 
     private suspend fun useServers(list: List<ServerAccount>) {
@@ -1096,10 +1140,17 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun setCollectionSaved(ref: CollectionRef, saved: Boolean) = guarded { collections.setSaved(ref, saved) }
 
-    /** 在平台账号里也收藏或取消收藏。网易云只管歌单，开关没开、没登录时什么都不做；模组平台没成时由模组那边提示 */
+    /** 一起收藏或取消，中途失败就一张也不动。[order] 不空时顺便排好，见 [reorderCollections] */
     @Throws(NeriException::class, CancellationException::class)
-    suspend fun subscribe(ref: CollectionRef, saved: Boolean) = guarded {
-        if (ref.platform == Platform.MOD) return@guarded mods.deeds.tellSaved(ref, saved)
+    suspend fun setCollectionsSaved(refs: List<CollectionRef>, saved: Boolean, order: List<String>) = guarded { collections.setSaved(refs, saved, order) }
+
+    /** 在平台账号里也收藏或取消收藏，返回网易云账号里的歌单有没有变。网易云只管歌单，开关没开、没登录时什么都不做；模组平台没成时由模组那边提示 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun subscribe(ref: CollectionRef, saved: Boolean): Boolean = guarded {
+        if (ref.platform == Platform.MOD) {
+            mods.deeds.tellSaved(ref, saved)
+            return@guarded false
+        }
         withContext(Dispatchers.Default) { playlistSubscriptions.set(ref, saved) }
     }
 
@@ -1244,6 +1295,7 @@ class MusicCore internal constructor(
         const val SAME_RECORDING_MS = 5_000L
         const val SHELF_SONGS = 30
         const val THUMBNAIL_PIXELS = 160
+        val SERVER_SHELVES = arrayOf(ShelfId.SERVER_RECENT, ShelfId.SERVER_RANDOM)
         val PERSONAL_SHELVES = arrayOf(ShelfId.DAILY_SONGS, ShelfId.DAILY_PLAYLISTS, ShelfId.PRIVATE_RADAR, ShelfId.RADAR_PLAYLISTS)
         val cookieSerializer = MapSerializer(String.serializer(), String.serializer())
     }

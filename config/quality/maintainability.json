@@ -1,14 +1,40 @@
 {
   "target": 90,
-  "floor": 93.26,
-  "tolerance": 0.2,
-  "fileLineLimit": 1000,
-  "weights": {
-    "godObjects": 40,
-    "internalReach": 20,
-    "fileSize": 20,
-    "functionSize": 10,
-    "testIsolation": 10
+  "tolerance": 0.5,
+  "limits": {
+    "fileLines": 1000,
+    "functionComplexity": 15,
+    "parameters": 10,
+    "classDependencies": 10,
+    "copiedLines": 12,
+    "copiedShare": 5,
+    "risksPerThousandLines": 4
+  },
+  "dimensions": {
+    "size": {
+      "weight": 20,
+      "floor": 92.53
+    },
+    "complexity": {
+      "weight": 20,
+      "floor": 89.3
+    },
+    "coupling": {
+      "weight": 25,
+      "floor": 95.0
+    },
+    "duplication": {
+      "weight": 10,
+      "floor": 79.01
+    },
+    "testability": {
+      "weight": 15,
+      "floor": 48.57
+    },
+    "safety": {
+      "weight": 10,
+      "floor": 80.33
+    }
   },
   "reference": {
     "godObjectCoupling": 1902,

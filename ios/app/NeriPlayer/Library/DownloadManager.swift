@@ -69,6 +69,8 @@ final class DownloadManager {
     @ObservationIgnored private var names: [String: String] = [:]
     /// 下好了，但标签和封面还没写进文件的歌
     @ObservationIgnored private var untagged: Set<String> { didSet { UserDefaults.standard.set(untagged.sorted(), forKey: Self.untaggedKey) } }
+    /// 写进标签和封面以后文件会变大。每变一次加一，显示占用的地方跟着重新算
+    private(set) var resizes = 0
     /// 一轮里没下成的歌，全部有结果后一起说
     @ObservationIgnored var onFailures: (([(song: Song, kind: ErrorKind)]) -> Void)?
 
@@ -78,6 +80,8 @@ final class DownloadManager {
     private var isOnCellular = false
     var hold: Hold? { !isOnline ? .offline : isOnCellular && !settings.download.overCellular ? .wifiOnly : nil }
     func hold(for entry: Entry) -> Hold? { hold ?? (isOnCellular && entry.wifiOnly ? .wifiOnly : nil) }
+    /// 有歌只等着 Wi-Fi。收藏时自动下的那些有自己的限制，设置里放开了流量也不走
+    var isWaitingForWifi: Bool { isOnline && pending.contains { !$0.state.isFailed && hold(for: $0) == .wifiOnly } }
     private func allowsCellular(_ entry: Entry) -> Bool { settings.download.overCellular && !entry.wifiOnly }
 
     /// 在“文件”应用里看得到，方便拷出去
@@ -316,6 +320,17 @@ final class DownloadManager {
         cellularAllowanceChanged()
     }
 
+    /// 用户看着列表点了“用移动网络继续下载”，列表里排着的都放行
+    func continueOverCellular() {
+        settings.download.overCellular = true
+        for index in pending.indices where pending[index].wifiOnly && !pending[index].state.isFailed {
+            pending[index].wifiOnly = false
+            checkAllowance(pending[index], woken: true)
+        }
+        save()
+        cellularAllowanceChanged()
+    }
+
     /// 改了“允许用移动网络下载”。已经交给系统的任务改不了条件，只能收回来重新提交
     func cellularAllowanceChanged() {
         for key in active.keys {
@@ -513,13 +528,19 @@ final class DownloadManager {
     private func finished(_ given: DownloadJob, bytes: Int64) async {
         guard isCurrent(given) else { return await discard(given) }
         let job = corrected(given)
-        guard let song = core.decodeSong(text: job.song), bytes > 0 else { return fail(job.key, .badResponse) }
+        /// 没有记录的文件列表里看不到，留着就再也删不掉了
+        func discardFile() { try? FileManager.default.removeItem(at: Self.folder.appending(path: job.fileName)) }
+        guard let song = core.decodeSong(text: job.song), bytes > 0 else {
+            discardFile()
+            return fail(job.key, .badResponse)
+        }
         do {
             try await core.saveDownload(record: DownloadRecord(
                 song: song, fileName: job.fileName, sizeBytes: bytes, mimeType: job.mimeType, quality: job.quality
             ))
         } catch {
             guard isCurrent(job) else { return await discard(job) }
+            discardFile()
             return fail(job.key, error.kind)
         }
         // 存记录的工夫也可能取消
@@ -551,7 +572,10 @@ final class DownloadManager {
             let fields = tags.map { AudioTags.Field(name: $0.name, value: $0.value) }
             let url = Self.folder.appending(path: fileName)
             do {
-                if let bytes = try await Self.tag(url, fields, cover) { try? await core.setDownloadSize(key: song.key, bytes: bytes) }
+                if let bytes = try await Self.tag(url, fields, cover) {
+                    try? await core.setDownloadSize(key: song.key, bytes: bytes)
+                    resizes += 1
+                }
             } catch AudioTags.Problem.damaged {
                 Self.log.error("could not write tags: the file is not readable")
             } catch {
@@ -763,6 +787,7 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
         }
         // 公共 Wi‑Fi 的登录页也会返回 200，别把网页存成歌
         guard isMedia(mimeType: downloadTask.response?.mimeType) else { return send(.failed(job, .badResponse)) }
+        guard isWhole(location, downloadTask.response) else { return send(.failed(job, .badResponse)) }
         // 临时文件在这个回调返回后就会被删，必须当场搬走
         let folder = DownloadManager.folder
         let target = folder.appending(path: job.fileName)
@@ -773,6 +798,13 @@ nonisolated final class DownloadTransfer: NSObject, URLSessionDownloadDelegate, 
             let bytes = Int64((try target.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
             send(.finished(job, bytes))
         } catch { send(.failed(job, .storage)) }
+    }
+
+    /// 只发来一段时，断点续传会自己拼好；拼完还是没有写明的那么长，就是缺了
+    private func isWhole(_ file: URL, _ response: URLResponse?) -> Bool {
+        guard let response = response as? HTTPURLResponse, response.statusCode == 206,
+              let total = response.value(forHTTPHeaderField: "Content-Range")?.split(separator: "/").last.flatMap({ Int($0) }) else { return true }
+        return (try? file.resourceValues(forKeys: [.fileSizeKey]).fileSize) == total
     }
 
     /// 核对有没有撤回和搬文件必须在同一把锁里：撤回一完成，这个名字就可能分给别的歌，晚到的结果不能再碰它。

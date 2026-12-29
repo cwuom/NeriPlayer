@@ -49,6 +49,7 @@ final class LyricsModel {
             self?.searchAgainIfRenamed()
             if self?.tellsMods == true { self?.need() }
         }
+        player.onPausedJump = { [weak self] in self?.updateSystemPlayer() }
     }
 
     /// 来源默认的加上单独给这首歌调的，正数提前
@@ -81,8 +82,7 @@ final class LyricsModel {
         askedName = [song.title, song.artist]
         loading = Task {
             do {
-                let embedded = await local.lyrics(for: song)
-                let lyrics = try await core.lyrics.load(song: song, embedded: embedded)
+                let lyrics = try await local.withLyrics(of: song) { $0.lines.isEmpty && !$0.isEdited } load: { try await core.lyrics.load(song: song, embedded: $0) }
                 guard !Task.isCancelled else { return }
                 songOffsetMs = lyrics.offsetMs
                 original = lyrics
@@ -197,9 +197,10 @@ final class LyricsModel {
         systemTask?.cancel()
         let replacesTitle = settings.lyrics.showsInSystemPlayer
         if !replacesTitle { player.lyric = nil }
-        guard replacesTitle || settings.lyrics.showsLiveActivity, player.isAdvancing else { return }
-        need()
-        guard state.value?.isSynced == true else {
+        guard replacesTitle || settings.lyrics.showsLiveActivity else { return }
+        // 停着的时候不去取歌词。已经有的照样对一次，不然拖了进度、换了歌还留着原来那句
+        if player.isAdvancing { need() }
+        guard loadedKey == player.song?.key, state.value?.isSynced == true else {
             player.lyric = nil
             onLine?(nil, nil)
             return

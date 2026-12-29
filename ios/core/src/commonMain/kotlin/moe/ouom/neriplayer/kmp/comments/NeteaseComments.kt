@@ -19,37 +19,43 @@ import moe.ouom.neriplayer.kmp.net.list
 import moe.ouom.neriplayer.kmp.net.long
 import moe.ouom.neriplayer.kmp.net.string
 import moe.ouom.neriplayer.kmp.netease.NeteaseEpisodes
+import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
+import moe.ouom.neriplayer.kmp.netease.requireNeteaseDone
 import moe.ouom.neriplayer.kmp.netease.requireNeteaseOk
 
-internal class NeteaseComments(private val transport: NeteaseTransport, private val episodes: NeteaseEpisodes = NeteaseEpisodes(transport)) {
+internal class NeteaseComments(
+    private val transport: NeteaseTransport, private val episodes: NeteaseEpisodes = NeteaseEpisodes(transport),
+    /** 现在登录的是谁，点赞和发言都用这一份 */
+    private val login: () -> NeteaseLogin? = { null }
+) {
     var guard: NeteaseGuard? = null
 
-    suspend fun setLiked(song: Song, commentId: String, liked: Boolean) {
-        write(song, "/v1/comment/${if (liked) "like" else "unlike"}", "comment like") {
+    suspend fun setLiked(song: Song, commentId: String, liked: Boolean, userId: String) {
+        write(song, userId, "/v1/comment/${if (liked) "like" else "unlike"}", "comment like") {
             put("commentId", commentId)
             put("like", liked)
         }
     }
 
     /** 发出去的那条平台会原样给回来；要先审核时没有 */
-    suspend fun send(song: Song, text: String, replyToId: String?): SongComment? =
-        write(song, if (replyToId == null) "/resource/comments/add" else "/v1/resource/comments/reply", "comment send") {
+    suspend fun send(song: Song, text: String, replyToId: String?, userId: String): SongComment? =
+        write(song, userId, if (replyToId == null) "/resource/comments/add" else "/v1/resource/comments/reply", "comment send") {
             put("content", text)
             replyToId?.let { put("commentId", it) }
         }["comment"]?.toComment()
 
-    /** 找单集的评论区要一会儿，中途换了账号就不发，免得用另一个人的名字说话 */
-    private suspend fun write(song: Song, path: String, label: String, params: JsonObjectBuilder.() -> Unit): JsonObject {
-        val login = transport.pin() ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "netease comments need an account")
+    /** 找单集的评论区要一会儿，开始前和中途换了账号都不发，免得用另一个人的名字说话 */
+    private suspend fun write(song: Song, userId: String, path: String, label: String, params: JsonObjectBuilder.() -> Unit): JsonObject {
+        val login = login()?.takeIf { it.userId.toString() == userId } ?: throw NeriException(ErrorKind.LOGIN_REQUIRED, "not signed in to this netease account")
         val thread = thread(song)
         // 校验码会过期，最后才取
         val token = verifiedToken()
-        return transport.weapi(path, login) {
+        return transport.weapi(path, login.session) {
             put("threadId", thread)
             params()
             put("checkToken", token)
-        }.requireNeteaseOk(label)
+        }.requireNeteaseDone(label)
     }
 
     private suspend fun verifiedToken(): String {
@@ -110,7 +116,8 @@ internal class NeteaseComments(private val transport: NeteaseTransport, private 
             comments = comments,
             total = data.long("totalCount") ?: -1,
             hasMore = data.bool("hasMore") && comments.isNotEmpty() && next != cursor,
-            cursor = next
+            cursor = next,
+            root = data["ownerComment"]?.toComment(withPreviews = false)
         )
     }
 

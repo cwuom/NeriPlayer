@@ -193,9 +193,11 @@ struct ExpandableText: View {
 /// 自己听这首歌的记录
 struct SongRecordView: View {
     let record: SongRecord
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
-        EvenGrid(minimum: 130) {
+        // 字很大时一格放不下完整的日期，一行一格
+        EvenGrid(minimum: typeSize.isAccessibilitySize ? 220 : 130) {
             tile("播放次数", Text("\(record.playCount) 次"))
             tile("一共听了", Text(Duration.milliseconds(record.heardMs), format: .units(allowed: [.hours, .minutes], width: .abbreviated)))
             if record.firstPlayedAt > 0 { tile("第一次听", day(record.firstPlayedAt)) }

@@ -73,7 +73,8 @@ struct ProgressBar: View {
             .updating($isTouching) { _, touching, _ in touching = true }
             .onChanged { value in
                 if dragSong == nil { (dragStart, dragSong) = (fraction, app.player.song?.key) }
-                guard dragSong == app.player.song?.key else { return }
+                // 手指只是碰了一下、上下蹭了一下，不算要换地方，不然声音会断一下
+                guard dragSong == app.player.song?.key, dragging != nil || abs(value.translation.width) > 3 else { return }
                 dragging = min(1, max(0, dragStart + value.translation.width / max(1, width)))
             }
             .onEnded { _ in

@@ -84,7 +84,7 @@ class NetworkStatusMonitorPolicyTest {
     }
 
     @Test
-    fun `unresolved interface capabilities keep the result indeterminate`() {
+    fun `an interface of unknown type is no evidence of being offline`() {
         assertEquals(
             LikelyNetworkTransportAvailability.INDETERMINATE,
             resolveNetworkInterfaceAvailability(
@@ -123,7 +123,7 @@ class NetworkStatusMonitorPolicyTest {
     }
 
     @Test
-    fun `offline requires a complete scan with no direct interfaces`() {
+    fun `a complete scan without a direct interface means offline even when a virtual network is active`() {
         assertEquals(
             LikelyNetworkTransportAvailability.OFFLINE,
             resolveNetworkInterfaceAvailability(
@@ -131,19 +131,6 @@ class NetworkStatusMonitorPolicyTest {
                 interfaceScanCompleted = true,
                 hasDirectNetworkInterface = false,
                 hasUnresolvedNetworkInterface = false
-            )
-        )
-    }
-
-    @Test
-    fun `unknown interface type cannot be used as offline evidence`() {
-        assertEquals(
-            LikelyNetworkTransportAvailability.INDETERMINATE,
-            resolveNetworkInterfaceAvailability(
-                hasActiveNetwork = true,
-                interfaceScanCompleted = true,
-                hasDirectNetworkInterface = false,
-                hasUnresolvedNetworkInterface = true
             )
         )
     }
@@ -156,19 +143,6 @@ class NetworkStatusMonitorPolicyTest {
                 hasActiveNetwork = false,
                 interfaceScanCompleted = true,
                 hasDirectNetworkInterface = true,
-                hasUnresolvedNetworkInterface = false
-            )
-        )
-    }
-
-    @Test
-    fun `virtual-only active network stays offline`() {
-        assertEquals(
-            LikelyNetworkTransportAvailability.OFFLINE,
-            resolveNetworkInterfaceAvailability(
-                hasActiveNetwork = true,
-                interfaceScanCompleted = true,
-                hasDirectNetworkInterface = false,
                 hasUnresolvedNetworkInterface = false
             )
         )

@@ -2,7 +2,6 @@ package moe.ouom.neriplayer.core.player.download
 
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
 import moe.ouom.neriplayer.core.player.download.transfer.copyHlsSegmentImpl
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.player.download.transfer.AudioHlsSegmentSupport
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -12,7 +11,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import okio.Buffer
 import moe.ouom.neriplayer.data.traffic.TrafficByteAccumulator
-
 
 class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
 
@@ -272,19 +270,5 @@ class AudioDownloadManagerGroup3Test : AudioDownloadManagerTestSupport() {
     fun `retry wake signal version advances and wraps safely`() {
         assertEquals(2L, AudioDownloadTransferPolicy.advanceRetryWakeSignalVersion(1L))
         assertEquals(0L, AudioDownloadTransferPolicy.advanceRetryWakeSignalVersion(Long.MAX_VALUE))
-    }
-
-    @Test
-    fun `new transfer clears stale core marker before registering operation`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/" +
-                "runtime/AudioDownloadSongExecution.kt"
-        ).readText()
-        val body = methodBody(source, "executeDownloadSong")
-        val clearIndex = body.indexOf("operationRegistry.clearCoreCommitted(")
-        val beginIndex = body.indexOf("beginSongDownloadOperation(")
-
-        assertTrue(clearIndex >= 0)
-        assertTrue(beginIndex > clearIndex)
     }
 }

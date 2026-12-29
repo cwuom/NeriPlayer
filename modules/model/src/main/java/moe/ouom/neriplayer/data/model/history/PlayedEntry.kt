@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.model.history
 
 import moe.ouom.neriplayer.data.model.extension.ModSongInfo
+import moe.ouom.neriplayer.data.model.youtube.music.YouTubeContentLabel
 
 data class PlayedEntry(
     val id: Long,
@@ -37,5 +38,6 @@ data class PlayedEntry(
     val lyricSyncRevision: Long = 0L,
     val lyricSyncEdited: Boolean? = null,
     val explicitLocalSourceReference: String? = null,
-    val modInfo: ModSongInfo? = null
+    val modInfo: ModSongInfo? = null,
+    val youtubeContentLabel: YouTubeContentLabel? = null
 )

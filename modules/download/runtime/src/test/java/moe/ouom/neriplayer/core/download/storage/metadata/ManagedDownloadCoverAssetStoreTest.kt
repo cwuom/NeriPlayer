@@ -1,16 +1,80 @@
 package moe.ouom.neriplayer.core.download.storage.metadata
 
+import android.content.ContentResolver
 import android.content.Context
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.provider.DocumentsContract.Document
+import java.io.IOException
 import java.nio.file.Files
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.mockito.ArgumentMatchers.any
+import org.mockito.Mockito.doAnswer
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.`when`
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28], manifest = Config.NONE)
 class ManagedDownloadCoverAssetStoreTest {
+    private val resolver = mock(ContentResolver::class.java)
+    private val coverUri = Uri.parse("content://covers/document/cover")
+
+    private fun onCoverQuery(query: () -> Cursor) {
+        doAnswer { query() }.`when`(resolver).query(any<Uri>() ?: coverUri, any(), any(), any(), any())
+    }
+
+    private suspend fun materializationFailure(): Throwable? {
+        val cache = Files.createTempDirectory("cover-spool").toFile()
+        val context = mock(Context::class.java)
+        `when`(context.contentResolver).thenReturn(resolver)
+        `when`(context.cacheDir).thenReturn(cache)
+        try {
+            val result = runCatching { ManagedDownloadCoverAssetStore.materialize(context, coverUri.toString()) }
+            assertTrue(cache.listFiles()!!.isEmpty())
+            return result.exceptionOrNull()
+        } finally {
+            cache.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `cover materialization reports revoked document permission`() = runBlocking {
+        onCoverQuery { throw SecurityException("revoked") }
+
+        assertTrue(materializationFailure() is SecurityException)
+    }
+
+    @Test
+    fun `cover materialization propagates a failed provider query`() = runBlocking {
+        val failure = IOException("provider unavailable")
+        onCoverQuery { throw failure }
+
+        assertSame(failure, materializationFailure()?.let { it.cause ?: it })
+    }
+
+    @Test
+    fun `cover materialization propagates stream failures and removes the temporary copy`() = runBlocking {
+        val failure = IOException("cannot open cover")
+        onCoverQuery {
+            MatrixCursor(arrayOf(Document.COLUMN_DOCUMENT_ID, Document.COLUMN_DISPLAY_NAME)).apply {
+                addRow(arrayOf("cover", "cover.jpg"))
+            }
+        }
+        doAnswer { throw failure }.`when`(resolver).openInputStream(coverUri)
+
+        assertSame(failure, materializationFailure()?.let { it.cause ?: it })
+    }
+
     @Test
     fun `source probe confirms missing files without treating existing sources as missing`() = runBlocking {
         val directory = Files.createTempDirectory("neriplayer-cover-source").toFile()

@@ -76,7 +76,11 @@ nonisolated final class CacheEntry {
         }
     }
 
-    func write(_ data: Data, at offset: Int64) throws {
+    /// 已经有的那一段不重写：文件头修正过，盖回原来的，时长又会不对
+    func write(_ received: Data, at start: Int64) throws {
+        let offset = min(info.ranges.contiguousEnd(from: start), start + Int64(received.count))
+        let data = received.dropFirst(Int(offset - start))
+        guard !data.isEmpty else { return }
         let file = try openHandle()
         try file.seek(toOffset: UInt64(offset))
         try file.write(contentsOf: data)
