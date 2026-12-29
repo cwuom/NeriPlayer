@@ -428,6 +428,12 @@ class PlaybackQueueRoomStoreTest {
             throw IOException("forced Room snapshot failure")
         }
 
+        override suspend fun updateSongs(
+            songs: List<PersistedQueueSong>, state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long
+        ) {
+            throw IOException("forced Room song update failure")
+        }
+
         override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long) {
             throw IOException("forced Room playback failure")
         }
@@ -456,6 +462,12 @@ class PlaybackQueueRoomStoreTest {
             replaceCalls += 1
         }
 
+        override suspend fun updateSongs(
+            songs: List<PersistedQueueSong>, state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long
+        ) {
+            updateCalls += 1
+        }
+
         override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long) {
             updateCalls += 1
         }
@@ -479,6 +491,13 @@ class PlaybackQueueRoomStoreTest {
             replaceCalls += 1
             if (failRoomWrites) throw IOException("forced Room snapshot failure")
             store.replaceSnapshot(state, now)
+        }
+
+        override suspend fun updateSongs(
+            songs: List<PersistedQueueSong>, state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long
+        ) {
+            if (failRoomWrites) throw IOException("forced Room song update failure")
+            store.updateSongs(songs, state, shuffleRestoreIndex, now)
         }
 
         override suspend fun updatePlaybackState(state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long) {

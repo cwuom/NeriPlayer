@@ -83,6 +83,7 @@ internal suspend fun persistPlaybackQueueWithRoomFallback(
     shouldWriteQueueState: Boolean,
     shouldWritePlaybackState: Boolean,
     onRoomFailure: (Throwable) -> Unit = {},
+    changedSongs: List<PersistedQueueSong>? = null,
     queueStateProvider: (() -> PersistedState)? = null
 ): PlaybackQueuePersistTarget {
     currentCoroutineContext().ensureActive()
@@ -98,11 +99,10 @@ internal suspend fun persistPlaybackQueueWithRoomFallback(
         checkNotNull(queueStateProvider?.invoke() ?: queueState)
     }
     return runCatchingNonCancellation {
-        if (shouldWriteQueueState) {
-            roomStore.replaceSnapshot(resolvedQueueState, now)
-        }
-        if (shouldWritePlaybackState && !shouldWriteQueueState) {
-            roomStore.updatePlaybackState(playbackState, shuffleRestoreIndex, now)
+        when {
+            !shouldWriteQueueState -> roomStore.updatePlaybackState(playbackState, shuffleRestoreIndex, now)
+            changedSongs != null -> roomStore.updateSongs(changedSongs, playbackState, shuffleRestoreIndex, now)
+            else -> roomStore.replaceSnapshot(resolvedQueueState, now)
         }
         currentCoroutineContext().ensureActive()
         // 回切成功后清除旧 JSON，避免相同时间戳或时钟回拨让旧快照再次胜出

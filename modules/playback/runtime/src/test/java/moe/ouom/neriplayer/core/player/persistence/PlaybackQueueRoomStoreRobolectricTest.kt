@@ -4,7 +4,12 @@ import android.app.Application
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.google.gson.Gson
+import java.io.File
+import kotlin.random.Random
 import kotlinx.coroutines.runBlocking
+import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
+import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.entity.PLAYBACK_QUEUE_MAIN
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
@@ -196,6 +201,58 @@ class PlaybackQueueRoomStoreRobolectricTest {
         assertNull(unshuffled?.shuffleRestoreIndex)
         assertNull(unshuffled?.shuffleRestorePlaylist)
     }
+
+    @Test
+    fun `saving only the changed songs leaves the same queue as writing all of them`() = runBlocking {
+        val random = Random(20_261_229)
+        val queue = PlayerQueueStateStore(AppQueueSongIdentity)
+        queue.publish((1L..40L).map(::playedSong), 0)
+        val writer = PlaybackStateWriter()
+        val files = ApplicationProvider.getApplicationContext<Application>().cacheDir
+        val legacy = PlaybackQueueLegacyStore(File(files, "queue.json"), File(files, "playback.json"), Gson())
+        var partialWrites = 0
+        val counted = object : PlaybackQueueStateStore by store {
+            override suspend fun updateSongs(
+                songs: List<PersistedQueueSong>, state: PersistedPlaybackState, shuffleRestoreIndex: Int?, now: Long
+            ) {
+                partialWrites++
+                store.updateSongs(songs, state, shuffleRestoreIndex, now)
+            }
+        }
+        suspend fun save(positionMs: Long): PlaybackStatePersistenceSnapshot {
+            val session = queue.sessionSnapshot()
+            val playback = PersistedPlaybackState(session.queue.currentIndex, positionMs = positionMs)
+            return PlaybackStatePersistenceSnapshot(session, playback, keepShuffleMode = true).also { writer.write(it, counted, legacy) }
+        }
+
+        repeat(120) { step ->
+            queue.changeRandomly(random, step)
+            save(positionMs = step * 2L)
+            queue.updateSongMatching(queue.snapshot().playlist.random(random)) { it.copy(name = "Edit $step", matchedLyric = "[00:00.00]edit $step") }
+            val saved = save(positionMs = step * 2L + 1L)
+
+            assertEquals("step $step", saved.toPersistedState(), store.readIfRoomPrimary())
+        }
+        assertTrue("one edited song must not rewrite the queue, partial writes: $partialWrites", partialWrites >= 120)
+    }
+
+    private fun PlayerQueueStateStore.changeRandomly(random: Random, step: Int) {
+        val now = snapshot()
+        val songs = now.playlist
+        when (random.nextInt(5)) {
+            0 -> select(random.nextInt(songs.size))
+            1 -> select((now.currentIndex + 1) % songs.size)
+            2 -> publish(songs.toMutableList().also { it.add(random.nextInt(songs.size), it.removeAt(random.nextInt(songs.size))) }, now.currentIndex)
+            3 -> publish(songs + playedSong(1_000L + step), now.currentIndex)
+            else -> setLocalShuffle(!sessionSnapshot().shuffleEnabled, songs[now.currentIndex]) { it.shuffle(random) }
+        }
+    }
+
+    /** 双数的歌只在播放时才存歌词 */
+    private fun playedSong(id: Long) = SongItem(
+        id, "Song $id", "Artist", "Album", 0L, 120_000L, null,
+        matchedLyric = "[00:00.00]line $id", lyricSyncEdited = false.takeIf { id % 2L == 0L }
+    )
 
     @Test
     fun `playback update on an empty store creates a fresh state`() = runBlocking {

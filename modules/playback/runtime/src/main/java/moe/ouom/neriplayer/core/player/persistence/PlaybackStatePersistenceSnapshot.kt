@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.persistence
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 
 import moe.ouom.neriplayer.data.model.playback.PersistedPlaybackState
+import moe.ouom.neriplayer.data.model.playback.PersistedSongItem
 import moe.ouom.neriplayer.data.model.playback.PersistedState
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
@@ -95,18 +96,41 @@ internal class PlaybackStatePersistenceSnapshot private constructor(
         previous == null || queue.playlist !== previous.queue.playlist ||
             (restorePlaylist !== previous.restorePlaylist && restorePlaylist != previous.restorePlaylist)
 
-    fun toPersistedState(): PersistedState {
+    fun toPersistedState(): PersistedState = PersistedState(
+        playlist = queue.playlist.indices.map(::persistedSong),
+        index = queue.currentIndex,
+        shuffleRestorePlaylist = restorePlaylist?.map(::persistedSongBeforeShuffle),
+        shuffleRestoreIndex = shuffleRestoreIndex
+    ).withPlaybackState(playback)
+
+    // 仅保存当前歌曲的内嵌歌词，避免反复序列化整队长文本
+    private fun persistedSong(index: Int): PersistedSongItem =
+        SongLabels.original(queue.playlist[index]).toPersistedSongItem(includeLyrics = index == queue.currentIndex)
+
+    private fun persistedSongBeforeShuffle(song: SongItem): PersistedSongItem {
         val currentSong = queue.playlist.getOrNull(queue.currentIndex)
-        return PersistedState(
-            playlist = queue.playlist.mapIndexed { index, song ->
-                // 仅保存当前歌曲的内嵌歌词，避免反复序列化整队长文本
-                SongLabels.original(song).toPersistedSongItem(includeLyrics = index == queue.currentIndex)
-            },
-            index = queue.currentIndex,
-            shuffleRestorePlaylist = restorePlaylist?.map { song ->
-                SongLabels.original(song).toPersistedSongItem(includeLyrics = currentSong?.sameIdentityAs(song) == true)
-            },
-            shuffleRestoreIndex = shuffleRestoreIndex
-        ).withPlaybackState(playback)
+        return SongLabels.original(song).toPersistedSongItem(includeLyrics = currentSong?.sameIdentityAs(song) == true)
     }
+
+    /**
+     * 队列还是那么长，只有少数几首换了内容时，返回要重写的几行；改得多时返回 null，整个重写
+     *
+     * 起播时补上本地文件里的歌名和歌词只改一首歌，几千首的队列不能为它删光重写。
+     * [written] 是上次写队列时的现场：歌词只跟着当前歌曲存，那时的当前歌曲也要重写，否则放过的歌都会留下歌词
+     */
+    fun changedSongsSince(written: PlaybackStatePersistenceSnapshot): List<PersistedQueueSong>? {
+        val songs = queue.playlist
+        val songsBeforeShuffle = restorePlaylist.orEmpty()
+        val changed = changedPositions(songs, written.queue.playlist, setOf(queue.currentIndex, written.queue.currentIndex))
+            ?: return null
+        val changedBeforeShuffle = changedPositions(
+            songsBeforeShuffle, written.restorePlaylist.orEmpty(), setOf(shuffleRestoreIndex, written.shuffleRestoreIndex)
+        ) ?: return null
+        if ((changed.size + changedBeforeShuffle.size) * 2 > songs.size + songsBeforeShuffle.size) return null
+        return changed.map { PersistedQueueSong(beforeShuffle = false, it, persistedSong(it)) } +
+            changedBeforeShuffle.map { PersistedQueueSong(beforeShuffle = true, it, persistedSongBeforeShuffle(songsBeforeShuffle[it])) }
+    }
+
+    private fun changedPositions(now: List<SongItem>, before: List<SongItem>, withLyrics: Set<Int?>): List<Int>? =
+        if (now.size != before.size) null else now.indices.filter { now[it] !== before[it] || it in withLyrics }
 }
