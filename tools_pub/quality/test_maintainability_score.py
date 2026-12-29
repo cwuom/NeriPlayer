@@ -362,7 +362,9 @@ class CheckTest(unittest.TestCase):
                   config(tolerance=float("inf")), config(tolerance=float("nan")),
                   config(limits={**config()["limits"], "copiedShare": float("inf")}),
                   config(dimensions={name: {"weight": float("inf"), "floor": 0} for name in MEASURES}),
-                  config(dimensions={name: {"weight": 0, "floor": 0} for name in MEASURES})]
+                  config(dimensions={name: {"weight": 0, "floor": 0} for name in MEASURES}),
+                  # true 算 1：下限从 93 改成 true，分数掉到哪里都能过
+                  config(dimensions={name: {"weight": 1, "floor": True} for name in MEASURES}), config(tolerance=True)]
         for settings in broken:
             with self.subTest(settings=settings):
                 self.write(str(CONFIG), json.dumps(settings))

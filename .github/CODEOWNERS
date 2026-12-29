@@ -3,6 +3,7 @@
 /config/quality/ @cwuom
 /neriguard.toml @cwuom
 /tools_pub/quality/ @cwuom
+/build-logic/jacoco-filters/ @cwuom
 /.github/workflows/change_guard.yml @cwuom
 /.github/scripts/quality_ratchets.py @cwuom
 /.github/CODEOWNERS @cwuom

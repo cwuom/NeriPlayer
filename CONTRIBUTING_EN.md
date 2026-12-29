@@ -1010,7 +1010,7 @@ Automatic CI:
 - Candidate APKs build in parallel with tests. All three Native USB host profiles and DSP checks with and without ASan/UBSan run before packaging.
 - Final publication waits for the JVM, lint, Worker, and emulator jobs, then verifies candidate artifact identity and test reports. Shard zero validates library routes against actual sources under `modules/**/src/androidTest/{java,kotlin}`, then independently discovers all non-manual app and library tests; the union of executed cases must match that inventory exactly. A new instrumented library fails when unregistered or omitted from the lane; `baselineprofile` is a separate performance collection target.
 - Inventory discovery batches the app and all selected library connected tasks into one Gradle invocation with `log=true` and `--no-parallel`, using the same emulator serially. It clears all target reports first and archives them together. Every module must produce a nonempty report; successful discovery removes those reports so they cannot count as executed tests.
-- Separate compatibility jobs execute the legacy WAL frozen fallback case on an API 34 phone and the first-start layout case on an API 35 tablet. Both lanes use `log=false` and require exactly the target case to pass; skipped cases and unmet assumptions fail. Their reports stay outside the regular shard union and receive a separate check in the final aggregate gate.
+- Separate compatibility jobs start the app, open the main pages, play a local song and upgrade old databases on an API 28 phone, execute the legacy WAL frozen fallback case on an API 34 phone, and the first-start layout case on an API 35 tablet. All three lanes use `log=false` and require exactly the target cases to pass; skipped cases and unmet assumptions fail. Their reports stay outside the regular shard union and receive a separate check in the final aggregate gate.
 
 Manual Release:
 
@@ -1024,7 +1024,7 @@ Manual Release:
 
 Extra verification:
 
-- Older Android versions such as API 28, other tablet scenarios, and real DACs need additional verification according to change risk. Regular emulator shards use an API 35 phone configuration; the compatibility jobs cover only the two targeted regressions above.
+- API 29 to 33, other tablet scenarios, and real DACs need additional verification according to change risk. Regular emulator shards use an API 35 phone configuration; the compatibility jobs cover only the targeted cases above.
 - The independent Native CI four-ABI Debug build is outside the main CI aggregate dependency graph. Main CI normally packages arm64 Release, while manual/Nightly releases build and verify Release APKs for all four ABIs.
 - Real hardware is not a prerequisite for every release.
 

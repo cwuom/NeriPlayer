@@ -452,8 +452,8 @@ jobs:
       ORG_GRADLE_PROJECT_buildUuid: ${{ needs.ci-tooling.outputs.build_uuid }}
       ORG_GRADLE_PROJECT_buildTimestamp: ${{ needs.ci-tooling.outputs.build_timestamp }}
       ORG_GRADLE_PROJECT_buildVersionTimestamp: ${{ needs.ci-tooling.outputs.build_version_timestamp }}
-    # 普通 app 测试按七个模拟器并行，库模块只在 0 号分片完整运行
-    # 用例按哈希取余分组，八分之 n 和八分之 n+4 合起来正好是四分之 n；从四组拆开时用例沿用原来的图形后端
+    # 普通 app 测试按八个模拟器并行，库模块只在 0 号分片完整运行
+    # 用例按哈希取余分组，八分之 n 和八分之 n+4 原是同一组，所以两组用同一种图形后端
     strategy:
       fail-fast: false
       matrix:
@@ -504,7 +504,7 @@ jobs:
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
             module_tests: ""
             app_test_arguments: >-
-              -Pandroid.testInstrumentationRunnerArguments.numShards=4
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
               -Pandroid.testInstrumentationRunnerArguments.shardIndex=3
               -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
@@ -544,8 +544,20 @@ jobs:
               -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
               -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
-          # 完整宿主触摸回归使用独立的新 AVD，隔离套件间图形状态并保留全部断言
           - shard: 7
+            test_group: shard 7
+            # 与 3 号分片同组，沿用它的图形后端
+            emulator_gpu: swiftshader
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
+            module_tests: ""
+            app_test_arguments: >-
+              -Pandroid.testInstrumentationRunnerArguments.numShards=8
+              -Pandroid.testInstrumentationRunnerArguments.shardIndex=7
+              -Pandroid.testInstrumentationRunnerArguments.notClass=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
+              -Pandroid.testInstrumentationRunnerArguments.neriplayerAdditionalExcludedClass2=moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassInverseMaskParityTest
+          # 完整宿主触摸回归使用独立的新 AVD，隔离套件间图形状态并保留全部断言
+          - shard: 8
             test_group: External Lyrics host
             emulator_gpu: swangle
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
@@ -553,7 +565,7 @@ jobs:
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.class=moe.ouom.neriplayer.ui.screen.tab.settings.component.floating.SettingsExternalLyricsPageTouchTest
           # 真实 Activity 旋转单独运行，避免共享图形宿主的状态影响连续性回归
-          - shard: 8
+          - shard: 9
             test_group: Player rotation host
             emulator_gpu: swangle
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
@@ -561,7 +573,7 @@ jobs:
             app_test_arguments: >-
               -Pandroid.testInstrumentationRunnerArguments.class=moe.ouom.neriplayer.activity.MainActivityRotationContinuityTest
           # 冻结参考和生产玻璃图均在 SwiftShader 宿主掉线，独立 ANGLE 宿主保留完整渲染回归
-          - shard: 9
+          - shard: 10
             test_group: Glass rendering host
             emulator_gpu: swangle
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
@@ -645,7 +657,9 @@ jobs:
           INSTRUMENTATION_APP_ARGUMENTS: ${{ matrix.app_test_arguments }}
           INSTRUMENTATION_COLLECT_FULL_INVENTORY: ${{ matrix.shard == 0 && 'true' || 'false' }}
           # 少量失败用例各自单独重跑一次，必须全部通过并以警告标注为不稳定用例
-          INSTRUMENTATION_FLAKY_RETRY_LIMIT: 3
+          # 四个分片时每个限 3 个，全部加起来 12 个；分成八个后每个限 1 个，拆分片不能让更多失败混过去
+          # 超出的分片在新模拟器上整道重跑，首轮失败的用例在那里必须真的通过，跳过不算
+          INSTRUMENTATION_FLAKY_RETRY_LIMIT: ${{ matrix.shard < 8 && 1 || 3 }}
         with: &connected-emulator
           api-level: 35
           target: google_apis
@@ -719,7 +733,7 @@ jobs:
           exit 1
 
       - name: Verify instrumented test routing
-        if: ${{ matrix.shard < 7 || matrix.test_group == 'Player rotation host' || matrix.test_group == 'Glass rendering host' }}
+        if: ${{ matrix.shard < 8 || matrix.test_group == 'Player rotation host' || matrix.test_group == 'Glass rendering host' }}
         shell: python
         env:
           TEST_GROUP: ${{ matrix.test_group }}
@@ -828,15 +842,18 @@ jobs:
       fail-fast: false
       matrix:
         include:
+          # 能安装的最旧系统：启动、主要页面、本地播放和数据库升级；其余作业都跑在 Android 14 和 15 上
+          - lane: api28-oldest
+            api_level: 28
+            profile: pixel_6
+            build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest :database:assembleDebugAndroidTest :playback:runtime:assembleDebugAndroidTest"
           - lane: api34-wal
             api_level: 34
             profile: pixel_6
-            module_dir: modules/local
             build_tasks: ":local:assembleDebugAndroidTest"
           - lane: api35-tablet
             api_level: 35
             profile: medium_tablet
-            module_dir: app
             build_tasks: ":app:assembleDebug :app:assembleDebugAndroidTest"
     steps:
       - name: Checkout
@@ -903,8 +920,8 @@ jobs:
         with:
           name: android-compatibility-test-reports-${{ matrix.lane }}
           path: |
-            ${{ matrix.module_dir }}/build/reports/androidTests/connected/**
-            ${{ matrix.module_dir }}/build/outputs/androidTest-results/connected/**
+            **/build/reports/androidTests/connected/**
+            **/build/outputs/androidTest-results/connected/**
             build/reports/compatibility/${{ matrix.lane }}/**
           if-no-files-found: warn
           retention-days: 14
@@ -1311,10 +1328,11 @@ jobs:
           if [[ "$order" == behind ]]; then
             if [[ -f "$current_dir/build-metadata.json" ]]; then
               echo "::notice::ci-build already serves a newer commit (${current_sha}); skipping ${version}."
-            else
-              echo "::warning::ci-build has no usable build metadata, so the app cannot update from it. Rerun the publish job of ${current_sha} or push a newer commit; ${version} is older and was not published."
+              exit 0
             fi
-            exit 0
+            # 渠道还坏着，App 更新不了，不能算成功
+            echo "::error::ci-build has no usable build metadata, so the app cannot update from it. Rerun the publish job of ${current_sha} or push a newer commit; ${version} is older and was not published."
+            exit 1
           fi
           if [[ -f "$current_dir/build-metadata.json" ]]; then
             if ! python3 - "$current_dir/build-metadata.json" build-metadata.json <<'PY'
