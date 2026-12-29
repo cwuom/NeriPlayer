@@ -222,7 +222,7 @@ class PlayerController internal constructor(
     internal fun remainingIn(queue: PlayQueue): Int = ahead(queue).count()
 
     /** 这首后面还有几首心动推荐会放到 */
-    internal fun recommendedIn(queue: PlayQueue): Int = (queue.index + queue.recommendedAhead).let { last -> ahead(queue).takeWhile { it <= last }.count() }
+    internal fun recommendedIn(queue: PlayQueue): Int = ahead(queue).takeWhile { queue.songs[it].key in queue.recommended }.count()
 
     /** 这首后面接着会放的几首，不看循环 */
     fun songsAhead(limit: Int): List<Song> = current.queue.let { queue -> ahead(queue).take(limit).map(queue.songs::get).toList() }
@@ -1228,18 +1228,20 @@ class PlayerController internal constructor(
         val finishedStream = current.stream
         finishCurrent()
         val stays = stopsAfterCurrent || isHeld
-        // 说好放完这首就停，后面的还没有轮到
-        val isLastWanted = current.sleepAtTrackEnd
+        val endsHere = current.sleepAtTrackEnd
         if (stopsAfterCurrent) finishSleepAtEnd()
         val before = current.queue
         val queue = before.advance(skipsIn(before))
         val repeats = queue?.repeat == RepeatMode.ONE
+        // 说好放完这首就停，后面又没有别的能放，跳过的那些就还没有轮到
+        val isLastWanted = endsHere && (queue == null || queue.current?.key == before.current?.key)
         if (queue == null && !isLastWanted) noteEnd()
         if (stays && queue != null && !repeats) {
             update { it.copy(queue = queue) }
             persistQueue()
             start(0, autoplay = false)
-            return notePassed(queue.passedSince(before))
+            if (!isLastWanted) notePassed(queue.passedSince(before))
+            return
         }
         if (queue == null || stays) {
             // 停在开头，再点播放就从头开始

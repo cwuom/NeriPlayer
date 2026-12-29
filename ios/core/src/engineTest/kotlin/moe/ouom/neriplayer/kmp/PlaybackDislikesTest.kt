@@ -253,6 +253,20 @@ class PlaybackDislikesTest {
         setup.finishSong()
         setup.settle()
         assertEquals(1, setup.used(song("4")))
+        // 列表循环绕一圈又是它自己，也一样
+        setup.play(listOf(song("3"), song("4")))
+        setup.player.setRepeat(RepeatMode.ALL)
+        setup.player.sleepAtTrackEnd()
+        setup.finishSong()
+        setup.settle()
+        assertEquals("3", setup.player.current.song?.id)
+        assertEquals(1, setup.used(song("4")))
+        // 后面还有能放的，会停到那一首上，中间的就算跳过了
+        setup.play(count = 6, index = 2)
+        setup.player.sleepAtTrackEnd()
+        setup.finishSong()
+        assertEquals("6", setup.player.current.song?.id)
+        setup.settle { setup.used(song("4")) == 2 && setup.used(song("5")) == 2 }
     }
 
     @Test
@@ -384,6 +398,20 @@ class PlaybackDislikesTest {
         // 模组改了显示的名字，认的还是原来的
         val original = song("1").copy(artist = "吵闹")
         assertTrue(setup.playback.blocks(ShownLabels.remember(original, original.copy(artist = "Loud"))))
+    }
+
+    /** 歌和歌手都按次数屏蔽时，算在排前面的歌手那条上，和安卓一样 */
+    @Test
+    fun aSongBlockedTwiceCountsForTheArtistFirst() = setup { setup ->
+        val disliked = song("2").copy(artists = listOf(ArtistRef("7", "吵闹")))
+        setup.dislike(disliked, skips = 3)
+        setup.dislikes.toggle(ArtistRef("7", "吵闹"), null)
+        setup.dislikes.apply(DislikeRule(isPermanent = false, skips = 3, days = 0), setup.list.filter { it.isArtist }.map { it.id })
+        setup.settle { setup.list.all { !it.rule.isPermanent } }
+        setup.play(listOf(song("1"), disliked, song("3")))
+        assertEquals("3", setup.finishSong())
+        setup.settle { setup.list.single { it.isArtist }.skipped == 1 }
+        assertEquals(0, setup.used(disliked))
     }
 
     /** 同时命中永久的和按次数的，不用掉那条的次数 */

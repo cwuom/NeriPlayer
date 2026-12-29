@@ -9,21 +9,23 @@ import moe.ouom.neriplayer.kmp.model.Song
 
 /** 建好索引的名单，一首歌要不要拦都从这里判。名单可以有上千条，队列可以有上万首，逐条比对会卡住主线程 */
 internal class DislikeRules(val entries: List<DislikeEntry>) {
-    private val songs = entries.filter { it.kind == DislikeKind.SONG }.groupBy { it.key }
-    private val artists = entries.filter { it.kind == DislikeKind.ARTIST }.groupBy { it.key }
+    /** 永久的排在前面：同时命中永久和按次数的，不该用掉那条的次数。其余照名单里的先后，算在哪一条头上和安卓一样 */
+    private val ordered = entries.sortedByDescending { it.permanent }.withIndex()
+    private val songs = ordered.filter { it.value.kind == DislikeKind.SONG }.groupBy { it.value.key }
+    private val artists = ordered.filter { it.value.kind == DislikeKind.ARTIST }.groupBy { it.value.key }
 
     /** 按标记时记下的歌手名再查一份 */
-    private val artistsByName = artists.values.flatten().filter { !it.title.isNullOrBlank() }.groupBy { nameKey(it.title.orEmpty()) }
+    private val artistsByName = artists.values.flatten().filter { !it.value.title.isNullOrBlank() }.groupBy { nameKey(it.value.title.orEmpty()) }
 
     val isEmpty: Boolean get() = entries.isEmpty()
 
-    /** 说的是这首歌或者它某位歌手的条目，不管还拦不拦。永久的排在前面：同时命中永久和按次数的，不该用掉那条的次数 */
+    /** 说的是这首歌或者它某位歌手的条目，不管还拦不拦 */
     fun matching(song: Song): List<DislikeEntry> {
         val byArtist = if (artists.isEmpty()) emptyList() else ofArtistsOf(ShownLabels.original(song))
-        return (songs[song.key].orEmpty() + byArtist).sortedByDescending { it.permanent }
+        return (songs[song.key].orEmpty() + byArtist).sortedBy { it.index }.map { it.value }
     }
 
-    private fun ofArtistsOf(song: Song): List<DislikeEntry> {
+    private fun ofArtistsOf(song: Song): List<IndexedValue<DislikeEntry>> {
         val names = if (song.artists.isEmpty()) song.artist.split('/') else song.artists.map { it.name }
         // 名单里记的是网易云的歌手编号，B 站 UP 主的编号会碰巧一样，不能拿去比
         val numbered = song.artists.filter { song.platform == Platform.NETEASE && it.hasNumber }

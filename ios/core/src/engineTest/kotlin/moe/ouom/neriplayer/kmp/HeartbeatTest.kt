@@ -43,7 +43,7 @@ class HeartbeatTest {
         val scope = CoroutineScope(SupervisorJob() + dispatcher)
         val dislikes = Dislikes(Device("手机") { time }.context, scope)
         val player = PlayerController({ song, _ -> ResolvedStream(url = song.id, cacheKey = song.key) }, SilentJournal, dispatcher) { 0 }.also { it.attach(SilentEngine()) }
-        var pages: (Song) -> List<Song> = { seed -> List(10) { recommended("${seed.id}-$it") } }
+        var pages: suspend (Song) -> List<Song> = { seed -> List(10) { recommended("${seed.id}-$it") } }
         val seeds = mutableListOf<String>()
         val station = HeartbeatStation(scope, player, dislikes) { seeds += it.id; pages(it) }
         var state = HeartbeatState()
@@ -131,6 +131,30 @@ class HeartbeatTest {
         setup.dislikes.toggle(ArtistRef("9", "新歌手"), null)
         setup.settle { setup.player.songsAhead(1).firstOrNull()?.artists?.single()?.name == "安静" }
         assertEquals(30, setup.player.recommendedIn(setup.queue))
+        // 前面插的一首也被标了，它后面的推荐还是接得上
+        setup.player.playNext(listOf(song("x")))
+        setup.dislikes.toggle(song("x"))
+        setup.settle { setup.player.songsAhead(1).single().id != "x" }
+        assertEquals(30, setup.player.recommendedIn(setup.queue))
+    }
+
+    /** 正在补的时候又标了一位，补进来的也都放不了，要接着补 */
+    @Test
+    fun suggestionsMarkedWhileFetchingAreReplaced() = heartbeat { setup ->
+        PlaybackDislikes(setup.dislikes, setup.player, setup.scope) { time }
+        setup.play(1)
+        setup.station.start()
+        var asked = 0
+        setup.pages = { seed ->
+            if (++asked == 2) {
+                setup.dislikes.toggle(ArtistRef("8", "安静"), null)
+                delay(1)
+            }
+            val artist = if (asked <= 6) ArtistRef("8", "安静") else ArtistRef("7", "好听")
+            List(10) { song("${seed.id}-q$it").copy(artist = artist.name, artists = listOf(artist)) }
+        }
+        setup.dislikes.toggle(ArtistRef("9", "新歌手"), null)
+        setup.settle { setup.player.songsAhead(1).firstOrNull()?.artist == "好听" }
     }
 
     @Test

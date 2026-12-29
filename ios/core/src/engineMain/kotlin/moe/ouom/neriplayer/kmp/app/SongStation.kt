@@ -85,11 +85,10 @@ internal class SongStation<Mode : Any>(
             val batch = collect(mode, emptySet(), emptyList())
             if (turn != mine) return@withContext
             // 取歌的这段时间用户可能已经点了别的歌，不能再盖掉；按了暂停的不能再响。退出登录或者收回了权限也不再开始
-            val isOutdated = player.current.queue.songs != before.songs || player.pauses != pauses || accountOf(mode) != account
+            if (player.current.queue.songs != before.songs || player.pauses != pauses || accountOf(mode) != account) return@withContext settle()
+            batch.use()
             val songs = batch.songs
-            if (!isOutdated) batch.use()
             if (songs.isEmpty()) throw NeriException(if (batch.isAllHeld) ErrorKind.DISLIKED else ErrorKind.UNAVAILABLE, "the station returned no songs")
-            if (isOutdated) return@withContext settle()
             refill?.cancel()
             given.clear()
             given += songs.map { it.key }
@@ -192,11 +191,11 @@ internal class SongStation<Mode : Any>(
             } catch (error: NeriException) {
                 // 名单拦得多就要多取几次，后面断网了，前面取到的照样能放
                 if (batch.songs.isEmpty() || error.kind == ErrorKind.LOGIN_REQUIRED) throw error
-                break
+                null
             }
-            batch.offer(fresh)
+            batch.offer(fresh.orEmpty())
             val count = batch.songs.size
-            if (count >= BATCH || (count > 0 && known.isEmpty())) break
+            if (fresh == null || count >= BATCH || (count > 0 && known.isEmpty())) break
             // 有的音源每次都给同一批，又都被名单拦着，再问也没有别的
             val keys = fresh.mapTo(HashSet()) { it.key }
             if (batch.isAllHeld && keys.isNotEmpty() && keys == last) break

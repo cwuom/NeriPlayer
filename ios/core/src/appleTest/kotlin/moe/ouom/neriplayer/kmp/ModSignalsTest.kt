@@ -128,6 +128,43 @@ internal class ModSignalsTest : ModPlayerCase() {
         assertEquals(2, said(id).count { it == "asked at 乙" })
     }
 
+    /** 放出一首后再问，模组正好没答上来，剩下的放出来时还要再问 */
+    @Test
+    fun anEmptyAnswerKeepsWaitingForTheOtherSongs() = withPlayer {
+        val id = install(
+            script(
+                "forgetful", listOf("playback.modify", "player.read"),
+                """
+                let known = []
+                let asked = 0
+                neri.hook('queue.ending', async ({ song }) => {
+                  const { items } = await neri.player.queue()
+                  if (items.length > 1) known = items
+                  if (song.title !== '乙') return null
+                  asked += 1
+                  console.log('asked ' + asked)
+                  return asked === 2 ? null : known
+                })
+                """
+            ), "playback.modify", "player.read"
+        )
+        suspend fun asked(times: Int) = until("the mod is asked $times times") { "asked $times" in said(id) }
+        delay(300)
+        play("丁", "戊", index = 1)
+        delay(3_000)
+        core.dislikes.toggle(file("丁"))
+        core.dislikes.toggle(file("戊"))
+        play("乙")
+        asked(1)
+        delay(500)
+        core.dislikes.toggle(file("丁"))
+        asked(2)
+        delay(500)
+        assertEquals(listOf("乙"), queue)
+        core.dislikes.toggle(file("戊"))
+        until("the other song is added") { queue == listOf("乙", "丁", "戊") }
+    }
+
     /** 后面的歌都标成不喜欢，就是放到结尾了 */
     @Test
     fun aQueueWithOnlyDislikedSongsLeftIsEnding() = withPlayer {

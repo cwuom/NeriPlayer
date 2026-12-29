@@ -120,16 +120,19 @@ internal class HostQuestions(
             if (countedAt != song.key) countedAt = null
             awaitPlaying()
             delay(ENDING_SETTLE_MILLIS)
+            var waiting = emptyList<Song>()
             while (isEnding(queue)) {
                 val answer = songs.songs(newSongs(songs.items(queue.songs), playback.more(songs.item(song), queue.songs.size)))
                 val screening = dislikes.screen()
                 val (more, held) = answer.partition(screening::allows)
-                if (answer.isEmpty() || !isEnding(queue)) return@collectLatest
+                if (!isEnding(queue)) return@collectLatest
                 if (countedAt == null) dislikes.accept(screening, more) else dislikes.accept(dislikes.screen().also { more.forEach(it::allows) }, more)
                 if (held.isNotEmpty()) countedAt = song.key
                 if (more.isNotEmpty()) return@collectLatest withContext(main) { player.append(more) }
-                // 拦下的歌里有放出来的，同一首歌上也值得再问一次
-                dislikes.awaitRelease(held)
+                // 什么也没答时，之前拦下的还留着。其中有放出来的，同一首歌上也值得再问一次
+                waiting = held.ifEmpty { waiting.filter(dislikes::blocks) }
+                if (waiting.isEmpty()) return@collectLatest
+                dislikes.awaitRelease(waiting)
             }
         }
     }

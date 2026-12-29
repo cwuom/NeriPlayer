@@ -88,12 +88,18 @@ class HeartbeatStation internal constructor(
         if (filling?.isActive == true || state.value.isStarting || !queue.needsMore) return
         if (!canStartFrom(queue.current)) return
         filling = scope.launch {
+            val changes = player.current.filterChanges
             val added = try {
                 fill()
             } catch (cancelled: CancellationException) {
                 throw cancelled
             } catch (_: Throwable) {
                 0
+            }
+            // 等结果的时候名单又变了，刚补进来的可能也放不了
+            if (player.current.filterChanges != changes) {
+                filling = null
+                return@launch fillIfNeeded()
             }
             // 换到下一首时会再试；队列里还有推荐就不用打扰用户
             if (added == 0 && player.current.queue.let { it.heartbeat && player.recommendedIn(it) == 0 }) {

@@ -354,23 +354,28 @@ class RoamingStationTest {
         assertEquals(listOf("1", "3", "4", "5"), setup.queue.take(4).map { it.id })
     }
 
+    /** 断网之前取到的照样接上，这时也要按最新的名单筛 */
     @Test
     fun songsFetchedBeforeTheNetworkFailedStillArrive() = station { setup ->
         setup.dislike(song("5"))
         setup.answer = {
-            if (setup.asked == 3) throw NeriException(ErrorKind.OFFLINE, "roaming")
+            if (setup.asked == 3) {
+                setup.dislikes.toggle(song("4"))
+                delay(1)
+                throw NeriException(ErrorKind.OFFLINE, "roaming")
+            }
             List(3) { song((++setup.served).toString()) }
         }
         setup.station.start(NeteaseRoamingModes.DEFAULT)
-        advanceTimeBy(500)
-        runCurrent()
-        assertEquals(listOf("1", "2", "3", "4", "6"), setup.queue.map { it.id })
+        setup.settle { setup.queue.size > 3 }
+        assertEquals(listOf("1", "2", "3", "6"), setup.queue.map { it.id })
     }
 
-    /** 取歌的时候用户去放了别的，这一批没有用上，不能算跳过 */
+    /** 取歌的时候用户去放了别的，这一批没有用上，不能算跳过，全被拦下也不用再说 */
     @Test
     fun aBatchThatIsThrownAwayCountsNothing() = station { setup ->
         setup.dislike(song("1"), skips = 5)
+        setup.answer = { listOf(song("1")) }
         val starting = setup.scope.async(start = CoroutineStart.UNDISPATCHED) { setup.station.start(NeteaseRoamingModes.DEFAULT) }
         advanceTimeBy(10)
         setup.player.play(listOf(song("picked")), 0, shuffle = false)
