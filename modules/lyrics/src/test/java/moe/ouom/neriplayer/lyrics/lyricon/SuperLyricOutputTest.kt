@@ -376,6 +376,25 @@ class SuperLyricOutputTest {
     }
 
     @Test
+    fun `lyrics still being prepared when the output is switched off do not appear afterwards`() = runTest {
+        val controller = LyriconController(superLyric = output())
+        controller.setEnabled(true)
+        // 准备歌词时会读翻译，正好在这时候关掉
+        val translations = object : AbstractList<LyricEntry>() {
+            override val size = 1
+            override fun get(index: Int): LyricEntry {
+                controller.setEnabled(false)
+                return entry("translated", 1_000)
+            }
+        }
+
+        controller.updateSong(song(), LINES, translations)
+        advanceUntilIdle()
+
+        assertNull(module.shown)
+    }
+
+    @Test
     fun `lyrics the module failed to clear are cleared the next time`() = runTest {
         val output = output()
         output.updateSong(song(), LINES, emptyMap(), 0L)

@@ -82,13 +82,14 @@ internal class LyriconController(
     fun isInitialized(): Boolean = provider != null
 
     fun release() {
+        // 先关再撤：后台可能正在准备歌词，撤完才提交就没有人再撤它了
+        enabled = false
         stopFeedLoop()
         cancelFeedScope()
         clearPositionAnchor()
         songDurationMs = 0L
         effectiveLyricOffsetMs = 0L
         superLyric.release()
-        enabled = false
         runCatching { provider?.player?.setPlaybackState(false) }
         runCatching { provider?.unregister() }
         runCatching { provider?.destroy() }
@@ -199,7 +200,11 @@ internal class LyriconController(
                     translations = translatedLyrics.orEmpty().filter { it.text.isNotBlank() }
                 )
             }
-            superLyric.updateSong(song, lyrics, translationMatchesByIndex, lyricOffsetMs)
+            // 和 release 用同一把锁，要么赶在撤下之前，要么看到已经关了
+            synchronized(superLyric) {
+                if (!enabled) return
+                superLyric.updateSong(song, lyrics, translationMatchesByIndex, lyricOffsetMs)
+            }
             songDurationMs = song.durationMs.coerceAtLeast(0L)
             positionAnchor = positionAnchor?.copy(durationMs = songDurationMs)
             val lyriconLyrics = lyrics?.mapIndexed { index, entry ->
