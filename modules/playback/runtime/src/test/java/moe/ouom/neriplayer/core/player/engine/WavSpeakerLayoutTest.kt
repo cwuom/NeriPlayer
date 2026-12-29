@@ -21,6 +21,7 @@ import moe.ouom.neriplayer.core.player.audio.output.sinkConfig
 import moe.ouom.neriplayer.core.player.lan.timing.LanHardwareAudioClock
 import moe.ouom.neriplayer.core.player.lan.timing.LanHardwareRenderersFactory
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -56,6 +57,20 @@ class WavSpeakerLayoutTest {
             AudioFormat.CHANNEL_OUT_LOW_FREQUENCY or sides
         assertEquals(named, player().speakersFor(wav(channels = 6, SURROUND_WITH_SIDES)))
         assertEquals(named, room().speakersFor(wav(channels = 6, SURROUND_WITH_SIDES)))
+    }
+
+    @Test
+    @Config(sdk = [28])
+    fun `a recording with ceiling speakers is refused on an old phone instead of playing as noise`() {
+        // 十个声道塞进八个声道的输出，每一帧都会错位
+        assertThrows(IllegalStateException::class.java) { player().speakersFor(wav(channels = 10, SURROUND_WITH_CEILING)) }
+        assertThrows(IllegalStateException::class.java) { room().speakersFor(wav(channels = 10, SURROUND_WITH_CEILING)) }
+    }
+
+    @Test
+    fun `a recording without front speakers is still heard`() {
+        assertEquals(AudioFormat.CHANNEL_OUT_QUAD, player().speakersFor(wav(channels = 4, CENTER_BASS_AND_BACK)))
+        assertEquals(AudioFormat.CHANNEL_OUT_QUAD, room().speakersFor(wav(channels = 4, CENTER_BASS_AND_BACK)))
     }
 
     private fun player(): AudioSink = ExposedFactory(context).sink()
@@ -120,6 +135,8 @@ class WavSpeakerLayoutTest {
         const val FRONT_CENTER = 0x4
         const val BACK_PAIR = 0x30
         const val SURROUND_WITH_SIDES = 0x60F
+        const val SURROUND_WITH_CEILING = 0x2D03F
+        const val CENTER_BASS_AND_BACK = 0x3C
         const val FRAMES = 480
         const val BYTES_PER_SAMPLE = 2
         const val SAMPLE_RATE = 48_000
