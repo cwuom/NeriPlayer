@@ -821,7 +821,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
             { manager.updateSongTranslatedLyrics(online, "[00:01.00]Translated") },
             { manager.updateSongLyricsAndTranslation(online, "[00:01.00]Both", "[00:01.00]Translated") }
         )) {
-            edit()
+            untilSaved(edit)
             verify(repositories.playHistoryRepo).updateSongMetadata(online, manager.currentPlaylist[0], triggerSync = true)
         }
         assertShownOnBothCopies(online, file) { it.matchedLyric == "[00:01.00]Both" }
@@ -876,7 +876,7 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         manager.publishCurrentQueue(listOf(file), 0)
         withSuccessfulAssetWrite { writes ->
             assertTrue(manager.updateSongCustomInfo(online, null, "Edited title", null, writeLocalMetadata = true))
-            assertTrue(manager.updateSongLyricsAndTranslation(online, "[00:01.00]Line", null, writeLocalMetadata = true))
+            untilSaved { assertTrue(manager.updateSongLyricsAndTranslation(online, "[00:01.00]Line", null, writeLocalMetadata = true)) }
             assertEquals("no file was asked for", emptyList<SongItem>(), writes)
         }
         manager.updateUserLyricOffset(online, 300L)
@@ -997,6 +997,21 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         assertTrue("the edit is missing: $shown", shown.all(changed))
         assertEquals(listOf(online, file).map(::source), shown.map(::source))
         assertEquals("the download goes on playing", shown[1], manager.currentSongFlow.value)
+    }
+
+    /** 在线版的歌词是另开协程存进各处的，等它存完才能看结果 */
+    private suspend fun untilSaved(edit: suspend () -> Unit) {
+        val lifetime = SupervisorJob()
+        val previousScope = manager.ioScope
+        manager.runtimeSession.installForTest(ioScope = CoroutineScope(lifetime + Dispatchers.IO))
+        try {
+            edit()
+            lifetime.children.forEach { it.join() }
+        } finally {
+            lifetime.cancel()
+            lifetime.join()
+            manager.runtimeSession.installForTest(ioScope = previousScope)
+        }
     }
 
     private fun lastPlaylistUpdate(): List<Any?> =
