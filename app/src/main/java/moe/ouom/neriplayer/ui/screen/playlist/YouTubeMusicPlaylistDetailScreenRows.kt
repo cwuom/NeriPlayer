@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.Download
 import androidx.compose.material.icons.outlined.FavoriteBorder
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
+import moe.ouom.neriplayer.ui.screen.playlist.detail.HintedSongLine
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 import androidx.compose.material3.Icon
 import moe.ouom.neriplayer.ui.component.control.IconButton
@@ -88,7 +89,7 @@ internal fun YouTubeMusicSongRow(
     onAddToQueueEnd: () -> Unit,
     onDownload: () -> Unit,
     offlineMode: Boolean,
-    subtitle: String? = null
+    hint: String? = null
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
@@ -130,13 +131,15 @@ internal fun YouTubeMusicSongRow(
                 overflow = TextOverflow.Ellipsis,
                 color = playlistSongTitleColor(isCurrentSong)
             )
-            Text(
-                text = subtitle ?: youTubeMusicSongSubtitle(displayArtist, song.album),
-                style = MaterialTheme.typography.bodySmall,
-                color = playlistModernListSecondaryContentColor(),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            HintedSongLine(hint, isCurrentSong) {
+                Text(
+                    text = youTubeMusicSongSubtitle(displayArtist, song.album),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = playlistModernListSecondaryContentColor(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
 
         YouTubeMusicSongRowTrailing(

@@ -43,8 +43,6 @@
     <string name="continue_playing_remove">移除</string>
     <string name="home_continue_tab_music">音樂</string>
     <string name="home_continue_tab_podcast">播客</string>
-    <string name="home_continue_empty_music">還沒有聽過的音樂</string>
-    <string name="home_continue_empty_podcast">還沒有聽過的播客</string>
     <string name="home_title_brand_loud">音理音理！！</string>
     <string name="home_title_brand_wave">音理音理~</string>
     <string name="home_title_brand_call">NeriPlayer</string>

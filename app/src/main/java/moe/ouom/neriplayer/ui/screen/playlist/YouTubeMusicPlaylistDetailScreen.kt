@@ -292,14 +292,12 @@ fun YouTubeMusicPlaylistDetailScreen(
     }
     val resolvedTrackCount = resolvedPlaylist.trackCount.takeIf { it > 0 } ?: visibleTracks.size
     val searchContext = rememberPlaylistSearchContext()
-    val lastPlayedDisplayIndex = remember(lastPlayed, visibleTracks) {
-        lastPlayed?.let { marker -> visibleTracks.indexOfFirst { it.stableKey() == marker.stableKey }.takeIf { it >= 0 } }
-    }
     AutoScrollToLastPlayedOnce(
         listState = listState,
-        targetIndex = lastPlayedDisplayIndex,
-        itemCount = visibleTracks.size,
-        itemOffset = 2 + if (!requestedAllTracksLoaded && visibleTracks.isNotEmpty()) 1 else 0,
+        // 歌还在一页页来，这时最近的一首可能还没到
+        lastPlayed = lastPlayed.takeIf { requestedAllTracksLoaded },
+        songs = visibleTracks,
+        itemsBefore = 2,
         scrollKey = playlist.browseId
     )
     val displayedTracks = rememberPlaylistSearchResults(
@@ -707,7 +705,7 @@ fun YouTubeMusicPlaylistDetailScreen(
                                             }
                                         },
                                         offlineMode = offlineMode,
-                                        subtitle = lastPlayed?.markerText?.takeIf { lastPlayed.stableKey == song.stableKey() }
+                                        hint = lastPlayed?.hintFor(song.stableKey())
                                     )
                                 }
                             }

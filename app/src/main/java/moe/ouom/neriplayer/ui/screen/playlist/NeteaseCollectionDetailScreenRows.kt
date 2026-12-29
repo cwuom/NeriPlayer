@@ -87,6 +87,7 @@ import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.util.format.formatDuration
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.screen.playlist.detail.HintedSongLine
 import moe.ouom.neriplayer.ui.screen.mod.ModMenuItems
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -110,7 +111,7 @@ internal fun SongRow(
     snackbarHostState: SnackbarHostState,
     offlineMode: Boolean,
     modifier: Modifier = Modifier,
-    subtitle: String? = null
+    hint: String? = null
 ) {
     val context = LocalContext.current
     val composeResources = LocalResources.current
@@ -145,13 +146,15 @@ internal fun SongRow(
                 style = MaterialTheme.typography.titleMedium,
                 color = playlistSongTitleColor(isCurrentSong)
             )
-            Text(
-                text = subtitle ?: neteaseSongSubtitle(song.displayArtist(), song.album),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                style = MaterialTheme.typography.bodySmall,
-                color = playlistModernListSecondaryContentColor()
-            )
+            HintedSongLine(hint, isCurrentSong) {
+                Text(
+                    text = neteaseSongSubtitle(song.displayArtist(), song.album),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = playlistModernListSecondaryContentColor()
+                )
+            }
         }
 
         SongRowTrailing(

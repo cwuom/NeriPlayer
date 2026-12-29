@@ -25,6 +25,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.modTabLabel
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabs
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrder
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrderAfterReorder
+import moe.ouom.neriplayer.ui.screen.podcast.rememberPodcastSetting
 
 /** 媒体库的标签。[storageKey] 是持久化排序用的稳定标识，改名时不能跟着改 */
 sealed class LibraryTab(@StringRes val labelResId: Int, override val storageKey: String) : StoredTab {
@@ -138,7 +139,7 @@ internal fun rememberLibraryTabOrder(international: Boolean?): LibraryTabOrder {
     val settings = AppContainer.settingsRepo
     val isInternational = international ?: expectedInternational()
     val youtubeEnabled by settings.youtubeEnabledFlow.collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
-    val podcastEnabled by settings.neteasePodcastEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
+    val podcastEnabled = rememberPodcastSetting()
     val localOnly = rememberLocalOnlySetting()
     val customOrder by remember(settings) { settings.libraryTabOrderFlow.onEach { lastTabOrder = it } }
         .collectAsStateWithLifecycle(initialValue = remember { lastTabOrder })
@@ -147,9 +148,9 @@ internal fun rememberLibraryTabOrder(international: Boolean?): LibraryTabOrder {
     return remember(international, isInternational, youtubeEnabled, podcastEnabled, localOnly, customOrder, modTabs, signedOutTabs) {
         LibraryTabOrder(
             tabs = libraryTabDisplayOrder(
-                isInternational, youtubeEnabled, customOrder.orEmpty(), modTabs.orEmpty().map { it.id }, signedOutTabs.orEmpty(), localOnly, podcastEnabled
+                isInternational, youtubeEnabled, customOrder.orEmpty(), modTabs.orEmpty().map { it.id }, signedOutTabs.orEmpty(), localOnly, podcastEnabled == true
             ),
-            loaded = listOf(international, customOrder, signedOutTabs, modTabs).none { it == null },
+            loaded = listOf(international, podcastEnabled, customOrder, signedOutTabs, modTabs).none { it == null },
             customized = !customOrder.isNullOrEmpty(),
             save = { reordered ->
                 val order = libraryTabOrderAfterReorder(isInternational, customOrder, reordered, installedMods())

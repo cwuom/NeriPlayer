@@ -185,6 +185,16 @@ private fun SongSecondLine(
     )
 }
 
+/** 第二行：[hint] 是排在 [line] 前面的小标签 */
+@Composable
+internal fun HintedSongLine(hint: String?, current: Boolean, line: @Composable () -> Unit) {
+    if (hint == null) return line()
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PlaylistHintBadge(hint, current)
+        line()
+    }
+}
+
 /** 按统计或时间排序时把排序依据直接标在歌曲旁，用户不用猜列表为什么是这个顺序。没听完的播客标的是听到哪 */
 @Composable
 internal fun PlaylistHintBadge(text: String, current: Boolean = false) {

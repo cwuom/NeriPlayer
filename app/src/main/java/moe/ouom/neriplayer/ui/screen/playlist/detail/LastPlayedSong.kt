@@ -1,61 +1,104 @@
 package moe.ouom.neriplayer.ui.screen.playlist.detail
 
+import androidx.compose.foundation.lazy.LazyListLayoutInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.runtime.progress.resumablePositionMs
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.util.format.formatDurationSec
+import moe.ouom.neriplayer.ui.viewmodel.podcast.rememberedPositions
+import moe.ouom.neriplayer.util.format.formatDuration
 
-/** 列表里上次播放的那一首，以及副标题上显示的标记（上次听到 12:30 / 上次播放） */
-internal data class LastPlayedSong(
-    val index: Int,
-    val songId: Long,
-    val stableKey: String,
-    val markerText: String
-)
-
-@Composable
-internal fun rememberLastPlayedSong(songs: List<SongItem>): LastPlayedSong? {
-    val history by AppContainer.playHistoryRepo.historyFlow.collectAsStateWithLifecycle()
-    val resumeTemplate = stringResource(CoreCommonR.string.podcast_resume_at)
-    val lastPlayedLabel = stringResource(CoreCommonR.string.playlist_last_played)
-    val found = remember(songs, history) { AppContainer.playHistoryRepo.lastPlayedAmong(songs) }
-    return remember(found, songs, resumeTemplate, lastPlayedLabel) {
-        found?.let { entry ->
-            val song = songs.getOrNull(entry.index) ?: return@let null
-            val markerText = if (entry.positionMs > 0L) {
-                resumeTemplate.format(formatDurationSec((entry.positionMs / 1000L).toInt()))
-            } else {
-                lastPlayedLabel
-            }
-            LastPlayedSong(entry.index, song.id, song.stableKey(), markerText)
-        }
-    }
+/** 一个列表里最近放过的那首。[hint] 是它那一行的小标签（听到 12:30、上次播放） */
+@Immutable
+internal class LastPlayedSong(val stableKey: String, val playedAt: Long, private val hint: String?) {
+    fun hintFor(songKey: String): String? = hint.takeIf { songKey == stableKey }
 }
 
-/** 打开列表后只跳一次，之后用户自己滚到别处或历史更新都不再拉回来 */
+/** [resumeMs] 是再放时从哪里接上，从头放时是 0 */
+private class LastPlay(val song: SongItem, val playedAt: Long, val resumeMs: Long)
+
+/** 历史和歌单都可能有几千首，放到后台去比 */
+private fun lastPlayIn(songs: List<SongItem>): Flow<LastPlay?> = rememberedPositions.map { positionOf ->
+    AppContainer.playHistoryRepo.lastPlayedAmong(songs)?.let {
+        LastPlay(it.song, it.playedAt, it.song.resumablePositionMs(positionOf(it.song)))
+    }
+}.flowOn(Dispatchers.Default)
+
+/** 还没查完，或者 [songs] 里一首也没放过时是 null */
+@Composable
+internal fun rememberLastPlayedSong(songs: List<SongItem>, playing: SongItem? = songPlayingNow()): LastPlayedSong? {
+    val found by remember(songs) { lastPlayIn(songs) }.collectAsStateWithLifecycle(null)
+    val last = found ?: return null
+    // 正在放的那首位置一直在走，标着的只会是旧的；这一行已经高亮，不用再标
+    val hint = if (last.song.sameIdentityAs(playing)) null else last.hintText()
+    return remember(last, hint) { LastPlayedSong(last.song.stableKey(), last.playedAt, hint) }
+}
+
+/** 暂停时是 null */
+@Composable
+private fun songPlayingNow(): SongItem? {
+    val current by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
+    val playing by PlayerManager.isPlayingFlow.collectAsStateWithLifecycle()
+    return current.takeIf { playing }
+}
+
+@Composable
+private fun LastPlay.hintText(): String =
+    if (resumeMs > 0L) stringResource(CoreCommonR.string.podcast_resume_at, formatDuration(resumeMs))
+    else stringResource(CoreCommonR.string.playlist_last_played)
+
+/**
+ * 打开列表后跳到上次放的那首，前面留一首，看得出上下文。只跳一次。
+ *
+ * 那首本来就看得见、用户已经自己滑开、或者是打开以后才点的，都留在原处
+ *
+ * [itemsBefore] 是列表里歌曲前面有几项
+ */
 @Composable
 internal fun AutoScrollToLastPlayedOnce(
     listState: LazyListState,
-    targetIndex: Int?,
-    itemCount: Int,
-    itemOffset: Int,
+    lastPlayed: LastPlayedSong?,
+    songs: List<SongItem>,
+    itemsBefore: Int,
     scrollKey: Any?
 ) {
-    var jumped by rememberSaveable(scrollKey) { mutableStateOf(false) }
-    LaunchedEffect(targetIndex, itemCount, jumped) {
-        if (jumped || targetIndex == null || itemCount <= 0 || targetIndex !in 0 until itemCount) return@LaunchedEffect
-        jumped = true
-        listState.scrollToItem((targetIndex + itemOffset).coerceAtLeast(0))
+    val openedAt = rememberSaveable(scrollKey) { System.currentTimeMillis() }
+    var settled by rememberSaveable(scrollKey) { mutableStateOf(false) }
+    LaunchedEffect(lastPlayed?.stableKey, songs, itemsBefore) {
+        if (settled || lastPlayed == null || lastPlayed.playedAt > openedAt) return@LaunchedEffect
+        val index = songs.indexOfFirst { it.stableKey() == lastPlayed.stableKey }
+        if (index < 0) return@LaunchedEffect
+        val item = index + itemsBefore
+        // 等列表把歌排出来，才知道那首是不是已经看得见
+        snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > item }
+        settled = true
+        val untouched = !listState.canScrollBackward && !listState.isScrollInProgress
+        if (untouched && !listState.layoutInfo.showsWhole(item)) listState.scrollToItem((item - 1).coerceAtLeast(itemsBefore))
     }
+}
+
+/** 底部被迷你播放器盖住的部分不算看得见 */
+private fun LazyListLayoutInfo.showsWhole(index: Int): Boolean {
+    val row = visibleItemsInfo.firstOrNull { it.index == index } ?: return false
+    return row.offset + row.size <= viewportEndOffset - afterContentPadding
 }

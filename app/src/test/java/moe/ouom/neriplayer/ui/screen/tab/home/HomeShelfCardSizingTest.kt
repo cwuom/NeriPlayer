@@ -215,34 +215,62 @@ class HomeShelfCardSizingTest {
     @Test
     @Config(qualifiers = "w382dp-h834dp-mdpi")
     fun continueTabsDefaultToMusicAndSwitchToPodcasts() {
-        val music = continueEntry("Music Recent")
-        val podcast = continueEntry("Podcast Recent").copy(
-            source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST,
-            trackCount = 5
-        )
-        composeRule.setContent {
-            CompositionLocalProvider(LocalNeriDesign provides CleanDesignTokens) {
-                ContinueTabbedSection(
-                    entries = listOf(podcast, music),
-                    localPlaylistLookup = emptyMap(),
-                    localFilesCoverCandidates = emptyList(),
-                    onClick = {},
-                    listState = rememberLazyListState(),
-                    offlineMode = true
-                )
-            }
-        }
+        showContinueTabs { listOf(podcastEntry("Podcast Recent"), continueEntry("Music Recent")) }
 
         composeRule.onNodeWithText("Music Recent").assertIsDisplayed()
         composeRule.onNodeWithText("Podcast Recent").assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.home_continue_tab_podcast))
-            .performClick()
+        composeRule.onNodeWithText(podcastTab).performClick()
         composeRule.onNodeWithText("Podcast Recent").assertIsDisplayed()
         composeRule.onNodeWithText("Music Recent").assertDoesNotExist()
-        composeRule.onNodeWithText(context.getString(CoreCommonR.string.home_continue_tab_music))
-            .performClick()
+        composeRule.onNodeWithText(musicTab).performClick()
         composeRule.onNodeWithText("Music Recent").assertIsDisplayed()
     }
+
+    @Test
+    fun oneKindAloneIsListedWithoutTabs() {
+        var entries by mutableStateOf(listOf(podcastEntry("Podcast Recent")))
+        showContinueTabs { entries }
+        composeRule.onNodeWithText("Podcast Recent").assertIsDisplayed()
+        composeRule.onNodeWithText(podcastTab).assertDoesNotExist()
+
+        composeRule.runOnIdle { entries = listOf(continueEntry("Music Recent")) }
+        composeRule.onNodeWithText("Music Recent").assertIsDisplayed()
+        composeRule.onNodeWithText(musicTab).assertDoesNotExist()
+    }
+
+    @Test
+    fun comingBackHomeKeepsTheTabAndThePlaceOfBothLists() {
+        val shelf = HomeContinueShelfState()
+        val entries = List(10) { podcastEntry("Podcast $it") } + List(10) { continueEntry("Music $it") }
+        var home by mutableStateOf(true)
+        showContinueTabs(shelf) { entries.takeIf { home }.orEmpty() }
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(2)
+        composeRule.onNodeWithText(podcastTab).performClick()
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(3)
+        val places = { HomeContinueTab.entries.map { shelf.listState(it).firstVisibleItemIndex } }
+        val before = composeRule.runOnIdle { places() }
+        assertTrue("both lists were moved: $before", before.all { it > 0 })
+
+        composeRule.runOnIdle { home = false }
+        composeRule.onNodeWithText(podcastTab).assertDoesNotExist()
+        composeRule.runOnIdle { home = true }
+        composeRule.onNodeWithText("Podcast 3").assertIsDisplayed()
+        composeRule.runOnIdle { assertEquals(before, places()) }
+    }
+
+    private val musicTab get() = context.getString(CoreCommonR.string.home_continue_tab_music)
+    private val podcastTab get() = context.getString(CoreCommonR.string.home_continue_tab_podcast)
+
+    private fun podcastEntry(name: String) =
+        continueEntry(name).copy(source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, trackCount = 5)
+
+    private fun showContinueTabs(shelf: HomeContinueShelfState = HomeContinueShelfState(), entries: () -> List<UsageEntry>) =
+        composeRule.setContent {
+            CompositionLocalProvider(LocalNeriDesign provides CleanDesignTokens) {
+                val shown = entries()
+                if (shown.isNotEmpty()) ContinueTabbedSection(shown, emptyMap(), emptyList(), {}, shelf, offlineMode = true)
+            }
+        }
 
     @Test
     @Config(qualifiers = "w382dp-h834dp-mdpi")

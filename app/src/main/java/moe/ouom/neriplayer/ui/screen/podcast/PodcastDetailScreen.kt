@@ -26,6 +26,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.comments.podcastCommentSource
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
@@ -107,8 +108,8 @@ internal fun PodcastDetailScreen(
                 )
             },
             caption = { song -> captions(song.id) },
-            hint = { song -> resumePositions[song.id]?.let { resumeText.format(formatDuration(it)) } },
-            autoScrollTargetKey = lastPlayed?.stableKey
+            hint = { song -> resumePositions[song.id]?.let { resumeText.format(formatDuration(it)) } ?: lastPlayed?.hintFor(song.stableKey()) },
+            lastPlayed = lastPlayed
         ),
         onBack, onSongClick, offlineMode
     )

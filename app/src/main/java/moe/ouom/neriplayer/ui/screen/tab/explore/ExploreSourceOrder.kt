@@ -47,6 +47,7 @@ import moe.ouom.neriplayer.ui.screen.mod.source.modTabLabel
 import moe.ouom.neriplayer.ui.screen.mod.source.rememberModTabs
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrder
 import moe.ouom.neriplayer.ui.screen.mod.source.tabOrderAfterReorder
+import moe.ouom.neriplayer.ui.screen.podcast.rememberPodcastSetting
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.viewmodel.tab.SearchSource
 
@@ -92,7 +93,7 @@ internal fun exploreSourceOrderAfterReorder(
     tabOrderAfterReorder(it, defaultSourceKeys(isInternational), reorderedVisible.map { source -> source.storageKey }, installedMods)
 }
 
-/** [loaded] 为 false 时顺序还没读出来；[save] 返回是否保存成功 */
+/** [loaded] 为 false 时还有没读出来的，[sources] 可能少了几个；[save] 返回是否保存成功 */
 internal class ExploreSourceOrder(
     val sources: List<SearchSource>,
     val loaded: Boolean,
@@ -114,7 +115,7 @@ internal fun rememberExploreSourceOrder(isInternational: Boolean): ExploreSource
     val youtubeEnabled by settings.youtubeEnabledFlow
         .collectAsStateWithLifecycle(initialValue = YouTubeFeatureGate.isEnabled())
     val musicServerEnabled = rememberMusicServerSearchEnabled()
-    val podcastEnabled by settings.neteasePodcastEnabledFlow.collectAsStateWithLifecycle(initialValue = false)
+    val podcastEnabled = rememberPodcastSetting()
     val modTabs = rememberModTabs(*ModExploreMethods)
     val customOrder by settings.sourceOrders.exploreSourceOrderFlow.collectAsStateWithLifecycle(
         initialValue = lastExploreSourceOrder
@@ -125,9 +126,9 @@ internal fun rememberExploreSourceOrder(isInternational: Boolean): ExploreSource
     return remember(isInternational, youtubeEnabled, musicServerEnabled, podcastEnabled, modTabs, customOrder) {
         ExploreSourceOrder(
             sources = exploreSearchSourceDisplayOrder(
-                isInternational, youtubeEnabled, musicServerEnabled, modTabs.orEmpty().map { it.id }, customOrder.orEmpty(), podcastEnabled
+                isInternational, youtubeEnabled, musicServerEnabled, modTabs.orEmpty().map { it.id }, customOrder.orEmpty(), podcastEnabled == true
             ),
-            loaded = customOrder != null && modTabs != null,
+            loaded = customOrder != null && modTabs != null && podcastEnabled != null,
             customized = !customOrder.isNullOrEmpty(),
             save = { reordered ->
                 val order = exploreSourceOrderAfterReorder(isInternational, customOrder, reordered, installedMods())

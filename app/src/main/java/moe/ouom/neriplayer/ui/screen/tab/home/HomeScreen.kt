@@ -42,7 +42,6 @@ import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.outlined.Bolt
@@ -85,7 +84,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.di.downloadedLibrarySongsOrEmpty
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
@@ -147,7 +145,7 @@ fun HomeScreen(
     usageEntries: List<UsageEntry> = emptyList(),
     usageLoaded: Boolean = true,
     offlineMode: Boolean = false,
-    continueListState: LazyListState = rememberLazyListState(),
+    continueShelf: HomeContinueShelfState = remember { HomeContinueShelfState() },
     onItemClick: (PlaylistSummary) -> Unit = {},
     onYouTubeMusicPlaylistClick: (YouTubeMusicPlaylist) -> Unit = {},
     onYouTubeCreatorClick: (YouTubeMusicCreatorSummary) -> Unit = {},
@@ -250,19 +248,14 @@ fun HomeScreen(
         InternationalHomeFeed(shelves, internationalLayout, homeKind)
     }
     val scope = rememberStorageSafeScope()
-    val podcastEnabled by AppContainer.settingsRepo.neteasePodcastEnabledFlow
-        .collectAsStateWithLifecycle(initialValue = false)
-    val visibleUsageEntries = remember(usageEntries, podcastEnabled) {
-        if (podcastEnabled) usageEntries else usageEntries.filterNot(::isPodcastContinueEntry)
-    }
     val showContinue = shouldShowHomeContinueSection(
         showContinueCard = if (isInternational) InternationalHomeSectionIds.CONTINUE in internationalLayout.visibleSections else showContinueCard,
         usageLoaded = usageLoaded,
-        hasUsage = visibleUsageEntries.isNotEmpty()
+        hasUsage = usageEntries.isNotEmpty()
     )
     val showBiliMusic = showBilibiliCard && ui.biliMusicHomeEnabled
     val showOnlineFeeds = !offlineMode
-    val showPodcasts = showOnlineFeeds && podcastEnabled && ui.podcastSections.isNotEmpty()
+    val showPodcasts = showOnlineFeeds && ui.podcastSections.isNotEmpty()
     val windowWidthDp = currentWindowWidthDp()
     val isTabletLayout = isHomeTabletLayout(windowWidthDp)
     val isTabletDevice =
@@ -429,12 +422,11 @@ fun HomeScreen(
                     showRecommended = showRecommendedCard,
                     showBiliMusic = showBiliMusic,
                     showOnlineFeeds = showOnlineFeeds,
-                    usageEntries = visibleUsageEntries,
+                    usageEntries = usageEntries,
                     usageLoaded = usageLoaded,
-                    podcastEnabled = podcastEnabled,
                     localPlaylistUsageLookup = localPlaylistUsageLookup,
                     downloadedPlaybackCoverCandidates = downloadedPlaybackCoverCandidates,
-                    continueListState = continueListState,
+                    continueShelf = continueShelf,
                     onOpenRecent = onOpenRecent,
                     onSongClick = onSongClick,
                     onItemClick = onItemClick,

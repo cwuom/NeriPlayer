@@ -17,6 +17,5 @@ internal class BigAppState(
     val visual: AppPlaybackVisual,
     val offlineMode: Boolean,
     val lifecycleResumed: Boolean,
-    val keepScreenOn: Boolean,
-    val podcastEnabled: Boolean = true
+    val keepScreenOn: Boolean
 )

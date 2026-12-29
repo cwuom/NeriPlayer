@@ -43,8 +43,6 @@
     <string name="continue_playing_remove">Hapus</string>
     <string name="home_continue_tab_music">Musik</string>
     <string name="home_continue_tab_podcast">Podcast</string>
-    <string name="home_continue_empty_music">Belum ada musik yang didengarkan</string>
-    <string name="home_continue_empty_podcast">Belum ada podcast yang didengarkan</string>
     <string name="home_title_brand_loud">NeriPlayer!</string>
     <string name="home_title_brand_wave">NeriPlayer~</string>
     <string name="home_title_brand_call">Hai, NeriPlayer</string>

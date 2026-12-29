@@ -76,6 +76,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.NeteaseAlbumDetailScreen
 import moe.ouom.neriplayer.ui.screen.playlist.NeteasePlaylistDetailScreen
 import moe.ouom.neriplayer.ui.screen.tab.settings.page.SettingsPage
 import moe.ouom.neriplayer.ui.screen.playlist.YouTubeMusicPlaylistDetailScreen
+import moe.ouom.neriplayer.ui.screen.tab.home.HomeContinueShelfState
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeScreen
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeStage
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeStageState
@@ -206,10 +207,7 @@ class HomeHostRuntimeState {
         firstVisibleItemIndex = 0,
         firstVisibleItemScrollOffset = 0
     )
-    val continueListState: LazyListState = LazyListState(
-        firstVisibleItemIndex = 0,
-        firstVisibleItemScrollOffset = 0
-    )
+    val continueShelf = HomeContinueShelfState()
     val topAppBarState: TopAppBarState = TopAppBarState(
         initialHeightOffsetLimit = -Float.MAX_VALUE,
         initialHeightOffset = 0f,
@@ -477,7 +475,7 @@ internal fun HomeHostScreen(
                                 usageEntries = homeUsageEntries,
                                 usageLoaded = homeUsageLoaded,
                                 offlineMode = offlineMode,
-                                continueListState = runtimeState.continueListState,
+                                continueShelf = runtimeState.continueShelf,
                                 gridState = gridState,
                                 radarPlaylistListState = runtimeState.radarPlaylistListState,
                                 topAppBarState = runtimeState.topAppBarState,

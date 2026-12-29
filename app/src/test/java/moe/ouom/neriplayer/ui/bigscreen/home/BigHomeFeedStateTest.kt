@@ -50,12 +50,4 @@ class BigHomeFeedStateTest {
         )
         assertEquals(listOf("podcast:HOT"), shown.map { it.key })
     }
-
-    @Test
-    fun disabledPodcastHidesItsBigHomeShelves() {
-        val ui = home(shows = listOf(NeteasePodcastRadio(id = 11L, name = "Night Harbour")))
-        val modules = BigHomeModules(showContinue = false, visible = setOf(HomeMajorSectionIds.PODCAST))
-        assertEquals(listOf("podcast:HOT"), bigOnlineShelves(ui, modules).map { it.key })
-        assertTrue(bigOnlineShelves(ui, modules, podcastEnabled = false).isEmpty())
-    }
 }

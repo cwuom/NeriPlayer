@@ -161,13 +161,8 @@ internal fun playHistoryAutoSyncDelayMillis(urgency: PlayHistorySyncUrgency): Lo
     }
 }
 
-/** 列表里最近播放的一首：下标、歌曲编号和当时的位置 */
-data class LastPlayedInList(
-    val index: Int,
-    val songId: Long,
-    val positionMs: Long,
-    val playedAt: Long
-)
+/** 列表里最近放过的一首 */
+data class LastPlayedInList(val song: SongItem, val playedAt: Long)
 
 class PlayHistoryRepository private constructor(
     private val app: Context,
@@ -572,22 +567,12 @@ class PlayHistoryRepository private constructor(
         return { song -> positions[song.identityKey()] ?: 0L }
     }
 
-    /**
-     * 这组歌里最近播放过的一首，以及在哪儿停下的。
-     * 一次读历史比对一遍，列表页打开时拿它标记和定位“上次播放”的那一首。
-     */
+    /** 这组歌里最近放过的一首；同一首歌出现几次时给第一次出现的 */
     fun lastPlayedAmong(songs: List<SongItem>): LastPlayedInList? {
-        if (songs.isEmpty()) return null
-        val indexByKey = HashMap<SongIdentity, Int>()
-        songs.forEachIndexed { index, song -> indexByKey.putIfAbsent(song.identityKey(), index) }
-        var latest: PlayedEntry? = null
-        for (entry in historyWithLatestPosition()) {
-            if (entry.playedAt <= 0L || entry.identityKey() !in indexByKey) continue
-            if (latest == null || entry.playedAt > latest.playedAt) latest = entry
-        }
-        val entry = latest ?: return null
-        val index = indexByKey.getValue(entry.identityKey())
-        return LastPlayedInList(index, songs[index].id, entry.resumePositionMs.coerceAtLeast(0L), entry.playedAt)
+        val songOf = HashMap<SongIdentity, SongItem>()
+        songs.forEach { songOf.putIfAbsent(it.identityKey(), it) }
+        return historyWithLatestPosition().filter { it.playedAt > 0L && it.identityKey() in songOf }.maxByOrNull { it.playedAt }
+            ?.let { LastPlayedInList(songOf.getValue(it.identityKey()), it.playedAt) }
     }
 
     fun updateRememberedPlaybackPosition(

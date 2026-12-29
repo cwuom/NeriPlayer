@@ -49,6 +49,7 @@ import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.ui.screen.playlist.playlistPlayLabelRes
 import moe.ouom.neriplayer.ui.screen.tab.home.ContinueSection
+import moe.ouom.neriplayer.ui.screen.tab.home.HomeContinueShelfState
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeMajorSectionEnv
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import moe.ouom.neriplayer.ui.theme.NeriTheme
@@ -484,7 +485,7 @@ class PodcastScreensTest {
 
     private fun homeEnv(vararg states: HomePodcastSectionState, online: Boolean = true) = HomeMajorSectionEnv(
         ui = HomeUiState(podcastSections = states.toList()), showContinue = false, showTrending = false, showRadar = false,
-        showRecommended = false, showBiliMusic = false, showOnlineFeeds = online, continueListState = LazyListState(),
+        showRecommended = false, showBiliMusic = false, showOnlineFeeds = online, continueShelf = HomeContinueShelfState(),
         radarPlaylistListState = LazyListState(), loadingText = "Loading", registerKey = { it }
     )
 

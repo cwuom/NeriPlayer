@@ -14,8 +14,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
@@ -36,6 +38,7 @@ import moe.ouom.neriplayer.data.local.media.source.LocalMediaHostAccess
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.util.format.formatDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -118,6 +121,37 @@ class NeteaseCollectionSongRowTest {
             listOf("click", "long", "next", "end", "favorite:Track:false", "favorite:Track:true"),
             events
         )
+    }
+
+    @Test
+    fun `a mark stands before the artist instead of replacing it`() {
+        composeRule.setContent {
+            MaterialTheme {
+                SongRow(
+                    downloadPresenceVersion = 0,
+                    index = 4,
+                    song = song(id = 23L, coverUrl = "https://example.invalid/marked.jpg"),
+                    isCurrentSong = false,
+                    animatePlayingIndicator = false,
+                    isFavorite = { false },
+                    onFavoriteToggle = { _, _ -> },
+                    showCover = true,
+                    selectionMode = false,
+                    selected = false,
+                    onToggleSelect = {},
+                    onLongPress = {},
+                    onClick = {},
+                    onPlayNext = {},
+                    onAddToQueueEnd = {},
+                    snackbarHostState = SnackbarHostState(),
+                    offlineMode = false,
+                    hint = "Last played"
+                )
+            }
+        }
+        val mark = composeRule.onNodeWithText("Last played").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val artist = composeRule.onNodeWithText("Artist · Album").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue("on one line: $mark, $artist", mark.right <= artist.left && mark.top < artist.bottom && artist.top < mark.bottom)
     }
 
     @Test

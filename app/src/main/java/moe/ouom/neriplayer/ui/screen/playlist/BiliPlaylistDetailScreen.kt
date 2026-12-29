@@ -489,11 +489,8 @@ fun BiliPlaylistDetailScreen(
                     val currentVideoIndex = remember(displayedVideos, activeAvid) {
                         if (activeAvid == null) -1 else displayedVideos.indexOfFirst { it.id == activeAvid }
                     }
-                    val lastPlayedDisplayIndex = remember(lastPlayed, displayedVideos) {
-                        val bvid = lastPlayed?.let { marker -> ui.videos.getOrNull(marker.index)?.bvid } ?: return@remember null
-                        displayedVideos.indexOfFirst { it.bvid == bvid }.takeIf { it >= 0 }
-                    }
-                    AutoScrollToLastPlayedOnce(listState, lastPlayedDisplayIndex, displayedVideos.size, itemOffset = 2, scrollKey = playlist.mediaId)
+
+                    AutoScrollToLastPlayedOnce(listState, lastPlayed, allSongItems, itemsBefore = 2, scrollKey = playlist.mediaId)
 
                     PlaylistModernVisualColorsProvider(
                         coverUrl = displayHeaderCoverUrl,
@@ -676,7 +673,7 @@ fun BiliPlaylistDetailScreen(
                                             onAddToQueueEnd = { PlayerManager.addToQueueEnd(songItem) },
                                             snackbarHostState = snackbarHostState,
                                             offlineMode = offlineMode,
-                                            subtitle = lastPlayed?.markerText?.takeIf { lastPlayed.stableKey == songItem.stableKey() }
+                                            hint = lastPlayed?.hintFor(songItem.stableKey())
                                         )
                                     }
                                 }

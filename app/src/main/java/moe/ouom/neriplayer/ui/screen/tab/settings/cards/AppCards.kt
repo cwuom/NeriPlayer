@@ -41,16 +41,13 @@ import moe.ouom.neriplayer.ui.settings.AutoSettingsSwitchItems
 internal val HomeCards: Map<SettingsCard, SettingsCardContent> = mapOf(
     SettingsCard.HomeStart to { StartCard(it) },
     SettingsCard.HomeSections to { context ->
-        val podcastEnabled by context.preferences.neteasePodcastEnabledFlow
-            .collectAsStateWithLifecycle(initialValue = false)
         SettingsPersonalizationHomeCard(
             internationalEnabled = context.bindings.state.other.internationalizationEnabled,
             // 只听本地音乐时首页不是因为栏目关光了才隐藏的，不显示那条提示
             homeStartAvailable = context.homeStart.available || !context.homeStart.exploreAvailable,
             state = context.bindings.state.other.homeCards,
             actions = context.bindings.homeActions,
-            mods = rememberHomeModSettings(),
-            podcastEnabled = podcastEnabled
+            mods = rememberHomeModSettings()
         )
     },
     SettingsCard.HomeLibrary to { context ->

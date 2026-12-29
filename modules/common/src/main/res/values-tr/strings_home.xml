@@ -43,8 +43,6 @@
     <string name="continue_playing_remove">Kaldır</string>
     <string name="home_continue_tab_music">Müzik</string>
     <string name="home_continue_tab_podcast">Podcast\'ler</string>
-    <string name="home_continue_empty_music">Henüz müzik dinlemediniz</string>
-    <string name="home_continue_empty_podcast">Henüz podcast dinlemediniz</string>
     <string name="home_title_brand_loud">NeriPlayer!</string>
     <string name="home_title_brand_wave">NeriPlayer~</string>
     <string name="home_title_brand_call">Hey, NeriPlayer</string>

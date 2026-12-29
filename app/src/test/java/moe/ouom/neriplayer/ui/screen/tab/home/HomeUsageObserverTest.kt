@@ -50,6 +50,16 @@ class HomeUsageObserverTest {
     fun resetDispatcher() = Dispatchers.resetMain()
 
     @Test
+    fun `podcasts leave the shelf with their switch and nothing counts as read before it is known`() {
+        val music = entry()
+        val podcast = music.copy(source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST)
+        val stored = HomeUsageSnapshot(listOf(podcast, music), isLoaded = true)
+        assertEquals(stored, stored.withPodcasts(true))
+        assertEquals(HomeUsageSnapshot(listOf(music), isLoaded = true), stored.withPodcasts(false))
+        assertFalse(stored.withPodcasts(null).isLoaded)
+    }
+
+    @Test
     fun `cold start does not accept initial empty usage before nonempty storage finishes`() = runTest {
         withFixture(listOf(entry())) { fixture ->
             assertFalse(fixture.snapshot.isLoaded)

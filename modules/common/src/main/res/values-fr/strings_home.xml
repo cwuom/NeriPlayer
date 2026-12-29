@@ -43,8 +43,6 @@
     <string name="continue_playing_remove">Retirer</string>
     <string name="home_continue_tab_music">Musique</string>
     <string name="home_continue_tab_podcast">Podcasts</string>
-    <string name="home_continue_empty_music">Aucune musique écoutée pour le moment</string>
-    <string name="home_continue_empty_podcast">Aucun podcast écouté pour le moment</string>
     <string name="home_title_brand_loud">NeriPlayer !</string>
     <string name="home_title_brand_wave">NeriPlayer~</string>
     <string name="home_title_brand_call">Salut, NeriPlayer</string>

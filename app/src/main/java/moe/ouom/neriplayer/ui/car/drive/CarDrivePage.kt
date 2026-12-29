@@ -92,7 +92,7 @@ internal fun CarDriveHeader(title: String, onBack: (() -> Unit)?, onLeave: (() -
 internal fun rememberCarDriveLists(state: BigAppState): List<BigLibraryItem> {
     val screen = LocalBigScreen.current
     val recent = remember(state.usage, state.modules, screen.context) {
-        if (state.modules.showContinue) bigRecentShelf(state.usage.entries, screen.context, state.podcastEnabled) else null
+        if (state.modules.showContinue) bigRecentShelf(state.usage.entries, screen.context) else null
     } as? BigHomeShelf.Collections
     val order = remember { CarTileOrder() }
     return order.arrange(carDriveTiles(recent?.items.orEmpty(), rememberBigHomeLibrary(screen.offlineMode), rememberLocalOnlySetting()), state.usage.isLoaded)

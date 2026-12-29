@@ -147,7 +147,6 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
-import moe.ouom.neriplayer.ui.screen.playlist.detail.SongCaption
 import moe.ouom.neriplayer.ui.screen.playlist.detail.AutoScrollToLastPlayedOnce
 import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberLastPlayedSong
 import moe.ouom.neriplayer.R as AppR
@@ -169,14 +168,11 @@ internal fun LocalPlaylistDetailModernContent(
             LazyListItemKeys<SongItem, String> { _, song -> song.stableKey() }
         }
         val lastPlayed = rememberLastPlayedSong(tabSongs)
-        val lastPlayedDisplayIndex = remember(lastPlayed, displayedSongs) {
-            lastPlayed?.let { marker -> displayedSongs.indexOfFirst { it.stableKey() == marker.stableKey }.takeIf { it >= 0 } }
-        }
         AutoScrollToLastPlayedOnce(
             listState = reorderState.listState,
-            targetIndex = lastPlayedDisplayIndex,
-            itemCount = displayedSongs.size,
-            itemOffset = 2 + if (metadataProcessingVisible) 1 else 0,
+            lastPlayed = lastPlayed,
+            songs = displayedSongs,
+            itemsBefore = resolveLocalPlaylistSongListIndex(0, metadataProcessingVisible),
             scrollKey = playlistId
         )
         SideEffect {
@@ -535,8 +531,7 @@ internal fun LocalPlaylistDetailModernContent(
                                 rememberSongDownloaded(song, downloadPresenceVersion),
                             downloadPresenceVersion = downloadPresenceVersion,
                             isDragging = isDragging,
-                            hint = sortHint,
-                            caption = lastPlayed?.markerText?.takeIf { lastPlayed.stableKey == songKey }?.let(::SongCaption),
+                            hint = sortHint ?: lastPlayed?.hintFor(songKey),
                             modifier = Modifier.graphicsLayer {
                                 scaleX = rowScale
                                 scaleY = rowScale

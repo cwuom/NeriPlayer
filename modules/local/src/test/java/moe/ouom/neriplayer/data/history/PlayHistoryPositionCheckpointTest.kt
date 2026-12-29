@@ -204,18 +204,18 @@ class PlayHistoryPositionCheckpointTest {
     }
 
     @Test
-    fun `a list finds its most recently played song by identity and where it stopped`() = runTest {
+    fun `a list finds its most recently played song by identity`() = runTest {
         Fixture(this).use { fixture ->
             fixture.checkpoint(2, 60_000L, now = 10L)
             fixture.checkpoint(1, 30_000L, now = 20L)
 
             val songs = listOf(song(3), song(1), song(2))
             assertEquals(
-                LastPlayedInList(index = 1, songId = 1L, positionMs = 30_000L, playedAt = 20L),
+                LastPlayedInList(song(1), playedAt = 20L),
                 fixture.repository.lastPlayedAmong(songs)
             )
             assertEquals(
-                LastPlayedInList(index = 1, songId = 2L, positionMs = 60_000L, playedAt = 10L),
+                LastPlayedInList(song(2), playedAt = 10L),
                 fixture.repository.lastPlayedAmong(listOf(song(3), song(2)))
             )
             assertNull("a song with the same id but another album is not the played one", fixture.repository.lastPlayedAmong(listOf(song(1).copy(album = "other"))))

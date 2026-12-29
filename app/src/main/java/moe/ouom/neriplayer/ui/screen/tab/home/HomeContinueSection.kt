@@ -24,7 +24,6 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteForever
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenu
@@ -34,10 +33,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -150,8 +149,18 @@ internal fun ContinueSection(
 
 private val CompactCardSpacing = 10.dp
 
-/** 首页「继续播放」的两个标签：音乐与播客，默认展示音乐 */
+/** 「继续播放」的两个标签 */
 internal enum class HomeContinueTab { MUSIC, PODCAST }
+
+/** 「继续播放」停在哪个标签、各自滑到哪。打开歌单后首页会离开组合，所以由宿主拿着 */
+@Stable
+class HomeContinueShelfState {
+    internal var tab by mutableStateOf(HomeContinueTab.MUSIC)
+    internal val musicListState = LazyListState()
+    internal val podcastListState = LazyListState()
+
+    internal fun listState(tab: HomeContinueTab): LazyListState = if (tab == HomeContinueTab.PODCAST) podcastListState else musicListState
+}
 
 internal fun homeContinueEntriesForTab(
     entries: List<UsageEntry>,
@@ -162,63 +171,32 @@ internal fun homeContinueEntriesForTab(
     .take(limit)
     .toList()
 
+/** 歌单和播客都有时才分成两个标签，只有一种时直接列出来 */
 @Composable
 internal fun ContinueTabbedSection(
     entries: List<UsageEntry>,
     localPlaylistLookup: Map<Long, LocalPlaylist>,
     localFilesCoverCandidates: List<SongItem>,
     onClick: (UsageEntry) -> Unit,
-    listState: LazyListState,
+    shelf: HomeContinueShelfState,
     offlineMode: Boolean,
-    modifier: Modifier = Modifier,
-    podcastEnabled: Boolean = true
+    modifier: Modifier = Modifier
 ) {
-    if (!podcastEnabled) {
-        val musicEntries = remember(entries) { homeContinueEntriesForTab(entries, HomeContinueTab.MUSIC) }
-        if (musicEntries.isNotEmpty()) {
-            ContinueSection(
-                items = musicEntries,
-                localPlaylistLookup = localPlaylistLookup,
-                localFilesCoverCandidates = localFilesCoverCandidates,
-                onClick = onClick,
-                listState = listState,
-                offlineMode = offlineMode,
-                modifier = modifier
-            )
-        }
-        return
+    val byTab = remember(entries) {
+        HomeContinueTab.entries.associateWith { homeContinueEntriesForTab(entries, it) }.filterValues { it.isNotEmpty() }
     }
-    var selectedTab by rememberSaveable { mutableStateOf(HomeContinueTab.MUSIC) }
-    val podcastListState = rememberLazyListState()
-    val visibleEntries = remember(entries, selectedTab) { homeContinueEntriesForTab(entries, selectedTab) }
+    val shown = shelf.tab.takeIf(byTab::containsKey) ?: byTab.keys.firstOrNull() ?: return
     Column(modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        HomeContinueTabs(selected = selectedTab, onSelected = { selectedTab = it })
-        if (visibleEntries.isEmpty()) {
-            HomeContinueEmptyHint(selectedTab)
-        } else {
-            ContinueSection(
-                items = visibleEntries,
-                localPlaylistLookup = localPlaylistLookup,
-                localFilesCoverCandidates = localFilesCoverCandidates,
-                onClick = onClick,
-                listState = if (selectedTab == HomeContinueTab.PODCAST) podcastListState else listState,
-                offlineMode = offlineMode
-            )
-        }
+        if (byTab.size > 1) HomeContinueTabs(selected = shown, onSelected = { shelf.tab = it })
+        ContinueSection(
+            items = byTab.getValue(shown),
+            localPlaylistLookup = localPlaylistLookup,
+            localFilesCoverCandidates = localFilesCoverCandidates,
+            onClick = onClick,
+            listState = shelf.listState(shown),
+            offlineMode = offlineMode
+        )
     }
-}
-
-@Composable
-private fun HomeContinueEmptyHint(tab: HomeContinueTab) {
-    Text(
-        text = stringResource(
-            if (tab == HomeContinueTab.PODCAST) CoreCommonR.string.home_continue_empty_podcast
-            else CoreCommonR.string.home_continue_empty_music
-        ),
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(vertical = 12.dp)
-    )
 }
 
 @Composable
