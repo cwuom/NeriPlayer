@@ -136,6 +136,16 @@ data class SongItem(
     }
 
     /**
+     * 只剩歌手名、没有编号的网易云歌曲，每位歌手的名字键，用来和按编号记的条目对。别的歌没有。
+     *
+     * 网易云的几位歌手之间是带空格的斜杠。AC/DC 这样的名字自己也有斜杠，不能再拆，不然会对上名叫 DC 的另一位
+     */
+    fun unnumberedArtistKeys(): Set<String> {
+        if (!neteaseArtists.isNullOrEmpty() || !isNeteaseSource()) return emptySet()
+        return artist.split(" / ").filter { it.isNotBlank() }.mapTo(LinkedHashSet()) { dislikeArtistKey(0L, it) }
+    }
+
+    /**
      * 是否确认是网易云音源。
      *
      * 与 [playbackSourceKey] 同口径的「肯定式」判断：本地文件、服务器歌曲、B 站、

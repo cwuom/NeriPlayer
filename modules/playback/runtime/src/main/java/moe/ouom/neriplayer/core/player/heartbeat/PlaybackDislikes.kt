@@ -48,7 +48,7 @@ class PlaybackDislikes(
     private var rules = dislikeRulesOf(emptyList())
     private val blockedKeys = MutableStateFlow(emptySet<Pair<String, DislikeKind>>())
 
-    /** 正拦着哪些歌和歌手。只有次数变了而还拦着时，它不变 */
+    /** 正拦着哪些歌和歌手，按编号记的歌手另有一个名字键。只有次数变了而还拦着时，它不变 */
     val blocked: StateFlow<Set<Pair<String, DislikeKind>>> = blockedKeys.asStateFlow()
 
     @Volatile
@@ -74,7 +74,8 @@ class PlaybackDislikes(
     }
 
     private fun publishBlocked(list: List<DislikeEntry>, now: Long) {
-        val next = list.filter { it.isBlockingAt(now) }.mapTo(HashSet()) { it.key to it.kind }
+        val next = list.filter { it.isBlockingAt(now) }
+            .flatMapTo(HashSet()) { entry -> listOfNotNull(entry.key, entry.numberedArtistNameKey).map { it to entry.kind } }
         if (next == blockedKeys.value) return
         blockedKeys.value = next
         onBlockingChanged()
@@ -164,11 +165,12 @@ class PlaybackDislikes(
         if (!idle()) onPassed(emptyList(), song)
     }
 
-    /** 一个列表从 [song] 开始放了。是 [startIndexOf] 选的开头时，前面越过的歌这时才算跳过：选好以后用户还可能取消 */
-    fun onStarting(song: SongItem) {
-        val chosen = opening ?: return
-        opening = null
-        if (!idle() && HeartbeatSongIdentity.identityKey(song) == chosen.songKey) onPassed(chosen.passed, song)
+    /** 拿走 [startIndexOf] 刚选好的开头。每次要播放列表时都拿，没播成的不会算到下一次头上 */
+    internal fun takeOpening(): Opening? = opening.also { opening = null }
+
+    /** 一个列表从 [song] 开始放了。是 [chosen] 选的开头时，前面越过的歌这时才算跳过：选好以后用户还可能取消 */
+    internal fun onStarting(song: SongItem, chosen: Opening?) {
+        if (chosen != null && !idle() && HeartbeatSongIdentity.identityKey(song) == chosen.songKey) onPassed(chosen.passed, song)
     }
 
     private fun idle(): Boolean = rules.isEmpty || queueIsShared()
@@ -211,7 +213,7 @@ class PlaybackDislikes(
     }
 
     /** [startIndexOf] 选好的开头，和它前面越过的歌 */
-    private class Opening(val songKey: String, val passed: List<SongItem>)
+    internal class Opening(val songKey: String, val passed: List<SongItem>)
 
     companion object {
         /** 由 `app` 启动时装上；没装上时什么都不跳 */

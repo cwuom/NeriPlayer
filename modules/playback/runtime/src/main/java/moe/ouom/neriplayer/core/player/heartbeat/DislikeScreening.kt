@@ -20,7 +20,7 @@ internal class DislikeEntryRule(val entry: DislikeEntry) : DislikeBlockingRule {
         DislikeKind.SONG -> DislikeTarget.SONG
         DislikeKind.ARTIST -> DislikeTarget.ARTIST
     }
-    override val artistName = entry.title.takeIf { entry.kind == DislikeKind.ARTIST }
+    override val artistNameKey = entry.numberedArtistNameKey
     override val suppressCount = entry.suppressCount
     override val suppressUsed = entry.suppressUsed
     override val blockUntilMs = entry.blockUntilMs
@@ -59,6 +59,11 @@ class DislikeScreening internal constructor(
         val release = matching.firstOrNull { it.entry.countExhausted && !it.entry.releaseAnnounced }
         if (release != null) released[HeartbeatSongIdentity.identityKey(song)] = release.entry.revision
         return true
+    }
+
+    /** 这次拦下的条目里，[counted] 已经有的不再算跳过，没有的记进去 */
+    fun countOnce(counted: MutableSet<DislikeEntryRevision>) {
+        rejected.removeAll { !counted.add(it) }
     }
 
     /** [songs] 是真正用上的歌，一首都没用上也要调用。返回次数刚用完、这次又放回来的歌 */

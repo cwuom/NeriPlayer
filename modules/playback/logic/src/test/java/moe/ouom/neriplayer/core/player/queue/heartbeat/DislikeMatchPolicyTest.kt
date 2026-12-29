@@ -184,15 +184,18 @@ class DislikeMatchPolicyTest {
 
     @Test
     fun `an artist marked by number is found by name in songs that lost the number`() {
-        val entry = rule("netease-artist:11", DislikeTarget.ARTIST, permanent = true).copy(artistName = "First")
+        val entry = rule("netease-artist:11", DislikeTarget.ARTIST, permanent = true).copy(artistNameKey = "artist:first")
         val nameless = rule("netease-artist:12", DislikeTarget.ARTIST, permanent = true)
         val rules = listOf(nameless, entry)
         val restored = song(1L, "Song", "Second / first").copy(channelId = "netease")
 
         assertSame(entry, matchBlockingEntry(rules, restored, 0L))
         assertNull(matchBlockingEntry(rules, restored.copy(artist = "Second"), 0L))
-        val slashed = rule("netease-artist:13", DislikeTarget.ARTIST, permanent = true).copy(artistName = "AC/DC")
+        val slashed = rule("netease-artist:13", DislikeTarget.ARTIST, permanent = true).copy(artistNameKey = "artist:ac/dc")
         assertSame(slashed, matchBlockingEntry(listOf(slashed), restored.copy(artist = "Queen / AC/DC"), 0L))
+        val partOfIt = rule("netease-artist:14", DislikeTarget.ARTIST, permanent = true).copy(artistNameKey = "artist:dc")
+        assertNull("DC is somebody else", matchBlockingEntry(listOf(partOfIt), restored.copy(artist = "AC/DC"), 0L))
+        assertSame(partOfIt, matchBlockingEntry(listOf(partOfIt), restored.copy(artist = "Queen / DC"), 0L))
         val namesake = restored.copy(neteaseArtists = listOf(NeteaseArtistSummary(id = 99L, name = "First")))
         assertNull("another artist with the same name", matchBlockingEntry(rules, namesake, 0L))
         assertNull("the number says nothing about other sources", matchBlockingEntry(rules, restored.copy(channelId = "local"), 0L))
@@ -206,7 +209,7 @@ class DislikeMatchPolicyTest {
         override val suppressUsed: Int = 0,
         override val blockUntilMs: Long? = null,
         override val permanent: Boolean = false,
-        override val artistName: String? = null,
+        override val artistNameKey: String? = null,
     ) : DislikeBlockingRule
 
     private fun rule(

@@ -63,9 +63,8 @@ private suspend fun extendQueue(playback: ModPlayback) {
             if (!isEnding(queue)) return@withContext
             if (more.isEmpty()) emptied.hold(held) else if (!PlayerScriptPort.rearrangeQueue(queue, queue + more)) return@withContext
             if (screening == null) return@withContext
-            // 已经算过一次跳过的，这次只认放行的
-            val settled = if (held.isEmpty() || emptied.countsNow()) screening else dislikes.screen().also { more.forEach(it::allows) }
-            dislikes.accept(settled, more)
+            screening.countOnce(emptied.counted)
+            dislikes.accept(screening, more)
         }
     }
 }

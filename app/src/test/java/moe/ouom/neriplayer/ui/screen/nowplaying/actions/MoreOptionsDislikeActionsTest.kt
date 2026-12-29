@@ -59,6 +59,8 @@ class MoreOptionsDislikeActionsTest {
 
         val namesake = song(artist = "Beyond", artists = listOf(11127L to "Beyond")).copy(channelId = "netease")
         assertFalse(namesake.dislikeArtistChoices(marked).single().isMarked(keys))
+        val slashed = song("AC/DC", emptyList()).copy(channelId = "netease").dislikeArtistChoices(listOf(numbered(12L, "DC")))
+        assertFalse("DC is somebody else", slashed.any { it.isMarked(setOf("netease-artist:12")) })
         assertFalse(song("Beyond", emptyList()).copy(channelId = "local").dislikeArtistChoices(marked).single().isMarked(keys))
     }
 

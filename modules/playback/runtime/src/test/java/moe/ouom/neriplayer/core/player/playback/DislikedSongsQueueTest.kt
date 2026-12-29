@@ -180,7 +180,8 @@ class DislikedSongsQueueTest {
             queue.publish(songs, 4)
             navigation.handleTrackEnded()
         }
-        assertEquals("the one that just ended does not play again either", setOf("play 1", "play 4"), events.toSet())
+        assertEquals(30, events.size)
+        assertEquals("the one that just ended does not play again either", emptySet<String>(), events.toSet() - setOf("play 1", "play 4"))
     }
 
     @Test

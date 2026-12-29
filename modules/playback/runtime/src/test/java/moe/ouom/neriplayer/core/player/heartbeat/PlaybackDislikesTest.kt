@@ -127,15 +127,15 @@ class PlaybackDislikesTest {
         assertEquals(2, fixture.dislikes.startIndexOf(songs, shuffled = false))
         fixture.settle()
         assertTrue("nothing plays yet, it may still be cancelled", fixture.rejected.isEmpty())
-        fixture.dislikes.onStarting(songs[2])
-        fixture.dislikes.onStarting(songs[2])
+        fixture.start(songs[2])
+        fixture.start(songs[2])
         fixture.settle()
         assertEquals("a second start is one the user picked", listOf(setOf(rule.revision)), fixture.rejected)
 
         assertEquals(setOf(2, 3, 4), (0..99).mapTo(HashSet()) { fixture.dislikes.startIndexOf(songs, shuffled = true, Random(it)) })
-        fixture.dislikes.onStarting(songs[fixture.dislikes.startIndexOf(songs, shuffled = true)])
+        fixture.start(songs[fixture.dislikes.startIndexOf(songs, shuffled = true)])
         assertEquals(2, fixture.dislikes.startIndexOf(songs, shuffled = false))
-        fixture.dislikes.onStarting(songs[4])
+        fixture.start(songs[4])
         fixture.settle()
         assertEquals("a random start passes nothing, and neither does another song", 1, fixture.rejected.size)
         assertEquals(0, fixture.dislikes.startIndexOf(emptyList(), shuffled = true))
@@ -147,7 +147,7 @@ class PlaybackDislikesTest {
         val fixture = DislikesFixture(spent)
 
         assertEquals(0, fixture.dislikes.startIndexOf(songs, shuffled = false))
-        fixture.dislikes.onStarting(songs[0])
+        fixture.start(songs[0])
         fixture.settle()
 
         assertEquals(listOf(songs[0] to spent), fixture.notices)
@@ -179,6 +179,19 @@ class PlaybackDislikesTest {
         fixture.dislikes.onFinished(songs at 1)
         fixture.settle()
         assertEquals("a mod may refuse the others, and those had their turn", listOf(setOf(behind.revision)), fixture.rejected)
+    }
+
+    @Test
+    fun `a new name for a numbered artist changes what is blocked`() {
+        val entry = DislikeEntry("netease-artist:7", DislikeKind.ARTIST, permanent = true, title = "Old")
+        val fixture = DislikesFixture(entry)
+        val changes = fixture.blockingChanges
+        fixture.entries.value = listOf(entry.copy(title = "Other"))
+        fixture.settle()
+        assertEquals(changes + 1, fixture.blockingChanges)
+        fixture.entries.value = listOf(entry.copy(title = "other", coverUrl = "https://c.test/1.jpg"))
+        fixture.settle()
+        assertEquals("the same name to the player", changes + 1, fixture.blockingChanges)
     }
 
     @Test

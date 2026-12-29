@@ -41,6 +41,9 @@ internal class DislikesFixture(vararg entries: DislikeEntry) {
 
     fun settle() = scope.runCurrent()
 
+    /** 播放一个列表，从 [song] 开始 */
+    fun start(song: SongItem) = dislikes.onStarting(song, dislikes.takeOpening())
+
     fun advance(ms: Long) {
         now += ms
         scope.advanceTimeBy(ms)

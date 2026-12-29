@@ -64,7 +64,8 @@ internal class PlaybackStartCommands(
         continueFromMs: Long? = null,
         keepOrder: Boolean = continueFromMs != null,
         onStarting: () -> Unit = {},
-        onStarted: () -> Unit = {}
+        onStarted: () -> Unit = {},
+        opening: PlaybackDislikes.Opening? = PlaybackDislikes.installed?.takeOpening()
     ): Boolean {
         eventChannels.noteControl(commandSource)
         lifecycle.ensureInitialized()
@@ -93,7 +94,8 @@ internal class PlaybackStartCommands(
                         continueFromMs = continueFromMs,
                         keepOrder = keepOrder,
                         onStarting = onStarting,
-                        onStarted = onStarted
+                        onStarted = onStarted,
+                        opening = opening
                     )
                 }
             )
@@ -112,7 +114,7 @@ internal class PlaybackStartCommands(
         })
         // 必须在换队列之前：要拿旧队列判断是不是换了歌单，换了就退出心动模式
         heartbeat.onQueueReplacing(songs, commandSource)
-        PlaybackDislikes.installed?.onStarting(targetSong)
+        PlaybackDislikes.installed?.onStarting(targetSong, opening)
         queueNavigation.publishShuffledCurrentSong(
             queueSessionBindings.startPlaylist(songs, startIndex, commandSource, keepOrder = keepOrder)
         )

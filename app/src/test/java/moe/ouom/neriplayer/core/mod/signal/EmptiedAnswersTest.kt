@@ -10,10 +10,9 @@ import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
 import moe.ouom.neriplayer.core.player.queue.heartbeat.HeartbeatSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntry
+import moe.ouom.neriplayer.data.model.heartbeat.DislikeEntryRevision
 import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -57,23 +56,39 @@ class EmptiedAnswersTest {
     }
 
     @Test
-    fun `one end of the queue counts one skip however often the mod is asked`() = runTest {
-        val answers = answers()
-        answers.askingAt("last")
-        assertTrue(answers.countsNow())
-        answers.askingAt("last")
-        assertFalse(answers.countsNow())
+    fun `one end of the queue counts one skip for each entry however often the mod is asked`() = runTest {
+        val first = disliked(1).copy(permanent = false, suppressCount = 3)
+        val second = disliked(2).copy(permanent = false, suppressCount = 3)
+        entries.value = listOf(first, second, disliked(3))
+        val rejected = mutableListOf<Set<DislikeEntryRevision>>()
+        val dislikes = dislikes(rejected)
+        val answers = EmptiedAnswers(dislikes)
+        fun answer(songKey: String, vararg songs: SongItem) {
+            answers.askingAt(songKey)
+            val screening = dislikes.screen()
+            songs.forEach(screening::allows)
+            screening.countOnce(answers.counted)
+            dislikes.accept(screening, emptyList())
+            runCurrent()
+        }
+        answer("last", song(3), song(1))
+        answer("last", song(1))
+        assertEquals(listOf(setOf(first.revision)), rejected)
+        answer("last", song(1), song(2))
+        assertEquals("a song that was not there before still counts", listOf(setOf(first.revision), setOf(second.revision)), rejected)
 
-        answers.askingAt("other")
-        answers.askingAt("last")
-        assertTrue("it came to the end once more", answers.countsNow())
+        answer("other")
+        answer("last", song(1))
+        assertEquals("it came to the end once more", setOf(first.revision), rejected.last())
+        assertEquals(3, rejected.size)
     }
 
-    private fun TestScope.answers() = EmptiedAnswers(
-        PlaybackDislikes(
-            entries, MutableStateFlow(true), backgroundScope, record = { _, _ -> emptyList() },
-            queueIsShared = { false }, onReleased = { _, _ -> }, nowMs = { 0L }
-        )
+    private fun TestScope.answers() = EmptiedAnswers(dislikes(mutableListOf()))
+
+    private fun TestScope.dislikes(rejected: MutableList<Set<DislikeEntryRevision>>) = PlaybackDislikes(
+        entries, MutableStateFlow(true), backgroundScope,
+        record = { passed, _ -> emptyList<DislikeEntry>().also { rejected += passed.toSet() } },
+        queueIsShared = { false }, onReleased = { _, _ -> }, nowMs = { 0L }
     ).also { runCurrent() }
 
     private fun disliked(id: Long) =

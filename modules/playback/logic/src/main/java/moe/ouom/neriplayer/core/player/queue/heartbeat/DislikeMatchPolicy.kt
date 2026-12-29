@@ -1,8 +1,6 @@
 package moe.ouom.neriplayer.core.player.queue.heartbeat
 
-import moe.ouom.neriplayer.data.model.DISLIKE_ARTIST_ID_PREFIX
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.dislikeArtistKey
 
 /**
  * 播放队列判定所需的条目字段，由 runtime 从存储模型映射
@@ -11,8 +9,8 @@ interface DislikeBlockingRule {
     val key: String
     val target: DislikeTarget
 
-    /** 标记时记下的歌手名。歌曲条目没有 */
-    val artistName: String?
+    /** 按编号记的歌手，另有一个名字键，歌曲没有编号时用它对。其他条目没有 */
+    val artistNameKey: String?
     val suppressCount: Int?
     val suppressUsed: Int
     val blockUntilMs: Long?
@@ -43,9 +41,7 @@ class DislikeRuleIndex<T : DislikeBlockingRule>(rules: List<T>) {
     private val artists = rules.indexFor(DislikeTarget.ARTIST)
 
     /** 按网易云歌手编号记的规则，再按名字查一份 */
-    private val numberedArtists = rules.withIndex().filter { (_, rule) ->
-        rule.target == DislikeTarget.ARTIST && rule.key.startsWith(DISLIKE_ARTIST_ID_PREFIX) && !rule.artistName.isNullOrBlank()
-    }.groupBy { dislikeArtistKey(0L, it.value.artistName.orEmpty()) }
+    private val numberedArtists = rules.withIndex().filter { it.value.artistNameKey != null }.groupBy { it.value.artistNameKey }
     private val deadlines = rules.mapNotNull { it.blockUntilMs }
 
     val isEmpty: Boolean get() = songs.isEmpty() && artists.isEmpty()
@@ -59,12 +55,8 @@ class DislikeRuleIndex<T : DislikeBlockingRule>(rules: List<T>) {
 
     /** 恢复的播放队列和播放历史里，网易云的歌只剩歌手名，没有编号可对，这时按名字找 */
     private fun ofArtistsOf(song: SongItem): List<IndexedValue<T>> {
-        val keys = song.dislikeArtistKeys()
-        val byKey = keys.flatMap { artists[it].orEmpty() }
-        if (numberedArtists.isEmpty() || !song.neteaseArtists.isNullOrEmpty() || !song.isNeteaseSource()) return byKey
-        // 几位歌手之间是带空格的斜杠，AC/DC 这样的名字自己也有斜杠
-        val names = keys + song.artist.split(" / ").map { dislikeArtistKey(0L, it) }
-        return byKey + names.flatMap { numberedArtists[it].orEmpty() }
+        val byKey = song.dislikeArtistKeys().flatMap { artists[it].orEmpty() }
+        return if (numberedArtists.isEmpty()) byKey else byKey + song.unnumberedArtistKeys().flatMap { numberedArtists[it].orEmpty() }
     }
 
     /** [nowMs] 之后最早有规则到期的时刻，之前的判定都不会变。没有就是 [Long.MAX_VALUE] */
