@@ -297,8 +297,10 @@ private fun queueSelectedSongs(
         tell(result.withoutPlaying(playable, playing))
         return result.queued
     }
-    if (PlayerManager.initialized || !AppContainer.isInitialized()) return add()
-    selectionQueueWait.start(context, songs to placement) { if (add() > 0) onLater() }
+    if (!AppContainer.isInitialized() || (PlayerManager.initialized && !selectionQueueWait.busy)) return add()
+    selectionQueueWait.start(
+        context, request = songs to placement, onFailed = { show(resources.getString(CoreCommonR.string.server_action_failed)) }
+    ) { if (add() > 0) onLater() }
     return 0
 }
 

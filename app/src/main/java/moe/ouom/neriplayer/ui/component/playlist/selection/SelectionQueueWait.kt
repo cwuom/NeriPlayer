@@ -7,40 +7,87 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.core.di.AppContainer
+import moe.ouom.neriplayer.core.player.PlayerManager
+import moe.ouom.neriplayer.core.player.persistence.RestoredPlayerStatePreload
+import moe.ouom.neriplayer.core.player.persistence.preloadRestoredPlayerState
 import moe.ouom.neriplayer.core.startup.player.PlayerPreloadedInitializer
 
 /**
  * 刚打开应用时播放器可能还没准备好，直接放歌会让主线程去读整张旧队列，队列大的时候界面会卡住
  *
- * 所以先在后台读好再放。点下去的这一下不会丢：准备不成也照样放一次，由播放器自己再试
+ * 所以先在后台读好，再按点击的先后一次次放进去。[prepare] 返回播放器最后有没有准备好，没有就告诉用户没放成，
+ * 选中的歌都还留着；不能照样去放，那样主线程还是得等磁盘。只在主线程上用
  */
 internal class SelectionQueueWait(
     private val launch: (suspend () -> Unit) -> Unit = { block ->
         AppContainer.launchBackgroundIo { withContext(Dispatchers.Main.immediate) { block() } }
     },
-    private val prepare: suspend (Context) -> Unit = { context ->
-        PlayerPreloadedInitializer(context.applicationContext as Application).initialize()
-    }
+    private val prepare: suspend (Context) -> Boolean = ::preparePlayer
 ) {
-    private var waiting: Any? = null
+    private class Tap(val request: Any, val onFailed: () -> Unit, val add: () -> Unit)
 
-    /** 只在主线程上用。[request] 说的是放哪些歌、放到哪里，等的时候又点了同一个按钮不会再放一遍 */
-    fun start(context: Context, request: Any, add: () -> Unit) {
-        if (waiting == request) return
-        waiting = request
+    private val taps = mutableListOf<Tap>()
+
+    /** 前面点的还没放进去。这时新点的也要排在后面，哪怕播放器刚刚准备好 */
+    val busy: Boolean get() = taps.isNotEmpty()
+
+    /** [request] 说的是放哪些歌、放到哪里，连着点同一个按钮只放一遍。没放成时只有最后点的那一下调用 [onFailed] */
+    fun start(context: Context, request: Any, onFailed: () -> Unit, add: () -> Unit) {
+        if (taps.lastOrNull()?.request == request) return
+        taps += Tap(request, onFailed, add)
+        if (taps.size > 1) return
         launch {
+            var ready = false
             try {
-                prepare(context)
+                ready = prepare(context)
             } catch (cancelled: CancellationException) {
+                taps.clear()
                 throw cancelled
             } catch (error: Exception) {
                 NPLogger.w("SelectionQueue", "could not prepare the player ahead of queueing", error)
-            } finally {
-                if (waiting == request) waiting = null
             }
-            add()
+            finish(ready)
         }
+    }
+
+    private fun finish(ready: Boolean) {
+        val waiting = taps.toList()
+        taps.clear()
+        if (ready) waiting.forEach { it.add() } else waiting.last().onFailed()
     }
 }
 
 internal val selectionQueueWait = SelectionQueueWait()
+
+private suspend fun preparePlayer(context: Context): Boolean {
+    val initializer = PlayerPreloadedInitializer(
+        app = context.applicationContext as Application,
+        preloadState = { app, preferences ->
+            readSavedQueue {
+                preloadRestoredPlayerState(app, preferences.keepLastPlaybackProgress, preferences.keepPlaybackModeState)
+            }
+        }
+    )
+    try {
+        initializer.initialize()
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (error: Exception) {
+        NPLogger.w("SelectionQueue", "could not start the player", error)
+    }
+    // 出错也再看一眼：后台读的时候，启动流程可能已经把播放器准备好了
+    return PlayerManager.initialized
+}
+
+/**
+ * 旧队列读不出来就再读一次，还是不行就从空队列开始
+ *
+ * 交给播放器自己去读，最后也是同样的结果，可它是在主线程上读
+ */
+internal suspend fun readSavedQueue(read: suspend () -> RestoredPlayerStatePreload): RestoredPlayerStatePreload {
+    repeat(2) {
+        val saved = read()
+        if (saved is RestoredPlayerStatePreload.Completed) return saved
+    }
+    return RestoredPlayerStatePreload.Completed(null)
+}
