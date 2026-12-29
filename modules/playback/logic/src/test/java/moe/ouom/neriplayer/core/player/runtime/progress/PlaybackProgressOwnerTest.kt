@@ -265,6 +265,43 @@ class PlaybackProgressOwnerTest {
     }
 
     @Test
+    fun `the place just saved counts even before the history has it`() {
+        val episode = podcastSong(1L, 300_000L)
+        val port = RecordingPort().apply { current = episode; reportedPosition = 131_000L; remembered = 120_000L }
+        val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 0L }
+        owner.setDuration(300_000L)
+        owner.persistBeforePlaying(episode)
+        assertEquals(131_000L, owner.startPosition(episode, 0L, true))
+        assertEquals(131_000L, owner.resumed.value?.positionMs)
+        assertEquals("only for the start it was saved for", 120_000L, owner.startPosition(episode, 0L, true))
+
+        port.reportedPosition = 299_000L
+        owner.persistBeforePlaying(episode)
+        assertEquals("tapped at the end it starts over", 0L, owner.startPosition(episode, 0L, true))
+    }
+
+    @Test
+    fun `a saved place that was not used does not outlive later ones`() {
+        val episode = podcastSong(1L, 300_000L)
+        val port = RecordingPort().apply { current = episode; reportedPosition = 131_000L; remembered = 200_000L }
+        val owner = PlaybackProgressOwner(port, { first, second -> first.id == second?.id }) { 60_000L }
+        owner.setDuration(300_000L)
+        val later = listOf<() -> Unit>(
+            { owner.persistPeriodicLongFormProgress(200_000L, 0L) },
+            { owner.persistLongFormProgress(episode, 200_000L, 300_000L) },
+            { owner.persistSeekPosition(episode, 200_000L, 300_000L, byListener = true) },
+            { owner.persistBeforePlaying(podcastSong(2L, 300_000L)) }
+        )
+        for (change in later) {
+            owner.persistBeforePlaying(episode)
+            change()
+            assertEquals(200_000L, owner.startPosition(episode, 0L, true))
+        }
+        owner.persistBeforePlaying(episode)
+        assertEquals("another episode has its own place", 200_000L, owner.startPosition(podcastSong(2L, 300_000L), 0L, true))
+    }
+
+    @Test
     fun `where the last song was does not count for the next one`() {
         val next = podcastSong(2L, 300_000L)
         // 开着随机播放时，新的一期先成为当前歌曲，位置还是上一首的

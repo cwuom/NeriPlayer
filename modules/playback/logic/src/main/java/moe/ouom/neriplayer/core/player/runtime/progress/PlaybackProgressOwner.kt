@@ -38,6 +38,10 @@ class PlaybackProgressOwner(
 
     /** 正在放的这首是从上次听到的地方接上的。从头放、或者自己指定了位置时为空 */
     val resumed: StateFlow<ResumedPlayback?> = mutableResumed
+
+    /** 刚记下、马上要接着放的位置。历史在后台写，起播时可能还没写完，先看这里；用过一次或者又记了别的就作废 */
+    @Volatile
+    private var justPersisted: ResumedPlayback? = null
     private var lastLongFormPersistAtMs = 0L
     private var lastStatsUpdateAtMs = 0L
     @Volatile
@@ -88,12 +92,14 @@ class PlaybackProgressOwner(
         val requested = song.fixedTimeMs(requestedPositionMs.coerceAtLeast(0L))
         if (requested > 0L || !allowRememberedPosition || !port.rememberLongFormEnabled() ||
             song.durationMs < song.longFormMinDurationMs()) return requested
-        return song.resumablePositionMs(port.rememberedPosition(song))
+        val justPersistedMs = justPersisted?.takeIf { sameSong(song, it.song) }?.positionMs
+        return song.resumablePositionMs(justPersistedMs ?: port.rememberedPosition(song))
     }
 
     /** 起播时定下从哪里开始 */
     fun startPosition(song: SongItem, requestedPositionMs: Long, allowRememberedPosition: Boolean): Long {
         val position = resolveRememberedStartPosition(song, requestedPositionMs, allowRememberedPosition)
+        justPersisted = null
         if (requestedPositionMs > 0L || position <= 0L) mutableResumed.value = null else onResumed(song, position)
         return position
     }
@@ -103,7 +109,11 @@ class PlaybackProgressOwner(
      * 定时记的会旧十几秒，刚开始听时还没有记过
      */
     fun persistBeforePlaying(song: SongItem) {
-        if (sameSong(song, port.currentSong())) persistLongFormProgress(song, port.reportedPositionMs(), mutableDuration.value)
+        justPersisted = null
+        if (!sameSong(song, port.currentSong())) return
+        val positionMs = positionToRemember(song, port.reportedPositionMs(), mutableDuration.value) ?: return
+        remember(song, positionMs)
+        justPersisted = ResumedPlayback(song, positionMs, nowElapsedMs())
     }
 
     fun onResumed(song: SongItem, positionMs: Long) {
@@ -112,13 +122,18 @@ class PlaybackProgressOwner(
 
     fun persistLongFormProgress(song: SongItem?, positionMs: Long, durationMs: Long) {
         val current = song ?: return
-        port.writeRememberedPosition(current, positionToRemember(current, positionMs, durationMs) ?: return)
+        remember(current, positionToRemember(current, positionMs, durationMs) ?: return)
     }
 
     /** 跳到了 [positionMs]。用户自己跳回开头时清掉记下的位置，不然听几秒就走，下次又会跳回原来的地方；跟着房间跳的不算 */
     fun persistSeekPosition(song: SongItem?, positionMs: Long, durationMs: Long, byListener: Boolean) {
         val current = song ?: return
-        port.writeRememberedPosition(current, positionToRemember(current, positionMs, durationMs, byListener) ?: return)
+        remember(current, positionToRemember(current, positionMs, durationMs, byListener) ?: return)
+    }
+
+    private fun remember(song: SongItem, positionMs: Long) {
+        justPersisted = null
+        port.writeRememberedPosition(song, positionMs)
     }
 
     private fun positionToRemember(song: SongItem, positionMs: Long, durationMs: Long, chosenByListener: Boolean = false): Long? =
@@ -146,6 +161,7 @@ class PlaybackProgressOwner(
         val now = nowElapsedMs()
         if (now - lastLongFormPersistAtMs < intervalMs) return
         lastLongFormPersistAtMs = now
+        justPersisted = null
         port.checkpointRememberedPosition(song, positionToRemember(song, positionMs, durationMs) ?: return)
     }
 
