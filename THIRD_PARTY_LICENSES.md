@@ -39,7 +39,7 @@ NeriPlayer 按根目录的 [GPL-3.0 许可证](LICENSE) 发布。
   - 训练数据：[Free Music Archive](https://github.com/mdeff/fma) 中采用 CC0、公有领域或 CC BY 的 8,014 首曲目、[MUSDB18-HQ](https://doi.org/10.5281/zenodo.3338373) 训练部分（仅限非商业与教育用途）、[GTSinger](https://github.com/AaronZ345/GTSinger) 与 [M4Singer](https://github.com/M4Singer/M4Singer)（CC BY-NC-SA 4.0）
   - 模型代码基于 [musetric/lab](https://github.com/musetric/lab) 和 [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer)（MIT）。上游版本、版权、教师模型及修改说明见 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-p-v5-NOTICE.txt)
 - [llama.cpp](https://github.com/ggml-org/llama.cpp)
-  - 引用：卡拉 OK 的 NPU 运行库，由提交 `3c7ab9a` 修改后编译，按需下载，不在安装包内
+  - 引用：卡拉 OK 的 NPU 和 GPU 运行库，由提交 `3c7ab9a` 修改后编译，按需下载，不在安装包内
   - 许可：[MIT](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/LICENSE-llama.cpp-MIT.txt)
 - 歌词对齐模型 `nla-t-v3.pte` 和 `nla-c-v3.pte`
   - NeriPlayer 自行训练，由应用按需从 [`lyric-alignment-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) 下载，不在安装包内。权重采用 [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/)，不可商用
@@ -99,7 +99,7 @@ This document covers selected source code and models. Dependencies, submodules, 
   - Training data: 8,014 CC0, public domain and CC BY tracks from [Free Music Archive](https://github.com/mdeff/fma), the training part of [MUSDB18-HQ](https://doi.org/10.5281/zenodo.3338373) (non-commercial, educational use), [GTSinger](https://github.com/AaronZ345/GTSinger) and [M4Singer](https://github.com/M4Singer/M4Singer) (CC BY-NC-SA 4.0)
   - The model code is based on [musetric/lab](https://github.com/musetric/lab) and [lucidrains/BS-RoFormer](https://github.com/lucidrains/BS-RoFormer) (MIT). The [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-p-v5-NOTICE.txt) lists the upstream revision, copyright, teacher models and modifications
 - [llama.cpp](https://github.com/ggml-org/llama.cpp)
-  - Contribution: the karaoke NPU runtime, built from commit `3c7ab9a` with changes, downloaded on demand and not part of the APK
+  - Contribution: the karaoke NPU and GPU runtimes, built from commit `3c7ab9a` with changes, downloaded on demand and not part of the APK
   - License: [MIT](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/LICENSE-llama.cpp-MIT.txt)
 - Lyric alignment models `nla-t-v3.pte` and `nla-c-v3.pte`
   - Trained by NeriPlayer and downloaded on demand from [`lyric-alignment-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3); they are not part of the APK. The weights are licensed under [CC BY-NC-SA 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) and may not be used commercially
