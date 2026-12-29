@@ -274,6 +274,39 @@ class PlayerQueueEditOwnerTest {
     }
 
     @Test
+    fun `queueing the playing song again leaves the playing copy when the other copy comes later`() {
+        val playing = queue(listOf(first, second, first, third), 0)
+
+        val end = editOwner.insertEnd(playing, first, first)
+        assertEquals(listOf(first, second, third, first), end?.queue?.playlist)
+        assertEquals("second and third would be skipped", 0, end?.queue?.currentIndex)
+
+        val next = editOwner.insertNext(playing, first, first)
+        assertEquals(listOf(first, first, second, third), next?.queue?.playlist)
+        assertEquals(0, next?.queue?.currentIndex)
+    }
+
+    @Test
+    fun `the copy on the chosen row is the one that moves`() {
+        val playing = queue(listOf(first, second, first, third, first), 0)
+
+        val end = editOwner.insert(playing, first, first, QueueInsertPlacement.END, row = 2)
+        assertEquals(listOf(first, second, third, first, first), end?.queue?.playlist)
+        assertEquals(0, end?.queue?.currentIndex)
+        assertEquals(2, end?.existingIndex)
+
+        val next = editOwner.insert(playing, first, first, QueueInsertPlacement.NEXT, row = 4)
+        assertEquals(listOf(first, first, second, first, third), next?.queue?.playlist)
+        assertEquals(4, next?.existingIndex)
+
+        val itself = editOwner.insert(playing, first, first, QueueInsertPlacement.END, row = 0)
+        assertEquals("the playing row was chosen itself", 4, itself?.queue?.currentIndex)
+
+        val changed = editOwner.insert(playing, first, first, QueueInsertPlacement.END, row = 1)
+        assertEquals("the row has another song by now", 2, changed?.existingIndex)
+    }
+
+    @Test
     fun `the row stays on its song when nothing tells which song is playing`() {
         val moved = editOwner.insertNext(queue(listOf(first, second, third), 1), first, null)
 

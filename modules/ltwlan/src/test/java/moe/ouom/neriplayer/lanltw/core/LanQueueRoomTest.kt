@@ -331,6 +331,17 @@ class LanQueueRoomTest {
         assertEquals(audio, f.room.snapshot().playback)
     }
 
+    @Test fun addingTheCurrentSongAgainMovesItsOtherCopySoTheRoomSkipsNothing() {
+        for ((placement, order) in mapOf("end" to listOf(0, 1, 3, 2), "next" to listOf(0, 2, 1, 3))) {
+            val f = Fixture()
+            f.initial(listOf(1, 2, 1, 3))
+            val before = f.ids()
+            f.edit("member", "INSERT", f.version(), tracks = listOf(1), placement = placement)
+            assertEquals(placement, order.map(before::get), f.ids())
+            assertEquals(before.first(), f.currentId())
+        }
+    }
+
     @Test fun addingToPlayNextAfterClearingTheRoomStartsANewQueue() {
         val f = Fixture()
         f.initial(listOf(1))

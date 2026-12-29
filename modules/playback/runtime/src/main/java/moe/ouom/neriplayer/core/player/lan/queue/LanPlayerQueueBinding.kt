@@ -10,6 +10,7 @@ import moe.ouom.neriplayer.data.model.lan.LanQueueState
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
+import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import java.util.IdentityHashMap
 import java.util.UUID
 
@@ -145,6 +146,16 @@ internal object LanPlayerQueueBinding {
             (anchorId == targetId || queue.entries.none { it.id == anchorId })) return false
         return stageOrderEdit(LanQueueEdit("MOVE", targetId = targetId,
             anchorId = anchorId.takeUnless { placement == "prepend" || placement == "end" }, placement = placement))
+    }
+
+    /** 同一首歌在房间里有好几份时按编号挪用户点的那一份。只有一份时返回 false，照常交给主控决定位置 */
+    fun moveCopy(row: Int, song: SongItem, placement: QueueInsertPlacement): Boolean {
+        val target = occurrenceId(row, song) ?: return false
+        val queue = projectedState ?: return false
+        val key = queue.entries[row].track.stableKey
+        if (queue.entries.count { it.track.stableKey == key } < 2) return false
+        if (placement == QueueInsertPlacement.END) return moveEntry(target, null, "end")
+        return target == queue.currentId || moveEntry(target, queue.currentId, "after")
     }
 
     private fun stageOrderEdit(edit: LanQueueEdit): Boolean {

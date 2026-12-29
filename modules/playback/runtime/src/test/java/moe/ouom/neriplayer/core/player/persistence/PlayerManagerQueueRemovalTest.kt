@@ -33,6 +33,7 @@ import moe.ouom.neriplayer.data.model.ltw.session.ListenTogetherSessionState
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommand
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.QueueBatchResult
+import moe.ouom.neriplayer.data.model.playback.queue.QueueInsertPlacement
 import moe.ouom.neriplayer.data.model.server.ServerSongRef
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -317,6 +318,48 @@ class PlayerManagerQueueRemovalTest {
             manager.queueCommands.addToQueueEndImpl(song(9))
 
             assertEquals("a brand new identity is covered by the identity trigger", before + 1, starts.value)
+        }
+    }
+
+    @Test
+    fun `adding a repeated song from its later row in the queue page skips nothing`() {
+        val songs = listOf(song(1), song(2), song(1).copy(name = "Later copy"), song(3))
+        withQueue(songs, currentIndex = 0) { fake, commands ->
+            val later = manager.currentQueueDisplaySnapshot().items[2]
+
+            manager.placeQueueItem(later.queueIndex, later.song, QueueInsertPlacement.END)
+
+            assertEquals(listOf(songs[0], songs[1], songs[3], songs[2]), manager.currentPlaylist)
+            assertEquals("the playing copy stays in front of the others", 0, manager.currentIndex)
+            assertSame(songs[0], manager.currentSongFlow.value)
+            assertEquals(listOf("SET_QUEUE"), commands.map { it.type })
+
+            manager.placeQueueItem(3, songs[2], QueueInsertPlacement.NEXT)
+
+            assertEquals(listOf(songs[0], songs[2], songs[1], songs[3]), manager.currentPlaylist)
+            assertEquals(0, manager.currentIndex)
+            assertTrue(fake.commands.isEmpty())
+        }
+    }
+
+    @Test
+    fun `a repeated song in a LAN room is moved by its row, a song that is there once by its name`() {
+        val songs = listOf(song(1), song(2), song(1), song(3))
+        withQueue(songs, currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(songs, 0)
+
+            manager.placeQueueItem(2, songs[2], QueueInsertPlacement.NEXT)
+            manager.placeQueueItem(1, songs[2], QueueInsertPlacement.END)
+            assertEquals("older hosts know these edits too", listOf("MOVE" to "after", "MOVE" to "end"),
+                edits.map { it.type to it.placement })
+            assertEquals(listOf("2" to "0", "2" to null), edits.map { it.targetId to it.anchorId })
+
+            manager.placeQueueItem(0, songs[0], QueueInsertPlacement.NEXT)
+            assertEquals("the playing song is already there", 2, edits.size)
+
+            manager.placeQueueItem(1, songs[1], QueueInsertPlacement.NEXT)
+            assertEquals("INSERT" to "next", edits.last().type to edits.last().placement)
+            assertEquals("netease:2", edits.last().tracks.single().stableKey)
         }
     }
 

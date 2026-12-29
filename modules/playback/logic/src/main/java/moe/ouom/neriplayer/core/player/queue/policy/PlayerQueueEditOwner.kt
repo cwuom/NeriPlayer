@@ -10,14 +10,16 @@ import moe.ouom.neriplayer.data.model.playback.queue.ReplaceCurrentQueueEdit
 import moe.ouom.neriplayer.data.model.SongItem
 
 class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
+    /** [row] 是用户在队列里点的那一行，同一首歌有好几份时只挪这一份。从别处加歌时没有行号，传 -1 */
     fun insert(
         queue: PlayerQueueSnapshot,
         song: SongItem,
         currentSong: SongItem?,
         placement: QueueInsertPlacement,
+        row: Int = -1,
     ): InsertQueueEdit? = when (placement) {
-        QueueInsertPlacement.NEXT -> insertNext(queue, song, currentSong)
-        QueueInsertPlacement.END -> insertEnd(queue, song, currentSong)
+        QueueInsertPlacement.NEXT -> insertNext(queue, song, currentSong, row)
+        QueueInsertPlacement.END -> insertEnd(queue, song, currentSong, row)
     }
 
     /**
@@ -200,32 +202,42 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
         queue: PlayerQueueSnapshot,
         song: SongItem,
         currentSong: SongItem?,
+        row: Int = -1,
     ): InsertQueueEdit? {
         if (queue.playlist.isEmpty()) return null
         val songs = queue.playlist.toMutableList()
-        val existingIndex = songs.indexOfFirst { identity.sameIdentity(it, song) }
+        val existingIndex = copyToMove(queue, song, currentSong, row)
         val desiredIndex = (queue.currentIndex + 1).coerceIn(0, songs.size + 1)
         if (existingIndex >= 0) songs.removeAt(existingIndex)
         val insertIndex = (desiredIndex - if (existingIndex in 0 until desiredIndex) 1 else 0)
             .coerceIn(0, songs.size)
         songs.add(insertIndex, song)
-        val row = rowAfterInsert(queue, existingIndex, insertIndex)
-        return InsertQueueEdit(selectedQueue(songs, row, currentSong), existingIndex, insertIndex)
+        val playingRow = rowAfterInsert(queue, existingIndex, insertIndex)
+        return InsertQueueEdit(selectedQueue(songs, playingRow, currentSong), existingIndex, insertIndex)
     }
 
     internal fun insertEnd(
         queue: PlayerQueueSnapshot,
         song: SongItem,
         currentSong: SongItem?,
+        row: Int = -1,
     ): InsertQueueEdit? {
         if (queue.playlist.isEmpty()) return null
         val songs = queue.playlist.toMutableList()
-        val existingIndex = songs.indexOfFirst { identity.sameIdentity(it, song) }
+        val existingIndex = copyToMove(queue, song, currentSong, row)
         if (existingIndex >= 0) songs.removeAt(existingIndex)
         val insertIndex = songs.size
         songs.add(song)
-        val row = rowAfterInsert(queue, existingIndex, insertIndex)
-        return InsertQueueEdit(selectedQueue(songs, row, currentSong), existingIndex, insertIndex)
+        val playingRow = rowAfterInsert(queue, existingIndex, insertIndex)
+        return InsertQueueEdit(selectedQueue(songs, playingRow, currentSong), existingIndex, insertIndex)
+    }
+
+    /** 队列里已有这首歌时挪哪一份。没有指定行就先挪没在播的，把在播的挪到队尾会跳过后面所有的歌 */
+    private fun copyToMove(queue: PlayerQueueSnapshot, song: SongItem, currentSong: SongItem?, row: Int): Int {
+        val copies = queue.playlist.indices.filter { identity.sameIdentity(queue.playlist[it], song) }
+        if (row in copies) return row
+        val playing = playingIndex(queue, currentSong)
+        return copies.firstOrNull { it != playing } ?: copies.firstOrNull() ?: -1
     }
 
     /** 放进一首歌以后播放位置挪到了第几行。新的歌只会放在它后面，原来就在队列里的歌挪走时才会变 */

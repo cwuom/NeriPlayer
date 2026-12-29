@@ -341,6 +341,11 @@ internal class PlaybackQueueCommands(
         addToQueueImpl(song, QueueInsertPlacement.END)
     }
 
+    /** 队列页对某一行点“下一首播放”或“加到队尾”。同一首歌有好几份时只动这一行，不动正在播放的那份 */
+    internal fun placeQueueItemImpl(row: Int, song: SongItem, placement: QueueInsertPlacement) {
+        addToQueueImpl(song, placement, row)
+    }
+
     /**
      * 一次放进很多首歌，队列只改一次。正在播放的那首留在原处，也算放进去了
      *
@@ -413,24 +418,30 @@ internal class PlaybackQueueCommands(
         persistence.scheduleStatePersist(debounceMs = 0L)
     }
 
-    private fun addToQueueImpl(song: SongItem, placement: QueueInsertPlacement) {
+    private fun addToQueueImpl(song: SongItem, placement: QueueInsertPlacement, row: Int = -1) {
         port.ensureInitialized()
         if (!engine.initialized) return
-        addToQueueIfRoomAllowed(song, placement)
+        addToQueueIfRoomAllowed(song, placement, row)
     }
 
-    private fun addToQueueIfRoomAllowed(song: SongItem, placement: QueueInsertPlacement) {
-        if (LanPlayerQueueBinding.insert(song, placement.roomName)) return
+    private fun addToQueueIfRoomAllowed(song: SongItem, placement: QueueInsertPlacement, row: Int) {
+        if (moveRoomCopy(row, song, placement) || LanPlayerQueueBinding.insert(song, placement.roomName)) return
         if (port.shouldBlockLocalRoomControl(PlaybackCommandSource.LOCAL)) return
-        addToQueueIfSongAllowed(song, placement)
+        addToQueueIfSongAllowed(song, placement, row)
     }
 
-    private fun addToQueueIfSongAllowed(song: SongItem, placement: QueueInsertPlacement) {
+    private fun moveRoomCopy(row: Int, song: SongItem, placement: QueueInsertPlacement): Boolean {
+        if (row < 0) return false
+        LanPlayerQueueBinding.refreshVisibleSongs(queueStore.playlistFlow.value)
+        return LanPlayerQueueBinding.moveCopy(row, song, placement)
+    }
+
+    private fun addToQueueIfSongAllowed(song: SongItem, placement: QueueInsertPlacement, row: Int) {
         if (port.shouldBlockLocalSongSwitch(song, PlaybackCommandSource.LOCAL)) return
-        addToQueueWithReadyPlayer(song, placement)
+        addToQueueWithReadyPlayer(song, placement, row)
     }
 
-    private fun addToQueueWithReadyPlayer(song: SongItem, placement: QueueInsertPlacement) {
+    private fun addToQueueWithReadyPlayer(song: SongItem, placement: QueueInsertPlacement, row: Int) {
         if (queueStore.snapshot().playlist.isEmpty()) {
             NPLogger.d(
                 "NERI-PlayerManager",
@@ -439,14 +450,14 @@ internal class PlaybackQueueCommands(
             port.playPlaylist(listOf(song), 0)
             return
         }
-        applyQueueInsertion(song, placement)
+        applyQueueInsertion(song, placement, row)
     }
 
-    private fun applyQueueInsertion(song: SongItem, placement: QueueInsertPlacement) {
+    private fun applyQueueInsertion(song: SongItem, placement: QueueInsertPlacement, row: Int) {
         var existingIndex = -1
         var insertedIndex = -1
         val updatedQueue = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
-            val planned = queueEdits.insert(snapshot, song, nowPlaying.currentSong.value, placement)
+            val planned = queueEdits.insert(snapshot, song, nowPlaying.currentSong.value, placement, row)
                 ?: return@updateCurrentQueue null
             existingIndex = planned.existingIndex
             insertedIndex = planned.insertedIndex
