@@ -105,6 +105,7 @@ private nonisolated extension SongListener.Room {
         // 出错和取消时也要等它们停下来，它们还在用这首歌
         group.wait()
         if let trouble = session.trouble { throw trouble }
+        session.finished()
         return heard
     }
 
@@ -171,6 +172,8 @@ private nonisolated extension SongListener.Room {
 private nonisolated final class ListeningSession: @unchecked Sendable {
     /// 解码要读文件，有时还要等网络，占大头
     private static let decoding = 0.85
+    /// 音量估偏了的窗口要重听，听的次数会比估计的多，所以都听完之前不报到头
+    private static let almostDone = 0.99
 
     let seconds: Double
     private let windows: Int
@@ -223,12 +226,15 @@ private nonisolated final class ListeningSession: @unchecked Sendable {
 
     func finishedWindow() { report { heard += 1 } }
 
+    /// 几条线程都停下以后调用
+    func finished() { if !isCancelled() { progress(1) } }
+
     /// 锁着报，几条线程的进度才不会同时送到、也不会倒着走
     private func report(_ change: () -> Void) {
         condition.withLock {
             change()
             guard failure == nil, !isCancelled() else { return }
-            progress(Self.decoding * decoded + (1 - Self.decoding) * min(1, Double(heard) / Double(windows)))
+            progress(min(Self.almostDone, Self.decoding * decoded + (1 - Self.decoding) * Double(heard) / Double(windows)))
         }
     }
 }
