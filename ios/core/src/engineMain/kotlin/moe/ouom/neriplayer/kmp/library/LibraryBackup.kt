@@ -131,9 +131,15 @@ internal class LibraryBackup(private val context: LibraryContext, private val sy
             val knownId = if (playlist.songs.isEmpty()) 0L else playlist.id
             val id = target ?: insertPlaylist(freePlaylistName(playlist.name, others = names), context.now(), knownId, reserved).also {
                 created++
-                if (it == knownId) adopted += it
+                if (it == knownId) {
+                    adopted += it
+                    noteRestored(it, context.now())
+                }
             }
+            val isAsBackedUp = id in adopted || isUntouched(id)
             val added = addSongs(id, playlist.normalizedForDisplayOrder().songs, edits)
+            // 恢复不算在这里改过，修改时间还是备份里的。算成刚改的话，第一次同步就会用旧的顺序和歌曲信息盖掉云端更新的
+            if (isAsBackedUp && added > 0) setVersion(id, playlist.modifiedAt)
             if (target != null && added > 0) merged++
             songs += added
         }

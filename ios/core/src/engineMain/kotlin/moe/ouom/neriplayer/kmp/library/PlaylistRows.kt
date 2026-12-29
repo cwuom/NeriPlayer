@@ -59,6 +59,12 @@ internal const val NEXT_VERSION = "updated_at = MAX(updated_at + 1, ?)"
 
 internal fun Database.Session.touchPlaylist(id: Long, now: Long) = execute("UPDATE playlists SET $NEXT_VERSION WHERE id = ?", now, id)
 
+/** 建好以后还没有动过，例如刚装好时的“我喜欢的音乐” */
+internal fun Database.Session.isUntouched(id: Long): Boolean =
+    queryOne("SELECT updated_at FROM playlists WHERE id = ?", id) { it.getLong(0) } == 0L
+
+internal fun Database.Session.setVersion(id: Long, time: Long) = execute("UPDATE playlists SET updated_at = ? WHERE id = ?", time, id)
+
 internal fun Database.Session.isNameTaken(title: String, exceptId: Long): Boolean = SyncSystemPlaylists.isReservedName(title) ||
     query("SELECT name FROM playlists WHERE id != ?", exceptId) { it.getText(0) }.any { it.trim().equals(title, ignoreCase = true) }
 

@@ -21,6 +21,8 @@ import moe.ouom.neriplayer.kmp.library.PlaylistAction
 import moe.ouom.neriplayer.kmp.library.PlaylistHistory
 import moe.ouom.neriplayer.kmp.library.RestoreReport
 import moe.ouom.neriplayer.kmp.library.RevertOutcome
+import moe.ouom.neriplayer.kmp.library.SongEdit
+import moe.ouom.neriplayer.kmp.library.SongEditStore
 import moe.ouom.neriplayer.kmp.library.dislikeBook
 import moe.ouom.neriplayer.kmp.model.CollectionKind
 import moe.ouom.neriplayer.kmp.model.CollectionRef
@@ -90,6 +92,71 @@ class LibraryBackupTest {
         taken.library.deletePlaylists(listOf(running))
         assertEquals(1, assertNotNull(taken.backup().restore(path)).createdPlaylists)
         assertTrue(taken.library.playlists().single { it.name == "跑步" }.id != running)
+    }
+
+    /** 手机备份以后又排过顺序、改过歌名。平板恢复那份旧备份再连同步，手机上后来改的都要留着 */
+    @Test
+    fun anOldBackupDoesNotUndoWhatWasChangedLater() = runTest {
+        val phone = Device("手机", clock).also { it.fill() }
+        phone.library.addToPlaylist(-1001, listOf(song("8"), song("9")))
+        phone.backup().write(path)
+        for (name in listOf("跑步", "我喜欢的音乐")) {
+            val list = phone.library.playlists().single { it.name == name }.id
+            phone.library.reorderPlaylist(list, phone.library.playlistSongs(list).map { it.key }.reversed())
+            phone.library.addToPlaylist(list, listOf(song("7")))
+        }
+        SongEditStore(phone.context).save(song("2"), SongEdit(title = "后来改的名字"))
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        tablet.backup().restore(path)
+        phone.passHistoryTo(tablet)
+        tablet.passHistoryTo(phone)
+        for (device in listOf(phone, tablet)) {
+            assertEquals(listOf("7", "3", "2", "1"), device.songsOf("跑步"))
+            assertEquals(listOf("7", "BV1GJ411x7h7", "9", "8"), device.songsOf("我喜欢的音乐"))
+            assertEquals("后来改的名字", device.library.playlistSongs(device.library.playlists().single { it.name == "跑步" }.id).single { it.id == "2" }.title)
+        }
+    }
+
+    /** 反过来云端是很久以前的，备份才是最新的，就要听备份的 */
+    @Test
+    fun aNewerBackupWinsOverAnOldCloud() = runTest {
+        val phone = Device("手机", clock).also { it.fill() }
+        val cloud = Device("云端", clock).also { it.library.ensureFavorites() }
+        phone.passHistoryTo(cloud)
+        val list = phone.library.playlists().single { it.name == "跑步" }.id
+        phone.library.reorderPlaylist(list, listOf("3", "1", "2").map { song(it).key })
+        SongEditStore(phone.context).save(song("2"), SongEdit(title = "后来改的名字"))
+        phone.backup().write(path)
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        tablet.backup().restore(path)
+        cloud.passHistoryTo(tablet)
+        assertEquals(listOf("3", "1", "2"), tablet.songsOf("跑步"))
+        assertEquals("后来改的名字", tablet.library.playlistSongs(list).single { it.id == "2" }.title)
+    }
+
+    /** 备份以后在平板上删掉了那张歌单，又在新手机上把它恢复回来：恢复是后来的决定，不能一同步又没了 */
+    @Test
+    fun aRestoredPlaylistOutlivesAnEarlierDeletion() = runTest {
+        val old = Device("旧手机", clock).also { it.fill() }
+        val tablet = Device("平板", clock).also { it.library.ensureFavorites() }
+        old.passHistoryTo(tablet)
+        old.backup().write(path)
+        val list = tablet.library.playlists().single { it.name == "跑步" }.id
+        tablet.library.deletePlaylists(listOf(list))
+        val phone = Device("新手机", clock).also { it.library.ensureFavorites() }
+        phone.backup().restore(path)
+        val edits = phone.context.edits.value
+        tablet.passHistoryTo(phone)
+        assertEquals(listOf("1", "2", "3"), phone.songsOf("跑步"))
+        assertTrue(phone.context.edits.value > edits, "还要再同步一次，平板才会知道")
+        phone.passHistoryTo(tablet)
+        assertEquals(listOf("1", "2", "3"), tablet.songsOf("跑步"))
+        tablet.passHistoryTo(phone)
+        assertEquals(listOf("1", "2", "3"), phone.songsOf("跑步"))
+        // 恢复以后才删的照样删掉
+        tablet.library.deletePlaylists(listOf(list))
+        tablet.passHistoryTo(phone)
+        assertEquals(listOf("我喜欢的音乐"), phone.names())
     }
 
     /** 恢复只添不减：备份那台取消过的，这台还不喜欢就留着 */

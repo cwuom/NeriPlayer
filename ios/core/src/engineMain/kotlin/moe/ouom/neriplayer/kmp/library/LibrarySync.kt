@@ -303,7 +303,7 @@ internal class LibrarySync(
     }
 
     private fun Database.Session.writePlaylists(data: SyncData, changes: Changes) {
-        val (deleted, kept) = data.playlists.partition { it.isDeleted }
+        val (deleted, kept) = withoutRestored(data.playlists).partition { it.isDeleted }
         val touched = changes.playlists.map { it.id } + deleted.map { it.id }
         val before = playlistStates(touched)
         for (change in changes.playlists) {
@@ -323,6 +323,19 @@ internal class LibrarySync(
             deleted
         ) { arrayOf(it.id, it.modifiedAt) }
         recordChange(before, playlistStates(touched), context.now(), fromSync = true)
+    }
+
+    /**
+     * 从备份恢复的歌单用着原来的编号，别处可能在那之前就删掉了它。恢复是后来的决定，照着删等于没恢复，
+     * 所以留着，版本排到删除之后，下一次同步再传出去。返回剩下照常写的
+     */
+    private fun Database.Session.withoutRestored(playlists: List<SyncPlaylist>): List<SyncPlaylist> {
+        if (playlists.none { it.isDeleted }) return playlists
+        val restoredAt = restoredPlaylists()
+        val (revived, rest) = playlists.partition { it.isDeleted && (restoredAt[it.id] ?: 0L) > it.modifiedAt }
+        revived.forEach { touchPlaylist(it.id, it.modifiedAt + 1) }
+        if (revived.isNotEmpty()) context.noteChange()
+        return rest
     }
 
     /** 只写变了的几首。别处加了一首歌就把几千首带歌词的记录全部重写的话，要写十几兆 */
