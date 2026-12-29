@@ -255,7 +255,7 @@ def load_config(root):
         budget = entry.get("budget") if isinstance(entry, dict) else None
         if (not isinstance(entry, dict) or set(entry) != {"path", "budget"} or not isinstance(entry["path"], str)
                 or not isinstance(budget, dict) or set(budget) != set(METRICS)
-                or not all(isinstance(value, int) and value >= 0 for value in budget.values())):
+                or not all(type(value) is int and value >= 0 for value in budget.values())):
             raise ValueError(f"{CONFIG} {name}: needs a path and a budget with {', '.join(METRICS)}")
     return config
 

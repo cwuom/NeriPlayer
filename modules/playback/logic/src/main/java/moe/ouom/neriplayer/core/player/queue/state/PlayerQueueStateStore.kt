@@ -18,6 +18,10 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
     val shuffleModeFlow: StateFlow<Boolean>
         field = MutableStateFlow(false)
 
+    /** 同一首歌排了几次时，换到另一次上歌没有变，只有这里看得出来 */
+    val currentIndexFlow: StateFlow<Int>
+        field = MutableStateFlow(PlayerQueueSessionSnapshot().queue.currentIndex)
+
     fun snapshot(): PlayerQueueSnapshot = current.queue
 
     fun sessionSnapshot(): PlayerQueueSessionSnapshot = current
@@ -165,6 +169,7 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
     private fun publishLocked(next: PlayerQueueSessionSnapshot) {
         current = next
         playlistFlow.value = next.queue.playlist
+        currentIndexFlow.value = next.queue.currentIndex
         shuffleModeFlow.value = next.shuffleEnabled
     }
 }

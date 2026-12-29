@@ -19,7 +19,7 @@ import xml.etree.ElementTree as ET
 import zipfile
 
 from verify_instrumentation import (
-    EXPECTED_INVENTORY, MODULE_TASKS, case_is_skipped, is_assumption_failure, validate_library_routes,
+    EXPECTED_INVENTORY, MODULE_TASKS, case_is_skipped, is_assumption_failure, require_executed_tests, validate_library_routes,
 )
 
 # 测试仓库与主仓库共用脚本，未显式开启时保持严格模式
@@ -27,9 +27,15 @@ FLAKY_RETRY_LIMIT_ENV = "INSTRUMENTATION_FLAKY_RETRY_LIMIT"
 EMULATOR_HOST = "build/reports/emulator-host"
 LANE_STATUS = f"{EMULATOR_HOST}/connected-lane-status.txt"
 FIRST_EMULATOR_ARCHIVE = f"{EMULATOR_HOST}/first-emulator-attempt.zip"
+FIRST_EMULATOR_FAILURES = f"{EMULATOR_HOST}/first-emulator-failures.json"
+FOCUS_ARCHIVE = "focus-recovery-attempt-1.zip"
+FLAKY_ARCHIVE = "flaky-retry-attempt-1.zip"
+CONNECTED_RESULTS = "/build/outputs/androidTest-results/connected/"
 LOG_ONLY = "-Pandroid.testInstrumentationRunnerArguments.log=true"
 TEST_CLASS = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 TEST_METHOD = re.compile(r"[A-Za-z_$][\w$]*")
+# 应用进程崩溃时系统给的说法，掉线或系统重启时没有
+CRASHED = re.compile(r"Instrumentation run failed due to|Process crashed|Native crash")
 
 
 GRADLE_FLAGS = [
@@ -134,7 +140,7 @@ def failures_are_focus_only(cases: dict) -> bool:
     return failures > 0
 
 
-def archive_reports(root: Path, modules: list[str], name: str = "focus-recovery-attempt-1.zip",
+def archive_reports(root: Path, modules: list[str], name: str = FOCUS_ARCHIVE,
                     prefix: str = "", mode: str = "w") -> Path:
     archive = root / EMULATOR_HOST / name
     archive.parent.mkdir(parents=True, exist_ok=True)
@@ -148,10 +154,12 @@ def archive_reports(root: Path, modules: list[str], name: str = "focus-recovery-
     return archive
 
 
+def case_failed(case: ET.Element) -> bool:
+    return case.find("error") is not None or any(not is_assumption_failure(failure) for failure in case.findall("failure"))
+
+
 def failed_cases(cases: dict) -> list[tuple]:
-    return [identity for identity, (_, case) in cases.items()
-            if case.find("error") is not None
-            or any(not is_assumption_failure(failure) for failure in case.findall("failure"))]
+    return [identity for identity, (_, case) in cases.items() if case_failed(case)]
 
 
 def device_online(root: Path, env: dict[str, str], serial: str) -> bool:
@@ -195,6 +203,24 @@ def merge_retried_cases(original: dict, retried: dict):
         if replacements:
             raise ValueError(f"Retried testcase missing from original report: {report}")
         tree.write(report, encoding="utf-8", xml_declaration=True)
+
+
+def require_first_failures_passed(root: Path, cases: dict):
+    """On a fresh emulator, everything that failed on the first one has to pass; a skip is no answer to a failure."""
+    record = root / FIRST_EMULATOR_FAILURES
+    for module, class_name, name in json.loads(record.read_text(encoding="utf-8")) if record.is_file() else ():
+        identity = module, class_name, name
+        # 整个类没能启动时，记下的名字不是哪条用例，看这个类后来有没有跑起来；少了真实用例，由汇总作业按完整清单发现
+        again = [identity] if identity in cases else [other for other in cases if other[:2] == identity[:2]]
+        if not any(all(cases[one][1].find(tag) is None for tag in ("failure", "error", "skipped")) for one in again):
+            raise ValueError(f"{class_name}#{name} failed on the first emulator and did not pass on this one")
+
+
+def require_executed_lane(root: Path, cases: dict):
+    """A lane whose tests skipped themselves fails, so that the workflow replays it on a fresh emulator."""
+    require_first_failures_passed(root, cases)
+    for test, reason in require_executed_tests({identity: case for identity, (_, case) in cases.items()}).items():
+        print(f"::warning title=Instrumented test was skipped::{test}: {reason}", flush=True)
 
 
 def report_flaky_cases(env: dict[str, str], retried: dict):
@@ -247,7 +273,7 @@ def collect_full_inventory(root: Path, module_tasks: list[str], command):
 
 def retry_failed_cases(root: Path, env: dict[str, str], modules: list[str], original: dict,
                        failed: list[tuple], app_arguments: list[str], command) -> int:
-    first_attempt = archive_reports(root, modules, "flaky-retry-attempt-1.zip")
+    first_attempt = archive_reports(root, modules, FLAKY_ARCHIVE)
     print(f"Retrying {len(failed)} failed testcase(s) once in isolation", flush=True)
     for arguments in recovery_commands(env["ANDROID_SERIAL"]):
         recovery_result = command(arguments)
@@ -286,8 +312,7 @@ def retry_failed_cases(root: Path, env: dict[str, str], modules: list[str], orig
     merged = read_cases(root, modules)
     if merged.keys() != original.keys():
         raise ValueError("Merged lane changed its complete testcase identity set")
-    for _, case in merged.values():
-        case_is_skipped(case, allow_skipped=True)
+    require_executed_lane(root, merged)
     report_flaky_cases(env, retried)
     return 0
 
@@ -322,8 +347,7 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
             return result
         original = read_cases(root, modules)
         if not result:
-            for _, case in original.values():
-                case_is_skipped(case, allow_skipped=True)
+            require_executed_lane(root, original)
             return 0
         if not failures_are_focus_only(original):
             print("Lane failure is not exclusively a recognized window-focus readiness failure", flush=True)
@@ -361,25 +385,58 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         for identity, (_, case) in replayed.items():
             if case_is_skipped(case, allow_skipped=True) and identity not in original_skipped:
                 raise ValueError(f"Recovered lane newly skipped a testcase: {identity}")
+        require_executed_lane(root, replayed)
         return 0
     except (OSError, ValueError, ET.ParseError, zipfile.BadZipFile) as failure:
         print(f"Connected test lane failed: {failure}", flush=True)
         return 1
 
 
-def first_emulator_failures(root: Path, modules: list[str]) -> list[str]:
-    failures = []
+def first_emulator_reports(root: Path, modules: list[str]):
+    """Yield (module, file name, content), also from the attempts that a repetition on the same emulator replaced."""
     for module in modules:
         for report in sorted((root / module / "build/outputs/androidTest-results/connected").rglob("TEST-*.xml")):
-            try:
-                cases = list(ET.parse(report).iter("testcase"))
-            except ET.ParseError:
-                failures.append(f"{module}: unreadable report {report.name}")
-                continue
-            failures.extend(f"{case.get('classname')}#{case.get('name')}" for case in cases
-                            if case.find("error") is not None
-                            or any(not is_assumption_failure(failure) for failure in case.findall("failure")))
-    return failures
+            yield module, report.name, report.read_bytes()
+    # 单独重跑时原来的报告先被清掉，中途被掐断的话只剩压缩包里的那份
+    for archive in (root / EMULATOR_HOST / name for name in (FOCUS_ARCHIVE, FLAKY_ARCHIVE)):
+        if not archive.is_file():
+            continue
+        try:
+            with zipfile.ZipFile(archive) as evidence:
+                kept = [(name, evidence.read(name)) for name in evidence.namelist()
+                        if CONNECTED_RESULTS in name and Path(name).match("TEST-*.xml")]
+        except zipfile.BadZipFile:
+            # 打包到一半就断了，这时原来的报告还没有清掉
+            yield "app", archive.name, b""
+            continue
+        for name, content in kept:
+            yield name.partition(CONNECTED_RESULTS)[0], Path(name).name, content
+
+
+def why(case: ET.Element) -> str:
+    texts = [text for tag in ("error", "failure") for one in case.findall(tag) for text in (one.get("message"), one.text) if text]
+    return " ".join(" ".join(texts).split())
+
+
+def first_emulator_failures(root: Path, modules: list[str]) -> tuple[dict[tuple, str], list[str]]:
+    """Return the cases that failed with what they said, and what could not be read."""
+    failed, unreadable = {}, []
+    for module, report, content in first_emulator_reports(root, modules):
+        try:
+            cases = list(ET.fromstring(content).iter("testcase"))
+        except ET.ParseError:
+            unreadable.append(f"{module}: unreadable report {report}")
+            continue
+        failed.update({(module, case.get("classname"), case.get("name")): why(case) for case in cases if case_failed(case)})
+    return failed, unreadable
+
+
+def has_to_pass_again(class_name: str | None, reason: str) -> bool:
+    """Tell a case from the record that the build tool adds when the run broke off, such as android-test#testRunFailed.
+
+    Nothing of that name can pass later. When the app crashed, that is right: the crash stays red, because no case may stand for it.
+    """
+    return bool(class_name) and bool(TEST_CLASS.fullmatch(class_name) or CRASHED.search(reason))
 
 
 def archive_first_emulator(root: Path, env: dict[str, str]) -> int:
@@ -389,7 +446,7 @@ def archive_first_emulator(root: Path, env: dict[str, str]) -> int:
     """
     tasks = shlex.split(env.get("INSTRUMENTATION_MODULE_TASKS", ""))
     modules = ["app", *(MODULE_TASKS[task] for task in tasks if task in MODULE_TASKS)]
-    failures = first_emulator_failures(root, modules)
+    failed, unreadable = first_emulator_failures(root, modules)
     archive = root / FIRST_EMULATOR_ARCHIVE
     host = root / EMULATOR_HOST
     host_files = sorted(path for path in host.rglob("*") if path.is_file() and path != archive) if host.is_dir() else []
@@ -403,7 +460,9 @@ def archive_first_emulator(root: Path, env: dict[str, str]) -> int:
         path.unlink()
     clear_reports(root, modules)
     print(f"Archived first emulator evidence: {FIRST_EMULATOR_ARCHIVE}", flush=True)
-    names = failures or ["no failed testcase was reported (emulator or instrumentation infrastructure)"]
+    needed = [identity for identity, reason in failed.items() if has_to_pass_again(identity[1], reason)]
+    (root / FIRST_EMULATOR_FAILURES).write_text(json.dumps(needed, indent=1) + "\n", encoding="utf-8")
+    names = [*(f"{one[1]}#{one[2]}" + ("" if TEST_CLASS.fullmatch(one[1] or "") else f" ({reason[:300]})") for one, reason in failed.items()), *unreadable] or ["no failed testcase was reported (emulator or instrumentation infrastructure)"]
     for name in names:
         print(f"::warning title=Failed on the first emulator::{name}; replaying the complete lane on a fresh emulator",
               flush=True)

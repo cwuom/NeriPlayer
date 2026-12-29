@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.data.playlist.history
 
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistAddUndo
 import moe.ouom.neriplayer.data.local.playlist.editing.LocalPlaylistOrdering
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
@@ -9,6 +10,7 @@ import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistStateStore
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistDeleteResult
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
@@ -38,7 +40,8 @@ internal class LocalPlaylistHistoryReverter(
     private val context: Context,
     private val history: LocalPlaylistHistoryRecorder?,
     private val state: LocalPlaylistStateStore,
-    private val ordering: LocalPlaylistOrdering
+    private val ordering: LocalPlaylistOrdering,
+    private val addUndo: LocalPlaylistAddUndo
 ) {
     /**
      * 撤销单条记录；从某个歌单的视图里撤销时传入该歌单，
@@ -60,6 +63,22 @@ internal class LocalPlaylistHistoryReverter(
         val targets = selectLocalPlaylistRollbackEntries(recorder.summaries.value, entryId, playlistId)
         if (targets.isEmpty()) return LocalPlaylistHistoryRevertResult(LocalPlaylistHistoryRevertStatus.NOTHING_TO_DO)
         return revertHistoryEntries(targets, LocalPlaylistHistoryAction.ROLLBACK, playlistId)
+    }
+
+    /**
+     * 删歌后马上在提示条上撤销，也记成撤销了那次删除
+     *
+     * 恢复的歌会换新的成员标识，有了这层关系，之后撤销最初的加歌才认得出它们
+     */
+    suspend fun restoreJustDeletedSongs(deleteResults: List<LocalPlaylistSongDeleteResult>): Boolean {
+        val removal = deleteResults.firstOrNull()?.let { history?.removalOf(it) }
+            ?: return ordering.restoreDeletedSongs(deleteResults)
+        val hint = LocalPlaylistHistoryHint(
+            LocalPlaylistHistoryAction.UNDO,
+            revertOf = listOf(removal),
+            revertScope = deleteResults.first().playlistId
+        )
+        return withContext(hint) { ordering.restoreDeletedSongs(deleteResults) }
     }
 
     private suspend fun revertHistoryEntries(
@@ -95,16 +114,17 @@ internal class LocalPlaylistHistoryReverter(
         // 反向计算（移动回放、按原下标放回）可能涉及整张大歌单，不能跑在调用方的主线程上
         withContext(hint + Dispatchers.Default) {
             entries.forEach { entry ->
+                val undo = LocalPlaylistSingleUndo(entry).takeIf { action == LocalPlaylistHistoryAction.UNDO }
                 val scoped = entry.changes.filter { playlistScope == null || it.playlistId == playlistScope }
                 // 合并记录里每次提交都要按从新到旧单独反向，否则先后删除的歌单会被当成一次删除恢复
                 scoped.groupBy { it.commit }.toSortedMap(reverseOrder()).values.forEach { commitChanges ->
                     // 先删掉这次新出现的歌单，记录的删除下标针对的是没有它们的列表；
                     // 一次同步把 [A,B,C] 变成 [X,A,C] 时，先插回 B 再删 X 会得到 [B,A,C]
-                    commitChanges.asReversed().filter { it.created }.forEach { change -> count(revertChange(change)) }
+                    commitChanges.asReversed().filter { it.created }.forEach { change -> count(revertChange(change, undo)) }
                     // 同一次提交删除的多个歌单一起恢复，按原下标从小到大插回，逐个恢复会把顺序弄乱
                     val deleted = commitChanges.filter { it.deleted }
-                    if (deleted.isNotEmpty()) count(restoreDeletedPlaylistsFromHistory(deleted))
-                    commitChanges.asReversed().filterNot { it.created || it.deleted }.forEach { change -> count(revertChange(change)) }
+                    if (deleted.isNotEmpty()) count(restoreDeletedPlaylistsFromHistory(deleted, undo))
+                    commitChanges.asReversed().filterNot { it.created || it.deleted }.forEach { change -> count(revertChange(change, undo)) }
                 }
             }
         }
@@ -126,19 +146,20 @@ internal class LocalPlaylistHistoryReverter(
 
     private fun currentPlaylist(id: Long): LocalPlaylist? = state.playlists.value.firstOrNull { it.id == id }
 
-    private suspend fun revertChange(change: LocalPlaylistHistoryChange): StepOutcome = when {
+    private suspend fun revertChange(change: LocalPlaylistHistoryChange, undo: LocalPlaylistSingleUndo?): StepOutcome = when {
         change.created -> {
             val playlist = currentPlaylist(change.playlistId)
             if (playlist == null) StepOutcome.NOOP
             else if (ordering.deletePlaylistsWithResult(listOf(playlist.id)).isNotEmpty()) StepOutcome.APPLIED
             else StepOutcome.SKIPPED
         }
-        change.deleted -> restoreDeletedPlaylistsFromHistory(listOf(change))
-        else -> revertPlaylistEdits(change)
+        change.deleted -> restoreDeletedPlaylistsFromHistory(listOf(change), undo)
+        else -> revertPlaylistEdits(change, undo)
     }
 
     private suspend fun restoreDeletedPlaylistsFromHistory(
-        changes: List<LocalPlaylistHistoryChange>
+        changes: List<LocalPlaylistHistoryChange>,
+        undo: LocalPlaylistSingleUndo?
     ): StepOutcome {
         val pending = changes.filter { currentPlaylist(it.playlistId) == null }
         if (pending.isEmpty()) return StepOutcome.NOOP
@@ -156,17 +177,18 @@ internal class LocalPlaylistHistoryReverter(
         }
         if (results.isEmpty()) return StepOutcome.SKIPPED
         val ok = ordering.restoreDeletedPlaylists(results)
+        results.forEach { undo?.rememberRestored(currentPlaylist(it.playlist.id)) }
         return if (ok && results.size == pending.size) StepOutcome.APPLIED else StepOutcome.SKIPPED
     }
 
-    private suspend fun revertPlaylistEdits(change: LocalPlaylistHistoryChange): StepOutcome {
+    private suspend fun revertPlaylistEdits(change: LocalPlaylistHistoryChange, undo: LocalPlaylistSingleUndo?): StepOutcome {
         if (currentPlaylist(change.playlistId) == null) return StepOutcome.SKIPPED
         // 记录里删除歌曲的下标基于操作前的完整顺序，必须先把保留下来的歌移回原位再插回被删的歌
         val outcomes = listOf(
             revertRename(change),
-            revertAddedSongs(change),
+            revertAddedSongs(change, undo),
             revertMoves(change),
-            revertRemovedSongs(change)
+            revertRemovedSongs(change, undo)
         )
         return when {
             StepOutcome.SKIPPED in outcomes -> StepOutcome.SKIPPED
@@ -186,17 +208,36 @@ internal class LocalPlaylistHistoryReverter(
         return StepOutcome.APPLIED
     }
 
-    private suspend fun revertAddedSongs(change: LocalPlaylistHistoryChange): StepOutcome {
+    private suspend fun revertAddedSongs(change: LocalPlaylistHistoryChange, undo: LocalPlaylistSingleUndo?): StepOutcome {
         if (change.added.isEmpty()) return StepOutcome.NOOP
-        val playlist = currentPlaylist(change.playlistId) ?: return StepOutcome.SKIPPED
-        val keys = change.added.mapTo(HashSet()) { it.key }
-        val present = playlist.songs.filter { it.stableKey() in keys }
+        if (currentPlaylist(change.playlistId) == null) return StepOutcome.SKIPPED
+        val present = songsStillPresent(change)
         if (present.isEmpty()) return StepOutcome.NOOP
+        if (undo != null) return takeBackOneAddition(change, undo, present)
         val removed = ordering.removeSongsFromPlaylistByIdentityWithResult(change.playlistId, present)
         return if (removed.isEmpty()) StepOutcome.SKIPPED else StepOutcome.APPLIED
     }
 
-    private suspend fun revertRemovedSongs(change: LocalPlaylistHistoryChange): StepOutcome {
+    private fun songsStillPresent(change: LocalPlaylistHistoryChange): List<SongItem> {
+        val keys = change.added.mapTo(HashSet()) { it.key }
+        return currentPlaylist(change.playlistId)?.songs.orEmpty().filter { it.stableKey() in keys }
+    }
+
+    /** 只收回这条记录加的那一次；删掉后又重新加的、别的设备也加过的歌留下，并如实报告只撤销了一部分 */
+    private suspend fun takeBackOneAddition(
+        change: LocalPlaylistHistoryChange,
+        undo: LocalPlaylistSingleUndo,
+        present: List<SongItem>
+    ): StepOutcome {
+        val marks = undo.marksOf(change)
+        if (marks.isNotEmpty() && present.any { song -> song.syncMembershipTokens.orEmpty().none { it in marks } }) {
+            history?.followLaterReverts(undo.entry.id, change.playlistId, marks)
+        }
+        addUndo.undoRecordedSongs(change.playlistId, marks, undo.unmarkedSongsOf(change))
+        return if (songsStillPresent(change).isEmpty()) StepOutcome.APPLIED else StepOutcome.SKIPPED
+    }
+
+    private suspend fun revertRemovedSongs(change: LocalPlaylistHistoryChange, undo: LocalPlaylistSingleUndo?): StepOutcome {
         if (change.removed.isEmpty()) return StepOutcome.NOOP
         val playlist = currentPlaylist(change.playlistId) ?: return StepOutcome.SKIPPED
         val presentKeys = playlist.songs.mapTo(HashSet()) { it.stableKey() }
@@ -209,6 +250,7 @@ internal class LocalPlaylistHistoryReverter(
             allowFavorites = FavoritesPlaylist.isSystemPlaylist(playlist, context)
         )
         if (!restored) return StepOutcome.SKIPPED
+        undo?.rememberRestored(currentPlaylist(change.playlistId), missing.mapTo(HashSet()) { it.key })
         // 恢复的歌带着旧的添加时间戳，提交时按时间戳重排会把它挤到别处，再按记录位置排一次
         return if (restoreRecordedPositions(change.playlistId, missing)) StepOutcome.APPLIED else StepOutcome.SKIPPED
     }

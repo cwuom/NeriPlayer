@@ -232,9 +232,11 @@ class CheckTest(unittest.TestCase):
         self.assertEqual(0, written["Manager"]["budget"]["mutableProperties"])
 
     def test_rejects_incomplete_budget(self):
-        self.write(CONFIG.as_posix(), json.dumps({"Manager": {"path": MANAGER, "budget": {"lines": 3}}}))
-        with self.assertRaises(ValueError):
-            load_config(self.root)
+        for numbers in ({"lines": 3}, budget(lines=True)):
+            with self.subTest(numbers):
+                self.configure(numbers)
+                with self.assertRaises(ValueError):
+                    load_config(self.root)
 
 
 if __name__ == "__main__":

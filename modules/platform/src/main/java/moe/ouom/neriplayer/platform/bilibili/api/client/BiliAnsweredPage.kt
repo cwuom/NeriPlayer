@@ -43,7 +43,7 @@ internal fun belongsTo(ownerId: Long, answered: Long): Boolean = answered == own
 
 internal fun FavResourcePage.answered(): BiliAnsweredPage = BiliAnsweredPage(
     ownerId = info.mediaId,
-    totals = listOf(info.count),
+    totals = listOf(if (saysTotal) info.count else -1),
     entries = items.map { FavResourceId(it.type, it.id) },
     hasMore = hasMore
 )

@@ -5,6 +5,7 @@ import kotlin.coroutines.CoroutineContext
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
+import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 
 /** 记录里展示给用户的操作类型；未显式标注时由前后差异推断 */
 enum class LocalPlaylistHistoryAction {
@@ -31,7 +32,9 @@ data class LocalPlaylistHistorySongRef(
     val key: String,
     val name: String,
     val artist: String,
-    val index: Int
+    val index: Int,
+    /** 那一次加歌写上的成员标识，撤销时靠它区分后来重新加的同一首歌；旧记录没有 */
+    val tokens: List<SyncCausalToken>? = null
 )
 
 data class LocalPlaylistHistoryRemovedSong(
