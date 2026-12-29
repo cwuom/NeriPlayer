@@ -249,6 +249,28 @@ class NowPlayingCoverOriginalTest {
     }
 
     @Test
+    fun `a small picture of an original is all that a cover beside the current one needs`() = runTest {
+        val owner = owner()
+        val shelf = NowPlayingCoverShelf(owner)
+        val frame = buildNowPlayingCoverRequest(coverUrl, key, "g1", original = original)!!.frame
+        suspend fun put(frame: NowPlayingCoverFrame, px: Int) = shelf.prepare(key, coverUrl, px) {
+            PreparedCover(frame.copy(decodedBitmap = bitmap(px, Color.BLUE).asImageBitmap(), decodedTargetPx = px), null)
+        }
+
+        put(frame, 1_036)
+        shelf.dropOriginal(key)
+        assertEquals("看不见时不占着原图", 512, shelf[key]?.frame?.decodedBitmap?.width)
+        assertTrue("也不用再备一遍", shelf.isReady(key, coverUrl, 1_036))
+
+        shelf.keepOnly(emptySet())
+        put(frame.copy(original = null), 512)
+        assertFalse("别的封面还能更清楚", shelf.isReady(key, coverUrl, 1_036))
+        shelf.dropOriginal(key)
+        assertEquals("没有原图可放", 512, shelf[key]?.frame?.decodedTargetPx)
+        owner.close()
+    }
+
+    @Test
     fun `turning to a song whose cover is not ready lets go of the previous one`() = runTest {
         val owner = owner()
         val request = owner.requestFor(input())!!

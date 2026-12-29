@@ -9,6 +9,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.firstOrNull
+import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.data.model.settings.playback.NowPlayingStyle
 import moe.ouom.neriplayer.data.settings.SettingsRepository
 import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
@@ -38,6 +41,12 @@ internal var shownStyle by mutableStateOf(NowPlayingStyle.COVER)
 @Composable
 internal fun FollowNowPlayingStyle(settings: SettingsRepository) {
     LaunchedEffect(settings) { settings.nowPlayingStyleFlow.collect { shownStyle = it } }
+}
+
+/** 界面还没画之前先读一次。读不出来就照封面样式打开，不耽误启动 */
+internal suspend fun readNowPlayingStyle(settings: SettingsRepository) {
+    settings.nowPlayingStyleFlow.catch { NPLogger.w("VinylPlayer", "could not read the player style before the first frame", it) }
+        .firstOrNull()?.let { shownStyle = it }
 }
 
 /** 用着「经典唱片」样式时有值，画封面、转场和按键的地方都从这里问 */
