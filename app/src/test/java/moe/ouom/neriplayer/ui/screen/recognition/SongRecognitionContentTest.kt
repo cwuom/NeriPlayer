@@ -20,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlin.math.abs
 import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
@@ -30,7 +31,6 @@ import moe.ouom.neriplayer.platform.recognition.session.RecognitionProblem
 import moe.ouom.neriplayer.platform.recognition.session.SongRecognitionState
 import moe.ouom.neriplayer.ui.viewmodel.recognition.message
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -160,14 +160,22 @@ class SongRecognitionContentTest {
     fun `trying again in the middle of the shake puts the button back in the middle`() {
         show()
         val button = rule.onNodeWithContentDescription(text(R.string.song_recognition_start_microphone))
-        val middle = button.getUnclippedBoundsInRoot().left
+        fun left() = button.getUnclippedBoundsInRoot().left.value
+        val middle = left()
         rule.mainClock.autoAdvance = false
         state = SongRecognitionState(problem = RecognitionProblem.NO_MATCH)
-        rule.mainClock.advanceTimeBy(96)
-        assertNotEquals(middle.value, button.getUnclippedBoundsInRoot().left.value, 0.5f)
+        // 每次量位置之前会先等界面收到新状态，所以一帧一帧地看
+        val shaken = (1..30).any {
+            rule.mainClock.advanceTimeByFrame()
+            abs(left() - middle) > 4f
+        }
+        assertTrue(shaken)
         state = SongRecognitionState()
-        rule.mainClock.advanceTimeBy(1_000)
-        assertEquals(middle.value, button.getUnclippedBoundsInRoot().left.value, 0.01f)
+        repeat(60) {
+            rule.waitForIdle()
+            rule.mainClock.advanceTimeByFrame()
+        }
+        assertEquals(middle, left(), 0.01f)
     }
 
     @Test
