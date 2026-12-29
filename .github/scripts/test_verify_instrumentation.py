@@ -25,15 +25,15 @@ class InstrumentationReportsTest(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
-        for shard in range(7):
+        for shard in range(8):
             self.write(shard, "app", [("ExampleTest", f"case{shard}")])
         for module in verification.LIBRARY_MODULES:
             self.write(0, module, [(f"{module}.Test", "libraryCase")])
-        self.write(7, "app", [(verification.LYRICS_CLASS, name) for name in verification.LYRICS_CASES])
-        self.write(8, "app", [(verification.ROTATION_CLASS, name) for name in verification.ROTATION_CASES])
-        self.write(9, "app", [(GLASS_CLASS, name) for name in GLASS_CASES])
+        self.write(8, "app", [(verification.LYRICS_CLASS, name) for name in verification.LYRICS_CASES])
+        self.write(9, "app", [(verification.ROTATION_CLASS, name) for name in verification.ROTATION_CASES])
+        self.write(10, "app", [(GLASS_CLASS, name) for name in GLASS_CASES])
         self.expected = {
-            "app": sorted([f"ExampleTest#case{shard}" for shard in range(7)] + [
+            "app": sorted([f"ExampleTest#case{shard}" for shard in range(8)] + [
                 f"{class_name}#{name}" for class_name, names in (
                     (verification.LYRICS_CLASS, verification.LYRICS_CASES),
                     (verification.ROTATION_CLASS, verification.ROTATION_CASES),
@@ -64,7 +64,7 @@ class InstrumentationReportsTest(unittest.TestCase):
 
     def test_accepts_complete_disjoint_test_routes(self):
         inventory = verification.validate_reports(self.root)
-        self.assertEqual(len(inventory["app"]), 15)
+        self.assertEqual(len(inventory["app"]), 16)
         self.assertEqual(len(inventory["libraries"]), 5)
 
     def test_registered_routes_cover_all_repository_libraries_with_instrumentation_sources(self):
@@ -121,7 +121,7 @@ class InstrumentationReportsTest(unittest.TestCase):
                    result_text="org.junit.internal.AssumptionViolatedException: got: <false>, expected: is <true>\n\tat org.junit.Assume.assumeTrue(Assume.java:50)")
         inventory = verification.validate_reports(self.root)
         self.assertEqual(inventory["skipped"], {"ExampleTest#case0", "modules/local:modules/local.Test#libraryCase"})
-        self.assertEqual(len(inventory["app"]), 15)
+        self.assertEqual(len(inventory["app"]), 16)
         self.assertEqual(len(inventory["libraries"]), 5)
 
     def test_explicit_assumption_type_is_authoritative(self):
@@ -153,9 +153,9 @@ class InstrumentationReportsTest(unittest.TestCase):
 
     def test_all_dedicated_hosts_must_execute_without_assumption_skips(self):
         for shard, class_name, names in [
-            (7, verification.LYRICS_CLASS, verification.LYRICS_CASES),
-            (8, verification.ROTATION_CLASS, verification.ROTATION_CASES),
-            (9, GLASS_CLASS, GLASS_CASES),
+            (8, verification.LYRICS_CLASS, verification.LYRICS_CASES),
+            (9, verification.ROTATION_CLASS, verification.ROTATION_CASES),
+            (10, GLASS_CLASS, GLASS_CASES),
         ]:
             with self.subTest(shard=shard):
                 self.write(shard, "app", [(class_name, name) for name in names], result_tag="failure",
@@ -195,12 +195,12 @@ class InstrumentationReportsTest(unittest.TestCase):
             verification.validate_reports(self.root)
 
     def test_rejects_skipped_host_case(self):
-        self.write(8, "app", [(verification.ROTATION_CLASS, name) for name in verification.ROTATION_CASES], skipped=True)
+        self.write(9, "app", [(verification.ROTATION_CLASS, name) for name in verification.ROTATION_CASES], skipped=True)
         with self.assertRaisesRegex(ValueError, "did not pass"):
             verification.validate_reports(self.root)
 
     def test_rejects_missing_glass_host_lane(self):
-        path = self.root / "android-instrumented-test-reports-9"
+        path = self.root / "android-instrumented-test-reports-10"
         (path / "app/build/outputs/androidTest-results/connected/debug/TEST-result.xml").unlink()
         with self.assertRaisesRegex(ValueError, "no app test"):
             verification.validate_reports(self.root)
@@ -208,25 +208,25 @@ class InstrumentationReportsTest(unittest.TestCase):
     def test_rejects_each_missing_glass_method(self):
         for missing in GLASS_CASES:
             with self.subTest(missing=missing):
-                self.write(9, "app", [(GLASS_CLASS, name) for name in GLASS_CASES - {missing}])
+                self.write(10, "app", [(GLASS_CLASS, name) for name in GLASS_CASES - {missing}])
                 with self.assertRaisesRegex(ValueError, "incomplete dedicated host"):
                     verification.validate_reports(self.root)
 
     def test_rejects_duplicate_glass_method(self):
         cases = [(GLASS_CLASS, name) for name in GLASS_CASES]
-        self.write(9, "app", cases + [cases[0]])
+        self.write(10, "app", cases + [cases[0]])
         with self.assertRaisesRegex(ValueError, "incomplete dedicated host|duplicate"):
             verification.validate_reports(self.root)
 
     def test_rejects_skipped_glass_methods(self):
-        self.write(9, "app", [(GLASS_CLASS, name) for name in GLASS_CASES], skipped=True)
+        self.write(10, "app", [(GLASS_CLASS, name) for name in GLASS_CASES], skipped=True)
         with self.assertRaisesRegex(ValueError, "did not pass"):
             verification.validate_reports(self.root)
 
     def test_rejects_glass_failures_and_errors(self):
         for result_tag in ["failure", "error"]:
             with self.subTest(result_tag=result_tag):
-                self.write(9, "app", [(GLASS_CLASS, name) for name in GLASS_CASES],
+                self.write(10, "app", [(GLASS_CLASS, name) for name in GLASS_CASES],
                            result_tag=result_tag, result_text="java.lang.AssertionError: pixels differ")
                 with self.assertRaisesRegex(ValueError, "did not pass"):
                     verification.validate_reports(self.root)
@@ -237,7 +237,7 @@ class InstrumentationReportsTest(unittest.TestCase):
             verification.validate_reports(self.root)
 
     def test_rejects_unexpected_class_in_glass_host(self):
-        self.write(9, "app", [("ExampleTest", name) for name in GLASS_CASES])
+        self.write(10, "app", [("ExampleTest", name) for name in GLASS_CASES])
         with self.assertRaisesRegex(ValueError, "incomplete dedicated host"):
             verification.validate_reports(self.root)
 
@@ -250,7 +250,7 @@ class InstrumentationReportsTest(unittest.TestCase):
         workflow = (Path(__file__).parents[1] / "workflows/android_ci.yml").read_text(encoding="utf-8")
         lanes = [(int(count), int(index)) for count, index in
                  re.findall(r"numShards=(\d+)\s+-P\S+\.shardIndex=(\d+)", workflow)]
-        self.assertEqual(7, len(lanes))
+        self.assertEqual(8, len(lanes))
         for case in range(840):
             self.assertEqual(1, sum(case % count == index for count, index in lanes), case)
 
