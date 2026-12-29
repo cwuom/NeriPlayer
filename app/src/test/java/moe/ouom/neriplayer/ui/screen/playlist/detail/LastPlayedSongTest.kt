@@ -34,6 +34,7 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliVideoNumberOrNull
 import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
+import moe.ouom.neriplayer.testing.emptyPlayHistory
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import moe.ouom.neriplayer.util.format.formatDuration
 import org.junit.Assert.assertEquals
@@ -193,9 +194,7 @@ class LastPlayedSongTest {
 
     @Test
     fun `a part of a video marks the row of the whole video`() {
-        runBlocking { assertTrue(AppContainer.playHistoryRepo.awaitInitialized()) }
-        val history = AppContainer.playHistoryRepo
-        history.clear()
+        val history = emptyPlayHistory()
         fun video(aid: Long, bvid: String? = null, cid: Long? = null) = SongItem(
             aid, "Video $aid", "Uploader", buildBiliSongAlbum(cid, bvid), 0L, 3_600_000L, null,
             channelId = "bilibili", audioId = aid.toString(), subAudioId = cid?.toString()
@@ -205,7 +204,7 @@ class LastPlayedSongTest {
         var mark: LastPlayedSong? = null
         rule.setContent { MaterialTheme { mark = rememberLastPlayedSong(rows, playing, rowKey = SongItem::biliVideoNumberOrNull) } }
         history.record(rows[1], now = 1_000L)
-        history.updateRememberedPlaybackPosition(rows[1], 754_000L)
+        history.updateRememberedPlaybackPosition(rows[1], 754_000L, now = 1_000L)
         history.record(rows[0], now = 2_000L)
         rule.waitUntil(WAIT_MS) { mark?.stableKey == rows[0].stableKey() }
 
@@ -245,12 +244,8 @@ class LastPlayedSongTest {
 
     @Test
     fun `the mark says how far a long song got and leaves while it plays`() {
-        runBlocking {
-            assertTrue(AppContainer.playHistoryRepo.awaitInitialized())
-            AppContainer.settingsRepo.setRememberLongFormPlaybackProgress(true)
-        }
-        val history = AppContainer.playHistoryRepo
-        history.clear()
+        runBlocking { AppContainer.settingsRepo.setRememberLongFormPlaybackProgress(true) }
+        val history = emptyPlayHistory()
         val long = song(1, minutes = 60)
         val listed = listOf(songs[0], long, songs[2])
         history.record(songs[0], now = 1_000L)

@@ -14,11 +14,11 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionDetailUiState
 import moe.ouom.neriplayer.data.model.netease.collection.NeteaseCollectionHeader
+import moe.ouom.neriplayer.testing.emptyPlayHistory
 import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.playlist.DetailScreen
 import org.junit.Before
@@ -36,8 +36,7 @@ class DetailReenterAutoScrollTest {
     @Before
     fun setUp() {
         startTestContainer(app)
-        runBlocking { AppContainer.playHistoryRepo.awaitInitialized() }
-        AppContainer.playHistoryRepo.clear()
+        emptyPlayHistory()
     }
 
     private fun songs(): List<SongItem> = (1..60).map { i ->
