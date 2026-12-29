@@ -39,13 +39,13 @@ object PlayerScriptPort {
     val queueIndex: Int get() = PlayerManager.currentIndex
 
     /** 队列里这一首后面真正会放的那一首，「不喜欢」名单里的不算。后面没有要放的了是 null，不管循环播放 */
-    val songAhead: SongItem?
-        get() {
-            val queue = PlayerManager.currentQueueFlow.value
-            return PlayerQueueNavigationOwner.nextStep(
-                queue.size, queueIndex, QueueRepeatMode.OFF, force = false, skips = queueSkipsIn(queue)
-            )?.let { queue.getOrNull(it.index) }
-        }
+    val songAhead: SongItem? get() = songAfterThis(QueueRepeatMode.OFF)
+
+    private fun songAfterThis(repeatMode: Int): SongItem? {
+        val queue = PlayerManager.currentQueueFlow.value
+        return PlayerQueueNavigationOwner.nextStep(queue.size, queueIndex, repeatMode, force = false, skips = queueSkipsIn(queue))
+            ?.let { queue.getOrNull(it.index) }
+    }
 
     /** 现在是哪一首 */
     val songKey: String? get() = PlayerManager.currentSongFlow.value?.stableKey()
@@ -167,9 +167,10 @@ object PlayerScriptPort {
 
     /** 歌手名改了，「不喜欢」的歌手可能就对上了，下一首跟着换。预取和投屏预排的还是原来那首，要重新对准 */
     private inline fun keepingNextInSight(change: () -> Unit) {
-        val before = songAhead?.stableKey()
+        // 列表循环放到结尾时，预排的是绕回去的那一首
+        val before = songAfterThis(PlayerManager.repeatModeFlow.value)?.stableKey()
         change()
-        if (songAhead?.stableKey() != before) PlaybackDislikes.installed?.onBlockingChanged?.invoke()
+        if (songAfterThis(PlayerManager.repeatModeFlow.value)?.stableKey() != before) PlaybackDislikes.installed?.onBlockingChanged?.invoke()
     }
 
     /** 正在遥控局域网里另一台设备的队列，改动要等那边答复 */

@@ -809,6 +809,14 @@ class PlayerManagerQueueRemovalTest {
                 assertEquals("and back again", before + 2, fixture.blockingChanges)
             }
         }
+        withQueue(songs, currentIndex = 2) { _, _ ->
+            PlayerScriptPort.setRepeatMode(Player.REPEAT_MODE_ALL)
+            fixture.installedDuring {
+                val before = fixture.blockingChanges
+                PlayerScriptPort.relabel(songs[0], songs[0].copy(artist = "Singer"))
+                assertEquals("the queue starts over with another song", before + 1, fixture.blockingChanges)
+            }
+        }
     }
 
     private fun withQueue(

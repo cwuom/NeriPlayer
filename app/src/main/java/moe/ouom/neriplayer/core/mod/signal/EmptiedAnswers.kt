@@ -12,22 +12,20 @@ import moe.ouom.neriplayer.data.model.SongItem
 internal class EmptiedAnswers(private val dislikes: PlaybackDislikes?) {
     private val held = MutableStateFlow(emptyList<SongItem>())
     private var askedAt: String? = null
-
-    /** 这一首上已经算过一次跳过了 */
-    var counted = false
-        private set
+    private var counted = false
 
     /** 拦下的歌里有放出来的，同一首歌上也值得再问一次。每次放出来换一个数 */
     val retries: Flow<Int> = flow {
         var round = 0
         emit(round)
-        combine(held, dislikes?.blocked ?: flowOf(emptySet())) { songs, _ -> songs.any { dislikes?.blocks(it) == false } }
-            .collect { freed ->
-                if (freed) {
-                    held.value = emptyList()
-                    emit(++round)
-                }
+        combine(held, dislikes?.blocked ?: flowOf(emptySet())) { songs, _ -> songs }.collect { songs ->
+            // 还拦着的留下来：这次再问可能正好断网，等它们放出来还能再问
+            val blocked = songs.filter { dislikes?.blocks(it) != false }
+            if (blocked.size < songs.size) {
+                held.compareAndSet(songs, blocked)
+                emit(++round)
             }
+        }
     }
 
     /** 准备在 [songKey] 这一首上问 */
@@ -38,10 +36,11 @@ internal class EmptiedAnswers(private val dislikes: PlaybackDislikes?) {
         held.value = emptyList()
     }
 
-    /** 答来的 [songs] 全被拦下了。返回 true 时算一次跳过，同一首歌上再问来的不重复算。什么也没答时，之前拦下的还留着 */
-    fun emptied(songs: List<SongItem>): Boolean {
-        if (songs.isEmpty()) return false
-        held.value = songs
-        return !counted.also { counted = true }
+    /** 答来的 [songs] 全被拦下了。什么也没答时，之前拦下的还留着 */
+    fun hold(songs: List<SongItem>) {
+        if (songs.isNotEmpty()) held.value = songs
     }
+
+    /** 又拦下了几首，这次算不算跳过。同一首歌上问几次都只算一次，不管有没有别的歌接上去 */
+    fun countsNow(): Boolean = !counted.also { counted = true }
 }

@@ -61,10 +61,10 @@ private suspend fun extendQueue(playback: ModPlayback) {
         val (more, held) = newSongs(queue, playback.more(song, queue.size)).partition { screening?.allows(it) != false }
         withContext(Dispatchers.Main) {
             if (!isEnding(queue)) return@withContext
-            val used = if (more.isEmpty()) emptied.emptied(held) else PlayerScriptPort.rearrangeQueue(queue, queue + more)
-            if (!used || screening == null) return@withContext
-            // 算过一次跳过以后才等来能放的，这次只认放行的
-            val settled = if (more.isEmpty() || !emptied.counted) screening else dislikes.screen().also { more.forEach(it::allows) }
+            if (more.isEmpty()) emptied.hold(held) else if (!PlayerScriptPort.rearrangeQueue(queue, queue + more)) return@withContext
+            if (screening == null) return@withContext
+            // 已经算过一次跳过的，这次只认放行的
+            val settled = if (held.isEmpty() || emptied.countsNow()) screening else dislikes.screen().also { more.forEach(it::allows) }
             dislikes.accept(settled, more)
         }
     }
