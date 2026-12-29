@@ -121,9 +121,11 @@ class LanTogetherTest {
         var loudness = 1f
         var isBroken = false
 
-        /** 通话中，系统不让出声。让不让是问的那一刻定的，答复要过一会儿才到 */
+        /** 通话中，系统不让出声 */
         var isInCall = false
-        var refusals = 0
+
+        /** 不为空时，被拒绝的话先压在这里，由测试决定什么时候传到 */
+        var heldRefusals: MutableList<() -> Unit>? = null
 
         /** 这份的地址过期了，装不上 */
         var expired: LanAudioFile? = null
@@ -146,9 +148,15 @@ class LanTogetherTest {
                 if (now < at) at - base else now - exactPositionMs()
             }
 
+        /** 让不让出声是问的那一刻定的，答复可能过一会儿才到 */
+        private fun refuse(onReady: (String?) -> Unit) {
+            val answer = { onReady("AUDIO_SUSPENDED") }
+            heldRefusals?.add(answer) ?: answer()
+        }
+
         override fun load(sound: LanSound, positionMs: Long, onReady: (String?) -> Unit) {
             pause()
-            if (isInCall) return onReady("AUDIO_SUSPENDED")
+            if (isInCall) return refuse(onReady)
             if (sound.file != null && sound.file === expired) return onReady("LOCAL_TRANSFER")
             sounds += sound
             scope.launch {
@@ -162,11 +170,10 @@ class LanTogetherTest {
         override fun cue(positionMs: Long, onReady: (String?) -> Unit) {
             pause()
             base = positionMs.toDouble()
-            val isRefused = isInCall
-            if (isRefused) refusals++
+            if (isInCall) return refuse(onReady)
             scope.launch {
                 delay(cueMs)
-                onReady(if (isRefused) "AUDIO_SUSPENDED" else null)
+                onReady(null)
             }
         }
 
@@ -783,16 +790,32 @@ class LanTogetherTest {
     /** 系统说不让出声，话还没传到，通话就结束了 */
     @Test
     fun aRefusalThatArrivesAfterTheCallDoesNotSilenceTheGuest() = rooms { host, guest ->
-        startDuringACall(host, guest) {
-            guest.output!!.cueMs = 2_000
-            guest.output!!.refusals = 0
-        }
-        guest.waitUntil("系统不让出声") { guest.output!!.refusals > 0 }
+        val refusals = mutableListOf<() -> Unit>()
+        startDuringACall(host, guest) { guest.output!!.heldRefusals = refusals }
+        guest.waitUntil("系统不让出声") { refusals.isNotEmpty() }
         assertNull(guest.state.problem)
         endCall(guest)
-        guest.output!!.cueMs = 15
+        guest.act { refusals.forEach { it() } }
         assertInSync(host, guest)
         assertNull(guest.state.problem)
+    }
+
+    /** 换歌时来了电话，系统不让装。这句话也是通话结束以后才传到，迟到的拒绝不能再让自己静音 */
+    @Test
+    fun aLoadRefusedDuringTheCallIsForgottenAfterIt() = rooms { host, guest ->
+        connect(host, guest)
+        assertInSync(host, guest)
+        val refusals = mutableListOf<() -> Unit>().also { guest.output!!.heldRefusals = it }
+        guest.output!!.isInCall = true
+        host.act { host.player.next() }
+        guest.waitUntil("系统不让装") { refusals.isNotEmpty() }
+        guest.act { guest.player.onInterrupted() }
+        guest.waitUntil("自己停下") { guest.state.isSuspended }
+        endCall(guest)
+        guest.act { refusals.forEach { it() } }
+        assertInSync(host, guest)
+        assertEquals("3", guest.song)
+        guest.waitUntil("没有留下提示") { !guest.state.isSuspended && guest.state.problem == null }
     }
 
     /** 停着的房间接了个电话，什么都没错过，挂断后也什么都不做 */
