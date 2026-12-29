@@ -146,6 +146,7 @@ private class SelectionHandover {
     /** 选中的歌清空了，之后再选就是新的一轮 */
     fun startOver() {
         round++
+        handled = emptyList()
     }
 
     /** 点下去的那一刻再看一眼选中的歌：托盘收回的途中还能点到，那时已经没有了，或者还是刚处理过的那批 */
@@ -231,8 +232,9 @@ private fun BoxScope.RisingTray(
 ) {
     val risen by remember(rise) { derivedStateOf { rise.value > 0f } }
     val last = remember { LastSelection() }
-    if (chosen.isNotEmpty()) last.songs = chosen
-    if (last.songs.isEmpty() || (chosen.isEmpty() && !risen)) return
+    // 收回以后不再拿着刚才那一批
+    if (chosen.isNotEmpty() || !risen) last.songs = chosen
+    if (last.songs.isEmpty()) return
     val density = LocalDensity.current
     BoxWithConstraints(
         Modifier

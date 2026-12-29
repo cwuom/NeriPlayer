@@ -24,7 +24,6 @@ package moe.ouom.neriplayer.ui.screen.download
  */
 
 
-import moe.ouom.neriplayer.data.identity.toPlaybackSongItem
 import moe.ouom.neriplayer.ui.component.overlay.DialogMessage
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionRemoval
 import moe.ouom.neriplayer.ui.component.playlist.selection.SelectionTools
@@ -315,6 +314,7 @@ internal fun DownloadManagerContent(
     val selection = remember { DownloadManagerSelectionState() }
     var searchQuery by rememberSaveable { mutableStateOf("") }
     val displayedSongs = remember(downloadedSongs, searchQuery) { filterDownloadedSongs(downloadedSongs, searchQuery) }
+    val playable = remember(downloadedSongs) { PlayableDownloads() }
     val displayedKeys = remember(displayedSongs) { displayedSongs.mapTo(HashSet(), DownloadedSong::deletionIdentity) }
     val deletionInProgress = selection.deletingSongCount > 0 ||
         isDownloadedSongDeletionRunning(deleteProgress)
@@ -333,7 +333,7 @@ internal fun DownloadManagerContent(
         selecting = selection.selectionMode,
         songs = {
             selectedInPageOrder(displayedSongs, downloadedSongs, selection.selectedSongKeys, DownloadedSong::deletionIdentity)
-                .map { it.toPlaybackSongItem() }
+                .map(playable::of)
         },
         onDone = selection::exitSelectionMode,
         tools = SelectionTools(
