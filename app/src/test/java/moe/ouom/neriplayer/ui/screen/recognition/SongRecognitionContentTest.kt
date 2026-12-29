@@ -12,6 +12,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -29,6 +30,7 @@ import moe.ouom.neriplayer.platform.recognition.session.RecognitionProblem
 import moe.ouom.neriplayer.platform.recognition.session.SongRecognitionState
 import moe.ouom.neriplayer.ui.viewmodel.recognition.message
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -152,6 +154,20 @@ class SongRecognitionContentTest {
         state = SongRecognitionState()
         rule.onNodeWithText(text(R.string.song_recognition_input_file)).assertIsEnabled().performClick()
         assertEquals(listOf("FILE"), done)
+    }
+
+    @Test
+    fun `trying again in the middle of the shake puts the button back in the middle`() {
+        show()
+        val button = rule.onNodeWithContentDescription(text(R.string.song_recognition_start_microphone))
+        val middle = button.getUnclippedBoundsInRoot().left
+        rule.mainClock.autoAdvance = false
+        state = SongRecognitionState(problem = RecognitionProblem.NO_MATCH)
+        rule.mainClock.advanceTimeBy(96)
+        assertNotEquals(middle.value, button.getUnclippedBoundsInRoot().left.value, 0.5f)
+        state = SongRecognitionState()
+        rule.mainClock.advanceTimeBy(1_000)
+        assertEquals(middle.value, button.getUnclippedBoundsInRoot().left.value, 0.01f)
     }
 
     @Test
