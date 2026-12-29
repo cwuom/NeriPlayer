@@ -435,9 +435,11 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private suspend fun refreshNetworks() {
         val manifest = local.value.manifest ?: return
         val target = selectedModel(local.value)
+        // 已经显示出错的不用再问：问的时候用户可能正好点了重试，晚到的旧答案会把它又标成出错
+        val unmarked = installer.supportedAccelerators.filter { local.value.accelerators.getValue(it).issue == null }
         val (sizes, rejected) = withContext(environment.ioDispatcher) {
             installer.deleteUnusedNetworks(manifest)
-            installer.installedFiles(manifest, target).tierBytes to installer.supportedAccelerators.filter(installer::isRejected)
+            installer.installedFiles(manifest, target).tierBytes to unmarked.filter(installer::isRejected)
         }
         change(reason = null) { it.copy(tierBytes = sizes) }
         // 等不及换走以后才核对完的，推理线程不会来报告

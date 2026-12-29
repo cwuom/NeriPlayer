@@ -19,14 +19,21 @@ internal class NetworkSetup(
     private val lock = Any()
     private var result: Result<VocalSeparator?>? = null
     private var dropped = false
+    private var running = false
     private val work = Runnable(::run)
 
     val finished: Boolean get() = synchronized(lock) { result != null }
 
+    /** 正在准备，或者不要了但还没放掉；它这时还占着内存和尝试记录 */
+    val busy: Boolean get() = synchronized(lock) { running }
+
     fun start() = apply { Worker.execute(work) }
 
     private fun run() {
-        if (synchronized(lock) { dropped }) return
+        synchronized(lock) {
+            if (dropped) return
+            running = true
+        }
         val made = runCatching(create)
         val unwanted = synchronized(lock) {
             if (!dropped) result = made
@@ -34,6 +41,7 @@ internal class NetworkSetup(
         }
         // 没人要的也在这个线程上放掉，做完才轮到下一个：它们共用一份尝试记录
         if (unwanted) release(made)
+        synchronized(lock) { running = false }
         onFinished()
     }
 

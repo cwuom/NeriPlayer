@@ -97,6 +97,9 @@ internal class KaraokeEngine(
 
     /** 正在后台准备、还不能用的网络 */
     private var setup: NetworkSetup? = null
+
+    /** 不要了但还没做完的准备 */
+    private var leaving: NetworkSetup? = null
     private var lastWorkNanos = 0L
     private var nextInferenceNanos: Long? = null
     private var lastBufferUseNanos = 0L
@@ -298,7 +301,7 @@ internal class KaraokeEngine(
     /** 还没在手机上编译过的网络放到后台准备，做好之前返回 false，这段时间只放原声；编译过的和别的网络一样，用到才载入 */
     private fun isSetUp(model: KaraokeModelSpec, threads: Int): Boolean {
         if (setup?.model != model) dropSetup()
-        if (setup == null && (loadedModel == model || model.accelerated?.needsSetup != true)) return true
+        if (setup == null && (loadedModel == model || !needsSetup(model))) return true
         val running = setup ?: run {
             closeSeparator()
             if (separators.hasRoomFor(model)) {
@@ -313,14 +316,23 @@ internal class KaraokeEngine(
         return adopt(running.take(), model, threads) != null
     }
 
+    // 编译结果写好以后还要核对一遍才算做完；这时直接载入的话，前一个放掉时会擦掉这一次的尝试记录，所以排在它后面
+    private fun needsSetup(model: KaraokeModelSpec): Boolean {
+        val accelerated = model.accelerated ?: return false
+        return accelerated.needsSetup || leaving?.busy == true
+    }
+
     private fun endSetup() {
         listener.onSetupEnded()
         wake()
     }
 
     private fun dropSetup() {
-        setup?.drop()
+        val dropped = setup ?: return
         setup = null
+        dropped.drop()
+        // 还在排队的已经撤掉，前面那个可能仍在做
+        if (dropped.busy) leaving = dropped
     }
 
     private fun load(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
