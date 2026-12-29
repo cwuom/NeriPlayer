@@ -1,7 +1,4 @@
 {
-  "modules/local/src/main/java/moe/ouom/neriplayer/data/local/audioimport/LocalAudioImportMediaStoreSidecars.kt": {
-    "MediaStoreSidecarResolver.children(Uri)": 144
-  },
   "modules/local/src/main/java/moe/ouom/neriplayer/data/settings/playback/PlaybackPreferenceSnapshot.kt": {
     "SharedPreferences.toCachedPlaybackPreferenceSnapshot()": 139,
     "persistNormalizedPlaybackPreferenceSnapshot(Context,PlaybackPreferenceSnapshot)": 153
