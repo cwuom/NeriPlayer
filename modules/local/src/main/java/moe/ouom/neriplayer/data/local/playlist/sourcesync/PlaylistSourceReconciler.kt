@@ -4,6 +4,9 @@ import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncTrackState
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliAvidOrNull
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliBvidFromAudioIdOrNull
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliBvidOrNull
 
 /** 某个来源里每首歌的状态，键为 [stableKey] */
 internal typealias PlaylistSourceTracks = Map<String, PlaylistSyncTrackState>
@@ -31,6 +34,7 @@ internal fun computePlaylistSourceReconcilePlan(
     previousTracksBySource: Map<String, PlaylistSourceTracks>
 ): PlaylistSourceReconcilePlan {
     val presentKeys = currentSongs.mapTo(HashSet(currentSongs.size)) { it.stableKey() }
+    val heldKeys = currentSongs.mapNotNullTo(HashSet(presentKeys)) { it.sameVideoKeyOrNull() }
     val incoming = LinkedHashMap<String, SongItem>()
     val membersBySource = LinkedHashMap<String, Set<String>>()
     previousTracksBySource.mapValuesTo(membersBySource) { (_, tracks) -> tracks.keys }
@@ -40,7 +44,8 @@ internal fun computePlaylistSourceReconcilePlan(
         val previous = previousTracksBySource[sourceKey].orEmpty()
         val songsByKey = snapshot.songs.associateByTo(LinkedHashMap()) { it.stableKey() }
         songsByKey.forEach { (key, song) ->
-            if (previous[key].notAddedYet() && key !in presentKeys) incoming.putIfAbsent(key, song)
+            if (!previous[key].notAddedYet() || key in heldKeys) return@forEach
+            if (song.desktopVideoKeyOrNull() in presentKeys) heldKeys.add(key) else incoming.putIfAbsent(key, song)
         }
         val unavailableKeys = snapshot.unavailableSongs.map { it.stableKey() }
         // 没列全的来源不能证明少了的歌已被移出
@@ -66,7 +71,7 @@ internal fun computePlaylistSourceReconcilePlan(
                     key in incoming -> PlaylistSyncTrackState.SYNCED
                     key in presentKeys && key in syncedKeys -> PlaylistSyncTrackState.SYNCED
                     // 该加却没加成的，只能是这次拿不到详情
-                    key !in presentKeys && previous[key].notAddedYet() ->
+                    key !in heldKeys && previous[key].notAddedYet() ->
                         previous[key] ?: PlaylistSyncTrackState.UNAVAILABLE
                     else -> PlaylistSyncTrackState.DETACHED
                 }
@@ -74,6 +79,16 @@ internal fun computePlaylistSourceReconcilePlan(
         }
     )
 }
+
+/** 桌面端把整段视频记成 BV 号，收藏夹里给的是 aid；换算过来才知道用户已经有这首，不会再加一份 */
+private fun SongItem.sameVideoKeyOrNull(): String? {
+    if (biliBvidFromAudioIdOrNull() == null) return null
+    return biliAvidOrNull()?.let { copy(audioId = it.toString()).stableKey() }
+}
+
+/** 从桌面端来的视频下载或重新扫描后只剩来源标记，里面的 BV 号换不回 aid，要反过来拿收藏夹里的视频去对 */
+private fun SongItem.desktopVideoKeyOrNull(): String? =
+    biliBvidOrNull()?.let { copy(audioId = it).stableKey() }
 
 private fun PlaylistSyncTrackState?.notAddedYet(): Boolean =
     this == null || this == PlaylistSyncTrackState.ADDING || this == PlaylistSyncTrackState.UNAVAILABLE

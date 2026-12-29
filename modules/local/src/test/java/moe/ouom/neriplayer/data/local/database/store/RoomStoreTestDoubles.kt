@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.data.local.database.store
 import java.util.concurrent.Executor
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.SyncMetadataDao
+import moe.ouom.neriplayer.data.local.database.dao.SyncOutboxReadRow
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncReplicaCheckpointEntity
@@ -66,11 +67,14 @@ internal class InMemorySyncMetadataDao : SyncMetadataDao {
 
     override suspend fun getOutbox(statuses: List<String>, limit: Int): List<SyncOutboxEntity> = unsupported()
 
-    override suspend fun getOutboxPage(
+    override suspend fun getBoundedOutboxPage(
         statuses: List<String>,
         afterSequence: Long,
-        limit: Int
-    ): List<SyncOutboxEntity> = unsupported()
+        limit: Int,
+        maxBytes: Int
+    ): List<SyncOutboxReadRow> = unsupported()
+
+    override suspend fun getOutboxPayloadChunk(sequence: Long, startByte: Int, byteCount: Int): ByteArray = unsupported()
 
     override suspend fun deleteOutboxByStatus(status: String): Unit = unsupported()
 

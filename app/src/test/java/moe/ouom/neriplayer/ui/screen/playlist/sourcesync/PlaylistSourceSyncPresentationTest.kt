@@ -3,10 +3,12 @@ package moe.ouom.neriplayer.ui.screen.playlist.sourcesync
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceSyncResult
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceOutcome
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -53,6 +55,16 @@ class PlaylistSourceSyncPresentationTest {
             PlaylistSourceSyncResult(playlistId = 1L, skippedBecauseOffline = true)
         )
         assertTrue(offline.isNotBlank())
+    }
+
+    @Test
+    fun `a sync that could not read the local playlist is not reported as up to date`() {
+        val message = formatPlaylistSourceSyncResult(
+            resources,
+            PlaylistSourceSyncResult(playlistId = 1L, playlistUnavailable = true)
+        )
+
+        assertEquals(resources.getString(CoreCommonR.string.local_playlist_initialization_failed), message)
     }
 
     @Test
