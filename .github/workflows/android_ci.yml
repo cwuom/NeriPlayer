@@ -1328,10 +1328,11 @@ jobs:
           if [[ "$order" == behind ]]; then
             if [[ -f "$current_dir/build-metadata.json" ]]; then
               echo "::notice::ci-build already serves a newer commit (${current_sha}); skipping ${version}."
-            else
-              echo "::warning::ci-build has no usable build metadata, so the app cannot update from it. Rerun the publish job of ${current_sha} or push a newer commit; ${version} is older and was not published."
+              exit 0
             fi
-            exit 0
+            # 渠道还坏着，App 更新不了，不能算成功
+            echo "::error::ci-build has no usable build metadata, so the app cannot update from it. Rerun the publish job of ${current_sha} or push a newer commit; ${version} is older and was not published."
+            exit 1
           fi
           if [[ -f "$current_dir/build-metadata.json" ]]; then
             if ! python3 - "$current_dir/build-metadata.json" build-metadata.json <<'PY'
