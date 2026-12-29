@@ -348,7 +348,7 @@ class PlaybackRestorationPreloadRobolectricTest {
             val queue = PlayerQueueStateStore(AppQueueSongIdentity)
             PlayerQueueSessionBindings(queue).restore(assertCompletedSnapshot(preload()))
 
-            val measured = queue.updatePlayingOrFirst(queue.snapshot().playlist[playing]) { it.copy(durationMs = 180_000L) }
+            val measured = queue.updateSongMatching(queue.snapshot().playlist[playing]) { it.copy(durationMs = 180_000L) }
 
             assertEquals("the place saved for the next restart", position, PlaybackStatePersistenceSnapshot(
                 queue.sessionSnapshot(), PersistedPlaybackState(playing), keepShuffleMode = true
@@ -356,6 +356,31 @@ class PlaybackRestorationPreloadRobolectricTest {
             queue.setLocalShuffle(false, measured)
             assertEquals(listOf(11L, 12L, 11L, 13L), queue.snapshot().playlist.map { it.id })
             assertEquals("row $playing was at $position", position, queue.snapshot().currentIndex)
+        }
+    }
+
+    @Test
+    fun `a length found before a restart does not move the playing copy when shuffle is turned off`() {
+        val songs = listOf(11L to 0L, 12L to 9_000L, 11L to 180_000L, 13L to 9_000L).map { (id, length) ->
+            queue().playlist.single().copy(id = id, audioId = id.toString(), durationMs = length).toSongItem()
+        }
+        for (position in listOf(0, 2)) {
+            val before = PlayerQueueStateStore(AppQueueSongIdentity)
+            before.publish(songs, position)
+            before.setLocalShuffle(true, songs[position]) { it.reverse() }
+            before.updateSongMatching(songs[position]) { if (it.durationMs <= 0L) it.copy(durationMs = 180_000L) else null }
+            runBlocking {
+                store.replaceSnapshot(PlaybackStatePersistenceSnapshot(
+                    before.sessionSnapshot(), PersistedPlaybackState(0), keepShuffleMode = true
+                ).toPersistedState())
+            }
+
+            val queue = PlayerQueueStateStore(AppQueueSongIdentity)
+            PlayerQueueSessionBindings(queue).restore(assertCompletedSnapshot(preload()))
+            queue.setLocalShuffle(false, queue.snapshot().playlist[0])
+
+            assertEquals(listOf(11L, 12L, 11L, 13L), queue.snapshot().playlist.map { it.id })
+            assertEquals("the playing copy was at $position", position, queue.snapshot().currentIndex)
         }
     }
 

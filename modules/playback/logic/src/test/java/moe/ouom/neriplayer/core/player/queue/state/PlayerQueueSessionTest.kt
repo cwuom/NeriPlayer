@@ -135,7 +135,7 @@ class PlayerQueueSessionTest {
             val store = PlayerQueueStateStore(TestQueueSongIdentity)
             store.restoreSession(queue, true, PlayerQueueSnapshot.from(order, start))
 
-            val measured = store.updatePlayingOrFirst(songs[0]) { it.copy(durationMs = 180_000L) }
+            val measured = store.updateSongMatching(songs[0]) { it.copy(durationMs = 180_000L) }
             store.setLocalShuffle(false, measured)
 
             assertEquals(saved.map { it.id }, store.snapshot().playlist.map { it.id })

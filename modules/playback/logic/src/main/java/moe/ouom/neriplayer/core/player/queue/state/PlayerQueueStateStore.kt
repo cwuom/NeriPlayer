@@ -1,4 +1,5 @@
 package moe.ouom.neriplayer.core.player.queue.state
+import java.util.IdentityHashMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import moe.ouom.neriplayer.core.player.queue.identity.QueueSongIdentity
@@ -47,26 +48,23 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
         PlayerQueueSnapshot.from(updated, snapshot.currentIndex)
     }
 
-    /** 同一首歌排了几次时，改正在播的这一份；迟到的回调改第一个匹配项 */
-    fun updatePlayingOrFirst(song: SongItem, transform: (SongItem) -> SongItem?): SongItem? =
-        updateRow(transform) { queue -> queue.playlist.playingRow(song, queue.currentIndex, identity::sameIdentity) }
-
-    /** 同一首歌排了几次时总是改第一份，不管在播的是哪一份 */
-    fun updateSongMatching(
-        song: SongItem,
-        transform: (SongItem) -> SongItem?
-    ): SongItem? = updateRow(transform) { queue -> queue.playlist.indexOfFirst { identity.sameIdentity(it, song) } }
-
-    /** 改 [findRow] 找到的那一行，返回改好的歌。没有这一行，或者 [transform] 不想改时返回 null，队列不动 */
-    private fun updateRow(transform: (SongItem) -> SongItem?, findRow: (PlayerQueueSnapshot) -> Int): SongItem? {
-        var updatedSong: SongItem? = null
-        update { queue ->
-            val row = findRow(queue)
-            val updated = queue.playlist.getOrNull(row)?.let(transform) ?: return@update null
-            updatedSong = updated
-            PlayerQueueSnapshot.from(queue.playlist.toMutableList().also { it[row] = updated }, queue.currentIndex)
+    /**
+     * 改 [song] 的内容，返回改好的歌。队列里没有它，或者 [transform] 不想改时返回 null，队列不动
+     *
+     * 同一首歌排了几次时每一份都改，随机播放前的顺序里也改：只改一份的话，换到另一份又是旧的，
+     * 几份内容不同还会让关闭随机播放时分不清哪一份原来在哪里。先问在播的那份，别的份只在它要改时才去找
+     */
+    fun updateSongMatching(song: SongItem, transform: (SongItem) -> SongItem?): SongItem? = synchronized(lock) {
+        val queue = current.queue
+        val row = queue.playlist.playingRow(song, queue.currentIndex, identity::sameIdentity)
+        val before = queue.playlist.getOrNull(row) ?: return@synchronized null
+        val updated = transform(before) ?: return@synchronized null
+        // 两边的顺序用的是同一批对象，改完也要是同一批，还原时才认得出每一份
+        val edited = IdentityHashMap(mapOf(before to updated))
+        projectSongs { songs ->
+            songs.map { if (identity.sameIdentity(it, song)) edited.getOrPut(it) { transform(it) ?: it } else it }
         }
-        return updatedSong
+        updated
     }
 
     fun projectSongs(transform: (List<SongItem>) -> List<SongItem>): Boolean = synchronized(lock) {

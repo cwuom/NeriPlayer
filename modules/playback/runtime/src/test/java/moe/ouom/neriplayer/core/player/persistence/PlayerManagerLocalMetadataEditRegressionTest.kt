@@ -322,6 +322,22 @@ class PlayerManagerLocalMetadataEditRegressionTest {
         assertEquals("the copy that was playing goes on", 2, manager.currentIndex)
     }
 
+    @Test
+    fun `a new title shows on every copy of a repeated song, also on the later one that plays`() = runTest {
+        val song = localSong(temporaryFolder.newFile("repeated.wav").path)
+        val other = localSong(temporaryFolder.newFile("other.wav").path).copy(id = song.id + 1L)
+        manager.publishCurrentQueue(listOf(song, other, song.copy()), 2)
+        val previousWrite = manager.localAssets.replaceWriteForTest { _, _, _, _, _ -> LocalMediaMetadataWriteOutcome.SIDECAR_ONLY }
+        try {
+            assertTrue(manager.updateSongCustomInfo(song, null, "Edited title", null, writeLocalMetadata = true))
+
+            assertEquals(listOf("Edited title", null, "Edited title"), manager.currentPlaylist.map { it.customName })
+            assertEquals(2, manager.currentIndex)
+        } finally {
+            manager.localAssets.replaceWriteForTest(previousWrite)
+        }
+    }
+
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun TestScope.assertPlaybackSurvivesTagWrite(queue: List<SongItem>, index: Int) {
         val song = queue[index]
