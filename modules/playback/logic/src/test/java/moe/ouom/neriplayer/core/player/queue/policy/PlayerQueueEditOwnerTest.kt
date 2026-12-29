@@ -235,6 +235,65 @@ class PlayerQueueEditOwnerTest {
     }
 
     @Test
+    fun `queueing one song while a repeated song plays its second copy goes on from that copy`() {
+        val playing = queue(listOf(first, second, first, third), 2)
+
+        val next = editOwner.insertNext(playing, fourth, first)
+        assertEquals(listOf(first, second, first, fourth, third), next?.queue?.playlist)
+        assertEquals("second would play again after a jump to the first copy", 2, next?.queue?.currentIndex)
+
+        val end = editOwner.insertEnd(playing, fourth, first)
+        assertEquals(listOf(first, second, first, third, fourth), end?.queue?.playlist)
+        assertEquals(2, end?.queue?.currentIndex)
+    }
+
+    @Test
+    fun `queueing a song that is already in the queue keeps the playing copy of a repeated song`() {
+        val playing = queue(listOf(second, first, first, third), 2)
+
+        val next = editOwner.insertNext(playing, second, first)
+        assertEquals(listOf(first, first, second, third), next?.queue?.playlist)
+        assertEquals("the row before the playing one moved away", 1, next?.queue?.currentIndex)
+
+        val end = editOwner.insertEnd(playing, third, first)
+        assertEquals(playing.playlist, end?.queue?.playlist)
+        assertEquals(2, end?.queue?.currentIndex)
+    }
+
+    @Test
+    fun `queueing the playing song again takes a copy that is not playing when there is one before it`() {
+        val playing = queue(listOf(first, second, first, third), 2)
+
+        val next = editOwner.insertNext(playing, first, first)
+        assertEquals(listOf(second, first, first, third), next?.queue?.playlist)
+        assertEquals(1, next?.queue?.currentIndex)
+
+        val alone = editOwner.insertEnd(queue(listOf(first, second), 0), first, first)
+        assertEquals(listOf(second, first), alone?.queue?.playlist)
+        assertEquals("the playing song itself moved", 1, alone?.queue?.currentIndex)
+    }
+
+    @Test
+    fun `the row stays on its song when nothing tells which song is playing`() {
+        val moved = editOwner.insertNext(queue(listOf(first, second, third), 1), first, null)
+
+        assertEquals(listOf(second, first, third), moved?.queue?.playlist)
+        assertEquals(0, moved?.queue?.currentIndex)
+    }
+
+    @Test
+    fun `the playing row is the selected one before any other copy of the song`() {
+        val songs = listOf(first, second, first)
+        fun row(song: SongItem, selected: Int) = songs.playingRow(song, selected, TestQueueSongIdentity::sameIdentity)
+
+        assertEquals(2, row(first, 2))
+        assertEquals("the selected row has another song", 0, row(first, 1))
+        assertEquals("nothing is selected", 0, row(first, -1))
+        assertEquals("the selection is past the end", 1, row(second, 8))
+        assertEquals("the song is not in the queue", -1, row(third, 1))
+    }
+
+    @Test
     fun `insert placement routes to the requested queue position`() {
         val original = queue(listOf(first, second), 0)
 

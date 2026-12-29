@@ -62,12 +62,8 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
 
     /** 队列里有同一首歌的多份时，以播放位置上的那份为准 */
     private fun playingIndex(queue: PlayerQueueSnapshot, currentSong: SongItem?): Int {
-        val selected = queue.playlist.getOrNull(queue.currentIndex)
-        if (currentSong == null || (selected != null && identity.sameIdentity(selected, currentSong))) {
-            return if (selected == null) -1 else queue.currentIndex
-        }
-        val matched = queue.playlist.indexOfFirst { identity.sameIdentity(it, currentSong) }
-        return if (matched >= 0 || selected == null) matched else queue.currentIndex
+        val matched = currentSong?.let { queue.playlist.playingRow(it, queue.currentIndex, identity::sameIdentity) } ?: -1
+        return if (matched < 0 && queue.currentIndex in queue.playlist.indices) queue.currentIndex else matched
     }
 
     /** 去掉重复和正在播放的歌以后，真正要放进队列的那些 */
@@ -207,7 +203,8 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
         val insertIndex = (desiredIndex - if (existingIndex in 0 until desiredIndex) 1 else 0)
             .coerceIn(0, songs.size)
         songs.add(insertIndex, song)
-        return InsertQueueEdit(selectedQueue(songs, queue.currentIndex, currentSong), existingIndex, insertIndex)
+        val row = rowAfterInsert(queue, existingIndex, insertIndex)
+        return InsertQueueEdit(selectedQueue(songs, row, currentSong), existingIndex, insertIndex)
     }
 
     internal fun insertEnd(
@@ -221,21 +218,22 @@ class PlayerQueueEditOwner(private val identity: QueueSongIdentity) {
         if (existingIndex >= 0) songs.removeAt(existingIndex)
         val insertIndex = songs.size
         songs.add(song)
-        return InsertQueueEdit(selectedQueue(songs, queue.currentIndex, currentSong), existingIndex, insertIndex)
+        val row = rowAfterInsert(queue, existingIndex, insertIndex)
+        return InsertQueueEdit(selectedQueue(songs, row, currentSong), existingIndex, insertIndex)
     }
+
+    /** 放进一首歌以后播放位置挪到了第几行。新的歌只会放在它后面，原来就在队列里的歌挪走时才会变 */
+    private fun rowAfterInsert(queue: PlayerQueueSnapshot, existingIndex: Int, insertIndex: Int): Int =
+        if (existingIndex < 0) queue.currentIndex
+        else resolveQueueCurrentIndexAfterMove(queue.currentIndex, existingIndex, insertIndex, queue.playlist.size)
 
     private fun selectedQueue(
         songs: List<SongItem>,
-        previousIndex: Int,
+        row: Int,
         currentSong: SongItem?,
     ): PlayerQueueSnapshot {
-        val matchedIndex = currentSong?.let { current ->
-            songs.indexOfFirst { identity.sameIdentity(it, current) }.takeIf { it >= 0 }
-        }
-        return PlayerQueueSnapshot.from(
-            songs,
-            matchedIndex ?: previousIndex.coerceIn(0, songs.lastIndex),
-        )
+        val matchedIndex = currentSong?.let { songs.playingRow(it, row, identity::sameIdentity) } ?: -1
+        return PlayerQueueSnapshot.from(songs, if (matchedIndex >= 0) matchedIndex else row.coerceIn(songs.indices))
     }
 
     fun remote(queue: List<SongItem>, index: Int): PlayerQueueSnapshot =
@@ -308,8 +306,5 @@ private fun matchingCurrentIndex(
     identity: QueueSongIdentity,
 ): Int? {
     val song = currentSong ?: return null
-    if (submittedIndex in queue.indices && identity.sameIdentity(queue[submittedIndex], song)) {
-        return submittedIndex
-    }
-    return queue.indexOfFirst { identity.sameIdentity(it, song) }.takeIf { it >= 0 }
+    return queue.playingRow(song, submittedIndex, identity::sameIdentity).takeIf { it >= 0 }
 }
