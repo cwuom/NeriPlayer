@@ -14,6 +14,17 @@ class LocalLibraryDiffTest {
         diffLocalLibrary(libraryFilesOf(baseline), libraryFilesOf(scanned), scanned, entries)
 
     @Test
+    fun `an empty candidate list never reads playlist members`() {
+        var reads = 0
+        val entries = object : AbstractList<SongItem>() {
+            override val size = 100_000
+            override fun get(index: Int) = kept.also { reads++ }
+        }
+        assertEquals(LocalLibraryDiff(emptyList(), emptyList(), emptyMap()), diff(emptyList(), emptyList(), entries))
+        assertEquals(0, reads)
+    }
+
+    @Test
     fun `an unchanged library produces no changes`() {
         assertEquals(
             LocalLibraryDiff(additions = emptyList(), moves = emptyList(), modified = emptyMap()),

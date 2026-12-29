@@ -131,7 +131,7 @@ struct MoodPage: View {
 
     var body: some View {
         let title = Mood(rawValue: mood)?.title
-        FixedSongsPage(title: title.map { String(localized: $0) } ?? mood, symbol: "waveform.path.ecg") { core in
+        FixedSongsPage(title: title.map { String(localized: $0) } ?? mood, symbol: "waveform.path.ecg", followsPlays: true) { core in
             try await core.insights.report(range: range).moods.first { $0.mood == mood }?.songs.map(\.song) ?? []
         }
     }

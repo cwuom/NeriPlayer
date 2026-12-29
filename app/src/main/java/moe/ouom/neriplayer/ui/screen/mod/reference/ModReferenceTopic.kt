@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material3.Icon
@@ -60,6 +59,7 @@ import moe.ouom.neriplayer.mod.authoring.manual.ApiTopic
 import moe.ouom.neriplayer.mod.haptic.HapticReader
 import moe.ouom.neriplayer.mod.manifest.ModPermission
 import moe.ouom.neriplayer.mod.manifest.ModPermissionRisk
+import moe.ouom.neriplayer.ui.component.focus.SelectableText
 import moe.ouom.neriplayer.ui.screen.mod.ModTag
 import moe.ouom.neriplayer.ui.screen.mod.create.CARD
 import moe.ouom.neriplayer.ui.screen.mod.editor.ModCodeColors
@@ -203,7 +203,7 @@ internal fun ModCodeSample(code: String) {
     val colors = rememberCodeColors()
     val text = remember(code, colors) { highlight(code, colors) }
     Surface(Modifier.fillMaxWidth(), FIELDS, MaterialTheme.colorScheme.surfaceContainerHighest) {
-        SelectionContainer {
+        SelectableText {
             Text(
                 text, Modifier.horizontalScroll(rememberScrollState()).padding(12.dp), softWrap = false,
                 style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace

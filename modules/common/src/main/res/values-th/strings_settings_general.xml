@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">ขออัตรารีเฟรชสูงสุด ระบบอาจยังจำกัดอยู่</string>
     <string name="settings_hide_tablet_navigation_bar">ซ่อนแถบนำทางของระบบในแนวนอน</string>
     <string name="settings_hide_tablet_navigation_bar_desc">สำหรับแท็บเล็ตเท่านั้น ควรปิดบนจอรถยนต์</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">ซ่อนมินิเพลเยอร์อัตโนมัติเมื่อเลื่อน</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">ซ่อนการ์ดเล่นเพลงด้านล่างเมื่อเลื่อนลง และแสดงอีกครั้งเมื่อเลื่อนขึ้นหรือเปลี่ยนหน้า</string>
     <string name="settings_playback_idle_shutdown_dialog_title">ปิดหลังหยุดชั่วคราวนาน</string>
     <string name="settings_playback_idle_shutdown_off">ไม่ปิด</string>
     <string name="settings_playback_background_recovery">กลับมาเล่นในเบื้องหลัง</string>

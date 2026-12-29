@@ -32,22 +32,22 @@ class LegacyDownloadRebuildBudgetTest {
 
     @Test
     fun `the upgrade finishes on the third launch that cannot publish`() = runTest {
-        repeat(3) { assertFalse(launch("launch-1").recordFailureAndCheckExhausted("operation")) }
-        assertFalse(launch("launch-2").recordFailureAndCheckExhausted("operation"))
+        repeat(3) { assertFalse(launch("launch-1").recordAttemptAndCheckExhausted("operation")) }
+        assertFalse(launch("launch-2").recordAttemptAndCheckExhausted("operation"))
 
-        assertTrue(launch("launch-3").recordFailureAndCheckExhausted("operation"))
+        assertTrue(launch("launch-3").recordAttemptAndCheckExhausted("operation"))
     }
 
     @Test
     fun `operations keep separate budgets and a publish resets them`() = runTest {
-        launch("launch-1").recordFailureAndCheckExhausted("first")
-        launch("launch-2").recordFailureAndCheckExhausted("first")
-        launch("launch-2").recordFailureAndCheckExhausted("second")
+        launch("launch-1").recordAttemptAndCheckExhausted("first")
+        launch("launch-2").recordAttemptAndCheckExhausted("first")
+        launch("launch-2").recordAttemptAndCheckExhausted("second")
 
-        assertFalse(launch("launch-3").recordFailureAndCheckExhausted("second"))
+        assertFalse(launch("launch-3").recordAttemptAndCheckExhausted("second"))
         launch("launch-3").forget("first")
 
-        assertFalse(launch("launch-4").recordFailureAndCheckExhausted("first"))
+        assertFalse(launch("launch-4").recordAttemptAndCheckExhausted("first"))
         assertEquals(setOf("second", "first"), rows.keys.map { it.substringAfterLast(':') }.toSet())
     }
 }

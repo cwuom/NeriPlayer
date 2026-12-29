@@ -41,6 +41,17 @@ class StartProblemTest(unittest.TestCase):
 
 
 class ApkChoiceTest(unittest.TestCase):
+    def test_a_device_that_dropped_out_is_waited_for_before_it_is_asked(self):
+        asked = []
+
+        def adb(command):
+            asked.append(command[1])
+            return "x86_64,arm64-v8a\n"
+
+        with patch.object(check, "run", adb):
+            self.assertEqual(["x86_64", "arm64-v8a"], check.device_abis())
+        self.assertEqual(["wait-for-device", "shell"], asked)
+
     def test_the_abi_the_device_prefers_wins_and_translation_is_a_fallback(self):
         with tempfile.TemporaryDirectory() as directory:
             apks = {}

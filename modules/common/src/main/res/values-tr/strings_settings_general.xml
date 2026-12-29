@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">En yüksek yenileme hızını ister. Sistem yine de sınırlayabilir.</string>
     <string name="settings_hide_tablet_navigation_bar">Yatayda sistem gezinme çubuğunu gizle</string>
     <string name="settings_hide_tablet_navigation_bar_desc">Yalnızca tabletler. Araç ekranlarında kapalı bırakın.</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">Kaydırırken mini oynatıcıyı gizle</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">Aşağı kaydırırken alt oynatma kartını gizler, yukarı kaydırınca veya sayfa değiştirince yeniden gösterir</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Duraklatıldıktan sonra çıkış süresi</string>
     <string name="settings_playback_idle_shutdown_off">Asla</string>
     <string name="settings_playback_background_recovery">Arka planda çalmayı sürdür</string>

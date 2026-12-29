@@ -144,7 +144,7 @@ internal class CollectionStore(private val context: LibraryContext) {
     private suspend fun record(place: Place, name: String, cover: String?, trackCount: Int, subtitle: String) {
         // 空歌单没有可以接着放的内容
         if (trackCount <= 0) return
-        context.change {
+        context.log {
             val key = place.usageKey
             val time = context.now()
             val device = syncDeviceId()

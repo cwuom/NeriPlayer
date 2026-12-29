@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.car
 
 import android.app.Application
-import androidx.activity.ComponentActivity
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.input.InputMode
@@ -10,17 +9,16 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsFocused
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigNavigator
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigSection
 import moe.ouom.neriplayer.ui.bigscreen.shell.bigSections
+import moe.ouom.neriplayer.ui.component.focus.createRemoteControlRule
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -33,7 +31,7 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [28, 35], qualifiers = "w960dp-h540dp-land")
 class CarTabsFocusTest {
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createRemoteControlRule()
 
     private val navigator = BigNavigator(mutableStateOf(BigSection.Home))
     private val requester = FocusRequester()
@@ -41,7 +39,6 @@ class CarTabsFocusTest {
 
     @Before
     fun walkToTheSettings() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         rule.setContent {
             input = LocalInputModeManager.current
             CarTabs(navigator.sections, navigator.section, canGoBack = false, requester, onBack = {}, navigator::select, onDrive = {}, movedByUser = { true })

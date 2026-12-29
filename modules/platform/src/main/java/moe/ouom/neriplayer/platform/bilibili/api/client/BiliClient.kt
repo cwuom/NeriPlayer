@@ -44,6 +44,7 @@ import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchiveItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionArchivePage
 import moe.ouom.neriplayer.data.model.bilibili.collection.CollectionMeta
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavFolder
+import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceId
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourceItem
 import moe.ouom.neriplayer.data.model.bilibili.collection.FavResourcePage
 import moe.ouom.neriplayer.data.model.bilibili.collection.SeriesArchivePage
@@ -127,6 +128,7 @@ class BiliClient(
         private const val FAV_FOLDER_COLLECTED_LIST = "https://api.bilibili.com/x/v3/fav/folder/collected/list"
         private const val FAV_FOLDER_INFO = "https://api.bilibili.com/x/v3/fav/folder/info"
         private const val FAV_RESOURCE_LIST = "https://api.bilibili.com/x/v3/fav/resource/list"
+        private const val FAV_RESOURCE_IDS = "https://api.bilibili.com/x/v3/fav/resource/ids"
         private const val COLLECTION_ARCHIVES_URL = "https://api.bilibili.com/x/polymer/web-space/seasons_archives_list"
         private const val SPACE_ACC_INFO_URL = "https://api.bilibili.com/x/space/wbi/acc/info"
         private const val SPACE_ARCHIVES_URL = "https://api.bilibili.com/x/space/wbi/arc/search"
@@ -808,6 +810,21 @@ class BiliClient(
         )
     }
 
+    /** 获取收藏夹内全部条目的编号, 不分页, 平台最多给前 1000 个 */
+    suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId> = withContext(Dispatchers.IO) {
+        val response = getJson(FAV_RESOURCE_IDS, mapOf("media_id" to mediaId.toString(), "platform" to "web"))
+        val data = response.requireSuccessfulArray("favorite folder resource ids")
+        // 空收藏夹会明确给出空数组，没给就是没查到
+        if (response.optJSONArray("data") == null) throw IOException("Bili favorite folder resource ids missing")
+        buildList {
+            for (index in 0 until data.length()) {
+                val item = data.optJSONObject(index) ?: continue
+                val resource = FavResourceId(type = item.optInt("type"), id = item.optLong("id"))
+                if (resource.type > 0 && resource.id > 0L) add(resource)
+            }
+        }
+    }
+
     /** 获取合集内容分页 */
     suspend fun getCollectionArchives(
         mid: Long,
@@ -871,6 +888,15 @@ class BiliClient(
         seasonId: Long
     ): BiliPagedItems<CollectionArchiveItem> = withContext(Dispatchers.IO) {
         val firstPage = getCollectionArchives(mid = mid, seasonId = seasonId, page = 1)
+        getAllCollectionArchivesResult(mid = mid, seasonId = seasonId, firstPage = firstPage)
+    }
+
+    /** 复用已拉取的合集首页获取全部视频, 并报告是否有分页没拿到 */
+    suspend fun getAllCollectionArchivesResult(
+        mid: Long,
+        seasonId: Long,
+        firstPage: CollectionArchivePage
+    ): BiliPagedItems<CollectionArchiveItem> = withContext(Dispatchers.IO) {
         val totalCount = firstPage.meta.total
         if (!firstPage.hasMore || totalCount <= firstPage.items.size) {
             return@withContext BiliPagedItems(firstPage.items)

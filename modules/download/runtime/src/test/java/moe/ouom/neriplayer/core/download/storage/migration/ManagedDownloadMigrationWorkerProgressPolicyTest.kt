@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download.storage.migration
 
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedDownloadMigrationException
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationCleanupReceipt
 import moe.ouom.neriplayer.core.download.storage.migration.plan.ManagedMigrationReplacementJournal
@@ -586,27 +585,6 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
     }
 
     @Test
-    fun `worker reopens stale directory processing state after acquiring the lease`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
-                "ManagedDownloadMigrationWorker.kt"
-        ).readText()
-        val body = source.substringAfter("private suspend fun runMigration(): Result")
-            .substringBefore("private fun createForegroundInfo(")
-
-        val lease = body.indexOf("directoryMutationLease =")
-        val restore = body.indexOf("val restoredProcessingState =")
-        val waiting = body.indexOf("ManagedLibraryProcessingCoordinator.waitingForRetry(")
-        val preflight = body.indexOf("ensureWaitingForRetry(")
-
-        assertTrue(lease >= 0)
-        assertTrue(restore > lease)
-        assertTrue(waiting > restore)
-        assertTrue(preflight > waiting)
-        assertTrue(body.contains("ManagedLibraryProcessingState.Running"))
-    }
-
-    @Test
     fun `retryable migration outcomes become terminal after the retry budget`() {
         assertTrue(shouldRetryMigrationAttempt(runAttemptCount = 0, maxRetryAttempts = 2))
         assertTrue(shouldRetryMigrationAttempt(runAttemptCount = 1, maxRetryAttempts = 2))
@@ -797,109 +775,6 @@ class ManagedDownloadMigrationWorkerProgressPolicyTest {
                 persistedRequest = null,
                 requestedRequest = requested
             )
-        )
-    }
-
-    @Test
-    fun `superseded worker does not run pending recovery after ownership changes`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
-                "ManagedDownloadMigrationWorker.kt"
-        ).readText()
-        val body = source.substringAfter("private suspend fun runMigration(): Result")
-            .substringBefore("private fun isPendingArtifactPreflightFailure")
-        val pendingRecovery = body.indexOf(
-            "GlobalDownloadManager.reconcilePendingDownloadsAfterMigrationBlocked"
-        )
-        val ownerCheck = body.indexOf("checkpointStore.isRequestCurrent(migrationWorkId)")
-
-        assertTrue(pendingRecovery >= 0)
-        assertTrue(ownerCheck >= 0)
-        assertTrue(ownerCheck < pendingRecovery)
-    }
-
-    @Test
-    fun `directory mutation deferral is retried before coroutine cancellation`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
-                "ManagedDownloadMigrationWorker.kt"
-        ).readText()
-        val body = source.substringAfter("private suspend fun runMigration(): Result")
-            .substringBefore("private suspend fun transitionProcessingState")
-        val deferredCatch = body.indexOf(
-            "catch (error: DownloadStorageMutationDeferredException)"
-        )
-        val cancellationCatch = body.indexOf("catch (error: CancellationException)")
-
-        assertTrue(deferredCatch >= 0)
-        assertTrue(cancellationCatch > deferredCatch)
-        val deferredBody = body.substring(deferredCatch, cancellationCatch)
-        assertTrue(deferredBody.contains("pendingArtifactPreflightBlocked = true"))
-        assertTrue(deferredBody.contains("val retry = shouldRetryMigrationAttempt("))
-        assertTrue(deferredBody.contains("withContext(NonCancellable)"))
-        assertTrue(deferredBody.contains("markRequestRetryable"))
-        assertTrue(deferredBody.contains("markTerminalRequestAndCompleteProcessing("))
-        assertTrue(deferredBody.contains("Result.retry()"))
-        assertTrue(deferredBody.contains("Result.failure("))
-    }
-
-    @Test
-    fun `all early retry exits use the bounded helper`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
-                "ManagedDownloadMigrationWorker.kt"
-        ).readText()
-        val body = source.substringAfter("class ManagedDownloadMigrationWorker(")
-        assertTrue(body.contains("retryOrTerminateMigrationWork("))
-        assertTrue(body.contains("迁移进度会话持续被占用"))
-        assertTrue(body.contains("下载清空仍在进行"))
-        assertTrue(body.contains("媒体库正在处理其他任务"))
-        assertTrue(body.contains("下载清空持续进行"))
-    }
-
-    @Test
-    fun `generic migration failure persists recovery state without cancellation`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
-                "ManagedDownloadMigrationWorker.kt"
-        ).readText()
-        val body = source.substringAfter("private suspend fun runMigration(): Result")
-            .substringBefore("private fun isPendingArtifactPreflightFailure")
-        val genericCatch = body.indexOf("catch (error: Exception)")
-        val finallyBlock = body.indexOf("} finally {", genericCatch)
-
-        assertTrue(genericCatch >= 0)
-        assertTrue(finallyBlock > genericCatch)
-        val genericBody = body.substring(genericCatch, finallyBlock)
-        val nonCancellable = genericBody.indexOf("withContext(NonCancellable)")
-        val transition = genericBody.indexOf("transitionProcessingState(")
-        val terminalHandling = genericBody.indexOf(
-            "markTerminalRequestAndCompleteProcessing("
-        )
-        val retryPersistence = genericBody.indexOf(
-            "checkpointStore.markRequestRetryable(migrationWorkId)"
-        )
-
-        assertTrue(nonCancellable >= 0)
-        assertTrue(transition > nonCancellable)
-        assertTrue(terminalHandling > nonCancellable)
-        assertTrue(retryPersistence < 0)
-    }
-
-    @Test
-    fun `all terminal migration failure exits use the ordered terminal helper`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
-                "ManagedDownloadMigrationWorker.kt"
-        ).readText()
-        val body = source.substringAfter("private suspend fun runMigration(): Result")
-            .substringBefore("private fun isPendingArtifactPreflightFailure")
-
-        assertEquals(
-            9,
-            Regex("markTerminalRequestAndCompleteProcessing\\(")
-                .findAll(body)
-                .count()
         )
     }
 

@@ -47,6 +47,51 @@ class DownloadExecutionPumpContinuationTest : DownloadExecutionHostTestSupport()
     )
 
     @Test
+    fun `workers load their first request and the pump selects pages through suspending reads`() = runTest {
+        val (direct, pumped) = queue(2)
+        val reads = ConcurrentLinkedQueue<String>()
+        val journal = object : DownloadExecutionOperationJournal by testJournal {
+            override fun read(context: Context, operationId: String): DownloadExecutionRequest? {
+                // 绑定调度票据时还会同步复核已经读过的请求
+                check(operationId != direct || direct in reads)
+                return testJournal.read(context, operationId)
+            }
+
+            override suspend fun readSuspending(context: Context, operationId: String): DownloadExecutionRequest? {
+                reads += operationId
+                return testJournal.read(context, operationId)
+            }
+
+            override fun listSchedulableForPumpPage(
+                context: Context,
+                afterCursor: DownloadExecutionPumpCursor?,
+                limit: Int
+            ): Nothing = error("Blocking page read")
+
+            override suspend fun listSchedulableForPumpPageSuspending(
+                context: Context,
+                afterCursor: DownloadExecutionPumpCursor?,
+                limit: Int
+            ) = testJournal.listSchedulableForPumpPage(context, afterCursor, limit)
+        }
+        val started = ConcurrentLinkedQueue<String>()
+        val host = DefaultDownloadExecutionHost(
+            operationStore = DownloadExecutionOperationStore { journal },
+            entryPoint = { _, request ->
+                started += request.operationId
+                DownloadExecutionResult.Accepted
+            },
+            sdkInt = 28,
+            downloadParallelismProvider = { PARALLELISM }
+        )
+
+        assertEquals(DownloadExecutionResult.Accepted, host.execute(context, direct))
+        assertEquals(DownloadExecutionPumpResult.Completed, host.pump(context))
+        assertEquals(listOf(direct, pumped), started.toList())
+        assertEquals("COMPLETED", store.currentState(context, pumped))
+    }
+
+    @Test
     fun `songs behind one that used up its retries still get their turn`() = runTest {
         val operations = queue(20)
         val exhausted = operations.first()

@@ -57,6 +57,7 @@ import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.playback.rememberFirstIndexIn
 import moe.ouom.neriplayer.ui.playback.rememberPlayingSongLookup
 import moe.ouom.neriplayer.common.search.SearchTextMatcher
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import kotlin.time.Duration.Companion.milliseconds
 
 internal fun shouldRequestPlaylistSearchFocus(
@@ -251,6 +252,7 @@ internal fun rememberPlaylistSearchInputState(
     onQueryChange: (String) -> Unit,
     delayMillis: Long = 80L
 ): MutableState<TextFieldValue> {
+    MiniPlayerRevealOnPageChange { query }
     val inputState = remember {
         mutableStateOf(
             TextFieldValue(

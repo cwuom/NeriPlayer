@@ -52,6 +52,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -77,6 +78,7 @@ import androidx.compose.ui.geometry.Rect
 import kotlinx.coroutines.delay
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollHold
 import moe.ouom.neriplayer.ui.navigation.scrollMainTabToTop
 import moe.ouom.neriplayer.ui.navigation.scrollToTopForReselect
 import moe.ouom.neriplayer.ui.navigation.scrollToTopOnTitleBarTap
@@ -237,22 +239,29 @@ internal fun Modifier.settingsHighlightTarget(targetId: String): Modifier {
     // the floating mini player covers the list bottom, so keep the target clear of it
     val bottomClearancePx = with(density) { (LocalMiniPlayerHeight.current + 24.dp).toPx() }
     val topClearancePx = with(density) { 16.dp.toPx() }
+    val holdMiniPlayer by rememberUpdatedState(LocalMiniPlayerScrollHold.current)
 
     LaunchedEffect(highlighted, highlight.pulse) {
         if (!highlighted) {
             highlightActive = false
             return@LaunchedEffect
         }
-        repeat(2) {
-            bringIntoViewRequester.bringIntoView(
-                Rect(
-                    left = 0f,
-                    top = -topClearancePx,
-                    right = targetSize.width.toFloat(),
-                    bottom = targetSize.height + bottomClearancePx
+        val hold = holdMiniPlayer
+        hold?.invoke(true)
+        try {
+            repeat(2) {
+                bringIntoViewRequester.bringIntoView(
+                    Rect(
+                        left = 0f,
+                        top = -topClearancePx,
+                        right = targetSize.width.toFloat(),
+                        bottom = targetSize.height + bottomClearancePx
+                    )
                 )
-            )
-            withFrameNanos { }
+                withFrameNanos { }
+            }
+        } finally {
+            hold?.invoke(false)
         }
         delay(80.milliseconds)
         repeat(4) { index ->

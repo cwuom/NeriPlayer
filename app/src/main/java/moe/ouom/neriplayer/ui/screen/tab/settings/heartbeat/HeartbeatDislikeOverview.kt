@@ -50,6 +50,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.data.model.heartbeat.DislikePolicyTemplate
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
@@ -67,6 +68,7 @@ internal fun DislikeOverviewCard(
     onStatusToggle: (DislikeStatus) -> Unit,
     onEditDefault: () -> Unit,
 ) {
+    MiniPlayerRevealOnPageChange { controls.kind to controls.status }
     Column(Modifier.fillMaxWidth()) {
         DislikeKindSegmentedControl(
             selected = controls.kind,

@@ -7,6 +7,7 @@ object Version {
     val java = JavaVersion.VERSION_17
 
     const val compileSdkVersion = 37
+    const val compileSdkMinorVersion = 1
     const val minSdk = 28
     const val targetSdk = 36
 

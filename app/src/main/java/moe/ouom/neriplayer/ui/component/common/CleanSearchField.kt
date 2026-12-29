@@ -44,6 +44,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.ui.component.focus.singleLineFieldFocus
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.theme.LocalHasCustomBackground
 import moe.ouom.neriplayer.ui.theme.NeriMotion
 
@@ -60,6 +61,8 @@ fun CleanSearchField(
     onClear: () -> Unit = { onQueryChange("") },
     onSearch: (() -> Unit)? = null
 ) {
+    // 改一次关键词就换了一份结果，收起的卡片要回来；新结果可能很短，没有内容可以上滑
+    MiniPlayerRevealOnPageChange { query }
     val colors = MaterialTheme.colorScheme
     val focusManager = LocalFocusManager.current
     val interactionSource = remember { MutableInteractionSource() }

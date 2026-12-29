@@ -92,6 +92,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticTextButton
 import moe.ouom.neriplayer.ui.haptic.performHapticFeedback
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.mod.place.modClickable
 import moe.ouom.neriplayer.ui.screen.mod.place.modSubject
 import moe.ouom.neriplayer.ui.screen.playlist.FavoriteSongLookup
@@ -245,6 +246,7 @@ internal fun ServerExploreContent(
     val currentScrollContextKey = serverExploreScrollContextKey(query, state)
     var localScrollContextKey by remember { mutableStateOf(scrollContextKey) }
     val activeScrollContextKey = scrollContextKey ?: localScrollContextKey
+    MiniPlayerRevealOnPageChange { currentScrollContextKey }
     LaunchedEffect(currentScrollContextKey, activeScrollContextKey) {
         if (shouldResetServerExploreScroll(activeScrollContextKey, currentScrollContextKey)) {
             listState.scrollToItem(0)

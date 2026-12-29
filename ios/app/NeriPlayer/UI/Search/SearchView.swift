@@ -1,7 +1,12 @@
 import NeriCore
 import SwiftUI
 
+/// 带 `@AppStorage` 的视图，系统每次都当它变了，切到哪个标签都要把整页重算一遍。外面包一层什么都不带的就不会
 struct SearchView: View {
+    var body: some View { SearchContent() }
+}
+
+private struct SearchContent: View {
     @Environment(AppModel.self) private var app
     @Environment(Router.self) private var router
     @State private var text = ""
@@ -71,6 +76,7 @@ struct SearchView: View {
                     if let modSource, modSource.page == nil { ModSignInNotice(source: modSource).padding(.bottom, 10) }
                     ModPageTab(link: ownPage, source: modSource?.page == nil ? modSource : nil).padding(.bottom, 24)
                 }
+                .buildsRowMenusAtRest()
             } else {
                 listing
             }
@@ -326,7 +332,11 @@ struct SearchView: View {
         // 从歌单里退回来时搜的还是同一个，翻过的几页都留着
         guard found != wanted || query.isEmpty else { return }
         found = nil
-        guard !query.isEmpty else { return results = .ready(PagedResults()) }
+        guard !query.isEmpty else {
+            // 回到这个标签时本来就是空的，再清一次又要重算整页
+            if case .ready(let found) = results, found.isEmpty, !found.hasMore, !found.hasFailed, !found.isLoadingMore { return }
+            return results = .ready(PagedResults())
+        }
         results = .loading
         do {
             if isLink(query), let content = try await app.core.catalog.openLink(text: query) {

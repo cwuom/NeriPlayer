@@ -26,6 +26,14 @@ internal class LibraryContext(
     /** 曲库每次变化加一，界面据此重新读取 */
     val revision = MutableStateFlow(0L)
 
+    /** 又放了一首歌、又打开了一张歌单，加一。歌单里的歌没变，列歌的页面不用跟着重新读 */
+    val visits = MutableStateFlow(0L)
+
+    /** 听歌时长每写一次加一，不通知。首页回来时看它变没变，决定要不要重新排常听的歌手 */
+    @Volatile
+    var listened = 0L
+        private set
+
     /** 每次用户改动后加一，自动同步据此安排时间 */
     val edits = MutableStateFlow(0L)
 
@@ -36,6 +44,15 @@ internal class LibraryContext(
 
     /** 同步期间也允许发生的变化，例如下载完成、播放了一首歌 */
     suspend fun <T> change(block: Database.Session.() -> T): T = database.transaction(block).also { notifyChanged() }
+
+    /** 只记下放过什么、打开过什么 */
+    suspend fun <T> log(block: Database.Session.() -> T): T = database.transaction(block).also { visits.update { it + 1 } }
+
+    /** 听歌时长写进去了。[counts] 是算作放了一次 */
+    fun noteListening(counts: Boolean) {
+        listened++
+        if (counts) visits.update { it + 1 }
+    }
 
     /** 会和同步结果冲突的改动。计数在数据库队列里加，和写回时的检查不会交错 */
     suspend fun <T> edit(block: Database.Session.() -> T): T =

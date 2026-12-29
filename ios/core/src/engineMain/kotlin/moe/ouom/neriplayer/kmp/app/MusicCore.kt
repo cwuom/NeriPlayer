@@ -253,13 +253,15 @@ class MusicCore internal constructor(
             }
             override suspend fun recordListening(song: Song, heardMs: Long, session: ListeningSession) = statistics.record(song, heardMs, session)
             override suspend fun save(name: String, value: String?) = library.setValue(name, value)
+            override suspend fun saveTogether(values: Map<String, String?>) = library.setValues(values)
             override suspend fun load(name: String): String? = library.value(name)
             override suspend fun rememberPosition(song: Song, positionMs: Long) {
                 if (song.key != withheld) library.rememberPosition(song, positionMs)
             }
             override suspend fun rememberedPosition(song: Song): Long = library.rememberedPosition(song)
         },
-        dispatcher = mainDispatcher
+        dispatcher = mainDispatcher,
+        coder = Dispatchers.Default
     )
     private val playbackOptions: PlaybackOptions get() = player.options
 
@@ -478,6 +480,13 @@ class MusicCore internal constructor(
 
     fun observeLibrary(onChange: (Long) -> Unit): Subscription =
         Subscription(scope.launch { libraryContext.revision.collect { onChange(it) } })
+
+    /** 又放了一首歌或者又打开了一张歌单时通知，只有历史、统计和“继续播放”要跟着变 */
+    fun observeVisits(onChange: (Long) -> Unit): Subscription =
+        Subscription(scope.launch { libraryContext.visits.collect { onChange(it) } })
+
+    /** 听歌时长写过多少次，和上次不一样就说明统计变了 */
+    val listenedVersion: Long get() = libraryContext.listened
 
     // endregion
 

@@ -1,8 +1,12 @@
 package moe.ouom.neriplayer.widget
 
 import android.appwidget.AppWidgetManager
+import android.content.Context
+import android.content.res.Resources
 import android.os.Bundle
 import android.util.SizeF
+import moe.ouom.neriplayer.R
+import moe.ouom.neriplayer.common.logging.NPLogger
 import kotlin.math.roundToInt
 
 internal const val PLAYBACK_WIDGET_DEFAULT_FULL_WIDTH_DP = 250
@@ -13,6 +17,7 @@ internal const val PLAYBACK_WIDGET_FULL_CARD_MIN_HEIGHT_DP = 180
 private const val PLAYBACK_WIDGET_STRIP_MAX_HEIGHT_DP = 96
 private const val PLAYBACK_WIDGET_STRIP_WIDTH_TO_HEIGHT_RATIO = 4
 private const val PLAYBACK_WIDGET_FULL_CARD_MAX_HEIGHT_FRACTION = 0.6f
+internal const val PLAYBACK_WIDGET_FALLBACK_RADIUS_DP = 24f
 
 internal data class PlaybackWidgetSize(
     val widthDp: Int,
@@ -198,6 +203,14 @@ internal fun playbackWidgetCompactScrimContentStart(size: PlaybackWidgetSize, fo
     // leave space for font metrics above the footer so bright covers keep readable labels
     val footerHeight = spec.bottomPaddingDp + spec.controlsHeightDp + 6f + titleHeight + subtitleHeight + 8f
     return ((size.heightDp - footerHeight) / size.heightDp.coerceAtLeast(1)).coerceIn(0.01f, 0.95f)
+}
+
+/** Android 12 起用系统的小部件圆角；厂商系统上读不到时用旧版的固定值，不能让整次更新中断。 */
+internal fun playbackWidgetCornerRadiusDp(context: Context): Float = try {
+    context.resources.getDimension(R.dimen.widget_background_radius) / context.resources.displayMetrics.density
+} catch (error: Resources.NotFoundException) {
+    NPLogger.w("NERI-Widget", "System widget radius is unavailable", error)
+    PLAYBACK_WIDGET_FALLBACK_RADIUS_DP
 }
 
 internal fun fullPlaybackWidgetCardHeightDp(size: PlaybackWidgetSize): Int {

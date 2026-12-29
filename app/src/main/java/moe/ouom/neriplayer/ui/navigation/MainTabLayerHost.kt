@@ -79,6 +79,7 @@ import moe.ouom.neriplayer.util.platform.PHONE_SMALLEST_SCREEN_WIDTH_DP
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
+import moe.ouom.neriplayer.ui.navigation.miniplayer.suppressInactiveMiniPlayerScroll
 import moe.ouom.neriplayer.ui.theme.HeldPalette
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 
@@ -442,6 +443,7 @@ private fun MainTabPageLayer(
                 (transitionState.offsetFractionFor(page.route) * widthPx.intValue).roundToInt()
             }
             .blockInactiveMainTabScene(blockSceneInput)
+            .suppressInactiveMiniPlayerScroll(blockSceneInput)
             .onFocusChanged { page.hasFocus = it.hasFocus }
             .graphicsLayer {
                 if (useScaleTransition) {

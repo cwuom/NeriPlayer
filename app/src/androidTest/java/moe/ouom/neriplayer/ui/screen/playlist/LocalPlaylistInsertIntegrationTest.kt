@@ -325,7 +325,7 @@ class LocalPlaylistInsertIntegrationTest {
         const val FixtureRoute = "insert-integration"
         const val SongCount = 120
         const val TargetPosition = 90
-        // Foundation 1.11.4 的滚动语义以 index * 500 + 像素偏移表示，不能当成列表序号
+        // Foundation 的滚动语义以 index * 500 + 像素偏移表示，不能当成列表序号
         const val LazyItemSemanticsStep = 500f
         const val TargetScrollOffset = 91 * LazyItemSemanticsStep
         const val UiTimeoutMs = 5_000L

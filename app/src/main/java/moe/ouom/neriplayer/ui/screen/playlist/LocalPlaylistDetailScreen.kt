@@ -56,7 +56,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -129,6 +131,7 @@ import moe.ouom.neriplayer.data.sync.identity.stableKey
 import moe.ouom.neriplayer.platform.youtube.settings.YouTubeContentSettings
 import moe.ouom.neriplayer.platform.youtube.settings.visiblePlaylistSongs
 import moe.ouom.neriplayer.ui.component.playlist.PlaylistNameError
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.component.playlist.selection.SongsToAdd
 import moe.ouom.neriplayer.ui.navigation.rememberMainTabDetailVisibilityState
 import moe.ouom.neriplayer.ui.component.playlist.showPlaylistSongDeleteResult
@@ -234,11 +237,14 @@ internal fun <T> snapshotDisplayOrderList(items: List<T>): List<T> {
     return items.toList()
 }
 
-internal fun selectedStoredLocalSongsForExport(
-    storedSongs: List<SongItem>,
-    selectedKeys: Set<String>
-): List<SongItem> {
-    return storedSongs.filter { it.stableKey() in selectedKeys }
+// 确认框会保存打开时的回调，提交时仍要读最新的可导出歌曲
+@Composable
+internal fun rememberPlaylistExportSongs(
+    songs: List<SongItem>,
+    onEmpty: () -> Unit
+): State<List<SongItem>> {
+    if (songs.isEmpty()) SideEffect(onEmpty)
+    return rememberUpdatedState(songs)
 }
 
 internal fun normalizeLocalPlaylistHeaderCoverModel(headerCover: String?): String {
@@ -509,6 +515,7 @@ fun LocalPlaylistDetailScreen(
             val localSongs = remember(playlistId) {
                 mutableStateListOf<SongItem>().also { it.addAll(playlist.songs) }
             }
+            val selectedKeysState = remember(playlistId) { mutableStateOf<Set<String>>(emptySet()) }
 
             // 阻断 VM->UI 同步; 同时用 pendingOrderIdentities 兼容重排和批删
             var blockSync by remember(playlistId) { mutableStateOf(false) }
@@ -526,7 +533,9 @@ fun LocalPlaylistDetailScreen(
                     pendingOrderIdentities = null
                     removedIdentities = emptySet()
                     blockSync = false
-                }
+                } else return@LaunchedEffect
+                selectedKeysState.value = retainExistingSongSelectionKeys(playlist.songs, selectedKeysState.value)
+                if (selectedKeysState.value.isEmpty()) showDeleteMultiConfirm = false
             }
 
             fun handleLocalSongDeleteResult(
@@ -550,20 +559,15 @@ fun LocalPlaylistDetailScreen(
 
             // 多选
             var selectionMode by remember(playlistId) { mutableStateOf(false) }
-            val selectedKeysState = remember(playlistId) { mutableStateOf<Set<String>>(emptySet()) }
 
             fun toggleSelect(songKey: String) {
-                selectedKeysState.value =
-                    if (selectedKeysState.value.contains(songKey)) selectedKeysState.value - songKey
-                    else selectedKeysState.value + songKey
-            }
-
-            fun clearSelection() {
-                selectedKeysState.value = emptySet()
+                val keys = selectedKeysState.value
+                selectedKeysState.value = if (songKey in keys) keys - songKey else keys + songKey
             }
 
             fun exitSelectionMode() {
-                selectionMode = false; clearSelection()
+                selectionMode = false
+                selectedKeysState.value = emptySet()
             }
 
             fun launchWithLocalSyncWarning(
@@ -951,9 +955,7 @@ fun LocalPlaylistDetailScreen(
             val currentSongLookup = rememberPlayingSongLookup(currentSong)
             val currentIndexInDisplay = currentSongLookup.rememberFirstIndexIn(displayedSongs)
             val selectedSongsForAction by remember(tabSongs, selectedKeysState.value) {
-                derivedStateOf {
-                    selectedSongsInSourceOrder(tabSongs, selectedKeysState.value)
-                }
+                derivedStateOf { selectedSongsInSourceOrder(tabSongs, selectedKeysState.value) }
             }
             val selectedDownloadedSongsForAction by remember(
                 selectedSongsForAction,
@@ -1069,6 +1071,7 @@ fun LocalPlaylistDetailScreen(
                 }
             }
 
+            MiniPlayerRevealOnPageChange { showNeteaseSyncPreview }
             if (showNeteaseSyncPreview) {
                 LocalScanPreviewScreen(
                     isScanning = false,

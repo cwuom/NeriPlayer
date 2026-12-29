@@ -1,0 +1,53 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="playlist_source_sync_title">Автосинхронизация источников</string>
+    <string name="playlist_source_sync_description">Треки из связанных плейлистов NetEase и избранного Bilibili синхронизируются автоматически. Добавленные вами треки сохраняются.</string>
+    <string name="playlist_source_sync_platform_netease">NetEase Cloud Music</string>
+    <string name="playlist_source_sync_platform_bilibili">Избранное Bilibili</string>
+    <string name="playlist_source_sync_status_idle">Ещё не синхронизировано</string>
+    <string name="playlist_source_sync_status_success">Синхронизировано</string>
+    <string name="playlist_source_sync_status_auth_required">Нужно войти</string>
+    <string name="playlist_source_sync_status_incomplete">Загружено не полностью (треки сохранены)</string>
+    <string name="playlist_source_sync_status_not_found">Источник недоступен</string>
+    <string name="playlist_source_sync_status_network_error">Ошибка сети</string>
+    <string name="playlist_source_sync_status_failed">Не удалось синхронизировать</string>
+    <string name="playlist_source_sync_offline_notice">Нет сети. Подключитесь, чтобы синхронизировать источники.</string>
+    <string name="playlist_source_sync_in_progress">Синхронизация уже идёт</string>
+    <string name="playlist_source_sync_result_failed">Источников с ошибкой: %1$d. Имеющиеся треки сохранены.</string>
+    <string name="playlist_source_sync_result_partial">Добавлено: %1$d, удалено: %2$d; источников с ошибкой: %3$d</string>
+    <string name="playlist_source_sync_result_up_to_date">Изменений нет</string>
+    <string name="playlist_source_sync_result_updated">Синхронизировано: +%1$d / -%2$d</string>
+    <string name="playlist_source_sync_banner_syncing_title">Синхронизация связанных источников…</string>
+    <string name="playlist_source_sync_banner_syncing_subtitle">Проверяется источников: %1$d</string>
+    <string name="playlist_source_sync_banner_error_title">Источников с проблемами: %1$d</string>
+    <string name="playlist_source_sync_banner_error_subtitle">Имеющиеся треки сохранены. Повторите попытку или проверьте источники.</string>
+    <string name="playlist_source_sync_retry">Повторить</string>
+    <string name="playlist_source_sync_manage_short">Управление</string>
+    <string name="playlist_source_sync_picker_title">Выбор источников</string>
+    <string name="playlist_source_sync_search_hint">Поиск плейлистов и папок</string>
+    <string name="playlist_source_sync_picker_confirm">Сохранить (%1$d)</string>
+    <string name="playlist_source_sync_login_required">Сначала войдите в эту платформу, чтобы выбрать плейлисты или избранное.</string>
+    <string name="playlist_source_sync_picker_empty">Подходящих плейлистов и папок нет</string>
+    <string name="playlist_source_sync_add_sources">Изменить источники</string>
+    <string name="playlist_source_sync_syncing">Синхронизация…</string>
+    <string name="playlist_source_sync_now">Синхронизировать</string>
+    <string name="playlist_source_sync_auto_toggle">Автосинхронизация</string>
+    <string name="playlist_source_sync_last_synced">Последняя синхронизация: %1$s</string>
+    <string name="playlist_source_sync_never_synced">Ещё не синхронизировалось</string>
+    <string name="playlist_source_sync_empty_title">Связанных источников пока нет</string>
+    <string name="playlist_source_sync_empty_subtitle">Свяжите плейлисты NetEase и папки избранного Bilibili, чтобы объединить их в этом локальном плейлисте.</string>
+    <string name="playlist_source_sync_select_sources">Выбрать источники</string>
+    <string name="playlist_source_sync_remove_source">Отвязать источник</string>
+    <string name="playlist_source_sync_remove_title">Отвязать источник?</string>
+    <string name="playlist_source_sync_remove_message">«%1$s» больше не будет синхронизироваться с этим плейлистом. Выберите, оставить или удалить треки, которые есть только в этом источнике.</string>
+    <string name="playlist_source_sync_remove_keep_songs">Отвязать и оставить треки</string>
+    <string name="playlist_source_sync_remove_with_songs">Отвязать и удалить его треки</string>
+    <string name="playlist_source_sync_card_error">Ошибка синхронизации</string>
+    <string name="playlist_source_sync_card_badge">Автосинхронизация · %1$d</string>
+    <plurals name="playlist_source_sync_removed_songs">
+        <item quantity="one">Удалён %1$d трек из этого источника</item>
+        <item quantity="few">Удалено %1$d трека из этого источника</item>
+        <item quantity="many">Удалено %1$d треков из этого источника</item>
+        <item quantity="other">Удалено %1$d трека из этого источника</item>
+    </plurals>
+</resources>
