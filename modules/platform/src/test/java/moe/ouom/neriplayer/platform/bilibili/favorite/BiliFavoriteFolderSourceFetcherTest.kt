@@ -234,6 +234,14 @@ class BiliFavoriteFolderSourceFetcherTest {
         val signedOut = FakeBiliGateway(folder(emptyList()), cookies = emptyMap())
         assertTrue(BiliFavoriteFolderSourceFetcher(signedOut).loadUserFavoriteFolderCandidates().isEmpty())
 
+        // 本机还存着账号编号，失效要到读收藏夹时才知道
+        for ((message, signInAgain) in listOf("Bili created folders failed: code=-101" to true, "timeout" to false)) {
+            val refused = FakeBiliGateway(folder(emptyList()), createdFoldersError = IOException(message))
+            val failure = runCatching { BiliFavoriteFolderSourceFetcher(refused).loadUserFavoriteFolderCandidates() }
+            assertTrue(message, failure.exceptionOrNull() is IOException)
+            assertEquals(message, signInAgain, failure.exceptionOrNull() is PlaylistSourceAuthRequiredException)
+        }
+
         val signedIn = FakeBiliGateway(
             folder(emptyList()),
             createdFolders = listOf(
@@ -308,7 +316,8 @@ class BiliFavoriteFolderSourceFetcherTest {
         private val collections: Map<Long, () -> BiliCollectionSnapshot> = emptyMap(),
         private val cookies: Map<String, String> = mapOf("SESSDATA" to "token", "DedeUserID" to "9"),
         private val loginMid: Long? = 9L,
-        private val createdFolders: List<FavFolder> = emptyList()
+        private val createdFolders: List<FavFolder> = emptyList(),
+        private val createdFoldersError: IOException? = null
     ) : BiliFavoriteSourceGateway {
         var nowMs = 10_000_000L
         var allPagesCalls = 0
@@ -316,7 +325,8 @@ class BiliFavoriteFolderSourceFetcherTest {
 
         override fun currentCookies(): Map<String, String> = cookies
         override suspend fun fetchLoginMid(): Long? = loginMid
-        override suspend fun getUserCreatedFavFolders(mid: Long): List<FavFolder> = createdFolders
+        override suspend fun getUserCreatedFavFolders(mid: Long): List<FavFolder> =
+            createdFoldersError?.let { throw it } ?: createdFolders
         override suspend fun getUserCollectedFavFolders(mid: Long): List<FavFolder> = throw IOException("offline")
         override suspend fun getFavFolderFirstPage(mediaId: Long): FavResourcePage = folder
         override suspend fun getAllFavFolderItems(mediaId: Long, firstPage: FavResourcePage): BiliPagedItems<FavResourceItem> {

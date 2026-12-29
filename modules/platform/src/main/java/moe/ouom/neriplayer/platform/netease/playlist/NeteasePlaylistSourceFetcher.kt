@@ -45,7 +45,7 @@ internal interface NeteasePlaylistSourceGateway {
 
     /** 把保存的登录信息交给客户端，后台刚启动时客户端里还没有 */
     fun syncCookiesAndHasLogin(): Boolean
-    suspend fun getCurrentUserId(): Long
+    suspend fun getCurrentUserAccount(): String
     suspend fun getUserPlaylists(userId: Long, offset: Int, limit: Int): String
     suspend fun getPlaylistDetail(playlistId: Long): String
     suspend fun getSongDetail(ids: List<Long>): String
@@ -74,7 +74,7 @@ private class ClientNeteasePlaylistSourceGateway(
         applyNeteaseCookiesAndHasLogin(client, cookies)
     }
 
-    override suspend fun getCurrentUserId(): Long = client.getCurrentUserId()
+    override suspend fun getCurrentUserAccount(): String = client.getCurrentUserAccount()
 
     override suspend fun getUserPlaylists(userId: Long, offset: Int, limit: Int): String =
         client.getUserPlaylists(userId = userId, offset = offset, limit = limit)
@@ -178,7 +178,7 @@ class NeteasePlaylistSourceFetcher internal constructor(
         withContext(Dispatchers.IO) {
             if (!gateway.syncCookiesAndHasLogin()) return@withContext emptyList()
             try {
-                collectUserPlaylistCandidates(gateway.getCurrentUserId())
+                collectUserPlaylistCandidates(parseNeteaseAccountUserId(gateway.getCurrentUserAccount()))
             } catch (error: NeteaseApiException) {
                 if (classifyNeteaseApiCode(error.code) != PlaylistSyncSourceStatus.AUTH_REQUIRED) throw error
                 throw PlaylistSourceAuthRequiredException(error)
@@ -398,6 +398,15 @@ private fun parseCanonicalNeteaseSong(t: JSONObject): SongItem? {
         audioId = id.toString(),
         neteaseArtists = artistItems
     )
+}
+
+/** 登录失效时平台照样回成功，只是没有账号资料 */
+private fun parseNeteaseAccountUserId(raw: String): Long {
+    val root = JSONObject(raw)
+    val code = root.optInt("code", -1)
+    if (code != 200) throw NeteaseApiException(code, root.optString("message"))
+    return root.optJSONObject("profile")?.optLong("userId")?.takeIf { it > 0L }
+        ?: throw PlaylistSourceAuthRequiredException()
 }
 
 internal data class ParsedNeteaseCandidatesPage(

@@ -341,6 +341,19 @@ class NeteasePlaylistSourceFetcherTest {
     }
 
     @Test
+    fun `an expired NetEase login asks to sign in again instead of an unknown error`() = runTest {
+        suspend fun failureOf(account: String): Throwable? =
+            runCatching { NeteasePlaylistSourceFetcher(FakeNeteaseGateway(detailRaw = "", account = account)).loadUserPlaylistCandidates() }
+                .exceptionOrNull()
+
+        val expired = listOf("""{"code":200,"account":null,"profile":null}""", """{"code":200,"profile":{}}""", """{"code":301}""")
+        expired.forEach { account ->
+            assertTrue(account, failureOf(account) is PlaylistSourceAuthRequiredException)
+        }
+        assertEquals(500, (failureOf("""{"code":500}""") as NeteaseApiException).code)
+    }
+
+    @Test
     fun `paginates all NetEase user playlists when more is true`() = runTest {
         val page1 = """
             {
@@ -503,7 +516,8 @@ class NeteasePlaylistSourceFetcherTest {
         private val userPlaylistPages: Map<Int, String> = mapOf(0 to """{"code":200,"more":false,"playlist":[]}"""),
         private val cached: CachedNeteasePlaylistDetail? = null,
         private val detailError: Exception? = null,
-        private val loggedIn: Boolean = true
+        private val loggedIn: Boolean = true,
+        private val account: String = """{"code":200,"profile":{"userId":1}}"""
     ) : NeteasePlaylistSourceGateway {
         val songDetailBatches = mutableListOf<List<Long>>()
         val playlistOffsets = mutableListOf<Int>()
@@ -511,7 +525,7 @@ class NeteasePlaylistSourceFetcherTest {
 
         override fun hasLogin(): Boolean = loggedIn
         override fun syncCookiesAndHasLogin(): Boolean = loggedIn
-        override suspend fun getCurrentUserId(): Long = 1L
+        override suspend fun getCurrentUserAccount(): String = account
         override suspend fun getUserPlaylists(userId: Long, offset: Int, limit: Int): String {
             playlistOffsets.add(offset)
             return userPlaylistPages[offset] ?: """{"code":200,"more":false,"playlist":[]}"""

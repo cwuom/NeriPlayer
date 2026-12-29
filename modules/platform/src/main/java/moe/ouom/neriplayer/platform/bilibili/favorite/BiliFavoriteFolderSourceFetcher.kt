@@ -214,29 +214,36 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
             if (cookies["SESSDATA"].isNullOrBlank()) return@withContext emptyList()
             val mid = biliLoginAccountMid(cookies) ?: gateway.fetchLoginMid()
                 ?: throw PlaylistSourceAuthRequiredException()
-            coroutineScope {
-                val created = async { gateway.getUserCreatedFavFolders(mid) }
-                val collected = async {
-                    runCatchingNonCancellation { gateway.getUserCollectedFavFolders(mid) }
-                        .onFailure { NPLogger.w(TAG, "Failed to load collected Bili fav folders", it) }
-                        .getOrDefault(emptyList())
-                }
-                val folders = (created.await() + collected.await())
-                    .filter { it.state == 0 && it.mediaId > 0L && it.title.isNotBlank() && it.itemType != BILI_RESOURCE_TYPE_COLLECTION }
-                    .distinctBy { it.mediaId }
-                folders.map { folder ->
-                    PlaylistSyncSourceCandidate(
-                        sourceType = PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER,
-                        remoteId = folder.mediaId,
-                        remoteSubId = folder.mid,
-                        displayName = folder.title,
-                        coverUrl = folder.httpsCoverUrl(),
-                        trackCount = folder.count,
-                        subtitle = folder.upperName
-                    )
-                }
+            try {
+                collectFolderCandidates(mid)
+            } catch (error: IOException) {
+                if (classifyBiliFailure(error).status != PlaylistSyncSourceStatus.AUTH_REQUIRED) throw error
+                throw PlaylistSourceAuthRequiredException(error)
             }
         }
+
+    private suspend fun collectFolderCandidates(mid: Long): List<PlaylistSyncSourceCandidate> = coroutineScope {
+        val created = async { gateway.getUserCreatedFavFolders(mid) }
+        val collected = async {
+            runCatchingNonCancellation { gateway.getUserCollectedFavFolders(mid) }
+                .onFailure { NPLogger.w(TAG, "Failed to load collected Bili fav folders", it) }
+                .getOrDefault(emptyList())
+        }
+        val folders = (created.await() + collected.await())
+            .filter { it.state == 0 && it.mediaId > 0L && it.title.isNotBlank() && it.itemType != BILI_RESOURCE_TYPE_COLLECTION }
+            .distinctBy { it.mediaId }
+        folders.map { folder ->
+            PlaylistSyncSourceCandidate(
+                sourceType = PlaylistSyncSourceType.BILIBILI_FAVORITE_FOLDER,
+                remoteId = folder.mediaId,
+                remoteSubId = folder.mid,
+                displayName = folder.title,
+                coverUrl = folder.httpsCoverUrl(),
+                trackCount = folder.count,
+                subtitle = folder.upperName
+            )
+        }
+    }
 
     private suspend fun expandCollections(items: List<FavResourceItem>): BiliExpandedCollections {
         val archivesBySeason = LinkedHashMap<Long, List<CollectionArchiveItem>>()
