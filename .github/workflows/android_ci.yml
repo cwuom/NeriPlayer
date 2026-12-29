@@ -658,7 +658,7 @@ jobs:
           INSTRUMENTATION_COLLECT_FULL_INVENTORY: ${{ matrix.shard == 0 && 'true' || 'false' }}
           # 少量失败用例各自单独重跑一次，必须全部通过并以警告标注为不稳定用例
           # 四个分片时每个限 3 个，全部加起来 12 个；分成八个后每个限 1 个，拆分片不能让更多失败混过去
-          # 超出的分片在新模拟器上整道重跑
+          # 超出的分片在新模拟器上整道重跑，首轮失败的用例在那里必须真的通过，跳过不算
           INSTRUMENTATION_FLAKY_RETRY_LIMIT: ${{ matrix.shard < 8 && 1 || 3 }}
         with: &connected-emulator
           api-level: 35

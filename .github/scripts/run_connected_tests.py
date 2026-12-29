@@ -27,6 +27,9 @@ FLAKY_RETRY_LIMIT_ENV = "INSTRUMENTATION_FLAKY_RETRY_LIMIT"
 EMULATOR_HOST = "build/reports/emulator-host"
 LANE_STATUS = f"{EMULATOR_HOST}/connected-lane-status.txt"
 FIRST_EMULATOR_ARCHIVE = f"{EMULATOR_HOST}/first-emulator-attempt.zip"
+FIRST_EMULATOR_FAILURES = f"{EMULATOR_HOST}/first-emulator-failures.json"
+FOCUS_ARCHIVE = "focus-recovery-attempt-1.zip"
+CONNECTED_RESULTS = "/build/outputs/androidTest-results/connected/"
 LOG_ONLY = "-Pandroid.testInstrumentationRunnerArguments.log=true"
 TEST_CLASS = re.compile(r"[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*")
 TEST_METHOD = re.compile(r"[A-Za-z_$][\w$]*")
@@ -134,7 +137,7 @@ def failures_are_focus_only(cases: dict) -> bool:
     return failures > 0
 
 
-def archive_reports(root: Path, modules: list[str], name: str = "focus-recovery-attempt-1.zip",
+def archive_reports(root: Path, modules: list[str], name: str = FOCUS_ARCHIVE,
                     prefix: str = "", mode: str = "w") -> Path:
     archive = root / EMULATOR_HOST / name
     archive.parent.mkdir(parents=True, exist_ok=True)
@@ -148,10 +151,12 @@ def archive_reports(root: Path, modules: list[str], name: str = "focus-recovery-
     return archive
 
 
+def case_failed(case: ET.Element) -> bool:
+    return case.find("error") is not None or any(not is_assumption_failure(failure) for failure in case.findall("failure"))
+
+
 def failed_cases(cases: dict) -> list[tuple]:
-    return [identity for identity, (_, case) in cases.items()
-            if case.find("error") is not None
-            or any(not is_assumption_failure(failure) for failure in case.findall("failure"))]
+    return [identity for identity, (_, case) in cases.items() if case_failed(case)]
 
 
 def device_online(root: Path, env: dict[str, str], serial: str) -> bool:
@@ -197,8 +202,20 @@ def merge_retried_cases(original: dict, retried: dict):
         tree.write(report, encoding="utf-8", xml_declaration=True)
 
 
-def require_executed_lane(cases: dict):
+def require_first_failures_passed(root: Path, cases: dict):
+    """On a fresh emulator, everything that failed on the first one has to pass; a skip is no answer to a failure."""
+    record = root / FIRST_EMULATOR_FAILURES
+    for module, class_name, name in json.loads(record.read_text(encoding="utf-8")) if record.is_file() else ():
+        identity = module, class_name, name
+        # 整个类没能启动时，记下的名字不是哪条用例，看这个类后来有没有跑起来；少了真实用例，由汇总作业按完整清单发现
+        again = [identity] if identity in cases else [other for other in cases if other[:2] == identity[:2]]
+        if not any(all(cases[one][1].find(tag) is None for tag in ("failure", "error", "skipped")) for one in again):
+            raise ValueError(f"{class_name}#{name} failed on the first emulator and did not pass on this one")
+
+
+def require_executed_lane(root: Path, cases: dict):
     """A lane whose tests skipped themselves fails, so that the workflow replays it on a fresh emulator."""
+    require_first_failures_passed(root, cases)
     for test, reason in require_executed_tests({identity: case for identity, (_, case) in cases.items()}).items():
         print(f"::warning title=Instrumented test was skipped::{test}: {reason}", flush=True)
 
@@ -292,7 +309,7 @@ def retry_failed_cases(root: Path, env: dict[str, str], modules: list[str], orig
     merged = read_cases(root, modules)
     if merged.keys() != original.keys():
         raise ValueError("Merged lane changed its complete testcase identity set")
-    require_executed_lane(merged)
+    require_executed_lane(root, merged)
     report_flaky_cases(env, retried)
     return 0
 
@@ -327,7 +344,7 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
             return result
         original = read_cases(root, modules)
         if not result:
-            require_executed_lane(original)
+            require_executed_lane(root, original)
             return 0
         if not failures_are_focus_only(original):
             print("Lane failure is not exclusively a recognized window-focus readiness failure", flush=True)
@@ -365,26 +382,41 @@ def run_connected_tests(root: Path, env: dict[str, str]) -> int:
         for identity, (_, case) in replayed.items():
             if case_is_skipped(case, allow_skipped=True) and identity not in original_skipped:
                 raise ValueError(f"Recovered lane newly skipped a testcase: {identity}")
-        require_executed_lane(replayed)
+        require_executed_lane(root, replayed)
         return 0
     except (OSError, ValueError, ET.ParseError, zipfile.BadZipFile) as failure:
         print(f"Connected test lane failed: {failure}", flush=True)
         return 1
 
 
-def first_emulator_failures(root: Path, modules: list[str]) -> list[str]:
-    failures = []
+def first_emulator_reports(root: Path, modules: list[str]):
+    """Yield (module, file name, content), also from the attempt before the lane was repeated for a lost window focus."""
     for module in modules:
         for report in sorted((root / module / "build/outputs/androidTest-results/connected").rglob("TEST-*.xml")):
+            yield module, report.name, report.read_bytes()
+    focus = root / EMULATOR_HOST / FOCUS_ARCHIVE
+    if focus.is_file():
+        with zipfile.ZipFile(focus) as evidence:
+            for name in evidence.namelist():
+                if CONNECTED_RESULTS in name and Path(name).match("TEST-*.xml"):
+                    yield name.partition(CONNECTED_RESULTS)[0], Path(name).name, evidence.read(name)
+
+
+def first_emulator_failures(root: Path, modules: list[str]) -> tuple[list[tuple], list[str]]:
+    """Return the cases that failed, and what could not be read."""
+    failed, unreadable = {}, []
+    try:
+        for module, report, content in first_emulator_reports(root, modules):
             try:
-                cases = list(ET.parse(report).iter("testcase"))
+                cases = list(ET.fromstring(content).iter("testcase"))
             except ET.ParseError:
-                failures.append(f"{module}: unreadable report {report.name}")
+                unreadable.append(f"{module}: unreadable report {report}")
                 continue
-            failures.extend(f"{case.get('classname')}#{case.get('name')}" for case in cases
-                            if case.find("error") is not None
-                            or any(not is_assumption_failure(failure) for failure in case.findall("failure")))
-    return failures
+            failed.update({(module, case.get("classname"), case.get("name")): None for case in cases if case_failed(case)})
+    except zipfile.BadZipFile:
+        # 打包到一半就断了，这时原来的报告还没有清掉
+        unreadable.append(f"unreadable archive {FOCUS_ARCHIVE}")
+    return list(failed), unreadable
 
 
 def archive_first_emulator(root: Path, env: dict[str, str]) -> int:
@@ -394,7 +426,7 @@ def archive_first_emulator(root: Path, env: dict[str, str]) -> int:
     """
     tasks = shlex.split(env.get("INSTRUMENTATION_MODULE_TASKS", ""))
     modules = ["app", *(MODULE_TASKS[task] for task in tasks if task in MODULE_TASKS)]
-    failures = first_emulator_failures(root, modules)
+    failed, unreadable = first_emulator_failures(root, modules)
     archive = root / FIRST_EMULATOR_ARCHIVE
     host = root / EMULATOR_HOST
     host_files = sorted(path for path in host.rglob("*") if path.is_file() and path != archive) if host.is_dir() else []
@@ -408,7 +440,10 @@ def archive_first_emulator(root: Path, env: dict[str, str]) -> int:
         path.unlink()
     clear_reports(root, modules)
     print(f"Archived first emulator evidence: {FIRST_EMULATOR_ARCHIVE}", flush=True)
-    names = failures or ["no failed testcase was reported (emulator or instrumentation infrastructure)"]
+    # 只记说得出类名的：掉线时可能留下没有名字的记录，那种没法要求它再通过
+    (root / FIRST_EMULATOR_FAILURES).write_text(
+        json.dumps([identity for identity in failed if identity[1]], indent=1) + "\n", encoding="utf-8")
+    names = [*(f"{class_name}#{name}" for _, class_name, name in failed), *unreadable] or ["no failed testcase was reported (emulator or instrumentation infrastructure)"]
     for name in names:
         print(f"::warning title=Failed on the first emulator::{name}; replaying the complete lane on a fresh emulator",
               flush=True)

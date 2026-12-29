@@ -673,7 +673,8 @@ class FirstEmulatorArchiveTest(ConnectedTestsFixture):
         self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
 
         self.assertFalse(list(self.root.rglob("TEST-*.xml")), "the replay must be the only counted attempt")
-        self.assertEqual([path.name for path in host.rglob("*") if path.is_file()], ["first-emulator-attempt.zip"])
+        self.assertEqual({path.name for path in host.rglob("*") if path.is_file()},
+                         {"first-emulator-attempt.zip", "first-emulator-failures.json"})
         with zipfile.ZipFile(self.root / runner.FIRST_EMULATOR_ARCHIVE) as evidence:
             self.assertEqual(set(evidence.namelist()), {
                 "build/reports/emulator-host/connected-lane-status.txt",
@@ -701,6 +702,74 @@ class FirstEmulatorArchiveTest(ConnectedTestsFixture):
         self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
         self.assertIn("app: unreadable report TEST-broken.xml", self.stdout.getvalue())
         self.assertFalse(list(self.root.rglob("TEST-*.xml")))
+
+    def replay(self, *attempts, modules=""):
+        """Run the first attempts on one emulator and the last one on a fresh emulator, like the workflow does."""
+        self.app_runs = 0
+        self.inventory = None
+        self.env["INSTRUMENTATION_MODULE_TASKS"] = modules
+        self.attempts = list(attempts)
+        self.assertEqual(self.run_fixture(runner.main), 1)
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+        self.assertEqual(self.app_runs, len(attempts) - 1)
+        return self.run_fixture(runner.main)
+
+    def test_a_case_that_failed_on_the_first_emulator_has_to_pass_on_the_fresh_one(self):
+        first = (1, [self.case(BUSINESS, "one"), self.case(BUSINESS, "two"), self.case(name="ok")], None)
+        self.assertEqual(self.replay(first, (0, [self.case(name="one"), self.case(ASSUMPTION, "two"), self.case(name="ok")], None)), 1)
+        self.assertIn("ExampleTest#two failed on the first emulator and did not pass on this one", self.stdout.getvalue())
+        self.assertEqual((self.root / runner.LANE_STATUS).read_text(), "failed\n")
+        self.assertEqual(self.replay(first, (0, [self.case(name="one"), self.case(name="two"), self.case(ASSUMPTION, "ok")], None)), 0)
+
+    def test_a_lane_that_was_not_replayed_needs_nothing_more(self):
+        self.attempts = [(0, [self.case(ASSUMPTION, "two"), self.case(name="ok")], None)]
+        self.assertEqual(self.run_fixture(runner.main), 0)
+
+    def test_a_focus_failure_that_was_skipped_afterwards_is_not_forgotten(self):
+        # 同一台模拟器上为焦点整道重来过一次，留下的报告里那条只剩“跳过”
+        focus = (1, [self.case(NATIVE_FOCUS), self.case(name="ok")], None)
+        skipped = (0, [self.case(ASSUMPTION), self.case(name="ok")], None)
+        self.assertEqual(self.replay(focus, skipped, skipped), 1)
+        self.assertIn("ExampleTest#focusCase failed on the first emulator", self.stdout.getvalue())
+        self.assertEqual(self.replay(focus, skipped, (0, [self.case(), self.case(name="ok")], None)), 0)
+
+    def test_a_library_case_that_failed_on_the_first_emulator_has_to_pass_as_well(self):
+        # 库的用例先跑，失败时这台模拟器上还没轮到 app
+        task, library = ":database:connectedDebugAndroidTest", "modules/database"
+        self.env["INSTRUMENTATION_MODULE_TASKS"] = task
+        self.write_report([self.case(BUSINESS, "stored"), self.case(name="ok")], library)
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+        self.write_report([self.case()])
+        for failure in (ASSUMPTION, None):
+            self.write_report([self.case(failure, "stored"), self.case(name="ok")], library)
+            cases = runner.read_cases(self.root, ["app", library])
+            with patch("sys.stdout", new=io.StringIO()):
+                if failure:
+                    with self.assertRaisesRegex(ValueError, "ExampleTest#stored failed on the first emulator"):
+                        runner.require_executed_lane(self.root, cases)
+                else:
+                    runner.require_executed_lane(self.root, cases)
+
+    def test_a_class_that_could_not_start_counts_as_passed_when_its_cases_ran_later(self):
+        # 整个类没能启动时，报告里没有具体的用例，新模拟器上也不会再出现这个名字
+        for name in ("null", "initializationError"):
+            for failure, expected in ((ASSUMPTION, 1), (None, 0)):
+                with self.subTest(name=name, expected=expected):
+                    self.assertEqual(self.replay(
+                        (1, [self.case(BUSINESS, name), self.case(name="ok", class_name="OtherTest")], None),
+                        (0, [self.case(failure, "one"), self.case(name="ok", class_name="OtherTest")], None)), expected)
+        self.assertEqual(self.replay((1, [self.case(BUSINESS, "one"), self.case(name="ok", class_name="OtherTest")], None),
+                                     (0, [self.case(name="ok", class_name="OtherTest")], None)), 1)
+
+    def test_an_isolated_retry_on_the_fresh_emulator_still_counts(self):
+        self.env[runner.FLAKY_RETRY_LIMIT_ENV] = "1"
+        first = (1, [self.case(BUSINESS, "one"), self.case(BUSINESS, "two")], None)
+        again = (1, [self.case(BUSINESS, "one"), self.case(name="two")], None)
+        self.attempts = [first]
+        self.assertEqual(self.run_fixture(runner.main), 1)
+        self.assertEqual(self.run_fixture(runner.archive_first_emulator), 0)
+        self.app_runs, self.attempts = 0, [again, (0, [self.case(name="one")], None)]
+        self.assertEqual(self.run_fixture(runner.main), 0)
 
 
 if __name__ == "__main__":
