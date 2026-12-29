@@ -366,7 +366,7 @@ class SelectionTrayHostTest {
         var added: () -> Unit = {}
         tools = SelectionTools(onAddToPlaylist = { added = it.onAdded })
         showPage()
-        val slowActions = listOf<Pair<() -> Unit, () -> Unit>>(
+        val slowActions = listOf<Pair<() -> Any, () -> Unit>>(
             { composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.playlist_add_to)).performClick() } to { added() },
             { composeRule.onNodeWithContentDescription(resources.getString(CoreCommonR.string.favorite_add)).performClick() } to { favoriteWritten(true) },
             { composeRule.onNodeWithText(resources.getString(R.string.selection_queue_end)).performClick() } to { agree() }
