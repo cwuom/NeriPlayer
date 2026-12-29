@@ -10,24 +10,24 @@ import moe.ouom.neriplayer.data.sync.remote.WebDavArchiveGcState
 import moe.ouom.neriplayer.data.sync.store.SyncPreferences
 import moe.ouom.neriplayer.data.sync.store.SyncSecrets
 import moe.ouom.neriplayer.data.sync.store.SyncTargetStore
+import moe.ouom.neriplayer.data.sync.store.replace
 
 /** 与安卓同名，共用的 WebDAV 后端按这个名字读写进度和远端清理记录 */
 class WebDavStorage(directory: File, private val secrets: SyncSecrets) :
     SyncTargetStore(SyncPreferences(File(directory, "webdav.json"))) {
-    fun save(serverUrl: String, basePath: String, username: String, password: String) {
+    /** [password] 为 null 时只记下地址，等用户重新登录 */
+    fun save(serverUrl: String, basePath: String, username: String, password: String?, automatic: Boolean? = null) = secrets.replace(KEY_PASSWORD, password) {
         val server = serverUrl.trim().trimEnd('/')
         val path = basePath.trim().trim('/')
-        secrets.write(KEY_PASSWORD, password)
-        changeTarget(listOf(server, path, username)) { values ->
+        changeTarget(listOf(server, path, username), automatic) { values ->
             values[KEY_SERVER] = server
             values[KEY_PATH] = path
             values[KEY_USERNAME] = username
         }
     }
 
-    fun clear() {
-        secrets.write(KEY_PASSWORD, null)
-        changeTarget(emptyList()) { values -> listOf(KEY_SERVER, KEY_PATH, KEY_USERNAME).forEach(values::remove) }
+    fun clear(automatic: Boolean? = null) = secrets.replace(KEY_PASSWORD, null) {
+        changeTarget(emptyList(), automatic) { values -> listOf(KEY_SERVER, KEY_PATH, KEY_USERNAME).forEach(values::remove) }
     }
 
     fun getServerUrl(): String? = preferences.string(KEY_SERVER)

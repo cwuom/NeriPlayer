@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.ui.bigscreen.component
 
 import android.app.Application
-import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,7 +20,6 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocusable
-import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
@@ -29,8 +27,8 @@ import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import androidx.test.platform.app.InstrumentationRegistry
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.focus.createRemoteControlRule
 import moe.ouom.neriplayer.ui.i18n.UiText
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -44,7 +42,7 @@ import org.robolectric.annotation.Config
 @Config(application = Application::class, sdk = [28, 35], qualifiers = "w960dp-h540dp-land")
 class BigPagingTest {
     @get:Rule
-    val rule = createAndroidComposeRule<ComponentActivity>()
+    val rule = createRemoteControlRule()
 
     private var count by mutableIntStateOf(6)
     private var available by mutableStateOf(true)
@@ -56,7 +54,6 @@ class BigPagingTest {
 
     @Before
     fun showList() {
-        InstrumentationRegistry.getInstrumentation().setInTouchMode(false)
         rule.setContent {
             input = LocalInputModeManager.current
             val state = rememberLazyListState()

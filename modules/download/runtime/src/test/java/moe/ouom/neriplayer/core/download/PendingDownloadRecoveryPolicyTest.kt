@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.core.download
 
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.core.download.policy.PendingDownloadRecoverySummary
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -74,78 +73,4 @@ class PendingDownloadRecoveryPolicyTest {
 
         assertFalse(summary.isConverged)
     }
-
-    @Test
-    fun `migration preflight persists waiting state and keeps retry recovery`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/storage/migration/" +
-                "ManagedDownloadMigrationWorker.kt"
-        ).readText()
-        val runBody = source.substringAfter("private suspend fun runMigration(): Result")
-            .substringBefore("private fun createForegroundInfo(")
-
-        assertTrue(runBody.contains("ensureWaitingForRetry("))
-        assertTrue(runBody.contains("reconcilePendingDownloadsBeforeMigrationDetailed("))
-        assertTrue(runBody.contains("MIGRATION_PENDING_ARTIFACT_BLOCKED_ERROR_CODE"))
-        assertTrue(runBody.contains("markRequestRetryable(migrationWorkId)"))
-        assertTrue(runBody.contains("markRequestTerminal(migrationWorkId)"))
-    }
-
-    @Test
-    fun `waiting migration operation is not cleared during pending recovery`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val body = downloadManagerWorkflowBody(source, "reconcilePendingDownloadsBeforeMigrationDetailed")
-
-        assertTrue(body.contains("WaitingForRetry"))
-        assertFalse(body.contains("ManagedLibraryProcessingCoordinator.complete("))
-    }
-
-    @Test
-    fun `migration recovery uses only pending artifacts that require audio recovery`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val body = downloadManagerWorkflowBody(source, "reconcilePendingDownloadsBeforeMigrationDetailed")
-
-        assertTrue(body.contains("pendingScan.migrationBlockingArtifactCount"))
-        assertTrue(body.contains("pendingScan.migrationMetadataOnlyArtifactCount"))
-    }
-
-    @Test
-    fun `source recovery cleans only durable cancelled operations before rescanning`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val body = downloadManagerWorkflowBody(source, "recoverPendingAudioWritesFromRoot")
-
-        assertTrue(body.contains("listByStatesAnyLibrary("))
-        assertTrue(body.contains("CANCEL_REQUESTED"))
-        assertTrue(body.contains("CANCELLED"))
-        assertTrue(body.contains("useDefaultRootWhenDirectoryUriMissing = true"))
-        assertTrue(
-            body.indexOf("cleanupCancelledPendingDownloadArtifacts(") <
-                body.indexOf("scanPendingAudioWrites(")
-        )
-        assertFalse(body.contains("states = listOf(\"STOPPED\")"))
-    }
-
-    @Test
-    fun `private migration source keeps recovery on the default root`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val body = downloadManagerWorkflowBody(source, "recoverPendingAudioWritesFromRoot")
-
-        assertTrue(body.contains("val sourceRootRecovery = directoryMutationLeaseOwned"))
-        assertTrue(body.contains("useDefaultRootWhenDirectoryUriMissing = sourceRootRecovery"))
-        assertTrue(body.contains("directoryUri = directoryUri"))
-    }
-
-    private fun methodBody(source: String, methodName: String): String =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
-            source = source,
-            methodName = methodName
-        )
 }

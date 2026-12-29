@@ -614,8 +614,11 @@ class LanTogetherTest {
     fun hostDecidesWhatGuestsMayDo() = rooms { host, guest ->
         connect(host, guest)
         assertInSync(host, guest)
+        assertTrue(guest.player.canSeek)
         host.act { host.together.changeRules(LanRules(playPause = false, queue = false, volume = false)) }
         guest.waitUntil("没有权限") { !guest.state.canPlayPause && !guest.state.canSeek && !guest.state.canSetVolume }
+        assertTrue(host.player.canSeek)
+        assertFalse(guest.player.canSeek)
         guest.act {
             guest.player.pause()
             guest.player.next()

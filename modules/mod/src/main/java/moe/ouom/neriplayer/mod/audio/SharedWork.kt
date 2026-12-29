@@ -54,7 +54,7 @@ internal class SharedWork<T : Any>(private val scope: CoroutineScope, private va
         }
     }
 
-    private fun drop(key: String, work: Work<T>) = synchronized(running) {
+    private fun drop(key: String, work: Work<T>): Unit = synchronized(running) {
         if (work.waiting > 0) return
         running.remove(key, work)
         work.answer.cancel()

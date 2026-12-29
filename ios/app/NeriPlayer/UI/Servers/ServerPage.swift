@@ -54,7 +54,7 @@ struct ServerPage: View {
         .toolbarTitleDisplayMode(.inline)
         .toolbar {
             Button("随机播放", systemImage: "shuffle") {
-                app.perform { app.player.play(try await app.core.catalog.serverRandomSongs(serverId: id)) }
+                app.perform { try await app.player.play { try await app.core.catalog.serverRandomSongs(serverId: id) } }
             }
             Menu("更多", systemImage: "ellipsis") { menu }
         }

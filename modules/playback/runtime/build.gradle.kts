@@ -59,8 +59,8 @@ dependencies {
     compileOnly(project(":hidden-api"))
 
     // 解码器的 native 库由应用打包, 库模块只使用编译接口
-    compileOnly(files(rootProject.file("app/libs/lib-decoder-ffmpeg-media3-1.8.0-ffmpeg-6.0-api28-common-release.aar")))
-    testImplementation(files(rootProject.file("app/libs/lib-decoder-ffmpeg-media3-1.8.0-ffmpeg-6.0-api28-common-release.aar")))
+    compileOnly(files(rootProject.file("app/libs/lib-decoder-ffmpeg-media3-1.11.2-ffmpeg-6.0-api28-common-release.aar")))
+    testImplementation(files(rootProject.file("app/libs/lib-decoder-ffmpeg-media3-1.11.2-ffmpeg-6.0-api28-common-release.aar")))
     testImplementation(libs.junit)
     testImplementation(libs.org.json)
     testImplementation(libs.mockito.core)
@@ -72,5 +72,5 @@ dependencies {
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.room.testing)
-    androidTestImplementation(files(rootProject.file("app/libs/lib-decoder-ffmpeg-media3-1.8.0-ffmpeg-6.0-api28-common-release.aar")))
+    androidTestImplementation(files(rootProject.file("app/libs/lib-decoder-ffmpeg-media3-1.11.2-ffmpeg-6.0-api28-common-release.aar")))
 }

@@ -24,10 +24,15 @@ import moe.ouom.neriplayer.kmp.net.NeriException
 /** 与安卓相同，名字太长在它的列表里会显示不全 */
 private const val MAX_NAME_LENGTH = 10
 
-internal fun Database.Session.insertPlaylist(title: String, now: Long): Long {
-    // 编号就是创建时间，和安卓一样；同一毫秒里连建几张时往后顺延。删掉的编号也不能再用，否则下次同步会把新歌单当成删掉的那张
-    val last = queryOne("SELECT MAX(id) FROM (SELECT id FROM playlists UNION ALL SELECT playlist_id FROM playlist_deletions)") { it.getLong(0) }
-    val id = maxOf(now, (last ?: 0L) + 1)
+/** [knownId] 是它在别处已有的编号，没人用过就接着用，不然和别的设备同步以后会变成两张。新给的编号避开 [reserved] */
+internal fun Database.Session.insertPlaylist(title: String, now: Long, knownId: Long = 0, reserved: Set<Long> = emptySet()): Long {
+    // 编号就是创建时间，和安卓一样；同一毫秒里连建几张时往后顺延。删掉的编号也不能再用，否则下次同步会把新歌单当成删掉的那张。
+    // 撤销导入时拿掉的没有删除记录，靠数据库自己记的用过的最大编号避开
+    val last = queryOne(
+        "SELECT MAX(id) FROM (SELECT id FROM playlists UNION ALL SELECT playlist_id FROM playlist_deletions UNION ALL SELECT seq FROM sqlite_sequence WHERE name = 'playlists')"
+    ) { it.getLong(0) }
+    val isFree = knownId > 0 && queryOne("SELECT 1 FROM (SELECT id FROM playlists UNION ALL SELECT playlist_id FROM playlist_deletions) WHERE id = ?", knownId) { true } == null
+    val id = if (isFree) knownId else generateSequence(maxOf(now, (last ?: 0L) + 1)) { it + 1 }.first { it !in reserved }
     execute(
         "INSERT INTO playlists(id, name, position, created_at, updated_at) " +
             "VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM playlists), ?, ?)",
@@ -43,8 +48,11 @@ internal fun Database.Session.deletePlaylistRows(ids: List<Long>, now: Long) {
             "VALUES (?, MAX(?, COALESCE((SELECT updated_at FROM playlists WHERE id = ?), 0), " +
             "COALESCE((SELECT deleted_at FROM playlist_deletions WHERE playlist_id = ?), 0)))", ids
     ) { arrayOf(it, now, it, it) }
-    executeEach("DELETE FROM playlists WHERE id = ?", ids) { arrayOf(it) }
+    forgetPlaylists(ids)
 }
+
+/** 只从这台设备拿掉，云端还有的话下次同步会回来 */
+internal fun Database.Session.forgetPlaylists(ids: List<Long>) = executeEach("DELETE FROM playlists WHERE id = ?", ids) { arrayOf(it) }
 
 /** 参数是现在的时间。本机时钟比别的设备慢时，改动也要排在同步来的版本后面，否则会被旧版本盖掉 */
 internal const val NEXT_VERSION = "updated_at = MAX(updated_at + 1, ?)"
@@ -62,11 +70,12 @@ internal fun Database.Session.checkedPlaylistName(name: String, exceptId: Long):
 }
 
 /** 太长会截短，重名会加上序号 */
-internal fun Database.Session.freePlaylistName(name: String, exceptId: Long = 0): String {
+/** [others] 是马上也要用的名字，编号时绕开它们 */
+internal fun Database.Session.freePlaylistName(name: String, exceptId: Long = 0, others: Set<String> = emptySet()): String {
     val base = name.trim().ifEmpty { "歌单" }
     return generateSequence(1) { it + 1 }
         .map { number -> if (number == 1) base.take(MAX_NAME_LENGTH) else "${base.take(MAX_NAME_LENGTH - number.toString().length - 1).trim()} $number" }
-        .first { !isNameTaken(it.trim(), exceptId) }.trim()
+        .withIndex().first { (index, title) -> (index == 0 || title.trim() !in others) && !isNameTaken(title.trim(), exceptId) }.value.trim()
 }
 
 internal fun Database.Session.playlistKeys(id: Long): List<String> =

@@ -128,6 +128,11 @@ private val SettingSearchAliases = mapOf(
     "hide_tablet_navigation_bar" to listOf(
         "navigation bar", "system bar", "landscape", "daohanglan", "导航栏", "系统栏", "横屏", "车机"
     ),
+    "mini_player_auto_hide_on_scroll" to listOf(
+        "mini player", "playback card", "bottom player", "auto hide", "scroll", "collapse",
+        "bofang kapian", "mini bofangqi", "zidong shouqi", "xiahua yincang",
+        "播放卡片", "迷你播放器", "底部播放条", "自动收起", "下滑隐藏", "滑动收起"
+    ),
     "always_record_logs_enabled" to listOf("log", "crash", "diagnostic", "rizhi"),
     "local_only_mode" to listOf("offline", "local player", "no network", "bendi", "lixian", "离线", "本地播放器", "纯本地"),
     "youtube_enabled" to listOf("yt", "ytm", "hide youtube", "disable youtube"),

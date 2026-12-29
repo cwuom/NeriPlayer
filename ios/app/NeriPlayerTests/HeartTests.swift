@@ -13,6 +13,46 @@ import Testing
         )
     }
 
+    private struct Refused: Error {}
+
+    /// 撤销导入要等账号换回来，等多久红心都不能趁这时候先对上
+    @Test func heartsAreNotSyncedWhileAnImportIsUndone() async throws {
+        var ends = 0, starts = 0
+        func waitForEnd(_ count: Int) async throws { for _ in 0..<200 where ends < count { try await Task.sleep(for: .milliseconds(20)) } }
+        let hold = LikesHold(wait: .milliseconds(100)) { starts += 1 } onEnd: { ends += 1 }
+        #expect(!hold.isOn)
+        hold.start()
+        try await hold.during {
+            try await Task.sleep(for: .milliseconds(400))
+            #expect(hold.isOn && ends == 0)
+        }
+        #expect(hold.isOn && ends == 0, "做完以后还要再等一会儿")
+        try await waitForEnd(1)
+        #expect(!hold.isOn && ends == 1 && starts == 1)
+        // 没做成的也一样，不能从此再也不对了
+        await #expect(throws: Refused.self) { try await hold.during { throw Refused() } }
+        #expect(hold.isOn)
+        try await waitForEnd(2)
+        #expect(!hold.isOn && ends == 2 && starts == 2)
+    }
+
+    /// 自己点的同步不等“撤销”过去，但要等账号换完
+    @Test func aSyncTheUserAsksForWaitsUntilTheAccountsAreSettled() async throws {
+        let hold = LikesHold(wait: .seconds(60)) {}
+        var isDone = false
+        let change = Task {
+            try await hold.during {
+                try await Task.sleep(for: .milliseconds(200))
+                isDone = true
+            }
+        }
+        for _ in 0..<100 where !hold.isOn { await Task.yield() }
+        await hold.settled()
+        #expect(isDone && hold.isOn)
+        try await change.value
+        await hold.settled()
+    }
+
     /// 界面靠收到的名单决定亮不亮，单集和普通歌曲都要点得亮、灭得掉
     @Test func tappedHeartsReachTheApp() async throws {
         let folder = scratch.folder

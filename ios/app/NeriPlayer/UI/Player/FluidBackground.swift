@@ -256,18 +256,24 @@ private final class FluidEngine {
         guard !isPreparing else { return }
         isPreparing = true
         Task {
-            do {
-                let library = try await device.makeLibrary(source: FluidShader.source, options: nil)
-                let descriptor = MTLRenderPipelineDescriptor()
-                descriptor.vertexFunction = library.makeFunction(name: "fluidVertex")
-                descriptor.fragmentFunction = library.makeFunction(name: "fluidFragment")
-                descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
-                pipeline = try await device.makeRenderPipelineState(descriptor: descriptor)
-            } catch { AppLog.app.error("fluid background failed: \(error.localizedDescription, privacy: .public)") }
+            do { pipeline = try await Self.compile(on: device) } catch {
+                AppLog.app.error("fluid background failed: \(error.localizedDescription, privacy: .public)")
+            }
             isPreparing = false
             waiting.forEach { $0() }
             waiting = []
         }
+    }
+
+    /// 连上系统的编译服务要几十毫秒，不能在主线程上等
+    @concurrent
+    private nonisolated static func compile(on device: any MTLDevice) async throws -> any MTLRenderPipelineState {
+        let library = try await device.makeLibrary(source: FluidShader.source, options: nil)
+        let descriptor = MTLRenderPipelineDescriptor()
+        descriptor.vertexFunction = library.makeFunction(name: "fluidVertex")
+        descriptor.fragmentFunction = library.makeFunction(name: "fluidFragment")
+        descriptor.colorAttachments[0].pixelFormat = .bgra8Unorm
+        return try await device.makeRenderPipelineState(descriptor: descriptor)
     }
 
     /// 着色器还没编译好或系统暂时不给画布时会记下来，下一帧再试

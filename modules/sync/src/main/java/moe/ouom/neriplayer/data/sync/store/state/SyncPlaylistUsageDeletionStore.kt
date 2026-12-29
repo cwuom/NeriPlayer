@@ -107,6 +107,8 @@ internal class SyncPlaylistUsageDeletionStore(private val encryptedPrefs: Shared
         return synchronized(syncMutationLock) {
             val type = object : TypeToken<Map<String?, Long?>>() {}.type
             val parsed = files.read<Map<String?, Long?>>(KEY_PLAYLIST_USAGE_DELETIONS, type).orEmpty()
+            // 空键说明文件已损坏，不能当成少了一条记录继续同步；Gson 从 2.15 起不再替我们拦下它
+            check(null !in parsed) { "Invalid playlist usage deletion key" }
             normalizePlaylistUsageDeletions(parsed)
         }
     }

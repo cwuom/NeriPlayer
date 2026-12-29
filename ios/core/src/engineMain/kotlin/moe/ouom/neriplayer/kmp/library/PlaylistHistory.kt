@@ -93,7 +93,9 @@ internal data class PlaylistDiff(
     val createdAt: Long = 0,
     val added: List<AddedSong> = emptyList(),
     val removed: List<RemovedSong> = emptyList(),
-    val moves: List<MovedSong> = emptyList()
+    val moves: List<MovedSong> = emptyList(),
+    /** 编号是从备份里接过来的，别的设备上可能就有这一张。撤销时只从这台设备拿掉 */
+    val isAdopted: Boolean = false
 ) {
     val isCreated: Boolean get() = nameBefore == null
     val isDeleted: Boolean get() = nameAfter == null
@@ -144,9 +146,10 @@ internal fun Database.Session.recordChange(
     action: PlaylistAction? = null,
     fromSync: Boolean = false,
     revertOf: List<Long> = emptyList(),
-    scope: Long? = null
+    scope: Long? = null,
+    adopted: Set<Long> = emptySet()
 ) {
-    val diffs = diffPlaylists(before, after)
+    val diffs = diffPlaylists(before, after).map { if (it.playlistId in adopted) it.copy(isAdopted = true) else it }
     if (diffs.isEmpty()) return
     val kind = action ?: inferAction(diffs)
     if (diffs.any { it.playlistId == Database.FAVORITES_ID }) {
@@ -347,7 +350,8 @@ class PlaylistHistory internal constructor(private val context: LibraryContext) 
         val before = playlistStates(touched)
         val reverter = PlaylistReverter(this, context.now())
         entries.forEach(reverter::revert)
-        recordChange(before, playlistStates(touched), context.now(), action, revertOf = ids, scope = playlistId.takeIf { it != 0L })
+        val adopted = entries.flatten().filter { it.isAdopted }.mapTo(HashSet()) { it.playlistId }
+        recordChange(before, playlistStates(touched), context.now(), action, revertOf = ids, scope = playlistId.takeIf { it != 0L }, adopted = adopted)
         reverter.outcome
     }
 
@@ -385,8 +389,11 @@ private class PlaylistReverter(private val session: Database.Session, private va
 
     fun revert(diffs: List<PlaylistDiff>) {
         // 先删掉那次新出现的歌单，被删歌单的位置是按没有它们时算的
-        val created = diffs.filter { it.isCreated && exists(it.playlistId) }.map { it.playlistId }
-        session.deletePlaylistRows(created, now)
+        val created = diffs.filter { it.isCreated && exists(it.playlistId) }
+        val (adopted, own) = created.partition { it.isAdopted }
+        session.deletePlaylistRows(own.map { it.playlistId }, now)
+        // 留下删除记录的话，下次同步会把别的设备上的原件也删掉
+        session.forgetPlaylists(adopted.map { it.playlistId })
         applied += created.size
         diffs.filter { it.isDeleted && !exists(it.playlistId) }.sortedBy { it.place }.forEach(::restorePlaylist)
         diffs.filter { !it.isCreated && !it.isDeleted }.forEach { if (exists(it.playlistId)) revertEdits(it) else skipped++ }

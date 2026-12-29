@@ -205,11 +205,14 @@ struct CoverPager: View {
     let open: () -> Void
     /// 长按看大图，能放大，也能存到相册
     let zoom: () -> Void
+    /// 两边还有多宽是自己的，再往外就是歌词了。空的不限
+    let overhang: CGFloat?
 
-    init(size: CGFloat, open: @escaping () -> Void, zoom: @escaping () -> Void) {
+    init(size: CGFloat, overhang: CGFloat? = nil, open: @escaping () -> Void, zoom: @escaping () -> Void) {
         self.size = size
         self.open = open
         self.zoom = zoom
+        self.overhang = overhang
     }
 
     @Environment(AppModel.self) private var app
@@ -248,6 +251,7 @@ struct CoverPager: View {
                 if count > 0 { app.core.player.jumpTo(index: Int32((app.player.queueIndex + (forward ? 1 : -1) + count) % count)) }
             }
         }
+        .modifier(CoverMargin(width: overhang))
     }
 
     /// 前后各两首，队列一变就重新看
@@ -288,6 +292,16 @@ private struct CoverWindow: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if isOn { content.clipShape(.rect(cornerRadius: 14, style: .continuous)) } else { content }
+    }
+}
+
+/// 滑动时旁边的封面最多露到这么远
+private struct CoverMargin: ViewModifier {
+    let width: CGFloat?
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if let width { content.clipShape(Rectangle().inset(by: -width)) } else { content }
     }
 }
 

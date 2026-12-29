@@ -17,8 +17,8 @@ import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingCoor
 import moe.ouom.neriplayer.core.download.processing.ManagedLibraryProcessingBusyException
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingPhase
 import moe.ouom.neriplayer.data.model.download.ManagedLibraryProcessingReason
-import moe.ouom.neriplayer.data.model.download.ManagedLibraryRefreshOutcome
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.startup.legacy.LegacyDownloadIndexRebuild
 import moe.ouom.neriplayer.core.startup.legacy.LegacyDownloadRebuildBudget
 import moe.ouom.neriplayer.core.startup.legacy.LegacyDownloadUpgradeCoordinator
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
@@ -78,44 +78,14 @@ internal object LegacyJsonCleanupScheduler {
                     if (processingState.reason == ManagedLibraryProcessingReason.LEGACY_DATABASE_UPGRADE &&
                         processingState.phase == ManagedLibraryProcessingPhase.REBUILDING_INDEX
                     ) {
-                        val operationId = requireNotNull(processingState.operationId)
-                        val refreshOutcome = try {
-                            GlobalDownloadManager.reconcileMaterializedLegacyDownloads(appContext)
-                        } catch (error: CancellationException) {
-                            withContext(NonCancellable) {
-                                ManagedLibraryProcessingCoordinator.waitingForRetry(
-                                    appContext, operationId,
-                                    expectedState = processingState
-                                )
-                            }
-                            throw error
-                        } catch (error: Throwable) {
-                            NPLogger.w(TAG, "Legacy download finalization pending", error)
-                            null
-                        }
-                        if (refreshOutcome !is ManagedLibraryRefreshOutcome.Published ||
-                            ManagedLibraryProcessingCoordinator.state.value === processingState
-                        ) {
-                            if (isRebuildBudgetExhausted(appContext, operationId)) {
-                                NPLogger.w(
-                                    TAG,
-                                    "Legacy download index did not publish for several launches, " +
-                                        "finishing upgrade: outcome=$refreshOutcome"
-                                )
-                                ManagedLibraryProcessingCoordinator.complete(
-                                    appContext, operationId,
-                                    expectedState = processingState
-                                )
-                                forgetRebuildFailures(appContext, operationId)
-                            } else {
-                                ManagedLibraryProcessingCoordinator.waitingForRetry(
-                                    appContext, operationId,
-                                    expectedState = processingState
-                                )
-                            }
-                        } else {
-                            forgetRebuildFailures(appContext, operationId)
-                        }
+                        LegacyDownloadIndexRebuild(
+                            context = appContext,
+                            budget = LegacyDownloadRebuildBudget(
+                                NeriUserDataDatabase.getInstance(appContext).syncMetadataDao()
+                            ),
+                            reconcile = GlobalDownloadManager::reconcileMaterializedLegacyDownloads,
+                            rescan = { GlobalDownloadManager.scanLocalFilesAwait(it, forceRefresh = true) }
+                        ).run(processingState)
                     }
                     val upgradeFinished = lastUpgradeResult?.isSettled == true &&
                         ManagedLibraryProcessingCoordinator.state.value.reason !=
@@ -212,28 +182,6 @@ internal object LegacyJsonCleanupScheduler {
             .take(limit)
             .joinToString(prefix = "[", postfix = "]") { row -> "${row.stableKey}=${row.status}:${row.detail}" }
 
-    private suspend fun isRebuildBudgetExhausted(context: Context, operationId: String): Boolean =
-        try {
-            LegacyDownloadRebuildBudget(NeriUserDataDatabase.getInstance(context).syncMetadataDao())
-                .recordFailureAndCheckExhausted(operationId)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Throwable) {
-            NPLogger.w(TAG, "Legacy download rebuild budget unavailable", error)
-            false
-        }
-
-    private suspend fun forgetRebuildFailures(context: Context, operationId: String) {
-        try {
-            LegacyDownloadRebuildBudget(NeriUserDataDatabase.getInstance(context).syncMetadataDao())
-                .forget(operationId)
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Throwable) {
-            NPLogger.w(TAG, "Legacy download rebuild budget cleanup pending", error)
-        }
-    }
-
     fun scheduleQuarantineRecovery(context: Context) {
         if (!quarantineRecoveryRunning.compareAndSet(false, true)) return
         val appContext = context.applicationContext
@@ -266,6 +214,13 @@ internal object LegacyJsonCleanupScheduler {
         val appContext = context.applicationContext
         return downloadUpgradeMutex.withLock {
             val restoredState = ManagedLibraryProcessingCoordinator.restore(appContext)
+            if (restoredState.reason != ManagedLibraryProcessingReason.LEGACY_DATABASE_UPGRADE &&
+                !coordinator.hasRowsToUpgrade()
+            ) {
+                // 早已升级完的用户每次启动也会走到这里，只做静默清理；一旦占用升级状态，
+                // 曲库大时要排队等数据库，横幅会一直显示，中途退出还会让下次启动从头重建
+                return@withLock coordinator.execute()
+            }
             val operationId = ManagedLibraryProcessingCoordinator.tryBeginExclusive(
                 context = appContext,
                 reason = ManagedLibraryProcessingReason.LEGACY_DATABASE_UPGRADE,

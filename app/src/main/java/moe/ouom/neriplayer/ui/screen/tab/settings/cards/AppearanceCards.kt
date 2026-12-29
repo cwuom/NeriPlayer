@@ -136,7 +136,8 @@ private fun DisplayCard(context: SettingsCardContext) {
         context.preferences,
         context.scope,
         AutoSettingsKeys.PREFER_HIGH_REFRESH_RATE,
-        AutoSettingsKeys.HIDE_TABLET_NAVIGATION_BAR
+        AutoSettingsKeys.HIDE_TABLET_NAVIGATION_BAR,
+        AutoSettingsKeys.MINI_PLAYER_AUTO_HIDE_ON_SCROLL
     )
     InterfaceChoiceSetting()
 }

@@ -80,9 +80,30 @@ internal fun Database.Session.saveSongUpdates(songs: List<Song>) {
     })
 }
 
+/** 放歌时顺带更新库里存的资料。平台换过歌名、歌手或封面的返回 true，列着它的页面也要跟着换 */
+internal fun Database.Session.renewSong(song: Song): Boolean {
+    fun stored() = queryOne("SELECT payload FROM songs WHERE song_key = ?", song.key) { it.getText(0) }
+    val before = stored()
+    saveSongUpdates(listOf(song))
+    return before != null && before != stored()
+}
+
 internal class LibraryStore(private val context: LibraryContext) {
     private val database get() = context.database
     private fun now() = context.now()
+
+    /** 收藏、听过或者下载过的 */
+    suspend fun isKnown(key: String): Boolean = database.use { queryOne("SELECT 1 FROM songs WHERE song_key = ?", key) { true } ?: false }
+
+    /**
+     * 同一首歌有新旧两种编号，[earlier] 是不是比 [over] 更该用。先看哪个在歌单里，不然红心会不见、还会再加一首一样的；
+     * 再看哪个下载好了。两样都没有时，听过旧的就用旧的。备份和同步随时会带来旧编号的播放记录，不能因此换掉正在用的那个
+     */
+    suspend fun prefers(earlier: String, over: String): Boolean = isKnown(earlier) && database.use {
+        fun has(table: String, key: String) = queryOne("SELECT 1 FROM $table WHERE song_key = ? LIMIT 1", key) { true } ?: false
+        val held = listOf("playlist_items", "downloads").firstOrNull { has(it, earlier) || has(it, over) }
+        held == null || has(held, earlier)
+    }
 
     // region 歌单
 
@@ -256,19 +277,23 @@ internal class LibraryStore(private val context: LibraryContext) {
     // region 播放历史
 
     /** [playedAt] 是什么时候放的，为 null 时是刚刚放的，一定排在最前面 */
-    suspend fun recordPlay(song: Song, playedAt: Long? = null): Unit = context.change {
-        saveSongUpdates(listOf(song))
-        val keys = SongMapping.toSync(song)?.deletionKeys().orEmpty()
-        // 只清掉本机的删除记录不够，云端那条可能已经传上去了，所以时间要排到它后面
-        val deletedAt = keys.mapNotNull { syncRow(SyncRowKind.PLAY_DELETION, it, SyncRecentPlayDeletion.serializer())?.deletedAt }.maxOrNull()
-        val time = maxOf(playedAt ?: timeForNewPlay(), deletedAt?.nextMoment() ?: Long.MIN_VALUE)
-        execute(
-            "INSERT INTO history(song_key, last_played_at) VALUES (?, ?) " +
-                "ON CONFLICT(song_key) DO UPDATE SET last_played_at = MAX(last_played_at, excluded.last_played_at), resume_ms = 0",
-            song.key, time
-        )
-        keepEdits(listOf(song))
-        removeSyncRows(SyncRowKind.PLAY_DELETION, keys)
+    suspend fun recordPlay(song: Song, playedAt: Long? = null) {
+        val isRenewed = context.log {
+            val isRenewed = renewSong(song)
+            val keys = SongMapping.toSync(song)?.deletionKeys().orEmpty()
+            // 只清掉本机的删除记录不够，云端那条可能已经传上去了，所以时间要排到它后面
+            val deletedAt = keys.mapNotNull { syncRow(SyncRowKind.PLAY_DELETION, it, SyncRecentPlayDeletion.serializer())?.deletedAt }.maxOrNull()
+            val time = maxOf(playedAt ?: timeForNewPlay(), deletedAt?.nextMoment() ?: Long.MIN_VALUE)
+            execute(
+                "INSERT INTO history(song_key, last_played_at) VALUES (?, ?) " +
+                    "ON CONFLICT(song_key) DO UPDATE SET last_played_at = MAX(last_played_at, excluded.last_played_at), resume_ms = 0",
+                song.key, time
+            )
+            keepEdits(listOf(song))
+            removeSyncRows(SyncRowKind.PLAY_DELETION, keys)
+            isRenewed
+        }
+        if (isRenewed) context.notifyChanged()
     }
 
     /** 恢复来的歌要排在删除之后，删除记录又可能来自时钟偏快的设备，所以历史里会有比现在还晚的时间 */
@@ -431,10 +456,11 @@ internal class LibraryStore(private val context: LibraryContext) {
             } + hiddenRows(hidden.filterKeys { it !in existingPaths })
             val files = if (arrived.isEmpty() || rows.isEmpty()) arrived else keepIdentity(rows, arrived, existingPaths)
             val kept = files.mapTo(HashSet()) { it.song.key }
-            val shown = files.mapTo(HashSet()) { it.relativePath }
-            val stillHidden = hidden.filterKeys { it in existingPaths && it !in shown }
+            val arrivedAt = files.mapTo(HashSet()) { it.relativePath }
+            val stillHidden = hidden.filterKeys { it in existingPaths && it !in arrivedAt }
             if (stillHidden.size < hidden.size) setValue(KEY_HIDDEN, LenientJson.encodeToString(HIDDEN_FILES, stillHidden))
-            val stale = rows.filter { it.path !in existingPaths && it.key !in kept }.map { it.key }
+            // 一首歌挪到了另一首的位置上，原来在那里的那首已经没有了
+            val stale = rows.filter { it.key !in kept && (it.path !in existingPaths || it.path in arrivedAt) }.map { it.key }
             // 路径不能重复，两个文件对调名字时要先把旧的都拿掉
             executeEach("DELETE FROM local_songs WHERE song_key = ?", stale + kept) { arrayOf(it) }
             executeEach("DELETE FROM playlist_items WHERE song_key = ?", stale) { arrayOf(it) }
@@ -569,6 +595,8 @@ internal class LibraryStore(private val context: LibraryContext) {
     suspend fun value(name: String): String? = database.use { value(name) }
 
     suspend fun setValue(name: String, value: String?) = database.use { setValue(name, value) }
+
+    suspend fun setValues(values: Map<String, String?>) = database.transaction { values.forEach { (name, value) -> setValue(name, value) } }
 
     // endregion
 

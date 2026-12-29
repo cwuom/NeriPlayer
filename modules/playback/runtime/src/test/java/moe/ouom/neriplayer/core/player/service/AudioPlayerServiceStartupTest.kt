@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.core.player.service
 
 import android.app.Application
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.content.SharedPreferences
@@ -23,7 +24,9 @@ import moe.ouom.neriplayer.core.player.host.PlayerEnvironment
 import moe.ouom.neriplayer.core.player.host.PlayerPresentationHost
 import moe.ouom.neriplayer.core.player.host.PlayerRepositoryDependencies
 import moe.ouom.neriplayer.core.player.service.car.CarPlaybackBinder
+import moe.ouom.neriplayer.core.player.service.notification.StatusBarLyricNotificationState
 import moe.ouom.neriplayer.core.player.service.presentation.AndroidPlaybackServicePresentationPort
+import moe.ouom.neriplayer.core.player.service.presentation.PlaybackServiceNotificationRenderInputs
 import moe.ouom.neriplayer.core.player.service.presentation.mediaButtonKeyEvent
 import moe.ouom.neriplayer.core.player.testing.FakeListenTogetherAccess
 import moe.ouom.neriplayer.data.model.settings.lyrics.BluetoothMetadataMode
@@ -33,6 +36,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -143,6 +147,34 @@ class AudioPlayerServiceStartupTest {
         assertNotSame(notification, shadow.lastForegroundNotification)
         assertTrue(shadow.isLastForegroundNotificationAttached)
         assertEquals(token, session()?.sessionToken)
+    }
+
+    @Test
+    fun `the full notification follows a temporary one that is not shown yet`() = withFixture {
+        create()
+        start(1)
+        val temporary = shadow.lastForegroundNotification
+        delayTemporaryNotification()
+
+        service.presentationPortDelegate.value.publishNotification(renderInputs())
+
+        assertNotSame(temporary, shadow.lastForegroundNotification)
+        assertEquals(5, shadow.lastForegroundNotification.actions?.size)
+        assertTrue(shadow.isLastForegroundNotificationAttached)
+    }
+
+    @Test
+    fun `a full notification does not bring a service back to the foreground`() = withFixture {
+        create()
+        start(1)
+        val temporary = shadow.lastForegroundNotification
+        delayTemporaryNotification()
+        service.isForegroundStarted = false
+
+        service.presentationPortDelegate.value.publishNotification(renderInputs())
+
+        assertSame(temporary, shadow.lastForegroundNotification)
+        assertFalse(service.isForegroundStarted)
     }
 
     @Test
@@ -339,6 +371,18 @@ class AudioPlayerServiceStartupTest {
             job.join()
             return job
         }
+
+        /** Robolectric 会立即显示前台通知，撤下它来模拟系统还没轮到发布 */
+        fun delayTemporaryNotification() {
+            assertNull(shadow.lastForegroundNotification.actions)
+            application.getSystemService(NotificationManager::class.java).cancelAll()
+        }
+
+        fun renderInputs() = PlaybackServiceNotificationRenderInputs(
+            song = null, text = "", audioRouteMuted = false, playbackControlPlaying = true,
+            favorite = false, interactiveFavorite = false, floatingLyricsEnabled = false,
+            lyricState = StatusBarLyricNotificationState(false, null), artwork = null, shareUrl = null,
+        )
 
         fun session(): MediaSession? {
             val port = service.presentationPortDelegate

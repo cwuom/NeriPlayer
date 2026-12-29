@@ -23,7 +23,7 @@ struct BackupPage: View {
             Section {
                 Button("导出歌单和听歌记录", systemImage: "square.and.arrow.up") { exportLibrary() }
                 Button("从备份恢复", systemImage: "square.and.arrow.down") { importing = .library }
-            } header: { Text("歌单和记录") } footer: { Text("和安卓端的歌单备份是同一种文件，两边可以互相导入。恢复时只会添加，不会删掉现在有的。") }
+            } header: { Text("歌单和记录") } footer: { Text("和安卓端的歌单备份是同一种文件，两边可以互相导入。恢复时只会添加，不会删掉现在有的。导入到这台设备的本地歌曲不在备份里，换手机时要另外拷贝。") }
             Section {
                 Button("导出设置", systemImage: "square.and.arrow.up") { showsPassword = true }
                 Button("导入设置", systemImage: "square.and.arrow.down") { importing = .settings }
@@ -34,11 +34,15 @@ struct BackupPage: View {
         .navigationTitle("备份与恢复")
         .navigationBarTitleDisplayMode(.inline)
         .fileMover(isPresented: .init(get: { exported != nil }, set: { if !$0 { exported = nil } }), file: exported) { result in
-            if case .success = result { app.show("已存好") }
+            switch result {
+            case .success: app.show("已存好")
+            case .failure(let error): complain(error)
+            }
         }
         .fileImporter(isPresented: .init(get: { importing != nil }, set: { _ in }), allowedContentTypes: [.json, .plainText, .data], allowsMultipleSelection: false) { result in
             let kind = importing
             importing = nil
+            if case .failure(let error) = result { complain(error) }
             guard case .success(let urls) = result, let url = urls.first else { return }
             if kind == .library { restoreLibrary(url) } else { openSettings(url) }
         } onCancellation: { importing = nil }
@@ -48,6 +52,12 @@ struct BackupPage: View {
             Button("取消", role: .cancel) {}
             Button("导入") { importSettings(data, password: password) }
         } message: { _ in Text("导出这份设置时加了密码。") }
+    }
+
+    /// 文件没存成或者读不出来。自己点了取消时不用说
+    private func complain(_ error: any Error) {
+        guard (error as? CocoaError)?.code != .userCancelled else { return }
+        app.report(error)
     }
 
     private func work(_ body: @escaping () async throws -> Void) {
@@ -111,19 +121,37 @@ struct BackupPage: View {
         work {
             let opened = try await Self.unseal(data, password: password)
             let settings = (try? JSONSerialization.jsonObject(with: opened.settings) as? [String: Any]) ?? [:]
-            if let logins = opened.logins { try await app.core.logins.restore(text: logins) }
-            apply(.init(settings: settings))
+            guard let logins = opened.logins else { return apply(.init(settings: settings)) }
+            let before = try await app.core.logins.export()
+            try await app.likesHold.during {
+                do { try await app.core.logins.restore(text: logins) } catch {
+                    // 只换了一半的账号比没换更糟，全部换回来
+                    try? await app.core.logins.rewind(text: before, imported: logins)
+                    throw error
+                }
+            }
+            apply(.init(settings: settings)) { try await app.core.logins.rewind(text: before, imported: logins) }
         }
     }
 
-    private func apply(_ content: SettingsFile.Content) {
-        let before = app.settings.archive()
+    /// 文件里有账号时，`rewind` 把登录信息换回导入之前的
+    private func apply(_ content: SettingsFile.Content, rewind: (() async throws -> Void)? = nil) {
+        let before = app.settings.copy()
+        app.likesHold.start()
         app.settings.restore(content.settings)
         app.settingsRestored()
         app.show("设置已导入", action: .init(title: "撤销") {
-            app.settings.restore(before)
-            app.settingsRestored()
-            app.show("已换回原来的设置", symbol: "arrow.uturn.backward")
+            app.perform {
+                try await app.likesHold.during {
+                    // 账号没能全换回来时，设置照样要换
+                    defer {
+                        app.settings.take(from: before)
+                        app.settingsRestored()
+                    }
+                    try await rewind?()
+                }
+                app.show("已换回原来的设置", symbol: "arrow.uturn.backward")
+            }
         })
     }
 

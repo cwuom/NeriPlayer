@@ -63,6 +63,7 @@
         <item quantity="other">Imported %1$d scanned songs</item>
     </plurals>
     <string name="playlist_history_action_import_backup">Imported from backup</string>
+    <string name="playlist_history_action_sync_sources">Synced remote sources (+%1$d / -%2$d)</string>
     <string name="playlist_history_action_edit">Edited the playlist</string>
     <string name="playlist_history_action_undo">Undid a change</string>
     <string name="playlist_history_action_undo_named">Undid: %1$s</string>

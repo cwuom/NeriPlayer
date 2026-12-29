@@ -18,10 +18,13 @@ internal class OffloadTrackSelector(
         val previous = offload.currentRoute()
         publishOutput(output)
         // 系统报告相同的能力时，Media3 不会主动为已选中的音轨重查卸载限制
-        if (offload.exclusionsChanged(previous)) invalidate()
+        if (offload.exclusionsChanged(previous)) reselect()
     }
 
-    fun onDecoderChoiceChanged() = invalidate()
+    fun onDecoderChoiceChanged() = reselect()
+
+    /** 设置没有变，只是让 Media3 按现在的能力重新选一次 */
+    private fun reselect() = invalidate(null)
 }
 
 /**

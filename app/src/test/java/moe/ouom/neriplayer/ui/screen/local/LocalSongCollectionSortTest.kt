@@ -446,8 +446,9 @@ class LocalSongCollectionSortTest {
             editor.move(ten.stableKey(), one.stableKey())
             editor.endDrag()
         }
+        // 第一次读取在后台线程，界面空闲不代表已经读回来
+        waitFor { editor.pendingKeys == null }
         composeRule.waitForIdle()
-        assertNull(editor.pendingKeys)
         assertEquals(1, customPages.size)
         assertEquals(listOf(ten, one, two, live), customPages.single().songs)
     }

@@ -50,6 +50,7 @@ import moe.ouom.neriplayer.ui.haptic.HapticFilledIconButton
 import moe.ouom.neriplayer.ui.haptic.HapticOutlinedButton
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.artist.CreatorButtonCorner
 import moe.ouom.neriplayer.ui.screen.artist.CreatorButtonHeight
 import moe.ouom.neriplayer.ui.screen.artist.CreatorButtonPadding
@@ -98,6 +99,7 @@ internal fun ModArtistScreen(artist: ModArtist, actions: ModArtistActions, mods:
     val tabs = state.page.tabs
     var selectedId by rememberSaveable(key) { mutableStateOf<String?>(null) }
     val selected = tabs.firstOrNull { it.id == selectedId } ?: tabs.firstOrNull()
+    MiniPlayerRevealOnPageChange { selectedId }
     val lists = rememberModTabStates()
     val listState = lists.of(selected?.id.orEmpty()).list
     val player = rememberArtistPlayer(key, artist, tabs, mods, actions.play)

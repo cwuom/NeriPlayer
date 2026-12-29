@@ -60,6 +60,7 @@
         <item quantity="other">Taranan %1$d şarkı içe aktarıldı</item>
     </plurals>
     <string name="playlist_history_action_import_backup">Yedekten içe aktarıldı</string>
+    <string name="playlist_history_action_sync_sources">Uzak kaynaklar eşitlendi (+%1$d / -%2$d)</string>
     <string name="playlist_history_action_edit">Çalma listesi düzenlendi</string>
     <string name="playlist_history_action_undo">Bir değişiklik geri alındı</string>
     <string name="playlist_history_action_undo_named">Geri alındı: %1$s</string>
