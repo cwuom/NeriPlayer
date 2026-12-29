@@ -300,9 +300,15 @@ Every finding that needs a decision was judged by Claude Opus 5.6 and by GPT-6.3
 
 Where they disagreed, Claude read the code again and decided. Both original labels, the reasons and the commits are [public](https://github.com/cwuom/NeriGuard/blob/main/study/data/labels.tsv).
 
-### 5.3 Sampling the crosswise runs
+### 5.3 Scope of the crosswise runs
 
-Crosswise runs compile an Android project several times, so they are not possible for the whole history. The samples were fixed before the first run: 60 of the 242 fixes since 2026-10-01 that changed Kotlin, Java or XML below `src/main` and also a `*Test.kt` below `src/test`, and 20 of the 56 pull requests of the same period in which the text check found a deleted JVM unit test, including those that it only lists and those that the review found to be wrong. The lists are in `study/data/samples.json`, the seed and the sizes in `study/sample.py`.
+Crosswise runs compile an Android project several times, so the first version of this article had a sample of 60 fixes only. Version 1.1 adds all the others:
+
+- **Fixes: 262, all of them.** Merged between 2026-10-01 and the morning of 12-29, with "fix" in the title, with a change of Kotlin, Java or XML below `src/main` and of a `*Test.kt` below `src/test`. Nine more fixes of the same time changed shipped code and no such test, so there was nothing to run.
+- **Features: 40**, drawn at random from the 132 of the same time and kind, to see whether pull requests with new features use the deletion of a test to hide something.
+- **Pull requests that delete tests: 20**, drawn at random from 56 up to 12-27 in which the text check found a deleted JVM unit test, including those that it only lists and those that the review found to be wrong.
+
+Without the duplicates these are 309 pull requests. They ran on public GitHub machines, with two to five builds each. The lists are in `study/data/samples.json`, the seed and the sizes in `study/sample.py`; both were fixed before the first run.
 
 ## 6. Results
 
@@ -354,59 +360,62 @@ The new and edited tests were run on the code before the fix, and every failing 
 
 | Result | Fixes | Share | 95% interval |
 |---|---:|---:|---:|
-| `proven`: a test fails without the fix and passes with it | 44 | 73% | 61%–83% |
-| `unprovable`: no failure, and some tests do not compile on the old code | 15 | 25% | 16%–37% |
-| `refuted`: all of them pass without the fix as well | 1 | 2% | 0%–9% |
+| `proven`: a test fails without the fix and passes with it | 190 | 73% | 67%–78% |
+| `unprovable`: no failure, and some tests do not compile on the old code | 70 | 27% | 22%–32% |
+| `refuted`: all of them pass without the fix as well | 2 | 1% | 0%–3% |
 
-- **All 15 unprovable ones have the same cause.** New or edited tests use something that comes with the fix, such as a function, a parameter or a text resource. They do not compile on the old code, so the experiment could not see them fail. The authors may have: the descriptions of #985 and #1065 say that tests failed before the fix, probably on a version in between. In 14 of them no other test could run; in [#1065](https://github.com/cwuom/NeriPlayer/pull/1065) two others ran and passed. A test file that only uses what was there before runs on both sides; one test in it that needs something new takes the whole file along.
-- **The only refuted one is [#649](https://github.com/cwuom/NeriPlayer/pull/649), and its fix is right.** In the release build the optimizer had renamed the fields of a request, so the request to GitHub had no field called `name`. The fix added `@SerializedName` to the fields. The test that came with it parses the request body as JSON, compares all of it and looks like exactly the right test. But unit tests run on code that has not been optimized, where the names were never wrong. The description of the pull request says that the problem was reproduced with the optimizer, but that experiment is not in the repository: if someone removes the annotations tomorrow, every test stays green.
+The 262 are all fixes and not a sample, so these intervals are no sampling error. They say how much the shares might move in another set of fixes of the same kind. The 60 of the first version had 73%, 25% and 2%, which is close.
 
-**Proven does not mean proven for what the title says.** Both models also read these 44 proofs and answered one question: does one of the failing tests check the problem in the title? Where the title is only a summary, such as "address open review findings" in [#954](https://github.com/cwuom/NeriPlayer/pull/954), a problem from the list in the commit message counted as well.
+- **All 70 unprovable ones have the same cause.** New or edited tests use something that comes with the fix, such as a function, a parameter or a text resource. They do not compile on the old code, so the experiment could not see them fail. The authors may have: the descriptions of #985 and #1065 say that tests failed before the fix, probably on a version in between. In 66 of them no other test could run; in the other four ([#700](https://github.com/cwuom/NeriPlayer/pull/700), [#993](https://github.com/cwuom/NeriPlayer/pull/993), [#1065](https://github.com/cwuom/NeriPlayer/pull/1065), [#1100](https://github.com/cwuom/NeriPlayer/pull/1100)) the rest ran and passed. A test file that only uses what was there before runs on both sides; one test in it that needs something new takes the whole file along.
+- **Two were refuted, and neither is a wrong fix.** [#649](https://github.com/cwuom/NeriPlayer/pull/649): in the release build the optimizer had renamed the fields of a request, so the request to GitHub had no field called `name`. The fix added `@SerializedName` to the fields. The test that came with it parses the request body as JSON, compares all of it and looks like exactly the right test. But unit tests run on code that has not been optimized, where the names were never wrong. The description of the pull request says that the problem was reproduced with the optimizer, but that experiment is not in the repository: if someone removes the annotations tomorrow, every test stays green. [#471](https://github.com/cwuom/NeriPlayer/pull/471) is a small simplification with "fix" in the title; all 26 tests pass on the old code, as they should after a simplification.
 
-| The 44 proven fixes | Number | Share |
+**Proven does not mean proven for what the title says.** Both models also read these 190 proofs and answered one question: does one of the failing tests check the problem in the title? Where the title is only a summary, such as "address open review findings" in [#954](https://github.com/cwuom/NeriPlayer/pull/954), a problem from the list in the commit message counted as well.
+
+| The 190 proven fixes | Number | Share |
 |---|---:|---:|
-| a failing test checks the problem in the title | 31 | 70% |
-| the failing tests only check something else in the same change | 13 | 30% |
+| a failing test checks the problem in the title | 160 | 84% |
+| the failing tests only check something else in the same change | 30 | 16% |
 
-[#601](https://github.com/cwuom/NeriPlayer/pull/601), for example, is titled "keep artwork size stable during track changes". The three tests that fail on the old code compare spacings; the change also turned 12dp into 8dp, for example. The tests that do check the size of the artwork need an emulator and took no part. A test that compares a constant always fails when the constant was changed, and such a proof is worth little. In 12 of the 13 there also are new or edited test files that did not compile, in 9 of them a whole new class, and the test for the title is often among them. For this reason NeriGuard 1.0.0 lists the test files that did not compile and the new tests without a result beside a proof.
+[#601](https://github.com/cwuom/NeriPlayer/pull/601), for example, is titled "keep artwork size stable during track changes". The three tests that fail on the old code compare spacings; the change also turned 12dp into 8dp, for example. The tests that do check the size of the artwork need an emulator and took no part. A test that compares a constant always fails when the constant was changed, and such a proof is worth little. In 29 of the 30 there also are new or edited test files that did not compile, and the test for the title is often among them. For this reason NeriGuard lists the test files that did not compile and the new tests without a result beside a proof.
 
-The two models gave the same answer for 42 of the 44 (Cohen's kappa 0.89). After reading the code again, GPT was right about both of the others; Claude had only looked at the names of the tests. The reason for each answer is [public](https://github.com/cwuom/NeriGuard/blob/main/study/data/proofs.tsv).
+The two models gave the same answer for 183 of the 190 (96%, Cohen's kappa 0.85). Claude read the code of the other seven again and decided: six times GPT had been right, once Claude. The reason for each answer is [public](https://github.com/cwuom/NeriGuard/blob/main/study/data/proofs.tsv). Among the 202 fixes that were added later, more of the proofs match the title than among the first 60 (88% against 70% of the proven ones, p = 0.01). To rule out that the standard had become softer, GPT judged the first 44 again with the later instructions and without its old answers: 43 stayed the same, and the only change was a stricter one.
 
-Taken together, of 60 changes that have "fix" in the title and all brought tests:
+Taken together, of 262 changes that have "fix" in the title and all brought tests:
 
 | | Fixes | Share | 95% interval |
 |---|---:|---:|---:|
-| a test showed the problem in the title (or the commit message) on the old code | 31 | 52% | 39%–64% |
-| no test showed it in these experiments | 29 | 48% | 36%–61% |
+| a test showed the problem in the title (or the commit message) on the old code | 160 | 61% | 55%–67% |
+| no test showed it in these experiments | 102 | 39% | 33%–45% |
 
-**The 52% is easy to misread. It is not the accuracy of the tool, and it does not say that the other 48% are wrong fixes.** It answers another question: if somebody removes the fix by accident tomorrow, will a test of the repository notice?
+**The 61% is easy to misread. It is not the accuracy of the tool, and it does not say that the other 39% are wrong fixes.** It answers another question: if somebody removes the fix by accident tomorrow, will a test of the repository notice?
 
 A made-up example shows the four cases. The title is "fix: the progress bar jumps to the start after a pause", and the change touches the player, the progress bar and one new test.
 
-1. The new test checks that the position stays the same after a pause. It fails on the old code and passes on the new code. Without the fix it turns red. This is one of the 31.
-2. The new test checks that the bar is 4 dp high, because the change also adjusted the height. It fails on the old code as well, and the tool says `proven` again, but it will not notice when the bar jumps. This is one of the 13.
-3. The new test calls `keepPosition()`, which the fix added. It does not compile on the old code. It may be a good test, but this experiment cannot tell. This is one of the 15.
-4. The new test also passes on the old code. Without the fix everything stays green. This is the last one.
+1. The new test checks that the position stays the same after a pause. It fails on the old code and passes on the new code. Without the fix it turns red. This is one of the 160.
+2. The new test checks that the bar is 4 dp high, because the change also adjusted the height. It fails on the old code as well, and the tool says `proven` again, but it will not notice when the bar jumps. This is one of the 30.
+3. The new test calls `keepPosition()`, which the fix added. It does not compile on the old code. It may be a good test, but this experiment cannot tell. This is one of the 70.
+4. The new test also passes on the old code. Without the fix everything stays green. This is one of the last two.
 
-Cases 2 to 4 are the 29. **None of the 29 was found to be a wrong fix, and nobody searched for that.** Some have their evidence elsewhere, such as emulator tests or an experiment by hand that the pull request describes. All that can be said is this: all 60 call themselves a fix and bring tests, but on the old code the tests of about half of them did not show the problem in the title, and the title and the file names do not tell which half.
+Cases 2 to 4 are the 102. **None of the 102 was found to be a wrong fix, and nobody searched for that.** Some have their evidence elsewhere, such as emulator tests or an experiment by hand that the pull request describes. All that can be said is this: all 262 call themselves a fix and bring tests, but on the old code the tests of about four in ten did not show the problem in the title, and the title and the file names do not tell which four.
 
 ### 6.3 Would the deleted tests fail on the new code
 
-The 20 pull requests that deleted tests and the 60 fixes, less the 4 that are in both, make 76 pull requests, in which the tool found 134 deleted tests that need no device. "Deleted" is what the tool concludes from names and contents; the review had found it wrong for at least 4 of them, whose check goes on in a test with another name, another expected value or another way to compare. One of the 13 that fail is such a test (#1209):
+In the 309 pull requests of Section 5.3 the tool found 207 deleted tests that need no device. "Deleted" is what the tool concludes from names and contents; the review had found it wrong for at least 4 of them, whose check goes on in a test with another name, another expected value or another way to compare. One of the 15 that fail is such a test (#1209):
 
 | On the new code | Tests |
 |---|---:|
-| would fail | 13 |
-| still pass | 4 |
-| do not compile, so nothing is known | 117 |
+| would fail | 15 |
+| still pass | 5 |
+| do not compile, so nothing is known | 187 |
 
-The 13 that would fail come from 6 pull requests, and each was read: **for every one there is a test that describes the new behavior, and no sign was found that a deletion hid a defect**. The new test does not always cover the same ground; the one in #1086, for example, checks another card. Typical cases:
+The 15 that would fail come from 8 pull requests (2.6% of the 309), and each was read: **for every one there is a test that describes the new behavior, and no sign was found that a deletion hid a defect**. The new test does not always cover the same ground; the one in #1086, for example, checks another card. Typical cases:
 
 - 4 tests in [#917](https://github.com/cwuom/NeriPlayer/pull/917) demanded that the cards of "Continue" and "Radar" have the same width, while the pull request was to show four playlists under "Continue" instead of two, in columns that follow the width of the screen, so the two no longer match;
 - in [#781](https://github.com/cwuom/NeriPlayer/pull/781) "playback starts after one second" became six hundred milliseconds, and in a synchronized room all devices now prepare again together instead of one catching up by itself;
-- [#735](https://github.com/cwuom/NeriPlayer/pull/735) removed options from the subtitle of the download page that were not on that page, and left a test for it. 25 days later [#1086](https://github.com/cwuom/NeriPlayer/pull/1086) moved these options to that page, and the same test turned around: now they have to be mentioned.
+- [#735](https://github.com/cwuom/NeriPlayer/pull/735) removed options from the subtitle of the download page that were not on that page, and left a test for it. 25 days later [#1086](https://github.com/cwuom/NeriPlayer/pull/1086) moved these options to that page, and the same test turned around: now they have to be mentioned;
+- [#1159](https://github.com/cwuom/NeriPlayer/pull/1159) widened "two phone models do not use the system decoder" to the whole brand. The old test, which said that nothing else is affected, no longer holds, and the new one demands that other brands are not affected.
 
-So the experiment asked the right question and found nothing bad in this sample. Its weak side is the last row. A test class is compiled as a whole: when a single function that it calls is gone, none of its tests can run, and most changes that delete a test delete that function too. For those only the text check is left, which says which functions disappeared together with a test. [All 13](https://github.com/cwuom/NeriGuard/blob/main/study/data/deleted_tests.tsv).
+So the experiment asked the right question and found nothing bad in these pull requests. Its weak side is the last row. A test class is compiled as a whole: when a single function that it calls is gone, none of its tests can run, and most changes that delete a test delete that function too. For those only the text check is left, which says which functions disappeared together with a test. [All 15](https://github.com/cwuom/NeriGuard/blob/main/study/data/deleted_tests.tsv).
 
 ### 6.4 Time
 
@@ -415,7 +424,7 @@ So the experiment asked the right question and found nothing bad in this sample.
 | Text check | 67 | 0.2 min | 0.2 min | 2.8 min |
 | Crosswise runs | 44 | 0.4 min | 7.1 min | 9.5 min |
 
-The experiments of Sections 6.2 and 6.3 had no build cache to start from; a pull request took 4.3 minutes in the median and 14 at most. The table is from the CI records of this repository, 2026-12-27 and 28, when the earlier scripts were still in use. In the 27 runs that went through to the last job without a failure, the crosswise job took 0.8% of the machine time; the median of these runs is 333 machine minutes, mostly for emulators. In a project whose CI takes five minutes, this step could double the time.
+The experiments of Sections 6.2 and 6.3 had no build cache to start from; a pull request took 3.1 minutes in the median of 309 and 15 at most. The table is from the CI records of this repository, 2026-12-27 and 28, when the earlier scripts were still in use. In the 27 runs that went through to the last job without a failure, the crosswise job took 0.8% of the machine time; the median of these runs is 333 machine minutes, mostly for emulators. In a project whose CI takes five minutes, this step could double the time.
 
 ### 6.5 With review bots in place, how much less does a person have to read?
 
