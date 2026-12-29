@@ -278,13 +278,16 @@ class InstrumentationReportsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "library tests"):
             verification.validate_reports(self.root)
 
-    def test_the_lanes_of_the_workflow_run_every_shared_case_once(self):
+    def test_the_lanes_of_the_workflow_run_every_shared_case_once_and_share_twelve_retries(self):
         workflow = (Path(__file__).parents[1] / "workflows/android_ci.yml").read_text(encoding="utf-8")
         lanes = [(int(count), int(index)) for count, index in
                  re.findall(r"numShards=(\d+)\s+-P\S+\.shardIndex=(\d+)", workflow)]
         self.assertEqual(8, len(lanes))
         for case in range(840):
             self.assertEqual(1, sum(case % count == index for count, index in lanes), case)
+        shared, retries = map(int, re.search(r"FLAKY_RETRY_LIMIT: \$\{\{ matrix\.shard < (\d+) && (\d+) ", workflow).groups())
+        self.assertEqual(len(lanes), shared)
+        self.assertLessEqual(shared * retries, 12, "more shards must not let more failed tests pass on a second try")
 
 
 if __name__ == "__main__":
