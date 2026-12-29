@@ -76,14 +76,14 @@ The entry point is `PlaybackDislikes`, installed at startup by `installPlaybackD
 - Fetched songs are first compared with what already played, then screened. A blocked song does not enter the queue and is not remembered as played, so it can come back once it is allowed again.
 - Every song is screened with the list as it is when the song arrives, so a change made while waiting for the network counts.
 - A refill makes at most `ROAMING_MAX_FETCH_ROUNDS` requests, and a batch emptied by the list adds none. When two requests in a row bring the same blocked songs it stops asking, because some mods always answer with the same batch.
-- If everything is blocked at the start, the user is told so. If it happens while playing, the next attempt waits for the next song, or for the list to let something through.
+- If everything is blocked at the start, the user is told so. If it happens while playing, the next attempt waits for the next song, or for the list to let something through; on the last song the user is told as well.
 - Only songs that will play count as "left in the queue", so disliking upcoming songs fetches more right away.
 
 **Play queue**
 
 - Songs are only skipped. The queue and the playlist stay as they are, and a song plays again in the same queue once its temporary block ends.
 - When a block by days ends, the list itself does not change, so `PlaybackDislikes` waits for that moment and works everything out again.
-- Everything that works out the "next song" passes `queueSkipsIn(queue)` to `PlayerQueueNavigationOwner`: the end of a song, next and previous, moving on after a failure, the reshuffle of repeat all, prefetching, queueing on a cast device, swiping the cover, the player background and what mods are told is next. It also decides what plays after the current song was removed, and when to stop after a mod refused every song that could play. A new caller has to do the same, or the song prepared in advance and the song that plays will differ.
+- Everything that works out the "next song" passes `queueSkipsIn(queue)` to `PlayerQueueNavigationOwner`: the end of a song, next and previous, moving on after a failure, the reshuffle of repeat all, prefetching, queueing on a cast device, swiping the cover, the player background and what mods are told is next. It also decides what plays after the current song was removed (songs passed there are counted too), and when to stop after a mod refused every song that could play. A new caller has to do the same, or the song prepared in advance and the song that plays will differ.
 - `playAllStartIndex()` picks the first song of "Play all" and "Shuffle" and avoids the list as well.
 - A song the user taps always plays. Disliking the current song does not interrupt it, and repeat one is not affected.
 - When only skipped songs are left, that is the end of the queue: playback stops unless it repeats, and the "end of list" sleep timer stops there too.

@@ -246,7 +246,8 @@ object PlayerQueueNavigationOwner {
 
     /** 新一轮从哪个位置开始。开头几首要跳过时，刚放完的那首可能顶上来，这时和后面一首换个位置 */
     private fun firstToPlay(order: MutableList<Int>, completed: Int, skips: QueueSkips): Int {
-        val playable = order.indices.filter { !skips(order[it]) }
+        // 队列可能很长，只找用得到的两首
+        val playable = order.indices.asSequence().filter { !skips(order[it]) }.take(2).toList()
         val first = playable.firstOrNull() ?: return 0
         val other = playable.getOrNull(1)
         if (order[first] == completed && other != null) {

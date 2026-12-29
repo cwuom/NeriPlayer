@@ -167,6 +167,25 @@ class PlaybackDislikesTest {
     }
 
     @Test
+    fun `going on after the playing song was removed spends the skips in between`() {
+        val passed = dislikedSong(songs[1], count = 1)
+        val fixture = DislikesFixture(passed)
+
+        fixture.dislikes.onRemoved(listOf(songs[1]), songs[2])
+        fixture.dislikes.onRemoved(emptyList(), songs[2])
+        fixture.settle()
+
+        assertEquals(listOf(setOf(passed.revision)), fixture.rejected)
+    }
+
+    @Test
+    fun `a random start finds the one song that may play in a long list`() {
+        val many = List(200) { songs[0].copy(id = 1_000L + it) }
+        val fixture = DislikesFixture(*many.filterIndexed { at, _ -> at != 150 }.map { dislikedSong(it) }.toTypedArray())
+        assertEquals(setOf(150), (0..20).mapTo(HashSet()) { fixture.dislikes.startIndexOf(many, shuffled = true, Random(it)) })
+    }
+
+    @Test
     fun `a rule that runs out by itself frees its song and says so`() {
         val timed = dislikedSong(songs[1]).copy(permanent = false, blockUntilMs = 1_000L)
         val fixture = DislikesFixture(timed)

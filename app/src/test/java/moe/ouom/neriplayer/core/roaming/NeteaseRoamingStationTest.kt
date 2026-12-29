@@ -154,6 +154,7 @@ class NeteaseRoamingStationTest {
         env.station.start(mode)
         runCurrent()
         assertEquals(listOf(1L), env.port.queue.value.map { it.id })
+        assertEquals("nothing follows, so the user is told why", listOf(NeteaseRoamingFailure.ALL_DISLIKED), env.failures)
         val asked = env.fetchCount
 
         list.entries.value += disliked(song(77))
@@ -163,6 +164,7 @@ class NeteaseRoamingStationTest {
         runCurrent()
 
         assertEquals(listOf(1L, 9L), env.port.queue.value.map { it.id })
+        assertEquals(1, env.failures.size)
     }
 
     @Test

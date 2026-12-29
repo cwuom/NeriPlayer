@@ -229,7 +229,8 @@ internal class RoamingStation<Mode : Any>(
             val currentId = current?.id
             val freed = emptiedBy?.let { !blocked.containsAll(it) } == true
             if (currentId == null || currentId == refillBlockedAtSongId && !freed) return@first false
-            if (remainingAfter(queue, currentId) <= ROAMING_REFILL_THRESHOLD) {
+            val remaining = remainingAfter(queue, currentId)
+            if (remaining <= ROAMING_REFILL_THRESHOLD) {
                 val added = runCatching { collectNewSongs(session, target = 1) }
                     .onFailure { if (it is CancellationException) throw it }
                     .getOrNull()
@@ -240,6 +241,8 @@ internal class RoamingStation<Mode : Any>(
                     added == null || unchanged && added.songs.isEmpty() -> {
                         refillBlockedAtSongId = currentId
                         emptiedBy = blocked.takeIf { added?.disliked == true }
+                        // 放完这首就没有了，说一声是名单拦的，不然看着像电台自己停了
+                        if (emptiedBy != null && remaining == 0) onFailure(NeteaseRoamingFailure.ALL_DISLIKED, null)
                     }
                     // 这批歌是给发请求时的队列取的。取歌期间队列变了就作废，
                     // 也不算放过，之后还能再取到

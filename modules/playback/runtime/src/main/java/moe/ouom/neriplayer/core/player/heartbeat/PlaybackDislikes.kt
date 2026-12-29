@@ -23,6 +23,7 @@ import moe.ouom.neriplayer.data.model.heartbeat.DislikeKind
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 
 private const val TAG = "NERI-Dislikes"
+private const val RANDOM_START_TRIES = 16
 
 /**
  * 「不喜欢」名单对播放队列和电台的作用
@@ -154,6 +155,11 @@ class PlaybackDislikes(
 
     private fun idle(): Boolean = rules.isEmpty || queueIsShared()
 
+    /** 正在放的那首删掉以后接着放 [playing]，中间越过了 [passed] */
+    fun onRemoved(passed: List<SongItem>, playing: SongItem?) {
+        if (!idle()) onPassed(passed, playing)
+    }
+
     private fun onPassed(passed: List<SongItem>, playing: SongItem?) {
         val screening = screen()
         passed.forEach(screening::allows)
@@ -168,9 +174,15 @@ class PlaybackDislikes(
         if (songs.isEmpty()) return 0
         // 界面上的列表可能原地改过，不能沿用上次判过的
         val skips = if (idle()) NoQueueSkips else QueueBlocks(songs, rules, nowMs()).skips
-        val first = if (shuffled) songs.indices.filterNot(skips).random(random) else songs.indices.first { !skips(it) }
+        val first = if (shuffled) randomStart(songs.indices, skips, random) else songs.indices.first { !skips(it) }
         opening = Opening(HeartbeatSongIdentity.identityKey(songs[first]), if (shuffled) emptyList() else songs.take(first))
         return first
+    }
+
+    /** 名单通常只拦几首，随手抽几次就能抽到能放的，不用把上万首都判一遍。抽中的机会对每首能放的歌都一样 */
+    private fun randomStart(positions: IntRange, skips: QueueSkips, random: Random): Int {
+        repeat(RANDOM_START_TRIES) { positions.random(random).let { if (!skips(it)) return it } }
+        return positions.filterNot(skips).random(random)
     }
 
     /** [startIndexOf] 选好的开头，和它前面越过的歌 */

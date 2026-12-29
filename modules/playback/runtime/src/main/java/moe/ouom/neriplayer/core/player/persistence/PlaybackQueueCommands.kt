@@ -3,6 +3,7 @@
 package moe.ouom.neriplayer.core.player.persistence
 
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
 import moe.ouom.neriplayer.core.player.heartbeat.PlaybackHeartbeat
 import moe.ouom.neriplayer.core.player.heartbeat.queueSkipsIn
 import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
@@ -199,20 +200,26 @@ internal class PlaybackQueueCommands(
     private fun applyQueueRemoval(indices: Set<Int>) {
         var removedCurrent = false
         var removedCount = 0
+        var firstCandidate = 0
         val updatedQueue = port.updateCurrentQueue(bumpDisplayRevision = true) { snapshot ->
             val planned = queueEdits.remove(snapshot, indices) ?: return@updateCurrentQueue null
             removedCurrent = snapshot.currentIndex >= 0 && snapshot.currentIndex in indices
             removedCount = snapshot.playlist.size - planned.playlist.size
+            firstCandidate = planned.currentIndex
             if (removedCurrent) PlayerQueueNavigationOwner.afterRemoval(planned, queueSkipsIn(planned.playlist)) else planned
         } ?: return
-        applyCommittedQueueRemoval(updatedQueue, removedCurrent, removedCount)
+        val action = applyCommittedQueueRemoval(updatedQueue, removedCurrent, removedCount)
+        if (action == RemovedQueuePlaybackAction.PLAY_NEXT && firstCandidate in 0..updatedQueue.currentIndex) {
+            val passed = updatedQueue.playlist.subList(firstCandidate, updatedQueue.currentIndex).toList()
+            PlaybackDislikes.installed?.onRemoved(passed, updatedQueue.playlist.getOrNull(updatedQueue.currentIndex))
+        }
     }
 
     private fun applyCommittedQueueRemoval(
         queue: PlayerQueueSnapshot,
         removedCurrent: Boolean,
         removedCount: Int,
-    ) {
+    ): RemovedQueuePlaybackAction {
         val playbackAction = queueEdits.removalPlaybackAction(
             queue,
             removedCurrent,
@@ -225,6 +232,7 @@ internal class PlaybackQueueCommands(
         )
 
         applyRemovalPlaybackAction(playbackAction)
+        return playbackAction
     }
 
     private fun applyRemovalPlaybackAction(action: RemovedQueuePlaybackAction) {
