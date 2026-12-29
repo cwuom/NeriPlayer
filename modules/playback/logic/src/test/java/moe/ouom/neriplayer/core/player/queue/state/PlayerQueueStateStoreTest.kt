@@ -148,6 +148,22 @@ class PlayerQueueStateStoreTest {
     }
 
     @Test
+    fun `moving on to the same song again is announced although the queue stays as it is`() {
+        val twice = song(1L, "First")
+        val store = PlayerQueueStateStore(TestQueueSongIdentity)
+        store.publish(listOf(twice, twice, song(2L, "Second")), currentIndex = 0)
+        val queue = store.playlistFlow.value
+        assertEquals(0, store.currentIndexFlow.value)
+
+        store.select(1)
+
+        assertSame(queue, store.playlistFlow.value)
+        assertEquals(1, store.currentIndexFlow.value)
+        store.publish(emptyList(), currentIndex = -1)
+        assertEquals(store.snapshot().currentIndex, store.currentIndexFlow.value)
+    }
+
+    @Test
     fun `late metadata update cannot resurrect a removed song`() {
         val first = song(1L, "First")
         val second = song(2L, "Second")

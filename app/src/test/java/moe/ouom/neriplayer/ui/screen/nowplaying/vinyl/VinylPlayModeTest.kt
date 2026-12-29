@@ -60,6 +60,16 @@ class VinylPlayModeTest {
         assertEquals(emptyList<String>(), calls(VinylPlayMode.LIST, modes(Player.REPEAT_MODE_ALL)))
     }
 
+    /** 看到的还是列表循环时，房间里已经有人开了随机。只发「单曲循环」的话，随机就一直偷偷开着 */
+    @Test
+    fun aRoomGetsTheWholeModeEvenIfSomeoneElseJustChangedTheOtherHalf() {
+        val seen = modes(Player.REPEAT_MODE_ALL)
+        val calls = Recorder().also { it.applyVinylPlayMode(VinylPlayMode.ONE, seen, inRoom = true) }.calls
+        assertEquals(listOf("shuffle false and repeat 1"), calls)
+        val back = Recorder().also { it.applyVinylPlayMode(VinylPlayMode.SHUFFLE, seen, inRoom = true) }.calls
+        assertEquals(listOf("shuffle true and repeat 2"), back)
+    }
+
     @Test
     fun everyStepEndsInTheModeItAskedFor() {
         // 从封面样式带过来的，两个都开着
