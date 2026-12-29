@@ -11,6 +11,7 @@ import moe.ouom.neriplayer.core.player.lan.LanPlaybackBinding
 import moe.ouom.neriplayer.core.player.lyrics.output.PlayingLyricLine
 import moe.ouom.neriplayer.core.player.lan.queue.LanPlayerQueueBinding
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
+import moe.ouom.neriplayer.core.player.queue.policy.QueueRepeatMode
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
@@ -35,6 +36,15 @@ object PlayerScriptPort {
     fun modQualityChanged() = PlayerManager.scheduleQualityRefresh(PlaybackAudioSource.MOD, "mod_quality_changed")
 
     val queueIndex: Int get() = PlayerManager.currentIndex
+
+    /** 队列里这一首后面真正会放的那一首，「不喜欢」名单里的不算。后面没有要放的了是 null，不管循环播放 */
+    val songAhead: SongItem?
+        get() {
+            val queue = PlayerManager.currentQueueFlow.value
+            return PlayerQueueNavigationOwner.nextStep(
+                queue.size, queueIndex, QueueRepeatMode.OFF, force = false, skips = queueSkipsIn(queue)
+            )?.let { queue.getOrNull(it.index) }
+        }
 
     /** 现在是哪一首 */
     val songKey: String? get() = PlayerManager.currentSongFlow.value?.stableKey()

@@ -232,7 +232,9 @@ object PlayerQueueNavigationOwner {
             completedIndex = queue.currentIndex,
             shuffleQueue = shuffleQueue,
         ).queueIndices.toMutableList()
-        return PlayerQueueSnapshot.from(order.map(queue.playlist::get), firstToPlay(order, queue.currentIndex, skips))
+        // 先定下从哪首开始，它可能会再调整顺序
+        val first = firstToPlay(order, queue.currentIndex, skips)
+        return PlayerQueueSnapshot.from(order.map(queue.playlist::get), first)
     }
 
     /** 新一轮从哪个位置开始。开头几首要跳过时，刚放完的那首可能顶上来，这时和后面一首换个位置 */

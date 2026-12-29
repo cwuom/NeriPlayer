@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.mod.whileAnswered
 import moe.ouom.neriplayer.core.mod.whileWanted
 import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.PlayerScriptPort
+import moe.ouom.neriplayer.core.player.heartbeat.PlaybackDislikes
 import moe.ouom.neriplayer.core.player.mods.NowPlayingText
 import moe.ouom.neriplayer.core.player.mods.PlayerModSignals
 import moe.ouom.neriplayer.data.identity.stableKey
@@ -41,14 +42,21 @@ private suspend fun extendQueue(playback: ModPlayback) = combine(
     awaitPlaying()
     delay(ENDING_SETTLE_MILLIS)
     if (!isEnding(queue)) return@collectLatest
-    val more = newSongs(queue, playback.more(song, queue.size)).ifEmpty { return@collectLatest }
-    withContext(Dispatchers.Main) { if (isEnding(queue)) PlayerScriptPort.rearrangeQueue(queue, queue + more) }
+    // 和电台补歌一样，不要「不喜欢」名单里的歌，不然接上去也会被跳过，又要再问一次
+    val dislikes = PlaybackDislikes.installed
+    val screening = dislikes?.screen()
+    val more = newSongs(queue, playback.more(song, queue.size)).filter { screening?.allows(it) != false }
+    withContext(Dispatchers.Main) {
+        val used = isEnding(queue) && (more.isEmpty() || PlayerScriptPort.rearrangeQueue(queue, queue + more))
+        if (used && screening != null) dislikes.accept(screening, more)
+    }
 }
 
 /** 队列是大家的、在别的设备上，或者用户定了放完就停时，都不替他接着放 */
 private fun isEnding(queue: List<SongItem>): Boolean {
     val timer = PlayerManager.sleepTimerManager.timerState.value
-    return PlayerScriptPort.queueIndex == queue.lastIndex && PlayerManager.repeatModeFlow.value == Player.REPEAT_MODE_OFF &&
+    return PlayerScriptPort.queueIndex in queue.indices && PlayerScriptPort.songAhead == null &&
+        PlayerManager.repeatModeFlow.value == Player.REPEAT_MODE_OFF &&
         !PlayerScriptPort.queueIsShared && !PlayerScriptPort.queueIsRemote &&
         !(timer.isActive && timer.mode == SleepTimerMode.FINISH_PLAYLIST)
 }
