@@ -545,12 +545,9 @@ class NowPlayingCoverStageTest {
         position.value = 1
         runFor(600)
         flickLeft()
-        repeat(10) {
-            runFor(16)
-            Thread.sleep(10L)
-        }
+        settle(480)
         assertEquals("one step from where the queue is now", listOf("red" to 1, "red" to 1), picked)
-        assertTrue("and it is the next song that comes in", row().any { it == COVERS["green"] })
+        assertEquals("and it is the next song that came in", COVERS["green"], row().let { it[it.size / 2] })
         position.value = 2
         song = songs[1]
         composeRule.mainClock.autoAdvance = true
