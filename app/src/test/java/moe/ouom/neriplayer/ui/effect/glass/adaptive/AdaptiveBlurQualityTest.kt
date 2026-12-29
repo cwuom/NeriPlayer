@@ -1,0 +1,234 @@
+package moe.ouom.neriplayer.ui.effect.glass.adaptive
+
+import android.app.Application
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
+import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality.Default
+import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality.Low
+import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality.UltraLow
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class AdaptiveBlurQualityTest {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val screen = SimulatedScreen()
+    private val automatic = BlurConditions(
+        storedQuality = Default, chosenByUser = false, lens = false, enhanced = false, powerPressure = false
+    )
+    private var framesWatched = 0
+
+    @Before
+    fun startWithoutAnyMeasurement() {
+        MeasuredBlurStore.openPreferences(context).edit().clear().commit()
+    }
+
+    @Test
+    fun `a slow phone goes down one step each time it is left until it keeps up`() = runTest {
+        val phone = openApp()
+        val gpuMs = mapOf(Default to 16f, Low to 12f, UltraLow to 10f)
+
+        val shown = List(4) {
+            val visible = phone.shown()
+            phone.scroll(gpuMs)
+            assertEquals("nothing may change in front of the user", visible, phone.shown())
+            phone.switchWhileHidden()
+            visible
+        }
+
+        assertEquals(listOf(Default, Low, UltraLow, UltraLow), shown)
+    }
+
+    @Test
+    fun `a step that is fast enough is kept`() = runTest {
+        val phone = openApp()
+        repeat(3) {
+            phone.scroll(mapOf(Default to 12f, Low to 5f))
+            phone.switchWhileHidden()
+        }
+
+        assertEquals(Low, phone.shown())
+        assertStopsWatching(phone)
+        assertEquals("it stays after a restart", Low, openApp().shown())
+        assertStopsWatching(openApp())
+    }
+
+    @Test
+    fun `a fast phone is measured once and never again`() = runTest {
+        val phone = openApp()
+        phone.scroll(mapOf(Default to 4f))
+        phone.switchWhileHidden()
+
+        assertEquals(Default, phone.shown())
+        assertStopsWatching(phone)
+        assertStopsWatching(openApp())
+    }
+
+    @Test
+    fun `nothing more is measured at the cheapest step`() = runTest {
+        val phone = openApp()
+        repeat(2) {
+            phone.scroll(mapOf(Default to 40f, Low to 40f))
+            phone.switchWhileHidden()
+        }
+
+        assertEquals(UltraLow, phone.shown())
+        assertStopsWatching(phone)
+    }
+
+    @Test
+    fun `a result survives the app being killed before it was hidden`() = runTest {
+        openApp().scroll(mapOf(Default to 16f))
+
+        assertEquals(Low, openApp().shown())
+    }
+
+    @Test
+    fun `a system update starts over because the graphics driver may have changed`() = runTest {
+        val slow = openApp(systemBuild = "one")
+        slow.scroll(mapOf(Default to 16f))
+        assertEquals(Low, openApp(systemBuild = "one").shown())
+
+        val updated = openApp(systemBuild = "two")
+        assertEquals(Default, updated.shown())
+        updated.scroll(mapOf(Default to 4f))
+        assertEquals(Default, openApp(systemBuild = "two").shown())
+        assertStopsWatching(openApp(systemBuild = "two"))
+    }
+
+    @Test
+    fun `a quality the user chose is never touched`() = runTest {
+        val phone = openApp()
+        phone.scroll(mapOf(Default to 16f))
+        phone.switchWhileHidden()
+        assertEquals(Low, phone.shown())
+
+        AdvancedBlurQuality.entries.forEach { choice ->
+            val chosen = automatic.copy(storedQuality = choice, chosenByUser = true)
+            assertEquals(choice, phone.qualityFor(chosen))
+            assertFalse("$choice must not be measured", chosen.measurable)
+        }
+    }
+
+    @Test
+    fun `liquid glass keeps its lens`() = runTest {
+        val phone = openApp()
+        phone.scroll(mapOf(Default to 16f))
+        phone.switchWhileHidden()
+
+        val lens = automatic.copy(lens = true)
+        assertEquals("the cheaper steps cannot draw the lens", Default, phone.qualityFor(lens))
+        assertFalse(lens.measurable)
+    }
+
+    @Test
+    fun `a phone that already starts at the cheapest step is left alone`() {
+        val dimensity = automatic.copy(storedQuality = UltraLow)
+
+        assertEquals(UltraLow, openApp().qualityFor(dimensity))
+        assertFalse(dimensity.measurable)
+    }
+
+    @Test
+    fun `battery saver and settings that are still loading are no time to measure`() {
+        assertTrue(automatic.measurable)
+        assertFalse(automatic.copy(powerPressure = true).measurable)
+        assertFalse(automatic.copy(chosenByUser = null).measurable)
+    }
+
+    @Test
+    fun `returning to automatic after a choice measures again`() = runTest {
+        val phone = openApp()
+        phone.scroll(mapOf(Default to 16f))
+        phone.switchWhileHidden()
+
+        phone.forget()
+
+        assertEquals(Default, phone.shown())
+        assertEquals(Default, openApp().shown())
+        phone.scroll(mapOf(Default to 16f))
+        phone.switchWhileHidden()
+        assertEquals(Low, phone.shown())
+    }
+
+    @Test
+    fun `keeping up at 60 Hz is not enough for a 120 Hz screen`() = runTest {
+        val phone = openApp()
+        // 只放着歌，屏幕降到 60 Hz，够快；接着一滑回到 120 Hz 就跟不上
+        val frames = screen.scroll(60f, seconds = 15f, gpuMs = 11f) + screen.scroll(120f, seconds = 15f, gpuMs = 11f)
+        val ahead = frames.iterator()
+        phone.measure(BlurLoad(120f, enhanced = false)) { judge ->
+            judge.watch(ahead.asSequence()) ?: GpuVerdict.Unknown
+        }
+        phone.switchWhileHidden()
+
+        assertEquals(Low, phone.shown())
+    }
+
+    @Test
+    fun `turning on more blur is measured separately`() = runTest {
+        val phone = openApp()
+        phone.scroll(mapOf(Default to 4f))
+        assertStopsWatching(phone)
+
+        phone.scroll(mapOf(Default to 16f), enhanced = true)
+        phone.switchWhileHidden()
+
+        assertEquals(Low, phone.shown())
+    }
+
+    @Test
+    fun `scrolling between visits to the player adds up`() = runTest {
+        val phone = openApp()
+        repeat(8) {
+            screen.pause(seconds = 20f)
+            val visit = launch {
+                phone.measure(BlurLoad(120f, enhanced = false)) { judge ->
+                    judge.watch(screen.scroll(120f, seconds = 1f, gpuMs = 14f).asSequence()) ?: awaitCancellation()
+                }
+            }
+            runCurrent()
+            visit.cancel()
+        }
+        phone.switchWhileHidden()
+
+        assertEquals(Low, phone.shown())
+    }
+
+    private fun openApp(systemBuild: String = "one") = AdaptiveBlurQuality(MeasuredBlurStore(context, systemBuild))
+
+    private fun AdaptiveBlurQuality.shown(): AdvancedBlurQuality = qualityFor(automatic)
+
+    /** 在列表里滑上半分钟；每档画质的 GPU 用时见 [gpuMs] */
+    private suspend fun AdaptiveBlurQuality.scroll(gpuMs: Map<AdvancedBlurQuality, Float>, enhanced: Boolean = false) {
+        val cost = gpuMs.getValue(shown())
+        measure(BlurLoad(120f, enhanced)) { judge ->
+            judge.watch(screen.scroll(120f, seconds = 30f, gpuMs = cost).asSequence()) ?: GpuVerdict.Unknown
+        }
+    }
+
+    private fun GpuFrameJudge.watch(frames: Sequence<Frame>): GpuVerdict? = frames.firstNotNullOfOrNull {
+        framesWatched++
+        onFrame(it.vsyncNanos, it.gpuNanos, it.refreshRateHz)
+    }
+
+    private suspend fun assertStopsWatching(phone: AdaptiveBlurQuality) {
+        val before = framesWatched
+        phone.scroll(AdvancedBlurQuality.entries.associateWith { 40f })
+        assertEquals("the phone must not be watched any longer", before, framesWatched)
+    }
+}

@@ -1,0 +1,147 @@
+package moe.ouom.neriplayer.ui.effect.glass.adaptive
+
+import android.app.Application
+import android.view.FrameMetrics
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.lifecycle.Lifecycle
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality
+import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality.Default
+import moe.ouom.neriplayer.data.model.settings.appearance.AdvancedBlurQuality.Low
+import org.junit.Assert.assertEquals
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.FrameMetricsBuilder
+
+@RunWith(AndroidJUnit4::class)
+@Config(sdk = [35], application = Application::class)
+class AdaptiveBlurEffectTest {
+    @get:Rule
+    val composeRule = createAndroidComposeRule<ComponentActivity>()
+
+    private val screen = SimulatedScreen()
+    private lateinit var adaptive: AdaptiveBlurQuality
+    private var blurOnScreen by mutableStateOf(true)
+    private var conditions by mutableStateOf(
+        BlurConditions(storedQuality = Default, chosenByUser = false, lens = false, enhanced = false, powerPressure = false)
+    )
+
+    /** 界面先后画出来的画质 */
+    private val shown = mutableListOf<AdvancedBlurQuality>()
+
+    @Before
+    fun startWithoutAnyMeasurement() {
+        val application = ApplicationProvider.getApplicationContext<Application>()
+        MeasuredBlurStore.openPreferences(application).edit().clear().commit()
+        adaptive = AdaptiveBlurQuality(MeasuredBlurStore(application))
+    }
+
+    @Test
+    fun `the blur only changes while the app is in the background`() {
+        openApp()
+
+        scroll(gpuMs = 30f)
+        assertEquals("the user is looking at it", listOf(Default), shown)
+
+        leaveAndReturn()
+        assertEquals(listOf(Default, Low), shown)
+    }
+
+    @Test
+    fun `rotating the phone is not a chance to change the blur`() {
+        openApp()
+        scroll(gpuMs = 30f)
+
+        composeRule.activityRule.scenario.recreate()
+        assertEquals("the new screen appears at once", Default, adaptive.qualityFor(conditions))
+    }
+
+    @Test
+    fun `a phone that keeps up looks the same for good`() {
+        openApp()
+        scroll(gpuMs = 5f)
+        // 已经量完，之后再慢也不归模糊管
+        scroll(gpuMs = 40f)
+        leaveAndReturn()
+
+        assertEquals(listOf(Default), shown)
+    }
+
+    @Test
+    fun `a slow player page is not blamed on the blur behind it`() {
+        openApp()
+        composeRule.runOnIdle { blurOnScreen = false }
+        scroll(gpuMs = 30f)
+        leaveAndReturn()
+        assertEquals(listOf(Default), shown)
+
+        composeRule.runOnIdle { blurOnScreen = true }
+        scroll(gpuMs = 30f)
+        leaveAndReturn()
+        assertEquals(listOf(Default, Low), shown)
+    }
+
+    @Test
+    fun `nothing is measured in battery saver`() {
+        conditions = conditions.copy(powerPressure = true)
+        openApp()
+        scroll(gpuMs = 30f)
+        leaveAndReturn()
+
+        assertEquals(listOf(Default), shown)
+    }
+
+    @Test
+    fun `the user's own choice wins at once`() {
+        openApp()
+        scroll(gpuMs = 30f)
+        leaveAndReturn()
+
+        composeRule.runOnIdle { conditions = conditions.copy(storedQuality = Default, chosenByUser = true) }
+        composeRule.waitForIdle()
+        scroll(gpuMs = 30f)
+        leaveAndReturn()
+
+        assertEquals(listOf(Default, Low, Default), shown)
+    }
+
+    private fun openApp() {
+        composeRule.setContent {
+            val quality = adaptive.qualityFor(conditions)
+            SideEffect { if (shown.lastOrNull() != quality) shown += quality }
+            AdaptiveBlurEffect(adaptive, conditions) { blurOnScreen }
+        }
+        composeRule.waitForIdle()
+    }
+
+    /** 在窗口里滑半分钟；Robolectric 不画图，由测试代替系统上报每一帧 */
+    private fun scroll(gpuMs: Float) {
+        composeRule.runOnIdle {
+            val window = composeRule.activity.window
+            val refreshRateHz = checkNotNull(window.decorView.display).refreshRate
+            screen.scroll(refreshRateHz, seconds = 30f, gpuMs = gpuMs).forEach { shadowOf(window).reportOnFrameMetricsAvailable(it.asMetrics()) }
+        }
+        composeRule.waitForIdle()
+    }
+
+    private fun Frame.asMetrics(): FrameMetrics = FrameMetricsBuilder()
+        .setMetric(FrameMetrics.INTENDED_VSYNC_TIMESTAMP, vsyncNanos)
+        .setMetric(FrameMetrics.GPU_DURATION, gpuNanos)
+        .build()
+
+    private fun leaveAndReturn() {
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        composeRule.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        composeRule.waitForIdle()
+    }
+}
