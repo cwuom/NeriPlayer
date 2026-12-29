@@ -75,7 +75,7 @@ internal data class KaraokeAcceleratorSpec(
 ) {
     /** 还没在这台手机上编译过时，载入要多占的内存；要读盘，只在载入前问一次 */
     val setupMemoryMb: Int
-        get() = runtime.setup?.takeIf { compiledNetworksIn(directory).isEmpty() }?.memoryMb ?: 0
+        get() = runtime.setup?.takeIf { compiledNetworksIn(directory, file).isEmpty() }?.memoryMb ?: 0
 }
 
 /** 已安装并可以载入的模型 */

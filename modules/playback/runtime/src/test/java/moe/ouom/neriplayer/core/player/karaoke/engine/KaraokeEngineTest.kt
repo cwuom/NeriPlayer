@@ -5,7 +5,9 @@ import moe.ouom.neriplayer.core.player.karaoke.KaraokeAcceleratorSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
+import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeDimensityCatalog
 import moe.ouom.neriplayer.core.player.karaoke.assets.KaraokeNpuCatalog
+import moe.ouom.neriplayer.core.player.karaoke.device.KaraokeDeviceProfile
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeBlocker
 import moe.ouom.neriplayer.data.model.playback.karaoke.KaraokeTuning
 import org.junit.Assert.assertEquals
@@ -24,6 +26,13 @@ class KaraokeEngineTest {
     private val longLayout = layout.copy(frames = 32_769)
     private val model = KaraokeModelSpec("m", File("m.pte"), layout, File("runtime"))
     private val format = checkNotNull(KaraokePcmFormat.of(44_100, 2, C.ENCODING_PCM_16BIT))
+    private val compiledOnPhone = model.copy(
+        accelerated = KaraokeAcceleratorSpec(
+            File("m.gguf"),
+            File("npu"),
+            checkNotNull(KaraokeDimensityCatalog.runtimeFor(KaraokeDeviceProfile(emptyList(), 8, 8_000, "MT6991", "arm64-v8a"), sdk = 31))
+        )
+    )
     private var signals = 0
     private val stream = KaraokeStream(format, layout.windowFrames, lookaheadFrames = 0) { signals++ }
     private val listener = RecordingListener()
@@ -654,6 +663,73 @@ class KaraokeEngineTest {
     }
 
     @Test
+    fun `a network that is compiled on the phone never keeps the engine waiting`() {
+        val compiling = CountDownLatch(1)
+        val compiled = CountDownLatch(1)
+        factory.onCreate = {
+            if (Thread.currentThread().name == "NeriKaraokeSetup") {
+                compiling.countDown()
+                assertTrue(compiled.await(5, TimeUnit.SECONDS))
+            }
+        }
+        snapshot = wanted(spec = compiledOnPhone)
+        attachWithAudio(frames = 3 * layout.windowFrames)
+        assertFalse(engine.step())
+        assertTrue(compiling.await(5, TimeUnit.SECONDS))
+        assertFalse(engine.step())
+        assertEquals(0, listener.windows.size)
+
+        // 等不及了换回 CPU：马上就能用，编译完的网络没人要，直接关掉
+        snapshot = wanted()
+        assertTrue(engine.step())
+        assertEquals(1, listener.windows.size)
+        compiled.countDown()
+        waitUntil { factory.created.size == 2 && factory.created.last().closed }
+        assertFalse(factory.created.first().closed)
+        assertEquals(0, listener.setUps)
+        assertTrue(listener.failures.isEmpty())
+    }
+
+    @Test
+    fun `a compiled network takes over and its setup is not counted as computing`() {
+        factory.onCreate = { clock += 120_000_000_000L }
+        snapshot = wanted(KaraokeTuning(cpuBudgetPercent = 50, overlapPercent = 50), compiledOnPhone, limited = true)
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        waitUntil { engine.step() }
+
+        assertEquals(1, listener.setUps)
+        assertEquals(1, factory.attempts)
+        assertEquals(0.001, listener.windows.single().second, 1e-9)
+    }
+
+    @Test
+    fun `a network that cannot be set up is reported once`() {
+        factory.failing = true
+        snapshot = wanted(spec = compiledOnPhone)
+        attachWithAudio(frames = 2 * layout.windowFrames)
+        waitUntil { engine.step() || listener.failures.isNotEmpty() }
+        assertFalse(engine.step())
+
+        assertEquals(listOf(compiledOnPhone), listener.failures)
+        assertEquals(1, factory.attempts)
+        assertEquals(0, listener.setUps)
+
+        factory.hasRoom = false
+        engine.forgetFailure()
+        assertFalse(engine.step())
+        assertEquals(listOf(compiledOnPhone), listener.memoryShort)
+        assertEquals(1, factory.attempts)
+    }
+
+    private fun waitUntil(done: () -> Boolean) {
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (!done()) {
+            assertTrue("still waiting", System.nanoTime() < deadline)
+            Thread.sleep(5)
+        }
+    }
+
+    @Test
     fun `moving to another processor keeps the vocals that are ready and loads the model again`() {
         val onNpu = model.copy(accelerated = KaraokeAcceleratorSpec(File("m.gguf"), File("npu"), checkNotNull(KaraokeNpuCatalog.runtime("v81")), memoryMb = 470))
         snapshot = wanted(KaraokeTuning(threads = 4, overlapPercent = 50))
@@ -716,6 +792,11 @@ class KaraokeEngineTest {
         val failures = ArrayList<KaraokeModelSpec>()
         val memoryShort = ArrayList<KaraokeModelSpec>()
         var reused = 0
+        var setUps = 0
+
+        override fun onSetUp() {
+            setUps++
+        }
 
         override fun onWindow(model: KaraokeModelSpec, threads: Int, audioSeconds: Double, computeSeconds: Double) {
             windows += audioSeconds to computeSeconds

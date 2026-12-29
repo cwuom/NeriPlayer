@@ -685,6 +685,16 @@ class KaraokeInstallerTest {
         store.deleteUnreferenced(emptyList())
         assertTrue(compiled.exists())
 
+        // 比权重还旧，是用以前的权重编译的：要重新编译，也不再占地方
+        val outdated = File(spec.directory, "neuron-8.0.0-old.bin").apply {
+            writeBytes(ByteArray(300))
+            setLastModified(spec.file.lastModified() - 10_000L)
+        }
+        assertEquals(listOf(compiled), compiledNetworksIn(spec.directory, spec.file))
+        installer.deleteUnusedNetworks(manifest)
+        assertTrue(compiled.exists())
+        assertFalse(outdated.exists())
+
         installer.delete(manifest, model)
         assertFalse(compiled.exists())
         assertTrue(store.isAcceleratorInstalled(runtime))

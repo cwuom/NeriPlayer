@@ -76,6 +76,9 @@ internal interface KaraokeRuntimeEvents {
 
     /** 用不了加速处理器，同一个模型还可以用 CPU 算 */
     fun onAcceleratorUnavailable(model: KaraokeModelSpec, issue: KaraokeAcceleratorIssue)
+
+    /** 在手机上编译好了一个网络，占用的空间变了 */
+    fun onSetUp()
 }
 
 /**
@@ -202,6 +205,11 @@ internal object KaraokeRuntime : KaraokeSinkHost, KaraokeEngineListener {
     override fun onUnloaded() {
         NPLogger.i(TAG, "model unloaded after idling")
         KaraokeRuntimeState.updateStats { it.copy(activeModelId = "", threads = 0, memoryMb = 0) }
+    }
+
+    override fun onSetUp() {
+        NPLogger.i(TAG, "network set up on this device")
+        events?.onSetUp()
     }
 
     private fun refreshStats() {

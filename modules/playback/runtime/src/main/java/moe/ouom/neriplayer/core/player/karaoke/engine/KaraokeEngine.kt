@@ -53,6 +53,9 @@ internal interface KaraokeEngineListener {
     /** 可用内存不够，没有尝试载入 */
     fun onMemoryShort(model: KaraokeModelSpec)
     fun onUnloaded()
+
+    /** 要先在手机上编译的网络准备好了，磁盘上多了编译结果 */
+    fun onSetUp() = Unit
 }
 
 /** 重叠比例对应的窗口步长，不小于半个窗口 */
@@ -91,6 +94,9 @@ internal class KaraokeEngine(
     private var loadedModel: KaraokeModelSpec? = null
     private var loadedThreads = 0
     private var failedModel: KaraokeModelSpec? = null
+
+    /** 正在后台准备、还不能用的网络 */
+    private var setup: NetworkSetup? = null
     private var lastWorkNanos = 0L
     private var nextInferenceNanos: Long? = null
     private var lastBufferUseNanos = 0L
@@ -206,12 +212,14 @@ internal class KaraokeEngine(
         val model = state.model
         workingModel = model
         if (current == null || model == null || !state.separates) {
+            dropSetup()
             current?.setSeparating(false)
             listener.onProgress(current?.progress(), current?.format?.sampleRate ?: 0)
             return false
         }
-        if (hasFailed(model)) {
+        if (hasFailed(model) || !isSetUp(model, state.threads)) {
             current.setSeparating(false)
+            listener.onProgress(current.progress(), current.format.sampleRate)
             return false
         }
         val layout = model.layout.at(current.format.modelSampleRate)
@@ -287,13 +295,42 @@ internal class KaraokeEngine(
         return null
     }
 
+    /** 要先在手机上编译的网络放到后台准备，做好之前返回 false，这段时间只放原声 */
+    private fun isSetUp(model: KaraokeModelSpec, threads: Int): Boolean {
+        if (setup?.model != model) dropSetup()
+        // 空闲太久卸载过的已经编译好，要等有窗口时再载入
+        if (model.accelerated?.runtime?.setup == null || loadedModel == model || resting) return true
+        val running = setup ?: run {
+            closeSeparator()
+            if (separators.hasRoomFor(model)) {
+                setup = NetworkSetup(model, { separators.create(model, threads) }, ::wake).start()
+            } else {
+                disableForMemory(model)
+            }
+            return false
+        }
+        if (!running.finished) return false
+        setup = null
+        if (adopt(running.take(), model, threads) == null) return false
+        listener.onSetUp()
+        return true
+    }
+
+    private fun dropSetup() {
+        setup?.drop()
+        setup = null
+    }
+
     private fun load(model: KaraokeModelSpec, threads: Int): VocalSeparator? {
         closeSeparator()
         if (!separators.hasRoomFor(model)) {
             disableForMemory(model)
             return null
         }
-        val created = separators.create(model, threads)
+        return adopt(separators.create(model, threads), model, threads)
+    }
+
+    private fun adopt(created: VocalSeparator?, model: KaraokeModelSpec, threads: Int): VocalSeparator? {
         if (created == null) {
             markFailed(model, null)
             return null

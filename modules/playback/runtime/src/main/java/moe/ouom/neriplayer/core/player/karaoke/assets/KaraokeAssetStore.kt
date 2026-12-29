@@ -14,7 +14,9 @@ private const val PART_SUFFIX = ".part"
 // 和 neri-vocal-sep/mtk/session.h 里的命名一致
 private const val COMPILED_PREFIX = "neuron-"
 private const val COMPILED_SUFFIX = ".bin"
-private const val REJECTED_SUFFIX = ".rejected"
+
+/** 没通过核对的记录，以及开了头还没有结果的记录 */
+private val SETUP_RECORD_SUFFIXES = listOf(".rejected", ".trying")
 private const val RUNTIME_DIRECTORY = "runtime"
 
 /** 刚启动就开始导入时，新副本的修改时间可能和启动时刻几乎一样，留出余量才不会误删 */
@@ -25,8 +27,9 @@ private const val COPY_BUFFER_BYTES = 1 shl 16
 /** 卡拉 OK 和歌词对齐共用同一份 CPU 运行库，两边可能同时在装 */
 private val RuntimeInstallLock = Any()
 
-/** 在手机上编译好的网络；装着运行库也可能还没编译过 */
-internal fun compiledNetworksIn(directory: File): List<File> = setupFilesIn(directory, COMPILED_SUFFIX)
+/** 在手机上用 [weights] 编译好的网络；装着运行库也可能还没编译过，比权重还旧的是用以前的权重编译的 */
+internal fun compiledNetworksIn(directory: File, weights: File): List<File> =
+    if (weights.isFile) setupFilesIn(directory, COMPILED_SUFFIX).filter { it.lastModified() >= weights.lastModified() } else emptyList()
 
 private fun setupFilesIn(directory: File, suffix: String): List<File> =
     directory.listFiles { file -> file.name.startsWith(COMPILED_PREFIX) && file.name.endsWith(suffix) }.orEmpty().toList()
@@ -183,11 +186,18 @@ internal class KaraokeAssetStore(
     fun isAcceleratorInstalled(runtime: KaraokeAcceleratorRuntime): Boolean =
         runtime.libraries.allIn(acceleratorDirectory(runtime))
 
-    fun compiledNetworks(runtime: KaraokeAcceleratorRuntime): List<File> = compiledNetworksIn(acceleratorDirectory(runtime))
+    fun compiledNetworks(runtime: KaraokeAcceleratorRuntime, weights: KaraokeRemoteFile): List<File> =
+        compiledNetworksIn(acceleratorDirectory(runtime), modelFile(weights))
+
+    /** 删掉编译好的网络，只留下用 [weights] 编译的；离开权重它没有用 */
+    fun deleteCompiledNetworks(runtime: KaraokeAcceleratorRuntime, weights: List<KaraokeRemoteFile>) {
+        val current = weights.flatMap { compiledNetworks(runtime, it) }.toSet()
+        (setupFilesIn(acceleratorDirectory(runtime), COMPILED_SUFFIX) - current).forEach(File::delete)
+    }
 
     /** 忘掉“这台手机算不对”的记录，下次重新编译再核对一遍 */
     fun forgetRejection(runtime: KaraokeAcceleratorRuntime) =
-        setupFilesIn(acceleratorDirectory(runtime), REJECTED_SUFFIX).forEach(File::delete)
+        SETUP_RECORD_SUFFIXES.flatMap { setupFilesIn(acceleratorDirectory(runtime), it) }.forEach(File::delete)
 
     private fun List<KaraokeRuntimeLibrary>.allIn(directory: File): Boolean = all { File(directory, it.fileName).isFile }
 

@@ -98,6 +98,10 @@ private data class ControllerState(
     val accelerated: KaraokeAcceleratorStatus
         get() = accelerators.getValue(compute.accelerator(accelerators.keys))
 
+    /** 换成 [next] 以后会不会主动用加速处理器；自动档不用还在试验的 */
+    fun wantsAccelerator(next: KaraokeCompute): Boolean =
+        copy(settings = settings.copy(compute = next)).run { accelerated.wantedBy(compute) }
+
     fun withAccelerator(
         accelerator: KaraokeAccelerator = accelerated.accelerator,
         transform: (KaraokeAcceleratorStatus) -> KaraokeAcceleratorStatus
@@ -154,7 +158,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         scope.launch {
             val (manifest, blocked) = withContext(environment.ioDispatcher) {
                 installer.clearLeftoverImports()
-                installer.cachedManifest() to installer.supportedAccelerators.filter { environment.guards[it]?.blocked == true }
+                installer.cachedManifest()?.also(installer::deleteUnusedNetworks) to installer.supportedAccelerators.filter { environment.guards[it]?.blocked == true }
             }
             for (accelerator in blocked) markFailed(accelerator, KaraokeAcceleratorIssue.FAILED)
             // 状态一确定，后台任务就会接着下载，那时必须已经知道用户选的是哪个处理器
@@ -194,7 +198,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
         if (modelChanged || next.performanceMode != before.performanceMode || computeChanged) {
             // 用户重新选过，之前测出的限制不再适用，按新的选择重新试；加速处理器出过错时，只有改选了它才算要求再试一次
             // 载入失败只记了模型，换了处理器载入的就是另一份文件，同一个模型也要重新试
-            retryChoice(retryAccelerator = computeChanged && next.compute != KaraokeCompute.CPU) {
+            retryChoice(retryAccelerator = computeChanged && local.value.wantsAccelerator(next.compute)) {
                 val chosen = it.copy(settings = next, failedModelId = it.failedModelId.takeUnless { computeChanged })
                 if (computeChanged) chosen.withoutInstallFailure() else chosen
             }
@@ -536,6 +540,10 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
             // CPU 版要的内存差不多，没装的话不值得为此去下载：按内存不足处理，先换更轻的模型
             if (issue == KaraokeAcceleratorIssue.LOW_MEMORY && model.id !in local.value.installedIds) markShortOfMemory(model.id)
             else model.accelerated?.let { markFailed(it.runtime.accelerator, issue) }
+        }
+
+        override fun onSetUp() {
+            scope.launch { refreshInstalled() }
         }
 
         private fun markShortOfMemory(id: String) = change("memory=$id") { it.copy(shortOfMemoryIds = it.shortOfMemoryIds + id) }

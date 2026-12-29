@@ -740,7 +740,32 @@ class KaraokeControllerTest {
             runCurrent()
             assertFalse(rejected.exists())
             assertNotNull(port.last.model?.accelerated)
+
+            // 自动档不用它，换过去不算要求再试一次
+            rejected.writeText("wrong results")
+            port.listener.onAcceleratorUnavailable(modelInUse(), KaraokeAcceleratorIssue.FAILED)
+            controller.updateSettings { it.copy(compute = KaraokeCompute.AUTO) }
+            runCurrent()
+            assertTrue(rejected.exists())
+            controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
+            runCurrent()
+            assertFalse(rejected.exists())
+            assertNotNull(port.last.model?.accelerated)
         }
+
+    @Test
+    fun `the size shown includes a network that was just compiled`() = npuTest(runtimes = listOf(dimensityRuntime)) { controller ->
+        controller.updateSettings { it.copy(compute = KaraokeCompute.NPU) }
+        runCurrent()
+        val spec = checkNotNull(port.last.model?.accelerated)
+        val before = controller.state.value.models.single().sizeBytes
+
+        File(spec.directory, "neuron-8.0.0-a.bin").writeText("network")
+        port.listener.onSetUp()
+        runCurrent()
+
+        assertEquals(before + "network".length, controller.state.value.models.single().sizeBytes)
+    }
 
     @Test
     fun `without a model the player still needs pcm while the volume is changed`() = npuTest(cpuFiles = false) { controller ->
