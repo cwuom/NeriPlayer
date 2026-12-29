@@ -88,6 +88,12 @@ final class PlayerModel {
         }
     }
 
+    /// 锁屏、控制中心和灵动岛上的收藏键
+    @ObservationIgnored var outsideHeart: OutsideHeart? { didSet { nowPlaying.heart = outsideHeart } }
+
+    /// 红心变了，外面的那颗也要跟着变
+    func heartsChanged() { nowPlaying.refreshHeart() }
+
     init(controller: PlayerController) {
         self.controller = controller
         nowPlaying = NowPlayingCenter(controller: controller)

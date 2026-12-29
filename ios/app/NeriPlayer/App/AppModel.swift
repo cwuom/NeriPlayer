@@ -172,6 +172,7 @@ final class AppModel {
         wallpaper.load(blur: settings.look.wallpaperBlur)
         mods.onScene = { [sound] scene in sound.modsListen = scene.followsMusic }
         observe()
+        player.outsideHeart = OutsideHeart { [weak self] in self?.isFavorite($0) ?? false } set: { [weak self] in self?.setFavoriteFromOutside($0, $1) }
         MXMetricManager.shared.add(CrashReceiver.shared)
         surfaces = SystemSurfaces(app: self)
         lyrics.onLine = { [weak self] line, next in self?.surfaces?.show(line: line, next: next) }
@@ -428,6 +429,7 @@ final class AppModel {
 
     private func heartsChanged(_ shown: Hearts) {
         hearts = shown
+        player.heartsChanged()
         surfaces?.changed()
     }
 
@@ -445,6 +447,13 @@ final class AppModel {
         // 只收藏到网易云的不进本机歌单，在这里接着下。播客单集总是存在本机，不归这里管
         if wanted, settings.download.autoFavorites, settings.favoriteTarget == .netease, song.fitsNeteasePlaylist, accounts.netease != nil {
             downloads.add([song], wifiOnly: true)
+        }
+    }
+
+    /// 在锁屏、控制中心或灵动岛上按的。暂停着的时候系统随时会把应用停住，要多留一会儿等它存好
+    private func setFavoriteFromOutside(_ song: Song, _ wanted: Bool) {
+        keepRunning("favorite") { [weak self] in
+            do { try await self?.setFavorite(song, wanted) } catch { self?.report(error) }
         }
     }
 
