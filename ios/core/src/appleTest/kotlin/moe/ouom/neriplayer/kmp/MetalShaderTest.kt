@@ -35,7 +35,8 @@ import platform.Metal.MTLTextureUsageShaderRead
 /** 用这台电脑的显卡真的编译、真的画，看改写以后的着色器和 AGSL 的意思是不是一样 */
 @OptIn(ExperimentalForeignApi::class)
 class MetalShaderTest {
-    private val device = MTLCreateSystemDefaultDevice()
+    /** 拿不到显卡时要红；直接返回的话，着色器一个都没编译也是绿的 */
+    private val gpu by lazy { assertNotNull(MTLCreateSystemDefaultDevice(), "没有可用的显卡，着色器都没有验证；沙盒里拿不到显卡，换到普通终端再跑") }
 
     private fun assets() = File(NSProcessInfo.processInfo.environment["NERI_MOD_ASSETS"] as String)
 
@@ -53,7 +54,6 @@ class MetalShaderTest {
 
     /** 画一张 8×8 的图，返回 (4, 4) 那个点。[values] 按声明的顺序，每个占四个数 */
     private fun draw(agsl: String, values: Map<String, List<Float>> = emptyMap()): List<Float> {
-        val gpu = assertNotNull(device)
         val shader = MetalShader.translate(agsl)
         return memScoped {
             val error = alloc<ObjCObjectVar<NSError?>>()
@@ -105,7 +105,6 @@ class MetalShaderTest {
     }
 
     private fun assertDraws(expected: List<Double>, agsl: String, values: Map<String, List<Float>> = emptyMap()) {
-        if (device == null) return
         val drawn = draw(agsl, values)
         assertTrue(expected.zip(drawn).all { (a, b) -> abs(a - b) < 0.004 }, "expected $expected but drew $drawn")
     }
@@ -115,7 +114,6 @@ class MetalShaderTest {
     fun everyShippedShaderCompilesAndDraws() {
         val found = shaders("bundled") + shaders("starters")
         assertTrue(found.size >= 10 && found.keys.any { it.endsWith(".agsl") }, "only found ${found.keys}")
-        if (device == null) return
         val values = mapOf("resolution" to listOf(8f, 8f), "time" to listOf(12f), "level" to listOf(0.4f), "beat" to listOf(0.5f), "accent" to listOf(0.6f, 0.4f, 0.9f))
         for ((name, sources) in found) for (source in sources) {
             val drawn = try {
@@ -237,7 +235,6 @@ class MetalShaderTest {
     /** 循环变量在循环体里改不了，次数因此是写死的 */
     @Test
     fun loopsCannotBeExtendedFromInside() {
-        val gpu = device ?: return
         fun compiles(body: String): Boolean {
             val shader = MetalShader.translate("half4 main(float2 p) { float x = 0.0; for (int i = 0; i < 4; i++) { $body } return half4(x); }")
             return gpu.newLibraryWithSource(shader.source, null, error = null) != null
