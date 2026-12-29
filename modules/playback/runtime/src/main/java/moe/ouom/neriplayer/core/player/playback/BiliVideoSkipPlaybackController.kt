@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.core.player.host.PlayerDependencies
 import moe.ouom.neriplayer.common.logging.NPLogger
 import moe.ouom.neriplayer.platform.bilibili.skip.policy.BiliVideoSkipTracker
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.bilibili.skip.BiliVideoSkipTarget
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -162,7 +163,7 @@ object BiliVideoSkipPlaybackController {
                 var target: BiliVideoSkipTarget? = null
                 for (attempt in 0 until BILI_VIDEO_SKIP_TARGET_LOAD_MAX_ATTEMPTS) {
                     target = try {
-                        resolveBiliVideoSkipTarget(song, PlayerDependencies.repositories.biliClient)
+                        resolveBiliVideoSkipTarget(SongLabels.original(song), PlayerDependencies.repositories.biliClient)
                     } catch (error: CancellationException) {
                         throw error
                     } catch (error: Exception) {

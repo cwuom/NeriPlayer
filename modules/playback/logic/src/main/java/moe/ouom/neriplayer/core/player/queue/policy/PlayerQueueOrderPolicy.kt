@@ -116,9 +116,7 @@ private fun matchingRestoreIndex(
     identity: QueueSongIdentity
 ): Int? {
     val song = currentSong ?: return null
-    // 同一首歌出现多次时，记下的位置还对得上就用它，不跳到第一次出现的地方
-    if (playlist.getOrNull(fallbackIndex)?.let { identity.sameIdentity(it, song) } == true) return fallbackIndex
-    return playlist.indexOfFirst { identity.sameIdentity(it, song) }.takeIf { it >= 0 }
+    return playlist.playingRow(song, fallbackIndex, identity::sameIdentity).takeIf { it >= 0 }
 }
 
 private fun validRestoreFallback(playlist: List<SongItem>, fallbackIndex: Int): Int =

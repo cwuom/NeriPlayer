@@ -6,6 +6,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -204,6 +206,27 @@ class DownloadProgressComponentsTest {
     }
 
     @Test
+    fun `the clear bar glides to the next percentage instead of jumping`() {
+        var clearProgress by mutableStateOf(ClearProgress(ClearPhase.CANCELLING, 1, 4, affectedItemCount = 4))
+        composeRule.setContent {
+            MaterialTheme {
+                DownloadProgressEmptyContent(isClearing = true, clearProgress = clearProgress, showBackgroundCleanup = false)
+            }
+        }
+        assertEquals(0.05f, shownBar(), 0.001f)
+
+        composeRule.mainClock.autoAdvance = false
+        clearProgress = ClearProgress(
+            ClearPhase.CLEANING, 2, 4, affectedItemCount = 4, completedItemCount = 3, totalItemCount = 4
+        )
+        advance(110)
+        val onTheWay = shownBar()
+        assertTrue("shown $onTheWay", onTheWay > 0.06f && onTheWay < 0.69f)
+        advance(320)
+        assertEquals(0.7f, shownBar(), 0.001f)
+    }
+
+    @Test
     fun `status and clear helpers map every state to its label`() {
         assertEquals(CoreCommonR.string.download_queued_status, downloadTaskStatusLabelRes(task(DownloadStatus.QUEUED)))
         assertEquals(
@@ -250,6 +273,16 @@ class DownloadProgressComponentsTest {
             CoreCommonR.string.download_clear_item_progress_pending,
             downloadClearUncountedItemProgressRes(ClearProgress(ClearPhase.PREPARING, 0, 2, 0))
         )
+    }
+
+    private fun shownBar() = composeRule
+        .onNode(SemanticsMatcher.keyIsDefined(SemanticsProperties.ProgressBarRangeInfo))
+        .fetchSemanticsNode().config[SemanticsProperties.ProgressBarRangeInfo].current
+
+    private fun advance(milliseconds: Long) {
+        composeRule.waitForIdle()
+        composeRule.mainClock.advanceTimeBy(milliseconds)
+        composeRule.waitForIdle()
     }
 
     private fun setTaskItem() {

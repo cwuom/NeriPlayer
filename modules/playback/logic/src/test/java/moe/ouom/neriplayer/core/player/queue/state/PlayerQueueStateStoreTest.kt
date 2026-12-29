@@ -33,71 +33,65 @@ class PlayerQueueStateStoreTest {
     }
 
     @Test
-    fun `unknown durations go to the playing copy and late callbacks to the first match`() {
+    fun `a length found while one copy plays is known for every copy of the song`() {
         val store = PlayerQueueStateStore(TestQueueSongIdentity)
         val first = song(1, "First")
         val unknown = first.copy(durationMs = 0L)
         val other = song(2, "Other").copy(durationMs = -1L)
-        store.publish(listOf(unknown, other, unknown), 2)
+        store.publish(listOf(unknown, other, unknown.copy(name = "Later")), 2)
+
         assertTrue(store.fillDuration(first, 100L))
+        assertEquals(listOf(100L, -1L, 100L), store.snapshot().playlist.map { it.durationMs })
+        assertEquals("each copy keeps the rest of its details", listOf("First", "Other", "Later"), store.snapshot().playlist.map { it.name })
+        assertEquals(2, store.snapshot().currentIndex)
+
         store.select(0)
-        assertTrue(store.fillDuration(other, 200L))
-        assertEquals(listOf(0L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
+        assertTrue("a late callback", store.fillDuration(other, 200L))
+        assertEquals(listOf(100L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
         store.select(-1)
-        assertTrue(store.fillDuration(first, 300L))
-        assertEquals(listOf(300L, 200L, 100L), store.snapshot().playlist.map { it.durationMs })
-        assertFalse(store.fillDuration(first, 400L))
+        assertFalse(store.fillDuration(first, 300L))
         assertFalse(store.fillDuration(song(3, "Gone"), 400L))
     }
 
     @Test
-    fun `an edit goes to its own copy, then to the playing one, then to the first`() {
+    fun `an edit reaches every copy and the order before shuffle without mixing the copies up`() {
+        val copies = List(2) { song(1, "First") }
+        val second = song(2, "Second")
+        val store = PlayerQueueStateStore(TestQueueSongIdentity)
+        store.publish(listOf(copies[0], second, copies[1]), 2)
+        store.setLocalShuffle(true, copies[1]) { it.reverse() }
+
+        val updated = store.updateSongMatching(copies[0]) { it.copy(name = "Edited") }
+
+        val session = store.sessionSnapshot()
+        val before = checkNotNull(session.shuffleRestore).playlist
+        assertEquals(listOf("Edited", "Second", "Edited"), session.queue.playlist.map { it.name })
+        assertSame("the playing copy is the one told", session.queue.playlist[session.queue.currentIndex], updated)
+        assertEquals(listOf("Edited", "Second", "Edited"), before.map { it.name })
+        assertSame("the playing copy is still the third of the old order", updated, before[2])
+        assertSame(session.queue.playlist[2], before[0])
+        store.setLocalShuffle(false, updated)
+        assertEquals(2, store.snapshot().currentIndex)
+    }
+
+    @Test
+    fun `a queued copy is looked up by where it plays from, then as the playing one, then as the first`() {
         val store = PlayerQueueStateStore(object : QueueSongIdentity by TestQueueSongIdentity {
             override fun samePlaybackSource(song: SongItem, other: SongItem): Boolean = song.localFilePath == other.localFilePath
         })
         val online = song(1, "Online")
         val file = online.copy(localFilePath = "/music/1.flac")
         val anotherFile = online.copy(localFilePath = "/music/1 (2).flac")
-        store.publish(listOf(online, file, online, song(2, "Other")), 1)
-
-        fun editedAt(song: SongItem): Int {
-            val before = store.snapshot()
-            val edited = checkNotNull(store.updateSongMatching(song) { it.copy(name = "Edited") })
-            val index = store.snapshot().playlist.indexOfFirst { it.name == "Edited" }
-            assertEquals("only one copy changes", before.playlist, store.snapshot().playlist.toMutableList().also { it[index] = before.playlist[index] })
-            assertSame(edited, store.songMatching(edited))
-            store.publish(before.playlist, before.currentIndex)
-            return index
+        store.publish(listOf(online, file, online.copy(name = "Later"), song(2, "Other")), 1)
+        fun found(playing: Int): List<Int> {
+            store.select(playing)
+            return listOf(file, online, anotherFile).map { asked -> store.snapshot().playlist.indexOfFirst { it === store.songMatching(asked) } }
         }
 
-        assertEquals("the download plays", listOf(1, 0, 1), listOf(file, online, anotherFile).map(::editedAt))
-        store.select(2)
-        assertEquals("the second online row plays", listOf(1, 2, 2), listOf(file, online, anotherFile).map(::editedAt))
-        store.select(3)
-        assertEquals("another song plays", listOf(1, 0, 0), listOf(file, online, anotherFile).map(::editedAt))
+        assertEquals("the download plays", listOf(1, 0, 1), found(playing = 1))
+        assertEquals("the second online row plays", listOf(1, 2, 2), found(playing = 2))
+        assertEquals("another song plays", listOf(1, 0, 0), found(playing = 3))
         assertEquals(null, store.songMatching(song(3, "Gone")))
-
-        fun reached(playing: SongItem?) = listOf(online, file, anotherFile).map { store.editReaches(playing, it) }
-        assertEquals("only its own edits, and those of a copy that is not queued", listOf(true, false, true), reached(online))
-        assertEquals(listOf(false, true, true), reached(file))
-        assertEquals("another song or none", List(6) { false }, reached(song(2, "Other")) + reached(null))
-    }
-
-    @Test
-    fun `the order before shuffle comes back after both copies of a song were edited`() {
-        val store = PlayerQueueStateStore(object : QueueSongIdentity by TestQueueSongIdentity {
-            override fun samePlaybackSource(song: SongItem, other: SongItem): Boolean = song.localFilePath == other.localFilePath
-        })
-        val online = song(1, "Online")
-        val file = online.copy(localFilePath = "/music/1.flac")
-        store.publish(listOf(online, song(2, "Other"), file), 2)
-        store.setLocalShuffle(true, file) { it.reverse() }
-        for (copy in listOf(online, file)) store.updateSongMatching(copy) { it.copy(name = "Edited") }
-
-        store.setLocalShuffle(false, store.snapshot().playlist[store.snapshot().currentIndex])
-        assertEquals(listOf(null, null, "/music/1.flac"), store.snapshot().playlist.map { it.localFilePath })
-        assertEquals(listOf("Edited", "Other", "Edited"), store.snapshot().playlist.map { it.name })
-        assertEquals("the download goes on playing", 2, store.snapshot().currentIndex)
     }
 
     @Test

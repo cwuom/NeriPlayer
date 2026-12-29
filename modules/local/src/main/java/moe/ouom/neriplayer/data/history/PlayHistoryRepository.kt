@@ -53,7 +53,7 @@ import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomImportStatus
 import moe.ouom.neriplayer.data.local.database.store.PlayHistoryRoomStore
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.preferredLocalMediaReference
-import moe.ouom.neriplayer.data.local.playlist.editing.mergeSongMetadataForPersistence
+import moe.ouom.neriplayer.data.local.playlist.editing.withInfoFrom
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.sync.store.preferences.PlayHistoryUpdateMode
 import moe.ouom.neriplayer.data.sync.store.preferences.SyncPreferences
@@ -696,8 +696,8 @@ class PlayHistoryRepository private constructor(
                 if (lyricEdits.isNotEmpty()) storage.recordLyricOverrides(lyricEdits)
 
                 val current = _history.value
-                val changes = edited.associate { (originalSong, updatedSong) -> originalSong.identityKey() to updatedSong }
-                val merged = current.map { entry -> changes[entry.identityKey()]?.let { entry.withEditOf(it) } ?: entry }
+                val changes = edited.associateBy { (originalSong, _) -> originalSong.identityKey() }
+                val merged = current.map { entry -> changes[entry.identityKey()]?.let { (before, after) -> entry.withEditOf(before, after) } ?: entry }
                 if (merged == current) return@withLock
                 val updated = merged.sortedByDescending { it.playedAt }.distinctBy { it.identityKey() }
 
@@ -842,10 +842,10 @@ class PlayHistoryRepository private constructor(
     }
 
     /** [edited] 可能是同一首歌的另一份，在线的和下载的各占一行。那时只换上改过的内容，这一行仍指着自己的那一份 */
-    private fun PlayedEntry.withEditOf(edited: SongItem): PlayedEntry {
+    private fun PlayedEntry.withEditOf(before: SongItem, edited: SongItem): PlayedEntry {
         val own = toSongItem()
         if (!own.sameIdentityAs(edited) || own.samePlaybackSourceAs(edited)) return mergeSongMetadata(edited)
-        return mergeSongMetadata(mergeSongMetadataForPersistence(own, edited)).copy(mediaUri = mediaUri)
+        return mergeSongMetadata(own.withInfoFrom(edited, before)).copy(mediaUri = mediaUri)
     }
 
     private fun PlayedEntry.mergeSongMetadata(song: SongItem, playedAt: Long = this.playedAt): PlayedEntry {

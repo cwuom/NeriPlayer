@@ -23,7 +23,6 @@ import kotlinx.coroutines.withTimeoutOrNull
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.crash.ExceptionHandler
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaCovers
 import moe.ouom.neriplayer.core.download.host.media.AndroidLocalMediaDownloads
 import moe.ouom.neriplayer.data.local.lyrics.CachedLyricResult
@@ -41,8 +40,8 @@ import moe.ouom.neriplayer.data.playlist.favorite.FavoritePlaylistRepository
 import moe.ouom.neriplayer.lyrics.search.LyricExcerpt
 import moe.ouom.neriplayer.lyrics.search.lyricSearchKey
 import moe.ouom.neriplayer.platform.search.lyrics.LyricSongCandidate
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.animation.LocalPageOnScreen
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Before
@@ -62,25 +61,12 @@ class LibraryLyricSearchItemsTest {
     private val application = ApplicationProvider.getApplicationContext<Application>()
     private val played = mutableListOf<Pair<List<Long>, Int>>()
 
-    private var processName: String? = null
-
-    /** 容器可能是别的测试先建好的，用的还是当时那个应用对象 */
-    private val containerInfo get() = AppContainer.applicationContext.applicationInfo
-
     @Before
     fun initializeContainer() {
-        application.applicationInfo.processName = Application.getProcessName()
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
-        processName = containerInfo.processName
-        containerInfo.processName = Application.getProcessName()
+        startTestContainer(application)
         LocalMediaHostAccess.bind(
             downloads = AndroidLocalMediaDownloads, covers = AndroidLocalMediaCovers, crashLogs = CrashLogCleanup(ExceptionHandler::clearCrashLogs)
         )
-    }
-
-    @After
-    fun restoreProcessName() {
-        containerInfo.processName = processName
     }
 
     @Test

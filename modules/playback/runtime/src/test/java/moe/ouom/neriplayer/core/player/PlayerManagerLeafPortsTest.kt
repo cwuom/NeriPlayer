@@ -19,6 +19,7 @@ import moe.ouom.neriplayer.core.player.network.PlaybackNetworkResumeOwner
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerLocalSongAssetWriterPort
 import moe.ouom.neriplayer.core.player.persistence.PlayerManagerPlaybackQueueCommandsPort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongCustomMetadataPort
+import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongLyricPersistencePort
 import moe.ouom.neriplayer.core.player.persistence.metadata.PlayerManagerSongMetadataPublicationPort
 import moe.ouom.neriplayer.core.player.persistence.PlayerManagerStatePersistencePort
 import moe.ouom.neriplayer.core.player.playback.seek.PlayerManagerPlaybackSeekPort
@@ -92,6 +93,26 @@ class PlayerManagerLeafPortsTest {
             assertEquals(expected, PlayerManagerServerPlaybackPort.getLocalizedString(resId))
             assertEquals(expected, PlayerManagerStoragePermissionEventsPort.getLocalizedString(resId))
             assertEquals(expected, PlayerManagerPlaybackUrlEventsPort.getLocalizedString(resId))
+        } finally {
+            player.engine.installForTest(application = previousApp, initializationInProgress = previousInitialization)
+        }
+    }
+
+    @Test
+    fun `a song the user just chose is still played when the old one fails and pauses itself`() {
+        val previousApp = player.engine.applicationForTest
+        val previousInitialization = player.engine.initializationInProgress
+        player.engine.installForTest(
+            application = ApplicationProvider.getApplicationContext<Application>(), initializationInProgress = true
+        )
+        try {
+            // 大屏等待歌单加载时，控制版本一变就放弃这次点播
+            val chosen = player.localControlVersion.value
+            PlayerManagerServerPlaybackPort.pause()
+            PlayerManagerPlaybackPlayerErrorPort.pause()
+            assertEquals("the waiting request was dropped", chosen, player.localControlVersion.value)
+            player.pause()
+            assertEquals("a pause by the user must drop it", chosen + 1, player.localControlVersion.value)
         } finally {
             player.engine.installForTest(application = previousApp, initializationInProgress = previousInitialization)
         }
@@ -292,6 +313,7 @@ class PlayerManagerLeafPortsTest {
         try {
             assertTrue(PlayerManagerLocalSongAssetWriterPort.isCurrentSong(song))
             assertTrue(PlayerManagerSongMetadataPublicationPort.isCurrentSong(song))
+            assertTrue(PlayerManagerSongLyricPersistencePort.isCurrentSong(song))
         } finally {
             player.nowPlaying.publishCurrentSong(previousSong)
         }

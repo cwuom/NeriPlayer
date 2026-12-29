@@ -35,8 +35,12 @@ import moe.ouom.neriplayer.core.player.PlayerManager
 import moe.ouom.neriplayer.core.player.dlna.session.DlnaCastManager
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryCategory
+import moe.ouom.neriplayer.ui.component.song.playingRowAccentColor
+import moe.ouom.neriplayer.ui.component.song.playingRowHighlight
+import moe.ouom.neriplayer.ui.component.song.playingRowTitleColor
 import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.screen.playlist.PlayingIndicator
+import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerState
 import moe.ouom.neriplayer.util.media.offlineCachedImageRequest
@@ -64,10 +68,10 @@ internal fun ServerStationRow(
     offlineMode: Boolean = false,
     onClick: () -> Unit
 ) {
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = LocalNeriTargetColorScheme.current.primary
     Row(
         Modifier.fillMaxWidth().clip(NeriDesign.tokens.cardShape).semantics { selected = current }.clickable(onClick = onClick)
-            .padding(horizontal = 8.dp, vertical = 10.dp),
+            .playingRowHighlight(current, accent, inset = 0.dp).padding(horizontal = 8.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -78,11 +82,11 @@ internal fun ServerStationRow(
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text(station.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                color = if (current) accent else MaterialTheme.colorScheme.onSurface)
+                color = MaterialTheme.colorScheme.onSurface.let { if (current) playingRowTitleColor(accent, it) else it })
             if (station.artist.isNotBlank()) Text(station.artist, style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (current) PlayingIndicator(color = accent, animate = playing)
+        if (current) PlayingIndicator(color = playingRowAccentColor(accent), animate = playing)
     }
 }
 

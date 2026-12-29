@@ -44,6 +44,10 @@ import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerDownloadedMetadataSyncOutcome
 
+/** 播放器里的 [shown] 内容最新。要改的 [asked] 是文件时，同一首歌的在线版和另一次下载都不能顶替它 */
+internal fun copyToEdit(asked: SongItem, shown: SongItem): SongItem =
+    if (LocalSongSupport.isLocalSong(asked) && !shown.samePlaybackSourceAs(asked)) asked else shown
+
 internal class LocalSongAssetWriter(
     private val engine: PlayerEngineHandles,
     private val runtimeSession: PlayerRuntimeSession,
@@ -177,11 +181,10 @@ internal class LocalSongAssetWriter(
         localRepo().playlists.value.forEach { yieldAll(it.songs) }
     }.filterNotNull().firstOrNull { it.sameIdentityAs(song) && it.samePlaybackSourceAs(song) } ?: song
 
-    /** 单曲编辑从哪一份改起。要改的是文件时，播放队列里同一首歌的另一次下载不能顶替它 */
+    /** 单曲编辑从哪一份改起 */
     fun songToEdit(song: SongItem): SongItem {
-        val shown = queueStore.songMatching(song) ?: nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(song) } ?: return song
-        val isAnotherFile = LocalSongSupport.isLocalSong(song) && LocalSongSupport.isLocalSong(shown) && !shown.samePlaybackSourceAs(song)
-        return if (isAnotherFile) song else shown
+        val shown = queueStore.songMatching(song) ?: nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(song) }
+        return shown?.let { copyToEdit(song, it) } ?: song
     }
 
     /** 与单曲编辑一致的原封面来源顺序；备份按歌曲身份只保留第一份，多次替换仍能恢复最初的封面 */
@@ -256,21 +259,20 @@ internal class LocalSongAssetWriter(
     ) {
         if (snapshot == null) return
         withContext(NonCancellable + Dispatchers.Main.immediate) {
-            // 写文件时加进队列的歌可能让当前位置指到同一首歌的另一份，按停下来的那一份找，它已经不在队列里就不接着播
-            val resumeIndex = queueStore.indexMatching(snapshot.song)
-            val resumed = queueStore.snapshot().playlist.getOrNull(resumeIndex)
+            val queue = queueStore.snapshot()
+            // 写文件时停下来的那一份可能离开了队列，同一首歌的另一份不能顶替它接着播
+            val stopped = queue.playlist.getOrNull(queue.currentIndex)?.takeIf { it.sameIdentityAs(snapshot.song) }
             if (
                 !engine.isPlayerInitialized() ||
                     playbackAttempt.requestToken != snapshot.requestToken ||
-                    resumed?.samePlaybackSourceAs(snapshot.song) != true ||
+                    stopped?.samePlaybackSourceAs(snapshot.song) != true ||
                     !port.isCurrentSong(snapshot.song)
             ) {
                 NPLogger.d("NERI-PlayerManager", "skip resume after metadata write: playback changed meanwhile, id=${snapshot.song.id}")
                 return@withContext
             }
-            queueStore.select(resumeIndex)
             port.playAtIndex(
-                index = resumeIndex,
+                index = queue.currentIndex,
                 resumePositionMs = snapshot.positionMs,
                 commandSource = snapshot.commandSource,
                 startPaused = !snapshot.resumePlayback,

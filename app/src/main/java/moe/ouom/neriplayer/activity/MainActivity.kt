@@ -1802,7 +1802,7 @@ internal fun resolveStartupSetting(value: Boolean?, readTimedOut: Boolean): Bool
     return value ?: false.takeIf { readTimedOut }
 }
 
-private fun AnimatedContentTransitionScope<StartupStage>.startupStageTransform(
+internal fun AnimatedContentTransitionScope<StartupStage>.startupStageTransform(
     playedEntrance: () -> Boolean
 ): ContentTransform {
     val enter = fadeIn(

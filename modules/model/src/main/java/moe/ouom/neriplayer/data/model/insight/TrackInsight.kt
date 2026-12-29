@@ -2,7 +2,7 @@ package moe.ouom.neriplayer.data.model.insight
 
 object InsightRevision {
     const val NETEASE = 2
-    const val LOCAL = 6
+    const val LOCAL = 7
 }
 
 /** 高潮与情绪结果的来源；[revision] 是这一版应用产出结论时的算法或解析版本。 */

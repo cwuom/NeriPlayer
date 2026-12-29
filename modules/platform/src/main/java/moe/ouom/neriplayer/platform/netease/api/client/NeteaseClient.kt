@@ -28,6 +28,8 @@ import moe.ouom.neriplayer.platform.netease.api.crypto.NeteaseCrypto
 import moe.ouom.neriplayer.data.model.comments.NeteaseCommentThread
 import moe.ouom.neriplayer.data.model.netease.crypto.CryptoMode
 import moe.ouom.neriplayer.data.model.encyclopedia.EncyclopediaArtistInfo
+import moe.ouom.neriplayer.platform.netease.api.request.NETEASE_AUDIO_MATCH_URL
+import moe.ouom.neriplayer.platform.netease.api.request.neteaseAudioMatchParams
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteasePlaylistAddTracksParams
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseCloudParams
 import moe.ouom.neriplayer.platform.netease.api.request.buildNeteaseFollowedArtistsParams
@@ -108,6 +110,7 @@ class NeteaseClient internal constructor(
 
     private companion object {
         const val MAX_RESPONSE_BYTES = 4L * 1024L * 1024L
+        const val HTTP_TOO_MANY_REQUESTS = 429
         const val PLAYLIST_TOKEN_TIMEOUT_MS = 40_000L
     }
 
@@ -376,6 +379,7 @@ class NeteaseClient internal constructor(
             }
             else -> responseBody.byteStream().use { it.readBytesLimited(MAX_RESPONSE_BYTES) }
         }
+        if (response.code == HTTP_TOO_MANY_REQUESTS) throw NeteaseThrottledException(response.code, serverMessage = null)
         if (!response.isSuccessful) {
             val message = String(bytes, StandardCharsets.UTF_8)
             throw IOException("HTTP ${response.code}: $message")
@@ -514,6 +518,27 @@ class NeteaseClient internal constructor(
         )
         neteaseApiFailureOrNull(JSONObject(decoded))?.let { throw it }
         return decoded
+    }
+
+    /**
+     * 听歌识曲。[fingerprint] 是 Base64 编码的声音指纹，[seconds] 只能取接口认得的几档时长。
+     *
+     * 接口不要求登录，这里也不带 Cookie：周围在放什么歌不该和账号连在一起。
+     */
+    @Throws(IOException::class)
+    suspend fun matchAudioCancellable(fingerprint: String, seconds: Int): String {
+        val session = sessionStore.currentSession()
+        val request = buildRequest(
+            url = NETEASE_AUDIO_MATCH_URL,
+            params = neteaseAudioMatchParams(fingerprint, seconds),
+            mode = CryptoMode.API,
+            method = "POST",
+            usePersistedCookies = false,
+            session = session
+        )
+        val raw = executeRequestCancellable(ownCookieClient(session, once = false), request)
+        neteaseApiFailureOrNull(JSONObject(raw))?.let { throw it }
+        return raw
     }
 
     /**

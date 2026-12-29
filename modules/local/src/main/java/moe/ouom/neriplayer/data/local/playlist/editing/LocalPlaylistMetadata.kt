@@ -627,7 +627,7 @@ internal fun mergeSongMetadataForPersistence(
     )
 }
 
-/** 在线版和下载版可以各有各的名字。修改的是另一份时，这次没有改到的信息，歌单里的 [own] 自己有就留着 */
+/** 在线版和下载版可以各有各的名字。修改的是另一份时，这次没有改到的信息，[own] 自己有就留着 */
 private fun SongItem.keepingDetailsOf(own: SongItem, before: SongItem, after: SongItem): SongItem {
     if (own.samePlaybackSourceAs(after)) return this
     fun <T : Any> kept(detail: (SongItem) -> T?): T? = detail(own)?.takeIf { detail(before) == detail(after) } ?: detail(this)
@@ -637,6 +637,37 @@ private fun SongItem.keepingDetailsOf(own: SongItem, before: SongItem, after: So
         customCoverUrl = kept { it.customCoverUrl },
         userLyricOffsetMs = kept { song -> song.userLyricOffsetMs.takeIf { it != 0L } } ?: 0L
     )
+}
+
+/**
+ * 播放队列或播放记录里的这一份换上 [updated] 的歌名、封面和歌词，每次都是新对象。[before] 是 [updated] 改之前的样子
+ *
+ * [updated] 可能是照着同一首歌的另一份改出来的，这一份从哪里放、本地文件在哪、有多长都不跟着变
+ */
+fun SongItem.withInfoFrom(updated: SongItem, before: SongItem): SongItem {
+    val isAnotherCopy = shouldPreserveEntryPlaybackSource(this, updated)
+    val info = if (isAnotherCopy) mergeSongMetadataForPersistence(this, updated) else updated
+    // 原始歌词是从各自的来源读出来的，还原时要用自己的
+    fun original(lyric: (SongItem) -> String?): String? = lyric(this).takeIf { isAnotherCopy } ?: lyric(info)
+    return info.copy(
+        originalLyric = original { it.originalLyric },
+        originalTranslatedLyric = original { it.originalTranslatedLyric },
+        originalRomanizedLyric = original { it.originalRomanizedLyric },
+        durationMs = durationMs,
+        mediaUri = mediaUri,
+        localFileName = localFileName,
+        localFilePath = localFilePath,
+        channelId = channelId,
+        audioId = audioId,
+        subAudioId = subAudioId,
+        playlistContextId = playlistContextId,
+        sourceStableKey = sourceStableKey,
+        explicitLocalSourceReference = explicitLocalSourceReference,
+        streamUrl = streamUrl,
+        addedAt = addedAt,
+        membershipAddedAtMs = membershipAddedAtMs,
+        syncMembershipTokens = syncMembershipTokens
+    ).keepingDetailsOf(this, before, updated)
 }
 
 internal fun SongItem.validExplicitLocalSourceReference(): String? =

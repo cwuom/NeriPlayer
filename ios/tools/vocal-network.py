@@ -6,8 +6,9 @@
 由应用下载、核对校验值，再照配方在手机上拼成模型。
 
 网络和安卓用的是同一个（nvs/pooled.py 的 PooledDeploy），只是换成神经网络芯片吃得下的写法：
-全部是四维张量和 1x1 卷积；归一化用 layer_norm；开头的局部注意力逐块切开算，
+全部是四维张量和 1x1 卷积；开头的局部注意力逐块切开算，
 把块并进批次的写法（batch 156）会让芯片的编译器整个放弃，退回处理器慢几十倍。
+归一化直接除以均方根。以前拼一份相反数再用 layer_norm，每次都要多搬一倍的数据，整个网络慢两成以上。
 """
 import struct, sys
 import numpy as np
@@ -39,8 +40,8 @@ def read(path):
 
 F16=np.float16
 class Sep:
-    def __init__(s,path,slab=13,norm='ln',gelu='TANH_APPROXIMATION'):
-        s.kv,t=read(path); s.t={k:v[0] for k,v in t.items()}; s.slab=slab; s.norm_kind=norm; s.gelu=gelu
+    def __init__(s,path,slab=13,gelu='TANH_APPROXIMATION'):
+        s.kv,t=read(path); s.t={k:v[0] for k,v in t.items()}; s.slab=slab; s.gelu=gelu
         s.T=s.kv['nvs.frames']; s.D=s.kv['nvs.dim']; s.bands=s.kv['nvs.bands']; s.first=s.kv['nvs.first']; s.dh=s.kv['nvs.head_dim']; s.local=s.kv['nvs.local']
         s.merged=s.first+(s.bands-s.first)//2; s.ranges=s.t['ranges'].tolist(); s.width=sum(4*(b-a) for a,b in s.ranges)
         s.c={}
@@ -54,12 +55,9 @@ class Sep:
         return mb.conv(x=x,weight=W,pad_type='valid',**kw)
     def norm(s,n,x):
         g=s.const(n,lambda:s.t[n].astype(F16).reshape(1,-1,1,1))
-        if s.norm_kind=='ln':
-            y=mb.concat(values=[x,mb.mul(x=x,y=F16(-1))],axis=1)
-            y=mb.layer_norm(x=y,axes=[1],epsilon=F16(6e-8))
-            y=mb.slice_by_size(x=y,begin=[0,0,0,0],size=[1,s.D,x.shape[2],x.shape[3]])
-        else:
-            y=mb.mul(x=x,y=mb.rsqrt(x=mb.reduce_mean(x=mb.mul(x=x,y=x),axes=[1],keep_dims=True),epsilon=F16(6e-8)))
+        # 真歌、静音和极响的声音里，均方在 0.012 到 110 之间，最大的数是 136。缩小到四分之一，平方以后两头都离半精度的边界很远
+        z=mb.mul(x=x,y=F16(1/4))
+        y=mb.mul(x=z,y=mb.rsqrt(x=mb.reduce_mean(x=mb.mul(x=z,y=z),axes=[1],keep_dims=True),epsilon=F16(6e-8)))
         return mb.mul(x=y,y=g)
     def angles(s,name,n):
         pos=s.t[f'pos.{n}'].astype(np.float64)*(0.5 if n==s.merged else 1.0)

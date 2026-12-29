@@ -78,7 +78,7 @@ internal class SongLyricPersistence(
                 )
             }
 
-            if (queueStore.editReaches(nowPlaying.currentSong.value, songToUpdate)) {
+            if (port.isCurrentSong(songToUpdate)) {
                 port.setCurrentSongForPlayback(
                     nowPlaying.currentSong.value?.withOriginalLyricsFrom(updatedSong)?.withUpdatedLyricsPreservingOriginal(
                         newLyrics = newLyrics,
@@ -143,7 +143,7 @@ internal class SongLyricPersistence(
                 )
             }
 
-            if (queueStore.editReaches(nowPlaying.currentSong.value, songToUpdate)) {
+            if (port.isCurrentSong(songToUpdate)) {
                 port.setCurrentSongForPlayback(
                     nowPlaying.currentSong.value?.withOriginalLyricsFrom(updatedSong)?.withUpdatedLyricsPreservingOriginal(
                         newTranslatedLyric = newTranslatedLyrics,
@@ -255,7 +255,7 @@ internal class SongLyricPersistence(
         if (updatedQueueSong != null) {
             NPLogger.d("PlayerManager", "Queue song lyrics updated")
         }
-        val activeSong = nowPlaying.currentSong.value?.takeIf { queueStore.editReaches(it, songToUpdate) }
+        val activeSong = nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(songToUpdate) }
         if (activeSong != null) {
             port.setCurrentSongForPlayback(
                 activeSong.withOriginalLyricsFrom(updatedSong).withUpdatedLyricsPreservingOriginal(
@@ -269,7 +269,7 @@ internal class SongLyricPersistence(
             )
         }
 
-        val latestSong = updatedQueueSong?.takeIf { it.samePlaybackSourceAs(updatedSong) }
+        val latestSong = queueStore.songMatching(songToUpdate)?.takeIf { it.samePlaybackSourceAs(updatedSong) }
             ?: updatedSong.takeIf { it.sameIdentityAs(songToUpdate) }
         if (latestSong == null) {
             NPLogger.w("PlayerManager", "歌词更新后未找到最新歌曲副本")
@@ -449,5 +449,6 @@ internal class SongLyricPersistence(
 }
 
 internal interface SongLyricPersistencePort {
+    fun isCurrentSong(song: SongItem): Boolean
     fun setCurrentSongForPlayback(song: SongItem?, syncLyricon: Boolean = true)
 }

@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.lyrics.offset.saturatingAddLyricOffsetMs
 import moe.ouom.neriplayer.lyrics.offset.shouldRebaseLyricOffsetForSource
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.core.player.persistence.metadata.copyToEdit
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.lyrics.output.ExternalLyricOutputOwner
@@ -39,12 +40,13 @@ internal class LyricOffsetEditor(
         )
         queueStore.updateSongMatching(songToUpdate) { it.copy(userLyricOffsetMs = newOffset) }
 
-        if (queueStore.editReaches(nowPlaying.currentSong.value, songToUpdate)) {
+        if (nowPlaying.currentSong.value?.sameIdentityAs(songToUpdate) == true) {
             port.setCurrentSongForPlayback(nowPlaying.currentSong.value?.copy(userLyricOffsetMs = newOffset), syncLyricon = true)
         }
 
-        val latestSong = queueStore.songMatching(songToUpdate)
+        val shown = queueStore.songMatching(songToUpdate)
             ?: nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(songToUpdate) }
+        val latestSong = shown?.let { copyToEdit(songToUpdate, it) }?.copy(userLyricOffsetMs = newOffset)
         if (latestSong != null) {
             runLocalPlaylistMutationSafely("updateUserLyricOffset") {
                 withContext(Dispatchers.IO) {

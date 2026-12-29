@@ -1392,6 +1392,7 @@ object PlayerManager {
 
     fun addToQueueNext(song: SongItem) = queueCommands.addToQueueNextImpl(song)
     fun addToQueueEnd(song: SongItem) = queueCommands.addToQueueEndImpl(song)
+    fun placeQueueItem(row: Int, song: SongItem, placement: QueueInsertPlacement) = queueCommands.placeQueueItemImpl(row, song, placement)
 
     /** 一次放进很多首歌，按 [songs] 的顺序。要先确认音量时返回 0，确认以后歌进了队列才调用 [onLater] */
     fun addToQueueNext(songs: List<SongItem>, onLater: (QueueBatchResult) -> Unit = {}): QueueBatchResult = queueCommands.addAllToQueueImpl(songs, QueueInsertPlacement.NEXT, onLater)

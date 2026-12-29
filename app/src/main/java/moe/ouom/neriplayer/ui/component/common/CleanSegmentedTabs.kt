@@ -78,6 +78,7 @@ private const val LABEL_FIT_MARGIN = 0.97f
  * a sliding thumb; longer lists fall back to a scrollable capsule row.
  * With [reorder] the capsule row is always used, and its tabs can be long-pressed and dragged;
  * [labels] must then follow `reorder.order`. [icons] are drawn in the capsule row only.
+ * [enabled] only covers the segmented control; dimming it is up to the caller.
  */
 @Composable
 fun CleanSegmentedTabs(
@@ -89,7 +90,8 @@ fun CleanSegmentedTabs(
     maxFixedItems: Int = SEGMENTED_MAX_FIXED_ITEMS,
     badged: (Int) -> Boolean = { false },
     reorder: TabReorderState? = null,
-    icons: List<ImageVector?> = emptyList()
+    icons: List<ImageVector?> = emptyList(),
+    enabled: Boolean = true
 ) {
     if (labels.isEmpty()) return
     val density = LocalDensity.current
@@ -103,7 +105,7 @@ fun CleanSegmentedTabs(
         with(density) { labelHeight.toDp() } + (SegmentedInset + SegmentedLabelVerticalPadding) * 2
     )
     if (labels.size <= maxFixedItems && reorder == null) {
-        FixedSegmentedTabs(labels, selectedIndex, onSelected, modifier.padding(contentPadding), height, badged)
+        FixedSegmentedTabs(labels, selectedIndex, onSelected, modifier.padding(contentPadding), height, badged, enabled)
     } else {
         ScrollableCapsuleTabs(labels, selectedIndex, onSelected, modifier, contentPadding, height, badged, reorder, icons)
     }
@@ -116,7 +118,8 @@ private fun FixedSegmentedTabs(
     onSelected: (Int) -> Unit,
     modifier: Modifier,
     height: Dp,
-    badged: (Int) -> Boolean
+    badged: (Int) -> Boolean,
+    enabled: Boolean
 ) {
     val colors = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -172,7 +175,8 @@ private fun FixedSegmentedTabs(
                         .clip(CircleShape)
                         .clickable(
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = null
+                            indication = null,
+                            enabled = enabled
                         ) {
                             if (!selected) {
                                 context.performHapticFeedback()

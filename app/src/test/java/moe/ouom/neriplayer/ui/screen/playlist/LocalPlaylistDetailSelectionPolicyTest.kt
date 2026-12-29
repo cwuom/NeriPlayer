@@ -25,16 +25,15 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.common.R as CoreCommonR
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongDeleteResult
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
 import moe.ouom.neriplayer.ui.viewmodel.playlist.LocalPlaylistDetailViewModel
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -212,7 +211,6 @@ class LocalPlaylistDetailSelectionPolicyTest {
 class LocalPlaylistDetailSelectionScreenTest {
     @get:Rule val compose = createComposeRule()
     private val application = ApplicationProvider.getApplicationContext<Application>()
-    private val originalProcessName = application.applicationInfo.processName
     private val first = SongItem(1L, "Alpha", "Artist", "Album", 1L, 100_000L, null)
     private val second = first.copy(id = 2L, name = "Beta")
     private val playlist = LocalPlaylist(FavoritesPlaylist.SYSTEM_ID, "Favorites", mutableListOf(first, second))
@@ -222,8 +220,7 @@ class LocalPlaylistDetailSelectionScreenTest {
 
     @Before
     fun showPlaylist() {
-        application.applicationInfo.processName = Application.getProcessName()
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
+        startTestContainer(application)
         val repository = mock(LocalPlaylistRepository::class.java)
         `when`(repository.playlists).thenReturn(published)
         runTest {
@@ -242,11 +239,6 @@ class LocalPlaylistDetailSelectionScreenTest {
             viewModel<LocalPlaylistDetailViewModel>(factory = factory)
             MaterialTheme { LocalPlaylistDetailScreen(playlist.id, onBack = {}, offlineMode = true) }
         }
-    }
-
-    @After
-    fun restoreProcessName() {
-        application.applicationInfo.processName = originalProcessName
     }
 
     @Test

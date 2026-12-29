@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.component.control
 
 import java.io.File
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -39,8 +40,30 @@ class StyleAwareControlUsageTest {
     /** 弹窗说明自己会滚动，横屏弹窗的按钮区也会滚动，两层套在一起一打开就崩 */
     @Test
     fun `a button label is never the scrolling dialog text`() {
-        val label = Regex("Button\\((?:(?!Button\\(|Dialog\\()[\\s\\S])*?\\btext = \\{ DialogMessage\\(")
-        assertEquals(emptySet<String>(), sources.filterValues(label::containsMatchIn).keys)
+        assertEquals(emptySet<String>(), sources.filterValues(scrollingLabel::containsMatchIn).keys)
+    }
+
+    /** 先看得出违规的写法，上面几条“没有违规”才算数 */
+    @Test
+    fun `the checks recognize a stock control however it is written`() {
+        listOf(
+            "import androidx.compose.material3.Switch\n",
+            "import androidx.compose.material3.Switch as StockSwitch\n",
+            "import androidx.compose.material3.*\nSwitch(checked = true)",
+            "androidx.compose.material3.Switch(checked = true)"
+        ).forEach { assertTrue(it, it.takesStock("Switch")) }
+        assertTrue("import androidx.compose.material3.pulltorefresh.PullToRefreshBox".takesStock("PullToRefreshBox"))
+        listOf(
+            "import moe.ouom.neriplayer.ui.component.control.Switch\nSwitch(checked = true)",
+            "import androidx.compose.material3.*\nimport moe.ouom.neriplayer.ui.component.control.Switch\nSwitch(checked = true)",
+            "import androidx.compose.material3.*\nHapticSwitch(checked = true)"
+        ).forEach { assertFalse(it, it.takesStock("Switch")) }
+
+        assertTrue(materialOnly.containsMatchIn("import androidx.compose.material3.SegmentedButton"))
+        assertTrue(scrollingLabel.containsMatchIn("TextButton(onClick = close, text = { DialogMessage(message) })"))
+        assertFalse(
+            scrollingLabel.containsMatchIn("TextButton(onClick = close) { Text(ok) }\nAlertDialog(text = { DialogMessage(message) })")
+        )
     }
 
     @Test
@@ -74,6 +97,8 @@ class StyleAwareControlUsageTest {
             "^import androidx\\.compose\\.material3\\.(SegmentedButton|PrimaryTabRow|PrimaryScrollableTabRow|ripple)$",
             RegexOption.MULTILINE
         )
+
+        val scrollingLabel = Regex("Button\\((?:(?!Button\\(|Dialog\\()[\\s\\S])*?\\btext = \\{ DialogMessage\\(")
 
         /** 颜色全部自己指定、两种风格共用同一外观的地方。 */
         val stockControlFiles = setOf(

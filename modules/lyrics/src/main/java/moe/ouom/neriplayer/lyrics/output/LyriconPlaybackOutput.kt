@@ -91,6 +91,7 @@ class LyriconPlaybackOutput internal constructor(
         when {
             !preferences.enabled -> sink.setPlaybackState(false)
             song == null -> {
+                sink.updateSong(null, null, null, 0L)
                 sink.setPlaybackState(false)
                 sink.setLyricOffset(0L)
                 sink.setPosition(0L)
@@ -113,7 +114,7 @@ class LyriconPlaybackOutput internal constructor(
 }
 
 internal class LyriconManagerOutputSink(private val manager: LyriconManager = LyriconManager) : LyriconOutputSink {
-    override fun updateSong(song: SongItem, lyrics: List<LyricEntry>?, translatedLyrics: List<LyricEntry>?, lyricOffsetMs: Long) =
+    override fun updateSong(song: SongItem?, lyrics: List<LyricEntry>?, translatedLyrics: List<LyricEntry>?, lyricOffsetMs: Long) =
         manager.updateSong(song, lyrics, translatedLyrics, lyricOffsetMs)
 
     override fun setPlaybackState(playing: Boolean) = manager.setPlaybackState(playing)

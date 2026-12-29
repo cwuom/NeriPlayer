@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.mod
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.joinAll
@@ -557,7 +558,7 @@ class ModManagerTest {
         assertFalse("script process crashed" in harness.log(ID) + harness.log("com.example.second"))
     }
 
-    /** 切歌以后，前面几首发出去的请求已经没人等了，不能把后面的名额占满 */
+    /** 有的请求服务器一直不回答，后面的不能跟着排队。切歌以后没人等的那些，也不能一直占到满 */
     @Test
     fun abandonedRequestsMakeRoomForNewOnes() = runBlocking {
         MockWebServer().use { server ->
@@ -581,11 +582,13 @@ class ModManagerTest {
                 "permission lyrics.modify", "permission network localhost:${server.port}", "permission network.lan"
             ))
             fun ask(path: String, count: Int) = buildJsonObject { put("path", path); put("count", count) }
-            val waiting = async { transform(ask("/slow", 8), 60_000) }
-            val skipped = async { transform(ask("/slow", 8), 60_000) }
-            harness.waitFor("the slow requests") { slow.get() == 16 }
-            assertEquals("every place is taken by someone who waits", ask("/ok", 1), transform(ask("/ok", 1), 1_500))
-            skipped.cancel()
+            val waiting = async { transform(ask("/slow", 20), 60_000) }
+            harness.waitFor("the slow requests") { slow.get() == 20 }
+            assertEquals("ok", transform(ask("/ok", 1), 5_000).jsonObject["lyric"].text())
+            val skipped = async { transform(ask("/slow", 12), 60_000) }
+            harness.waitFor("as many requests as a mod may have") { slow.get() == 32 }
+            assertEquals("everyone is still waiting", ask("/ok", 1), transform(ask("/ok", 1), 5_000))
+            skipped.cancelAndJoin()
             assertEquals("ok", transform(ask("/ok", 3), 5_000).jsonObject["lyric"].text())
             assertTrue("whoever still waits is left alone", waiting.isActive)
             waiting.cancel()

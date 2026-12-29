@@ -12,6 +12,7 @@ import moe.ouom.neriplayer.data.model.config.TypedPreferenceSnapshot
 import moe.ouom.neriplayer.data.model.config.WebDavSyncConfigSnapshot
 import moe.ouom.neriplayer.data.model.config.YouTubeAuthConfigSnapshot
 
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -105,6 +106,19 @@ class AppConfigBackupCodecTest {
 
         assertTrue(fileName.startsWith("neriplayer_config_"))
         assertTrue(fileName.endsWith(".json"))
+    }
+
+    @Test
+    fun `settings backup name uses plain digits when the phone language has its own digits`() {
+        val previous = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.forLanguageTag("ar-EG"))
+            val fileName = AppConfigBackupCodec.generateFileName(0L)
+
+            assertTrue(fileName, Regex("neriplayer_config_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9]{2}-[0-9]{2}-[0-9]{2}\\.json").matches(fileName))
+        } finally {
+            Locale.setDefault(previous)
+        }
     }
 
     @Test

@@ -22,13 +22,36 @@ internal data class KaraokePowerCondition(
     /** 完全没有发热 */
     val cool: Boolean get() = thermalStatus == 0
 
-    /** 系统要求明显降低负载，停止人声分离 */
-    val overheated: Boolean get() = thermalStatus >= THERMAL_SEVERE
+    /** 系统已经明显降频 */
+    val hot: Boolean get() = thermalStatus >= THERMAL_SEVERE
+
+    /** 系统能做的降温都做了，停止人声分离 */
+    val overheated: Boolean get() = thermalStatus >= THERMAL_CRITICAL
 
     private companion object {
         const val THERMAL_MODERATE = 2
         const val THERMAL_SEVERE = 3
+        const val THERMAL_CRITICAL = 4
     }
+}
+
+/**
+ * 发热时要限制到什么程度，一级比一级严
+ * 每一级都要降到比开始时更凉才解除，避免在临界点反复切换
+ */
+internal data class KaraokeHeat(
+    /** 自动档降低负载，完全降温后恢复 */
+    val easing: Boolean = false,
+    /** 手动选的档位也要降低负载 */
+    val forced: Boolean = false,
+    /** 停止分离 */
+    val stopped: Boolean = false
+) {
+    fun next(condition: KaraokePowerCondition) = KaraokeHeat(
+        easing = condition.warm || (easing && !condition.cool),
+        forced = condition.hot || (forced && condition.warm),
+        stopped = condition.overheated || (stopped && condition.hot)
+    )
 }
 
 /** 只在卡拉 OK 开启期间监听省电模式和温度状态 */

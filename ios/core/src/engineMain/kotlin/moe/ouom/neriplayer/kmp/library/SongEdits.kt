@@ -336,3 +336,13 @@ private fun Database.Session.rewriteSong(key: String, stored: StoredEdit) {
     val song = queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong) ?: return
     writeSongRow(stored.applyTo(song))
 }
+
+/** 把一首歌上的改动转给另一首。那首自己改过的不动，返回有没有转 */
+internal fun Database.Session.passEdit(from: String, to: String): Boolean {
+    val edit = storedEdit(from)?.takeIf { storedEdit(to) == null } ?: return false
+    val song = queryOne("SELECT payload FROM songs WHERE song_key = ?", to) { it.getText(0) }?.let(::decodeSong) ?: return false
+    val passed = edit.copy(title = song.title, artist = song.artist, coverUrl = song.coverUrl)
+    putEdit(to, passed)
+    rewriteSong(to, passed)
+    return true
+}

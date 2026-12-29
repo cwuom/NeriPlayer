@@ -9,7 +9,6 @@ import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
 import moe.ouom.neriplayer.core.player.persistence.toPersistedSongItem
 import moe.ouom.neriplayer.core.player.persistence.withPlaybackState
 import moe.ouom.neriplayer.core.player.queue.policy.positionBeforeShuffle
-import moe.ouom.neriplayer.core.player.session.AppQueueSongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.extension.SongLabels
 
@@ -82,7 +81,7 @@ internal class PlaybackStatePersistenceSnapshot private constructor(
 
     private fun currentSongRestoreIndex(): Int? {
         val currentSong = queue.playlist.getOrNull(queue.currentIndex)
-        return restorePlaylist?.let { queue.positionBeforeShuffle(it, restoreFallback, currentSong, AppQueueSongIdentity) }
+        return restorePlaylist?.let { queue.positionBeforeShuffle(it, restoreFallback, currentSong, SongItem::sameIdentityAs) }
     }
 
     private fun emptyQueueWrite(previous: PlaybackStatePersistenceSnapshot?): PlaybackStateWrite =

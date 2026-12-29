@@ -47,7 +47,7 @@ internal class TrackAudioDecoder(private val context: Context) {
      */
     fun <R> decode(audio: TrackAudio, consumer: (sampleRate: Int) -> PcmConsumer<R>, mayContinue: () -> Boolean): R? = try {
         AudioSampleReader(audio.dataSource(), audio.mediaUri()).use { reader ->
-            val format = reader.readFormat()
+            val format = reader.readFormat(mayContinue) ?: return@use null
             decodeTrack(reader, format, PcmSink(format, consumer), mayContinue)
         }
     } catch (reclaimed: MediaCodec.CodecException) {
@@ -98,11 +98,11 @@ internal class TrackAudioDecoder(private val context: Context) {
 
     private inline fun <R> AudioSampleReader.forEachPacket(
         sink: PcmSink<R>,
-        mayContinue: () -> Boolean,
+        noinline mayContinue: () -> Boolean,
         handle: (Int) -> Unit
     ): R? {
         while (mayContinue()) {
-            val size = next()
+            val size = next(mayContinue) ?: return null
             if (size < 0) return sink.finish()
             rejectTooLong(timeUs)
             handle(size)
