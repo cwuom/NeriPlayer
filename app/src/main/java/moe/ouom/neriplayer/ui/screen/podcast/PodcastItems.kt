@@ -2,6 +2,7 @@ package moe.ouom.neriplayer.ui.screen.podcast
 
 import android.text.format.DateUtils
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.aspectRatio
@@ -9,8 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Badge
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -18,7 +17,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
@@ -64,7 +62,10 @@ internal fun PodcastCard(radio: NeteasePodcastRadio, offlineMode: Boolean, onCli
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f).clip(shape)
             )
             Column(Modifier.padding(horizontal = 4.dp, vertical = 6.dp)) {
-                Text(radio.name, maxLines = 1, overflow = TextOverflow.Ellipsis, style = MaterialTheme.typography.titleSmall)
+                Text(
+                    radio.name, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurface
+                )
                 Text(
                     subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -76,12 +77,15 @@ internal fun PodcastCard(radio: NeteasePodcastRadio, offlineMode: Boolean, onCli
 
 /** 一档播客占一行。[unread] 大于 0 时在右边写上有几期没看过 */
 @Composable
-internal fun PodcastRadioRow(radio: NeteasePodcastRadio, offlineMode: Boolean, onClick: () -> Unit, unread: Int = 0) = PodcastRow(
+internal fun PodcastRadioRow(
+    radio: NeteasePodcastRadio, offlineMode: Boolean, onClick: () -> Unit, indented: Boolean = false, unread: Int = 0
+) = PodcastRow(
     title = radio.name,
     subtitle = listOf(radio.creatorName, podcastEpisodeCount(radio.programCount)).filter(String::isNotBlank).joinToString(" · "),
     coverUrl = radio.coverUrl,
     offlineMode = offlineMode,
     onClick = onClick,
+    indented = indented,
     trailing = if (unread <= 0) null else ({
         Badge(containerColor = MaterialTheme.colorScheme.primary, contentColor = MaterialTheme.colorScheme.onPrimary) {
             Text(pluralStringResource(CoreCommonR.plurals.podcast_new_episodes, unread, unread), Modifier.padding(horizontal = 4.dp))
@@ -101,6 +105,7 @@ internal fun PodcastProgramRow(program: NeteasePodcastProgram, resumeAtMs: Long?
     hint = resumeAtMs?.let { stringResource(CoreCommonR.string.podcast_resume_at, formatDuration(it)) }
 )
 
+/** [indented] 时和媒体库其他标签的行缩进一样。搜索页的标题和卡片都离边 16 dp，那里的封面也对齐到这条线 */
 @Composable
 private fun PodcastRow(
     title: String,
@@ -108,49 +113,60 @@ private fun PodcastRow(
     coverUrl: String?,
     offlineMode: Boolean,
     onClick: () -> Unit,
+    indented: Boolean = false,
     trailing: (@Composable () -> Unit)? = null,
     hint: String? = null
 ) {
     val context = LocalContext.current
-    ListItem(
-        headlineContent = { Text(title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-        supportingContent = {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+        modifier = Modifier.padding(horizontal = if (indented) 8.dp else 0.dp)
+            .fillMaxWidth()
+            .clip(neriRoundedShape(12.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = if (indented) 16.dp else 8.dp, vertical = 8.dp)
+    ) {
+        AsyncImage(
+            model = remember(context, coverUrl, offlineMode) {
+                offlineCachedImageRequest(context, coverUrl, sizePx = 192, offlineMode = offlineMode)
+            },
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            modifier = Modifier.size(56.dp).clip(neriRoundedShape(8.dp))
+        )
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+            Text(
+                title, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurface
+            )
             Row(verticalAlignment = Alignment.CenterVertically) {
                 hint?.let { PlaylistHintBadge(it) }
-                Text(subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    subtitle, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
-        },
-        leadingContent = {
-            AsyncImage(
-                model = remember(context, coverUrl, offlineMode) {
-                    offlineCachedImageRequest(context, coverUrl, sizePx = 192, offlineMode = offlineMode)
-                },
-                contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.size(56.dp).clip(neriRoundedShape(8.dp))
-            )
-        },
-        trailingContent = trailing,
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        modifier = Modifier.padding(horizontal = 8.dp).clip(neriRoundedShape(12.dp)).clickable(onClick = onClick)
-    )
+        }
+        trailing?.invoke()
+    }
 }
 
 @Composable
 internal fun podcastEpisodeCount(count: Int): String =
     if (count <= 0) "" else pluralStringResource(CoreCommonR.plurals.podcast_episode_count, count, count)
 
-/** 发布日期和播放次数，写在每期节目的标题下面 */
+/** 发布日期和播放次数，写在每期节目的标题下面。[heard] 里的几期前面要标听到哪，只写日期才放得下 */
 @Composable
-internal fun rememberPodcastCaptions(programs: List<NeteasePodcastProgram>): Map<Long, String> {
+internal fun rememberPodcastCaptions(programs: List<NeteasePodcastProgram>, heard: Set<Long>): Map<Long, String> {
     val context = LocalContext.current
     val plays = stringResource(CoreCommonR.string.playlist_meta_play_count)
-    return remember(programs, context, plays) {
+    return remember(programs, heard, context, plays) {
         programs.associate { program ->
             val published = program.publishTimeMs.takeIf { it > 0L }
                 ?.let { DateUtils.formatDateTime(context, it, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH) }
             val played = program.listenerCount.takeIf { it > 0L }?.let { plays.format(formatPlayCount(context, it)) }
-            program.songId to listOfNotNull(published, played).joinToString(" · ")
+            program.songId to listOfNotNull(published, played).take(if (program.songId in heard) 1 else 2).joinToString(" · ")
         }.filterValues(String::isNotEmpty)
     }
 }

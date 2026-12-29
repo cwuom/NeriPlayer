@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -40,6 +41,7 @@ import moe.ouom.neriplayer.ui.component.control.CircularProgressIndicator
 import moe.ouom.neriplayer.ui.component.song.playFrom
 import moe.ouom.neriplayer.ui.i18n.asString
 import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
+import moe.ouom.neriplayer.ui.screen.tab.explore.exploreHorizontalEdgeFade
 import moe.ouom.neriplayer.ui.screen.tab.home.HomeShelfCardSpacing
 import moe.ouom.neriplayer.ui.screen.tab.home.homeShelfCardWidth
 import moe.ouom.neriplayer.ui.screen.tab.library.LibraryPullToRefresh
@@ -188,30 +190,43 @@ private fun LazyListScope.morePrograms(programs: PodcastListState<NeteasePodcast
 }
 
 @Composable
-private fun PodcastCategoryRow(categories: List<NeteasePodcastCategory>, selected: Long?, onSelect: (Long?) -> Unit) = LazyRow(
-    contentPadding = PaddingValues(horizontal = 16.dp),
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-    verticalAlignment = Alignment.CenterVertically,
-    modifier = Modifier.reachScreenEdges()
-) {
-    item(key = "all") { NeriChoiceChip(selected == null, { onSelect(null) }, stringResource(CoreCommonR.string.podcast_all_categories)) }
-    items(categories, key = { it.id }) { category ->
-        NeriChoiceChip(selected == category.id, { onSelect(category.id) }, category.name)
+private fun PodcastCategoryRow(categories: List<NeteasePodcastCategory>, selected: Long?, onSelect: (Long?) -> Unit) {
+    val state = rememberLazyListState()
+    LazyRow(
+        state = state,
+        contentPadding = PaddingValues(horizontal = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.reachScreenEdges(state)
+    ) {
+        item(key = "all") { NeriChoiceChip(selected == null, { onSelect(null) }, stringResource(CoreCommonR.string.podcast_all_categories)) }
+        items(categories, key = { it.id }) { category ->
+            NeriChoiceChip(selected == category.id, { onSelect(category.id) }, category.name)
+        }
     }
 }
 
-/** 列表左右各留了 8 dp。横着滑的一排要占满整个宽度，滑出去的卡片才不会在屏幕边缘前被切掉 */
-private fun Modifier.reachScreenEdges(): Modifier = layout { measurable, constraints ->
+/**
+ * 列表左右各留了 8 dp。横着滑的一排要占满整个宽度，滑出去的卡片才不会在屏幕边缘前被切掉。
+ * 大屏幕上两边还留着空，滑出去的那头淡出，不切成一条直边
+ */
+@Composable
+private fun Modifier.reachScreenEdges(state: LazyListState): Modifier = layout { measurable, constraints ->
     val inset = PodcastListInset.roundToPx()
     val width = constraints.maxWidth + inset * 2
     val row = measurable.measure(constraints.copy(minWidth = width, maxWidth = width))
     layout(constraints.maxWidth, row.height) { row.place(-inset, 0) }
-}
+}.then(
+    if (currentWindowWidthDp() < 720.dp) Modifier
+    else Modifier.exploreHorizontalEdgeFade(state.canScrollBackward, state.canScrollForward)
+)
 
 /** 推荐和搜到的播客，左右滑到屏幕边 */
 @Composable
-private fun PodcastShelf(radios: List<NeteasePodcastRadio>, open: (NeteasePodcastRadio) -> Unit) =
-    PodcastStrip(radios, offlineMode = false, PaddingValues(horizontal = 16.dp), Modifier.reachScreenEdges(), open)
+private fun PodcastShelf(radios: List<NeteasePodcastRadio>, open: (NeteasePodcastRadio) -> Unit) {
+    val state = rememberLazyListState()
+    PodcastStrip(radios, offlineMode = false, PaddingValues(horizontal = 16.dp), Modifier.reachScreenEdges(state), state, open)
+}
 
 /** 一排横着滑的播客封面 */
 @Composable
@@ -220,10 +235,12 @@ internal fun PodcastStrip(
     offlineMode: Boolean,
     padding: PaddingValues,
     modifier: Modifier = Modifier,
+    state: LazyListState = rememberLazyListState(),
     onOpen: (NeteasePodcastRadio) -> Unit
 ) {
     val cardWidth = homeShelfCardWidth(currentWindowWidthDp())
     LazyRow(
+        state = state,
         contentPadding = padding,
         horizontalArrangement = Arrangement.spacedBy(HomeShelfCardSpacing),
         modifier = modifier.fillMaxWidth()
@@ -236,6 +253,7 @@ internal fun PodcastStrip(
 private fun PodcastSectionTitle(textRes: Int) = Text(
     text = stringResource(textRes),
     style = MaterialTheme.typography.titleMedium,
+    color = MaterialTheme.colorScheme.onSurface,
     modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 12.dp, bottom = 4.dp).semantics { heading() }
 )
 

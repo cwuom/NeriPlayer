@@ -100,7 +100,7 @@ internal fun PodcastSubscriptionList(
             }
         }
         items(found, key = { "podcast:${it.id}" }, contentType = { "podcast" }) { radio ->
-            PodcastRadioRow(radio, offlineMode, { opener?.open?.invoke(radio) }, unread = state.unread[radio.id] ?: 0)
+            PodcastRadioRow(radio, offlineMode, { opener?.open?.invoke(radio) }, indented = true, unread = state.unread[radio.id] ?: 0)
         }
         subscriptionMessage(state, found.isEmpty(), searching = query.isNotBlank(), offlineMode, onRetry)
     }

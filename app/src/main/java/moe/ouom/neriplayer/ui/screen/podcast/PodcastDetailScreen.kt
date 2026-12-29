@@ -66,8 +66,8 @@ internal fun PodcastDetailScreen(
     val programs by vm.programs.collectAsStateWithLifecycle()
     val radio = state.radio
     val songs = remember(programs.items) { programs.items.map { it.toSongItem() } }
-    val captions = rememberPodcastCaptions(programs.items)
     val resumePositions by vm.resumePositions.collectAsStateWithLifecycle()
+    val captions = rememberPodcastCaptions(programs.items, resumePositions.keys)
     val resumeText = stringResource(CoreCommonR.string.podcast_resume_at)
     val key = "netease-podcast:${radio.id}"
     var showComments by rememberSaveable { mutableStateOf(false) }
