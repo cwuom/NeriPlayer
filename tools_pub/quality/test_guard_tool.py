@@ -150,7 +150,9 @@ class GuardToolTest(unittest.TestCase):
         with patch.object(guard_tool.time, "sleep") as pause, redirect_stderr(io.StringIO()), \
                 self.assertRaisesRegex(RuntimeError, "could not be downloaded in 3 attempts"):
             guard_tool.fetched(root, (root / "nowhere").as_uri())
-        self.assertEqual(2, pause.call_count)
+        # subprocess 等 git 结束时也会调用 time.sleep，次数看机器快慢，所以只数两次下载之间的等待
+        between = [wait.args[0] for wait in pause.call_args_list if wait.args[0] in guard_tool.DOWNLOAD_PAUSES]
+        self.assertEqual(list(guard_tool.DOWNLOAD_PAUSES), between)
         self.assertEqual([], list((root / "build/neriguard").iterdir()))
 
     def test_a_download_that_breaks_off_once_is_tried_again(self):
