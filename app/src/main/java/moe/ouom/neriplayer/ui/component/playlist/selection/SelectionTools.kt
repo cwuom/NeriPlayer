@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.core.download.GlobalDownloadManager
+import moe.ouom.neriplayer.data.identity.identity
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
@@ -156,9 +157,10 @@ private fun showFavorited(context: Context, repository: LocalPlaylistRepository,
         AppFeedback.show(context, context.getString(R.string.selection_favorite_already))
         return
     }
+    val count = favoriteCount(added)
     AppFeedback.showWithAction(
         context = context,
-        message = context.resources.getQuantityString(R.plurals.selection_favorite_done, added.size, added.size),
+        message = context.resources.getQuantityString(R.plurals.selection_favorite_done, count, count),
         actionLabel = context.getString(CoreCommonR.string.playlist_batch_export_undo)
     ) {
         val undone = runLocalPlaylistMutationSafely("undoFavoriteSelectedSongs") { removeAddedFavorites(context, repository, added) }
@@ -166,6 +168,10 @@ private fun showFavorited(context: Context, repository: LocalPlaylistRepository,
         if (undone.getOrDefault(true)) AppFeedback.show(context, context.getString(message))
     }
 }
+
+/** 收藏里同一首网易云歌曲只留一条，对应到它的几个本地文件一起收藏也只算一首 */
+private fun favoriteCount(added: List<SongItem>): Int =
+    added.distinctBy { FavoritesPlaylist.neteaseFavoriteSongId(it) ?: it.identity() }.size
 
 /**
  * 只拿掉那一次收藏进去的，返回有没有拿掉。提示还在时用户可能取消后又收藏了同一首，别的设备也可能收藏过同一首，

@@ -16,9 +16,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.R
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.system.FavoritesPlaylist
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylistSongAddResult
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
@@ -76,6 +78,24 @@ class SelectionFavoritesTest {
 
         notice(application.getString(CoreCommonR.string.favorite_removed))
         runBlocking { verify(repository).undoAddedSongs(FAVORITES, added) }
+    }
+
+    @Test
+    fun `versions of the same song that become one favorite are counted once`() {
+        favoritesAre()
+        // 两个本地文件都对应到网易云的同一首歌
+        val versions = songs.take(2).map { song ->
+            val file = "/music/${song.id}.mp3"
+            song.copy(
+                album = LocalSongSupport.LOCAL_ALBUM_IDENTITY, mediaUri = file, localFilePath = file,
+                matchedLyricSource = MusicPlatform.CLOUD_MUSIC, matchedSongId = "42"
+            )
+        }
+        writes(versions[0], versions[1], songs[2])
+
+        assertTrue(favorite(versions[0], versions[1], songs[2]))
+
+        notice(application.resources.getQuantityString(R.plurals.selection_favorite_done, 2, 2))
     }
 
     @Test
