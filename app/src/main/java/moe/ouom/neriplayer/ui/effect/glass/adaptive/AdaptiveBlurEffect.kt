@@ -17,6 +17,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
+import kotlin.math.max
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.collectLatest
 
@@ -60,8 +61,11 @@ private fun MeasureBlurEffect(
     }
 }
 
-private fun maxRefreshRate(window: Window): Float =
-    window.decorView.display?.supportedModes?.maxOfOrNull { it.refreshRate } ?: 0f
+/** 模式列表是空的或者漏了正在用的那一档时，至少要量到正在用的刷新率，不然就成了哪一档都不用量 */
+private fun maxRefreshRate(window: Window): Float {
+    val display = window.decorView.display ?: return 0f
+    return max(display.refreshRate, display.supportedModes.maxOfOrNull { it.refreshRate } ?: 0f)
+}
 
 /** 把窗口画出来的每一帧交给 [judge]，有结论就摘掉监听 */
 @RequiresApi(Build.VERSION_CODES.TIRAMISU)

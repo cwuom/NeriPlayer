@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.effect.glass.adaptive
 
 import android.app.Application
+import android.view.Display
 import android.view.FrameMetrics
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.SideEffect
@@ -22,6 +23,7 @@ import org.junit.runner.RunWith
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.FrameMetricsBuilder
+import org.robolectric.shadows.ShadowDisplayManager
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [35], application = Application::class)
@@ -54,6 +56,20 @@ class AdaptiveBlurEffectTest {
         assertEquals("the user is looking at it", listOf(Default), shown)
 
         leaveAndReturn()
+        assertEquals(listOf(Default, Low), shown)
+    }
+
+    /** 屏幕降到 60 Hz 时够快，不等于升回 120 Hz 也够快 */
+    @Test
+    fun `a 120 Hz phone is not settled while its screen runs at 60 Hz`() {
+        offer120Hz()
+        openApp()
+        scroll(gpuMs = 11f, seconds = 15f)
+
+        shadowOf(display()).setRefreshRate(120f)
+        scroll(gpuMs = 11f, seconds = 15f)
+        leaveAndReturn()
+
         assertEquals(listOf(Default, Low), shown)
     }
 
@@ -124,14 +140,23 @@ class AdaptiveBlurEffectTest {
         composeRule.waitForIdle()
     }
 
-    /** 在窗口里滑半分钟；Robolectric 不画图，由测试代替系统上报每一帧 */
-    private fun scroll(gpuMs: Float) {
+    /** 在窗口里滑一阵；Robolectric 不画图，由测试代替系统上报每一帧 */
+    private fun scroll(gpuMs: Float, seconds: Float = 30f) {
         composeRule.runOnIdle {
-            val window = composeRule.activity.window
-            val refreshRateHz = checkNotNull(window.decorView.display).refreshRate
-            screen.scroll(refreshRateHz, seconds = 30f, gpuMs = gpuMs).forEach { shadowOf(window).reportOnFrameMetricsAvailable(it.asMetrics()) }
+            val window = shadowOf(composeRule.activity.window)
+            screen.scroll(display().refreshRate, seconds, gpuMs = gpuMs).forEach { window.reportOnFrameMetricsAvailable(it.asMetrics()) }
         }
         composeRule.waitForIdle()
+    }
+
+    private fun display(): Display = checkNotNull(composeRule.activity.window.decorView.display)
+
+    private fun offer120Hz() {
+        val modes = listOf(60f, 120f).mapIndexed { index, hz ->
+            ShadowDisplayManager.ModeBuilder.modeBuilder(index + 1).setWidth(1080).setHeight(1920).setRefreshRate(hz).build()
+        }
+        ShadowDisplayManager.setSupportedModes(display().displayId, *modes.toTypedArray())
+        shadowOf(display()).setRefreshRate(60f)
     }
 
     private fun Frame.asMetrics(): FrameMetrics = FrameMetricsBuilder()
