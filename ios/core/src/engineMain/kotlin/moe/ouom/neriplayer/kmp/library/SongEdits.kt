@@ -24,13 +24,21 @@ data class SongEdit(
     val lyricOffsetMs: Long = 0,
     /** 手动换过歌词时记下出处，名字和安卓一致 */
     val lyricSource: String? = null,
-    val lyricSongId: String? = null
+    val lyricSongId: String? = null,
+    /** 这份歌词最早是哪来的，默认提前多少跟着它走。同步里没有这一项，只在本机 */
+    val lyricOrigin: String? = null
 ) {
     val hasLyrics: Boolean get() = lyric != null || translation != null || romanization != null
     val hasInfo: Boolean get() = title != null || artist != null || coverUrl != null
 
     internal fun sameLyrics(other: SongEdit): Boolean = lyric == other.lyric && translation == other.translation &&
         romanization == other.romanization && lyricSource == other.lyricSource && lyricSongId == other.lyricSongId
+
+    /** 从别处收来的改动不知道歌词的来历，词没变就沿用本机记着的。那边说了是换成哪家的，就照那边的 */
+    internal fun withOriginOf(mine: SongEdit?): SongEdit {
+        val isSame = mine != null && lyric != null && lyric == mine.lyric && (lyricSource == null || lyricSource == mine.lyricSource)
+        return if (isSame) copy(lyricOrigin = mine.lyricOrigin) else this
+    }
 }
 
 /** 连同改动前的样子一起存，恢复原样和同步都要用 */
@@ -83,8 +91,8 @@ internal data class StoredEdit(
         return copy(
             edit = edit.copy(
                 lyric = lyrics.lyric, translation = lyrics.translation, romanization = lyrics.romanization,
-                lyricSource = lyrics.lyricSource, lyricSongId = lyrics.lyricSongId
-            ),
+                lyricSource = lyrics.lyricSource, lyricSongId = lyrics.lyricSongId, lyricOrigin = null
+            ).withOriginOf(edit),
             lyricRevision = latest.lyricSyncRevision
         )
     }
@@ -113,6 +121,9 @@ internal data class StoredEdit(
         }
     }
 }
+
+/** 用户能改的三样信息 */
+enum class SongLabel { TITLE, ARTIST, COVER }
 
 internal class SongEditStore(private val context: LibraryContext) {
     /** 改过歌名、歌手或封面的歌。平台列表里点播放时要换成改过的样子，所以常驻内存，歌词不在里面 */
@@ -163,6 +174,9 @@ internal class SongEditStore(private val context: LibraryContext) {
 
     suspend fun edit(key: String): SongEdit? = context.database.use { storedEdit(key) }?.edit
 
+    /** 歌词改到第几版了，没改过是 0 */
+    suspend fun lyricRevision(key: String): Long = context.database.use { storedEdit(key) }?.lyricRevision ?: 0L
+
     /** 改之前的歌名、歌手和封面；没改过就是它自己 */
     suspend fun original(song: Song): Song = context.database.use { storedEdit(song.key) }
         ?.let { song.copy(title = it.title, artist = it.artist, coverUrl = it.coverUrl) } ?: ShownLabels.original(song)
@@ -183,8 +197,18 @@ internal class SongEditStore(private val context: LibraryContext) {
         return ShownLabels.edited(shown, stored.applyTo(song))
     }
 
-    /** 一批歌一起写，全部写完界面才刷新一次。[change] 拿到的是写的那一刻存着的改动，没改过时为空 */
-    suspend fun saveAll(songs: List<Song>, change: (Song, StoredEdit?) -> SongEdit): List<Song> {
+    /** 只改歌名、歌手和封面。歌词和 [kept] 里的照写的那一刻存着的来，编辑页开着的时候可能刚从别的设备同步来新的 */
+    suspend fun saveInfo(shown: Song, title: String?, artist: String?, coverUrl: String?, kept: Set<SongLabel> = emptySet()): Song = saveAll(listOf(shown)) { _, before ->
+        val stored = before?.edit ?: SongEdit()
+        val typed = ShownLabels.untouched(shown, SongEdit(title, artist, coverUrl))
+        stored.copy(
+            title = if (SongLabel.TITLE in kept) stored.title else typed.title, artist = if (SongLabel.ARTIST in kept) stored.artist else typed.artist,
+            coverUrl = if (SongLabel.COVER in kept) stored.coverUrl else typed.coverUrl
+        )
+    }.single()
+
+    /** 一批歌一起写，全部写完界面才刷新一次，[isQuiet] 时不刷新。[change] 拿到的是写的那一刻存着的改动，没改过时为空 */
+    suspend fun saveAll(songs: List<Song>, isQuiet: Boolean = false, change: (Song, StoredEdit?) -> SongEdit): List<Song> {
         val saved = LinkedHashMap<String, StoredEdit>()
         val updated = context.editQuietly {
             songs.map { shown ->
@@ -197,7 +221,7 @@ internal class SongEditStore(private val context: LibraryContext) {
         }
         // 界面一刷新就会来问改过的歌名，要先记好
         remember(saved)
-        context.notifyChanged()
+        if (!isQuiet) context.notifyChanged()
         return updated
     }
 
@@ -299,7 +323,7 @@ internal fun Database.Session.adoptEdits(
             rewritten += key
             continue
         }
-        val merged = if (kept == null) incoming else incoming.copy(edit = incoming.edit.copy(coverUrl = kept))
+        val merged = incoming.copy(edit = incoming.edit.withOriginOf(current?.edit).let { if (kept == null) it else it.copy(coverUrl = kept) })
         if (merged == current) continue
         put(key, merged)
         rewriteSong(key, merged)

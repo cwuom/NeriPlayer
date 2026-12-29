@@ -36,10 +36,12 @@ import moe.ouom.neriplayer.common.R as CommonR
 import moe.ouom.neriplayer.core.player.presentation.widget.PlaybackWidgetState
 import moe.ouom.neriplayer.core.player.presentation.widget.buildPlaybackWidgetState
 import moe.ouom.neriplayer.core.player.service.AudioPlayerService
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -49,6 +51,17 @@ import kotlin.math.roundToInt
 class PlaybackWidgetRemoteViewsTest {
     private val instrumentation get() = InstrumentationRegistry.getInstrumentation()
     private val context get() = instrumentation.targetContext
+
+    /** Regular layouts are checked on every phone, the Honor test switches on its own. */
+    @Before
+    fun useRegularHost() {
+        PlaybackWidgetHostCompat.replaceHonorHostForTest(false)
+    }
+
+    @After
+    fun restoreHost() {
+        PlaybackWidgetHostCompat.replaceHonorHostForTest(null)
+    }
 
     @Test
     fun transparentCardsKeepTheWallpaperAfterParcelRoundTripAndProgressUpdates() {
@@ -148,9 +161,16 @@ class PlaybackWidgetRemoteViewsTest {
                     root.findViewById<View>(R.id.widget_main_content).layoutParams.height)
                 assertEquals(1f, root.findViewById<View>(R.id.widget_play_pause_touch).alpha)
 
+                val layout = fullPlaybackWidgetLayoutRes(expanded = false)
                 parcelled(PlaybackWidgetUpdater.buildPlaybackWidgetProgressRemoteViews(
-                    context, R.layout.widget_playback_4x2, state(75_000))).reapply(context, root)
-                assertEquals(416, root.findViewById<ProgressBar>(R.id.widget_progress).progress)
+                    context, layout, state(75_000))).reapply(context, root)
+                assertEquals("1:15", root.findViewById<TextView>(R.id.widget_elapsed).text.toString())
+                when (val progress = root.findViewById<View>(R.id.widget_progress)) {
+                    is ProgressBar -> assertEquals(416, progress.progress)
+                    // Android 12 and older get the basic layout, where a clipped image is the bar
+                    is ImageView -> assertEquals(4_160, progress.drawable.level)
+                    else -> throw AssertionError("Unexpected progress view: $progress")
+                }
             }
         } finally {
             PlaybackWidgetHostCompat.replaceHonorHostForTest(previous)
@@ -559,8 +579,11 @@ class PlaybackWidgetRemoteViewsTest {
                         println("Launcher widget $id (${provider.simpleName}): ${manager.getAppWidgetOptions(id)}")
                     }
                 }
+                // these reach the real launcher, so the phone decides which layout it gets
+                val previous = PlaybackWidgetHostCompat.replaceHonorHostForTest(null)
                 PlaybackWidgetUpdater.updateFromPlaybackService(context,
                     state(75_000).copy(isPlaying = false, showPauseAction = false, status = "已暂停"), artwork())
+                PlaybackWidgetHostCompat.replaceHonorHostForTest(previous)
             }
             val folder = File(context.getExternalFilesDir(null), "widget-previews").apply { mkdirs() }
             listOf(Triple("4x1", R.layout.widget_playback_4x1, PlaybackWidgetSize(340, 64)),

@@ -65,22 +65,24 @@ extension View {
 }
 
 /// 横向滑动的一排，左右留边、停在整张卡片上。`tail` 接在最后一张后面
-struct Rail<Item, ID: Hashable, Card: View, Tail: View>: View {
+struct Rail<Item, ID: Hashable, Card: View, Sample: View, Tail: View>: View {
     private let items: [Item]
     private let id: KeyPath<Item, ID>
     private let spacing: CGFloat
     /// 名字有的一行有的两行，卡片高矮不一样时给出每张的字数，字越多的越高
     private let words: ((Item) -> Int)?
     private let card: (Item) -> Card
+    private let sample: (Item) -> Sample
     private let tail: Tail
     @Environment(\.pageInset) private var inset
 
+    /// `sample` 和卡片一样高，只拿来量，用不着带上按钮和菜单
     init(
         _ items: some Sequence<Item>, id: KeyPath<Item, ID>, spacing: CGFloat = 14, words: ((Item) -> Int)? = nil,
-        @ViewBuilder card: @escaping (Item) -> Card, @ViewBuilder tail: () -> Tail = { EmptyView() }
+        @ViewBuilder card: @escaping (Item) -> Card, @ViewBuilder sample: @escaping (Item) -> Sample, @ViewBuilder tail: () -> Tail = { EmptyView() }
     ) {
         (self.items, self.id, self.spacing, self.words) = (Array(items), id, spacing, words)
-        (self.card, self.tail) = (card, tail())
+        (self.card, self.sample, self.tail) = (card, sample, tail())
     }
 
     var body: some View {
@@ -89,13 +91,14 @@ struct Rail<Item, ID: Hashable, Card: View, Tail: View>: View {
             ScrollView(.horizontal) { HStack { tail } }.modifier(RailScroll(inset: inset))
         } else {
             // 横向的懒加载列表放在竖着的懒加载列表里，第一次排版时常常报零高度，整排都看不见，之后又把下面的内容顶开。先按卡片的真实高度占好地方
-            ZStack { ForEach(tallest, id: id, content: card) }.measuring().frame(maxWidth: .infinity).overlay {
+            ZStack { ForEach(tallest, id: id, content: sample) }.measuring().frame(maxWidth: .infinity).overlay {
                 ScrollView(.horizontal) {
                     LazyHStack(alignment: .top, spacing: spacing) {
                         ForEach(items, id: id, content: card)
                         tail
                     }
                     .scrollTargetLayout()
+                    .frame(maxHeight: .infinity, alignment: .top)
                 }
                 .scrollTargetBehavior(.viewAligned)
                 .modifier(RailScroll(inset: inset))
@@ -108,6 +111,15 @@ struct Rail<Item, ID: Hashable, Card: View, Tail: View>: View {
         guard let words else { return Array(items.prefix(1)) }
         guard items.count > 8 else { return items }
         return items.map { (item: $0, words: words($0)) }.sorted { $0.words > $1.words }.prefix(8).map(\.item)
+    }
+}
+
+extension Rail where Sample == Card {
+    init(
+        _ items: some Sequence<Item>, id: KeyPath<Item, ID>, spacing: CGFloat = 14, words: ((Item) -> Int)? = nil,
+        @ViewBuilder card: @escaping (Item) -> Card, @ViewBuilder tail: () -> Tail = { EmptyView() }
+    ) {
+        self.init(items, id: id, spacing: spacing, words: words, card: card, sample: card, tail: tail)
     }
 }
 
@@ -134,7 +146,7 @@ struct CollectionCard: View {
 
     var body: some View {
         NavigationLink(value: Route.collection(collection)) {
-            VStack(alignment: isArtist ? .center : .leading, spacing: 8) {
+            CollectionFace(collection: collection, size: size) {
                 CoverImage(
                     reference: collection.coverUrl, size: size, cornerRadius: isArtist ? size / 2 : 12,
                     symbol: collection.symbol
@@ -151,13 +163,7 @@ struct CollectionCard: View {
                     }
                 }
                 .zoomSource(collection.key, in: zoom, cornerRadius: 12)
-                VStack(alignment: isArtist ? .center : .leading, spacing: 2) {
-                    Text(collection.title).font(.footnote.weight(.medium)).lineLimit(2)
-                    if !collection.caption.isEmpty { Text(verbatim: collection.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
-                }
-                .multilineTextAlignment(isArtist ? .center : .leading)
             }
-            .frame(width: size, alignment: isArtist ? .center : .leading)
             .contentShape(.rect)
         }
         .buttonStyle(.pressable(0.95))
@@ -165,6 +171,31 @@ struct CollectionCard: View {
             CollectionMenu(collection: collection)
         }
     }
+}
+
+/// 封面下面接名字和说明。量高度时封面换成一块空的
+struct CollectionFace<Cover: View>: View {
+    let collection: CollectionRef
+    let size: CGFloat
+    @ViewBuilder let cover: Cover
+
+    var body: some View {
+        let isArtist = collection.kind == .artist
+        VStack(alignment: isArtist ? .center : .leading, spacing: 8) {
+            cover.frame(width: size, height: size)
+            VStack(alignment: isArtist ? .center : .leading, spacing: 2) {
+                Text(collection.title).font(.footnote.weight(.medium)).lineLimit(2)
+                if !collection.caption.isEmpty { Text(verbatim: collection.caption).font(.caption).foregroundStyle(.secondary).lineLimit(1) }
+            }
+            .multilineTextAlignment(isArtist ? .center : .leading)
+        }
+        .frame(width: size, alignment: isArtist ? .center : .leading)
+    }
+}
+
+extension CollectionFace where Cover == Color {
+    /// 只拿来量高度的一份
+    init(sample collection: CollectionRef, size: CGFloat) { self.init(collection: collection, size: size) { Color.clear } }
 }
 
 /// 长按歌单、专辑、歌手的封面
@@ -224,6 +255,35 @@ struct SongPages: View {
                     SongRow(song: songs[index], number: isNumbered ? index + 1 : nil, isRanked: isNumbered) { if let press { press(index) } else { app.player.play(songs, at: index) } }
                 }
             }
+        } sample: {
+            VStack(spacing: 12) { ForEach(0..<min(4, count), id: \.self) { SongRoom(song: songs[$0]) } }
+        }
+    }
+}
+
+/// 和一行 `SongRow` 一样高
+private struct SongRoom: View {
+    let song: Song
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Color.clear.frame(width: 48, height: 48)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(song.title).font(.body).lineLimit(1)
+                songSubtitle(song, line: song.blockedReason ?? song.artistLine, isDownloaded: app.downloads.isDownloaded(song))
+            }
+        }
+    }
+}
+
+/// 和一张 `FeaturedCard` 一样高：方的封面，下面两行字
+struct FeaturedRoom: View {
+    var body: some View {
+        VStack(spacing: 0) {
+            Color.clear.aspectRatio(1, contentMode: .fit)
+            // 按真的字号留出高度，系统字体调大了也一样高
+            VStack(spacing: 2) { Text(verbatim: " ").font(.footnote.weight(.semibold)); Text(verbatim: " ").font(.caption) }.hidden().frame(maxWidth: .infinity, minHeight: 54)
         }
     }
 }
@@ -271,19 +331,10 @@ struct ShelfPlaceholder: View {
         }
     }
 
-    /// 和推荐歌单的卡片一样高：方的封面，下面两行字
-    private var tile: some View {
-        VStack(spacing: 0) {
-            Color.clear.aspectRatio(1, contentMode: .fit)
-            room { VStack(spacing: 2) { Text(verbatim: " ").font(.footnote); Text(verbatim: " ").font(.caption) } }.frame(minHeight: 54)
-        }
-        .background { block(16) }
-    }
+    private var tile: some View { FeaturedRoom().background { block(16) } }
 
     private func block(_ radius: CGFloat) -> some View { RoundedRectangle(cornerRadius: radius, style: .continuous).fill(.fill.tertiary) }
     private func line(_ width: CGFloat) -> some View { Capsule().fill(.fill.quaternary).frame(width: width, height: 10) }
-    /// 按真的字号留出高度，系统字体调大了也一样高
-    private func room(@ViewBuilder _ words: () -> some View) -> some View { words().hidden().frame(maxWidth: .infinity) }
 
     private func row(spacing: CGFloat, @ViewBuilder _ item: () -> some View) -> some View {
         let item = item()

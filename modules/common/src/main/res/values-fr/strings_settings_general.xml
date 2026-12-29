@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">Demande la fréquence maximale. Le système peut la limiter.</string>
     <string name="settings_hide_tablet_navigation_bar">Masquer la barre de navigation en paysage</string>
     <string name="settings_hide_tablet_navigation_bar_desc">Tablettes seulement. À éviter sur un écran de voiture.</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">Masquer le mini-lecteur au défilement</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">Masque la carte de lecture inférieure lors du défilement vers le bas et la réaffiche en remontant ou en changeant de page</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Quitter après une pause de</string>
     <string name="settings_playback_idle_shutdown_off">Jamais</string>
     <string name="settings_playback_background_recovery">Reprise de la lecture en arrière-plan</string>

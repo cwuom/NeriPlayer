@@ -200,15 +200,6 @@ class AppContainerBootstrapTest {
     }
 
     @Test
-    fun `warmYouTubePlaybackIfEnabled triggers warm bootstrap`() {
-        var warmCalls = 0
-
-        warmYouTubePlaybackIfEnabled(warmBootstrapAsync = { warmCalls += 1 })
-
-        assertEquals(1, warmCalls)
-    }
-
-    @Test
     fun `warmYouTubePlaybackIfEnabled still warms an anonymous session`() {
         var warmCalls = 0
 

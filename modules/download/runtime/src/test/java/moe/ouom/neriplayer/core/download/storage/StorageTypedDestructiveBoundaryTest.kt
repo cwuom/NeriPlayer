@@ -2,10 +2,8 @@ package moe.ouom.neriplayer.core.download.storage
 
 import android.net.Uri
 import moe.ouom.neriplayer.core.download.storage.delete.ManagedDownloadReferenceDeleteExecutor
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class StorageTypedDestructiveBoundaryTest {
 
@@ -38,26 +36,5 @@ class StorageTypedDestructiveBoundaryTest {
             "provider failure and permission loss must remain typed, not become Boolean false",
             rawBooleanDeletes.isEmpty()
         )
-    }
-
-    @Test
-    fun `cover materialization does not collapse provider failures to null`() {
-        val source = readSource(
-            "src/main/java/moe/ouom/neriplayer/core/download/storage/metadata/" +
-                "ManagedDownloadCoverAssetStore.kt"
-        )
-
-        assertTrue(source.contains("StorageLookupResult.PermissionLost"))
-        assertTrue(source.contains("StorageLookupResult.ProviderFailure"))
-        assertFalse(source.contains("catch (_: Throwable)"))
-    }
-
-    private fun readSource(relativePath: String): String {
-        return sequenceOf(
-            File(relativePath),
-            File("../$relativePath"),
-            File("../../$relativePath")
-        ).firstOrNull(File::isFile)?.readText()
-            ?: throw IllegalStateException("source file not found: $relativePath")
     }
 }

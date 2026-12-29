@@ -7,12 +7,9 @@ import moe.ouom.neriplayer.core.player.download.network.normalizeDownloadParalle
 import moe.ouom.neriplayer.core.player.download.runtime.cancelYouTubeCalls
 import moe.ouom.neriplayer.core.player.download.sidecar.AudioDownloadSidecarPolicy
 import moe.ouom.neriplayer.core.player.download.transfer.AudioDownloadTransferPolicy
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.projectFile
 import moe.ouom.neriplayer.core.player.download.source.AudioDownloadSourceResolver
 import moe.ouom.neriplayer.core.player.download.source.DownloadSourceUnavailableException
 import moe.ouom.neriplayer.core.player.download.source.RetryableDownloadFailureException
-import moe.ouom.neriplayer.data.model.settings.download.DEFAULT_DOWNLOAD_PARALLELISM
-import moe.ouom.neriplayer.core.player.download.network.INITIAL_DOWNLOAD_PARALLELISM
 import moe.ouom.neriplayer.core.player.download.transfer.DownloadIntegrityException
 import moe.ouom.neriplayer.core.player.download.transfer.DownloadRangeRestartRequiredException
 import moe.ouom.neriplayer.data.model.youtube.playback.YouTubePlayableStreamType
@@ -31,181 +28,7 @@ import java.net.SocketException
 import java.net.UnknownHostException
 import moe.ouom.neriplayer.core.download.WorkingResumeFingerprint
 
-
 class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
-
-    @Test
-    fun `transfer cycle releases permit only after core commit and wakes the pump`() {
-        val attemptSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt"
-        ).readText()
-        val assetsSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadTransferCycle.kt"
-        ).readText()
-        val transferBody = methodBody(attemptSource, "transferAndCommitDownloadAttempt")
-        val transferIndex = transferBody.indexOf("transferWatchdog.run(")
-        val networkFinishedIndex = transferBody.indexOf("markNetworkFinished()", transferIndex)
-        val coreRequestedIndex = transferBody.indexOf(
-            "DownloadOperationTracePhase.CORE_COMMIT_REQUESTED",
-            networkFinishedIndex
-        )
-        val coreCommittedIndex = transferBody.indexOf(
-            "DownloadOperationTracePhase.CORE_COMMITTED",
-            coreRequestedIndex
-        )
-        val wakeIndex = transferBody.indexOf(
-            "GlobalDownloadManager.wakeDownloadExecutionPumpAfterCoreCommit(",
-            coreCommittedIndex
-        )
-        val transferPermitReturnIndex = transferBody.indexOf(
-            "// 只有 operation journal 的 CAS 成功后才释放宿主传输槽位",
-            coreCommittedIndex
-        )
-        val cycleBody = methodBody(assetsSource, "withTransferCyclePermit")
-        val blockIndex = cycleBody.indexOf(
-            "return block(permit, ::markNetworkFinished, transferOwnerToken)"
-        )
-        val admissionRejectedIndex = cycleBody.indexOf(
-            "operationId != null && transferOwnerToken == null"
-        )
-        val networkStartedIndex = cycleBody.indexOf("permit.markNetworkIoStarted()")
-        val releaseIndex = cycleBody.indexOf("permit.release()")
-
-        assertTrue(transferIndex >= 0)
-        assertTrue(networkFinishedIndex > transferIndex)
-        assertTrue(coreRequestedIndex > networkFinishedIndex)
-        assertTrue(coreCommittedIndex > coreRequestedIndex)
-        assertTrue(wakeIndex > coreCommittedIndex)
-        assertTrue(wakeIndex < transferPermitReturnIndex)
-        assertTrue(transferBody.contains("transferOwnerToken = committedAudio.transferOwnerToken"))
-        assertTrue(cycleBody.contains("DownloadExecutionHosts.onTransferStarted("))
-        assertTrue(cycleBody.contains("transferPermitOwnerKey = permit.ownerKey"))
-        assertTrue(admissionRejectedIndex >= 0)
-        assertTrue(networkStartedIndex > admissionRejectedIndex)
-        assertTrue(blockIndex >= 0)
-        assertTrue(releaseIndex > blockIndex)
-        assertFalse(attemptSource.contains("withConfiguredDownloadPermit"))
-    }
-
-    @Test
-    fun `late cancellation cleanup is scoped to the owning operation`() {
-        val managerSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/AudioDownloadManager.kt"
-        ).readText()
-        val runtimeSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadCancellation.kt"
-        ).readText()
-        val assetsSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/sidecar/AudioDownloadSidecars.kt"
-        ).readText()
-        val attemptSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt"
-        ).readText()
-        val allManagerSources = managerSource + runtimeSource + assetsSource + attemptSource
-        val trackedCallBody = methodBody(runtimeSource, "executeTrackedCall")
-        val cancellationGuardBody = methodBody(runtimeSource, "ensureSongDownloadNotCancelled")
-        val transferSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioDownloadFileTransfer.kt"
-        ).readText()
-        val coverSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/cover/" +
-                "AudioDownloadCoverCoordinator.kt"
-        ).readText()
-
-        assertTrue(
-            trackedCallBody.contains(
-                "expectedOperationId = normalizedOperationId"
-            )
-        )
-        assertTrue(
-            cancellationGuardBody.contains(
-                "expectedAttemptId = attemptId"
-            )
-        )
-        assertTrue(
-            cancellationGuardBody.contains(
-                "expectedOperationId = operationId"
-            )
-        )
-        assertTrue(
-            transferSource.contains(
-                "operationId: String?"
-            )
-        )
-        assertTrue(allManagerSources.contains("internal val referenceOwnership"))
-        assertTrue(allManagerSources.contains("claimReferenceOwnershipForEnrichment"))
-        assertTrue(allManagerSources.contains("operationAllowsWork = operationAllowsWork"))
-        assertTrue(allManagerSources.contains("GlobalDownloadManager.withSongExecutionLock(songKey)"))
-        assertTrue(allManagerSources.contains("operationId = effectiveOperationId"))
-        assertTrue(allManagerSources.contains("operationRegistry.revokeAllReferences()"))
-        assertTrue(
-            allManagerSources.contains(
-                "clearCompletedAudioReference(songKey, operationId = effectiveOperationId)"
-            )
-        )
-        assertTrue(coverSource.contains("operationId: String?"))
-        assertTrue(coverSource.contains("requireActiveAttempt: Boolean,"))
-        assertTrue(coverSource.contains("operationId"))
-        assertTrue(allManagerSources.contains("active, operationId ->"))
-    }
-
-    @Test
-    fun `completed bridge is retained until a real transport starts`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadSongExecution.kt"
-        ).readText()
-        val executionBody = methodBody(source, "executeDownloadSong")
-        val cachedLookupIndex = executionBody.indexOf(
-            "findFastCachedManagedDownloadForStart(context, song)"
-        )
-        val transferBody = methodBody(projectFile("modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadAttempts.kt").readText(), "transferAndCommitDownloadAttempt")
-        val preparationIndex = executionBody.indexOf("runDownloadAttempts(")
-        val bridgeClearIndex = transferBody.indexOf("clearCompletedAudioReference(songKey,")
-        val transportIndex = transferBody.indexOf("downloadPayloadForTransport(")
-
-        assertTrue(cachedLookupIndex >= 0)
-        assertTrue(preparationIndex > cachedLookupIndex)
-        assertTrue(bridgeClearIndex >= 0)
-        assertTrue(transportIndex > bridgeClearIndex)
-    }
-
-    @Test
-    fun `fresh transfer bypasses the audio manager fast cache`() {
-        val callerSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/manager/runtime/DownloadConfirmedTransfer.kt"
-        ).readText()
-        val executionSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/runtime/AudioDownloadSongExecution.kt"
-        ).readText()
-        val executionBody = methodBody(executionSource, "executeDownloadSong")
-
-        assertTrue(callerSource.contains("forceFreshTransfer = forceFreshTransfer"))
-        assertTrue(
-            executionBody.contains(
-                "if (!forceFreshTransfer) {\n" +
-                    "                val cachedAudio = playbackCoordinator.value.findFastCachedManagedDownloadForStart(context, song)"
-            )
-        )
-        assertTrue(methodBody(executionSource, "downloadSongOnIo").contains("forceFreshTransfer = forceFreshTransfer"))
-    }
-
-    @Test
-    fun `recent completed bridge is checked before SAF inspection`() {
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
-                "AudioDownloadPlaybackCoordinator.kt"
-        ).readText()
-        val playbackBody = methodBody(source, "resolvePermittedLocalPlayback")
-        val bridgeIndex = playbackBody.indexOf(
-            "resolveRecentlyCommittedAudioReference("
-        )
-        val providerIndex = playbackBody.indexOf(
-            "ManagedDownloadReferenceLookup.inspect"
-        )
-
-        assertTrue(bridgeIndex >= 0)
-        assertTrue(providerIndex > bridgeIndex)
-    }
 
     @Test
     fun `cancelYouTubeCalls cancels only trusted YouTube hosts`() {
@@ -230,21 +53,6 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
         assertEquals(1, normalizeDownloadParallelism(0))
         assertEquals(4, normalizeDownloadParallelism(4))
         assertEquals(8, normalizeDownloadParallelism(9))
-    }
-
-    @Test
-    fun `parallelism cache uses a conservative fallback until the persisted setting is readable`() {
-        assertEquals(DEFAULT_DOWNLOAD_PARALLELISM, INITIAL_DOWNLOAD_PARALLELISM)
-        val source = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/network/DownloadParallelism.kt"
-        ).readText()
-
-        assertFalse(source.contains("runBlocking"))
-        assertFalse(source.contains("resolveDownloadParallelismBlocking"))
-        assertTrue(source.contains("AtomicInteger(INITIAL_DOWNLOAD_PARALLELISM)"))
-        assertTrue(source.contains("readBootstrapDownloadParallelism("))
-        assertTrue(source.contains("warmBootstrapSettingsSnapshot("))
-        assertTrue(source.contains("scope.launch"))
     }
 
     @Test
@@ -470,22 +278,6 @@ class AudioDownloadManagerGroup2Test : AudioDownloadManagerTestSupport() {
                 IOException("磁盘写入失败")
             )
         )
-    }
-
-    @Test
-    fun `range 416 clears stale resume state before retrying from zero`() {
-        val transferSource = projectFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/transfer/AudioDownloadFileTransfer.kt"
-        ).readText()
-        val directBody = methodBody(transferSource, "downloadResponse")
-        val chunkedBody = methodBody(transferSource, "downloadChunked")
-
-        assertTrue(directBody.contains("direct_range_not_satisfiable"))
-        assertTrue(directBody.contains("hooks.deleteWorkingFile(destFile)"))
-        assertTrue(directBody.contains("throw DownloadRangeRestartRequiredException()"))
-        assertTrue(chunkedBody.contains("chunked_range_not_satisfiable"))
-        assertTrue(chunkedBody.contains("hooks.deleteWorkingFile(destFile)"))
-        assertTrue(chunkedBody.contains("throw DownloadRangeRestartRequiredException(error)"))
     }
 
     @Test

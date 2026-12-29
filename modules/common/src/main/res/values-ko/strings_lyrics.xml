@@ -30,6 +30,9 @@
     <string name="lyrics_favorited">즐겨찾기됨</string>
     <string name="lyrics_favorite">즐겨찾기</string>
     <string name="lyrics_more_options">옵션 더보기</string>
+    <string name="lyric_export_lrc">LRC로 내보내기</string>
+    <string name="lyric_export_success">LRC를 내보냈습니다</string>
+    <string name="lyric_export_failed">LRC를 내보낼 수 없습니다</string>
     <string name="lyric_share_selected_lines">선택한 줄: %1$d</string>
     <string name="lyric_share_character_count">글자 수: %1$d</string>
     <string name="lyric_share_copy_lyrics">가사 복사</string>

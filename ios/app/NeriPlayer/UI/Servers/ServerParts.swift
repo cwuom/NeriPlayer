@@ -193,6 +193,8 @@ struct ServerArtistMore: View {
 /// 往服务器的歌单里加歌
 struct ServerPlaylistTargets: View {
     let playlists: Loadable<[CollectionRef]>
+    /// 选中的歌里有几首不是这台服务器的
+    var skipped = 0
     let retry: () -> Void
     let create: (String) -> Void
     let choose: (CollectionRef) -> Void
@@ -210,6 +212,8 @@ struct ServerPlaylistTargets: View {
                     Button { choose(item) } label: { ShelfLabel(cover: item.coverUrl, symbol: item.symbol, title: item.title, count: item.trackCount) }.buttonStyle(.plain)
                 }
             }
+        } footer: {
+            if skipped > 0 { Text("只有这台服务器上的歌能加进去，其余 \(skipped) 首会跳过") }
         }
         .listRowSeparator(.hidden)
     }

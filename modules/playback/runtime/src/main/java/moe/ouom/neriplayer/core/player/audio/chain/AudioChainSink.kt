@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.audio.chain
 
 import android.os.SystemClock
-import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.audio.AudioSink
@@ -57,14 +56,15 @@ internal class AudioChainSink(
     private var heavySeconds = 0
     private val stats = LongArray(AUDIO_CHAIN_STATS_LENGTH)
 
-    override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
+    override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+        val inputFormat = audioSinkConfig.format
         clearPending()
         val previous = format
         val next = PcmFormat.from(inputFormat, MAX_CHANNELS)
         format = next
         compressed = inputFormat.sampleMimeType != MimeTypes.AUDIO_RAW
         if (next != previous) adoptFormat(previous, next)
-        super.configure(inputFormat, specifiedBufferSize, outputChannels)
+        super.configure(audioSinkConfig)
     }
 
     override fun flush() {

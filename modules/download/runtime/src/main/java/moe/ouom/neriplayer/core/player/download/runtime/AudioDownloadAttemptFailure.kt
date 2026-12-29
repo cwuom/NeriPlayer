@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.core.download.resource.isDefinitive
 import moe.ouom.neriplayer.core.player.download.AUDIO_DOWNLOAD_TAG
 import moe.ouom.neriplayer.core.player.download.DownloadAttemptFailureAction
 import moe.ouom.neriplayer.core.player.download.DownloadExecutionAttemptState
+import moe.ouom.neriplayer.core.player.download.DownloadedSidecarReferences
 import moe.ouom.neriplayer.core.player.download.network.AudioDownloadHttpClient
 import moe.ouom.neriplayer.core.player.download.network.DownloadRetrySignal
 import moe.ouom.neriplayer.core.player.download.ownership.AudioDownloadReferences
@@ -156,44 +157,9 @@ internal class AudioDownloadAttemptFailure(
             shouldRollbackCancelledAudio(state.coreCommitTracker.phase)
         ) {
             if (!state.cancellationCleanupAttempted) {
-                state.cancellationCleanupAttempted = true
-                val cleanupResult = cleanupCancelledPendingArtifactsWithLease(
-                    context = context,
-                    songKey = songKey,
-                    operationId = effectiveOperationId
-                )
-                if (cleanupResult.failedCount > 0) {
-                    NPLogger.w(
-                        AUDIO_DOWNLOAD_TAG,
-                        "取消下载 pending 半成品暂未完全清理，保留恢复凭据: " +
-                            "song=${song.name}, failed=${cleanupResult.failedCount}"
-                    )
-                }
+                cleanUpCancelledPendingArtifacts(context, song, songKey, effectiveOperationId, state)
             }
-            if (state.storedAudio != null || partialSidecarReferences?.isEmpty == false) {
-                runCatching {
-                    NPLogger.d(
-                        AUDIO_DOWNLOAD_TAG,
-                        "下载取消后回滚半成品: song=${song.name}, " +
-                            "audio=${state.storedAudio?.reference}, " +
-                            "sidecars=$partialSidecarReferences"
-                    )
-                    GlobalDownloadManager.rollbackCancelledDownload(
-                        context = context,
-                        song = song,
-                        storedAudio = state.storedAudio,
-                        sidecarReferences = partialSidecarReferences,
-                        operationId = effectiveOperationId
-                    )
-                    state.storedAudio = null
-                }.onFailure { rollbackError ->
-                    NPLogger.e(
-                        AUDIO_DOWNLOAD_TAG,
-                        "回滚已取消下载失败: ${song.name}, ${rollbackError.message}",
-                        rollbackError
-                    )
-                }
-            }
+            rollBackCancelledAudio(context, song, effectiveOperationId, state, partialSidecarReferences)
         }
         if (!preserveCancellationArtifacts) {
             cancellation.deleteWorkingFileUnlessNetworkPolicyPaused(songKey, state.tempFile)
@@ -425,43 +391,8 @@ internal class AudioDownloadAttemptFailure(
                 !clearFenceOwnsCancellationCleanup &&
                 shouldRollbackCancelledAudio(state.coreCommitTracker.phase)
         ) {
-            state.cancellationCleanupAttempted = true
-            val cleanupResult = cleanupCancelledPendingArtifactsWithLease(
-                context = context,
-                songKey = songKey,
-                operationId = effectiveOperationId
-            )
-            if (cleanupResult.failedCount > 0) {
-                NPLogger.w(
-                    AUDIO_DOWNLOAD_TAG,
-                    "取消下载 pending 半成品暂未完全清理，保留恢复凭据: " +
-                        "song=${song.name}, failed=${cleanupResult.failedCount}"
-                )
-            }
-            if (state.storedAudio != null || partialSidecarReferences?.isEmpty == false) {
-                runCatching {
-                    NPLogger.d(
-                        AUDIO_DOWNLOAD_TAG,
-                        "下载取消后回滚半成品: song=${song.name}, " +
-                            "audio=${state.storedAudio?.reference}, " +
-                            "sidecars=$partialSidecarReferences"
-                    )
-                    GlobalDownloadManager.rollbackCancelledDownload(
-                        context = context,
-                        song = song,
-                        storedAudio = state.storedAudio,
-                        sidecarReferences = partialSidecarReferences,
-                        operationId = effectiveOperationId
-                    )
-                    state.storedAudio = null
-                }.onFailure { rollbackError ->
-                    NPLogger.e(
-                        AUDIO_DOWNLOAD_TAG,
-                        "回滚已取消下载失败: ${song.name}, ${rollbackError.message}",
-                        rollbackError
-                    )
-                }
-            }
+            cleanUpCancelledPendingArtifacts(context, song, songKey, effectiveOperationId, state)
+            rollBackCancelledAudio(context, song, effectiveOperationId, state, partialSidecarReferences)
         }
         if (
             !preserveCancellationArtifacts &&
@@ -486,6 +417,61 @@ internal class AudioDownloadAttemptFailure(
                 "Download cancelled"
             }
         )
+    }
+
+    private suspend fun cleanUpCancelledPendingArtifacts(
+        context: Context,
+        song: SongItem,
+        songKey: String,
+        operationId: String,
+        state: DownloadExecutionAttemptState
+    ) {
+        state.cancellationCleanupAttempted = true
+        val cleanupResult = cleanupCancelledPendingArtifactsWithLease(
+            context = context,
+            songKey = songKey,
+            operationId = operationId
+        )
+        if (cleanupResult.failedCount > 0) {
+            NPLogger.w(
+                AUDIO_DOWNLOAD_TAG,
+                "取消下载 pending 半成品暂未完全清理，保留恢复凭据: " +
+                    "song=${song.name}, failed=${cleanupResult.failedCount}"
+            )
+        }
+    }
+
+    /** 回滚失败只记日志，保留 [DownloadExecutionAttemptState.storedAudio] 让恢复流程接着处理 */
+    private suspend fun rollBackCancelledAudio(
+        context: Context,
+        song: SongItem,
+        operationId: String,
+        state: DownloadExecutionAttemptState,
+        partialSidecarReferences: DownloadedSidecarReferences?
+    ) {
+        if (state.storedAudio == null && partialSidecarReferences?.isEmpty != false) return
+        runCatching {
+            NPLogger.d(
+                AUDIO_DOWNLOAD_TAG,
+                "下载取消后回滚半成品: song=${song.name}, " +
+                    "audio=${state.storedAudio?.reference}, " +
+                    "sidecars=$partialSidecarReferences"
+            )
+            GlobalDownloadManager.rollbackCancelledDownload(
+                context = context,
+                song = song,
+                storedAudio = state.storedAudio,
+                sidecarReferences = partialSidecarReferences,
+                operationId = operationId
+            )
+            state.storedAudio = null
+        }.onFailure { rollbackError ->
+            NPLogger.e(
+                AUDIO_DOWNLOAD_TAG,
+                "回滚已取消下载失败: ${song.name}, ${rollbackError.message}",
+                rollbackError
+            )
+        }
     }
 
     private suspend fun retryAfterTransientFailure(

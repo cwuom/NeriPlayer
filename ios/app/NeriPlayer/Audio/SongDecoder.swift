@@ -23,7 +23,8 @@ nonisolated enum SongSource: Sendable {
 
 /// 把一首歌的任意一段解成原采样率的浮点。和播放器各读各的，互不影响
 nonisolated final class SongDecoder {
-    enum Trouble: Error { case unsupported, interrupted }
+    /// `unreachable` 是缺的部分一直下不来，文件本身没有问题
+    enum Trouble: Error { case unsupported, interrupted, unreachable }
 
     /// 解出来的声音每秒多少帧
     let rate: Int
@@ -47,11 +48,11 @@ nonisolated final class SongDecoder {
         let status = AudioFileOpenWithCallbacks(info, { info, at, count, buffer, actual in
             Unmanaged<Reader>.fromOpaque(info).takeUnretainedValue().read(at, Int(count), buffer, actual)
         }, nil, { info in Unmanaged<Reader>.fromOpaque(info).takeUnretainedValue().length }, nil, reader.isUnpacked ? kAudioFileCAFType : source.typeHint, &audioFile)
-        guard status == noErr, let audioFile else { throw reader.wasInterrupted ? Trouble.interrupted : .unsupported }
+        guard status == noErr, let audioFile else { throw reader.trouble ?? .unsupported }
         var opened: ExtAudioFileRef?
         guard ExtAudioFileWrapAudioFileID(audioFile, false, &opened) == noErr, let opened else {
             AudioFileClose(audioFile)
-            throw reader.wasInterrupted ? Trouble.interrupted : .unsupported
+            throw reader.trouble ?? .unsupported
         }
         file = opened
         var format = AudioStreamBasicDescription(), size = UInt32(MemoryLayout<AudioStreamBasicDescription>.size)
@@ -68,7 +69,7 @@ nonisolated final class SongDecoder {
               ExtAudioFileSetProperty(opened, kExtAudioFileProperty_ClientDataFormat, size, &client) == noErr
         else {
             close()
-            throw reader.wasInterrupted ? Trouble.interrupted : .unsupported
+            throw reader.trouble ?? .unsupported
         }
     }
 
@@ -126,10 +127,10 @@ nonisolated final class SongDecoder {
     }
 
     private func check(_ status: OSStatus) throws {
-        if reader.wasInterrupted {
+        if let trouble = reader.trouble {
             position = -1
-            reader.wasInterrupted = false
-            throw Trouble.interrupted
+            reader.trouble = nil
+            throw trouble
         }
         guard status == noErr else { throw Trouble.unsupported }
     }
@@ -141,7 +142,8 @@ nonisolated final class SongDecoder {
         let length: Int64
         /// 播放器拿到的是拆开的 FLAC，这里读同一份，位置一定对得上，跳到后面也不用等前面下完
         let isUnpacked: Bool
-        var wasInterrupted = false
+        /// 不是解码出错，是没读到
+        var trouble: Trouble?
 
         init(_ source: SongSource, _ isInterrupted: @escaping () -> Bool) throws {
             self.source = source
@@ -177,10 +179,8 @@ nonisolated final class SongDecoder {
                         data.copyBytes(to: buffer.assumingMemoryBound(to: UInt8.self), count: wanted)
                         break
                     }
-                    if isInterrupted() {
-                        wasInterrupted = true
-                        return kAudioFileOperationNotSupportedError
-                    }
+                    trouble = isInterrupted() ? .interrupted : loader.isOutOfReach ? .unreachable : nil
+                    if trouble != nil { return kAudioFileOperationNotSupportedError }
                     Thread.sleep(forTimeInterval: 0.04)
                 }
                 actual.pointee = UInt32(wanted)

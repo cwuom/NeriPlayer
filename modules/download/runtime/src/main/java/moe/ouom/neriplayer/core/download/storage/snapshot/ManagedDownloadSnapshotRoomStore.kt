@@ -8,11 +8,17 @@ import moe.ouom.neriplayer.common.io.writeUtf8Atomically
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.core.download.DownloadLibrarySnapshot
 
-/** Compatibility adapter for code that still names the old Room store. */
+/**
+ * Compatibility adapter for code that still names the old Room store.
+ *
+ * 数据库到写标记时才打开：打不开也会抛异常，而这里在后台保存，没人接得住，索引可以重建，不能让它带走进程
+ */
 internal class ManagedDownloadSnapshotRoomStore(
     private val context: Context,
-    private val database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    private val openDatabase: () -> NeriUserDataDatabase = { NeriUserDataDatabase.getInstance(context) }
 ) : ManagedDownloadSnapshotPersistenceStore {
+    constructor(context: Context, database: NeriUserDataDatabase) : this(context, { database })
+
     override suspend fun restore(
         expectedKey: String?
     ): Pair<String, DownloadLibrarySnapshot>? {
@@ -67,14 +73,15 @@ internal class ManagedDownloadSnapshotRoomStore(
 
     private suspend fun markDiskPrimary(rootKey: String) {
         val nowMs = System.currentTimeMillis()
-        database.syncMetadataDao().upsertMigrationMetadata(
+        val metadata = openDatabase().syncMetadataDao()
+        metadata.upsertMigrationMetadata(
             MigrationMetadataEntity(
                 key = CUTOVER_STATE_METADATA_KEY,
                 value = DISK_PRIMARY_STATE,
                 updatedAt = nowMs
             )
         )
-        database.syncMetadataDao().upsertMigrationMetadata(
+        metadata.upsertMigrationMetadata(
             MigrationMetadataEntity(
                 key = ROOT_KEY_METADATA_KEY,
                 value = rootKey,

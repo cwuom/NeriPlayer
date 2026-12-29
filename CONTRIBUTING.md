@@ -52,10 +52,10 @@
 | --- | --- |
 | Android Studio | 最新稳定版 |
 | JDK | 编译目标 17；`:app` 与 `:playback:runtime` 的 Android 16 JVM 测试需 21 |
-| Kotlin | 2.4.10，JVM target 17 |
-| AGP | 9.4.1 |
-| Gradle | 9.6.1 |
-| compileSdk / targetSdk / minSdk | 37 / 36 / 28 |
+| Kotlin | 2.5.0，JVM target 17 |
+| AGP | 9.5.3 |
+| Gradle | 9.9.4 |
+| compileSdk / targetSdk / minSdk | 37.1 / 36 / 28 |
 | NDK | `27.0.12077973` |
 | CMake | `3.22.1`，由 Android 构建脚本指定 |
 | Node.js | 22，用于一起听 Worker 检查 |
@@ -599,7 +599,7 @@ python3 -B tools_pub/quality/device_risks.py
 - `RuntimeShader` 流体 / 音频响应背景与高级模糊仅在 Android 13+ 启用，封面模糊支持 Android 9+，修改动效时保留低版本降级路径。
 - 歌词音译来自平台返回的音译歌词或内嵌逐字歌词的 phonetic 字段，没有音译数据时不合成，也不显示空的第二行。
 - 歌词分享通过 `FileProvider` 分享缓存目录中的歌词卡片文件，该文件属于可清理缓存，不是用户下载内容。
-- Lyricon / SuperLyric 的位置 feed 独立按 200 ms 推送，使用 elapsed realtime 锚点。
+- Lyricon 的位置 feed 独立按 200 ms 推送，使用 elapsed realtime 锚点。SuperLyric 4.x 模块一次收下整首歌，自己跟着媒体会话走；3.x 模块靠同一个 feed 一行一行发。
 - 修改播放器进度刷新间隔时，同步检查前后台歌词时序和 SuperLyric 对齐。
 
 #### 播放兜底与缓存
@@ -951,7 +951,7 @@ python3 -B tools_pub/quality/device_risks.py
 #### 15. 修改桌面小组件、启动器快捷方式或全局反馈
 
 1. 小组件入口在 `widget/PlaybackWidgetProviders.kt`，状态和取色策略在 `PlaybackWidgetState.kt` 与 `PlaybackWidgetVisuals.kt`。
-2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。按尺寸分组的 RemoteViews、`setViewLayoutWidth/Height`、`setAlpha`、`setColorStateList` 等 Android 12 能力统一用 `usesResponsivePlaybackWidgetRemoteViews()` 判断，荣耀桌面会在这里退回单个 RemoteViews。
+2. RemoteViews 布局同时有普通资源和 API 31 专用资源。视觉、裁剪或预览图变更时，检查 `layout/`、`layout-v31/`、`xml/` 与 `xml-v31/` 是否一致。按尺寸分组的 RemoteViews、`setViewLayoutWidth/Height`、`setAlpha`、`setColorStateList` 等 Android 12 能力统一用 `usesResponsivePlaybackWidgetRemoteViews()` 判断，荣耀桌面会在这里退回单个 RemoteViews。Android 12 及以下的荣耀桌面改用 `layout/widget_playback_4x2*_basic.xml`，它也是 4x2 的初始布局；改 4x2 外观时两份一起改，也不要在布局里直接引用 `@android:dimen` 或新的主题属性。
 3. 播放控制动作最终进入 `AudioPlayerService`。新增动作时检查前台服务启动策略、媒体会话状态刷新和无歌曲 / 缓冲状态下的反馈。
 4. 启动器快捷方式由 `navigation/LauncherShortcuts.kt` 映射。新增快捷方式时同步更新 `res/xml/shortcuts.xml`、各语言字符串和 `LauncherShortcutsTest`。
 5. 全局 Snackbar 优先走 `AppFeedback` / `ViewSnackbar`，页面不各自持有无法跨覆盖层显示的 SnackbarHost。

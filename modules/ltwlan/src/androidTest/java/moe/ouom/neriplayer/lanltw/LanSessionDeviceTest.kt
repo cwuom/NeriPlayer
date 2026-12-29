@@ -12,6 +12,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import moe.ouom.neriplayer.data.model.lan.LanFileResource
 import moe.ouom.neriplayer.data.model.lan.LanPermissions
+import moe.ouom.neriplayer.data.model.lan.LanSessionState
 import moe.ouom.neriplayer.data.model.lan.LanSharedLyricLine
 import moe.ouom.neriplayer.data.model.lan.LanSharedPresentation
 import moe.ouom.neriplayer.data.model.lan.LanStreamResource
@@ -156,38 +157,35 @@ class LanSessionDeviceTest {
         }
     }
 
-    private suspend fun LanSessionManager.awaitSuspendedRoomAfter(revision: Long) {
-        // 中断通知先于房间快照到达，旧版本也可能已处于暂停状态
-        state.first {
-            val playback = it.room?.playback ?: return@first false
-            it.error == "AUDIO_SUSPENDED" && !it.preparing && !playback.preparing &&
-                !playback.playing && playback.revision > revision
-        }
-    }
+    /** 静音的成员也会收到同一份房间状态，只是自己不出声 */
+    private suspend fun LanSessionManager.awaitPlayingRoom(): LanSessionState =
+        state.first { it.room?.playback?.playing == true && !it.preparing }
 
     @Test(timeout = 45_000)
-    fun guestFocusLossDuringArmingImmediatelyHoldsEveryMember() = runBlocking {
+    fun guestFocusLossDuringArmingImmediatelyStartsTheHostWithoutTheGuest() = runBlocking {
         withPreparedSessionPair { host, guest, hostPort, guestPort ->
             val gate = CompletableDeferred<Unit>()
             try {
                 main { guestPort.armGate = gate; host.requestPlayback("PLAY_PAUSE", song, 0.0) }
                 withTimeout(10_000) { guestPort.armCount.first { it > 0 } }
-                val armed = checkNotNull(host.state.value.room)
-                val memberIds = armed.members.map { it.id }.toSet()
+                val memberIds = checkNotNull(host.state.value.room).members.map { it.id }.toSet()
+                assertEquals("the room still waits for the guest", 0, hostPort.plays.value)
                 main { guestPort.reportError("AUDIO_SUSPENDED") }
                 withTimeout(5_000) {
-                    host.awaitSuspendedRoomAfter(armed.playback.revision)
-                    guest.awaitSuspendedRoomAfter(armed.playback.revision)
+                    hostPort.plays.first { it == 1 }
+                    host.awaitPlayingRoom()
+                    guest.awaitPlayingRoom()
                 }
                 main {
                     for (manager in listOf(host, guest)) {
                         val room = checkNotNull(manager.state.value.room)
                         assertEquals(memberIds, room.members.map { it.id }.toSet())
-                        assertTrue(room.playback.revision > armed.playback.revision)
+                        assertEquals(host.state.value.room?.playback, room.playback)
+                        assertNull(manager.state.value.error)
                     }
-                    assertFalse(hostPort.playing)
+                    assertTrue(hostPort.playing)
                     assertFalse(guestPort.playing)
-                    assertEquals(0, hostPort.plays.value)
+                    assertEquals(1, hostPort.plays.value)
                     assertEquals(0, guestPort.plays.value)
                     assertTrue(guest.state.value.audioSuspended)
                 }
@@ -196,7 +194,7 @@ class LanSessionDeviceTest {
     }
 
     @Test(timeout = 45_000)
-    fun guestFocusLossDuringCommitCancelsEveryMembersFutureStart() = runBlocking {
+    fun guestFocusLossDuringCommitCancelsOnlyItsOwnFutureStart() = runBlocking {
         withPreparedSessionPair { host, guest, hostPort, guestPort ->
             val entered = CompletableDeferred<LanSessionTestAudioPort.PendingCommit>()
             val cancelled = CompletableDeferred<Double>()
@@ -215,19 +213,22 @@ class LanSessionDeviceTest {
                 withTimeout(5_000) {
                     assertTrue("guest must cancel its pending output before the commit deadline",
                         cancelled.await() < committed.localDeadlineMs)
-                    host.awaitSuspendedRoomAfter(revision)
-                    guest.awaitSuspendedRoomAfter(revision)
+                    hostPort.plays.first { it == 1 }
+                    host.awaitPlayingRoom()
+                    guest.awaitPlayingRoom()
                     while (SystemClock.elapsedRealtimeNanos() / 1_000_000.0 < committed.localDeadlineMs + 100) delay(20)
                 }
                 main {
                     for (manager in listOf(host, guest)) {
                         val room = checkNotNull(manager.state.value.room)
                         assertEquals(memberIds, room.members.map { it.id }.toSet())
-                        assertTrue(room.playback.revision > revision)
+                        assertEquals("the agreed start must stay", revision, room.playback.revision)
+                        assertEquals(checkNotNull(committed.message.serverTimeToExecute), room.playback.executeAtMs, .001)
+                        assertNull(manager.state.value.error)
                     }
-                    assertFalse(hostPort.playing)
+                    assertTrue(hostPort.playing)
                     assertFalse(guestPort.playing)
-                    assertEquals(0, hostPort.plays.value)
+                    assertEquals(1, hostPort.plays.value)
                     assertEquals(0, guestPort.plays.value)
                     assertTrue(guest.state.value.audioSuspended)
                 }
@@ -485,22 +486,28 @@ class LanSessionDeviceTest {
             }
             awaitPhase("host-pause-after-guest-interruption", 5_000) { guest.state.first { it.room?.playback?.playing == false } }
             main { host.requestPlayback("PLAY_PAUSE", song, 0.0) }
-            awaitPhase("resume-blocked-until-guest-local-input", 5_000) {
-                host.state.first { it.error == "AUDIO_SUSPENDED" && it.room?.playback?.playing == false && !it.preparing }
-                guest.state.first { it.room?.playback?.playing == false && !it.preparing }
+            awaitPhase("host-resumes-while-guest-waits-for-local-input", 10_000) {
+                hostPort.plays.first { it == 2 }
+                host.awaitPlayingRoom()
+                guest.awaitPlayingRoom()
             }
             main {
-                assertFalse(hostPort.playing)
+                assertTrue(hostPort.playing)
                 assertFalse(guestPort.playing)
-                assertEquals(1, hostPort.plays.value)
+                assertEquals(2, hostPort.plays.value)
                 assertEquals(1, guestPort.plays.value)
                 assertTrue(guest.state.value.audioSuspended)
+                assertNull(host.state.value.error)
+                assertNull(guest.state.value.error)
             }
-            val blockedRevision = checkNotNull(host.state.value.room).playback.revision
-            main { guest.sync(); host.requestPlayback("PLAY_PAUSE", song, 0.0) }
-            awaitPhase("guest-local-sync-play-count-2", 10_000) { hostPort.plays.first { it == 2 }; guestPort.plays.first { it == 2 } }
-            assertTrue(checkNotNull(host.state.value.room).playback.revision > blockedRevision)
-            assertFalse(guest.state.value.audioSuspended)
+            val withoutGuestRevision = checkNotNull(host.state.value.room).playback.revision
+            main { guest.sync() }
+            awaitPhase("guest-local-sync-brings-both-together", 10_000) { hostPort.plays.first { it == 3 }; guestPort.plays.first { it == 2 } }
+            main {
+                assertEquals(hostPort.position, guestPort.position, .001)
+                assertTrue(checkNotNull(host.state.value.room).playback.revision > withoutGuestRevision)
+                assertFalse(guest.state.value.audioSuspended)
+            }
 
             main { hostPort.audioFailure("AUDIO_SUSPENDED") }
             awaitPhase("host-interruption-pauses-guest", 10_000) {
@@ -511,7 +518,7 @@ class LanSessionDeviceTest {
             assertEquals(roomId, checkNotNull(guest.state.value.room).id)
             assertEquals(2, checkNotNull(host.state.value.room).members.size)
             main { host.requestPlayback("PLAY_PAUSE", song, 0.0) }
-            awaitPhase("host-local-resume-play-count-3", 10_000) { hostPort.plays.first { it == 3 }; guestPort.plays.first { it == 3 } }
+            awaitPhase("host-local-resume-starts-both", 10_000) { hostPort.plays.first { it == 4 }; guestPort.plays.first { it == 3 } }
             assertFalse(host.state.value.audioSuspended)
         } finally {
             main { guest.leave(); host.leave() }

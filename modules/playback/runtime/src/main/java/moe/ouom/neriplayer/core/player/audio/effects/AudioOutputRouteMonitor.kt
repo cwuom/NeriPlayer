@@ -165,29 +165,36 @@ internal class AudioOutputRouteMonitor(
         if (!stopped && nativeOutput == null) playbackRouteListener?.invoke(initial)
     }
 
-    // Media3 从播放线程通知输出变化，设备监听和音效更新统一在主线程执行。
+    /**
+     * Media3 在播放线程上调用，播放状态和音效统一在主线程更新
+     *
+     * 路由监听必须就在播放线程上注册和移除。Media3 在这次调用返回后把音轨交给另一条线程释放，
+     * 而系统的 AudioTrack 没有给移除监听和释放加同一把锁，两边撞上时原生回调会被释放两次，整个进程崩溃
+     */
     fun onTrackPlayback(track: AudioTrack, playing: Boolean) {
+        if (playing) listenTo(track) else stopListeningTo(track)
         mainHandler.post {
             if (stopped) return@post
             if (!playing) {
                 // 重建音轨本身不会切换设备，等新路由再更新音效，避免反复触发 offload 重配。
-                if (this.track === track) detachTrack()
+                if (this.track === track) this.track = null
                 return@post
             }
-            if (this.track !== track) {
-                detachTrack()
-                this.track = track
-                runCatching { track.addOnRoutingChangedListener(routingListener, mainHandler) }
-                    .onFailure { NPLogger.w("NERI-AudioEffects", "register track route listener failed", it) }
-            }
+            this.track = track
             refreshPlaybackRoute(initial = firstTrack)
             firstTrack = false
         }
     }
 
-    private fun detachTrack() {
-        runCatching { track?.removeOnRoutingChangedListener(routingListener) }
-        track = null
+    // 暂停后继续播放会再次进来，系统会忽略已经注册过的监听
+    private fun listenTo(track: AudioTrack) {
+        runCatching { track.addOnRoutingChangedListener(routingListener, mainHandler) }
+            .onFailure { NPLogger.w("NERI-AudioEffects", "register track route listener failed", it) }
+    }
+
+    private fun stopListeningTo(track: AudioTrack) {
+        runCatching { track.removeOnRoutingChangedListener(routingListener) }
+            .onFailure { NPLogger.w("NERI-AudioEffects", "remove track route listener failed", it) }
     }
 
     /** 尚无系统音轨时无法推断卸载状态，尤其是起播时 */
@@ -241,7 +248,8 @@ internal class AudioOutputRouteMonitor(
         stopped = true
         playbackRouteListener = null
         firstTrack = true
-        detachTrack()
+        // 音轨可能正在被 Media3 释放，这里只放手，监听由播放线程在释放前移除
+        track = null
         val manager = audioManager ?: return
         if (registered) runCatching { manager.unregisterAudioDeviceCallback(callback) }
         registered = false

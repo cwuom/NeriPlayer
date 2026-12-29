@@ -15,6 +15,8 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricMatchConfidence
+import moe.ouom.neriplayer.data.model.lyrics.matching.EditableLyricTimelineFit
 import moe.ouom.neriplayer.kmp.app.CurationFiles
 import moe.ouom.neriplayer.kmp.app.CurationState
 import moe.ouom.neriplayer.kmp.app.EmbeddedAssets
@@ -33,6 +35,8 @@ import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationCoverMode
 import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationItemPhase
 import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationLyricMode
+import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationLyricOrigin
+import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationLyricProposal
 import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationOptions
 import moe.ouom.neriplayer.ui.screen.playlist.curation.LocalCurationStage
 
@@ -107,6 +111,54 @@ class SongCurationTest {
         assertTrue(curation.retryFailed())
         until { it.stage == LocalCurationStage.FINISHED && it.applied == 2 }
         assertNotNull(files.written["b.mp3"]?.second)
+        curation.dismiss()
+    }
+
+    /** 分析完还没确认的时候，用户自己给其中一首存了歌词，不能再拿找来的盖掉 */
+    @Test
+    fun lyricsSavedDuringTheReviewWin() = runTest {
+        curation.observe { states.trySend(it) }
+        assertTrue(curation.start(listOf(local("a.mp3"), local("b.mp3")), options))
+        until { it.stage == LocalCurationStage.REVIEW && it.rows.isNotEmpty() }
+        edits.save(local("a.mp3"), SongEdit(lyric = "[00:01.00]我自己写的"))
+        assertTrue(curation.apply())
+        val done = until { it.stage == LocalCurationStage.FINISHED && it.applied == 2 }
+        assertEquals(1 to 2, done.kept to done.written, "封面写了，歌词留着用户的，两样都要说清楚")
+        val (tags, cover) = assertNotNull(files.written["a.mp3"])
+        assertTrue(tags.isEmpty(), tags.joinToString { it.name })
+        assertNotNull(cover)
+        assertTrue(assertNotNull(files.written["b.mp3"]).first.any { "第一句" in it.value })
+        assertEquals("[00:01.00]我自己写的", edits.edit("local:a.mp3")?.lyric)
+        curation.dismiss()
+    }
+
+    /** 写文件的工夫，别的设备上改的歌词同步过来了，不能再拿网上找来的盖掉 */
+    @Test
+    fun lyricsThatArriveDuringTheWriteWin() = runTest {
+        val found = LocalCurationLyricProposal(
+            "[00:01.00]网上找来的", null, null, LocalCurationLyricOrigin.ONLINE, source = null, matchedTitle = "", matchedArtist = "",
+            EditableLyricMatchConfidence.HIGH, EditableLyricTimelineFit.UNKNOWN, hasWordTiming = false
+        )
+        curation.remember(local("a.mp3"), found, revision = 0)
+        assertEquals("[00:01.00]网上找来的", edits.edit("local:a.mp3")?.lyric)
+        val analysed = edits.lyricRevision("local:a.mp3")
+        edits.save(local("a.mp3"), SongEdit(lyric = "[00:01.00]别的设备上写的"))
+        curation.remember(local("a.mp3"), found, analysed)
+        assertEquals("[00:01.00]别的设备上写的", edits.edit("local:a.mp3")?.lyric)
+    }
+
+    /** 只补歌词，又被用户自己改过了：什么也没写，不能算写好了 */
+    @Test
+    fun aSongThatNothingWasWrittenToIsNotCountedAsDone() = runTest {
+        curation.observe { states.trySend(it) }
+        assertTrue(curation.start(listOf(local("a.mp3"), local("b.mp3")), options.copy(coverMode = LocalCurationCoverMode.SKIP)))
+        until { it.stage == LocalCurationStage.REVIEW && it.rows.isNotEmpty() }
+        edits.save(local("a.mp3"), SongEdit(lyric = "[00:01.00]我自己写的"))
+        assertTrue(curation.apply())
+        val done = until { it.stage == LocalCurationStage.FINISHED && it.applied == 2 }
+        assertEquals(1 to 1, done.kept to done.written)
+        assertEquals(setOf("b.mp3"), files.written.keys)
+        assertEquals(1 to 0, withContext(Dispatchers.Default) { withTimeout(20_000) { files.outcomes.receive() } })
         curation.dismiss()
     }
 

@@ -81,23 +81,7 @@ struct SongRow: View {
                 .font(.body)
                 .foregroundStyle(isCurrent ? AnyShapeStyle(.tint) : AnyShapeStyle(.primary))
                 .lineLimit(isRoomy ? 2 : 1)
-            // 没有标签的本机文件不知道歌手，歌名要居中，不能空出一行
-            if isDownloaded || song.requiresMembership || !line.isEmpty || !song.badges.isEmpty {
-                HStack(spacing: 5) {
-                    if isDownloaded {
-                        Image(systemName: "arrow.down.circle.fill")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("已下载")
-                    }
-                    if song.requiresMembership { Badge("VIP") }
-                    ForEach(song.badges.prefix(3), id: \.text) { Badge($0.text, tone: $0.tone) }
-                    Text(line)
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(song.blockedReason != nil && typeSize.isAccessibilitySize ? 2 : 1)
-                }
-            }
+            songSubtitle(song, line: line, isDownloaded: isDownloaded, lines: song.blockedReason != nil && typeSize.isAccessibilitySize ? 2 : 1)
             if let note { Text(note).font(.caption).foregroundStyle(.tint).lineLimit(1) }
         }
         .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
@@ -133,6 +117,28 @@ struct SongRow: View {
     }
 }
 
+/// 歌名下面那一行
+@ViewBuilder
+func songSubtitle(_ song: Song, line: String, isDownloaded: Bool, lines: Int = 1) -> some View {
+    // 没有标签的本机文件不知道歌手，歌名要居中，不能空出一行
+    if isDownloaded || song.requiresMembership || !line.isEmpty || !song.badges.isEmpty {
+        HStack(spacing: 5) {
+            if isDownloaded {
+                Image(systemName: "arrow.down.circle.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("已下载")
+            }
+            if song.requiresMembership { Badge("VIP") }
+            ForEach(song.badges.prefix(3), id: \.text) { Badge($0.text, tone: $0.tone) }
+            Text(line)
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .lineLimit(lines)
+        }
+    }
+}
+
 extension View {
     /// 用在歌曲列表上：滑动时新露出来的行先不建“更多”菜单，停下来再补上。菜单占了一行将近一半的开销
     func buildsRowMenusAtRest() -> some View { modifier(RowMenusAtRest()) }
@@ -157,11 +163,12 @@ private final class ScrollRest {
 private struct MoreButton: View {
     let song: Song
     @Environment(ScrollRest.self) private var rest: ScrollRest?
+    @Environment(\.isMeasuring) private var isMeasuring
     /// 建过就一直留着，再滑起来时不拆
     @State private var isBuilt = false
 
     var body: some View {
-        if isBuilt || rest?.isResting != false {
+        if !isMeasuring, isBuilt || rest?.isResting != false {
             Menu { SongMenu(song: song) } label: { dots }
                 .accessibilityLabel("更多操作")
                 .onAppear { isBuilt = true }

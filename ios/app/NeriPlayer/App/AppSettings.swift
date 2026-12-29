@@ -140,32 +140,46 @@ final class AppSettings {
         let name = "settings.defaults"
         let empty = UserDefaults(suiteName: name)!
         empty.removePersistentDomain(forName: name)
-        let fresh = AppSettings(store: empty)
         Key.all.forEach { store.removeObject(forKey: $0) }
-        playback = fresh.playback
-        download = fresh.download
-        cacheLimitMegabytes = fresh.cacheLimitMegabytes
-        lyrics = fresh.lyrics
-        lyricCard = fresh.lyricCard
-        look = fresh.look
-        home = fresh.home
-        accent = fresh.accent
-        appearance = fresh.appearance
-        sound = fresh.sound
-        vocals = fresh.vocals
-        librarySources = fresh.librarySources
-        keepScreenOn = fresh.keepScreenOn
-        favoriteTarget = fresh.favoriteTarget
-        syncsNeteasePlaylists = fresh.syncsNeteasePlaylists
-        historySyncMinutes = fresh.historySyncMinutes
+        take(from: AppSettings(store: empty))
         syncsServerLikes = false
-        content = fresh.content
         chosenSearchPlatform = nil
         store.removeObject(forKey: Key.searchPlatform)
-        network = fresh.network
-        dataServer = fresh.dataServer
-        insight = fresh.insight
-        remembersSearches = fresh.remembersSearches
+    }
+
+    /// 现在这样留一份，导入以后不满意可以原样换回来
+    func copy() -> AppSettings {
+        let name = "settings.copy"
+        let empty = UserDefaults(suiteName: name)!
+        empty.removePersistentDomain(forName: name)
+        let copy = AppSettings(store: empty)
+        copy.take(from: self)
+        return copy
+    }
+
+    /// 写进备份文件的那些全部照 `other` 来
+    func take(from other: AppSettings) {
+        playback = other.playback
+        download = other.download
+        cacheLimitMegabytes = other.cacheLimitMegabytes
+        lyrics = other.lyrics
+        lyricCard = other.lyricCard
+        look = other.look
+        home = other.home
+        accent = other.accent
+        appearance = other.appearance
+        sound = other.sound
+        vocals = other.vocals
+        librarySources = other.librarySources
+        keepScreenOn = other.keepScreenOn
+        favoriteTarget = other.favoriteTarget
+        syncsNeteasePlaylists = other.syncsNeteasePlaylists
+        historySyncMinutes = other.historySyncMinutes
+        content = other.content
+        network = other.network
+        dataServer = other.dataServer
+        insight = other.insight
+        remembersSearches = other.remembersSearches
     }
 
     private enum Key {

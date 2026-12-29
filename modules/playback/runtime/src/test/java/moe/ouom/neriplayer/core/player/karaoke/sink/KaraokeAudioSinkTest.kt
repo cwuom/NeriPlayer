@@ -5,6 +5,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.ForwardingAudioSink
+import moe.ouom.neriplayer.core.player.audio.output.sinkConfig
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeModelSpec
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeRuntimeSnapshot
 import moe.ouom.neriplayer.core.player.karaoke.KaraokeStftLayout
@@ -37,7 +38,7 @@ class KaraokeAudioSinkTest {
     @Test
     fun `matching levels need no model and never leak the original on seek or retry`() {
         host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f))
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         delegate.accepting = false
         assertTrue(sink.handleBuffer(pcm(96), 5_000L, 1))
         assertTrue(sink.hasPendingData())
@@ -57,7 +58,7 @@ class KaraokeAudioSinkTest {
     fun `a buffer that does not fit in memory plays the original and turns the model off`() {
         val huge = model.copy(layout = layout.copy(hop = 512, frames = 1_000_000))
         host.enable(spec = huge)
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         val original = pcm(64)
         val expected = original.toBytes()
 
@@ -74,7 +75,7 @@ class KaraokeAudioSinkTest {
         host.snapshot = mute
         assertFalse(mute.separates)
         assertTrue(mute.mixEnabled)
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         assertTrue(sink.handleBuffer(pcm(64), 0L, 1))
         assertNull(host.attached)
         host.enable()
@@ -94,7 +95,7 @@ class KaraokeAudioSinkTest {
     @Test
     fun `raising only one stem after a mute never fades in the original during warmup`() {
         host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), model = model)
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         assertTrue(sink.handleBuffer(pcm(64), 0L, 1))
         host.enable()
         repeat(8) { assertTrue(sink.handleBuffer(pcm(1_024), (it + 1) * 24_000L, 1)) }
@@ -109,7 +110,7 @@ class KaraokeAudioSinkTest {
     @Test
     fun `leaving a uniform mute ramps back before handing buffers through`() {
         host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), model = model)
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         assertTrue(sink.handleBuffer(pcm(8), 0L, 1))
         host.snapshot = KaraokeRuntimeSnapshot()
         repeat(6) { assertTrue(sink.handleBuffer(pcm(1024), 0L, 1)) }
@@ -122,7 +123,7 @@ class KaraokeAudioSinkTest {
 
     @Test
     fun `while karaoke is off the decoder buffer goes straight downstream`() {
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         val input = pcm(frames = 64)
 
         assertTrue(sink.handleBuffer(input, 1_000L, 1))
@@ -136,7 +137,7 @@ class KaraokeAudioSinkTest {
     @Test
     fun `an unsupported format keeps playing untouched and is reported`() {
         host.enable()
-        sink.configure(stereo16(sampleRate = 32_000), 0, null)
+        sink.configure(sinkConfig(stereo16(sampleRate = 32_000)))
         val input = pcm(frames = 64)
 
         assertTrue(sink.handleBuffer(input, 0L, 1))
@@ -148,7 +149,7 @@ class KaraokeAudioSinkTest {
 
     @Test
     fun `turning karaoke on mid song keeps the original flowing without a gap`() {
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         assertTrue(sink.handleBuffer(pcm(frames = 64), 0L, 1))
         host.enable()
         val input = pcm(frames = 3_000, seed = 5)
@@ -165,7 +166,7 @@ class KaraokeAudioSinkTest {
     @Test
     fun `starting with karaoke on waits for vocals and then gives up after the timeout`() {
         host.enable()
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         val input = pcm(frames = 500)
         val expected = input.toBytes()
 
@@ -182,7 +183,7 @@ class KaraokeAudioSinkTest {
     @Test
     fun `muting both parts is silent from the first frame`() {
         host.enable(gains = MixGains(0f, 0f))
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
 
         assertTrue(sink.handleBuffer(pcm(frames = 500), 0L, 1))
 
@@ -194,7 +195,7 @@ class KaraokeAudioSinkTest {
     @Test
     fun `when the model has to stop the song stays at the chosen level`() {
         host.enable(gains = MixGains(0f, 0.5f), blocker = KaraokeBlocker.THERMAL)
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         val input = pcm(frames = 500)
         val original = input.duplicate().order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
         val expected = ByteBuffer.allocate(500 * 4).order(ByteOrder.LITTLE_ENDIAN)
@@ -208,7 +209,7 @@ class KaraokeAudioSinkTest {
     @Test
     fun `separated vocals are removed from what reaches the output`() {
         host.enable()
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         val window = layout.windowFrames
         assertTrue(sink.handleBuffer(pcm(frames = 3 * window), 0L, 1))
         sink.playToEndOfStream()
@@ -227,7 +228,7 @@ class KaraokeAudioSinkTest {
     fun `the end of the track reaches the output even if the player announces it only once`() {
         host.enable()
         host.nowMs = 10_000L
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         delegate.accepting = false
         assertTrue(sink.handleBuffer(pcm(frames = 100), 0L, 1))
         sink.playToEndOfStream()
@@ -245,7 +246,7 @@ class KaraokeAudioSinkTest {
     fun `the end is announced again until the output has finished draining`() {
         delegate.endCallsNeeded = 3
         host.enable()
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         assertTrue(sink.handleBuffer(pcm(frames = 100), 0L, 1))
         host.nowMs = 5_000L
 
@@ -262,7 +263,7 @@ class KaraokeAudioSinkTest {
     @Test
     fun `changing how far ahead to separate keeps the current stream`() {
         host.enable()
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         assertTrue(sink.handleBuffer(pcm(frames = 100), 0L, 1))
         val stream = checkNotNull(host.attached)
         val full = pcm(frames = 12 * 44_100)
@@ -277,7 +278,7 @@ class KaraokeAudioSinkTest {
 
     @Test
     fun `a model with another window length keeps the current stream`() {
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         assertTrue(sink.handleBuffer(pcm(frames = 8), 0L, 1))
         host.enable()
         val first = pcm(frames = 300, seed = 2)
@@ -296,7 +297,7 @@ class KaraokeAudioSinkTest {
 
     @Test
     fun `a block the output refuses is offered again unchanged`() {
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         assertTrue(sink.handleBuffer(pcm(frames = 8), 0L, 1))
         host.enable()
         delegate.accepting = false
@@ -314,7 +315,7 @@ class KaraokeAudioSinkTest {
 
     @Test
     fun `turning karaoke off plays out the buffered audio before going back to direct output`() {
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         assertTrue(sink.handleBuffer(pcm(frames = 8), 0L, 1))
         host.enable()
         delegate.accepting = false
@@ -334,7 +335,7 @@ class KaraokeAudioSinkTest {
     fun `a seek drops buffered audio and holds for the new position`() {
         host.enable()
         host.nowMs = 10_000L
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         delegate.accepting = false
         assertTrue(sink.handleBuffer(pcm(frames = 400), 0L, 1))
 
@@ -349,13 +350,13 @@ class KaraokeAudioSinkTest {
 
     @Test
     fun `a format change waits until the audio in the old format has played`() {
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         assertTrue(sink.handleBuffer(pcm(frames = 8), 0L, 1))
         host.enable()
         delegate.accepting = false
         assertTrue(sink.handleBuffer(pcm(frames = 200), 0L, 1))
 
-        sink.configure(stereo16(sampleRate = 48_000), 0, null)
+        sink.configure(sinkConfig(stereo16(sampleRate = 48_000)))
         assertEquals(1, delegate.configured.size)
         val next = pcm(frames = 32, seed = 6)
         assertFalse(sink.handleBuffer(next, 0L, 1))
@@ -370,7 +371,7 @@ class KaraokeAudioSinkTest {
     @Test
     fun `the last buffered frames can rejoin separation while waiting for the output`() {
         host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f), model = model)
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         delegate.accepting = false
         assertTrue(sink.handleBuffer(pcm(3_072), 0L, 1))
         val pending = delegate.buffers.single()
@@ -391,10 +392,10 @@ class KaraokeAudioSinkTest {
     @Test
     fun `the old format can end before the first buffer in a new format`() {
         host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f))
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         delegate.accepting = false
         assertTrue(sink.handleBuffer(pcm(64), 0L, 1))
-        sink.configure(stereo16(48_000), 0, null)
+        sink.configure(sinkConfig(stereo16(48_000)))
         sink.playToEndOfStream()
         assertFalse(sink.isEnded)
         delegate.accepting = true
@@ -411,13 +412,13 @@ class KaraokeAudioSinkTest {
     @Test
     fun `a new configuration supersedes a queued format after the old buffer drains`() {
         host.snapshot = KaraokeRuntimeSnapshot(enabled = true, gains = MixGains(0f, 0f))
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         delegate.accepting = false
         assertTrue(sink.handleBuffer(pcm(64), 0L, 1))
-        sink.configure(stereo16(48_000), 0, null)
+        sink.configure(sinkConfig(stereo16(48_000)))
         delegate.accepting = true
         assertFalse(sink.hasPendingData())
-        sink.configure(stereo16(96_000), 0, null)
+        sink.configure(sinkConfig(stereo16(96_000)))
         assertTrue(sink.handleBuffer(pcm(16), 0L, 1))
         assertEquals(listOf(44_100, 96_000), delegate.configured)
         assertArrayEquals(ByteArray(80 * 4), delegate.bytesAfter(0))
@@ -425,7 +426,7 @@ class KaraokeAudioSinkTest {
 
     @Test
     fun `release detaches from the worker`() {
-        sink.configure(stereo16(), 0, null)
+        sink.configure(sinkConfig(stereo16()))
         assertTrue(sink.handleBuffer(pcm(frames = 8), 0L, 1))
         host.enable()
         assertTrue(sink.handleBuffer(pcm(frames = 8), 0L, 1))
@@ -528,8 +529,8 @@ class KaraokeAudioSinkTest {
             return out.toByteArray()
         }
 
-        override fun configure(inputFormat: Format, specifiedBufferSize: Int, outputChannels: IntArray?) {
-            configured += inputFormat.sampleRate
+        override fun configure(audioSinkConfig: AudioSink.AudioSinkConfig) {
+            configured += audioSinkConfig.format.sampleRate
         }
 
         override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {

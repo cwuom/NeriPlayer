@@ -26,6 +26,8 @@
     <string name="settings_prefer_high_refresh_rate_desc">Minta refresh rate tertinggi. Sistem tetap bisa membatasinya.</string>
     <string name="settings_hide_tablet_navigation_bar">Sembunyikan bilah navigasi sistem di lanskap</string>
     <string name="settings_hide_tablet_navigation_bar_desc">Hanya tablet. Biarkan nonaktif di layar mobil.</string>
+    <string name="settings_mini_player_auto_hide_on_scroll">Sembunyikan pemutar mini saat menggulir</string>
+    <string name="settings_mini_player_auto_hide_on_scroll_desc">Sembunyikan kartu pemutaran di bawah saat menggulir ke bawah, lalu tampilkan kembali saat menggulir ke atas atau berpindah halaman</string>
     <string name="settings_playback_idle_shutdown_dialog_title">Tutup setelah dijeda selama</string>
     <string name="settings_playback_idle_shutdown_off">Tidak pernah</string>
     <string name="settings_playback_background_recovery">Lanjutkan pemutaran latar</string>

@@ -80,17 +80,26 @@ final class Router {
         showsPlayer = true
     }
 
-    /// 从外面打开页面时，先收起正盖在上面的面板
-    func closeSheets() {
+    /// 从外面打开页面时，先收起正盖在上面的面板。面板还没收完就换页，新的一页会是空白的
+    func closeSheets(keepsPlayer: Bool) async {
         addingToPlaylist = nil
         songSheet = nil
         signingIn = nil
         showsTogether = false
         // 页面自己弹的面板这里不认识，从最底下一起收，不然新页面会在它后面打开。引导页和播放页有自己的开关
         let settings = AppModel.shared.settings
-        guard !showsPlayer, settings.hasOnboarded, settings.hasConsented else { return }
+        guard settings.hasOnboarded, settings.hasConsented else { return }
         let scene = UIApplication.shared.windowScenes.first { $0.activationState != .background }
-        scene?.keyWindow?.rootViewController?.dismiss(animated: true)
+        guard let bottom = scene?.keyWindow?.rootViewController else { return }
+        if !showsPlayer {
+            bottom.dismiss(animated: true)
+        } else if keepsPlayer {
+            return
+        } else {
+            showsPlayer = false
+        }
+        // 正常半秒就收完了
+        for _ in 0..<30 where bottom.presentedViewController != nil { try? await Task.sleep(for: .milliseconds(50)) }
     }
 
     func findSongs() {

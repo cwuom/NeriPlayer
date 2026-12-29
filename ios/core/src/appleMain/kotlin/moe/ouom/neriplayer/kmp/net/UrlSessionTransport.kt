@@ -49,6 +49,8 @@ internal class UrlSessionTransport : HttpTransport {
             URLCache = null
             requestCachePolicy = NSURLRequestReloadIgnoringLocalCacheData
             HTTPMaximumConnectionsPerHost = 6
+            // 每次请求的时限只管多久没有动静，一直挤牙膏似的来数据也要有个头
+            timeoutIntervalForResource = 120.0
         }
     )
 

@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.local.LocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.local.LocalLocalLibraryBrowser
 import moe.ouom.neriplayer.ui.screen.mod.source.LocalModPlaylistOpener
@@ -29,6 +30,7 @@ internal fun LibraryPager(
     val browser = LocalLocalLibraryBrowser.current
     val openModPlaylist = LocalModPlaylistOpener.current
     val podcasts = LocalPodcastOpener.current
+    MiniPlayerRevealOnPageChange { pagerState.currentPage }
     HorizontalPager(pagerState, modifier.fillMaxSize()) { page ->
         val currentStay by rememberUpdatedState { tabOrder.stay(page, pagerState, onTabChange) }
         val stay = remember { { currentStay() } }

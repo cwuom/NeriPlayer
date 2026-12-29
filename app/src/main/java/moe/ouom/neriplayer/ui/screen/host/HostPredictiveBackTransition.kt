@@ -18,16 +18,19 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.MotionDurationScale
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.cancelAndJoin
 import moe.ouom.neriplayer.ui.navigation.LocalPredictiveBackPreviewEnabled
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.effect.glass.IOS_PUSH_GESTURE_EASING
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
 /** Host navigation uses the iOS push when enhanced effects are on and coherent feedback is off. */
@@ -88,6 +91,7 @@ internal fun <S> rememberHostPredictiveBackTransition(
     val currentOnBack by rememberUpdatedState(onBack)
     val currentPreviewEasing by rememberUpdatedState(previewEasing)
     val currentOnPreviewAnimationActiveChanged by rememberUpdatedState(onPreviewAnimationActiveChanged)
+    MiniPlayerRevealOnPageChange { targetState }
 
     PredictiveBackHandler(enabled = backEnabled) { events ->
         val backTarget = currentBackTarget
@@ -255,7 +259,11 @@ private suspend fun <S> SeekableTransitionState<S>.settleCancelledBack(
             launch { seekTo(value) }
         }
     }
-    snapTo(targetState)
-    // 等恢复目标完成组合后再收尾，让子转场也停在恢复后的状态
-    animateTo(targetState)
+    // 画面已经回到原处。直接跳过去会在恢复目标组合之前收尾，之后转场又被算成还在进行，
+    // 退出的那一页也一直留着；所以正常走一遍恢复，只是不花时间
+    withContext(NoMotion) { animateTo(targetState) }
+}
+
+private object NoMotion : MotionDurationScale {
+    override val scaleFactor = 0f
 }

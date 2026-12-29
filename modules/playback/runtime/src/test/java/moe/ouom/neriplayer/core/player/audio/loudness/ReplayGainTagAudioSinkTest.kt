@@ -5,6 +5,7 @@ import androidx.media3.common.Metadata
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.extractor.metadata.vorbis.VorbisComment
+import moe.ouom.neriplayer.core.player.audio.output.sinkConfig
 import moe.ouom.neriplayer.core.player.audio.processing.LoudnessMeasurement
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -21,13 +22,13 @@ class ReplayGainTagAudioSinkTest {
         val sink = ReplayGainTagAudioSink(delegate) { offered += it }
         val tagged = pcmFormat(Metadata(VorbisComment("REPLAYGAIN_TRACK_GAIN", "-3 dB")))
 
-        sink.configure(tagged, 0, null)
-        sink.configure(pcmFormat(null), 0, null)
+        sink.configure(sinkConfig(tagged))
+        sink.configure(sinkConfig(pcmFormat(null)))
 
         assertEquals(2, offered.size)
         assertNotNull(offered[0])
         assertNull(offered[1])
-        verify(delegate).configure(tagged, 0, null)
+        verify(delegate).configure(sinkConfig(tagged))
     }
 
     private fun pcmFormat(metadata: Metadata?): Format = Format.Builder()

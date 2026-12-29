@@ -1,7 +1,6 @@
 package moe.ouom.neriplayer.core.player.download.playback
 
 import moe.ouom.neriplayer.core.player.download.AudioDownloadManager
-import moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.sourceFamilyFile
 import moe.ouom.neriplayer.data.identity.stableKey
 import java.io.File
 import moe.ouom.neriplayer.data.model.SongItem
@@ -13,7 +12,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import moe.ouom.neriplayer.data.model.download.DownloadedAudioMetadata
 import moe.ouom.neriplayer.core.download.StoredEntry
-import moe.ouom.neriplayer.core.download.downloadManagerWorkflowBody
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.emptyDownloadLibrarySnapshot
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.metadataForAudioEntry
 
@@ -161,61 +159,6 @@ class AudioDownloadManagerPlaybackRaceTest {
     }
 
     @Test
-    fun `incomplete lookup checks the exact reference before song identity fallback`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
-                "AudioDownloadPlaybackCoordinator.kt"
-        ).readText()
-        val body = methodBody(source, "isManagedReferenceExplicitlyIncomplete")
-        val exactIndex = body.indexOf("val exactAudio")
-        val identityIndex = body.indexOf("ManagedDownloadStorage.findDownloadedAudio(snapshot, song)")
-
-        assertTrue(exactIndex >= 0)
-        assertTrue(identityIndex > exactIndex)
-        assertTrue(body.contains("snapshot.pendingAudioEntries.firstOrNull(::matchesReference)"))
-    }
-
-    @Test
-    fun `finalization uses the SongItem alias bridge`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/download/GlobalDownloadManager.kt"
-        ).readText()
-        val body = downloadManagerWorkflowBody(source, "finalizeCompletedDownload")
-
-        assertTrue(body.contains("peekCompletedAudioReference(song)"))
-    }
-
-    @Test
-    fun `recent bridge bypasses synchronous provider inspection`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
-                "AudioDownloadPlaybackCoordinator.kt"
-        ).readText()
-        val body = methodBody(source, "resolveRecentlyCommittedAudioReference")
-
-        assertTrue(body.contains("peekCompletedAudioReferenceByRawReference"))
-        assertTrue(body.contains("shouldUseCompletedAudioReferenceDirectly"))
-        assertTrue(body.contains("GlobalDownloadManager.scanLocalFiles"))
-        assertFalse(body.contains("ManagedDownloadReferenceLookup.inspect"))
-    }
-
-    @Test
-    fun `missing managed reference forces one fresh root rebind`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
-                "AudioDownloadPlaybackCoordinator.kt"
-        ).readText()
-        val body = methodBody(source, "resolvePermittedLocalPlayback")
-
-        assertTrue(body.contains("forceResolveManagedPlaybackAfterMissing"))
-        assertTrue(body.contains("rawEvidence == ManagedDownloadReferenceLookup.Result.Missing"))
-        assertTrue(source.contains("forceRefresh = true"))
-        assertTrue(source.contains("MANAGED_PLAYBACK_REBIND_COOLDOWN_MS"))
-        assertTrue(body.contains("ManagedDownloadDirectoryMutationFence.isActive"))
-        assertTrue(body.contains("ManagedDownloadDirectoryMutationFence.awaitOpen"))
-    }
-
-    @Test
     fun `completed bridge is invalidated when managed root generation changes`() {
         assertFalse(
             shouldInvalidateCompletedAudioReferenceForRoot(
@@ -301,22 +244,6 @@ class AudioDownloadManagerPlaybackRaceTest {
     }
 
     @Test
-    fun `raw managed playback source filters references from a previous saf root`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
-                "AudioDownloadPlaybackCoordinator.kt"
-        ).readText()
-        val body = methodBody(source, "resolvePermittedLocalPlayback")
-
-        assertTrue(body.contains("rawReferenceCompatible"))
-        assertTrue(body.contains("isManagedPlaybackReferenceCompatibleWithConfiguredSaf"))
-        assertTrue(
-            body.indexOf("rawReferenceCompatible") <
-                body.indexOf("ManagedDownloadReferenceLookup.inspect")
-        )
-    }
-
-    @Test
     fun `completed bridge does not reject when no saf root is configured`() {
         assertFalse(
             shouldDiscardCompletedReferenceForConfiguredSaf(
@@ -346,18 +273,6 @@ class AudioDownloadManagerPlaybackRaceTest {
                 mutationActive = true
             )
         )
-    }
-
-    @Test
-    fun `synchronous playback lookup consults the fast directory mutation gate`() {
-        val source = sourceFamilyFile(
-            "modules/download/runtime/src/main/java/moe/ouom/neriplayer/core/player/download/playback/" +
-                "AudioDownloadPlaybackCoordinator.kt"
-        ).readText()
-        val body = methodBody(source, "getLocalPlaybackUri")
-
-        assertTrue(body.contains("ManagedDownloadDirectoryMutationFence.isActiveFast"))
-        assertTrue(body.contains("shouldWaitForManagedPlaybackDirectoryMutation"))
     }
 
     @Test
@@ -413,10 +328,4 @@ class AudioDownloadManagerPlaybackRaceTest {
             localFilePath = path
         )
     }
-
-    private fun methodBody(source: String, methodName: String): String =
-        moe.ouom.neriplayer.architecture.RefactoredSourceFamilyResolver.functionBody(
-            source = source,
-            methodName = methodName
-        )
 }

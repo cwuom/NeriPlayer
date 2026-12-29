@@ -16,6 +16,7 @@ import moe.ouom.neriplayer.kmp.comments.SongComments
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.net.ErrorKind
 import moe.ouom.neriplayer.kmp.net.NeriException
+import moe.ouom.neriplayer.kmp.netease.NeteaseLogin
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 
 class SongCommentsTest {
@@ -67,17 +68,42 @@ class SongCommentsTest {
         assertEquals("回复", page.comments[0].previews.single().text)
     }
 
+    /** 在回复页里登录以后，主评论点没点过赞只能从这里知道 */
+    @Test
+    fun repliesBringTheCommentTheyBelongTo() = runTest {
+        val http = FakeHttp { request ->
+            when {
+                "/x/v2/reply/reply" in request.url ->
+                    """{"code":0,"data":{"page":{"num":1,"count":1},"root":{"rpid":11,"action":1,"like":4,"content":{"message":"楼主"}},"replies":[{"rpid":12,"content":{"message":"回复"}}]}}"""
+                "/comment/floor/get" in request.url ->
+                    """{"code":200,"data":{"ownerComment":{"commentId":7,"content":"楼主","liked":true,"likedCount":9},"comments":[{"commentId":8,"content":"回复"}],"hasMore":false,"totalCount":1}}"""
+                else -> """{"code":0,"data":{"b_3":"x","b_4":"y"}}"""
+            }
+        }
+        val source = comments(http)
+        val video = source.replies(song("BV17x411w7KC", platform = Platform.BILIBILI), "11", 1, null)
+        assertEquals(listOf("12"), video.comments.map { it.id })
+        assertEquals(true to 4L, video.root?.let { it.isLiked to it.likes })
+        val track = source.replies(song("186016"), "7", 1, null)
+        assertEquals(listOf("8"), track.comments.map { it.id })
+        assertEquals(true to 9L, track.root?.let { it.isLiked to it.likes })
+    }
+
     @Test
     fun likingNeedsAnAccountAndSendsItsToken() = runTest {
         val http = FakeHttp { """{"code":0}""" }
         val bili = BiliApi(http)
         val source = comments(http, bili)
         val video = song("BV17x411w7KC", platform = Platform.BILIBILI)
-        val refused = assertFailsWith<NeriException> { source.setLiked(video, "11", true) }
+        val refused = assertFailsWith<NeriException> { source.setLiked(video, "11", true, "42") }
         assertEquals(ErrorKind.LOGIN_REQUIRED, refused.kind)
         assertTrue(http.requests.isEmpty())
-        bili.setCookies(mapOf("SESSDATA" to "s", "bili_jct" to "token"))
-        source.send(video, "好听 & 喜欢", rootId = "11", parentId = null)
+        bili.setCookies(mapOf("SESSDATA" to "s", "bili_jct" to "token"), "42")
+        // 写这句话的不是现在登录的人
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.send(video, "好听", null, null, "41") }.kind)
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.setLiked(video, "11", true, "41") }.kind)
+        assertTrue(http.requests.isEmpty())
+        source.send(video, "好听 & 喜欢", rootId = "11", parentId = null, userId = "42")
         assertEquals(
             "type=1&oid=170001&message=%E5%A5%BD%E5%90%AC%20%26%20%E5%96%9C%E6%AC%A2&root=11&parent=11&plat=1&csrf=token",
             http.requests.single().body?.decodeToString()
@@ -93,20 +119,26 @@ class SongCommentsTest {
             }
         }
         val transport = NeteaseTransport(http)
-        val source = SongComments(NeteaseComments(transport), BiliComments(BiliApi(http)))
+        var login: NeteaseLogin? = null
+        val source = SongComments(NeteaseComments(transport) { login }, BiliComments(BiliApi(http)))
         var asked = 0
         var token: String? = "checked"
         source.useGuard(object : NeteaseGuard {
             override fun token(userAgent: String?, done: (String?) -> Unit) { asked++; done(token) }
         })
-        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.send(song("1"), "好听", null, null) }.kind)
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.send(song("1"), "好听", null, null, "42") }.kind)
+
+        transport.setCookies(mapOf("MUSIC_U" to "u", "__csrf" to "c"))
+        login = NeteaseLogin(42, checkNotNull(transport.pin()))
+        // 写这句话的不是现在登录的人
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.send(song("1"), "好听", null, null, "41") }.kind)
+        assertEquals(ErrorKind.LOGIN_REQUIRED, assertFailsWith<NeriException> { source.setLiked(song("1"), "7", true, "41") }.kind)
         assertEquals(0, asked)
         assertTrue(http.requests.isEmpty())
 
-        transport.setCookies(mapOf("MUSIC_U" to "u", "__csrf" to "c"))
-        assertEquals("好听", source.send(song("1"), "好听", null, null)?.text)
-        source.send(song("1"), "是的", rootId = "7", parentId = null)
-        source.setLiked(song("1"), "7", liked = false)
+        assertEquals("好听", source.send(song("1"), "好听", null, null, "42")?.text)
+        source.send(song("1"), "是的", rootId = "7", parentId = null, userId = "42")
+        source.setLiked(song("1"), "7", liked = false, userId = "42")
         assertEquals(3, asked)
         assertEquals(
             listOf("/weapi/resource/comments/add", "/weapi/v1/resource/comments/reply", "/weapi/v1/comment/unlike"),
@@ -114,7 +146,7 @@ class SongCommentsTest {
         )
         // 校验没过就不发，免得白白触发风控
         token = null
-        assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { source.setLiked(song("1"), "7", liked = true) }.kind)
+        assertEquals(ErrorKind.BAD_RESPONSE, assertFailsWith<NeriException> { source.setLiked(song("1"), "7", liked = true, userId = "42") }.kind)
         assertEquals(3, http.requests.size)
     }
 

@@ -257,4 +257,20 @@ struct FlacAudioTests {
         #expect(part == Array(sound[start * 2..<(start + count) * 2]))
         #expect(server.sent.withLock { $0 } < data.count * 3 / 4)
     }
+
+    /// 听过开头的歌再打开，服务器却总是从头发整个文件：等它发到要的地方，不能一遍遍重来
+    @Test @MainActor func aServerWithoutRangesIsNotAskedForever() async throws {
+        let (data, _) = try song(), (server, loader) = try await open(data, pace: 6 << 20)
+        _ = try await loader.makeAsset().load(.duration)
+        server.manner.withLock { $0 = .wholeFile }
+        let before = server.requests.withLock { $0.count }
+        let player = AVPlayer(playerItem: AVPlayerItem(asset: loader.makeAsset()))
+        player.isMuted = true
+        await player.seek(to: CMTime(seconds: 40, preferredTimescale: 1000), toleranceBefore: .zero, toleranceAfter: .zero)
+        player.play()
+        for _ in 0..<400 where player.currentTime().seconds < 40.3 { try await Task.sleep(for: .milliseconds(25)) }
+        #expect(player.currentTime().seconds >= 40.3)
+        #expect(server.requests.withLock { $0.count } - before <= 8)
+        player.replaceCurrentItem(with: nil)
+    }
 }

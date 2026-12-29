@@ -52,6 +52,7 @@
         <item quantity="other">Đã nhập %1$d bài hát quét được</item>
     </plurals>
     <string name="playlist_history_action_import_backup">Đã nhập từ bản sao lưu</string>
+    <string name="playlist_history_action_sync_sources">Đã đồng bộ nguồn từ xa (+%1$d / -%2$d)</string>
     <string name="playlist_history_action_edit">Đã sửa danh sách phát</string>
     <string name="playlist_history_action_undo">Đã hoàn tác một thay đổi</string>
     <string name="playlist_history_action_undo_named">Đã hoàn tác: %1$s</string>

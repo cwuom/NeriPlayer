@@ -51,6 +51,7 @@ import moe.ouom.neriplayer.kmp.lan.LanSound
 import moe.ouom.neriplayer.kmp.library.ROOM_COVERS
 import moe.ouom.neriplayer.kmp.lyrics.LyricLine
 import moe.ouom.neriplayer.kmp.lyrics.LyricSource
+import moe.ouom.neriplayer.kmp.lyrics.LyricTexts
 import moe.ouom.neriplayer.kmp.lyrics.Lyrics
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
@@ -256,7 +257,7 @@ class LanTogetherTest {
             onReady(file.path)
         }
 
-        override fun lyrics(song: Song, onReady: (String?) -> Unit) {
+        override fun lyrics(song: Song, onReady: (LyricTexts?) -> Unit) {
             onMain("lyrics")
             onReady(null)
         }
@@ -549,7 +550,7 @@ class LanTogetherTest {
             override fun createOutput(listener: LanOutputListener): LanOutput = error("不需要出声")
             override fun open(stream: ResolvedStream, onOpened: (LanAudioFile?, String?) -> Unit) = Unit
             override fun cover(reference: String, pixels: Int, onReady: (String?) -> Unit) = Unit
-            override fun lyrics(song: Song, onReady: (String?) -> Unit) = Unit
+            override fun lyrics(song: Song, onReady: (LyricTexts?) -> Unit) = Unit
         }
         val room = LanPlayer(this, player, platform, LanRooms(), { error("不需要音源") }, { null },
             File(temporaryDatabasePath()), { testScheduler.currentTime }) {}
@@ -613,8 +614,11 @@ class LanTogetherTest {
     fun hostDecidesWhatGuestsMayDo() = rooms { host, guest ->
         connect(host, guest)
         assertInSync(host, guest)
+        assertTrue(guest.player.canSeek)
         host.act { host.together.changeRules(LanRules(playPause = false, queue = false, volume = false)) }
         guest.waitUntil("没有权限") { !guest.state.canPlayPause && !guest.state.canSeek && !guest.state.canSetVolume }
+        assertTrue(host.player.canSeek)
+        assertFalse(guest.player.canSeek)
         guest.act {
             guest.player.pause()
             guest.player.next()
