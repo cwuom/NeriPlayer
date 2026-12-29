@@ -1115,7 +1115,7 @@ object PlayerLyricsProvider {
     ): List<LyricEntry> {
         val isBiliSong = isBiliSubtitleSource(song, biliSourceTag)
         val cacheGeneration = currentLyricsCacheGeneration()
-        var biliCcLyricsLoaded = false
+        var biliSubtitles: BiliSubtitleLyrics? = null
         val lyrics = withContext(Dispatchers.IO) {
             parseConfirmedUserLyricEntries(song, song.matchedLyric)?.let { return@withContext it }
             tryGetPreferredLyricSourceResult(
@@ -1235,7 +1235,7 @@ object PlayerLyricsProvider {
                             biliClient = biliClient,
                             options = biliSubtitleOptions
                         )
-                        biliCcLyricsLoaded = subtitleLyrics.lyrics.isNotEmpty()
+                        biliSubtitles = subtitleLyrics
                         subtitleLyrics.lyrics
                     } else {
                         emptyList()
@@ -1248,7 +1248,7 @@ object PlayerLyricsProvider {
                 else -> getNeteaseLyrics(song.id, neteaseClient, neteaseLyricsCache)
             }
 
-            if (biliCcLyricsLoaded ||
+            if (biliSubtitles?.lyrics?.isNotEmpty() == true ||
                 !preferWordTimedLyrics ||
                 platformLyrics.hasWordTimedEntries() ||
                 !amllLyricsEnabled
@@ -1263,16 +1263,28 @@ object PlayerLyricsProvider {
                 ).ifEmpty { platformLyrics }
             }
         }
-        // 新原文确认后才切换来源, 并发读取仍使用已经发布的原文来源
-        if (isBiliSong) {
-            withLyricsCacheWriteLock {
-                // 清缓存之前发起的请求不能覆盖之后已经发布的来源
-                if (lyricsCacheGeneration.get() == cacheGeneration) {
-                    markBiliCcOriginal(song, fromCc = biliCcLyricsLoaded)
-                }
+        if (isBiliSong) publishBiliOriginalSource(song, cacheGeneration, biliSubtitles, lyrics)
+        return lyrics
+    }
+
+    /**
+     * 新原文确认后才切换来源, 并发读取仍使用已经发布的原文来源。
+     * [subtitles] 为 null 表示这次没有读 CC 字幕, 原文由别的来源决定
+     */
+    private fun publishBiliOriginalSource(
+        song: SongItem,
+        cacheGeneration: Long,
+        subtitles: BiliSubtitleLyrics?,
+        lyrics: List<LyricEntry>
+    ) {
+        // 字幕没读到、也没有别的歌词顶上, 其他界面正在显示的 CC 歌词仍然有效
+        if (subtitles != null && lyrics.isEmpty() && !subtitles.confirmedAbsent) return
+        withLyricsCacheWriteLock {
+            // 清缓存之前发起的请求不能覆盖之后已经发布的来源
+            if (lyricsCacheGeneration.get() == cacheGeneration) {
+                markBiliCcOriginal(song, fromCc = subtitles?.lyrics?.isNotEmpty() == true)
             }
         }
-        return lyrics
     }
 
     /**
