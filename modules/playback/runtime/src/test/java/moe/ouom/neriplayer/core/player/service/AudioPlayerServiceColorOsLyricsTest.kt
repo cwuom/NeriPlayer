@@ -119,6 +119,13 @@ class AudioPlayerServiceColorOsLyricsTest {
 
                 playTo(51..60)
                 assertEquals("regular refreshes go on", listOf(50_000L, 60_000L), fixture.progress)
+
+                // 熄屏时换了歌，亮屏时新歌正好也放到一分钟出头
+                fixture.screenInteractive(false)
+                playTo(1..64)
+                fixture.screenInteractive(true)
+                runCurrent()
+                assertEquals("the new song does not stay at its start", listOf(50_000L, 60_000L, 64_000L), fixture.progress)
             }
         } finally {
             PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)

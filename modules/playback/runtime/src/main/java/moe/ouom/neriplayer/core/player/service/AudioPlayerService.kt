@@ -94,6 +94,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.withIndex
 import moe.ouom.neriplayer.core.player.timer.sleepTimerNotificationKey
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -1146,8 +1147,7 @@ class AudioPlayerService : Service() {
                 }
         }
         serviceScope.launch {
-            widgetProgressPositions()
-                .filter(presentationOwner::shouldRefreshWidgetProgress)
+            widgetProgressRefreshes()
                 .collectSafely("playbackWidgetPositionFlow") {
                     updatePlaybackWidgetProgress()
                 }
@@ -1556,10 +1556,16 @@ class AudioPlayerService : Service() {
         presentationOwner.updateWidget(force, isFloatingLyricsCurrentlyEnabled())
     }
 
-    /** 熄屏时没人看得到进度条，亮屏后从当时的位置接着刷新；切歌和暂停不走这里，照常更新 */
+    /**
+     * 熄屏时没人看得到进度条，亮屏时先补一次当时的位置再接着刷新；切歌和暂停不走这里，照常更新。
+     * 熄屏期间可能换了歌，新歌的位置碰巧落在上次刷新的那一格里也要补，否则进度停在歌曲开头
+     */
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun widgetProgressPositions(): Flow<Long> = screenInteractive.flatMapLatest { interactive ->
-        if (interactive) playerHost.playbackPositionFlow else emptyFlow()
+    private fun widgetProgressRefreshes(): Flow<Long> = screenInteractive.flatMapLatest { interactive ->
+        if (!interactive) return@flatMapLatest emptyFlow()
+        playerHost.playbackPositionFlow.withIndex()
+            .filter { (index, positionMs) -> presentationOwner.shouldRefreshWidgetProgress(positionMs) || index == 0 }
+            .map { it.value }
     }
 
     private fun updatePlaybackWidgetProgress() {
