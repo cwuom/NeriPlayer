@@ -250,9 +250,9 @@ fun LocalArtistDetailScreen(
     val downloadTaskSummary by GlobalDownloadManager.downloadTaskSummary.collectAsState()
     val hasDownloadManagerEntry = downloadTaskSummary.hasDownloadManagerEntry
     val downloadPresenceVersion by GlobalDownloadManager.downloadPresenceVersion.collectAsState()
-    val selectedSongsForAction by remember(songs, selectedKeys) {
+    val selectedSongsForAction by remember(songs, displayedSongs, selectedKeys) {
         derivedStateOf {
-            selectedSongsInSourceOrder(songs, selectedKeys)
+            selectedInPageOrder(displayedSongs, songs, selectedKeys) { it.stableKey() }
         }
     }
 

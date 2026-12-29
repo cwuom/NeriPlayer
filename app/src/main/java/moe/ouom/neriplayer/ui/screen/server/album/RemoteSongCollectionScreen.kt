@@ -66,6 +66,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernSongRow
 import moe.ouom.neriplayer.ui.screen.playlist.playlistHeroMetaFromSubtitle
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
+import moe.ouom.neriplayer.ui.screen.playlist.selectedInPageOrder
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.screen.server.ServerBrowseMessage
 import moe.ouom.neriplayer.ui.screen.server.playlist.rememberServerSongFavorites
@@ -220,7 +221,7 @@ internal fun RemoteSongCollectionScreen(
         ),
         listState = listState, snackbarHostState = snackbar, onBack = ::back,
         selectionCount = if (selectionMode) selectedKeys.size else null,
-        selectedSongs = { albumIndex.selectedSongs(selectedKeys) },
+        selectedSongs = { selectedInPageOrder(songs, allSongs, selectedKeys) { it.stableKey() } },
         onExitSelection = ::exitSelection,
         selectionTools = SelectionTools(
             onAddToPlaylist = { exportSongs = it },
@@ -248,7 +249,7 @@ internal fun RemoteSongCollectionScreen(
             )
         },
         selectionActions = {
-            val selectedSongs = remember(albumIndex, selectedKeys) { albumIndex.selectedSongs(selectedKeys) }
+            val selectedSongs = remember(albumIndex, songs, selectedKeys) { selectedInPageOrder(songs, allSongs, selectedKeys) { it.stableKey() } }
             val visibleKeys = remember(albumIndex, songs) { albumIndex.visibleKeys(songs) }
             PlaylistSelectionActions(
                 allSelected = visibleKeys.isNotEmpty() && selectedKeys.containsAll(visibleKeys),

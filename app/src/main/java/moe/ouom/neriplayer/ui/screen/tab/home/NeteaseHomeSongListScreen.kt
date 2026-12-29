@@ -85,6 +85,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailFrame
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailHeader
 import moe.ouom.neriplayer.ui.screen.playlist.detail.PlaylistModernDetailSearch
 import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResults
+import moe.ouom.neriplayer.ui.screen.playlist.selectedInPageOrder
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistDetailCoverUrl
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
 import moe.ouom.neriplayer.ui.viewmodel.tab.HomeViewModel
@@ -283,7 +284,7 @@ fun NeteaseHomeSongListScreen(
         snackbarHostState = snackbarHostState,
         onBack = ::back,
         selectionCount = selectedIds.size.takeIf { selectionMode },
-        selectedSongs = { songs.filter { it.id in selectedIds } },
+        selectedSongs = { selectedInPageOrder(visibleSongs, songs, selectedIds) { it.id } },
         onExitSelection = ::exitSelection,
         selectionTools = SelectionTools(),
         onLocatePlaying = null,
@@ -302,7 +303,7 @@ fun NeteaseHomeSongListScreen(
                 onToggleSelectAll = {
                     selectedIds = if (allVisibleSelected) selectedIds - visibleIds else selectedIds + visibleIds
                 },
-                selectedSongs = { songs.filter { it.id in selectedIds } }
+                selectedSongs = { selectedInPageOrder(visibleSongs, songs, selectedIds) { it.id } }
             )
         },
         beforeList = {

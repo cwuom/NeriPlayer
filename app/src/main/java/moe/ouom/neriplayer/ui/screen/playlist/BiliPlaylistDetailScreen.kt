@@ -348,7 +348,7 @@ fun BiliPlaylistDetailScreen(
         }
     ) {
         SelectionTrayHost(
-            selectionMode, { ui.videos.filter { it.bvid in selectedIds }.map { it.toSongItem() } },
+            selectionMode, { selectedInPageOrder(displayedVideos, ui.videos, selectedIds) { it.bvid }.map { it.toSongItem() } },
             ::exitSelection,
             SelectionTools(onDownload = ::downloadSelected),
             Modifier.fillMaxSize()

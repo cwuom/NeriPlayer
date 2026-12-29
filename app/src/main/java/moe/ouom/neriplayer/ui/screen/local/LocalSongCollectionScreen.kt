@@ -57,6 +57,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.rememberPlaylistSearchResultsOrNul
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.LocalPlaylistDragHandle
 import moe.ouom.neriplayer.ui.screen.playlist.reorder.localPlaylistReorderable
 import moe.ouom.neriplayer.ui.screen.playlist.resolvePlaylistPlaybackStartIndex
+import moe.ouom.neriplayer.ui.screen.playlist.selectedInPageOrder
 import moe.ouom.neriplayer.ui.screen.playlist.shouldBuildPlaylistSearchIndex
 import moe.ouom.neriplayer.ui.screen.server.album.ServerAlbumExportSheet
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
@@ -114,6 +115,7 @@ internal fun LocalSongCollectionScreen(
         rememberLocalCollectionSearchResults(showSearch, query, allSongs) { it.playlistSearchValues(context) }
     }
     val searching = query.isNotBlank()
+    val shownSongs = if (searching) matchedSongs.orEmpty() else allSongs
     val listState = ordering.listState
     val canReorder = ordering.canReorder && !searching
     var selectionMode by remember(location) { mutableStateOf(false) }
@@ -200,7 +202,7 @@ internal fun LocalSongCollectionScreen(
         listState = listState, listModifier = Modifier.localPlaylistReorderable(ordering.reorderState),
         snackbarHostState = snackbar, onBack = ::back,
         selectionCount = if (selectionMode) selectedKeys.size else null,
-        selectedSongs = { collection.selectedSongs(selectedKeys) },
+        selectedSongs = { selectedInPageOrder(shownSongs, allSongs, selectedKeys) { it.stableKey() } },
         onExitSelection = ::exitSelection,
         selectionTools = SelectionTools(
             onAddToPlaylist = { exportSongs = it },
@@ -215,7 +217,9 @@ internal fun LocalSongCollectionScreen(
             val visibleKeys = remember(collection, matchedSongs, searching) {
                 if (searching) matchedSongs.orEmpty().mapTo(HashSet()) { it.stableKey() } else collection.songKeys
             }
-            val selectedSongs = remember(collection, selectedKeys) { collection.selectedSongs(selectedKeys) }
+            val selectedSongs = remember(shownSongs, collection, selectedKeys) {
+                selectedInPageOrder(shownSongs, allSongs, selectedKeys) { it.stableKey() }
+            }
             PlaylistSelectionActions(
                 allSelected = visibleKeys.isNotEmpty() && selectedKeys.containsAll(visibleKeys),
                 onToggleSelectAll = {
