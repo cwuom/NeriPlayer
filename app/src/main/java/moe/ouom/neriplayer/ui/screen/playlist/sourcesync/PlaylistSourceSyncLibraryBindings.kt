@@ -51,11 +51,13 @@ internal fun LocalPlaylistSyncSupportingText(
     syncing: Boolean
 ) {
     val countText = pluralStringResource(AppR.plurals.library_song_count, songCount, songCount)
+    // 整个歌单关了自动同步，或者来源全关了，就不再说它会自动同步
+    val automaticSources = if (config?.autoSyncEnabled == true) config.enabledSources.size else 0
     val syncSuffix = when {
         syncing -> stringResource(AppR.string.playlist_source_sync_syncing)
-        config == null || config.sources.isEmpty() -> null
-        config.hasAnyFailure -> stringResource(AppR.string.playlist_source_sync_card_error)
-        else -> stringResource(AppR.string.playlist_source_sync_card_badge, config.sources.size)
+        config?.hasAnyFailure == true -> stringResource(AppR.string.playlist_source_sync_card_error)
+        automaticSources > 0 -> stringResource(AppR.string.playlist_source_sync_card_badge, automaticSources)
+        else -> null
     }
     val text = if (syncSuffix == null) countText else "$countText · $syncSuffix"
     val color = if (!syncing && config?.hasAnyFailure == true) {
