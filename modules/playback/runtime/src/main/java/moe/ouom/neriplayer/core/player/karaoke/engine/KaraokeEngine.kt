@@ -185,6 +185,11 @@ internal class KaraokeEngine(
         closeSeparator()
         monitor.withLock { failedModel = model }
         listener.onMemoryShort(model)
+        // 不要了的准备可能在检查之后、报告之前才放掉内存，它的结束通知就来早了；补一次，否则没人知道现在可以再试
+        if (leaving?.busy == false) {
+            leaving = null
+            listener.onSetupEnded()
+        }
     }
 
     private fun awaitChange(nanos: Long, keepBudget: Boolean = false): Long = try {

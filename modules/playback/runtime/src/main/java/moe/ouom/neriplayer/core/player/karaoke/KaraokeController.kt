@@ -233,7 +233,7 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
                 environment.guards[accelerator]?.passed()
                 installer.forgetRejection(accelerator)
             }
-            change("${accelerator}_retry") { state -> state.withAccelerator(accelerator) { it.copy(issue = null) } }
+            change("${accelerator}_retry") { state -> state.withAccelerator(accelerator) { it.copy(issue = null, retries = it.retries + 1) } }
         }
     }
 
@@ -435,15 +435,17 @@ class KaraokeController internal constructor(private val environment: KaraokeEnv
     private suspend fun refreshNetworks() {
         val manifest = local.value.manifest ?: return
         val target = selectedModel(local.value)
-        // 已经显示出错的不用再问：问的时候用户可能正好点了重试，晚到的旧答案会把它又标成出错
-        val unmarked = installer.supportedAccelerators.filter { local.value.accelerators.getValue(it).issue == null }
+        val asked = local.value.accelerators
         val (sizes, rejected) = withContext(environment.ioDispatcher) {
             installer.deleteUnusedNetworks(manifest)
-            installer.installedFiles(manifest, target).tierBytes to unmarked.filter(installer::isRejected)
+            installer.installedFiles(manifest, target).tierBytes to installer.supportedAccelerators.filter(installer::isRejected)
         }
         change(reason = null) { it.copy(tierBytes = sizes) }
-        // 等不及换走以后才核对完的，推理线程不会来报告
-        for (accelerator in rejected) if (local.value.accelerators.getValue(accelerator).issue == null) markFailed(accelerator, KaraokeAcceleratorIssue.FAILED)
+        // 等不及换走以后才核对完的，推理线程不会来报告；读的时候用户重试过，读到的就是旧记录，不算
+        for (accelerator in rejected) {
+            val status = local.value.accelerators.getValue(accelerator)
+            if (status.issue == null && status.retries == asked.getValue(accelerator).retries) markFailed(accelerator, KaraokeAcceleratorIssue.FAILED)
+        }
     }
 
     // 选中的模型按现在的计算方式是不是已经能用；换处理器或加速处理器出错都会改变结论，所以每次都重新算

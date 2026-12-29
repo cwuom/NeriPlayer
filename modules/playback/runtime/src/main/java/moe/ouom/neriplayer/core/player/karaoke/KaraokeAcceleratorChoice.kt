@@ -55,7 +55,9 @@ internal data class KaraokeAcceleratorStatus(
     val install: KaraokeInstallState = KaraokeInstallState.NotInstalled,
     val pendingBytes: Long = 0L,
     /** 试过但用不了，直到用户重新选择之前都用 CPU */
-    val issue: KaraokeAcceleratorIssue? = null
+    val issue: KaraokeAcceleratorIssue? = null,
+    /** 用户让它重试过几次，用来认出重试之前读到的旧结果 */
+    val retries: Int = 0
 ) {
     fun wantedBy(compute: KaraokeCompute): Boolean = compute.wants(accelerator, automatic)
 
