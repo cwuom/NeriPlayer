@@ -83,7 +83,7 @@ class LocalPlaylistAddUndoTest : LocalPlaylistRepositoryTestSupport() {
     }
 
     @Test
-    fun `a song taken out and added again meanwhile is left alone`() = runTest {
+    fun `undo leaves a song alone that was taken out and favorited again in the meantime`() = runTest {
         val repository = repository()
         val added = repository.addSongsToPlaylistWithResult(FAVORITES, songs(1L, 2L)).addedSongs
         repository.removeSongsFromPlaylistByIdentity(FAVORITES, songs(1L))
