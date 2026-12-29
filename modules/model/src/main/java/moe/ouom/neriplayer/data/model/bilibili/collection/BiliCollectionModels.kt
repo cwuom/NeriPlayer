@@ -41,7 +41,9 @@ data class FavResourceId(
 data class FavResourcePage(
     val info: FavFolder,
     val items: List<FavResourceItem>,
-    val hasMore: Boolean
+    val hasMore: Boolean,
+    /** 这一页有没有写明总数；没写时 [info] 里的 0 只是拿来显示的 */
+    val saysTotal: Boolean = true
 )
 
 data class CollectionMeta(
