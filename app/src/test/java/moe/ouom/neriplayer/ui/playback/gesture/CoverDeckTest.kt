@@ -442,6 +442,62 @@ class CoverDeckTest {
         assertAtRest(3)
     }
 
+    /** 拖着的时候上一首正好放完，自动换到了旁边那张：松手时它已经在放了，不能再跳过它 */
+    @Test
+    fun `a song that starts by itself under the finger is not skipped`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        touch {
+            down(center)
+            repeat(2) { moveBy(Offset(-60f, 0f)) }
+        }
+        songKey = "b"
+        composeRule.waitForIdle()
+        touch {
+            advanceEventTime(300L)
+            up()
+        }
+        assertAtRest(1)
+        assertTrue("nobody asked for the song after it: $steps", steps.isEmpty())
+    }
+
+    @Test
+    fun `a drag that began on another song does not change this one`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        touch {
+            down(center)
+            repeat(2) { moveBy(Offset(-60f, 0f)) }
+        }
+        songKey = "elsewhere"
+        composeRule.waitForIdle()
+        touch { up() }
+        assertAtRest(0)
+        assertTrue(steps.isEmpty())
+        songKey = "a"
+        flick(left = true)
+        assertEquals("the next drag counts again", listOf(true), steps)
+    }
+
+    /** 房间一直没有换歌，封面自己回去了。这时手里拖着的还是照原来那一排算的 */
+    @Test
+    fun `waiting in vain while the cover is held changes nothing more`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        flick(left = true)
+        runFor(80)
+        touch {
+            down(center)
+            repeat(2) { moveBy(Offset(-60f, 0f)) }
+        }
+        runFor(2_000)
+        touch { up() }
+        composeRule.mainClock.autoAdvance = true
+        assertEquals(listOf(1), distances)
+        assertAtRest(0)
+    }
+
     @Test
     fun `the same song queued twice in a row is two cards`() {
         own = ownStyle(always = false)
@@ -470,6 +526,23 @@ class CoverDeckTest {
         place = 1
         songKey = "y"
         assertAtRest(1)
+    }
+
+    @Test
+    fun `losing the permission in the middle of a drag lets the cover go`() {
+        own = ownStyle()
+        show(drag = false)
+        touch {
+            down(center)
+            repeat(3) { moveBy(Offset(-60f, 0f)) }
+        }
+        composeRule.waitForIdle()
+        assertTrue(deck!!.held)
+        own = ownStyle(drag = false)
+        assertAtRest(0)
+        assertTrue(!deck!!.held)
+        touch { up() }
+        assertTrue(steps.isEmpty())
     }
 
     @Test

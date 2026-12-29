@@ -39,10 +39,15 @@ internal interface SidewaysDrag {
 internal suspend fun PointerInputScope.detectSidewaysDrag(drag: SidewaysDrag) = awaitEachGesture {
     val track = SidewaysTrack(awaitFirstDown(requireUnconsumed = false).id)
     val over = awaitSidewaysSlop(track) ?: return@awaitEachGesture
+    var release: SidewaysRelease? = null
     drag.start()
-    drag.move(over)
-    val release = followSideways(track, drag::move)
-    if (release == null) drag.cancel() else drag.end(release)
+    try {
+        drag.move(over)
+        release = followSideways(track, drag::move)
+    } finally {
+        // 拖到一半这里不再接收手势时（房间突然不让成员换歌）协程会被取消，也算没有拖过
+        if (release == null) drag.cancel() else drag.end(release)
+    }
 }
 
 /** 一根手指走过的路。它抬起来而别的还按着时接着看另一根，位移照样往下加 */

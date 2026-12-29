@@ -124,6 +124,9 @@ internal class CoverDeck(private val scope: CoroutineScope) {
     private var base = 0
     private var start = 0f
     private var pulled = 0f
+
+    /** 手里拖着的时候别的地方换了歌，松手时不能再拿它去换一首 */
+    private var outdated = false
     private var speed = 0f
     private var goal = 0
     private var flight: Job? = null
@@ -185,11 +188,19 @@ internal class CoverDeck(private val scope: CoroutineScope) {
             waited != 0 -> {
                 base += distance ?: waited.sign
                 // 换到了别的方向，或者一下子换过了头，不用再等原来那首
-                if ((target - base).sign == -waited.sign || (distance ?: waited).sign != waited.sign) target = base
+                if ((target - base).sign == -waited.sign || (distance ?: waited).sign != waited.sign) giveUpWaiting()
+            }
+            held -> {
+                outdated = true
+                // 换过来的正是手里拖出来的那张，松手以后它接着滑到中间
+                if (distance != null && distance.sign == sign(pulled).toInt()) {
+                    base += distance.sign
+                    target = base
+                }
             }
             // 没有拖动，也没有谁要改所有的切歌，就照原来的样子在原地渐变
             // 从列表里点了隔着几首的歌也只滑一张，不然旧的那张一开始就不见了
-            motion.always && !held -> {
+            motion.always -> {
                 base += distance?.sign ?: 1
                 target = base
                 moving = true
@@ -201,6 +212,12 @@ internal class CoverDeck(private val scope: CoroutineScope) {
     private fun distanceTo(spot: CoverSpot, waited: Int): Int? =
         listOf(waited, waited.sign, 1, -1, 2, -2).firstOrNull { it != 0 && beside(it)?.isSameAs(spot) == true }
 
+    /** 停回正在放的那张。手里还拖着的是照原来那一排算的，松手也不算数了 */
+    private fun giveUpWaiting() {
+        target = base
+        outdated = held
+    }
+
     /** 不是拖动引起的换歌，从现在的位置过去 */
     fun follow() {
         if (!held && scroll != target.toFloat() && (flight?.isActive != true || goal != target)) fly(speed)
@@ -209,6 +226,7 @@ internal class CoverDeck(private val scope: CoroutineScope) {
     fun grab() {
         flight?.cancel()
         held = true
+        outdated = false
         moving = true
         start = scroll
         pulled = 0f
@@ -241,7 +259,7 @@ internal class CoverDeck(private val scope: CoroutineScope) {
 
     /** 拖得够远或者甩出去了，就是真的想换歌 */
     private fun isMeant(velocity: Float, fling: Float): Boolean {
-        if (pulled == 0f) return false
+        if (pulled == 0f || outdated) return false
         val fast = abs(velocity) >= fling
         // 往回甩是反悔了
         return if (fast) sign(velocity) == -sign(pulled) else abs(pulled) * motion.span >= COMMIT_FRACTION
@@ -267,7 +285,7 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         patience = scope.launch {
             delay(SONG_WAIT_MILLIS.milliseconds)
             if (target != base) {
-                target = base
+                giveUpWaiting()
                 if (!held) fly(0f)
             }
         }
