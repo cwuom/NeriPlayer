@@ -18,6 +18,7 @@ import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.media.cover.EmbeddedCoverOriginal
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.util.media.OriginalCoverDrawable
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.util.media.readsOriginalCover
 import org.junit.Assert.assertEquals
@@ -56,7 +57,7 @@ class NowPlayingCoverOriginalTest {
         val request = owner.requestFor(input())!!
         owner.presentation(request, key, emptyList())
 
-        owner.complete(request, bitmap(375, Color.RED), readsOriginal = false)
+        owner.complete(request, bitmap(375, Color.RED))
         advanceUntilIdle()
 
         val thumbnail = owner.presentation(request, key, emptyList())
@@ -66,7 +67,7 @@ class NowPlayingCoverOriginalTest {
         assertFalse("歌词页的小封面用缩略图就够",
             shouldPreloadNowPlayingCover(request, thumbnail.failedRequest, thumbnail.visibleFrame, 512))
 
-        owner.complete(request, bitmap(1_036, Color.BLUE), readsOriginal = true)
+        owner.complete(request, bitmap(1_036, Color.BLUE), found = true)
         advanceUntilIdle()
 
         val sharp = owner.presentation(request, key, emptyList())
@@ -84,10 +85,10 @@ class NowPlayingCoverOriginalTest {
         val owner = owner()
         val request = owner.requestFor(input())!!
         owner.presentation(request, key, emptyList())
-        owner.complete(request, bitmap(300, Color.RED), readsOriginal = false)
+        owner.complete(request, bitmap(300, Color.RED))
         advanceUntilIdle()
         // 音频里本来就只有 300 px，拿回来的还是这张
-        owner.complete(request, bitmap(300, Color.RED), readsOriginal = true)
+        owner.complete(request, bitmap(300, Color.RED), found = false)
         advanceUntilIdle()
 
         val shown = owner.presentation(request, key, emptyList())
@@ -108,7 +109,7 @@ class NowPlayingCoverOriginalTest {
         val first = owner()
         val request = first.requestFor(input())!!
         first.presentation(request, key, emptyList())
-        first.complete(request, bitmap(375, Color.RED), readsOriginal = false)
+        first.complete(request, bitmap(375, Color.RED))
         advanceUntilIdle()
         first.rejectDecodedFrame(request.frame, request)
         assertEquals(375, first.presentation(request, key, emptyList()).visibleFrame?.decodedBitmap?.width)
@@ -132,14 +133,14 @@ class NowPlayingCoverOriginalTest {
         val owner = owner()
         val request = owner.requestFor(input())!!
         owner.presentation(request, key, emptyList())
-        owner.complete(request, bitmap(375, Color.RED), readsOriginal = false)
+        owner.complete(request, bitmap(375, Color.RED))
         advanceUntilIdle()
-        owner.complete(request, bitmap(1_036, Color.BLUE), readsOriginal = true)
+        owner.complete(request, bitmap(1_036, Color.BLUE), found = true)
         advanceUntilIdle()
 
         val next = owner.requestFor(NowPlayingCoverRequestInput("https://cover.test/next.jpg", "$key-next", "g1"))!!
         owner.presentation(next, "$key-next", emptyList())
-        owner.complete(next, bitmap(1_036, Color.GREEN), readsOriginal = false)
+        owner.complete(next, bitmap(1_036, Color.GREEN))
         advanceUntilIdle()
         assertNull(owner.originalOf("https://cover.test/next.jpg"))
 
@@ -172,9 +173,9 @@ class NowPlayingCoverOriginalTest {
         val first = owner()
         val request = first.requestFor(input())!!
         first.presentation(request, key, emptyList())
-        first.complete(request, bitmap(375, Color.RED), readsOriginal = false)
+        first.complete(request, bitmap(375, Color.RED))
         advanceUntilIdle()
-        first.complete(request, bitmap(1_036, Color.BLUE), readsOriginal = true)
+        first.complete(request, bitmap(1_036, Color.BLUE), found = true)
         advanceUntilIdle()
         first.close()
 
@@ -195,29 +196,73 @@ class NowPlayingCoverOriginalTest {
     fun `only shrunk thumbnails keep their original`() {
         val frame = buildNowPlayingCoverRequest(coverUrl, key, "g1", original = original)!!.frame
 
-        val thumbnail = decodeNowPlayingCover(frame, bitmap(375, Color.RED), 1_036, readsOriginal = false)!!
+        val thumbnail = decodeNowPlayingCover(frame, bitmap(375, Color.RED), 1_036)!!
         assertEquals(original, thumbnail.original)
         assertEquals(512, thumbnail.targetPx)
         assertEquals("显示得更小时按显示尺寸算", 200,
-            decodeNowPlayingCover(frame, bitmap(375, Color.RED), 200, readsOriginal = false)?.targetPx)
+            decodeNowPlayingCover(frame, bitmap(375, Color.RED), 200)?.targetPx)
 
-        val large = decodeNowPlayingCover(frame, bitmap(1_036, Color.RED), 1_036, readsOriginal = false)!!
+        val large = decodeNowPlayingCover(frame, bitmap(1_036, Color.RED), 1_036)!!
         assertNull("落盘的就是原图", large.original)
         assertEquals(1_036, large.targetPx)
 
-        val ordinary = decodeNowPlayingCover(frame.copy(original = null), bitmap(375, Color.RED), 1_036, readsOriginal = false)!!
+        val ordinary = decodeNowPlayingCover(frame.copy(original = null), bitmap(375, Color.RED), 1_036)!!
         assertNull(ordinary.original)
         assertEquals("别的封面和以前一样", 1_036, ordinary.targetPx)
 
-        val sharp = decodeNowPlayingCover(frame, bitmap(1_036, Color.BLUE), 1_036, readsOriginal = true)!!
+        val sharp = decodeNowPlayingCover(frame, bitmap(1_036, Color.BLUE), 1_036, foundOriginal = true)!!
         assertEquals("换个更大的尺寸时还要再读", original, sharp.original)
-        val nothingSharper = decodeNowPlayingCover(frame, bitmap(375, Color.RED), 1_036, readsOriginal = true)!!
+        val nothingSharper = decodeNowPlayingCover(frame, bitmap(375, Color.RED), 1_036, foundOriginal = false)!!
         assertNull(nothingSharper.original)
         assertEquals(1_036, nothingSharper.targetPx)
 
         val recycled = bitmap(375, Color.RED).apply { recycle() }
-        assertNull(decodeNowPlayingCover(frame, recycled, 1_036, readsOriginal = false))
-        assertNull(decodeNowPlayingCover(frame, recycled, 1_036, readsOriginal = true))
+        assertNull(decodeNowPlayingCover(frame, recycled, 1_036))
+        assertNull(decodeNowPlayingCover(frame, recycled, 1_036, foundOriginal = true))
+    }
+
+    @Test
+    fun `an original decoded for a small cover is still an original`() {
+        val frame = buildNowPlayingCoverRequest(coverUrl, key, "g1", original = original)!!.frame
+
+        val small = decodeNowPlayingCover(frame, bitmap(512, Color.BLUE), 512, foundOriginal = true)!!
+        assertEquals("歌词页的小封面放大以后还能再取", original, small.original)
+
+        val stored = decodeNowPlayingCover(frame, bitmap(1_000, Color.RED), 1_036, foundOriginal = false)!!
+        assertNull("找过了，落盘的就是原图", stored.original)
+    }
+
+    @Test
+    fun `a cover beside the current one gives back the pixels of its original`() {
+        val frame = buildNowPlayingCoverRequest(coverUrl, key, "g1", original = original)!!.frame
+            .copy(decodedBitmap = bitmap(1_036, Color.BLUE).asImageBitmap(), decodedTargetPx = 1_036)
+
+        val small = frame.withoutOriginalPixels()!!
+        assertEquals(512, small.decodedBitmap?.width)
+        assertEquals(512, small.decodedTargetPx)
+        assertEquals("换回来时再取", original, small.original)
+        assertNull("已经是小的了", small.withoutOriginalPixels())
+        assertNull("在线封面照旧", frame.copy(original = null).withoutOriginalPixels())
+        assertNull(frame.copy(decodedBitmap = null).withoutOriginalPixels())
+    }
+
+    @Test
+    fun `the song just loaded is never the one dropped from the kept frames`() = runTest {
+        repeat(24) { index ->
+            val owner = owner()
+            repeat(5) { step ->
+                val songKey = "local-audio:$index-$step"
+                val request = owner.requestFor(NowPlayingCoverRequestInput("https://cover.test/$index-$step.jpg", songKey, "g1"))!!
+                owner.presentation(request, songKey, emptyList())
+                owner.complete(request, bitmap(1_036, Color.BLUE))
+                advanceUntilIdle()
+
+                val shown = owner.presentation(request, songKey, emptyList(), fallbackFrame = null)
+                assertEquals("$songKey 退回了交接副本", 1_036, shown.visibleFrame?.decodedBitmap?.width)
+                assertTrue(owner.cachedSongKeys.size <= 3)
+            }
+            owner.close()
+        }
     }
 
     @Test
@@ -244,7 +289,7 @@ class NowPlayingCoverOriginalTest {
         val owner = owner()
         val request = owner.requestFor(input())!!
         owner.presentation(request, key, emptyList())
-        owner.complete(request, bitmap(1_036, Color.BLUE), readsOriginal = true)
+        owner.complete(request, bitmap(1_036, Color.BLUE), found = true)
         owner.requestFor(NowPlayingCoverRequestInput("https://cover.test/next.jpg", "$key-next", "g1"))
         advanceUntilIdle()
 
@@ -262,13 +307,15 @@ class NowPlayingCoverOriginalTest {
 
     private fun TestScope.owner() = NowPlayingCoverOwner(this, decodeContext = StandardTestDispatcher(testScheduler))
 
-    private fun NowPlayingCoverOwner.complete(request: NowPlayingCoverRequest, bitmap: Bitmap, readsOriginal: Boolean) {
-        val image = nowPlayingCoverImageRequest(context, request.frame, 1_036, true, original.takeIf { readsOriginal })
+    /** [found] 是去音频里找过的结果，没去找时是 null */
+    private fun NowPlayingCoverOwner.complete(request: NowPlayingCoverRequest, bitmap: Bitmap, found: Boolean? = null) {
+        val image = nowPlayingCoverImageRequest(context, request.frame, 1_036, true, original.takeIf { found != null })
+        val drawable = if (found == true) OriginalCoverDrawable(context.resources, bitmap) else BitmapDrawable(context.resources, bitmap)
         completeDecodedFrame(
             request, request.frame,
             AsyncImagePainter.State.Success(
                 ColorPainter(androidx.compose.ui.graphics.Color.Black),
-                SuccessResult(BitmapDrawable(context.resources, bitmap), image, DataSource.DISK)
+                SuccessResult(drawable, image, DataSource.DISK)
             ),
             1_036
         )

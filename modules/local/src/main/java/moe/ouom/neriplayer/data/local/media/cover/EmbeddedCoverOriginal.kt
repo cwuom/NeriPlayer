@@ -74,7 +74,7 @@ sealed interface OriginalCover {
  * 系统接口只能把图片整张取出来，所以超过 16 MiB 的也会先占一下内存，只是不再解码
  */
 class EmbeddedCoverOriginalReader(
-    private val readPicture: (Context, EmbeddedCoverOriginal) -> ByteArray? = ::readEmbeddedPicture
+    private val readPicture: suspend (Context, EmbeddedCoverOriginal) -> ByteArray? = ::readEmbeddedPicture
 ) {
     private val oneAtATime = Mutex()
 
@@ -101,8 +101,12 @@ private inline fun <T> attempt(step: () -> T?): T? = try {
 }
 
 /** 用当初生成缩略图的那种方式再读一遍，两次取到的才是同一张图 */
-internal fun readEmbeddedPicture(context: Context, original: EmbeddedCoverOriginal): ByteArray? =
-    original.audio.firstNotNullOfOrNull { address -> attempt { readMatchingPicture(context, address.toUri(), original.thumbnail) } }
+internal suspend fun readEmbeddedPicture(context: Context, original: EmbeddedCoverOriginal): ByteArray? =
+    original.audio.firstNotNullOfOrNull { address ->
+        // 读一个地址可能要很久，歌换了就不用再试下一个
+        currentCoroutineContext().ensureActive()
+        attempt { readMatchingPicture(context, address.toUri(), original.thumbnail) }
+    }
 
 private fun readMatchingPicture(context: Context, uri: Uri, thumbnail: String): ByteArray? {
     val resolved = resolveInspectableLocalMedia(context, uri)
@@ -140,10 +144,13 @@ internal fun originalCoverSampleSize(width: Int, height: Int, sidePx: Int): Int 
     var sampleSize = 1
     while (
         min(width, height) / (sampleSize * 2) >= sidePx ||
-        maxOf(width, height) / sampleSize > MAX_ORIGINAL_COVER_DECODED_SIDE ||
-        (width / sampleSize).toLong() * (height / sampleSize) > MAX_ORIGINAL_COVER_DECODED_PIXELS
+        sampled(maxOf(width, height), sampleSize) > MAX_ORIGINAL_COVER_DECODED_SIDE ||
+        sampled(width, sampleSize) * sampled(height, sampleSize) > MAX_ORIGINAL_COVER_DECODED_PIXELS
     ) {
         sampleSize *= 2
     }
     return sampleSize
 }
+
+/** 除不尽时 JPEG 会多解出一行，按多的算 */
+private fun sampled(side: Int, sampleSize: Int): Long = (side + sampleSize - 1L) / sampleSize

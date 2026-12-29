@@ -10,14 +10,22 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import coil.Coil
@@ -73,6 +81,8 @@ class NowPlayingCoverOriginalRenderingTest {
     /** 纯色图压完很小，补上空字节，凑成当初会被缩小的大图 */
     private var picture: ByteArray? = png(1_500, Color.BLUE).copyOf(1024 * 1024 + 1)
     private lateinit var songs: List<SongItem>
+    private lateinit var owner: NowPlayingCoverOwner
+    private var playing by mutableIntStateOf(1)
     private lateinit var loader: ImageLoader
 
     @Before
@@ -111,34 +121,8 @@ class NowPlayingCoverOriginalRenderingTest {
 
     @Test
     fun theOriginalReplacesTheThumbnailAtItsOnScreenSize() {
-        lateinit var owner: NowPlayingCoverOwner
         val song = songs[1]
-        val key = "original-${song.id}"
-        val queue = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
-            override val currentQueueFlow: StateFlow<List<SongItem>> = MutableStateFlow(songs)
-            override fun hasSongTowards(forward: Boolean) = true
-        }
-        composeRule.setContent {
-            owner = rememberNowPlayingCoverOwner()
-            MaterialTheme {
-                CompositionLocalProvider(
-                    LocalNowPlayingPlaybackSource provides queue,
-                    LocalSongBeside provides { from, distance -> songs.getOrNull(songs.indexOf(from) + distance) },
-                    LocalCoverSongSwitch provides CoverSongSwitch(queue) { _, _ -> false }
-                ) {
-                    Box(Modifier.fillMaxSize()) {
-                        SharedTransitionLayout {
-                            AnimatedVisibility(visible = true) {
-                                NowPlayingCoverPanel(
-                                    owner, buildNowPlayingCoverSource(song.coverUrl, key, listOf(key), 0L, 0L, song), song, null, false,
-                                    this@SharedTransitionLayout, this@AnimatedVisibility, false, false, null, {}, Modifier.fillMaxSize()
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        showPanel()
 
         waitFor { owner.displayedFrame?.decodedBitmap != null && reads.isNotEmpty() }
         composeRule.runOnIdle {
@@ -158,6 +142,67 @@ class NowPlayingCoverOriginalRenderingTest {
         assertEquals("只读正在放的这一首，而且只读一次", listOf(EmbeddedCoverOriginal.of(song, song.coverUrl)), reads.toList())
         assertEquals("旁边几首只用缩略图", listOf(song.coverUrl), requests.filter { it.readsOriginalCover }.map { it.data })
         assertTrue(composeRule.onAllNodes(hasContentDescription(song.name), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty())
+    }
+
+    /** 滑走以后旁边只留小图，所以滑回来时要再读一次音频 */
+    @Test
+    fun aCoverSwipedAwayDoesNotKeepItsOriginal() {
+        mayRead.countDown()
+        showPanel()
+        waitFor { isSharp(songs[1]) }
+
+        // 换成小图是在后台做的，滑得太快时可能还没换完，那就再来一次
+        for (attempt in 1..5) {
+            swipeTo(songs[2], -1f)
+            waitFor { isSharp(songs[2]) }
+            swipeTo(songs[1], 1f)
+            waitFor { isSharp(songs[1]) }
+            if (reads.count { it == EmbeddedCoverOriginal.of(songs[1], songs[1].coverUrl) } > 1) return
+        }
+        throw AssertionError("滑走的封面还占着原图: $reads")
+    }
+
+    private fun isSharp(song: SongItem) =
+        owner.displayedFrame?.let { it.coverUrl == song.coverUrl && (it.decodedBitmap?.width ?: 0) > 900 } == true
+
+    private fun swipeTo(song: SongItem, direction: Float) {
+        composeRule.onNodeWithTag("page").performTouchInput {
+            swipe(center, center + Offset(direction * width * 0.4f, 0f), durationMillis = 100)
+        }
+        composeRule.runOnIdle { playing = songs.indexOf(song) }
+        composeRule.waitForIdle()
+    }
+
+    private fun showPanel() {
+        val queue = object : NowPlayingPlaybackSource by PlayerManagerNowPlayingPlaybackSource {
+            override val currentQueueFlow: StateFlow<List<SongItem>> = MutableStateFlow(songs)
+            override fun hasSongTowards(forward: Boolean) = true
+            override fun next() = Unit
+            override fun previous() = Unit
+        }
+        composeRule.setContent {
+            owner = rememberNowPlayingCoverOwner()
+            val song = songs[playing]
+            val key = song.playbackVisualKeyAliases().first()
+            MaterialTheme {
+                CompositionLocalProvider(
+                    LocalNowPlayingPlaybackSource provides queue,
+                    LocalSongBeside provides { from, distance -> songs.getOrNull(songs.indexOf(from) + distance) },
+                    LocalCoverSongSwitch provides remember { CoverSongSwitch(queue) { _, _ -> false } }
+                ) {
+                    Box(Modifier.fillMaxSize().testTag("page")) {
+                        SharedTransitionLayout {
+                            AnimatedVisibility(visible = true) {
+                                NowPlayingCoverPanel(
+                                    owner, buildNowPlayingCoverSource(song.coverUrl, key, listOf(key), 0L, 0L, song), song, null, false,
+                                    this@SharedTransitionLayout, this@AnimatedVisibility, false, false, null, {}, Modifier.fillMaxSize()
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     @Test

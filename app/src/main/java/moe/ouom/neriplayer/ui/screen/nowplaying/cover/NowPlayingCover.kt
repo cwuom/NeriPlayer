@@ -58,7 +58,7 @@ import moe.ouom.neriplayer.ui.component.playback.PlaybackSourceType
 import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmap
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
-import moe.ouom.neriplayer.util.media.readsOriginalCover
+import moe.ouom.neriplayer.util.media.foundOriginalCover
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
@@ -307,22 +307,23 @@ internal class NowPlayingCoverOwner(
         frame: NowPlayingCoverFrame,
         handoff: NowPlayingCoverHandoff?
     ) {
-        resolveNowPlayingCoverCacheKeys(request.songKey, latestRequest?.songKey, latestAliases)
-            .forEach { key ->
-                decodedFramesBySongKey[key] = frame
-                handoff?.let {
-                    RetainedPlaybackCoverBitmapCache.put(
-                        key, frame.coverUrl, frame.cacheKey, it.bitmap, it.decodedTargetPx, frame.original
-                    )
-                }
-                trimDecodedFrames()
+        val keys = resolveNowPlayingCoverCacheKeys(request.songKey, latestRequest?.songKey, latestAliases)
+        keys.forEach { key ->
+            decodedFramesBySongKey[key] = frame
+            handoff?.let {
+                RetainedPlaybackCoverBitmapCache.put(
+                    key, frame.coverUrl, frame.cacheKey, it.bitmap, it.decodedTargetPx, frame.original
+                )
             }
+        }
+        trimDecodedFrames(current = keys)
     }
 
-    private fun trimDecodedFrames() {
+    /** 这个集合不按放入的先后排，不能把刚放进来的 [current] 当成最旧的删掉，否则画面会退回小尺寸的交接副本 */
+    private fun trimDecodedFrames(current: List<String>) {
         while (decodedFramesBySongKey.size > NowPlayingCoverFrameCacheLimit) {
-            val oldestKey = decodedFramesBySongKey.keys.firstOrNull() ?: break
-            decodedFramesBySongKey.remove(oldestKey)
+            val otherKey = decodedFramesBySongKey.keys.firstOrNull { it !in current } ?: break
+            decodedFramesBySongKey.remove(otherKey)
         }
     }
 
@@ -374,11 +375,11 @@ internal class NowPlayingCoverOwner(
     ) {
         if (!shouldCommitNowPlayingCoverRequest(request, latestRequest)) return
         val displayPx = nowPlayingCoverDisplayTargetPx(sizePx)
-        val readsOriginal = state.result.request.readsOriginalCover
+        val foundOriginal = state.result.foundOriginalCover
         val source = nowPlayingCoverSourceBitmap(state.result.drawable, displayPx)
         // 缩放复制会落在展开动画里，放到后台；回到主线程后由发布入口重新校验最新请求
         scope.launch {
-            val decoded = source?.let { withContext(decodeContext) { decodeNowPlayingCover(frame, it, displayPx, readsOriginal) } }
+            val decoded = source?.let { withContext(decodeContext) { decodeNowPlayingCover(frame, it, displayPx, foundOriginal) } }
             publishDecodedResult(request, frame, decoded)
         }
     }

@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.util.media
 
+import android.content.res.Resources
 import android.graphics.Bitmap
 import android.graphics.drawable.BitmapDrawable
 import coil.ImageLoader
@@ -12,6 +13,7 @@ import coil.fetch.SourceResult
 import coil.request.CachePolicy
 import coil.request.ImageRequest
 import coil.request.Options
+import coil.request.SuccessResult
 import coil.size.pxOrElse
 import java.io.File
 import java.io.IOException
@@ -25,6 +27,13 @@ private const val ORIGINAL_COVER_PARAMETER = "neri.cover.original"
 /** 这次请求要的是音频里的原图，而不是落盘的缩略图 */
 internal val ImageRequest.readsOriginalCover: Boolean
     get() = parameters.value<EmbeddedCoverOriginal>(ORIGINAL_COVER_PARAMETER) != null
+
+/** 从音频里取到的原图，靠它和落盘的缩略图分开，不用看尺寸去猜 */
+internal class OriginalCoverDrawable(resources: Resources, bitmap: Bitmap) : BitmapDrawable(resources, bitmap)
+
+/** 这次有没有从音频里取到更清楚的。没去找过时是 null */
+internal val SuccessResult.foundOriginalCover: Boolean?
+    get() = if (request.readsOriginalCover) drawable is OriginalCoverDrawable else null
 
 /**
  * 地址不变，改从音频里取原图
@@ -53,7 +62,7 @@ internal class OriginalCoverFetcher(
         val sidePx = options.size.width.pxOrElse { PLAYBACK_COVER_BITMAP_MAX_DIMENSION_PX }
         return when (val cover = reader.read(options.context, original, sidePx, options.config)) {
             is OriginalCover.Sharper ->
-                DrawableResult(BitmapDrawable(options.context.resources, cover.bitmap), isSampled = true, DataSource.DISK)
+                DrawableResult(OriginalCoverDrawable(options.context.resources, cover.bitmap), isSampled = true, DataSource.DISK)
             OriginalCover.OnDisk -> SourceResult(ImageSource(thumbnail.toOkioPath()), null, DataSource.DISK)
             null -> throw IOException("Original cover is unavailable")
         }

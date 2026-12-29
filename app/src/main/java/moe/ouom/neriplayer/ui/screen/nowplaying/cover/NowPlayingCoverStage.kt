@@ -237,8 +237,12 @@ private fun BoxScope.SideCovers(
     val beside = (minOf(base, deck.target) - 1..maxOf(base, deck.target) + 1).filter { abs(it - base) <= REACH }
     val shown = (shelf.leaving.keys + beside).filter { it != base }.associateWith { shelf.leaving[it] ?: around[it - base] }
     SideEffect { shelf.keepOnly(shown.values.mapNotNullTo(HashSet()) { it?.key }) }
+    val atRest = !deck.moving && deck.target == base
     for ((index, song) in shown) key(index) {
-        if (song != null) PrepareCover(shelf, song, loading, now = deck.moving)
+        if (song != null) {
+            PrepareCover(shelf, song, loading, now = deck.moving)
+            LaunchedEffect(shelf, song.key, atRest) { if (atRest) shelf.dropOriginal(song.key) }
+        }
         // 那一边没有歌时什么也不画。有歌但还不知道是哪一首时先放一张占位的
         if (song != null || deck.canStep(index > base)) {
             val cover = song?.let { shelf[it.key] }
@@ -300,6 +304,13 @@ private class NowPlayingCoverShelf(private val owner: NowPlayingCoverOwner) {
     fun put(key: String, cover: PreparedCover) {
         covers[key] = cover
     }
+
+    /** 停稳以后旁边的已经看不见了，不用再占着一整张原图。真的换回来时再取 */
+    suspend fun dropOriginal(key: String) {
+        val cover = covers[key] ?: return
+        val small = withContext(Dispatchers.Default) { cover.frame.withoutOriginalPixels() } ?: return
+        if (covers[key] === cover) covers[key] = PreparedCover(small, cover.handoff)
+    }
 }
 
 @Composable
@@ -325,7 +336,7 @@ private suspend fun prepareCover(context: Context, song: SongOnStage, coverUrl: 
     val displayPx = nowPlayingCoverDisplayTargetPx(loading.sizePx)
     val bitmap = nowPlayingCoverSourceBitmap(drawable, displayPx) ?: return null
     // 旁边几首不去音频里取原图，真的换过来了再取，不会一次占着好几张大图
-    val decoded = withContext(Dispatchers.Default) { decodeNowPlayingCover(frame, bitmap, displayPx, readsOriginal = false) } ?: return null
+    val decoded = withContext(Dispatchers.Default) { decodeNowPlayingCover(frame, bitmap, displayPx) } ?: return null
     return PreparedCover(
         frame.copy(decodedBitmap = decoded.display, decodedTargetPx = decoded.targetPx, original = decoded.original), decoded.handoff
     )

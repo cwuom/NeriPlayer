@@ -8,6 +8,7 @@ import android.graphics.drawable.Drawable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.core.graphics.drawable.toBitmap
 import androidx.core.graphics.scale
@@ -192,19 +193,24 @@ internal fun decodeNowPlayingCover(source: Bitmap, targetPx: Int): NowPlayingDec
  * 解码 [frame] 这次取到的 [source]，顺带认出它是不是大封面的缩略图
  *
  * 缩略图照样先放上去，画面不用等。它按交接副本的边长记，随后就会照 [needsSharperNowPlayingCover] 换成原图。
- * 找过原图以后不管有没有更清楚，都按显示边长记；没有更清楚的就忘掉原图，不会反复去读
+ * [foundOriginal] 是去音频里找过的结果，还没找过时是 null。找过以后都按显示边长记，没有更清楚的就忘掉原图，不会反复去读
  */
 internal fun decodeNowPlayingCover(
     frame: NowPlayingCoverFrame,
     source: Bitmap,
     displayPx: Int,
-    readsOriginal: Boolean
+    foundOriginal: Boolean? = null
 ): NowPlayingDecodedCover? {
-    val shrunk = frame.original?.mayBeSharperThan(source.width, source.height) == true
-    if (readsOriginal || !shrunk) {
-        return decodeNowPlayingCover(source, displayPx)?.copy(original = frame.original.takeIf { readsOriginal && !shrunk })
-    }
-    return decodeNowPlayingCover(source, min(displayPx, NowPlayingCoverHandoffMaxDimensionPx))?.copy(original = frame.original)
+    val shrunk = foundOriginal == null && frame.original?.mayBeSharperThan(source.width, source.height) == true
+    val targetPx = if (shrunk) min(displayPx, NowPlayingCoverHandoffMaxDimensionPx) else displayPx
+    return decodeNowPlayingCover(source, targetPx)?.copy(original = frame.original.takeIf { shrunk || foundOriginal == true })
+}
+
+/** 从音频里取来的大图离开画面以后，换成交接副本那么大的。本来就不大，或者不是从音频里取的，返回 null */
+internal fun NowPlayingCoverFrame.withoutOriginalPixels(): NowPlayingCoverFrame? {
+    val large = decodedBitmap?.takeIf { original != null && it.width > NowPlayingCoverHandoffMaxDimensionPx } ?: return null
+    val small = decodeNowPlayingCover(large.asAndroidBitmap(), NowPlayingCoverHandoffMaxDimensionPx) ?: return null
+    return copy(decodedBitmap = small.display, decodedTargetPx = small.targetPx)
 }
 
 /** 画面上已经是 [requested] 的缩略图时，返回原图在哪里 */

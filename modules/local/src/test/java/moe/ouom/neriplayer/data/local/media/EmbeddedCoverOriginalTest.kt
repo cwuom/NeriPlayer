@@ -13,7 +13,9 @@ import java.io.File
 import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.ImageIO
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
@@ -102,6 +104,8 @@ class EmbeddedCoverOriginalTest {
         assertEquals("要得再大也不会超过上限", 2, originalCoverSampleSize(3_000, 3_000, 4_000))
         assertEquals("长条图按总像素算", 2, originalCoverSampleSize(6_000, 1_200, 1_080))
         assertEquals("太长的画不出来，要缩到 4096 以内", 4, originalCoverSampleSize(16_000, 200, 1_080))
+        assertEquals("除不尽时 JPEG 会多解一行，4097 就超了", 4, originalCoverSampleSize(8_193, 2_047, 1_080))
+        assertEquals(4, originalCoverSampleSize(4_097, 4_095, 2_048))
 
         for (width in 500..4_000 step 250) for (height in 500..4_000 step 250) for (side in intArrayOf(300, 1_080, 2_048)) {
             val sample = originalCoverSampleSize(width, height, side)
@@ -193,8 +197,28 @@ class EmbeddedCoverOriginalTest {
         mockConstruction(MediaMetadataRetriever::class.java) { retriever, _ ->
             doThrow(IllegalArgumentException("unsupported")).`when`(retriever).setDataSource(any(Context::class.java), any(Uri::class.java))
         }.use { construction ->
-            assertNull(readEmbeddedPicture(context, original(audio.absolutePath)))
+            assertNull(runBlocking { readEmbeddedPicture(context, original(audio.absolutePath)) })
             verify(construction.constructed().single()).release()
+        }
+    }
+
+    @Test
+    fun `a song left during the first address never opens the second`() {
+        var leaving: Job? = null
+        val address = Uri.fromFile(audio).toString()
+        mockConstruction(MediaMetadataRetriever::class.java) { retriever, _ ->
+            leaving?.cancel()
+            doThrow(IllegalArgumentException("unsupported")).`when`(retriever).setDataSource(any(Context::class.java), any(Uri::class.java))
+        }.use { construction ->
+            runBlocking {
+                val reading = launch(start = CoroutineStart.LAZY) {
+                    readEmbeddedPicture(context, EmbeddedCoverOriginal(embeddedCoverFileName(audio.absolutePath), listOf(address, address)))
+                }
+                leaving = reading
+                reading.join()
+                assertTrue(reading.isCancelled)
+            }
+            assertEquals(1, construction.constructed().size)
         }
     }
 
@@ -297,10 +321,10 @@ class EmbeddedCoverOriginalTest {
         mediaUri = Uri.fromFile(audio).toString(), localFilePath = audio.absolutePath
     )
 
-    private fun withEmbeddedPicture(picture: ByteArray, block: (List<MediaMetadataRetriever>) -> Unit) {
+    private fun withEmbeddedPicture(picture: ByteArray, block: suspend (List<MediaMetadataRetriever>) -> Unit) {
         mockConstruction(MediaMetadataRetriever::class.java) { retriever, _ ->
             `when`(retriever.embeddedPicture).thenReturn(picture)
-        }.use { block(it.constructed()) }
+        }.use { construction -> runBlocking { block(construction.constructed()) } }
     }
 
     private fun png(width: Int, height: Int): ByteArray = ByteArrayOutputStream().use { output ->
