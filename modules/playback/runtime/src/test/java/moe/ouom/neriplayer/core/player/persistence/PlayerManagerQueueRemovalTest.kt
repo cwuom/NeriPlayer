@@ -514,6 +514,67 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `a whole playlist does not keep the controls of an older host busy for half a minute`() {
+        val songs = listOf(song(1), song(2))
+        withQueue(songs, currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(songs, 0)
+            val playlist = listOf(song(1)) + List(1_000) { song(100L + it) }
+
+            assertEquals("the playing song needs no message", QueueBatchResult(101, refusedByRoom = 900), manager.addToQueueNext(playlist))
+
+            assertEquals("the first ones of the playlist, still in their order", List(100) { "netease:${100 + it}" },
+                edits.map { it.tracks.single().stableKey }.asReversed())
+            assertEquals("a second try takes the next ones", QueueBatchResult(100, refusedByRoom = 800),
+                manager.addToQueueEnd(playlist.drop(101)))
+        }
+    }
+
+    @Test
+    fun `adding the same playlist again to an older host goes on where it stopped`() {
+        val playlist = List(1_001) { song(1L + it) }
+        withQueue(playlist.take(101), currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(playlist.take(101), 0)
+
+            assertEquals("the songs of the first try count as added", QueueBatchResult(201, refusedByRoom = 800),
+                manager.addToQueueEnd(playlist))
+
+            assertEquals(playlist.subList(101, 201).map { "netease:${it.id}" }, edits.map { it.tracks.single().stableKey })
+        }
+    }
+
+    @Test
+    fun `a mod that adds a whole playlist leaves the controls of an older host free and learns how many went in`() {
+        val songs = listOf(song(1), song(2))
+        for (next in listOf(true, false)) withQueue(songs, currentIndex = 0) { _, _ ->
+            val edits = installRoomQueue(songs, 0)
+
+            assertEquals(100, PlayerScriptPort.enqueue(List(1_000) { song(100L + it) }, next))
+
+            assertEquals(100, edits.size)
+        }
+    }
+
+    @Test
+    fun `songs a mod adds next play in the order it gave them`() {
+        withQueue(listOf(song(1), song(2)), currentIndex = 0) { _, _ ->
+            assertEquals(3, PlayerScriptPort.enqueue(listOf(song(3), song(4), song(5)), next = true))
+
+            assertEquals(listOf(1L, 3L, 4L, 5L, 2L), manager.currentQueueFlow.value.map { it.id })
+        }
+    }
+
+    @Test
+    fun `a mod that asks for the playing song next gets the copy that is not playing`() {
+        val songs = listOf(song(1), song(2), song(1).copy(name = "Later copy"), song(3))
+        for ((next, order) in listOf(true to listOf(2L, 1L, 1L, 3L), false to listOf(2L, 1L, 3L, 1L))) withQueue(songs, currentIndex = 2) { _, _ ->
+            assertEquals(1, PlayerScriptPort.enqueue(listOf(song(1)), next))
+
+            assertEquals(order, manager.currentPlaylist.map { it.id })
+            assertSame("the playing copy goes on", songs[2], manager.currentPlaylist[manager.currentIndex])
+        }
+    }
+
+    @Test
     fun `an older host with an empty queue starts with the first chosen song`() {
         withQueue(listOf(song(1)), currentIndex = 0) { _, _ ->
             val edits = installRoomQueue(emptyList(), 0)

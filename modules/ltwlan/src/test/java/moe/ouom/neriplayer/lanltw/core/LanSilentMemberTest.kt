@@ -279,6 +279,39 @@ class LanSilentMemberTest {
         f.assertEveryonePlays(listOf("host", "member", "friend"))
     }
 
+    @Test fun aPhoneThatConnectsDuringACallInterruptsTheOthersOnlyOnce() {
+        for (remembers in listOf(false, true)) {
+            val f = Fixture("friend", "member"); f.now = f.playback.executeAtMs + 5_000
+            val phone = f.phone("member")
+            if (remembers) phone.silent = true else phone.loadFailure = "AUDIO_SUSPENDED"
+            f.room.leave("member"); f.room.request("host", LanMessage("PLAY", intent = "PLAY_PAUSE", track = f.song))
+            phone.playing = null
+            f.room.join("member", "member", false); f.settle()
+            f.assertEveryonePlays(listOf("host", "friend"))
+            val plan = f.playback; f.sent.clear()
+
+            // 连接上约一秒后对时才完成，手机会自动补发一次
+            f.now += 1_000
+            f.send("member", LanMessage("SYNC", intent = LAN_SYNC_CLOCK))
+
+            assertEquals(emptyList<LanMessage>(), f.sent.map { it.second })
+            assertEquals(plan, f.playback)
+
+            // 通话结束后用户点“重新同步”，仍要回到房间里
+            phone.silent = false; phone.loadFailure = null
+            f.send("member", LanMessage("SYNC"))
+            f.assertEveryonePlays(listOf("host", "member", "friend"))
+        }
+    }
+
+    @Test fun aPhoneWithSoundIsStillAskedAgainWhenItsClockIsReady() {
+        val f = Fixture("member", "friend"); f.sent.clear()
+        f.room.request("host", LanMessage("PLAY", intent = "SEEK", track = f.song, trackTimeSeconds = 5.0))
+        f.send("member", LanMessage("SYNC", intent = LAN_SYNC_CLOCK))
+        assertEquals(2, f.loads().count { it == "member" })
+        f.assertEveryonePlays(listOf("host", "member", "friend"))
+    }
+
     @Test fun aSilentMemberThatCannotLoadIsNotAskedAgainAndAgain() {
         val f = Fixture("member", "friend"); f.silence("member")
         f.request("host", "SEEK", seconds = 5.0)

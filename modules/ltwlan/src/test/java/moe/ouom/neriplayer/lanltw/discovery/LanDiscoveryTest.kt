@@ -127,6 +127,67 @@ class LanDiscoveryTest {
         assertEquals(listOf("a"), names())
     }
 
+    @Config(sdk = [32])
+    @Test fun aRoomInTheListSurvivesARefreshWhileAnotherLookupIsStuck() {
+        scan()
+        listOf("a", "b", "gone").forEach { scans[0].onServiceFound(service(it)) }
+        lookups[0].second.onServiceResolved(room("a"))
+        lookups[1].second.onServiceResolved(room("b"))
+        assertEquals(listOf("a", "b", "gone"), lookups.map { it.first })
+
+        refresh()
+        assertEquals(emptyList<String>(), names())
+        scans[1].onServiceFound(service("a"))
+        assertEquals("b was not found again", listOf("a"), names())
+
+        // 卡住的解析终于有了结果，再按新的地址更新
+        lookups[2].second.onResolveFailed(service("gone"), NsdManager.FAILURE_INTERNAL_ERROR)
+        lookups[3].second.onServiceResolved(room("a").apply { port = 39002 })
+        assertEquals(listOf("a" to 39002), discovery.nearby.value.map { it.name to it.port })
+    }
+
+    @Config(sdk = [32, 35])
+    @Test fun theOnlyRoomStaysInTheListWhenItsOwnLookupIsStuckAfterARefresh() {
+        scan()
+        scans[0].onServiceFound(service("a"))
+        lookups[0].second.onServiceResolved(room("a"))
+        refresh()
+        scans[1].onServiceFound(service("a"))
+        assertEquals(listOf("a", "a"), lookups.map { it.first })
+        assertEquals("the lookup has not answered yet", listOf("a"), names())
+        lookups[1].second.onServiceResolved(room("a").apply { port = 39002 })
+        assertEquals(listOf("a" to 39002), discovery.nearby.value.map { it.name to it.port })
+    }
+
+    @Config(sdk = [32, 35])
+    @Test fun aRoomThatCannotBeLookedUpAgainLeavesTheListInsteadOfKeepingAnOldAddress() {
+        scan()
+        listOf("a", "b").forEach { scans[0].onServiceFound(service(it)) }
+        lookups[0].second.onServiceResolved(room("a"))
+        lookups[1].second.onServiceResolved(room("b"))
+        refresh()
+        listOf("a", "b").forEach { scans[1].onServiceFound(service(it)) }
+        assertEquals(listOf("a", "b"), names())
+        lookups[2].second.onResolveFailed(service("a"), NsdManager.FAILURE_INTERNAL_ERROR)
+        assertEquals(listOf("b"), names())
+        lookups[3].second.onServiceResolved(room("b"))
+        // 手机有两张网卡时同一个房间会报两次，第二次没查到不能把查到的赶走
+        scans[1].onServiceFound(service("b"))
+        lookups[4].second.onResolveFailed(service("b"), NsdManager.FAILURE_INTERNAL_ERROR)
+        assertEquals(listOf("b"), names())
+    }
+
+    @Config(sdk = [32])
+    @Test fun aRoomThatWasLostIsNotShownFromMemory() {
+        scan()
+        listOf("a", "gone").forEach { scans[0].onServiceFound(service(it)) }
+        lookups[0].second.onServiceResolved(room("a"))
+        scans[0].onServiceLost(service("a"))
+        refresh()
+        scans[1].onServiceFound(service("a"))
+        assertEquals(emptyList<String>(), names())
+    }
+
     @Test fun aFailureReportedWhileRefreshingLeavesTheNewScanRunning() {
         scan()
         val refreshing = AtomicReference<Thread>()
