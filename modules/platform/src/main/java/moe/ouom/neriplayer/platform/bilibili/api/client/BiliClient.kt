@@ -799,20 +799,15 @@ class BiliClient(
         mediaId: Long,
         firstPage: FavResourcePage
     ): BiliPagedItems<FavResourceItem> {
-        val totalCount = firstPage.info.count
-        if (!firstPage.hasMore || totalCount <= firstPage.items.size) {
-            return BiliPagedItems(firstPage.items)
+        if (!firstPage.hasMore) return BiliPagedItems(firstPage.items)
+        val loadPage: suspend (Int) -> FavResourcePage = { page ->
+            getFavFolderContents(mediaId, page = page, pageSize = FAV_CONTENT_PAGE_SIZE)
         }
-
-        val totalPages = (totalCount + FAV_CONTENT_PAGE_SIZE - 1) / FAV_CONTENT_PAGE_SIZE
-        val restPages = fetchPagesInChunks(2..totalPages) { page ->
-            getFavFolderContents(mediaId, page = page, pageSize = FAV_CONTENT_PAGE_SIZE).items
-        }
-
-        return restPages.copy(
-            items = (firstPage.items + restPages.items)
-                .distinctBy { "${it.type}:${it.id}:${it.bvid.orEmpty()}" }
-        )
+        val totalPages = max(1, (firstPage.info.count + FAV_CONTENT_PAGE_SIZE - 1) / FAV_CONTENT_PAGE_SIZE)
+        val rest = fetchPagesInChunks(2..totalPages) { page -> listOf(loadPage(page)) }
+        val pages = listOf(firstPage) + rest.items
+        if (!rest.isComplete) return BiliPagedItems(pages.distinctItems(), rest.missingPages, rest.failure)
+        return pages.readPastReportedTotal(nextPage = totalPages + 1, loadPage)
     }
 
     /** 获取收藏夹内全部条目的编号, 不分页, 平台最多给前 1000 个 */

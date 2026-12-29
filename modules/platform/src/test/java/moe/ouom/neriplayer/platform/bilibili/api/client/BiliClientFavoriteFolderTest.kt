@@ -347,6 +347,35 @@ class BiliClientFavoriteFolderTest {
     }
 
     @Test
+    fun `a folder with more pages than its total says is read to the end`() = biliClientTest(
+        route = { request ->
+            val page = checkNotNull(request.url.queryParameter("pn")).toLong()
+            when (request.url.queryParameter("media_id")) {
+                // 说有 40 个，两页读满了还有第三页
+                "1001" -> json(resourcePage(40, hasMore = page < 3, page))
+                // 标志一直说还有，后面其实是空的
+                "1002" -> json(if (page <= 2) resourcePage(40, hasMore = true, page) else resourcePage(40, hasMore = true))
+                // 超出的页平台只会重复最后一页
+                "1003" -> json(resourcePage(40, hasMore = true, minOf(page, 2L)))
+                // 后面怎么都读不完
+                "1004" -> json(resourcePage(15, hasMore = true, page))
+                "1005" -> if (page <= 2) json(resourcePage(40, hasMore = true, page)) else json("""{"code":-500}""")
+                else -> json(if (page <= 2) resourcePage(40, hasMore = true, page) else """{"code":0,"data":{}}""")
+            }
+        }
+    ) { http, client ->
+        suspend fun read(folder: Long) = client.getAllFavFolderItemsResult(folder, client.getFavFolderContents(folder))
+
+        assertEquals(BiliPagedItems(listOf(1L, 2L, 3L)), read(1001L).ids())
+        assertEquals("an empty page is the end", BiliPagedItems(listOf(1L, 2L)), read(1002L).ids())
+        assertEquals("a repeated page is the end", BiliPagedItems(listOf(1L, 2L)), read(1003L).ids())
+        assertEquals("the extra pages are limited", BiliPagedItems((1L..6L).toList(), unfinished = true), read(1004L).ids())
+        assertEquals("what was read stays usable", BiliPagedItems(listOf(1L, 2L), unfinished = true), read(1005L).ids())
+        assertEquals("a blank answer proves nothing", BiliPagedItems(listOf(1L, 2L), unfinished = true), read(1006L).ids())
+        assertEquals(6, http.requestsTo(RESOURCE_LIST_PATH).count { it.url.queryParameter("media_id") == "1004" })
+    }
+
+    @Test
     fun `folder pages run at most three at a time with a gap between chunks`() {
         val inFlight = AtomicInteger()
         val maxInFlight = AtomicInteger()
@@ -363,7 +392,7 @@ class BiliClientFavoriteFolderTest {
                     Thread.sleep(40)
                     inFlight.decrementAndGet()
                     finishedAt[page] = System.nanoTime()
-                    json(resourcePage(200, hasMore = true, page.toLong()))
+                    json(resourcePage(200, hasMore = page != "10", page.toLong()))
                 }
             }
         ) { _, client ->
@@ -478,6 +507,8 @@ class BiliClientFavoriteFolderTest {
         assertEquals(3, http.requestsTo(SEASON_ARCHIVES_PATH).size)
         assertNull(http.requestsTo(SEASON_ARCHIVES_PATH).firstOrNull { it.url.queryParameter("page_size") != "30" })
     }
+
+    private fun BiliPagedItems<FavResourceItem>.ids() = BiliPagedItems(items.map { it.id }, missingPages, failure, unfinished)
 
     private fun resourcePage(count: Int, hasMore: Boolean, vararg ids: Long): String {
         val medias = ids.joinToString(",") { id -> """{"type":2,"id":$id,"bvid":"BV$id","title":"item $id"}""" }

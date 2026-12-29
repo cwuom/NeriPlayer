@@ -9,11 +9,13 @@ import org.json.JSONObject
  *
  * [missingPages] 是请求失败或因风控没有再请求的分页数, 大于 0 时 [items] 只是部分内容
  * [failure] 是没拿到的原因, 碰到过风控时一定是风控那次
+ * [unfinished] 表示该读的都读到了, 但平台说后面还有而又没能读到头, 不能据此认定别的都不在
  */
 data class BiliPagedItems<T>(
     val items: List<T>,
     val missingPages: Int = 0,
-    val failure: Throwable? = null
+    val failure: Throwable? = null,
+    val unfinished: Boolean = false
 ) {
     val isComplete: Boolean
         get() = missingPages == 0

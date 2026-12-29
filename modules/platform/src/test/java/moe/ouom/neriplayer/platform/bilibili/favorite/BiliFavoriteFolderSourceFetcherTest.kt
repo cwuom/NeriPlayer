@@ -90,13 +90,20 @@ class BiliFavoriteFolderSourceFetcherTest {
     }
 
     @Test
-    fun `a total that contradicts the next page flag never proves the folder is fully listed`() = runTest {
-        val page = folder(listOf(video(11L))).copy(hasMore = true)
-        val updated = FakeBiliGateway(page, ids = listOf(FavResourceId(2, 11L), FavResourceId(2, 12L))).fetch().updated()
-        assertEquals(listOf(12L), updated.unavailableSongs.map { it.id })
+    fun `a folder that could not be read to the end never counts as fully listed`() = runTest {
+        // 两页就够了平台说的 2 首，后面其实还有；当成列全了会删掉没读到的那些
+        val page = folder(listOf(video(11L)), count = 2).copy(hasMore = true)
+        val bothPages = listOf(video(11L), video(12L))
+        val ids = listOf(FavResourceId(2, 11L), FavResourceId(2, 12L), FavResourceId(2, 13L))
+        val updated = FakeBiliGateway(page, allItems = bothPages, unfinished = true, ids = ids).fetch().updated()
+        assertEquals(listOf(11L, 12L), updated.songs.map { it.id })
+        assertEquals(listOf(13L), updated.unavailableSongs.map { it.id })
         assertFalse(updated.complete)
 
-        assertFalse(FakeBiliGateway(page, idsError = IOException("timeout")).fetch().updated().complete)
+        val lookupFailed = FakeBiliGateway(page, allItems = bothPages, unfinished = true, idsError = IOException("timeout"))
+        assertFalse(lookupFailed.fetch().updated().complete)
+        // 读到头以后，首页那个不准的标志不能让移出收藏夹的歌从此都删不掉
+        assertTrue(FakeBiliGateway(page, allItems = bothPages).fetch().updated().complete)
     }
 
     @Test
@@ -363,6 +370,7 @@ class BiliFavoriteFolderSourceFetcherTest {
         var folder: FavResourcePage,
         private val allItems: List<FavResourceItem>? = null,
         private val missingPages: Int = 0,
+        private val unfinished: Boolean = false,
         private val ids: List<FavResourceId> = emptyList(),
         private val idsError: IOException? = null,
         private val collections: Map<Long, () -> BiliCollectionSnapshot> = emptyMap(),
@@ -385,7 +393,7 @@ class BiliFavoriteFolderSourceFetcherTest {
         override suspend fun getAllFavFolderItems(mediaId: Long, firstPage: FavResourcePage): BiliPagedItems<FavResourceItem> {
             allPagesCalls += 1
             onAllPages()
-            return BiliPagedItems(allItems ?: firstPage.items, missingPages)
+            return BiliPagedItems(allItems ?: firstPage.items, missingPages, unfinished = unfinished)
         }
         override suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId> {
             idLookups += 1

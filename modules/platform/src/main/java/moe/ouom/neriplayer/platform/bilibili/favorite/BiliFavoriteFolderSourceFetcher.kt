@@ -154,7 +154,7 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
         if (listing.missingPages > 0) return incomplete(mediaId, "missingPages=${listing.missingPages}")
         // 缺类型或编号的条目认不出是哪个视频，不能算进已列出的数量，交给编号接口去查
         val listed = listing.items.filter { it.type > 0 && it.id > 0L }
-        val hidden = findHiddenItems(mediaId, firstPage, listed)
+        val hidden = findHiddenItems(mediaId, firstPage, listing, listed)
         if (listed.isEmpty() && hidden.songs.isEmpty() && !hidden.accountsForAll) {
             return incomplete(mediaId, "items=0/${firstPage.info.count}")
         }
@@ -185,13 +185,13 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
     private suspend fun findHiddenItems(
         mediaId: Long,
         firstPage: FavResourcePage,
+        listing: BiliPagedItems<FavResourceItem>,
         listed: List<FavResourceItem>
     ): BiliHiddenItems {
         val expectedCount = firstPage.info.count
         val listedIds = listed.mapTo(HashSet()) { FavResourceId(it.type, it.id) }
-        // 首页就够了总数、平台却说还有下一页时，总数不可信；编号接口最多给 1000 个，也证明不了已经列全
-        val countContradicted = firstPage.hasMore && firstPage.items.size >= expectedCount
-        if (expectedCount > 0 && !countContradicted && listedIds.size >= expectedCount) {
+        // 平台说后面还有、又没能读到头时，总数不可信；编号接口最多给 1000 个，也证明不了已经列全
+        if (expectedCount > 0 && !listing.unfinished && listedIds.size >= expectedCount) {
             return BiliHiddenItems(emptyList(), accountsForAll = true)
         }
         val allIds = runCatchingNonCancellation { gateway.getFavFolderResourceIds(mediaId) }
@@ -199,7 +199,7 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
             .getOrNull()
         val hiddenIds = allIds.orEmpty().filterTo(LinkedHashSet()) { it !in listedIds }
         val coversExpected = when {
-            allIds == null || countContradicted -> false
+            allIds == null || listing.unfinished -> false
             expectedCount > 0 -> listedIds.size + hiddenIds.size >= expectedCount &&
                 (allIds.size >= expectedCount || firstPageStillMatches(mediaId, firstPage))
             // 平台没给总数时也是 0，两个接口都说没有才算真的空了
