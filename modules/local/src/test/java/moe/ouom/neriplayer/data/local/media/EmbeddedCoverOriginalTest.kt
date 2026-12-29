@@ -143,7 +143,7 @@ class EmbeddedCoverOriginalTest {
     fun `broken or oversized pictures are not decoded`() {
         assertNull(decodeOriginalCover(byteArrayOf(1, 2, 3), 400, Bitmap.Config.ARGB_8888))
         assertNull("原始数据太大", decodeOriginalCover(
-            png(64, 64).copyOf(MAX_EDITABLE_COVER_BYTES + 1), 400, Bitmap.Config.ARGB_8888
+            png(64, 64).copyOf(MAX_EDITABLE_COVER_BYTES.toInt() + 1), 400, Bitmap.Config.ARGB_8888
         ))
         assertNull("像素太多", decodeOriginalCover(png(4_100, 4_000), 400, Bitmap.Config.ARGB_8888))
         assertNull("只剩一个文件头", decodeOriginalCover(png(64, 64).copyOf(40), 400, Bitmap.Config.ARGB_8888))
