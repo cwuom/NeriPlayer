@@ -494,16 +494,21 @@ internal class LibraryStore(private val context: LibraryContext) {
     private fun Database.Session.keepIdentity(rows: List<LocalRow>, changed: List<LocalFile>, existingPaths: Set<String>): List<LocalFile> {
         val arrived = changed.associateBy { it.relativePath }
         val displaced = rows.filter { row -> row.path !in existingPaths || arrived[row.path]?.let { it.sizeBytes != row.size } == true }
-            .groupBy { row -> row.size to queryOne("SELECT payload FROM songs WHERE song_key = ?", row.key) { it.getText(0) }?.let(::decodeSong)?.durationMs }
+            .groupBy { it.size to storedDuration(it.key) }
             .mapValues { ArrayDeque(it.value) }
         val byPath = rows.associateBy { it.path }
         val matched = changed.associateWith { file ->
-            displaced[file.sizeBytes to file.song.durationMs]?.removeFirstOrNull()?.key
+            val same = displaced[file.sizeBytes to file.song.durationMs] ?: return@associateWith null
+            // 本来就在这里、大小和时长也没变的还是它自己。换成另一份的标识，它自己的收藏和历史就没了
+            byPath[file.relativePath]?.takeIf { it.size == file.sizeBytes && storedDuration(it.key) == file.song.durationMs }?.key ?: same.removeFirstOrNull()?.key
         }
         val used = matched.values.filterNotNullTo(HashSet())
         // 内容换了但位置没变，多半是改过标签
         val settled = changed.associateWith { file ->
             matched[file] ?: byPath[file.relativePath]?.key?.takeIf { used.add(it) }
+        }
+        for ((file, key) in matched) {
+            if (key != null) displaced[file.sizeBytes to file.song.durationMs]?.filter { used.add(it.key) }?.forEach { mergeReferences(it.key, into = key) }
         }
         used += rows.map { it.key }
         return changed.map { file ->
@@ -516,6 +521,14 @@ internal class LibraryStore(private val context: LibraryContext) {
             }
             file.copy(song = file.song.copy(id = id))
         }
+    }
+
+    private fun Database.Session.storedDuration(key: String): Long? =
+        queryOne("SELECT payload FROM songs WHERE song_key = ?", key) { it.getText(0) }?.let(::decodeSong)?.durationMs
+
+    /** 一样的文件少了一份，可能是删掉了多余的，也可能是挪过来盖住了另一份，看不出是哪一种。收藏、歌单和历史都算到留下的那份上 */
+    private fun Database.Session.mergeReferences(gone: String, into: String) {
+        for (table in listOf("playlist_items", "history")) execute("UPDATE OR IGNORE $table SET song_key = ? WHERE song_key = ?", into, gone)
     }
 
     // endregion

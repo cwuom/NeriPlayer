@@ -255,10 +255,35 @@ class LibraryStoreTest {
             val list = store.createPlaylist("队列$size")
             store.addToPlaylist(list, listOf(a, b))
             store.syncLocalFiles(listOf(file("b.mp3", 10, 2)), setOf("b.mp3"))
-            assertEquals(listOf(a.key), store.localSongs().map { it.key })
-            assertEquals("b.mp3", store.localPath(a.key))
-            assertEquals(listOf(a.key), store.playlistSongs(list).map { it.key })
+            // 两份一样时看不出是不是真的盖过，位置没变的那首就还是它自己
+            val left = if (size == 10L) b else a
+            assertEquals(listOf(left.key), store.localSongs().map { it.key })
+            assertEquals("b.mp3", store.localPath(left.key))
+            assertEquals(listOf(left.key), store.playlistSongs(list).map { it.key })
             store.syncLocalFiles(emptyList(), emptySet())
+        }
+    }
+
+    /** 同一首歌存了两份，删掉一份、另一份的修改时间又变了：不管收藏的是哪一份，留下的那份都还在收藏、歌单和历史里 */
+    @Test
+    fun deletingOneOfTwoCopiesKeepsWhatWasSaved() = runTest {
+        fun file(path: String, modified: Long) =
+            LocalFile(song("hash-$path", platform = Platform.LOCAL).copy(title = path, relativePath = path, durationMs = 200_000), path, 10, modified)
+        for (saved in listOf("a.mp3", "b.mp3")) {
+            val store = store()
+            store.ensureFavorites()
+            store.syncLocalFiles(listOf(file("a.mp3", 1), file("b.mp3", 1)), setOf("a.mp3", "b.mp3"))
+            val copy = store.localSongs().single { it.relativePath == saved }
+            val list = store.createPlaylist("跑步")
+            store.setFavorite(copy, true)
+            store.addToPlaylist(list, listOf(song("1"), copy))
+            store.recordPlay(copy)
+            store.syncLocalFiles(listOf(file("b.mp3", 2)), setOf("b.mp3"))
+            val left = store.localSongs().single()
+            assertEquals("b.mp3", store.localPath(left.key))
+            assertEquals(setOf(left.key), store.favoriteKeys(), "收藏的是 $saved")
+            assertEquals(listOf(song("1").key, left.key), store.playlistSongs(list).map { it.key }, "收藏的是 $saved")
+            assertEquals(listOf(left.key), store.recentlyPlayed(5).map { it.song.key }, "收藏的是 $saved")
         }
     }
 
