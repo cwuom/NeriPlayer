@@ -31,28 +31,33 @@ import moe.ouom.neriplayer.core.player.engine.PlaybackExtractorsFactory
  */
 internal class AudioSampleReader(private val source: DataSource, private val uri: Uri) : Closeable {
     private val track = SampleBuffer()
+    private val tracks = FirstAudioTrack(track)
     private val position = PositionHolder()
     private var input: ExtractorInput
     private var ended = false
     private val extractor = try {
         input = open(0L)
-        recognize().also { it.init(FirstAudioTrack(track)) }
+        recognize().also { it.init(tracks) }
     } catch (error: IOException) {
         // 构造失败时调用方拿不到对象，打开的文件要在这里关上
         source.close()
         throw error
     }
 
-    /** 没有音轨时抛出 [IOException]。 */
-    fun readFormat(): Format {
-        while (track.format == null && !ended) advance()
+    /** 没有音轨时抛出 [IOException]；中途 [mayContinue] 返回 false 时不再往后读，返回 null。 */
+    fun readFormat(mayContinue: () -> Boolean): Format? {
+        while (track.format == null && !ended && !tracks.withoutAudio) {
+            if (!mayContinue()) return null
+            advance()
+        }
         return track.format ?: throw IOException("No audio track to analyze")
     }
 
-    /** 移到下一个包并返回字节数，到达末尾时为 -1。 */
-    fun next(): Int {
+    /** 移到下一个包并返回字节数，到达末尾时为 -1；声音比画面短得多的视频要找很久，中途被叫停时返回 null。 */
+    fun next(mayContinue: () -> Boolean): Int? {
         while (!track.moveToNext()) {
             if (ended) return -1
+            if (!mayContinue()) return null
             advance()
         }
         return track.size
@@ -98,6 +103,10 @@ internal class AudioSampleReader(private val source: DataSource, private val uri
 /** 视频、封面与字幕轨都丢弃，只留第一条音轨。 */
 private class FirstAudioTrack(private val audio: TrackOutput) : ExtractorOutput {
     private var audioId: Int? = null
+    private var allFound = false
+
+    /** 轨道都报完了还没有音轨，再往后读也不会有；很大的无声视频因此不用读到底 */
+    val withoutAudio: Boolean get() = allFound && audioId == null
 
     override fun track(id: Int, type: Int): TrackOutput {
         if (type != C.TRACK_TYPE_AUDIO || audioId != null && audioId != id) return DiscardingTrackOutput()
@@ -105,7 +114,10 @@ private class FirstAudioTrack(private val audio: TrackOutput) : ExtractorOutput 
         return audio
     }
 
-    override fun endTracks() = Unit
+    override fun endTracks() {
+        allFound = true
+    }
+
     override fun seekMap(seekMap: SeekMap) = Unit
 }
 
