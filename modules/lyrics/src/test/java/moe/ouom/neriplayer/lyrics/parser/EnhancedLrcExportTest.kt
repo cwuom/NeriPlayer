@@ -29,8 +29,30 @@ class EnhancedLrcExportTest {
         val entries = listOf(
             LyricEntry("甲乙", 100, 1600, listOf(WordTiming(100, 1000, 1), WordTiming(1000, 1600, 1)))
         )
-        assertEquals("[00:00.00]<00:00.00>甲<00:00.50>乙<00:01.10>", entries.toEnhancedLrcText(500))
-        assertEquals("[00:00.60]<00:00.60>甲<00:01.50>乙<00:02.10>", entries.toEnhancedLrcText(-500))
+        assertEquals("[nerishift:500]\n[00:00.00]<00:00.00>甲<00:00.50>乙<00:01.10>", entries.toEnhancedLrcText(500))
+        assertEquals("[nerishift:-500]\n[00:00.60]<00:00.60>甲<00:01.50>乙<00:02.10>", entries.toEnhancedLrcText(-500))
+    }
+
+    @Test
+    fun `a song that plays its own exported file shows every line as early as before and not earlier`() {
+        val entries = listOf(
+            LyricEntry("云和", 10_000, 11_500, listOf(WordTiming(10_000, 10_700, 1), WordTiming(10_900, 11_500, 1))),
+            LyricEntry("Ordinary line", 14_000, 15_000)
+        )
+        for (offset in listOf(1_000L, 0L, -700L)) {
+            val exported = entries.toEnhancedLrcText(offset)
+            val reloaded = parseNeteaseLyricsAuto(exported)
+            assertEquals("offset $offset", entries.map { it.startTimeMs to it.words }, reloaded.map { it.startTimeMs to it.words })
+            assertEquals("exporting it again changes nothing", exported, reloaded.toEnhancedLrcText(offset))
+        }
+    }
+
+    /** Lines before the offset have no place left in the file; they come back where playback starts. */
+    @Test
+    fun `a line sung before the offset is still shown from the first moment`() {
+        val entries = listOf(LyricEntry("甲", 400, 1_600, listOf(WordTiming(400, 1_600, 1))))
+        val reloaded = parseNeteaseLrc(entries.toEnhancedLrcText(1_000)).single()
+        assertEquals(listOf(WordTiming(1_000, 1_600, 1)), reloaded.words)
     }
 
     @Test

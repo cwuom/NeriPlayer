@@ -190,7 +190,7 @@ class LyricShareSheetComposeTest {
             composeRule.runOnIdle { registry.dispatchResult(requireNotNull(launchedCode), Uri.fromFile(output)) }
             composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
             assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
-            assertEquals("[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
+            assertEquals("[nerishift:500]\n[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
         } finally {
             output.delete()
         }
@@ -245,7 +245,7 @@ class LyricShareSheetComposeTest {
             composeRule.runOnIdle { registry.dispatchResult(requireNotNull(launchedCode), Uri.fromFile(output)) }
             composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
             assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
-            assertEquals("[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
+            assertEquals("[nerishift:500]\n[00:01.00]<00:01.00>风<00:01.50>\n[00:02.00]<00:02.00>云<00:02.50>", output.readText())
         } finally {
             output.delete()
         }
@@ -347,7 +347,7 @@ class LyricShareSheetComposeTest {
         writeGate.complete(true)
         composeRule.waitUntil(timeoutMillis = 10_000) { messages.isNotEmpty() }
         assertEquals(listOf(context.getString(CoreCommonR.string.lyric_export_success)), messages)
-        assertEquals("[00:01.00]<00:01.00>风<00:01.50>", writtenContent)
+        assertEquals("[nerishift:500]\n[00:01.00]<00:01.00>风<00:01.50>", writtenContent)
         export.assertIsEnabled()
     }
 

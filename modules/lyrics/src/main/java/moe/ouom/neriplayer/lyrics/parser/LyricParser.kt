@@ -42,6 +42,9 @@ private val LrcCreditLineRegex = Regex(
     RegexOption.IGNORE_CASE
 )
 
+/** 应用自己导出的 LRC 第一行这样开头，后面写着已经从所有时间里减掉的歌词偏移，单位毫秒 */
+internal const val EXPORTED_LRC_SHIFT_TAG = "[nerishift:"
+
 private data class LrcTimelineEntry(
     val startTimeMs: Long,
     val text: String,
@@ -467,6 +470,22 @@ private fun foldAdjacentLrcTranslations(
     return foldedEntries
 }
 
+/**
+ * 导出的文件按音频的时间写，别的播放器才能直接用。读回来时要加回减掉的那一段，
+ * 不然播放时又提前一次，旁边的译文文件也对不上
+ */
+private fun List<LyricEntry>.withoutExportedShift(lrc: String): List<LyricEntry> {
+    val shiftMs = lrc.substringAfter(EXPORTED_LRC_SHIFT_TAG, "").substringBefore(']').toLongOrNull() ?: return this
+    fun restore(timeMs: Long) = timeMs.saturatingAdd(shiftMs).coerceAtLeast(0L)
+    return map { entry ->
+        entry.copy(
+            startTimeMs = restore(entry.startTimeMs),
+            endTimeMs = restore(entry.endTimeMs),
+            words = entry.words?.map { it.copy(startTimeMs = restore(it.startTimeMs), endTimeMs = restore(it.endTimeMs)) }
+        )
+    }
+}
+
 fun parseNeteaseLrc(lrc: String): List<LyricEntry> {
 //    NPLogger.d("parseLyc-N", lrc)
     val normalizedLrc = normalizeLegacyLrcTimestamps(lrc)
@@ -549,5 +568,5 @@ fun parseNeteaseLrc(lrc: String): List<LyricEntry> {
         nextTimestampMs = entry.startTimeMs
     }
     out.reverse()
-    return foldAdjacentLrcTranslations(out).withoutLyricCredits()
+    return foldAdjacentLrcTranslations(out).withoutLyricCredits().withoutExportedShift(lrc)
 }
