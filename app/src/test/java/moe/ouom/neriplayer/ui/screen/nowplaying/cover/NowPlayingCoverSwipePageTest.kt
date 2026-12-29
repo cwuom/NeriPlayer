@@ -56,7 +56,7 @@ class NowPlayingCoverSwipePageTest {
     private val stepped = mutableListOf<Boolean>()
     private val source = object : NowPlayingPlaybackSource by demo {
         override val currentQueueFlow: StateFlow<List<SongItem>> = MutableStateFlow(songs)
-        override fun hasSongTowards(forward: Boolean) = true
+        override fun hasSongBeside(song: SongItem, distance: Int) = true
         override fun next() { stepped += true }
         override fun previous() { stepped += false }
     }
@@ -161,7 +161,7 @@ class NowPlayingCoverSwipePageTest {
     /** 引导里的示例只有一首歌，和真的队列没有关系：封面拉一下就弹回来 */
     @Test
     fun theOnlySongOfTheDemoSpringsBack() {
-        assertFalse(demo.hasSongTowards(forward = true) || demo.hasSongTowards(forward = false))
+        assertFalse(demo.hasSongBeside(songs[1], 1) || demo.hasSongBeside(songs[1], -1))
         render(demo)
         val before = demo.playbackPositionFlow.value
         swipeCover(left = true)

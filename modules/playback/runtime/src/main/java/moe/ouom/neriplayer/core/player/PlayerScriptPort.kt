@@ -69,6 +69,18 @@ object PlayerScriptPort {
     fun hasSongTowards(forward: Boolean): Boolean =
         (LanPlayerQueueBinding.hasStep(forward) ?: canStep(forward)) && !PlayerManager.isLocalRoomControlRestricted()
 
+    /**
+     * 离 [song] 有 [distance] 首的地方真的有歌
+     *
+     * 歌还没换过来时又拖了一次，要去的地方离正在放的不止一首，只看旁边有没有歌会拖过头
+     */
+    fun hasSongBeside(song: SongItem, distance: Int): Boolean {
+        val index = indexOf(song) ?: return hasSongTowards(distance > 0)
+        val size = PlayerManager.currentQueueFlow.value.size
+        return PlayerQueueNavigationOwner.hasSongBeside(size, index, distance, PlayerManager.repeatModeFlow.value) &&
+            !PlayerManager.isLocalRoomControlRestricted()
+    }
+
     /** 和 [songBeside] 一样，另外说出它排在哪里。[distance] 是 0 时就是 [song] 自己 */
     fun queuedBeside(song: SongItem, distance: Int): QueuedSong? {
         val from = indexOf(song) ?: return null

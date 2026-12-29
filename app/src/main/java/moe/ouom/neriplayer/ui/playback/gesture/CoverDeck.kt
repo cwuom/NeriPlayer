@@ -49,6 +49,9 @@ private const val RUBBER = 0.25f
 /** 模组没有换歌时，等这么久封面就回来 */
 private const val SONG_WAIT_MILLIS = 1_500L
 
+/** 歌还没换过来时最多先拖出去这么多首。再往外的封面还没有备好，得等前面的换过来 */
+internal const val COVERS_AHEAD = 2
+
 /** 甩得再快，每秒也不超过这么多张，不然会冲过头露出再下一首 */
 private const val MAX_SPEED = 9f
 
@@ -61,11 +64,11 @@ private const val CAMERA_UNIT = 72f
 private val PlainMotion = CoverMotion(ModCoverMotion())
 
 /**
- * 拖动封面时问谁、告诉谁。[canStep] 说那一边还有没有歌，[step] 在松手后换歌
+ * 拖动封面时问谁、告诉谁。[hasSong] 说离正在放的那么多首的地方有没有歌，[step] 在松手后换歌
  *
  * [step] 的第二个参数是滑到中间的那张和正在放的隔着几首。歌还没换过来时又拖了一次，就不止一首
  */
-internal class CoverSteps(val canStep: (Boolean) -> Boolean, val step: (Boolean, Int) -> Unit)
+internal class CoverSteps(val hasSong: (Int) -> Boolean, val step: (Boolean, Int) -> Unit)
 
 /**
  * 队列里的一个位置。[song] 是哪一首歌；同一首歌可以排好几次，[place] 说的是哪一次，说不准时是 null
@@ -100,7 +103,7 @@ internal fun rememberCoverDeck(own: CoverDeckStyle? = null): CoverDeck? {
 }
 
 private fun ModGestures.coverSteps(own: CoverSteps?): CoverSteps? = when {
-    takes(GestureArea.Cover, GestureKind.Drag) -> CoverSteps(canStep) { forward, _ ->
+    takes(GestureArea.Cover, GestureKind.Drag) -> CoverSteps({ canStep(it > 0) }) { forward, _ ->
         perform(GestureArea.Cover, GestureKind.Drag, if (forward) "next" else "previous")
     }
     takesAny(GestureArea.Cover, oneFingerSwipes) -> null
@@ -251,7 +254,12 @@ internal class CoverDeck(private val scope: CoroutineScope) {
         fly(0f)
     }
 
-    fun canStep(forward: Boolean): Boolean = steps?.canStep?.invoke(forward) == true
+    /** 从停着的那张再往一边走一张。走过去以后的那一首得真的有，歌还没换过来时离正在放的不止一首 */
+    private fun canStep(forward: Boolean): Boolean = hasSong(target - base + if (forward) 1 else -1)
+
+    /** 离正在放的有 [distance] 首的地方有没有歌。正在放的那首一直都在，等着换歌时随时可以拖回去 */
+    fun hasSong(distance: Int): Boolean =
+        steps?.let { distance == 0 || abs(distance) <= COVERS_AHEAD && it.hasSong(distance) } == true
 
     /** 模组可能不想换歌，歌也可能没有换成 */
     private fun awaitSong() {

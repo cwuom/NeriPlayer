@@ -154,7 +154,7 @@ class NowPlayingCoverStageTest {
             override val currentQueueFlow: StateFlow<List<SongItem>> = queueSongs
             override val playbackControlPlayingFlow: StateFlow<Boolean> = requested
             override val isPlayingFlow: StateFlow<Boolean> = playing
-            override fun hasSongTowards(forward: Boolean) = true
+            override fun hasSongBeside(song: SongItem, distance: Int) = true
             override fun next() { stepped += true }
             override fun previous() { stepped += false }
         }

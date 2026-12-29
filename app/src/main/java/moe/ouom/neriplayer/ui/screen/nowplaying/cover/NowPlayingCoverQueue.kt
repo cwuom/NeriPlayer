@@ -10,11 +10,9 @@ import moe.ouom.neriplayer.core.player.PlayerScriptPort
 import moe.ouom.neriplayer.core.player.QueuedSong
 import moe.ouom.neriplayer.data.identity.playbackVisualKeyAliases
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.playback.gesture.COVERS_AHEAD
 import moe.ouom.neriplayer.ui.playback.gesture.CoverSpot
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
-
-/** 前后各看几首。松手以后歌还没换过来时又拖了一次，才会用到第二首 */
-internal const val COVER_REACH = 2
 
 /** 摆封面时从播放队列里问的 */
 internal interface CoverQueue {
@@ -58,7 +56,7 @@ private fun songsAround(song: SongItem, key: String, order: CoverQueue, edits: I
 
     val around = LinkedHashMap<Int, SongOnStage>()
     around[0] = SongOnStage(song, key, order.beside(song, 0)?.spot(key) ?: CoverSpot(key))
-    for (distance in -COVER_REACH..COVER_REACH) {
+    for (distance in -COVERS_AHEAD..COVERS_AHEAD) {
         if (distance == 0) continue
         val beside = order.beside(song, distance) ?: continue
         val coverKey = beside.song.playbackVisualKeyAliases().firstOrNull() ?: continue

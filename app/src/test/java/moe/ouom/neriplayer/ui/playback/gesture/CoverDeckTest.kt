@@ -402,6 +402,46 @@ class CoverDeckTest {
         assertAtRest(0)
     }
 
+    /** 再拖一次要去的是第二首。那里没有歌时封面拖不过去，不然就停在一张空的上面 */
+    @Test
+    fun `the second drag needs a second song and going back never does`() {
+        own = CoverDeckStyle(CoverSteps({ it == 1 }, ::stepped))
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        repeat(2) {
+            flick(left = true)
+            runFor(80)
+        }
+        assertEquals("there is only one song left", listOf(1), distances)
+        assertEquals(1, deck!!.target)
+        flick(left = false)
+        runFor(80)
+        assertEquals("the song still playing is always there", listOf(1, 0), distances)
+        composeRule.mainClock.autoAdvance = true
+        assertAtRest(0)
+    }
+
+    /** 再往外的封面没有备，屏幕上什么也没有 */
+    @Test
+    fun `the cards never run ahead of the covers that are ready`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        repeat(4) {
+            flick(left = true)
+            runFor(80)
+        }
+        assertEquals(listOf(1, 2), distances)
+        songKey = "b"
+        runFor(80)
+        flick(left = true)
+        runFor(80)
+        assertEquals("one song arrived, so one more may follow", listOf(1, 2, 2), distances)
+        songKey = "d"
+        composeRule.mainClock.autoAdvance = true
+        assertAtRest(3)
+    }
+
     @Test
     fun `the same song queued twice in a row is two cards`() {
         own = ownStyle(always = false)

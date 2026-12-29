@@ -155,6 +155,20 @@ class LanQueueSelectionConsistencyTest {
         assertEquals(false to false, sides())
     }
 
+    /** 房主还没答复时又拖了一次，第二首得真的有，不然封面停在一张空的上面 */
+    @Test fun aSecondSongAheadOnlyCountsWhenItIsThere() = withPlayer {
+        fun around(song: SongItem) = listOf(-2, -1, 1, 2).map { distance -> PlayerScriptPort.hasSongBeside(song, distance) }
+        val songs = listOf(song(1), song(2), song(3))
+        manager.publishCurrentQueue(songs, 1)
+        assertEquals("without a room", listOf(false, true, true, false), around(songs[1]))
+        val adapter = LanPlayerAdapter { false }
+        LanPlayerQueueBinding.remember(songs)
+        adapter.sharedQueue(queue(2, songs, "2"))
+        assertEquals("in a room", listOf(false, true, true, false), around(manager.currentQueueFlow.value[1]))
+        adapter.sharedQueue(queue(3, songs, "2").copy(repeatMode = Player.REPEAT_MODE_ALL))
+        assertEquals("it goes round", listOf(true, true, true, true), around(manager.currentQueueFlow.value[1]))
+    }
+
     /** 同一首歌排了两次：歌没有变，但放到的已经是另一项了 */
     @Test fun theSameSongTwiceInAQueueIsTwoPlaces() = withPlayer {
         val songs = listOf(song(1), song(1), song(2))

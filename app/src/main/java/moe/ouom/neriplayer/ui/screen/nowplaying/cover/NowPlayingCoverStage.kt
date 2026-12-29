@@ -41,6 +41,7 @@ import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.ui.playback.gesture.COVERS_AHEAD
 import moe.ouom.neriplayer.ui.playback.gesture.CoverDeck
 import moe.ouom.neriplayer.ui.playback.gesture.CoverDeckStyle
 import moe.ouom.neriplayer.ui.playback.gesture.LocalCoverGripped
@@ -216,13 +217,13 @@ private fun BoxScope.SideCovers(
     // 停下来了，或者又被抓住了：再往旁边拖会换成谁，只听队列的
     if (!deck.moving || deck.held) shelf.settle()
     LaunchedEffect(deck, base, deck.target) { deck.follow() }
-    val beside = (minOf(base, deck.target) - 1..maxOf(base, deck.target) + 1).filter { abs(it - base) <= COVER_REACH }
+    val beside = (minOf(base, deck.target) - 1..maxOf(base, deck.target) + 1).filter { abs(it - base) <= COVERS_AHEAD }
     val shown = (shelf.leaving.keys + beside).filter { it != base }.associateWith { shelf.leaving[it] ?: around[it - base] }
     SideEffect { shelf.keepOnly(shown.values.mapNotNullTo(HashSet()) { it?.key }) }
     for ((index, song) in shown) key(index) {
         if (song != null) PrepareCover(shelf, song, loading, now = deck.moving)
         // 那一边没有歌时什么也不画。有歌但还不知道是哪一首时先放一张占位的
-        if (song != null || deck.canStep(index > base)) {
+        if (song != null || deck.hasSong(index - base)) {
             val cover = song?.let { shelf[it.key] }
             val place = Modifier.matchParentSize().standingCover(deck, index, resting) { cover?.frame?.decodedBitmap }
             SideCover(cover, rememberVinylTurn(deck, index, song?.key), place, Modifier.lit(deck, index).then(effect))
