@@ -14,6 +14,9 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
+import moe.ouom.neriplayer.lyrics.output.LyriconLyricsLoader
+import moe.ouom.neriplayer.lyrics.output.LyriconPlaybackOutput
+import moe.ouom.neriplayer.lyrics.output.LyriconPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -373,6 +376,30 @@ class SuperLyricOutputTest {
         output.release()
         runCurrent()
         assertEquals(2, module.cleared)
+    }
+
+    @Test
+    fun `emptying the queue takes the lyrics away and does not bring them back`() = runTest {
+        val controller = LyriconController(superLyric = output())
+        controller.setEnabled(true)
+        val playback = LyriconPlaybackOutput(
+            loader = LyriconLyricsLoader { _, _, publish -> publish(LINES, emptyList(), null) },
+            stableKey = { it.id.toString() },
+            sameIdentity = { song, current -> song.id == current?.id },
+            sink = ControllerOutputSink(controller),
+        )
+        // 清空时偏移会归零，偏移变了要重发，正是这一步把歌词带了回来
+        val preferences = LyriconPreferences(enabled = true, cloudMusicOffsetMs = 1_000L)
+        playback.publishSong(song())
+        playback.syncSong(this, song(), preferences)
+        advanceUntilIdle()
+        assertEquals(listOf("first", "second"), module.shownLines())
+
+        playback.publishSong(null)
+        playback.syncSong(this, null, preferences)
+        advanceUntilIdle()
+
+        assertNull(module.shown)
     }
 
     @Test

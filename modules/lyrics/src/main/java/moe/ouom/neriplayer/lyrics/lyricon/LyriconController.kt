@@ -184,12 +184,13 @@ internal class LyriconController(
     }
 
     fun updateSong(
-        song: SongItem,
+        song: SongItem?,
         lyrics: List<LyricEntry>?,
         translatedLyrics: List<LyricEntry>?,
         lyricOffsetMs: Long = 0L,
     ) {
         if (!enabled) return
+        if (song == null) return superLyric.release()
         try {
             effectiveLyricOffsetMs = lyricOffsetMs
             val translationMatchesByIndex = if (lyrics.isNullOrEmpty()) {
