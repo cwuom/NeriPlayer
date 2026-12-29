@@ -48,10 +48,12 @@ final class RecognitionModel {
 
     func appeared() { isShown = true }
 
-    /// 看不到页面了就不听了，也不留着麦克风
+    /// 看不到页面了就不听了，也不留着麦克风；已经在等的答复回来还能看到
     func disappeared() {
         isShown = false
-        core.stop()
+        core.stopHearing()
+        // 没听出来的提示看过就行，下次打开不用再看到
+        if state.trouble != nil { core.clear() }
     }
 
     func listen() {
