@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.core.player.audio.analysis
 
+import moe.ouom.neriplayer.core.player.audio.analysis.mood.MoodListener
 import moe.ouom.neriplayer.data.model.insight.InsightParts
 import moe.ouom.neriplayer.data.model.insight.InsightSource
 import moe.ouom.neriplayer.data.model.insight.MusicMood
@@ -58,7 +59,7 @@ object TrackInsightAnalyzer {
         title: String,
         checkpoint: () -> Unit
     ): TrackMood? {
-        val cues = MoodCueReader.read(features, checkpoint) ?: return null
+        val cues = MoodListener.read(features, checkpoint) ?: return null
         return TrackMood(
             moods = MoodClassifier.classify(cues, textEvidence(lyrics, title)),
             bpm = cues.bpm,

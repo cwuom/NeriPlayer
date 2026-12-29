@@ -28,6 +28,19 @@ class SongCompletionPolicyTest {
         assertEquals(PlaylistCurationKind.ONLINE_SONGS, PlaylistCurationSongs(listOf(cloudSong(1), serverSong)).onlyKind)
         assertEquals(listOf(1L), PlaylistCurationSongs(listOf(cloudSong(1), serverSong, modSong)).online.map { it.id })
         assertTrue(PlaylistCurationSongs(listOf(serverSong, modSong)).isEmpty)
+        assertTrue(PlaylistCurationSongs(emptyList()).isEmpty)
+        for (usable in listOf(cloudSong(1), localSong)) assertFalse(PlaylistCurationSongs(listOf(serverSong, usable)).isEmpty)
+    }
+
+    @Test
+    fun `ticking one of thousands of songs does not go through all of them`() {
+        var read = 0
+        val chosen = object : AbstractList<SongItem>() {
+            override val size = 5_000
+            override fun get(index: Int): SongItem = cloudSong(index.toLong()).also { read++ }
+        }
+        assertFalse(PlaylistCurationSongs(chosen).isEmpty)
+        assertEquals(1, read)
     }
 
     @Test

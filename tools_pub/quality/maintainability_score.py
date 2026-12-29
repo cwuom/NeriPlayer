@@ -316,8 +316,8 @@ def load_config(root):
     config = json.loads((root / CONFIG).read_text(encoding="utf-8"))
 
     def number(value):
-        # 1e309 会读成无穷大，那样容差就拦不住任何下降
-        return isinstance(value, (int, float)) and 0 <= value < math.inf
+        # 1e309 会读成无穷大，那样容差就拦不住任何下降；true 在 Python 里也算整数 1，会把下限悄悄变成 1
+        return type(value) in (int, float) and 0 <= value < math.inf
 
     def positive(values, names):
         return (isinstance(values, dict) and set(values) == set(names)
@@ -331,7 +331,7 @@ def load_config(root):
             or not positive(config.get("limits"), LIMITS)
             or type(config["limits"]["copiedLines"]) is not int
             or not isinstance(reference, dict) or set(reference) != set(REFERENCES)
-            or not all(isinstance(value, int) and value >= 0 for value in reference.values())
+            or not all(type(value) is int and value >= 0 for value in reference.values())
             or not all(number(config.get(key)) for key in ("target", "tolerance"))):
         raise ValueError(f"{CONFIG}: needs a weight and a floor for {', '.join(MEASURES)}, limits for "
                          f"{', '.join(LIMITS)}, reference counts for {', '.join(REFERENCES)}, a tolerance and a target")

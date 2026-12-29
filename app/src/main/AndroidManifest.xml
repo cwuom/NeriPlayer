@@ -13,6 +13,10 @@
     <uses-feature
         android:name="android.software.leanback"
         android:required="false" />
+    <!-- 听歌识曲要用麦克风，没有麦克风的设备照样能装 -->
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
 
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
@@ -20,6 +24,7 @@
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
     <uses-permission
         android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission
@@ -34,6 +39,8 @@
         android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS"
         tools:ignore="BatteryLife" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- 只在听歌识曲里用，用到时才询问 -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission
         android:name="android.permission.WRITE_EXTERNAL_STORAGE"
         android:maxSdkVersion="28" />
@@ -98,6 +105,13 @@
             android:name=".core.mcp.ListeningMcpService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
+
+        <!-- 听歌识曲录其他应用的声音时才启动 -->
+        <service
+            android:name=".core.recognition.SystemAudioCaptureService"
+            android:exported="false"
+            android:foregroundServiceType="mediaProjection"
+            tools:targetApi="q" />
 
         <provider
             android:name="androidx.startup.InitializationProvider"

@@ -30,4 +30,12 @@ class NeriPlayerJourneyTest {
         assertTrue(favorite.matcher("Favorisieren").matches())
         assertTrue(favorite.matcher("Favorisiert").matches())
     }
+
+    @Test
+    fun trayAndPodcastPagesMatchGermanResources() {
+        assertTrue(localizedLabel("selection_queue_next").matcher("Als Nächstes").matches())
+        assertTrue(localizedLabel("podcast_tab").matcher("NetEase-Podcasts").matches())
+        assertTrue(localizedLabel("podcast_discover").matcher("Entdecken").matches())
+        assertTrue(localizedLabel("podcast_hot").matcher("Beliebte Podcasts").matches())
+    }
 }

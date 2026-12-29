@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.settings.LocalSettingsHighlight
 import moe.ouom.neriplayer.ui.settings.SettingsHighlight
 import moe.ouom.neriplayer.common.R
@@ -29,7 +30,7 @@ class SettingsListenTogetherSectionTest {
 
     @Test fun defaultSettingsOpenCloudAndSearchShowsTheRequestedRoomControls() {
         val app = ApplicationProvider.getApplicationContext<Application>()
-        if (!AppContainer.isInitialized()) AppContainer.initialize(app)
+        startTestContainer(app)
         val searchTarget = mutableStateOf<String?>(null)
         compose.setContent {
             val controller = rememberSettingsListenTogetherController(

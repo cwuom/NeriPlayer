@@ -13,7 +13,6 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
-import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicAccounts
 import moe.ouom.neriplayer.platform.subsonic.auth.SubsonicProfile
@@ -25,11 +24,11 @@ import moe.ouom.neriplayer.platform.subsonic.repository.ServerLibraryChange
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicBrowseCache
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicLibraryEditor
 import moe.ouom.neriplayer.platform.subsonic.repository.SubsonicRepository
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.navigation.miniplayer.LocalMiniPlayerScrollReveal
 import moe.ouom.neriplayer.ui.screen.tab.home.PlaylistHostTestApplication
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import moe.ouom.neriplayer.ui.viewmodel.server.MusicServerViewModel
-import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Before
 import org.junit.Rule
@@ -48,19 +47,11 @@ class MusicServerMiniPlayerRevealTest {
     val compose = createComposeRule()
 
     private val application = ApplicationProvider.getApplicationContext<Application>()
-    private var originalProcessName: String? = null
     private val servers = listOf("Home", "Office").map { SubsonicProfile(it, "$it server", "https://$it.test/", "user") }
 
     @Before
     fun prepareHost() {
-        originalProcessName = application.applicationInfo.processName
-        application.applicationInfo.processName = Application.getProcessName()
-        if (!AppContainer.isInitialized()) AppContainer.initialize(application)
-    }
-
-    @After
-    fun restoreProcessName() {
-        application.applicationInfo.processName = originalProcessName
+        startTestContainer(application)
     }
 
     @Test

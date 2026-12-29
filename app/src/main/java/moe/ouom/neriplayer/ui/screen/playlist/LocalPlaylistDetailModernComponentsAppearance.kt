@@ -24,10 +24,13 @@ import androidx.compose.ui.platform.LocalContext
 import android.content.Context
 import androidx.core.graphics.ColorUtils
 import kotlinx.coroutines.CoroutineScope
+import moe.ouom.neriplayer.ui.component.song.playingRowAccentColor
+import moe.ouom.neriplayer.ui.component.song.playingRowTitleColor
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassOverscrollBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.LocalAdvancedGlassOverscrollBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.drawAdvancedGlassOverscrollBackdrop
 import moe.ouom.neriplayer.data.model.artwork.CoverArtColorSample
+import moe.ouom.neriplayer.ui.theme.LocalNeriTargetColorScheme
 import moe.ouom.neriplayer.util.media.CoverArtColorCache
 import moe.ouom.neriplayer.util.media.normalizeCoverArtColorCacheKey
 
@@ -107,7 +110,9 @@ internal data class PlaylistHeroVisualColors(
     val background: Color,
     val accent: Color,
     val readableAccent: Color,
-    val controlContent: Color
+    val controlContent: Color,
+    /** [readableAccent] 渐变的终点 */
+    val readableAccentTarget: Color = readableAccent
 )
 
 internal fun PlaylistHeroVisualColors?.accentOr(fallback: Color): Color = this?.accent ?: fallback
@@ -184,10 +189,11 @@ private fun rememberResolvedPlaylistHeroVisualColors(
         animationSpec = tween(360, easing = FastOutSlowInEasing),
         label = "playlist-hero-accent"
     )
+    val readableAccentTarget = remember(accentTarget, isDarkTheme) {
+        resolveReadablePlaylistAccentColor(accentTarget, isDarkTheme)
+    }
     val readableAccentColor by animateColorAsState(
-        targetValue = remember(accentTarget, isDarkTheme) {
-            resolveReadablePlaylistAccentColor(accentTarget, isDarkTheme)
-        },
+        targetValue = readableAccentTarget,
         animationSpec = tween(220, easing = FastOutSlowInEasing),
         label = "playlist-readable-accent"
     )
@@ -195,7 +201,8 @@ private fun rememberResolvedPlaylistHeroVisualColors(
         background = backgroundColor,
         accent = accentColor,
         readableAccent = readableAccentColor,
-        controlContent = playlistHeroControlContentColor(isDarkTheme)
+        controlContent = playlistHeroControlContentColor(isDarkTheme),
+        readableAccentTarget = readableAccentTarget
     )
 }
 
@@ -411,6 +418,22 @@ internal fun playlistModernListPrimaryContentColor(): Color {
         Color(0xFF17191F)
     }
 }
+
+/** 正在播放那一行的配色来源，没有封面取色的页面用主题色 */
+@Composable
+internal fun playlistPlayingRowAccent(): Color =
+    LocalPlaylistHeroVisualColors.current?.readableAccentTarget ?: LocalNeriTargetColorScheme.current.primary
+
+/** 列表里的歌名，正在播放的那首用强调色 */
+@Composable
+internal fun playlistSongTitleColor(current: Boolean): Color {
+    val content = playlistModernListPrimaryContentColor()
+    return if (current) playingRowTitleColor(playlistPlayingRowAccent(), content) else content
+}
+
+/** 正在播放那一行的跳动条 */
+@Composable
+internal fun playlistPlayingAccentColor(): Color = playingRowAccentColor(playlistPlayingRowAccent())
 
 @Composable
 internal fun playlistModernListSecondaryContentColor(): Color {

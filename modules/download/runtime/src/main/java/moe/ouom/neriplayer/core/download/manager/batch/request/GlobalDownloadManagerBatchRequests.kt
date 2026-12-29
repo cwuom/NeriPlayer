@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.download.execution.persistence.DownloadExecution
 import moe.ouom.neriplayer.core.download.generation.DownloadRequestGenerationTracker
 import moe.ouom.neriplayer.core.download.manager.admission.DownloadAdmission
 import moe.ouom.neriplayer.core.download.manager.batch.DOWNLOAD_TASK_COMPLETED_RETENTION_MS
+import moe.ouom.neriplayer.core.download.manager.state.DownloadProgressCheckpointState
 import moe.ouom.neriplayer.core.download.presentation.shouldApplyTaskMutation
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.clearPendingDownloadQueue as clearStoredPendingDownloadQueue
 import moe.ouom.neriplayer.core.download.storage.operation.lifecycle.deleteWorkingDownloadArtifacts
@@ -151,13 +152,15 @@ internal class DownloadBatchRequests(
     private val scope: CoroutineScope,
     private val admission: DownloadAdmission,
     private val taskStore: DownloadTaskStore,
-    private val requestGenerationTracker: DownloadRequestGenerationTracker
+    private val requestGenerationTracker: DownloadRequestGenerationTracker,
+    private val progressCheckpoints: DownloadProgressCheckpointState
 ) {
     fun scheduleCompletedTaskRemoval(
         context: Context,
         songKey: String,
         expectedAttemptId: Long? = null,
-        admissionTicket: Long? = null
+        admissionTicket: Long? = null,
+        operationId: String? = null
     ) {
         val appContext = context.applicationContext
         val capturedAdmissionTicket = admissionTicket
@@ -168,6 +171,8 @@ internal class DownloadBatchRequests(
             ?: return
         scope.launch {
             delay(DOWNLOAD_TASK_COMPLETED_RETENTION_MS.milliseconds)
+            // 收尾阶段又写回过进度，不删的话每完成一首都多留一条，之后每次更新都要整份复制
+            progressCheckpoints.latestProgressStore.remove(operationId)
             admission.admitDownloadMutation(
                 context = appContext,
                 admissionTicket = capturedAdmissionTicket,

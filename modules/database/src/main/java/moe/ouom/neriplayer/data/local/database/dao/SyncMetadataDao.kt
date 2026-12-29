@@ -1,12 +1,15 @@
 package moe.ouom.neriplayer.data.local.database.dao
 
 import androidx.room.Dao
+import androidx.room.Embedded
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import moe.ouom.neriplayer.data.local.database.entity.MigrationMetadataEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncReplicaCheckpointEntity
+
+data class SyncOutboxReadRow(@Embedded val entry: SyncOutboxEntity, val payloadBytes: Int)
 
 @Dao
 interface SyncMetadataDao {
@@ -19,11 +22,26 @@ interface SyncMetadataDao {
     )
     suspend fun getOutbox(statuses: List<String>, limit: Int): List<SyncOutboxEntity>
 
+    /** 一次移除上万首歌会写出比 CursorWindow 还大的一行，超过 [maxBytes] 的内容留空，再分段读 */
     @Query(
-        "SELECT * FROM sync_outbox WHERE status IN (:statuses) AND sequence > :afterSequence " +
-            "ORDER BY sequence ASC LIMIT :limit"
+        """
+        SELECT sequence, operation_id, expected_domain_revision, payload_version, status, attempt_count,
+            last_error_type, created_at, updated_at, length(CAST(mutation_payload_json AS BLOB)) AS payloadBytes,
+            CASE WHEN length(CAST(mutation_payload_json AS BLOB)) <= :maxBytes THEN mutation_payload_json
+                ELSE '' END AS mutation_payload_json
+        FROM sync_outbox WHERE status IN (:statuses) AND sequence > :afterSequence
+        ORDER BY sequence ASC LIMIT :limit
+        """
     )
-    suspend fun getOutboxPage(statuses: List<String>, afterSequence: Long, limit: Int): List<SyncOutboxEntity>
+    suspend fun getBoundedOutboxPage(
+        statuses: List<String>, afterSequence: Long, limit: Int, maxBytes: Int
+    ): List<SyncOutboxReadRow>
+
+    @Query(
+        "SELECT substr(CAST(mutation_payload_json AS BLOB), :startByte, :byteCount) FROM sync_outbox " +
+            "WHERE sequence = :sequence"
+    )
+    suspend fun getOutboxPayloadChunk(sequence: Long, startByte: Int, byteCount: Int): ByteArray
 
     @Query("DELETE FROM sync_outbox WHERE status = :status")
     suspend fun deleteOutboxByStatus(status: String)

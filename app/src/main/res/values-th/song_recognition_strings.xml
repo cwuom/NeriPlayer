@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_recognition_title">ค้นหาชื่อเพลง</string>
+    <string name="song_recognition_input_microphone">ไมโครโฟน</string>
+    <string name="song_recognition_input_system">แอปอื่น</string>
+    <string name="song_recognition_input_file">ไฟล์</string>
+    <string name="song_recognition_start_microphone">แตะเพื่อฟัง</string>
+    <string name="song_recognition_start_system">แตะแล้วเปิดเพลงในแอปอื่น</string>
+    <string name="song_recognition_start_file">เลือกไฟล์เสียงหรือวิดีโอ</string>
+    <string name="song_recognition_hint_microphone">ถือโทรศัพท์ไว้ใกล้เสียง หาก NeriPlayer กำลังเล่นอยู่ จะหยุดชั่วคราวระหว่างฟัง</string>
+    <string name="song_recognition_hint_system">Android จะถามเรื่องการแชร์หน้าจอ แต่ใช้เฉพาะเสียงเท่านั้น บางแอปไม่อนุญาตให้บันทึกเสียงของตัวเอง</string>
+    <string name="song_recognition_hint_file">ใช้เฉพาะนาทีแรก</string>
+    <string name="song_recognition_stop">หยุด</string>
+    <string name="song_recognition_waiting">กำลังรอเสียง…</string>
+    <string name="song_recognition_listening">กำลังฟัง…</string>
+    <string name="song_recognition_matching">กำลังค้นหา…</string>
+    <string name="song_recognition_privacy">เสียงที่บันทึกจะอยู่ในอุปกรณ์นี้เท่านั้น สิ่งที่ส่งให้ NetEase มีเพียงลายนิ้วมือเสียงที่คำนวณได้ โดยไม่มีบัญชีของคุณ</string>
+    <string name="song_recognition_others">อาจเป็นเพลงเหล่านี้</string>
+    <string name="song_recognition_no_match">ไม่พบเพลง ลองเข้าใกล้เสียงมากขึ้น หรือลองอีกครั้งในช่วงท่อนฮุก</string>
+    <string name="song_recognition_silent_microphone">ไมโครโฟนไม่ได้ยินเสียง แอปอื่นอาจกำลังใช้งานอยู่</string>
+    <string name="song_recognition_silent_system">ไม่มีเสียงจากแอปอื่น แอปนั้นอาจไม่อนุญาตให้บันทึกเสียง ลองใช้ไมโครโฟน</string>
+    <string name="song_recognition_busy">ลองหลายครั้งเกินไปในเวลาสั้น ๆ รอหนึ่งนาทีแล้วลองอีกครั้ง</string>
+    <string name="song_recognition_unavailable">บริการค้นหาเพลงไม่ตอบกลับ ตรวจสอบเครือข่ายแล้วลองอีกครั้ง</string>
+    <string name="song_recognition_capture_failed">การบันทึกเสียงถูกขัดจังหวะ ลองอีกครั้ง</string>
+    <string name="song_recognition_file_unreadable">อ่านเสียงจากไฟล์นี้ไม่ได้</string>
+    <string name="song_recognition_permission">NeriPlayer ต้องใช้สิทธิ์ไมโครโฟนเพื่อฟัง คุณอนุญาตได้ในการตั้งค่าระบบ</string>
+    <string name="song_recognition_unplayable">นี่คือ “%1$s” แต่ NetEase และ Bilibili ไม่มีเวอร์ชันที่เล่นได้</string>
+    <string name="song_recognition_notification_listening">กำลังฟังเสียงจากแอปอื่น</string>
+    <string name="song_recognition_again">ค้นหาอีกเพลง</string>
+    <string name="song_recognition_play">เล่น %1$s</string>
+</resources>

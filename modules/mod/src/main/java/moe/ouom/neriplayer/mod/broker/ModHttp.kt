@@ -90,8 +90,12 @@ internal fun networkCodeOf(error: Throwable): String? = generateSequence(error) 
 
 private const val MAX_CAUSES = 5
 
-/** 一个音源的请求几乎都发给同一台服务器，超过这个数的在应用里排队 */
-internal const val MAX_REQUESTS_PER_HOST = 16
+/**
+ * 一个模组同时最多有这么多请求
+ *
+ * 它们几乎都发给同一台服务器，所以一台服务器也给这么多，不在应用里排队。排了队，几个没有回音的就会把后面的堵到超时
+ */
+internal const val MAX_CONCURRENT_REQUESTS = 32
 
 /**
  * 模组唯一的联网出口
@@ -108,8 +112,7 @@ internal class ModHttp(baseClient: OkHttpClient, private val connections: LocalC
         .cache(null)
         .followRedirects(false)
         .followSslRedirects(false)
-        // 音源往往只连一台服务器，默认每台五个的话，几个没有回音的请求就会把后面的全堵住
-        .dispatcher(Dispatcher().apply { maxRequestsPerHost = MAX_REQUESTS_PER_HOST })
+        .dispatcher(Dispatcher().apply { maxRequestsPerHost = MAX_CONCURRENT_REQUESTS })
         .addNetworkInterceptor(::rejectLocalConnection)
         .build()
 

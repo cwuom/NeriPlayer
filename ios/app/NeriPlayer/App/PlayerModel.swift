@@ -88,6 +88,12 @@ final class PlayerModel {
         }
     }
 
+    /// 锁屏、控制中心和灵动岛上的收藏键
+    @ObservationIgnored var outsideHeart: OutsideHeart? { didSet { nowPlaying.heart = outsideHeart } }
+
+    /// 红心变了，外面的那颗也要跟着变
+    func heartsChanged() { nowPlaying.refreshHeart() }
+
     init(controller: PlayerController) {
         self.controller = controller
         nowPlaying = NowPlayingCenter(controller: controller)
@@ -114,9 +120,11 @@ final class PlayerModel {
         let number: Int
         /// 等歌的时候按过暂停，取回来就不能再响
         let pauses: Int32
+        /// 等歌的时候来过电话、拔过耳机，也不能再响：本来就停着时不算暂停，要另外记
+        let disturbances: Int32
     }
 
-    var latestChoice: Choice { Choice(number: choices, pauses: controller.pauses) }
+    var latestChoice: Choice { Choice(number: choices, pauses: controller.pauses, disturbances: controller.disturbances) }
 
     @discardableResult
     func choose() -> Choice {
@@ -124,7 +132,7 @@ final class PlayerModel {
         return latestChoice
     }
 
-    /// 先去取歌，取回来再放。等的时候点了别的，或者按了暂停，就不放了，返回 false
+    /// 先去取歌，取回来再放。等的时候点了别的、按了暂停或者拔了耳机，就不放了，返回 false
     @discardableResult
     func play(isShuffled: Bool = false, playlist: Int64 = 0, _ fetch: () async throws -> [Song]) async rethrows -> Bool {
         let choice = choose(), songs = try await fetch()
@@ -133,7 +141,7 @@ final class PlayerModel {
         return true
     }
 
-    /// 上次的列表当时没读出来的话再读一次。等的时候点了别的，或者按了暂停，返回 false
+    /// 上次的列表当时没读出来的话再读一次。等的时候点了别的、按了暂停或者拔了耳机，返回 false
     func recallQueue() async -> Bool {
         guard controller.hasUnreadSession else { return true }
         let choice = latestChoice
@@ -163,6 +171,15 @@ final class PlayerModel {
         toldFailure = nil
         if let reason = song.blockedReason { return onRefused?(reason) ?? () }
         controller.playNow(song: song)
+    }
+
+    /// 先准备好这一首，再立刻放它。等的时候点了别的、按了暂停或者拔了耳机，就不放了，返回 false
+    @discardableResult
+    func playNow(_ fetch: () async throws -> Song) async rethrows -> Bool {
+        let choice = choose(), song = try await fetch()
+        guard choice == latestChoice else { return false }
+        playNow(song)
+        return true
     }
 
     func togglePlay() {

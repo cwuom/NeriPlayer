@@ -10,6 +10,25 @@ import kotlin.math.roundToInt
  */
 data class MoodCues(val arousal: Float, val valence: Float, val bpm: Int?)
 
+/** 一段音乐量出来的东西，手写规则和 mood 包里的小网络都从这里取数。[cells] 是有声音的格 */
+internal class MoodMeasures(
+    val cells: IntArray,
+    val tempo: Tempo,
+    /** 起音强度的九成分位 */
+    val attack: Float,
+    /** 频谱质心的中位数和起伏，单位 Hz */
+    val brightness: Float,
+    val brightnessSpan: Float,
+    val harmonicity: Float,
+    /** 曲内强弱落差，单位 dB */
+    val span: Float,
+    /** 低频占比，和每格占用的频带数 */
+    val bass: Float,
+    val width: Float,
+    /** 大三和弦比小三和弦多出多少 */
+    val triads: Float
+)
+
 /** 各线索围绕中性点取值，权重是可解释的经验值，不代表标签概率 */
 internal object MoodCueReader {
     private const val MIN_ACTIVE_SECONDS = 8f
@@ -22,7 +41,10 @@ internal object MoodCueReader {
     private const val OCCUPIED_SHARE = 0.02
     private const val BASS_BANDS = 5
 
-    fun read(features: TrackFeatures, checkpoint: () -> Unit = {}): MoodCues? {
+    fun read(features: TrackFeatures, checkpoint: () -> Unit = {}): MoodCues? = measure(features, checkpoint)?.let(::judge)
+
+    /** 声音证据不足、或测量值无效时返回 null */
+    fun measure(features: TrackFeatures, checkpoint: () -> Unit = {}): MoodMeasures? {
         val cells = activeCells(features) ?: return null
         val level = features.loudness.atCells(cells)
         val centroid = features.centroid.atCells(cells)
@@ -30,19 +52,33 @@ internal object MoodCueReader {
         val bands = bandProfile(features, cells)
         if (!hasMusicalVariation(centroid, span, bands.width, features.moodOnset)) return null
         checkpoint()
-        val tempo = TempoEstimator.estimate(features.moodOnset, features.onsetRate, checkpoint)
-        val attack = scale(features.moodOnset.quantile(0.90f), 0.30f, 0.30f)
+        return MoodMeasures(
+            cells = cells,
+            tempo = TempoEstimator.estimate(features.moodOnset, features.onsetRate, checkpoint),
+            attack = features.moodOnset.quantile(0.90f),
+            brightness = centroid.quantile(0.5f),
+            brightnessSpan = centroid.quantile(0.90f) - centroid.quantile(0.10f),
+            harmonicity = features.harmonicity.atCells(cells).quantile(0.5f),
+            span = span,
+            bass = bands.bass,
+            width = bands.width,
+            triads = Tonality.triadBalance(features, cells)
+        )
+    }
+
+    fun judge(measured: MoodMeasures): MoodCues? {
+        val tempo = measured.tempo
+        val attack = scale(measured.attack, 0.30f, 0.30f)
         val regularity = scale(tempo.clarity, 0.25f, 0.25f)
         val speed = scale(tempo.bpm, 100f, 45f) * (tempo.clarity / 0.25f).coerceIn(0f, 1f)
         val density = scale(tempo.onsetsPerSecond, 4f, 2f)
-        val bright = scale(centroid.quantile(0.5f), 1_800f, 1_200f)
-        val harmonicity = features.harmonicity.atCells(cells).quantile(0.5f)
-        val rough = scale(0.91f - harmonicity, 0f, 0.06f)
-        val bass = scale(bands.bass, 0.30f, 0.30f)
+        val bright = scale(measured.brightness, 1_800f, 1_200f)
+        val rough = scale(0.91f - measured.harmonicity, 0f, 0.06f)
+        val bass = scale(measured.bass, 0.30f, 0.30f)
         // 只比较曲内的强弱落差和每格占用的频带，不使用母带的绝对响度
-        val width = scale(bands.width, 9f, 5f)
-        val compression = scale(6f - span, 0f, 6f)
-        val mode = scale(Tonality.triadBalance(features, cells), 0f, 0.05f)
+        val width = scale(measured.width, 9f, 5f)
+        val compression = scale(6f - measured.span, 0f, 6f)
+        val mode = scale(measured.triads, 0f, 0.05f)
         // 快速且密集的起音提高唤醒度，不能单凭速度把激烈的小调推向欢快
         val drive = 0.05f * speed + 0.05f * density + 0.04f * regularity + 0.02f * attack
         val arousal = 0.47f + 0.15f * bright + 0.06f * (width + compression + rough) + 0.04f * bass + drive

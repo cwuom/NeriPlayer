@@ -1,5 +1,6 @@
 package moe.ouom.neriplayer.mod.sandbox
 
+import java.nio.ByteBuffer
 import java.security.KeyPairGenerator
 import java.util.Base64
 import javax.crypto.Cipher
@@ -35,6 +36,19 @@ class SandboxPlatformTest {
             fault(0, "late")
         }
         assertTrue(inbox.messages.isEmpty() && inbox.faults.isEmpty())
+    }
+
+    /** 说成别的，主进程就会以为其他模组还能接着用这个进程。没有人可以告诉时也照样要结束 */
+    @Test
+    fun aStuckScriptIsReportedAsTheEndOfTheWholeProcessBeforeItEnds() {
+        val inbox = RecordingInbox()
+        for (host in listOf(InboundHost(inbox), null)) {
+            val cells = ByteBuffer.wrap(byteArrayOf(1, 1))
+            var known: List<ScriptFailure>? = null
+            endProcess(host, TurnMarks().apply { open(cells) }) { known = inbox.faults.toList() }
+            assertEquals(listOf(ScriptFailure.Crashed), known)
+            assertEquals("nobody else is blamed", listOf<Byte>(0, 0), cells.array().toList())
+        }
     }
 
     @Test

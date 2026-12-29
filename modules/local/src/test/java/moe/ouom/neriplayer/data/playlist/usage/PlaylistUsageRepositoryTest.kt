@@ -783,6 +783,38 @@ class PlaylistUsageRepositoryTest {
     }
 
     @Test
+    fun `refreshing the downloaded songs card does not go through a large import`() {
+        val context = mockLocalizedContext()
+        val repo = createRepository(context)
+        var readSongs = 0
+        val imported = object : AbstractMutableList<SongItem>() {
+            private val songs = MutableList(200) { localSong(coverUrl = null).copy(id = it.toLong()) }
+            override val size: Int get() = songs.size
+            override fun get(index: Int): SongItem = songs[index].also { readSongs++ }
+            override fun add(index: Int, element: SongItem) = songs.add(index, element)
+            override fun removeAt(index: Int): SongItem = songs.removeAt(index)
+            override fun set(index: Int, element: SongItem): SongItem = songs.set(index, element)
+        }
+        repo.recordOpen(
+            id = LocalFilesPlaylist.SYSTEM_ID,
+            name = "本地文件",
+            picUrl = "file:///covers/known.jpg",
+            trackCount = 7,
+            source = PlaylistUsageRepository.SOURCE_LOCAL,
+            now = 100L
+        )
+
+        repo.syncLocalEntries(
+            playlists = listOf(LocalPlaylist(LocalFilesPlaylist.SYSTEM_ID, "本地文件", imported)),
+            resolveLocalMetadataFallback = false,
+            localFilesTrackCount = 9
+        )
+
+        assertEquals(9, repo.frequentPlaylistsFlow.value.single().trackCount)
+        assertEquals("every finished download would read the whole import again", 0, readSongs)
+    }
+
+    @Test
     fun `downloaded songs card disappears once nothing is downloaded`() {
         val context = mockLocalizedContext()
         val repo = createRepository(context)

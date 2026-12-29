@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.platform.library
 import java.io.IOException
 import kotlinx.coroutines.CancellationException
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.data.model.netease.playlist.NeteaseRemotePlaylist
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseClient
 import moe.ouom.neriplayer.platform.netease.api.client.neteaseApiFailureOrNull
 import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSearchSongs
@@ -10,6 +11,7 @@ import moe.ouom.neriplayer.platform.netease.mapping.parseNeteaseSongDetails
 import moe.ouom.neriplayer.platform.netease.playlist.NETEASE_PLAYLIST_ADD_BATCH_SIZE
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistSync
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistSyncMessage
+import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistsRefusedException
 import moe.ouom.neriplayer.platform.netease.playlist.parseNeteaseTrackIdsFromPlaylistDetail
 import moe.ouom.neriplayer.platform.netease.playlist.resolveLikedNeteasePlaylistId
 import moe.ouom.neriplayer.platform.netease.playlist.resolveNeteaseSongId
@@ -26,9 +28,14 @@ class NeteaseAccountLibrary(private val client: NeteaseClient, private val pause
     override val signedIn: Boolean get() = client.hasLogin()
 
     override suspend fun playlists(): List<AccountPlaylist> = ask {
-        sync.fetchNeteaseRemotePlaylists(client).map {
-            AccountPlaylist(it.id.toString(), it.name, it.trackCount, it.liked, it.coverUrl)
-        }
+        ownPlaylists().map { AccountPlaylist(it.id.toString(), it.name, it.trackCount, it.liked, it.coverUrl) }
+    }
+
+    /** 界面上直接显示网易云的原话，给模组的只有状态码 */
+    private suspend fun ownPlaylists(): List<NeteaseRemotePlaylist> = try {
+        sync.fetchNeteaseRemotePlaylists(client)
+    } catch (refused: NeteasePlaylistsRefusedException) {
+        throw IOException("$PLATFORM refused the request with code ${refused.code}", refused)
     }
 
     override suspend fun songs(playlistId: String): List<SongItem> = ask { details(songIds(playlistNumber(playlistId))) }
@@ -58,7 +65,7 @@ class NeteaseAccountLibrary(private val client: NeteaseClient, private val pause
     override suspend fun add(playlistId: String, songs: List<SongItem>): Int = ask {
         val result = sync.syncSongsToNeteasePlaylist(client, playlistNumber(playlistId), songs)
         result.message?.let { throw IOException(it) }
-        if (result.added == 0 && result.failed > 0) throw IOException(result.rejectionMessage ?: "$PLATFORM did not confirm the songs, look at the playlist before trying again")
+        if (result.added == 0 && result.failed > 0) throw IOException(neteaseSongsNotAdded(result.rejectionCode))
         result.added
     }
 

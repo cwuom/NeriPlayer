@@ -14,6 +14,9 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.data.model.lyrics.WordTiming
+import moe.ouom.neriplayer.lyrics.output.LyriconLyricsLoader
+import moe.ouom.neriplayer.lyrics.output.LyriconPlaybackOutput
+import moe.ouom.neriplayer.lyrics.output.LyriconPreferences
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -147,6 +150,47 @@ class SuperLyricOutputTest {
     }
 
     @Test
+    fun `lyrics the module could not take for a moment are shown for the same song`() = runTest {
+        module.results += List(2) { PublishResult.SERVICE_UNAVAILABLE }
+        val output = output()
+
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        advanceUntilIdle()
+
+        assertEquals(listOf("first", "second"), module.shownLines())
+        assertEquals(3, module.published.size)
+    }
+
+    @Test
+    fun `a module that stays away is asked less and less and then left alone`() = runTest {
+        module.results += List(50) { PublishResult.SERVICE_UNAVAILABLE }
+        val output = output()
+
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        val attempts = List(6) {
+            advanceTimeBy(2_000)
+            module.published.size
+        }
+        advanceUntilIdle()
+
+        assertEquals(listOf(2, 3, 3, 4, 4, 4), attempts)
+        assertEquals(5, module.published.size)
+    }
+
+    @Test
+    fun `switching the output off stops the attempts`() = runTest {
+        module.results += PublishResult.SERVICE_UNAVAILABLE
+        val output = output()
+
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        runCurrent()
+        output.release()
+        advanceUntilIdle()
+
+        assertEquals(1, module.published.size)
+    }
+
+    @Test
     fun `the next song stops the attempts for the previous one`() = runTest {
         module.results += PublishResult.REJECTED_TRACK_MISMATCH
         val output = output()
@@ -238,6 +282,83 @@ class SuperLyricOutputTest {
     }
 
     @Test
+    fun `lyrics too long to send at once are shown line by line`() = runTest {
+        module.maxLines = 500
+        val output = output()
+        output.updateSong(song(), LONG_LYRICS, mapOf(250 to entry("translated", 250_000)), 100L)
+        output.updatePosition(250_000L)
+        advanceUntilIdle()
+        // 模块自己看媒体进度，所以偏移和提前量要算进这一行的时间里
+        assertEquals(listOf(Line("line 250", 249_500, 250_500, null, "translated", null)), module.shown?.lines)
+
+        val sent = module.published.size
+        output.updatePosition(250_900L)
+        advanceUntilIdle()
+        assertEquals("the same line is not sent twice", sent, module.published.size)
+
+        val shown = listOf(251_000L, 1_190_000L, 10_000L).map { position ->
+            output.updatePosition(position)
+            advanceUntilIdle()
+            module.shownLines()
+        }
+        assertEquals(listOf(listOf("line 251"), listOf("line 1190"), listOf("line 10")), shown)
+        assertEquals("each only takes one more", sent + 3, module.published.size)
+    }
+
+    @Test
+    fun `a line that could not be sent does not take the following ones with it`() = runTest {
+        module.maxLines = 500
+        val output = output()
+        output.updateSong(song(), LONG_LYRICS, emptyMap(), 0L)
+        output.updatePosition(250_000L)
+        advanceUntilIdle()
+
+        module.results += PublishResult.SERVICE_UNAVAILABLE
+        output.updatePosition(251_000L)
+        advanceUntilIdle()
+        assertEquals(listOf("line 250"), module.shownLines())
+        output.updatePosition(252_000L)
+        advanceUntilIdle()
+
+        assertEquals(listOf("line 252"), module.shownLines())
+    }
+
+    @Test
+    fun `a changed offset moves the next line of lyrics that are shown line by line`() = runTest {
+        module.maxLines = 500
+        val output = output()
+        output.updateSong(song(), LONG_LYRICS, emptyMap(), 0L)
+        output.updatePosition(250_000L)
+        advanceUntilIdle()
+
+        output.setLyricOffset(1_000L)
+        output.updatePosition(251_000L)
+        advanceUntilIdle()
+
+        assertEquals(listOf(Line("line 251", 249_600, 250_600)), module.shown?.lines)
+    }
+
+    @Test
+    fun `a long song is taken away and no longer followed once the next one starts`() = runTest {
+        module.maxLines = 500
+        val output = output()
+        output.updateSong(song(), LONG_LYRICS, emptyMap(), 0L)
+        output.updatePosition(250_000L)
+        advanceUntilIdle()
+
+        val next = song().copy(id = 8)
+        output.updateSong(next, null, emptyMap(), 0L)
+        advanceUntilIdle()
+        assertNull(module.shown)
+        output.updateSong(next, LINES, emptyMap(), 0L)
+        output.updatePosition(600_000L)
+        advanceUntilIdle()
+
+        assertEquals("8", module.shown?.id)
+        assertEquals(listOf("first", "second"), module.shownLines())
+    }
+
+    @Test
     fun `nothing is sent without the module or without lyrics`() = runTest {
         module.installed = false
         val output = output()
@@ -274,6 +395,49 @@ class SuperLyricOutputTest {
         output.release()
         runCurrent()
         assertEquals(2, module.cleared)
+    }
+
+    @Test
+    fun `emptying the queue takes the lyrics away and does not bring them back`() = runTest {
+        val controller = LyriconController(superLyric = output())
+        controller.setEnabled(true)
+        val playback = LyriconPlaybackOutput(
+            loader = LyriconLyricsLoader { _, _, publish -> publish(LINES, emptyList(), null) },
+            stableKey = { it.id.toString() },
+            sameIdentity = { song, current -> song.id == current?.id },
+            sink = ControllerOutputSink(controller),
+        )
+        // 清空时偏移会归零，偏移变了要重发，正是这一步把歌词带了回来
+        val preferences = LyriconPreferences(enabled = true, cloudMusicOffsetMs = 1_000L)
+        playback.publishSong(song())
+        playback.syncSong(this, song(), preferences)
+        advanceUntilIdle()
+        assertEquals(listOf("first", "second"), module.shownLines())
+
+        playback.publishSong(null)
+        playback.syncSong(this, null, preferences)
+        advanceUntilIdle()
+
+        assertNull(module.shown)
+    }
+
+    @Test
+    fun `lyrics still being prepared when the output is switched off do not appear afterwards`() = runTest {
+        val controller = LyriconController(superLyric = output())
+        controller.setEnabled(true)
+        // 准备歌词时会读翻译，正好在这时候关掉
+        val translations = object : AbstractList<LyricEntry>() {
+            override val size = 1
+            override fun get(index: Int): LyricEntry {
+                controller.setEnabled(false)
+                return entry("translated", 1_000)
+            }
+        }
+
+        controller.updateSong(song(), LINES, translations)
+        advanceUntilIdle()
+
+        assertNull(module.shown)
     }
 
     @Test
@@ -321,6 +485,13 @@ class SuperLyricOutputTest {
         val published = mutableListOf<Lyric>()
         var cleared = 0
         var asked = 0
+        var maxLines = Int.MAX_VALUE
+
+        /** 最后一次收下、还没撤掉的歌词 */
+        var shown: Lyric? = null
+            private set
+
+        fun shownLines(): List<String>? = shown?.lines?.map { it.text }
 
         override fun isInstalled(): Boolean {
             asked++
@@ -332,17 +503,24 @@ class SuperLyricOutputTest {
         override fun publish(lyric: Lyric): PublishResult {
             failure?.let { throw it }
             published += lyric
-            return results.removeFirstOrNull() ?: PublishResult.OK
+            val tooLong = lyric.lines.size > maxLines
+            val result = if (tooLong) PublishResult.PAYLOAD_TOO_LARGE else results.removeFirstOrNull() ?: PublishResult.OK
+            if (result == PublishResult.OK) shown = lyric
+            return result
         }
 
         override fun clear() {
             failure?.let { throw it }
             cleared++
+            shown = null
         }
     }
 
     private companion object {
         val LINES = listOf(entry("first", 1_000), entry("second", 2_000))
+
+        /** 每行一秒 */
+        val LONG_LYRICS = List(1_200) { entry("line $it", it * 1_000L) }
 
         fun entry(text: String, start: Long) = LyricEntry(text = text, startTimeMs = start, endTimeMs = start + 1_000)
 

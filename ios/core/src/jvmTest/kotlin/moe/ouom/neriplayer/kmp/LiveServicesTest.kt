@@ -32,13 +32,14 @@ import moe.ouom.neriplayer.kmp.netease.NeteaseSongFacts
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 import moe.ouom.neriplayer.kmp.youtube.YouTubeApi
 import moe.ouom.neriplayer.platform.netease.recommend.NeteaseRoamingModes
+import org.junit.Assume.assumeTrue
 
 /** 真的连平台，默认跳过；检查接口有没有变时设 NERI_LIVE=1 再跑 */
 class LiveServicesTest {
     private val http = createPlatformHttpTransport()
 
     private fun live(name: String, block: suspend () -> Unit) {
-        if (System.getenv("NERI_LIVE") != "1") return
+        assumeTrue("没有设置 NERI_LIVE=1", System.getenv("NERI_LIVE") == "1")
         runBlocking { block() }
         println("live ok: $name")
     }

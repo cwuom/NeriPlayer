@@ -34,6 +34,67 @@ import Testing
         #expect(controller.current.song?.id == "1")
     }
 
+    private func song(_ id: String) -> Song {
+        Song(
+            platform: .local, id: id, title: "歌 \(id)", artist: "歌手", album: "", durationMs: 1_000, coverUrl: nil, artists: [], albumId: nil,
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+        )
+    }
+
+    /// 灵动岛和锁屏上的星：亮不亮跟着正在放的那首，在别处点了红心也要变，收藏不了的歌没有它
+    @Test func theStarFollowsTheSongAndItsHeart() {
+        let controller = controller(), center = NowPlayingCenter(controller: controller), star = MPRemoteCommandCenter.shared().likeCommand
+        var lit: Set<String> = ["2"]
+        func show(_ song: Song) {
+            controller.play(songs: [song], startIndex: 0, shuffle: false, playlistId: 0, source: nil, positionMs: 0)
+            center.update(controller.current, artwork: nil, lyric: nil)
+        }
+        #expect(!star.isEnabled, "还没有歌")
+        show(song("1"))
+        #expect(!star.isEnabled, "还不知道收藏了哪些")
+        center.heart = OutsideHeart { lit.contains($0.id) } set: { _, _ in }
+        #expect(star.isEnabled && !star.isActive)
+        let position = MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double
+        lit.insert("1")
+        center.refreshHeart()
+        #expect(star.isActive)
+        #expect(MPNowPlayingInfoCenter.default().nowPlayingInfo?[MPNowPlayingInfoPropertyElapsedPlaybackTime] as? Double == position)
+        show(song("3"))
+        #expect(star.isEnabled && !star.isActive)
+        show(song("2"))
+        #expect(star.isEnabled && star.isActive)
+        // 房间里别人设备上的歌收藏不了
+        let borrowed = song("lan-session:2")
+        lit.insert(borrowed.id)
+        show(borrowed)
+        #expect(borrowed.isBorrowed && !star.isEnabled && !star.isActive)
+    }
+
+    /// 按一下收藏，再按一下取消。系统说了要取消的，本来就没收藏时什么都不做
+    @Test func pressingTheStarTogglesTheSongOnScreen() {
+        let controller = controller(), center = NowPlayingCenter(controller: controller)
+        var lit: Set<String> = [], presses: [String] = []
+        center.heart = OutsideHeart { lit.contains($0.id) } set: { song, wanted in
+            presses.append("\(song.id) \(wanted)")
+            if wanted { lit.insert(song.id) } else { lit.remove(song.id) }
+        }
+        #expect(center.heartPressed(isNegative: false) == .noActionableNowPlayingItem)
+        controller.play(songs: [song("1"), song("2")], startIndex: 0, shuffle: false, playlistId: 0, source: nil, positionMs: 0)
+        center.update(controller.current, artwork: nil, lyric: nil)
+        #expect(center.heartPressed(isNegative: false) == .success)
+        #expect(center.heartPressed(isNegative: false) == .success)
+        #expect(presses == ["1 true", "1 false"])
+        #expect(center.heartPressed(isNegative: true) == .success)
+        #expect(presses.count == 2)
+        lit = ["1"]
+        #expect(center.heartPressed(isNegative: true) == .success)
+        #expect(presses.last == "1 false")
+        // 已经切到下一首，锁屏上还没换过来
+        controller.next()
+        #expect(center.heartPressed(isNegative: false) == .success)
+        #expect(presses.last == "1 true")
+    }
+
     /// 只改歌名和歌手，封面、进度和播放状态都没变，锁屏也要跟着换
     @Test func editedTitleReachesTheLockScreen() throws {
         let controller = controller()

@@ -16,7 +16,7 @@ BUDGET = Path("config/quality/domain-dependency-budget.json")
 def load_budget(path):
     budget = json.loads(path.read_text(encoding="utf-8"))
     if not isinstance(budget, dict) or not all(
-        isinstance(domains, dict) and all(isinstance(count, int) and count > 0 for count in domains.values())
+        isinstance(domains, dict) and all(type(count) is int and count > 0 for count in domains.values())
         for domains in budget.values()
     ):
         raise ValueError(f"{path.name}: expected {{config file: {{domain: positive count}}}}")

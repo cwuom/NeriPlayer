@@ -844,7 +844,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
                 .filter { entry -> entry.source == SOURCE_LOCAL }
                 .mapTo(localEntryIds) { entry -> resolveLocalPlaylistUsageId(entry, localizedContext) }
             val localPlaylistLookup = buildLocalPlaylistUsageLookup(
-                playlists = playlists,
+                playlists = playlists.withoutImportedFiles(localizedContext),
                 context = localizedContext,
                 requestedPlaylistIds = localEntryIds
             )
@@ -852,17 +852,15 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
             val updated = current.mapNotNull { entry ->
                 if (entry.source != SOURCE_LOCAL) return@mapNotNull entry
 
-                val storedPlaylist = (localPlaylistLookup[entry.id]
+                val playlist = (localPlaylistLookup[entry.id]
                     ?: localPlaylistLookup[resolveLocalPlaylistUsageId(entry, localizedContext)]) ?: run {
                     changed = true
                     return@mapNotNull null
                 }
                 val isLocalFilesPlaylist = LocalFilesPlaylist.isSystemPlaylist(
-                    storedPlaylist,
+                    playlist,
                     localizedContext
                 )
-                // 卡片对应的是「已下载的歌曲」，歌单里存的是全部导入的文件，封面和数量都不能从那里取
-                val playlist = if (isLocalFilesPlaylist) storedPlaylist.copy(songs = mutableListOf()) else storedPlaylist
 
                 val refreshedName = SystemLocalPlaylists.resolve(
                     playlistId = playlist.id,
@@ -1304,6 +1302,14 @@ private fun minPositiveTimestamp(left: Long, right: Long): Long {
         right <= 0L -> left.coerceAtLeast(0L)
         else -> minOf(left, right)
     }
+}
+
+/**
+ * 卡片对应的是「已下载的歌曲」，歌单里存的是全部导入的文件，封面和数量都不能从那里取；
+ * 先拿空，免得每次同步都为整个导入库去一遍重
+ */
+private fun List<LocalPlaylist>.withoutImportedFiles(context: Context): List<LocalPlaylist> = map { playlist ->
+    if (LocalFilesPlaylist.isSystemPlaylist(playlist, context)) playlist.copy(songs = mutableListOf()) else playlist
 }
 
 private fun LocalPlaylist.withCoverCandidateLimit(limit: Int): LocalPlaylist {

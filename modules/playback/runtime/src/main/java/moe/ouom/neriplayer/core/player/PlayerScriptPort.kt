@@ -123,6 +123,21 @@ object PlayerScriptPort {
         return true
     }
 
+    /** 按原来的先后加进队列，返回加了几首，房间没收的不算。一次交出去，不要一首一首地加：旧版主控会被占住很久 */
+    fun enqueue(songs: List<SongItem>, next: Boolean): Int = songs.singleOrNull()?.let { enqueueOne(it, next) }
+        ?: (if (next) PlayerManager.addToQueueNext(songs) else PlayerManager.addToQueueEnd(songs)).queued
+
+    /**
+     * 只有一首时和界面上点一首歌一样：在播的歌排了几次时挪没在播的那份，一次加很多首时它的每一份都不动
+     *
+     * 房间不让改队列时什么也不做也不报错，只能看队列变了没有。别的设备上的队列要过一会儿才变
+     */
+    private fun enqueueOne(song: SongItem, next: Boolean): Int {
+        val before = PlayerManager.currentQueueFlow.value
+        if (next) PlayerManager.addToQueueNext(song) else PlayerManager.addToQueueEnd(song)
+        return if (queueIsRemote || PlayerManager.currentQueueFlow.value !== before) 1 else 0
+    }
+
     /**
      * 从 [index] 开始放 [songs]，真的要放之前调用 [onStarting]。房间不让换歌、交给了别的设备时不调用，要先确认音量时等确认了才调用
      */

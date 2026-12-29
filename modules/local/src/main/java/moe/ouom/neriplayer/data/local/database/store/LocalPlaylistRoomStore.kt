@@ -11,6 +11,7 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.LocalPlaylistDao
+import moe.ouom.neriplayer.data.local.database.dao.SyncMetadataDao
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistEntity
 import moe.ouom.neriplayer.data.local.database.entity.PlaylistMemberEntity
 import moe.ouom.neriplayer.data.local.database.entity.SyncOutboxEntity
@@ -145,8 +146,8 @@ internal class LocalPlaylistRoomStore(
         }
         if (changes.playlists.isNotEmpty()) dao.insertPlaylists(changes.playlists)
         writeChangedTracks(dao, changes)
-        changes.members.asSequence().payloadBatches { it.memberPayloadJson.length }.forEach { dao.insertMembers(it) }
-        changes.positions.forEach { dao.updateMemberPosition(it.playlistId, it.identityKey, it.displayPosition) }
+        LocalPlaylistMemberWriter(dao)
+            .write(changes.orders, changes.members.asSequence().payloadBatches { it.memberPayloadJson.length })
         changes.removedTokens.chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach { dao.deleteMemberTokenRows(it) }
         changes.memberTokens.chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach { dao.insertMemberTokens(it) }
         changes.orphanCandidates.toList().chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach {
@@ -255,11 +256,7 @@ internal class LocalPlaylistRoomStore(
             var afterSequence = 0L
             while (true) {
                 currentCoroutineContext().ensureActive()
-                val entries = database.syncMetadataDao().getOutboxPage(
-                    statuses = listOf(SyncOutboxStatus.PENDING),
-                    afterSequence = afterSequence,
-                    limit = PENDING_OUTBOX_PAGE_SIZE
-                )
+                val entries = readPendingOutboxPage(database.syncMetadataDao(), afterSequence)
                 if (entries.isEmpty()) break
                 for (entry in entries) {
                     currentCoroutineContext().ensureActive()
@@ -272,6 +269,21 @@ internal class LocalPlaylistRoomStore(
             if (mutations.isEmpty()) null else LocalPlaylistSyncMutationOutbox(mutations)
         }
     }
+
+    private suspend fun readPendingOutboxPage(dao: SyncMetadataDao, afterSequence: Long): List<SyncOutboxEntity> =
+        dao.getBoundedOutboxPage(
+            statuses = listOf(SyncOutboxStatus.PENDING),
+            afterSequence = afterSequence,
+            limit = PENDING_OUTBOX_PAGE_SIZE,
+            maxBytes = INLINE_PAYLOAD_BYTES
+        ).map { row ->
+            if (row.payloadBytes <= INLINE_PAYLOAD_BYTES) row.entry else {
+                val payload = readPayload(row.payloadBytes) { start, count ->
+                    dao.getOutboxPayloadChunk(row.entry.sequence, start, count)
+                }
+                row.entry.copy(mutationPayloadJson = payload)
+            }
+        }
 
     suspend fun writePendingSyncMutationOutbox(
         outbox: LocalPlaylistSyncMutationOutbox,

@@ -31,6 +31,7 @@ import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 import moe.ouom.neriplayer.kmp.subsonic.SubsonicApi
 import moe.ouom.neriplayer.kmp.youtube.YouTubeApi
 import moe.ouom.neriplayer.kmp.youtube.YouTubeCatalog
+import org.junit.Assume.assumeTrue
 
 /** 歌手、频道、榜单和链接，同样要设 NERI_LIVE=1 */
 class LiveCatalogTest {
@@ -42,7 +43,7 @@ class LiveCatalogTest {
     )
 
     private fun live(name: String, block: suspend () -> Unit) {
-        if (System.getenv("NERI_LIVE") != "1") return
+        assumeTrue("没有设置 NERI_LIVE=1", System.getenv("NERI_LIVE") == "1")
         runBlocking { block() }
         println("live ok: $name")
     }

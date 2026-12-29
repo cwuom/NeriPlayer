@@ -101,7 +101,7 @@ internal fun PodcastDetailScreen(
                     onClick = { close(); vm.setOldestFirst(!state.oldestFirst) }
                 )
             },
-            caption = { song -> captions[song.id] }
+            caption = { song -> captions(song.id) }
         ),
         onBack, onSongClick, offlineMode
     )

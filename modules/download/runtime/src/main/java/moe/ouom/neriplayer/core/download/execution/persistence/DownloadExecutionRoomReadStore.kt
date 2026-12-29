@@ -596,6 +596,40 @@ internal class DownloadExecutionRoomReadStore(
     }
 
     /**
+     * 只要还没做完的任务是哪些歌时用
+     *
+     * [activeSongKeys] 里的歌正在下载，请求早就读出来过，不必再逐条读一遍整份请求
+     */
+    suspend fun listPendingSongKeys(
+        context: Context,
+        states: List<String>,
+        activeSongKeys: Set<String>,
+        database: NeriUserDataDatabase
+    ): Set<String> {
+        val libraryId = access.currentLibraryId(context)
+        val dao = database.downloadOperationDao()
+        val songKeys = linkedSetOf<String>()
+        var afterOperationId = ""
+        do {
+            val page = dao.findByStatesInLibraryAfterOperationIdHeaders(
+                libraryId, states, afterOperationId, access.OPERATION_QUERY_PAGE_SIZE
+            )
+            page.filterNot { it.stopRequestedByUser }.forEach { header ->
+                songKeys += if (header.stableKey in activeSongKeys) header.stableKey
+                else readableSongKey(database, header) ?: return@forEach
+            }
+            afterOperationId = page.lastOrNull()?.operationId ?: break
+        } while (page.size == access.OPERATION_QUERY_PAGE_SIZE)
+        return songKeys
+    }
+
+    private suspend fun readableSongKey(database: NeriUserDataDatabase, header: DownloadOperationHeaderRow): String? {
+        val decoded = access.readRequestFromHeader(database.downloadOperationDao(), header)
+        if (decoded.request == null && decoded.payloadWasRead) access.invalidateMalformedPayload(database, header)
+        return decoded.request?.song?.stableKey()
+    }
+
+    /**
      * 目录切换或进程重启后仍需看到旧根目录中的持久 operation
      * 分页读取避免一次性把大量历史行装入内存
      */
@@ -603,7 +637,8 @@ internal class DownloadExecutionRoomReadStore(
         context: Context,
         states: List<String>,
         excludeUserStoppedOperations: Boolean = false,
-        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+        database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context),
+        skipSongKeys: Set<String> = emptySet()
     ): List<StateEntry> {
         if (states.isEmpty()) return emptyList()
         val dao = database.downloadOperationDao()
@@ -617,7 +652,7 @@ internal class DownloadExecutionRoomReadStore(
                 limit = access.OPERATION_QUERY_PAGE_SIZE,
             )
             if (page.isEmpty()) break
-            page.forEach { header ->
+            page.filterNot { it.stableKey in skipSongKeys }.forEach { header ->
                 val decoded = access.readRequestFromHeader(dao, header)
                 val request = decoded.request
                 if (request == null) {

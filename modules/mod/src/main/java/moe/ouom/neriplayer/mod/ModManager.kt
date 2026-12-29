@@ -882,6 +882,8 @@ class ModManager internal constructor(private val environment: ModEnvironment) {
 
     private suspend fun loadBoot(modId: String): IsolateBoot = withContext(Dispatchers.IO) {
         val mod = registry.find(modId) ?: throw ModStoppedException("mod is not installed")
+        // 调用前看过一次，排队的工夫它可能刚被停用。洛雪脚本的总开关关着时照样可以试一下，所以只看它自己的开关
+        if (!mod.switchedOn) throw ModStoppedException()
         environment.boot(mod, code(mod), settingValues(modId))
     }
 

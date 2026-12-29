@@ -4,8 +4,12 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.media.LocalSongSupport
 import moe.ouom.neriplayer.data.local.media.source.CrashLogCleanup
@@ -26,6 +30,7 @@ import org.junit.runner.RunWith
 import org.mockito.Mockito.doReturn
 import org.mockito.Mockito.mock
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(AndroidJUnit4::class)
 class NeteaseLibraryCopiesTest {
     @get:Rule val tempFolder = TemporaryFolder()
@@ -128,6 +133,26 @@ class NeteaseLibraryCopiesTest {
 
         assertEquals(listOf(first), NeteaseLibraryCopies.of(listOf(localFiles(first, second))).imported)
         assertSame(NeteaseLibraryCopies.EMPTY, NeteaseLibraryCopies.of(listOf(localFiles(localFile("/music/plain.mp3")))))
+    }
+
+    @Test
+    fun `adding a song to a playlist does not make the pages rebuild their downloaded songs`() = runTest {
+        val file = localFile("/music/a.flac", neteaseId = 5)
+        val mix = LocalPlaylist(id = 12L, name = "Mix", songs = mutableListOf())
+        val copies = MutableStateFlow(NeteaseLibraryCopies.of(listOf(localFiles(file), mix)))
+        val seen = mutableListOf<NeteaseLibraryCopies>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { copies.collect { seen += it } }
+
+        copies.value = NeteaseLibraryCopies.of(listOf(localFiles(file.copy()), mix.copy(songs = mutableListOf(netease(8)))))
+        assertEquals(1, seen.size)
+
+        val newFile = localFile("/music/b.flac", neteaseId = 6)
+        copies.value = NeteaseLibraryCopies.of(listOf(localFiles(file, newFile), mix))
+        assertEquals("a newly imported file has to show up", listOf(file, newFile), seen.last().imported)
+
+        // 同一首歌换了一份文件，播放要用新的
+        copies.value = NeteaseLibraryCopies.of(listOf(localFiles(localFile("/music/a.mp3", neteaseId = 5), newFile), mix))
+        assertEquals("/music/a.mp3", seen.last().imported.first().localFilePath)
     }
 
     @Test

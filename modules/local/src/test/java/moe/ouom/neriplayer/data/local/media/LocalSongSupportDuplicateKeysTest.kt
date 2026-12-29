@@ -78,6 +78,32 @@ class LocalSongSupportDuplicateKeysTest {
     }
 
     @Test
+    fun `comparing two songs directly agrees with comparing their duplicate keys`() {
+        val paths = listOf(null, " ", "/music/a.mp3", "/music//a.mp3", "/music/b.mp3")
+        val uris = listOf(null, "file:///music/a.mp3", "content://media/external/audio/media/1", "https://cdn.example.com/a.mp3")
+        val sources = listOf(null, " ", "key", " key ")
+        val songs = paths.flatMap { path ->
+            uris.flatMap { uri ->
+                sources.flatMap { source ->
+                    listOf("local" to "1", "local" to null, "netease" to "1").map { (channel, audio) ->
+                        song(localFilePath = path, mediaUri = uri, channelId = channel, audioId = audio, sourceStableKey = source)
+                    }
+                }
+            }
+        }
+
+        val matches = songs.sumOf { first ->
+            val keys = LocalSongSupport.localDuplicateKeys(first)
+            songs.count { second ->
+                val shared = LocalSongSupport.localDuplicateKeys(second).any(keys::contains)
+                assertEquals("$first\n$second", shared, LocalSongSupport.hasSameLocalSource(first, second))
+                shared
+            }
+        }
+        assertTrue(matches in 1 until songs.size * songs.size)
+    }
+
+    @Test
     fun `projected songs are local when addressed locally or filed under a local album`() {
         val names = setOf("Local Files")
 

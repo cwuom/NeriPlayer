@@ -52,7 +52,7 @@ def measure(root):
 def load_config(root):
     config = json.loads((root / CONFIG).read_text(encoding="utf-8"))
     if not isinstance(config, dict) or not all(
-            isinstance(module, str) and isinstance(budget, int) and not isinstance(budget, bool) and budget >= 0
+            isinstance(module, str) and type(budget) is int and budget >= 0
             for module, budget in config.items()):
         raise ValueError(f"{CONFIG}: expected {{module directory: non-negative lookup budget}}")
     return config

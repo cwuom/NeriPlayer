@@ -854,6 +854,7 @@ class AudioDeviceRouteOwnerTest {
         override fun muteListenTogetherListener(): Boolean = false
         override fun suppressPlayback(reason: String) { events += "suppress:$reason" }
         override fun pausePlayback(reason: String) { events += "pause:$reason" }
+        override fun dropWaitingPlayback() { events += "dropWaiting" }
         override fun stopUsbPlayback(reason: String) { events += "stopUsb:$reason" }
         override fun applyUsbPolicy(reconfigureSink: Boolean) { events += "applyPolicy:$reconfigureSink" }
         override fun scheduleUsbResumeAfterAttach(reason: String) { events += "resumeUsb:$reason" }
