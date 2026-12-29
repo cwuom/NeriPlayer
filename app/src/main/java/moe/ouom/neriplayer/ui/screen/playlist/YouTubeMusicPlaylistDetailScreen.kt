@@ -298,7 +298,8 @@ fun YouTubeMusicPlaylistDetailScreen(
         lastPlayed = lastPlayed.takeIf { requestedAllTracksLoaded },
         songs = visibleTracks,
         itemsBefore = 2,
-        scrollKey = playlist.browseId
+        scrollKey = playlist.browseId,
+        searching = searchQuery.isNotBlank()
     )
     val displayedTracks = rememberPlaylistSearchResults(
         query = searchQuery,

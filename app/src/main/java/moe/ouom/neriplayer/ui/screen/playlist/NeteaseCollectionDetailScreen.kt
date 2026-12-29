@@ -350,11 +350,11 @@ fun DetailScreen(
     val listState = rememberSaveable(playlistId, saver = LazyListState.Saver) {
         LazyListState(firstVisibleItemIndex = 0, firstVisibleItemScrollOffset = 0)
     }
-    AutoScrollToLastPlayedOnce(listState, lastPlayed, tracks, itemsBefore = 2, scrollKey = playlistId)
     val scope = rememberStorageSafeScope()
     val searchUiState = rememberPlaylistSearchUiState()
     var showSearch by searchUiState.visible
     var searchQuery by searchUiState.query
+    AutoScrollToLastPlayedOnce(listState, lastPlayed, tracks, itemsBefore = 2, scrollKey = playlistId, searching = searchQuery.isNotBlank())
     var headerSearchFocused by remember { mutableStateOf(false) }
     var dockedSearchFocused by remember { mutableStateOf(false) }
     val searchInputState = rememberPlaylistSearchInputState(

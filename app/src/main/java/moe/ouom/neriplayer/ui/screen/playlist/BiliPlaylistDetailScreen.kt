@@ -209,7 +209,7 @@ fun BiliPlaylistDetailScreen(
     val favoriteSongLookup = rememberFavoriteSongLookup(allLocalPlaylists, context)
     val savedSongInfo by AppContainer.onlineSongInfo.changes.collectAsState()
     val allSongItems = remember(ui.videos, savedSongInfo) { ui.videos.map { it.toSongItem() } }
-    val lastPlayed = rememberLastPlayedSong(allSongItems)
+    val lastPlayed = rememberLastPlayedSong(allSongItems, rowKey = SongItem::biliVideoNumberOrNull)
     val playlistSource = "bili"
     val playlistId = ui.header?.mediaId ?: playlist.mediaId
     val favoriteRepo = remember(context) { FavoritePlaylistRepository.getInstance(context) }
@@ -490,7 +490,9 @@ fun BiliPlaylistDetailScreen(
                         if (activeAvid == null) -1 else displayedVideos.indexOfFirst { it.id == activeAvid }
                     }
 
-                    AutoScrollToLastPlayedOnce(listState, lastPlayed, allSongItems, itemsBefore = 2, scrollKey = playlist.mediaId)
+                    AutoScrollToLastPlayedOnce(
+                        listState, lastPlayed, allSongItems, itemsBefore = 2, scrollKey = playlist.mediaId, searching = searchQuery.isNotBlank()
+                    )
 
                     PlaylistModernVisualColorsProvider(
                         coverUrl = displayHeaderCoverUrl,

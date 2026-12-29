@@ -224,6 +224,25 @@ class PlayHistoryPositionCheckpointTest {
         }
     }
 
+    @Test
+    fun `a list whose rows stand for more than one song says which row was played`() = runTest {
+        Fixture(this).use { fixture ->
+            fixture.checkpoint(1, 30_000L, now = 10L)
+            fixture.checkpoint(12, 60_000L, now = 20L)
+
+            val rows = listOf(song(1), song(2))
+            val byLastDigit = { song: SongItem -> song.id % 10 }
+            assertEquals(
+                "song 12 belongs to the row of song 2",
+                LastPlayedInList(song(2), playedAt = 20L, whole = false), fixture.repository.lastPlayedAmong(rows, byLastDigit)
+            )
+            assertEquals(
+                "songs without a row key are matched as they are",
+                LastPlayedInList(song(1), playedAt = 10L), fixture.repository.lastPlayedAmong(rows) { null }
+            )
+        }
+    }
+
     private fun entry(id: Long) = song(id).toPlayedEntry(now = id)
 
     private fun song(id: Long) = SongItem(

@@ -1,6 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.playlist.detail
 
 import android.app.Application
+import androidx.compose.foundation.MutatePriority
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -13,6 +14,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
@@ -22,14 +24,20 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.biliVideoNumberOrNull
+import moe.ouom.neriplayer.platform.bilibili.playback.resolver.buildBiliSongAlbum
 import moe.ouom.neriplayer.ui.screen.tab.settings.SettingsAppRule
 import moe.ouom.neriplayer.util.format.formatDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -52,6 +60,7 @@ class LastPlayedSongTest {
     private var shown by mutableStateOf(songs)
     private var last by mutableStateOf<LastPlayedSong?>(null)
     private var list by mutableStateOf(LazyListState())
+    private var searching by mutableStateOf(false)
 
     private fun song(index: Int, minutes: Long = 3) =
         SongItem(8_810_001L + index, "Song $index", "Artist $index", "Album", 1L, minutes * 60_000L, null)
@@ -60,7 +69,7 @@ class LastPlayedSongTest {
 
     private fun page(restoration: StateRestorationTester? = null) {
         val content: @Composable () -> Unit = {
-            AutoScrollToLastPlayedOnce(list, last, shown, itemsBefore = 1, scrollKey = "page")
+            AutoScrollToLastPlayedOnce(list, last, shown, itemsBefore = 1, scrollKey = "page", searching = searching)
             LazyColumn(Modifier.fillMaxWidth().height(500.dp), list, contentPadding = PaddingValues(bottom = 100.dp)) {
                 item { Box(Modifier.height(50.dp)) }
                 itemsIndexed(shown, key = { _, song -> song.id }) { _, song -> Text(song.name, Modifier.height(50.dp)) }
@@ -141,6 +150,79 @@ class LastPlayedSongTest {
             runBlocking { rule.runOnIdle { runBlocking { change() } } }
             assertEquals(name, if (name.startsWith("the user")) 12 else 0, firstShown())
         }
+    }
+
+    /** 搜索时屏幕上只有搜到的歌，按整个列表算出来的行号是错的。搜完清空也不再跳，用户已经自己找过了 */
+    @Test
+    fun `a search started before the last song is known keeps the list still`() {
+        searching = true
+        page()
+        last = played(30)
+        assertEquals(0, firstShown())
+        searching = false
+        assertEquals("nor after the search is cleared", 0, firstShown())
+    }
+
+    @Test
+    fun `a finger on the list ends the jump for good`() {
+        var scope: CoroutineScope? = null
+        rule.mainClock.autoAdvance = false
+        last = played(30)
+        rule.setContent {
+            scope = rememberCoroutineScope()
+            AutoScrollToLastPlayedOnce(list, last, shown, itemsBefore = 1, scrollKey = "page")
+            LazyColumn(Modifier.fillMaxWidth().height(500.dp), list) {
+                item { Box(Modifier.height(50.dp)) }
+                itemsIndexed(shown, key = { _, song -> song.id }) { _, song -> Text(song.name, Modifier.height(50.dp)) }
+            }
+        }
+        rule.mainClock.advanceTimeUntil { list.firstVisibleItemIndex == 31 }
+
+        // 刚跳过去的那一帧就被手指拖回顶部
+        val drag = rule.runOnUiThread {
+            scope!!.launch { list.scroll(MutatePriority.UserInput) { scrollBy(-10_000f); awaitCancellation() } }
+        }
+        repeat(20) { rule.mainClock.advanceTimeByFrame() }
+        assertEquals(0, list.firstVisibleItemIndex)
+        rule.runOnUiThread { drag.cancel() }
+        rule.mainClock.autoAdvance = true
+
+        shown = songs + song(60)
+        assertEquals("a new page of songs does not pull it away", 0, firstShown())
+    }
+
+    @Test
+    fun `a part of a video marks the row of the whole video`() {
+        runBlocking { assertTrue(AppContainer.playHistoryRepo.awaitInitialized()) }
+        val history = AppContainer.playHistoryRepo
+        history.clear()
+        fun video(aid: Long, bvid: String? = null, cid: Long? = null) = SongItem(
+            aid, "Video $aid", "Uploader", buildBiliSongAlbum(cid, bvid), 0L, 3_600_000L, null,
+            channelId = "bilibili", audioId = aid.toString(), subAudioId = cid?.toString()
+        )
+        val rows = listOf(video(170002L), video(170001L, "BV17x411w7KC"), video(170003L))
+        var playing by mutableStateOf<SongItem?>(null)
+        var mark: LastPlayedSong? = null
+        rule.setContent { MaterialTheme { mark = rememberLastPlayedSong(rows, playing, rowKey = SongItem::biliVideoNumberOrNull) } }
+        history.record(rows[1], now = 1_000L)
+        history.updateRememberedPlaybackPosition(rows[1], 754_000L)
+        history.record(rows[0], now = 2_000L)
+        rule.waitUntil(WAIT_MS) { mark?.stableKey == rows[0].stableKey() }
+
+        val part = video(170001L, "BV17x411w7KC", cid = 42L)
+        history.record(part, now = 3_000L)
+        rule.waitUntil(WAIT_MS) { mark?.stableKey == rows[1].stableKey() }
+        assertEquals(
+            "the time belongs to the whole video, not to this part",
+            context.getString(CoreCommonR.string.playlist_last_played), mark?.hintFor(rows[1].stableKey())
+        )
+
+        rule.runOnIdle { playing = part }
+        rule.waitForIdle()
+        assertNull("the row is highlighted already", mark?.hintFor(rows[1].stableKey()))
+        rule.runOnIdle { playing = rows[2] }
+        rule.waitForIdle()
+        assertNotNull(mark?.hintFor(rows[1].stableKey()))
     }
 
     @Test

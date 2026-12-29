@@ -179,7 +179,7 @@ internal fun RemoteSongCollectionScreen(
     val current = rememberPlayingSongLookup(currentSong)
     val albumIndex = remember(allSongs) { ServerAlbumSongIndex(allSongs) }
     val playingIndex = current.rememberFirstIndexIn(songs)
-    AutoScrollToLastPlayedOnce(listState, collection.lastPlayed, songs, itemsBefore = 2, scrollKey = location)
+    AutoScrollToLastPlayedOnce(listState, collection.lastPlayed, songs, itemsBefore = 2, scrollKey = location, searching = query.isNotBlank())
     val details = rememberCollectionDetails(location, server?.title ?: collection.title, collection.about)
     // 歌曲上面是头部和播放按钮两项
     fun locatePlaying() { scope.launch { listState.animateScrollToItem(playingIndex + 2) } }

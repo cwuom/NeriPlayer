@@ -577,7 +577,7 @@ internal fun LocalArtistDetailContent(
     lastPlayed: LastPlayedSong? = null
 ) {
     val miniPlayerHeight = LocalMiniPlayerHeight.current
-    AutoScrollToLastPlayedOnce(listState, lastPlayed, displayedSongs, itemsBefore = 1, scrollKey = title)
+    AutoScrollToLastPlayedOnce(listState, lastPlayed, displayedSongs, itemsBefore = 1, scrollKey = title, searching = searchQuery.isNotBlank())
     CreatorDetailAdaptiveLayout(
         tabletDevice = LocalConfiguration.current.smallestScreenWidthDp >= 600,
         miniPlayerHeight = miniPlayerHeight,

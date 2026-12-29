@@ -553,8 +553,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
         playlistId: String? = null,
         subtype: String? = null,
         subtitle: String? = null,
-        now: Long = System.currentTimeMillis(),
-        updateLastOpened: Boolean = true
+        now: Long = System.currentTimeMillis()
     ) {
         // 播客列表有时不给期数，不能当成空歌单
         if (trackCount <= 0 && source != SOURCE_NETEASE_PODCAST) {
@@ -564,7 +563,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
 
         val out = synchronized(mutationLock) {
             if (deferUntilInitialLoadLocked {
-                    recordOpen(id, name, picUrl, trackCount, fid, mid, source, browseId, playlistId, subtype, subtitle, now, updateLastOpened)
+                    recordOpen(id, name, picUrl, trackCount, fid, mid, source, browseId, playlistId, subtype, subtitle, now)
                 }) return
             if (!ensureInitializedForUiLocked()) return
             val deviceId = syncCounterDeviceId()
@@ -609,11 +608,7 @@ class PlaylistUsageRepository @JvmOverloads internal constructor(
                     observedDeletionTokens = observed
                 )
             }
-            val counted = updated.recordOpen(
-                deviceId = deviceId,
-                openedAt = now,
-                updateLastOpened = updateLastOpened
-            )
+            val counted = updated.recordOpen(deviceId = deviceId, openedAt = now)
             if (idx >= 0) {
                 data[idx] = counted
             } else {
@@ -1255,8 +1250,7 @@ private fun SyncPlaylistUsageStat.toUsageEntry(): UsageEntry {
 
 private fun UsageEntry.recordOpen(
     deviceId: String,
-    openedAt: Long,
-    updateLastOpened: Boolean = true
+    openedAt: Long
 ): UsageEntry {
     val normalizedShards = SyncPlaybackStatMapper.normalizeCounterShards(counterShards)
     val previousShardCount = normalizedShards.fold(0L) { total, shard ->
@@ -1301,7 +1295,7 @@ private fun UsageEntry.recordOpen(
     }
     return copy(
         firstOpened = minPositiveTimestamp(firstOpened, openedAt),
-        lastOpened = if (updateLastOpened) maxOf(lastOpened, openedAt) else lastOpened,
+        lastOpened = maxOf(lastOpened, openedAt),
         openCount = maxOf(
             openCount.toLong().coerceAtLeast(0L),
             baseOpenCount.saturatingAdd(nextShardCount)

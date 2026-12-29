@@ -39,20 +39,34 @@ internal class LastPlayedSong(val stableKey: String, val playedAt: Long, private
 private class LastPlay(val song: SongItem, val playedAt: Long, val resumeMs: Long)
 
 /** 历史和歌单都可能有几千首，放到后台去比 */
-private fun lastPlayIn(songs: List<SongItem>): Flow<LastPlay?> = rememberedPositions.map { positionOf ->
-    AppContainer.playHistoryRepo.lastPlayedAmong(songs)?.let {
-        LastPlay(it.song, it.playedAt, it.song.resumablePositionMs(positionOf(it.song)))
+private fun lastPlayIn(songs: List<SongItem>, rowKey: ((SongItem) -> Any?)?): Flow<LastPlay?> = rememberedPositions.map { positionOf ->
+    AppContainer.playHistoryRepo.lastPlayedAmong(songs, rowKey)?.let {
+        // 放的是视频的某一P时，整个视频以前听到的位置对不上，不写时间
+        LastPlay(it.song, it.playedAt, if (it.whole) it.song.resumablePositionMs(positionOf(it.song)) else 0L)
     }
 }.flowOn(Dispatchers.Default)
 
-/** 还没查完，或者 [songs] 里一首也没放过时是 null */
+/**
+ * 还没查完，或者 [songs] 里一首也没放过时是 null。
+ *
+ * 列表里一行不止对应一首时给 [rowKey]，得到的值相同就算同一行，比如 B 站的一行是整个视频，放的是其中一P
+ */
 @Composable
-internal fun rememberLastPlayedSong(songs: List<SongItem>, playing: SongItem? = songPlayingNow()): LastPlayedSong? {
-    val found by remember(songs) { lastPlayIn(songs) }.collectAsStateWithLifecycle(null)
+internal fun rememberLastPlayedSong(
+    songs: List<SongItem>,
+    playing: SongItem? = songPlayingNow(),
+    rowKey: ((SongItem) -> Any?)? = null
+): LastPlayedSong? {
+    val found by remember(songs, rowKey) { lastPlayIn(songs, rowKey) }.collectAsStateWithLifecycle(null)
     val last = found ?: return null
     // 正在放的那首位置一直在走，标着的只会是旧的；这一行已经高亮，不用再标
-    val hint = if (last.song.sameIdentityAs(playing)) null else last.hintText()
+    val hint = if (last.song.isRowOf(playing, rowKey)) null else last.hintText()
     return remember(last, hint) { LastPlayedSong(last.song.stableKey(), last.playedAt, hint) }
+}
+
+private fun SongItem.isRowOf(playing: SongItem?, rowKey: ((SongItem) -> Any?)?): Boolean {
+    val key = rowKey?.invoke(this) ?: return sameIdentityAs(playing)
+    return playing != null && key == rowKey(playing)
 }
 
 /** 暂停时是 null */
@@ -71,11 +85,9 @@ private fun LastPlay.hintText(): String =
 /**
  * 打开列表后把上次放的那首放到列表第一位。只跳一次。
  *
- * 那首本来就看得见、用户已经自己滑开、或者是打开以后才点的，都留在原处。
- * 返回重进时详情页可能先拿到旧列表，随后又换成加载态；只有连续几帧真的停在
- * 目标行才算完成，避免列表收缩把位置挤回顶部后不再定位。
+ * 那首本来就看得见、用户已经自己滑开或者在搜索、或者是打开以后才点的，都留在原处。
  *
- * [itemsBefore] 是列表里歌曲前面有几项
+ * [itemsBefore] 是列表里歌曲前面有几项。[searching] 时列表里只有搜到的歌，和 [songs] 对不上
  */
 @Composable
 internal fun AutoScrollToLastPlayedOnce(
@@ -83,11 +95,13 @@ internal fun AutoScrollToLastPlayedOnce(
     lastPlayed: LastPlayedSong?,
     songs: List<SongItem>,
     itemsBefore: Int,
-    scrollKey: Any?
+    scrollKey: Any?,
+    searching: Boolean = false
 ) {
     val openedAt = rememberSaveable(scrollKey) { System.currentTimeMillis() }
     var settled by rememberSaveable(scrollKey) { mutableStateOf(false) }
-    LaunchedEffect(lastPlayed?.stableKey, songs, itemsBefore, listState) {
+    LaunchedEffect(lastPlayed?.stableKey, songs, itemsBefore, listState, searching) {
+        if (searching) settled = true
         if (settled || lastPlayed == null || lastPlayed.playedAt > openedAt) return@LaunchedEffect
         val index = songs.indexOfFirst { it.stableKey() == lastPlayed.stableKey }
         if (index < 0) return@LaunchedEffect
@@ -95,22 +109,24 @@ internal fun AutoScrollToLastPlayedOnce(
         // 等列表把歌排出来，才知道那首是不是已经看得见
         snapshotFlow { listState.layoutInfo.totalItemsCount }.first { it > item }
         val untouched = !listState.canScrollBackward && !listState.isScrollInProgress
-        if (!untouched || listState.layoutInfo.showsWhole(item)) {
-            settled = true
-            return@LaunchedEffect
-        }
-        var stableFrames = 0
-        var attempts = 0
-        while (!settled && attempts < SCROLL_MAX_ATTEMPTS) {
-            if (!listState.isAtScrollTarget(item)) listState.scrollToItem(item)
-            withFrameNanos { }
-            attempts++
-            val landed = listState.isAtScrollTarget(item)
-            val hasEnoughItems = listState.layoutInfo.totalItemsCount > item
-            if (landed && hasEnoughItems) stableFrames++ else stableFrames = 0
-            if (stableFrames >= SCROLL_STABLE_FRAMES) settled = true
-        }
+        settled = !untouched || listState.layoutInfo.showsWhole(item) || listState.holdAtTop(item)
     }
+}
+
+/**
+ * 返回重进时详情页可能先拿到旧列表，随后又换成加载态，列表一收缩位置就被挤回顶部。
+ * 所以连续几帧都停在 [item] 才算到位，没到位的等下一次歌曲来了再滚。用户上手滑了就让给他
+ */
+private suspend fun LazyListState.holdAtTop(item: Int): Boolean {
+    var stableFrames = 0
+    repeat(SCROLL_MAX_ATTEMPTS) {
+        if (isScrollInProgress) return true
+        if (!isAtScrollTarget(item)) scrollToItem(item)
+        withFrameNanos { }
+        stableFrames = if (isAtScrollTarget(item) && layoutInfo.totalItemsCount > item) stableFrames + 1 else 0
+        if (stableFrames >= SCROLL_STABLE_FRAMES) return true
+    }
+    return false
 }
 
 /** 目标在末尾滚不到顶时，滚到底也算到位 */

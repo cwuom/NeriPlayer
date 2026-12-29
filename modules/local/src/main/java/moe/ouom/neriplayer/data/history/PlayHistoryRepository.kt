@@ -161,8 +161,8 @@ internal fun playHistoryAutoSyncDelayMillis(urgency: PlayHistorySyncUrgency): Lo
     }
 }
 
-/** 列表里最近放过的一首 */
-data class LastPlayedInList(val song: SongItem, val playedAt: Long)
+/** 列表里最近放过的一首，[song] 是它在列表里的那一行。[whole] 为假时放的只是一部分，比如视频的某一P */
+data class LastPlayedInList(val song: SongItem, val playedAt: Long, val whole: Boolean = true)
 
 class PlayHistoryRepository private constructor(
     private val app: Context,
@@ -567,12 +567,17 @@ class PlayHistoryRepository private constructor(
         return { song -> positions[song.identityKey()] ?: 0L }
     }
 
-    /** 这组歌里最近放过的一首；同一首歌出现几次时给第一次出现的 */
-    fun lastPlayedAmong(songs: List<SongItem>): LastPlayedInList? {
-        val songOf = HashMap<SongIdentity, SongItem>()
-        songs.forEach { songOf.putIfAbsent(it.identityKey(), it) }
-        return historyWithLatestPosition().filter { it.playedAt > 0L && it.identityKey() in songOf }.maxByOrNull { it.playedAt }
-            ?.let { LastPlayedInList(songOf.getValue(it.identityKey()), it.playedAt) }
+    /**
+     * 这组歌里最近放过的一首；同一首歌出现几次时给第一次出现的。
+     *
+     * 历史里的一条和列表里的一行 [rowKey] 相同就算同一行，得到 null 或者没给时要完全是同一首
+     */
+    fun lastPlayedAmong(songs: List<SongItem>, rowKey: ((SongItem) -> Any?)? = null): LastPlayedInList? {
+        val rows = HashMap<Any, SongItem>()
+        songs.forEach { rows.putIfAbsent(rowKey?.invoke(it) ?: it.identityKey(), it) }
+        fun rowOf(entry: PlayedEntry) = rows[rowKey?.invoke(entry.toSongItem()) ?: entry.identityKey()]
+        val last = historyWithLatestPosition().filter { it.playedAt > 0L && rowOf(it) != null }.maxByOrNull { it.playedAt } ?: return null
+        return rowOf(last)?.let { row -> LastPlayedInList(row, last.playedAt, whole = row.identityKey() == last.identityKey()) }
     }
 
     fun updateRememberedPlaybackPosition(
