@@ -518,6 +518,32 @@ class NowPlayingCoverStageTest {
         assertEquals(COVERS["green"], row().let { it[it.size / 2] })
     }
 
+    /** 刚换完歌马上接着拖：平时要等三分之一秒才去备旁边那张，这时现在就得有 */
+    @Test
+    fun aDragDoesNotWaitForTheCoverBesideIt() {
+        show(byMod = false)
+        composeRule.mainClock.autoAdvance = false
+        position.value = 2
+        song = songs[2]
+        runFor(100)
+        assertTrue("the page itself comes first: $asked", "violet" !in asked)
+        composeRule.onNodeWithTag("page").performTouchInput {
+            down(center)
+            repeat(2) { moveBy(Offset(-30f * density, 0f)) }
+        }
+        runFor(64)
+        assertTrue("it is on its way now: $asked", "violet" in asked)
+        composeRule.onNodeWithTag("page").performTouchInput { cancel() }
+    }
+
+    /** 只有两首歌来回放时，左右两边是同一张封面 */
+    @Test
+    fun theSameCoverOnBothSidesIsDecodedOnce() {
+        queueSongs.value = listOf(songs[0], songs[1], songs[0])
+        show(byMod = false)
+        assertEquals(listOf("green", "red"), asked.sorted())
+    }
+
     /** 唱片边滑边滚，滑到一半就关掉播放页或者打开歌词，封面要从看到的那个角度飞走 */
     @Test
     fun aCoverLeavesARecordOnItsWayAtTheAngleItHasThere() {

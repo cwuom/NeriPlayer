@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
-import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxSize
@@ -10,10 +9,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -27,19 +24,11 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import coil.Coil
 import kotlin.math.abs
 import kotlin.math.roundToInt
-import kotlin.time.Duration.Companion.milliseconds
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
-import moe.ouom.neriplayer.data.identity.stableKey
-import moe.ouom.neriplayer.data.local.storage.LocalAssetInvalidationBus
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.ui.playback.gesture.COVERS_AHEAD
 import moe.ouom.neriplayer.ui.playback.gesture.CoverDeck
@@ -60,13 +49,6 @@ import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylMotion
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylRow
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylRow
 import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.VinylSideDisc
-import moe.ouom.neriplayer.ui.util.rememberSongDisplayCoverUrl
-
-/** 播放页刚打开、歌刚换过来时先忙正事，过这么久再备前后两首的封面 */
-private const val PREPARE_DELAY_MILLIS = 350L
-
-/** 连着切歌时，正在滑出去的最多留这么多张 */
-private const val LEAVING_KEPT = 3
 
 /** 横屏时封面滑到边上，在这么宽的一段里隐去 */
 private val SIDE_FADE_WIDTH = 56.dp
@@ -76,12 +58,6 @@ private const val SIDE_FADE_FULL = 0.06f
 
 /** 拖动多远时角标完全隐去，单位是张 */
 private const val BADGE_GONE = 0.25f
-
-/** 封面怎么取。前后几首和正在放的用同样的边长，换过来时直接接上，不用再解码一遍 */
-internal data class NowPlayingCoverLoading(val offlineMode: Boolean, val sizePx: Int)
-
-/** 提前解码好的一张封面 */
-internal class PreparedCover(val frame: NowPlayingCoverFrame, val handoff: NowPlayingCoverHandoff?)
 
 /** 交给封面本身的三样：摆在哪里、角标怎样隐去、模组加在封面图上的效果 */
 internal class NowPlayingCoverPlacement(val card: Modifier, val badge: Modifier, val effect: Modifier)
@@ -221,7 +197,7 @@ private fun BoxScope.SideCovers(
     val shown = (shelf.leaving.keys + beside).filter { it != base }.associateWith { shelf.leaving[it] ?: around[it - base] }
     SideEffect { shelf.keepOnly(shown.values.mapNotNullTo(HashSet()) { it?.key }) }
     for ((index, song) in shown) key(index) {
-        if (song != null) PrepareCover(shelf, song, loading, now = deck.moving)
+        if (song != null) PrepareCover(shelf, song, loading, deck)
         // 那一边没有歌时什么也不画。有歌但还不知道是哪一首时先放一张占位的
         if (song != null || deck.hasSong(index - base)) {
             val cover = song?.let { shelf[it.key] }
@@ -230,70 +206,6 @@ private fun BoxScope.SideCovers(
         }
     }
     return base
-}
-
-/** 备好的封面。只留眼前这几首的，离开播放页就全部放掉 */
-@Stable
-private class NowPlayingCoverShelf(private val owner: NowPlayingCoverOwner) {
-    private val covers = mutableStateMapOf<String, PreparedCover>()
-    private var base = 0
-    private var current: SongOnStage? = null
-
-    /** 刚离开中间的还在往外走，这时它们仍是原来那几首歌，不管队列里现在怎么排。连着切歌时不止一张 */
-    var leaving = emptyMap<Int, SongOnStage>()
-        private set
-
-    operator fun get(key: String): PreparedCover? = covers[key]
-
-    /** 正在放的那张换到了 [base] 上：旧的封面留给旁边，新的封面交给主封面 */
-    fun turn(base: Int, song: SongOnStage?) {
-        val before = current
-        if (base != this.base && song != null) {
-            leaving = (if (before == null) leaving else leaving + (this.base to before)).filterKeys { it != base && abs(it - base) <= LEAVING_KEPT }
-            before?.let { left -> owner.preparedCover(left.key)?.let { covers[left.key] = it } }
-            owner.turnTo(song.key, covers[song.key])
-        }
-        this.base = base
-        current = song
-    }
-
-    fun settle() {
-        leaving = emptyMap()
-    }
-
-    fun keepOnly(keys: Set<String>) {
-        covers.keys.retainAll(keys)
-    }
-
-    fun put(key: String, cover: PreparedCover) {
-        covers[key] = cover
-    }
-}
-
-@Composable
-private fun PrepareCover(shelf: NowPlayingCoverShelf, song: SongOnStage, loading: NowPlayingCoverLoading, now: Boolean) {
-    val context = LocalContext.current
-    val coverUrl = rememberSongDisplayCoverUrl(song.song)
-    LaunchedEffect(shelf, song.key, coverUrl, loading) {
-        val ready = shelf[song.key]?.frame
-        if (coverUrl == null || ready?.coverUrl == coverUrl && ready.decodedTargetPx == nowPlayingCoverDisplayTargetPx(loading.sizePx)) return@LaunchedEffect
-        if (!now) delay(PREPARE_DELAY_MILLIS.milliseconds)
-        prepareCover(context, song, coverUrl, loading)?.let { shelf.put(song.key, it) }
-    }
-}
-
-private suspend fun prepareCover(context: Context, song: SongOnStage, coverUrl: String, loading: NowPlayingCoverLoading): PreparedCover? {
-    val source = buildNowPlayingCoverSource(
-        coverUrl, song.key, listOf(song.key),
-        LocalAssetInvalidationBus.rootGenerationFlow.value, LocalAssetInvalidationBus.currentSongRevision(song.song.stableKey()), song.song
-    )
-    val frame = buildNowPlayingCoverRequest(source.coverUrl, song.key, source.cacheKey)?.frame ?: return null
-    val request = nowPlayingCoverImageRequest(context, frame, loading.sizePx, loading.offlineMode)
-    val drawable = Coil.imageLoader(context).execute(request).drawable ?: return null
-    val targetPx = nowPlayingCoverDisplayTargetPx(loading.sizePx)
-    val bitmap = nowPlayingCoverSourceBitmap(drawable, targetPx) ?: return null
-    val decoded = withContext(Dispatchers.Default) { decodeNowPlayingCover(bitmap, targetPx) } ?: return null
-    return PreparedCover(frame.copy(decodedBitmap = decoded.display, decodedTargetPx = decoded.targetPx), decoded.handoff)
 }
 
 /** 旁边的一张，只看不点。读屏时跳过，歌名已经在别处了 */
