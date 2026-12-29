@@ -6,7 +6,7 @@
 
 | Item | Content |
 |---|---|
-| Document version | 1.3, 2026-12-29: Dimensity NPU added; 1.2, 2026-12-29: GPU mode added; 1.1, 2026-12-22: training and evaluation of `nvs-p-v5` added; version 1.0 was published on 2026-12-21 |
+| Document version | 1.3, 2026-12-29: Dimensity NPU added; 1.2, 2026-12-29: GPU mode and its measurements on a phone added; 1.1, 2026-12-22: training and evaluation of `nvs-p-v5` added; version 1.0 was published on 2026-12-21 |
 | First implemented | First commit authored 2026-12-17 04:47 (UTC+8), merged as `f1d501204` the same day at 13:38, [#973](https://github.com/cwuom/NeriPlayer/pull/973) |
 | Public releases | [`vocal-separation-v1`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v1), [`-v2`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v2), [`-v3`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v3), [`-v4`](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) |
 | Training and evaluation code | [neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation), GPL-3.0; version 5.0.0 is archived on Zenodo, [doi:10.5281/zenodo.25507511](https://doi.org/10.5281/zenodo.25507511) (all versions: [10.5281/zenodo.25507510](https://doi.org/10.5281/zenodo.25507510)) |
@@ -978,9 +978,9 @@ The new kernel is used only for up to 64 keys. With 128 keys it is slower (57.3 
 
 The Snapdragon 8 Gen 1 (SM8450) and 8+ Gen 1 (SM8475) are not on the list of NPU chips, so they can run the Ultra model only on the CPU. Their Adreno GPU comes with an OpenCL driver from the vendor. The app therefore has a GPU mode, which uses the ggml OpenCL backend from the same llama.cpp source. From Android 12, an ordinary app can access that driver after declaring `libOpenCL.so` in its manifest.
 
-The GPU mode shares the 16-bit weights (`nvs-p-v5-f16.gguf`), the computation graph and the pre- and post-processing with the NPU mode; only the runtime differs. The runtime `nvs-gpu-1-arm64-v8a.zip` has 1,701,220 bytes and contains the compiled backend and the source of the OpenCL kernels. A phone that already has the NPU version needs only this package to enable the GPU. As with the NPU, every operation is checked for support when the graph is built; if one is unsupported, the GPU is not used at all, and no part of the computation falls back to the CPU.
+The GPU mode shares the 16-bit weights (`nvs-p-v5-f16.gguf`), the computation graph and the pre- and post-processing with the NPU mode; only the runtime differs. The runtime `nvs-gpu-1-arm64-v8a.zip` has 1,761,855 bytes and contains the compiled backend and the source of the OpenCL kernels. A phone that already has the NPU version needs only this package to enable the GPU. As with the NPU, every operation is checked for support when the graph is built, and no part of the computation falls back to the CPU. If the compressed weights are not supported, the runtime tries once more with the plain format; if an operation is still unsupported, the GPU is not used at all.
 
-The driver compiles the kernels on the phone at first use. The result is kept in the runtime directory and loaded from there afterwards. The first start therefore takes additional time, which depends on the driver and has not been measured on a phone.
+The driver compiles the kernels on the phone at first use. The result is kept in the runtime directory and loaded from there afterwards.
 
 | Chip | GPU |
 |---|---|
@@ -990,13 +990,43 @@ The driver compiles the kernels on the phone at first use. The result is kept in
 | SM8750 | Adreno 830 |
 | SM8850 | Adreno 840 |
 
-**This mode has not run on any phone.** Only one check was made: the same backend was compiled as a Windows program and ran the complete model on the Intel UHD graphics of a laptop. All 5,360 nodes were supported, the output differed from the PyTorch reference by −49.6 dB, comparable to about −50 dB for the NPU version, and a 7.7 s window took 8.95 s, 0.86 times real-time speed. Adreno uses a partly different set of kernels, so this check neither proves that the output is correct on a phone nor predicts the speed there. Auto therefore never uses the GPU; it runs only when the user selects it. A GPU failure is handled by the same rules as an NPU failure, and the two are counted separately.
+The OpenCL backend of llama.cpp is written for language models. Used unchanged, it was both slow and inaccurate for this network. The runtime therefore modifies it as follows:
+
+- **32-bit accumulation.** The fast matrix product accumulated in 16-bit floating point. One output adds up more than a thousand products, and the rounding error limited the agreement of the whole network with the CPU to 34.5 dB. Now eight products at a time are added in 16 bits and the partial sums in 32 bits.
+- **Merged operations.** The kernel of the matrix product writes straight into the target buffer and also adds the bias, applies the activation function and adds the residual. When query, key, value and gate read the same input, that input is rearranged only once.
+- **Compressed weights in the mask head.** The mask head holds 80% of all weights. They are stored with 10 bits per number when the model is loaded: every 32 numbers share one 16-bit maximum, each number is a multiple of 1/511 of it, and the GPU unpacks them before use. The other layers are far more sensitive and stay at 16 bits. The downloaded file is unchanged.
+- **Memory planned in advance.** The graph is fixed, so the lifetime of every intermediate result is known. They are placed from the largest to the smallest into the lowest free gap. The temporary buffers of the attention are reused.
+- **Recorded commands.** During the first window the commands of the whole graph are recorded with `cl_qcom_recordable_queues`. Every later window only replays them, so the CPU no longer submits them one by one. Without driver support they are submitted one by one, with the same result.
+- **Low priority.** The GPU context has low priority (`cl_qcom_priority_hint`), so the drawing of the user interface can go between the commands of the separation.
+- **Errors no longer end the process.** The original backend ended the process on an OpenCL error. It now throws an exception, the runtime catches it, and the app goes on with the CPU. When the driver lacks an extension, only the kernels that need it are left out.
+- **The result is checked at first use.** The driver of another phone may compute wrong results without reporting an error. The first time a set of weights is used with a driver version, the runtime computes a window of silence and a built-in synthetic sound and compares the result with a reference answer that comes with the library. The answer was computed on a PC with 32-bit floats. For each of 16 frequency bands and 8 time segments it keeps 8 sums with random signs, 4 KB in total; the mean squared difference of these sums is an unbiased estimate of the energy of the error. The error must stay below −30 dB overall, and in the worst block 25 dB below the input. Otherwise the runtime tries the plain weight format, and if that fails as well, it no longer uses the GPU. The OnePlus 15 reaches −62.1 dB and 57.5 dB. With one kernel damaged on purpose, the compressed format gave −10.6 dB, and the runtime switched to the plain format by itself.
+- **Unneeded kernels skipped.** Only kernels this network may use are compiled; 237 other files are not.
+
+The following was measured on a OnePlus 15 (Snapdragon 8 Elite Gen 5, Adreno 840). One window is 7.7 s of audio.
+
+| Item | Before | After |
+|---|---:|---:|
+| Time per window | 2.95 s | 0.63–0.67 s (11–12 times real-time speed) |
+| Difference from the 32-bit CPU result, four real songs | — | −54 至 −59 dB |
+| Difference from the PyTorch reference, synthetic test sound | −34.5 dB | −45.8 dB |
+| GPU memory | 475 MB (with the accuracy fix only) | 348 MB (153 MB weights, 79 MB intermediate results) |
+| Commands submitted | 5,452 | 3,007 (after recording, one replay per window) |
+| First start after installation | 28.6 s | 7–16 s, including the first check |
+| Later starts | 0.55 s | 0.4 s |
+
+One window was taken from each of the four songs; the differences were −59.2, −58.0, −58.3 and −54.4 dB. For comparison, the 8-bit CPU version differs from the same reference by −44 to −46 dB on real music. Four special inputs were also checked. With the level reduced to one thousandth, with nothing above 16 kHz and silence at the end, and with a fade from silence into clipping, the difference was −43 to −46 dB. With silence as input, the output was exactly 0.
+
+**Energy.** With the screen off, continuous computation and three rounds each, the GPU used 0.46 J more per second of audio (0.49, 0.45, 0.44), the NPU 0.24 J (0.23, 0.23, 0.26) and one CPU thread 0.48 J (0.47, 0.49, 0.47). On this phone the GPU is therefore about 2.7 times as fast as the CPU at about the same energy, and the NPU remains the best choice.
+
+**Effect on the user interface.** A separate test app separated 6 to 10 windows in a row while drawing an animation with a full-screen blur at 120 frames per second. Two runs with low priority drew 1,300 frames with a median of 2.4 ms, and one frame took longer than 16.7 ms. Three runs with normal priority drew only 146 frames because the drawing was blocked; about 15% of them took longer than 16.7 ms, and the slowest took 773 ms, which means that the interface waited for a whole window. The separation took about the same time in both cases. The phone was locked during the test, and the animation was drawn into a buffer that is not visible.
+
+This mode has run on this one phone only. The drivers of other Adreno models may behave differently, and they are slower. The Snapdragon 8 Gen 1 and 8+ Gen 1, the chips that need this mode most, have not been tested. Auto therefore never uses the GPU; it runs only when the user selects it. A GPU failure is handled by the same rules as an NPU failure, and the two are counted separately.
 
 #### Dimensity NPU: the Neuron Adapter on the phone
 
 The NPU of the Dimensity 9300, 9400 and 9500 cannot use the Hexagon backend, so these phones could run the Ultra model only on the CPU. llama.cpp has no MediaTek backend. The MediaTek backend of ExecuTorch supports only the Dimensity 9300 and 9400 and needs closed-source libraries inside the app, which conflicts with GPL-3.0. The app therefore takes another path: it calls the NPU library that is part of the phone's system, `libneuronusdk_adapter.mtk.so` (Neuron Adapter). Its interface is almost the same as Android's NNAPI, and an ordinary app can open it after declaring it in the manifest. The app only opens this library at run time; it neither links nor distributes any file from MediaTek.
 
-The runtime `nvs-mtk-1-arm64-v8a.zip` has 631,889 bytes, is the same for all chips, and uses the same weights (`nvs-p-v5-f16.gguf`) and the same pre- and post-processing as the NPU and GPU modes. The network is defined in one place only: the runtime builds the same ggml graph and then replaces every operation by Neuron operations, all in 16-bit floating point. Three points of this translation need an explanation:
+The runtime `nvs-mtk-1-arm64-v8a.zip` has 642,821 bytes, is the same for all chips, and uses the same weights (`nvs-p-v5-f16.gguf`) and the same pre- and post-processing as the NPU and GPU modes. The network is defined in one place only: the runtime builds the same ggml graph and then replaces every operation by Neuron operations, all in 16-bit floating point. Three points of this translation need an explanation:
 
 - **Normalization runs twice.** It divides each row by its root mean square (RMS). The measured RMS of the rows is between 0.078 and 15.7, and single values reach 263, while the largest 16-bit floating-point number is 65,504, so squaring overflows for values above 256. The first pass therefore multiplies by 1/4 before it takes the mean square. The mean square is at least $2^{-14}$, the smallest normal 16-bit number, because some NPUs treat smaller numbers as 0. This floor makes quiet bands wrong, so the result is normalized once more; now every row has an RMS close to 1 and the floor no longer matters. With one pass only, the error against the CPU version was only 31 dB below the sound for a song without high frequencies, which means nearly every MP3, and only 4.6 dB below it for a pure tone.
 - **The angles of the rotary position embedding are computed in advance.** They depend only on the position. Stored as constants, they leave only multiplications and additions.
@@ -1110,7 +1140,7 @@ See [Resources and licensing](./resources-and-licensing_EN.md) for further detai
 | Use | Device | Software |
 |---|---|---|
 | Training, quality evaluation | One consumer GPU (NVIDIA RTX 5070 Ti, 16 GB) | PyTorch 2.14 |
-| Speed, memory, energy | OnePlus 15, Snapdragon 8 Elite Gen 5 (SM8850), 16 GB, Android 17 | ExecuTorch 1.5.1, ggml Hexagon |
+| Speed, memory, energy | OnePlus 15, Snapdragon 8 Elite Gen 5 (SM8850), 16 GB, Android 17 | ExecuTorch 1.5.1, ggml Hexagon, ggml OpenCL |
 | Same | Xiaomi 14 Pro, Snapdragon 8 Gen 3 (SM8650), 11.4 GB of memory reported by the system, Android 16 | Same |
 
 A user has also reported that on a phone with a Dimensity 8100 the standard model takes about 8 s for the first start, after which playback with streaming inference does not stutter. The report came without measurement records and is not part of the results in Section 8.
@@ -1272,11 +1302,12 @@ The actual output of the app was also verified. On the OnePlus 15, the app's own
 
 The time required by the Ultra model with a 7.7 s window to process 1 s of audio is given below, from the v3 release page.
 
-| Phone | CPU, 1 thread | CPU, 2 threads | NPU | Added memory, CPU |
-|---|---:|---:|---:|---:|
-| OnePlus 15 | 237 ms | 172 ms | 95 ms | about 315 MB |
-| Xiaomi 14 Pro | 494 ms | 322 ms | 107 ms | about 313 MB |
+| Phone | CPU, 1 thread | CPU, 2 threads | NPU | GPU | Added memory, CPU |
+|---|---:|---:|---:|---:|---:|
+| OnePlus 15 | 237 ms | 172 ms | 95 ms | 87 ms | about 315 MB |
+| Xiaomi 14 Pro | 494 ms | 322 ms | 107 ms | — | about 313 MB |
 
+The GPU column is not from the release page. It was measured by this project on 2026-12-29 with `nvs-p-v5` and the screen off, 0.67 s per window; in the same session the NPU took 75 ms per second of audio and one CPU thread 237 ms.
 The NPU figure for the OnePlus 15 requires qualification. The 95 ms correspond to the version before optimisation. [#1027](https://github.com/cwuom/NeriPlayer/pull/1027) reports 0.57 s per 7.7 s window after optimisation, about 75 ms per second of audio, measured with the screen off and a wake lock held; under the same conditions one CPU thread needs 1.80 s. Without a wake lock the system lowers the CPU clock, and one CPU thread needs 2.39 s, which does not represent playback conditions. Under playback conditions the NPU is therefore about 3 times as fast as one CPU thread; the figures without a wake lock would incorrectly suggest a factor of about 5.
 
 Also without a wake lock, the NPU had a median of 463 ms over 60 consecutive windows, which is faster than the 572 ms over 150 consecutive windows with a wake lock; the cause has not been determined. This document uses 572 ms, because those conditions are closer to playback and the figure is more conservative.
@@ -1305,11 +1336,12 @@ About six tenths of the time is spent outside multiplication, so pruning a model
 
 The additional whole-device energy per second of audio for the Ultra model with the screen off is given below, from the v3 release page; "—" denotes no measurement.
 
-| Phone | CPU, 1 thread | CPU, 2 threads | NPU |
-|---|---:|---:|---:|
-| OnePlus 15 | 0.51 J | — | 0.21 J |
-| Xiaomi 14 Pro | 2.19 J | 1.90 J | 0.42 J |
+| Phone | CPU, 1 thread | CPU, 2 threads | NPU | GPU |
+|---|---:|---:|---:|---:|
+| OnePlus 15 | 0.51 J | — | 0.21 J | 0.46 J |
+| Xiaomi 14 Pro | 2.19 J | 1.90 J | 0.42 J | — |
 
+The GPU column was measured separately on 2026-12-29 with `nvs-p-v5`, three rounds each; in the same session one CPU thread used 0.48 J and the NPU 0.24 J. Section 5.8 gives the value of every round.
 The raw values of the two rounds indicate the repeatability. On the OnePlus 15 the CPU took 0.504 J and 0.509 J and the NPU 0.231 J and 0.189 J. On the Xiaomi 14 Pro, 1 thread took 2.22 J and 2.15 J, 2 threads 1.93 J and 1.86 J, and the NPU 0.40 J and 0.44 J. The two NPU rounds differ by ten to twenty percent, and the gap between CPU and NPU is far larger than this variation. A third round on the OnePlus 15 was discarded because the screen turned on during the measurement.
 
 Converted with the battery capacity, one hour of continuous use on the Xiaomi 14 Pro (about 18.9 Wh) consumes about 12% (1 thread), 10% (2 threads) or 2% (NPU) more battery. This is an estimate: the energy per second of audio is multiplied by 3600 s, so 2.19 J corresponds to 2.19 Wh. The OnePlus 15 values were measured with weights from before the final version, whose structure, window and file size are identical to those of `nvs-p-v4`. The figures exclude the screen, the user interface and mixing, and heat during prolonged use was not measured.
@@ -1586,7 +1618,7 @@ The limitations concerning devices are as follows.
 - Only two flagship phones were measured. For mid-range phones there is only a user report for the standard model on a Dimensity 8100 (see Section 7.1), without measurement data. Each energy value rests on two rounds, and there are no data on heat during prolonged use.
 - The cause of the difference between 463 ms without a wake lock and 572 ms with a wake lock for the NPU on the OnePlus 15 has not been determined (Section 8.4).
 - The Dimensity NPU has not run on any Dimensity phone. Whether a real chip supports every operation, the compile time, the speed, the memory and the power consumption are all unknown (Section 5.8).
-- The GPU mode has not run on any phone. Whether its output is correct, its speed, its power consumption and the time needed to compile the kernels at first use are all unknown (Section 5.8).
+- The GPU mode was measured only on the OnePlus 15 (Snapdragon 8 Elite Gen 5). It has not run on older chips such as the Snapdragon 8 Gen 1 (Section 5.8).
 - The NPU paths for v73 and v79 have not been verified on a phone; the new kernel of `nvs-npu-3` has been verified only on a OnePlus 15 (v81).
 - The SME package has been tested only on a OnePlus 15 and has not been run on a phone with SME2.
 - On a slow network, collecting 7.7 s of input may take longer; this was not measured.
@@ -1656,7 +1688,7 @@ All times are UTC+8.
 | 2026-12-21 02:24 | [#1052](https://github.com/cwuom/NeriPlayer/pull/1052) merged as `3a1efb048`: ARM64 compatibility runtime shared by karaoke and word-level lyric alignment, fixing #1046 |
 | 2026-12-22 06:08 | `vocal-separation-v4` released, `nvs-p-v5` replaces `nvs-p-v4`, weights now under CC BY-NC-SA 4.0; `nvs-npu-3` and the SME package released at the same time |
 | 2026-12-22 | Training, evaluation, export and runtime code published ([neri-vocal-separation](https://github.com/cwuom/neri-vocal-separation)); version 5.0.0 archived on Zenodo |
-| 2026-12-29 | GPU mode and the runtime `nvs-gpu-1` added (#1322) |
+| 2026-12-29 | GPU mode and the runtime `nvs-gpu-1` added, with speed, memory, energy and smoothness of the interface on the OnePlus 15 (#1322) |
 | 2026-12-29 | Dimensity NPU and the runtime `nvs-mtk-1` added (#1327) |
 
 ## 13. References

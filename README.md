@@ -116,7 +116,7 @@ NeriPlayer 里和研究有关的部分都有独立的技术文档，中英双语
   为已有歌词补出每个字的演唱时间，支持普通话、粤语、日语和英语。两个 1.84 M 参数的声学模型直接处理混音，再做整首动态规划和逐行可信度判断。JamendoLyrics 英文 20 首上，单个模型 `nla-t-v2` 的逐词起点中位误差为 0.045 s，94.7% 的词误差不超过 0.3 s（其中 6 首曾用于调参）<br>
   [文档](./docs/research/lyrics-alignment.md) · [代码](https://github.com/cwuom/neri-lyric-alignment) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/lyric-alignment-v3) · [DOI](https://doi.org/10.5281/zenodo.25461416)
 - **端侧实时人声分离**<br>
-  卡拉 OK 模式的两档分离模型、流式调度、CPU 与 NPU 推理及能耗实测。MUSDB18-HQ 50 首测试曲上，整曲人声 SDR 均值为 7.64 dB（标准）和 10.90 dB（极致）<br>
+  卡拉 OK 模式的两档分离模型、流式调度、CPU、NPU 与 GPU 推理及能耗实测。MUSDB18-HQ 50 首测试曲上，整曲人声 SDR 均值为 7.64 dB（标准）和 10.90 dB（极致）<br>
   [文档](./docs/research/vocal-separation.md) · [代码](https://github.com/cwuom/neri-vocal-separation) · [模型](https://github.com/cwuom/NeriPlayer/releases/tag/vocal-separation-v4) · [DOI](https://doi.org/10.5281/zenodo.25507511)
 - **AI 辅助开发中的测试可信度（NeriGuard）**<br>
   检查一次改动有没有让测试变弱、修复有没有证据：比较两个版本的测试，再把新旧测试和代码交叉运行。抽样的 60 个修复里，31 个的测试在旧代码上显示出了标题所说的问题。<br>

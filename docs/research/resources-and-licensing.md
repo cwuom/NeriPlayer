@@ -60,7 +60,8 @@
 | [accompanist-lyrics-core](https://github.com/6xingyv/accompanist-lyrics-core)、[accompanist-lyrics-ui](https://github.com/6xingyv/accompanist-lyrics-ui) | 歌词解析与显示（子模块，使用维护者的分支） | Apache-2.0 |
 | [ejs](https://github.com/yt-dlp/ejs) 及其打包的 meriyah 等库 | YouTube 播放地址求解 | Unlicense；打包的库见文件头 |
 | [ExecuTorch](https://github.com/pytorch/executorch) 1.5.1 | 模型推理，原生库按需下载。默认包为 Maven Central 原件；不支持 LSE 的 ARM64 设备使用[兼容包](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-baseline.zip)，其 `libexecutorch.so` 由 v1.5.1 加上游修复 [pytorch/executorch#25302](https://github.com/pytorch/executorch/pull/25302) 以 NDK r28c 构建，关闭 SME 与 SME2，包内附构建脚本与许可文件；有 SME、没有 SME2 的设备使用[加速包](https://github.com/cwuom/NeriPlayer/releases/download/vocal-separation-v4/nvs-runtime-executorch-1.5.1-arm64-v8a-sme.zip)，由 v1.5.1 修改 XNNPACK 后以 NDK r30 构建，包内附补丁（[#1052](https://github.com/cwuom/NeriPlayer/pull/1052)） | BSD-3-Clause |
-| [llama.cpp](https://github.com/ggml-org/llama.cpp)（ggml Hexagon 后端） | NPU 运行库，按需下载 | MIT |
+| [llama.cpp](https://github.com/ggml-org/llama.cpp)（ggml Hexagon 与 OpenCL 后端） | NPU 与 GPU 运行库，按需下载 | MIT |
+| [OpenCL-Headers](https://github.com/KhronosGroup/OpenCL-Headers) | 编译 GPU 运行库时使用；驱动由手机自带，不随应用分发 | Apache-2.0 |
 | [fbjni](https://github.com/facebookincubator/fbjni)、[nativeloader](https://github.com/facebook/soloader) | ExecuTorch 的依赖 | Apache-2.0 |
 | [QuickJS-ng](https://github.com/quickjs-ng/quickjs) 0.18.0 | 运行模组脚本的 JavaScript 引擎 | MIT |
 
@@ -98,6 +99,8 @@
 | `nla-c-v3.pte` | 同上 | 用来核对前一个模型；结构和大小相同，在前一个模型的基础上继续训练 | 前一个模型的全部数据，另加 RWC 流行音乐、御丹宮くるみ与おふとんP 的歌声库、Common Voice 粤语、張悅楷講古、words.hk 粤语语音、CSD 英文部分、722 首 ACE-Step 1.5 生成的歌、MUSDB18 训练部分的 88 首及其歌词标注、Lem 歌声库英文部分 | CC BY-NC-SA 4.0 |
 | `nla-pron-v3.bin` | 同上 | 由现成词典整理 | `nla-pron-v1` 的来源，另加 ToJyutping 和 rime-cantonese 词表 | 各来源许可 |
 | `nvs-npu-2-v*.zip`、`nvs-npu-3-v*.zip` | `vocal-separation-v3`、`vocal-separation-v4` | 由 llama.cpp 源码（提交 `3c7ab9a`）编译并修改，使用高通 Hexagon SDK 6.7 编译器 | — | llama.cpp 部分为 MIT；SDK 工具受高通条款约束 |
+| `nvs-gpu-1-arm64-v8a.zip` | `vocal-separation-v4` | 由同一份 llama.cpp 源码编译，修改了 OpenCL 后端；不含高通的文件 | — | llama.cpp 部分为 MIT |
+| `nvs-mtk-1-arm64-v8a.zip` | `vocal-separation-v4` | 由本项目的代码和 llama.cpp 的 ggml 编译，调用手机自带的 Neuron Adapter；不含联发科的文件 | — | llama.cpp 部分为 MIT |
 
 两类模型使用的 FMA 曲目都有逐首署名表，随发布页提供：`nvs-p-v4-training-data.csv`、`nvs-p-v5-training-data.csv`、`nla-t-v2-training-data.csv` 和 `nla-v3-training-data.csv`，最后一份还列出所用的 MUSDB18 曲目。对齐模型的完整署名见第 3 版的 [NOTICE](https://github.com/cwuom/NeriPlayer/releases/download/lyric-alignment-v3/nla-NOTICE.txt)。
 

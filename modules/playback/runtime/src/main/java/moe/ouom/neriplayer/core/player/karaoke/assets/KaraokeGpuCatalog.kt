@@ -12,7 +12,7 @@ internal object KaraokeGpuCatalog {
 
     /**
      * 骁龙 8 Gen 1 到 8 Elite Gen 5，运行库只认得它们的 GPU（Adreno 730 到 840），能用上专用内核
-     * 还没有在真机上核对过，所以自动档不用 GPU，由用户自己选
+     * 只在 SM8850 上核对过，而且比 NPU 费电，所以自动档不用 GPU，由用户自己选
      */
     private val chipsets = setOf("SM8450", "SM8475", "SM8550", "SM8650", "SM8750", "SM8850")
 
@@ -21,13 +21,13 @@ internal object KaraokeGpuCatalog {
         id = RUNTIME_ID,
         variant = GPU_ABI,
         libraries = listOf(
-            KaraokeRuntimeLibrary("libnvsgpu.so", "ec30925a6972c334c932969bd63ff0cbff879aa4a7191b557d77520af7b12d8e")
+            KaraokeRuntimeLibrary("libnvsgpu.so", "e2ea53df63b6548ea53f00582dd5e7ae48810114f7d149f5379b28858750c600")
         ),
         // 清单固定了校验值，加一项就要重发所有文件，所以这个包的地址由应用自带
         archive = KaraokeRemoteFile(
             "nvs-gpu-1-arm64-v8a.zip",
-            1_701_220L,
-            "63c08d04a5144f58f7aaeb5972163f8842082385c3458e79ad6d92b72be814be"
+            1_761_855L,
+            "d973dca7f5bd6aeaab019578d7db413a6b9f6f5adb5a3908aa1f78b917ccdfa3"
         )
     )
 
