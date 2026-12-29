@@ -45,16 +45,19 @@ internal class LocalPlaylistAddUndo(
     ): Boolean =
         withContext(Dispatchers.IO) {
             bootstrap.commitPlaylistMutation {
-                val playlist = state.playlists.value.firstOrNull { it.id == playlistId } ?: return@commitPlaylistMutation false
-                val split = splitAddedSongs(playlist.songs, marks, unmarked)
-                val now = System.currentTimeMillis().coerceAtLeast(1L)
-                if (created != null && split.kept.isEmpty() && isStillAsCreated(playlist, created)) {
-                    deletePlaylist(playlist, now)
-                    return@commitPlaylistMutation true
-                }
-                split.taken.isNotEmpty() && takeOut(playlist, split, now)
+                val playlist = state.playlists.value.firstOrNull { it.id == playlistId }
+                playlist != null && undoLocked(playlist, splitAddedSongs(playlist.songs, marks, unmarked), created)
             }
         }
+
+    private suspend fun undoLocked(playlist: LocalPlaylist, split: AddedSongSplit, created: LocalPlaylist?): Boolean {
+        val now = System.currentTimeMillis().coerceAtLeast(1L)
+        if (created != null && split.kept.isEmpty() && isStillAsCreated(playlist, created)) {
+            deletePlaylist(playlist, now)
+            return true
+        }
+        return split.taken.isNotEmpty() && takeOut(playlist, split, now)
+    }
 
     private suspend fun deletePlaylist(playlist: LocalPlaylist, now: Long) = publication.publishLocked(
         playlists = state.playlists.value.filterNot { it.id == playlist.id },
