@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.policy.progress
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
+import moe.ouom.neriplayer.data.model.netease.podcast.NETEASE_PODCAST_ALBUM_ID
 import moe.ouom.neriplayer.data.model.netease.podcast.isPodcastEpisode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -159,6 +160,34 @@ class LongFormPlaybackProgressPolicyTest {
                 durationMs = music.durationMs,
                 positionMs = 120_000L,
                 minDurationMs = music.resumeMinDurationMs()
+            )
+        )
+    }
+
+    @Test
+    fun `a short episode without a radio name still follows podcast progress rules`() {
+        val episode = SongItem(
+            id = 2L,
+            name = "Short",
+            artist = "",
+            album = SongSourceTags.NETEASE,
+            albumId = NETEASE_PODCAST_ALBUM_ID,
+            durationMs = 60_000L,
+            coverUrl = null,
+            channelId = ListenTogetherChannels.NETEASE
+        )
+        assertTrue(episode.isPodcastEpisode())
+        assertEquals(0L, episode.resumeMinDurationMs())
+        assertEquals(1L, episode.resumeMinPositionMs())
+        assertEquals(
+            20_000L,
+            resolveLongFormPlaybackPositionForPersistence(
+                enabled = true,
+                durationMs = episode.durationMs,
+                positionMs = 20_000L,
+                minDurationMs = episode.resumeMinDurationMs(),
+                minResumePositionMs = episode.resumeMinPositionMs(),
+                completionToleranceMs = episode.resumeCompletionToleranceMs()
             )
         )
     }

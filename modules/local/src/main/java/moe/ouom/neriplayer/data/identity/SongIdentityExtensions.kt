@@ -27,7 +27,8 @@ import moe.ouom.neriplayer.data.model.server.ServerSongRef
  */
 
 import moe.ouom.neriplayer.data.model.SongItem
-import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
+import moe.ouom.neriplayer.data.model.netease.podcast.NETEASE_PODCAST_ALBUM_ID
+import moe.ouom.neriplayer.data.model.netease.podcast.isPodcastEpisode
 import moe.ouom.neriplayer.data.sync.identity.normalizedChannelId
 import moe.ouom.neriplayer.data.sync.identity.normalizedSubAudioId
 import moe.ouom.neriplayer.data.sync.identity.stableRemoteIdentityId
@@ -215,11 +216,12 @@ fun SongItem.toSyncableRemoteSongOrNull(context: Context? = null): SongItem? {
     val syncCustomCoverUrl = sanitizeCoverUrlForSync(customCoverUrl, mapper)
     val syncOriginalCoverUrl = sanitizeCoverUrlForSync(originalCoverUrl, mapper)
 
+    val podcastEpisode = copy(channelId = source.channel).isPodcastEpisode()
     return copy(
         id = source.id,
-        // 播客单集靠专辑名认出来，换掉以后就找不到它的评论了。扫描进来的文件渠道是 local，按原来的渠道认
-        album = if (copy(channelId = source.channel).neteasePodcastNameOrNull() == null) sourceIdentity.album else album,
-        albumId = 0L,
+        // 播客单集换掉专辑名以后就找不到它的评论了，也要留住播客标记。扫描进来的文件渠道是 local，按原来的渠道认
+        album = if (podcastEpisode) album else sourceIdentity.album,
+        albumId = if (podcastEpisode) NETEASE_PODCAST_ALBUM_ID else 0L,
         mediaUri = sourceIdentity.mediaUri,
         localFileName = null,
         localFilePath = null,

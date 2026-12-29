@@ -21,6 +21,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
+import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.ui.i18n.UiText
 import moe.ouom.neriplayer.ui.viewmodel.podcast.FakePodcastRequests.Companion.OK
@@ -76,7 +77,7 @@ class PodcastViewModelsTest {
 
     private fun library() = PodcastLibraryViewModel(repository, readState, account) { now }.also { open += it }
     private fun discover() = PodcastDiscoverViewModel(repository).also { open += it }
-    private fun detailOf(id: Long) = PodcastDetailViewModel(radio(id), repository, readState) { now }.also { open += it }
+    private fun detailOf(id: Long) = PodcastDetailViewModel(radio(id), repository, readState, now = { now }).also { open += it }
 
     private fun signIn(name: String?) {
         requests.account = name
@@ -440,7 +441,7 @@ class PodcastViewModelsTest {
             override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
         }
         requests.answer = answerDetail()
-        val vm = PodcastDetailViewModel(radio(1L), NeteasePodcastRepository(requests, network), readState) { now }.also { open += it }
+        val vm = PodcastDetailViewModel(radio(1L), NeteasePodcastRepository(requests, network), readState, now = { now }).also { open += it }
         vm.enter(offlineMode = false)
         runCurrent()
         val details = waiting.removeFirst()
@@ -461,6 +462,36 @@ class PodcastViewModelsTest {
         waiting.removeFirst().run()
         runCurrent()
         assertFalse("a newer answer counts again", vm.uiState.value.subscribed)
+    }
+
+    @Test
+    fun `resume positions are read in one batch off the main thread`() = test {
+        var singleLookups = 0
+        var batchLookups = 0
+        val source = object : PodcastResumePositionSource {
+            override fun rememberedPosition(song: SongItem): Long {
+                singleLookups++
+                return 0L
+            }
+
+            override fun rememberedPositions(songs: List<SongItem>): Map<Long, Long> {
+                batchLookups++
+                return mapOf(1005L to 120_000L)
+            }
+        }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState, source, dispatcher, now = { now }).also { open += it }
+        val songs = listOf(
+            SongItem(1005L, "Episode", "Show", "NeteaseShow", 0L, 300_000L, null, channelId = "netease"),
+            SongItem(1006L, "Another", "Show", "NeteaseShow", 0L, 300_000L, null, channelId = "netease")
+        )
+
+        vm.refreshResumePositions(songs)
+        assertTrue("the lookup should not finish synchronously on the main thread", vm.resumePositions.value.isEmpty())
+        runCurrent()
+
+        assertEquals(1, batchLookups)
+        assertEquals(0, singleLookups)
+        assertEquals(mapOf(1005L to 120_000L), vm.resumePositions.value)
     }
 
     @Test

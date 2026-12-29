@@ -35,7 +35,7 @@ import moe.ouom.neriplayer.data.model.playlist.DISPLAY_ORDER_SONG_ORDER_VERSION
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
-import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
+import moe.ouom.neriplayer.data.model.netease.podcast.isPodcastEpisode
 import moe.ouom.neriplayer.data.model.stableKey
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playlist.LocalPlaylist
@@ -102,7 +102,7 @@ object FavoritesPlaylist {
     fun isNeteasePodcastEpisode(song: SongItem): Boolean =
         neteaseIdFromIdentity(favoriteRemoteIdentity(song)) != null &&
             // 本地文件的渠道是 local，来源已经确定是网易云，按网易云认
-            song.copy(channelId = ListenTogetherChannels.NETEASE).neteasePodcastNameOrNull() != null
+            song.copy(channelId = ListenTogetherChannels.NETEASE).isPodcastEpisode()
 
     /**
      * 收藏去重和 [matchesSong] 使用的网易云曲目 ID，包含歌词匹配到网易云的本地副本

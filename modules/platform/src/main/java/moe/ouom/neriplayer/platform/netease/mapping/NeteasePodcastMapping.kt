@@ -27,6 +27,7 @@ import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.model.netease.podcast.NETEASE_PODCAST_ALBUM_ID
 import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
 import moe.ouom.neriplayer.platform.netease.api.client.neteaseApiFailureOrNull
 import org.json.JSONArray
@@ -167,13 +168,13 @@ object NeteasePodcastMapping {
     private fun https(url: String): String = if (url.startsWith("http://")) "https://" + url.removePrefix("http://") else url
 }
 
-/** 播客单集和网易云的歌走同一条播放、下载和统计的路。[neteasePodcastNameOrNull] 靠这里写进去的样子认出单集，要一起改 */
+/** 播客单集和网易云的歌走同一条播放、下载和统计的路。[albumId] 写播客标记，名字只用于展示和兼容旧记录 */
 fun NeteasePodcastProgram.toSongItem(): SongItem = SongItem(
     id = songId,
     name = name,
     artist = radioName,
     album = SongSourceTags.NETEASE + radioName,
-    albumId = 0L,
+    albumId = NETEASE_PODCAST_ALBUM_ID,
     durationMs = durationMs,
     coverUrl = coverUrl?.let { withNeteaseImageSize(it, PODCAST_COVER_SIZE) },
     originalCoverUrl = coverUrl?.let { withNeteaseImageSize(it, PODCAST_LARGE_COVER_SIZE) },

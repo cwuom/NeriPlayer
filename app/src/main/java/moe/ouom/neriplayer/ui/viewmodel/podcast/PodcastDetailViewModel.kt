@@ -11,6 +11,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import moe.ouom.neriplayer.common.coroutines.runCatchingNonCancellation
@@ -35,6 +39,14 @@ private const val TAG = "PodcastDetailVM"
 fun interface PodcastResumePositionSource {
     fun rememberedPosition(song: SongItem): Long
 
+    /** 一次查一批单集的位置；默认逐首读取，接了播放历史的实现可以只建一次索引 */
+    fun rememberedPositions(songs: List<SongItem>): Map<Long, Long> = buildMap {
+        for (song in songs) {
+            val position = rememberedPosition(song)
+            if (position > 0L) put(song.id, position)
+        }
+    }
+
     /** 播放历史变化时发信号，让已经打开的详情页也能及时补上「上次听到」 */
     fun changes(): Flow<Unit> = emptyFlow()
     fun longFormProgressEnabled(): Boolean = true
@@ -43,6 +55,9 @@ fun interface PodcastResumePositionSource {
 private object AppPodcastResumePositionSource : PodcastResumePositionSource {
     override fun rememberedPosition(song: SongItem): Long =
         AppContainer.playHistoryRepo.rememberedPlaybackPosition(song)
+
+    override fun rememberedPositions(songs: List<SongItem>): Map<Long, Long> =
+        AppContainer.playHistoryRepo.rememberedPlaybackPositions(songs)
 
     override fun changes(): Flow<Unit> = combine(
         AppContainer.playHistoryRepo.historyFlow,
@@ -78,12 +93,14 @@ class PodcastDetailViewModel(
     private val repository: NeteasePodcastRepository = AppContainer.neteasePodcastRepo,
     private val readState: PodcastReadStateRepository = AppContainer.podcastReadState,
     private val resumePositionsSource: PodcastResumePositionSource = AppPodcastResumePositionSource,
+    private val resumePositionsDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val now: () -> Long = SystemClock::elapsedRealtime
 ) : ViewModel() {
     private val radioId = opened.id
     private val detail = MutableStateFlow(PodcastDetailUiState(opened, opened.subscribed))
     private val mutableResumePositions = MutableStateFlow<Map<Long, Long>>(emptyMap())
     private val latestSongs = MutableStateFlow<List<SongItem>>(emptyList())
+    private var resumeRefreshJob: Job? = null
 
     init {
         // 切歌或定时落盘改了播放历史时，不依赖页面重新进入就刷新标识
@@ -161,13 +178,23 @@ class PodcastDetailViewModel(
     /** 打开、翻页或从别的歌切回来时重新读一次，让列表标出哪一集还没听完 */
     fun refreshResumePositions(songs: List<SongItem>) {
         latestSongs.value = songs
-        if (!resumePositionsSource.longFormProgressEnabled()) {
+        resumeRefreshJob?.cancel()
+        if (!resumePositionsSource.longFormProgressEnabled() || songs.isEmpty()) {
             mutableResumePositions.value = emptyMap()
             return
         }
-        mutableResumePositions.value = songs.associate { song ->
-            song.id to podcastResumablePosition(song, resumePositionsSource.rememberedPosition(song))
-        }.filterValues { it > 0L }
+        // 建索引和算位置都放到后台，详情页滚动和列表回调不被大段播放历史拖住
+        resumeRefreshJob = viewModelScope.launch(resumePositionsDispatcher) {
+            val remembered = resumePositionsSource.rememberedPositions(songs)
+            val positions = buildMap {
+                for (song in songs) {
+                    val position = podcastResumablePosition(song, remembered[song.id] ?: 0L)
+                    if (position > 0L) put(song.id, position)
+                }
+            }
+            ensureActive()
+            mutableResumePositions.value = positions
+        }
     }
 
     fun loadMore() = pages.loadMore()

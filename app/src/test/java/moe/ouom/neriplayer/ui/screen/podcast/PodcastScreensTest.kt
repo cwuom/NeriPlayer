@@ -35,6 +35,7 @@ import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
+import moe.ouom.neriplayer.data.model.netease.podcast.NETEASE_PODCAST_ALBUM_ID
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
@@ -231,7 +232,7 @@ class PodcastScreensTest {
         resumePositions: PodcastResumePositionSource = PodcastResumePositionSource { 0L }
     ) {
         requests.answer = answer
-        val vm = PodcastDetailViewModel(radio(1L), repository, readState, resumePositions) { 0L }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState, resumePositions, Dispatchers.Unconfined) { 0L }
         show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offlineMode, vm) }
     }
 
@@ -299,6 +300,11 @@ class PodcastScreensTest {
         assertEquals(0L, podcastResumablePosition(song, 280_000L))
         assertEquals(20_000L, podcastResumablePosition(song.copy(durationMs = 59_000L), 20_000L))
         assertEquals(10_000L, podcastResumablePosition(song.copy(durationMs = 20_000L), 10_000L))
+
+        val unnamedShortEpisode = SongItem(
+            2L, "Episode", "", "Netease", NETEASE_PODCAST_ALBUM_ID, 60_000L, null, channelId = "netease"
+        )
+        assertEquals("a short episode without a radio name still resumes", 20_000L, podcastResumablePosition(unnamedShortEpisode, 20_000L))
     }
 
     @Test
@@ -352,7 +358,7 @@ class PodcastScreensTest {
     fun goingOfflineKeepsTheEpisodesAndAsksForNothing() {
         val offline = mutableStateOf(false)
         requests.answer = { call -> if (call.startsWith("programs")) episodes(5L, 6L, more = call.contains(":0:")) else detail(radio(1L)) }
-        val vm = PodcastDetailViewModel(radio(1L), repository, readState) { 0L }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState, now = { 0L })
         show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offline.value, vm) }
         offline.value = true
         rule.waitForIdle()

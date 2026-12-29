@@ -3,9 +3,11 @@ package moe.ouom.neriplayer.platform.netease.mapping
 import moe.ouom.neriplayer.data.model.NeteaseArtistSummary
 import moe.ouom.neriplayer.data.model.SongSourceTags
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherChannels
+import moe.ouom.neriplayer.data.model.netease.podcast.NETEASE_PODCAST_ALBUM_ID
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastCategory
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.model.netease.podcast.isPodcastEpisode
 import moe.ouom.neriplayer.data.model.netease.podcast.neteasePodcastNameOrNull
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseApiException
 import moe.ouom.neriplayer.platform.netease.api.client.NeteaseRiskControlException
@@ -185,9 +187,22 @@ class NeteasePodcastMappingTest {
         assertEquals("9001", song.audioId)
         assertEquals(ListenTogetherChannels.NETEASE, song.channelId)
         assertEquals(SongSourceTags.NETEASE + "Night Harbour", song.album)
+        assertEquals(NETEASE_PODCAST_ALBUM_ID, song.albumId)
         assertEquals("Night Harbour", song.artist)
         assertEquals("https://p1.example.test/501.jpg?param=300y300", song.coverUrl)
         assertEquals("https://p1.example.test/501.jpg?param=1024y1024", song.originalCoverUrl)
+        assertTrue(song.isPodcastEpisode())
+    }
+
+    @Test
+    fun `a short episode without a radio name is still a podcast episode`() {
+        val song = NeteasePodcastProgram(id = 502L, songId = 9002L, name = "Anonymous", radioName = "").toSongItem()
+
+        assertEquals(NETEASE_PODCAST_ALBUM_ID, song.albumId)
+        assertNull(song.neteasePodcastNameOrNull())
+        assertTrue(song.isPodcastEpisode())
+        assertTrue("the album tag still carries it when the channel is missing", song.copy(channelId = null).isPodcastEpisode())
+        assertFalse("another platform is not a podcast", song.copy(channelId = "bilibili").isPodcastEpisode())
     }
 
     @Test
@@ -200,6 +215,7 @@ class NeteasePodcastMappingTest {
         assertNull("an uploaded song without an album", episode.copy(artist = "Somebody").neteasePodcastNameOrNull())
         assertNull("no show name", episode.copy(artist = "", album = SongSourceTags.NETEASE).neteasePodcastNameOrNull())
         assertEquals("Night Harbour", episode.copy(channelId = null).neteasePodcastNameOrNull())
+        assertTrue(episode.copy(artist = "", album = SongSourceTags.NETEASE).isPodcastEpisode())
         assertEquals("a file that lost the tag", "Night Harbour", episode.copy(album = "Night Harbour").neteasePodcastNameOrNull())
         assertNull(
             "a self titled album", episode.copy(neteaseArtists = listOf(NeteaseArtistSummary(6452L, "Night Harbour"))).neteasePodcastNameOrNull()

@@ -178,6 +178,18 @@ class PlayHistoryPositionCheckpointTest {
     }
 
     @Test
+    fun `batch lookup returns every song's latest position from one history pass`() = runTest {
+        Fixture(this).use { fixture ->
+            fixture.checkpoint(2, 60_000L, now = 10L)
+            fixture.checkpoint(2, 75_000L, now = 25L)
+
+            val positions = fixture.repository.rememberedPlaybackPositions(listOf(song(2), song(1), song(3)))
+
+            assertEquals(mapOf(2L to 75_000L), positions)
+        }
+    }
+
+    @Test
     fun `a row missing from the database is written again in full`() = runTest {
         Fixture(this).use { fixture ->
             rows.deleteAll()

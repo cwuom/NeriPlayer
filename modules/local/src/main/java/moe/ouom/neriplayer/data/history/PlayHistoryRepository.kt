@@ -552,6 +552,24 @@ class PlayHistoryRepository private constructor(
             ?: 0L
     }
 
+    /**
+     * 一次读历史并建立身份到断点的索引，再查出这一组歌各自的位置。
+     * 列表页一次要显示很多条目，逐首扫历史会变成条目数乘历史条数；这里只扫一遍历史。
+     */
+    fun rememberedPlaybackPositions(songs: List<SongItem>): Map<Long, Long> {
+        if (songs.isEmpty()) return emptyMap()
+        val historyIndex = HashMap<SongIdentity, Long>()
+        for (entry in historyWithLatestPosition()) {
+            historyIndex.putIfAbsent(entry.identityKey(), entry.resumePositionMs.coerceAtLeast(0L))
+        }
+        return buildMap {
+            for (song in songs) {
+                val position = historyIndex[song.identityKey()] ?: 0L
+                if (position > 0L) put(song.id, position)
+            }
+        }
+    }
+
     fun updateRememberedPlaybackPosition(
         shown: SongItem,
         positionMs: Long,
