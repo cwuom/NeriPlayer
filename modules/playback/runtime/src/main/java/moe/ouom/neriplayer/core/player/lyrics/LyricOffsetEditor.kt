@@ -4,6 +4,7 @@ import moe.ouom.neriplayer.core.player.persistence.metadata.SongMetadataMutation
 import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import moe.ouom.neriplayer.data.local.playlist.editing.withDetailsOf
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
 import moe.ouom.neriplayer.data.model.music.MusicPlatform
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerMetadataClearRequest as RestorableMetadataClearPolicy
@@ -12,7 +13,7 @@ import moe.ouom.neriplayer.lyrics.offset.saturatingAddLyricOffsetMs
 import moe.ouom.neriplayer.lyrics.offset.shouldRebaseLyricOffsetForSource
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.common.logging.NPLogger
-import moe.ouom.neriplayer.core.player.persistence.metadata.copyToEdit
+import moe.ouom.neriplayer.core.player.persistence.metadata.songToEdit
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.lyrics.output.ExternalLyricOutputOwner
@@ -38,32 +39,29 @@ internal class LyricOffsetEditor(
             "NERI-PlayerManager",
             "updateUserLyricOffset: song=${songToUpdate.name}, id=${songToUpdate.id}, newOffset=$newOffset"
         )
+        val before = queueStore.songToEdit(songToUpdate, nowPlaying.currentSong.value)
         queueStore.updateSongMatching(songToUpdate) { it.copy(userLyricOffsetMs = newOffset) }
 
         if (nowPlaying.currentSong.value?.sameIdentityAs(songToUpdate) == true) {
             port.setCurrentSongForPlayback(nowPlaying.currentSong.value?.copy(userLyricOffsetMs = newOffset), syncLyricon = true)
         }
 
-        val shown = queueStore.songMatching(songToUpdate)
-            ?: nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(songToUpdate) }
-        val latestSong = shown?.let { copyToEdit(songToUpdate, it) }?.copy(userLyricOffsetMs = newOffset)
-        if (latestSong != null) {
-            runLocalPlaylistMutationSafely("updateUserLyricOffset") {
-                withContext(Dispatchers.IO) {
-                    localRepo().updateSongMetadata(
-                        originalSong = songToUpdate,
-                        newSongInfo = latestSong,
-                        triggerSync = true
-                    )
-                }
-            }
-            downloads().syncDownloadedSongMetadataNow(
-                song = latestSong,
-                clearRestorableOverrides = RestorableMetadataClearPolicy(
-                    userLyricOffset = true
+        val latestSong = before.copy(userLyricOffsetMs = newOffset)
+        runLocalPlaylistMutationSafely("updateUserLyricOffset") {
+            withContext(Dispatchers.IO) {
+                localRepo().updateSongMetadata(
+                    originalSong = songToUpdate.withDetailsOf(before),
+                    newSongInfo = latestSong,
+                    triggerSync = true
                 )
-            )
+            }
         }
+        downloads().syncDownloadedSongMetadataNow(
+            song = latestSong,
+            clearRestorableOverrides = RestorableMetadataClearPolicy(
+                userLyricOffset = true
+            )
+        )
 
         port.persistState()
     }

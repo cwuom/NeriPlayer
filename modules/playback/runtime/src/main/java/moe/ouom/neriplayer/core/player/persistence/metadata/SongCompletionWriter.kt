@@ -7,8 +7,10 @@ import moe.ouom.neriplayer.core.player.persistence.playbackLyricIdentityKeys
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.data.identity.identity
+import moe.ouom.neriplayer.data.identity.samePlaybackSourceAs
 import moe.ouom.neriplayer.data.local.media.isLocalSong
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.editing.withDetailsOf
 import moe.ouom.neriplayer.data.local.songinfo.OnlineSongInfoStore
 import moe.ouom.neriplayer.data.model.SongIdentity
 import moe.ouom.neriplayer.data.model.SongItem
@@ -46,7 +48,8 @@ class SongCompletionWriter internal constructor(
         val revisions = if (timed.isEmpty()) emptyMap() else timed.zip(localRepo().nextUserLyricSyncRevisions(timed.map(current::get))).toMap()
         val stored = publication.updateSongsInAllPlaces(
             changes = songs.mapIndexed { index, (song, completion) ->
-                song to current[index].filledBy(completion, revisions[index] ?: current[index].lyricSyncRevision)
+                val filled = current[index].filledBy(completion, revisions[index] ?: current[index].lyricSyncRevision)
+                song.withDetailsOf(current[index]).beforeFilling(completion, filled) to filled
             },
             triggerSync = true,
             fastLocalUsageSync = true
@@ -66,6 +69,17 @@ class SongCompletionWriter internal constructor(
             customCoverUrl = completion.coverUrl ?: filled.customCoverUrl
         )
     }
+
+    /** 别处的另一份只跟着改这次变了的信息。勾选的内容和这一份原有的一样时，也要当作变了 */
+    private fun SongItem.beforeFilling(completion: SongCompletion, filled: SongItem): SongItem = copy(
+        customName = customName.unlessTicked(completion.title, filled.customName),
+        customArtist = customArtist.unlessTicked(completion.artist, filled.customArtist),
+        customCoverUrl = customCoverUrl.unlessTicked(completion.coverUrl, filled.customCoverUrl),
+        // 换了歌词，以前给旧歌词调的偏移在哪一份上都不再适用
+        userLyricOffsetMs = if (completion.lyrics == null) userLyricOffsetMs else filled.userLyricOffsetMs - 1L
+    )
+
+    private fun String?.unlessTicked(ticked: String?, filled: String?): String? = takeIf { ticked == null || it != filled }
 
     /** 模组可能正把这首歌显示成别的名字。有没有换上要和原来的比，没有补的那几样仍照模组的样子显示 */
     private fun SongItem.completedAsShown(completion: SongCompletion, revision: Long): SongItem =
@@ -101,7 +115,8 @@ class SongCompletionWriter internal constructor(
             localRepo().playlists.value.forEach { yieldAll(it.songs) }
         }.forEach { song -> song.identity().let { if (it in wanted) found.putIfAbsent(it, song) } }
         return songs.map { song ->
-            queued[song.identity()]?.let { copies -> copies.singleOrNull() ?: queueStore.songMatching(song) } ?: found[song.identity()]
+            val copies = queued[song.identity()] ?: return@map found[song.identity()]
+            copies.firstOrNull { it.samePlaybackSourceAs(song) } ?: copies.first()
         }
     }
 }

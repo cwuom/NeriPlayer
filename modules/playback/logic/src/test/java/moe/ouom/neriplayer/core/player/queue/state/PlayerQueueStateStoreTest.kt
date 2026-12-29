@@ -75,9 +75,9 @@ class PlayerQueueStateStoreTest {
     }
 
     @Test
-    fun `a queued copy is looked up by where it plays from, then as the playing one, then as the first`() {
+    fun `a queued copy is only found by the same copy and the playing row goes first`() {
         val store = PlayerQueueStateStore(object : QueueSongIdentity by TestQueueSongIdentity {
-            override fun samePlaybackSource(song: SongItem, other: SongItem): Boolean = song.localFilePath == other.localFilePath
+            override fun isSameCopy(song: SongItem, other: SongItem): Boolean = song.id == other.id && song.localFilePath == other.localFilePath
         })
         val online = song(1, "Online")
         val file = online.copy(localFilePath = "/music/1.flac")
@@ -88,10 +88,9 @@ class PlayerQueueStateStoreTest {
             return listOf(file, online, anotherFile).map { asked -> store.snapshot().playlist.indexOfFirst { it === store.songMatching(asked) } }
         }
 
-        assertEquals("the download plays", listOf(1, 0, 1), found(playing = 1))
-        assertEquals("the second online row plays", listOf(1, 2, 2), found(playing = 2))
-        assertEquals("another song plays", listOf(1, 0, 0), found(playing = 3))
-        assertEquals(null, store.songMatching(song(3, "Gone")))
+        assertEquals("the download plays", listOf(1, 0, -1), found(playing = 1))
+        assertEquals("the second online row plays", listOf(1, 2, -1), found(playing = 2))
+        assertEquals("another song plays", listOf(1, 0, -1), found(playing = 3))
     }
 
     @Test

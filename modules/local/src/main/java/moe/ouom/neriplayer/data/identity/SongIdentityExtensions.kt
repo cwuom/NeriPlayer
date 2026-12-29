@@ -288,6 +288,9 @@ fun SongItem.samePlaybackSourceAs(other: SongItem): Boolean {
     return isLocal == LocalSongSupport.isLocalSong(other, null) && (!isLocal || LocalSongSupport.hasSameLocalFile(this, other))
 }
 
+/** 同一首歌，而且是同一份，见 [samePlaybackSourceAs] */
+fun SongItem.isSameCopyAs(other: SongItem?): Boolean = other != null && sameIdentityAs(other) && samePlaybackSourceAs(other)
+
 private fun normalizedYouTubeMusicId(song: SongItem): Long? {
     return extractYouTubeMusicVideoId(song.mediaUri)?.let(::stableYouTubeMusicId)
 }

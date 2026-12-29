@@ -27,8 +27,7 @@ import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.data.identity.localFileNameFromFileReference
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
-import moe.ouom.neriplayer.data.identity.samePlaybackSourceAs
+import moe.ouom.neriplayer.data.identity.isSameCopyAs
 import moe.ouom.neriplayer.data.local.media.CustomSongCoverStorage
 import android.content.Context
 import moe.ouom.neriplayer.data.local.media.LocalMediaMetadataWriteOutcome
@@ -44,9 +43,9 @@ import moe.ouom.neriplayer.data.model.extension.SongLabels
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.storage.PlayerDownloadedMetadataSyncOutcome
 
-/** 播放器里的 [shown] 内容最新。要改的 [asked] 是文件时，同一首歌的在线版和另一次下载都不能顶替它 */
-internal fun copyToEdit(asked: SongItem, shown: SongItem): SongItem =
-    if (LocalSongSupport.isLocalSong(asked) && !shown.samePlaybackSourceAs(asked)) asked else shown
+/** 改 [song] 时从哪里改起：播放器里的内容最新，但要是同一份，否则会改到在线版或者另一次下载的文件 */
+internal fun PlayerQueueStateStore.songToEdit(song: SongItem, playing: SongItem?): SongItem =
+    songMatching(song) ?: playing?.takeIf { it.isSameCopyAs(song) } ?: song
 
 internal class LocalSongAssetWriter(
     private val engine: PlayerEngineHandles,
@@ -170,22 +169,14 @@ internal class LocalSongAssetWriter(
         )
     }
 
-    /**
-     * 批量任务可能持续很久，不在播放队列里的歌也要取歌单里的最新副本，避免用批次开始时的快照覆盖期间的编辑
-     *
-     * 接下来要写文件，只能取同一个文件的，同一首歌的在线版和另一次下载都不行
-     */
+    /** 批量任务可能持续很久，不在播放队列里的歌也要取歌单里的最新副本，避免用批次开始时的快照覆盖期间的编辑 */
     private fun latestSongCopy(song: SongItem): SongItem = sequence {
         yield(queueStore.songMatching(song))
         yield(nowPlaying.currentSong.value)
         localRepo().playlists.value.forEach { yieldAll(it.songs) }
-    }.filterNotNull().firstOrNull { it.sameIdentityAs(song) && it.samePlaybackSourceAs(song) } ?: song
+    }.firstOrNull { it?.isSameCopyAs(song) == true } ?: song
 
-    /** 单曲编辑从哪一份改起 */
-    fun songToEdit(song: SongItem): SongItem {
-        val shown = queueStore.songMatching(song) ?: nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(song) }
-        return shown?.let { copyToEdit(song, it) } ?: song
-    }
+    fun songToEdit(song: SongItem): SongItem = queueStore.songToEdit(song, nowPlaying.currentSong.value)
 
     /** 与单曲编辑一致的原封面来源顺序；备份按歌曲身份只保留第一份，多次替换仍能恢复最初的封面 */
     private suspend fun backupOriginalCoverBeforeEmbedding(song: SongItem): String? {
@@ -261,11 +252,11 @@ internal class LocalSongAssetWriter(
         withContext(NonCancellable + Dispatchers.Main.immediate) {
             val queue = queueStore.snapshot()
             // 写文件时停下来的那一份可能离开了队列，同一首歌的另一份不能顶替它接着播
-            val stopped = queue.playlist.getOrNull(queue.currentIndex)?.takeIf { it.sameIdentityAs(snapshot.song) }
+            val stopped = queue.playlist.getOrNull(queue.currentIndex)?.takeIf { it.isSameCopyAs(snapshot.song) }
             if (
                 !engine.isPlayerInitialized() ||
                     playbackAttempt.requestToken != snapshot.requestToken ||
-                    stopped?.samePlaybackSourceAs(snapshot.song) != true ||
+                    stopped == null ||
                     !port.isCurrentSong(snapshot.song)
             ) {
                 NPLogger.d("NERI-PlayerManager", "skip resume after metadata write: playback changed meanwhile, id=${snapshot.song.id}")

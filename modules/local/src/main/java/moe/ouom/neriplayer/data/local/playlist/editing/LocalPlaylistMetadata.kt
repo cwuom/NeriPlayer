@@ -627,17 +627,25 @@ internal fun mergeSongMetadataForPersistence(
     )
 }
 
-/** 在线版和下载版可以各有各的名字。修改的是另一份时，这次没有改到的信息，[own] 自己有就留着 */
+/** 在线版和下载版可以各有各的名字。修改的是另一份时，这次没有改到的信息仍用 [own] 自己的，自己没有的也不借 */
 private fun SongItem.keepingDetailsOf(own: SongItem, before: SongItem, after: SongItem): SongItem {
     if (own.samePlaybackSourceAs(after)) return this
-    fun <T : Any> kept(detail: (SongItem) -> T?): T? = detail(own)?.takeIf { detail(before) == detail(after) } ?: detail(this)
+    fun <T> kept(detail: (SongItem) -> T): T = detail(if (detail(before) == detail(after)) own else this)
     return copy(
         customName = kept { it.customName },
         customArtist = kept { it.customArtist },
         customCoverUrl = kept { it.customCoverUrl },
-        userLyricOffsetMs = kept { song -> song.userLyricOffsetMs.takeIf { it != 0L } } ?: 0L
+        userLyricOffsetMs = kept { it.userLyricOffsetMs }
     )
 }
+
+/** 这一份可能是界面打开时的旧样子，也可能是同一首歌的另一份。这次改了什么，要拿改之前的 [latest] 来比 */
+fun SongItem.withDetailsOf(latest: SongItem): SongItem = copy(
+    customName = latest.customName,
+    customArtist = latest.customArtist,
+    customCoverUrl = latest.customCoverUrl,
+    userLyricOffsetMs = latest.userLyricOffsetMs
+)
 
 /**
  * 播放队列或播放记录里的这一份换上 [updated] 的歌名、封面和歌词，每次都是新对象。[before] 是 [updated] 改之前的样子
@@ -647,12 +655,12 @@ private fun SongItem.keepingDetailsOf(own: SongItem, before: SongItem, after: So
 fun SongItem.withInfoFrom(updated: SongItem, before: SongItem): SongItem {
     val isAnotherCopy = shouldPreserveEntryPlaybackSource(this, updated)
     val info = if (isAnotherCopy) mergeSongMetadataForPersistence(this, updated) else updated
-    // 原始歌词是从各自的来源读出来的，还原时要用自己的
-    fun original(lyric: (SongItem) -> String?): String? = lyric(this).takeIf { isAnotherCopy } ?: lyric(info)
+    // 原始歌词是从各自的来源读出来的，还原时要用自己的，还不知道时也不能拿另一份的来充数
+    val originals = if (isAnotherCopy) this else info
     return info.copy(
-        originalLyric = original { it.originalLyric },
-        originalTranslatedLyric = original { it.originalTranslatedLyric },
-        originalRomanizedLyric = original { it.originalRomanizedLyric },
+        originalLyric = originals.originalLyric,
+        originalTranslatedLyric = originals.originalTranslatedLyric,
+        originalRomanizedLyric = originals.originalRomanizedLyric,
         durationMs = durationMs,
         mediaUri = mediaUri,
         localFileName = localFileName,

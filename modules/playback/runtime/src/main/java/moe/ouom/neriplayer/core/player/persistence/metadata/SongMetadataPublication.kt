@@ -14,7 +14,7 @@ import moe.ouom.neriplayer.core.player.playback.BiliVideoSkipPlaybackController
 import moe.ouom.neriplayer.core.player.playback.attempt.PlaybackAttemptOwner
 import moe.ouom.neriplayer.core.player.queue.state.PlayerQueueStateStore
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
-import moe.ouom.neriplayer.data.identity.sameIdentityAs
+import moe.ouom.neriplayer.data.identity.isSameCopyAs
 import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
 import moe.ouom.neriplayer.data.local.playlist.editing.withInfoFrom
 import moe.ouom.neriplayer.data.local.playlist.runLocalPlaylistMutationSafely
@@ -36,7 +36,7 @@ internal class SongMetadataPublication(
 ) {
     internal fun hydrateSongMetadataImpl(originalSong: SongItem, updatedSong: SongItem) {
         val queuedSongAtRequest = queueStore.songMatching(originalSong)
-        val currentSongAtRequest = nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(originalSong) }
+        val currentSongAtRequest = nowPlaying.currentSong.value?.takeIf { it.isSameCopyAs(originalSong) }
         if (queuedSongAtRequest?.let { it != originalSong } == true ||
             currentSongAtRequest?.let { it != originalSong } == true
         ) return
@@ -44,7 +44,7 @@ internal class SongMetadataPublication(
             mutations.runSongMetadataMutation {
                 // 输入可以是相等的副本，提交时仍校验实际快照是否已被后续保存替换
                 if (queueStore.songMatching(originalSong) !== queuedSongAtRequest ||
-                    nowPlaying.currentSong.value?.takeIf { it.sameIdentityAs(originalSong) } !== currentSongAtRequest
+                    nowPlaying.currentSong.value?.takeIf { it.isSameCopyAs(originalSong) } !== currentSongAtRequest
                 ) return@runSongMetadataMutation
                 NPLogger.d(
                     "NERI-PlayerManager",
@@ -123,10 +123,13 @@ internal class SongMetadataPublication(
 
     /**
      * 同一首歌排了几次时，用户改的样子是照着其中一份算出来的，别的份可能是下载好的文件，也可能是在线的，各自的来源要留着。
-     * 补全信息时 [updatedSong] 就是 [originalSong] 读出来的结果，和它一样的那几份整个换掉
+     * 补全信息时 [updatedSong] 就是 [originalSong] 读出来的结果，和它一样的那几份整个换掉，从别处放的那几份不归它管
      */
-    private fun updatedCopy(copy: SongItem, originalSong: SongItem, updatedSong: SongItem, edited: Boolean): SongItem =
-        if (!edited && copy == originalSong) updatedSong.copy() else copy.withInfoFrom(updatedSong, before = originalSong)
+    private fun updatedCopy(copy: SongItem, originalSong: SongItem, updatedSong: SongItem, edited: Boolean): SongItem = when {
+        !edited && copy == originalSong -> updatedSong.copy()
+        edited || copy.isSameCopyAs(originalSong) -> copy.withInfoFrom(updatedSong, before = originalSong)
+        else -> copy
+    }
 
     private fun showAsCurrent(song: SongItem) {
         port.setCurrentSongForPlayback(song)

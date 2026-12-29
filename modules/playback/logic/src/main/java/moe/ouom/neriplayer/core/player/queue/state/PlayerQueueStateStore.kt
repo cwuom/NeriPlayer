@@ -70,15 +70,12 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
     }
 
     /**
-     * 队列里的 [song]，没有时是 null。要按某一份的来源去改文件、存记录时用它
+     * 队列里和 [song] 同一份的那首，没有时是 null。要改文件、存记录时用它，同一首歌的另一份不能顶替
      *
-     * 在线版和下载版都排着时先认和 [song] 同一份的，没有同一份才和 [updateSongMatching] 一样认在播的或者第一份
+     * 只想让改动显示出来时用 [updateSongMatching]，那边每一份都改
      */
     fun songMatching(song: SongItem): SongItem? = current.queue.let { queue ->
-        val row = queue.playlist.playingRow(song, queue.currentIndex) { queued, wanted ->
-            identity.sameIdentity(queued, wanted) && identity.samePlaybackSource(queued, wanted)
-        }
-        queue.playlist.getOrNull(if (row >= 0) row else queue.playlist.playingRow(song, queue.currentIndex, identity::sameIdentity))
+        queue.playlist.getOrNull(queue.playlist.playingRow(song, queue.currentIndex, identity::isSameCopy))
     }
 
     fun projectSongs(transform: (List<SongItem>) -> List<SongItem>): Boolean = synchronized(lock) {
