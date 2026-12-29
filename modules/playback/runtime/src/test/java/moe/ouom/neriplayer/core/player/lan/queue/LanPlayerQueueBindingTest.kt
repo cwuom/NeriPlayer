@@ -174,7 +174,7 @@ class LanPlayerQueueBindingTest {
         binding.onProjectionChanged = { songs, _ -> projected = songs }
 
         assertFalse("the host decides where a song goes that is there once", binding.moveCopy(2, third, QueueInsertPlacement.NEXT, shown))
-        assertTrue("the playing copy plays next already", binding.moveCopy(1, duplicate, QueueInsertPlacement.NEXT, shown))
+        assertTrue("the playing copy stays", binding.moveCopy(1, duplicate, QueueInsertPlacement.END, shown))
         assertEquals(0, read)
         assertTrue(sent.isEmpty())
 

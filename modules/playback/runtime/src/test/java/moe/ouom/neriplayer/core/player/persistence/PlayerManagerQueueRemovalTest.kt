@@ -343,6 +343,24 @@ class PlayerManagerQueueRemovalTest {
     }
 
     @Test
+    fun `adding the playing row to the end of the queue skips nothing`() {
+        val repeated = listOf(song(1), song(2), song(1).copy(name = "Later copy"), song(3), song(4))
+        for ((songs, playing) in listOf(repeated to 2, repeated.drop(1) to 0)) withQueue(songs, currentIndex = playing) { fake, commands ->
+            val row = manager.currentQueueDisplaySnapshot().items[playing]
+            for (placement in QueueInsertPlacement.entries) manager.placeQueueItem(row.queueIndex, row.song, placement)
+
+            assertEquals(songs, manager.currentPlaylist)
+            assertEquals("the same songs are still to come", playing, manager.currentIndex)
+            assertTrue(commands.isEmpty())
+
+            val edits = installRoomQueue(songs, playing)
+            for (placement in QueueInsertPlacement.entries) manager.placeQueueItem(row.queueIndex, row.song, placement)
+            assertEquals("the room goes on as before", emptyList<LanQueueEdit>(), edits)
+            assertTrue(fake.commands.isEmpty())
+        }
+    }
+
+    @Test
     fun `a repeated song in a LAN room is moved by its row, a song that is there once by its name`() {
         val songs = listOf(song(1), song(2), song(1), song(3))
         withQueue(songs, currentIndex = 0) { _, _ ->
@@ -353,9 +371,6 @@ class PlayerManagerQueueRemovalTest {
             assertEquals("older hosts know these edits too", listOf("MOVE" to "after", "MOVE" to "end"),
                 edits.map { it.type to it.placement })
             assertEquals(listOf("2" to "0", "2" to null), edits.map { it.targetId to it.anchorId })
-
-            manager.placeQueueItem(0, songs[0], QueueInsertPlacement.NEXT)
-            assertEquals("the playing song is already there", 2, edits.size)
 
             manager.placeQueueItem(1, songs[1], QueueInsertPlacement.NEXT)
             assertEquals("INSERT" to "next", edits.last().type to edits.last().placement)

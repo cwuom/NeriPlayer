@@ -17,6 +17,7 @@ import moe.ouom.neriplayer.core.player.runtime.progress.PlaybackStatusOwner
 import moe.ouom.neriplayer.core.player.state.NowPlayingStateOwner
 import moe.ouom.neriplayer.core.player.state.PlaybackResumeOwner
 import moe.ouom.neriplayer.data.ltw.playback.LISTEN_TOGETHER_MAX_SHAREABLE_QUEUE_SIZE
+import moe.ouom.neriplayer.data.identity.sameIdentityAs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.playback.PlaybackCommandSource
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueDisplayState
@@ -341,9 +342,13 @@ internal class PlaybackQueueCommands(
         addToQueueImpl(song, QueueInsertPlacement.END)
     }
 
-    /** 队列页对某一行点“下一首播放”或“加到队尾”。同一首歌有好几份时只动这一行，不动正在播放的那份 */
+    /** 队列页对某一行点“下一首播放”或“加到队尾”。同一首歌有好几份时只动这一行，正在播放的那一行不动，挪到队尾会跳过后面所有的歌 */
     internal fun placeQueueItemImpl(row: Int, song: SongItem, placement: QueueInsertPlacement) {
-        addToQueueImpl(song, placement, row)
+        if (!isPlayingRow(row, song)) addToQueueImpl(song, placement, row)
+    }
+
+    private fun isPlayingRow(row: Int, song: SongItem): Boolean = queueStore.snapshot().let { queue ->
+        row == queue.currentIndex && queue.playlist.getOrNull(row)?.sameIdentityAs(song) == true
     }
 
     /**

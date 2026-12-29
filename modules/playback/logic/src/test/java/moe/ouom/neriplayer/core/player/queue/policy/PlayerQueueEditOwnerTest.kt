@@ -299,9 +299,6 @@ class PlayerQueueEditOwnerTest {
         assertEquals(listOf(first, first, second, first, third), next?.queue?.playlist)
         assertEquals(4, next?.existingIndex)
 
-        val itself = editOwner.insert(playing, first, first, QueueInsertPlacement.END, row = 0)
-        assertEquals("the playing row was chosen itself", 4, itself?.queue?.currentIndex)
-
         val changed = editOwner.insert(playing, first, first, QueueInsertPlacement.END, row = 1)
         assertEquals("the row has another song by now", 2, changed?.existingIndex)
     }
