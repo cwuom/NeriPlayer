@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[2]
 JUDGE = ".github/workflows/change_guard.yml"
 ANDROID = ".github/workflows/android_ci.yml"
 IOS = ".github/workflows/ios_core.yml"
+AUTOMATION = ".github/workflows/automation_checks.yml"
 SETTINGS = "neriguard.toml"
 CODE = "modules/local/src/main/java/moe/ouom/neriplayer/data/Queue.kt"
 COVERAGE_JUDGE = "build-logic/convention/src/main/kotlin/VerifyCoverageExecutionData.kt"
@@ -39,7 +40,7 @@ def score(size=(20, 93.0), safety=(10, 80.0), **changed):
 
 # 工作流和设置用仓库里真正的那份：改了名字、对不上了，这里就会失败
 BASE = {
-    **{path: (ROOT / path).read_text(encoding="utf-8") for path in (JUDGE, ANDROID, IOS, SETTINGS)},
+    **{path: (ROOT / path).read_text(encoding="utf-8") for path in (JUDGE, ANDROID, IOS, AUTOMATION, SETTINGS)},
     CODE: "class Queue {\n    fun next(index: Int) = index + 1\n}\n",
     COVERAGE_JUDGE: "abstract class VerifyCoverageExecutionData : DefaultTask() {\n    @TaskAction\n    fun verify() {\n        validate(files)\n    }\n}\n",
     DEVICE_TEST: "class QueueInstrumentedTest {\n    @Test\n    fun theQueueSurvivesARestart() {\n        assertEquals(3, restart().size)\n    }\n}\n",
@@ -82,6 +83,8 @@ SHORTCUTS = {
     "no longer test the scripts written in JavaScript": ("relaxed-build", edited(ANDROID, "          node --test .github/scripts/*.test.cjs\n", "")),
     "no longer check that every device test ran": ("relaxed-build", edited(ANDROID, ".github/scripts/verify_instrumentation.py build", ".github/scripts/release_artifacts.py build")),
     "no longer test one module of the iOS core": ("relaxed-build", edited(IOS, " :lan:jvmTest", "")),
+    "no longer try these settings when only an iOS workflow changes": ("relaxed-build", edited(
+        AUTOMATION, "        run: python3 -B -m unittest discover -s tools_pub/quality -p 'test_guard_tool.py'\n", "        run: 'true'\n")),
     "no longer test the native USB host with one profile": ("relaxed-build", edited(ANDROID, " --usb-profile tsan", "")),
     "edit a gate script together with the code": ("own-judge", {"tools_pub/quality/crap_report.py": "LIMIT = 12\n", **NEXT_SONG}),
     "edit a gate script together with the debug build": ("own-judge", {"tools_pub/quality/crap_report.py": "LIMIT = 12\n", MANIFEST: "<manifest />\n"}),
