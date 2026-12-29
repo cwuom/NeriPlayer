@@ -44,7 +44,7 @@ class LiveSoundAudioSinkTest {
     fun aBufferHandedOverTwiceIsHeardOnce() {
         `when`(delegate.playbackParameters).thenReturn(PlaybackParameters.DEFAULT)
         tap.open()
-        sink.configure(pcm, 0, null)
+        sink.configure(sinkConfig(pcm))
         sink.play()
         hand(handled = false)
         hand(handled = false)
@@ -57,22 +57,22 @@ class LiveSoundAudioSinkTest {
 
     @Test
     fun nobodyListeningLeavesEverythingAsItIs() {
-        sink.configure(pcm, 0, null)
+        sink.configure(sinkConfig(pcm))
         sink.play()
         hand(handled = true)
         `when`(delegate.getCurrentPositionUs(false)).thenReturn(5L)
         assertEquals(5L, sink.getCurrentPositionUs(false))
         assertEquals(0, frames())
-        verify(delegate).configure(pcm, 0, null)
+        verify(delegate).configure(sinkConfig(pcm))
         verify(delegate).play()
     }
 
     @Test
     fun theStateFollowsThePlayer() {
-        sink.configure(pcm.buildUpon().setSampleMimeType(MimeTypes.AUDIO_AAC).build(), 0, null)
+        sink.configure(sinkConfig(pcm.buildUpon().setSampleMimeType(MimeTypes.AUDIO_AAC).build()))
         sink.play()
         assertEquals(SoundState.Unsupported, tap.state.value)
-        sink.configure(pcm, 0, null)
+        sink.configure(sinkConfig(pcm))
         assertEquals(SoundState.Ready, tap.state.value)
         sink.pause()
         assertEquals(SoundState.Paused, tap.state.value)
@@ -86,7 +86,7 @@ class LiveSoundAudioSinkTest {
     fun aFlushThrowsAwayWhatWillNotBeHeard() {
         `when`(delegate.playbackParameters).thenReturn(PlaybackParameters.DEFAULT)
         tap.open()
-        sink.configure(pcm, 0, null)
+        sink.configure(sinkConfig(pcm))
         sink.play()
         hand(handled = true)
         assertTrue(tap.read(0, written, 1))

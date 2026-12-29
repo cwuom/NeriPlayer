@@ -180,12 +180,13 @@ private struct SavedShelf: View {
         .onChange(of: section) { filter = "" }
         .sheet(isPresented: $isManaging) { ManageCollectionsSheet(items: shownItems, others: (saved ?? []).filter { !shownItems.contains($0) }) }
         .task(id: app.libraryRevision) {
-            let list = try? await app.core.savedCollections()
+            let list = (try? await app.core.savedCollections()) ?? saved ?? []
+            if list != saved { withAnimation(Motion.gentle) { saved = list } }
+        }
+        .task(id: section == .hot ? app.activityRevision : nil) {
+            guard section == .hot else { return }
             let week = try? await app.core.hotSongs(monthly: false), month = try? await app.core.hotSongs(monthly: true)
-            withAnimation(Motion.gentle) {
-                saved = list ?? saved ?? []
-                hot = [false: week ?? [], true: month ?? []]
-            }
+            withAnimation(Motion.gentle) { hot = [false: week ?? [], true: month ?? []] }
         }
     }
 

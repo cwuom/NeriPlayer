@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Info
@@ -23,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import moe.ouom.neriplayer.common.R as CoreCommonR
+import moe.ouom.neriplayer.ui.component.focus.SelectableText
 import moe.ouom.neriplayer.ui.component.overlay.DensityScaledModalBottomSheet
 import moe.ouom.neriplayer.ui.component.overlay.DropdownMenuItem
 import moe.ouom.neriplayer.ui.component.overlay.SheetHeader
@@ -69,7 +69,7 @@ internal fun rememberCollectionDetails(key: String, title: String, about: Remote
 internal fun CollectionDetailsContent(title: String, facts: String, description: String) = Column(Modifier.heightIn(max = rememberSheetContentMaxHeight())) {
     val scroll = rememberScrollState()
     SheetHeader(title, subtitle = facts)
-    SelectionContainer(
+    SelectableText(
         Modifier.weight(1f, fill = false).fillMaxWidth()
             .sheetEdgeFade(MaterialTheme.colorScheme.surface, hiddenAbove = { scroll.value }, hiddenBelow = { scroll.maxValue - scroll.value })
             .bottomSheetScrollGuard().verticalScroll(scroll)

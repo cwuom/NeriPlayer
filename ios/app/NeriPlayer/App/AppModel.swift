@@ -87,6 +87,12 @@ final class AppModel {
     private(set) var dislikes: [Dislike] = []
     /// 曲库改动计数，页面用它当刷新标识
     private(set) var libraryRevision: Int64 = 0
+    /// 又放了一首歌、又打开了一张歌单的次数
+    private var visits: Int64 = 0
+    /// 历史、统计和“继续播放”用的刷新标识。只列歌的页面用上面那个，不然每放一首歌都要重新读一遍
+    var activityRevision: Int64 { libraryRevision + visits }
+    /// 按播放次数、听了多久排的歌单，放过歌以后先后会变
+    func revision(for order: LocalPlaylistSortOrder?) -> Int64 { order?.field.usesPlaybackStats == true ? activityRevision : libraryRevision }
     @ObservationIgnored private var knownFavorites: Set<String>?
     /// 自动那次没有对成，等有网时再来
     @ObservationIgnored private var needsLikesSync = false
@@ -252,7 +258,7 @@ final class AppModel {
         }
         // 状态经过核心再回来要一小会儿
         try? await Task.sleep(for: .milliseconds(120))
-        surfaces?.flush()
+        await surfaces?.flush()
     }
 
     private func shuffleFavorites() async {
@@ -262,9 +268,14 @@ final class AppModel {
         player.shuffle(songs, playlist: LocalPlaylist.favoritesId)
     }
 
-    /// 切到后台后系统还给一小段时间，用来把刚改的歌单传上去
-    func syncBeforeSuspension() {
+    /// 切到后台后系统还给一小段时间，用来存好放到了哪里，再把刚改的歌单传上去
+    func saveBeforeSuspension() {
+        keepRunning("session") { [core] in try? await core.player.persistNow() }
         guard isReady, syncConnections.contains(where: \.isAutomatic) else { return }
+        keepRunning("sync") { [core] in try? await core.sync.syncEdits() }
+    }
+
+    private func keepRunning(_ name: String, _ work: @escaping () async -> Void) {
         let application = UIApplication.shared
         var task = UIBackgroundTaskIdentifier.invalid
         let end = {
@@ -272,9 +283,9 @@ final class AppModel {
             application.endBackgroundTask(task)
             task = .invalid
         }
-        task = application.beginBackgroundTask(withName: "sync") { MainActor.assumeIsolated(end) }
+        task = application.beginBackgroundTask(withName: name) { MainActor.assumeIsolated(end) }
         Task {
-            try? await core.sync.syncEdits()
+            await work()
             end()
         }
     }
@@ -286,6 +297,7 @@ final class AppModel {
             core.observeLibrary { [weak self] revision in
                 MainActor.assumeIsolated { self?.libraryChanged(revision.int64Value) }
             },
+            core.observeVisits { [weak self] count in MainActor.assumeIsolated { self?.visited(count.int64Value) } },
             core.sync.observe { [weak self] list in MainActor.assumeIsolated { self?.syncChanged(list) } },
             core.roaming.observe { [weak self] state in MainActor.assumeIsolated { self?.roaming = state } },
             core.dislikes.observe { [weak self] list in MainActor.assumeIsolated { self?.dislikes = list } },
@@ -348,9 +360,20 @@ final class AppModel {
                 let keys = Set(saved.map(\.key))
                 if keys != savedCollections { savedCollections = keys }
             }
-            guard let lists = try? await core.playlists(), lists != playlists else { return }
-            withAnimation(Motion.gentle) { playlists = lists }
+            await readPlaylists()
         }
+    }
+
+    private func visited(_ count: Int64) {
+        guard count != visits else { return }
+        visits = count
+        // 歌单上写着放过多少次
+        Task { await readPlaylists() }
+    }
+
+    private func readPlaylists() async {
+        guard let lists = try? await core.playlists(), lists != playlists else { return }
+        withAnimation(Motion.gentle) { playlists = lists }
     }
 
     func setSaved(_ ref: CollectionRef, _ wanted: Bool) {

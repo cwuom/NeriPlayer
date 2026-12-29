@@ -32,6 +32,12 @@ data class FavResourceItem(
     val favTime: Long?
 )
 
+/** 收藏夹里一个条目的编号，列表接口略过的失效视频也查得到 */
+data class FavResourceId(
+    val type: Int,
+    val id: Long
+)
+
 data class FavResourcePage(
     val info: FavFolder,
     val items: List<FavResourceItem>,

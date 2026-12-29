@@ -10,7 +10,9 @@ plugins {
 }
 
 fun CommonExtension.configureAndroidBase() {
-    compileSdk = Version.compileSdkVersion
+    compileSdk {
+        version = release(Version.compileSdkVersion) { minorApiLevel = Version.compileSdkMinorVersion }
+    }
     ndkVersion = Version.getNdkVersion()
 
     defaultConfig.minSdk = Version.minSdk
@@ -30,3 +32,5 @@ extensions.findByType(TestExtension::class)?.run {
     configureAndroidBase()
     defaultConfig.targetSdk = Version.targetSdk
 }
+
+tasks.withType<Test>().configureEach { failOnLostBackgroundFailures() }

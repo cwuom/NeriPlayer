@@ -52,6 +52,7 @@ import moe.ouom.neriplayer.ui.feedback.showNeriSnackbar
 import moe.ouom.neriplayer.ui.haptic.HapticIconButton
 import moe.ouom.neriplayer.ui.navigation.LocalMiniPlayerHeight
 import moe.ouom.neriplayer.ui.navigation.NavigationHostPageContentWindowInsets
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsButton
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsDialog
 import moe.ouom.neriplayer.ui.screen.tab.settings.miuix.MiuixSettingsTextButton
@@ -210,6 +211,7 @@ private fun ImportPages(
     val clipboard = LocalClipboard.current
     val keyboard = LocalSoftwareKeyboardController.current
     val scope = rememberStorageSafeScope()
+    MiniPlayerRevealOnPageChange { state.stage.page() }
     AnimatedContent(
         targetState = state.stage.page(),
         modifier = modifier,

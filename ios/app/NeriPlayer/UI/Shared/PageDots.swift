@@ -44,13 +44,15 @@ nonisolated struct ColumnLayout: Equatable {
 }
 
 /// 一列一列翻的内容，下面带页码点。每列一样高，停下时总是对齐到整列
-struct ColumnPager<Column: View>: View {
+struct ColumnPager<Column: View, Sample: View>: View {
     let count: Int
     let least: CGFloat
     var spacing: CGFloat = 10
     /// 不管有几列都一样高：列宽不变，只有一页时也留着页码点的位置
     var keepsHeight = false
     @ViewBuilder let column: (Int) -> Column
+    /// 和第一列一样高，只拿来量，用不着带上按钮和菜单
+    @ViewBuilder let sample: () -> Sample
     @Environment(\.pageInset) private var inset
     @State private var room: CGFloat = 0
     @State private var page = 0
@@ -59,7 +61,7 @@ struct ColumnPager<Column: View>: View {
         let layout = ColumnLayout(room: room, least: least, spacing: spacing, count: count, keepsWidth: keepsHeight)
         VStack(spacing: 12) {
             // 和 Rail 一样先占好地方
-            column(0).measuring().frame(width: room > 0 ? layout.width : nil).frame(maxWidth: .infinity, alignment: .leading)
+            sample().measuring().frame(width: room > 0 ? layout.width : nil).frame(maxWidth: .infinity, alignment: .leading)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { room = $0 }
                 .padding(.horizontal, inset)
                 .overlay { if room > 0 { strip(layout) } }
@@ -80,5 +82,11 @@ struct ColumnPager<Column: View>: View {
         .scrollIndicators(.hidden)
         .scrollClipDisabled()
         .onScrollGeometryChange(for: Int.self) { [count] in layout.page(at: $0.contentOffset.x + $0.contentInsets.leading, of: count) } action: { page = $1 }
+    }
+}
+
+extension ColumnPager where Sample == Column {
+    init(count: Int, least: CGFloat, spacing: CGFloat = 10, keepsHeight: Bool = false, @ViewBuilder column: @escaping (Int) -> Column) {
+        self.init(count: count, least: least, spacing: spacing, keepsHeight: keepsHeight, column: column) { column(0) }
     }
 }

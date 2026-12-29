@@ -84,8 +84,18 @@ class SharedCoverFlightState {
     internal val miniCoverCornerSmoothing: Float
         get() = sourceCornerSmoothing
 
+    /**
+     * 迷你播放器随页面滚动收起。收纳动画裁剪出的坐标不能当作播放页展开的起点，要沿用收起前的位置；
+     * 之后可能换过好几首歌，收起前的封面也不能再拿来飞行
+     */
+    internal var miniPlayerStowed: Boolean = false
+        set(value) {
+            if (value && !field) sourceBitmap = null
+            field = value
+        }
+
     fun reportMiniPlayerContainer(bounds: Rect) {
-        if (bounds.isEmpty) return
+        if (miniPlayerStowed || bounds.isEmpty) return
         latestContainerBounds = bounds
         if ((!linked && !flying) || (linked && followsMiniPlayerGeometry) || containerBounds == null) {
             containerBounds = bounds
@@ -102,6 +112,7 @@ class SharedCoverFlightState {
         bitmap: ImageBitmap?,
         continuousCorners: Boolean = true
     ) {
+        if (miniPlayerStowed) return
         sourceBitmap = bitmap
         if (bounds.isEmpty) return
         latestSourceBounds = bounds

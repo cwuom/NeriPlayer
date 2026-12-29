@@ -52,10 +52,10 @@ Documentation conventions:
 | --- | --- |
 | Android Studio | Latest stable version |
 | JDK | Compile target 17; Android 16 JVM tests in `:app` and `:playback:runtime` need 21 |
-| Kotlin | 2.4.10, JVM target 17 |
-| AGP | 9.4.1 |
-| Gradle | 9.6.1 |
-| compileSdk / targetSdk / minSdk | 37 / 36 / 28 |
+| Kotlin | 2.5.0, JVM target 17 |
+| AGP | 9.5.3 |
+| Gradle | 9.9.4 |
+| compileSdk / targetSdk / minSdk | 37.1 / 36 / 28 |
 | NDK | `27.0.12077973` |
 | CMake | `3.22.1`, set by the Android build script |
 | Node.js | 22, for Listen Together Worker checks |
@@ -599,7 +599,7 @@ Package-level calculation domains are isolated by the compiled-bytecode gate.
 - The `RuntimeShader` fluid / audio-reactive background and advanced blur are enabled on Android 13+ only. Cover blur supports Android 9+, so keep the fallback path for older versions when changing animations.
 - Phonetic lyrics come from platform-provided phonetic lyrics or the phonetic field of embedded word-level lyrics. Without phonetic data, nothing is synthesized and no empty second line is shown.
 - Lyric sharing sends lyric card files from the cache directory through `FileProvider`. These files are cleanable cache, not user downloads.
-- The Lyricon / SuperLyric position feed pushes every 200 ms on its own, anchored to elapsed realtime.
+- The Lyricon position feed pushes every 200 ms on its own, anchored to elapsed realtime. A SuperLyric 4.x module receives the whole song once and follows the media session itself; a 3.x module gets one line at a time from the same feed.
 - When changing the player progress interval, check foreground / background lyric timing and SuperLyric alignment.
 
 #### Playback fallback and cache
@@ -951,7 +951,7 @@ Verification commands:
 #### 15. Modify home-screen widgets, launcher shortcuts, or global feedback
 
 1. The widget entry is `widget/PlaybackWidgetProviders.kt`, and state and color extraction are in `PlaybackWidgetState.kt` and `PlaybackWidgetVisuals.kt`.
-2. RemoteViews layouts have regular and API 31 resources. When changing visuals, clipping, or preview images, check that `layout/`, `layout-v31/`, `xml/`, and `xml-v31/` stay consistent. Gate Android 12 features such as size-mapped RemoteViews, `setViewLayoutWidth/Height`, `setAlpha`, and `setColorStateList` behind `usesResponsivePlaybackWidgetRemoteViews()`, so Honor launchers fall back to a single RemoteViews.
+2. RemoteViews layouts have regular and API 31 resources. When changing visuals, clipping, or preview images, check that `layout/`, `layout-v31/`, `xml/`, and `xml-v31/` stay consistent. Gate Android 12 features such as size-mapped RemoteViews, `setViewLayoutWidth/Height`, `setAlpha`, and `setColorStateList` behind `usesResponsivePlaybackWidgetRemoteViews()`, so Honor launchers fall back to a single RemoteViews. Honor launchers on Android 12 and older use `layout/widget_playback_4x2*_basic.xml` instead, which is also the initial layout of the 4x2 widget. Change both copies when changing how the 4x2 widget looks, and do not reference `@android:dimen` or new theme attributes directly in a layout.
 3. Playback actions end up in `AudioPlayerService`. A new action needs a check of foreground-service start policy, MediaSession state refresh, and feedback when there is no song or it is buffering.
 4. Launcher shortcuts are mapped by `navigation/LauncherShortcuts.kt`. When adding one, update `res/xml/shortcuts.xml`, localized strings, and `LauncherShortcutsTest`.
 5. Global Snackbars go through `AppFeedback` / `ViewSnackbar`. Pages do not each hold a SnackbarHost that cannot show across overlays.

@@ -17,6 +17,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -24,13 +25,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.io.File
+import kotlinx.coroutines.flow.MutableStateFlow
 import moe.ouom.neriplayer.common.R
+import moe.ouom.neriplayer.data.model.lan.LanDiscoveredRoom
 import moe.ouom.neriplayer.data.model.lan.LanMember
 import moe.ouom.neriplayer.data.model.lan.LanPlayback
 import moe.ouom.neriplayer.data.model.lan.LanRoom
 import moe.ouom.neriplayer.data.model.lan.LanSessionState
 import moe.ouom.neriplayer.data.model.ltw.track.ListenTogetherTrack
 import moe.ouom.neriplayer.data.model.settings.appearance.UiStyle
+import moe.ouom.neriplayer.lanltw.discovery.LanDiscovery
 import moe.ouom.neriplayer.lanltw.session.LanSessionManager
 import moe.ouom.neriplayer.ui.theme.NeriTheme
 import org.junit.Assert.assertEquals
@@ -39,6 +43,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.mockito.Mockito.mock
+import org.mockito.Mockito.mockingDetails
+import org.mockito.Mockito.`when`
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -126,6 +132,40 @@ class LanRoomPanelLayoutTest {
         capture(style, dark, "playing")
         compose.onNodeWithText(app.getString(R.string.lan_advanced)).performScrollTo().performClick()
         compose.onNodeWithText(app.getString(R.string.lan_nudge)).performScrollTo().assertIsDisplayed()
+    }
+
+    @Test fun refreshRestartsDiscoveryEvenWhenNoRoomsAreVisible() =
+        assertEquals(listOf("stop", "discover"), callsAfterRefresh(LanSessionState()))
+
+    @Test fun refreshDropsTheNoticeOfAFailedSearch() =
+        assertEquals(listOf("stop", "clearError", "discover"), callsAfterRefresh(LanSessionState(error = "DISCOVERY")))
+
+    @Test fun refreshKeepsErrorsThatAreNotAboutTheSearch() =
+        assertEquals(listOf("stop", "discover"), callsAfterRefresh(LanSessionState(error = "NETWORK")))
+
+    private fun callsAfterRefresh(state: LanSessionState): List<String> {
+        val manager = mock(LanSessionManager::class.java)
+        val discovery = mock(LanDiscovery::class.java)
+        `when`(manager.discovery).thenReturn(discovery)
+        `when`(manager.state).thenReturn(MutableStateFlow(state))
+        `when`(discovery.nearby).thenReturn(MutableStateFlow(emptyList<LanDiscoveredRoom>()))
+        compose.setContent {
+            NeriTheme(false, false, false, "6750A4", uiStyle = UiStyle.Material, animateColors = false) {
+                Surface {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        LanRoomPanelContent(manager, state)
+                    }
+                }
+            }
+        }
+        val refresh = compose.onNodeWithContentDescription(compose.activity.getString(R.string.action_refresh))
+        refresh.performScrollTo().assertIsDisplayed()
+        capture(UiStyle.Material, false, listOfNotNull("nearby", state.error?.lowercase()).joinToString("-"))
+        refresh.performClick()
+        return compose.runOnIdle {
+            listOf(manager, discovery).flatMap { mockingDetails(it).invocations }.sortedBy { it.sequenceNumber }
+                .map { it.method.name }.filter { it in setOf("clearError", "stop", "discover") }
+        }
     }
 
     private fun capture(style: UiStyle, dark: Boolean, phase: String) {

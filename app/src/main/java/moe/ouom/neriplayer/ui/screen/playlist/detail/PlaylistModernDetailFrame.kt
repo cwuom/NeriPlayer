@@ -88,6 +88,7 @@ import kotlin.time.Duration.Companion.milliseconds
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.ui.navigation.miniplayer.MiniPlayerRevealOnPageChange
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectActions
 
 internal data class PlaylistModernDetailHeader(
@@ -176,6 +177,7 @@ private fun PlaylistModernDetailFrame(
     val offlineMode = header.offlineMode
     val showSearch = search.visible
     val searchQuery = search.query
+    MiniPlayerRevealOnPageChange { searchQuery }
     val searchInputState = search.inputState
     val searchFocusRequester = search.focusRequester
     val autoShowKeyboard = search.autoShowKeyboard

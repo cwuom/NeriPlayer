@@ -43,7 +43,7 @@ internal fun verifyMediaCacheIndex(directory: File, provider: DatabaseProvider) 
             ?: throw IOException("media cache span identity is invalid")
     }.toSet()
     val database = provider.readableDatabase
-    // 这些表格式来自固定的 Media3 1.10.1，升级依赖时需同步核对，不能让空索引触发旧音频删除
+    // 这些表格式来自固定的 Media3 1.11.2，升级依赖时需同步核对，不能让空索引触发旧音频删除
     if (VersionTable.getVersion(database, VersionTable.FEATURE_CACHE_CONTENT_METADATA, hexUid) != 1) {
         throw IOException("media cache content index cannot be verified; original spans preserved")
     }

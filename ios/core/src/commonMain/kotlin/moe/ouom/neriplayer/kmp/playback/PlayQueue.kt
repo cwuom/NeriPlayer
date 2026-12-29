@@ -32,9 +32,17 @@ data class PlayQueue(
 ) {
     val current: Song? get() = songs.getOrNull(index)
 
+    /** 还是同一批歌、同样的先后，最多换了放到哪一首，界面不用重新读整张列表 */
+    fun hasSameSongs(other: PlayQueue): Boolean = songs === other.songs
+
+    /** 除了放到哪一首，别的都没变 */
+    internal fun differsOnlyInSpot(other: PlayQueue): Boolean =
+        hasSameSongs(other) && copy(songs = emptyList(), index = 0) == other.copy(songs = emptyList(), index = 0)
+
     fun replace(items: List<Song>, startIndex: Int, playlistId: Long = 0, source: CollectionRef? = null, random: Random = Random): PlayQueue {
         val selected = items.getOrNull(startIndex)
-        val unique = items.distinctBy { it.key }
+        // 在同一张列表里点了另一首：歌还是那些，界面和存下来的都不用换
+        val unique = items.distinctBy { it.key }.let { if (it == songs) songs else it }
         if (unique.isEmpty()) return copy(songs = emptyList(), index = -1, naturalOrder = emptyList(), source = null, heartbeat = false, recommended = emptySet())
         val start = unique.indexOfFirst { it.key == selected?.key }.coerceAtLeast(0)
         // 在同一张列表里点另一首，心动模式接着开；换了别的内容就关掉
