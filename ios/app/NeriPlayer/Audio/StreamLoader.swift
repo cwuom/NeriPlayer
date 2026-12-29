@@ -379,6 +379,10 @@ nonisolated final class StreamLoader: NSObject, AVAssetResourceLoaderDelegate, @
                 guise = .original
             } else if needed <= ready {
                 wanted = needed
+            } else if head.isWholeFile {
+                // 整个文件正在从头发过来，另外去要也只会又从头发，等它发到这里就好
+                head.waiting.append(job)
+                return
             } else {
                 joined.append(job)
                 if filler == nil { fill(entry, from: ready, to: min(length, needed + 32 << 10)) }
