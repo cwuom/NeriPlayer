@@ -147,6 +147,47 @@ class SuperLyricOutputTest {
     }
 
     @Test
+    fun `lyrics the module could not take for a moment are shown for the same song`() = runTest {
+        module.results += List(2) { PublishResult.SERVICE_UNAVAILABLE }
+        val output = output()
+
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        advanceUntilIdle()
+
+        assertEquals(listOf("first", "second"), module.shownLines())
+        assertEquals(3, module.published.size)
+    }
+
+    @Test
+    fun `a module that stays away is asked less and less and then left alone`() = runTest {
+        module.results += List(50) { PublishResult.SERVICE_UNAVAILABLE }
+        val output = output()
+
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        val attempts = List(6) {
+            advanceTimeBy(2_000)
+            module.published.size
+        }
+        advanceUntilIdle()
+
+        assertEquals(listOf(2, 3, 3, 4, 4, 4), attempts)
+        assertEquals(5, module.published.size)
+    }
+
+    @Test
+    fun `switching the output off stops the attempts`() = runTest {
+        module.results += PublishResult.SERVICE_UNAVAILABLE
+        val output = output()
+
+        output.updateSong(song(), LINES, emptyMap(), 0L)
+        runCurrent()
+        output.release()
+        advanceUntilIdle()
+
+        assertEquals(1, module.published.size)
+    }
+
+    @Test
     fun `the next song stops the attempts for the previous one`() = runTest {
         module.results += PublishResult.REJECTED_TRACK_MISMATCH
         val output = output()
@@ -322,6 +363,12 @@ class SuperLyricOutputTest {
         var cleared = 0
         var asked = 0
 
+        /** 最后一次收下、还没撤掉的歌词 */
+        var shown: Lyric? = null
+            private set
+
+        fun shownLines(): List<String>? = shown?.lines?.map { it.text }
+
         override fun isInstalled(): Boolean {
             asked++
             return installed
@@ -332,12 +379,15 @@ class SuperLyricOutputTest {
         override fun publish(lyric: Lyric): PublishResult {
             failure?.let { throw it }
             published += lyric
-            return results.removeFirstOrNull() ?: PublishResult.OK
+            val result = results.removeFirstOrNull() ?: PublishResult.OK
+            if (result == PublishResult.OK) shown = lyric
+            return result
         }
 
         override fun clear() {
             failure?.let { throw it }
             cleared++
+            shown = null
         }
     }
 

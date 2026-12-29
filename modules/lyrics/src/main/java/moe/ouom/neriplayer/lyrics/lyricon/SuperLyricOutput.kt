@@ -20,8 +20,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "SuperLyricOutput"
-private const val TRACK_MISMATCH_ATTEMPTS = 5
-private val TRACK_MISMATCH_RETRY_DELAY = 1.seconds
+private const val PUBLISH_ATTEMPTS = 5
+private val FIRST_RETRY_DELAY = 1.seconds
 
 /** 拖动偏移滑块时会连着变很多次，停下来再发 */
 private val OFFSET_SETTLE_DELAY = 300.milliseconds
@@ -131,18 +131,24 @@ internal class SuperLyricOutput(
 
     /** 模块一次最多收 512 KiB。很长的内容先去掉逐字时间，再去掉翻译，至少留下歌词 */
     private suspend fun publishFitting(song: SongItem, lines: List<Line>) {
-        if (publishUntilSessionCatchesUp(song, lines) != PublishResult.PAYLOAD_TOO_LARGE) return
+        if (publishWithRetries(song, lines) != PublishResult.PAYLOAD_TOO_LARGE) return
         val withoutWords = lines.map { Line(it.text, it.start, it.end, null, it.translation, null) }
-        if (publishUntilSessionCatchesUp(song, withoutWords) != PublishResult.PAYLOAD_TOO_LARGE) return
-        publishUntilSessionCatchesUp(song, lines.map { Line(it.text, it.start, it.end) })
+        if (publishWithRetries(song, withoutWords) != PublishResult.PAYLOAD_TOO_LARGE) return
+        publishWithRetries(song, lines.map { Line(it.text, it.start, it.end) })
     }
 
-    /** 模块会核对媒体会话里的歌名，刚切歌时会话可能还停在上一首 */
-    private suspend fun publishUntilSessionCatchesUp(song: SongItem, lines: List<Line>): PublishResult? {
-        repeat(TRACK_MISMATCH_ATTEMPTS - 1) {
+    /**
+     * 过一会儿就能发出去的再试几次，每次多等一倍
+     *
+     * 模块会核对媒体会话里的歌名，刚切歌时会话可能还停在上一首；模块所在的进程也可能一时连不上
+     */
+    private suspend fun publishWithRetries(song: SongItem, lines: List<Line>): PublishResult? {
+        var wait = FIRST_RETRY_DELAY
+        repeat(PUBLISH_ATTEMPTS - 1) {
             val result = publish(song, lines, wholeSong = true)
-            if (result != PublishResult.REJECTED_TRACK_MISMATCH) return result
-            delay(TRACK_MISMATCH_RETRY_DELAY)
+            if (result != PublishResult.REJECTED_TRACK_MISMATCH && result != PublishResult.SERVICE_UNAVAILABLE) return result
+            delay(wait)
+            wait *= 2
         }
         return publish(song, lines, wholeSong = true)
     }
