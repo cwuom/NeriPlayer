@@ -114,6 +114,7 @@ import moe.ouom.neriplayer.ui.screen.playlist.detail.rememberPlaylistDetailChrom
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliPlaylistDetailViewModel
 import moe.ouom.neriplayer.ui.viewmodel.playlist.BiliVideoItem
 import moe.ouom.neriplayer.ui.util.rememberStorageSafeScope
+import moe.ouom.neriplayer.ui.viewmodel.playlist.dedupeKey
 import moe.ouom.neriplayer.ui.viewmodel.playlist.isWatchLater
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylist
 import moe.ouom.neriplayer.ui.viewmodel.tab.BiliPlaylistKind
@@ -348,7 +349,7 @@ fun BiliPlaylistDetailScreen(
         }
     ) {
         SelectionTrayHost(
-            selectionMode, { ui.videos.filter { it.bvid in selectedIds }.map { it.toSongItem() } },
+            selectionMode, { selectedBiliVideos(ui.videos, selectedIds).map { it.toSongItem() } },
             ::exitSelection,
             SelectionTools(onDownload = ::downloadSelected),
             Modifier.fillMaxSize()
@@ -427,7 +428,7 @@ fun BiliPlaylistDetailScreen(
                         colors = playlistDetailTopBarColors(chrome.topBarColor, chrome.topBarContentColor)
                     )
                 } else {
-                    val displayedIds = remember(displayedVideos) { displayedVideos.mapTo(HashSet()) { it.bvid } }
+                    val displayedIds = remember(displayedVideos) { biliVideoKeys(displayedVideos) }
                     TopAppBar(
                     title = {
                         Text(
@@ -449,7 +450,7 @@ fun BiliPlaylistDetailScreen(
                                 onToggleSelectAll = {
                                     selectedIds = toggleDisplayedSongSelection(selectedIds, displayedIds)
                                 },
-                                selectedSongs = { ui.videos.filter { it.bvid in selectedIds }.map { it.toSongItem() } }
+                                selectedSongs = { selectedBiliVideos(ui.videos, selectedIds).map { it.toSongItem() } }
                             )
                         },
                         windowInsets = WindowInsets.statusBars,
@@ -611,7 +612,7 @@ fun BiliPlaylistDetailScreen(
                             else -> {
                                 itemsIndexed(
                                     displayedVideos,
-                                    key = { _, it -> it.bvid.ifBlank { it.id.toString() } }
+                                    key = { _, it -> it.dedupeKey() }
                                 ) { index, item ->
                                     val songItem = remember(item, savedSongInfo) { item.toSongItem() }
                                     val isFavoriteSong = favoriteSongLookup.contains(songItem)
@@ -631,12 +632,12 @@ fun BiliPlaylistDetailScreen(
                                                 activeSong.id == item.id &&
                                                 isPlaying,
                                             selectionMode = selectionMode,
-                                            selected = selectedIds.contains(item.bvid),
-                                            onToggleSelect = { toggleSelect(item.bvid) },
+                                            selected = selectedIds.contains(item.dedupeKey()),
+                                            onToggleSelect = { toggleSelect(item.dedupeKey()) },
                                             onLongPress = {
                                                 if (!selectionMode) {
                                                     selectionMode = true
-                                                    selectedIds = setOf(item.bvid)
+                                                    selectedIds = setOf(item.dedupeKey())
                                                 }
                                             },
                                             onClick = {
@@ -645,7 +646,7 @@ fun BiliPlaylistDetailScreen(
                                                         if (offlineMode) {
                                                             if (vm.uiState.value.error == null) {
                                                                 val fullList = ui.videos
-                                                                onPlayAudio(fullList, fullList.indexOfFirst { it.bvid == item.bvid })
+                                                                onPlayAudio(fullList, fullList.indexOfFirst { it.dedupeKey() == item.dedupeKey() })
                                                             }
                                                             return@launch
                                                         }
@@ -654,7 +655,7 @@ fun BiliPlaylistDetailScreen(
                                                         if (info.pages.size <= 1) {
                                                             val fullList = ui.videos
                                                             val originalIndex =
-                                                                fullList.indexOfFirst { it.bvid == item.bvid }
+                                                                fullList.indexOfFirst { it.dedupeKey() == item.dedupeKey() }
                                                             onPlayAudio(fullList, originalIndex)
                                                         } else {
                                                             partsInfo = info
@@ -873,3 +874,9 @@ fun BiliPlaylistDetailScreen(
 /** 补全过的视频带着换上的歌名、歌手和封面，从这里播放、下载或收藏都用它们 */
 private fun BiliVideoItem.toSongItem(): SongItem =
     AppContainer.onlineSongInfo.applyTo(toCanonicalBiliSongItem())
+
+/** 有的视频没有 BV 号，多选也得像列表那样改用 av 号，不然选一个就等于选了所有没有 BV 号的 */
+internal fun biliVideoKeys(videos: List<BiliVideoItem>): Set<String> = videos.mapTo(HashSet()) { it.dedupeKey() }
+
+internal fun selectedBiliVideos(videos: List<BiliVideoItem>, selected: Set<String>): List<BiliVideoItem> =
+    videos.filter { it.dedupeKey() in selected }
