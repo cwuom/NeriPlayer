@@ -299,6 +299,11 @@ class PlaylistSourceSyncManager internal constructor(
         }
     }
 
+    /** 后台定时同步；返回 false 表示有来源因为网络没拉到，值得过一会儿再试 */
+    suspend fun runPeriodicSync(): Boolean = syncAllAutoEnabled(reason = "periodic").none { result ->
+        result.sourceOutcomes.any { it.status == PlaylistSyncSourceStatus.NETWORK_ERROR }
+    }
+
     suspend fun syncAllAutoEnabled(
         reason: String,
         forceRefresh: Boolean = false,

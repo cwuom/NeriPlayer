@@ -533,6 +533,46 @@ class PlaylistSourceSyncManagerTest {
     }
 
     @Test
+    fun `a background sync that hit a dead network fetches again on its first retry`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.NETWORK_ERROR))
+        )
+        var now = 1_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+
+        assertFalse(manager.runPeriodicSync())
+
+        now += periodicPlaylistSourceSyncRequest().workSpec.backoffDelayDuration
+        gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(listOf(netease1), "n1")
+        assertTrue(manager.runPeriodicSync())
+        assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
+    }
+
+    @Test
+    fun `background sync does not ask for a retry when trying again soon cannot help`() = runTest {
+        val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
+        val gateway = FakeRemoteGateway(mutableMapOf())
+        var now = 1_000_000L
+        val manager = manager(targetStore, gateway, clock = { now })
+        manager.saveConfigAndSync(10L, true, listOf(neteaseCandidate), triggerImmediateSync = false)
+
+        // 登录失效、来源没了、被限流，马上再拉也是一样
+        for (status in listOf(
+            PlaylistSyncSourceStatus.AUTH_REQUIRED,
+            PlaylistSyncSourceStatus.NOT_FOUND,
+            PlaylistSyncSourceStatus.INCOMPLETE,
+            PlaylistSyncSourceStatus.FAILED
+        )) {
+            now += PlaylistSourceSyncManager.FOREGROUND_COOLDOWN_MS
+            gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Failed(status)
+            assertTrue("$status", manager.runPeriodicSync())
+        }
+        assertEquals(4, gateway.fetchCount[NETEASE_KEY])
+    }
+
+    @Test
     fun `interrupted add is picked up again even when the source did not change`() = runTest {
         val targetStore = FakeTargetStore(LocalPlaylist(id = 10L, name = "Mixed", songs = mutableListOf()))
         val gateway = FakeRemoteGateway(

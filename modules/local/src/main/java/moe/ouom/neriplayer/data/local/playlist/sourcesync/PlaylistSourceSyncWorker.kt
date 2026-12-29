@@ -2,10 +2,12 @@ package moe.ouom.neriplayer.data.local.playlist.sourcesync
 
 import android.content.Context
 import java.util.concurrent.TimeUnit
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.PeriodicWorkRequest
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
@@ -14,6 +16,7 @@ import moe.ouom.neriplayer.common.logging.NPLogger
 
 /** 由 AppContainer 绑定的周期同步宿主，避免 :local 反向依赖 :app。 */
 interface PlaylistSourceSyncWorkHost {
+    /** 返回 false 表示有来源因为网络没拉到，值得过一会儿再试 */
     suspend fun runPeriodicSync(): Boolean
 }
 
@@ -39,21 +42,10 @@ internal class WorkManagerPlaylistSourceSyncScheduler(
         runCatching {
             val workManager = WorkManager.getInstance(context.applicationContext)
             if (enabled) {
-                val constraints = Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.CONNECTED)
-                    .setRequiresBatteryNotLow(true)
-                    .build()
-                val request = PeriodicWorkRequestBuilder<PlaylistSourceSyncWorker>(
-                    PERIODIC_INTERVAL_HOURS,
-                    TimeUnit.HOURS
-                )
-                    .setConstraints(constraints)
-                    .addTag(WORK_NAME)
-                    .build()
                 workManager.enqueueUniquePeriodicWork(
                     WORK_NAME,
                     ExistingPeriodicWorkPolicy.KEEP,
-                    request
+                    periodicPlaylistSourceSyncRequest()
                 )
             } else {
                 workManager.cancelUniqueWork(WORK_NAME)
@@ -65,10 +57,26 @@ internal class WorkManagerPlaylistSourceSyncScheduler(
 
     private companion object {
         const val TAG = "PlaylistSourceSyncWork"
-        const val WORK_NAME = "neri_playlist_source_sync_periodic"
-        const val PERIODIC_INTERVAL_HOURS = 6L
     }
 }
+
+internal fun periodicPlaylistSourceSyncRequest(): PeriodicWorkRequest =
+    PeriodicWorkRequestBuilder<PlaylistSourceSyncWorker>(PERIODIC_INTERVAL_HOURS, TimeUnit.HOURS)
+        .setConstraints(
+            Constraints.Builder()
+                .setRequiredNetworkType(NetworkType.CONNECTED)
+                .setRequiresBatteryNotLow(true)
+                .build()
+        )
+        .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, RETRY_BACKOFF_MINUTES, TimeUnit.MINUTES)
+        .addTag(WORK_NAME)
+        .build()
+
+private const val WORK_NAME = "neri_playlist_source_sync_periodic"
+private const val PERIODIC_INTERVAL_HOURS = 6L
+
+/** 要比自动同步的冷却时间长，否则重试时歌单还在冷却，等于没试 */
+private const val RETRY_BACKOFF_MINUTES = 20L
 
 class PlaylistSourceSyncWorker(
     appContext: Context,
@@ -77,17 +85,21 @@ class PlaylistSourceSyncWorker(
     override suspend fun doWork(): Result {
         val host = PlaylistSourceSyncWorkHosts.current() ?: return Result.success()
         return try {
-            host.runPeriodicSync()
-            Result.success()
+            if (host.runPeriodicSync()) Result.success() else retryIfAvailable()
         } catch (cancelled: CancellationException) {
             throw cancelled
         } catch (error: Exception) {
             NPLogger.w(TAG, "Periodic playlist source sync failed", error)
-            Result.retry()
+            retryIfAvailable()
         }
     }
 
+    /** 一直连不上就等下一个周期，不反复唤醒手机 */
+    private fun retryIfAvailable(): Result =
+        if (runAttemptCount < MAX_RETRIES) Result.retry() else Result.success()
+
     private companion object {
         const val TAG = "PlaylistSourceSyncWorker"
+        const val MAX_RETRIES = 2
     }
 }
