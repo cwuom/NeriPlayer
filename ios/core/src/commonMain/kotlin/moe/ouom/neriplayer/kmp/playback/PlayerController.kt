@@ -213,7 +213,7 @@ class PlayerController internal constructor(
         field = MutableStateFlow(false)
 
     /** 来电和拔耳机的次数。本来就停着时 [pauses] 不会变，看这个才知道发生过 */
-    internal var disturbances = 0
+    var disturbances = 0
         private set
 
     fun attach(engine: AudioEngine) {

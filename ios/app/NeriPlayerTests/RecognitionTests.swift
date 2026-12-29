@@ -91,12 +91,15 @@ struct RecognitionTests {
         }
     }
 
-    /// 等着记歌名的时候按了暂停或者点了别的歌，就不能再放听出来的这一首
+    /// 等着记歌名的时候按了暂停、点了别的歌或者拔了耳机，就不能再放听出来的这一首
     @MainActor @Test func aLaterChoiceWins() async throws {
         let scratch = Scratch(), core = core(in: scratch.folder), player = PlayerModel(controller: core.player)
         #expect(await !player.playNow { player.choose(); return Self.song })
         #expect(await !player.playNow { core.player.pause(); return Self.song })
-        #expect(core.player.current.song == nil)
+        // 这时本来就没在放，拔耳机不会算成一次暂停
+        let pauses = core.player.pauses
+        #expect(await !player.playNow { core.player.onOutputDisconnected(); return Self.song })
+        #expect(core.player.pauses == pauses && core.player.current.song == nil)
         #expect(await player.playNow { Self.song })
         #expect(core.player.current.song?.key == Self.song.key)
         core.player.clear()

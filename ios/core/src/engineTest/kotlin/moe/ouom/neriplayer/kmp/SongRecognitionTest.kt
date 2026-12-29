@@ -164,7 +164,9 @@ class SongRecognitionTest {
         withTimeout(5_000) { device.opened.first { it } }
         assertTrue(device.sink.add(block, block.size))
         recognition.stop()
-        withTimeout(5_000) { while (device.sink.add(block, block.size)) delay(5) }
+        // 一分钟要六百块才装满，五十块以内就不收了，才是因为停下
+        val taken = (1..50).takeWhile { delay(20); device.sink.add(block, block.size) }.size
+        assertTrue(taken < 50, "停下以后还在收")
     }
 
     @Test
