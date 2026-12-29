@@ -1,0 +1,76 @@
+package moe.ouom.neriplayer.platform.recognition.search
+
+import java.io.IOException
+import moe.ouom.neriplayer.data.model.SongItem
+import moe.ouom.neriplayer.platform.netease.api.client.NeteaseThrottledException
+import moe.ouom.neriplayer.platform.playlistimport.PlaylistImportEntry
+import moe.ouom.neriplayer.platform.playlistimport.enrich.PlaylistImportEnricher
+import moe.ouom.neriplayer.platform.playlistimport.enrich.applyImportEnrichment
+import moe.ouom.neriplayer.platform.playlistimport.match.IMPORT_MIN_CANDIDATE_SCORE
+import moe.ouom.neriplayer.platform.playlistimport.match.ImportMatchCandidate
+import moe.ouom.neriplayer.platform.playlistimport.match.PlaylistImportMatcher
+import moe.ouom.neriplayer.platform.playlistimport.match.PlaylistImportSearchSources
+import moe.ouom.neriplayer.platform.recognition.RecognitionBusyException
+import moe.ouom.neriplayer.platform.recognition.RecognizedTrack
+
+/** 把只有歌名歌手的识别结果换成能播的歌 */
+fun interface RecognizedSongFinder {
+    /** 搜索没得到答复、一首也没找到时抛异常 */
+    suspend fun find(track: RecognizedTrack): FoundVersions
+}
+
+/** 找到的版本，按匹配程度排好；[limited] 表示有一家嫌搜得太频繁，这些是别家给的，先别再搜了 */
+class FoundVersions(val matches: List<ImportMatchCandidate> = emptyList(), val limited: Boolean = false)
+
+private const val MAX_VERSIONS = 3
+
+/** 只搜一两次，比导入整张歌单时停得短 */
+private const val PACING_MS = 40L
+
+/** 先搜网易云，不够像再搜 B 站，然后补上规范的歌名、歌手和封面；规则与歌单导入相同 */
+class SearchRecognizedSongFinder(
+    private val sources: PlaylistImportSearchSources,
+    private val enricher: PlaylistImportEnricher
+) : RecognizedSongFinder {
+
+    override suspend fun find(track: RecognizedTrack): FoundVersions {
+        var entry = PlaylistImportEntry(
+            title = track.title,
+            artist = track.artist,
+            album = track.album,
+            durationMs = track.durationMs,
+            coverUrl = track.coverUrl
+        )
+        // 匹配器连续失败几次后就不再问网易云，每次识别用新的，免得一次断网影响以后
+        val search = PoliteSearch(sources)
+        val result = PlaylistImportMatcher(search, PACING_MS).matchEntry(entry)
+        val matches = result.candidates.filter { it.score >= IMPORT_MIN_CANDIDATE_SCORE }.take(MAX_VERSIONS)
+        if (matches.isEmpty()) {
+            search.throttled?.let { throw RecognitionBusyException(it) }
+            if (result.neteaseUnavailable || result.biliUnavailable) throw IOException("Search gave no answer")
+        }
+        val versions = matches.map { match ->
+            val metadata = enricher.findMetadata(entry, match)
+            // 查到过封面就记下来，其余版本不用再查一遍
+            metadata?.coverUrl?.let { entry = entry.copy(coverUrl = it) }
+            match.copy(song = applyImportEnrichment(match.song, metadata, lyrics = null))
+        }
+        return FoundVersions(versions, limited = search.throttled != null)
+    }
+}
+
+/** 匹配器搜不成会再搜一次；被限流以后不能再去打扰对方，直接当作搜不成 */
+private class PoliteSearch(private val sources: PlaylistImportSearchSources) : PlaylistImportSearchSources by sources {
+    var throttled: NeteaseThrottledException? = null
+        private set
+
+    override suspend fun searchNetease(keyword: String): List<SongItem> {
+        throttled?.let { throw it }
+        return try {
+            sources.searchNetease(keyword)
+        } catch (limited: NeteaseThrottledException) {
+            throttled = limited
+            throw limited
+        }
+    }
+}
