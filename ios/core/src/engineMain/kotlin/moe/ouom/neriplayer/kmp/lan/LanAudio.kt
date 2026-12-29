@@ -38,6 +38,9 @@ internal class LanAudio(
     private var ticket = 0L
     private var sound: LanSound? = null
     private var isReady = false
+
+    /** 装好过，通话中没能停到该停的位置 */
+    private var isHeldBack = false
     private var armedMs: Long? = null
     private var anchor: Anchor? = null
     private var nudging: Job? = null
@@ -48,6 +51,9 @@ internal class LanAudio(
     private var isMuted = false
 
     val mediaId: String? get() = sound?.mediaId?.takeIf { isReady }
+
+    /** 手上装过的是哪一首，通话中没停好的也算，之后不用再取一遍 */
+    val heldMediaId: String? get() = sound?.mediaId?.takeIf { isReady || isHeldBack }
     val durationMs: Long get() = output.durationMs()
     val bufferedMs: Long get() = output.bufferedMs()
     val isPlaying: Boolean get() = anchor?.let { now() >= it.startsAtMs } == true && output.isPlaying()
@@ -64,14 +70,19 @@ internal class LanAudio(
     /** 返回空表示能放了，否则是房间认得的原因 */
     suspend fun prepare(next: LanSound, positionMs: Long): String? {
         val mine = halt()
+        val held = sound?.takeIf { heldMediaId == next.mediaId }
         val result = withTimeoutOrNull(PREPARE_MS) {
-            if (isReady && sound?.mediaId == next.mediaId) return@withTimeoutOrNull cue(clamp(positionMs))
+            if (isReady && held != null) return@withTimeoutOrNull cue(clamp(positionMs))
             isReady = false
-            sound = next
-            load(next, positionMs)
+            if (held == null) isHeldBack = false
+            // 自己找来的那份接着用，不换成 next：那是这台放不了的格式。播放器会看手上的还能不能用，不能用了就重新打开
+            val wanted = held?.takeIf { it.file != null } ?: next
+            sound = wanted
+            load(wanted, positionMs)
         } ?: "LOAD_TIMEOUT"
         if (mine != ticket) return "SOURCE_CHANGED"
         isReady = result == READY
+        isHeldBack = held != null && result == "AUDIO_SUSPENDED"
         if (!isReady) return result
         // 上次停在结尾之后的位置时，知道了时长才能挪回来
         val fits = clamp(positionMs)

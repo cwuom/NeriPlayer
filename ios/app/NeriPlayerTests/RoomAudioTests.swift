@@ -217,6 +217,12 @@ struct RoomOutputTests {
         session.isFree = true
         #expect(await cue(at: 3_000) == nil)
         #expect(abs(output.exactPositionMs() - 3_000) < 1)
+        // 被拒绝以后，房间会让同一份再装一次，手上的接着用
+        session.isFree = false
+        #expect(try await load(seconds: 6, at: 2_000) == "AUDIO_SUSPENDED")
+        session.isFree = true
+        #expect(try await load(seconds: 6, at: 2_000) == nil)
+        #expect(abs(output.exactPositionMs() - 2_000) < 1)
         // 换了别的声音，手上什么都没有，这时才是真的停不到那里
         output.clear()
         #expect(await cue(at: 3_000) == "LOCAL_TRANSFER")

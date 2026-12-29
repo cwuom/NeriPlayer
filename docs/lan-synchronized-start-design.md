@@ -13,7 +13,8 @@ The room must wait before first playback, track changes, seeking, resuming, and 
 - Load failure, timeout, membership loss, and cancellation stop the shared start rather than excluding a slow member
 - Only a silent member is left out. A member whose sound was interrupted by a call or lost headphones refuses a start with `LAN_LOAD_FAILED` and `AUDIO_SUSPENDED`. It makes no sound, so it cannot be heard out of step. The host then skips it when loading, arming, and committing, and sends `LAN_PAUSED_STATE` so it shows the current track
 - An iPhone cannot even load during a call. If it did not know about the interruption before, it refuses without `revision`. It is then skipped for that start only and asked again at the next one, because an older app version does not remember the interruption. A phone whose load was refused and that gets `LAN_PAUSED_STATE` when the room starts knows that it was left out and remembers it
-- A silent member counts again after it sends `SYNC` or presses play. If the room is playing, everyone prepares again from the current position, as for a join
+- A silent member counts again after it sends `SYNC` or presses play. If the room is playing, everyone prepares again from the current position, as for a join. In a paused room `SYNC` never starts playback
+- `SYNC` also clears the member's own record of a refused load, so a `LAN_PAUSED_STATE` that was already on its way does not silence it again
 - An interrupted host still pauses the whole room
 
 The protocol uses version 9. Missing envelope versions continue to decode as version 2, so older peers are rejected explicitly. Queue edit results carry a request ID and committed queue revision; clients without these acknowledgments cannot join.
