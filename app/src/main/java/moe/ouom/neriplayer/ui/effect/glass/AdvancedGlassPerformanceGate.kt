@@ -33,7 +33,7 @@ internal fun resolveStableAdvancedGlassRenderRegions(
                 bottom = local.bottom.roundToPhysicalPixel(),
                 cornerRadiiPx = region.cornerRadiiPx.toBackdropLocalPixels(cornerScale),
                 opacity = region.opacity.coerceIn(0f, 1f),
-                lens = if (isGlobalAdvancedGlassNavigation(region.role)) 1f else 0f
+                lens = if (refractsAdvancedGlass(region.role)) 1f else 0f
             )
         }
         AdvancedGlassRenderRegion(
@@ -47,7 +47,7 @@ internal fun resolveStableAdvancedGlassRenderRegions(
                 .roundToPhysicalPixel(),
             cornerRadiiPx = region.cornerRadiiPx.toBackdropLocalPixels(cornerScale),
             opacity = region.opacity.coerceIn(0f, 1f),
-            lens = if (isGlobalAdvancedGlassNavigation(region.role)) 1f else 0f
+            lens = if (refractsAdvancedGlass(region.role)) 1f else 0f
         )
     }
 }
