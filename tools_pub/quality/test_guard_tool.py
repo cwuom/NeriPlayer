@@ -298,12 +298,16 @@ class GuardToolTest(unittest.TestCase):
     def test_a_fix_that_only_an_emulator_test_could_prove_is_pointed_out(self):
         answer = self.folder("") / "answer.json"
         untried = {"kind": "not-run", "tests": [DEVICE_TEST]}
-        for proof, passed, evidence, expected in (("unprovable", 3, [untried], True), ("proven", 3, [{"kind": "covered", "tests": []}, untried], False),
-                                                  ("unprovable", 3, [{"kind": "unprovable", "tests": ["QueueTest.kt"]}, untried], False), ("unprovable", 0, [untried], False),
-                                                  ("not-a-fix", 3, [untried], False)):
-            with self.subTest(proof=proof, passed=passed, evidence=evidence):
+        new, old = "new tests on the old code", "old tests on the new code"
+        for proof, runs, evidence, expected in (("unprovable", {new: 3}, [untried], True), ("unprovable", {f"{new} and its old dependencies": 3, old: 4}, [untried], True),
+                                                ("proven", {new: 3}, [{"kind": "covered", "tests": []}, untried], False),
+                                                ("unprovable", {new: 3}, [{"kind": "unprovable", "tests": ["QueueTest.kt"]}, untried], False),
+                                                ("unprovable", {new: 0}, [untried], False), ("not-a-fix", {new: 3}, [untried], False),
+                                                # 只删了旧的单元测试：没有哪条改过的测试在旧代码上跑过
+                                                ("unprovable", {old: 4}, [untried], False), ("unprovable", {new: 0, old: 4}, [untried], False)):
+            with self.subTest(proof=proof, runs=runs, evidence=evidence):
                 answer.write_text(json.dumps({"intent": "fix", "regression_proof": proof, "evidence": evidence,
-                                              "runs": [{"experiment": "new tests on the old code", "exit_code": 0, "passed": passed, "problem": ""}]}), encoding="utf-8")
+                                              "runs": [{"experiment": name, "exit_code": 0, "passed": passed, "problem": ""} for name, passed in runs.items()]}), encoding="utf-8")
                 with redirect_stderr(io.StringIO()) as shown:
                     start = [sys.executable, "-c", "import shutil, sys; shutil.copy(sys.argv[1], sys.argv[-1])", str(answer)]
                     self.assertEqual(0, guard_tool.compare(ROOT, start))

@@ -40,6 +40,7 @@ COMPARISONS = 3
 COMPARISON_SECONDS = 80 * 60
 # 正常的一次对比通常 5 分钟，最长 14 分钟；剩下的时间比这还少就不再开始
 ONE_COMPARISON_SECONDS = 15 * 60
+NEW_TESTS = "new tests on the old code"
 OLD_TESTS = "old tests on the new code"
 CONTROL = "old tests on the old code"
 # NeriGuard 把没有答案的旧测试列在一起：“标识: 失败原因”是在旧代码上没能核对的；文件名、单独的标识和借用另一版辅助代码的，是和新代码对不上
@@ -180,7 +181,9 @@ def only_untried_tests_are_left(report):
     # 有这两类时 NeriGuard 自己已经说了无法证明
     if done.get("regression_proof") != "unprovable" or {"unprovable", "unstable"} & evidence.keys():
         return []
-    return evidence.get("not-run", []) if any(run["passed"] for run in done["runs"]) else []
+    # 带着旧依赖跑的那一次名字更长。旧测试在新代码上通过说明不了修复
+    passed = any(run["passed"] for run in done["runs"] if run["experiment"].startswith(NEW_TESTS))
+    return evidence.get("not-run", []) if passed else []
 
 
 def keep_logs(report, attempt):
