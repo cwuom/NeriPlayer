@@ -29,6 +29,7 @@ import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastPage
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
+import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRequests
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -66,6 +67,7 @@ class PodcastViewModelsTest {
     private val remembered = MutableStateFlow<(SongItem) -> Long> { 0L }
     private var now = 0L
     private val open = ArrayList<ViewModel>()
+    private val details = ArrayList<NeteasePodcastRadio>()
 
     @Before
     fun setUp() = Dispatchers.setMain(dispatcher)
@@ -86,7 +88,7 @@ class PodcastViewModelsTest {
 
     private fun library() = PodcastLibraryViewModel(repository, readState, account) { now }.also { open += it }
     private fun discover() = PodcastDiscoverViewModel(repository, remembered, dispatcher).also { open += it }
-    private fun detailOf(id: Long) = PodcastDetailViewModel(radio(id), repository, readState, remembered, dispatcher) { now }.also { open += it }
+    private fun detailOf(id: Long) = PodcastDetailViewModel(radio(id), repository, readState, remembered, dispatcher, details::add) { now }.also { open += it }
 
     private fun signIn(name: String?) {
         requests.account = name
@@ -534,6 +536,25 @@ class PodcastViewModelsTest {
     }
 
     @Test
+    fun `the home page only hears about details that arrived`() = test {
+        requests.answer = { error("offline") }
+        val vm = detailOf(1L)
+        vm.enter(offlineMode = false)
+        runCurrent()
+        assertEquals("nothing is known yet", emptyList<NeteasePodcastRadio>(), details)
+
+        requests.answer = { call -> if (call.startsWith("radio")) detail(radio(1L).copy(name = "Renamed", programCount = 42)) else episodes(5L) }
+        vm.refresh()
+        runCurrent()
+        assertEquals(listOf("Renamed" to 42), details.map { it.name to it.programCount })
+
+        requests.answer = { error("offline") }
+        vm.refresh()
+        runCurrent()
+        assertEquals("the older answer is not passed on again", 1, details.size)
+    }
+
+    @Test
     fun `the order can be turned around`() = test {
         requests.answer = answerDetail()
         val vm = detailOf(1L)
@@ -655,7 +676,7 @@ class PodcastViewModelsTest {
             override fun dispatch(context: CoroutineContext, block: Runnable) { waiting += block }
         }
         requests.answer = answerDetail()
-        val vm = PodcastDetailViewModel(radio(1L), NeteasePodcastRepository(requests, network), readState) { now }.also { open += it }
+        val vm = PodcastDetailViewModel(radio(1L), NeteasePodcastRepository(requests, network), readState, onDetail = {}) { now }.also { open += it }
         vm.enter(offlineMode = false)
         runCurrent()
         val details = waiting.removeFirst()

@@ -131,7 +131,7 @@ private fun BigCollectionHeader(collection: BigCollection, content: BigCollectio
     Column(Modifier.weight(1f)) {
         CompositionLocalProvider(LocalContentColor provides MaterialTheme.colorScheme.onSurface) {
             BigLine(content.title ?: collection.title, BigText.section, scrolling = true)
-            BigLine(songCountText(content), BigText.label, alpha = 0.7f)
+            BigLine(songCountText(collection, content), BigText.label, alpha = 0.7f)
         }
         if (buttonsBelow) FlowRow(
             Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -162,8 +162,8 @@ private fun BigHeaderButtons(content: BigCollectionContent, playAll: (Boolean) -
 }
 
 @Composable
-private fun songCountText(content: BigCollectionContent): String =
-    if (content.total > 0) pluralStringResource(AppR.plurals.library_song_count, content.total, content.total) else ""
+private fun songCountText(collection: BigCollection, content: BigCollectionContent): String =
+    if (content.total > 0) pluralStringResource(collection.countText, content.total, content.total) else ""
 
 /** 歌单名和按钮要占多高就占多高，剩下的都给封面，按钮不会顶到屏幕底边 */
 @Composable
@@ -180,7 +180,7 @@ private fun BigCollectionHero(collection: BigCollection, content: BigCollectionC
             modifier = Modifier.padding(top = 12.dp).semantics { heading() }
         )
         BigLine(
-            text = songCountText(content),
+            text = songCountText(collection, content),
             style = BigText.label, alpha = 0.7f, modifier = Modifier.padding(top = 2.dp)
         )
         // 歌曲还没到时先占好位置，封面不会忽大忽小

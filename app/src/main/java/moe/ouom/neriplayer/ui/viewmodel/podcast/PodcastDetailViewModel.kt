@@ -20,6 +20,7 @@ import moe.ouom.neriplayer.data.local.podcast.PodcastReadStateRepository
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastProgram
 import moe.ouom.neriplayer.data.model.netease.podcast.NeteasePodcastRadio
+import moe.ouom.neriplayer.data.playlist.usage.PlaylistUsageRepository
 import moe.ouom.neriplayer.platform.netease.podcast.NETEASE_PODCAST_PROGRAM_PAGE_SIZE
 import moe.ouom.neriplayer.platform.netease.podcast.NeteasePodcastRepository
 import moe.ouom.neriplayer.ui.i18n.UiText
@@ -35,6 +36,15 @@ data class PodcastDetailUiState(
     val oldestFirst: Boolean = false
 )
 
+/** 列表里给的期数和名字可能不全，取到详情以后更新「继续播放」里的这档播客 */
+private fun refreshRecentPodcast(radio: NeteasePodcastRadio) {
+    AppContainer.launchBackgroundIo {
+        AppContainer.playlistUsageRepo.refreshInfo(
+            radio.id, PlaylistUsageRepository.SOURCE_NETEASE_PODCAST, radio.name, radio.coverUrl, radio.programCount
+        )
+    }
+}
+
 /** 一档播客的介绍、订阅状态和各期节目。[opened] 是列表里已经知道的部分，详情回来以后补全 */
 class PodcastDetailViewModel(
     opened: NeteasePodcastRadio,
@@ -42,6 +52,8 @@ class PodcastDetailViewModel(
     private val readState: PodcastReadStateRepository = AppContainer.podcastReadState,
     remembered: Flow<(SongItem) -> Long> = rememberedPositions,
     background: CoroutineDispatcher = Dispatchers.Default,
+    /** 详情每取到一次就调用，首页「继续播放」跟着更新 */
+    private val onDetail: (NeteasePodcastRadio) -> Unit = ::refreshRecentPodcast,
     private val now: () -> Long = SystemClock::elapsedRealtime
 ) : ViewModel() {
     private val radioId = opened.id
@@ -109,6 +121,7 @@ class PodcastDetailViewModel(
                     val subscribed = if (changes == subscriptionChanges) radio.subscribed else detail.value.subscribed
                     detail.update { it.copy(radio = radio, subscribed = subscribed) }
                     if (uiState.value.subscribed || subscribed) readState.markRead(listOf(radio))
+                    onDetail(radio)
                 }
         }
         openPrograms(keepItems = true)

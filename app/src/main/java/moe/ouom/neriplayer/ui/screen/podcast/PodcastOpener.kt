@@ -34,21 +34,6 @@ internal fun recordPodcastOpen(radio: NeteasePodcastRadio) {
             id = radio.id,
             name = radio.name,
             picUrl = radio.coverUrl,
-            // 有的列表不给期数，记 0 会被当成空歌单删掉
-            trackCount = radio.programCount.coerceAtLeast(1),
-            source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST
-        )
-    }
-}
-
-/** 详情取到以后更新「继续播放」里的名字、封面和期数，列表里给的可能不全 */
-internal fun refreshOpenedPodcast(radio: NeteasePodcastRadio) {
-    if (radio.programCount <= 0) return
-    AppContainer.launchBackgroundIo {
-        AppContainer.playlistUsageRepo.updateInfo(
-            id = radio.id,
-            name = radio.name,
-            picUrl = radio.coverUrl,
             trackCount = radio.programCount,
             source = PlaylistUsageRepository.SOURCE_NETEASE_PODCAST
         )

@@ -333,21 +333,14 @@ class PodcastScreensTest {
         assertEquals("the list did not move", 0, discoverList.firstVisibleItemIndex)
     }
 
-    private val leftPodcasts = ArrayList<NeteasePodcastRadio>()
-    private val open = mutableStateOf(true)
-
     private fun showDetail(
         answer: suspend (String) -> String,
         offlineMode: Boolean = false,
         remembered: Flow<(SongItem) -> Long> = flowOf { 0L }
     ) {
         requests.answer = answer
-        val vm = PodcastDetailViewModel(radio(1L), repository, readState, remembered, Dispatchers.Unconfined) { 0L }
-        show {
-            if (open.value) PodcastDetailScreen(
-                radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offlineMode, vm, refreshOpened = leftPodcasts::add
-            )
-        }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState, remembered, Dispatchers.Unconfined, onDetail = {}) { 0L }
+        show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offlineMode, vm) }
     }
 
     @Test
@@ -369,24 +362,6 @@ class PodcastScreensTest {
         tapButton(CoreCommonR.string.podcast_subscribe)
         rule.onNodeWithContentDescription(text(CoreCommonR.string.podcast_unsubscribe)).assertIsDisplayed()
         assertEquals("subscribe:1", requests.calls.last())
-    }
-
-    @Test
-    fun leavingAPodcastTellsTheHomePageWhatItsDetailsSaid() {
-        val known = radio(1L).copy(name = "Renamed", programCount = 42)
-        showDetail({ call -> if (call.startsWith("radio")) detail(known) else episodes(5L) })
-        assertEquals("not while it is still open", emptyList<NeteasePodcastRadio>(), leftPodcasts)
-        open.value = false
-        rule.waitForIdle()
-        assertEquals(listOf("Renamed" to 42), leftPodcasts.map { it.name to it.programCount })
-    }
-
-    @Test
-    fun leavingAPodcastWhoseDetailsNeverCameChangesNothing() {
-        showDetail({ error("offline") }, offlineMode = true)
-        open.value = false
-        rule.waitForIdle()
-        assertEquals(emptyList<NeteasePodcastRadio>(), leftPodcasts)
     }
 
     @Test
@@ -452,8 +427,8 @@ class PodcastScreensTest {
     fun goingOfflineKeepsTheEpisodesAndAsksForNothing() {
         val offline = mutableStateOf(false)
         requests.answer = { call -> if (call.startsWith("programs")) episodes(5L, 6L, more = call.contains(":0:")) else detail(radio(1L)) }
-        val vm = PodcastDetailViewModel(radio(1L), repository, readState, flowOf { 0L }, Dispatchers.Unconfined) { 0L }
-        show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offline.value, vm, refreshOpened = {}) }
+        val vm = PodcastDetailViewModel(radio(1L), repository, readState, flowOf { 0L }, Dispatchers.Unconfined, onDetail = {}) { 0L }
+        show { PodcastDetailScreen(radio(1L), {}, { songs, index -> played += songs.map { it.id } to index }, offline.value, vm) }
         offline.value = true
         rule.waitForIdle()
         val before = requests.calls.size

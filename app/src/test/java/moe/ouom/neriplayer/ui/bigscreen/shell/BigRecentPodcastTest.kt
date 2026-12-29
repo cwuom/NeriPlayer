@@ -22,12 +22,6 @@ class BigRecentPodcastTest {
     }
 
     @Test
-    fun `a podcast without a known number of episodes is still remembered`() {
-        // 期数是 0 的记录会被当成空歌单删掉
-        assertEquals(1, bigUsageEntry(BigCollection.Podcast(radio.copy(programCount = 0)))!!.trackCount)
-    }
-
-    @Test
     fun `the recent shelf shows podcasts next to playlists`() {
         fun entry(id: Long, source: String) = UsageEntry(id, "Item $id", null, 3, source = source, lastOpened = 0L, openCount = 1)
         val shelf = bigRecentShelf(listOf(entry(1L, "netease"), entry(7L, "neteasePodcast"), entry(8L, "from-a-newer-version")), null)
