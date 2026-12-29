@@ -1,9 +1,7 @@
 package moe.ouom.neriplayer.testing
 
 import android.app.Application
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import moe.ouom.neriplayer.core.di.AppContainer
 import moe.ouom.neriplayer.data.history.PlayHistoryRepository
 
@@ -21,11 +19,10 @@ internal fun startTestContainer(application: Application) {
     AppContainer.playHistoryRepo
 }
 
-/** 历史在后台改，不等它清完就接着记，刚记下的可能一起被清掉 */
+/** 不用 clear：它先往加密存储里写删除记录，测试环境里写不进去，历史就原样留着 */
 internal fun emptyPlayHistory(): PlayHistoryRepository = runBlocking {
     AppContainer.playHistoryRepo.also { history ->
         check(history.awaitInitialized())
-        history.clear()
-        withTimeout(5_000L) { history.historyFlow.first { it.isEmpty() } }
+        history.updateHistory(emptyList())
     }
 }
