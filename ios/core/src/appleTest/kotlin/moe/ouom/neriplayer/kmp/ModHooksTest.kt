@@ -144,7 +144,7 @@ internal class ModHooksTest : ModPlayerCase() {
         until("lyrics are wanted") { wanted }
         play("甲")
         playing("甲")
-        val lyrics = core.lyrics.load(file("甲"), "[00:01.00]一行\n[00:05.00]二行")
+        val lyrics = core.lyrics.load(file("甲"), LyricTexts("[00:01.00]一行\n[00:05.00]二行"))
         core.mods.lines.show(file("甲"), lyrics, 500)
         until("nothing is sung yet") { said(id).any { it.startsWith("-1") } }
         withContext(main) { core.player.seekTo(700) }
@@ -160,7 +160,7 @@ internal class ModHooksTest : ModPlayerCase() {
     @Test
     fun aModChangesTheLyricsThatAreShownButNotTheSavedOnes() = withPlayer {
         val song = file("甲")
-        val text = "[00:01.00]作词 某人\n[00:02.00]第一行\n[00:03.00]第二行"
+        val text = LyricTexts("[00:01.00]作词 某人\n[00:02.00]第一行\n[00:03.00]第二行")
         val untouched = core.lyrics.load(song, text)
         val id = install(
             script(

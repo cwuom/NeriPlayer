@@ -63,7 +63,7 @@ final class RoomPlatform: LanPlatform {
         return (try? data.write(to: file)).map { file.path }
     }
 
-    func lyrics(song: Song, onReady: @escaping (String?) -> Void) {
+    func lyrics(song: Song, onReady: @escaping (LyricTexts?) -> Void) {
         Task { onReady(await local?.lyrics(for: song)) }
     }
 }

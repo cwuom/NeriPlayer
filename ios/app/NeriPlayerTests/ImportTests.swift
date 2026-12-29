@@ -167,17 +167,17 @@ struct ImportTests {
         let targets = await downloads.files(of: [queued, file("missing.mp3", size: 1).song])
         #expect(targets[queued.key]?.url == moved)
         #expect(targets.count == 1)
-        #expect(await local.lyrics(for: queued) == "A")
+        #expect(await local.lyrics(for: queued)?.lyric == "A")
         let texts = LyricTexts(lyric: "edited", translation: "", romanization: "")
-        #expect(try await writer.write(texts, as: .sidecar, of: queued))
+        #expect(try await writer.write(texts, opened: nil, as: .sidecar, of: queued))
         #expect(read("moved.lrc") == "edited" && read("A.lrc") == "B")
 
         _ = try await core.hideLocalSongs(keys: [queued.key])
         #expect(await downloads.file(of: queued) == nil)
         #expect(await downloads.files(of: [queued]).isEmpty)
-        #expect(await local.lyrics(for: queued) == "edited")
-        #expect(try await writer.write(texts, as: .sidecar, of: queued) == false)
-        #expect(try await writer.write(title: "new", artist: "", cover: nil, of: queued) == false)
+        #expect(await local.lyrics(for: queued)?.lyric == "edited")
+        #expect(try await writer.write(texts, opened: nil, as: .sidecar, of: queued) == false)
+        #expect(try await writer.write(title: "new", artist: "", cover: nil, of: queued) == .refused)
         #expect(read("A.lrc") == "B" && read("A.mp3") == "BB")
     }
 
@@ -190,7 +190,7 @@ struct ImportTests {
         let original = file("A.mp3", size: stamp.size, modified: stamp.modified)
         try await core.syncLocalFiles(changed: [original], existingPaths: ["A.mp3"])
         _ = try await core.hideLocalSongs(keys: [original.song.key])
-        #expect(await local.lyrics(for: original.song) == "words")
+        #expect(await local.lyrics(for: original.song)?.lyric == "words")
 
         _ = try album("library", ["A.mp3": "another song", "A.lrc": "other words"])
         #expect(await local.lyrics(for: original.song) == nil)
@@ -235,7 +235,10 @@ struct ImportTests {
         #expect(try Data(contentsOf: moved) == other + frame)
         // 批量写完会扫描一次
         try await core.syncLocalFiles(changed: [scanned("moved.mp3")], existingPaths: ["A.mp3", "moved.mp3"])
-        #expect(try await writer.write(title: "renamed", artist: "", cover: nil, of: original.song))
+        #expect(try await writer.write(title: "renamed", artist: "", cover: nil, of: original.song) == .whole)
+        // 只差封面的那次不带歌名和歌手，文件里后来改成什么就是什么
+        #expect(try await writer.write(title: nil, artist: nil, cover: nil, of: original.song) == .whole)
+        #expect(await LocalScanner.labels(at: moved).title == "renamed")
         #expect(try Data(contentsOf: moved).range(of: Data("renamed".utf8)) != nil)
         #expect(try Data(contentsOf: first) == other)
     }
@@ -324,6 +327,30 @@ struct ImportTests {
         #expect(read("hidden.mp3") == "C" && read("hidden.lrc") == "C")
     }
 
+    /// 平台上没有歌词，或者断着网根本问不到，都用下载时写进文件的那份
+    @MainActor
+    @Test func downloadedSongsShowTheirOwnLyricsOffline() async throws {
+        let local = LocalLibrary(core: makeCore(), root: library)
+        let folder = try album("downloads", ["1.mp3": "A", "1.lrc": "[00:01.00]文件里的词"])
+        let song = Song(
+            platform: .netease, id: "1", title: "A", artist: "", album: "", durationMs: 60_000, coverUrl: nil, artists: [], albumId: nil,
+            partId: 0, relativePath: nil, subtitle: nil, requiresMembership: false, albumPosition: 0, badges: [], blockedReason: nil
+        )
+        func words(online: String?) async throws -> String {
+            try await local.withLyrics(of: song) { $0.isEmpty } load: { kept in
+                if let kept { return kept.lyric }
+                guard let online else { throw URLError(.notConnectedToInternet) }
+                return online
+            }
+        }
+        await #expect(throws: URLError.self, "没有下载过的照样报错") { try await words(online: nil) }
+        #expect(try await words(online: "") == "")
+        local.downloaded = { _ in folder.appending(path: "1.mp3") }
+        #expect(try await words(online: "平台的词") == "平台的词")
+        #expect(try await words(online: "") == "[00:01.00]文件里的词")
+        #expect(try await words(online: nil) == "[00:01.00]文件里的词")
+    }
+
     /// 扫描之后、动手之前，同一个位置换成了别的歌
     @MainActor
     @Test func filesReplacedAfterTheScanAreNeitherDeletedNorRewritten() async throws {
@@ -339,7 +366,7 @@ struct ImportTests {
         try FileManager.default.removeItem(at: library.appending(path: "C.mp3"))
 
         let texts = LyricTexts(lyric: "edited", translation: "", romanization: "")
-        await #expect(throws: CocoaError.self) { try await writer.write(texts, as: .sidecar, of: replaced) }
+        await #expect(throws: CocoaError.self) { try await writer.write(texts, opened: nil, as: .sidecar, of: replaced) }
         await #expect(throws: CocoaError.self) { try await writer.write(title: "A", artist: "", cover: nil, of: replaced) }
         let applied: Bool = await withCheckedContinuation { continuation in
             runner.write(song: replaced, tags: [FileTag(name: "LYRICS", value: "batch")], cover: nil) { @Sendable result in
@@ -373,7 +400,7 @@ struct ImportTests {
         try FileManager.default.moveItem(at: first, to: folder.appending(path: "A.wav"))
         try sound(900).write(to: first)
         let texts = LyricTexts(lyric: "edited", translation: "", romanization: "")
-        #expect(try await writer.write(texts, as: .sidecar, of: song))
+        #expect(try await writer.write(texts, opened: nil, as: .sidecar, of: song))
         #expect(read("sub/A.lrc") == "edited" && read("A.lrc") == nil)
     }
 

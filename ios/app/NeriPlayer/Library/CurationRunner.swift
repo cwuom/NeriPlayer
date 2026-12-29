@@ -87,7 +87,8 @@ nonisolated final class CurationRunner: CurationFiles, @unchecked Sendable {
                 guard let current = try? await self.local.unchangedFile(for: song) else { return false }
                 destination = current
             }
-            if let seen = self.inspected.withLock({ $0[song.key] }), seen != Self.stamp(of: destination) { return false }
+            let file = destination, before = Self.stamp(of: file)
+            if let seen = self.inspected.withLock({ $0[song.key] }), seen != before { return false }
             var picture: Data?
             if let cover {
                 guard let url = URL(string: cover), let data = try? Data(contentsOf: url) else { return false }
@@ -98,9 +99,9 @@ nonisolated final class CurationRunner: CurationFiles, @unchecked Sendable {
                 }
             }
             do {
-                guard try AudioTags.write(fields, cover: picture, to: destination, keepsRest: true) else { return false }
+                guard try AudioTags.write(fields, cover: picture, to: file, keepsRest: true, isSame: { Self.stamp(of: file) == before }) else { return false }
                 // 文件是自己改的，后面哪一步没成再来一次时，不能当成被换过
-                let written = Self.stamp(of: destination)
+                let written = Self.stamp(of: file)
                 self.inspected.withLock { $0[song.key] = written }
                 if target.isDownload {
                     let size = try target.url.resourceValues(forKeys: [.fileSizeKey]).fileSize ?? 0

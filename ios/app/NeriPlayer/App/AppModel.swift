@@ -149,6 +149,7 @@ final class AppModel {
         // 读歌词和写文件要等同一次扫描登记完路径
         local = LocalLibrary(core: core)
         downloads = DownloadManager(core: core, settings: settings, cache: cache, local: local)
+        local.downloaded = { [weak downloads] in await downloads?.file(of: $0) }
         bridge = PlaybackBridge(cache: cache, controller: core.player)
         player = PlayerModel(controller: core.player)
         insights = InsightRunner(core: core, player: player, cache: cache, local: local)

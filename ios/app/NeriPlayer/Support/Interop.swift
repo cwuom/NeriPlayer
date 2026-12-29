@@ -16,6 +16,11 @@ extension LyricLine: @retroactive @unchecked Sendable {}
 extension LyricWord: @retroactive @unchecked Sendable {}
 extension LyricMatch: @retroactive @unchecked Sendable {}
 extension LyricTexts: @retroactive @unchecked Sendable {}
+extension LyricTexts {
+    nonisolated convenience init(lyric: String, translation: String = "", romanization: String = "") {
+        self.init(lyric: lyric, translation: translation, romanization: romanization, source: nil)
+    }
+}
 extension ResolvedStream: @retroactive @unchecked Sendable {}
 extension LocalPlaylist: @retroactive @unchecked Sendable {}
 extension PlayedSong: @retroactive @unchecked Sendable {}

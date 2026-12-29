@@ -412,7 +412,8 @@ private struct CurationResult: View {
             VStack(spacing: 10) {
                 Image(systemName: failed.isEmpty ? "checkmark.circle.fill" : "exclamationmark.circle.fill").font(.system(size: 54)).foregroundStyle(failed.isEmpty ? Color.green : .orange)
                 Text(state.wasStopped ? "已停止写入" : "写入完成").font(.title3.weight(.semibold))
-                Text("成功 \(state.applied) 首，失败 \(state.failed) 首").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                Text("成功 \(state.written) 首，失败 \(state.failed) 首").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary)
+                if state.kept > 0 { Text("你后来自己改过歌词的没有覆盖：\(state.kept) 首").font(.footnote.monospacedDigit()).foregroundStyle(.secondary).multilineTextAlignment(.center) }
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 24)

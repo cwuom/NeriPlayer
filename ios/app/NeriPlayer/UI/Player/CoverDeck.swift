@@ -48,6 +48,10 @@ final class CoverDeck {
             hasTurned = false
             if song != nil, let next { turn(to: next.key) }
             song = next
+        } else if next?.coverUrl != song?.coverUrl {
+            // 还是这一首，只是换了封面
+            hasTurned = false
+            song = next
         }
         self.near = near
         if !isHeld, scroll != Double(target) { fly() }
@@ -216,7 +220,7 @@ struct CoverPager: View {
     @GestureState private var isTouching = false
 
     var body: some View {
-        let near = near, order = [-2, -1, 0, 1, 2].map { $0 == 0 ? app.player.song?.key : near[$0]?.key }
+        let near = near, order = [-2, -1, 0, 1, 2].map { $0 == 0 ? app.player.song : near[$0] }.map { [$0?.key, $0?.coverUrl] }
         let wish = app.mods.gestures[TouchArea.cover.rawValue], takesSwipes = wish.map { !$0.taken.isDisjoint(with: TouchKind.swipes) } ?? false
         let takesDrag = wish?.taken.contains(TouchKind.drag) == true, waits = wish?.wanted.contains(TouchKind.doubleTap) == true
         ZStack {
@@ -226,6 +230,7 @@ struct CoverPager: View {
             }
         }
         .frame(width: size, height: size)
+        .modifier(CoverWindow(isOn: size < 140))
         .contentShape(.rect)
         .modifier(CoverTaps(waits: waits) { act(TouchKind.tap, open) } double: { act(TouchKind.doubleTap, open) })
         .onLongPressGesture(minimumDuration: 0.45) { act(TouchKind.longPress, zoom) }
@@ -277,6 +282,16 @@ struct CoverPager: View {
             guard !Task.isCancelled, let cover = near[distance]?.coverUrl else { continue }
             _ = await ImagePipeline.shared.image(cover, pixels: 1080)
         }
+    }
+}
+
+/// 手机横过来时封面只有一百来点，歌名就在右边。滑动时两边的封面只在这一格里进出，不钻到歌名后面去
+private struct CoverWindow: ViewModifier {
+    let isOn: Bool
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if isOn { content.clipShape(.rect(cornerRadius: 14, style: .continuous)) } else { content }
     }
 }
 

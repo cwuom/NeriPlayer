@@ -142,10 +142,31 @@ final class LocalLibrary {
     }
 
     /// 内嵌歌词或同名 .lrc 文件
-    func lyrics(for song: Song) async -> String? {
+    func lyrics(for song: Song) async -> LyricTexts? {
         if let url = try? await registeredFile(for: song) { return await LocalScanner.lyrics(at: url) }
         guard let url = try? await hiddenFile(for: song) else { return nil }
         return await LocalScanner.lyrics(at: url)
+    }
+
+    /// 下载的歌的文件在哪里，由下载那边告诉
+    @ObservationIgnored var downloaded: ((Song) async -> URL?)?
+
+    /// 下载的歌文件里也带着歌词。平台上的更全，没找到时才用它，断着网、清过缓存也还看得到
+    func downloadedLyrics(for song: Song) async -> LyricTexts? {
+        guard song.isRemote, let url = await downloaded?(song) else { return nil }
+        return await LocalScanner.lyrics(at: url)
+    }
+
+    /// 先按平时的办法取，平台上没有、或者连不上时，改用下载的文件里带的那份
+    func withLyrics<Found>(of song: Song, isMissing: (Found) -> Bool, load: (LyricTexts?) async throws -> Found) async throws -> Found {
+        do {
+            let found = try await load(await lyrics(for: song))
+            guard isMissing(found), let kept = await downloadedLyrics(for: song) else { return found }
+            return try await load(kept)
+        } catch {
+            guard !error.isCancellation, !Task.isCancelled, let kept = await downloadedLyrics(for: song), !kept.lyric.isEmpty else { throw error }
+            return try await load(kept)
+        }
     }
 
     /// 从“本地文件”里移走的歌还能在别的歌单里播放。只读歌词时用，改文件仍然要求有登记
@@ -166,6 +187,9 @@ nonisolated enum LocalScanner {
     private static let extensions: Set<String> = ["mp3", "m4a", "aac", "flac", "wav", "aif", "aiff", "caf", "mp4", "opus", "ogg", "ac3", "eac3"]
 
     static func stamp(of url: URL) -> (size: Int64, modified: Int64) {
+        var url = url
+        // 同一个 URL 会记着上次问到的
+        url.removeAllCachedResourceValues()
         let values = try? url.resourceValues(forKeys: [.fileSizeKey, .contentModificationDateKey])
         return (Int64(values?.fileSize ?? 0), Int64((values?.contentModificationDate?.timeIntervalSince1970 ?? 0) * 1000))
     }
@@ -351,6 +375,13 @@ nonisolated enum LocalScanner {
         return await artwork(in: metadata, of: url)
     }
 
+    /// 文件里写着的歌名和歌手。有好几位歌手时只读得到第一位，和扫描时一样
+    @concurrent
+    static func labels(at url: URL) async -> (title: String?, artist: String?) {
+        guard let metadata = try? await AVURLAsset(url: url).load(.metadata) else { return (nil, nil) }
+        return (await text(.commonKeyTitle, in: metadata), await text(.commonKeyArtist, in: metadata))
+    }
+
     /// 歌曲旁边的 .lrc
     static func sidecar(of url: URL) -> String? {
         (try? Data(contentsOf: url.deletingPathExtension().appendingPathExtension("lrc"))).flatMap(decodeText)
@@ -382,8 +413,15 @@ nonisolated enum LocalScanner {
     }
 
     @concurrent
-    static func lyrics(at url: URL) async -> String? {
-        if let text = sidecar(of: url) { return text }
+    static func lyrics(at url: URL) async -> LyricTexts? {
+        if let text = sidecar(of: url) { return LyricTexts(lyric: text) }
+        let own = try? AudioTags.lyrics(in: url)
+        guard let lyric = if let original = own?.original { original } else { await plainLyrics(at: url) } else { return nil }
+        return LyricTexts(lyric: lyric, translation: own?.translation ?? "", romanization: own?.romanization ?? "")
+    }
+
+    /// 哪个播放器都会写的那一项
+    private static func plainLyrics(at url: URL) async -> String? {
         let asset = AVURLAsset(url: url)
         if let text = try? await asset.load(.lyrics), !text.isEmpty { return text }
         guard let metadata = try? await asset.load(.metadata) else { return nil }
