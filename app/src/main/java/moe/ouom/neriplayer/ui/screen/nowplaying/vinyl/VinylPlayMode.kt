@@ -62,14 +62,20 @@ internal fun nextVinylPlayMode(current: VinylPlayMode, heartbeatAvailable: Boole
     return offered[(offered.indexOf(current) + 1) % offered.size]
 }
 
-/** 只改和现在不一样的。心动最先关、最后开，原因见 [planShuffleModeSteps]；随机和循环一起换，房间不会停在两者之间 */
-internal fun NowPlayingPlaybackSource.applyVinylPlayMode(target: VinylPlayMode, modes: NowPlayingModes) {
+/**
+ * 只改和现在不一样的。心动最先关、最后开，原因见 [planShuffleModeSteps]；随机和循环一起换，房间不会停在两者之间
+ *
+ * 在房间里（[inRoom]）随机和循环总是一起说清楚：别人可能刚改过另一样，只说一半就会拼出一种谁也没选的模式
+ */
+internal fun NowPlayingPlaybackSource.applyVinylPlayMode(target: VinylPlayMode, modes: NowPlayingModes, inRoom: Boolean = false) {
     val steps = planShuffleModeSteps(target.shuffle, modes.shuffleEnabled, modes.heartbeatEnabled)
     val heartbeat = steps.firstNotNullOfOrNull { it as? ShuffleModeStep.Heartbeat }?.enabled
     val shuffle = steps.firstNotNullOfOrNull { it as? ShuffleModeStep.Shuffle }?.enabled
     val repeat = target.repeatMode.takeIf { it != modes.repeatMode }
     if (heartbeat == false) setHeartbeatEnabled(false)
-    if (repeat != null || shuffle != null) setModes(repeat, shuffle)
+    if (repeat != null || shuffle != null) {
+        if (inRoom) setModes(target.repeatMode, target.shuffle == NowPlayingShuffleMode.SHUFFLE) else setModes(repeat, shuffle)
+    }
     if (heartbeat == true) setHeartbeatEnabled(true)
 }
 
@@ -87,7 +93,7 @@ internal fun VinylPlayModeButton(
     // 房间里开不了心动模式，轮到它会被拒绝，后面的顺序播放就再也选不到
     val heartbeatOffered = modes.heartbeatAvailable && !roomActive
     HapticIconButton(
-        onClick = { playbackSource.applyVinylPlayMode(nextVinylPlayMode(mode, heartbeatOffered), modes) },
+        onClick = { playbackSource.applyVinylPlayMode(nextVinylPlayMode(mode, heartbeatOffered), modes, roomActive) },
         modifier = Modifier.size(buttonSize).testTag("nowPlayingPlayModeButton").semantics { stateDescription = state }
     ) {
         val name = stringResource(CoreCommonR.string.player_mode)
