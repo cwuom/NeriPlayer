@@ -267,7 +267,7 @@ final class DownloadManager {
             guard let registered = try? await local.registeredFile(for: song) else { return nil }
             url = registered
         } else {
-            guard let record = try? await core.downloads().first(where: { $0.song.key == song.key }) else { return nil }
+            guard let record = try? await core.download(key: song.key) else { return nil }
             url = Self.folder.appending(path: record.fileName)
         }
         return FileManager.default.fileExists(atPath: url.path) ? url : nil

@@ -1254,6 +1254,10 @@ class MusicCore internal constructor(
     @Throws(NeriException::class, CancellationException::class)
     suspend fun downloads(): List<DownloadRecord> = guarded { library.downloads() }
 
+    /** 只找一首时用。几千首下载全读出来要好一会儿 */
+    @Throws(NeriException::class, CancellationException::class)
+    suspend fun download(key: String): DownloadRecord? = guarded { library.download(key) }
+
     @Throws(NeriException::class, CancellationException::class)
     suspend fun saveDownload(record: DownloadRecord) = guarded { library.saveDownload(record) }
 
