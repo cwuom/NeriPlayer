@@ -70,7 +70,7 @@ internal suspend fun <T> accountRequest(platform: String, request: suspend () ->
 private fun withoutAnswer(message: String): String =
     (STATUS.find(message)?.value ?: message.takeWhile { it != '{' && it != '<' }).trimEnd(' ', ':')
 
-private val STATUS = Regex("^.*?(?:HTTP |failed: )\\d{3}\\b")
+private val STATUS = Regex("^.*?(?:(?:HTTP |failed: )\\d{3}|failed: code=-?\\d+)\\b")
 
 /** 两次写入之间停多久，连着写容易被平台拦下 */
 internal const val WRITE_PAUSE_MS = 200L

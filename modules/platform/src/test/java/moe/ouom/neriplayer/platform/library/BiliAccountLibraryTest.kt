@@ -80,6 +80,13 @@ class BiliAccountLibraryTest {
     }
 
     @Test
+    fun `what Bilibili says about a refused folder list stays inside the app`(): Unit = runBlocking {
+        answers["folder/created/list-all"] = """{"code":-101,"message":"13800000000 is signed out"}"""
+        val error = assertThrows(IOException::class.java) { runBlocking { library.playlists() } }
+        assertEquals("Bili created folders failed: code=-101", error.message)
+    }
+
+    @Test
     fun `a folder is read to its end or not at all`(): Unit = runBlocking {
         answers["resource/list?pn=1"] = folderPage(25, 1..20)
         answers["resource/list?pn=2"] = folderPage(25, 21..25)
