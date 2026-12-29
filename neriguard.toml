@@ -28,6 +28,8 @@ paths = [
     ".github/scripts/quality_ratchets.py", ".github/workflows/change_guard.yml",
     "build-logic/**/src/main/**uality**", "build-logic/**/src/main/**return-value**", "build-logic/**/src/main/**utation**",
     "build-logic/**/src/main/**rap**", "build-logic/**/src/main/**overage**",
+    # 决定覆盖率不算哪些分支，和让后台线程出错的测试失败的那段
+    "build-logic/jacoco-filters/src/main/**", "build-logic/**/src/main/**LostBackgroundFailures**",
 ]
 
 # 工作流里少跑一项就会报告；常见的测试和检查命令 NeriGuard 自己认得

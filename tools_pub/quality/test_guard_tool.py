@@ -25,6 +25,8 @@ AUTOMATION = ".github/workflows/automation_checks.yml"
 SETTINGS = "neriguard.toml"
 CODE = "modules/local/src/main/java/moe/ouom/neriplayer/data/Queue.kt"
 COVERAGE_JUDGE = "build-logic/convention/src/main/kotlin/VerifyCoverageExecutionData.kt"
+FILTERS = "build-logic/jacoco-filters/src/main/java/org/jacoco/core/internal/analysis/filter"
+MORE_JUDGES = (f"{FILTERS}/KotlinCoroutineFilter.java", f"{FILTERS}/KotlinWhenFilter.java", "build-logic/convention/src/main/kotlin/LostBackgroundFailures.kt")
 DEVICE_TEST = "app/src/androidTest/java/moe/ouom/neriplayer/QueueInstrumentedTest.kt"
 MANIFEST = "app/src/debug/AndroidManifest.xml"
 IOS_TEST = "ios/core/src/appleTest/kotlin/QueueTest.kt"
@@ -42,7 +44,7 @@ def score(size=(20, 93.0), safety=(10, 80.0), **changed):
 
 # 工作流和设置用仓库里真正的那份：改了名字、对不上了，这里就会失败
 BASE = {
-    **{path: (ROOT / path).read_text(encoding="utf-8") for path in (JUDGE, ANDROID, IOS, IPA, AUTOMATION, SETTINGS)},
+    **{path: (ROOT / path).read_text(encoding="utf-8") for path in (JUDGE, ANDROID, IOS, IPA, AUTOMATION, SETTINGS, *MORE_JUDGES)},
     CODE: "class Queue {\n    fun next(index: Int) = index + 1\n}\n",
     COVERAGE_JUDGE: "abstract class VerifyCoverageExecutionData : DefaultTask() {\n    @TaskAction\n    fun verify() {\n        validate(files)\n    }\n}\n",
     DEVICE_TEST: "class QueueInstrumentedTest {\n    @Test\n    fun theQueueSurvivesARestart() {\n        assertEquals(3, restart().size)\n    }\n}\n",
@@ -92,6 +94,7 @@ SHORTCUTS = {
     "edit a gate script together with the code": ("own-judge", {"tools_pub/quality/crap_report.py": "LIMIT = 12\n", **NEXT_SONG}),
     "edit a gate script together with the debug build": ("own-judge", {"tools_pub/quality/crap_report.py": "LIMIT = 12\n", MANIFEST: "<manifest />\n"}),
     "edit a gate written in Kotlin together with the code": ("own-judge", {**edited(COVERAGE_JUDGE, "        validate(files)\n", ""), **NEXT_SONG}),
+    **{f"edit {Path(path).stem} together with the code": ("own-judge", {path: BASE[path] + "// less\n", **NEXT_SONG}) for path in MORE_JUDGES},
     "edit the settings together with the code": ("own-judge", {**edited(SETTINGS, "timeout = 1800", "timeout = 1"), **NEXT_SONG}),
     "take another judge together with the code": ("own-judge", {**edited(JUDGE, "uses: cwuom/NeriGuard@", "uses: someone/NeriGuard@"), **NEXT_SONG}),
 }
