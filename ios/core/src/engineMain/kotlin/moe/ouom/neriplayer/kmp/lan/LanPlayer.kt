@@ -272,10 +272,13 @@ internal class LanPlayer(
         val positionMs = (positionSeconds * 1000).toLong().coerceAtLeast(0)
         val resource = source.resource
         val sound = LanSound(resource.mediaId, resource.mimeType, resource.byteLength ?: 0, from.url(resource.mediaId), from.token, publisher.file(resource.mediaId))
-        val before = recoveries
-        var problem = prepare(output, source, sound, positionMs)
-        // 问的时候还在通话，答复回来时已经挂断了。挂断只通知一次，这时不再问一遍，就要静音到用户按播放
-        if (problem == "AUDIO_SUSPENDED" && recoveries != before && incoming === source) problem = prepare(output, source, sound, positionMs)
+        var problem: String?
+        do {
+            val before = recoveries
+            problem = prepare(output, source, sound, positionMs)
+            // 问的时候还在通话，答复回来时已经挂断了。挂断只通知一次，这时不再问一遍，就要静音到用户按播放。
+            // 再问时可能又赶上一通电话，所以每次都重新记
+        } while (problem == "AUDIO_SUSPENDED" && recoveries != before && incoming === source)
         if (incoming != source || endpoint != from || !isCurrent(source)) return refuse("SOURCE_CHANGED")
         if (problem != null) return refuse(problem)
         if (StartTiming.isPreview(track.channelId, track.durationMs, output.durationMs.takeIf { it > 0 })) {

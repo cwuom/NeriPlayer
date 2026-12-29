@@ -127,6 +127,9 @@ class LanTogetherTest {
         /** 不为空时，被拒绝的话先压在这里，由测试决定什么时候传到 */
         var heldRefusals: MutableList<() -> Unit>? = null
 
+        /** 又压住一句时叫一次 */
+        var onRefusalHeld: () -> Unit = {}
+
         /** 这份的地址过期了，装不上 */
         var expired: LanAudioFile? = null
 
@@ -151,7 +154,9 @@ class LanTogetherTest {
         /** 让不让出声是问的那一刻定的，答复可能过一会儿才到 */
         private fun refuse(onReady: (String?) -> Unit) {
             val answer = { onReady("AUDIO_SUSPENDED") }
-            heldRefusals?.add(answer) ?: answer()
+            val held = heldRefusals ?: return answer()
+            held += answer
+            onRefusalHeld()
         }
 
         override fun load(sound: LanSound, positionMs: Long, onReady: (String?) -> Unit) {
@@ -247,9 +252,15 @@ class LanTogetherTest {
         ) {}
         var state = LanState()
 
+        /** 出现过的提示，一闪而过的也算 */
+        val problems = mutableSetOf<String>()
+
         init {
             together.attach(this)
-            together.observe { state = it }
+            together.observe {
+                state = it
+                it.problem?.let(problems::add)
+            }
         }
 
         private fun resolve(song: Song) = ResolvedStream(url = "https://example.invalid/${song.id}", cacheKey = song.key)
@@ -799,6 +810,39 @@ class LanTogetherTest {
         endCall(guest, refusals)
         assertInSync(host, guest)
         assertNull(guest.state.problem)
+    }
+
+    /**
+     * 刚挂断又来一通，再问的那句也被拒绝，而且也是挂断以后才传到。
+     * 记成没有声音的话，路上还有一条旧的暂停状态时又会静音
+     */
+    @Test
+    fun aRefusalThatArrivesAfterASecondCallDoesNotSilenceTheGuestEither() = rooms { host, guest ->
+        val refusals = mutableListOf<() -> Unit>()
+        startDuringACall(host, guest) { guest.output!!.heldRefusals = refusals }
+        guest.waitUntil("系统不让出声") { refusals.isNotEmpty() }
+        val output = guest.output!!
+        var calls = 1
+        fun hangUp() {
+            output.isInCall = false
+            guest.player.resumeAfterInterruption()
+        }
+        guest.act {
+            output.onRefusalHeld = {
+                output.onRefusalHeld = {}
+                calls++
+                hangUp()
+                refusals.last()()
+            }
+            hangUp()
+            output.isInCall = true
+            guest.player.onInterrupted()
+            refusals.toList().forEach { it() }
+        }
+        guest.waitUntil("第二通也挂断了") { calls == 2 }
+        assertInSync(host, guest)
+        guest.waitUntil("没有留下提示") { !guest.state.isSuspended && guest.state.problem == null }
+        assertFalse("AUDIO_SUSPENDED" in guest.act { guest.problems.toSet() })
     }
 
     /** 换歌时来了电话，系统不让装。这句话也是通话结束以后才传到，迟到的拒绝不能再让自己静音 */
