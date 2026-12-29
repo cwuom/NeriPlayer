@@ -312,7 +312,7 @@ class LanTogetherTest {
     /** 走进一台真的设备开的房间，`NERI_LAN_ROOM` 是它屏幕上的地址和端口 */
     @Test
     fun visitsARealDevice() = runBlocking {
-        val address = testEnvironment("NERI_LAN_ROOM")?.takeIf { it.isNotBlank() } ?: return@runBlocking
+        val address = optionalService("NERI_LAN_ROOM") ?: return@runBlocking
         val guest = Phone("访客", 200_000)
         guest.act { guest.together.join(address, "Visitor") }
         guest.waitUntil("进房间") { guest.state.isSynced && guest.state.people.size > 1 }
@@ -333,7 +333,7 @@ class LanTogetherTest {
     /** 开一个房间等真的设备进来，`NERI_LAN_AUDIO` 是一首 200 秒的歌 */
     @Test
     fun hostsForARealDevice() = runBlocking {
-        val audio = testEnvironment("NERI_LAN_AUDIO")?.takeIf { it.isNotBlank() } ?: return@runBlocking
+        val audio = optionalService("NERI_LAN_AUDIO") ?: return@runBlocking
         val host = Phone("主人", 200_000).also { it.audio = File(audio); it.mimeType = "audio/mp4" }
         host.act { host.player.play(songs(3), 0, shuffle = false) }
         open(host)
