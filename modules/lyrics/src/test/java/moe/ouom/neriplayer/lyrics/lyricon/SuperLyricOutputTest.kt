@@ -279,6 +279,64 @@ class SuperLyricOutputTest {
     }
 
     @Test
+    fun `lyrics too long to send at once are shown around the playing line`() = runTest {
+        module.maxLines = 500
+        val output = output()
+
+        output.updateSong(song(), LONG_LYRICS, emptyMap(), 0L)
+        advanceUntilIdle()
+        assertEquals("line 0" to "line 499", module.shownRange())
+
+        // 放到第 250 行要换段，同一段里不再重发
+        output.updatePosition(249_000L)
+        output.updatePosition(250_000L)
+        advanceUntilIdle()
+        assertEquals("line 250" to "line 749", module.shownRange())
+        val sent = module.published.size
+        output.updatePosition(499_000L)
+        advanceUntilIdle()
+        assertEquals(sent, module.published.size)
+
+        output.updatePosition(1_190_000L)
+        advanceUntilIdle()
+        assertEquals("line 1000" to "line 1199", module.shownRange())
+        output.updatePosition(10_000L)
+        advanceUntilIdle()
+        assertEquals("line 0" to "line 499", module.shownRange())
+    }
+
+    @Test
+    fun `the offset also moves lyrics that are sent in parts`() = runTest {
+        module.maxLines = 500
+        val output = output()
+        output.updateSong(song(), LONG_LYRICS, emptyMap(), 0L)
+        output.updatePosition(600_000L)
+        advanceUntilIdle()
+        assertEquals(499_600L, module.shown?.lines?.first()?.start)
+
+        output.setLyricOffset(1_000L)
+        advanceUntilIdle()
+
+        assertEquals("line 500" to "line 999", module.shownRange())
+        assertEquals(498_600L, module.shown?.lines?.first()?.start)
+    }
+
+    @Test
+    fun `a long song is no longer followed once the next one starts`() = runTest {
+        module.maxLines = 500
+        val output = output()
+        output.updateSong(song(), LONG_LYRICS, emptyMap(), 0L)
+        advanceUntilIdle()
+
+        output.updateSong(song().copy(id = 8), LINES, emptyMap(), 0L)
+        output.updatePosition(600_000L)
+        advanceUntilIdle()
+
+        assertEquals("8", module.shown?.id)
+        assertEquals("first" to "second", module.shownRange())
+    }
+
+    @Test
     fun `nothing is sent without the module or without lyrics`() = runTest {
         module.installed = false
         val output = output()
@@ -362,12 +420,14 @@ class SuperLyricOutputTest {
         val published = mutableListOf<Lyric>()
         var cleared = 0
         var asked = 0
+        var maxLines = Int.MAX_VALUE
 
         /** 最后一次收下、还没撤掉的歌词 */
         var shown: Lyric? = null
             private set
 
         fun shownLines(): List<String>? = shown?.lines?.map { it.text }
+        fun shownRange(): Pair<String, String>? = shownLines()?.let { it.first() to it.last() }
 
         override fun isInstalled(): Boolean {
             asked++
@@ -379,7 +439,8 @@ class SuperLyricOutputTest {
         override fun publish(lyric: Lyric): PublishResult {
             failure?.let { throw it }
             published += lyric
-            val result = results.removeFirstOrNull() ?: PublishResult.OK
+            val tooLong = lyric.lines.size > maxLines
+            val result = if (tooLong) PublishResult.PAYLOAD_TOO_LARGE else results.removeFirstOrNull() ?: PublishResult.OK
             if (result == PublishResult.OK) shown = lyric
             return result
         }
@@ -393,6 +454,9 @@ class SuperLyricOutputTest {
 
     private companion object {
         val LINES = listOf(entry("first", 1_000), entry("second", 2_000))
+
+        /** 每行一秒 */
+        val LONG_LYRICS = List(1_200) { entry("line $it", it * 1_000L) }
 
         fun entry(text: String, start: Long) = LyricEntry(text = text, startTimeMs = start, endTimeMs = start + 1_000)
 

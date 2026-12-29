@@ -26,6 +26,9 @@ private val FIRST_RETRY_DELAY = 1.seconds
 /** 拖动偏移滑块时会连着变很多次，停下来再发 */
 private val OFFSET_SETTLE_DELAY = 300.milliseconds
 
+/** 整首装不下时一段有多少行，每次连着下一段一起发 */
+private const val PART_LINES = 250
+
 /** 系统里装着的 SuperLyric 模块，每个调用都可能跨进程 */
 internal interface SuperLyricModule {
     fun isInstalled(): Boolean
@@ -54,6 +57,12 @@ internal class SuperLyricOutput(
         var lineByLine = false
         var positionMs = -1L
         var lineIndex = -1
+
+        /** 整首装不下，要一段一段发 */
+        var inParts = false
+        var part = -1
+
+        fun lineAtPosition(): Int = lyrics.indexOfLast { it.startTimeMs <= positionMs }
     }
 
     /** 模块里还留着的歌词 */
@@ -87,18 +96,19 @@ internal class SuperLyricOutput(
         if (current?.lineByLine != true) publishWholeSong(OFFSET_SETTLE_DELAY)
     }
 
-    /** [displayPositionMs] 已经算上歌词偏移和提前量，只有 3.x 模块需要 */
+    /** [displayPositionMs] 已经算上歌词偏移和提前量，3.x 模块和整首装不下的歌才需要 */
     @Synchronized
     fun updatePosition(displayPositionMs: Long) {
         val current = current ?: return
         current.positionMs = displayPositionMs
         sendLineAtPosition(current)
+        sendPartAtPosition(current)
     }
 
     @Synchronized
     private fun sendLineAtPosition(current: Current) {
         if (current !== this.current || !current.lineByLine) return
-        val index = current.lyrics.indexOfLast { it.startTimeMs <= current.positionMs }
+        val index = current.lineAtPosition()
         // 避免同一句歌词被进度轮询重复发送
         if (index < 0 || index == current.lineIndex) return
         current.lineIndex = index
@@ -106,6 +116,29 @@ internal class SuperLyricOutput(
         scope.launch { publish(current.song, listOf(line), wholeSong = false) }
     }
 
+    @Synchronized
+    private fun publishInParts(current: Current) {
+        current.inParts = true
+        current.part = -1
+        sendPartAtPosition(current)
+    }
+
+    /** 只发正在放的这一段和下一段，放到下一段再换 */
+    @Synchronized
+    private fun sendPartAtPosition(current: Current) {
+        if (current !== this.current || !current.inParts) return
+        val part = current.lineAtPosition().coerceAtLeast(0) / PART_LINES
+        if (part == current.part) return
+        current.part = part
+        val offsetMs = offsetMs
+        wholeSongJob?.cancel()
+        wholeSongJob = scope.launch {
+            val lines = superLyricLines(current.lyrics, current.translations, offsetMs)
+            publishFitting(current.song, lines.drop(part * PART_LINES).take(2 * PART_LINES))
+        }
+    }
+
+    /** 撤下歌词，停掉还没发完的；之后换了歌可以接着用 */
     @Synchronized
     fun release() {
         wholeSongJob?.cancel()
@@ -125,16 +158,18 @@ internal class SuperLyricOutput(
             current.lineByLine = tracksWholeSong == false
             // 问模块的时候进度可能已经来过，暂停时不会再来第二次
             sendLineAtPosition(current)
-            if (tracksWholeSong == true) publishFitting(current.song, superLyricLines(current.lyrics, current.translations, offsetMs))
+            if (tracksWholeSong != true) return@launch
+            val lines = superLyricLines(current.lyrics, current.translations, offsetMs)
+            if (!publishFitting(current.song, lines)) publishInParts(current)
         }
     }
 
-    /** 模块一次最多收 512 KiB。很长的内容先去掉逐字时间，再去掉翻译，至少留下歌词 */
-    private suspend fun publishFitting(song: SongItem, lines: List<Line>) {
-        if (publishWithRetries(song, lines) != PublishResult.PAYLOAD_TOO_LARGE) return
+    /** 模块一次最多收 512 KiB。很长的内容先去掉逐字时间，再去掉翻译；还是装不下就返回 false */
+    private suspend fun publishFitting(song: SongItem, lines: List<Line>): Boolean {
+        if (publishWithRetries(song, lines) != PublishResult.PAYLOAD_TOO_LARGE) return true
         val withoutWords = lines.map { Line(it.text, it.start, it.end, null, it.translation, null) }
-        if (publishWithRetries(song, withoutWords) != PublishResult.PAYLOAD_TOO_LARGE) return
-        publishWithRetries(song, lines.map { Line(it.text, it.start, it.end) })
+        if (publishWithRetries(song, withoutWords) != PublishResult.PAYLOAD_TOO_LARGE) return true
+        return publishWithRetries(song, lines.map { Line(it.text, it.start, it.end) }) != PublishResult.PAYLOAD_TOO_LARGE
     }
 
     /**
