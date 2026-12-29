@@ -5,6 +5,7 @@ import moe.ouom.neriplayer.core.player.queue.identity.QueueSongIdentity
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSessionSnapshot
 import moe.ouom.neriplayer.data.model.playback.queue.PlayerQueueSnapshot
 import moe.ouom.neriplayer.core.player.queue.policy.PlayerQueueNavigationOwner
+import moe.ouom.neriplayer.core.player.queue.policy.playingRow
 import moe.ouom.neriplayer.data.model.SongItem
 
 class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
@@ -47,26 +48,23 @@ class PlayerQueueStateStore(private val identity: QueueSongIdentity) {
     }
 
     /** 同一首歌排了几次时，改正在播的这一份；迟到的回调改第一个匹配项 */
-    fun updatePlayingOrFirst(song: SongItem, transform: (SongItem) -> SongItem?): SongItem? = synchronized(lock) {
-        val index = current.queue.currentIndex
-        val selected = current.queue.playlist.getOrNull(index)
-        if (selected == null || !identity.sameIdentity(selected, song)) return@synchronized updateSongMatching(song, transform)
-        transform(selected)?.also { updated ->
-            updatePlaylist { playlist -> playlist.toMutableList().also { it[index] = updated } }
-        }
-    }
+    fun updatePlayingOrFirst(song: SongItem, transform: (SongItem) -> SongItem?): SongItem? =
+        updateRow(transform) { queue -> queue.playlist.playingRow(song, queue.currentIndex, identity::sameIdentity) }
 
+    /** 同一首歌排了几次时总是改第一份，不管在播的是哪一份 */
     fun updateSongMatching(
         song: SongItem,
         transform: (SongItem) -> SongItem?
-    ): SongItem? {
+    ): SongItem? = updateRow(transform) { queue -> queue.playlist.indexOfFirst { identity.sameIdentity(it, song) } }
+
+    /** 改 [findRow] 找到的那一行，返回改好的歌。没有这一行，或者 [transform] 不想改时返回 null，队列不动 */
+    private fun updateRow(transform: (SongItem) -> SongItem?, findRow: (PlayerQueueSnapshot) -> Int): SongItem? {
         var updatedSong: SongItem? = null
-        updatePlaylist { playlist ->
-            val index = playlist.indexOfFirst { identity.sameIdentity(it, song) }
-            if (index < 0) return@updatePlaylist null
-            val updated = transform(playlist[index]) ?: return@updatePlaylist null
+        update { queue ->
+            val row = findRow(queue)
+            val updated = queue.playlist.getOrNull(row)?.let(transform) ?: return@update null
             updatedSong = updated
-            playlist.toMutableList().also { it[index] = updated }
+            PlayerQueueSnapshot.from(queue.playlist.toMutableList().also { it[row] = updated }, queue.currentIndex)
         }
         return updatedSong
     }
