@@ -2,6 +2,8 @@ package moe.ouom.neriplayer.data.local.database.store.stats
 
 import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.local.database.dao.stats.PlaybackStatsDao
@@ -70,6 +72,14 @@ class PlaybackStatsRoomStoreJournalTest {
         )
         assertEquals("3", metadata.value(JOURNAL_SEQUENCE_METADATA_KEY))
         assertEquals(3, invokedMethods(snapshots).count { it == "pruneCompletedReceipts" })
+    }
+
+    @Test
+    fun `saving the playback position does not make the statistics pages load everything again`() = runTest {
+        // Room 不看值有没有变，同一张表每写一次就重发一次
+        `when`(stats.observeRevision()).thenReturn(flowOf(null, "8", "8", "8", "9"))
+
+        assertEquals(listOf(0L, 8L, 9L), PlaybackStatsRoomStore(room.database).revisionFlow.toList())
     }
 
     @Test
