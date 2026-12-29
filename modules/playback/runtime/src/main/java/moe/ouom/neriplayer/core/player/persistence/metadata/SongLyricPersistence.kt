@@ -88,7 +88,8 @@ internal class SongLyricPersistence(
                 )
             }
 
-            val latestSong = queueStore.songMatching(songToUpdate)
+            // 队列里只有另一份时，存下来的仍是要改的这一份
+            val latestSong = queueStore.songMatching(songToUpdate)?.let { if (it.samePlaybackSourceAs(updatedSong)) it else updatedSong }
             if (latestSong != null) {
                 runLocalPlaylistMutationSafely("updateSongLyrics") {
                     withContext(Dispatchers.IO) {
@@ -152,7 +153,8 @@ internal class SongLyricPersistence(
                 )
             }
 
-            val latestSong = queueStore.songMatching(songToUpdate)
+            // 队列里只有另一份时，存下来的仍是要改的这一份
+            val latestSong = queueStore.songMatching(songToUpdate)?.let { if (it.samePlaybackSourceAs(updatedSong)) it else updatedSong }
             if (latestSong != null) {
                 runLocalPlaylistMutationSafely("updateSongTranslatedLyrics") {
                     withContext(Dispatchers.IO) {

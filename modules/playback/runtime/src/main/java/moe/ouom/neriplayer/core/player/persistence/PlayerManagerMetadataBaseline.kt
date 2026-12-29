@@ -3,6 +3,7 @@ package moe.ouom.neriplayer.core.player.persistence
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import moe.ouom.neriplayer.common.logging.NPLogger
+import moe.ouom.neriplayer.data.identity.samePlaybackSourceAs
 import moe.ouom.neriplayer.data.local.media.CustomSongCoverStorage
 import moe.ouom.neriplayer.data.local.media.curation.LocalCoverBaselineInspector
 import moe.ouom.neriplayer.data.local.media.LocalLyricsScanMetadata
@@ -35,7 +36,8 @@ internal fun SongItem.withLocalMetadataOriginals(
     )
 }
 
-internal fun SongItem.withOriginalLyricsFrom(baseline: SongItem): SongItem = copy(
+/** 同一首歌的另一份有自己的原始歌词，不能拿 [baseline] 的盖掉 */
+internal fun SongItem.withOriginalLyricsFrom(baseline: SongItem): SongItem = if (!samePlaybackSourceAs(baseline)) this else copy(
     originalLyric = baseline.originalLyric ?: originalLyric,
     originalTranslatedLyric = baseline.originalTranslatedLyric ?: originalTranslatedLyric,
     originalRomanizedLyric = baseline.originalRomanizedLyric ?: originalRomanizedLyric

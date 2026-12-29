@@ -262,7 +262,7 @@ internal class LocalSongAssetWriter(
             if (
                 !engine.isPlayerInitialized() ||
                     playbackAttempt.requestToken != snapshot.requestToken ||
-                    resumed == null || LocalSongSupport.isLocalSong(resumed) != LocalSongSupport.isLocalSong(snapshot.song) ||
+                    resumed?.samePlaybackSourceAs(snapshot.song) != true ||
                     !port.isCurrentSong(snapshot.song)
             ) {
                 NPLogger.d("NERI-PlayerManager", "skip resume after metadata write: playback changed meanwhile, id=${snapshot.song.id}")
