@@ -15,11 +15,29 @@ class NowPlayingPlaybackSourceRoutingTest {
         )
         val directCalls = RoutedSources.flatMap { path ->
             File(projectRoot, path).readLines().mapIndexedNotNull { index, line ->
-                "$path:${index + 1}: ${line.trim()}".takeIf { DirectPlayerManagerCall.containsMatchIn(line) }
+                "$path:${index + 1}: ${line.trim()}".takeIf { callsPlayerManager(line) }
             }
         }
         assertEquals(emptyList<String>(), directCalls)
     }
+
+    @Test
+    fun `a direct player call is found while the source tags stay allowed`() {
+        val calls = listOf(
+            "PlayerManager.togglePlayPause()",
+            "onSeek = PlayerManager::seekTo",
+            "val song by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()"
+        )
+        val allowed = listOf(
+            "playback.togglePlayPause()",
+            "song.album.startsWith(PlayerManager.NETEASE_SOURCE_TAG)",
+            "PlayerManager.BILI_SOURCE_TAG,",
+            "import moe.ouom.neriplayer.core.player.PlayerManager"
+        )
+        assertEquals(calls, (calls + allowed).filter(::callsPlayerManager))
+    }
+
+    private fun callsPlayerManager(line: String): Boolean = DirectPlayerManagerCall.containsMatchIn(line)
 
     private companion object {
         val RoutedSources = listOf(

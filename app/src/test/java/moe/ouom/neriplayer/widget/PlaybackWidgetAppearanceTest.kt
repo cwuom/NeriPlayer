@@ -155,6 +155,9 @@ class PlaybackWidgetAppearanceTest {
                                 }
                                 listOf(R.id.widget_title, R.id.widget_subtitle).forEach { id ->
                                     val text = root.findViewById<TextView>(id)
+                                    if (id == R.id.widget_title) {
+                                        assertEquals("The title disappears at $size, font=$scale", View.VISIBLE, text.visibility)
+                                    }
                                     if (text.visibility == View.VISIBLE) {
                                         val bounds = Rect(0, 0, text.width, text.height)
                                         root.offsetDescendantRectToMyCoords(text, bounds)

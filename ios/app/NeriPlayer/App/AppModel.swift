@@ -52,6 +52,7 @@ final class AppModel {
     @ObservationIgnored let vocals: VocalModel
     @ObservationIgnored let together: TogetherModel
     @ObservationIgnored let lan: LanModel
+    @ObservationIgnored let recognition: RecognitionModel
     @ObservationIgnored let mods: ModsModel
     @ObservationIgnored let servers: ServersModel
     /// 第一次用到时才建
@@ -164,6 +165,7 @@ final class AppModel {
         vocals = VocalModel(settings: settings, bridge: bridge)
         together = TogetherModel(core: core.together)
         lan = LanModel(core: core.lan, platform: RoomPlatform(bridge: bridge, cache: cache, local: local), player: player)
+        recognition = RecognitionModel(core: core.recognition, bridge: bridge)
         mods = ModsModel(core: core.mods)
         servers = ServersModel(core: core)
         mods.app = self

@@ -169,13 +169,15 @@ final class RoomOutput: LanOutput {
     /// 房间说的位置落在播放器进度的哪里。最开头的一小段播放器里没有，会是负的
     private func playerTime(_ positionMs: Int64) -> CMTime { CMTime(value: positionMs, timescale: 1000) - trim }
 
-    func cue(positionMs: Int64, onReady: @escaping (KotlinBoolean) -> Void) {
+    func cue(positionMs: Int64, onReady: @escaping (String?) -> Void) {
         isStarted = false
         player.pause()
         run { [weak self] in
             guard let self else { return }
-            let isReady = await claimSession() ? await settle(at: positionMs) : false
-            onReady(KotlinBoolean(bool: isReady && !Task.isCancelled))
+            // 通话中拿不到声音，不是这份声音坏了
+            guard await claimSession() else { return onReady("AUDIO_SUSPENDED") }
+            let isReady = await settle(at: positionMs)
+            onReady(isReady && !Task.isCancelled ? nil : "LOCAL_TRANSFER")
         }
     }
 

@@ -51,6 +51,19 @@ data class Lyrics(
     val hasRomanized: Boolean get() = lines.any { it.romanized != null }
     val hasWordTiming: Boolean get() = lines.any { it.words.isNotEmpty() }
 
+    /** 每一行、每个字都早 [ms] 毫秒 */
+    internal fun earlier(ms: Long): Lyrics {
+        if (ms == 0L) return this
+        // 最后一行可能没有结束时间，那时是最大值
+        fun moved(time: Long) = if (time == Long.MAX_VALUE) time else (time - ms).coerceAtLeast(0)
+        return copy(lines = lines.map { line ->
+            line.copy(
+                startMs = moved(line.startMs), endMs = moved(line.endMs),
+                words = line.words.map { it.copy(startMs = moved(it.startMs), endMs = moved(it.endMs)) }
+            )
+        })
+    }
+
     companion object {
         val EMPTY = Lyrics()
     }

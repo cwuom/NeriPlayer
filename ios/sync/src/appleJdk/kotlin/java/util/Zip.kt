@@ -141,6 +141,8 @@ sealed class ZlibInputStream(private val source: InputStream, window: Int) : Inp
 
 class GZIPOutputStream(target: OutputStream) : ZlibOutputStream(target, GZIP_WINDOW)
 
+class DeflaterOutputStream(target: OutputStream) : ZlibOutputStream(target, ZLIB_WINDOW)
+
 internal class RawDeflaterStream(target: OutputStream) : ZlibOutputStream(target, -ZLIB_WINDOW)
 
 sealed class ZlibOutputStream(private val target: OutputStream, window: Int) : OutputStream() {

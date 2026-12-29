@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="song_recognition_title">Riconosci un brano</string>
+    <string name="song_recognition_input_microphone">Microfono</string>
+    <string name="song_recognition_input_system">Altre app</string>
+    <string name="song_recognition_input_file">File</string>
+    <string name="song_recognition_start_microphone">Tocca per ascoltare</string>
+    <string name="song_recognition_start_system">Tocca, poi riproduci il brano nell’altra app</string>
+    <string name="song_recognition_start_file">Scegli un file audio o video</string>
+    <string name="song_recognition_hint_microphone">Avvicina il telefono al suono. Se NeriPlayer è in riproduzione, va in pausa durante l’ascolto.</string>
+    <string name="song_recognition_hint_system">Android chiede di condividere lo schermo. Si usa solo l’audio. Alcune app non permettono di registrare il loro audio.</string>
+    <string name="song_recognition_hint_file">Si usa solo il primo minuto.</string>
+    <string name="song_recognition_stop">Interrompi</string>
+    <string name="song_recognition_waiting">In attesa di suono…</string>
+    <string name="song_recognition_listening">In ascolto…</string>
+    <string name="song_recognition_matching">Riconoscimento…</string>
+    <string name="song_recognition_privacy">La registrazione resta su questo dispositivo. A NetEase viene inviata solo un’impronta del suono, senza il tuo account.</string>
+    <string name="song_recognition_others">Potrebbe anche essere</string>
+    <string name="song_recognition_no_match">Nessun brano trovato. Avvicinati al suono o riprova durante il ritornello.</string>
+    <string name="song_recognition_silent_microphone">Il microfono non ha rilevato nulla. Forse lo sta usando un’altra app.</string>
+    <string name="song_recognition_silent_system">Nessun suono dalle altre app. Forse l’app non permette la registrazione. Prova con il microfono.</string>
+    <string name="song_recognition_busy">Troppi tentativi in poco tempo. Aspetta un minuto e riprova.</string>
+    <string name="song_recognition_unavailable">Il servizio di riconoscimento non ha risposto. Controlla la rete e riprova.</string>
+    <string name="song_recognition_capture_failed">La registrazione si è interrotta. Riprova.</string>
+    <string name="song_recognition_file_unreadable">Impossibile leggere audio da questo file.</string>
+    <string name="song_recognition_permission">NeriPlayer ha bisogno del permesso per il microfono per ascoltare. Puoi concederlo nelle impostazioni di sistema.</string>
+    <string name="song_recognition_unplayable">È “%1$s”, ma NetEase e Bilibili non hanno una versione da riprodurre.</string>
+    <string name="song_recognition_notification_listening">In ascolto di altre app</string>
+    <string name="song_recognition_again">Riconosci un altro brano</string>
+    <string name="song_recognition_play">Riproduci %1$s</string>
+</resources>

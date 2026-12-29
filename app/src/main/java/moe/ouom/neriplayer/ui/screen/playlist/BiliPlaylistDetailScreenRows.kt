@@ -149,7 +149,7 @@ internal fun VideoRow(
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 style = MaterialTheme.typography.bodyLarge,
-                color = playlistModernListPrimaryContentColor()
+                color = playlistSongTitleColor(isCurrentSong)
             )
             Spacer(Modifier.height(4.dp))
             Text(
@@ -236,7 +236,7 @@ private fun VideoRowTrailing(
 ) {
     if (isCurrentSong) {
         PlayingIndicator(
-            color = MaterialTheme.colorScheme.primary,
+            color = playlistPlayingAccentColor(),
             animate = animatePlayingIndicator
         )
     } else {

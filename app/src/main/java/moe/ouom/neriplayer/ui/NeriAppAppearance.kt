@@ -8,6 +8,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.ui.platform.LocalContext
 import com.materialkolor.PaletteStyle
 import com.materialkolor.dynamiccolor.ColorSpec
 import kotlin.math.abs
@@ -18,6 +19,9 @@ import moe.ouom.neriplayer.data.settings.appearance.ThemeDefaults
 import moe.ouom.neriplayer.mod.manifest.ModTheme
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassController
+import moe.ouom.neriplayer.ui.effect.glass.adaptive.AdaptiveBlurEffect
+import moe.ouom.neriplayer.ui.effect.glass.adaptive.AdaptiveBlurQuality
+import moe.ouom.neriplayer.ui.effect.glass.adaptive.BlurConditions
 import moe.ouom.neriplayer.ui.effect.glass.isAdvancedGlassBackendSupported
 import moe.ouom.neriplayer.ui.effect.glass.rememberAdvancedGlassBackdrop
 import moe.ouom.neriplayer.ui.effect.glass.rememberVisualEffectsDeviceProfile
@@ -70,7 +74,8 @@ internal data class AppGlassEffects(
 @Composable
 internal fun rememberAppGlassEffects(
     prefs: NeriAppPreferences,
-    style: AppStylePreferences
+    style: AppStylePreferences,
+    nowPlaying: AppNowPlayingState
 ): AppGlassEffects {
     val backgroundGlassBackdrop = rememberAdvancedGlassBackdrop()
     val contentGlassBackdrop = rememberAdvancedGlassBackdrop()
@@ -79,11 +84,26 @@ internal fun rememberAppGlassEffects(
         visualEffectsDeviceProfile.liquidGlassAllowed(prefs.advancedBlurQuality)
     val enhancedVisualEffectsActive = style.uiStyle == UiStyle.Clean && style.enhancedVisualEffectsEnabled &&
         visualEffectsDeviceProfile.enhancedVisualEffectsAllowed
+    val blurConditions = BlurConditions(
+        storedQuality = prefs.advancedBlurQuality,
+        chosenByUser = prefs.advancedBlurQualityChosen,
+        lens = liquidGlassRequested,
+        enhanced = prefs.enhancedAdvancedBlurEnabled,
+        powerPressure = visualEffectsDeviceProfile.powerSaveMode || visualEffectsDeviceProfile.thermalThrottling
+    )
+    val context = LocalContext.current
+    val adaptiveBlur = remember { AdaptiveBlurQuality.shared(context) }
+    val blurQuality = adaptiveBlur.qualityFor(blurConditions)
+    AdaptiveBlurEffect(adaptiveBlur, blurConditions) {
+        // 播放页盖住时下面的模糊没有画，量到的是播放页自己
+        val covered = nowPlaying.show || nowPlaying.overlayMounted
+        !covered && (backgroundGlassBackdrop.hasActiveBlur || contentGlassBackdrop.hasActiveBlur)
+    }
     val advancedGlassController = remember(
         prefs.advancedBlurEnabled,
         prefs.enhancedAdvancedBlurEnabled,
         prefs.enhancedAdvancedBlurRadiusDp,
-        prefs.advancedBlurQuality,
+        blurQuality,
         liquidGlassRequested
     ) {
         AdvancedGlassController(
@@ -92,7 +112,7 @@ internal fun rememberAppGlassEffects(
             enhancedAdvancedBlurEnabled = prefs.enhancedAdvancedBlurEnabled,
             backendReady = isAdvancedGlassBackendSupported(Build.VERSION.SDK_INT),
             enhancedAdvancedBlurRadiusDp = prefs.enhancedAdvancedBlurRadiusDp,
-            advancedBlurQuality = prefs.advancedBlurQuality,
+            advancedBlurQuality = blurQuality,
             liquidGlassRequested = liquidGlassRequested
         )
     }

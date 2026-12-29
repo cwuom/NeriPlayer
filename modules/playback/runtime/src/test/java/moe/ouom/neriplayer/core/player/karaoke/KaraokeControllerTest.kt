@@ -152,17 +152,22 @@ class KaraokeControllerTest {
     @Test
     fun `overheating pauses separation until the device has cooled down`() = controllerTest(installed = true) { controller ->
         controller.setEnabled(true)
+        fun blockerAt(thermalStatus: Int): KaraokeBlocker? {
+            power.value = KaraokePowerCondition(thermalStatus = thermalStatus)
+            runCurrent()
+            return port.last.blocker
+        }
 
-        power.value = KaraokePowerCondition(thermalStatus = 3)
-        runCurrent()
-        assertEquals(KaraokeBlocker.THERMAL, port.last.blocker)
-        power.value = KaraokePowerCondition(thermalStatus = 2)
-        runCurrent()
-        assertEquals(KaraokeBlocker.THERMAL, port.last.blocker)
-        power.value = KaraokePowerCondition(thermalStatus = 1)
-        runCurrent()
-
-        assertNull(port.last.blocker)
+        // 系统明显降频时只降低负载，不停
+        assertNull(blockerAt(3))
+        assertTrue(port.last.separates)
+        assertTrue(port.last.powerLimited)
+        assertEquals(KaraokeBlocker.THERMAL, blockerAt(4))
+        assertFalse(port.last.separates)
+        assertEquals(KaraokeBlocker.THERMAL, blockerAt(3))
+        assertNull(blockerAt(2))
+        assertTrue(port.last.separates)
+        assertTrue(port.last.powerLimited)
         assertTrue(controller.state.value.enabled)
     }
 
@@ -188,7 +193,7 @@ class KaraokeControllerTest {
     }
 
     @Test
-    fun `only automatic mode caps a battery saver but severe heat always blocks inference`() = heavyModelTest { controller ->
+    fun `only automatic mode caps a battery saver but severe heat limits every mode`() = heavyModelTest { controller ->
         power.value = KaraokePowerCondition(powerSave = true)
         runCurrent()
         repeat(10) { port.listener.onWindowMeasured("m", 1.0, 2.0) }
@@ -200,7 +205,24 @@ class KaraokeControllerTest {
         assertFalse(port.last.powerLimited)
         assertEquals("p", port.last.model?.id)
         assertEquals(100, port.last.tuning.cpuBudgetPercent)
-        power.value = KaraokePowerCondition(powerSave = true, thermalStatus = 3)
+        for (thermalStatus in listOf(3, 2)) {
+            power.value = KaraokePowerCondition(powerSave = true, thermalStatus = thermalStatus)
+            runCurrent()
+            assertNull(port.last.blocker)
+            assertTrue(port.last.powerLimited)
+            assertEquals("m", port.last.model?.id)
+            assertEquals(KaraokeFallback.WARM, controller.state.value.fallback)
+            assertEquals(50, port.last.tuning.cpuBudgetPercent)
+        }
+        power.value = KaraokePowerCondition(powerSave = true, thermalStatus = 1)
+        runCurrent()
+        assertFalse(port.last.powerLimited)
+        assertEquals("p", port.last.model?.id)
+        assertEquals(100, port.last.tuning.cpuBudgetPercent)
+        power.value = KaraokePowerCondition(powerSave = true, thermalStatus = 2)
+        runCurrent()
+        assertFalse(port.last.powerLimited)
+        power.value = KaraokePowerCondition(powerSave = true, thermalStatus = 4)
         runCurrent()
         assertEquals(KaraokeBlocker.THERMAL, port.last.blocker)
         assertFalse(port.last.separates)
@@ -282,7 +304,7 @@ class KaraokeControllerTest {
         assertEquals(KaraokeFallback.WARM, controller.state.value.fallback)
 
         controller.setEnabled(false)
-        whenEnabled = { power.value = KaraokePowerCondition(thermalStatus = 3) }
+        whenEnabled = { power.value = KaraokePowerCondition(thermalStatus = 4) }
         controller.setEnabled(true)
         assertEquals(KaraokeBlocker.THERMAL, port.last.blocker)
     }

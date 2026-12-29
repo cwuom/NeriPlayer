@@ -101,6 +101,13 @@ class UsbExclusivePreferencesTest {
     }
 
     @Test
+    fun `an unnamed DAC chosen in an older version keeps its place in the device list`() {
+        assertEquals("usb:7:8:@vidpid", normalizeUsbExclusiveDeviceKey("usb:7:8:dev_bus_usb_001_002"))
+        assertEquals("usb:7:8:@vidpid", normalizeUsbExclusiveDeviceKey("usb:7:8:@vidpid"))
+        assertEquals("usb:7:8:dev_bus_usb_001_002_dac", normalizeUsbExclusiveDeviceKey("usb:7:8:dev_bus_usb_001_002_dac"))
+    }
+
+    @Test
     fun `a device that reports zero has reported nothing`() {
         val preferences = UsbExclusivePreferences()
 

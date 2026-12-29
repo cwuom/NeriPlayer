@@ -10,7 +10,6 @@ import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.lyrics.LyricEntry
 import moe.ouom.neriplayer.lyrics.output.LyriconLyricsLoader
-import moe.ouom.neriplayer.lyrics.output.LyriconOutputSink
 import moe.ouom.neriplayer.lyrics.output.LyriconPlaybackOutput
 import moe.ouom.neriplayer.lyrics.output.LyriconPreferences
 import org.junit.After
@@ -67,7 +66,7 @@ class LyriconTranslationPublicationTest {
             },
             stableKey = { it.id.toString() },
             sameIdentity = { song, current -> song.id == current?.id },
-            sink = controllerOutputSink(),
+            sink = ControllerOutputSink(controller),
         )
 
         for (id in 1L..2L) {
@@ -97,21 +96,6 @@ class LyriconTranslationPublicationTest {
         assertEquals("plain", publication.song?.lyrics?.single()?.text)
         assertEquals(null, publication.song?.lyrics?.single()?.translation)
         assertEquals(false, publication.displayTranslation)
-    }
-
-    private fun controllerOutputSink(): LyriconOutputSink = object : LyriconOutputSink {
-        override fun updateSong(
-            song: SongItem,
-            lyrics: List<LyricEntry>?,
-            translatedLyrics: List<LyricEntry>?,
-            lyricOffsetMs: Long,
-        ) = controller.updateSong(song, lyrics, translatedLyrics, lyricOffsetMs)
-
-        override fun setPlaybackState(playing: Boolean) = controller.setPlaybackState(playing)
-
-        override fun setLyricOffset(offsetMs: Long) = controller.setLyricOffset(offsetMs)
-
-        override fun setPosition(positionMs: Long) = controller.setPosition(positionMs)
     }
 
     private fun line(text: String) = LyricEntry(text = text, startTimeMs = 0, endTimeMs = 1_000)

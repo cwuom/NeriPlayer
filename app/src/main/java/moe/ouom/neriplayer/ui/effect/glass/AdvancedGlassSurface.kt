@@ -346,6 +346,7 @@ private fun advancedGlassRoleColor(role: AdvancedGlassRole): Color = when (role)
     AdvancedGlassRole.SettingsGroup,
     AdvancedGlassRole.SettingsSection -> MaterialTheme.colorScheme.surfaceContainerHighest
     AdvancedGlassRole.SettingsHeader -> MaterialTheme.colorScheme.primaryContainer
+    AdvancedGlassRole.SelectionTray,
     AdvancedGlassRole.PlaylistSheet,
     AdvancedGlassRole.SemanticCard -> MaterialTheme.colorScheme.surfaceContainerHigh
     AdvancedGlassRole.ExploreTag -> MaterialTheme.colorScheme.surface

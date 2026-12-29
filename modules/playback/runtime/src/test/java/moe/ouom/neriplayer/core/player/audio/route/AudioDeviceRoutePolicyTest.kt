@@ -72,6 +72,21 @@ class AudioDeviceRoutePolicyTest {
     }
 
     @Test
+    fun `a playlist still loading is dropped by the same losses that pause a playing song`() {
+        val idle = playing.copy(isPlaying = false, playWhenReady = false, resumeRequested = false)
+        val wired = AudioDeviceInfo.TYPE_WIRED_HEADPHONES
+        val bluetooth = AudioDeviceInfo.TYPE_BLUETOOTH_A2DP
+        val speaker = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
+        assertTrue(dropsWaitingPlaybackOnDisconnect(idle, wired, speaker))
+        assertTrue(dropsWaitingPlaybackOnDisconnect(idle, bluetooth, speaker))
+        assertFalse("the music may go on from the speaker", dropsWaitingPlaybackOnDisconnect(
+            idle.copy(stopOnBluetoothDisconnect = false), bluetooth, speaker
+        ))
+        assertFalse("changed to other headphones", dropsWaitingPlaybackOnDisconnect(idle, wired, bluetooth))
+        assertFalse("pausing drops it itself", dropsWaitingPlaybackOnDisconnect(playing, wired, speaker))
+    }
+
+    @Test
     fun `disconnect protection remains active while buffering or resolving the next track`() {
         val speaker = AudioDeviceInfo.TYPE_BUILTIN_SPEAKER
         val buffering = playing.copy(isPlaying = false, resumeRequested = false)

@@ -173,8 +173,11 @@ private fun LyricEntry.toLrcText(): String {
     val minutes = startTimeMs / 60_000
     val seconds = (startTimeMs % 60_000) / 1_000
     val millis = (startTimeMs % 1_000) / 10
-    return "[%02d:%02d.%02d]%s".format(minutes, seconds, millis, text)
+    // format 会跟着系统语言写出阿拉伯语、波斯语等的数字，车机和别的播放器认不出这样的时间
+    return "[${minutes.twoDigits()}:${seconds.twoDigits()}.${millis.twoDigits()}]$text"
 }
+
+private fun Long.twoDigits(): String = toString().padStart(2, '0')
 
 private fun LyricEntry.toYrcText(): String {
     val durationMs = (endTimeMs - startTimeMs).coerceAtLeast(0L)

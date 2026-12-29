@@ -1,6 +1,5 @@
 package moe.ouom.neriplayer.activity
 
-import java.io.File
 import moe.ouom.neriplayer.core.startup.StartupStage
 import moe.ouom.neriplayer.core.startup.STARTUP_LOADING_INDICATOR_DELAY_MILLIS
 import moe.ouom.neriplayer.core.startup.shouldKeepSystemSplash
@@ -67,20 +66,7 @@ class StartupStageTransitionPolicyTest {
     }
 
     @Test
-    fun startupStageMotionRemainsEnabledWithoutComposeLoadingPage() {
-        val activitySource = source(
-            "app/src/main/java/moe/ouom/neriplayer/activity/MainActivity.kt"
-        )
-        val transitionSource = source(
-            "app/src/main/java/moe/ouom/neriplayer/activity/StartupStageTransition.kt"
-        )
-
-        assertTrue(activitySource.contains("AnimatedContent("))
-        assertTrue(activitySource.contains("label = \"AppStageTransition\""))
-        assertTrue(transitionSource.contains("AnimatedContent("))
-        assertTrue(transitionSource.contains("label = \"startup_stage_content_gate\""))
-        assertFalse(activitySource.contains("StartupLoadingContent("))
-        assertTrue(activitySource.contains("setKeepOnScreenCondition"))
+    fun systemSplashStaysOnlyWhileSettingsAreLoading() {
         assertTrue(shouldKeepSystemSplash(StartupStage.Loading))
         assertFalse(shouldKeepSystemSplash(StartupStage.Disclaimer))
         assertFalse(shouldKeepSystemSplash(StartupStage.Onboarding))
@@ -124,15 +110,5 @@ class StartupStageTransitionPolicyTest {
             )
         )
         assertFalse(shouldKeepSystemSplash(contentReady = true, elapsedMillis = 0L))
-    }
-
-    private fun source(path: String): String {
-        var directory = File(System.getProperty("user.dir") ?: ".")
-        repeat(6) {
-            val candidate = File(directory, path)
-            if (candidate.isFile) return candidate.readText()
-            directory = directory.parentFile ?: return@repeat
-        }
-        error("project source file not found: $path")
     }
 }

@@ -1,12 +1,17 @@
 package moe.ouom.neriplayer.ui.screen.tab
 
 import java.util.concurrent.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
 import moe.ouom.neriplayer.core.download.storage.root.ManagedDownloadRootProviderException
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.DownloadDirectoryAvailability
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.resolveDownloadDirectoryAvailability
 import moe.ouom.neriplayer.ui.screen.tab.settings.download.directory.resolveDownloadDirectoryPermissionLost
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -119,6 +124,18 @@ class DownloadDirectoryAvailabilityTest {
         assertTrue("probe exceeded soft deadline: ${elapsedMs}ms", elapsedMs < 200L)
         val failure = availability as DownloadDirectoryAvailability.ProviderFailure
         assertTrue(failure.error.cause?.message?.contains("timed out") == true)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a folder that never answers stops the check after three seconds and can be tried again`() = runTest {
+        val availability = resolveDownloadDirectoryAvailability(
+            directoryUri = "content://provider/tree/root",
+            isRootResolvable = { awaitCancellation() }
+        )
+
+        assertEquals(3_000L, currentTime)
+        assertTrue(availability is DownloadDirectoryAvailability.ProviderFailure)
     }
 
     @Test

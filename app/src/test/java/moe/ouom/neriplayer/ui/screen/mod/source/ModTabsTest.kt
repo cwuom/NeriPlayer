@@ -42,6 +42,7 @@ import moe.ouom.neriplayer.mod.page.TextBlock
 import moe.ouom.neriplayer.mod.source.ModCollections
 import moe.ouom.neriplayer.mod.source.ModRadio
 import moe.ouom.neriplayer.mod.store.InstalledMod
+import moe.ouom.neriplayer.testing.startTestContainer
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalSongMenuMods
 import moe.ouom.neriplayer.ui.screen.mod.page.FakeModPages
 import moe.ouom.neriplayer.ui.screen.tab.explore.ModPlaylistRow
@@ -75,7 +76,7 @@ class ModTabsTest {
 
     @Before
     fun setUp() {
-        if (!AppContainer.isInitialized()) AppContainer.initialize(ApplicationProvider.getApplicationContext())
+        startTestContainer(ApplicationProvider.getApplicationContext())
     }
 
     @Test

@@ -83,6 +83,14 @@ object YouTubeContentSettings {
 
     fun catalogKey(): String = preferences.value.catalogKey(systemLocale())
 
+    /**
+     * 按 [key] 取到的内容现在还能不能用。应用里单独选过语言时，系统语言变了不会有通知，所以先重新读一次；
+     * 和 [catalogKeyFlow] 用同一个值来比，不能用时它一定也会变，页面会重新加载，不会一直丢掉取到的内容
+     */
+    fun isCurrentCatalog(key: String?): Boolean {
+        appContext?.let(DeviceLocale::refresh)
+        return key == preferences.value.catalogKey(DeviceLocale.changes.value)
+    }
 }
 
 fun YouTubeContentPreferences.visiblePlaylistSongs(songs: List<SongItem>): List<SongItem> {
