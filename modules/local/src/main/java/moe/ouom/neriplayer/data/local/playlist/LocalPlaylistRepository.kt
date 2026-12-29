@@ -126,7 +126,7 @@ class LocalPlaylistRepository private constructor(
         context, state, writePolicy, normalization, storage, legacyStorage, roomStore, syncMutationStore,
         outbox, autoSyncEnabled, history, serverFavorites
     )
-    private val membership = LocalPlaylistMembership(context, syncMutationStore)
+    internal val membership = LocalPlaylistMembership(context, syncMutationStore)
     private val metadata = LocalPlaylistMetadata(context, state, bootstrap, publication, membership, syncStorage)
     private val ordering = LocalPlaylistOrdering(context, state, bootstrap, publication, membership, metadata)
     private val historyReverter = LocalPlaylistHistoryReverter(context, history, state, ordering)

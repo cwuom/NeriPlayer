@@ -5,6 +5,7 @@ import android.database.sqlite.SQLiteException
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import java.io.File
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -23,12 +24,15 @@ import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import moe.ouom.neriplayer.common.storage.VolatileSharedPreferences
 import moe.ouom.neriplayer.data.identity.stableKey
 import moe.ouom.neriplayer.data.local.database.NeriUserDataDatabase
 import moe.ouom.neriplayer.data.local.database.dao.PlaylistSourceSyncDao
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncConfigEntity
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncManagedTrackEntity
 import moe.ouom.neriplayer.data.local.database.entity.LocalPlaylistSyncSourceEntity
+import moe.ouom.neriplayer.data.local.playlist.LocalPlaylistRepository
+import moe.ouom.neriplayer.data.local.playlist.SecureLocalPlaylistSyncMutationStore
 import moe.ouom.neriplayer.data.local.playlist.editing.ApplySyncedSongs
 import moe.ouom.neriplayer.data.model.SongItem
 import moe.ouom.neriplayer.data.model.SongSourceTags
@@ -39,6 +43,7 @@ import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceStatus
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncTrackState
 import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
+import moe.ouom.neriplayer.data.sync.store.github.SecureTokenStorage
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -605,7 +610,7 @@ class PlaylistSourceSyncManagerTest {
         assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
         assertEquals(
             PlaylistSyncTrackState.SYNCED,
-            syncRepo.getTracksBySource(10L, targetStore.findPlaylist(10L)!!.songs)
+            syncRepo.getTracksBySource(10L, targetStore.findPlaylist(10L)!!.songs) { emptySet() }
                 .getValue(NETEASE_KEY).getValue(netease1.stableKey())
         )
     }
@@ -649,22 +654,40 @@ class PlaylistSourceSyncManagerTest {
         val gateway = FakeRemoteGateway(
             mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1), "n1"))
         )
-        val dao = database.playlistSourceSyncDao()
-        val interrupted = manager(targetStore, gateway, syncRepo = PlaylistSourceSyncRepository(
-            object : PlaylistSourceSyncDao by dao {
-                override suspend fun commitSyncState(
-                    config: LocalPlaylistSyncConfigEntity,
-                    updatedSources: List<LocalPlaylistSyncSourceEntity>,
-                    managedTracksBySource: Map<String, List<LocalPlaylistSyncManagedTrackEntity>>
-                ): Unit = throw SQLiteException("disk I/O error")
-            }
-        ))
+        val interrupted = manager(targetStore, gateway, syncRepo = syncRepoThatCannotSaveResults())
         assertTrue(runCatching { interrupted.saveConfigAndSync(10L, true, listOf(neteaseCandidate)) }.isFailure)
         assertEquals(setOf(netease1.stableKey()), targetStore.songKeys(10L))
 
         gateway.responses[NETEASE_KEY] = PlaylistSourceFetchResult.Updated(emptyList(), "n2")
         assertEquals(1, manager(targetStore, gateway).syncPlaylist(10L).removedCount)
         assertTrue(targetStore.songKeys(10L).isEmpty())
+    }
+
+    @Test
+    fun `song the user removed after its sync state was lost does not come back`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val deletions = SecureTokenStorage.forTest(VolatileSharedPreferences.shared("interrupted-source-sync"))
+        val playlists = LocalPlaylistRepository.createForTest(
+            context,
+            File(context.cacheDir, "interrupted_source_sync.json"),
+            syncMutationStore = SecureLocalPlaylistSyncMutationStore(deletions)
+        )
+        playlists.createPlaylist("Mixed")
+        val playlistId = playlists.playlists.value.single().id
+        fun songs() = playlists.playlists.value.single().songs
+        val targetStore = LocalPlaylistRepositorySourceTargetStore { playlists }
+        val gateway = FakeRemoteGateway(
+            mutableMapOf(NETEASE_KEY to PlaylistSourceFetchResult.Updated(listOf(netease1, netease2), "n1"))
+        )
+        val interrupted = manager(targetStore, gateway, syncRepo = syncRepoThatCannotSaveResults())
+        assertTrue(runCatching { interrupted.saveConfigAndSync(playlistId, true, listOf(neteaseCandidate)) }.isFailure)
+        assertEquals(setOf(1L, 2L), songs().mapTo(HashSet()) { it.id })
+
+        playlists.removeSongsFromPlaylistByIdentity(playlistId, songs().filter { it.id == 1L })
+        assertEquals(0, manager(targetStore, gateway).syncPlaylist(playlistId).addedCount)
+        assertEquals(listOf(2L), songs().map { it.id })
+        assertEquals(0, manager(targetStore, gateway).syncPlaylist(playlistId, forceRefresh = true).addedCount)
+        assertEquals(listOf(2L), songs().map { it.id })
     }
 
     @Test
@@ -872,8 +895,22 @@ class PlaylistSourceSyncManagerTest {
     private val neteaseCandidate =
         PlaylistSyncSourceCandidate(PlaylistSyncSourceType.NETEASE_PLAYLIST, 50L, displayName = "NetEase")
 
+    /** 歌已经写进歌单，对应的同步记录却没存上 */
+    private fun syncRepoThatCannotSaveResults(): PlaylistSourceSyncRepository {
+        val dao = database.playlistSourceSyncDao()
+        return PlaylistSourceSyncRepository(
+            object : PlaylistSourceSyncDao by dao {
+                override suspend fun commitSyncState(
+                    config: LocalPlaylistSyncConfigEntity,
+                    updatedSources: List<LocalPlaylistSyncSourceEntity>,
+                    managedTracksBySource: Map<String, List<LocalPlaylistSyncManagedTrackEntity>>
+                ): Unit = throw SQLiteException("disk I/O error")
+            }
+        )
+    }
+
     private fun manager(
-        targetStore: FakeTargetStore,
+        targetStore: PlaylistSourceTargetStore,
         gateway: FakeRemoteGateway,
         scheduler: FakeScheduler = FakeScheduler(),
         syncRepo: PlaylistSourceSyncRepository = this.syncRepo,
@@ -934,6 +971,7 @@ class PlaylistSourceSyncManagerTest {
         override fun findPlaylist(playlistId: Long): LocalPlaylist? = map[playlistId]
         override fun allPlaylistIds(): Set<Long> = map.keys.toSet()
         override fun observePlaylistIds(): Flow<Set<Long>> = playlistIds
+        override fun removedMembershipTokens(playlistId: Long): Set<SyncCausalToken> = emptySet()
 
         override suspend fun <T> commitSyncedPlaylistUpdate(
             playlistId: Long,

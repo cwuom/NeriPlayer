@@ -38,6 +38,7 @@ import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSyncSourceType
 import moe.ouom.neriplayer.platform.bilibili.favorite.BiliFavoriteFolderSourceFetcher
 import moe.ouom.neriplayer.platform.netease.playlist.NeteasePlaylistSourceFetcher
 import moe.ouom.neriplayer.data.model.playlist.sync.PlaylistSourceFetchResult
+import moe.ouom.neriplayer.data.sync.model.SyncCausalToken
 
 interface PlaylistSourceRemoteGateway {
     fun hasLogin(type: PlaylistSyncSourceType): Boolean
@@ -86,6 +87,9 @@ interface PlaylistSourceTargetStore {
     fun findPlaylist(playlistId: Long): LocalPlaylist?
     fun allPlaylistIds(): Set<Long>
     fun observePlaylistIds(): Flow<Set<Long>>
+
+    /** 从这个歌单移除过的歌当时用的成员标识 */
+    fun removedMembershipTokens(playlistId: Long): Set<SyncCausalToken>
     suspend fun <T> commitSyncedPlaylistUpdate(
         playlistId: Long,
         block: suspend (currentPlaylist: LocalPlaylist?, applySongs: ApplySyncedSongs) -> T
@@ -106,6 +110,9 @@ class LocalPlaylistRepositorySourceTargetStore(
     override fun observePlaylistIds(): Flow<Set<Long>> = repository().playlists
         .map { playlists -> playlists.mapTo(HashSet()) { it.id } }
         .distinctUntilChanged()
+
+    override fun removedMembershipTokens(playlistId: Long): Set<SyncCausalToken> =
+        repository().membership.removedMembershipTokens(playlistId)
 
     override suspend fun <T> commitSyncedPlaylistUpdate(
         playlistId: Long,
@@ -474,7 +481,9 @@ class PlaylistSourceSyncManager internal constructor(
                         currentSongs = latestPlaylist.songs,
                         enabledSourceKeys = activeSourceKeys,
                         snapshots = activeSnapshots,
-                        previousTracksBySource = syncRepo.getTracksBySource(playlist.id, latestPlaylist.songs)
+                        previousTracksBySource = syncRepo.getTracksBySource(playlist.id, latestPlaylist.songs) {
+                            targetStore.removedMembershipTokens(playlist.id)
+                        }
                     )
 
                     val (addedCount, removedCount) = if (plan.hasPlaylistChanges) {
