@@ -127,7 +127,7 @@ internal fun YouTubeMusicSongRow(
                 style = MaterialTheme.typography.titleMedium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                color = playlistModernListPrimaryContentColor()
+                color = playlistSongTitleColor(isCurrentSong)
             )
             Text(
                 text = youTubeMusicSongSubtitle(displayArtist, song.album),
@@ -208,7 +208,7 @@ private fun YouTubeMusicSongRowTrailing(
 ) {
     if (isCurrentSong) {
         PlayingIndicator(
-            color = MaterialTheme.colorScheme.primary,
+            color = playlistPlayingAccentColor(),
             animate = animatePlayingIndicator
         )
     } else {

@@ -82,6 +82,8 @@ import androidx.media3.common.Player
 import moe.ouom.neriplayer.common.R as CoreCommonR
 import moe.ouom.neriplayer.R as AppR
 import moe.ouom.neriplayer.mod.manifest.ModSubject
+import moe.ouom.neriplayer.ui.component.song.PlayingRowInset
+import moe.ouom.neriplayer.ui.component.song.playingRowHighlight
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassRole
 import moe.ouom.neriplayer.ui.effect.glass.AdvancedGlassSurface
 import moe.ouom.neriplayer.ui.screen.mod.place.ModSubjectCards
@@ -430,6 +432,9 @@ internal fun PlaylistModernListItemSurface(
     coverUrl: String?,
     offlineMode: Boolean,
     modifier: Modifier = Modifier,
+    /** 这一行的歌正在播放 */
+    current: Boolean = false,
+    highlightInset: Dp = PlayingRowInset,
     content: @Composable BoxScope.() -> Unit
 ) {
     val visualColors = rememberPlaylistHeroVisualColors(coverUrl, offlineMode)
@@ -442,7 +447,8 @@ internal fun PlaylistModernListItemSurface(
             Box(
                 modifier = Modifier
                     .widthIn(max = PlaylistWideContentMaxWidth)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .playingRowHighlight(current, visualColors.readableAccentTarget, highlightInset),
                 content = content
             )
         }

@@ -60,6 +60,9 @@ import moe.ouom.neriplayer.ui.bigscreen.component.rememberMoved
 import moe.ouom.neriplayer.ui.bigscreen.shell.BigEnvironment
 import moe.ouom.neriplayer.ui.bigscreen.shell.LocalBigScreen
 import moe.ouom.neriplayer.ui.i18n.asString
+import moe.ouom.neriplayer.ui.playback.isSameCopyAs
+import moe.ouom.neriplayer.ui.playback.playingCopyOf
+import moe.ouom.neriplayer.ui.playback.playingRowOf
 import moe.ouom.neriplayer.ui.util.rememberOnlineSongRowCoverUrl
 
 private val HeroWidth = 236.dp
@@ -211,7 +214,7 @@ internal fun BigEnvironment.playCollection(
 private fun BigCollectionSongs(state: LazyListState, content: BigCollectionContent, more: BigMore, playback: BigCollectionPlayback) {
     val screen = LocalBigScreen.current
     val playing by PlayerManager.currentSongFlow.collectAsStateWithLifecycle()
-    val playingKey = remember(playing) { playing?.stableKey() }
+    val playingRow = remember(content, playing) { content.playingRow(playing) }
     val downloads by GlobalDownloadManager.downloadPresenceVersion.collectAsStateWithLifecycle()
     val songKeys = remember(content.songs) { uniqueSongKeys(content.songs) }
     val count = content.songs.size
@@ -227,7 +230,7 @@ private fun BigCollectionSongs(state: LazyListState, content: BigCollectionConte
                 song = song,
                 coverUrl = rememberOnlineSongRowCoverUrl(song, downloads),
                 index = index + 1,
-                playing = playingKey != null && song.stableKey() == playingKey,
+                playing = playingRow?.isSameCopyAs(song) == true,
                 modifier = with(paging) { Modifier.landing(index) },
                 focusKey = songKeys[index],
                 onClick = { playback.playSong(index) },
@@ -237,6 +240,10 @@ private fun BigCollectionSongs(state: LazyListState, content: BigCollectionConte
         if (paging.stalled && more.available) item(key = "retry_more") { BigRetryMore(paging, count, more) }
     }
 }
+
+/** 最近播放里每一 P 各记一行，不拿整条视频代替 */
+internal fun BigCollectionContent.playingRow(song: SongItem?): SongItem? =
+    if (history) song?.let(songs::playingCopyOf) else songs.playingRowOf(song)
 
 /** 同一首歌在歌单里出现几次时，给后面的加上序号 */
 internal fun uniqueSongKeys(songs: List<SongItem>): List<String> {
