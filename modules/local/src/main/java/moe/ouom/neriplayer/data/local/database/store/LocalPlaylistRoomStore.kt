@@ -145,8 +145,8 @@ internal class LocalPlaylistRoomStore(
         }
         if (changes.playlists.isNotEmpty()) dao.insertPlaylists(changes.playlists)
         writeChangedTracks(dao, changes)
-        changes.members.asSequence().payloadBatches { it.memberPayloadJson.length }.forEach { dao.insertMembers(it) }
-        changes.positions.forEach { dao.updateMemberPosition(it.playlistId, it.identityKey, it.displayPosition) }
+        LocalPlaylistMemberWriter(dao)
+            .write(changes.orders, changes.members.asSequence().payloadBatches { it.memberPayloadJson.length })
         changes.removedTokens.chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach { dao.deleteMemberTokenRows(it) }
         changes.memberTokens.chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach { dao.insertMemberTokens(it) }
         changes.orphanCandidates.toList().chunked(PLAYLIST_WRITE_BATCH_SIZE).forEach {
