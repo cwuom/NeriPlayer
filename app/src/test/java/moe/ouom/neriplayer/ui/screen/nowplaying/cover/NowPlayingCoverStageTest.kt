@@ -634,7 +634,8 @@ class NowPlayingCoverStageTest {
     @Test
     @Config(qualifiers = "+xxxhdpi")
     fun aSmallPhoneOnlyLoadsTheBigCoversWhenAFingerIsDown() {
-        shadowOf(ApplicationProvider.getApplicationContext<Application>().getSystemService(ActivityManager::class.java)).setIsLowRamDevice(true)
+        // 2 GB 和 4 GB 手机的默认值，系统并不把它们算作低内存设备
+        phoneMemory().setMemoryClass(192)
         pictureSide = 640
         show(byMod = false, cover = 160.dp)
         composeRule.mainClock.autoAdvance = false
@@ -666,6 +667,17 @@ class NowPlayingCoverStageTest {
         assertEquals(COVERS["blue"], row().let { it[it.size / 2] })
         assertTrue("the cover in the middle is the sharp one: $sizes", "blue" to 640 in sizes)
     }
+
+    @Test
+    @Config(qualifiers = "+xxxhdpi")
+    fun aPhoneWithRoomKeepsTheCoversBesideTheCurrentOneSharp() {
+        phoneMemory().setMemoryClass(256)
+        pictureSide = 640
+        show(byMod = false, cover = 160.dp)
+        assertEquals(setOf("red" to 640, "green" to 640, "blue" to 640), sizes.toSet())
+    }
+
+    private fun phoneMemory() = shadowOf(ApplicationProvider.getApplicationContext<Application>().getSystemService(ActivityManager::class.java))
 
     /** 唱片边滑边滚，滑到一半就关掉播放页或者打开歌词，封面要从看到的那个角度飞走 */
     @Test

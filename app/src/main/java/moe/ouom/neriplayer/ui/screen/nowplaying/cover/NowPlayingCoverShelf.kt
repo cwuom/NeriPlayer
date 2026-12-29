@@ -30,7 +30,7 @@ private const val PREPARE_DELAY_MILLIS = 350L
 /** 连着切歌时，正在滑出去的最多留这么多张 */
 private const val LEAVING_KEPT = 3
 
-/** 堆上限低于这个值的多半是内存小的手机，停着时不为看不见的封面多占几兆 */
+/** 系统给 2 GB 和 4 GB 手机的堆上限默认正好是这个值，到这里都算内存小，停着时不为看不见的封面多占几兆 */
 private const val TIGHT_MEMORY_CLASS_MB = 192
 
 /** 封面怎么取。前后几首和正在放的用同样的边长，换过来时直接接上，不用再解码一遍 */
@@ -52,7 +52,7 @@ internal fun sideCoverLoading(loading: NowPlayingCoverLoading, deck: CoverDeck):
     val context = LocalContext.current.applicationContext
     val tight = remember(context) {
         val memory = context.getSystemService(ActivityManager::class.java)
-        memory.isLowRamDevice || memory.memoryClass < TIGHT_MEMORY_CLASS_MB
+        memory.isLowRamDevice || memory.memoryClass <= TIGHT_MEMORY_CLASS_MB
     }
     return if (tight && deck.deep && !deck.awake) loading.lighter() else loading
 }
