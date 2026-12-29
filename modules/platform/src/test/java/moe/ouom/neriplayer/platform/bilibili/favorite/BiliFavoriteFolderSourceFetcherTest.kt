@@ -170,6 +170,29 @@ class BiliFavoriteFolderSourceFetcherTest {
     }
 
     @Test
+    fun `a video saved while a large folder is read does not remove an old one`() = runTest {
+        // 编号接口只给最前面的一部分。读第一页之后又收藏了 99，最旧的 5 被挤到没读的页里，列表里没有它
+        val before = folder(listOf(video(1L), video(2L)), count = 5).copy(hasMore = true)
+        val after = folder(listOf(video(99L), video(1L)), count = 6).copy(hasMore = true)
+        val gateway = FakeBiliGateway(
+            before,
+            allItems = listOf(video(1L), video(2L), video(3L), video(4L)),
+            ids = listOf(FavResourceId(2, 99L), FavResourceId(2, 1L), FavResourceId(2, 2L))
+        )
+        gateway.onAllPages = { gateway.folder = after }
+        assertFalse(gateway.fetch().updated().complete)
+
+        // 收藏夹没有变动，只是有一首被列表略过，仍然算列全了，之后移出收藏夹的歌才删得掉
+        val unchanged = FakeBiliGateway(
+            before,
+            allItems = listOf(video(1L), video(2L), video(3L), video(4L)),
+            ids = listOf(FavResourceId(2, 1L), FavResourceId(2, 2L), FavResourceId(2, 5L))
+        ).fetch().updated()
+        assertEquals(listOf(5L), unchanged.unavailableSongs.map { it.id })
+        assertTrue(unchanged.complete)
+    }
+
+    @Test
     fun `invalid videos are unavailable even though they keep their duration`() = runTest {
         val gateway = FakeBiliGateway(
             folder(listOf(video(1L), video(2L, title = "已失效视频"), video(3L, bvid = ""), video(4L, title = "")))
@@ -351,6 +374,7 @@ class BiliFavoriteFolderSourceFetcherTest {
         var nowMs = 10_000_000L
         var allPagesCalls = 0
         var idLookups = 0
+        var onAllPages: () -> Unit = {}
 
         override fun currentCookies(): Map<String, String> = cookies
         override suspend fun fetchLoginMid(): Long? = loginMid
@@ -360,6 +384,7 @@ class BiliFavoriteFolderSourceFetcherTest {
         override suspend fun getFavFolderFirstPage(mediaId: Long): FavResourcePage = folder
         override suspend fun getAllFavFolderItems(mediaId: Long, firstPage: FavResourcePage): BiliPagedItems<FavResourceItem> {
             allPagesCalls += 1
+            onAllPages()
             return BiliPagedItems(allItems ?: firstPage.items, missingPages)
         }
         override suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId> {

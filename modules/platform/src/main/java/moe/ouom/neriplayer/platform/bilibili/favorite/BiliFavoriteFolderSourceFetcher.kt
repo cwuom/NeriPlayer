@@ -200,7 +200,8 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
         val hiddenIds = allIds.orEmpty().filterTo(LinkedHashSet()) { it !in listedIds }
         val coversExpected = when {
             allIds == null || countContradicted -> false
-            expectedCount > 0 -> listedIds.size + hiddenIds.size >= expectedCount
+            expectedCount > 0 -> listedIds.size + hiddenIds.size >= expectedCount &&
+                (allIds.size >= expectedCount || firstPageStillMatches(mediaId, firstPage))
             // 平台没给总数时也是 0，两个接口都说没有才算真的空了
             else -> allIds.isEmpty() && listedIds.isEmpty()
         }
@@ -209,6 +210,16 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
             accountsForAll = coversExpected && hiddenIds.none { it.type == BILI_RESOURCE_TYPE_COLLECTION }
         )
     }
+
+    /**
+     * 编号接口给不全大收藏夹时只能靠数量推断；翻页期间刚收藏了一个视频，旧视频会被挤到没读的那一页，
+     * 新视频又正好补上数量，所以要再看一眼首页有没有变
+     */
+    private suspend fun firstPageStillMatches(mediaId: Long, firstPage: FavResourcePage): Boolean =
+        runCatchingNonCancellation {
+            computeBiliFavSignature(gateway.getFavFolderFirstPage(mediaId)) == computeBiliFavSignature(firstPage)
+        }.onFailure { NPLogger.w(TAG, "Failed to check the Bili fav folder again: mediaId=$mediaId", it) }
+            .getOrDefault(false)
 
     suspend fun loadUserFavoriteFolderCandidates(): List<PlaylistSyncSourceCandidate> =
         withContext(Dispatchers.IO) {
