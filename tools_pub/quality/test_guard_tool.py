@@ -176,18 +176,19 @@ class GuardToolTest(unittest.TestCase):
                 self.assertTrue((folder / "neriguard/cli.py").is_file())
                 self.assertRegex(shown.getvalue(), "trying again in 5 seconds: .*(Connection reset|more than 120 seconds)")
 
-    def compare(self, *attempts, title="feat", given=(), minutes=None):
+    def compare(self, *attempts, title="feat", given=(), minutes=None, incomparable=()):
         """Let NeriGuard answer with these runs, one list per attempt, and take that many minutes. Return the exit code, what was shown and the folder with the logs."""
         folder = self.folder("")
         answers = folder / "answers.json"
         answers.write_text(json.dumps([[{"experiment": "old tests on the new code", "tool": "gradle", "exit_code": 1, "passed": 0, "failed": 0,
-                                         "not_compiling": [], "problem": "", "log": str(folder / f"gradle-{number}.log"), "text": "", **run}
+                                         "skipped": 0, "unusable": 0, "not_compiling": [], "problem": "", "log": str(folder / f"gradle-{number}.log"), "text": "", **run}
                                         for number, run in enumerate(runs, 1)] for runs in attempts]), encoding="utf-8")
         verify = ("import json, pathlib, sys\n"
                   "answers = pathlib.Path(sys.argv[1]); left = json.loads(answers.read_text()); runs = left.pop(0); answers.write_text(json.dumps(left))\n"
                   "for run in runs: pathlib.Path(run['log']).write_text(run['text'])\n"
-                  "report = json.dumps({'intent': sys.argv[2], 'runs': runs})\n"
+                  "report = json.dumps({'intent': sys.argv[2], 'runs': runs, 'evidence': json.loads(sys.argv[3])})\n"
                   "pathlib.Path(sys.argv[-1].removeprefix('--json=')).write_text(report)")
+        evidence = [{"kind": "incomparable", "tests": list(incomparable)}] if incomparable else []
         now, durations, run = [0], [60 * one for one in minutes or [0] * len(attempts)], subprocess.run
 
         def wait(seconds):
@@ -203,7 +204,7 @@ class GuardToolTest(unittest.TestCase):
 
         with redirect_stderr(io.StringIO()) as shown, patch.object(guard_tool.time, "sleep", wait), \
                 patch.object(guard_tool.time, "monotonic", lambda: now[0]), patch.object(guard_tool.subprocess, "run", timed), \
-                patch.object(guard_tool, "command", return_value=[sys.executable, "-c", verify, str(answers), title, *given]):
+                patch.object(guard_tool, "command", return_value=[sys.executable, "-c", verify, str(answers), title, json.dumps(evidence), *given]):
             code = guard_tool.main(["verify", *given])
         self.assertEqual([], json.loads(answers.read_text(encoding="utf-8")), "every attempt has to be used")
         return code, shown.getvalue(), folder
@@ -265,6 +266,30 @@ class GuardToolTest(unittest.TestCase):
                             ([{"passed": 9, "failed": 2}, {"experiment": "old tests on the old code", "failed": 2}], "refactor")):
             with self.subTest(title=title, runs=runs):
                 self.assertEqual((0, ""), self.compare(runs, title=title)[:2])
+
+    def test_a_refactoring_is_not_done_when_gradle_ends_well_without_the_answers(self):
+        # Gradle 的退出码是 0：没有报告、整批跳过、在旧代码上跳过，都不是“行为没变”
+        control = {"experiment": "old tests on the old code", "exit_code": 0}
+        lost = "org.example.QueueTest.plays: java.lang.AssertionError: expected:<2> but was:<1>"
+        for runs, unanswered, reason in (
+                ([{"exit_code": 0, "passed": 9, "problem": "1 test classes gave no result, for example QueueTest"}], ["1 test classes gave no result, for example QueueTest"],
+                 "1 test classes gave no result, for example QueueTest"),
+                ([{"exit_code": 0, "skipped": 4}], [], "skipped every test"),
+                ([{"failed": 1, "passed": 9}, {**control, "skipped": 1}], [lost], "could not repeat the failed tests"),
+                # 同一个类里别的测试跑了，失败的那条没跑
+                ([{"failed": 1, "passed": 9}, {**control, "passed": 3, "skipped": 1}], [lost], "QueueTest.plays failed and gave no result on the old code"),
+                ([{"failed": 1}, {**control, "passed": 3, "problem": "1 test classes gave no result, for example QueueTest"}], [lost], "1 test classes gave no result")):
+            with self.subTest(reason=reason, runs=runs):
+                code, shown, _ = self.compare(runs, runs, runs, title="refactor", incomparable=unanswered)
+                self.assertEqual(2, code)
+                self.assertIn(reason, shown)
+                self.assertEqual((0, ""), self.compare(runs, incomparable=unanswered)[:2], "other titles do not promise the same behavior")
+
+    def test_old_tests_that_do_not_fit_the_new_code_do_not_stop_a_refactoring(self):
+        runs = [{"not_compiling": ["app/src/test/java/QueueTest.kt"]}, {"exit_code": 0, "passed": 9, "skipped": 1, "unusable": 1}]
+        self.assertEqual((0, ""), self.compare(runs, title="refactor", incomparable=[
+            "app/src/test/java/QueueTest.kt", "org.example.LoaderTest.reads", "org.example.PlayerTest.stops: ran with the old version of app/src/test/java/Songs.kt",
+            "2 other files do not compile, for example app/src/test/java/ListTest.kt"])[:2])
 
     def test_a_network_error_in_the_output_of_a_test_is_not_a_lost_connection(self):
         text = "QueueTest > loads PASSED\n  java.net.SocketTimeoutException: Read timed out\nFAILURE: Build failed with an exception.\n> There were failing tests\n"

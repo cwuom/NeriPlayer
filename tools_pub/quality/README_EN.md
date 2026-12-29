@@ -216,8 +216,8 @@ It runs on every pull request that changes both code and JVM unit tests; the tit
 - **New tests on the old code**: at least one has to fail, otherwise nothing guards the fix; when all pass, a `fix` turns red. A failed test runs once more on the new code, and one that fails on both sides is no proof
 - **Old tests on the new code**: every failure is behavior that changed; red for a `refactor`. A deleted test that would fail now is red with any title. A failed test runs once more on the old code, and one that fails on both sides does not count
 - **Not provable, stays green**: tests that do not compile on the old code, were skipped, gave no result, or failed with a helper of the other version
-- After a lost connection, a killed process or a run of more than 30 minutes nothing was compared, and that is not the same as no problem: `guard_tool.py` compares up to three times and turns red only then. The log names the reason; run the job again, no change is needed
-- Only the old tests show that a `refactor` kept the behavior, so it also turns red when they did not run, or failed and could not be repeated on the old code
+- After a lost connection, a killed process or a run of more than 30 minutes nothing was compared, and that is not the same as no problem: `guard_tool.py` compares up to three times, as long as the job has time for it, and turns red only then. The log names the reason; run the job again, no change is needed
+- Only the old tests show that a `refactor` kept the behavior, so it also turns red when they did not run, were all skipped, or failed and could not be repeated on the old code. Old tests that only do not compile with the new code are still just listed
 - When a `fix` also changes library versions or the build, it goes back to the old ones first. Only when the new tests do not run with those, it tries the new ones, and a failure is no proof then. It cannot put a moved submodule back and says so
 - When only a test helper, test fixture or test resource changed, the tests that use it run, at most 60 classes
 - The title counts as it is when the job runs; run the job again after you change it to `fix` or `refactor`

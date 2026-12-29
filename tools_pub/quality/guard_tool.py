@@ -42,6 +42,8 @@ COMPARISON_SECONDS = 80 * 60
 ONE_COMPARISON_SECONDS = 15 * 60
 OLD_TESTS = "old tests on the new code"
 CONTROL = "old tests on the old code"
+# NeriGuard 把没有答案的旧测试列在一起：“标识: 失败原因”是在旧代码上没能核对的；文件名、单独的标识和借用另一版辅助代码的，是和新代码对不上
+UNCONFIRMED = re.compile(rf"(?!{CONTROL}: )([^:]+): (?!ran with the (?:old|new) version of )")
 # -P：工作区里碰巧同名的文件不能顶替它的模块；路径不放进环境变量，不然 verify 启动的测试也会找到这些模块
 START = "import sys; sys.path.insert(0, sys.argv.pop(1)); from neriguard.cli import main; sys.exit(main())"
 
@@ -146,18 +148,29 @@ def unfinished(report):
     if not report.is_file():
         return ["there is no report"]
     done = json.loads(report.read_text(encoding="utf-8"))
+    refactoring = done["intent"] == "refactor"
     found = []
     for run in done["runs"]:
-        reason = interruption(run)
-        # 重构只靠旧测试证明行为没变：它们没跑成，或者失败了却没法在旧代码上核对，都不能算通过
-        if not reason and done["intent"] == "refactor" and run["exit_code"]:
-            if run["experiment"] == CONTROL and not run["passed"] + run["failed"]:
-                reason = "could not repeat the failed tests, so nobody knows whether the refactoring broke them"
-            elif run["experiment"] in (OLD_TESTS, CONTROL) and run["problem"]:
-                reason = run["problem"].splitlines()[0]
+        reason = interruption(run) or (unanswered(run) if refactoring else "")
         if reason:
             found.append(f"{run['experiment']}: {run['tool']} {reason} (see {Path(run['log']).name})")
+    if refactoring and not found:
+        lists = (one["tests"] for one in done.get("evidence", ()) if one["kind"] == "incomparable")
+        found = [f"{test[1]} failed and gave no result on the old code, so nobody knows whether the refactoring broke it"
+                 for tests in lists for test in map(UNCONFIRMED.match, tests) if test]
     return found
+
+
+def unanswered(run):
+    """Return why a run of the old tests says nothing about a refactoring, or "". They are its only proof that the behavior is the same."""
+    if run["experiment"] not in (OLD_TESTS, CONTROL):
+        return ""
+    # 不看退出码：测试被跳过或者没有报告时，Gradle 照样以 0 结束
+    if run["experiment"] == CONTROL and not run["passed"] + run["failed"]:
+        return "could not repeat the failed tests, so nobody knows whether the refactoring broke them"
+    if run["skipped"] and not run["passed"] + run["failed"] + run["unusable"]:
+        return "skipped every test"
+    return run["problem"].partition("\n")[0]
 
 
 def only_untried_tests_are_left(report):
