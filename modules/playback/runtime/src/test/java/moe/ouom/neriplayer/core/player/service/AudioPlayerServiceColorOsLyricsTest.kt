@@ -95,6 +95,38 @@ class AudioPlayerServiceColorOsLyricsTest {
     }
 
     @Test
+    fun `widget progress rests while the screen is off and catches up once when it turns on`() = runTest {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
+        val previousPosition = PlayerManager.playbackPositionFlow.value
+        fun playTo(seconds: IntRange) = seconds.forEach { second ->
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, second * 1_000L)
+            runCurrent()
+        }
+        try {
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, 0L)
+            Fixture(backgroundScope, widgetSpeed = 1f).use { fixture ->
+                fixture.start()
+                runCurrent()
+                fixture.progress.clear()
+
+                fixture.screenInteractive(false)
+                playTo(1..50)
+                assertEquals("nobody sees the progress bar", emptyList<Long>(), fixture.progress)
+
+                fixture.screenInteractive(true)
+                runCurrent()
+                assertEquals("one refresh with the current position", listOf(50_000L), fixture.progress)
+
+                playTo(51..60)
+                assertEquals("regular refreshes go on", listOf(50_000L, 60_000L), fixture.progress)
+            }
+        } finally {
+            PlayerManager.playbackStatus.publishPosition(PlaybackStatusWriter.ENGINE, previousPosition)
+            Dispatchers.resetMain()
+        }
+    }
+
+    @Test
     fun `ColorOS-only timeline updates repost metadata while Bluetooth payload stays unchanged`() = runTest {
         Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         try {
