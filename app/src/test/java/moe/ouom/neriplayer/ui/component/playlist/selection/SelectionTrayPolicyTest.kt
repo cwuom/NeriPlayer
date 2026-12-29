@@ -85,12 +85,14 @@ class SelectionTrayPolicyTest {
     fun `ticking one more song after selecting thousands does not build a new table`() {
         val songs = List(5_000) { "song $it" }
         val order = SelectionTickOrder<String>()
+        // 三处用同一个函数：每个写法第一次执行时虚拟机要为它准备几万字节，单独跑这个类时会算到这一勾头上
+        val key: (String) -> String = { it }
         // 先跑热，类加载和首次扩容不算在里面
-        repeat(20) { order.latest(songs) { it } }
-        order.latest(songs.drop(1)) { it }
+        repeat(20) { order.latest(songs, keyOf = key) }
+        order.latest(songs.drop(1), keyOf = key)
 
         val before = allocatedBytes()
-        val latest = order.latest(songs) { it }
+        val latest = order.latest(songs, keyOf = key)
         val used = allocatedBytes() - before
 
         assertEquals(listOf("song 4998", "song 4999", "song 0"), latest)
