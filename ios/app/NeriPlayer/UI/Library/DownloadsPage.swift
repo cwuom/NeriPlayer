@@ -103,12 +103,8 @@ private struct PendingSection: View {
                     let progress = downloads.progress
                     ProgressView(value: progress).animation(.linear(duration: 0.3), value: progress)
                 }
-                if downloads.hold == .wifiOnly {
-                    Button("用移动网络继续下载", systemImage: "antenna.radiowaves.left.and.right") {
-                        app.settings.download.overCellular = true
-                        downloads.cellularAllowanceChanged()
-                    }
-                    .font(.subheadline)
+                if downloads.isWaitingForWifi {
+                    Button("用移动网络继续下载", systemImage: "antenna.radiowaves.left.and.right") { downloads.continueOverCellular() }.font(.subheadline)
                 }
             }
             .listRowInsets(.init(top: 12, leading: 20, bottom: 10, trailing: 16))

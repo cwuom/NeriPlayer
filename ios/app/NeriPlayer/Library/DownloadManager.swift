@@ -69,6 +69,8 @@ final class DownloadManager {
     @ObservationIgnored private var names: [String: String] = [:]
     /// 下好了，但标签和封面还没写进文件的歌
     @ObservationIgnored private var untagged: Set<String> { didSet { UserDefaults.standard.set(untagged.sorted(), forKey: Self.untaggedKey) } }
+    /// 写进标签和封面以后文件会变大。每变一次加一，显示占用的地方跟着重新算
+    private(set) var resizes = 0
     /// 一轮里没下成的歌，全部有结果后一起说
     @ObservationIgnored var onFailures: (([(song: Song, kind: ErrorKind)]) -> Void)?
 
@@ -78,6 +80,8 @@ final class DownloadManager {
     private var isOnCellular = false
     var hold: Hold? { !isOnline ? .offline : isOnCellular && !settings.download.overCellular ? .wifiOnly : nil }
     func hold(for entry: Entry) -> Hold? { hold ?? (isOnCellular && entry.wifiOnly ? .wifiOnly : nil) }
+    /// 有歌只等着 Wi-Fi。收藏时自动下的那些有自己的限制，设置里放开了流量也不走
+    var isWaitingForWifi: Bool { isOnline && pending.contains { !$0.state.isFailed && hold(for: $0) == .wifiOnly } }
     private func allowsCellular(_ entry: Entry) -> Bool { settings.download.overCellular && !entry.wifiOnly }
 
     /// 在“文件”应用里看得到，方便拷出去
@@ -313,6 +317,17 @@ final class DownloadManager {
             }
             tagLeftovers()
         }
+        cellularAllowanceChanged()
+    }
+
+    /// 用户看着列表点了“用移动网络继续下载”，列表里排着的都放行
+    func continueOverCellular() {
+        settings.download.overCellular = true
+        for index in pending.indices where pending[index].wifiOnly && !pending[index].state.isFailed {
+            pending[index].wifiOnly = false
+            checkAllowance(pending[index], woken: true)
+        }
+        save()
         cellularAllowanceChanged()
     }
 
@@ -557,7 +572,10 @@ final class DownloadManager {
             let fields = tags.map { AudioTags.Field(name: $0.name, value: $0.value) }
             let url = Self.folder.appending(path: fileName)
             do {
-                if let bytes = try await Self.tag(url, fields, cover) { try? await core.setDownloadSize(key: song.key, bytes: bytes) }
+                if let bytes = try await Self.tag(url, fields, cover) {
+                    try? await core.setDownloadSize(key: song.key, bytes: bytes)
+                    resizes += 1
+                }
             } catch AudioTags.Problem.damaged {
                 Self.log.error("could not write tags: the file is not readable")
             } catch {

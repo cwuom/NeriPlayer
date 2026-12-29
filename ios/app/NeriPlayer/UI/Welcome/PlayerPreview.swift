@@ -80,7 +80,7 @@ struct PlayerPreview: View {
                 HStack {
                     titles(font: .title3.weight(.semibold))
                     Spacer(minLength: 0)
-                    Image(systemName: "heart").font(.title3)
+                    Image(systemName: "heart").font(.title3).accessibilityHidden(true)
                 }
                 if app.settings.lyrics.showsOnCover { SampleLine(clock: clock) }
             }
@@ -91,7 +91,7 @@ struct PlayerPreview: View {
                 HStack(spacing: 0) {
                     small("shuffle", scale)
                     Spacer(minLength: 0)
-                    TransportGlyph(symbol: "backward.fill", scale: scale)
+                    TransportGlyph(symbol: "backward.fill", scale: scale).accessibilityHidden(true)
                     Spacer(minLength: 0)
                     Button { clock.toggle() } label: {
                         PlayGlyph(isPlaying: isPlaying, isBuffering: false, size: 36 * scale).frame(width: 64 * scale, height: 60 * scale).contentShape(.rect)
@@ -99,7 +99,7 @@ struct PlayerPreview: View {
                     .buttonStyle(.pressable(0.84))
                     .accessibilityLabel(isPlaying ? "暂停" : "播放")
                     Spacer(minLength: 0)
-                    TransportGlyph(symbol: "forward.fill", scale: scale)
+                    TransportGlyph(symbol: "forward.fill", scale: scale).accessibilityHidden(true)
                     Spacer(minLength: 0)
                     small("repeat", scale)
                 }
@@ -138,7 +138,7 @@ struct PlayerPreview: View {
     }
 
     private func small(_ symbol: String, _ scale: CGFloat) -> some View {
-        Image(systemName: symbol).font(.system(size: 16 * scale, weight: .semibold)).foregroundStyle(.white.opacity(0.45)).frame(width: 40, height: 44)
+        Image(systemName: symbol).font(.system(size: 16 * scale, weight: .semibold)).foregroundStyle(.white.opacity(0.45)).frame(width: 40, height: 44).accessibilityHidden(true)
     }
 }
 
@@ -217,7 +217,8 @@ struct PlayerStep: View {
             WelcomeCard {
                 Toggle("封面下面显示正在唱的一句", isOn: $settings.lyrics.showsOnCover)
                 Divider()
-                Toggle(isOn: .init(get: { settings.playback.findsLocalSource && settings.playback.findsBiliSource }, set: {
+                // 设置里是两个开关，只开了一个也算开着
+                Toggle(isOn: .init(get: { settings.playback.findsLocalSource || settings.playback.findsBiliSource }, set: {
                     settings.playback.findsLocalSource = $0
                     settings.playback.findsBiliSource = $0
                     app.applyPlayback(reload: false)

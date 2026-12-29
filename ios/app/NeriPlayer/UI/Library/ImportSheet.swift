@@ -19,12 +19,18 @@ final class ImportModel {
 
     private(set) var isOpening = false
     private(set) var isMatching = false
+    /// 没匹配完就让它停下了
+    private(set) var wasStopped = false
     private(set) var total = 0
     private(set) var truncated = 0
     private(set) var failedLinks = 0
     private(set) var items: [ImportItem] = []
     /// 要导入的歌各自选了哪个音源，没有的就是不导入
     private(set) var picks: [Int32: ImportChoice] = [:]
+    /// 用户自己换过的音源，取消勾选再勾上时还是它
+    @ObservationIgnored private var chosen: [Int32: ImportChoice] = [:]
+    /// 每开始或停一次就加一。读链接时就关掉了页面，读出来以后不能再往下匹配
+    @ObservationIgnored private var turn = 0
     var name = ""
 
     private(set) var saved: Int?
@@ -55,11 +61,14 @@ final class ImportModel {
     func start() {
         guard !isOpening else { return }
         isOpening = true
+        turn += 1
+        let mine = turn
         failure = nil
         Task {
             defer { isOpening = false }
             do {
                 let session = try await app.core.imports.open(text: text, order: order, firstLineIsSong: firstLineIsSong)
+                guard mine == turn else { return }
                 guard session.total > 0 else {
                     return failure = session.failedLinks > 0 ? "链接读取失败，歌单可能未公开或链接已失效" : "未识别到可导入的歌曲"
                 }
@@ -69,12 +78,14 @@ final class ImportModel {
                 name = session.name.isEmpty ? String(localized: "导入的歌单") : String(session.name.prefix(10))
                 items = []
                 picks = [:]
+                chosen = [:]
+                wasStopped = false
                 isMatching = true
                 step = .review
                 matching = app.core.imports.match(
                     session: session,
-                    onItem: { item in MainActor.assumeIsolated { self.add(item) } },
-                    onEnd: { MainActor.assumeIsolated { self.isMatching = false } }
+                    onItem: { item in MainActor.assumeIsolated { if mine == self.turn { self.add(item) } } },
+                    onEnd: { MainActor.assumeIsolated { if mine == self.turn { self.isMatching = false } } }
                 )
             } catch { if !error.isCancellation { failure = error.kind.text } }
         }
@@ -87,8 +98,10 @@ final class ImportModel {
     }
 
     func stop() {
+        turn += 1
         matching?.cancel()
         matching = nil
+        if isMatching { wasStopped = true }
         isMatching = false
     }
 
@@ -101,12 +114,18 @@ final class ImportModel {
         stop()
     }
 
-    func pick(_ choice: ImportChoice?, for item: ImportItem) { picks[item.index] = choice }
+    func pick(_ choice: ImportChoice?, for item: ImportItem) {
+        picks[item.index] = choice
+        if let choice { chosen[item.index] = choice }
+    }
 
-    func toggle(_ item: ImportItem) { picks[item.index] = picks[item.index] == nil ? item.choices.first : nil }
+    /// 勾上时会用哪一个。没勾上的那几行也照它显示
+    func usual(_ item: ImportItem) -> ImportChoice? { chosen[item.index] ?? item.choices.first }
+
+    func toggle(_ item: ImportItem) { picks[item.index] = picks[item.index] == nil ? usual(item) : nil }
 
     func pickAll(_ isOn: Bool) {
-        for item in items where isOn != (picks[item.index] != nil) { picks[item.index] = isOn ? item.choices.first : nil }
+        for item in items where isOn != (picks[item.index] != nil) { picks[item.index] = isOn ? usual(item) : nil }
     }
 
     // MARK: 保存
@@ -217,6 +236,8 @@ private struct ImportInput: View {
             } footer: { Text("支持网易云音乐的歌单和专辑，以及哔哩哔哩的公开收藏夹和视频") }
             if let preview = model.preview { found(preview) }
         }
+        // 正在读的是点下去那一刻的内容，这时改了也不算数
+        .disabled(model.isOpening)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: 8) {
                 if let failure = model.failure { Text(failure).font(.footnote).foregroundStyle(.red) }
@@ -298,7 +319,7 @@ private struct ImportReview: View {
             Section {
                 VStack(alignment: .leading, spacing: 10) {
                     HStack {
-                        Text(model.isMatching ? "正在匹配歌曲" : "匹配完成").font(.headline)
+                        Text(model.isMatching ? "正在匹配歌曲" : model.wasStopped ? "已停止匹配" : "匹配完成").font(.headline)
                         Spacer()
                         Text("\(model.items.count) / \(model.total)").font(.subheadline.monospacedDigit()).foregroundStyle(.secondary).contentTransition(.numericText())
                         if model.isMatching { Button("停止") { model.stop() }.buttonStyle(.bordered).buttonBorderShape(.capsule).controlSize(.small).oneLine() }
@@ -323,7 +344,7 @@ private struct ImportReview: View {
                     Text("已选 \(model.picks.count) 首")
                     Spacer()
                     let isAll = model.picks.count == model.items.count - unmatched.count
-                    Button(isAll ? "全不选" : "全选") { model.pickAll(!isAll) }.font(.subheadline)
+                    if model.items.count > unmatched.count { Button(isAll ? "全不选" : "全选") { model.pickAll(!isAll) }.font(.subheadline) }
                 }
                 .textCase(nil)
             }
@@ -342,13 +363,14 @@ private struct ImportReview: View {
 
     private func row(_ item: ImportItem) -> some View {
         let choice = model.picks[item.index]
-        let song = (choice ?? item.choices.first)?.song
+        let song = (choice ?? model.usual(item))?.song
         return HStack(spacing: 12) {
             Button { withAnimation(Motion.snappy) { model.toggle(item) } } label: {
                 Image(systemName: choice == nil ? "circle" : "checkmark.circle.fill").font(.title3).foregroundStyle(choice == nil ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.tint)).contentTransition(.symbolEffect(.replace))
             }
             .disabled(item.choices.isEmpty)
-            .accessibilityLabel("导入此歌曲")
+            .accessibilityLabel(Text("导入此歌曲") + Text(verbatim: "，\(song?.title ?? item.title)"))
+            .accessibilityAddTraits(choice == nil ? [] : .isSelected)
             Button { if !item.choices.isEmpty { choosing = item } } label: {
                 HStack(spacing: 12) {
                     CoverImage(reference: song?.coverUrl, size: 44, cornerRadius: 7)

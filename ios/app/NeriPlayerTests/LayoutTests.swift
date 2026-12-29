@@ -31,6 +31,19 @@ struct LayoutTests {
         #expect(before.restoring(["b"], from: before) == before)
     }
 
+    /// 两个号码的验证码各等各的，换来换去也不能提前再发
+    @Test func eachNumberWaitsForItsOwnCode() {
+        let start = Date(timeIntervalSince1970: 1_000_000)
+        var waits = CodeWaits()
+        #expect(!waits.hasSent(to: "甲") && waits.left(for: "甲", at: start) == 0)
+        waits.sent(to: "甲", at: start)
+        #expect(waits.left(for: "甲", at: start) == 60 && waits.left(for: "乙", at: start) == 0)
+        waits.sent(to: "乙", at: start.addingTimeInterval(20))
+        #expect(waits.left(for: "甲", at: start.addingTimeInterval(20.4)) == 40 && waits.left(for: "乙", at: start.addingTimeInterval(20.4)) == 60)
+        #expect(waits.left(for: "甲", at: start.addingTimeInterval(60)) == 0 && waits.isCounting(at: start.addingTimeInterval(60)))
+        #expect(!waits.isCounting(at: start.addingTimeInterval(80)) && waits.hasSent(to: "乙") && !waits.hasSent(to: "丙"))
+    }
+
     /// 页码点数的是能停下的位置，列数比一屏少时不翻页
     @Test func pagesFollowTheColumns() {
         let layout = ColumnLayout(room: 335, least: 150, spacing: 10, count: 5)
@@ -299,5 +312,40 @@ struct LayoutTests {
         clock.toggle()
         #expect(clock.isPlaying)
         #expect(abs(clock.elapsed(.now) - held) < 0.1)
+    }
+
+    /// 长按图标点几次“播放历史”都只开着一页；从别的页面里点开的照常一层层叠
+    @MainActor
+    @Test func pagesOpenedFromOutsideDoNotPileUp() {
+        let router = Router()
+        router.tab = .library
+        router.open(.localSongs)
+        for _ in 0..<3 { router.reveal(.history) }
+        #expect(router.libraryPath == [.localSongs, .history])
+        router.reveal(.downloads)
+        router.showsPlayer = true
+        router.reveal(.history)
+        #expect(router.libraryPath == [.localSongs, .history] && !router.showsPlayer)
+        router.open(.history)
+        #expect(router.libraryPath == [.localSongs, .history, .history])
+        router.tab = .home
+        router.reveal(.history)
+        #expect(router.homePath == [.history] && router.libraryPath.count == 3)
+        router.popToRoot()
+        #expect(router.homePath.isEmpty && router.libraryPath.count == 3)
+        // 从链接来的还不知道名字，也是同一张
+        router.tab = .explore
+        for title in ["夜里听", ""] { router.reveal(.collection(.make(platform: .netease, kind: .playlist, id: "1", title: title, coverUrl: nil))) }
+        #expect(router.explorePath.count == 1)
+    }
+
+    /// 大图拖到哪里都不会整张离开屏幕；没放大时居中
+    @Test func aZoomedPictureStaysOnTheScreen() {
+        let room = CGSize(width: 400, height: 800), square = CGSize(width: 1000, height: 1000), far = CGSize(width: 900, height: -900)
+        #expect(ZoomablePicture.bounded(far, image: square, scale: 1, in: room) == .zero)
+        #expect(ZoomablePicture.bounded(far, image: square, scale: 2, in: room) == CGSize(width: 200, height: 0))
+        #expect(ZoomablePicture.bounded(far, image: square, scale: 4, in: room) == CGSize(width: 600, height: -400))
+        #expect(ZoomablePicture.bounded(CGSize(width: 10, height: 5), image: square, scale: 4, in: room) == CGSize(width: 10, height: 5))
+        #expect(ZoomablePicture.bounded(far, image: .zero, scale: 3, in: room) == .zero)
     }
 }

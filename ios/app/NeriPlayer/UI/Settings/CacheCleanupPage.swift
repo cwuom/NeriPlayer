@@ -81,6 +81,8 @@ struct CacheCleanupPage: View {
                     Button(isAllChosen ? "全不选" : "全选") { withAnimation(Motion.snappy) { chosen = isAllChosen ? [] : Set(CacheKind.allCases) } }.font(.footnote).textCase(nil)
                 }
             }
+            // 清的是点下去那一刻选的，清完之前改了也不算数
+            .disabled(isClearing)
             Section {
                 VStack(alignment: .leading, spacing: 8) {
                     LabeledContent("留下最近听的") { Text("\(Int(kept)) 首").monospacedDigit().contentTransition(.numericText(value: kept)) }
@@ -88,7 +90,7 @@ struct CacheCleanupPage: View {
                 }
                 .animation(Motion.snappy, value: kept)
                 .haptic(.selection, trigger: kept)
-                .disabled(!chosen.contains(.audio))
+                .disabled(isClearing || !chosen.contains(.audio))
             } footer: { Text("只对在线歌曲起作用。正在放的这首总会留着。清理不影响下载的歌，也不影响你自己选过或改过的歌词。") }
         }
         .safeAreaInset(edge: .bottom) {

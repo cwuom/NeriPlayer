@@ -31,24 +31,27 @@ enum DeepLink {
             open(page: url.lastPathComponent, app: app, router: router)
         case "open":
             guard let link = query.first(where: { $0.name == "link" })?.value else { return }
+            router.arrivals += 1
+            let arrival = router.arrivals
             app.perform {
                 await app.start()
                 let content: LinkContent?
                 do { content = try await app.core.catalog.openLink(text: link) } catch {
                     // 已经去了别处，前一个链接没打开就不用再说了
-                    guard turn == self.turn else { return }
+                    guard turn == self.turn, arrival == router.arrivals else { return }
                     throw error
                 }
-                guard turn == self.turn else { return }
+                guard turn == self.turn, arrival == router.arrivals else { return }
                 guard let content else { return app.show("认不出这个链接", symbol: "link") }
                 if let page = content.collection {
                     router.tab = .explore
-                    router.open(.collection(page))
+                    router.reveal(.collection(page))
                 } else if let song = content.song {
                     router.songSheet = SongSheetRequest(kind: .info, song: song)
                 }
             }
         case "listen-together":
+            router.arrivals += 1
             app.perform {
                 await app.start()
                 guard turn == self.turn else { return }
@@ -60,6 +63,7 @@ enum DeepLink {
     }
 
     private static func open(page: String, app: AppModel, router: Router) {
+        router.arrivals += 1
         let tabs: [String: AppTab] = ["home": .home, "explore": .explore, "library": .library, "settings": .settings]
         let routes: [String: Route] = [
             "history": .history, "downloads": .downloads, "listening": .listening, "local": .localSongs, "songs": .songs, "daily": .shelf(.dailySongs),
@@ -82,7 +86,7 @@ enum DeepLink {
             router.popToRoot()
         } else if let route = routes[page] {
             router.tab = .library
-            router.open(route)
+            router.reveal(route)
         }
     }
 }

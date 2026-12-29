@@ -6,10 +6,13 @@ struct LyricSearchPage: View {
     let song: Song
     let finish: () -> Void
     @Environment(AppModel.self) private var app
+    @Environment(\.onAccent) private var onAccent
     @State private var keyword = ""
     @State private var state = Loadable<[LyricMatch]>.loading
     @State private var filter: LyricSource?
     @State private var attempt = 0
+    /// 已经有结果的是第几次搜。看完预览退回来时不再搜一遍，筛选和看到的位置都还在
+    @State private var searched: Int?
 
     var body: some View {
         List {
@@ -19,8 +22,8 @@ struct LyricSearchPage: View {
             case .ready(let found) where found.isEmpty:
                 ContentUnavailableView("没有找到歌词", systemImage: "quote.bubble", description: Text("换个写法再搜，只留歌名试试")).listRowSeparator(.hidden)
             case .ready(let found):
-                let shown = found.filter { filter == nil || $0.source == filter }
-                ForEach(Array(shown.enumerated()), id: \.offset) { _, match in
+                let shown = found.enumerated().filter { filter == nil || $0.element.source == filter }
+                ForEach(shown, id: \.offset) { _, match in
                     NavigationLink { LyricPreviewPage(song: song, match: match, finish: finish) } label: { LyricMatchRow(match: match, durationMs: song.durationMs) }
                 }
             }
@@ -57,7 +60,7 @@ struct LyricSearchPage: View {
         let isOn = filter == source
         return Button { withAnimation(Motion.snappy) { filter = source } } label: {
             Text(title).font(.subheadline.weight(.medium)).padding(.horizontal, 14).padding(.vertical, 7)
-                .foregroundStyle(isOn ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+                .foregroundStyle(isOn ? AnyShapeStyle(onAccent) : AnyShapeStyle(.primary))
                 .background(isOn ? AnyShapeStyle(.tint) : AnyShapeStyle(.fill.tertiary), in: .capsule)
         }
         .buttonStyle(.pressable)
@@ -65,15 +68,19 @@ struct LyricSearchPage: View {
     }
 
     private func search() async {
+        guard searched != attempt else { return }
         if keyword.isEmpty { keyword = [song.title, song.artist].filter { !$0.isEmpty }.joined(separator: " ") }
         let text = keyword.trimmed
         guard !text.isEmpty else { return state = .ready([]) }
         state = .loading
         filter = nil
         do {
-            state = .ready(try await app.core.lyrics.search(song: song, keyword: text, sources: Set(LyricSource.selectable)))
+            let found = try await app.core.lyrics.search(song: song, keyword: text, sources: Set(LyricSource.selectable))
+            guard !Task.isCancelled else { return }
+            state = .ready(found)
+            searched = attempt
         } catch {
-            if !error.isCancellation { state = .failed(error.kind) }
+            if !Task.isCancelled, !error.isCancellation { state = .failed(error.kind) }
         }
     }
 }

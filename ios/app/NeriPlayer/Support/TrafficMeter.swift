@@ -6,7 +6,7 @@ nonisolated final class TrafficMeter: @unchecked Sendable {
 
     enum Purpose: String, CaseIterable, Codable, Sendable { case playback, download, cover, content }
 
-    struct Day: Codable, Sendable, Identifiable {
+    struct Day: Codable, Equatable, Sendable, Identifiable {
         /// 当地时间的 2026-12-23
         var id: String
         var wifi: [String: Int64] = [:]

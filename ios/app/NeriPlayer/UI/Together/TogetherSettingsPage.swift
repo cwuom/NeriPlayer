@@ -88,17 +88,22 @@ struct TogetherSettingsPage: View {
     }
 
     private func test() {
+        let asked = address
         isChecking = true
         Task {
-            let problem = await app.together.check(server: address)
-            withAnimation(Motion.snappy) { result = problem.map { ($0, false) } ?? ("服务器可以用", true) }
+            let problem = await app.together.check(server: asked)
             isChecking = false
+            // 等的时候又改了地址，这个结果说的不是它
+            guard asked == address else { return }
+            withAnimation(Motion.snappy) { result = problem.map { ($0, false) } ?? ("服务器可以用", true) }
         }
     }
 
     private func save() {
+        let asked = address
         Task {
-            if let problem = await app.together.use(server: address) {
+            if let problem = await app.together.use(server: asked) {
+                guard asked == address else { return }
                 withAnimation(Motion.snappy) { result = (problem, false) }
             } else {
                 app.show("一起听服务器设置已保存")

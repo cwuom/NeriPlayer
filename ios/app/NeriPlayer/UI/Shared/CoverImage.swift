@@ -94,6 +94,8 @@ final class Fetched<Value> {
     /// 本来就在内存里的也要自己留着：进后台时缓存会被系统清掉，回来得还在。留住它不会让界面多刷新一次
     @ObservationIgnored private var held: (key: String, value: Value)?
     @ObservationIgnored private var requested: String?
+    /// 试完几次还是没取到的那一个。只有大图页会看它，别处照旧留着占位
+    private var failed: String?
     /// 没取到时隔一会儿再试，次数用完就算了
     private static var waits: [Duration] { [.seconds(2), .seconds(6), .seconds(20)] }
 
@@ -116,9 +118,14 @@ final class Fetched<Value> {
             }
             guard let self, requested == key else { return }
             requested = nil
-            guard let value else { return }
+            guard let value else { return failed = key }
             withAnimation(.easeOut(duration: 0.22)) { self.fetched = (key, value) }
         }
         return nil
     }
+
+    func hasFailed(_ key: String) -> Bool { failed == key }
+
+    /// 放开以后，下一次来要就会重新取
+    func retry() { failed = nil }
 }

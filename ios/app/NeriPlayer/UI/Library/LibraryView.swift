@@ -134,6 +134,8 @@ private struct SourceBar: View {
             // 折叠屏合上时时间在右侧，标签不能滑到它底下
             .clipped()
             .onChange(of: selection) { _, item in withAnimation(Motion.gentle) { reader.scrollTo(item, anchor: .center) } }
+            // 分屏变窄后，选中的那个可能落到外面
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { _ in reader.scrollTo(selection, anchor: .center) }
         }
         .padding(.top, 4)
         .padding(.bottom, 8)

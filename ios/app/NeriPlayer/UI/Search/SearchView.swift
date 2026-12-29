@@ -73,7 +73,7 @@ private struct SearchContent: View {
     }
 
     /// 选中的是模组自己的一页时，这里显示它。有很多内容要一点点画出来，不能塞进列表的一行里
-    private var ownPage: ModPageLink? { query.isEmpty && (typed.isEmpty || modSource?.canSearch != true) ? modSource?.page ?? modSource?.explorePage : nil }
+    private var ownPage: ModPageLink? { (query.isEmpty && typed.isEmpty) || modSource?.canSearch == false ? modSource?.page ?? modSource?.explorePage : nil }
 
     var body: some View {
         Group {
@@ -119,7 +119,7 @@ private struct SearchContent: View {
                 if query.isEmpty, typed.isEmpty, app.mods.cards[.explore]?.isEmpty == false {
                     ModCards(bar: .explore).listRowInsets(.init(top: 0, leading: 0, bottom: 14, trailing: 0)).listRowSeparator(.hidden).selectionDisabled()
                 }
-                if text != query, !typed.isEmpty {
+                if typed != query, !typed.isEmpty {
                     suggestionSection
                 } else if let modSource, query.isEmpty || !modSource.canSearch {
                     ModFrontPage(source: modSource, zoom: zoom).id(modSource.id).listRowInsets(.init(top: 6, leading: 0, bottom: 24, trailing: 0)).listRowSeparator(.hidden).selectionDisabled()
@@ -144,7 +144,7 @@ private struct SearchContent: View {
 
     private var foundSongs: [Song] {
         // 正在打字时列表是联想词，不是结果
-        guard case .ready(let found) = results, !query.isEmpty, text == query || typed.isEmpty else { return [] }
+        guard case .ready(let found) = results, !query.isEmpty, typed == query || typed.isEmpty else { return [] }
         return found.songs
     }
 
@@ -204,7 +204,7 @@ private struct SearchContent: View {
                 .transition(.opacity.combined(with: .move(edge: .top)))
             }
             if platform == .subsonic, app.accounts.servers.count > 1 {
-                Picker("服务器", selection: $serverId) {
+                Picker("服务器", selection: .init(get: { server }, set: { serverId = $0 })) {
                     ForEach(app.accounts.servers, id: \.id) { Text($0.name).tag(Optional($0.id)) }
                 }
                 .padding(.horizontal, 12)
@@ -251,7 +251,7 @@ private struct SearchContent: View {
         try? await Task.sleep(for: .milliseconds(250))
         guard !Task.isCancelled else { return }
         if platform == .local {
-            text = word
+            // 只换要找的词，不动输入框：刚打的空格会被吃掉
             query = word
         } else if platform != .subsonic, platform != .mod {
             let words = (try? await app.core.searchSuggestions(keyword: word)) ?? []

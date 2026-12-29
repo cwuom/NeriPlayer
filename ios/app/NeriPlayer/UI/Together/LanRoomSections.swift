@@ -95,6 +95,8 @@ struct LanNameField: View {
             .autocorrectionDisabled()
             .onChange(of: name) { _, value in if value.count > 24 { name = String(value.prefix(24)) } }
             .onChange(of: isFocused) { _, focused in if !focused, !name.trimmed.isEmpty { app.lan.rename(name.trimmed) } }
+            // 别的页面上也能改这个名字
+            .onChange(of: app.lan.savedName) { _, saved in if !isFocused, let saved { name = saved } }
             .task {
                 await app.lan.load()
                 if name.isEmpty { name = app.lan.savedName ?? "" }

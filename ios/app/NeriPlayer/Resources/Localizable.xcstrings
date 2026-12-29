@@ -85721,6 +85721,94 @@
         }
       }
     },
+    "已停止匹配": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgleich gestoppt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Matching stopped"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Búsqueda detenida"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Association arrêtée"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pencocokan dihentikan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbinamento interrotto"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "照合を停止しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "매칭을 중지했습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Busca interrompida"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Поиск совпадений остановлен"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หยุดจับคู่แล้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eşleştirme durduruldu"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã dừng khớp"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已停止比對"
+          }
+        }
+      }
+    },
     "已停止匹配，可以先保存找到的歌曲": {
       "localizations": {
         "en": {
@@ -95449,6 +95537,94 @@
         }
       }
     },
+    "已重做": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wiederholt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Redone"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rehecho"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rétabli"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diulangi"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ripetuta"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "やり直しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "다시 실행됨"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Refeito"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Возвращено"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ทำซ้ำแล้ว"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Yinelendi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Đã làm lại"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已重做"
+          }
+        }
+      }
+    },
     "带翻译": {
       "localizations": {
         "en": {
@@ -98173,6 +98349,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "เปิดเพื่อปรับเสียงร้องและดนตรีแยกกัน"
+          }
+        }
+      }
+    },
+    "开启后，用数据线连着的电脑上，AI 工具就能查你的听歌统计，比如问它“我这周听了什么”。": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Danach können KI-Tools auf einem per Kabel verbundenen Computer deine Hörstatistik abfragen. Frag zum Beispiel: „Was habe ich diese Woche gehört?“"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Once on, AI tools on a computer connected by cable can look up your listening stats. Ask one “What did I listen to this week?”"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Al activarlo, las herramientas de IA de un ordenador conectado por cable pueden consultar tus estadísticas. Pregúntale: «¿qué he escuchado esta semana?»."
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Une fois activé, les outils d’IA d’un ordinateur relié par câble peuvent consulter vos statistiques d’écoute. Demandez par exemple « qu’ai-je écouté cette semaine ? »."
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Setelah aktif, alat AI di komputer yang terhubung lewat kabel bisa melihat statistik mendengarkan Anda. Coba tanya, “minggu ini saya mendengarkan apa?”"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Se attivo, gli strumenti di IA su un computer collegato via cavo possono consultare le tue statistiche. Prova a chiedere: “cosa ho ascoltato questa settimana?”."
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "オンにすると、ケーブルでつないだパソコンの AI ツールが再生統計を調べられます。「今週は何を聴いた？」と聞いてみてください。"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "켜면 케이블로 연결된 컴퓨터의 AI 도구가 듣기 통계를 조회할 수 있습니다. ‘이번 주에 뭘 들었지?’라고 물어보세요."
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ao ativar, ferramentas de IA em um computador conectado por cabo podem consultar suas estatísticas. Pergunte: “o que ouvi esta semana?”."
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "После включения ИИ-инструменты на компьютере, подключённом кабелем, смогут смотреть вашу статистику. Спросите: «Что я слушал(а) на этой неделе?»"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "เมื่อเปิดแล้ว เครื่องมือ AI บนคอมพิวเตอร์ที่ต่อด้วยสายจะดูสถิติการฟังของคุณได้ ลองถามว่า “สัปดาห์นี้ฉันฟังอะไรบ้าง”"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Açınca kabloyla bağlı bir bilgisayarda çalışan yapay zekâ araçları dinleme istatistiklerinize bakabilir. Örneğin “bu hafta ne dinledim?” diye sorun."
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sau khi bật, công cụ AI trên máy tính nối bằng cáp có thể xem thống kê nghe nhạc của bạn. Hãy thử hỏi “tuần này mình đã nghe gì?”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "開啟後，用傳輸線連著的電腦上，AI 工具就能查你的聽歌統計，例如問它「我這週聽了什麼」。"
           }
         }
       }
@@ -141509,90 +141773,90 @@
         }
       }
     },
-    "服务器上一下子少了很多喜欢的歌，这里先全部留着。想加回服务器，请关掉再打开这个开关；确实不要了，请在这里取消喜欢": {
+    "服务器上一下子少了很多喜欢的歌，这里先全部留着。想加回服务器，请在“编辑服务器”里关掉再打开“音乐服务器收藏同步”；确实不要了，请在“我喜欢的音乐”里取消喜欢": {
       "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auf dem Server haben viele Songs auf einmal ihre Markierung verloren, deshalb bleiben hier alle erhalten. Um sie wieder zu markieren, schalte „Musikserver-Favoriten abgleichen“ unter „Server bearbeiten“ aus und wieder ein. Wenn du sie nicht mehr möchtest, entferne sie aus „Meine Lieblingsmusik“"
+          }
+        },
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Many songs lost their star on the server at once, so they were all kept here. To star them again, turn this off and on. If you don't want them, remove them from your favorites here"
-          }
-        },
-        "zh-Hant": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "伺服器上一下子少了很多喜歡的歌曲，這裡先全部保留。想加回伺服器，請關閉再開啟這個開關；確實不要了，請在這裡取消喜歡"
-          }
-        },
-        "ja": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "サーバーでスターの付いた曲が一度に大量に減ったため、こちらではすべて残しています。サーバーに戻すにはこのスイッチをオフにしてからもう一度オンにし、不要な場合はここでお気に入りから外してください"
-          }
-        },
-        "ko": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "서버에서 별표한 곡이 한꺼번에 많이 줄어들어 여기서는 모두 그대로 두었습니다. 서버에 다시 추가하려면 이 스위치를 껐다가 다시 켜고, 필요 없다면 여기에서 즐겨찾기를 해제하세요"
+            "value": "Many songs lost their star on the server at once, so they were all kept here. To star them again, turn “Server favorites sync” off and on in “Edit server”. If you don't want them, remove them from “Liked songs”"
           }
         },
         "es": {
           "stringUnit": {
             "state": "translated",
-            "value": "Muchas canciones perdieron la marca de favorita en el servidor a la vez, así que aquí se conservan todas. Para volver a marcarlas, desactiva y vuelve a activar esta opción. Si ya no las quieres, quítalas de tus favoritos aquí"
-          }
-        },
-        "pt": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Muitas músicas perderam a estrela no servidor de uma só vez, então todas foram mantidas aqui. Para marcá-las de novo, desative e ative esta opção. Se não as quer mais, remova-as dos favoritos aqui"
+            "value": "Muchas canciones perdieron la marca de favorita en el servidor a la vez, así que aquí se conservan todas. Para volver a marcarlas, desactiva y vuelve a activar «Sincronizar favoritos del servidor» en «Editar servidor». Si ya no las quieres, quítalas de «Mi música favorita»"
           }
         },
         "fr": {
           "stringUnit": {
             "state": "translated",
-            "value": "De nombreux titres ont perdu leur étoile sur le serveur d’un seul coup, ils sont donc tous conservés ici. Pour les remettre en favoris, désactivez puis réactivez cette option. Si vous n’en voulez plus, retirez-les ici de vos favoris"
-          }
-        },
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Auf dem Server haben viele Songs auf einmal ihre Markierung verloren, deshalb bleiben hier alle erhalten. Um sie wieder zu markieren, schalte dies aus und wieder ein. Wenn du sie nicht mehr möchtest, entferne sie hier aus deinen Favoriten"
-          }
-        },
-        "it": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Molti brani hanno perso la stella sul server tutti insieme, quindi qui sono stati conservati tutti. Per rimetterla, disattiva e riattiva questa opzione. Se non li vuoi più, rimuovili qui dai preferiti"
-          }
-        },
-        "ru": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "На сервере сразу много песен лишилось отметки, поэтому здесь сохранены все. Чтобы отметить их снова, выключите и включите этот переключатель. Если они не нужны, уберите их из избранного здесь"
-          }
-        },
-        "tr": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Sunucuda aynı anda çok sayıda şarkının yıldızı kayboldu, bu yüzden hepsi burada tutuldu. Yeniden yıldızlamak için bunu kapatıp açın. Artık istemiyorsanız buradaki favorilerinizden kaldırın"
+            "value": "De nombreux titres ont perdu leur étoile sur le serveur d’un seul coup, ils sont donc tous conservés ici. Pour les remettre en favoris, désactivez puis réactivez « Synchroniser les favoris du serveur » dans « Modifier le serveur ». Si vous n’en voulez plus, retirez-les de « Ma musique préférée »"
           }
         },
         "id": {
           "stringUnit": {
             "state": "translated",
-            "value": "Banyak lagu kehilangan bintangnya di server sekaligus, jadi semuanya tetap disimpan di sini. Untuk memberi bintang lagi, matikan lalu nyalakan opsi ini. Jika tidak diinginkan lagi, hapus dari favorit di sini"
+            "value": "Banyak lagu kehilangan bintangnya di server sekaligus, jadi semuanya tetap disimpan di sini. Untuk memberi bintang lagi, matikan lalu nyalakan “Sinkronkan favorit server musik” di “Edit server”. Jika tidak diinginkan lagi, hapus dari “Musik favoritku”"
           }
         },
-        "vi": {
+        "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Nhiều bài hát trên máy chủ mất sao cùng lúc nên tất cả vẫn được giữ lại ở đây. Để gắn sao lại, hãy tắt rồi bật lại tùy chọn này. Nếu không cần nữa, hãy bỏ chúng khỏi mục yêu thích tại đây"
+            "value": "Molti brani hanno perso la stella sul server tutti insieme, quindi qui sono stati conservati tutti. Per rimetterla, disattiva e riattiva “Sincronizza i preferiti del server” in “Modifica server”. Se non li vuoi più, rimuovili da “La mia musica preferita”"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "サーバーでスターの付いた曲が一度に大量に減ったため、こちらではすべて残しています。サーバーに戻すには「サーバーを編集」で「音楽サーバーのお気に入り同期」をオフにしてからもう一度オンにし、不要な場合は「お気に入りの音楽」から外してください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "서버에서 별표한 곡이 한꺼번에 많이 줄어들어 여기서는 모두 그대로 두었습니다. 서버에 다시 추가하려면 ‘서버 편집’에서 ‘음악 서버 즐겨찾기 동기화’를 껐다가 다시 켜고, 필요 없다면 ‘내가 좋아하는 음악’에서 해제하세요"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Muitas músicas perderam a estrela no servidor de uma só vez, então todas foram mantidas aqui. Para marcá-las de novo, desative e ative “Sincronizar favoritos do servidor” em “Editar servidor”. Se não as quer mais, remova-as de “Minhas músicas favoritas”"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "На сервере сразу много песен лишилось отметки, поэтому здесь сохранены все. Чтобы отметить их снова, выключите и включите «Синхронизация избранного с сервером» в разделе «Изменить сервер». Если они не нужны, уберите их из «Моя любимая музыка»"
           }
         },
         "th": {
           "stringUnit": {
             "state": "translated",
-            "value": "เพลงจำนวนมากบนเซิร์ฟเวอร์ถูกเอาดาวออกพร้อมกัน จึงเก็บทุกเพลงไว้ที่นี่ก่อน หากต้องการติดดาวอีกครั้ง ให้ปิดแล้วเปิดตัวเลือกนี้ หากไม่ต้องการแล้ว ให้นำออกจากรายการโปรดที่นี่"
+            "value": "เพลงจำนวนมากบนเซิร์ฟเวอร์ถูกเอาดาวออกพร้อมกัน จึงเก็บทุกเพลงไว้ที่นี่ก่อน หากต้องการติดดาวอีกครั้ง ให้ปิดแล้วเปิด “ซิงค์รายการโปรดกับเซิร์ฟเวอร์เพลง” ใน “แก้ไขเซิร์ฟเวอร์” หากไม่ต้องการแล้ว ให้นำออกจาก “เพลงโปรดของฉัน”"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sunucuda aynı anda çok sayıda şarkının yıldızı kayboldu, bu yüzden hepsi burada tutuldu. Yeniden yıldızlamak için “Sunucuyu düzenle” bölümünde “Müzik sunucusu favori eşitlemesi” seçeneğini kapatıp açın. Artık istemiyorsanız “Favori müziklerim” listesinden kaldırın"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nhiều bài hát trên máy chủ mất sao cùng lúc nên tất cả vẫn được giữ lại ở đây. Để gắn sao lại, hãy tắt rồi bật lại “Đồng bộ yêu thích với máy chủ nhạc” trong “Sửa máy chủ”. Nếu không cần nữa, hãy bỏ chúng khỏi “Nhạc yêu thích của tôi”"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "伺服器上一下子少了很多喜歡的歌曲，這裡先全部保留。想加回伺服器，請在「編輯伺服器」裡關閉再開啟「音樂伺服器收藏同步」；確實不要了，請在「我喜歡的音樂」裡取消喜歡"
           }
         }
       }
@@ -169193,6 +169457,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "ไม่มีเพลงลำดับนั้น มีทั้งหมด %lld เพลง"
+          }
+        }
+      }
+    },
+    "没有错误日志": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Fehler protokolliert"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No errors logged"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "No hay errores en el registro"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aucune erreur dans le journal"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Tidak ada log kesalahan"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nessun errore nel log"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "エラーのログはありません"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "오류 로그가 없습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nenhum erro no log"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ошибок в журнале нет"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ไม่มีบันทึกข้อผิดพลาด"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kayıtlı hata yok"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Không có nhật ký lỗi"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "沒有錯誤日誌"
           }
         }
       }
@@ -204341,6 +204693,94 @@
         }
       }
     },
+    "要补封面，至少打开一种封面来源": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Cover muss mindestens eine Coverquelle eingeschaltet sein"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "To add covers, turn on at least one cover source"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para añadir portadas, activa al menos un origen"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pour ajouter des pochettes, activez au moins une source"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Untuk menambah sampul, aktifkan setidaknya satu sumber"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Per aggiungere le copertine, attiva almeno una fonte"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "カバーを補うには、取得元を少なくとも一つオンにしてください"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "커버를 채우려면 커버 출처를 하나 이상 켜세요"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Para adicionar capas, ative pelo menos uma origem"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Чтобы добавить обложки, включите хотя бы один источник"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "หากต้องการเพิ่มปก ให้เปิดแหล่งรูปปกอย่างน้อยหนึ่งแหล่ง"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapak eklemek için en az bir kapak kaynağını açın"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Để thêm ảnh bìa, hãy bật ít nhất một nguồn"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "要補封面，至少開啟一種封面來源"
+          }
+        }
+      }
+    },
     "视频": {
       "localizations": {
         "en": {
@@ -226570,6 +227010,94 @@
           "stringUnit": {
             "state": "translated",
             "value": "บางรายการถูกเปลี่ยนภายหลัง จึงเลิกทำเท่าที่ทำได้"
+          }
+        }
+      }
+    },
+    "部分内容之后又被改动过，已重做能重做的部分": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einiges wurde später geändert. Möglichst viel wiederholt"
+          }
+        },
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Some of it changed later; redid what was still possible"
+          }
+        },
+        "es": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Algunos elementos cambiaron después. Se rehízo lo posible"
+          }
+        },
+        "fr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Certains éléments ont changé depuis. Rétablissement partiel"
+          }
+        },
+        "id": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sebagian item berubah setelahnya. Yang bisa sudah diulangi"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alcuni elementi sono cambiati dopo. Ripetuto il possibile"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "一部の項目はその後変更されています。可能な範囲でやり直しました"
+          }
+        },
+        "ko": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "일부 항목이 이후에 변경되어 가능한 항목만 다시 실행했습니다"
+          }
+        },
+        "pt": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alguns itens mudaram depois. Refizemos o possível"
+          }
+        },
+        "ru": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Часть элементов изменена позже. Возвращено всё возможное"
+          }
+        },
+        "th": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "บางรายการถูกเปลี่ยนภายหลัง จึงทำซ้ำเท่าที่ทำได้"
+          }
+        },
+        "tr": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bazı öğeler sonradan değişmiş. Mümkün olanlar yinelendi"
+          }
+        },
+        "vi": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Một số mục đã đổi sau đó. Đã làm lại phần có thể"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "部分內容之後又被改動過，已重做能重做的部分"
           }
         }
       }

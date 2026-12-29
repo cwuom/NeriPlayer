@@ -75,7 +75,7 @@ struct PictureViewer: View {
     }
 }
 
-private struct ZoomablePicture: View {
+struct ZoomablePicture: View {
     let reference: String
     @Binding var isZoomed: Bool
     @State private var picture = Fetched<UIImage>()
@@ -84,10 +84,17 @@ private struct ZoomablePicture: View {
     @State private var offset = CGSize.zero
     @State private var settledOffset = CGSize.zero
 
+    private var image: UIImage? { picture.value(for: reference, ready: { ImagePipeline.shared.cached($0, pixels: 1080) }, fetch: { await ImagePipeline.shared.original($0) }) }
+
     var body: some View {
         GeometryReader { proxy in
             Group {
-                if let image = picture.value(for: reference, ready: { ImagePipeline.shared.cached($0, pixels: 1080) }, fetch: { await ImagePipeline.shared.original($0) }) {
+                if picture.hasFailed(reference) {
+                    VStack(spacing: 16) {
+                        Text("图片没有下载下来").foregroundStyle(.white.opacity(0.8))
+                        Button("重试", systemImage: "arrow.clockwise") { picture.retry() }.buttonStyle(.bordered).buttonBorderShape(.capsule).tint(.white)
+                    }
+                } else if let image = image {
                     Image(uiImage: image).resizable().aspectRatio(contentMode: .fit)
                 } else {
                     ProgressView().tint(.white)
@@ -99,26 +106,36 @@ private struct ZoomablePicture: View {
             .gesture(
                 MagnifyGesture()
                     .onChanged { scale = min(5, max(0.8, settled * $0.magnification)) }
-                    .onEnded { _ in settle(scale < 1.05 ? 1 : scale) }
+                    .onEnded { _ in settle(scale < 1.05 ? 1 : scale, in: proxy.size) }
             )
             .simultaneousGesture(
                 DragGesture().onChanged { value in
                     guard scale > 1 else { return }
                     offset = CGSize(width: settledOffset.width + value.translation.width, height: settledOffset.height + value.translation.height)
-                }.onEnded { _ in settledOffset = offset },
+                }.onEnded { _ in settle(scale, in: proxy.size) },
                 isEnabled: scale > 1
             )
-            .onTapGesture(count: 2) { settle(scale > 1 ? 1 : 2.4) }
+            .onTapGesture(count: 2) { settle(scale > 1 ? 1 : 2.4, in: proxy.size) }
+            // 横过来以后能拖的范围变了。没放大的那几张别动，它们会把外面的“正在放大”关掉
+            .onChange(of: proxy.size) { _, room in if scale > 1 { settle(scale, in: room) } }
         }
     }
 
-    private func settle(_ value: CGFloat) {
+    /// 松手后图片不能离开屏幕：比屏幕大的那一边最多拖到边缘，小的那一边居中
+    private func settle(_ value: CGFloat, in room: CGSize) {
         withAnimation(Motion.snappy) {
             scale = value
-            if value == 1 { offset = .zero }
+            offset = Self.bounded(offset, image: image?.size ?? room, scale: value, in: room)
         }
         settled = value
         settledOffset = offset
         isZoomed = value > 1
+    }
+
+    static func bounded(_ offset: CGSize, image: CGSize, scale: CGFloat, in room: CGSize) -> CGSize {
+        guard scale > 1, image.width > 0, image.height > 0 else { return .zero }
+        let fit = min(room.width / image.width, room.height / image.height) * scale
+        let spare = CGSize(width: max(0, image.width * fit - room.width) / 2, height: max(0, image.height * fit - room.height) / 2)
+        return CGSize(width: min(spare.width, max(-spare.width, offset.width)), height: min(spare.height, max(-spare.height, offset.height)))
     }
 }

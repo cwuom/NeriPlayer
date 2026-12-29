@@ -29,6 +29,7 @@ struct DataServerPage: View {
                 switch server.problem {
                 case .offline: Text("无法连接局域网，请检查 Wi-Fi 或热点").foregroundStyle(.red)
                 case .failed: Text("服务启动失败，请检查端口或更换端口后重试").foregroundStyle(.red)
+                case nil where server.address == nil && usbOnly: Text("开启后，用数据线连着的电脑上，AI 工具就能查你的听歌统计，比如问它“我这周听了什么”。")
                 case nil: Text(server.address == nil ? "开启后，连着同一个 Wi-Fi 的电脑上，AI 工具就能查你的听歌统计，比如问它“我这周听了什么”。" : "切到后台又没有在放歌时会暂停，回到应用就恢复。退出应用后要重新开启。")
                 }
             }

@@ -133,7 +133,10 @@ struct WelcomeView: View {
         }
     }
 
-    private var hasAccount: Bool { app.accounts.netease != nil || app.accounts.bilibili != nil || app.accounts.youtube != nil || !app.accounts.servers.isEmpty }
+    /// 登录已失效的不算连上了
+    private var hasAccount: Bool {
+        [app.accounts.netease, app.accounts.bilibili, app.accounts.youtube].contains { $0?.isExpired == false } || !app.accounts.servers.isEmpty
+    }
 
     private func move(_ offset: Int) {
         guard let index = steps.firstIndex(of: step), steps.indices.contains(index + offset) else { return }
@@ -141,6 +144,8 @@ struct WelcomeView: View {
     }
 
     private func go(to target: WelcomeStep) {
+        // 彩带已经撒出来、马上就进应用了，这时不再换页
+        guard !isLeaving else { return }
         goesForward = target.rawValue > step.rawValue
         withAnimation(Motion.cover) {
             step = target
