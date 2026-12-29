@@ -258,12 +258,13 @@ private sealed interface DownloadProgressBootstrapProbeResult {
 
 private suspend fun loadDownloadProgressBootstrapState(
     context: Context,
+    activeSongKeys: Set<String>,
     retryEmptyResult: Boolean = true
 ): DownloadProgressBootstrapProbeResult {
     var lastSuccessfulState: DownloadProgressBootstrapState? = null
     repeat(INITIAL_DOWNLOAD_PROGRESS_PROBE_ATTEMPTS) { attempt ->
         val state = try {
-            readDownloadProgressBootstrapState(context)
+            readDownloadProgressBootstrapState(context, activeSongKeys)
         } catch (cancellation: CancellationException) {
             throw cancellation
         } catch (error: Exception) {
@@ -290,7 +291,8 @@ private suspend fun loadDownloadProgressBootstrapState(
 
 internal suspend fun readDurablePendingDownloadSongKeys(
     context: Context,
-    database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context)
+    database: NeriUserDataDatabase = NeriUserDataDatabase.getInstance(context),
+    activeSongKeys: Set<String> = emptySet()
 ): Set<String> {
     val durablePendingSongKeys = linkedSetOf<String>()
     val resumableDownloads = ManagedDownloadStorage.listPendingResumableDownloads(context)
@@ -308,17 +310,18 @@ internal suspend fun readDurablePendingDownloadSongKeys(
             durablePendingSongKeys += entry.song.stableKey()
         }
     }
-    durablePendingSongKeys += DownloadProgressReadAccess.listPendingRequests(
+    durablePendingSongKeys += DownloadProgressReadAccess.listPendingSongKeys(
         context = context,
         states = DOWNLOAD_PROGRESS_DURABLE_PENDING_OPERATION_STATES,
-        excludeUserStoppedOperations = true,
+        activeSongKeys = activeSongKeys,
         database = database
-    ).map { request -> request.song.stableKey() }
+    )
     return durablePendingSongKeys
 }
 
 private suspend fun readDownloadProgressBootstrapState(
-    context: Context
+    context: Context,
+    activeSongKeys: Set<String>
 ): DownloadProgressBootstrapState = withContext(Dispatchers.IO) {
     val appContext = context.applicationContext
     if (DownloadProgressReadAccess.isTaskProgressClearActive(appContext)) {
@@ -327,7 +330,7 @@ private suspend fun readDownloadProgressBootstrapState(
             clearProgress = DownloadProgressReadAccess.readClearProgress(appContext)
         )
     }
-    val durablePendingSongKeys = readDurablePendingDownloadSongKeys(appContext)
+    val durablePendingSongKeys = readDurablePendingDownloadSongKeys(appContext, activeSongKeys = activeSongKeys)
 
     if (DownloadProgressReadAccess.isTaskProgressClearActive(appContext)) {
         return@withContext DownloadProgressBootstrapState(
@@ -338,7 +341,7 @@ private suspend fun readDownloadProgressBootstrapState(
 
     DownloadProgressBootstrapState(
         durablePendingSongKeys = durablePendingSongKeys,
-        explicitResumeCandidates = loadExplicitDownloadResumeCandidates(appContext)
+        explicitResumeCandidates = loadExplicitDownloadResumeCandidates(appContext, activeSongKeys)
     )
 }
 
@@ -409,7 +412,7 @@ fun DownloadProgressScreen(
             return@LaunchedEffect
         }
         val nextBootstrapProbeResult = loadDownloadProgressBootstrapState(
-            context,
+            context, taskPresenceKey,
             retryEmptyResult = bootstrapProbeResult == null
         )
         bootstrapProbeResult = nextBootstrapProbeResult
@@ -520,7 +523,7 @@ fun DownloadProgressScreen(
         while (true) {
             delay(delayMs.milliseconds)
             val nextBootstrapProbeResult = loadDownloadProgressBootstrapState(
-                context,
+                context, taskPresenceKey,
                 retryEmptyResult = false
             )
             bootstrapProbeResult = nextBootstrapProbeResult
