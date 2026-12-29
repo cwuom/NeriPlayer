@@ -53,7 +53,8 @@ fun BiliVideoItem.toCanonicalBiliSongItem(): SongItem = SongItem(
 internal data class BiliCollectionSnapshot(
     val items: List<CollectionArchiveItem>,
     val expectedTotal: Int = items.size,
-    val missingPages: Int = 0
+    val missingPages: Int = 0,
+    val failure: Throwable? = null
 )
 
 internal interface BiliFavoriteSourceGateway {
@@ -102,7 +103,8 @@ private class ClientBiliFavoriteSourceGateway(
         return BiliCollectionSnapshot(
             items = paged.items,
             expectedTotal = meta.total,
-            missingPages = paged.missingPages
+            missingPages = paged.missingPages,
+            failure = paged.failure
         )
     }
 }
@@ -151,7 +153,7 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
         if (!forceRefresh) unchangedOrNull(firstPage, previousSignature, nowMs)?.let { return it }
 
         val listing = gateway.getAllFavFolderItems(mediaId, firstPage)
-        if (listing.missingPages > 0) return incomplete(mediaId, "missingPages=${listing.missingPages}")
+        if (listing.missingPages > 0) return cutShort(mediaId, "missingPages=${listing.missingPages}", listing.failure)
         // 缺类型或编号的条目认不出是哪个视频，不能算进已列出的数量，交给编号接口去查
         val listed = listing.items.filter { it.type > 0 && it.id > 0L }
         val hidden = findHiddenItems(mediaId, firstPage, listing, listed)
@@ -160,7 +162,7 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
         }
         val collections = expandCollections(listed)
         if (collections.missingPages > 0) {
-            return incomplete(mediaId, "missingCollectionPages=${collections.missingPages}")
+            return cutShort(mediaId, "missingCollectionPages=${collections.missingPages}", collections.failure)
         }
 
         val (playable, broken) = listedVideos(listed, collections).partition { it.isPlayable() }
@@ -179,6 +181,13 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
     private fun incomplete(mediaId: Long, reason: String): PlaylistSourceFetchResult.Failed {
         NPLogger.w(TAG, "Bili fav folder sync incomplete: mediaId=$mediaId, $reason")
         return PlaylistSourceFetchResult.Failed(PlaylistSyncSourceStatus.INCOMPLETE, reason)
+    }
+
+    /** 有几页没拿到；只是没连上的后台过一会儿会再试，被限流的不能马上再拉 */
+    private fun cutShort(mediaId: Long, reason: String, failure: Throwable?): PlaylistSourceFetchResult.Failed {
+        val result = incomplete(mediaId, reason)
+        if (failure !is Exception || classifyBiliFailure(failure).status != PlaylistSyncSourceStatus.NETWORK_ERROR) return result
+        return result.copy(status = PlaylistSyncSourceStatus.NETWORK_ERROR)
     }
 
     /** 列表会略过一部分失效视频，数量对不上时查出略过了哪些，免得把它们当成已移出收藏夹 */
@@ -260,7 +269,6 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
 
     private suspend fun expandCollections(items: List<FavResourceItem>): BiliExpandedCollections {
         val archivesBySeason = LinkedHashMap<Long, List<CollectionArchiveItem>>()
-        var missingPages = 0
         var complete = true
         for (item in items) {
             if (item.type != BILI_RESOURCE_TYPE_COLLECTION) continue
@@ -275,13 +283,16 @@ class BiliFavoriteFolderSourceFetcher internal constructor(
                 null
             }
             val archives = collection?.items.orEmpty().filter { it.aid > 0L }
-            missingPages += collection?.missingPages ?: 0
+            // 少了几页就不能用了，剩下的合集不用再拉
+            if (collection != null && collection.missingPages > 0) {
+                return BiliExpandedCollections(archivesBySeason, complete = false, collection.missingPages, collection.failure)
+            }
             // 平台偶尔回一个成功但没有内容的合集，不能当成合集已经清空
             val expectedTotal = collection?.expectedTotal ?: 0
             if (expectedTotal <= 0 || archives.distinctBy { it.aid }.size < expectedTotal) complete = false
             archivesBySeason[item.id] = archives
         }
-        return BiliExpandedCollections(archivesBySeason, missingPages, complete)
+        return BiliExpandedCollections(archivesBySeason, complete)
     }
 }
 
@@ -289,8 +300,9 @@ private class BiliHiddenItems(val songs: List<SongItem>, val accountsForAll: Boo
 
 private class BiliExpandedCollections(
     val archivesBySeason: Map<Long, List<CollectionArchiveItem>>,
-    val missingPages: Int,
-    val complete: Boolean
+    val complete: Boolean,
+    val missingPages: Int = 0,
+    val failure: Throwable? = null
 )
 
 private fun listedVideos(items: List<FavResourceItem>, collections: BiliExpandedCollections): List<BiliVideoItem> =

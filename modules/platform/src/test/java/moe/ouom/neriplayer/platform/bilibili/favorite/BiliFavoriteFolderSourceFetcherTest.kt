@@ -68,6 +68,23 @@ class BiliFavoriteFolderSourceFetcherTest {
     }
 
     @Test
+    fun `pages lost to a dead network are worth another try, refused ones are not`() = runTest {
+        val withCollection = folder(listOf(collection(500L)))
+        for ((failure, status) in listOf(
+            IOException("timeout") to PlaylistSyncSourceStatus.NETWORK_ERROR,
+            IOException("HTTP 412") to PlaylistSyncSourceStatus.INCOMPLETE,
+            IOException("code=-101") to PlaylistSyncSourceStatus.INCOMPLETE
+        )) {
+            val folderPage = FakeBiliGateway(folder(listOf(video(11L))), missingPages = 1, failure = failure)
+            assertEquals(failure.message, status, folderPage.fetch().failedStatus())
+
+            val cutShort = BiliCollectionSnapshot(listOf(archive(3L)), expectedTotal = 60, missingPages = 1, failure = failure)
+            val collectionPage = FakeBiliGateway(withCollection, collections = mapOf(500L to { cutShort }))
+            assertEquals(failure.message, status, collectionPage.fetch().failedStatus())
+        }
+    }
+
+    @Test
     fun `an emptied folder is a complete empty result`() = runTest {
         val updated = FakeBiliGateway(folder(emptyList())).fetch().updated()
         assertTrue(updated.songs.isEmpty())
@@ -374,6 +391,7 @@ class BiliFavoriteFolderSourceFetcherTest {
         var folder: FavResourcePage,
         private val allItems: List<FavResourceItem>? = null,
         private val missingPages: Int = 0,
+        private val failure: IOException? = null,
         private val unfinished: Boolean = false,
         private val ids: List<FavResourceId> = emptyList(),
         private val idsError: IOException? = null,
@@ -397,7 +415,7 @@ class BiliFavoriteFolderSourceFetcherTest {
         override suspend fun getAllFavFolderItems(mediaId: Long, firstPage: FavResourcePage): BiliPagedItems<FavResourceItem> {
             allPagesCalls += 1
             onAllPages()
-            return BiliPagedItems(allItems ?: firstPage.items, missingPages, unfinished = unfinished)
+            return BiliPagedItems(allItems ?: firstPage.items, missingPages, failure, unfinished)
         }
         override suspend fun getFavFolderResourceIds(mediaId: Long): List<FavResourceId> {
             idLookups += 1
