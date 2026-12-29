@@ -287,6 +287,22 @@ class SongRecognitionSessionTest {
         assertEquals(RecognitionProblem.NO_MATCH, session.state.value.problem)
     }
 
+    /** 只剩等答复了，这时也不能自己放起歌来 */
+    @Test
+    fun `music stays paused once the microphone is closed`() = runTest {
+        ports.player.playing()
+        ports.answerAfterMs = 8_000
+        val session = session()
+        session.listenToMicrophone(FakeAudio())
+        advanceTimeBy(14_000)
+        assertFalse(ports.player.wanted)
+        advanceTimeBy(1_500)
+        assertEquals(RecognitionPhase.MATCHING, session.state.value.phase)
+        assertFalse(ports.player.wanted)
+        advanceUntilIdle()
+        assertFalse(ports.player.wanted)
+    }
+
     @Test
     fun `leaving the page stops the recording but not the wait for the answer`() = runTest {
         ports.answerAfterMs = 12_000
@@ -427,7 +443,7 @@ class SongRecognitionSessionTest {
     }
 
     @Test
-    fun `a pause the user just pressed is waited for as well`() = runTest {
+    fun `a pause the user just pressed is waited for as well but not undone`() = runTest {
         ports.player.playing()
         ports.player.fadeMs = 1_500
         var openedAt = 0L
@@ -436,6 +452,7 @@ class SongRecognitionSessionTest {
         session.listenToMicrophone(FakeAudio(onOpen = { openedAt = testScheduler.currentTime }))
         advanceUntilIdle()
         assertEquals(1_500, openedAt)
+        assertFalse(ports.player.wanted)
     }
 
     @Test
@@ -474,6 +491,19 @@ class SongRecognitionSessionTest {
         advanceUntilIdle()
         assertTrue(ports.player.wanted)
         assertEquals(0, ports.player.pauses)
+    }
+
+    @Test
+    fun `joining a room meanwhile leaves the playback to the room`() = runTest {
+        ports.player.playing()
+        val session = session()
+        session.listenToMicrophone(FakeAudio())
+        advanceTimeBy(1_000)
+        ports.player.shared = true
+        ports.player.playing()
+        advanceUntilIdle()
+        assertTrue(ports.player.wanted)
+        assertEquals(1, ports.player.pauses)
     }
 
     @Test

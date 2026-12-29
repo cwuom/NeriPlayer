@@ -7,6 +7,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -33,6 +34,9 @@ import moe.ouom.neriplayer.kmp.library.createSqliteDriver
 import moe.ouom.neriplayer.kmp.model.Platform
 import moe.ouom.neriplayer.kmp.model.ResolvedStream
 import moe.ouom.neriplayer.kmp.model.Song
+import moe.ouom.neriplayer.kmp.net.HttpRequest
+import moe.ouom.neriplayer.kmp.net.HttpResponse
+import moe.ouom.neriplayer.kmp.net.HttpTransport
 import moe.ouom.neriplayer.kmp.netease.NeteaseApi
 import moe.ouom.neriplayer.kmp.netease.NeteaseTransport
 import moe.ouom.neriplayer.kmp.playback.ListeningSession
@@ -46,6 +50,14 @@ class SongRecognitionTest {
     private val scope = CoroutineScope(SupervisorJob() + main)
     private var answer = FOUND
     private val http = FakeHttp { answer }
+    /** 有值时网络卡着，等它完成才给答复 */
+    private var gate: CompletableDeferred<Unit>? = null
+    private val line = object : HttpTransport {
+        override suspend fun execute(request: HttpRequest): HttpResponse {
+            gate?.await()
+            return http.execute(request)
+        }
+    }
     private val journal = object : PlaybackJournal {
         override suspend fun recordPlay(song: Song) = Unit
         override suspend fun recordListening(song: Song, heardMs: Long, session: ListeningSession) = Unit
@@ -54,8 +66,8 @@ class SongRecognitionTest {
     }
     private val player = PlayerController({ song, _ -> ResolvedStream(url = "https://example.com/${song.id}", cacheKey = song.key) }, journal, main).also { it.attach(SilentEngine()) }
     private val device = FakeDevice()
-    private val recognition = NeteaseTransport(http).let { transport ->
-        SongRecognition(scope, NeteaseApi(transport), BiliApi(http), http, LibraryStore(context), SongEditStore(context), player)
+    private val recognition = NeteaseTransport(line).let { transport ->
+        SongRecognition(scope, NeteaseApi(transport), BiliApi(line), line, LibraryStore(context), SongEditStore(context), player)
     }.also { it.attach(device) }
 
     @AfterTest
@@ -98,6 +110,35 @@ class SongRecognitionTest {
         assertEquals(PlaybackStatus.PAUSED, player.current.status)
         assertEquals("晴空", finished().songs.first().song.title)
         assertTrue(device.isClosed)
+        delay(200)
+        assertFalse(player.current.wantsToPlay)
+    }
+
+    /** 录满十五秒麦克风就关了。这时只是在等答复，也不能自己放起歌来 */
+    @Test
+    fun musicStaysPausedWhileTheAnswerIsStillOnItsWay() = hearing {
+        player.play(songs(2), 0, shuffle = false)
+        playing()
+        val answered = CompletableDeferred<Unit>().also { gate = it }
+        recognition.listen()
+        withTimeout(5_000) { device.opened.first { it } }
+        delay(200)
+        assertTrue(recognition.current.isRunning)
+        assertFalse(player.current.wantsToPlay)
+        answered.complete(Unit)
+        assertEquals("晴空", finished().songs.first().song.title)
+        delay(200)
+        assertFalse(player.current.wantsToPlay)
+    }
+
+    @Test
+    fun musicStaysPausedWhenHeadphonesWerePulledOutMeanwhile() = hearing {
+        player.play(songs(2), 0, shuffle = false)
+        playing()
+        recognition.listen()
+        withTimeout(5_000) { device.opened.first { it } }
+        player.onOutputDisconnected()
+        finished()
         delay(200)
         assertFalse(player.current.wantsToPlay)
     }
