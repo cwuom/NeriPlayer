@@ -131,7 +131,7 @@ object AutoSettingsSchema {
         @AutoSetting(order = 49)
         val neteasePodcastEnabled = autoSwitchSetting(
             key = "netease_podcast_enabled",
-            defaultValue = false,
+            defaultValue = true,
             titleRes = CoreCommonR.string.podcast_tab,
             descriptionRes = CoreCommonR.string.settings_netease_podcast_desc,
             icon = AutoSettingIcon.RecordVoiceOver
