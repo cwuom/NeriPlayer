@@ -115,6 +115,27 @@ class BiliSongResolverFallbackTest {
     }
 
     @Test
+    fun `part lookup is shared only by songs that resolve to the same part`() {
+        val whole = song()
+
+        assertEquals(whole.biliPartLookupOrNull(), whole.copy(id = 5L, artist = "other").biliPartLookupOrNull())
+        val others = listOf(
+            whole.copy(name = "Intro"),
+            whole.copy(audioId = null),
+            whole.copy(audioId = "124"),
+            whole.copy(album = "Bilibili||$DESKTOP_BVID")
+        )
+        assertEquals(5, (others + whole).mapNotNull { it.biliPartLookupOrNull() }.distinct().size)
+    }
+
+    @Test
+    fun `part lookup is empty for songs that name their part and for other platforms`() {
+        assertNull(song(subAudioId = "22").biliPartLookupOrNull())
+        assertNull(song(album = "Bilibili|22|$DESKTOP_BVID").biliPartLookupOrNull())
+        assertNull(song(album = "Netease").copy(channelId = "netease").biliPartLookupOrNull())
+    }
+
+    @Test
     fun `bvid lookup accepts videos without page metadata`() = runBlocking {
         val client = mock(BiliClient::class.java)
         `when`(client.getVideoBasicInfoByBvid("BV1empty")).thenReturn(video(aid = 123L, pages = emptyList()))
