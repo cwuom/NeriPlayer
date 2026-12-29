@@ -53,7 +53,7 @@ private val PageSearchAliases = mapOf(
         "platform"
     ),
     SettingsPage.Personalization to listOf("home", "start", "startup", "keyboard", "shouye", "qidong"),
-    SettingsPage.NowPlaying to listOf("now playing", "player", "cover", "badge", "controls", "immersive", "bofangye", "fengmian"),
+    SettingsPage.NowPlaying to listOf("now playing", "player", "cover", "vinyl", "badge", "controls", "immersive", "bofangye", "fengmian"),
     SettingsPage.Language to listOf(
         "language", "locale", "language and region", "region", "country", "yuyan",
         "界面语言", "内容语言", "语言与地区", "国家", "地区"
@@ -260,6 +260,9 @@ private val SettingSearchAliases = mapOf(
         "菜单"
     ),
     "predictive_back_preview_enabled" to listOf("predictive back", "back gesture", "preview", "yuce fanhui", "预测性返回"),
+    "nowplaying_style" to listOf(
+        "vinyl", "record", "disc", "turntable", "player style", "changpian", "heijiao", "唱片", "黑胶", "碟片", "唱臂", "左右滑动", "切歌"
+    ),
     "nowplaying_immersive_mode" to listOf("immersive", "fullscreen", "status bar", "chenjin", "沉浸"),
     "nowplaying_song_title_marquee_enabled" to listOf(
         "marquee",

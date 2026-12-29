@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">Để lời mới cùng chén rượu</string>
     <string name="onboarding_learning_title">Thử tiếp những điều này</string>
     <string name="onboarding_learning_now_playing_title">Đang phát</string>
-    <string name="onboarding_learning_now_playing_desc">Nhấn trình phát nhỏ, rồi vuốt giữa ảnh bìa và lời</string>
+    <string name="onboarding_learning_now_playing_desc">Nhấn trình phát nhỏ để mở. Vuốt ảnh bìa để đổi bài, vuốt trái ngoài ảnh bìa để xem lời</string>
     <string name="onboarding_learning_lyrics_title">Lời nâng cao</string>
     <string name="onboarding_learning_lyrics_desc">Cuộn từng dòng, có bản dịch. Nhấn giữ một dòng để chia sẻ.</string>
     <string name="onboarding_learning_playlist_selection_title">Nhấn giữ bài trong danh sách phát</string>

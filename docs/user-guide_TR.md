@@ -88,6 +88,10 @@ Release derlemesi ve imzalama ayrıntıları için [CONTRIBUTING_EN.md](../CONTR
 
 - **Çok kaynaklı ve yerel oynatma**: NetEase Cloud Music, Bilibili, YouTube Music ve yerel sesler tek bir kuyruğu paylaşır.
 - **Özelleştirilebilir alt araç çubuğu**: Ayarlar'da araç çubuğunu ("toolbar") aratın; Now Playing ve şarkı sözleri ekranları için bir ila altı düğme seçin ve tutamaçları sürükleyerek sıralayın. Gizlenen işlemler "More" menüsünde kalır. Telefonda sözler için sola, kapağa dönmek için sağa kaydırın.
+- **Klasik plak stili**: Ayarlar'daki Now Playing sayfasında "Klasik plak" stilini seçin. Kapak dönen bir plağa dönüşür. Şarkı değiştirmek için plağı kaydırın, sözler için dokunun, kapağı açmak için basılı tutun. Alt sırada yalnızca çalma modu, önceki, çal, sonraki ve sıra kalır; diğer işlemler "More" menüsündedir.
+
+  ![Klasik plak stili: çalarken, sonraki şarkıya kaydırırken ve sonraki şarkıda](images/player-vinyl.webp)
+
 - **Oynatma yedeği (fallback)**: NetEase önce kaliteyi düşürür; Bilibili yedeği açıkken adaylar başlık, sanatçı ve süreye göre eşleştirilir ve tekrarlanan hatalar atlanır.
 - **YouTube Music uyumluluğu**: Geçerli kimlik çerezleri korunur ve döndürülür; önbelleğe alınmış bir `player.js` veya oynatma adayı başarısız olursa, oynatma EJS / HLS'ye geri döner.
 - **Ses efektleri**: Yerleşik ön ayarlara sahip kendi DSP'si, 10 bantlı ekolayzer, AutoEQ içe aktarma, parça bazlı ses yüksekliği dengeleme (her şarkıyı hatırlar, ReplayGain etiketlerini okur, kaynağa göre ofset) ve 32-bit yüksek çözünürlüklü çıktı. Kapatıldığında tümü atlanır.

@@ -14,16 +14,36 @@ import moe.ouom.neriplayer.data.settings.generated.AutoSettingsRepository
 import moe.ouom.neriplayer.ui.screen.tab.settings.component.SettingSwitchRow
 import moe.ouom.neriplayer.ui.screen.tab.settings.playback.PlaybackControlLayoutSettings
 
+/** Both belong to the big cover: the vinyl style locks them and keeps the stored choices. */
+@Composable
+internal fun CoverPageSwitches(repository: AutoSettingsRepository, vinyl: Boolean, scope: CoroutineScope) {
+    val immersiveMode by repository.nowPlayingImmersiveModeFlow.collectAsState(initial = false)
+    val locked = if (vinyl) stringResource(CoreCommonR.string.settings_nowplaying_style_vinyl_lock) else null
+    SettingSwitchRow(
+        key = AutoSettingsKeys.NOW_PLAYING_IMMERSIVE_MODE,
+        checked = immersiveMode && !vinyl,
+        onCheckedChange = { enabled -> scope.launch { repository.setNowPlayingImmersiveMode(enabled) } },
+        blockedReason = locked
+    )
+    CoverLyricsSwitch(repository, immersiveMode, vinyl, locked, scope)
+}
+
 /** Cover lyrics give way to immersive mode; leaving it brings the stored choice back. */
 @Composable
-internal fun CoverLyricsSwitch(repository: AutoSettingsRepository, scope: CoroutineScope) {
+private fun CoverLyricsSwitch(
+    repository: AutoSettingsRepository,
+    immersiveMode: Boolean,
+    vinyl: Boolean,
+    locked: String?,
+    scope: CoroutineScope
+) {
     val lyricsEnabled by repository.nowPlayingCoverLyricsEnabledFlow.collectAsState(initial = true)
-    val immersiveMode by repository.nowPlayingImmersiveModeFlow.collectAsState(initial = false)
-    val state = resolveCoverLyricsSwitchState(lyricsEnabled, immersiveMode)
+    val state = resolveCoverLyricsSwitchState(lyricsEnabled, immersiveMode || vinyl)
     SettingSwitchRow(
         key = AutoSettingsKeys.NOW_PLAYING_COVER_LYRICS_ENABLED,
         checked = state.checked,
         onCheckedChange = { enabled -> scope.launch { repository.setNowPlayingCoverLyricsEnabled(enabled) } },
+        blockedReason = locked,
         enabled = state.enabled
     )
 }

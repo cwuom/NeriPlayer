@@ -88,7 +88,15 @@ For release build and signing details, see [CONTRIBUTING_EN.md](../CONTRIBUTING_
 ### 🎧 Playback and audio quality
 
 - **Multi-source and local playback**: NetEase Cloud Music, Bilibili, YouTube Music, and local audio share one queue.
-- **Custom bottom toolbar**: search Settings for "toolbar" to choose one to nine buttons for Now Playing and Lyrics. Drag the handles to reorder them. More contains unpinned actions and those that do not fit. On phones, swipe left for lyrics and right to return to the cover.
+- **Custom bottom toolbar**: search Settings for "toolbar" to choose one to nine buttons for Now Playing and Lyrics. Drag the handles to reorder them. More contains unpinned actions and those that do not fit.
+- **Swiping in Now Playing**: drag the cover left or right to change songs. The cover turns away and shrinks under your finger while the next or previous one swings in from the side, and a drag that is too short springs back. Holding the cover tilts it towards your finger. When the song has lyrics, swipe left anywhere outside the cover on a phone to open them and swipe right to return, or use the lyrics button in the toolbar. The cover cannot be dragged in a shared room that does not let you control playback.
+
+  ![Swiping the cover to change songs: playing, halfway, and the next song](images/player-cover-swipe.webp)
+
+- **Classic vinyl style**: choose "Classic vinyl" under Settings → Now Playing. The cover becomes a spinning record; when you pause, the tonearm lifts and the record comes to rest. Swipe the record to change songs, tap it for lyrics, and hold it to open the cover. The bottom row keeps only playback mode, previous, play, next and the queue. Everything else is under More in the top right corner. The playback mode key goes through repeat all, repeat one, shuffle, heartbeat mode (only with a NetEase login) and play in order.
+
+  ![Classic vinyl style: playing, swiping to the next song, and the next song](images/player-vinyl.webp)
+
 - **Speed and presets**: pin Speed, Presets or both. Tap Speed to pick a rate, drag the slider or select 1× for normal playback. Tap Presets to change the sound for the current output or turn effects off to compare. Both panels share your settings. LAN rooms control speed centrally. USB exclusive and 32-bit high-resolution output bypass speed changes. While casting, these controls apply only to local playback.
 - **Playback fallback**: NetEase lowers quality first; with the Bilibili fallback on, candidates are matched by title, artist, and duration, and repeated failures are skipped.
 - **YouTube Music compatibility**: valid identity cookies are kept and rotated; if a cached `player.js` or playback candidate fails, playback falls back to EJS / HLS.

@@ -1,5 +1,8 @@
 package moe.ouom.neriplayer.ui.playback.gesture
 
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
@@ -22,6 +25,8 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import moe.ouom.neriplayer.mod.manifest.GestureArea
 import moe.ouom.neriplayer.mod.manifest.GestureKind
 import moe.ouom.neriplayer.mod.manifest.ModCoverMotion
+import moe.ouom.neriplayer.mod.ui.CoverMotion
+import moe.ouom.neriplayer.mod.ui.CoverPose
 import moe.ouom.neriplayer.mod.ui.ModAppearance
 import moe.ouom.neriplayer.mod.ui.OwnedEffect
 import moe.ouom.neriplayer.ui.playback.visual.mod.LocalModVisuals
@@ -46,19 +51,26 @@ class CoverDeckTest {
     private var base = 0
     private var composed = 0
 
-    private fun show(motion: ModCoverMotion? = null, drag: Boolean = true) = composeRule.setContent {
+    private var own by mutableStateOf<CoverDeckStyle?>(null)
+    private val steps = mutableListOf<Boolean>()
+    private val distances = mutableListOf<Int>()
+
+    private fun show(motion: ModCoverMotion? = null, drag: Boolean = true) =
+        show(motion, if (drag) mod.gestures(GestureArea.Cover to GestureKind.Drag) else null)
+
+    private fun show(motion: ModCoverMotion?, gestures: ModGestures?) = composeRule.setContent {
         CompositionLocalProvider(
-            LocalModGestures provides if (drag) mod.gestures(GestureArea.Cover to GestureKind.Drag) else null,
+            LocalModGestures provides gestures,
             LocalModVisuals provides ModVisuals(ModAppearance(coverMotion = motion), NoWatch)
         ) {
-            Box(Modifier.size(300.dp).testTag("frame")) {
-                val current = rememberCoverDeck()
+            Box(Modifier.size(300.dp).testTag("frame").draggable(rememberDraggableState { }, Orientation.Vertical)) {
+                val current = rememberCoverDeck(own)
                 SideEffect { deck = current }
                 if (current != null) {
                     val key = songKey
                     val index = current.place(key) { queue.getOrNull(queue.indexOf(key) + it) }
                     LaunchedEffect(current, index, current.target) { current.follow() }
-                    Box(Modifier.fillMaxSize().coverDrag(current).coverCard(current, index).testTag("cover"))
+                    Box(Modifier.fillMaxSize().coverDrag(current).coverPress(current).coverCard(current, index).testTag("cover"))
                     SideEffect {
                         base = index
                         composed++
@@ -249,6 +261,213 @@ class CoverDeckTest {
         show(ModCoverMotion("cube"), drag = false)
         composeRule.waitForIdle()
         assertNull(deck)
+    }
+
+    private fun ownStyle(drag: Boolean = true, always: Boolean = true) = CoverDeckStyle(
+        if (drag) CoverSteps({ true }, ::stepped) else null, if (always) CoverMotion(ModCoverMotion(always = true)) else TurntableMotion
+    )
+
+    private fun stepped(forward: Boolean, distance: Int) {
+        steps += forward
+        distances += distance
+    }
+
+    @Test
+    fun `a style of the app itself can be dragged without any mod`() {
+        own = ownStyle()
+        show(drag = false)
+        flick(left = true)
+        assertEquals(listOf(true), steps)
+        songKey = "b"
+        assertAtRest(1)
+        flick(left = false)
+        songKey = "a"
+        assertEquals(listOf(true, false), steps)
+        assertAtRest(0)
+    }
+
+    /** 歌还没换过来时又拖了一次：说出来的是停在中间的那一张，不是又一次「下一首」 */
+    @Test
+    fun `it says how far the card that was let go is from the song still playing`() {
+        own = ownStyle()
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        fun flickAndLook(left: Boolean) {
+            flick(left)
+            repeat(5) { composeRule.mainClock.advanceTimeByFrame() }
+        }
+        repeat(2) { flickAndLook(left = true) }
+        assertEquals(listOf(1, 2), distances)
+        songKey = "b"
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+        flickAndLook(left = false)
+        assertEquals("back to the one that came in meanwhile", listOf(1, 2, 0), distances)
+        composeRule.mainClock.autoAdvance = true
+        assertAtRest(1)
+        flick(left = false)
+        songKey = "a"
+        assertEquals(-1, distances.last())
+        assertAtRest(0)
+    }
+
+    @Test
+    fun `without permission to change songs it still slides but cannot be dragged`() {
+        own = ownStyle(drag = false)
+        show(drag = false)
+        flick(left = true)
+        assertAtRest(0)
+        assertTrue(steps.isEmpty())
+        songKey = "b"
+        assertAtRest(1)
+    }
+
+    @Test
+    fun `a song further down the queue slides in as the next one`() {
+        own = ownStyle()
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        songKey = "c"
+        repeat(3) {
+            composeRule.mainClock.advanceTimeByFrame()
+            composeRule.waitForIdle()
+        }
+        assertEquals("only one step, the old cover is right beside it", 1, base)
+        assertTrue("it starts from the old cover: ${deck!!.scroll}", deck!!.scroll in 0f..0.5f)
+        composeRule.mainClock.autoAdvance = true
+        assertAtRest(1)
+        songKey = "a"
+        assertAtRest(0)
+    }
+
+    @Test
+    fun `a mod that takes the drag is asked instead of the app`() {
+        own = ownStyle()
+        show()
+        flick(left = true)
+        assertEquals(listOf("cover.drag next"), mod.told)
+        assertTrue(steps.isEmpty())
+    }
+
+    /** 平常的封面：拖得动，按按钮切歌还是在原地渐变 */
+    @Test
+    fun `without a motion of its own the app only slides what is dragged`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        flick(left = true)
+        songKey = "b"
+        assertEquals(listOf(true), steps)
+        assertAtRest(1)
+        songKey = "c"
+        composeRule.waitForIdle()
+        assertAtRest(1)
+    }
+
+    @Test
+    fun `a cover that may not be dragged stays as it always was`() {
+        own = ownStyle(drag = false, always = false)
+        show(drag = false)
+        composeRule.waitForIdle()
+        assertNull(deck)
+    }
+
+    /** 模组把封面上的左滑或右滑拿去做别的了，应用再拖着封面换歌，一次滑动就做了两件事 */
+    @Test
+    fun `the app does not drag a cover whose swipes belong to a mod`() {
+        own = ownStyle(always = false)
+        show(null, mod.gestures(GestureArea.Cover to GestureKind.SwipeRight))
+        composeRule.waitForIdle()
+        assertNull(deck)
+    }
+
+    @Test
+    fun `a mod that wants something else on the cover changes nothing about the drag`() {
+        own = ownStyle(always = false)
+        val taken = arrayOf(GestureArea.Cover to GestureKind.DoubleTap, GestureArea.Lyrics to GestureKind.SwipeLeft)
+        show(null, mod.gestures(*taken, heard = listOf(GestureArea.Cover to GestureKind.SwipeLeft)))
+        flick(left = false)
+        assertEquals(listOf(false), steps)
+        assertTrue("the mod is not asked", mod.told.none { it.startsWith("cover.drag") })
+    }
+
+    /** 正在放的那张现在的样子 */
+    private fun pose() = CoverPose().also { deck!!.poseOf(base, it) }
+
+    private fun CoverPose.isFlat() = x == 0f && y == 0f && scale == 1f && rotateX == 0f && rotateY == 0f
+
+    private fun runFor(millis: Int) = repeat(millis / 16) {
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun `the cover sinks where the finger is and comes back`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        assertTrue(pose().isFlat())
+        touch { down(topLeft + Offset(30f, 30f)) }
+        runFor(400)
+        val corner = pose()
+        assertTrue("the top goes back: ${corner.rotateX}", corner.rotateX > 4f)
+        assertTrue("so does the left: ${corner.rotateY}", corner.rotateY < -4f)
+        assertTrue("and it is pushed in: ${corner.scale}", corner.scale in 0.95f..0.99f)
+        assertTrue("nothing slides, nothing is asked", shift() == 0f && steps.isEmpty())
+        touch { up() }
+        runFor(200)
+        assertTrue("it swings past the middle: ${pose().rotateX}", pose().rotateX < 0f)
+        composeRule.mainClock.autoAdvance = true
+        composeRule.waitForIdle()
+        assertTrue(pose().isFlat())
+    }
+
+    @Test
+    fun `the lean follows the finger up and down while the cover is dragged`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        touch {
+            down(center)
+            repeat(3) { moveBy(Offset(-40f, 0f)) }
+        }
+        runFor(400)
+        val level = pose()
+        assertEquals(0f, level.rotateX, 0.5f)
+        assertTrue("it turns away from the finger's way: ${level.rotateY}", level.rotateY < -10f)
+        touch { moveBy(Offset(0f, 100f)) }
+        runFor(100)
+        assertTrue("the bottom goes back: ${pose().rotateX}", pose().rotateX < -4f)
+        touch { up() }
+        composeRule.mainClock.autoAdvance = true
+        songKey = "b"
+        assertAtRest(1)
+        assertTrue(pose().isFlat())
+    }
+
+    /** 往下拉关闭播放页、上下滚动时，手指已经不归封面管了 */
+    @Test
+    fun `a gesture that belongs to somebody else lets the cover go`() {
+        own = ownStyle(always = false)
+        show(drag = false)
+        composeRule.mainClock.autoAdvance = false
+        touch { down(topCenter + Offset(0f, 20f)) }
+        runFor(300)
+        assertTrue(pose().rotateX > 4f)
+        touch { repeat(4) { moveBy(Offset(0f, 30f)) } }
+        runFor(1_500)
+        assertEquals(0f, pose().rotateX, 0.2f)
+        touch { up() }
+    }
+
+    @Test
+    fun `a motion that a mod wrote is drawn exactly as the mod says`() {
+        own = ownStyle(always = false)
+        show(ModCoverMotion("fade"), drag = false)
+        touch { down(topLeft + Offset(30f, 30f)) }
+        composeRule.mainClock.advanceTimeBy(400L)
+        composeRule.waitForIdle()
+        assertTrue(!deck!!.deep && pose().isFlat())
+        touch { up() }
     }
 
     private object NoWatch : ModEffectWatch {

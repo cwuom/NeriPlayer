@@ -62,12 +62,16 @@ internal fun SettingSwitchRow(
         enabled = enabled,
         leadingContent = icon?.let { { SettingIcon(key.name, rememberVectorPainter(it), stringResource(setting.titleRes)) } },
         supportingContent = if (description == null && blockedReason == null) null else {
-            { Text(listOfNotNull(description ?: stringResource(setting.descriptionRes), blockedReason).joinToString(" · ")) }
+            { Text(withBlockedReason(description ?: stringResource(setting.descriptionRes), blockedReason)) }
         },
         trailingContent = { MiuixSettingsSwitch(checked = checked, enabled = enabled, onCheckedChange = onCheckedChange) },
         onClick = switchRowClick(enabled, checked, onCheckedChange)
     )
 }
+
+/** A full stop right before the dot between the two would look like a typo. */
+internal fun withBlockedReason(description: String, blockedReason: String?): String =
+    if (blockedReason == null) description else description.trimEnd('.', '。') + " · " + blockedReason
 
 internal fun switchRowClick(
     enabled: Boolean,

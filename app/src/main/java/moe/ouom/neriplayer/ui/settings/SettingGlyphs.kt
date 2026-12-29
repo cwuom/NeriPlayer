@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.TrendingDown
 import androidx.compose.material.icons.automirrored.rounded.VolumeDown
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.Animation
 import androidx.compose.material.icons.rounded.AspectRatio
 import androidx.compose.material.icons.rounded.AudioFile
@@ -243,6 +244,7 @@ internal fun settingGlyphFor(key: String): SettingGlyph? = when (key) {
     "nowplaying_keep_screen_on" -> g(Icons.Rounded.LightMode, Orange)
     "nowplaying_toolbar_items" -> g(Icons.Rounded.Reorder, Teal)
     "nowplaying_toolbar_dock_enabled" -> g(Icons.Rounded.CallToAction, Slate)
+    "nowplaying_style" -> g(Icons.Rounded.Album, Red)
     "nowplaying_immersive_mode" -> g(Icons.Rounded.Fullscreen, Indigo)
     "nowplaying_cover_lyrics_enabled" -> g(Icons.Rounded.Lyrics, Violet)
     "nowplaying_progress_show_quality_switch" -> g(Icons.Rounded.HighQuality, Orange)

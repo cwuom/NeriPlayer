@@ -417,7 +417,9 @@ internal class StartupPreviewPlaybackSource(
         playing.value = !playing.value
     }
 
-    // 示例只有一首歌, 上一首和下一首都回到第一句歌词
+    // 示例只有一首歌, 封面拖不走, 上一首和下一首都回到第一句歌词
+    override fun hasSongTowards(forward: Boolean): Boolean = false
+
     override fun next() {
         position.value = loopStartMs
     }
@@ -433,6 +435,11 @@ internal class StartupPreviewPlaybackSource(
     // 预览里只切换按钮外观, 不碰真实的心动推荐
     override fun setHeartbeatEnabled(enabled: Boolean) {
         heartbeat.value = if (enabled) HeartbeatMode.ON else HeartbeatMode.OFF
+    }
+
+    override fun setModes(repeatMode: Int?, shuffleEnabled: Boolean?) {
+        if (repeatMode != null) repeat.value = repeatMode
+        if (shuffleEnabled != null) shuffle.value = shuffleEnabled
     }
 
     override fun cycleRepeatMode() {

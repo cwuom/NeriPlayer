@@ -241,6 +241,7 @@
       "class": "moe.ouom.neriplayer.ui.screen.nowplaying.NowPlayingScreenKt",
       "methods": [
         "resolveNowPlayingCoverPagePresentation",
+        "NowPlayingScreen$lambda$151$0$2$0$1$20",
         "NowPlayingScreen$lambda$151$0$2$0$1$21",
         "NowPlayingScreen$lambda$151$0$2$0$1$22",
         "NowPlayingScreen$lambda$151$0$2$0$1$23",
@@ -250,7 +251,7 @@
         "NowPlayingScreen$lambda$151$0$2$0$1$27",
         "NowPlayingScreen$lambda$151$0$2$0$1$28",
         "NowPlayingScreen$lambda$151$0$2$0$1$29",
-        "NowPlayingScreen$lambda$151$0$2$0$1$23$0"
+        "NowPlayingScreen$lambda$151$0$2$0$1$22$0"
       ]
     },
     {

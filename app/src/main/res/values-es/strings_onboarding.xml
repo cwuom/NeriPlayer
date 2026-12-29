@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">Que los versos nuevos vayan con el vino</string>
     <string name="onboarding_learning_title">Prueba después</string>
     <string name="onboarding_learning_now_playing_title">En reproducción</string>
-    <string name="onboarding_learning_now_playing_desc">Toca el minirreproductor y desliza entre portada y letra</string>
+    <string name="onboarding_learning_now_playing_desc">Toca el minirreproductor. Desliza la portada para cambiar de canción, o a la izquierda fuera de ella para ver la letra</string>
     <string name="onboarding_learning_lyrics_title">Letra avanzada</string>
     <string name="onboarding_learning_lyrics_desc">Avanza línea a línea, con traducción. Mantén pulsada una línea para compartir.</string>
     <string name="onboarding_learning_playlist_selection_title">Mantén pulsada una canción</string>

@@ -91,7 +91,9 @@ internal fun NowPlayingCoverTopBar(
     onFavorite: () -> Unit,
     onComment: () -> Unit,
     onMoreOptions: () -> Unit,
-    phoneLandscape: Boolean = false
+    phoneLandscape: Boolean = false,
+    // 「经典唱片」样式把红心放在歌名旁边
+    favoriteVisible: Boolean = true
 ) {
     with(sharedTransitionScope) {
         BoxWithConstraints(modifier = Modifier.fillMaxWidth().height(height)) {
@@ -119,7 +121,8 @@ internal fun NowPlayingCoverTopBar(
                 onComment = onComment,
                 onMoreOptions = onMoreOptions,
                 modifier = Modifier.align(Alignment.CenterEnd),
-                fitsModButton = hasRoomForModButton(maxWidth, resolvedButtonSize, if (commentAvailable) 4 else 3)
+                fitsModButton = hasRoomForModButton(maxWidth, resolvedButtonSize, if (commentAvailable) 4 else 3),
+                favoriteVisible = favoriteVisible
             )
         }
     }
@@ -171,13 +174,14 @@ internal fun NowPlayingCoverTopActions(
     onComment: () -> Unit,
     onMoreOptions: () -> Unit,
     modifier: Modifier = Modifier,
-    fitsModButton: Boolean = false
+    fitsModButton: Boolean = false,
+    favoriteVisible: Boolean = true
 ) {
     with(sharedTransitionScope) {
         Row(modifier = modifier, verticalAlignment = Alignment.CenterVertically) {
             // 整排靠右对齐，多出来的一格在最左边，应用自己的按钮位置不动
             ModPlayerButton(fitsModButton, buttonSize)
-            NowPlayingFavoriteButton(
+            if (favoriteVisible) NowPlayingFavoriteButton(
                 isFavorite = isFavorite,
                 enabled = favoriteEnabled,
                 buttonSize = buttonSize,
@@ -217,7 +221,7 @@ internal fun NowPlayingCoverTopActions(
 
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
-private fun NowPlayingFavoriteButton(
+internal fun NowPlayingFavoriteButton(
     isFavorite: Boolean,
     enabled: Boolean,
     buttonSize: Dp,

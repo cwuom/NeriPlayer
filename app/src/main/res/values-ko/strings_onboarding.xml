@@ -127,7 +127,7 @@
     <string name="onboarding_controls_preview_lyric_12">새 노랫말에 술 한 잔</string>
     <string name="onboarding_learning_title">다음에 해 볼 것</string>
     <string name="onboarding_learning_now_playing_title">지금 재생 중</string>
-    <string name="onboarding_learning_now_playing_desc">미니 플레이어를 탭한 후 커버와 가사를 밀어 전환하세요</string>
+    <string name="onboarding_learning_now_playing_desc">미니 플레이어를 탭해 열고, 커버를 밀면 곡이 바뀌고 커버 바깥을 왼쪽으로 밀면 가사가 나옵니다</string>
     <string name="onboarding_learning_lyrics_title">고급 가사</string>
     <string name="onboarding_learning_lyrics_desc">번역과 함께 한 줄씩 스크롤됩니다. 줄을 길게 눌러 공유하세요.</string>
     <string name="onboarding_learning_playlist_selection_title">재생목록 곡 길게 누르기</string>

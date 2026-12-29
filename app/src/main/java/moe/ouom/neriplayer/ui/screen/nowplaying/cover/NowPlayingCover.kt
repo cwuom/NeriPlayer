@@ -1,5 +1,7 @@
 package moe.ouom.neriplayer.ui.screen.nowplaying.cover
 
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.LocalVinylPlayer
+import moe.ouom.neriplayer.ui.screen.nowplaying.vinyl.NowPlayingCoverMount
 import moe.ouom.neriplayer.ui.theme.NeriDesign
 import moe.ouom.neriplayer.ui.screen.nowplaying.LocalNowPlayingPlaybackSource
 import moe.ouom.neriplayer.ui.screen.nowplaying.collectPlaybackRequested
@@ -56,7 +58,6 @@ import moe.ouom.neriplayer.ui.theme.NeriMotion.spring
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmap
 import moe.ouom.neriplayer.util.media.RetainedPlaybackCoverBitmapCache
 import moe.ouom.neriplayer.ui.animation.LocalSharedCoverFlight
-import moe.ouom.neriplayer.ui.animation.sharedCoverTarget
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -569,19 +570,21 @@ private fun NowPlayingCoverSizedPanel(
         }
         val requestSizePx = with(density) { coverSize.roundToPx().coerceAtLeast(256) }
         val sharedCoverFlight = LocalSharedCoverFlight.current
+        val vinyl = LocalVinylPlayer.current
         val playbackRequested by LocalNowPlayingPlaybackSource.current.collectPlaybackRequested()
         val restScale by animateFloatAsState(
             targetValue = nowPlayingCoverRestScale(
                 playing = playbackRequested,
                 wideLandscape = viewport.wideLandscape,
-                clean = NeriDesign.isClean
+                clean = NeriDesign.isClean && vinyl == null
             ),
             animationSpec = spring(dampingRatio = 0.72f, stiffness = 260f),
             label = "now_playing_cover_rest_scale"
         )
         // the source badge rides with the artwork, so it hides while the artwork flies
         val resting: GraphicsLayerScope.() -> Unit = {
-            alpha = nowPlayingCoverArtworkAlpha(sharedCoverFlight)
+            // 封面飞走时唱片留在原地，只有中间的标签跟着走
+            alpha = if (vinyl == null) nowPlayingCoverArtworkAlpha(sharedCoverFlight) else 1f
             scaleX = restScale
             scaleY = restScale
         }
@@ -589,6 +592,7 @@ private fun NowPlayingCoverSizedPanel(
             owner, source.songKey, song, NowPlayingCoverLoading(offlineMode, requestSizePx),
             sideRoom = ((maxWidth - coverSize) / 2).takeIf { viewport.wideLandscape },
             resting = resting,
+            flight = coverFlight,
             modifier = Modifier.align(Alignment.Center).size(coverSize)
         ) { placement ->
             Box(modifier = Modifier.fillMaxSize().then(placement.card)) {
@@ -641,7 +645,7 @@ private fun NowPlayingCoverPanelImage(
     } else {
         Modifier.nowPlayingCoverSharedModifier(sharedTransitionScope, animatedVisibilityScope)
     }
-    NowPlayingCoverInteractiveImage(owner, content, preview, sharedModifier)
+    NowPlayingCoverInteractiveImage(owner, content, preview, sharedModifier, coverFlight)
 }
 
 @Composable
@@ -649,16 +653,16 @@ private fun NowPlayingCoverInteractiveImage(
     owner: NowPlayingCoverOwner,
     content: NowPlayingCoverPanelImageContent,
     preview: NowPlayingCoverPanelPreview,
-    modifier: Modifier
+    endpoint: Modifier,
+    coverFlight: NowPlayingLyricsCoverFlight?
 ) {
     val source = content.source
-    NowPlayingCoverFrame(
+    NowPlayingCoverMount(
         surfaceColor = coverSurfaceColor(source.coverUrl, MaterialTheme.colorScheme.primaryContainer),
         onTap = preview.song?.let { preview.action(owner, source.coverUrl, longPress = false) },
         onLongPress = preview.action(owner, source.coverUrl, longPress = true),
-        modifier = Modifier.fillMaxSize()
-            .then(modifier)
-            .sharedCoverTarget(NowPlayingCoverCornerRadius)
+        endpoint = endpoint,
+        flight = coverFlight
     ) {
         StableNowPlayingCoverImage(
             owner = owner,
@@ -771,7 +775,8 @@ internal fun PassiveNowPlayingCoverImage(
     val request = owner.requestFor(
         NowPlayingCoverRequestInput(source.coverUrl, source.songKey, source.cacheKey, source.clearCover)
     )
-    var surfaceFrame by remember(owner) { mutableStateOf<NowPlayingCoverFrame?>(null) }
+    // 滑着换过歌以后，上一首的封面不能再拿来顶替
+    var surfaceFrame by remember(owner, owner.turns) { mutableStateOf<NowPlayingCoverFrame?>(null) }
     val presentation = owner.presentation(
         request, source.songKey, source.songKeyAliases, fallbackFrame = surfaceFrame
     )
@@ -779,18 +784,20 @@ internal fun PassiveNowPlayingCoverImage(
     // 被动层只维护自己的渐变，不与新挂载的端点争写 owner 的上一帧
     SideEffect { surfaceFrame = presentation.visibleFrame }
     Box(modifier = modifier) {
-        Crossfade(
-            targetState = presentation.visibleFrame,
-            animationSpec = if (animateVisibleFrame) {
-                tween(durationMillis = NowPlayingCoverImageCrossfadeMs)
-            } else snap(),
-            label = "NowPlayingPassiveCoverImage"
-        ) { frame ->
-            val bitmap = frame?.decodedBitmap
-            if (bitmap != null) {
-                NowPlayingCoverBitmap(bitmap, source.contentDescription)
-            } else {
-                NowPlayingCoverPlaceholder(flight)
+        key(owner.turns) {
+            Crossfade(
+                targetState = presentation.visibleFrame,
+                animationSpec = if (animateVisibleFrame) {
+                    tween(durationMillis = NowPlayingCoverImageCrossfadeMs)
+                } else snap(),
+                label = "NowPlayingPassiveCoverImage"
+            ) { frame ->
+                val bitmap = frame?.decodedBitmap
+                if (bitmap != null) {
+                    NowPlayingCoverBitmap(bitmap, source.contentDescription)
+                } else {
+                    NowPlayingCoverPlaceholder(flight)
+                }
             }
         }
     }
